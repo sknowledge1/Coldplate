@@ -13,10 +13,9 @@ Coldplate has no hardware test. A wrong write can stop coolant flow.
 | [Recording](https://github.com/sknowledge1/virtual_devices/pull/15) `83679d2`, `fixtures/d5next-1027` | An owner used every page of the Windows software. It read a real D5 NEXT on firmware 1027, but its writes went to a copy. It shows which bytes a setting changes, and nothing about how the pump reacts |
 | [aquapx](https://github.com/hirparak/aquapx) `5810f1e`, `re/PROTOCOL.md` and [driver](https://github.com/hirparak/aquapx/blob/5810f1e/internal/aqua/d5next.go) | Lighting and effects |
 
-Coldplate follows open-aqua’s code fix `94bb613` (issue #1).
-Section 7.1 still gives obsolete bases `0x36` and `0x8B`.
-Owners have yet to confirm the correction. Settings put fan first,
-though open-aqua numbers pump first.
+open-aqua's section 7.1 still gives the obsolete controller bases `0x36`
+and `0x8B`. daisyloop's writes and the recording confirm `0x41` and `0x96`.
+Settings put the fan first, though open-aqua numbers the pump first.
 
 Offsets include ID at zero. Words are big-endian, two bytes.
 Temperatures use signed 0.01 °C, powers use 0.01% unless electrical.
@@ -63,7 +62,7 @@ Shared HID feature, 809 bytes.
 | `0x2F` fan, `0x38` pump | Setup, 9 bytes. Fan flags +0 byte, bit 0 hold minimum, 1 start boost. Driver notes mark pump flags unused. Driver hides both channels’ flag files ([OCTO bit discrepancy](octo-protocol.md#where-other-projects-disagree)). +1/+3/+5 minimum/maximum/fallback power, +7 graph maximum rpm: fan 100..20000, pump 100..10000 (recording). The recording switched both fan flags one by one. |
 | `0x41` fan, `0x96` pump | Controllers, 85 bytes each, below |
 | `0xED`, `0xEE` | Brightness byte, flags word (bit 1 of `0xEF` disables LEDs) |
-| `0xF0 + 70n` | Eight OCTO records of 70 bytes. The recording edited controllers 1 to 6. aquapx wrote record 6 (`0x294`), the pump's own: effect +3, hue +46 (1536 steps/turn), saturation +48. The rest of record 6 is **assumed** from controller 1. |
+| `0xF0 + 70n` | Eight OCTO records of 70 bytes. The recording edited controllers 1 to 6. aquapx wrote controller 7 (n=6, `0x294`), the pump's own: effect +3, hue +46 (1536 steps/turn), saturation +48. The rest of controller 7 is **assumed** from controller 1. |
 | `0xEB` | Target flow of the pump, 0.1 l/h, 50..300 l/h (recording) |
 | `0x320` | `alarm.enable`, bits 0 flow, 1 pump at 100% on a flow alarm, 2 coolant, 3 fan speed, 14 red flashing, 15 buzzer (recording and PR 76) |
 | `0x322/324/326` | `alarm.flow-limit`, 0.1 l/h, 0..300 l/h (recording), signed `alarm.coolant-limit` (PR 76, recording), profile 1..4 (recording) |
@@ -83,24 +82,66 @@ Controller offsets include the mode byte (+1 here equals OCTO +0).
 
 Coldplate verifies the [OCTO checksum](octo-protocol.md#checksum), CRC-16/USB over bytes 1..806 in the final two bytes.
 
-### Saving
+### Editable fields
 
-Only these fields and the checksum change.
+A page edit changes only these fields and the checksum.
 
 | Edit | Writable bytes and limits |
 |---|---|
 | Sensors | `0x2D..2E` offset, ±15 K. `0x29..2A` flow sensor, only the eight counts above. `0x2B..2C` flow correction, ±25 %. Another stored count stays until a sensor is chosen, and only this pump's undo files or a profile bring it back. All three share one undo file. |
+| Profile | The whole stored report, with its number at `0x326` |
 | Alarms | `0x320` bits 0..3, 14 and 15, `0x322..323` flow limit 0..300 l/h, `0x324..325` coolant limit. A flow or fan alarm needs a reading that would not raise it at once. A raised flow, coolant or fan alarm does not block its switch. For the coolant limit, Coldplate allows new limits of 5..50 °C. The [D5 NEXT manual](https://aquacomputer.de/tl_files/aquacomputer/downloads/manuals/D5_NEXT_english.pdf) §21.1 rates coolant at 0..50 °C. Firmware limits are unknown. Previous and original values restore 5..100 °C from this serial's and firmware's undo files only. A stored limit outside 5..100 °C blocks changes. A new coolant limit needs a clear alarm word and coolant below the active limit. Before writing and before saving, require at least 2 °C below the proposed limit. Raising above 50 °C needs coolant at most 48 °C. |
 | Display | The display fields above. A field with an unknown value stays. Every page can be off, as in the recording. |
 | Fan | `0x2F` bits 0 and 1, `0x36..37` graph maximum, `0x30..35` limits and fallback, `0x41..43` mode and preset (powers 0..100%), `0x46..47` target, `0x48..51` [controller speed](#controller-speed), `0x54..95` startup and curve. Check active mode before and after, increasing active curve temperatures and QUADRO limits −50..150 °C. |
 | Pump | `0xEB..EC` target flow, `0x39..3E` minimum, maximum and fallback, `0x3F..40` graph maximum, `0x96..98` mode and preset, `0xA9..EA` startup and curve, `0x9B..9C` target, `0x9D..A6` [controller speed](#controller-speed). Driver `9ae7fd5` writes all but target, controller speed and startup. Target and startup follow the fan's layout. Same ranges and checks as Fan; no pump floor is known. The manual's §10.3 spans percent over about 2000 to 4800 rpm. Needs the window's pump confirmation. The review names the lowest output from preset, curve points, minimum, fallback and maximum. It never raises a preset to the minimum, but caps it at the maximum in case presets are clipped. Target, curve and flow modes may stop the pump: no hold minimum is known. Source and flags `0x38` stay. |
 | Lighting | `0xED` brightness 0..255, `0xEF` bit 1, `0x297..2D9` the record from its effect on: effects 1–5, 7–12, 14, 15, 19, first hue 0..1535. A base colour sets only hue, saturation and value at `0x2C2..2C5`, and black only the value, as recorded on controller 1. Strip, first LED and length at `0x294..296` stay. A new effect writes its whole [default set](#default-effect-settings). On Rotating rainbow, speed is `0x2AA..2AB` and colour range `0x2AC..2AD`, both 0..100, and reverse is `0x299` bit 1 (recorded on controller 1). Unknown hue or effect locks the whole record. |
 
+### Review, save and undo
+
+A review holds for one firmware and power-up count.
+
+| Case | Rule |
+|---|---|
+| Sensors, display, pump, fan and lighting | Nothing is written during an alarm, without a coolant reading or at the coolant limit. |
+| Alarms | The alarm word is needed before and after writing. Any alarm without a switch stops the write. |
+| Stored coolant limit outside 5..50 °C | It must match the undo files again before writing. |
+| `no-write` error | The worker refused before sending settings. |
+| Fan or pump | Confirm the fan connector, or the lowest pump output. |
+| Undo | Pump and fan are separate groups. The coolant offset, flow sensor and flow correction share one history, so older offset undo files still work. Undo keeps the other groups. A page offers it only while the profile it was made in is active. |
+| Profiles | The service keeps all four per serial and firmware. It fills missing ones from the first read. |
+| Profile switch | It writes the whole stored report with the new number and stages its own pair. |
+| Verified change | It updates the active profile if both matched before. |
+
 From protocol 71 a flow sensor or correction travels in its own request,
 with the offset if that changed too. An offset alone keeps the older
 request. With an older service the window locks the flow sensor, and
 refuses a backup or profile that would change it. How the pump reacts to
 these words is unmeasured. Coldplate does not start the flow calibration.
+
+Page restore takes only listed fields from Coldplate backups.
+For each fan or pump, a target or curve needs the same temperature
+source as now. This also applies to Undo and Original Settings.
+A power preset needs no source. Keep all other bytes.
+The service marks checked snapshots with `control_sources_checked`.
+With an older service the window offers only preset restores from history.
+Sync the recovery pair. Check both choices again on the edited page.
+After each USB wait, check the connection, device and recovery files.
+Check each queued status for a restart, alarms and coolant before
+taking a fresh reading. Repeat after the final settings read.
+Count from the last known empty queue. A reading a second old cannot
+authorise a transfer or confirm a save. Check the socket directly.
+Send once. Keep replaced pending files as numbered conflicts outside Undo.
+
+1. Send feature `0x03` and compare all 809 bytes on read-back.
+2. Wait 3.8 s as on OCTO. Check queued readings.
+   Check fresh status, coolant, alarms and all settings.
+3. Save by feature `02 00 00 00 02 00 00 00 00 34 C6`.
+   Repeat both checks before replacing the confirmed undo pair.
+   Keep the last confirmed pair across interrupted edits. When another edit
+   starts, keep matching pairs in `.interrupted`, newest first, until a save
+   succeeds. Offer only the pair that matches the live settings.
+   Kernel, aquapx and open-aqua Linux report feature
+   transport. On Windows, open-aqua uses output.
 
 ### Controller speed
 
@@ -139,30 +180,7 @@ effect. With an older service the window changes only the switch,
 brightness and base colour. The brightness of a base colour then goes to
 `0xED`, as it did before.
 
-Page restore takes only listed fields from Coldplate backups.
-For each fan or pump, a target or curve needs the same temperature
-source as now. This also applies to Undo and Original Settings.
-A power preset needs no source. Keep all other bytes.
-The service marks checked snapshots with `control_sources_checked`.
-With an older service the window offers only preset restores from history.
-Sync the recovery pair. Check both choices again on the edited page.
-After each USB wait, check the connection, device and recovery files.
-Check each queued status for a restart, alarms and coolant before
-taking a fresh reading. Repeat after the final settings read.
-Count from the last known empty queue. A reading a second old cannot
-authorise a transfer or confirm a save. Check the socket directly.
-Send once. Keep replaced pending files as numbered conflicts outside Undo.
-
-1. Send feature `0x03` and compare all 809 bytes on read-back.
-2. Wait 3.8 s as on OCTO. Check queued readings.
-   Check fresh status, coolant, alarms and all settings.
-3. Save by feature `02 00 00 00 02 00 00 00 00 34 C6`.
-   Repeat both checks before replacing the confirmed undo pair.
-   Keep the last confirmed pair across interrupted edits. When another edit
-   starts, keep matching pairs in `.interrupted`, newest first, until a save
-   succeeds. Offer only the pair that matches the live settings.
-   Kernel, aquapx and open-aqua Linux report feature
-   transport. On Windows, open-aqua uses output.
+## Not used
 
 Names (`0x08` on OCTO) and remaining bytes are open.
 Coldplate skips bulk software sensors `0x04` (open-aqua notes 51 bytes,

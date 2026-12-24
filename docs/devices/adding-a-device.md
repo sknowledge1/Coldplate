@@ -38,6 +38,10 @@ Run `python3 tools/regenerate.py` to update the registry, report capabilities,
 [reference](controller-fields.md), support table and translation template.
 Compare with a capture.
 
+In a definition, `tested` lists firmware Coldplate itself was tried on.
+The `reported` list holds firmware known from others or not yet written to.
+Both change what the window and the collector say or read.
+
 1. Add new kinds to [devices.rs](../../crates/coldplate-proto/src/devices.rs).
    Use [OCTO](octo-protocol.md) as a layout example. Keep decoding,
    validation and write limits in `coldplate-proto`. Test recorded bytes
@@ -60,8 +64,8 @@ Compare with a capture.
    pages, logs and automation. Build its pages
    [like the Windows software's](../../CONTRIBUTING.md#looks-words-and-keys).
    Cover `--demo` too. Check existing CLI behaviour.
-   Set `full` in the definition once the pages work. Update [README](../../README.md)
-   and [tested coverage](support) separately.
+   Leave `full` unset, since only the OCTO uses it. Update
+   [README](../../README.md) and [tested coverage](support) separately.
 
 | Device files | Where changes go |
 |---|---|
@@ -71,8 +75,7 @@ Compare with a capture.
 | Message layout | One line per constant. Keep each closing enum brace at the left margin. Agree the next protocol number before merging. |
 
 Follow the [hardware rules](../../CONTRIBUTING.md#testing-on-a-real-device).
-Save a baseline, change one setting on an unused output, read back each
-write and restore the exact original bytes.
+Change one setting at a time.
 
 ### Bench commands
 
@@ -81,6 +84,8 @@ and `homeassistant feed`. To test them, build with
 `tools/dev cargo build -p coldplatectl --features bench`.
 
 ## Devices without support yet
+
+[TESTED.md](../../TESTED.md) lists more that Coldplate does not recognise.
 
 | Device | What is known | Source |
 |---|---|---|

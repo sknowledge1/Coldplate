@@ -85,14 +85,28 @@ For an expected handoff, a private `handoff.json` with `status` set to
 `waiting`, `after`, `title` and `benefit` describes the trigger on the
 dashboard. Clear the notice when the approved tasks take over.
 
+When the same task needs another file, the coordinator can add it before
+publication. Check the task and owner against `status` first. Use this
+only for the approved work. A wider task still needs the owner's decision.
+
+```sh
+python3 -B "$control" amend "$token" "$task" "$owner" path/file.rs "The same control reads this file"
+```
+
+The file must be free outside the bundle. The change and its reason go
+in the campaign log. Check the new paths with the worker and repeat
+preflight for the bundle. The amended reservation belongs to this
+assignment. The backlog and approval stay the same.
+
 Each command below takes the token and task first. Name any member of a
-bundle. Commands except `block` act on every member, and `preflight`
+bundle. Commands except `block`, `reopen` and `amend` act on every member, and `preflight`
 checks all their reserved paths.
 
 | Command | Remaining arguments and result |
 |---|---|
 | focus | Short description of the step in progress. Update as the work changes |
 | bind | Absolute path to the build checkout |
+| amend | Worker ID, one relative file path and a reason. Reserve the file for this member |
 | lend | Return the token for one worker or reviewer. Refused while one is live or a night is queued |
 | preflight | Verify and record the base, clean branch and reserved paths before pushing |
 | publish | Record the PR number and current commit after publication |

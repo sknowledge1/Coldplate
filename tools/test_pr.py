@@ -44,15 +44,27 @@ class PullRequest(unittest.TestCase):
             with self.subTest(answer=answer):
                 self.assertTrue(problems(answer))
 
-    def test_a_line_break_inside_a_paragraph_or_list_item(self):
-        for text in ("One sentence\ngoes on.", "- One item\n  goes on.", "1. One step\ngoes on."):
-            with self.subTest(text=text):
-                self.assertTrue(lint["wrapped"](text))
-        for text in ("## Why\nA typo.", "Steps:\n1. Open it.\n2. Close it.", "- One\n  - Two\n\nDone.",
-                     "```sh\nfirst\nsecond\n```", "<!-- One\ntwo -->", "| A | B |\n|---|---|\n| 1 | 2 |",
-                     "<details>\n<summary>Log</summary>\n\nText.\n\n</details>", "First  \nsecond"):
-            with self.subTest(text=text):
-                self.assertFalse(lint["wrapped"](text))
+    def test_wrapping_and_routine_results_are_allowed(self):
+        body = """Small change.
+
+## Why
+One sentence
+goes on.
+
+## What this changes
+- One item
+  goes on.
+
+## How it was checked
+Fmt, Clippy and tests passed."""
+        self.assertEqual(list(lint["warnings"](body)), [])
+        self.assertTrue(list(lint["warnings"](body.replace("One sentence\ngoes on.", "TBD"))))
+
+    def test_pictures_stay_out_of_reviews(self):
+        for image in ("![demo](capture.png)", '<img src="capture.png">', "![demo][capture]"):
+            with self.subTest(image=image):
+                self.assertTrue(problems("No window change.\n" + image))
+        self.assertFalse(problems("No window change.\n[Documentation](README.md)"))
 
 
 if __name__ == "__main__":
