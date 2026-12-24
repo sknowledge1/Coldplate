@@ -15,7 +15,7 @@ pub use display::{
     PAGE_TIME_OFF, PAGE_TIMES,
 };
 pub use fan::FanField;
-pub use lighting::LIGHT_EFFECTS;
+pub use lighting::{LED_EFFECT_LEN, LED_PLACE_LEN, LIGHT_EFFECTS};
 pub use profile::PROFILE_COUNT;
 pub use pump::{Lowest, LowestOutput};
 
@@ -82,15 +82,6 @@ const FLOW_SENSOR_OFFSET: usize = 0x29;
 
 pub const FLOW_TARGETS: std::ops::RangeInclusive<i32> = 500..=3000;
 
-const LIGHTING_BITS: [(usize, u8); 6] = [
-    (0xED, 0xFF),
-    (0xEF, 0x02),
-    (0x297, 0xFF),
-    (0x2C2, 0xFF),
-    (0x2C3, 0xFF),
-    (0x2C4, 0xFF),
-];
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Channel {
     Pump,
@@ -128,13 +119,15 @@ impl Channel {
         }
     }
 
-    pub fn factors(self) -> std::ops::Range<usize> {
-        let start = self.control_offset() + CONTROL_FACTORS;
-        start..start + 10
-    }
-
     pub fn has_flags(self) -> bool {
         self == Self::Fan
+    }
+
+    pub fn chart_maxima(self) -> std::ops::RangeInclusive<i32> {
+        match self {
+            Self::Pump => 100..=10_000,
+            Self::Fan => 100..=20_000,
+        }
     }
 
     pub fn has_flow(self) -> bool {
@@ -524,7 +517,7 @@ impl Settings {
             power_centipercent: u16_at(report, base + CONTROL_POWER),
             source: Source(u16_at(report, base + CONTROL_SOURCE)),
             target_centidegrees: i16_at(report, base + CONTROL_TARGET),
-            factors: std::array::from_fn(|i| u16_at(report, channel.factors().start + 2 * i)),
+            factors: std::array::from_fn(|i| u16_at(report, base + CONTROL_FACTORS + 2 * i)),
             curve_start_centidegrees: i16_at(report, base + CONTROL_CURVE_START),
             curve: std::array::from_fn(|i| CurvePoint {
                 centidegrees: i16_at(report, base + CONTROL_CURVE_TEMPERATURES + 2 * i),
@@ -564,7 +557,7 @@ impl Settings {
                 channel.setup_offset() + SETUP_MINIMUM,
                 SETUP_LEN - SETUP_MINIMUM,
             ));
-            spans.push((control, CONTROL_TARGET + 2));
+            spans.push((control, CONTROL_FACTORS + 10));
             spans.push((
                 control + CONTROL_CURVE_START,
                 CONTROL_LEN - CONTROL_CURVE_START,
@@ -580,9 +573,7 @@ impl Settings {
             known[ALARM_ENABLE_OFFSET + 1] |= low;
         }
         display::known_bits(&mut known);
-        for (offset, mask) in LIGHTING_BITS {
-            known[offset] |= mask;
-        }
+        lighting::known_bits(&mut known);
         (0..SETTINGS_REPORT_LEN - 2)
             .filter(|&offset| (self.report[offset] ^ other.report[offset]) & !known[offset] != 0)
             .collect()
@@ -626,11 +617,13 @@ mod tests {
     }
 
     #[test]
-    fn a_backup_explains_restorable_and_kept_fields_but_not_timing_or_other_bits() {
+    fn a_backup_explains_restorable_and_kept_fields_but_not_other_bits() {
         let mut report = [0; SETTINGS_REPORT_LEN];
         report[0] = SETTINGS_REPORT_ID;
         report[0x297] = 1;
         report[0xeb..0xed].copy_from_slice(&1000_u16.to_be_bytes());
+        report[0x36..0x38].copy_from_slice(&2000_u16.to_be_bytes());
+        report[0x3f..0x41].copy_from_slice(&5000_u16.to_be_bytes());
         report[0x324..0x326].copy_from_slice(&4500_i16.to_be_bytes());
         seal_report(&mut report);
         let pump = Settings::from_report(&report).unwrap();
@@ -639,30 +632,20 @@ mod tests {
             .unwrap()
             .with_alarm_limit(4000)
             .unwrap()
-            .with_lighting(
-                false,
-                2,
-                crate::octo::Hsv {
-                    hue: 700,
-                    saturation: 9,
-                    value: 77,
-                },
-            )
+            .with_lighting(false, 77, &crate::octo::Effect::Rain.defaults(0, 0, 0))
             .unwrap();
         for channel in Channel::ALL {
             for field in FanField::all(channel) {
                 let value = match field {
                     FanField::Mode => 2,
                     FanField::Flow => 500,
+                    FanField::ChartMaximum => 100,
                     _ => 1,
                 };
                 restored.set_control(channel, field, value).unwrap();
             }
         }
         let mut kept = restored.as_report().to_vec();
-        kept[0x2f] ^= 0x03;
-        kept[0x36] ^= 0x01;
-        kept[0x3f] ^= 0x01;
         kept[0x44] ^= 0x01;
         kept[0x99] ^= 0x01;
         kept[0x320] ^= 0xc0;
@@ -676,11 +659,14 @@ mod tests {
         for (offset, bit) in [
             (0x2f, 0x04),
             (0x38, 0x01),
-            (0x48, 0x01),
-            (0x9d, 0x80),
+            (0x52, 0x01),
+            (0xa8, 0x80),
             (0xee, 0x01),
             (0xef, 0x01),
-            (0x298, 0x01),
+            (0x293, 0x01),
+            (0x294, 0x01),
+            (0x296, 0x01),
+            (0x2da, 0x01),
             (0x320, 0x01),
             (0x321, 0x10),
         ] {

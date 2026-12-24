@@ -1,9 +1,11 @@
-use coldplate_engine::fans::CONTROLLER_SPEEDS;
+use coldplate_engine::fans::factors_choice;
 use coldplate_ipc::Request;
-use coldplate_ipc::d5next::{Lighting, ProfileEdit, ProfileKeep, Snapshot, changes_fan};
+use coldplate_ipc::d5next::{
+    Lighting, LightingField, ProfileEdit, ProfileKeep, Snapshot, changes_fan,
+};
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_proto::d5next::{Channel, FanField, Mode, Settings};
-use coldplate_proto::octo::Hsv;
+use coldplate_proto::d5next::{Channel, FanField, LED_PLACE_LEN, Mode, Settings};
+use coldplate_proto::octo::{Effect, Hsv, LedRecord};
 use slint::ComponentHandle;
 
 use super::super::{Awaiting, Controller, rgbpx, time_text};
@@ -42,21 +44,20 @@ fn mode_name(raw: i32) -> String {
     }
 }
 
-fn speed_name(factors: [u16; 5]) -> String {
-    let [p, i, d, reset_time, hysteresis] = factors.map(i32::from);
-    let factors = (p, i, d, reset_time, hysteresis);
-    match CONTROLLER_SPEEDS.iter().position(|speed| *speed == factors) {
+pub(super) fn speed_name(factors: [u16; 5]) -> String {
+    let [p, i, d, reset_time, hysteresis] = factors;
+    match factors_choice(factors.map(i32::from)) {
         // i18n: the fastest of five speeds a controller reacts at; +2 counts the steps above normal
-        Some(0) => tr("Fastest (+2)"),
+        0 => tr("Fastest (+2)"),
         // i18n: a speed a controller reacts at, one step above normal
-        Some(1) => tr("Faster (+1)"),
+        1 => tr("Faster (+1)"),
         // i18n: the middle one of five speeds a controller reacts at
-        Some(2) => tr("Normal speed"),
+        2 => tr("Normal speed"),
         // i18n: a speed a controller reacts at, one step below normal
-        Some(3) => tr("Slower (−1)"),
+        3 => tr("Slower (−1)"),
         // i18n: the slowest of five speeds a controller reacts at
-        Some(_) => tr("Slowest (−2)"),
-        None => {
+        4 => tr("Slowest (−2)"),
+        _ => {
             let reset_time = format!("{:.1}", f64::from(reset_time) / 10.0);
             let hysteresis = format!("{:.2}", f64::from(hysteresis) / 100.0);
             format!("P {p}, I {i}, D {d}, {reset_time} s, {hysteresis} K")
@@ -68,12 +69,12 @@ fn control_rows(channel: Channel, before: &Settings, after: &Settings) -> Vec<D5
     let mut rows = Vec::new();
     for field in FanField::all(channel) {
         let (from, to) = (field.get_on(channel, before), field.get_on(channel, after));
-        if from == to {
+        if from == to || field.factor() {
             continue;
         }
         let shown = |raw| match field {
             FanField::Mode => mode_name(raw),
-            _ => percent(raw),
+            _ => control::setup_value(field, raw).unwrap_or_else(|| percent(raw)),
         };
         rows.push(D5PageChange {
             from,
@@ -102,30 +103,6 @@ fn control_rows(channel: Channel, before: &Settings, after: &Settings) -> Vec<D5
             speed_name(to),
         ));
     }
-    let shown = |on: bool| if on { tr("On") } else { tr("Off") };
-    for (label, from, to) in [
-        (
-            tr("Never go below the minimum (unconfirmed)"),
-            was.hold_min,
-            is.hold_min,
-        ),
-        (
-            tr("Full power until it turns (unconfirmed)"),
-            was.start_boost,
-            is.start_boost,
-        ),
-    ] {
-        if from != to {
-            rows.push(text(label, shown(from), shown(to)));
-        }
-    }
-    if was.chart_max != is.chart_max {
-        rows.push(text(
-            tr("Top of the speed scale"),
-            trf("{0} rpm", &[&was.chart_max]),
-            trf("{0} rpm", &[&is.chart_max]),
-        ));
-    }
     rows
 }
 
@@ -134,26 +111,65 @@ fn colour_name(colour: Hsv) -> String {
     format!("#{red:02X}{green:02X}{blue:02X}")
 }
 
-fn lighting_rows(before: &Settings, after: &Settings) -> Vec<D5PageChange> {
-    let (was, is) = (Lighting::from(before), Lighting::from(after));
-    let shown = |on: bool| if on { tr("On") } else { tr("Off") };
+pub(super) fn lighting_rows(before: &Settings, after: &Settings) -> Vec<D5PageChange> {
+    let value = |field, settings: &Settings| match field {
+        LightingField::Enabled if settings.leds_enabled() => tr("On"),
+        LightingField::Enabled => tr("Off"),
+        LightingField::Brightness => {
+            format!("{:.1} %", f64::from(settings.led_brightness()) / 2.55)
+        }
+        LightingField::Effect => rgbpx::code_name(settings.led_record().effect),
+        LightingField::Colour => colour_name(settings.led_record().colours[0]),
+    };
+    let mut rows: Vec<_> = Lighting::changes(before, after)
+        .into_iter()
+        .map(|field| {
+            let label = match field {
+                LightingField::Enabled => tr("Lighting"),
+                LightingField::Brightness => tr("Brightness"),
+                LightingField::Effect => tr("Effect"),
+                LightingField::Colour => tr("Base colour"),
+            };
+            text(label, value(field, before), value(field, after))
+        })
+        .collect();
+    rows.extend(effect_rows(before, after));
+    rows
+}
+
+pub(super) fn effect_rows(before: &Settings, after: &Settings) -> Vec<D5PageChange> {
+    let (mut old, new) = (before.led_record(), after.led_record());
+    old.colours[0] = new.colours[0];
+    if old.to_bytes()[LED_PLACE_LEN..] == new.to_bytes()[LED_PLACE_LEN..] {
+        return Vec::new();
+    }
+    let values = |record: &LedRecord| {
+        let mut rows = Vec::new();
+        if let Some(effect) = Effect::from_code(record.effect) {
+            let random = rgbpx::colours_are_random(record, effect);
+            rgbpx::effect_rows(record, effect, random, &mut rows);
+        }
+        rows.retain(|row| row.key != "colour0");
+        rows
+    };
+    let same = old.effect == new.effect;
+    let was = if same { values(&old) } else { Vec::new() };
     let mut rows = Vec::new();
-    if was.enabled != is.enabled {
-        rows.push(text(tr("Lighting"), shown(was.enabled), shown(is.enabled)));
+    for row in values(&new) {
+        let Some(is) = rgbpx::row_value(&row) else {
+            continue;
+        };
+        let from = was
+            .iter()
+            .find(|old| old.key == row.key)
+            .and_then(rgbpx::row_value)
+            .unwrap_or_else(|| "–".to_owned());
+        if from != is {
+            rows.push(text(row.label.into(), from, is));
+        }
     }
-    if was.effect != is.effect {
-        rows.push(text(
-            tr("Effect"),
-            rgbpx::code_name(was.effect),
-            rgbpx::code_name(is.effect),
-        ));
-    }
-    if was.colour() != is.colour() {
-        rows.push(text(
-            tr("Base colour"),
-            colour_name(was.colour()),
-            colour_name(is.colour()),
-        ));
+    if same && rows.is_empty() {
+        rows.push(text(tr("Effect settings"), tr("Saved"), tr("Changed")));
     }
     rows
 }
@@ -180,12 +196,7 @@ fn changes(before: &Settings, after: &Settings) -> Vec<D5PageChange> {
     .into_iter()
     .flat_map(|(page, rows)| rows.into_iter().map(move |change| row(&page, change)))
     .collect();
-    let named = |offset: &usize| {
-        Channel::ALL
-            .iter()
-            .any(|channel| channel.factors().contains(offset))
-    };
-    if !before.unexplained_differences(after).iter().all(named) {
+    if !before.unexplained_differences(after).is_empty() {
         rows.push(text(
             tr("Settings Coldplate does not know"),
             tr("Saved"),

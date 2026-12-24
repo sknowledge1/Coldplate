@@ -382,7 +382,7 @@ def collect():
     read = {}
     tests = set()
     sources = (ROOT / "crates").glob("*/src/**/*.rs")
-    for path in sorted([*sources, *collector.glob("*.rs")]):
+    for path in sorted([*sources, *collector.glob("*.rs"), *collector.glob("*/*.rs")]):
         where = path.relative_to(ROOT).as_posix()
         read[path], modules = without_tests(list(rust_tokens(path.read_text("utf-8"), where)))
         own = path.name in ("lib.rs", "main.rs", "mod.rs")

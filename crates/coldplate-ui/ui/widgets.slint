@@ -271,6 +271,7 @@ export component IconButton inherits Rectangle {
     in property <bool> checkable;
     in property <bool> checked;
     in property <string> tip: root.label;
+    in property <bool> takes-focus;
     property <int> ticket;
     callback clicked;
 
@@ -299,6 +300,11 @@ export component IconButton inherits Rectangle {
                 root.ticket = Tip.point(root.tip, root.absolute-position.x, root.absolute-position.y, root.height, false, false);
             } else {
                 Tip.leave(root.ticket);
+            }
+        }
+        pointer-event(event) => {
+            if root.takes-focus && event.kind == PointerEventKind.down {
+                keys.focus();
             }
         }
         clicked => {

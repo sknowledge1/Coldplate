@@ -8,6 +8,8 @@ export struct D5FanChange {
     flow: bool,
     before: int,
     after: int,
+    before-text: string,
+    after-text: string,
 }
 
 export struct D5PageChange {
@@ -52,7 +54,13 @@ export struct D5Lighting {
     colour: PropRow,
     hue: int,
     saturation: int,
+    value: int,
     known: bool,
+    effects-editable: bool,
+    rainbow: bool,
+    speed: PropRow,
+    range: PropRow,
+    reverse: PropRow,
 }
 
 export struct D5Setup {
@@ -60,6 +68,7 @@ export struct D5Setup {
     lights: D5Lighting,
     stored-lights: D5Lighting,
     lights-changed: bool,
+    light-changes: [D5PageChange],
     lights-previous: bool,
     lights-original: bool,
     session: int,
@@ -107,6 +116,10 @@ export struct D5Setup {
     profile-name: string,
     fan-unsure: bool,
     fan-changed: bool,
+    user-defined: bool,
+    speed-problem: string,
+    setup-problem: string,
+    limits-pending: bool,
     pump: FanSetup,
     fan: FanSetup,
 }

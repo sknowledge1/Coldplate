@@ -8,7 +8,15 @@ pub enum FanField {
     Minimum,
     Maximum,
     Fallback,
+    ChartMaximum,
+    StartBoost,
+    HoldMinimum,
     Target,
+    FactorP,
+    FactorI,
+    FactorD,
+    ResetTime,
+    Hysteresis,
     Startup,
     Flow,
     Temperature(Point),
@@ -16,6 +24,15 @@ pub enum FanField {
 }
 
 impl FanField {
+    pub const FACTORS: [Self; 5] = [
+        Self::FactorP,
+        Self::FactorI,
+        Self::FactorD,
+        Self::ResetTime,
+        Self::Hysteresis,
+    ];
+    pub const SETUP: [Self; 3] = [Self::ChartMaximum, Self::StartBoost, Self::HoldMinimum];
+
     pub fn all(channel: Channel) -> impl Iterator<Item = Self> {
         [
             Self::Mode,
@@ -27,6 +44,9 @@ impl FanField {
             Self::Startup,
         ]
         .into_iter()
+        .chain(Self::SETUP)
+        .filter(move |field| field.flag().is_none() || channel.has_flags())
+        .chain(Self::FACTORS)
         .chain(channel.has_flow().then_some(Self::Flow))
         .chain(Point::all().flat_map(|p| [Self::Temperature(p), Self::Output(p)]))
     }
@@ -38,7 +58,15 @@ impl FanField {
             Self::Minimum => "minimum-power",
             Self::Maximum => "maximum-power",
             Self::Fallback => "fallback-power",
+            Self::ChartMaximum => "chart-maximum-speed",
+            Self::StartBoost => "start-boost",
+            Self::HoldMinimum => "hold-minimum-power",
             Self::Target => "target-temperature",
+            Self::FactorP => "factor-p",
+            Self::FactorI => "factor-i",
+            Self::FactorD => "factor-d",
+            Self::ResetTime => "reset-time",
+            Self::Hysteresis => "hysteresis",
             Self::Startup => "startup-temperature",
             Self::Flow => "flow",
             Self::Temperature(p) => return format!("curve{}.temperature", p.number()),
@@ -79,7 +107,12 @@ impl FanField {
                 _ => return Err(tr("Choose power-preset, target-temperature or curve.")),
             }
         } else {
-            let decimals = if self == Self::Flow { 1 } else { 2 };
+            let decimals = match self {
+                Self::FactorP | Self::FactorI | Self::FactorD => 0,
+                _ if self.setup() => 0,
+                Self::Flow | Self::ResetTime => 1,
+                _ => 2,
+            };
             parse_decimal(value, decimals).map_err(|e| e.to_string())?
         };
         self.check(channel, raw)?;
@@ -93,9 +126,16 @@ impl FanField {
             Self::Minimum => setup + SETUP_MINIMUM,
             Self::Maximum => setup + SETUP_MAXIMUM,
             Self::Fallback => setup + SETUP_FALLBACK,
+            Self::ChartMaximum => setup + SETUP_CHART_RPM,
+            Self::StartBoost | Self::HoldMinimum => setup + SETUP_FLAGS,
             Self::Mode => control + CONTROL_MODE,
             Self::Power => control + CONTROL_POWER,
             Self::Target => control + CONTROL_TARGET,
+            Self::FactorP => control + CONTROL_FACTORS,
+            Self::FactorI => control + CONTROL_FACTORS + 2,
+            Self::FactorD => control + CONTROL_FACTORS + 4,
+            Self::ResetTime => control + CONTROL_FACTORS + 6,
+            Self::Hysteresis => control + CONTROL_FACTORS + 8,
             Self::Startup => control + CONTROL_CURVE_START,
             Self::Flow => control + CONTROL_FLOW,
             Self::Temperature(p) => control + CONTROL_CURVE_TEMPERATURES + 2 * p.index(),
@@ -107,17 +147,39 @@ impl FanField {
         matches!(self, Self::Target | Self::Startup | Self::Temperature(_))
     }
 
+    pub fn factor(self) -> bool {
+        Self::FACTORS.contains(&self)
+    }
+
+    pub fn setup(self) -> bool {
+        Self::SETUP.contains(&self)
+    }
+
+    pub fn flag(self) -> Option<u8> {
+        match self {
+            Self::HoldMinimum => Some(FLAG_HOLD_MINIMUM),
+            Self::StartBoost => Some(FLAG_START_BOOST),
+            _ => None,
+        }
+    }
+
     fn check(self, channel: Channel, value: i32) -> Result<(), String> {
-        let range = if self == Self::Mode {
+        let range = if self.flag().is_some() {
+            0..=1
+        } else if self == Self::ChartMaximum {
+            channel.chart_maxima()
+        } else if self == Self::Mode {
             0..=if channel.has_flow() { 3 } else { 2 }
         } else if self == Self::Flow {
             FLOW_TARGETS
+        } else if self.factor() {
+            0..=u16::MAX.into()
         } else if self.temperature() {
             -5000..=15000
         } else {
             0..=10000
         };
-        if !range.contains(&value) {
+        if self.flag().is_some_and(|_| !channel.has_flags()) || !range.contains(&value) {
             let name = self.name();
             return Err(match channel {
                 Channel::Fan => trf(
@@ -141,6 +203,8 @@ impl FanField {
         let at = self.position(channel);
         if self == Self::Mode {
             settings.report[at].into()
+        } else if let Some(mask) = self.flag() {
+            i32::from(settings.report[at] & mask != 0)
         } else if self.temperature() {
             i16_at(&settings.report, at).into()
         } else {
@@ -167,6 +231,8 @@ impl Settings {
         let at = field.position(channel);
         if field == FanField::Mode {
             self.report[at] = value as u8;
+        } else if let Some(mask) = field.flag() {
+            self.report[at] = self.report[at] & !mask | if value != 0 { mask } else { 0 };
         } else {
             self.report[at..at + 2].copy_from_slice(&(value as i16).to_be_bytes());
         }
@@ -235,7 +301,7 @@ mod tests {
         report[0] = SETTINGS_REPORT_ID;
         report[0x30..0x36].fill(0);
         report[0x41..0x44].fill(0);
-        report[0x46..0x48].fill(0);
+        report[0x46..0x52].fill(0);
         report[0x54..0x96].fill(0);
         seal_report(&mut report);
         let original = Settings::from_report(&report).unwrap();
@@ -246,6 +312,11 @@ mod tests {
             (Maximum, 0x32, 10000),
             (Fallback, 0x34, 8000),
             (Target, 0x46, 3160),
+            (FactorP, 0x48, 30000),
+            (FactorI, 0x4a, 800),
+            (FactorD, 0x4c, 500),
+            (ResetTime, 0x4e, 600),
+            (Hysteresis, 0x50, 1000),
             (Startup, 0x54, -50),
         ];
         for p in Point::all() {
@@ -266,6 +337,52 @@ mod tests {
             assert_eq!(field.get(&changed), value);
             changed.set_fan(field, 0).unwrap();
             assert_eq!(changed, original);
+        }
+    }
+
+    #[test]
+    fn each_switch_and_chart_maximum_changes_only_its_own_bits_and_the_checksum() {
+        use FanField::*;
+        let mut report = [0xa4; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[0x36..0x38].copy_from_slice(&2000_u16.to_be_bytes());
+        report[0x3f..0x41].copy_from_slice(&5000_u16.to_be_bytes());
+        seal_report(&mut report);
+        let original = Settings::from_report(&report).unwrap();
+        for (channel, field, value, at, bytes) in [
+            (Channel::Fan, HoldMinimum, 1, 0x2f, &[0xa5][..]),
+            (Channel::Fan, StartBoost, 1, 0x2f, &[0xa6]),
+            (Channel::Fan, ChartMaximum, 100, 0x36, &[0x00, 0x64]),
+            (Channel::Fan, ChartMaximum, 20000, 0x36, &[0x4e, 0x20]),
+            (Channel::Pump, ChartMaximum, 100, 0x3f, &[0x00, 0x64]),
+            (Channel::Pump, ChartMaximum, 10000, 0x3f, &[0x27, 0x10]),
+        ] {
+            let mut changed = original.clone();
+            changed.set_control(channel, field, value).unwrap();
+            let mut expected = report;
+            expected[at..at + bytes.len()].copy_from_slice(bytes);
+            seal_report(&mut expected);
+            assert_eq!(changed.as_report(), expected, "{}", field.name());
+            assert_eq!(field.get_on(channel, &changed), value);
+            let stored = field.get_on(channel, &original);
+            changed.set_control(channel, field, stored).unwrap();
+            assert_eq!(changed, original);
+        }
+        for (channel, field, value) in [
+            (Channel::Fan, ChartMaximum, 99),
+            (Channel::Fan, ChartMaximum, 20001),
+            (Channel::Pump, ChartMaximum, 99),
+            (Channel::Pump, ChartMaximum, 10001),
+            (Channel::Fan, StartBoost, 2),
+            (Channel::Pump, StartBoost, 0),
+            (Channel::Pump, HoldMinimum, 1),
+        ] {
+            let mut changed = original.clone();
+            assert!(changed.set_control(channel, field, value).is_err());
+            assert_eq!(changed, original);
+        }
+        for field in [HoldMinimum, StartBoost] {
+            assert!(FanField::named_on(Channel::Pump, &field.name()).is_err());
         }
     }
 }

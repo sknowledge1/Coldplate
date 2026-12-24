@@ -14,7 +14,7 @@
     },
     {
       "part": "D5 NEXT RGBpx",
-      "result": "The demo changed effect, colour and brightness. On two simulated pumps we switched off one set of LEDs and restored it. We checked the six bytes, reserved bits, undo after fan and calibration changes, restart, old clients, stale reads, backup failure and failed saves."
+      "result": "The demo changed effect, colour and brightness. On two simulated pumps we switched off one set of LEDs and restored it. We checked reserved bits, undo after fan and calibration changes, stale reads, backup failure and failed saves. All 14 effects wrote their default settings and kept the strip, first LED and length. Rotating rainbow's speed, colour range and direction each changed one byte and the checksum. Previous and original settings, a profile switch and a restart brought every byte back. An older window could not write an effect. No hardware test."
     },
     {
       "part": "D5 NEXT pump",
@@ -23,6 +23,14 @@
     {
       "part": "D5 NEXT fan",
       "result": "On two simulated pumps we changed one fan. We checked all three modes, curve points, limits and undo across a calibration. The pump controller and the second device stayed unchanged. Missing confirmation, a changed report or an alarm blocked a write."
+    },
+    {
+      "part": "D5 NEXT controller speed",
+      "result": "Tests wrote all five presets to the pump and the fan and checked the bytes, the checksum and byte-for-byte undo. On a simulated pump a preset survived a restart, and previous and original settings and a backup returned their bytes. With an older service the window asked for an update and wrote nothing. The demo switched profiles with different speeds. The pump's presets and typed fields match a recording of the Windows software. For the fan only the two fastest were recorded. No real pump tested."
+    },
+    {
+      "part": "D5 NEXT switches, speed scale and limits",
+      "result": "On a simulated pump we switched start boost and hold minimum and set the top of the speed scale of pump and fan. Each changed only its own bytes and the checksum. The values survived a restart, and previous and original settings, a backup and a profile switch brought them back. With an older service the window asked for an update and wrote nothing. We moved the power sliders by mouse and keyboard and opened the limits in a power preset. With all sections folded, a missing coolant reading still showed its warning until it returned. The demo followed in German. The ranges match a recording of the Windows software. No real pump tested."
     },
     {
       "part": "D5 NEXT coolant alarm limit",

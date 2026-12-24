@@ -8,6 +8,7 @@ import { RangeSlider } from "fans-page.slint";
 import { App, DeviceView, FanConfig, FanInput, FanReadings, FanSetup, FlowAddress, FollowChoice, QuadroChange } from "state.slint";
 import { ChannelEditor } from "quadro-names.slint";
 import { Lighting } from "quadro-lighting.slint";
+import { PageArea } from "workflow-lighting.slint";
 import { Backups, FeedReview, Sensors } from "quadro-sensors.slint";
 import { SpeedPeak } from "speed-scale.slint";
 import { Button, Expander, FanTile, HelpButton, Panel, SelectableText, Units, NumberField, Toggle, Slider } from "widgets.slint";
@@ -87,10 +88,12 @@ component FanTiles inherits Rectangle {
 }
 
 component FanStatus inherits Panel {
+    in property <length> page-top;
+    in property <length> page-height;
     property <FanReadings> live: App.other-fans[App.other-fan];
     foldable: true;
     title: @tr("Status");
-    ChannelHistory {
+    if !root.folded: ChannelHistory {
         channel: {
             output: root.live.output,
             fraction: root.live.output-fraction,
@@ -98,11 +101,18 @@ component FanStatus inherits Panel {
             power: root.live.power,
             voltage: root.live.voltage,
             current: root.live.current,
+            watts: root.live.watts,
+            volts: root.live.volts,
+            amps: root.live.amps,
         };
+        top-watts: 15;
+        top-amps: 2.5;
         speed-fraction: root.live.speed-fraction;
         top: root.live.speed-scale.top;
         // i18n: a screen reader's name for the chart of a fan's last minutes; {0} is its speed, {1} its current, both with their units
         label: @tr("Rotation speed and current over time, now {0} and {1}", root.live.speed, root.live.current);
+        page-top: root.page-top;
+        page-height: root.page-height;
     }
 }
 
@@ -535,6 +545,7 @@ component Setup inherits Panel {
     callback rename();
     property <FanReadings> live: App.other-fans[App.other-fan];
     property <bool> automatic: root.live.speed-scale.automatic;
+    property <bool> following: root.fan.mode >= 3;
     foldable: true;
     title: @tr("Fan Setup");
     HorizontalLayout {
@@ -557,14 +568,25 @@ component Setup inherits Panel {
         alignment: start;
         spacing: 15px;
         height: 25px;
-        Label { text: @tr("Top of the speed scale"); }
+        HorizontalLayout {
+            spacing: 6px;
+            Label { text: @tr("Top of the speed scale"); }
+            if !root.following: VerticalLayout {
+                alignment: center;
+                HelpButton {
+                    label: @tr("Top of the speed scale");
+                    // i18n: about the saved maximum of a fan's speed bar and chart; "Automatic" is the switch beside it
+                    text: @tr("The saved maximum of the speed bar and chart. With Automatic on, it applies until a peak is recorded. Then both end just above the peak. It does not limit the fan.");
+                }
+            }
+        }
         NumberField {
             width: 70px;
             scope: App.setup-session * 100 + App.other-fan * 20;
             label: @tr("Top of the speed scale");
             unit: "rpm";
-            enabled: root.editing && !root.automatic;
-            value: root.automatic ? root.live.speed-scale.top : root.fan.chart-max;
+            enabled: root.editing && !(root.following && root.automatic);
+            value: root.following && root.automatic ? root.live.speed-scale.top : root.fan.chart-max;
             maximum: 65535;
             step: 100;
             refuse-outside: true;
@@ -707,6 +729,9 @@ component Address inherits Panel {
 
 export component QuadroSetup inherits ReviewWorkflow {
     in property <length> room;
+    in property <length> page-top;
+    in property <length> page-height;
+    in property <PageArea> page;
     property <bool> fans: App.other-view == DeviceView.fans;
     property <bool> sensors: App.other-view == DeviceView.sensors;
     property <bool> names: App.other-view == DeviceView.names;
@@ -768,7 +793,10 @@ export component QuadroSetup inherits ReviewWorkflow {
         color: Theme.warning;
         text: App.quadro-aquabus-link;
     }
-    if root.fans: FanStatus { }
+    if root.fans: FanStatus {
+        page-top: root.page-top;
+        page-height: root.page-height;
+    }
     if root.sensors && !root.reviewing: Sensors {
         selected <=> root.sensor;
         editable: root.editing;
@@ -793,6 +821,7 @@ export component QuadroSetup inherits ReviewWorkflow {
     if root.names && root.editing && App.channel-names.length > 0: ChannelEditor { group <=> root.name-group; }
     if root.lighting && root.ready && !root.reviewing && App.light-rows.length > 0: Lighting {
         room: root.room;
+        page: root.page;
         editing: root.editing && App.can-light-quadro;
     }
     if root.details && root.ready && !root.reviewing && App.setup-comparison == "": Address { editing: root.editing; }

@@ -1049,17 +1049,20 @@ impl Controller {
     }
 
     fn source_rows(&self, record: &LedRecord, effect: Effect, rows: &mut Vec<PropRow>) {
-        rows.push(heading_row(&tr("Data Source")));
         let raws = source_raws();
         let names = self.source_names();
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
         let source = i32::from(record.source);
-        rows.push(picker_row(
+        let picker = picker_row(
             "source",
             &tr("Data source"),
             &names,
             raws.iter().position(|raw| *raw == source).unwrap_or(0),
-        ));
+        );
+        match rows.iter().position(|row| row.key == "colour0" && row.on) {
+            Some(wheel) => rows.insert(wheel + 1, picker),
+            None => rows.extend([heading_row(&tr("Data Source")), picker]),
+        }
         follow_rows(record, effect, rows);
     }
 

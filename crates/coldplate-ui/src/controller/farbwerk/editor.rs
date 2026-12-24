@@ -1,24 +1,24 @@
 use std::rc::Rc;
 
 use coldplate_ipc::farbwerk::{self, Slot, copy_effect, number_of_colours, shows_colour, switches};
-use coldplate_ipc::i18n::{tr, trc, trf};
+use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::rgbpx::{Control, controls};
 use coldplate_proto::farbwerk360::{
     CONTROLLER_LEDS, Controller, EFFECTS, FIRST_LED_LIMIT, LedField, PALETTE_COLOURS, Route,
     STRIP_COUNT, Setting, Settings,
 };
-use coldplate_proto::octo::Effect;
-use slint::{ModelRc, VecModel};
+use coldplate_proto::octo::{Effect, Hsv, LedRecord};
+use slint::{Color, ModelRc, VecModel};
 
 use super::super::props::{
     colour_row, note_row, number_row, picker_row, refusing, slider_row, switch_row, sync_props,
 };
 use super::super::rgbpx::{
     code_name, effect_changes, effect_description, effect_name, foreign_note, label,
-    preview::ringed,
+    preview::{self, ringed},
 };
 use crate::pages::palette::Colour;
-use crate::{FarbwerkPosition, FarbwerkSetup, FarbwerkStrip, PropRow, QuadroLight};
+use crate::{EffectChoices, FarbwerkPosition, FarbwerkSetup, FarbwerkStrip, PropRow, QuadroLight};
 
 fn name(led: Controller) -> String {
     trf("Controller {0}", &[&led.number()])
@@ -141,6 +141,53 @@ fn palette(
     ));
 }
 
+fn sample(settings: &Settings, route: Route) -> Option<Vec<Color>> {
+    let led = route.controller;
+    let effect = settings.effect(led)?;
+    let mut record: LedRecord =
+        effect.defaults(route.strip, route.first_led, CONTROLLER_LEDS as u8);
+    record.flags = settings.get(Setting::Led(led, LedField::Flags))? as u16;
+    for (index, parameter) in record.parameters.iter_mut().enumerate() {
+        if let Some(value) = settings.get(Setting::Led(led, LedField::Parameter(index as u8))) {
+            *parameter = value as i16;
+        }
+    }
+    for (index, colour) in record.colours.iter_mut().enumerate() {
+        if shows_colour(settings, led, index as u8) {
+            let rgb =
+                Colour::rgb(settings.get(Setting::Led(led, LedField::Colour(index as u8)))? as u32);
+            *colour = Hsv::from_rgb(rgb.red(), rgb.green(), rgb.blue());
+        }
+    }
+    Some(preview::colours(effect, &record))
+}
+
+fn effect_choices(before: &Settings, current: &Settings, route: Route) -> EffectChoices {
+    let led = route.controller;
+    let samples: Vec<_> = (0..EFFECTS.len())
+        .map(|index| {
+            edit(before, current, Some(led), "effect", &index.to_string())
+                .and_then(|next| sample(&next, route))
+                .unwrap_or_default()
+                .as_slice()
+                .into()
+        })
+        .collect();
+    EffectChoices {
+        key: "effect".into(),
+        current: EFFECTS
+            .iter()
+            .position(|&e| current.effect(led) == Some(e))
+            .map_or(-1, |index| index as i32),
+        names: EFFECTS.map(|e| effect_name(e).into()).as_slice().into(),
+        descriptions: EFFECTS
+            .map(|e| effect_description(e).into())
+            .as_slice()
+            .into(),
+        samples: samples.as_slice().into(),
+    }
+}
+
 fn fields(settings: &Settings, route: Route) -> Vec<PropRow> {
     let led = route.controller;
     let Some(effect) = settings.effect(led) else {
@@ -154,10 +201,10 @@ fn fields(settings: &Settings, route: Route) -> Vec<PropRow> {
         ))];
     }
     let mut rows = vec![
+        note_row(effect_description(effect)),
         picker_row(
             "strip",
-            // i18n: the RGBpx connector the LEDs are on
-            &trc("connector", "Output"),
+            &tr("LED output"),
             &["RGBpx 1", "RGBpx 2", "RGBpx 3", "RGBpx 4"],
             usize::from(route.strip),
         ),
@@ -178,7 +225,6 @@ fn fields(settings: &Settings, route: Route) -> Vec<PropRow> {
                 .position(|&e| e == effect)
                 .unwrap_or_default(),
         ),
-        note_row(effect_description(effect)),
     ];
     for control in controls(effect) {
         match control {
@@ -236,6 +282,7 @@ fn fields(settings: &Settings, route: Route) -> Vec<PropRow> {
 
 pub(super) fn show(
     setup: &mut FarbwerkSetup,
+    before: &Settings,
     settings: &Settings,
     selected: &mut Option<Controller>,
     model: &Rc<VecModel<PropRow>>,
@@ -278,6 +325,10 @@ pub(super) fn show(
                     .map(|row| row.colour)
                     .collect();
                 light.colours = colours.as_slice().into();
+                if !setup.locked && rows.iter().any(|row| row.key == "effect") {
+                    light.effects = effect_choices(before, settings, route);
+                    rows.retain(|row| row.key != "effect");
+                }
                 setup.current = light.clone();
                 if farbwerk::can_move(settings, led) {
                     setup.position = FarbwerkPosition {

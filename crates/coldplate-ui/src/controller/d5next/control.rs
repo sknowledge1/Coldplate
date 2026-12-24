@@ -1,12 +1,16 @@
+use coldplate_engine::fans::{USER_DEFINED, speed_factors};
 use coldplate_ipc::SettingChange;
 use coldplate_ipc::curve;
-use coldplate_ipc::d5next::{Snapshot, fan_changes, lowest_cause, pump_changes};
+use coldplate_ipc::d5next::{
+    Snapshot, accept_control, changes_factors, fan_changes, lowest_cause, pump_changes,
+};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::d5next::{Channel, FanField, Mode, Settings};
 use slint::{ComponentHandle, SharedString};
 
 use super::super::Controller;
-use super::output;
+use super::profile::speed_name;
+use super::{output, update_for_pages};
 use crate::{App, D5FanChange, D5Setup, DeviceView};
 
 pub(super) fn changes(channel: Channel, before: &Settings, after: &Settings) -> Vec<SettingChange> {
@@ -34,7 +38,15 @@ pub(super) fn label(field: FanField) -> String {
         FanField::Minimum => tr("Minimum power"),
         FanField::Maximum => tr("Maximum power"),
         FanField::Fallback => tr("Fallback power"),
+        FanField::ChartMaximum => tr("Top of the speed scale"),
+        FanField::StartBoost => tr("Full power until it turns"),
+        FanField::HoldMinimum => tr("Never go below the minimum"),
         FanField::Target => tr("Target temperature"),
+        FanField::FactorP
+        | FanField::FactorI
+        | FanField::FactorD
+        | FanField::ResetTime
+        | FanField::Hysteresis => tr("Controller speed"),
         FanField::Flow => tr("Target flow"),
         FanField::Startup => tr("Startup temperature"),
         FanField::Temperature(p) => trf("Point {0} temperature", &[&p.number()]),
@@ -42,22 +54,52 @@ pub(super) fn label(field: FanField) -> String {
     }
 }
 
+pub(super) fn setup_value(field: FanField, value: i32) -> Option<String> {
+    match (field, value) {
+        (FanField::ChartMaximum, rpm) => Some(trf("{0} rpm", &[&rpm])),
+        (FanField::StartBoost | FanField::HoldMinimum, 0) => Some(tr("Off")),
+        (FanField::StartBoost | FanField::HoldMinimum, _) => Some(tr("On")),
+        _ => None,
+    }
+}
+
+pub(super) fn limits_differ(channel: Channel, before: &Settings, after: &Settings) -> bool {
+    [FanField::Minimum, FanField::Maximum, FanField::Fallback]
+        .into_iter()
+        .any(|field| field.get_on(channel, before) != field.get_on(channel, after))
+}
+
 pub(super) fn differences(
     channel: Channel,
     before: &Settings,
     after: &Settings,
 ) -> Vec<D5FanChange> {
-    FanField::all(channel)
-        .filter(|f| f.get_on(channel, before) != f.get_on(channel, after))
-        .map(|key| D5FanChange {
-            label: label(key).into(),
-            mode: key == FanField::Mode,
-            temperature: key.temperature(),
-            flow: key == FanField::Flow,
-            before: key.get_on(channel, before),
-            after: key.get_on(channel, after),
+    let mut rows: Vec<_> = FanField::all(channel)
+        .filter(|f| !f.factor() && f.get_on(channel, before) != f.get_on(channel, after))
+        .map(|key| {
+            let (from, to) = (key.get_on(channel, before), key.get_on(channel, after));
+            let text = |value| setup_value(key, value).unwrap_or_default().into();
+            D5FanChange {
+                label: label(key).into(),
+                mode: key == FanField::Mode,
+                temperature: key.temperature(),
+                flow: key == FanField::Flow,
+                before: from,
+                after: to,
+                before_text: text(from),
+                after_text: text(to),
+            }
         })
-        .collect()
+        .collect();
+    if changes_factors(channel, before, after) {
+        rows.push(D5FanChange {
+            label: tr("Controller speed").into(),
+            before_text: speed_name(before.control(channel).factors).into(),
+            after_text: speed_name(after.control(channel).factors).into(),
+            ..Default::default()
+        });
+    }
+    rows
 }
 
 pub(super) fn show_lowest(setup: &mut D5Setup, before: &Settings, after: &Settings) {
@@ -120,6 +162,12 @@ impl Controller {
 
     fn edit_d5_control(&mut self, channel: Channel, field: &str, value: i32) {
         self.change_d5_control(channel, field, |draft| {
+            if field == "controller-speed" {
+                for (key, value) in FanField::FACTORS.into_iter().zip(speed_factors(value)) {
+                    draft.set_control(channel, key, value)?;
+                }
+                return Ok(());
+            }
             let key = FanField::named_on(channel, field)?;
             draft.set_control(channel, key, value)
         });
@@ -164,6 +212,14 @@ impl Controller {
         };
         setup.saved = false;
         setup.review = false;
+        setup.user_defined = match field {
+            "user-defined" => true,
+            "controller-speed" | "discard" | "previous" | "original" => false,
+            _ => setup.user_defined,
+        };
+        setup.speed_problem = SharedString::default();
+        setup.setup_problem = SharedString::default();
+        let protocol = self.protocol;
         let update = match field {
             "discard" => {
                 *draft = before.clone();
@@ -178,8 +234,20 @@ impl Controller {
                 };
                 apply(channel, snapshot, undo).map(|after| *draft = after)
             }
-            "review" | "back" => Ok(()),
-            _ => change(draft),
+            "review" | "back" | "user-defined" => Ok(()),
+            _ => {
+                let mut next = draft.clone();
+                change(&mut next).map(|()| {
+                    if !accept_control(protocol, channel, &before, draft, next) {
+                        let problem = if FanField::named(field).is_ok_and(FanField::setup) {
+                            &mut setup.setup_problem
+                        } else {
+                            &mut setup.speed_problem
+                        };
+                        *problem = update_for_pages().into();
+                    }
+                })
+            }
         };
         let pending = changes(channel, &before, draft);
         setup.warning = update
@@ -194,7 +262,11 @@ impl Controller {
             .unwrap_or_default()
             .into();
         setup.review = field == "review" && setup.warning.is_empty() && !pending.is_empty();
-        let shown = output(draft, channel);
+        let mut shown = output(draft, channel);
+        if setup.user_defined {
+            shown.fan.speed_choice = USER_DEFINED as i32;
+        }
+        setup.limits_pending = limits_differ(channel, &before, draft);
         let listed: Vec<_> = differences(channel, &before, draft);
         match channel {
             Channel::Fan => {

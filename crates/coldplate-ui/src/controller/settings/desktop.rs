@@ -145,7 +145,7 @@ impl Controller {
         let wanted = app
             .get_other_devices()
             .row_data(app.get_other_selected() as usize)
-            .and_then(|device| device.missing.row_data(app.get_other_missing() as usize));
+            .and_then(|device| device.pages.row_data(app.get_other_missing() as usize));
         self.create_report(wanted.as_ref().map(|page| page.request.as_str()));
     }
 

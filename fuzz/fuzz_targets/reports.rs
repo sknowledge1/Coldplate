@@ -222,8 +222,8 @@ fn d5next(body: &[u8]) {
         let _ = settings.check_fan();
         let copy = settings.with_lighting(
             settings.leds_enabled(),
-            settings.led_effect(),
-            settings.led_colour(),
+            settings.led_brightness(),
+            &settings.led_record(),
         );
         assert_eq!(copy.as_ref(), Ok(&settings));
         let mut draft = settings.clone();

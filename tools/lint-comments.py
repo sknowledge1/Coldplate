@@ -42,6 +42,7 @@ SHELLS = {".sh", ".bash"}
 
 EXTRACTED = re.compile(
     r"crates/[^/]+/src/.+\.rs|crates/coldplate-ui/ui/[^/]+\.slint|crates/coldplate-engine/src/web/page\.js"
+    r"|collect_devices/source/(?:[^/]+/)?[^/]+\.rs|collect_devices/source/[^/]+\.slint"
 )
 MARKS = {
     "rust": re.compile(r'(?<![\w.])(?:tr|trf|trn|trc|tr_static|trc_static|tr_later)\s*\(\s*(?:r#*)?"'),
@@ -956,6 +957,12 @@ fn main() {
     let other =
         unsafe { read(pointer) };
     let path = "a/*b";
+}
+"""),
+    ("collect_devices/source/folder/sample.rs", [], """
+fn said() {
+    // i18n: {0} is a folder
+    let text = trf("Saved in {0}", &[&folder]);
 }
 """),
     ("crates/coldplate-ui/src/refused.rs", [

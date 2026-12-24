@@ -132,6 +132,7 @@ struct Models {
     fans_live: Rc<VecModel<FanLive>>,
     follow: Rc<VecModel<FollowChoice>>,
     history_ticks: Rc<VecModel<AxisTick>>,
+    fan_history_ticks: Rc<VecModel<AxisTick>>,
     curve_points: Rc<VecModel<PlotPoint>>,
     curve_x_ticks: Rc<VecModel<AxisTick>>,
     curve_temperatures: Rc<VecModel<i32>>,
@@ -319,6 +320,7 @@ impl Controller {
             fans_live: Rc::default(),
             follow: Rc::default(),
             history_ticks: Rc::default(),
+            fan_history_ticks: Rc::default(),
             curve_points: Rc::default(),
             curve_x_ticks: Rc::default(),
             curve_temperatures: Rc::default(),
@@ -337,7 +339,7 @@ impl Controller {
         octo.set_fans(ModelRc::from(models.fans.clone()));
         octo.set_fans_live(ModelRc::from(models.fans_live.clone()));
         octo.set_follow_choices(ModelRc::from(models.follow.clone()));
-        octo.set_fan_history_ticks(ModelRc::from(models.history_ticks.clone()));
+        octo.set_fan_history_ticks(ModelRc::from(models.fan_history_ticks.clone()));
         octo.set_curve_points(ModelRc::from(models.curve_points.clone()));
         octo.set_curve_x_ticks(ModelRc::from(models.curve_x_ticks.clone()));
         octo.set_curve_temperatures(ModelRc::from(models.curve_temperatures.clone()));
@@ -364,7 +366,6 @@ impl Controller {
         octo.set_alarm_states(ModelRc::from(models.alarm_states.clone()));
         let override_settings: Rc<VecModel<crate::PropRow>> = Rc::default();
         octo.set_override_settings(ModelRc::from(override_settings.clone()));
-        models.history_ticks.set_vec(history_ticks());
 
         let controller = Rc::new(RefCell::new(Self {
             window: window.as_weak(),
@@ -2643,21 +2644,21 @@ impl Controller {
         let weak = window.as_weak();
         let sandboxed = std::env::var_os("FLATPAK_ID").is_some();
         std::thread::spawn(move || {
-            let outcome = crate::access::allow(sandboxed);
+            let outcome = coldplate_ipc::access::allow(sandboxed);
             let _ = weak.upgrade_in_event_loop(move |window| {
                 let note = match outcome {
                     Ok(()) => tr(
                         "Access is allowed. If Coldplate does not find the OCTO within a few seconds, \
                          unplug it and plug it in again.",
                     ),
-                    Err(crate::access::Refused::NotAllowed) => {
+                    Err(coldplate_ipc::access::Refused::NotAllowed) => {
                         tr("The password prompt was closed, or the password was refused. Nothing was changed.")
                     }
-                    Err(crate::access::Refused::NoPkexec) => tr(
+                    Err(coldplate_ipc::access::Refused::NoPkexec) => tr(
                         "This system has no pkexec to ask for the password. Install the udev rule as \
                          the README shows.",
                     ),
-                    Err(crate::access::Refused::Failed(said)) => {
+                    Err(coldplate_ipc::access::Refused::Failed(said)) => {
                         // i18n: {0} is what the system said went wrong
                         trf("Access could not be allowed: {0}", &[&said])
                     }
@@ -3022,37 +3023,26 @@ impl Controller {
         }
         let scale = window.global::<Octo>().get_speed_scale().top;
         self.history_drawn_for = Some((fan, scale));
-        let maximum = scale.max(1) as f32;
         let measured = |pick: fn(&coldplate_proto::octo::FanStatus) -> u16| {
-            self.history.iter().map(move |moment| {
-                moment
-                    .status
-                    .as_ref()
-                    .map(|status| f32::from(pick(&status.fans[fan.index()])))
-            })
+            self.history
+                .iter()
+                .map(|moment| {
+                    moment
+                        .status
+                        .as_ref()
+                        .map(|status| f32::from(pick(&status.fans[fan.index()])))
+                })
+                .collect()
         };
-        let speed = chart::history(
-            measured(|fan| fan.rpm),
-            maximum,
-            width,
-            height,
-            VISIBLE_SAMPLES,
+        let chart = channel_history::fan_chart(
+            &self.models.fan_history_ticks,
+            self.history_plot,
+            [
+                (measured(|fan| fan.rpm), scale.max(1) as f32),
+                (measured(|fan| fan.current_milliamps), CURRENT_TOP),
+            ],
         );
-        let current = chart::history(
-            measured(|fan| fan.current_milliamps),
-            CURRENT_TOP,
-            width,
-            height,
-            VISIBLE_SAMPLES,
-        );
-        window.global::<Octo>().set_fan_history(ChartData {
-            area: speed.area.into(),
-            line: speed.line.into(),
-            line2: current.line.into(),
-            width,
-            height,
-            pan_max: speed.pan_max,
-        });
+        window.global::<Octo>().set_fan_history(chart);
     }
 
     fn refresh_curve(&mut self) {
@@ -3433,12 +3423,24 @@ where
     )
 }
 
-fn history_ticks() -> Vec<AxisTick> {
-    let span = (VISIBLE_SAMPLES - 1) as f32;
-    (1..VISIBLE_SAMPLES / 60)
-        .map(|minute| AxisTick {
-            position: 1.0 - (minute * 60) as f32 / span,
-            text: format!("-{minute:02}:00").into(),
+fn history_step(span: usize) -> usize {
+    [1, 2, 5, 10, 25, 50]
+        .into_iter()
+        .find(|step| span <= step * 9)
+        .unwrap_or(100)
+}
+
+fn history_ticks(span: usize, step: usize) -> Vec<AxisTick> {
+    (step..=span)
+        .step_by(step)
+        .map(|seconds| AxisTick {
+            position: 1.0 - seconds as f32 / span as f32,
+            text: if span < 60 {
+                trf("{0} s", &[&format!("-{seconds}")])
+            } else {
+                format!("-{:02}:{:02}", seconds / 60, seconds % 60)
+            }
+            .into(),
         })
         .collect()
 }

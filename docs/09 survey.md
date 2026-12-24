@@ -1,6 +1,6 @@
 # Which Linux setups run Coldplate?
 
-**7 anonymous reports** · 14 December 2026 to 23 December 2026 (UTC).
+**7 anonymous reports** · 14 December 2026 to 24 December 2026 (UTC).
 The current week is incomplete.
 
 Each bar shows the share of reports.

@@ -73,7 +73,8 @@ Decoded at best. Names below come from #8, flow measurements from PR 34.
 | Offset | Observations |
 |---|---|
 | `0x07/0B` | Unknown 1000 and 100 |
-| `0x14/18` | Four bytes each, possible OCTO uptime (10 ticks/s) and starts (246) |
+| `0x14` | Uptime in 0.1 s, four bytes. Rose 10 per second in a 1017 recording |
+| `0x18` | Possible start count, four bytes (246) |
 | `0x23..2E`, `0x2F..3E` | Fluctuating raw values perhaps, then eight `0x7FFF` (software sensors?) |
 | `0x47` | FlowRaw, possibly four-byte period including fluctuating low half at `0x49`. About 44000 at 102 l/h, 20700 at 216 l/h. |
 | `0x4B/4F` | FlowCalibration 1603–1610, signed SensorDiff −5 at 102 l/h and −31..−32 at 216 l/h |
@@ -231,8 +232,9 @@ Writes unknown. Coldplate leaves it alone.
 
 ## Open checks
 
-[Issue #59](https://github.com/sknowledge1/Coldplate/issues/59) tracks gaps. [Share one collector report on #68](https://github.com/sknowledge1/Coldplate/issues/68).
-Keep raw reports private and leave wiring, drivers and device unchanged.
+[Issue #59](https://github.com/sknowledge1/Coldplate/issues/59) tracks gaps. [Copy your device with the collector](https://github.com/sknowledge1/Coldplate/issues/68).
+Keep your own dumps private. Leave wiring and drivers as they are, and
+settings to the tests of the collector.
 
 - Compare lengths and settings on other firmware, both temperature pairs
   against Linux with and without external sensors, and both flows against

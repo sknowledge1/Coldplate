@@ -1,11 +1,14 @@
 use std::path::Path;
 
-use coldplate_proto::d5next::{Channel, Mode, Settings, Source};
+use coldplate_proto::d5next::{Channel, FanField, Mode, Settings, Source};
 use serde::{Deserialize, Serialize};
 
-use super::{FIRST_RUNNING, Lighting, Snapshot, alarm_changes, control_changes, display_changes};
+use super::{
+    FIRST_RUNNING, Lighting, Snapshot, alarm_changes, changes_factors, control_changes,
+    display_changes,
+};
 use crate::i18n::{tr, trf};
-use crate::{folders, hex};
+use crate::{SettingChange, folders, hex};
 
 pub const FILE_NAME: &str = "d5next-settings.json";
 const FORMAT: &str = "coldplate-d5next-1";
@@ -44,26 +47,6 @@ pub enum Page {
 pub struct Preview {
     pub settings: Settings,
     pub count: usize,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kept {
-    HoldMinimum,
-    StartBoost,
-    ChartMaximum(Channel),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct KeptValue {
-    pub kept: Kept,
-    pub device: u16,
-    pub backup: u16,
-}
-
-#[derive(Debug, Default, PartialEq, Eq)]
-pub struct Retained {
-    pub values: Vec<KeptValue>,
-    pub unknown: bool,
 }
 
 fn source_name(source: Source) -> String {
@@ -207,7 +190,11 @@ impl Backup {
                     Channel::Fan => state.fan(&changes)?,
                     Channel::Pump => state.pump(&changes)?,
                 };
-                (after, changes.len())
+                let factors = FanField::FACTORS.map(FanField::name);
+                let own = |change: &&SettingChange| !factors.contains(&change.name);
+                let speed = changes_factors(channel, &current, &after);
+                let count = changes.iter().filter(own).count() + usize::from(speed);
+                (after, count)
             }
             Page::Rgbpx => {
                 let before = Lighting::from(&current);
@@ -215,57 +202,26 @@ impl Backup {
                 if before == saved {
                     return Ok(None);
                 }
-                let count = usize::from(before.brightness != saved.brightness)
-                    + usize::from(before.enabled != saved.enabled)
-                    + usize::from(before.effect != saved.effect)
-                    + usize::from((before.hue, before.saturation) != (saved.hue, saved.saturation));
-                (state.lighting(saved)?, count)
+                let count = Lighting::changes(&current, &self.settings).len()
+                    + usize::from(Lighting::changes_effect(&current, &self.settings));
+                (state.lighting(&saved)?, count)
             }
         };
         Ok(Some(Preview { settings, count }))
     }
 
-    pub fn retained(&self, current: &Settings) -> Retained {
-        let saved = &self.settings;
-        let flag = |on: Option<bool>| u16::from(on == Some(true));
-        let (fan, saved_fan) = (current.setup(Channel::Fan), saved.setup(Channel::Fan));
-        let mut values = vec![
-            KeptValue {
-                kept: Kept::ChartMaximum(Channel::Pump),
-                device: current.setup(Channel::Pump).chart_maximum_rpm,
-                backup: saved.setup(Channel::Pump).chart_maximum_rpm,
-            },
-            KeptValue {
-                kept: Kept::HoldMinimum,
-                device: flag(fan.hold_minimum),
-                backup: flag(saved_fan.hold_minimum),
-            },
-            KeptValue {
-                kept: Kept::StartBoost,
-                device: flag(fan.start_boost),
-                backup: flag(saved_fan.start_boost),
-            },
-            KeptValue {
-                kept: Kept::ChartMaximum(Channel::Fan),
-                device: fan.chart_maximum_rpm,
-                backup: saved_fan.chart_maximum_rpm,
-            },
-        ];
-        values.retain(|value| value.device != value.backup);
-        Retained {
-            values,
-            unknown: !current.unexplained_differences(saved).is_empty(),
-        }
+    pub fn keeps_unknown(&self, current: &Settings) -> bool {
+        !current.unexplained_differences(&self.settings).is_empty()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::SettingChange;
     use crate::d5next::{Edit, PumpEdit, pump_changes};
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::d5next::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Status};
+    use coldplate_proto::octo::{Effect, LedRecord};
 
     #[test]
     fn a_flow_backup_restores_the_pump_whatever_its_unused_temperature_source() {
@@ -308,6 +264,72 @@ mod tests {
     }
 
     #[test]
+    fn a_controller_speed_counts_as_one_change_and_returns_byte_for_byte() {
+        let target = Target {
+            serial: "00000-00006".into(),
+            firmware: 1027,
+            demo: false,
+        };
+        let status = Status {
+            firmware: target.firmware,
+            coolant_centidegrees: Some(2800),
+            alarm_word: Some(0),
+            ..Default::default()
+        };
+        let mut bytes = [0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        bytes[0x3b..0x3d].copy_from_slice(&10000_u16.to_be_bytes());
+        bytes[0x96] = 1;
+        seal_report(&mut bytes);
+        let state = Snapshot::new(&status, &Settings::from_report(&bytes).unwrap());
+        let mut saved = bytes;
+        saved[0x9b..0xa7]
+            .copy_from_slice(&[0x0c, 0x80, 0x75, 0x30, 0x03, 0x20, 0, 1, 0, 0, 0xff, 0xff]);
+        seal_report(&mut saved);
+        let saved = Settings::from_report(&saved).unwrap();
+        let file = target.open(&target.backup(&saved).unwrap()).unwrap();
+        let change = file.preview(&state, Page::Pump).unwrap().unwrap();
+        assert_eq!(change.count, 2);
+        assert_eq!(change.settings, saved);
+        assert!(!file.keeps_unknown(&state.current().unwrap()));
+    }
+
+    #[test]
+    fn the_settings_of_another_effect_count_beside_the_effect() {
+        let target = Target {
+            serial: "00000-00006".into(),
+            firmware: 1019,
+            demo: false,
+        };
+        let mut bytes = [0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        bytes[0xed] = 204;
+        let rainbow = Effect::RotatingRainbow.defaults(1, 0, 6);
+        bytes[0x294..0x2da].copy_from_slice(&rainbow.to_bytes());
+        seal_report(&mut bytes);
+        let current = Settings::from_report(&bytes).unwrap();
+        let mut state = Snapshot::new(&Status::default(), &current);
+        state.firmware = target.firmware;
+        state.coolant = Some(3000);
+        state.alarms = Some(0);
+        let count = |record: &LedRecord| {
+            let saved = current.with_lighting(true, 51, record).unwrap();
+            let file = target.open(&target.backup(&saved).unwrap()).unwrap();
+            file.preview(&state, Page::Rgbpx).unwrap().unwrap().count
+        };
+        assert_eq!(count(&rainbow), 1);
+        let mut record = rainbow.clone();
+        record.parameters[0] += 1;
+        assert_eq!(count(&record), 2);
+        record.colours[0].hue += 1;
+        record.colours[0].value -= 1;
+        assert_eq!(count(&record), 3);
+        let mut rain = Effect::Rain.defaults(1, 0, 6);
+        rain.colours[0] = rainbow.colours[0];
+        assert_eq!(count(&rain), 3);
+    }
+
+    #[test]
     fn restoring_one_page_preserves_other_pages_and_unknown_fields() {
         let target = Target {
             serial: "00000-00006".into(),
@@ -326,6 +348,8 @@ mod tests {
         bytes[0x42..0x44].copy_from_slice(&6000_u16.to_be_bytes());
         bytes[0x3b..0x3d].copy_from_slice(&10000_u16.to_be_bytes());
         bytes[0x297] = 1;
+        bytes[0x36..0x38].copy_from_slice(&2000_u16.to_be_bytes());
+        bytes[0x3f..0x41].copy_from_slice(&5000_u16.to_be_bytes());
         bytes[0x320..0x322].copy_from_slice(&0xc004_u16.to_be_bytes());
         bytes[0x324..0x326].copy_from_slice(&4500_i16.to_be_bytes());
         bytes[0xef] = 0x81;
@@ -338,6 +362,8 @@ mod tests {
         saved[0x2d..0x2f].copy_from_slice(&(-50_i16).to_be_bytes());
         saved[0x42..0x44].copy_from_slice(&5000_u16.to_be_bytes());
         saved[0x39..0x3b].copy_from_slice(&2500_u16.to_be_bytes());
+        saved[0x36..0x38].copy_from_slice(&3000_u16.to_be_bytes());
+        saved[0x3f..0x41].copy_from_slice(&4800_u16.to_be_bytes());
         saved[0xed] = 126;
         saved[0x09] = 20;
         saved[0x0a] = 0x80;
@@ -361,13 +387,20 @@ mod tests {
             )
             .unwrap();
         assert!(file.preview(&state, Page::Pump).is_err());
+        let mut coloured = bytes;
+        coloured[0x2c2..0x2c6].copy_from_slice(&[2, 0xff, 204, 15]);
+        seal_report(&mut coloured);
+        let coloured = Settings::from_report(&coloured).unwrap();
+        let coloured = target.open(&target.backup(&coloured).unwrap()).unwrap();
+        let change = coloured.preview(&state, Page::Rgbpx).unwrap().unwrap();
+        assert_eq!(change.count, 1);
         for (page, offsets, file) in [
             (Page::Sensors, &[0x2d, 0x2e][..], &file),
-            (Page::Fan, &[0x42, 0x43], &file),
-            (Page::Pump, &[0x39, 0x3a, 0x96], &pump),
+            (Page::Fan, &[0x2f, 0x36, 0x37, 0x42, 0x43], &file),
+            (Page::Pump, &[0x39, 0x3a, 0x3f, 0x40, 0x96], &pump),
             (Page::Alarms, &[0x324, 0x325], &file),
             (Page::Display, &[0x09, 0x0a], &file),
-            (Page::Rgbpx, &[0xed, 0xef], &file),
+            (Page::Rgbpx, &[0xed, 0xef, 0x298], &file),
         ] {
             let change = file.preview(&state, page).unwrap().unwrap();
             let mut expected = bytes;
@@ -398,7 +431,7 @@ mod tests {
     }
 
     #[test]
-    fn a_preview_lists_the_kept_values_that_differ_and_names_both_sources() {
+    fn a_backup_restores_switches_and_maxima_and_names_both_sources() {
         let target = Target {
             serial: "00000-00006".into(),
             firmware: 1019,
@@ -422,7 +455,7 @@ mod tests {
         seal_report(&mut bytes);
         let pump = Settings::from_report(&bytes).unwrap();
         let file = target.open(&target.backup(&pump).unwrap()).unwrap();
-        assert_eq!(file.retained(&pump), Retained::default());
+        assert!(!file.keeps_unknown(&pump));
 
         let mut changed = bytes;
         changed[0x2f] = 0x02;
@@ -431,53 +464,37 @@ mod tests {
         changed[0x320..0x322].copy_from_slice(&0x8000_u16.to_be_bytes());
         seal_report(&mut changed);
         let changed = Settings::from_report(&changed).unwrap();
-        let value = |kept, device, backup| KeptValue {
-            kept,
-            device,
-            backup,
-        };
-        let listed = vec![
-            value(Kept::ChartMaximum(Channel::Pump), 4800, 5000),
-            value(Kept::HoldMinimum, 0, 1),
-            value(Kept::StartBoost, 1, 0),
-            value(Kept::ChartMaximum(Channel::Fan), 3000, 5000),
-        ];
-        assert_eq!(
-            file.retained(&changed),
-            Retained {
-                values: listed.clone(),
-                unknown: false,
-            }
-        );
+        assert!(!file.keeps_unknown(&changed));
         let state = Snapshot::new(&status, &changed);
         let alarms = file.preview(&state, Page::Alarms).unwrap().unwrap();
         assert_eq!((alarms.count, alarms.settings.alarm_enable()), (2, 0x0004));
-        for page in [
-            Page::Sensors,
-            Page::Fan,
-            Page::Pump,
-            Page::Display,
-            Page::Rgbpx,
+        for (page, count, places) in [
+            (Page::Fan, 3, &[0x2f, 0x36, 0x37][..]),
+            (Page::Pump, 1, &[0x3f, 0x40]),
         ] {
+            let change = file.preview(&state, page).unwrap().unwrap();
+            let mut expected = changed.as_report().to_vec();
+            for &at in places {
+                expected[at] = bytes[at];
+            }
+            seal_report(&mut expected);
+            assert_eq!(change.count, count);
+            assert_eq!(change.settings.as_report(), expected);
+        }
+        for page in [Page::Sensors, Page::Display, Page::Rgbpx] {
             assert!(file.preview(&state, page).unwrap().is_none());
         }
-        let mut timing = changed.as_report().to_vec();
-        timing[0x48] ^= 0x05;
-        seal_report(&mut timing);
-        assert_eq!(
-            file.retained(&Settings::from_report(&timing).unwrap()),
-            Retained {
-                values: listed,
-                unknown: true,
-            }
-        );
+        let mut other = changed.as_report().to_vec();
+        other[0x52] ^= 0x05;
+        seal_report(&mut other);
+        assert!(file.keeps_unknown(&Settings::from_report(&other).unwrap()));
 
         let mut preset = bytes;
         preset[0x44..0x46].copy_from_slice(&2_u16.to_be_bytes());
         preset[0x99..0x9b].copy_from_slice(&3_u16.to_be_bytes());
         seal_report(&mut preset);
         let preset = Settings::from_report(&preset).unwrap();
-        assert_eq!(file.retained(&preset), Retained::default());
+        assert!(!file.keeps_unknown(&preset));
         let state = Snapshot::new(&status, &preset);
         assert!(file.preview(&state, Page::Fan).unwrap().is_none());
         assert!(file.preview(&state, Page::Pump).unwrap().is_none());
@@ -495,7 +512,7 @@ mod tests {
         controllers[0x99..0x9b].copy_from_slice(&3_u16.to_be_bytes());
         seal_report(&mut controllers);
         let other = Settings::from_report(&controllers).unwrap();
-        assert_eq!(file.retained(&other), Retained::default());
+        assert!(!file.keeps_unknown(&other));
         let state = Snapshot::new(&status, &other);
         assert_eq!(
             file.preview(&state, Page::Fan).err().unwrap(),

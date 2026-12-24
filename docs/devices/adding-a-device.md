@@ -1,8 +1,10 @@
 # Adding a device
 
 Read [the architecture](../06_architecture.md). Start with the
-[owner reports](https://github.com/sknowledge1/Coldplate/issues/68) from
-the [Windows and Linux collector](../../collect_devices/README.md).
+[recorded devices](https://github.com/sknowledge1/virtual_devices/tree/main/fixtures).
+Owners make them with the [collector](../../collect_devices/README.md) or the
+recorder. Older text reports are on
+[#68](https://github.com/sknowledge1/Coldplate/issues/68).
 The existing udev rule covers the vendor. Check whether Linux already
 supplies the readings.
 
@@ -24,7 +26,8 @@ Name sources and keep conflicting results visible.
 Use `coldplatectl probe` privately for IDs, descriptors, readings, drivers
 and competing programs. It can request feature reports. Serial masking
 cannot cover every layout. Keep diagnostics, `record --changes` output,
-backups and dumps private. Compare one change at a time on a stand-in.
+backups and dumps private. Raw reports go public only as a copy made by the
+collector or the recorder. Compare one change at a time on a stand-in.
 Only real hardware can establish physical behaviour.
 
 ## Implementation

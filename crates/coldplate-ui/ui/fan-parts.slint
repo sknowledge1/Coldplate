@@ -66,6 +66,11 @@ export component ChannelStatus inherits VerticalLayout {
     in property <string> speed-top;
     in property <bool> estimated-current;
     in property <string> top-speed;
+    in property <float> watts: -1;
+    in property <float> volts: -1;
+    in property <float> amps: -1;
+    in property <float> top-watts: 25;
+    in property <float> top-amps: 2;
     in property <length> bar-width: 150px;
     out property <length> needed-width: root.label-width + root.bar-width + 130px;
     property <length> label-width: Math.max(130px, output.label-needs, speed.label-needs, power.label-needs, voltage.label-needs, current.label-needs) + 8px;
@@ -102,7 +107,9 @@ export component ChannelStatus inherits VerticalLayout {
         label-width: root.label-width;
         bar-width: root.bar-width;
         label: @tr("Power consumption");
-        value: root.channel.power;
+        value: root.watts >= 0 ? "\{root.watts.to-fixed(1)} W" : root.channel.power;
+        fraction: root.watts / root.top-watts;
+        maximum: root.watts >= 0 ? root.top-watts : "";
     }
     voltage := ValueBar {
         visible: root.channel.voltage != "";
@@ -110,7 +117,9 @@ export component ChannelStatus inherits VerticalLayout {
         label-width: root.label-width;
         bar-width: root.bar-width;
         label: @tr("Voltage");
-        value: root.channel.voltage;
+        value: root.volts >= 0 ? "\{root.volts.to-fixed(1)} V" : root.channel.voltage;
+        fraction: root.volts / 13;
+        maximum: root.volts >= 0 ? "13" : "";
     }
     current := ValueBar {
         visible: root.channel.current != "";
@@ -118,7 +127,9 @@ export component ChannelStatus inherits VerticalLayout {
         label-width: root.label-width;
         bar-width: root.bar-width;
         label: root.estimated-current ? @tr("Estimated current") : @tr("Current");
-        value: root.channel.current;
+        value: root.amps >= 0 ? "\{root.amps.to-fixed(2)} A" : root.channel.current;
+        fraction: root.amps / root.top-amps;
+        maximum: root.amps >= 0 ? root.top-amps.to-fixed(1) : "";
     }
 }
 
@@ -127,8 +138,11 @@ export component FanHistory inherits Rectangle {
     in property <ChartData> history;
     in property <[AxisTick]> ticks;
     in property <float> pan;
+    in property <length> page-top;
+    in property <length> page-height;
     in property <string> label;
     callback resized(width: length, height: length);
+    property <bool> in-view: self.absolute-position.y < root.page-height && self.absolute-position.y + self.height > root.page-top;
     property <length> legend-width: Math.max(54px, speed-legend.preferred-width, current-legend.preferred-width);
     property <int> tick-stride: Math.max(1, Math.ceil(36px * (root.ticks.length + 1) / Math.max(1px, history-plot.width)));
     for step in 5: Text {
@@ -183,7 +197,7 @@ export component FanHistory inherits Rectangle {
         }
     }
 
-    for tick[place] in root.ticks: Text {
+    for tick[place] in root.in-view ? root.ticks : []: Text {
         visible: Math.mod(place, root.tick-stride) == 0;
         x: 40px + tick.position * history-plot.width - 30px;
         y: history-plot.height + 6px;
@@ -238,7 +252,11 @@ export component ChannelHistory inherits Rectangle {
     in property <PumpChannel> channel;
     in property <float> speed-fraction;
     in property <int> top;
+    in property <float> top-watts: 25;
+    in property <float> top-amps: 2;
     in property <string> label;
+    in property <length> page-top;
+    in property <length> page-height;
     property <bool> stacked: root.top > 0 && root.width < status.needed-width + 360px;
     height: root.stacked ? 310px : 150px;
     status := ChannelStatus {
@@ -251,6 +269,11 @@ export component ChannelHistory inherits Rectangle {
         channel: root.channel;
         speed-fraction: root.speed-fraction;
         speed-top: root.top > 0 ? "\{root.top}" : "";
+        watts: root.channel.watts;
+        volts: root.channel.volts;
+        amps: root.channel.amps;
+        top-watts: root.top-watts;
+        top-amps: root.top-amps;
     }
     if root.top > 0: FanHistory {
         x: root.stacked ? 0px : status.width + 20px;
@@ -261,6 +284,8 @@ export component ChannelHistory inherits Rectangle {
         history: App.channel-history;
         ticks: App.channel-history-ticks;
         pan: App.channel-history.pan-max;
+        page-top: root.page-top;
+        page-height: root.page-height;
         label: root.label;
         resized(width, height) => { App.channel-history-resized(width, height); }
     }

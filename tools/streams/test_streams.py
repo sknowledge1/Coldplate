@@ -59,7 +59,7 @@ class Planning(unittest.TestCase):
         self.assertEqual(schedule(records, {}, 2, {"service": ["one", "two"]})["claims"]["b"]["owner"], "two")
 
     def test_templates(self):
-        self.assertIn("read-only", prepare("report", 1)["body"])
+        self.assertIn("puts them back", prepare("report", 1)["body"])
         self.assertIn("unchanged", prepare("screenshot", 1)["body"])
         self.assertTrue(prepare("close", 1, "a"*40, True)["close"])
         for args in [("close", 1, "a"*40), ("update", 1, "bad"), ("write", 1), ("report", 0)]:

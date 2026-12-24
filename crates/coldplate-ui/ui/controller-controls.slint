@@ -3,7 +3,7 @@ import { FanConfig } from "state.slint";
 import { NumberField, Slider, Units } from "widgets.slint";
 import { Note } from "device-readings.slint";
 
-global ControllerSpecs {
+export global ControllerSpecs {
     public pure function power(key: string) -> InputSpec {
         return { key: key, unit: "%", low: 0, high: 10000, scale: 100, decimals: 2, step: 100 };
     }
@@ -29,6 +29,7 @@ export component FanValue inherits HorizontalLayout {
     in property <bool> temperature;
     in property <int> slot;
     in property <length> field-width: 82px;
+    in property <length> label-width;
     in property <bool> show-unit: true;
     in property <InputSpec> spec: root.temperature ? {
         key: root.key, unit: Units.temperature-unit,
@@ -38,7 +39,7 @@ export component FanValue inherits HorizontalLayout {
 
     spacing: 6px;
     alignment: start;
-    Note { text: root.label; }
+    Note { text: root.label; min-width: Math.max(root.label-width, self.preferred-width); }
     ControllerInput {
         width: root.field-width;
         scope: root.session + root.slot;
@@ -52,25 +53,6 @@ export component FanValue inherits HorizontalLayout {
     if root.show-unit: Note { text: root.spec.unit; }
 }
 
-export component PowerLimits inherits HorizontalLayout {
-    in property <int> session;
-    in property <FanConfig> fan;
-    in property <InputSpec> minimum: ControllerSpecs.power("minimum-power");
-    in property <InputSpec> maximum: ControllerSpecs.power("maximum-power");
-    in property <InputSpec> fallback: ControllerSpecs.power("fallback-power");
-    callback edited(string, int);
-
-    alignment: start;
-    spacing: 20px;
-    for limit[index] in [root.minimum, root.maximum, root.fallback]: FanValue {
-        session: root.session;
-        spec: limit;
-        label: [@tr("Minimum"), @tr("Maximum"), @tr("Fallback")][index];
-        value: [root.fan.min-power, root.fan.max-power, root.fan.fallback][index];
-        changed-value(field, value) => { root.edited(field, value); }
-    }
-}
-
 export component PowerSlider inherits Slider {
     in property <InputSpec> spec;
     label: @tr("Output power");
@@ -80,21 +62,38 @@ export component PowerSlider inherits Slider {
     value-text: "\{(root.value / root.spec.scale).to-fixed(root.spec.decimals)} %";
 }
 
+export component FinePowerSlider inherits PowerSlider {
+    step: 10;
+    divisions: 20;
+    horizontal-stretch: 1;
+}
+
 export component PowerPreset inherits HorizontalLayout {
     in property <int> session;
     in property <int> value;
     in property <InputSpec> spec: ControllerSpecs.power("power");
     callback edited(string, int);
 
-    spacing: 16px;
-    FanValue {
-        session: root.session;
+    spacing: 15px;
+    height: 25px;
+    Note {
+        text: @tr("Output power");
+        wrap: no-wrap;
+        horizontal-stretch: 0;
+    }
+    ControllerInput {
+        width: 82px;
+        scope: root.session;
         label: @tr("Output power");
         spec: root.spec;
         value: root.value;
-        changed-value(field, value) => { root.edited(field, value); }
+        edited(value) => { root.edited(self.spec.key, value); }
     }
-    PowerSlider {
+    Note {
+        text: "%";
+        horizontal-stretch: 0;
+    }
+    FinePowerSlider {
         spec: root.spec;
         value: root.value;
         edited(value) => { root.edited(root.spec.key, value); }

@@ -11,23 +11,34 @@ pub(in crate::controller) fn colours(effect: Effect, record: &LedRecord) -> Vec<
         &effect.defaults(record.strip, record.first_led, record.led_count)
     };
     let palette = &preview.colours;
+    let listed = preview
+        .listed_colours()
+        .map_or(1, |(_, count)| count.max(1));
     let parts = preview.limit_count().map_or(1, |(_, count)| count + 1);
     (0..LEDS)
         .map(|led| {
             let i = led * 24 / LEDS;
+            let band = (9..16).contains(&i);
             let hsv = match effect {
                 Effect::RotatingRainbow => Hsv {
                     hue: rainbow_hue(preview, led),
                     ..palette[0]
                 },
+                Effect::SwipingRainbow if (14..17).contains(&led) => palette[0],
                 Effect::SwipingRainbow => Hsv {
-                    hue: (led * HUE_STEPS as usize / LEDS) as u16,
-                    ..Hsv::RED
+                    hue: strip_hue(preview, led),
+                    ..palette[1]
                 },
-                Effect::ColourChange | Effect::ColourSequence => palette[i / 8 % 2],
-                Effect::Sequence | Effect::Scanner | Effect::Laser | Effect::Wave => {
-                    palette[usize::from((9..16).contains(&i))]
+                Effect::ColourChange | Effect::ColourSequence => {
+                    palette[i * listed.max(3) / 24 % listed]
                 }
+                Effect::Blinking => match led * 2 * listed / LEDS {
+                    part if part % 2 == 1 => palette[1 + part / 2],
+                    _ => palette[0],
+                },
+                Effect::Sequence | Effect::Wave if band => palette[1 + (i - 9) * listed / 7],
+                Effect::Scanner | Effect::Laser if (11..14).contains(&i) => palette[1],
+                Effect::Scanner | Effect::Laser if band => palette[2],
                 Effect::Flame => palette[led % 3],
                 Effect::Rain | Effect::Snowfall | Effect::Stardust => {
                     palette[usize::from(led % 7 == 2)]
@@ -55,9 +66,17 @@ pub(in crate::controller) fn ringed(effect: Effect) -> i32 {
     ))
 }
 
+fn hue_along(range: i16, led: usize) -> i32 {
+    led as i32 * i32::from(range).clamp(0, 100) * HUE_STEPS / (100 * LEDS as i32)
+}
+
+fn strip_hue(record: &LedRecord, led: usize) -> u16 {
+    let start = i32::from(record.colours[1].hue);
+    (start - hue_along(record.parameters[4], led)).rem_euclid(HUE_STEPS) as u16
+}
+
 fn rainbow_hue(record: &LedRecord, led: usize) -> u16 {
-    let range = i32::from(record.parameters[1]).clamp(0, 100);
-    let along = led as i32 * range * HUE_STEPS / (100 * LEDS as i32);
+    let along = hue_along(record.parameters[1], led);
     let hue = if record.flag(0x02) { along } else { -along };
     hue.rem_euclid(HUE_STEPS) as u16
 }

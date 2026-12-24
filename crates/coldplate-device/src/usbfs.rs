@@ -15,12 +15,24 @@ struct BulkTransfer {
     data: *mut c_void,
 }
 
+#[repr(C)]
+struct ControlTransfer {
+    request_type: u8,
+    request: u8,
+    value: u16,
+    index: u16,
+    length: u16,
+    timeout_ms: u32,
+    data: *mut c_void,
+}
+
 const fn ioctl_request(direction: u32, number: u32, size: usize) -> libc::Ioctl {
     ((direction << 30) | ((size as u32) << 16) | ((b'U' as u32) << 8) | number) as libc::Ioctl
 }
 
 const READ: u32 = 2;
 const READ_WRITE: u32 = 3;
+const CONTROL: libc::Ioctl = ioctl_request(READ_WRITE, 0, size_of::<ControlTransfer>());
 const BULK: libc::Ioctl = ioctl_request(READ_WRITE, 2, size_of::<BulkTransfer>());
 const CLAIM_INTERFACE: libc::Ioctl = ioctl_request(READ, 15, size_of::<c_uint>());
 const RELEASE_INTERFACE: libc::Ioctl = ioctl_request(READ, 16, size_of::<c_uint>());
@@ -96,9 +108,18 @@ pub fn node_of_hidraw(hidraw: &Path) -> io::Result<PathBuf> {
     let name = hidraw
         .file_name()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "not a hidraw device node"))?;
-    let usb_device = Path::new("/sys/class/hidraw")
-        .join(name)
-        .join("device/../..");
+    node_in(
+        &Path::new("/sys/class/hidraw")
+            .join(name)
+            .join("device/../.."),
+    )
+}
+
+pub fn node_of_port(port: &str) -> io::Result<PathBuf> {
+    node_in(&Path::new(USB_DEVICES).join(port))
+}
+
+fn node_in(usb_device: &Path) -> io::Result<PathBuf> {
     let number = |file: &str| -> io::Result<u32> {
         let text = fs::read_to_string(usb_device.join(file))?;
         text.trim().parse().map_err(|_| {
@@ -114,6 +135,49 @@ pub fn node_of_hidraw(hidraw: &Path) -> io::Result<PathBuf> {
         number("busnum")?,
         number("devnum")?
     )))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeviceRead {
+    Descriptor { value: u16, index: u16 },
+    Vendor { code: u8, index: u16 },
+}
+
+pub struct Usb {
+    file: File,
+}
+
+impl Usb {
+    pub fn open(node: &Path) -> io::Result<Self> {
+        let file = OpenOptions::new().read(true).write(true).open(node)?;
+        Ok(Self { file })
+    }
+
+    pub fn read(&self, what: DeviceRead, length: u16) -> io::Result<Vec<u8>> {
+        const TIMEOUT_MS: u32 = 2000;
+        let (request_type, request, value, index) = match what {
+            DeviceRead::Descriptor { value, index } => (0x80, 6, value, index),
+            DeviceRead::Vendor { code, index } => (0xC0, code, 0, index),
+        };
+        let mut data = vec![0u8; usize::from(length)];
+        let mut transfer = ControlTransfer {
+            request_type,
+            request,
+            value,
+            index,
+            length,
+            timeout_ms: TIMEOUT_MS,
+            data: data.as_mut_ptr().cast(),
+        };
+        // SAFETY: `transfer` is a valid usbdevfs_ctrltransfer. Its request
+        // type always reads, and `data` is valid for writes of `length` bytes.
+        let len = unsafe { libc::ioctl(self.file.as_raw_fd(), CONTROL, &mut transfer) };
+        if len < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        data.truncate(len as usize);
+        Ok(data)
+    }
 }
 
 pub struct Interface {
@@ -191,5 +255,17 @@ impl Drop for Interface {
     fn drop(&mut self) {
         // SAFETY: as in `claim`.
         unsafe { libc::ioctl(self.file.as_raw_fd(), RELEASE_INTERFACE, &mut self.number) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn requests_use_the_kernels_numbers() {
+        assert_eq!(CONTROL as u32, 0xC018_5500);
+        assert_eq!(BULK as u32, 0xC018_5502);
     }
 }
