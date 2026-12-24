@@ -34,6 +34,7 @@ mod copies;
 mod feeds;
 mod firmware;
 mod holds;
+mod loops;
 mod overrides;
 mod poweradjust;
 mod quieter;
