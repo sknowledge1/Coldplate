@@ -208,6 +208,7 @@ fn sensors(before: &Settings, draft: &Settings) -> D5Sensors {
         fittings: i32::from(choice.is_some_and(|choice| choice.small_fittings)),
         minds_fittings: choice.is_some_and(|choice| choice.sensor.minds_fittings()),
         uses: flow_uses(draft).into(),
+        changes_flow: changes_flow_sensor(before, draft),
         steers_pump: changes_pump_flow(before, draft),
         connector: if pulses == 0 {
             String::new()

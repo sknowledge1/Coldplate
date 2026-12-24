@@ -147,6 +147,7 @@ export component PumpSensors inherits VerticalLayout {
     property <bool> original: root.resting && root.setup.page-original;
     property <bool> reread: App.can-calibrate-d5 && root.setup.problem != "" && !root.setup.reading;
     property <int> selected: App.d5-sensor < 2 + root.live.software.length ? App.d5-sensor : 0;
+    property <bool> flow-notices: root.selected == 1 || (root.setup.sensors.changes-flow && !root.setup.review);
     property <string> no-reading: @tr("No reading");
     property <string> coolant: root.live.ready ? root.live.coolant : root.no-reading;
     property <string> flow: root.live.ready ? root.live.flow : root.no-reading;
@@ -275,11 +276,11 @@ export component PumpSensors inherits VerticalLayout {
             if root.selected == 1 && root.resting && !App.can-edit-d5-flow: Note {
                 text: @tr("Update the Coldplate service to change these D5 NEXT settings.");
             }
-            if root.selected == 1 && root.setup.sensors.uses != "": Notice { warning: true; text: root.setup.sensors.uses; }
-            if root.selected == 1 && root.setup.pump.fan.mode == 3 && root.live.pump-source != "": Notice { warning: true; text: root.live.pump-source; }
-            if root.selected == 1 && root.resting && root.setup.sensors.steers-pump: LowestOutput { }
-            if root.selected == 1 && root.setup.sensors.connector != "": Notice { warning: true; text: root.setup.sensors.connector; }
             if root.selected > 1: Note { text: @tr("Coldplate cannot send readings to the software sensors of the D5 NEXT yet."); }
+            if root.flow-notices && root.setup.sensors.uses != "": Notice { warning: true; text: root.setup.sensors.uses; }
+            if root.flow-notices && root.setup.pump.fan.mode == 3 && root.live.pump-source != "": Notice { warning: true; text: root.live.pump-source; }
+            if root.flow-notices && root.resting && root.setup.sensors.steers-pump: LowestOutput { }
+            if root.flow-notices && root.setup.sensors.connector != "": Notice { warning: true; text: root.setup.sensors.connector; }
         }
     }
     if root.resting && !App.demo: Notice {
