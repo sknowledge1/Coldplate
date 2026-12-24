@@ -79,7 +79,7 @@ def unmet(tasks, key, group):
 
 def resumable(state, tasks, key):
     job = state.get("waiting", {}).get(key)
-    if not job or job["scope"] != identity(tasks[key]):
+    if not job or job["scope"] != identity(work.reserved(tasks[key], job)):
         return False
     if "bundle" in job:
         return not any(j["owner"] == job["owner"] and j["phase"] not in FINISHED for j in state["jobs"].values())
@@ -96,7 +96,7 @@ def returning(tasks, pool, state, key, active):
         job = waiting.get(k, {})
         if (k in pool and all(job.get(f) == lead[f] for f in ("owner", "branch")) and key in job.get("bundle", ())
                 and resumable(state, tasks, k) and not unmet(tasks, k, group)
-                and not any(work.overlap(t["paths"], tasks[k]["paths"]) for t in active)):
+                and not any(work.overlap(t["paths"], work.reserved(tasks[k], job)["paths"]) for t in active)):
             group.append(k)
     return group
 
@@ -106,12 +106,13 @@ def bundles(tasks, queue, approvals, state, slots):
     claims = queue["claims"].values()
     running = [t for t in tasks.values() if t["status"] == "active"]
     held = [*{v["owner"]: v["task"] for v in claims}.values(), *running]
-    active = [*(v["task"] for v in claims), *running]
+    active = [*(work.reserved(v["task"], v) for v in claims), *running]
     seats = limits["workers"] - len(held)
     builds = min(slots, limits["builds"] - sum(t.get("resource", "build") == "build" for t in held))
     order = ranked(tasks, queue, approvals, state)
     pool = ranked(tasks, queue, approvals, state, chained=True)
     waiting = state.get("waiting", {})
+    reservations = {k: work.reserved(tasks[k], waiting[k]) if resumable(state, tasks, k) else tasks[k] for k in pool}
     selected = []
     for key in order:
         if len(selected) >= seats:
@@ -120,7 +121,7 @@ def bundles(tasks, queue, approvals, state, slots):
         build = task.get("resource", "build") == "build"
         if build and builds <= 0:
             continue
-        if any(work.overlap(t["paths"], task["paths"]) for t in active):
+        if any(work.overlap(t["paths"], reservations[key]["paths"]) for t in active):
             continue
         group = returning(tasks, pool, state, key, active) or [key]
         task = tasks[group[0]]
@@ -131,10 +132,10 @@ def bundles(tasks, queue, approvals, state, slots):
                 if (len(group) < limits["bundle"] and other not in group
                         and not {"pr", "path"} & set(waiting.get(other, {}))
                         and related(task, tasks[other]) and not unmet(tasks, other, group)
-                        and not any(work.overlap(t["paths"], tasks[other]["paths"]) for t in active)):
+                        and not any(work.overlap(t["paths"], reservations[other]["paths"]) for t in active)):
                     group.append(other)
                     grown = True
-        active += [tasks[k] for k in group]
+        active += [reservations[k] for k in group]
         builds -= int(build)
         selected.append(group)
     return selected
