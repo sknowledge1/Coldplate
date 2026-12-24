@@ -283,7 +283,7 @@ export component PropLine inherits Rectangle {
     property <string> colour-key: setting.on ? "-" + setting.key : setting.key;
     property <bool> colour-open: setting.kind == 4 && (root.open-colour == root.colour-key) != setting.on;
     property <bool> colour-ring: root.lights && setting.number == 1;
-    property <length> colour-width: root.lights ? (root.colour-ring ? 450px : 406px) : 516px;
+    out property <length> colour-width: root.lights ? (root.colour-ring ? 450px : 406px) : 516px;
     property <bool> colour-wide: root.width - root.at >= root.colour-width;
     property <length> colour-height: root.lights ? (root.colour-ring ? 312px : 287px) : root.colour-wide ? 226px : 226px + 8 * 19px;
     property <bool> labelled: setting.kind != 0 && setting.kind != 6 && setting.kind != 7;
