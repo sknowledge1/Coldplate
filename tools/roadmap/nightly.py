@@ -61,6 +61,7 @@ def plan(private, tree, day, output):
     visual_run = output / "visual"
     return {
         "workflows": [*py, str(suite), "--worktree", str(tree), "--tier", "review", "--theme", "both",
+                      "--against", "HEAD",
                       "--case", "pair", "--case", "recovery", "--case", "faults", "--case", family],
         "visual": ["xvfb-run", "-a", "-s", "-screen 0 1600x1000x24 -nolisten tcp",
                    *py, str(visual), str(visual_run / "candidate"),

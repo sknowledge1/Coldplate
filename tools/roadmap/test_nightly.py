@@ -102,6 +102,7 @@ class Nightly(unittest.TestCase):
                 self.assertNotIn("physical", plan["workflows"])
                 self.assertIn("both", plan["workflows"])
                 self.assertIn("faults", plan["workflows"])
+                self.assertEqual(plan["workflows"][plan["workflows"].index("--against") + 1], "HEAD")
                 self.assertIn("--base", plan["visual"])
                 self.assertIn("--with-german", plan["visual"])
                 self.assertTrue(plan["visual"][-1].endswith("/visual/review"))
