@@ -24,16 +24,19 @@ mod folder;
 mod gui;
 mod layout;
 mod mask;
+#[cfg(any(windows, test))]
+#[path = "Windows/outline.rs"]
+mod outline;
 #[cfg(target_os = "linux")]
 #[path = "Linux/linux.rs"]
 mod platform;
 #[cfg(windows)]
 #[path = "Windows/windows.rs"]
 mod platform;
-#[expect(
-    dead_code,
-    reason = "the tests fill in reactions and pages; a copy has neither"
-)]
+#[cfg(any(windows, test))]
+#[path = "Windows/rebuild.rs"]
+mod rebuild;
+#[expect(dead_code, reason = "the tests fill in reactions; a copy has none")]
 mod record;
 mod terminal;
 #[cfg(feature = "desktop")]

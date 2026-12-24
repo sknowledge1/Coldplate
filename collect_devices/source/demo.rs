@@ -1,6 +1,10 @@
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
+use coldplate_i18n::{tr, trf};
 use coldplate_proto::checksum::seal_report;
+use serde_json::json;
 
 use crate::record::{Kind, Recording};
 
@@ -166,4 +170,31 @@ pub(crate) fn recordings() -> Vec<Recording> {
         .zip(1..)
         .map(|(model, place)| recording(model, place))
         .collect()
+}
+
+#[cfg_attr(
+    not(feature = "desktop"),
+    expect(dead_code, reason = "only the window reads pages")
+)]
+pub(crate) fn pages(
+    recordings: &mut [Recording],
+    stop: &AtomicBool,
+    tell: &mut (dyn FnMut(String) + Send),
+) -> Result<(), String> {
+    for recording in recordings {
+        tell(trf(
+            "Reading the page {0} of {1}…",
+            &[&"Fans", &recording.product_name],
+        ));
+        std::thread::sleep(Duration::from_secs(2));
+        if stop.load(Ordering::Relaxed) {
+            return Err(tr("Reading the pages was stopped."));
+        }
+        recording.pages = Some(vec![
+            json!({"page": "Fans"}),
+            json!(["section", "Speed", 410, 90, 600, 40]),
+            json!(["number", "Minimum power", 415, 140, 100, 25, {"value": "30"}]),
+        ]);
+    }
+    Ok(())
 }

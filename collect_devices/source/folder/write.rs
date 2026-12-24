@@ -323,6 +323,16 @@ pub(super) fn readme(
     } else {
         format!("firmware {}", about.firmware)
     };
+    let pages = if recording.pages.is_some() {
+        format!(
+            "| `pages.jsonl` | Pages of the Windows software {}. A line `{{\"page\": …}}` starts a page, \
+             `of` is the entry chosen in its list. Then one line per thing: kind, text, x, y, width, height, state. \
+             Texts a person typed are `Text1` and so on |\n",
+            recording.software
+        )
+    } else {
+        String::new()
+    };
     format!(
         "# {name}, {firmware}
 
@@ -336,7 +346,7 @@ The serial number is replaced. Names are replaced by `Name1`, `Name2` and so on.
 | `usb-descriptors.bin`, `hid-report-descriptor-*.bin`, `string*.bin`, `bos.bin`, `msos20.bin` | What the device told the USB host |
 | `feature-*.bin` | Its settings, names and other reports, as read |
 | `status.jsonl` | {statuses} reports in {seconds} seconds: the first whole, then the bytes that changed |
-
+{pages}
 Replaced or blanked: {changed}.
 Not in this folder: {missing}.
 

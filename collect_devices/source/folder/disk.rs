@@ -95,6 +95,10 @@ pub(crate) fn keep(recordings: &[Recording]) -> io::Result<PathBuf> {
             &own.join("status.jsonl"),
             status_lines(&lines, status).as_bytes(),
         )?;
+        if let Some(pages) = &recording.pages {
+            let lines: String = pages.iter().map(|line| format!("{line}\n")).collect();
+            write_new(&own.join("pages.jsonl"), lines.as_bytes())?;
+        }
         let missing = recording.missing.iter().map(|m| json!([m.what, m.why]));
         let about = json!({
             "name": recording.product_name,

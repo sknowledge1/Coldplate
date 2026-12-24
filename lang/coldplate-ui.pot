@@ -455,6 +455,10 @@ msgstr ""
 msgid "A separate backup outline is included."
 msgstr ""
 
+#: collect_devices/source/Windows/pages.rs
+msgid "A setting of {0} changed while its pages were read, so they are left out. Check the settings in the Windows software."
+msgstr ""
+
 #. the window is the Coldplate window
 #: crates/coldplatectl/src/before_write.rs
 msgid "A shared lock blocked the change, so nothing was written. Check which programs are using the device. If the Coldplate service is running, you can change settings and restore Coldplate backups in the window"
@@ -6898,6 +6902,10 @@ msgstr ""
 msgid "In use"
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "In your copy: {}"
+msgstr ""
+
 #. the category of an output action, and the level of a line in the logs
 #: crates/coldplate-ipc/src/play.rs
 msgid "Information"
@@ -7521,6 +7529,10 @@ msgstr ""
 #. {0} is the name of a sensor, a fan output or the flow meter
 #: crates/coldplate-ipc/src/lib.rs
 msgid "Leave the alarm for {0} off? You may miss a cooling failure. The next save will keep it off."
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Leave the mouse and keyboard alone until this window comes back."
 msgstr ""
 
 #: collect_devices/source/collector.slint
@@ -10032,6 +10044,10 @@ msgstr ""
 msgid "Pages"
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "Pages of the Windows software"
+msgstr ""
+
 #. {} is the serial number of another aquaero
 #: crates/coldplate-ui/ui/aquaero-follow.slint
 msgid "Pages, logs, automation and sensor feeds that name no aquaero use the one with serial number {}."
@@ -11055,6 +11071,10 @@ msgstr ""
 msgid "Read By"
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "Read Them Again"
+msgstr ""
+
 #. printed by coldplatectl aquaero controllers under a software sensor; {0} lists virtual sensors and controllers, such as "Virtual sensor 1, PID 1"; {1} lists outputs, such as "Local outputs: 3"
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Read by {0}  {1}"
@@ -11077,6 +11097,10 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/d5next/page.rs
 #: crates/coldplate-ui/src/demo/d5next.rs
 msgid "Read the D5 NEXT settings again."
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Read the Pages"
 msgstr ""
 
 #: crates/coldplatectl/src/quadro/write.rs
@@ -11140,6 +11164,10 @@ msgstr ""
 msgid "Reading the OCTO's settings and names failed: {0}. Coldplate tries again; the third failure in a row loses the device."
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "Reading the Pages…"
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Reading the QUADRO names…"
 msgstr ""
@@ -11171,6 +11199,16 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Reading the log…"
+msgstr ""
+
+#: collect_devices/source/Windows/pages.rs
+#: collect_devices/source/demo.rs
+msgid "Reading the page {0} of {1}…"
+msgstr ""
+
+#: collect_devices/source/Windows/pages.rs
+#: collect_devices/source/demo.rs
+msgid "Reading the pages was stopped."
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
@@ -12771,6 +12809,10 @@ msgstr ""
 msgid "Some other settings differ. The device keeps its unknown fields and unused LED controllers."
 msgstr ""
 
+#: collect_devices/source/Windows/pages.rs
+msgid "Something lies over the device list of the Windows software. Close its open dialogs, leave its window in front, then try again."
+msgstr ""
+
 #. {0} is the number of a device profile, {n} how many settings differ from it
 #: crates/coldplate-ipc/src/lib.rs
 msgid "Something other than Coldplate gave the OCTO other settings than profile {0}: {n} setting differs."
@@ -14121,6 +14163,18 @@ msgstr ""
 #. {0} is the name of a block or the title of its kind, such as "Hysteresis"
 #: crates/coldplate-ui/src/pages/sensor_import.rs
 msgid "The Windows software has no block like {0}."
+msgstr ""
+
+#: collect_devices/source/Windows/pages.rs
+msgid "The Windows software is not open, or it runs as administrator. Open it as usual, then try again."
+msgstr ""
+
+#: collect_devices/source/gui.rs
+msgid "The Windows software shows no pages of {0}."
+msgstr ""
+
+#: collect_devices/source/Windows/pages.rs
+msgid "The Windows software was closed or no longer shows its pages. Open it, then try again."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/requests.rs
@@ -16037,6 +16091,10 @@ msgstr ""
 #. the text of a notification; {0} is a folder
 #: crates/coldplate-engine/src/session.rs
 msgid "They now write to {0}: the folder they wrote to was moved with the settings. Programs that read their files must be pointed at the new ones."
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "They show us how your device should look in Coldplate. Open the Windows software first. Its window comes to the front and goes through the pages by itself, about a minute for each device. No setting is changed."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -18193,6 +18251,18 @@ msgstr ""
 msgid "Windows denied access. You can still include the basic details."
 msgstr ""
 
+#: collect_devices/source/Windows/windows.rs
+msgid "Windows did not open the device"
+msgstr ""
+
+#: collect_devices/source/Windows/windows.rs
+msgid "Windows does not give it out"
+msgstr ""
+
+#: collect_devices/source/Windows/windows.rs
+msgid "Windows hides it, so the file is rebuilt from what Windows shows, with the right length"
+msgstr ""
+
 #: crates/coldplate-ui/src/pages/sensor_import.rs
 msgid "With a constant block for each number set at an input, the file would hold more than {n} block."
 msgid_plural "With a constant block for each number set at an input, the file would hold more than {n} blocks."
@@ -18361,6 +18431,10 @@ msgstr ""
 #. what went wrong with publishing an MQTT message; # and + are signs a topic cannot hold
 #: crates/coldplate-engine/src/mqtt.rs
 msgid "a message needs a topic without # or +"
+msgstr ""
+
+#: collect_devices/source/Windows/pages.rs
+msgid "a setting changed while they were read"
 msgstr ""
 
 #: crates/coldplate-device/src/hidraw/reservation.rs
@@ -18960,6 +19034,10 @@ msgstr ""
 msgid "no permission to open {0}. Install the Coldplate udev rule, then try again. {1}"
 msgstr ""
 
+#: collect_devices/source/Windows/pages.rs
+msgid "no steady report shows whether reading them changes a setting"
+msgstr ""
+
 #. shown in place of a reading the LEAKSHIELD has not been given
 #: crates/coldplate-proto/src/aquastream_xt/settings.rs
 #: crates/coldplatectl/src/ampinel.rs
@@ -19050,6 +19128,10 @@ msgstr ""
 msgid "on"
 msgstr ""
 
+#: collect_devices/source/Windows/pages.rs
+msgid "only the entry the software showed was read"
+msgstr ""
+
 #: crates/coldplate-device/src/hidraw.rs
 msgid "only {0} of {n} byte of the feature report was sent"
 msgid_plural "only {0} of {n} bytes of the feature report were sent"
@@ -19067,6 +19149,10 @@ msgid "only {0} of {n} byte was sent"
 msgid_plural "only {0} of {n} bytes were sent"
 msgstr[0] ""
 msgstr[1] ""
+
+#: collect_devices/source/Windows/pages.rs
+msgid "opening them could change a setting"
+msgstr ""
 
 #: collect_devices/source/Linux/usb.rs
 msgid "other USB strings"
@@ -19118,6 +19204,10 @@ msgstr ""
 #. error reason; {0} is the output's number
 #: crates/coldplate-proto/src/aquaero.rs
 msgid "output{0} regulates speed (mode byte 0x01), and Coldplate knows no mode byte for PWM with speed regulation. Choose power control for it on the aquaero first"
+msgstr ""
+
+#: collect_devices/source/folder.rs
+msgid "pages of the Windows software"
 msgstr ""
 
 #. coldplatectl highflow restore, after a byte that differs; HighFlowNext is the name of another project and stays as it is
@@ -19172,6 +19262,10 @@ msgstr ""
 msgid "rational number"
 msgstr ""
 
+#: collect_devices/source/Windows/pages.rs
+msgid "reading them was stopped"
+msgstr ""
+
 #. why the aquaero's own sensors cannot be read; {0} is a device file such as
 #. /dev/hidraw3, {1} the system's error message
 #: crates/coldplate-engine/src/aquaero.rs
@@ -19220,6 +19314,10 @@ msgstr ""
 
 #: collect_devices/source/folder.rs
 msgid "settings"
+msgstr ""
+
+#: collect_devices/source/Windows/pages.rs
+msgid "something lay over the software"
 msgstr ""
 
 #: crates/coldplatectl/src/aquaero.rs
@@ -19460,8 +19558,13 @@ msgstr ""
 msgid "the desktop's message bus cannot be reached: {0}"
 msgstr ""
 
+#: collect_devices/source/Windows/pages.rs
 #: collect_devices/source/copy.rs
 msgid "the device did not answer"
+msgstr ""
+
+#: collect_devices/source/Windows/windows.rs
+msgid "the device did not give it out"
 msgstr ""
 
 #: crates/coldplate-device/src/octo.rs
@@ -19621,6 +19724,26 @@ msgstr ""
 #. why the OCTO cannot be used, after "No OCTO can be used right now:"
 #: crates/coldplate-ipc/src/package.rs
 msgid "the settings were last used on another computer, and Coldplate waits to be told to use them here"
+msgstr ""
+
+#: collect_devices/source/Windows/pages.rs
+msgid "the software did not open it"
+msgstr ""
+
+#: collect_devices/source/Windows/pages.rs
+msgid "the software did not show it"
+msgstr ""
+
+#: collect_devices/source/Windows/pages.rs
+msgid "the software did not show this device"
+msgstr ""
+
+#: collect_devices/source/Windows/pages.rs
+msgid "the software was closed"
+msgstr ""
+
+#: collect_devices/source/Windows/pages.rs
+msgid "the software was not open"
 msgstr ""
 
 #. why the audio analysis cannot listen; {0} is the name of a source typed on the Audio and Video page
@@ -20015,6 +20138,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/usb_readings.rs
 msgid "{0} disconnected."
+msgstr ""
+
+#: collect_devices/source/Windows/pages.rs
+msgid "{0} does not answer any more. Check its cable, then try again."
 msgstr ""
 
 #. {0} and {1} are file names

@@ -326,6 +326,96 @@ fn only_typed_answers_are_searched_for_private_words() {
 }
 
 #[test]
+fn pages_hold_no_names_serials_or_private_words() {
+    let mut recordings = demo::recordings();
+    let pages = vec![
+        json!({"page": "Fans", "of": "Radiator right"}),
+        json!(["item", "Radiator left", 329, 84, 190, 79, {"value": false}]),
+        json!(["item", "Radiator right", 519, 84, 190, 79, {"value": true}]),
+        json!(["text", "539 rpm", 456, 118, 43, 15]),
+        json!(["text", "Name", 415, 659, 250, 25, {"value": "Radiator right"}]),
+        json!(["number", "Minimum power", 415, 695, 100, 25, {"value": "30"}]),
+        json!([
+            "text",
+            "Inputs/OCTO.Radiator right.Output scale",
+            1,
+            2,
+            3,
+            4
+        ]),
+        json!(["text", "Service/Computer/Radiator left", 1, 2, 3, 4]),
+        json!(["text", "Runs on WORKBENCH", 1, 2, 3, 4]),
+        json!({"page": "System"}),
+        json!(["text", "04660-22137", 1, 2, 3, 4]),
+        json!(["text", "Device description", 1, 2, 3, 4, {"value": "Kim’s desk"}]),
+    ];
+    let octo = recordings.iter_mut().find(|r| r.product == 0xf011).unwrap();
+    octo.pages = Some(pages);
+    octo.software = "1.2".into();
+    let package = public(&recordings, &Answers::default(), &options()).unwrap();
+    let text = String::from_utf8_lossy(file(&package, "fixtures/octo-1021/pages.jsonl"));
+    let lines: Vec<Value> = text
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let expected = vec![
+        json!({"page": "Fans", "of": "Name2"}),
+        json!(["item", "Name1", 329, 84, 190, 79, {"value": false}]),
+        json!(["item", "Name2", 519, 84, 190, 79, {"value": true}]),
+        json!(["text", "539 rpm", 456, 118, 43, 15]),
+        json!(["text", "Name", 415, 659, 250, 25, {"value": "Name2"}]),
+        json!(["number", "Minimum power", 415, 695, 100, 25, {"value": "30"}]),
+        json!(["text", "Inputs/OCTO.Name2.Output scale", 1, 2, 3, 4]),
+        json!(["text", "Service/…", 1, 2, 3, 4]),
+        json!(["text", "…", 1, 2, 3, 4]),
+        json!({"page": "System"}),
+        json!(["text", "10000-00002", 1, 2, 3, 4]),
+        json!(["text", "Device description", 1, 2, 3, 4, {"value": "Text1"}]),
+    ];
+    assert_eq!(lines, expected);
+    assert!(holds(&package).concat().contains("pages"));
+}
+
+#[test]
+fn pages_hold_no_name_of_a_data_source_or_another_device() {
+    let mut recordings = demo::recordings();
+    let long = format!("Inputs/Kim’s {}", "m".repeat(67));
+    recordings[0].pages = Some(vec![
+        json!({"page": "System"}),
+        json!(["text", "Device description", 1, 2, 3, 4, {"value": "Kim’s desk"}]),
+    ]);
+    recordings[1].pages = Some(vec![
+        json!({"page": "Sensors", "of": "Radiator left"}),
+        json!(["text", "Inputs/Kim’s mix.Output", 1, 2, 3, 4]),
+        json!(["icon", "Inputs/Kim’s mix.Output", 1, 2, 3, 4]),
+        json!(["text", format!("{long}… (94 characters)"), 1, 2, 3, 4]),
+        json!(["icon", long, 1, 2, 3, 4]),
+        json!(["text", "Kim’s desk/Sensors/Sensor 1", 1, 2, 3, 4]),
+        json!(["text", "Kim’s desk", 1, 2, 3, 4]),
+        json!(["text", "Scale/Multiplier", 1, 2, 3, 4]),
+        json!(["icon", "120.0 l/h", 1, 2, 3, 4]),
+    ]);
+    let package = public(&recordings, &Answers::default(), &options()).unwrap();
+    let text = String::from_utf8_lossy(file(&package, "fixtures/octo-1021/pages.jsonl"));
+    let labels: Vec<Value> = text
+        .lines()
+        .skip(1)
+        .map(|line| serde_json::from_str::<Value>(line).unwrap()[1].take())
+        .collect();
+    let expected = [
+        "Inputs/…",
+        "Inputs/…",
+        "Inputs/…",
+        "Inputs/…",
+        "Text1/…",
+        "Text1",
+        "Scale/Multiplier",
+        "120.0 l/h",
+    ];
+    assert_eq!(labels, expected);
+}
+
+#[test]
 fn saving_never_touches_an_existing_folder() {
     let parent = std::env::temp_dir().join(format!("coldplate-copy-test-{}", std::process::id()));
     let package = Package {

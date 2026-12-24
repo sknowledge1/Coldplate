@@ -498,11 +498,15 @@ A page only the Windows software has also passes its name for the report.
 The collector reads USB directly without starting the service. Its requests
 share the 200 ms spacing with other programs.
 
-On Linux, a run can also make a copy of the devices. One
+A run can also make a copy of the devices. One
 [table](../collect_devices/source/families.rs) says what each model's reports hold.
 Fixed [rules](../collect_devices/source/mask.rs) replace serial numbers and names.
 The [writer](../collect_devices/source/folder.rs) then rebuilds every report from
 its files. It stops if an unexpected byte differs.
+On Windows, the collector [asks the USB hub](../collect_devices/source/Windows/usb.rs)
+for the device's descriptions and [rebuilds](../collect_devices/source/Windows/rebuild.rs)
+the two that Windows hides. It [reads the pages](../collect_devices/source/Windows/pages.rs)
+of the Windows software through UI Automation. It has no code that writes to a device.
 In demo mode the collector uses made-up devices and disables sharing.
 
 ### Shared device controls

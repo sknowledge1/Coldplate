@@ -11,11 +11,14 @@ use crate::record::{Kind, Missing, Package, Recording};
 
 mod check;
 mod disk;
+mod pages;
 #[cfg(test)]
 mod tests;
 mod write;
 
 pub(crate) use disk::{keep, save};
+#[cfg(any(windows, test))]
+pub(crate) use pages::is_reading;
 use write::{device_json, readme, setup, status_lines};
 
 const UNEXPLAINED: &str = "unexplained";
@@ -440,6 +443,15 @@ pub(crate) fn public(
             "status.jsonl".into(),
             status_lines(&packed.lines, status).into(),
         );
+        if let Some(read) = &recording.pages {
+            let private = |text: &str| options.words.stops(text.as_bytes()).is_some();
+            let names = pages::names(recordings, recording);
+            let mut text = String::new();
+            for line in pages::public(read, &names, private) {
+                text.push_str(&format!("{line}\n"));
+            }
+            files.insert("pages.jsonl".into(), mask.words(&text).into());
+        }
         files.insert(
             "device.json".into(),
             device_json(recording, &about, &packed, options).into(),
@@ -568,6 +580,13 @@ pub(crate) fn holds(package: &Package) -> Vec<String> {
             }
             if names {
                 parts.push(tr("neutral names"));
+            }
+            if package
+                .files
+                .iter()
+                .any(|(path, _)| *path == format!("fixtures/{folder}/pages.jsonl"))
+            {
+                parts.push(tr("pages of the Windows software"));
             }
             let other = reports - usize::from(settings) - usize::from(names);
             if other > 0 {
