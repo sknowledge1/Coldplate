@@ -6,35 +6,35 @@
   "checks": [
     {
       "part": "farbwerk 360 USB readings",
-      "result": "Two simulated controllers supplied four temperatures, 16 software sensors and firmware each. We checked signed and missing values, serial mismatches, CSV logs and recovery after sleep. Neither controller’s software slots could feed an OCTO or QUADRO directly. The slot layout still needs a hardware check."
+      "result": "Simulated only: four temperatures, 16 software sensors and firmware. The slot layout needs a hardware check."
     },
     {
       "part": "farbwerk 360 backups",
-      "result": "The window and command line exchanged JSON backups on two USB stand-ins. They restored offsets and RGBpx separately. All 1666 bytes matched after restoring the original file. The other device received no writes."
+      "result": "Simulated only: JSON backups between window and command line, and an exact raw restore. No hardware test."
     },
     {
       "part": "farbwerk 360 offsets",
-      "result": "The demo changed two readings after confirmation and restored both. Two USB stand-ins checked signed hundredths, both limits, unchanged lighting and a failed read-back. The service restored all 1666 bytes after a restart."
+      "result": "Simulated only: both limits, a failed read-back and undo after a restart. No hardware test."
     },
     {
       "part": "farbwerk 360 CLI undo",
-      "result": "On two USB stand-ins, the CLI copied an effect, moved and duplicated a controller and removed a duplicate. It also set brightness and offsets and restored each JSON page. After each change we restarted the service. The window restored all 1666 bytes on the chosen unit. A USB path swap, a delayed start and lost replies were checked too. The CLI's current requests and refusals, including those for an older service, ran only against a stand-in service. No hardware test."
+      "result": "Simulated only: every CLI change was undone in the window after a restart. The current CLI requests ran only against a stand-in service. No hardware test."
     },
     {
       "part": "farbwerk 360 controller copies",
-      "result": "The demo duplicated, discarded, removed and restored a controller. With two USB stand-ins, the CLI and service restored all 1666 bytes, including unused settings. We checked undo after restart and refusals for gaps and mixed edits. A restart test covers lost read-back and an interrupted undo."
+      "result": "Simulated only: copying, removing and restoring a controller, also after a restart. No hardware test."
     },
     {
       "part": "farbwerk 360 removal without a copy",
-      "result": "The demo removed its last unique controller, put it back from a backup and undid the put-back. Byte tests removed unique, twin and hidden-difference controllers and restored all 1666 bytes after a service restart. A put-back refused unknown effects, sensor sources, occupied slots, altered requests and protocol 53. No hardware test."
+      "result": "Simulated only: removal, putting back from a backup and refusals. No hardware test."
     },
     {
       "part": "farbwerk 360 effect copies",
-      "result": "On two USB stand-ins all 16 supported effects were copied. We checked every byte, including hidden settings. The window restored all 1666 bytes after a service restart. The CLI's service request and its check against a stale review ran only against a stand-in service. No hardware test."
+      "result": "Simulated only: all 16 supported effects, with exact undo. The CLI's request ran only against a stand-in service. No hardware test."
     },
     {
       "part": "farbwerk 360 lighting",
-      "result": "The demo moved a range to LEDs 76–90 and changed its effect and colour. Dragging, arrow keys and numeric entry moved the range between outputs. Warnings identified shared LEDs on the same output. Two USB stand-ins checked selection by serial, unchanged neighbours and a failed read-back. Restore after a service restart matched all 1666 bytes."
+      "result": "Simulated only: ranges, effects, colours, shared LEDs and undo after a restart. No hardware test."
     }
   ]
 }

@@ -19,8 +19,7 @@ and PNGs with a clear background at 16, 22, 24, 32, 48, 64, 128, 256 and
 
 | Used by | What |
 |---|---|
-| Both packages | The copper SVG as the application's icon. |
-| The Flatpak | Also the black and white SVGs, as `io.github.sknowledge1.Coldplate-black` and `-white`. Its manifest should also install the symbolic icon. |
-| The AppImage | Also the symbolic icon, for desktops that show applications in one colour. |
+| Both packages | The copper SVG as the application's icon, and the symbolic icon for desktops that show applications in one colour. |
+| The Flatpak | Also the black and white SVGs, as `io.github.sknowledge1.Coldplate-black` and `-white`. |
 | `crates/coldplate-ui/src/icon.rs` | Builds in all three finishes: the 64 pixel PNGs for the tray icon (and, in the Flatpak, the window's icon), and the SVGs for the setting that gives the task bar another finish outside the Flatpak. |
 | Other packagers | The other PNG sizes. |
