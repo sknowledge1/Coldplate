@@ -449,13 +449,15 @@ export component FansPage inherits Rectangle {
                 }
 
                 FanHistory {
+                    property <length> from-top: self.absolute-position.y - root.absolute-position.y;
+                    property <bool> in-view: self.from-top < root.height && self.from-top + self.height > 0px;
                     x: parent.stacked ? 0px : bars.width + 20px;
                     y: parent.stacked ? 160px : 0px;
                     width: Math.min(parent.width, root.room) - self.x;
                     height: 150px;
                     top: Octo.speed-scale.top;
                     history: Octo.fan-history;
-                    ticks: Octo.fan-history-ticks;
+                    ticks: self.in-view ? Octo.fan-history-ticks : [];
                     pan: root.bench == 3 ? root.swing * Octo.fan-history.pan-max : Octo.fan-history.pan-max;
                     // i18n: a screen reader's name for the chart of a fan's last minutes; {0} is its speed, {1} its current
                     label: @tr("Rotation speed and current over time, now {0} rpm and {1} A", root.live.rpm, (root.live.current / 1000).to-fixed(2));
