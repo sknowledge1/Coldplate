@@ -323,6 +323,7 @@ impl Editor {
                     0
                 },
                 colours: colours.as_slice().into(),
+                ..Default::default()
             });
         }
         setup.lights = lights.as_slice().into();

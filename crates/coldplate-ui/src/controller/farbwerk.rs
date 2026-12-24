@@ -317,6 +317,7 @@ impl Controller {
         } else {
             editor::show(
                 &mut setup,
+                &draft.before,
                 &draft.after,
                 &mut state.selected,
                 &state.controls,
