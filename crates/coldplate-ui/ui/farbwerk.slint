@@ -5,7 +5,7 @@ import { App, FarbwerkPosition, FarbwerkSetup } from "state.slint";
 import { ReadingGrid, ReadingRow } from "device-readings.slint";
 import { Button, FocusRing, Panel, SelectableText } from "widgets.slint";
 import { PropList } from "props.slint";
-import { Brightness, CopyEffect, Slot, Swatches } from "workflow-lighting.slint";
+import { Brightness, CopyEffect, LightTitle, PageArea, Slot, Swatches } from "workflow-lighting.slint";
 
 component Label inherits SelectableText {
     font-size: 12px;
@@ -214,9 +214,15 @@ component Placement inherits VerticalLayout {
 }
 
 component EffectEditor inherits Panel {
+    in property <PageArea> page;
     property <FarbwerkSetup> setup: App.farbwerk;
     title: root.setup.current.name == "" ? @tr("Effect") : root.setup.current.effect;
-    if root.setup.current.name != "": Label { text: root.setup.current.name; font-weight: 600; }
+    if root.setup.current.name != "": LightTitle {
+        page: root.page;
+        light: root.setup.current;
+        scope: root.setup.session;
+        chosen(key, value) => { App.edit-farbwerk(key, value); }
+    }
     if root.setup.locked: Label {
         text: @tr("Apply or discard the proposed change before editing a controller.");
     }
@@ -255,6 +261,7 @@ export component FarbwerkSettings inherits ReviewWorkflow {
     discard => { App.restore-farbwerk(false); }
     property <bool> editing: !root.sensors && root.setup.strips.length > 0 && !root.reviewing;
     in property <bool> narrow;
+    in property <PageArea> page;
     property <bool> failed: !root.dirty && root.setup.problem != "";
     property <bool> restorable: root.setup.previous && !root.dirty;
     property <string> status: !root.available ? @tr("Update the Coldplate service to change these settings.") :
@@ -314,12 +321,12 @@ export component FarbwerkSettings inherits ReviewWorkflow {
     if root.editing && !root.narrow: HorizontalLayout {
         spacing: Theme.panel-gap;
         ControllerRanges { width: 38%; }
-        EffectEditor { horizontal-stretch: 1; }
+        EffectEditor { horizontal-stretch: 1; page: root.page; }
     }
     if root.editing && root.narrow: VerticalLayout {
         spacing: Theme.panel-gap;
         ControllerRanges { }
-        EffectEditor { }
+        EffectEditor { page: root.page; }
     }
     if root.reviewing: Panel {
         title: @tr("Confirm Changes");
