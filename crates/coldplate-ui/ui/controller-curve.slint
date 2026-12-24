@@ -149,6 +149,7 @@ export component CurveChart inherits Rectangle {
     in property <FanSetup> setup;
     in property <bool> editing;
     in property <int> selected: -1;
+    callback pressed;
     callback picked(int);
     callback edited(string, int);
     property <int> startup: root.setup.fan.startup;
@@ -193,6 +194,7 @@ export component CurveChart inherits Rectangle {
         root.held-low = root.low;
         root.held-high = root.high;
         root.dragging = false;
+        root.pressed();
         if root.near(nearest, x, y) {
             root.grabbed = nearest;
             root.picked(nearest);
@@ -410,7 +412,10 @@ component PointButton inherits VerticalLayout {
         // i18n: {0} is the number of the curve point shown, {1} how many there are
         accessible-description: @tr("Point {0} of {1}", root.point + 1, root.points);
         enabled: root.forward ? root.point < root.points - 1 : root.point > 0;
-        clicked => { root.clicked(); }
+        clicked => {
+            if !self.keyboard { self.focus(); }
+            root.clicked();
+        }
     }
 }
 
@@ -601,6 +606,8 @@ export component AutoCurve inherits VerticalLayout {
     }
 }
 
+enum CurveAction { automatic, manual, point }
+
 export component CurveEditor inherits VerticalLayout {
     in property <FanSetup> setup;
     in property <int> session;
@@ -611,6 +618,34 @@ export component CurveEditor inherits VerticalLayout {
     property <int> selected: -1;
     property <bool> automatic;
     property <bool> manual;
+    property <CurveAction> action;
+    property <int> point;
+    property <int> requested;
+    property <int> due;
+
+    function request(action: CurveAction) {
+        root.action = action;
+        root.requested += 1;
+    }
+    function pick(point: int) {
+        root.point = point;
+        root.request(CurveAction.point);
+    }
+    function toggle(action: CurveAction) {
+        if !setups.by-key { setups.focus(); }
+        setups.by-key = false;
+        root.request(action);
+    }
+
+    changed requested => { root.due = root.requested; }
+    changed due => {
+        if root.action == CurveAction.point {
+            root.selected = root.point;
+        } else {
+            root.automatic = root.action == CurveAction.automatic && !root.automatic;
+            root.manual = root.action == CurveAction.manual && !root.manual;
+        }
+    }
     changed pump => {
         root.automatic = false;
         root.manual = false;
@@ -626,7 +661,8 @@ export component CurveEditor inherits VerticalLayout {
         setup: root.setup;
         editing: !root.automatic;
         selected: root.automatic ? -1 : root.manual ? Math.max(0, root.selected) : root.selected;
-        picked(point) => { root.selected = point; }
+        pressed => { setups.focus(); }
+        picked(point) => { root.pick(point); }
         edited(field, value) => { root.edited(field, value); }
     }
     if root.setup.points.length == 0: CurveList { setup: root.setup; }
@@ -639,24 +675,28 @@ export component CurveEditor inherits VerticalLayout {
             padding: 6px;
             padding-left: 10px;
             spacing: 10px;
-            HorizontalLayout {
-                alignment: start;
-                spacing: 20px;
+            setups := FocusScope {
+                property <bool> by-key;
                 height: 22px;
-                Expander {
-                    text: @tr("Automatic Setup");
-                    open: root.automatic;
-                    clicked => {
-                        root.automatic = !root.automatic;
-                        root.manual = false;
-                    }
+                focus-on-click: false;
+                focus-on-tab-navigation: false;
+                capture-key-pressed(event) => {
+                    self.by-key = (event.text == " " || event.text == Key.Return)
+                        && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta;
+                    reject
                 }
-                Expander {
-                    text: @tr("Manual Setup");
-                    open: root.manual;
-                    clicked => {
-                        root.manual = !root.manual;
-                        root.automatic = false;
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 20px;
+                    Expander {
+                        text: @tr("Automatic Setup");
+                        open: root.automatic;
+                        clicked => { root.toggle(CurveAction.automatic); }
+                    }
+                    Expander {
+                        text: @tr("Manual Setup");
+                        open: root.manual;
+                        clicked => { root.toggle(CurveAction.manual); }
                     }
                 }
             }
@@ -669,7 +709,7 @@ export component CurveEditor inherits VerticalLayout {
                 session: root.session;
                 setup: root.setup;
                 point: Math.max(0, root.selected);
-                picked(point) => { root.selected = point; }
+                picked(point) => { root.pick(point); }
                 edited(field, value) => { root.edited(field, value); }
             }
         }
