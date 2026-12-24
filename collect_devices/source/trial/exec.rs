@@ -7,7 +7,7 @@ use coldplate_proto::checksum::report_checksum_is_valid;
 use coldplate_proto::leakshield;
 use coldplate_proto::octo::{self, OVERRIDE_CHANNELS, Override, SAVE_REPORT};
 
-use super::facts::Facts;
+use super::facts::{Facts, Role};
 use super::keep::{BACK, GAP, Keep, Log, Login, What, standing};
 use super::plan::{Act, Expect, Move, Test, expected, plan, pump_stop, seconds};
 use super::readings::{Reading, Turn, reading};
@@ -24,6 +24,7 @@ const SLICE: Duration = Duration::from_millis(50);
 const FIRST: Duration = Duration::from_secs(4);
 const EACH: Duration = Duration::from_secs(1);
 const TRUTH: Duration = Duration::from_secs(10);
+const FLOWS: Duration = Duration::from_secs(16);
 
 pub(crate) struct Unit {
     pub key: String,
@@ -100,6 +101,7 @@ pub(crate) struct Report {
 enum Halt {
     All,
     Unit(String),
+    Flow(u16),
 }
 
 type Go<T = ()> = Result<T, Halt>;
@@ -184,6 +186,8 @@ struct Runner<'a> {
     desk: &'a dyn Desk,
     began: Duration,
     flow: Flow,
+    testing: Option<usize>,
+    enough: Option<u16>,
     stop: Option<Stop>,
     halting: bool,
     zero: Option<(usize, usize)>,
@@ -240,10 +244,24 @@ impl Runner<'_> {
                 .collect();
             let flow = self.cells[i].now.flow;
             let stop = self.flow.hear(time, level, flow);
-            if self.zero.is_none() {
-                self.stop = self.stop.or(stop);
+            if self.zero.is_none() && stop.is_some() {
+                self.enough = self.enough();
+                if self.enough.is_none() {
+                    self.stop = self.stop.or(stop);
+                }
             }
         }
+    }
+
+    fn enough(&self) -> Option<u16> {
+        let i = self.testing?;
+        let first = self.cells[..i].iter().map(|c| c.pumps().len()).sum();
+        let ours = first..first + self.cells[i].pumps().len();
+        let power = self.flow.enough(&ours)?;
+        let lanes = self.cells[i].facts.lanes();
+        let mut pumps = lanes.iter().filter(|l| l.role == Role::Pump);
+        let rises = pumps.clone().any(|l| l.floor < power);
+        (rises && pumps.all(|l| power <= l.rest)).then_some(power)
     }
 
     fn meter(&self) -> Option<usize> {
@@ -366,6 +384,11 @@ impl Runner<'_> {
             self.tick();
             if self.stop.is_some() && !self.halting {
                 return Err(Halt::All);
+            }
+            if !self.halting
+                && let Some(power) = self.enough.take()
+            {
+                return Err(Halt::Flow(power));
             }
             let now = self.time.now();
             if now >= end {
@@ -689,9 +712,31 @@ impl Runner<'_> {
             };
             let left = expected(&self.cells[i].facts, &done) + self.later(i);
             self.say(i, test.name, left);
-            self.run_test(i, &test)?;
-            done.push(test.name);
+            self.testing = Some(i);
+            let run = self.run_test(i, &test);
+            self.testing = None;
+            match run {
+                Err(Halt::Flow(power)) => self.flow_back(i, test.name, power)?,
+                other => {
+                    other?;
+                    done.push(test.name);
+                }
+            }
         }
+    }
+
+    fn flow_back(&mut self, i: usize, test: &'static str, power: u16) -> Go {
+        self.flow.again();
+        let safe = self.cells[i].facts.safe();
+        self.settings(i, test, safe, &[], false)?;
+        if self.cells[i].feeds() {
+            self.cells[i].repeat = Some(Repeat::Lanes(None));
+        }
+        self.pass(i, FLOWS, None)?;
+        let facts = &mut self.cells[i].facts;
+        facts.least.1 = power;
+        facts.flow_floor = Some(power);
+        Ok(())
     }
 
     fn watched(&mut self, i: usize, zero: &[PumpTest]) -> Go {
@@ -813,6 +858,8 @@ pub(crate) fn run(
         desk,
         began,
         flow: Flow::default(),
+        testing: None,
+        enough: None,
         stop: None,
         halting: false,
         zero: None,
@@ -884,7 +931,7 @@ impl Runner<'_> {
         for &i in &order {
             match self.open(i, keep, login) {
                 Ok(()) => {}
-                Err(Halt::All) => return Ok(()),
+                Err(Halt::All | Halt::Flow(_)) => return Ok(()),
                 Err(Halt::Unit(why)) => {
                     self.cells[i].ended = Some(why);
                     self.leave(i, keep);
@@ -904,7 +951,7 @@ impl Runner<'_> {
             self.cells[i].finished = true;
             match run {
                 Ok(()) => self.cells[i].whole = true,
-                Err(Halt::All) => return Ok(()),
+                Err(Halt::All | Halt::Flow(_)) => return Ok(()),
                 Err(Halt::Unit(why)) => {
                     self.cells[i].ended = Some(why);
                     if self.rest(i).is_err() {

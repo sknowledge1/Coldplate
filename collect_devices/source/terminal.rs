@@ -9,7 +9,9 @@ use crate::access::{self, Access};
 use crate::ask::{Answers, Form, Question, Reply, Topic, about_outputs, questions};
 use crate::collect::{Finished, Plan, Run};
 use crate::copy;
-use crate::folder::{Publish, as_typed, holds, nothing_new, private, public, typed};
+use crate::folder::{
+    Publish, as_typed, holds, nothing_new, pages_wanted, private, public, typed, without_pages,
+};
 use crate::mask::Words;
 use crate::record::{Package, Recording};
 use crate::send::{self, Saved, Sending};
@@ -465,6 +467,10 @@ impl<I: BufRead, O: Write> Talk<I, O> {
             return Ok(());
         }
         report.devices = finished.devices;
+        if let Some(wanted) = pages_wanted(&without_pages(&finished.copies, &publish)) {
+            self.say("")?;
+            self.say(&wanted)?;
+        }
         if finished.copies.iter().any(copy::playable)
             && let Some(package) = self.pack(&finished.copies, &answers, publish)?
         {
@@ -544,6 +550,9 @@ mod tests {
         );
         assert_eq!(setup["devices"][1]["outputs"][7], "unsure");
         assert!(!said.contains("The tests are done."), "{said}");
+        let (wanted, copy) = ("yet of: QUADRO, OCTO.", "Your copy holds:");
+        assert!(said.contains(wanted), "{said}");
+        assert!(said.find(wanted) < said.find(copy), "{said}");
     }
 
     #[test]

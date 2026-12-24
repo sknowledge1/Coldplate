@@ -239,12 +239,11 @@ impl Session {
         state.set_typed(ModelRc::default());
         ui.set_changes(ModelRc::default());
         ui.set_problem("".into());
-        let left_out = self.include.iter().enumerate().filter(|(_, keep)| !**keep);
         let mut options = Publish {
             existing: self.existing.clone(),
             unexplained: ui.get_unexplained(),
             example: ui.get_demo(),
-            leave_out: left_out.map(|(i, _)| place(i)).collect(),
+            leave_out: self.left_out(),
             ..Publish::today()
         };
         let waits = self.ask_same(ui, &mut options);
@@ -420,6 +419,7 @@ impl Session {
         ui.set_entries(entries.as_slice().into());
         let read = self.copies.iter().filter(|copy| copy.pages.is_some());
         ui.set_pages_read(self.names(read).into());
+        self.ask_for_pages(ui);
         ui.set_selected(self.include.contains(&true) || self.report.backup.is_some());
         ui.set_backup(self.report.backup.is_some());
         !self.tested() || !self.copied() || ui.get_asking() || self.pack(ui)

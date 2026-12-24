@@ -3603,7 +3603,7 @@ msgstr ""
 
 #. {0} is a version number
 #: crates/coldplate-ui/src/update.rs
-msgid "Coldplate {0} is installed. It will start next time you open Coldplate."
+msgid "Coldplate {0} is installed. It takes effect once every Coldplate window is closed."
 msgstr ""
 
 #. a line of the event log; {0} is a version number
@@ -15650,10 +15650,6 @@ msgstr ""
 msgid "The flow correction changes for a few seconds."
 msgstr ""
 
-#: collect_devices/source/trial/safety.rs
-msgid "The flow fell below half of its earlier value."
-msgstr ""
-
 #: crates/coldplate-ipc/src/d5next.rs
 msgid "The flow is below this limit, so the alarm would go off at once. Choose a lower limit."
 msgstr ""
@@ -15661,6 +15657,14 @@ msgstr ""
 #. {0} is a number of impulses per liter that belongs to no flow sensor Coldplate knows
 #: crates/coldplate-ui/src/controller/d5next/backup.rs
 msgid "The flow sensor in this backup has {0} impulses per liter, which Coldplate does not know. The sensor type on the D5 NEXT stays."
+msgstr ""
+
+#: collect_devices/source/trial/safety.rs
+msgid "The flow stopped or fell below half of its earlier value."
+msgstr ""
+
+#: collect_devices/source/trial/words.rs
+msgid "The flow was too low when the pumps ran slower, so they then kept at least {0} %."
 msgstr ""
 
 #. {0} and {1} are flow rates in litres per hour
@@ -16087,6 +16091,16 @@ msgstr ""
 #. {0} is the path of a file
 #: collect_devices/source/send.rs
 msgid "The project already has {0}, so these files can’t be sent. Run the collector again to make new ones."
+msgstr ""
+
+#. {0} lists devices
+#: collect_devices/source/folder/same.rs
+msgid "The project has no pages of the Windows software yet of: {0}. If you also use Windows and the software already opens them there, start the collector in Windows and choose Read the Pages."
+msgstr ""
+
+#. {0} lists devices
+#: collect_devices/source/folder/same.rs
+msgid "The project has none yet of: {0}. Read them only if the Windows software already opens them for you."
 msgstr ""
 
 #: collect_devices/source/send.rs
@@ -18702,10 +18716,6 @@ msgstr ""
 
 #: crates/coldplate-engine/src/update.rs
 msgid "Updates come through the software centre."
-msgstr ""
-
-#: crates/coldplate-ui/src/update.rs
-msgid "Updates take effect the next time you start Coldplate."
 msgstr ""
 
 #. {0} is a software sensor number, {1} lists outputs with their fallback power in brackets
