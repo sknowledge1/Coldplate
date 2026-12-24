@@ -20,22 +20,6 @@ not match pixel for pixel.
 - **Remote control.** Include monitoring and control through both
   Home Assistant and a web interface.
 
-## A note from the maintainer
-
-I like ambitious ideas, simple systems, and software that feels obvious.
-Do not preserve complexity just because it already exists. Do not
-introduce machinery because it looks architecturally impressive.
-Understand the real constraint, then fight for the smallest model that
-makes the correct behavior unsurprising.
-
-Channel both "measure twice, cut once" and "yagni". Fight scope creep.
-Try to honor the dev's intent in both a minimal and realistic fashion.
-
-The rest of this document is meant to help you navigate the codebase
-and make changes effectively. Think of these instructions less as "hard
-rules", more as "good defaults". The developer's preferences should be
-able to override anything here.
-
 ## Devices
 
 - Never run a firmware update.
@@ -103,9 +87,8 @@ Check each path and report which changed.
 
 - A new `coldplatectl` command, option or device write needs the owner's
   word.
-- If a recheck finds new issues, ask the latest ChatGPT Astra model, at
-  high reasoning effort, which ones users will likely encounter.
-  Fix only those.
+- If a recheck finds new issues, ask an independent reviewer which ones
+  users are likely to encounter. Fix only those.
 - Try the change as a user would. For a setting, check that window, service
   and device agree. Undo it, then check after a restart.
 - Reproduce a bug, fix it, then repeat the steps.
@@ -138,9 +121,3 @@ Check each path and report which changed.
   private. Tell the owner.
 - Never write, draft or edit the Flathub manifest, its pull request or
   replies there. Flathub accepts no AI help.
-
-## Thanks
-
-Thank you to the [T3 Code contributors](https://github.com/pingdotgg/t3code)
-for sharing [their guide](https://github.com/pingdotgg/t3code/blob/main/AGENTS.md).
-The maintainer's note comes directly from it.
