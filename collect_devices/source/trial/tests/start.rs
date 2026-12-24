@@ -79,6 +79,7 @@ fn a_device_that_refuses_the_first_setting_is_given_back_before_the_others_are_t
     let folder = Folder::new();
     let report = go(&world, &folder, &Table::default());
     assert!(report.units[0].ended.is_some());
+    assert_eq!([0, 1].map(|n| report.units[n].whole), [false, true]);
     assert_eq!(
         (report.stopped, report.units[1].ended.as_ref()),
         (None, None)

@@ -54,6 +54,7 @@ mod storage;
 mod threads;
 mod tray;
 pub mod typed;
+pub mod update;
 mod usb_readings;
 pub mod web;
 mod wifi;

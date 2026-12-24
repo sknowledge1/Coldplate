@@ -262,7 +262,7 @@ profile changes and leave device settings alone.
 | Device | Before applying a change |
 |---|---|
 | [QUADRO](devices/guide/quadro.md) | Pump limits, names, effects and software sensors |
-| [aquaero 5 and 6](devices/guide/aquaero.md) | Output wiring, shared controllers and assignments |
+| [aquaero 5 and 6](devices/guide/aquaero.md) | Output wiring, shared controllers, assignments and software sensors |
 | [aquastream XT](devices/guide/aquastream-xt.md) | Manual fan power |
 | [D5 NEXT](devices/guide/d5next.md) | Calibration, alarms, flow mode, pump and fan control |
 | [high flow NEXT](devices/guide/highflow.md) | Signal cable, alarms, standby, USB current and counters |
@@ -295,7 +295,7 @@ Open one and choose **Ask for This Page**. The device report then names it.
 |---|---|
 | OCTO | Only the OCTO imports backups from the Windows software. The Windows software cannot read Coldplate's exports. |
 | QUADRO | No profile switching, effects beyond the six recorded, or non-temperature feeds. |
-| aquaero 5 and 6 | No general restore, aquabus setup, alarm edits, PID tuning or software feeds. Fans cannot move to a two-point controller. |
+| aquaero 5 and 6 | No general restore, aquabus setup, alarm edits or PID tuning. Fans cannot move to a two-point controller. |
 | D5 NEXT | No changes to temperature sources, the flow sensor, start boost, hold minimum or chart maxima on their pages. No software feeds. |
 | high flow NEXT and farbwerk 360 | No device profiles or software feeds. |
 | AMPINEL | Readings only. The six channel numbers follow report order. Their physical positions are unknown. No alarm or protection settings. |
@@ -417,7 +417,7 @@ Use `highflow-usb` for high flow USB and mps flow,
 | QUADRO writes | `set`, `name` and `curve --apply` go through the service. It must run with **QUADRO over USB** on, or they write nothing. The service keeps a copy, writes, reads back and saves. Only `restore --apply` writes directly. It takes the device lock. |
 | QUADRO RGBpx | Run `quadro get rgbpx` to see which fields the current effects have. For example, `rgbpx.led4.speed` sets the speed on controller 4. On Scanner and Blinking, `colour1` is the background and `colour2` is the first foreground. Update an older service before editing these effects. |
 | QUADRO curves | Preview `quadro --serial NUMBER curve 2 --from 25 --to 40 --low 20 --high 100`. `--shape` runs from −30 to 30. Check the listed changes, mode and affected outputs before adding `--apply`. The mode stays. Point 16 can differ from `--to` by up to 0.8 K. `--apply` needs a service with protocol 9 or later. |
-| QUADRO feeds | Scripts using `quadro feed` now need a build with the `bench` feature. Saved sources still work. Use **Sensors** to change them. If the controller is unplugged, remove a source under **Service → Disconnected QUADROs**. |
+| QUADRO feeds | Scripts using `quadro feed` now need a build with the `bench` feature. Saved sources still work. Use **Sensors** to change them. If the controller is unplugged, remove a source under **Service → Unavailable Controllers**. |
 | `highflow` (NEXT) | `set` needs `--force` for alarms, signal changes, standby triggers and monitoring, and exceeding 500 mA. Raw restore needs it for the same risks and accepts immediate alarm risk with it. `set` and JSON restore block missing required readings and immediate alarms. Raw restores check USB current and can change the address. `reset-volume` needs `--yes`. |
 | high flow NEXT RGBpx | `highflow copy-effect 2 7` previews controller 2’s effect and data source on controller 7. Check the changes and add `--apply` to save. `rgbpx.led1.source` accepts `none`, `flow`, `internal-temperature`, `external-temperature`, `conductivity`, `water-quality` or `power`. |
 | high flow NEXT writes | `set`, `name`, `copy-effect --apply` and `reset-volume --yes` go through the service. Without a compatible one they change nothing. `set`, `name` and `copy-effect` need protocol 42, aquabus changes 43 and USB current 44. `reset-volume --yes` needs 20. Its preview reads the meter directly. One `set` changes one page. To undo, choose **Read Again** in the window, then **Restore Previous**, even after a service restart. What the service refuses, these commands refuse too: an unknown setting value, unsupported LED controller settings, a page that already breaks a rule and a name Coldplate cannot rebuild exactly. Only a raw restore writes such settings, with its own checks. From protocol 42 the service also applies `restore FILE.json --page PAGE --apply`. Raw restores, `--no-save`, `--no-keep` and JSON restores without a compatible service go directly to the meter. With `--no-save`, the CLI writes the settings and reads them back but skips the save command. Do not rely on a power cycle to undo the change. The window cannot undo direct writes. The CLI never retries a service error directly. A kept raw settings file can be restored. For names, use **Restore Previous** after a service write or set the names again with `highflow name`. |
@@ -535,17 +535,36 @@ passwords and the Home Assistant key in clear text.
 [opt out before upgrading](05_telemetry.md#before-upgrading-from-061-or-earlier)
 or in **Settings → Privacy**. Update checks are separate.
 
-The main window checks GitHub at startup and every four hours, including
-betas. The AppImage and the GitHub Flatpak installed with `--user`
-download and install updates automatically. Coldplate verifies the
-release signature, version and checksum first. The running window and
-service keep working. The next launch uses the new version, even after
-logout or a reboot. If a download is interrupted, Coldplate tries again
-the next time you open the window.
+The background service checks GitHub five minutes after it starts and
+every four hours, including betas. An open main window checks as often,
+starting when you open it. The AppImage and the GitHub Flatpak installed
+with `--user` download and install updates automatically. Coldplate
+verifies the release signature, version and checksum first. An interrupted
+download starts again at a later check.
+
+The window uses the new version the next time you open it. The service
+restarts to use it within seconds once every Coldplate window is closed,
+also after an update you installed by hand. Until then both keep working.
+It also waits while it feeds a LEAKSHIELD or shares the screen, and while
+the **Quieter** and **Cooler** bar is away from 0. A global profile that
+waits for its OCTO holds it back too. Restarting the computer uses the new version too.
+
+| During that restart | What to expect |
+|---|---|
+| Fans and pumps | Device curves continue. Sensor values from the computer pause for about a second. Linked overrides go back to neutral as at any [normal stop](#the-service). |
+| Logs and automation | They miss that moment. Alerts wait as after any start. Output actions whose condition is still met run again. |
+| Global profile and input values | They stay, also when rules chose the profile. Its actions do not run again. |
+| Web page | It forgets its **Undo** steps and which curve a fan set by hand had before. |
+| A Flatpak service that does not start | The old one returns after up to 15 seconds and keeps running until the computer restarts. |
+| An AppImage service that does not start | The old file is gone. systemd tries the new one again. Without systemd, open Coldplate. |
+| Safe mode | The service waits until you restart it. |
+
+The event log names each installed version and each restart.
 
 Turn off **Download and install updates automatically** under
 **Settings → Updates** to check and install by hand.
-`COLDPLATE_DISABLE_AUTO_UPDATE=1` disables all built-in checks.
+`COLDPLATE_DISABLE_AUTO_UPDATE=1` disables all built-in checks. For the
+Flatpak, set it with `flatpak override --env`.
 If the Flatpak cannot update itself, install the bundle from the release
 page. Repository Flatpaks update through the software centre.
 AppImageUpdate skips Coldplate’s signature check and writes a new file.

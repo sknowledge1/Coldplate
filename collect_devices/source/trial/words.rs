@@ -141,6 +141,10 @@ pub(crate) fn left_out(f: &Facts) -> Vec<String> {
                 "{0} does not run slower, because its speed alarm is on.",
                 &[&name],
             )),
+            None if f.called(n) == Called::Shared => lines.push(trf(
+                "{0}: the pump test is left out, because the speed shown may be that of a fan.",
+                &[&name],
+            )),
             _ => {}
         }
     }
@@ -208,7 +212,7 @@ pub(crate) fn left_out(f: &Facts) -> Vec<String> {
             "The fan is not set to manual power, so it is not tested.",
         )),
         LEAKSHIELD if !f.truth => lines.push(tr(
-            "No connected device shows both a pump speed and a flow, so nothing is sent.",
+            "The connected devices do not show both a flow and the speed of a pump on its own output, so nothing is sent.",
         )),
         _ => {}
     }

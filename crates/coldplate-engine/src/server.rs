@@ -63,6 +63,11 @@ const GONE_LONG: Duration = Duration::from_secs(30);
 const WEB_CLIENT: u64 = u64::MAX;
 const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 
+pub struct Release {
+    pub why: String,
+    pub comes_back: bool,
+}
+
 pub enum Command {
     OpenOcto {
         serial: String,
@@ -93,12 +98,14 @@ pub enum Command {
     Sleep(Sleep),
     Desktop(Asked, Instant),
     Web(Asking),
+    Note(String),
 }
 
 #[derive(Clone)]
 pub struct Commands {
     normal: SyncSender<Command>,
     urgent: Sender<Command>,
+    connected: Arc<()>,
 }
 
 pub struct Inbox {
@@ -110,7 +117,11 @@ pub fn channel() -> (Commands, Inbox) {
     let (normal, requests) = mpsc::sync_channel(COMMAND_QUEUE);
     let (urgent, interrupts) = mpsc::channel();
     (
-        Commands { normal, urgent },
+        Commands {
+            normal,
+            urgent,
+            connected: Arc::default(),
+        },
         Inbox {
             normal: requests,
             urgent: interrupts,
@@ -119,6 +130,10 @@ pub fn channel() -> (Commands, Inbox) {
 }
 
 impl Commands {
+    pub fn in_use(&self) -> bool {
+        Arc::weak_count(&self.connected) > 0
+    }
+
     pub fn send(&self, command: Command) -> bool {
         if command.urgent() {
             self.urgent.send(command).is_ok()
@@ -306,6 +321,7 @@ fn serve_client(client: u64, stream: UnixStream, commands: Commands) -> io::Resu
         stream: stream.try_clone()?,
     };
     let writer_connected = Arc::clone(&connected);
+    let counted = Arc::downgrade(&commands.connected);
     threads::spawn("coldplate-client", move || {
         for line in outbox {
             if writer.write_all(line.as_bytes()).is_err() {
@@ -316,6 +332,7 @@ fn serve_client(client: u64, stream: UnixStream, commands: Commands) -> io::Resu
         let _ = writer.shutdown(Shutdown::Both);
     })?;
     threads::spawn("coldplate-client", move || {
+        let _counted = counted;
         let mut reader = BufReader::new(stream);
         let mut join = Some(joined);
         let mut commands = commands;
@@ -829,7 +846,8 @@ pub struct Service {
     farbwerk: crate::farbwerk::Watch,
     work_begun: bool,
     discover: Box<dyn Fn(coldplate_ipc::Monitor) -> Vec<HostSensor>>,
-    released: Box<dyn FnMut() -> Option<String>>,
+    released: Box<dyn FnMut(bool) -> Option<Release>>,
+    handover: Arc<instances::Handover>,
     next_choice_check: Instant,
     desktop: Option<Desktop>,
     next_desktop: Instant,
@@ -1009,7 +1027,8 @@ impl Service {
             farbwerk: crate::farbwerk::Watch::default(),
             work_begun: false,
             discover: Box::new(crate::host::discover_all),
-            released: Box::new(|| None),
+            released: Box::new(|_| None),
+            handover: Arc::default(),
             next_choice_check: now,
             desktop: None,
             next_desktop: now,
@@ -1033,7 +1052,7 @@ impl Service {
     }
 
     #[must_use]
-    pub fn with_release(mut self, released: impl FnMut() -> Option<String> + 'static) -> Self {
+    pub fn with_release(mut self, released: impl FnMut(bool) -> Option<Release> + 'static) -> Self {
         self.released = Box::new(released);
         self
     }
@@ -1067,13 +1086,17 @@ impl Service {
     pub fn run(mut self, commands: Inbox, earlier: Vec<Command>) {
         let notify = std::mem::replace(&mut self.notify, Notify::none());
         notify.serving(|begin| self.serve(&commands, earlier, begin));
-        self.instances.stop();
+        let handing_over = self.handover.begun.load(Ordering::Acquire);
+        self.instances.stop(handing_over);
         self.aquaero.finish();
         self.quadros.finish();
         self.highflow.finish();
         self.farbwerk.finish();
         self.pump_settings.finish();
         self.xt_settings.finish(&mut self.xt_pumps);
+        if handing_over {
+            self.session.carry_over();
+        }
         let port = self.port.as_mut().map(|port| port as &mut dyn Port);
         let exported = self.session.finish(port);
         self.storage_updates();
@@ -1082,9 +1105,8 @@ impl Service {
         self.hub.settle(self.session.quit_requested());
     }
 
-    fn serve(&mut self, commands: &Inbox, earlier: Vec<Command>, begin: &dyn Fn(Instant)) {
-        // i18n: a line of the event log
-        self.session.note(&tr("The service started"));
+    fn serve(&mut self, commands: &Inbox, earlier: Vec<Command>, begin: &dyn Fn(Instant)) -> bool {
+        self.session.started();
         let delay = self.session.start_delay();
         self.work_from = Instant::now() + Duration::from_secs(u64::from(delay));
         if delay > 0 {
@@ -1106,6 +1128,8 @@ impl Service {
             self.session.begin_pass();
             let now = Instant::now();
             begin(now);
+            let can_hand_over = self.can_hand_over();
+            self.handover.ready.store(can_hand_over, Ordering::Release);
             if let Ok(command) = commands.urgent.try_recv() {
                 self.handle(command);
                 continue;
@@ -1122,10 +1146,13 @@ impl Service {
             }
             if now >= self.next_choice_check {
                 self.next_choice_check = now + CHOICE_INTERVAL;
-                if let Some(why) = (self.released)() {
-                    eprintln!("{why}");
-                    self.session.note(&why);
-                    break;
+                if let Some(release) = (self.released)(can_hand_over) {
+                    eprintln!("{}", release.why);
+                    self.session.note(&release.why);
+                    self.handover
+                        .begun
+                        .store(release.comes_back, Ordering::Release);
+                    return !release.comes_back;
                 }
             }
             self.storage_updates();
@@ -1173,6 +1200,11 @@ impl Service {
                 self.do_what_is_due();
             }
         }
+        true
+    }
+
+    fn can_hand_over(&self) -> bool {
+        self.session.can_hand_over() && !self.shields.feeding() && self.instances.can_hand_over()
     }
 
     fn storage_updates(&mut self) {
@@ -1757,7 +1789,8 @@ impl Service {
                 } else {
                     false
                 };
-                if self.quadros.feed(&mut self.session) || fed {
+                let sent = self.aquaero.feed(&mut self.session);
+                if self.quadros.feed(&mut self.session) || fed || sent {
                     self.tell_seen();
                 }
             }
@@ -2023,10 +2056,17 @@ impl Service {
                     } else {
                         None
                     },
-                    feed_problem: if found.product_id == coldplate_proto::quadro::USB_PRODUCT_ID {
-                        self.quadros.feed_problem(&found.serial)
-                    } else {
-                        String::new()
+                    software_sent: aquaero
+                        .map(|_| self.aquaero.software_sent(&found.serial))
+                        .unwrap_or_default(),
+                    feed_problem: match found.product_id {
+                        coldplate_proto::quadro::USB_PRODUCT_ID => {
+                            self.quadros.feed_problem(&found.serial)
+                        }
+                        coldplate_proto::aquaero::USB_PRODUCT_ID => {
+                            self.aquaero.feed_problem(&found.serial)
+                        }
+                        _ => String::new(),
                     },
                     product: found.product_id,
                     usb_port: String::new(),
@@ -2238,7 +2278,9 @@ impl Service {
                     self.local_request(Request::PressHotkey { hotkey }, queued);
                 }
             }
-            Command::Hotkeys(Report::Note(text), _) => self.session.note(&text),
+            Command::Hotkeys(Report::Note(text), _) | Command::Note(text) => {
+                self.session.note(&text);
+            }
             Command::Sleep(Sleep::Going(lock)) => {
                 self.instances.sleep(lock.as_ref());
                 self.aquaero.invalidate();

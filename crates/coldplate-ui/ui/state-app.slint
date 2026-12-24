@@ -1,5 +1,5 @@
 import { PlotPoint, AxisTick, ChartData, SourceChoice, DeviceReading, PropRow, FanReadings, DeviceView, ChannelName, SensorSetup, FanInput, FanSetup } from "state-shared.slint";
-import { QuadroLight, QuadroFeed, QuadroChange } from "state-quadro.slint";
+import { QuadroLight, SensorFeed, QuadroChange } from "state-quadro.slint";
 import { FarbwerkPosition, FarbwerkSetup, FarbwerkUsbReadings, Farbwerk360Readings } from "state-farbwerk.slint";
 import { D5Setup, D5Readings } from "state-d5next.slint";
 import { LeakFeed, LeakReadings } from "state-leakshield.slint";
@@ -80,7 +80,7 @@ export global App {
     in property <[QuadroLight]> light-rows;
     in property <[PropRow]> light-controls;
     callback edit-light(index: int, field: string, value: string);
-    in property <QuadroFeed> quadro-feed;
+    in property <SensorFeed> quadro-feed;
     in property <[string]> feed-sources;
     in property <int> feed-session;
     callback edit-quadro-feed(field: string, value: int);
@@ -156,6 +156,12 @@ export global App {
     callback review-aquaero-controller(number: int, value: string) -> string;
     callback review-aquaero-point(curve: int, point: int, temperature: bool, value: string) -> string;
     callback apply-aquaero(fan-only: bool, slots-checked: bool);
+    in property <bool> can-feed-aquaero;
+    in property <SensorFeed> aquaero-feed;
+    in property <[string]> aquaero-feed-sources;
+    in property <int> aquaero-feed-session;
+    callback edit-aquaero-feed(field: string, value: int);
+    callback apply-aquaero-feed();
     in property <bool> can-follow-aquaero;
     in property <string> aquaero-followed;
     callback follow-aquaero(serial: string);

@@ -20,6 +20,7 @@ use crate::readings::{Source, SpeedInput, serial_id};
 use crate::reviews::Requests;
 
 mod edits;
+mod feed;
 mod settings;
 
 use settings::SettingsRead;
@@ -304,6 +305,7 @@ struct Followed {
     retry: Instant,
     since: Instant,
     failing: Option<String>,
+    feeder: feed::Feeder,
 }
 
 impl Followed {
@@ -321,6 +323,7 @@ impl Followed {
             retry: Instant::now(),
             since: Instant::now(),
             failing: None,
+            feeder: feed::Feeder::default(),
         }
     }
 }
@@ -691,6 +694,7 @@ impl Watch {
             *lock(&followed.latest) = None;
             followed.checked = None;
             followed.since = Instant::now();
+            followed.feeder = feed::Feeder::default();
         }
     }
 }
@@ -784,7 +788,7 @@ mod tests {
         }
     }
 
-    fn unit(serial: &str, port: &str) -> hidraw::Found {
+    pub(super) fn unit(serial: &str, port: &str) -> hidraw::Found {
         hidraw::Found {
             product_id: USB_PRODUCT_ID,
             name: "aquaero".into(),

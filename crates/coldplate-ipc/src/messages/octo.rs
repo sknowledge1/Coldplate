@@ -123,6 +123,8 @@ enum Event {
     SoftwareSensors {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         quadros: Vec<quadro::Feeds>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        aquaeros: Vec<aquaero::Feeds>,
         sources: Vec<Option<String>>,
         #[serde(default)]
         scaling: Vec<SensorScaling>,

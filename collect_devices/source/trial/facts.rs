@@ -143,10 +143,12 @@ impl Facts {
     }
 
     pub fn pump(&self, n: usize) -> bool {
-        matches!(self.called(n), Called::Pump | Called::Unsure)
-            || self
-                .turn(n)
-                .is_some_and(|t| t.rpm > 2_500 || t.rpm > 0 && t.current == 0 && t.power >= REST)
+        matches!(
+            self.called(n),
+            Called::Pump | Called::Shared | Called::Unsure
+        ) || self
+            .turn(n)
+            .is_some_and(|t| t.rpm > 2_500 || t.rpm > 0 && t.current == 0 && t.power >= REST)
     }
 
     pub fn pump_turns(&self) -> bool {

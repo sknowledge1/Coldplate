@@ -378,7 +378,8 @@ impl Order<'_> {
         let proven = f.net == Some(true);
         let sources = [f.source(false), f.source(true)];
         for (n, (out, lane)) in board.outs.iter().zip(&lanes).enumerate() {
-            let zero = self.zero == Some(n) && self.test == PUMP_STOP;
+            let zero =
+                self.zero == Some(n) && self.test == PUMP_STOP && f.called(n) == Called::Pump;
             let setup = &report[out.setup..out.setup + SETUP];
             let control = &report[out.control..out.control + 85];
             let pump = f.pump(n);

@@ -18,8 +18,8 @@ takes the collector.
 ## The run
 
 1. **Questions.** Say what is connected to each output and whether aquabus cables
-   connect your devices. If a pump shares an output with fans, choose **Pump**.
-   An output left at **Not sure** is treated like a pump.
+   connect your devices. If a pump shares an output with fans, choose
+   **Pump and fans**. An output left at **Not sure** is treated like a pump.
    Questions about displays, lights, sensors and cables are optional.
 2. **[Tests](#tests).** On Linux, the collector can try how your devices
    react. It shows the changes and the minutes, then asks for each device.
@@ -53,14 +53,17 @@ when the computer goes silent.
 - OCTO, QUADRO, D5 NEXT, high flow NEXT, aquaero 5 and 6, LEAKSHIELD,
   aquastream XT, farbwerk 360 and VISION have tests. All others are only read.
 - Firmware updates, factory resets and alarms are never part of a test.
-- Pumps keep at least 20 %. So does an output that is shared with a pump or
+- Pumps keep at least 20 %. So does an output answered **Pump and fans** or
   left at **Not sure**. Stopping a pump for ten seconds is a separate
-  question, and you watch it at the computer.
+  question, and you watch it at the computer. It is asked only for a pump
+  alone on its output. On others, the speed shown may be that of a fan.
 - Your settings are saved on disk before the first change. At the end, the
   collector compares every byte.
 - First, one fan has to return to 100 % by itself. If it does not, nothing
   on that device runs below 60 %. The same holds for a QUADRO unless you say
   that its alarms are off, because Coldplate cannot read them.
+- You can test a device again. Only a complete new run replaces the results
+  of a complete one.
 - Coldplate and other programs cannot see a device during its test. Leave
   the computer on and idle. It stays awake.
 

@@ -628,10 +628,11 @@ impl Session {
                 self.flow = None;
                 ui.set_connected(false);
                 self.report.event_ms = None;
-                for copy in finished.copies {
+                for mut copy in finished.copies {
                     if let Some(old) = self.copies.iter_mut().find(|c| c.place == copy.place) {
-                        let reactions = std::mem::take(&mut old.reactions);
-                        *old = Recording { reactions, ..copy };
+                        copy.reactions = std::mem::take(&mut old.reactions);
+                        copy.tests_complete = old.tests_complete;
+                        *old = copy;
                     }
                 }
             } else {

@@ -34,6 +34,7 @@ pub(crate) struct Pump {
 #[derive(Clone, Debug)]
 struct Done {
     tested: bool,
+    kept: bool,
     whole: bool,
     back: bool,
     notes: Vec<String>,
@@ -77,6 +78,7 @@ fn facts(recording: &Recording, answers: &Answers) -> Facts {
         let called = device.outputs.iter().map(|output| match output {
             Output::Fan => Called::Fan,
             Output::Pump => Called::Pump,
+            Output::Shared => Called::Shared,
             Output::Empty => Called::Empty,
             Output::Unsure => Called::Unsure,
         });
@@ -99,7 +101,7 @@ fn pumps(facts: &Facts) -> Vec<Pump> {
     let mut proven = facts.clone();
     turning(&mut proven);
     (0..proven.start.outs.len())
-        .filter(|&n| facts.called(n) == Called::Pump && pump_stop(&proven, n).is_some())
+        .filter(|&n| pump_stop(&proven, n).is_some())
         .map(|n| Pump {
             output: n,
             text: words::pump_stop(facts, n),
@@ -339,21 +341,28 @@ impl Tests {
         self.danger = report.danger;
         for (offer, outcome) in asked {
             let tested = !outcome.steps.is_empty();
+            let whole = outcome.whole && outcome.restored.is_ok();
+            let mut kept = false;
             if let Some(copy) = copies.iter_mut().find(|copy| copy.key == offer.key) {
-                if !pumps {
+                let less = !tested || copy.tests_complete && !whole;
+                kept = !pumps && !copy.reactions.is_empty() && less;
+                if !pumps && !kept {
                     copy.reactions.clear();
+                    copy.tests_complete = whole;
                 }
-                outcome.add_to(copy);
+                if !kept {
+                    outcome.add_to(copy);
+                }
             }
             let before = offer.done.take().filter(|_| pumps);
             let mut notes = before.as_ref().map_or_else(Vec::new, |d| d.notes.clone());
-            let whole = outcome.ended.is_none() && outcome.restored.is_ok();
             let back = outcome.restored.is_ok();
             notes.extend(outcome.ended);
             notes.extend(outcome.restored.err());
             notes.dedup();
             offer.done = Some(Done {
                 tested: tested || before.is_some_and(|done| done.tested),
+                kept,
                 whole,
                 back,
                 notes,
@@ -395,13 +404,17 @@ impl Tests {
         let mut told = Vec::new();
         for offer in self.offers.iter().filter(tested) {
             let Some(done) = &offer.done else { continue };
-            let mut lines = vec![if done.tested {
+            let mut lines = vec![if done.kept {
+                tr("The results of the earlier run are kept.")
+            } else if done.tested {
                 tr("It was tested.")
             } else {
                 tr("It was not tested.")
             }];
             lines.extend(done.notes.iter().cloned());
-            lines.extend(words::left_out(&offer.facts));
+            if !done.kept {
+                lines.extend(words::left_out(&offer.facts));
+            }
             told.push((offer.name.clone(), lines));
         }
         if told.is_empty() {
@@ -639,7 +652,7 @@ fn pretend(
     let mut steps: Vec<Vec<Step>> = vec![Vec::new(); chosen.len()];
     let mut at = 0;
     let mut stopped = None;
-    let mut begun = Vec::new();
+    let (mut begun, mut cut) = (Vec::new(), Vec::new());
     let mut change = |i: usize, test: &'static str, at: u64, report: Vec<u8>| {
         steps[i].push(Step {
             test,
@@ -658,6 +671,7 @@ fn pretend(
         show(*i, test.name, left.sum());
         if stop.load(Ordering::Relaxed) || Signals::asked() {
             stopped = Some(Stop::Person);
+            cut.extend(tests[k..].iter().map(|(i, _)| *i));
             break;
         }
         begun.push(*i);
@@ -675,10 +689,11 @@ fn pretend(
             change(i, RESTORING, at, facts.settings.clone());
         }
     }
-    let units = chosen.iter().zip(steps).zip(facts);
-    let units = units.map(|(((offer, _), steps), facts)| Outcome {
+    let units = chosen.iter().zip(steps).zip(facts).enumerate();
+    let units = units.map(|(i, (((offer, _), steps), facts))| Outcome {
         key: offer.key.clone(),
         steps,
+        whole: !cut.contains(&i),
         ended: None,
         restored: Ok(()),
         facts,
@@ -816,15 +831,18 @@ pub(crate) mod tests {
         (tests, running)
     }
 
-    fn finish(tests: &mut Tests, copies: &mut [Recording], running: &Running) {
-        let ended = loop {
+    fn end(running: &Running) -> Ended {
+        loop {
             match running.news() {
-                Some(News::Ended(ended)) => break ended,
+                Some(News::Ended(ended)) => return ended,
                 Some(News::Sleeps(why) | News::Failed(why)) => panic!("{why}"),
                 _ => std::thread::sleep(Duration::from_millis(5)),
             }
-        };
-        tests.ended(copies, ended).unwrap();
+        }
+    }
+
+    fn finish(tests: &mut Tests, copies: &mut [Recording], running: &Running) {
+        tests.ended(copies, end(running)).unwrap();
     }
 
     #[test]
@@ -866,6 +884,27 @@ pub(crate) mod tests {
         assert_eq!(tests.offers[1].pumps.len(), 1);
         assert!(!tests.offers[1].pumps[0].agreed);
         assert_eq!(tests.time(), None);
+    }
+
+    #[test]
+    fn an_output_with_a_pump_and_fans_gets_no_pump_test() {
+        let copies = demo::recordings();
+        let offered = |choice| {
+            let answers = answered(&copies, |_, topic| match topic {
+                Topic::Output(7) => choice,
+                Topic::Alarms => 2,
+                _ => 1,
+            });
+            let mut tests = Tests::offer(&copies, &answers, true).unwrap();
+            tests.offers.remove(1)
+        };
+        let (pump, shared) = (offered(2), offered(3));
+        assert_eq!((pump.pumps.len(), shared.pumps.len()), (1, 0));
+        assert_eq!(shared.changes, pump.changes);
+        assert_eq!(pump.left_out, [""; 0]);
+        let why =
+            "Output 8: the pump test is left out, because the speed shown may be that of a fan.";
+        assert_eq!(shared.left_out, [why]);
     }
 
     #[test]
@@ -932,6 +971,7 @@ pub(crate) mod tests {
         let outcome = Outcome {
             key: tests.offers[1].key.clone(),
             steps: Vec::new(),
+            whole: true,
             ended: None,
             restored: Ok(()),
             facts: Facts {
@@ -946,7 +986,46 @@ pub(crate) mod tests {
         };
         let pumps = false;
         let why = tests.ended(&mut copies, Ended { pumps, report });
-        assert!(why.unwrap_err().starts_with("No connected device shows"));
+        assert!(
+            why.unwrap_err()
+                .starts_with("The connected devices do not show")
+        );
+    }
+
+    #[test]
+    fn a_run_that_ends_early_never_replaces_a_complete_one() {
+        let mut copies = demo::recordings();
+        let answers = answered(&copies, |_, _| 1);
+        let mut tests = Tests::offer(&copies, &answers, true).unwrap();
+        tests.offers[1].agreed = true;
+        let running = tests.start(false);
+        std::thread::sleep(DEMO * 2);
+        running.stop();
+        let short = end(&running).report;
+        let whole = end(&tests.start(false)).report;
+        let mut again = |report: &Report| {
+            let mut tests = Tests::offer(&copies, &answers, true).unwrap();
+            tests.offers[1].agreed = true;
+            let (pumps, report) = (false, report.clone());
+            tests.ended(&mut copies, Ended { pumps, report }).unwrap();
+            (copies[1].reactions.len(), tests.told())
+        };
+        let (early, all) = (again(&short).0, again(&whole).0);
+        assert!(0 < early && early < all);
+        let (mut hot, mut gone, mut changed) = (short.clone(), short.clone(), whole.clone());
+        hot.stopped = Some(Stop::WaterHot);
+        gone.stopped = None;
+        gone.units[1].ended = Some("gone".into());
+        changed.units[1].restored = Err("gone".into());
+        for report in [&short, &hot, &gone, &changed] {
+            let (steps, told) = again(report);
+            assert_eq!(steps, all);
+            assert_eq!(told[1].1[0], "The results of the earlier run are kept.");
+        }
+        let mut other = whole.clone();
+        other.stopped = Some(Stop::Person);
+        other.units[1].steps.truncate(early);
+        assert_eq!(again(&other).0, early);
     }
 
     #[test]

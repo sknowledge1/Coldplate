@@ -61,6 +61,7 @@ pub(crate) const NO_SOURCE: u16 = 0xFFFF;
 pub(crate) enum Called {
     Fan,
     Pump,
+    Shared,
     Empty,
     Unsure,
 }
