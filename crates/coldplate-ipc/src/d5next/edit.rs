@@ -142,13 +142,11 @@ impl Lighting {
     }
 
     pub fn base_colour(settings: &Settings, protocol: u32) -> Hsv {
+        let mut colour = settings.led_record().colours[0];
         if protocol < D5_NEXT_EFFECTS_SINCE {
-            return Hsv {
-                value: settings.led_brightness(),
-                ..settings.led_record().colours[0]
-            };
+            colour.value = settings.led_brightness();
         }
-        settings.led_colour()
+        colour
     }
 
     pub fn with_base_colour(
@@ -157,15 +155,18 @@ impl Lighting {
         colour: Hsv,
     ) -> Result<Settings, String> {
         let mut record = before.led_record();
+        let mut brightness = before.led_brightness();
+        let first = &mut record.colours[0];
         if colour.value != 0 {
-            let value = if protocol < D5_NEXT_EFFECTS_SINCE {
-                record.colours[0].value
-            } else {
-                255
-            };
-            record.colours[0] = Hsv { value, ..colour };
+            first.hue = colour.hue;
+            first.saturation = colour.saturation;
         }
-        before.with_lighting(before.leds_enabled(), colour.value, &record)
+        if protocol < D5_NEXT_EFFECTS_SINCE {
+            brightness = colour.value;
+        } else {
+            first.value = colour.value;
+        }
+        before.with_lighting(before.leds_enabled(), brightness, &record)
     }
 
     pub fn changes(before: &Settings, after: &Settings) -> Vec<LightingField> {
@@ -187,12 +188,16 @@ impl Lighting {
         .collect()
     }
 
-    pub fn needs_record(before: &Settings, after: &Settings) -> bool {
+    pub fn changes_effect(before: &Settings, after: &Settings) -> bool {
         let mut old = before.led_record();
         let new = after.led_record();
-        old.colours[0].hue = new.colours[0].hue;
-        old.colours[0].saturation = new.colours[0].saturation;
+        old.colours[0] = new.colours[0];
         old.to_bytes()[LED_PLACE_LEN..] != new.to_bytes()[LED_PLACE_LEN..]
+    }
+
+    pub fn needs_record(before: &Settings, after: &Settings) -> bool {
+        before.led_record().colours[0].value != after.led_record().colours[0].value
+            || Self::changes_effect(before, after)
     }
 
     pub fn recovery(before: &Settings, saved: &Settings) -> Option<Self> {
@@ -325,6 +330,40 @@ mod tests {
     }
 
     #[test]
+    fn a_base_colour_leaves_the_brightness_of_all_leds_alone() {
+        let current = D5_NEXT_EFFECTS_SINCE;
+        for effect in [Effect::Breathing, Effect::Blinking, Effect::Scanner] {
+            let mut bytes = [0; SETTINGS_REPORT_LEN];
+            bytes[0] = SETTINGS_REPORT_ID;
+            bytes[0xed] = 204;
+            bytes[0x294..0x2da].copy_from_slice(&effect.defaults(1, 0, 6).to_bytes());
+            seal_report(&mut bytes);
+            let before = Settings::from_report(&bytes).unwrap();
+            let dark = Hsv {
+                hue: 0x2ff,
+                saturation: 204,
+                value: 15,
+            };
+            let after = Lighting::with_base_colour(&before, current, dark).unwrap();
+            bytes[0x2c2..0x2c6].copy_from_slice(&[2, 0xff, 204, 15]);
+            seal_report(&mut bytes);
+            assert_eq!(after.as_report(), bytes);
+            assert_eq!(Lighting::base_colour(&after, current), dark);
+            assert_eq!(
+                Lighting::base_colour(&before, current),
+                before.led_record().colours[0]
+            );
+            assert_eq!(Lighting::changes(&before, &after), [LightingField::Colour]);
+
+            let black = Hsv::from_rgb(0, 0, 0);
+            let off = Lighting::with_base_colour(&after, current, black).unwrap();
+            bytes[0x2c5] = 0;
+            seal_report(&mut bytes);
+            assert_eq!(off.as_report(), bytes);
+        }
+    }
+
+    #[test]
     fn an_older_service_still_takes_a_base_colour_for_a_dark_effect() {
         let older = crate::D5_NEXT_EFFECTS_SINCE - 1;
         let mut bytes = [0; SETTINGS_REPORT_LEN];
@@ -351,7 +390,7 @@ mod tests {
 
         let current = crate::D5_NEXT_EFFECTS_SINCE;
         let after = Lighting::with_base_colour(&before, current, red).unwrap();
-        assert_eq!(after.led_record().colours[0].value, 255);
+        assert_eq!(after.led_record().colours[0], red);
         assert_eq!(Lighting::base_colour(&after, current), red);
         let mut faster = before.led_record();
         faster.parameters[0] += 1;

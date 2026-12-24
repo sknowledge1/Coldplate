@@ -144,7 +144,7 @@ fn lighting_rows(before: &Settings, after: &Settings) -> Vec<D5PageChange> {
             format!("{:.1} %", f64::from(settings.led_brightness()) / 2.55)
         }
         LightingField::Effect => rgbpx::code_name(settings.led_record().effect),
-        LightingField::Colour => colour_name(settings.led_colour()),
+        LightingField::Colour => colour_name(settings.led_record().colours[0]),
     };
     let mut rows: Vec<_> = Lighting::changes(before, after)
         .into_iter()

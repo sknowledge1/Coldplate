@@ -67,9 +67,13 @@ fn lights(settings: &Settings, protocol: u32) -> D5Lighting {
                     &tr("Base colour"),
                     rgbpx::shown_colour(Lighting::base_colour(settings, protocol)),
                 ),
-                &tr(
-                    "Picking a colour also sets the brightness for all LEDs. Some effects ignore the base colour.",
-                ),
+                &if protocol < D5_NEXT_EFFECTS_SINCE {
+                    tr(
+                        "Picking a colour also sets the brightness for all LEDs. Some effects ignore the base colour.",
+                    )
+                } else {
+                    tr("Some effects ignore the base colour.")
+                },
             )
         },
         hue: colour.hue.into(),

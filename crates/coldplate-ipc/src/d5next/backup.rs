@@ -215,13 +215,10 @@ impl Backup {
                 if before == saved {
                     return Ok(None);
                 }
-                let count = usize::from(before.brightness != saved.brightness)
-                    + usize::from(before.enabled != saved.enabled)
-                    + usize::from(before.effect != saved.effect)
-                    + usize::from((before.hue, before.saturation) != (saved.hue, saved.saturation))
+                let count = Lighting::changes(&current, &self.settings).len()
                     + usize::from(
                         before.effect == saved.effect
-                            && Lighting::needs_record(&current, &self.settings),
+                            && Lighting::changes_effect(&current, &self.settings),
                     );
                 (state.lighting(&saved)?, count)
             }
@@ -365,6 +362,13 @@ mod tests {
             )
             .unwrap();
         assert!(file.preview(&state, Page::Pump).is_err());
+        let mut coloured = bytes;
+        coloured[0x2c2..0x2c6].copy_from_slice(&[2, 0xff, 204, 15]);
+        seal_report(&mut coloured);
+        let coloured = Settings::from_report(&coloured).unwrap();
+        let coloured = target.open(&target.backup(&coloured).unwrap()).unwrap();
+        let change = coloured.preview(&state, Page::Rgbpx).unwrap().unwrap();
+        assert_eq!(change.count, 1);
         for (page, offsets, file) in [
             (Page::Sensors, &[0x2d, 0x2e][..], &file),
             (Page::Fan, &[0x42, 0x43], &file),

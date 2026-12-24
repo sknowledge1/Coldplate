@@ -90,7 +90,7 @@ Only these fields and the checksum change.
 | Display | The display fields above. A field with an unknown value stays. Every page can be off, as in the recording. |
 | Fan | `0x30..35` limits and fallback, `0x41..43` mode and preset (powers 0..100%), `0x46..47` target, `0x54..95` startup and curve. Check active mode before and after, increasing active curve temperatures and QUADRO limits −50..150 °C. |
 | Pump | `0xEB..EC` target flow, `0x39..3E` minimum, maximum and fallback, `0x96..98` mode and preset, `0xA9..EA` startup and curve, `0x9B..9C` target. Driver `9ae7fd5` writes all but target and startup, which follow the fan's layout. Same ranges and checks as Fan; no pump floor is known. The manual's §10.3 spans percent over about 2000 to 4800 rpm. Needs the window's pump confirmation. The review names the lowest output from preset, curve points, minimum, fallback and maximum. It never raises a preset to the minimum, but caps it at the maximum in case presets are clipped. Target, curve and flow modes may stop the pump: no hold minimum is known. Source, flags `0x38` and chart maximum stay. |
-| Lighting | `0xED` brightness 0..255, `0xEF` bit 1, `0x297..2D9` the record from its effect on: effects 1–5, 7–12, 14, 15, 19, first hue 0..1535. Strip, first LED and length at `0x294..296` stay. A new effect writes its whole [default set](#default-effect-settings). On Rotating rainbow, speed is `0x2AA..2AB` and colour range `0x2AC..2AD`, both 0..100, and reverse is `0x299` bit 1 (recorded on controller 1). Unknown hue or effect locks the whole record. |
+| Lighting | `0xED` brightness 0..255, `0xEF` bit 1, `0x297..2D9` the record from its effect on: effects 1–5, 7–12, 14, 15, 19, first hue 0..1535. A base colour sets only hue, saturation and value at `0x2C2..2C5`, and black only the value, as recorded on controller 1. Strip, first LED and length at `0x294..296` stay. A new effect writes its whole [default set](#default-effect-settings). On Rotating rainbow, speed is `0x2AA..2AB` and colour range `0x2AC..2AD`, both 0..100, and reverse is `0x299` bit 1 (recorded on controller 1). Unknown hue or effect locks the whole record. |
 
 ### Default effect settings
 
@@ -103,7 +103,8 @@ already active. Coldplate uses the OCTO's for it.
 A lighting request carries the record as `record` from protocol 67.
 Without it the service changes only the first colour and refuses another
 effect. With an older service the window changes only the switch,
-brightness and base colour.
+brightness and base colour. The brightness of a base colour then goes to
+`0xED`, as it did before.
 
 Page restore takes only listed fields from Coldplate backups.
 For each fan or pump, a target or curve needs the same temperature
