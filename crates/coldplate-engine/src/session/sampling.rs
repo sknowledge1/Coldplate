@@ -791,7 +791,10 @@ impl Session {
         }
         let mut changed = false;
         let mut labels = None;
-        for export in self.config.exports.iter().filter(|export| export.active) {
+        for (index, export) in self.config.exports.iter().enumerate() {
+            if !export.active {
+                continue;
+            }
             let Some(target) = self.automatic.due(export, time) else {
                 continue;
             };
@@ -799,7 +802,10 @@ impl Session {
             let in_use = self
                 .exporting
                 .iter()
-                .any(|(writing, _)| writing == &target.path);
+                .any(|(writing, _)| writing == &target.path)
+                || self.config.exports[index + 1..]
+                    .iter()
+                    .any(|later| later.shares_file(export));
             let snapshot = exports::Snapshot::capture(time, export, labels, read);
             changed |= self.automatic.submit(
                 target,
