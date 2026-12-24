@@ -165,7 +165,7 @@ export component PumpDisplay inherits VerticalLayout {
                 label: root.display.page-time.label;
                 // i18n: seconds, after a number
                 unit: @tr("s");
-                enabled: root.ready && root.display.cycle.on;
+                enabled: root.ready && !root.display.cycle.on;
                 scope: root.setup.session;
                 value: root.display.page-time.number;
                 minimum: root.display.page-time.minimum;
