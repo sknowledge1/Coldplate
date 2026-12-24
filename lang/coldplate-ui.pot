@@ -13447,6 +13447,16 @@ msgstr ""
 msgid "Software sensor {0} (numbering unconfirmed) has no reading, and Coldplate cannot send one to the D5 NEXT."
 msgstr ""
 
+#. a line of the event log; {0} is the number of a software sensor, {1} the model of its controller, such as OCTO
+#: crates/coldplate-engine/src/session/loops.rs
+msgid "Software sensor {0} of the {1} gets no value: only its own value comes back to it. Choose another source."
+msgstr ""
+
+#. a line of the event log; {0} is the number of a software sensor, {1} the model of its controller, such as OCTO
+#: crates/coldplate-engine/src/session/loops.rs
+msgid "Software sensor {0} of the {1} no longer depends on its own value alone."
+msgstr ""
+
 #. {0} is a software sensor's number, {1} a time such as "300 s", {2} a temperature, {3} lists fans
 #: crates/coldplate-ui/src/controller/aquaero/software.rs
 msgid "Software sensor {0} reads back with a timeout of {1} and a fallback of {2}. Check {3} under Outputs. The settings may change after a restart."
@@ -17767,6 +17777,11 @@ msgstr ""
 #. {0} is the number of a pump output on the OCTO
 #: crates/coldplate-engine/src/session/apply.rs
 msgid "This would change pump output {0}. Check the file before using --force."
+msgstr ""
+
+#. {0} is the number of a software sensor, {1} the model of its controller, such as OCTO
+#: crates/coldplate-engine/src/session/loops.rs
+msgid "This would give software sensor {0} of the {1} its own value back, and a fan could follow an old reading. Choose another source."
 msgstr ""
 
 #. {0} is this kind of installation, {1} the other one: "AppImage" or "Flatpak"
