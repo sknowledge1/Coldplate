@@ -129,7 +129,7 @@ export component SensorPicker inherits Rectangle {
             border-color: Theme.field-border;
             accessible-role: list;
             accessible-label: root.label;
-            accessible-delegate-focus: Math.max(0, root.cursor);
+            accessible-delegate-focus: Math.max(0, root.cursor) + (root.tiles ? 2 : 0);
             if root.tiles: Rectangle {
                 y: 0px;
                 height: 48px;
