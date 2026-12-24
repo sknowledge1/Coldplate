@@ -111,10 +111,7 @@ impl Facts {
             D5_NEXT => check(d5next::Settings::from_report(settings)).and_then(|()| {
                 let found = word(settings, 1);
                 (found == D5_NEXT_STRUCTURE).then_some(()).ok_or_else(|| {
-                    trf(
-                        "the settings use structure version {0}, but only version {1} is understood",
-                        &[&found, &D5_NEXT_STRUCTURE],
-                    )
+                    tr("its firmware stores the settings in a way Coldplate does not know")
                 })
             }),
             FARBWERK_360 => check(farbwerk360::Settings::from_report(settings)),

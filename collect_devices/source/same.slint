@@ -1,0 +1,30 @@
+import { Card, Choice, Label } from "parts.slint";
+
+export struct SameAsk {
+    device: string,
+    choices: [string],
+    chosen: int,
+}
+
+export global SameState {
+    in property <[SameAsk]> asks;
+    in property <string> text;
+    in property <string> help;
+    callback answer(int, int);
+}
+
+export component SameUnit inherits Card {
+    Label { text: SameState.text; strong: true; }
+    for item[index] in SameState.asks: HorizontalLayout {
+        spacing: 12px;
+        Label { text: item.device; horizontal-stretch: 1; }
+        Choice {
+            width: 250px;
+            model: item.choices;
+            current-index <=> item.chosen;
+            label: item.device + ": " + SameState.text;
+            selected => { SameState.answer(index, self.current-index); }
+        }
+    }
+    Label { text: SameState.help; muted: true; }
+}

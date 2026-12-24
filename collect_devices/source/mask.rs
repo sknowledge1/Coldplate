@@ -298,12 +298,13 @@ impl Mask {
         what: What,
         little: bool,
         places: &[Place],
+        unknown: &[Range<usize>],
         reports: &[Vec<u8>],
     ) -> Result<Masked, &'static str> {
         let mut found = Masked::default();
         let mut taken = Vec::new();
         for raw in reports {
-            let sealed = report_checksum_is_valid(raw);
+            let sealed = what != What::Status && report_checksum_is_valid(raw);
             let end = raw.len() - if sealed { 2 } else { 0 };
             let mut report = raw.clone();
             let mut done: Vec<Range<usize>> = Vec::new();
@@ -366,7 +367,7 @@ impl Mask {
             taken.push((done, end));
             found.reports.push(report);
         }
-        if self.half_stays(what, &found.reports, &taken) {
+        if self.half_stays(what, unknown, &found.reports, &taken) {
             return Err(HALF);
         }
         found.changed.sort_by_key(|&(at, _, _)| at);
@@ -376,12 +377,15 @@ impl Mask {
     fn half_stays(
         &self,
         what: What,
+        unknown: &[Range<usize>],
         reports: &[Vec<u8>],
         taken: &[(Vec<Range<usize>>, usize)],
     ) -> bool {
         let free = |n: usize, at: usize| {
             let (done, end) = &taken[n];
-            at + 2 <= *end && !done.iter().any(|d| d.start < at + 2 && at < d.end)
+            at + 2 <= *end
+                && unknown.iter().any(|u| u.start <= at && at + 2 <= u.end)
+                && !done.iter().any(|d| d.start < at + 2 && at < d.end)
         };
         let has = |n: usize, at: usize, half: &[u8; 2]| {
             reports[n].get(at..at + 2) == Some(&half[..]) && free(n, at)
@@ -578,7 +582,9 @@ mod tests {
                     });
                 }
             }
-            let found = mask.reports(place, what, little, &places, &input);
+            let whole = 0..usize::MAX;
+            let unknown = std::slice::from_ref(&whole);
+            let found = mask.reports(place, what, little, &places, unknown, &input);
             if let Some(why) = case["kept_back"].as_str() {
                 assert_eq!(found, Err(why), "{name}");
                 continue;

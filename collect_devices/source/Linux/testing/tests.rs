@@ -15,6 +15,15 @@ fn answered(copies: &[Recording], choice: impl Fn(u8, Topic) -> usize) -> Answer
     answers
 }
 
+pub(crate) fn started(copies: &[Recording]) -> (Tests, Running) {
+    let answers = answered(copies, |_, _| 1);
+    let mut tests = Tests::offer(copies, &answers, true).unwrap();
+    tests.offers[1].agreed = true;
+    let running = tests.start(false);
+    tests.demo = false;
+    (tests, running)
+}
+
 fn end(running: &Running) -> Ended {
     loop {
         match running.news() {

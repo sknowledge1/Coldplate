@@ -56,7 +56,7 @@ pub(crate) fn check() -> Access {
             "{}\n{}",
             tr(
                 "A Flatpak cannot set up USB access. Use the standalone Coldplate Device Collector \
-                 instead, or install Coldplate’s USB rule yourself."
+                 instead, or install Coldplate’s udev rule yourself."
             ),
             udev::how_to_install()
         ))
@@ -98,7 +98,7 @@ pub(crate) fn install(in_terminal: bool) -> Result<(), String> {
     while missing() {
         if start.elapsed() > WAIT {
             return Err(tr(
-                "The USB rule is installed, but Linux still refuses access. Unplug the device’s \
+                "The udev rule is installed, but Linux still refuses access. Unplug the device’s \
                  USB cable and plug it in again.",
             ));
         }

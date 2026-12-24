@@ -7,7 +7,9 @@ use coldplate_i18n::{tr, trf};
 use coldplate_proto::checksum::seal_report;
 use serde_json::json;
 
-use crate::record::{Kind, Recording};
+use crate::ask::Answers;
+use crate::folder::{Publish, public};
+use crate::record::{Kind, Package, Recording};
 
 struct Model {
     product: u16,
@@ -186,6 +188,15 @@ pub(crate) fn recordings() -> Vec<Recording> {
         .zip(1..)
         .map(|(model, place)| recording(model, place))
         .collect()
+}
+
+pub(crate) fn published() -> Package {
+    let octo = recording(&MODELS[1], 1);
+    let options = Publish {
+        existing: Some(vec![]),
+        ..Publish::default()
+    };
+    public(&[octo], &Answers::default(), &options).unwrap_or_default()
 }
 
 #[cfg_attr(

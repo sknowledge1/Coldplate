@@ -57,7 +57,7 @@ struct Cli {
     #[arg(
         long,
         conflicts_with_all = ["service", "login", "hotkey", "switch_profile", "bench", "desktop", "import_page", "import_sensor", "import_backup", "page"],
-        help = "Open the read-only device collector"
+        help = "Open the device collector"
     )]
     collect: bool,
     #[arg(long, hide = true, requires = "collect")]

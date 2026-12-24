@@ -160,6 +160,8 @@ pub(crate) struct Answers {
     pub aquabus: BTreeMap<(u8, u8), Said>,
 }
 
+pub(crate) const TYPED: [&str; 5] = ["display", "light", "sensors", "strips", "signal"];
+
 const COOLANTS: [&str; 4] = [
     "DP Ultra, fittings over 7 mm",
     "DP Ultra, fittings up to 7 mm",
@@ -168,24 +170,6 @@ const COOLANTS: [&str; 4] = [
 ];
 
 impl Answers {
-    pub fn typed(&self) -> bool {
-        self.devices
-            .values()
-            .any(|device| device.typed().next().is_some())
-    }
-
-    pub fn forget_typed(&mut self) {
-        for device in self.devices.values_mut() {
-            *device = Device {
-                outputs: std::mem::take(&mut device.outputs),
-                alarms: device.alarms,
-                flow: device.flow,
-                coolant: device.coolant,
-                ..Device::default()
-            };
-        }
-    }
-
     pub fn expect(&mut self, questions: &[Question]) {
         for question in questions {
             match question.topic {
@@ -301,7 +285,7 @@ fn wording(topic: Topic) -> (String, String, Form) {
             Form::Text,
         ),
         Topic::Flow => (
-            tr("Which flow meter is connected?"),
+            tr("Which flow sensor is connected?"),
             String::new(),
             or_unsure(
                 FlowSensorType::ALL
@@ -314,10 +298,10 @@ fn wording(topic: Topic) -> (String, String, Form) {
             tr("Coolant and fitting diameter"),
             String::new(),
             or_unsure(vec![
-                tr("DP Ultra · over 7 mm"),
-                tr("DP Ultra · up to 7 mm"),
-                tr("Water · over 7 mm"),
-                tr("Water · up to 7 mm"),
+                tr("DP Ultra, over 7 mm"),
+                tr("DP Ultra, up to 7 mm"),
+                tr("Water, over 7 mm"),
+                tr("Water, up to 7 mm"),
             ]),
         ),
         Topic::Strips => (
@@ -349,13 +333,7 @@ pub(crate) fn names(recording: &Recording, family: &Family) -> Vec<String> {
     (first..first + family.outputs)
         .map(|slot| {
             let at = slots.first + slot * NAME;
-            let text: Vec<u8> = report[at..at + NAME]
-                .iter()
-                .copied()
-                .take_while(|&b| b != 0)
-                .collect();
-            String::from_utf8(text)
-                .unwrap_or_else(|text| text.as_bytes().iter().map(|&b| char::from(b)).collect())
+            families::name(&report[at..at + NAME])
         })
         .collect()
 }
@@ -442,20 +420,19 @@ pub(crate) fn about_outputs(asked: &[Question]) -> Vec<String> {
     lines
 }
 
-pub(crate) fn label(recordings: &[Recording], recording: &Recording) -> String {
-    let same = recordings
-        .iter()
-        .filter(|other| other.product_name == recording.product_name)
-        .count();
+pub(crate) fn numbered(model: &str, same: usize, place: u8) -> String {
     if same > 1 {
         // i18n: {0} is a device model, {1} its number among the connected devices
-        trf(
-            "{0} (device {1})",
-            &[&recording.product_name, &recording.place],
-        )
+        trf("{0} (device {1})", &[&model, &place])
     } else {
-        recording.product_name.clone()
+        model.into()
     }
+}
+
+pub(crate) fn label(recordings: &[Recording], recording: &Recording) -> String {
+    let model = &recording.product_name;
+    let same = recordings.iter().filter(|r| r.product_name == *model);
+    numbered(model, same.count(), recording.place)
 }
 
 pub(crate) fn questions(recordings: &[Recording]) -> Vec<Question> {
@@ -469,7 +446,7 @@ pub(crate) fn questions(recordings: &[Recording]) -> Vec<Question> {
             let (_, _, form) = wording(Topic::Output(n));
             let mut text = output(recording.product, n);
             if let Some(name) = names.get(n).filter(|name| !name.is_empty()) {
-                text.push_str(&format!(" · {name}"));
+                text.push_str(&format!(", {name}"));
             }
             needed.push(Question {
                 place: recording.place,
@@ -656,7 +633,6 @@ mod tests {
         assert!(answers.devices[&1].said().is_empty());
         for (choice, said) in [(1, "yes"), (2, "no")] {
             answers.give(alarms[0], &Reply::Choice(choice));
-            answers.forget_typed();
             assert_eq!(answers.devices[&1].said(), [("alarms", said.to_owned())]);
         }
     }

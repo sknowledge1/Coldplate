@@ -11,12 +11,16 @@ use coldplate_proto::octo::FlowSensorType;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::access::{self, Access};
-use crate::ask::{Answers, Form, Question, Reply, Said, about_outputs, questions};
+use crate::ask::{self, Answers, Form, Question, Reply, Said, about_outputs, questions};
 use crate::collect::{Plan, Run};
-use crate::folder::{Publish, blanks, holds, keep, public, save};
+use crate::copy::playable;
+use crate::folder::{Publish, holds, private, public, typed};
+use crate::mask::Words;
 use crate::record::{Package, Recording};
 use crate::{Device, ISSUE, Options, Report, backup, demo, platform};
 
+mod same;
+mod send;
 #[cfg(target_os = "linux")]
 mod tests;
 
@@ -52,6 +56,10 @@ struct Session {
     copies: Vec<Recording>,
     package: Option<Package>,
     reading: Option<Reading>,
+    found: Option<mpsc::Receiver<Vec<String>>>,
+    existing: Option<Vec<String>>,
+    same: same::Same,
+    sharing: send::Sharing,
     #[cfg(target_os = "linux")]
     testing: tests::Testing,
 }
@@ -73,26 +81,13 @@ const SENSORS: [&str; 5] = [
     "digmesa_33",
 ];
 
-fn label(d: &Device) -> String {
-    let model = if d.model == "Unknown model" {
-        tr("Unknown model")
-    } else {
-        d.model.to_owned()
-    };
-    let mut name = format!("{} · {model}", d.id);
-    if let Some(version) = d.firmware {
-        name.push_str(&trf(" · firmware {0}", &[&version]));
-    }
-    name
-}
-
 fn detail(d: &Device) -> String {
     match d.result {
         "readings_and_settings" => tr("Readings and selected settings included."),
         "readings" => tr("Readings included."),
-        "access_denied" if cfg!(target_os = "linux") => {
-            tr("No access to readings. See Install in the project README for USB access.")
-        }
+        "access_denied" if cfg!(target_os = "linux") => tr(
+            "No access to readings. Open the collector again. Its first page helps you allow access.",
+        ),
         "access_denied" => tr("Windows denied access. You can still include the basic details."),
         "settings_skipped" | "settings_unrecognised" | "settings_unavailable" => {
             tr("Readings included. We couldn’t check the settings.")
@@ -119,6 +114,10 @@ impl Session {
             copies: vec![],
             package: None,
             reading: None,
+            found: None,
+            existing: None,
+            same: same::Same::default(),
+            sharing: send::Sharing::default(),
             #[cfg(target_os = "linux")]
             testing: tests::Testing::default(),
         }
@@ -136,10 +135,15 @@ impl Session {
             self.replies.clear();
             self.copies.clear();
             self.skipped = false;
+            self.same = same::Same::default();
             ui.set_asks(ModelRc::default());
             ui.set_asking(false);
         }
         ui.set_copied(copy);
+        self.sharing.read_again(ui);
+        if copy && retry.is_none() {
+            self.found = Some(crate::send::existing(ui.get_demo()));
+        }
         self.report.event_ms = None;
         let seconds = if ui.get_longer() {
             120
@@ -211,27 +215,93 @@ impl Session {
         answers
     }
 
-    fn pack(&mut self, ui: &Collector) {
+    fn answered(&mut self, ui: &Collector, skip: bool) {
+        self.skipped = skip;
+        let answers = self.answers();
+        let typed = answers.devices.values().flat_map(ask::Device::typed);
+        let problem = private(typed, &Words::of_this_computer());
+        let stays = problem.is_some();
+        ui.set_message(problem.unwrap_or_default().into());
+        if stays {
+            return;
+        }
+        ui.set_asking(false);
+        if !ui.get_busy() {
+            self.refresh(ui);
+            self.after_questions(ui);
+        }
+    }
+
+    fn pack(&mut self, ui: &Collector) -> bool {
         self.package = None;
+        let state = ui.global::<SendState>();
         ui.set_holds(ModelRc::default());
+        state.set_typed(ModelRc::default());
         ui.set_changes(ModelRc::default());
         ui.set_problem("".into());
         let left_out = self.include.iter().enumerate().filter(|(_, keep)| !**keep);
-        let options = Publish {
+        let mut options = Publish {
+            existing: self.existing.clone(),
             unexplained: ui.get_unexplained(),
             example: ui.get_demo(),
             leave_out: left_out.map(|(i, _)| place(i)).collect(),
             ..Publish::today()
         };
-        match public(&self.copies, &self.answers(), &options) {
+        let waits = self.ask_same(ui, &mut options);
+        if waits {
+            options.same_unit.clear();
+        }
+        let answers = self.answers();
+        let keep = self.tested() && ui.get_step() < 3;
+        let make = |options: &Publish| {
+            let mut package = public(&self.copies, &answers, options)?;
+            if let Some(page) = &self.report.wanted {
+                package.body.push_str(&format!("\nPage wanted: {page}\n"));
+            }
+            Ok::<_, String>(package)
+        };
+        let mut safe = true;
+        match make(&options) {
+            Ok(package) if waits => {
+                if keep {
+                    safe = self.sharing.store(ui, &package, &self.copies);
+                }
+            }
             Ok(package) => {
                 ui.set_holds(lines(&holds(&package)));
+                state.set_typed(lines(&typed(&package)));
                 ui.set_changes(lines(&package.changes));
-                ui.set_blanks(options.unexplained || blanks(&package));
+                if package.files.is_empty() {
+                    ui.set_problem(self.sharing.nothing_new(ui, &package).into());
+                } else if keep {
+                    safe = self.sharing.store(ui, &package, &self.copies);
+                }
+                ui.set_blanks(options.unexplained || package.blanks);
                 self.package = Some(package);
             }
-            Err(problem) => ui.set_problem(problem.into()),
+            Err(mut problem) => {
+                state.set_stored(false);
+                if keep {
+                    options.unexplained = false;
+                    let without = make(&options);
+                    safe =
+                        without.is_ok_and(|package| self.sharing.store(ui, &package, &self.copies));
+                }
+                if !ui.get_demo() {
+                    problem.push('\n');
+                    problem.push_str(&self.sharing.keep(ui, &self.copies));
+                }
+                ui.set_problem(problem.into());
+            }
         }
+        if waits {
+            ui.set_message(send::ask_github().into());
+        }
+        safe
+    }
+
+    fn tested(&self) -> bool {
+        self.copies.iter().any(|copy| !copy.reactions.is_empty())
     }
 
     fn said(&self, output: &mut Report, answers: &Answers) {
@@ -264,6 +334,24 @@ impl Session {
         });
     }
 
+    fn name(&self, index: usize) -> String {
+        if let Some(copy) = self.copies.iter().find(|copy| copy.place == place(index)) {
+            return ask::label(&self.copies, copy);
+        }
+        let model = self.report.devices[index].model;
+        let same = self.report.devices.iter().filter(|d| d.model == model);
+        ask::numbered(&tr(model), same.count(), place(index))
+    }
+
+    fn label(&self, index: usize) -> String {
+        let name = self.name(index);
+        match self.report.devices[index].firmware {
+            // i18n: {0} is a device, {1} a version number
+            Some(version) => trf("{0}, firmware {1}", &[&name, &version]),
+            None => name,
+        }
+    }
+
     fn pair(&self) -> Option<[usize; 2]> {
         if !self.copies.is_empty() {
             return None;
@@ -281,7 +369,16 @@ impl Session {
         Some([unique(0xf00d)?, unique(0xf001)?])
     }
 
-    fn refresh(&mut self, ui: &Collector) {
+    fn copied(&self) -> bool {
+        self.copies
+            .iter()
+            .any(|copy| self.include[usize::from(copy.place) - 1] && playable(copy))
+    }
+
+    fn refresh(&mut self, ui: &Collector) -> bool {
+        if !ui.get_asking() {
+            ui.set_copied(self.copied());
+        }
         ui.set_pair(self.pair().is_some());
         if !ui.get_pair() {
             ui.set_connected(false);
@@ -301,7 +398,7 @@ impl Session {
             .map(|(i, _)| i);
         for (index, d) in self.report.devices.iter().enumerate() {
             entries.push(Entry {
-                name: label(d).into(),
+                name: self.label(index).into(),
                 detail: detail(d).into(),
                 include: self.include[index],
                 retry: matches!(
@@ -319,19 +416,22 @@ impl Session {
             ui.set_coolant(0);
             self.flow = flow;
         }
-        ui.set_subject(
-            flow.map_or_else(SharedString::new, |i| label(&self.report.devices[i]).into()),
-        );
+        ui.set_subject(flow.map_or_else(SharedString::new, |i| self.label(i).into()));
         ui.set_entries(entries.as_slice().into());
         let read = self.copies.iter().filter(|copy| copy.pages.is_some());
-        ui.set_pages_read(self.labels(read).into());
+        ui.set_pages_read(self.names(read).into());
         ui.set_selected(self.include.contains(&true) || self.report.backup.is_some());
         ui.set_backup(self.report.backup.is_some());
+        !self.tested() || !self.copied() || ui.get_asking() || self.pack(ui)
     }
 
     fn preview(&mut self, ui: &Collector, skip: bool) {
-        if !self.copies.is_empty() {
+        if self.copied() {
+            ui.set_message("".into());
             self.pack(ui);
+            ui.set_step(2);
+            ui.set_expanded(false);
+            return;
         }
         let mut output = Report::new(self.report.example);
         output.elapsed_ms = self.report.elapsed_ms;
@@ -372,7 +472,7 @@ impl Session {
                         .insert("coolant", if c == 1 { "dp_ultra" } else { "water" });
                 }
             }
-            summary.push(format!("{}\n{}", label(&d), detail(&d)));
+            summary.push(format!("{}\n{}", self.label(i), detail(&d)));
             output.devices.push(d);
         }
         if !skip
@@ -408,7 +508,9 @@ impl Session {
         }
     }
 
-    fn read_pages(&mut self, demo: bool) {
+    fn read_pages(&mut self, ui: &Collector) {
+        self.sharing.read_again(ui);
+        let demo = ui.get_demo();
         let Some(read) = platform::PAGES.map(|read| if demo { demo::pages } else { read }) else {
             return;
         };
@@ -431,10 +533,9 @@ impl Session {
         });
     }
 
-    fn labels<'a>(&self, copies: impl Iterator<Item = &'a Recording>) -> String {
-        let device = |copy: &Recording| &self.report.devices[usize::from(copy.place) - 1];
-        let labels: Vec<_> = copies.map(|copy| label(device(copy))).collect();
-        labels.join(", ")
+    fn names<'a>(&self, copies: impl Iterator<Item = &'a Recording>) -> String {
+        let names = copies.map(|copy| ask::label(&self.copies, copy));
+        names.collect::<Vec<_>>().join(", ")
     }
 
     fn pages(&mut self, ui: &Collector) {
@@ -446,8 +547,7 @@ impl Session {
                 }
                 News::Done(copies, done) => (copies, done),
             };
-            let without = copies.iter().filter(|copy| copy.pages.is_none());
-            let without = self.labels(without);
+            let without = self.names(copies.iter().filter(|copy| copy.pages.is_none()));
             let message = match done {
                 Ok(()) if without.is_empty() => String::new(),
                 Ok(()) => trf("The Windows software shows no pages of {0}.", &[&without]),
@@ -476,8 +576,10 @@ impl Session {
 
     fn poll(&mut self, ui: &Collector) {
         self.pages(ui);
+        self.poll_same(ui);
         #[cfg(target_os = "linux")]
         self.poll_tests(ui);
+        self.sharing.poll(ui);
         if let Some(outcome) = self.allowing.as_ref().and_then(|wait| wait.try_recv().ok()) {
             self.allowing = None;
             ui.set_allowing(false);
@@ -575,7 +677,7 @@ pub fn window(
     ui.set_link(ISSUE.into());
     ui.set_seconds(options.seconds.unwrap_or(10) as i32);
     ui.set_can_copy(platform::COPIES);
-    ui.set_copy(platform::COPIES && options.wanted.is_none());
+    ui.set_copy(platform::COPIES && options.wanted.is_none() && options.backup.is_none());
     ui.set_can_read_pages(platform::PAGES.is_some());
     if !options.demo {
         match access::check() {
@@ -601,6 +703,8 @@ pub fn window(
     let state = Rc::new(RefCell::new(Session::new(report)));
     #[cfg(target_os = "linux")]
     tests::wire(&ui, &state);
+    send::wire(&ui, &state);
+    same::wire(&ui, &state);
     let timer = slint::Timer::default();
     let weak = ui.as_weak();
     let shared = state.clone();
@@ -666,7 +770,7 @@ pub fn window(
             ui.set_busy(false);
             ui.set_allowing(false);
             ui.set_asking(false);
-            ui.set_message(tr("Reading cancelled. Nothing was sent.").into());
+            ui.set_message(tr("Reading cancelled.").into());
         } else {
             let _ = ui.hide();
         }
@@ -751,12 +855,7 @@ pub fn window(
         let Some(ui) = weak.upgrade() else {
             return;
         };
-        let mut s = shared.borrow_mut();
-        s.skipped = skip;
-        ui.set_asking(false);
-        if !ui.get_busy() {
-            s.after_questions(&ui);
-        }
+        shared.borrow_mut().answered(&ui, skip);
     });
     let weak = ui.as_weak();
     let shared = state.clone();
@@ -779,38 +878,7 @@ pub fn window(
         ui.set_activity("".into());
         ui.set_reading_pages(true);
         ui.set_busy(true);
-        session.read_pages(ui.get_demo());
-    });
-    let weak = ui.as_weak();
-    let shared = state.clone();
-    ui.on_save_copy(move || {
-        let Some(ui) = weak.upgrade() else {
-            return;
-        };
-        let Some(parent) = rfd::FileDialog::new().pick_folder() else {
-            return;
-        };
-        let s = shared.borrow();
-        let Some(package) = &s.package else {
-            return;
-        };
-        let message = match save(package, &parent) {
-            Ok(folder) => {
-                let mut said = trf("Saved in {0}. Nothing was sent.", &[&folder.display()]);
-                if !ui.get_demo()
-                    && let Ok(private) = keep(&s.copies)
-                {
-                    said.push('\n');
-                    said.push_str(&trf(
-                        "The full recording with your serial numbers and names stays in {0}. Do not share it.",
-                        &[&private.display()],
-                    ));
-                }
-                said
-            }
-            Err(error) => trf("Could not save the copy: {0}", &[&error]),
-        };
-        ui.set_message(message.into());
+        session.read_pages(&ui);
     });
     let weak = ui.as_weak();
     ui.on_preview(move |skip| {
@@ -897,9 +965,14 @@ pub fn window(
                     ui.global::<TestsState>().invoke_skip();
                     return;
                 }
-                if page.as_deref() == Some("report") && ui.get_step() == 1 {
-                    ui.invoke_preview(false);
-                    return;
+                if page.as_deref() == Some("report") {
+                    match ui.get_step() {
+                        1 => return ui.invoke_preview(false),
+                        2 if ui.get_copied() => {
+                            return ui.global::<SendState>().invoke_open();
+                        }
+                        _ => {}
+                    }
                 }
                 let image = ui.window().take_snapshot().expect("a demo window");
                 let mut encoder = png::Encoder::new(

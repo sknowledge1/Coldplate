@@ -11,5 +11,5 @@ pub(crate) fn check() -> Access {
 }
 
 pub(crate) fn install(_in_terminal: bool) -> Result<(), String> {
-    Err("Windows has no USB rule.".into())
+    Err("Windows has no udev rule.".into())
 }

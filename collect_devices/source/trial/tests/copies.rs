@@ -142,6 +142,7 @@ fn options() -> Publish {
     Publish {
         recorded: "2026-12-23".into(),
         words: Words::default(),
+        existing: Some(vec![]),
         ..Publish::default()
     }
 }
@@ -185,12 +186,12 @@ fn check_every_model(unexplained: bool) {
     };
     let package = public(&recordings, &Answers::default(), &options).unwrap();
     nothing_private(&package);
-    let holds = holds(&package);
+    let mut holds = holds(&package);
+    assert_eq!(holds.pop().unwrap(), "Your answers to the questions");
     assert_eq!(holds.len(), MODELS.len());
-    assert!(holds.iter().any(|line| line.contains("in 12 tests")));
     for line in &holds {
-        let blank = line.starts_with("vision") && !unexplained;
-        assert_eq!(line.contains("what it did in"), !blank, "{line}");
+        let blank = line.starts_with("VISION") && !unexplained;
+        assert_eq!(line.contains("test results"), !blank, "{line}");
     }
     let left_out = package.changes.iter().filter(|c| c.contains("the tests"));
     assert_eq!(left_out.count(), usize::from(!unexplained));
@@ -222,7 +223,7 @@ fn a_folder_of_the_same_unit_gets_only_its_reactions() {
     let mut recordings = run_all(&World::new(vec![changed]), &["OCTO"]);
     recordings[0].place = 2;
     let mut options = Publish {
-        existing: old.files.iter().map(|(path, _)| path.clone()).collect(),
+        existing: Some(old.files.iter().map(|(path, _)| path.clone()).collect()),
         same_unit: [(2, "octo-1020".to_owned())].into(),
         published: old.files.into_iter().collect(),
         ..options()
@@ -249,7 +250,7 @@ fn a_folder_of_the_same_unit_gets_only_its_reactions() {
     }
     options.published.clear();
     let package = public(&recordings, &Answers::default(), &options).unwrap();
-    assert_eq!(package.files.len(), 1);
+    assert!(package.files.is_empty());
     assert!(package.changes.concat().contains("the tests"));
 }
 

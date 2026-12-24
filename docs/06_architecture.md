@@ -171,7 +171,9 @@ CLI feeds and timed overrides require a [bench build](devices/adding-a-device.md
 The service's AMPINEL and farbwerk USB input readers share the
 reservation too. Direct reads and feature status workers take none.
 The LEAKSHIELD feed in `coldplatectl` takes no reservation. Its interface
-claim excludes the service's feed.
+claim excludes the service's feed. So does the claim of the
+[device collector](#device-collector) during a test. The device file is gone
+until it ends.
 
 A direct write that is stopped or hangs keeps its reservation. Until it
 ends, that device has no monitoring, settings reads or software sensor feed. The
@@ -491,23 +493,44 @@ The hidden `--demo-config` starts from a settings file without its
 exports, which would write to the paths the file names.
 See [tested coverage](../TESTED.md) for hardware evidence.
 
-[Device reports](../collect_devices/README.md) use the same [library](../collect_devices/source)
+### Device collector
+
+The [device collector](../collect_devices/README.md) is one [library](../collect_devices/source)
 in the standalone downloads, `coldplate --collect` and `coldplatectl collect`.
 The window launches a separate collector with its language, design and demo setting.
 A page only the Windows software has also passes its name for the report.
 The collector reads USB directly without starting the service. Its requests
 share the 200 ms spacing with other programs.
 
-A run can also make a copy of the devices. One
-[table](../collect_devices/source/families.rs) says what each model's reports hold.
+One [table](../collect_devices/source/families.rs) says what each model's reports hold.
 Fixed [rules](../collect_devices/source/mask.rs) replace serial numbers and names.
 The [writer](../collect_devices/source/folder.rs) then rebuilds every report from
 its files. It stops if an unexpected byte differs.
 On Windows, the collector [asks the USB hub](../collect_devices/source/Windows/usb.rs)
 for the device's descriptions and [rebuilds](../collect_devices/source/Windows/rebuild.rs)
 the two that Windows hides. It [reads the pages](../collect_devices/source/Windows/pages.rs)
-of the Windows software through UI Automation. It has no code that writes to a device.
-In demo mode the collector uses made-up devices and disables sharing.
+of the Windows software through UI Automation. The Windows program has no code
+that writes to a device. In demo mode the collector uses made-up devices and a
+made-up GitHub account. It opens no hardware and no network.
+
+On Linux, the collector can [test a device](../collect_devices/source/trial) after a yes:
+
+| Part | How |
+|---|---|
+| [Claim](../collect_devices/source/Linux/claim.rs) | It takes the USB interfaces from Linux, so neither the service nor the kernel driver sees the device. Without the claim it writes nothing. A LEAKSHIELD keeps its keyboard interface. An aquaero keeps all but interface 2. |
+| [Plan](../collect_devices/source/trial/plan.rs) | Tests are data. Every write names what may change. |
+| [Safety check](../collect_devices/source/trial/safety.rs) | It checks each write against the plan, the baseline and the yes. Bytes outside the test must equal the baseline. It also holds the rules that stop a run. |
+| [Way back](../collect_devices/source/trial/keep.rs) | Baseline and planned change are on disk before the write. A restore reads first and asks about bytes that hold neither the old nor a test value. |
+| Guard | A second process holds the device too and restores it if the first one ends. |
+| Login start | A one-time systemd user unit or autostart entry runs the same program and restores. It removes itself. |
+
+Requests during a test keep 500 ms apart. A write without an answer is read
+back, never repeated. The tests run in no Flatpak, as the guard would end with
+the sandbox.
+
+[Sending](../collect_devices/source/send.rs) knows nothing about devices. It signs in
+through GitHub's device flow, forks virtual_devices and adds one commit under
+the no-reply address. Then it opens the pull request. The access stays in memory only.
 
 ### Shared device controls
 

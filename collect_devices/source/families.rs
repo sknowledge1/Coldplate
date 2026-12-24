@@ -77,6 +77,14 @@ pub(crate) fn name_slots(len: usize) -> Option<Slots> {
     })
 }
 
+pub(crate) fn name(slot: &[u8]) -> String {
+    let text = slot.split(|&b| b == 0).next().unwrap_or_default();
+    std::str::from_utf8(text).map_or_else(
+        |_| text.iter().copied().map(char::from).collect(),
+        str::to_owned,
+    )
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Counter {
     pub at: usize,
@@ -446,13 +454,19 @@ pub(crate) static FAMILIES: &[Family] = &[
                 3,
                 &[
                     STRUCTURE,
+                    field(0x06, 2),
+                    field(0x09, 5),
+                    field(0x12, 2),
+                    field(0x18, 1),
+                    each(0x19, 4, 4, 4),
+                    field(0x29, 2),
                     field(0x2D, 2),
                     each(0x2F, 9, 9, 2),
                     each(0x41, 85, 85, 2),
+                    field(0xEB, 2),
                     field(0xED, 3),
                     each(0xF0, 70, 70, 8),
-                    field(0x320, 2),
-                    field(0x324, 2),
+                    field(0x320, 7),
                 ],
             ),
         ],
@@ -792,6 +806,11 @@ impl Family {
         !self.commands.contains(&id)
     }
 
+    pub fn sealed(&self, kind: Kind, id: u8, report: &[u8]) -> bool {
+        let status = kind == Kind::Input || self.status == Some((kind, id));
+        !status && report_checksum_is_valid(report)
+    }
+
     pub fn explained(&self, kind: Kind, id: u8, report: &[u8]) -> Vec<bool> {
         let mut known = vec![false; report.len()];
         let mut mark = |at: usize, len: usize| {
@@ -801,7 +820,7 @@ impl Family {
             }
         };
         mark(0, 1);
-        if report_checksum_is_valid(report) {
+        if self.sealed(kind, id, report) {
             mark(report.len() - 2, 2);
         }
         for layout in self.explained.iter().filter(|l| {
@@ -822,6 +841,8 @@ impl Family {
 
 #[cfg(test)]
 mod tests {
+    use coldplate_proto::checksum::seal_report;
+    use coldplate_proto::d5next::{SETTINGS_REPORT_LEN, Settings};
     use coldplate_proto::hid_descriptor::ReportKind;
 
     use super::*;
@@ -914,6 +935,29 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn every_d5_next_setting_coldplate_knows_is_explained() {
+        let mut report = vec![0; SETTINGS_REPORT_LEN];
+        report[0] = 3;
+        seal_report(&mut report);
+        let settings = Settings::from_report(&report).unwrap();
+        let explained = lookup(0xf00e, "", None).explained(Kind::Feature, 3, &report);
+        for at in 1..SETTINGS_REPORT_LEN - 2 {
+            let known = (0..8).any(|bit| {
+                let mut other = report.clone();
+                other[at] = 1 << bit;
+                seal_report(&mut other);
+                let other = Settings::from_report(&other).unwrap();
+                settings.unexplained_differences(&other).is_empty()
+            });
+            assert!(explained[at] || !known, "{at:#x}");
+        }
+        assert!(explained[0x29] && explained[0x2A]);
+        for open in [0x03..0x06, 0x08..0x09, 0x0E..0x12, 0x14..0x18, 0x2B..0x2D] {
+            assert!(open.clone().all(|at| !explained[at]), "{open:#x?}");
         }
     }
 

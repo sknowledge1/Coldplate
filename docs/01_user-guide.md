@@ -196,8 +196,10 @@ After a crash, the event log of the next start shows the service's last
 message, if it left one. It leaves out your home folder and long numbers. Check it before
 sharing.
 
-Choose **Help → Create Device Report** to [review all devices](../collect_devices/README.md).
-It can also save [a copy of your devices](../collect_devices/README.md#a-copy-of-your-devices) for tests.
+To [make a copy of your devices](../collect_devices/README.md), use the standalone collector.
+In the released versions, **Help → Create Device Report** makes only a text report.
+We test Coldplate with the copy. The collector asks before it tests or sends anything.
+While it tests a device, Coldplate cannot see that device.
 
 ### OCTO
 
@@ -333,7 +335,7 @@ For Flatpak use
 
 ```sh
 coldplatectl service           # 0 with OCTO, 1 without OCTO, 2 without service
-coldplatectl collect           # one read-only report for all connected devices
+coldplatectl collect           # the device collector in the terminal
 coldplatectl values --json     # service readings
 coldplatectl status            # OCTO readings
 coldplatectl dump backup/      # OCTO reports
@@ -576,7 +578,7 @@ the other set under `kept`.
 **Screen readers are unsupported.** Orca can miss fan and pump values
 with units and announce disabled buttons as usable. Charts and editors
 can lack names or structure. Never rely on spoken readings for cooling.
-[Terminal reports](../collect_devices/README.md#terminal) work on Linux and Windows.
+The [device collector](../collect_devices/README.md#terminal) also runs in a terminal.
 
 Tab reaches controls. Use Space or Return to activate, arrows to adjust
 and Esc to dismiss. Zoom with Ctrl+mouse wheel and reset with Ctrl+0.

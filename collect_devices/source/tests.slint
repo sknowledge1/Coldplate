@@ -1,6 +1,7 @@
 import { Button, CheckBox, ScrollView } from "std-widgets.slint";
 import { Theme } from "../../crates/coldplate-ui/ui/theme.slint";
 import { Card, Label } from "parts.slint";
+import { SendState } from "send.slint";
 
 export enum TestsView {
     offer,
@@ -220,7 +221,7 @@ export component TestsButtons inherits HorizontalLayout {
     callback back();
     spacing: 8px;
     if TestsState.view == TestsView.offer: Button {
-        text: @tr("Discard");
+        text: SendState.on-this-computer ? @tr("Close") : @tr("Discard");
         clicked => { root.discard(); }
     }
     if TestsState.view == TestsView.offer && root.questions: Button {

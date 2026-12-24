@@ -33,7 +33,7 @@ pub(crate) struct Pump {
 
 #[derive(Clone, Debug)]
 struct Done {
-    changes: usize,
+    tested: bool,
     kept: bool,
     whole: bool,
     back: bool,
@@ -196,7 +196,7 @@ fn login() -> Result<Login, String> {
 #[derive(Default)]
 pub(crate) struct Tests {
     pub offers: Vec<Offer>,
-    demo: bool,
+    pub demo: bool,
     stopped: Option<Stop>,
     danger: Option<String>,
 }
@@ -340,11 +340,11 @@ impl Tests {
         self.stopped = report.stopped;
         self.danger = report.danger;
         for (offer, outcome) in asked {
-            let changes = outcome.steps.len();
+            let tested = !outcome.steps.is_empty();
             let whole = outcome.whole && outcome.restored.is_ok();
             let mut kept = false;
             if let Some(copy) = copies.iter_mut().find(|copy| copy.key == offer.key) {
-                let less = changes == 0 || copy.tests_complete && !whole;
+                let less = !tested || copy.tests_complete && !whole;
                 kept = !pumps && !copy.reactions.is_empty() && less;
                 if !pumps && !kept {
                     copy.reactions.clear();
@@ -361,7 +361,7 @@ impl Tests {
             notes.extend(outcome.restored.err());
             notes.dedup();
             offer.done = Some(Done {
-                changes: changes + before.map_or(0, |done| done.changes),
+                tested: tested || before.is_some_and(|done| done.tested),
                 kept,
                 whole,
                 back,
@@ -404,15 +404,12 @@ impl Tests {
         let mut told = Vec::new();
         for offer in self.offers.iter().filter(tested) {
             let Some(done) = &offer.done else { continue };
-            let mut lines = vec![match done.changes {
-                _ if done.kept => tr("The results of the earlier run are kept."),
-                0 => tr("It was not tested."),
-                n => trn(
-                    "{n} change was recorded.",
-                    "{n} changes were recorded.",
-                    n,
-                    &[],
-                ),
+            let mut lines = vec![if done.kept {
+                tr("The results of the earlier run are kept.")
+            } else if done.tested {
+                tr("It was tested.")
+            } else {
+                tr("It was not tested.")
             }];
             lines.extend(done.notes.iter().cloned());
             if !done.kept {
@@ -514,6 +511,17 @@ impl Running {
             Err(mpsc::TryRecvError::Disconnected) => Some(News::Failed(tr(
                 "The tests ended because of a fault in this program. Start the collector again to see whether every setting is back.",
             ))),
+        }
+    }
+
+    pub fn end(&self) -> News {
+        self.stop();
+        loop {
+            match self.news() {
+                Some(News::Now(_)) => {}
+                Some(end) => return end,
+                None => std::thread::sleep(Duration::from_millis(50)),
+            }
         }
     }
 
@@ -797,4 +805,4 @@ impl Earlier {
 
 #[cfg(test)]
 #[path = "testing/tests.rs"]
-mod tests;
+pub(crate) mod tests;

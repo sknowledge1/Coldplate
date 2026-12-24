@@ -5,7 +5,9 @@ use coldplate_i18n::{tr, trf};
 
 use super::{TICK, Talk};
 use crate::ask::Answers;
+use crate::folder::{Publish, public};
 use crate::record::Recording;
+use crate::send;
 use crate::signals::{Signals, forget_typed};
 use crate::testing::{self, Earlier, News, Running, Tests};
 
@@ -46,10 +48,10 @@ impl<I: BufRead, O: Write> Talk<I, O> {
         &mut self,
         copies: &mut [Recording],
         answers: &Answers,
-        demo: bool,
+        options: &Publish,
     ) -> io::Result<bool> {
         self.say("")?;
-        let mut tests = match Tests::offer(copies, answers, demo) {
+        let mut tests = match Tests::offer(copies, answers, options.example) {
             Ok(tests) => tests,
             Err(why) => {
                 self.say(&why)?;
@@ -68,7 +70,7 @@ impl<I: BufRead, O: Write> Talk<I, O> {
                 }
                 continue;
             }
-            self.say(&format!("{} · {}", offer.name, offer.time))?;
+            self.say(&format!("{}: {}", offer.name, offer.time))?;
             for (title, lines) in [
                 (tr("What the tests do:"), &offer.changes),
                 (tr("Left out:"), &offer.left_out),
@@ -99,7 +101,7 @@ impl<I: BufRead, O: Write> Talk<I, O> {
         self.say(&tr(
             "Leave the computer on and idle. Ctrl+C stops the tests and puts your settings back.",
         ))?;
-        if !self.round(&mut tests, copies, Tests::start)? {
+        if !self.round(&mut tests, copies, answers, options, Tests::start)? {
             return Ok(false);
         }
         let pumps = tests.pump_tests();
@@ -108,27 +110,42 @@ impl<I: BufRead, O: Write> Talk<I, O> {
         }
         self.say("")?;
         for (device, text) in &pumps {
-            self.say(&format!("{device} · {text}"))?;
+            self.say(&format!("{device}, {text}"))?;
         }
         self.say(&testing::watch_pump())?;
         if self.agree(
             &tr("Are you at the computer? Start the pump test now?"),
             false,
         )? {
-            return self.round(&mut tests, copies, |tests, _| tests.start_pumps());
+            let start = |tests: &Tests, _| tests.start_pumps();
+            return self.round(&mut tests, copies, answers, options, start);
         }
         Ok(true)
     }
 
-    fn round(
+    fn secure(&mut self, copies: &[Recording], answers: &Answers, options: &Publish) -> String {
+        self.kept = None;
+        let saved = public(copies, answers, options)
+            .and_then(|package| self.save(&package).map_err(|error| send::not_saved(&error)));
+        match saved {
+            Ok(_) => tr("This copy is saved. You can also send it another day."),
+            Err(problem) => format!("{problem}\n{}", send::keep(&mut self.kept, copies)),
+        }
+    }
+
+    pub(super) fn round(
         &mut self,
         tests: &mut Tests,
         copies: &mut [Recording],
+        answers: &Answers,
+        options: &Publish,
         start: impl Fn(&Tests, bool) -> Running,
     ) -> io::Result<bool> {
         let mut anyway = false;
         loop {
-            let question = match self.follow(&start(tests, anyway))? {
+            let running = start(tests, anyway);
+            let news = self.follow(&running).unwrap_or_else(|_| running.end());
+            let question = match news {
                 News::Sleeps(why) => {
                     self.say(&why)?;
                     anyway = true;
@@ -136,11 +153,15 @@ impl<I: BufRead, O: Write> Talk<I, O> {
                 }
                 News::Ended(ended) => match tests.ended(copies, ended) {
                     Ok(()) => {
+                        let saved = (!tests.demo).then(|| self.secure(copies, answers, options));
                         if let Some(danger) = tests.danger() {
                             self.warn(danger)?;
                         }
                         for (title, lines) in tests.told() {
                             self.list(&title, &lines)?;
+                        }
+                        if let Some(saved) = saved {
+                            self.say(&saved)?;
                         }
                         return Ok(!Signals::ends());
                     }
@@ -155,6 +176,7 @@ impl<I: BufRead, O: Write> Talk<I, O> {
                 }
                 News::Now(_) => continue,
             };
+            drop(running);
             if Signals::ends() || !self.agree(&question, false)? {
                 return Ok(!Signals::ends());
             }
@@ -193,7 +215,7 @@ impl<I: BufRead, O: Write> Talk<I, O> {
             let line = now.as_ref().map(|(progress, due)| {
                 let left = due.saturating_duration_since(Instant::now()).as_secs();
                 format!(
-                    "{} · {} · {}",
+                    "{}: {}. {}",
                     progress.device,
                     testing::title(progress.test),
                     testing::time_left(left)

@@ -20,7 +20,7 @@ pub(super) struct Hidden {
 
 type Changed = Vec<(Kind, u8, usize, usize, Why)>;
 
-pub(super) fn put(report: &mut [u8], at: usize, new: &[u8]) {
+fn put(report: &mut [u8], at: usize, new: &[u8]) {
     let sealed = report_checksum_is_valid(report);
     if let Some(place) = report.get_mut(at..at + new.len()) {
         place.copy_from_slice(new);
@@ -50,7 +50,14 @@ pub(super) fn public(
         }
         let (what, one) = (What::Test, std::slice::from_ref(raw));
         let masked = mask
-            .reports(recording.place, what, family.little, &hidden.places, one)
+            .reports(
+                recording.place,
+                what,
+                family.little,
+                &hidden.places,
+                &[],
+                one,
+            )
             .ok()?;
         let mut report = masked.reports.into_iter().next()?;
         for place in hidden.places.iter().filter(|p| p.why == Why::Name) {
@@ -247,14 +254,6 @@ pub(super) fn tests<'a>(names: impl Iterator<Item = &'a str>) -> usize {
         .filter(|name| *name != "restore")
         .collect::<BTreeSet<_>>()
         .len()
-}
-
-pub(super) fn tests_in(text: &str) -> usize {
-    let lines: Vec<Value> = text
-        .lines()
-        .filter_map(|line| serde_json::from_str(line).ok())
-        .collect();
-    tests(lines.iter().filter_map(|line| line["test"].as_str()))
 }
 
 #[cfg(test)]

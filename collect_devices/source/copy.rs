@@ -5,6 +5,7 @@ use coldplate_i18n::tr_later;
 
 use crate::collect::Reader;
 use crate::families::{self, Family};
+use crate::folder::UNSTEADY;
 use crate::record::{Fault, Kind, Missing, Recording};
 
 pub(super) const SECONDS: u64 = 120;
@@ -25,6 +26,10 @@ pub(super) fn why(fault: &Fault) -> String {
         Fault::Gone => tr_later("the device went away").into(),
         Fault::Other(why) => why.clone(),
     }
+}
+
+pub(super) fn playable(recording: &Recording) -> bool {
+    families::of(recording).known() && !recording.stream.is_empty()
 }
 
 fn file(id: u8) -> String {
@@ -62,7 +67,7 @@ impl<'a> Tap<'a> {
         for (&number, reports) in &recording.reports {
             for &(kind, id, len) in reports.iter().filter(|r| r.0 == Kind::Feature) {
                 let reason = if number != recording.interface {
-                    tr_later("another interface of the device lists it")
+                    tr_later("it belongs to another part of the device")
                 } else if !family.reads(id) {
                     tr_later("a command, so it was not requested")
                 } else if polled(id) {
@@ -140,7 +145,7 @@ impl<'a> Tap<'a> {
                 }
                 tr_later("two reads differed, the last one is kept").to_owned()
             }
-            Ok(_) => tr_later("the answer was not this report").to_owned(),
+            Ok(_) => tr_later("the device answered with something else").to_owned(),
             Err(fault) => why(&fault),
         };
         if wanted.tries < TRIES {
@@ -150,7 +155,7 @@ impl<'a> Tap<'a> {
             let kept = self.recording.files.contains_key(&file(wanted.id));
             self.recording.missing.push(Missing {
                 what: if kept {
-                    format!("a steady {what}")
+                    format!("{UNSTEADY}{what}")
                 } else {
                     what
                 },

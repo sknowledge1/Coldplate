@@ -1,7 +1,7 @@
 [package]
 name = "coldplate-collect"
-description = "Read-only device reports for Coldplate"
-version = "0.5.2"
+description = "Virtual copies of your devices for Coldplate"
+version = "0.6.0"
 edition = "2024"
 rust-version = "1.95"
 license = "GPL-3.0-or-later"
@@ -44,6 +44,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 base64 = "0.23"
 roxmltree = "0.21"
+ureq = { version = "3.6", default-features = false, features = ["rustls", "platform-verifier", "socks-proxy", "win-system-proxy"] }
+zeroize = "1"
 png = { version = "0.18", optional = true }
 rfd = { version = "0.18", optional = true }
 slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "accessibility"], optional = true }

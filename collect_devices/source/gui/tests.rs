@@ -222,8 +222,8 @@ impl Session {
     }
 
     fn check(&mut self, ui: &Collector) {
-        self.refresh(ui);
         ui.set_message("".into());
+        self.refresh(ui);
         ui.set_step(1);
     }
 
@@ -233,8 +233,7 @@ impl Session {
             return;
         };
         let state = ui.global::<TestsState>();
-        self.testing.running = None;
-        self.testing.closing |= Signals::asked();
+        let over = self.testing.running.take();
         let before = if self.testing.tests.pump_tests().is_empty() {
             TestsView::Offer
         } else {
@@ -246,10 +245,17 @@ impl Session {
                     state.set_results(told(self.testing.tests.told()));
                     let pumps = self.testing.tests.pump_tests();
                     let back = self.testing.tests.back() && state.get_warning().is_empty();
-                    if self.testing.closing && back {
+                    self.sharing.read_again(ui);
+                    ui.set_message("".into());
+                    let safe = self.refresh(ui);
+                    if !safe && !ui.get_problem().is_empty() {
+                        ui.set_message(ui.get_problem());
+                    }
+                    self.testing.closing |= Signals::asked();
+                    if self.testing.closing && back && safe {
                         let _ = ui.hide();
                     } else if pumps.is_empty() {
-                        self.check(ui);
+                        ui.set_step(1);
                     } else {
                         let pumps = pumps.into_iter().map(|(name, text)| (name, vec![text]));
                         state.set_pump_tests(told(pumps.collect()));
@@ -267,7 +273,8 @@ impl Session {
             News::Failed(why) => why,
             News::Now(_) => return,
         };
-        if self.testing.closing {
+        drop(over);
+        if self.testing.closing || Signals::asked() {
             let _ = ui.hide();
         }
         view(ui, before);
@@ -349,29 +356,239 @@ pub(super) fn wire(ui: &Collector, session: &Rc<RefCell<Session>>) {
 }
 
 #[cfg(test)]
+mod saved {
+    use std::path::PathBuf;
+
+    use super::super::SendState;
+    use super::super::send::{open, tests::offscreen};
+    use super::*;
+    use crate::ask::{Form, Reply, questions};
+    use crate::record::Package;
+    use crate::send::{self, tests::save_in};
+    use crate::testing::tests::started;
+    use crate::{Report, demo};
+
+    fn prepared(name: &str) -> (PathBuf, Collector, Session) {
+        let parent = save_in(name);
+        offscreen();
+        let ui = Collector::new().unwrap();
+        let mut session = Session::new(Report::new(true));
+        session.copies = demo::recordings();
+        session.include = vec![true; 2];
+        session.existing = Some(vec![]);
+        session.asked = questions(&session.copies);
+        session.replies = session
+            .asked
+            .iter()
+            .map(|question| match question.form {
+                Form::Choice(_) => Reply::Choice(0),
+                Form::Text => Reply::Text(String::new()),
+            })
+            .collect();
+        (parent, ui, session)
+    }
+
+    fn test(ui: &Collector, session: &mut Session, end: impl FnMut() -> bool) {
+        let (tests, running) = started(&session.copies);
+        session.testing.tests = tests;
+        session.testing.running = Some(running);
+        view(ui, TestsView::Running);
+        follow(ui, session, end);
+    }
+
+    fn follow(ui: &Collector, session: &mut Session, mut end: impl FnMut() -> bool) {
+        for _ in 0..2000 {
+            session.poll(ui);
+            if end() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("the tests do not end");
+    }
+
+    fn saved() -> Vec<Package> {
+        let waiting = send::waiting().into_iter();
+        waiting.map(|saved| saved.package).collect()
+    }
+
+    fn holds(copy: &[Package], start: &str) -> bool {
+        assert_eq!(copy.len(), 1);
+        let mut paths = copy[0].files.iter().map(|file| &file.0);
+        paths.any(|path| path.starts_with(start))
+    }
+
+    #[test]
+    fn a_tested_run_is_saved_before_the_window_can_close() {
+        let (parent, ui, mut session) = prepared("tested-window");
+        session.refresh(&ui);
+        let state = ui.global::<SendState>();
+        assert!(saved().is_empty() && !state.get_stored());
+        test(&ui, &mut session, || ui.get_step() == 1);
+        assert!(state.get_stored());
+        assert!(holds(&saved(), "fixtures/octo-1021/reactions.jsonl"));
+        assert!(holds(&saved(), "fixtures/quadro-1034/"));
+
+        session.include[0] = false;
+        session.refresh(&ui);
+        assert!(!holds(&saved(), "fixtures/quadro-1034/"));
+        session.include[0] = true;
+        session.preview(&ui, false);
+        let last = saved();
+        assert!(holds(&last, "fixtures/quadro-1034/"));
+
+        let light = session.asked.iter().position(|one| one.optional());
+        session.replies[light.unwrap()] = Reply::Text("all blue".into());
+        ui.set_step(3);
+        session.pack(&ui);
+        let taken = send::branch(session.package.as_ref().unwrap()).replace('/', "-");
+        std::fs::write(parent.join(taken), "").unwrap();
+        open(&ui, &mut session);
+        assert!(ui.get_message().starts_with("Could not save the copy: "));
+        assert_eq!(saved()[0].files, last[0].files);
+        std::fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
+    fn a_second_run_that_is_stopped_leaves_the_saved_copy_as_it_is() {
+        let (parent, ui, mut session) = prepared("stopped-window");
+        test(&ui, &mut session, || ui.get_step() == 1);
+        let whole = saved();
+        assert!(holds(&whole, "fixtures/octo-1021/reactions.jsonl"));
+        let state = ui.global::<TestsState>();
+        test(&ui, &mut session, || {
+            state.get_test() == testing::title("expiry")
+        });
+        session.testing.running.iter().for_each(Running::stop);
+        follow(&ui, &mut session, || ui.get_step() == 1);
+        assert!(saved()[0].files == whole[0].files);
+        let told = state.get_results().row_data(1).unwrap();
+        let kept = "The results of the earlier run are kept.";
+        assert_eq!(told.lines.row_data(0).unwrap(), kept);
+        std::fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
+    fn a_closed_window_keeps_the_results_whatever_github_is_doing() {
+        let (parent, ui, mut session) = prepared("closed-window");
+        let there = ["device.json", "feature-03.bin"];
+        let there = there.map(|name| format!("fixtures/octo-1021/{name}"));
+        session.existing = Some(there.into());
+        let (_tell, files) = mpsc::channel();
+        session.same.waits(2, "octo-1021", files);
+        ui.show().unwrap();
+        session.testing.closing = true;
+        test(&ui, &mut session, || !ui.window().is_visible());
+        assert!(holds(&saved(), "fixtures/octo-1021-2/reactions.jsonl"));
+        std::fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
+    fn a_number_nobody_could_check_yet_is_the_date() {
+        let (parent, ui, mut session) = prepared("unchecked-window");
+        session.existing = None;
+        let (tell, found) = mpsc::channel();
+        session.found = Some(found);
+        test(&ui, &mut session, || ui.get_step() == 1);
+        let day = crate::folder::by_date(&crate::folder::today());
+        assert!(holds(&saved(), &format!("fixtures/octo-1021-{day}/")));
+        assert!(!holds(&saved(), "fixtures/octo-1021/"));
+        tell.send(vec!["fixtures/octo-1021/device.json".into()])
+            .unwrap();
+        session.poll(&ui);
+        assert!(holds(&saved(), "fixtures/octo-1021-2/"));
+        std::fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
+    fn a_refused_copy_keeps_the_window_open_and_says_where_the_recording_is() {
+        let (parent, ui, mut session) = prepared("refused-window");
+        session.copies[1].software = "of kim@example.com".into();
+        ui.show().unwrap();
+        session.testing.closing = true;
+        test(&ui, &mut session, || ui.get_step() == 1);
+        assert!(ui.window().is_visible() && !session.testing.closing);
+        let state = ui.global::<SendState>();
+        let told = |text: &str| {
+            let (problem, kept) = text.split_once('\n').unwrap();
+            assert!(problem.ends_with(
+                "so no copy was made. Leave out this device or the bytes nobody can explain."
+            ));
+            assert_eq!(state.get_kept(), kept);
+            let start = "The full recording with your serial numbers and names stays in ";
+            let (folder, _) = kept.strip_prefix(start).unwrap().split_once(". ").unwrap();
+            assert!(
+                PathBuf::from(folder)
+                    .join("2-f011/reactions.jsonl")
+                    .is_file()
+            );
+        };
+        told(&ui.get_message());
+        assert!(!state.get_stored() && state.get_on_this_computer());
+        session.preview(&ui, false);
+        assert_eq!((ui.get_step(), ui.get_message().as_str()), (2, ""));
+        told(&ui.get_problem());
+        session.include[1] = false;
+        session.refresh(&ui);
+        assert!(holds(&saved(), "fixtures/quadro-1034/"));
+        std::fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
+    fn a_copy_that_cannot_be_saved_keeps_the_window_open() {
+        let (parent, ui, mut session) = prepared("unsaved-window");
+        std::fs::write(&parent, "").unwrap();
+        ui.show().unwrap();
+        session.testing.closing = true;
+        test(&ui, &mut session, || ui.get_step() == 1);
+        assert!(ui.window().is_visible());
+        let message = ui.get_message();
+        let (copy, full) = message.split_once('\n').unwrap();
+        assert!(copy.starts_with("Could not save the copy: "), "{copy}");
+        assert!(full.starts_with("Could not save the full recording: "));
+        assert!(!ui.global::<SendState>().get_on_this_computer());
+        std::fs::remove_file(parent).unwrap();
+    }
+
+    #[test]
+    fn a_private_word_is_told_on_the_page_of_the_questions() {
+        let (_, ui, mut session) = prepared("private-word");
+        ui.set_demo(true);
+        let light = session.asked.iter().position(|one| one.optional());
+        let say = |session: &mut Session, text: &str, skip| {
+            session.replies[light.unwrap()] = Reply::Text(text.into());
+            ui.set_step(0);
+            ui.set_asking(true);
+            session.answered(&ui, skip);
+            (ui.get_asking(), ui.get_step(), ui.get_message().to_string())
+        };
+        let problem = "One of your answers holds “kim@example.com”. Take it out, then try again.";
+        let private = "mail kim@example.com";
+        assert_eq!(say(&mut session, private, false), (true, 0, problem.into()));
+        assert_eq!(
+            say(&mut session, "all blue", false),
+            (false, -1, String::new())
+        );
+        assert_eq!(say(&mut session, private, true), (false, -1, String::new()));
+    }
+}
+
+#[cfg(test)]
 mod window {
     use std::cell::Cell;
 
-    use slint::platform::software_renderer::MinimalSoftwareWindow;
-    use slint::platform::{Platform, PointerEventButton, WindowAdapter, WindowEvent, set_platform};
-    use slint::{LogicalPosition, LogicalSize, PlatformError};
+    use slint::platform::{PointerEventButton, WindowEvent};
+    use slint::{LogicalPosition, LogicalSize};
 
-    use super::super::Ask;
+    use super::super::send::tests::offscreen;
+    use super::super::{Ask, SameAsk, SameState};
     use super::*;
     use crate::ask::{Reply, Topic, questions};
     use crate::record::{Answer, Step, Write};
     use crate::{Report, demo};
 
-    struct Offscreen;
-
-    impl Platform for Offscreen {
-        fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
-            Ok(MinimalSoftwareWindow::new(<_>::default()))
-        }
-    }
-
     fn collector() -> Collector {
-        set_platform(Box::new(Offscreen)).unwrap();
+        offscreen();
         let ui = Collector::new().unwrap();
         ui.set_demo(true);
         ui
@@ -471,24 +688,11 @@ mod window {
         }
     }
 
-    #[test]
-    fn the_mouse_wheel_never_changes_an_answer() {
-        let ui = collector();
-        let asks = ["one", "two"].map(|text| Ask {
-            text: text.into(),
-            choices: ["Not sure", "Fan", "Pump", "Pump and fans", "Nothing"].map(<_>::from)[..]
-                .into(),
-            ..Ask::default()
-        });
-        ui.set_asks(asks[..].into());
-        ui.set_asking(true);
-        show(&ui);
-        let answers = Rc::new(Cell::new(None));
-        let given = answers.clone();
-        ui.on_answer(move |_, chosen, _| given.set(Some(chosen)));
+    fn turn_the_wheel(ui: &Collector, answers: &Cell<Option<i32>>) {
+        show(ui);
         let pick = |y, n: u8| {
-            click(&ui, 540., y);
-            click(&ui, 540., y + 34. * f32::from(n));
+            click(ui, 540., y);
+            click(ui, 540., y + 34. * f32::from(n));
             answers.take()
         };
         let y = (100..600)
@@ -506,6 +710,42 @@ mod window {
         }
         assert_eq!(pick(y, 2), Some(2));
         assert_eq!(pick(y, 0), Some(0));
+    }
+
+    #[test]
+    fn the_mouse_wheel_never_changes_an_answer() {
+        let ui = collector();
+        let asks = ["one", "two"].map(|text| Ask {
+            text: text.into(),
+            choices: ["Not sure", "Fan", "Pump", "Pump and fans", "Nothing"].map(<_>::from)[..]
+                .into(),
+            ..Ask::default()
+        });
+        ui.set_asks(asks[..].into());
+        ui.set_asking(true);
+        let answers = Rc::new(Cell::new(None));
+        let given = answers.clone();
+        ui.on_answer(move |_, chosen, _| given.set(Some(chosen)));
+        turn_the_wheel(&ui, &answers);
+    }
+
+    #[test]
+    fn the_mouse_wheel_never_changes_the_folder_of_a_device() {
+        let ui = collector();
+        let state = ui.global::<SameState>();
+        let folders = ["Not sure", "No", "octo-1021", "octo-1021-2"].map(<_>::from);
+        let ask = SameAsk {
+            device: "OCTO".into(),
+            choices: folders[..].into(),
+            chosen: 0,
+        };
+        state.set_asks([ask][..].into());
+        ui.set_copied(true);
+        ui.set_step(2);
+        let answers = Rc::new(Cell::new(None));
+        let given = answers.clone();
+        state.on_answer(move |_, chosen| given.set(Some(chosen)));
+        turn_the_wheel(&ui, &answers);
     }
 
     #[test]

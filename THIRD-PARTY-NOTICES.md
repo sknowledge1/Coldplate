@@ -7,7 +7,7 @@ with its own copyright lines above it. This file is written by
 
 ## Crates by licence
 
-- MIT License (MIT): 381
+- MIT License (MIT): 384
 - Unicode License v3 (Unicode-3.0): 26
 - Apache License 2.0 (Apache-2.0): 20
 - GNU General Public License v3.0 only (GPL-3.0-only): 12
@@ -1013,7 +1013,7 @@ The GNU General Public License does not permit incorporating your program into p
 
 Used by:
 
-- coldplate-collect 0.5.2
+- coldplate-collect 0.6.0
 - coldplate-device 0.7.0, https://github.com/sknowledge1/Coldplate
 - coldplate-engine 0.7.0, https://github.com/sknowledge1/Coldplate
 - coldplate-i18n 0.7.0, https://github.com/sknowledge1/Coldplate
@@ -1488,6 +1488,7 @@ Used by, under each copyright line:
   - cmake 0.1.58, https://github.com/rust-lang/cmake-rs
   - find-msvc-tools 0.1.15, https://github.com/rust-lang/cc-rs
   - jobserver 0.1.35, https://github.com/rust-lang/jobserver-rs
+  - openssl-probe 0.2.2, https://github.com/rustls/openssl-probe
   - pkg-config 0.3.34, https://github.com/rust-lang/pkg-config-rs
   - scoped-tls 1.0.1, https://github.com/alexcrichton/scoped-tls
 - Copyright (c) 2020 Katharos Technology
@@ -1700,8 +1701,11 @@ Used by, under each copyright line:
   - ttf-parser 0.25.1, https://github.com/harfbuzz/ttf-parser
 - Copyright (c) 2016 Joseph Birr-Pixton <jpixton@gmail.com>
   - rustls 0.23.48, https://github.com/rustls/rustls
+  - rustls-native-certs 0.8.5, https://github.com/rustls/rustls-native-certs
 - Copyright (c) 2023 Dirkjan Ochtman <dirkjan@ochtman.nl>
   - rustls-pki-types 1.16.0, https://github.com/rustls/pki-types
+- Copyright (c) 2022 1Password
+  - rustls-platform-verifier 0.7.1, https://github.com/rustls/rustls-platform-verifier
 - Copyright (c) 2020 Diggory Blake
   - scoped-tls-hkt 0.1.5, https://github.com/Diggsey/scoped-tls-hkt
 - Copyright (c) 2016-2019 Ulrik Sverdrup "bluss" and scopeguard developers

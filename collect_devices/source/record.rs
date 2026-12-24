@@ -104,5 +104,7 @@ pub(crate) struct Package {
     pub body: String,
     pub branch: String,
     pub files: Vec<(String, Vec<u8>)>,
+    pub names: BTreeMap<String, String>,
     pub changes: Vec<String>,
+    pub blanks: bool,
 }

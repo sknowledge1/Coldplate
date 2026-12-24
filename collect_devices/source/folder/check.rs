@@ -19,7 +19,7 @@ pub(super) fn private(
     let refuse = |file: &str, word: &str| {
         // i18n: {0} is a device, {1} a file, {2} a private word such as the person's user name
         trf(
-            "{0}: {1} still holds “{2}”. Nothing was saved. Leave out this device or the bytes nobody can explain.",
+            "{0}: {1} still holds “{2}”, so no copy was made. Leave out this device or the bytes nobody can explain.",
             &[name, &file, &word],
         )
     };
@@ -56,7 +56,7 @@ pub(super) fn rebuild(files: &Files, own: &Files, recording: &Recording) -> Resu
     let wrong = |what: &str| {
         // i18n: {0} is a device, {1} a file or report
         trf(
-            "{0}: the copy of {1} differs from what was read. Nothing was saved.",
+            "{0}: the copy of {1} differs from what was read, so no copy was made.",
             &[&recording.product_name, &what],
         )
     };
@@ -76,9 +76,9 @@ pub(super) fn rebuild(files: &Files, own: &Files, recording: &Recording) -> Resu
         })
     };
     let same = |kind: Kind, id: u8, raw: &[u8], public: &[u8]| {
-        let sealed = report_checksum_is_valid(raw);
+        let sealed = family.sealed(kind, id, raw);
         raw.len() == public.len()
-            && report_checksum_is_valid(public) == sealed
+            && (!sealed || report_checksum_is_valid(public))
             && raw.iter().zip(public).enumerate().all(|(at, (a, b))| {
                 a == b || (sealed && at + 2 >= raw.len()) || allowed(kind, id, at)
             })
