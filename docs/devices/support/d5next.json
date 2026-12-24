@@ -14,7 +14,7 @@
     },
     {
       "part": "D5 NEXT RGBpx",
-      "result": "The demo changed effect, colour and brightness. On two simulated pumps we switched off one set of LEDs and restored it. We checked the six bytes, reserved bits, undo after fan and calibration changes, restart, old clients, stale reads, backup failure and failed saves."
+      "result": "The demo changed effect, colour and brightness. On two simulated pumps we switched off one set of LEDs and restored it. We checked reserved bits, undo after fan and calibration changes, stale reads, backup failure and failed saves. All 14 effects wrote their default settings and kept the strip, first LED and length. Rotating rainbow's speed, colour range and direction each changed one byte and the checksum. Previous and original settings, a profile switch and a restart brought every byte back. An older window could not write an effect. No hardware test."
     },
     {
       "part": "D5 NEXT pump",

@@ -218,8 +218,12 @@ impl Backup {
                 let count = usize::from(before.brightness != saved.brightness)
                     + usize::from(before.enabled != saved.enabled)
                     + usize::from(before.effect != saved.effect)
-                    + usize::from((before.hue, before.saturation) != (saved.hue, saved.saturation));
-                (state.lighting(saved)?, count)
+                    + usize::from((before.hue, before.saturation) != (saved.hue, saved.saturation))
+                    + usize::from(
+                        before.effect == saved.effect
+                            && Lighting::needs_record(&current, &self.settings),
+                    );
+                (state.lighting(&saved)?, count)
             }
         };
         Ok(Some(Preview { settings, count }))
@@ -367,7 +371,7 @@ mod tests {
             (Page::Pump, &[0x39, 0x3a, 0x96], &pump),
             (Page::Alarms, &[0x324, 0x325], &file),
             (Page::Display, &[0x09, 0x0a], &file),
-            (Page::Rgbpx, &[0xed, 0xef], &file),
+            (Page::Rgbpx, &[0xed, 0xef, 0x298], &file),
         ] {
             let change = file.preview(&state, page).unwrap().unwrap();
             let mut expected = bytes;

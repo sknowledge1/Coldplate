@@ -1,10 +1,10 @@
-use coldplate_proto::d5next::{AlarmField, Settings};
-use coldplate_proto::octo::Hsv;
+use coldplate_proto::d5next::{AlarmField, LED_EFFECT_LEN, LED_PLACE_LEN, Settings};
+use coldplate_proto::octo::LedRecord;
 use serde::{Deserialize, Serialize};
 
 use super::{ProfileEdit, Snapshot, changes_fan};
 use crate::i18n::tr;
-use crate::{Request, SettingChange};
+use crate::{Request, SettingChange, hex};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Calibration {
@@ -81,48 +81,64 @@ pub struct PumpEdit {
     pub confirm_pump: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Lighting {
     pub enabled: bool,
     pub brightness: u8,
     pub effect: u8,
     pub hue: u16,
     pub saturation: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record: Option<String>,
 }
 
 impl From<&Settings> for Lighting {
     fn from(settings: &Settings) -> Self {
-        let colour = settings.led_colour();
+        let record = settings.led_record();
         Self {
             enabled: settings.leds_enabled(),
-            effect: settings.led_effect(),
-            hue: colour.hue,
-            saturation: colour.saturation,
-            brightness: colour.value,
+            brightness: settings.led_brightness(),
+            effect: record.effect,
+            hue: record.colours[0].hue,
+            saturation: record.colours[0].saturation,
+            record: Some(hex::encode(&record.to_bytes()[LED_PLACE_LEN..])),
         }
     }
 }
 
 impl Lighting {
-    pub fn colour(self) -> Hsv {
-        Hsv {
-            hue: self.hue,
-            saturation: self.saturation,
-            value: self.brightness,
-        }
+    fn record_on(&self, before: &Settings) -> Result<LedRecord, String> {
+        let mut record = before.led_record();
+        let Some(stored) = &self.record else {
+            if self.effect != record.effect {
+                return Err(tr(
+                    "Update Coldplate, then open its window again to change this D5 NEXT effect.",
+                ));
+            }
+            record.colours[0].hue = self.hue;
+            record.colours[0].saturation = self.saturation;
+            return Ok(record);
+        };
+        let mut bytes = record.to_bytes();
+        hex::decode(stored)
+            .filter(|stored| stored.len() == LED_EFFECT_LEN)
+            .and_then(|stored| {
+                bytes[LED_PLACE_LEN..].copy_from_slice(&stored);
+                LedRecord::parse(&bytes)
+            })
+            .ok_or_else(|| tr("Read the D5 NEXT settings again."))
     }
 
-    pub fn set_rgb(&mut self, red: u8, green: u8, blue: u8) {
-        let colour = Hsv::from_rgb(red, green, blue);
-        self.brightness = colour.value;
-        if self.brightness != 0 {
-            self.hue = colour.hue;
-            self.saturation = colour.saturation;
-        }
+    pub fn apply_to(&self, before: &Settings) -> Result<Settings, String> {
+        before.with_lighting(self.enabled, self.brightness, &self.record_on(before)?)
     }
 
-    pub fn apply_to(self, before: &Settings) -> Result<Settings, String> {
-        before.with_lighting(self.enabled, self.effect, self.colour())
+    pub fn needs_record(before: &Settings, after: &Settings) -> bool {
+        let mut old = before.led_record();
+        let new = after.led_record();
+        old.colours[0].hue = new.colours[0].hue;
+        old.colours[0].saturation = new.colours[0].saturation;
+        old.to_bytes()[LED_PLACE_LEN..] != new.to_bytes()[LED_PLACE_LEN..]
     }
 
     pub fn recovery(before: &Settings, saved: &Settings) -> Option<Self> {
@@ -132,7 +148,7 @@ impl Lighting {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LightingEdit {
     pub read: u32,
     pub lighting: Lighting,
@@ -205,7 +221,7 @@ impl Edit {
             Self::Calibration(edit) => snapshot.calibrated(edit.offset),
             Self::Alarms(edit) => snapshot.alarms(&edit.changes),
             Self::Display(edit) => snapshot.display(&edit.changes),
-            Self::Lighting(edit) => snapshot.lighting(edit.lighting),
+            Self::Lighting(edit) => snapshot.lighting(&edit.lighting),
             Self::Fan(edit) if edit.confirm_fan => snapshot.fan(&edit.changes),
             Self::Fan(_) => Err(tr("Confirm that the D5 NEXT connector drives only a fan.")),
             Self::Pump(edit) if edit.confirm_pump => snapshot.pump(&edit.changes),

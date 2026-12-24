@@ -2,8 +2,8 @@ use coldplate_engine::fans::CONTROLLER_SPEEDS;
 use coldplate_ipc::Request;
 use coldplate_ipc::d5next::{Lighting, ProfileEdit, ProfileKeep, Snapshot, changes_fan};
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_proto::d5next::{Channel, FanField, Mode, Settings};
-use coldplate_proto::octo::Hsv;
+use coldplate_proto::d5next::{Channel, FanField, LED_PLACE_LEN, Mode, Settings};
+use coldplate_proto::octo::{Effect, Hsv, LedRecord};
 use slint::ComponentHandle;
 
 use super::super::{Awaiting, Controller, rgbpx, time_text};
@@ -148,12 +148,47 @@ fn lighting_rows(before: &Settings, after: &Settings) -> Vec<D5PageChange> {
             rgbpx::code_name(is.effect),
         ));
     }
-    if was.colour() != is.colour() {
-        rows.push(text(
-            tr("Base colour"),
-            colour_name(was.colour()),
-            colour_name(is.colour()),
-        ));
+    let (from, to) = (before.led_colour(), after.led_colour());
+    if from != to {
+        rows.push(text(tr("Base colour"), colour_name(from), colour_name(to)));
+    }
+    rows.extend(effect_rows(before, after));
+    rows
+}
+
+pub(super) fn effect_rows(before: &Settings, after: &Settings) -> Vec<D5PageChange> {
+    let (mut old, new) = (before.led_record(), after.led_record());
+    old.colours[0] = new.colours[0];
+    if old.to_bytes()[LED_PLACE_LEN..] == new.to_bytes()[LED_PLACE_LEN..] {
+        return Vec::new();
+    }
+    let values = |record: &LedRecord| {
+        let mut rows = Vec::new();
+        if let Some(effect) = Effect::from_code(record.effect) {
+            let random = rgbpx::colours_are_random(record, effect);
+            rgbpx::effect_rows(record, effect, random, &mut rows);
+        }
+        rows.retain(|row| row.key != "colour0");
+        rows
+    };
+    let same = old.effect == new.effect;
+    let was = if same { values(&old) } else { Vec::new() };
+    let mut rows = Vec::new();
+    for row in values(&new) {
+        let Some(is) = rgbpx::row_value(&row) else {
+            continue;
+        };
+        let from = was
+            .iter()
+            .find(|old| old.key == row.key)
+            .and_then(rgbpx::row_value)
+            .unwrap_or_else(|| "–".to_owned());
+        if from != is {
+            rows.push(text(row.label.into(), from, is));
+        }
+    }
+    if same && rows.is_empty() {
+        rows.push(text(tr("Effect settings"), tr("Saved"), tr("Changed")));
     }
     rows
 }

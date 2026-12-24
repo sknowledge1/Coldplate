@@ -6,12 +6,13 @@ mod profile;
 mod source;
 
 use coldplate_engine::readings::Source;
-use coldplate_ipc::Request;
 use coldplate_ipc::d5next::{
     Calibration, Edit, FanEdit, Lighting, LightingEdit, PumpEdit, Snapshot,
 };
 use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::{D5_NEXT_EFFECTS_SINCE, Request};
 use coldplate_proto::d5next::{Channel, LIGHT_EFFECTS, Mode, Settings};
+use coldplate_proto::octo::{Effect, Hsv};
 use slint::{ComponentHandle, SharedString};
 
 use super::{Awaiting, Controller, props, quadro, rgbpx};
@@ -33,17 +34,29 @@ fn update_for_pages() -> String {
     tr("Update the Coldplate service to change these D5 NEXT settings.")
 }
 
-fn lights(settings: &Settings) -> D5Lighting {
-    let led = Lighting::from(settings);
+fn lights(settings: &Settings, protocol: u32) -> D5Lighting {
+    let record = settings.led_record();
     let choices = LIGHT_EFFECTS.map(|e| SharedString::from(rgbpx::effect_name(e)));
-    let selected = LIGHT_EFFECTS.iter().position(|e| e.code() == led.effect);
+    let selected = LIGHT_EFFECTS.iter().position(|e| e.code() == record.effect);
+    let rainbow = record.effect == Effect::RotatingRainbow.code();
+    let mut rows = Vec::new();
+    if rainbow {
+        rgbpx::effect_rows(&record, Effect::RotatingRainbow, false, &mut rows);
+    }
+    let row = |key: &str| {
+        rows.iter()
+            .find(|row| row.key == key)
+            .cloned()
+            .unwrap_or_default()
+    };
+    let colour = record.colours[0];
     D5Lighting {
-        enabled: led.enabled,
-        brightness: led.brightness.into(),
+        enabled: settings.leds_enabled(),
+        brightness: settings.led_brightness().into(),
         effects: choices.as_slice().into(),
         selected: selected.map_or(-1, |i| i as i32),
         effect: selected.map_or_else(
-            || rgbpx::code_name(led.effect).into(),
+            || rgbpx::code_name(record.effect).into(),
             |i| choices[i].clone(),
         ),
         colour: crate::PropRow {
@@ -52,16 +65,22 @@ fn lights(settings: &Settings) -> D5Lighting {
                 props::colour_row(
                     "colour",
                     &tr("Base colour"),
-                    rgbpx::shown_colour(led.colour()),
+                    rgbpx::shown_colour(settings.led_colour()),
                 ),
                 &tr(
                     "Picking a colour also sets the brightness for all LEDs. Some effects ignore the base colour.",
                 ),
             )
         },
-        hue: led.hue.into(),
-        saturation: led.saturation.into(),
+        hue: colour.hue.into(),
+        saturation: colour.saturation.into(),
+        value: colour.value.into(),
         known: settings.can_edit_led_effect(),
+        effects_editable: protocol >= D5_NEXT_EFFECTS_SINCE,
+        rainbow,
+        speed: row("p0"),
+        range: row("p1"),
+        reverse: row("flag2"),
     }
 }
 
@@ -71,30 +90,66 @@ fn lighting_change(
     field: &str,
     value: &str,
 ) -> Result<Settings, String> {
-    let mut led = Lighting::from(draft);
     let invalid = || tr("Read the D5 NEXT settings again.");
+    let restore = |saved: &Option<Lighting>| {
+        let saved = saved.as_ref().ok_or_else(invalid)?;
+        if saved.record.is_none() && saved.effect != draft.led_record().effect {
+            return Err(update_for_pages());
+        }
+        saved.apply_to(draft)
+    };
+    let mut enabled = draft.leds_enabled();
+    let mut brightness = draft.led_brightness();
+    let mut record = draft.led_record();
     match field {
-        "previous" => led = snapshot.previous_lighting.ok_or_else(invalid)?,
-        "original" => led = snapshot.original_lighting.ok_or_else(invalid)?,
+        "previous" => return restore(&snapshot.previous_lighting),
+        "original" => return restore(&snapshot.original_lighting),
         "discard" => return snapshot.current().ok_or_else(invalid),
         "back" | "review" => (),
-        "enabled" => led.enabled = value.parse().map_err(|_| invalid())?,
-        "brightness" => led.brightness = value.parse().map_err(|_| invalid())?,
+        "enabled" => enabled = value.parse().map_err(|_| invalid())?,
+        "brightness" => brightness = value.parse().map_err(|_| invalid())?,
         "effect" => {
             let index = value.parse::<usize>().map_err(|_| invalid())?;
-            led.effect = LIGHT_EFFECTS.get(index).ok_or_else(invalid)?.code();
+            let effect = LIGHT_EFFECTS.get(index).ok_or_else(invalid)?;
+            let stored = snapshot.current().ok_or_else(invalid)?.led_record();
+            if effect.code() == stored.effect {
+                record = stored;
+            } else if effect.code() != record.effect {
+                record = effect.defaults(record.strip, record.first_led, record.led_count);
+            }
         }
         "colour" => {
             let rgb = Colour::parse(value)
                 .filter(|c| c.alpha() == 255)
                 .ok_or_else(|| tr("Choose a colour or enter it as #RRGGBB."))?;
-            if rgb != rgbpx::shown_colour(led.colour()) {
-                led.set_rgb(rgb.red(), rgb.green(), rgb.blue());
+            if rgb != rgbpx::shown_colour(draft.led_colour()) {
+                let colour = Hsv::from_rgb(rgb.red(), rgb.green(), rgb.blue());
+                brightness = colour.value;
+                if brightness != 0 {
+                    record.colours[0] = Hsv {
+                        value: 255,
+                        ..colour
+                    };
+                }
             }
+        }
+        "p0" | "p1" if record.effect == Effect::RotatingRainbow.code() => {
+            record.parameters[usize::from(field == "p1")] = value
+                .parse()
+                .ok()
+                .filter(|v| (0..=100).contains(v))
+                .ok_or_else(invalid)?;
+        }
+        "flag2" if record.effect == Effect::RotatingRainbow.code() => {
+            record.flags = match value {
+                "1" => record.flags | 2,
+                "0" => record.flags & !2,
+                _ => return Err(invalid()),
+            };
         }
         _ => return Err(invalid()),
     }
-    led.apply_to(draft)
+    draft.with_lighting(enabled, brightness, &record)
 }
 
 fn output(settings: &Settings, channel: Channel) -> FanSetup {
@@ -384,16 +439,21 @@ impl Controller {
         let Some(before) = snapshot.current() else {
             return;
         };
+        let protocol = self.protocol;
         let result = lighting_change(snapshot, draft, field, value).and_then(|next| {
+            if protocol < D5_NEXT_EFFECTS_SINCE && Lighting::needs_record(&before, &next) {
+                return Err(update_for_pages());
+            }
             *draft = next;
             if *draft != before {
-                snapshot.lighting(Lighting::from(&*draft))?;
+                snapshot.lighting(&Lighting::from(&*draft))?;
             }
             Ok(())
         });
         setup.saved = false;
         setup.lights_changed = *draft != before;
-        setup.lights = lights(draft);
+        setup.lights = lights(draft, protocol);
+        setup.light_changes = profile::effect_rows(&before, draft).as_slice().into();
         setup.warning = result.err().unwrap_or_default().into();
         setup.review = field == "review" && setup.lights_changed && setup.warning.is_empty();
         app.set_d5_setup(setup);
@@ -548,7 +608,7 @@ impl Controller {
             || (self.d5.view == Some(DeviceView::Rgbpx) && app.get_can_light_d5()))
         .then(|| settings.clone());
         let lighting = if light_page {
-            lights(&settings)
+            lights(&settings, self.protocol)
         } else {
             D5Lighting::default()
         };

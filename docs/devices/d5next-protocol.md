@@ -61,7 +61,7 @@ Shared HID feature, 809 bytes.
 | `0x2F` fan, `0x38` pump | Setup, 9 bytes. Fan flags +0 byte, bit 0 hold minimum, 1 start boost. Driver notes mark pump flags unused. Driver hides both channels’ flag files ([OCTO bit discrepancy](octo-protocol.md#where-other-projects-disagree)). +1/+3/+5 minimum/maximum/fallback power, +7 graph maximum rpm. |
 | `0x41` fan, `0x96` pump | Controllers, 85 bytes each, below |
 | `0xED`, `0xEE` | Brightness byte, flags word (bit 1 of `0xEF` disables LEDs) |
-| `0xF0 + 70n` | OCTO records. Eight **assumed** from alarm boundary. aquapx wrote record 6 (`0x294`), effect +3, hue +46 (1536 steps/turn), saturation +48. |
+| `0xF0 + 70n` | Eight OCTO records of 70 bytes. The recording edited controllers 1 to 6. aquapx wrote record 6 (`0x294`), the pump's own: effect +3, hue +46 (1536 steps/turn), saturation +48. The rest of record 6 is **assumed** from controller 1. |
 | `0xEB` | Target flow of the pump, 0.1 l/h, 50..300 l/h (recording) |
 | `0x320` | `alarm.enable`, bits 0 flow, 1 pump at 100% on a flow alarm, 2 coolant, 3 fan speed, 14 red flashing, 15 buzzer (recording and PR 76) |
 | `0x322/324/326` | `alarm.flow-limit`, 0.1 l/h, 0..300 l/h (recording), signed `alarm.coolant-limit` (PR 76, recording), profile 1..4 (recording) |
@@ -90,7 +90,20 @@ Only these fields and the checksum change.
 | Display | The display fields above. A field with an unknown value stays. Every page can be off, as in the recording. |
 | Fan | `0x30..35` limits and fallback, `0x41..43` mode and preset (powers 0..100%), `0x46..47` target, `0x54..95` startup and curve. Check active mode before and after, increasing active curve temperatures and QUADRO limits −50..150 °C. |
 | Pump | `0xEB..EC` target flow, `0x39..3E` minimum, maximum and fallback, `0x96..98` mode and preset, `0xA9..EA` startup and curve, `0x9B..9C` target. Driver `9ae7fd5` writes all but target and startup, which follow the fan's layout. Same ranges and checks as Fan; no pump floor is known. The manual's §10.3 spans percent over about 2000 to 4800 rpm. Needs the window's pump confirmation. The review names the lowest output from preset, curve points, minimum, fallback and maximum. It never raises a preset to the minimum, but caps it at the maximum in case presets are clipped. Target, curve and flow modes may stop the pump: no hold minimum is known. Source, flags `0x38` and chart maximum stay. |
-| Lighting | `0xED` brightness 0..255, `0xEF` bit 1, `0x297` effects 1–5, 7–12, 14, 15, 19, `0x2C2..2C4` hue 0..1535 and saturation 0..255. Unknown hue or effect locks both colour and effect only. |
+| Lighting | `0xED` brightness 0..255, `0xEF` bit 1, `0x297..2D9` the record from its effect on: effects 1–5, 7–12, 14, 15, 19, first hue 0..1535. Strip, first LED and length at `0x294..296` stay. A new effect writes its whole [default set](#default-effect-settings). On Rotating rainbow, speed is `0x2AA..2AB` and colour range `0x2AC..2AD`, both 0..100, and reverse is `0x299` bit 1 (recorded on controller 1). Unknown hue or effect locks the whole record. |
+
+### Default effect settings
+
+In the recording a newly chosen effect replaced everything after the
+length: flags, source, attenuation, both curves, parameters and colours.
+For 13 of the 14 effects Coldplate offers, those bytes match the OCTO's
+defaults. Rotating rainbow's own were not recorded, because it was
+already active. Coldplate uses the OCTO's for it.
+
+A lighting request carries the record as `record` from protocol 67.
+Without it the service changes only the first colour and refuses another
+effect. With an older service the window changes only the switch,
+brightness and base colour.
 
 Page restore takes only listed fields from Coldplate backups.
 For each fan or pump, a target or curve needs the same temperature

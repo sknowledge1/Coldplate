@@ -1,7 +1,8 @@
 use std::path::Path;
 
-use coldplate_ipc::d5next::Snapshot;
+use coldplate_ipc::D5_NEXT_EFFECTS_SINCE;
 use coldplate_ipc::d5next::backup::{Backup, Kept, Page, Retained, Target};
+use coldplate_ipc::d5next::{Lighting, Snapshot};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::d5next::{Channel, FanField, Mode, Settings};
 use slint::{ComponentHandle, Model};
@@ -27,7 +28,13 @@ fn page(view: DeviceView) -> Option<Page> {
     }
 }
 
-fn needs_update(app: &App, snapshot: &Snapshot, area: Page, after: &Settings) -> bool {
+fn needs_update(
+    app: &App,
+    protocol: u32,
+    snapshot: &Snapshot,
+    area: Page,
+    after: &Settings,
+) -> bool {
     let Some(before) = snapshot.current() else {
         return true;
     };
@@ -39,6 +46,9 @@ fn needs_update(app: &App, snapshot: &Snapshot, area: Page, after: &Settings) ->
             let runs = |settings: &Settings| settings.control(Channel::Pump).mode == Mode::Flow;
             return !app.get_can_edit_d5_pages()
                 && (runs(&before) || runs(after) || flow(&before) != flow(after));
+        }
+        Page::Rgbpx => {
+            return protocol < D5_NEXT_EFFECTS_SINCE && Lighting::needs_record(&before, after);
         }
         _ => return false,
     };
@@ -201,7 +211,13 @@ impl Controller {
                             .preview(snapshot, area)
                             .and_then(|preview| match preview {
                                 Some(change)
-                                    if needs_update(&app, snapshot, area, &change.settings) =>
+                                    if needs_update(
+                                        &app,
+                                        self.protocol,
+                                        snapshot,
+                                        area,
+                                        &change.settings,
+                                    ) =>
                                 {
                                     Err(update_for_pages())
                                 }
@@ -236,7 +252,7 @@ impl Controller {
         let Ok(Some(change)) = file.data.preview(snapshot, area) else {
             return;
         };
-        if needs_update(&app, snapshot, area, &change.settings) {
+        if needs_update(&app, self.protocol, snapshot, area, &change.settings) {
             return;
         }
         self.d5.view = Some(view);

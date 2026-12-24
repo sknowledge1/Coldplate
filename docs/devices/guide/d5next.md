@@ -46,6 +46,12 @@ keeps the current source. If the service is too old to check the source,
 only power presets appear in the recovery choices. Update the service
 to restore targets and curves from history.
 
+On **RGBpx**, another effect starts with its default settings. Choosing
+the stored effect again before saving brings its own settings back. On
+Rotating rainbow you can also set the speed, the colour range and the
+direction. An older service changes only the switch, brightness and base
+colour. This is untested on a real pump.
+
 If Coldplate could not confirm a pump change, check **Pump** before
 saving lighting. Saving the lighting may save that pump change too.
 Choose **Back** to leave the review without saving.
