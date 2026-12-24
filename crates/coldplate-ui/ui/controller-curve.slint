@@ -1,8 +1,36 @@
 import { App, ChartData, FanInput, FanSetup } from "state.slint";
-import { AreaChart, NumberField, Slider, Units } from "widgets.slint";
+import { AreaChart, Button, Expander, NumberField, Slider, Units } from "widgets.slint";
 import { Theme } from "theme.slint";
-import { FanValue } from "controller-controls.slint";
+import { Icons } from "icons.slint";
+import { ControllerInput, ControllerSpecs } from "controller-controls.slint";
+import { InputSpec } from "controller-editors.slint";
 import { Note } from "device-readings.slint";
+
+component CurveColumn inherits VerticalLayout {
+    in property <FanSetup> setup;
+    in property <int> offset;
+    width: 134px;
+    for n in [0, 1, 2, 3, 4, 5, 6, 7]: HorizontalLayout {
+        Note {
+            width: 70px;
+            text: "\{(Units.temperature(root.setup.temperatures[n + root.offset]) / 100).to-fixed(2)} \{Units.temperature-unit}";
+            horizontal-alignment: right;
+        }
+        Note {
+            width: 64px;
+            text: "\{(root.setup.powers[n + root.offset] / 100).to-fixed(2)} %";
+            horizontal-alignment: right;
+        }
+    }
+}
+
+export component CurveList inherits HorizontalLayout {
+    in property <FanSetup> setup;
+    alignment: start;
+    spacing: 18px;
+    CurveColumn { setup: root.setup; }
+    CurveColumn { setup: root.setup; offset: 8; }
+}
 
 export component Curve inherits HorizontalLayout {
     in property <FanSetup> setup;
@@ -111,55 +139,339 @@ export component Curve inherits HorizontalLayout {
             }
         }
     }
-    for offset in root.listed ? [0, 8] : []: VerticalLayout {
-        width: 134px;
-        for n in [0, 1, 2, 3, 4, 5, 6, 7]: HorizontalLayout {
-            Note {
-                width: 70px;
-                text: "\{(Units.temperature(root.setup.temperatures[n + offset]) / 100).to-fixed(2)} \{Units.temperature-unit}";
-                horizontal-alignment: right;
+    for column in root.listed ? [0, 8] : []: CurveColumn {
+        setup: root.setup;
+        offset: column;
+    }
+}
+
+export component CurveChart inherits Rectangle {
+    in property <FanSetup> setup;
+    in property <bool> editing;
+    in property <int> selected: -1;
+    callback pressed;
+    callback picked(int);
+    callback edited(string, int);
+    property <int> startup: root.setup.fan.startup;
+    property <int> grabbed: -1;
+    property <bool> dragging;
+    property <float> held-low;
+    property <float> held-high;
+    property <float> low: root.grabbed >= 0 ? root.held-low : Math.floor(Math.min(root.setup.low, root.startup) / 100) - 1;
+    property <float> high: root.grabbed >= 0 ? root.held-high : Math.ceil(Math.max(root.setup.high, root.startup) / 100) + 1;
+    property <float> shown-low: Units.fahrenheit ? root.low * 1.8 + 32 : root.low;
+    property <float> shown-high: Units.fahrenheit ? root.high * 1.8 + 32 : root.high;
+    property <float> degrees-per-mark: (root.shown-high - root.shown-low) * 28px / Math.max(plot.width, 28px);
+    property <int> step: root.degrees-per-mark <= 1 ? 1 : root.degrees-per-mark <= 2 ? 2 : root.degrees-per-mark <= 5 ? 5
+        : root.degrees-per-mark <= 10 ? 10 : root.degrees-per-mark <= 20 ? 20 : root.degrees-per-mark <= 50 ? 50 : 100;
+    property <int> first-mark: Math.ceil(root.shown-low / root.step);
+    property <int> marks: Math.floor(root.shown-high / root.step) - root.first-mark + 1;
+
+    pure function along(temperature: int) -> float {
+        return (temperature / 100 - root.low) / (root.high - root.low);
+    }
+    pure function mark(place: int) -> float {
+        return ((root.first-mark + place) * root.step - root.shown-low) / (root.shown-high - root.shown-low);
+    }
+    pure function down(power: int) -> float {
+        return 1 - power / 10500;
+    }
+    pure function temperature-at(x: length) -> float {
+        return 100 * (root.low + (root.high - root.low) * Math.clamp(x / plot.width, 0, 1));
+    }
+    pure function power-at(y: length) -> float {
+        return 10500 * (1 - Math.clamp(y / plot.height, 0, 1));
+    }
+    pure function near(point: int, x: length, y: length) -> bool {
+        let across = (x - root.along(root.setup.temperatures[point]) * plot.width) / 1px;
+        let down = (y - root.down(root.setup.powers[point]) * plot.height) / 1px;
+        return across * across + down * down <= 256;
+    }
+    function press(x: length, y: length) {
+        let nearest = App.nearest-setup-point(root.setup.points,
+            (root.temperature-at(x) - root.setup.low) / Math.max(1, root.setup.high - root.setup.low),
+            1 - root.power-at(y) / 10000);
+        root.held-low = root.low;
+        root.held-high = root.high;
+        root.dragging = false;
+        root.pressed();
+        if root.near(nearest, x, y) {
+            root.grabbed = nearest;
+            root.picked(nearest);
+        } else if Math.abs((x - root.along(root.startup) * plot.width) / 1px) <= 8 {
+            root.grabbed = 16;
+        }
+    }
+    function drag(x: length, y: length) {
+        let temperature = Math.round(root.temperature-at(x));
+        if root.grabbed == 16 {
+            root.edited("startup-temperature", temperature);
+        } else {
+            let low = root.grabbed == 0 ? -5000 : root.setup.temperatures[root.grabbed - 1] + 1;
+            let high = root.grabbed == 15 ? 15000 : root.setup.temperatures[root.grabbed + 1] - 1;
+            if low <= high {
+                root.edited("curve\{root.grabbed + 1}.temperature", Math.clamp(temperature, low, high));
             }
-            Note {
-                width: 64px;
-                text: "\{(root.setup.powers[n + offset] / 100).to-fixed(2)} %";
-                horizontal-alignment: right;
+            root.edited("curve\{root.grabbed + 1}.power", Math.clamp(Math.round(root.power-at(y)), 0, 10000));
+        }
+    }
+
+    height: 304px;
+
+    for power in [100, 75, 50, 25]: Text {
+        x: 0px;
+        y: plot.y + root.down(power * 100) * plot.height - self.height / 2;
+        width: 36px;
+        text: power;
+        font-size: 9px;
+        color: Theme.text;
+        horizontal-alignment: right;
+    }
+    plot := Rectangle {
+        x: 42px;
+        y: 4px;
+        width: parent.width - self.x - 10px;
+        height: parent.height - 46px;
+
+        for i in root.marks: Rectangle {
+            x: root.mark(i) * parent.width;
+            width: 1px;
+            background: Theme.grid;
+        }
+        for power in [100, 75, 50, 25]: Rectangle {
+            y: root.down(power * 100) * parent.height;
+            height: 1px;
+            background: Theme.grid;
+        }
+        AreaChart {
+            property <ChartData> data: App.setup-chart(root.setup.points, self.width / 1px, self.height / 1px);
+            x: root.along(root.setup.low) * parent.width;
+            y: root.down(10000) * parent.height;
+            width: (root.along(root.setup.high) - root.along(root.setup.low)) * parent.width;
+            height: parent.height - self.y;
+            label: root.setup.fan.pump ? @tr("Pump curve by source temperature") : @tr("Fan curve: controller output over the temperature of the source");
+            area: self.data.area;
+            line: self.data.line;
+            made-width: self.data.width;
+            made-height: self.data.height;
+            area-colour: Theme.accent;
+            line-colour: Theme.line2;
+        }
+        Rectangle {
+            x: root.along(root.startup) * parent.width - 1px;
+            width: 2px;
+            background: Theme.line2;
+        }
+        Text {
+            x: root.along(root.startup) * parent.width - 9px - self.width / 2;
+            y: 2px + (self.width - self.height) / 2;
+            // i18n: marks the startup temperature on the curve
+            text: @tr("Start");
+            font-size: 9px;
+            color: Theme.text;
+            transform-rotation: -90deg;
+        }
+        for temperature[i] in root.setup.temperatures: Rectangle {
+            property <bool> chosen: i == root.selected;
+            x: root.along(temperature) * parent.width - self.width / 2;
+            y: root.down(root.setup.powers[i]) * parent.height - self.height / 2;
+            width: self.chosen ? 14px : 8px;
+            height: self.width;
+            border-radius: self.width / 2;
+            border-width: self.chosen ? 2px : 0px;
+            border-color: Theme.accent-line;
+            background: Theme.line2;
+        }
+        Rectangle {
+            x: 0px;
+            width: 1px;
+            background: Theme.outline;
+        }
+        Rectangle {
+            y: parent.height - 1px;
+            height: 1px;
+            background: Theme.outline;
+        }
+        if root.editing: TouchArea {
+            pointer-event(event) => {
+                if event.button == PointerEventButton.left {
+                    if event.kind == PointerEventKind.down {
+                        root.press(self.mouse-x, self.mouse-y);
+                    }
+                    if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                        root.grabbed = -1;
+                    }
+                }
             }
+            moved => {
+                if self.pressed && root.grabbed >= 0 {
+                    if Math.abs((self.mouse-x - self.pressed-x) / 1px) > 3 || Math.abs((self.mouse-y - self.pressed-y) / 1px) > 3 {
+                        root.dragging = true;
+                    }
+                    if root.dragging { root.drag(self.mouse-x, self.mouse-y); }
+                }
+            }
+        }
+    }
+    for i in 22: Rectangle {
+        property <length> long: Math.mod(i, 5) == 0 ? 4px : 2px;
+        x: plot.x - self.long;
+        y: plot.y + Math.min((1 - i / 21) * plot.height, plot.height - 1px);
+        width: self.long;
+        height: 1px;
+        background: Theme.outline;
+    }
+    for i in root.marks: Rectangle {
+        x: plot.x + root.mark(i) * plot.width;
+        y: plot.y + plot.height;
+        width: 1px;
+        height: 4px;
+        background: Theme.outline;
+        if !Units.fahrenheit && root.step == 1 && i + 1 < root.marks: Rectangle {
+            x: (root.mark(i + 1) - root.mark(i)) / 2 * plot.width;
+            y: 0px;
+            width: 1px;
+            height: 2px;
+            background: Theme.outline;
+        }
+    }
+    for i in root.marks: Text {
+        x: plot.x + root.mark(i) * plot.width - 20px;
+        y: plot.height + 10px;
+        width: 40px;
+        text: (root.first-mark + i) * root.step;
+        font-size: 9px;
+        color: Theme.text;
+        horizontal-alignment: center;
+    }
+    Text {
+        x: 8px - self.width / 2;
+        y: plot.y + (plot.height - self.height) / 2;
+        text: @tr("Controller output in %");
+        font-size: 10px;
+        color: Theme.text;
+        transform-rotation: -90deg;
+    }
+    Text {
+        x: plot.x;
+        y: plot.height + 24px;
+        width: plot.width;
+        text: @tr("Temperature in {}", Units.temperature-unit);
+        font-size: 10px;
+        color: Theme.text;
+        horizontal-alignment: center;
+    }
+}
+
+component CurveField inherits VerticalLayout {
+    in property <string> title;
+    in property <string> label: root.title;
+    in property <int> scope;
+    in property <string> key;
+    in property <int> value;
+    in property <bool> temperature;
+    callback edited(string, int);
+    property <InputSpec> spec: root.temperature ? {
+        key: root.key, unit: Units.temperature-unit,
+        low: Units.temperature(-5000), high: Units.temperature(15000),
+        decimals: 2, scale: 100, step: 100,
+    } : ControllerSpecs.power(root.key);
+
+    spacing: 3px;
+    Note { text: root.title; }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 5px;
+        ControllerInput {
+            width: 82px;
+            scope: root.scope;
+            label: root.label;
+            spec: root.spec;
+            value: root.temperature ? Units.temperature(root.value) : root.value;
+            edited(value) => {
+                root.edited(root.spec.key, root.temperature ? Units.celsius(value) : value);
+            }
+        }
+        if root.temperature: Note { text: root.spec.unit; }
+        @children
+    }
+}
+
+component PointButton inherits VerticalLayout {
+    in property <bool> forward;
+    in property <int> point;
+    in property <int> points;
+    callback clicked;
+    alignment: end;
+    Button {
+        width: 21px;
+        height: 25px;
+        text: root.forward ? ">" : "<";
+        icon: root.forward ? Icons.chevron-right : Icons.chevron-left;
+        accessible-label: root.forward ? @tr("Next Point") : @tr("Previous Point");
+        // i18n: {0} is the number of the curve point shown, {1} how many there are
+        accessible-description: @tr("Point {0} of {1}", root.point + 1, root.points);
+        enabled: root.forward ? root.point < root.points - 1 : root.point > 0;
+        clicked => {
+            if !self.keyboard { self.focus(); }
+            root.clicked();
         }
     }
 }
 
-export component CurvePointEditor inherits HorizontalLayout {
+component ManualCurve inherits HorizontalLayout {
     in property <int> session;
     in property <FanSetup> setup;
-    in-out property <int> point;
+    in property <int> point;
+    callback picked(int);
     callback edited(string, int);
 
-    spacing: 12px;
     alignment: start;
-    Note { text: @tr("Point"); }
-    NumberField {
-        label: @tr("Point");
-        value: root.point + 1;
-        minimum: 1;
-        maximum: 16;
-        edited(value) => { root.point = value - 1; }
+    spacing: 5px;
+    PointButton {
+        point: root.point;
+        points: root.setup.temperatures.length;
+        clicked => { root.picked(root.point - 1); }
     }
-    FanValue {
-        session: root.session;
-        label: @tr("Temperature");
+    CurveField {
+        title: @tr("Temperature");
+        scope: root.session + root.point;
         key: "curve\{root.point + 1}.temperature";
         value: root.setup.temperatures[root.point];
         temperature: true;
-        slot: root.point;
-        changed-value(field, value) => { root.edited(field, value); }
+        edited(field, value) => { root.edited(field, value); }
     }
-    FanValue {
-        session: root.session;
-        label: @tr("Output");
+    CurveField {
+        title: @tr("Controller output in %");
+        label: @tr("Controller output");
+        scope: root.session + root.point;
         key: "curve\{root.point + 1}.power";
         value: root.setup.powers[root.point];
-        slot: root.point;
-        changed-value(field, value) => { root.edited(field, value); }
+        edited(field, value) => { root.edited(field, value); }
+        PointButton {
+            forward: true;
+            point: root.point;
+            points: root.setup.temperatures.length;
+            clicked => { root.picked(root.point + 1); }
+        }
+    }
+    Rectangle { width: 12px; }
+    CurveField {
+        title: @tr("Startup temperature");
+        scope: root.session;
+        key: "startup-temperature";
+        value: root.setup.fan.startup;
+        temperature: true;
+        edited(field, value) => { root.edited(field, value); }
+    }
+    VerticalLayout {
+        alignment: end;
+        Note {
+            height: 25px;
+            min-width: 90px;
+            horizontal-alignment: center;
+            text: @tr("Point {0} of {1}", root.point + 1, root.setup.temperatures.length);
+        }
     }
 }
 
@@ -289,6 +601,116 @@ export component AutoCurve inherits VerticalLayout {
             edited(value) => {
                 root.high = value;
                 root.changed-curve();
+            }
+        }
+    }
+}
+
+enum CurveAction { automatic, manual, point }
+
+export component CurveEditor inherits VerticalLayout {
+    in property <FanSetup> setup;
+    in property <int> session;
+    in property <bool> pending;
+    callback edited(string, int);
+    callback make(from: int, to: int, low: int, high: int, shape: int);
+    property <bool> pump: root.setup.fan.pump;
+    property <int> selected: -1;
+    property <bool> automatic;
+    property <bool> manual;
+    property <CurveAction> action;
+    property <int> point;
+    property <int> requested;
+    property <int> due;
+
+    function request(action: CurveAction) {
+        root.action = action;
+        root.requested += 1;
+    }
+    function pick(point: int) {
+        root.point = point;
+        root.request(CurveAction.point);
+    }
+    function toggle(action: CurveAction) {
+        if !setups.by-key { setups.focus(); }
+        setups.by-key = false;
+        root.request(action);
+    }
+
+    changed requested => { root.due = root.requested; }
+    changed due => {
+        if root.action == CurveAction.point {
+            root.selected = root.point;
+        } else {
+            root.automatic = root.action == CurveAction.automatic && !root.automatic;
+            root.manual = root.action == CurveAction.manual && !root.manual;
+        }
+    }
+    changed pump => {
+        root.automatic = false;
+        root.manual = false;
+        root.selected = -1;
+    }
+    changed session => { root.automatic = false; }
+    changed pending => {
+        if !root.pending { root.automatic = false; }
+    }
+
+    spacing: 12px;
+    if root.setup.points.length > 0: CurveChart {
+        setup: root.setup;
+        editing: !root.automatic;
+        selected: root.automatic ? -1 : root.manual ? Math.max(0, root.selected) : root.selected;
+        pressed => { setups.focus(); }
+        picked(point) => { root.pick(point); }
+        edited(field, value) => { root.edited(field, value); }
+    }
+    if root.setup.points.length == 0: CurveList { setup: root.setup; }
+    Rectangle {
+        height: tools.preferred-height;
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: Theme.frame;
+        tools := VerticalLayout {
+            padding: 6px;
+            padding-left: 10px;
+            spacing: 10px;
+            setups := FocusScope {
+                property <bool> by-key;
+                height: 22px;
+                focus-on-click: false;
+                focus-on-tab-navigation: false;
+                capture-key-pressed(event) => {
+                    self.by-key = (event.text == " " || event.text == Key.Return)
+                        && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta;
+                    reject
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 20px;
+                    Expander {
+                        text: @tr("Automatic Setup");
+                        open: root.automatic;
+                        clicked => { root.toggle(CurveAction.automatic); }
+                    }
+                    Expander {
+                        text: @tr("Manual Setup");
+                        open: root.manual;
+                        clicked => { root.toggle(CurveAction.manual); }
+                    }
+                }
+            }
+            if root.automatic: AutoCurve {
+                setup: root.setup;
+                scope: root.session;
+                make(from, to, low, high, shape) => { root.make(from, to, low, high, shape); }
+            }
+            if root.manual: ManualCurve {
+                session: root.session;
+                setup: root.setup;
+                point: Math.max(0, root.selected);
+                picked(point) => { root.pick(point); }
+                edited(field, value) => { root.edited(field, value); }
             }
         }
     }

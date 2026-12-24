@@ -1521,7 +1521,7 @@ msgid "Automatic"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
-#: crates/coldplate-ui/ui/controller-output.slint
+#: crates/coldplate-ui/ui/controller-curve.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Automatic Setup"
@@ -3911,11 +3911,13 @@ msgstr ""
 msgid "Controller hysteresis (unit unknown)"
 msgstr ""
 
+#: crates/coldplate-ui/ui/controller-curve.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Controller output"
 msgstr ""
 
+#: crates/coldplate-ui/ui/controller-curve.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Controller output in %"
 msgstr ""
@@ -8442,6 +8444,7 @@ msgstr ""
 msgid "Manual"
 msgstr ""
 
+#: crates/coldplate-ui/ui/controller-curve.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Manual Setup"
@@ -8936,6 +8939,7 @@ msgstr ""
 
 #. a screen reader's name for the button ">" that shows the next curve point
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/controller-curve.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Next Point"
@@ -10160,7 +10164,6 @@ msgstr ""
 
 #. how much power a fan is given
 #: crates/coldplate-ui/ui/aquaero.slint
-#: crates/coldplate-ui/ui/controller-curve.slint
 #: crates/coldplate-ui/ui/fan-parts.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/widgets.slint
@@ -10676,7 +10679,6 @@ msgid "Please wait a few seconds…"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
-#: crates/coldplate-ui/ui/controller-curve.slint
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Point"
 msgstr ""
@@ -10711,6 +10713,7 @@ msgid "Point {0}"
 msgstr ""
 
 #. {0} is the number of the curve point shown, {1} how many there are
+#: crates/coldplate-ui/ui/controller-curve.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Point {0} of {1}"
@@ -11043,6 +11046,7 @@ msgstr ""
 
 #. a screen reader's name for the button "<" that shows the curve point before
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/controller-curve.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Previous Point"
@@ -13533,6 +13537,7 @@ msgstr ""
 
 #. marks the startup temperature on the curve
 #: collect_devices/source/collector.slint
+#: crates/coldplate-ui/ui/controller-curve.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Start"
 msgstr ""
@@ -13675,6 +13680,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/d5next/control.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
+#: crates/coldplate-ui/ui/controller-curve.slint
 #: crates/coldplate-ui/ui/controller-output.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
