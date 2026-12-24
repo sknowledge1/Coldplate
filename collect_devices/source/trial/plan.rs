@@ -728,7 +728,8 @@ impl Facts {
         }
         (0..lanes.len())
             .filter(|&n| {
-                lanes[n].role == Role::Pump
+                self.called(n) == Called::Pump
+                    && lanes[n].role == Role::Pump
                     && !self.speed_alarm(n)
                     && self.turn(n).is_some_and(|t| t.rpm > 0)
             })

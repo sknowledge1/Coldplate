@@ -397,7 +397,7 @@ mod window {
         assert_eq!(
             about,
             [
-                "If a pump shares an output with fans, choose Pump.",
+                "If a pump shares an output with fans, choose Pump and fans.",
                 "An output left at Not sure is treated like a pump.",
             ]
         );
@@ -429,7 +429,8 @@ mod window {
         let ui = collector();
         let asks = ["one", "two"].map(|text| Ask {
             text: text.into(),
-            choices: ["Not sure", "Fan", "Pump", "Nothing"].map(<_>::from)[..].into(),
+            choices: ["Not sure", "Fan", "Pump", "Pump and fans", "Nothing"].map(<_>::from)[..]
+                .into(),
             ..Ask::default()
         });
         ui.set_asks(asks[..].into());

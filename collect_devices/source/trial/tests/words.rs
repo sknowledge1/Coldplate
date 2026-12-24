@@ -35,7 +35,13 @@ fn lowest(f: &Facts) -> Vec<u16> {
 
 fn owners(product: u16) -> Vec<Facts> {
     let outs = board(product).unwrap().outs;
-    let called = [Called::Fan, Called::Pump, Called::Empty, Called::Unsure];
+    let called = [
+        Called::Fan,
+        Called::Pump,
+        Called::Empty,
+        Called::Unsure,
+        Called::Shared,
+    ];
     let owner = |power: u16, called: Vec<Called>, alarms: u16| {
         let mut device = Device::new(product, 1021);
         device.change(|s| {
@@ -55,9 +61,10 @@ fn owners(product: u16) -> Vec<Facts> {
         }
     };
     let said: Vec<(Vec<Called>, u16)> = if product == OCTO {
-        let kinds: Vec<_> = (0..8).map(|k| (called[k % 4], k / 4)).collect();
-        (1..256)
-            .map(|set: usize| {
+        let kinds: Vec<_> = (0..10).map(|k| (called[k % 5], k / 5)).collect();
+        (1..1_024usize)
+            .filter(|set| set.count_ones() < 5)
+            .map(|set| {
                 let some = kinds.iter().enumerate().filter(|(k, _)| set & 1 << k != 0);
                 let some: Vec<_> = some.map(|(_, kind)| *kind).collect();
                 let all = (0..8).map(|n| some[n % some.len()]);
@@ -166,7 +173,7 @@ fn no_run_goes_below_the_power_in_the_text() {
                 for (n, lowest) in lowest(&run).into_iter().enumerate() {
                     let stated = match f.called(n) {
                         Called::Pump => pumps,
-                        Called::Unsure => pumps.max(fans),
+                        Called::Shared | Called::Unsure => pumps.max(fans),
                         _ => fans,
                     };
                     assert!(lowest >= stated, "{n} {lowest} {:?} {run:?}", changes(f));
@@ -303,7 +310,13 @@ fn a_person_reads_what_changes_and_what_is_left_out() {
 
 #[test]
 fn an_answer_that_leaves_tests_out_is_named() {
-    let kinds = [Called::Fan, Called::Pump, Called::Empty, Called::Unsure];
+    let kinds = [
+        Called::Fan,
+        Called::Pump,
+        Called::Empty,
+        Called::Unsure,
+        Called::Shared,
+    ];
     for product in [OCTO, QUADRO, D5_NEXT] {
         let device = Device::new(product, 1021);
         let outs = board(product).unwrap().outs;
@@ -320,14 +333,18 @@ fn an_answer_that_leaves_tests_out_is_named() {
             (f, names)
         };
         let (_, all) = said(vec![Called::Fan; asked]);
-        for set in 1..16 {
-            let some: Vec<_> = (0..4).filter(|k| set & 1 << k != 0).collect();
+        for set in 1..32 {
+            let some: Vec<_> = (0..5).filter(|k| set & 1 << k != 0).collect();
             let called = (0..asked).map(|n| kinds[some[n % some.len()]]);
             let (f, names) = said(called.collect());
             let left = left_out(&f);
             let named = left.iter().any(|t| t.contains("the tests that need a fan"));
             assert_eq!(names != all, named, "{:?} {left:?}", f.called);
-            assert_eq!(left.len(), usize::from(named), "{:?} {left:?}", f.called);
+            let why = ": the pump test is left out, because the speed shown may be that of a fan.";
+            let shared = left.iter().filter(|t| t.ends_with(why)).count();
+            let said = f.called.iter().filter(|c| **c == Called::Shared).count();
+            assert_eq!(shared, said, "{left:?}");
+            assert_eq!(left.len(), said + usize::from(named), "{left:?}");
             if product == D5_NEXT {
                 let both = "The fan and the pump follow the water temperature.";
                 assert_ne!(changes(&f).iter().any(|t| t == both), named);
@@ -343,7 +360,12 @@ fn an_output_without_a_speed_is_named_without_doubting_the_answer() {
         f.net = Some(true);
         f.found = f.start.outs.iter().copied().map(Some).collect();
         f.found[0] = Some(Turn::default());
-        for (said, lines) in [(Called::Empty, 0), (Called::Pump, 1), (Called::Unsure, 1)] {
+        for (said, lines) in [
+            (Called::Empty, 0),
+            (Called::Pump, 1),
+            (Called::Shared, 1),
+            (Called::Unsure, 1),
+        ] {
             f.called[0] = said;
             let left = left_out(&f);
             let named = left.iter().filter(|t| t.contains("showed no speed"));

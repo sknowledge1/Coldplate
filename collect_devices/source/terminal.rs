@@ -426,16 +426,17 @@ mod tests {
             ""
         };
         let alarms = if cfg!(target_os = "linux") { "2\n" } else { "" };
-        let answers = format!("y\n1\n2\n3\n9\n\n{}{alarms}n\n{tests}", "\n".repeat(8));
+        let answers = format!("y\n1\n2\n3\n9\n4\n{}{alarms}n\n{tests}", "\n".repeat(8));
         let (said, setup) = demo_folder("talk", &answers);
-        assert!(said.contains("Type a number from 1 to 3"), "{said}");
-        let about = "If a pump shares an output with fans, choose Pump.";
+        assert!(said.contains("Type a number from 1 to 4"), "{said}");
+        let about = "If a pump shares an output with fans, choose Pump and fans.";
         assert_eq!(said.matches(about).count(), 1, "{said}");
         assert!(said.find(about) < said.find("Output 1"), "{said}");
         assert_eq!(
             setup["devices"][0]["outputs"],
-            serde_json::json!(["fan", "pump", "empty", "unsure"])
+            serde_json::json!(["fan", "pump", "shared", "empty"])
         );
+        assert_eq!(setup["devices"][1]["outputs"][7], "unsure");
         assert!(!said.contains("The tests are done."), "{said}");
     }
 

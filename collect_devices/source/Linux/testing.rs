@@ -77,6 +77,7 @@ fn facts(recording: &Recording, answers: &Answers) -> Facts {
         let called = device.outputs.iter().map(|output| match output {
             Output::Fan => Called::Fan,
             Output::Pump => Called::Pump,
+            Output::Shared => Called::Shared,
             Output::Empty => Called::Empty,
             Output::Unsure => Called::Unsure,
         });
@@ -99,7 +100,7 @@ fn pumps(facts: &Facts) -> Vec<Pump> {
     let mut proven = facts.clone();
     turning(&mut proven);
     (0..proven.start.outs.len())
-        .filter(|&n| facts.called(n) == Called::Pump && pump_stop(&proven, n).is_some())
+        .filter(|&n| pump_stop(&proven, n).is_some())
         .map(|n| Pump {
             output: n,
             text: words::pump_stop(facts, n),
@@ -853,6 +854,27 @@ mod tests {
     }
 
     #[test]
+    fn an_output_with_a_pump_and_fans_gets_no_pump_test() {
+        let copies = demo::recordings();
+        let offered = |choice| {
+            let answers = answered(&copies, |_, topic| match topic {
+                Topic::Output(7) => choice,
+                Topic::Alarms => 2,
+                _ => 1,
+            });
+            let mut tests = Tests::offer(&copies, &answers, true).unwrap();
+            tests.offers.remove(1)
+        };
+        let (pump, shared) = (offered(2), offered(3));
+        assert_eq!((pump.pumps.len(), shared.pumps.len()), (1, 0));
+        assert_eq!(shared.changes, pump.changes);
+        assert_eq!(pump.left_out, [""; 0]);
+        let why =
+            "Output 8: the pump test is left out, because the speed shown may be that of a fan.";
+        assert_eq!(shared.left_out, [why]);
+    }
+
+    #[test]
     fn the_steps_land_in_the_recording_of_the_tested_device() {
         let mut copies = demo::recordings();
         let answers = answered(&copies, |_, topic| match topic {
@@ -930,7 +952,10 @@ mod tests {
         };
         let pumps = false;
         let why = tests.ended(&mut copies, Ended { pumps, report });
-        assert!(why.unwrap_err().starts_with("No connected device shows"));
+        assert!(
+            why.unwrap_err()
+                .starts_with("The connected devices do not show")
+        );
     }
 
     #[test]

@@ -6864,9 +6864,9 @@ msgstr ""
 msgid "Idle speed"
 msgstr ""
 
-#. Pump is one of the answers
+#. Pump and fans is one of the answers
 #: collect_devices/source/ask.rs
-msgid "If a pump shares an output with fans, choose Pump."
+msgid "If a pump shares an output with fans, choose Pump and fans."
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -8886,10 +8886,6 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/quadro/windows.rs
 msgid "No backup data version given."
-msgstr ""
-
-#: collect_devices/source/trial/words.rs
-msgid "No connected device shows both a pump speed and a flow, so nothing is sent."
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
@@ -11035,6 +11031,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/demo.rs
 msgid "Pump Voltage"
+msgstr ""
+
+#. a pump and fans on one output
+#: collect_devices/source/ask.rs
+msgid "Pump and fans"
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next-pump.slint
@@ -14815,6 +14816,10 @@ msgstr ""
 #. a line of the event log; {0} is a number of seconds
 #: crates/coldplate-engine/src/session.rs
 msgid "The computer woke up. Output actions that alert wait {0} s."
+msgstr ""
+
+#: collect_devices/source/trial/words.rs
+msgid "The connected devices do not show both a flow and the speed of a pump on its own output, so nothing is sent."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
@@ -21324,6 +21329,10 @@ msgstr ""
 
 #: collect_devices/source/trial/words.rs
 msgid "{0}: the pump stops for ten seconds while you watch. Then it runs at 100 %."
+msgstr ""
+
+#: collect_devices/source/trial/words.rs
+msgid "{0}: the pump test is left out, because the speed shown may be that of a fan."
 msgstr ""
 
 #. coldplatectl get (OCTO) and coldplatectl quadro get, after an output's start-boost line; {0} is an output such as fan3, {1} bits in hex such as 0x04

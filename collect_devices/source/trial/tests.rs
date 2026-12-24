@@ -305,7 +305,7 @@ fn check_pumps(f: &Facts, truly: &[usize]) {
         .filter(|n| {
             truly.contains(n)
                 || board.outs[*n].pump
-                || matches!(f.called.get(*n), Some(Called::Pump | Called::Unsure))
+                || !matches!(f.called.get(*n), Some(Called::Fan | Called::Empty) | None)
         })
         .collect();
     let safe = f.net.is_none().then(|| f.safe());
@@ -353,10 +353,18 @@ fn check_pumps(f: &Facts, truly: &[usize]) {
 }
 
 fn answers(count: usize) -> impl Iterator<Item = Vec<Called>> + Clone {
-    let all = [Called::Fan, Called::Pump, Called::Empty, Called::Unsure];
-    (0..4usize.pow(count as u32)).map(move |n| {
+    let kinds = |count: usize, k: usize| {
+        use Called::{Empty, Fan, Pump, Shared, Unsure};
+        let mut kinds = vec![Fan, Pump, Empty, Unsure, Shared];
+        if count > 4 {
+            kinds.remove(3 + k % 2);
+        }
+        kinds
+    };
+    let some = kinds(count, 0).len();
+    (0..some.pow(count as u32)).map(move |n| {
         (0..count)
-            .map(|k| all[n / 4usize.pow(k as u32) % 4])
+            .map(|k| kinds(count, k)[n / some.pow(k as u32) % some])
             .collect()
     })
 }

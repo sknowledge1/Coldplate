@@ -13,17 +13,25 @@ pub(crate) enum Output {
     Unsure,
     Fan,
     Pump,
+    Shared,
     Empty,
 }
 
 impl Output {
-    const ALL: [Self; 4] = [Self::Unsure, Self::Fan, Self::Pump, Self::Empty];
+    const ALL: [Self; 5] = [
+        Self::Unsure,
+        Self::Fan,
+        Self::Pump,
+        Self::Shared,
+        Self::Empty,
+    ];
 
     pub fn key(self) -> &'static str {
         match self {
             Self::Unsure => "unsure",
             Self::Fan => "fan",
             Self::Pump => "pump",
+            Self::Shared => "shared",
             Self::Empty => "empty",
         }
     }
@@ -259,7 +267,13 @@ fn wording(topic: Topic) -> (String, String, Form) {
         Topic::Output(_) => (
             String::new(),
             String::new(),
-            or_unsure(vec![tr("Fan"), tr("Pump"), tr("Nothing")]),
+            or_unsure(vec![
+                tr("Fan"),
+                tr("Pump"),
+                // i18n: a pump and fans on one output
+                tr("Pump and fans"),
+                tr("Nothing"),
+            ]),
         ),
         Topic::Aquabus(_) => (
             String::new(),
@@ -416,8 +430,10 @@ pub(crate) fn output(product: u16, n: usize) -> String {
 pub(crate) fn about_outputs(asked: &[Question]) -> Vec<String> {
     let mut lines = Vec::new();
     if asked.iter().any(|q| matches!(q.topic, Topic::Output(_))) {
-        // i18n: Pump is one of the answers
-        lines.push(tr("If a pump shares an output with fans, choose Pump."));
+        // i18n: Pump and fans is one of the answers
+        lines.push(tr(
+            "If a pump shares an output with fans, choose Pump and fans.",
+        ));
         if cfg!(target_os = "linux") {
             // i18n: Not sure is one of the answers
             lines.push(tr("An output left at Not sure is treated like a pump."));
