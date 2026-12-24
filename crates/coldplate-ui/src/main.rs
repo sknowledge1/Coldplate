@@ -33,6 +33,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use clap::{Parser, ValueEnum};
+use coldplate_engine::update::Updater;
 use coldplate_ipc::folders::Folders;
 use coldplate_ipc::i18n::{self, tr, trf};
 use coldplate_ipc::{package, taking};
@@ -347,25 +348,29 @@ fn start_updates(
     window: &AppWindow,
     controller: &Rc<RefCell<Controller>>,
     folders: Option<&Folders>,
-) -> Rc<update::Updater> {
+) -> Rc<Updater> {
     let automatic = controller.borrow().checks_updates();
     let updates = window.global::<Updates>();
     updates.set_automatic(automatic);
-    let updater = Rc::new(update::start(automatic, folders, |status| {
-        let _ = slint::invoke_from_event_loop(move || {
-            WINDOW.with(|slot| {
-                if let Some(window) = slot.borrow().as_ref().and_then(slint::Weak::upgrade) {
-                    update::show(&window, &status);
-                }
+    let updater = Rc::new(coldplate_engine::update::start(
+        automatic,
+        folders,
+        |status| {
+            let _ = slint::invoke_from_event_loop(move || {
+                WINDOW.with(|slot| {
+                    if let Some(window) = slot.borrow().as_ref().and_then(slint::Weak::upgrade) {
+                        update::show(&window, &status);
+                    }
+                });
             });
-        });
-    }));
+        },
+    ));
     update::show(window, &updater.status());
     updates.on_act({
         let updater = Rc::downgrade(&updater);
         move || {
             if let Some(updater) = updater.upgrade() {
-                updater.act();
+                update::act(&updater);
             }
         }
     });

@@ -567,6 +567,22 @@ locks the directory and reserves the retry time before collection.
 and refuses redirects. The [receiver](../tools/telemetry/worker.js)
 updates separate totals in one batch.
 
+The window and the service share one [updater](../crates/coldplate-engine/src/update.rs).
+Only one downloads at a time. The other then finds the version in place
+and skips the download. The service reads the window's update switch before
+each check and again before it installs.
+
+Once no client is connected and nothing [only it remembers](../crates/coldplate-engine/src/session/recovery.rs)
+is active, a replaced service [switches](../crates/coldplate-engine/src/update/switch.rs)
+to the new version. First the new program must report its version.
+The AppImage runs the new file in the same process, so systemd sees no stop.
+The Flatpak starts the new version and waits up to 8 s for its first answer.
+Without an answer it notes the version in `update-refused` beside the socket
+and lets its supervisor start the old service again. The old service leaves
+the global profile, rule timers and input values in `state.json`. The next start in the
+same boot takes them over without running the profile's actions. It skips the
+start delay, because sensor feeds expire after 15 s.
+
 ## Where things are kept
 
 [Folder selection](../crates/coldplate-ipc/src/folders.rs) defaults to

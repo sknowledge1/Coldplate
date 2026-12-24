@@ -1925,7 +1925,7 @@ msgid "Cannot remove old readings from {0}: {1}"
 msgstr ""
 
 #. {0} is a file, {1} what the system said went wrong
-#: crates/coldplate-ui/src/update.rs
+#: crates/coldplate-engine/src/update.rs
 msgid "Cannot replace {0}: {1}"
 msgstr ""
 
@@ -2967,7 +2967,7 @@ msgid "Coldplate cannot restore {0} exactly with a whole percentage. Choose a po
 msgstr ""
 
 #. {0} is a folder, {1} what the system said went wrong
-#: crates/coldplate-ui/src/update.rs
+#: crates/coldplate-engine/src/update.rs
 msgid "Coldplate cannot save the update in {0}: {1}"
 msgstr ""
 
@@ -3365,13 +3365,23 @@ msgid "Coldplate {0} is available. Install Coldplate-{0}.flatpak from its releas
 msgstr ""
 
 #. {0} is a version number, {1} what the system said went wrong
-#: crates/coldplate-ui/src/update.rs
+#: crates/coldplate-engine/src/update.rs
 msgid "Coldplate {0} is installed, but it could not be started: {1}. Close Coldplate and start it again."
+msgstr ""
+
+#. a line of the event log; {0} is a version number
+#: crates/coldplate-engine/src/main.rs
+msgid "Coldplate {0} is installed, but its service did not start. This one goes on until the computer restarts."
 msgstr ""
 
 #. {0} is a version number
 #: crates/coldplate-ui/src/update.rs
 msgid "Coldplate {0} is installed. It will start next time you open Coldplate."
+msgstr ""
+
+#. a line of the event log; {0} is a version number
+#: crates/coldplate-engine/src/main.rs
+msgid "Coldplate {0} is installed. This service restarts to use it once no window is open."
 msgstr ""
 
 #. {0} is a version number
@@ -4043,7 +4053,7 @@ msgstr ""
 msgid "Could not send the settings to the OCTO. Check the USB connection before trying again. ({0})"
 msgstr ""
 
-#: crates/coldplate-ui/src/update/bundle.rs
+#: crates/coldplate-engine/src/update/bundle.rs
 msgid "Could not update the Flatpak. Install the bundle from the release page."
 msgstr ""
 
@@ -6144,11 +6154,11 @@ msgid "Gauge"
 msgstr ""
 
 #. {0} is an HTTP status number, such as 404
-#: crates/coldplate-ui/src/update.rs
+#: crates/coldplate-engine/src/update.rs
 msgid "GitHub answered with status {0}."
 msgstr ""
 
-#: crates/coldplate-ui/src/update.rs
+#: crates/coldplate-engine/src/update.rs
 msgid "GitHub turns away too many questions in a row right now; try again in an hour."
 msgstr ""
 
@@ -7752,7 +7762,7 @@ msgid "Looking for a new version…"
 msgstr ""
 
 #. {0} is the name of an environment variable
-#: crates/coldplate-ui/src/update.rs
+#: crates/coldplate-engine/src/update.rs
 msgid "Looking for new versions is turned off by {0}."
 msgstr ""
 
@@ -14313,7 +14323,7 @@ msgstr ""
 msgid "The device's settings differ from what is stored as profile {}, so changes are not stored in it. Switching to another profile discards the difference unless it is saved into a profile first."
 msgstr ""
 
-#: crates/coldplate-ui/src/update.rs
+#: crates/coldplate-engine/src/update.rs
 msgid "The download does not match its checksum and was thrown away."
 msgstr ""
 
@@ -14967,7 +14977,7 @@ msgid "The readings of {0} from {1} to {2} are deleted for good; the other value
 msgstr ""
 
 #. {0} is a file name
-#: crates/coldplate-ui/src/update.rs
+#: crates/coldplate-engine/src/update.rs
 msgid "The release has no signature, {0}. The update was refused."
 msgstr ""
 
@@ -15291,7 +15301,7 @@ msgid "The service sent settings this version does not understand."
 msgstr ""
 
 #. a line of the event log
-#: crates/coldplate-engine/src/server.rs
+#: crates/coldplate-engine/src/session/recovery.rs
 msgid "The service started"
 msgstr ""
 
@@ -15556,7 +15566,7 @@ msgid "The unverified poweradjust 3 output reading can affect pump speed. Before
 msgstr ""
 
 #. {0} and {1} are version numbers
-#: crates/coldplate-ui/src/update.rs
+#: crates/coldplate-engine/src/update.rs
 msgid "The update to Coldplate {0} did not take effect: this is still {1}."
 msgstr ""
 
@@ -16302,6 +16312,11 @@ msgstr ""
 msgid "This service cannot send sound to the device. Update and restart the Coldplate service."
 msgstr ""
 
+#. a line of the event log; {0} is a version number
+#: crates/coldplate-engine/src/main.rs
+msgid "This service restarts as Coldplate {0}."
+msgstr ""
+
 #. a line of the event log
 #: crates/coldplate-engine/src/main.rs
 msgid "This service waited until another Coldplate service had stopped."
@@ -16999,7 +17014,7 @@ msgstr ""
 msgid "Up One Layer"
 msgstr ""
 
-#: crates/coldplate-ui/src/update.rs
+#: crates/coldplate-engine/src/update.rs
 msgid "Update Coldplate the way you installed it."
 msgstr ""
 
@@ -17252,7 +17267,7 @@ msgstr ""
 msgid "Updates"
 msgstr ""
 
-#: crates/coldplate-ui/src/update.rs
+#: crates/coldplate-engine/src/update.rs
 msgid "Updates come through the software centre."
 msgstr ""
 
@@ -19613,7 +19628,7 @@ msgid "{0} disconnected."
 msgstr ""
 
 #. {0} and {1} are file names
-#: crates/coldplate-ui/src/update.rs
+#: crates/coldplate-engine/src/update.rs
 msgid "{0} does not list {1}."
 msgstr ""
 
@@ -19730,7 +19745,7 @@ msgid "{0} is not set up sensibly."
 msgstr ""
 
 #. {0} is a file name
-#: crates/coldplate-ui/src/update.rs
+#: crates/coldplate-engine/src/update.rs
 msgid "{0} is not signed with Coldplate's release key. The update was refused."
 msgstr ""
 
@@ -19759,7 +19774,7 @@ msgid "{0} is shown as {1}, so the number goes on unchanged"
 msgstr ""
 
 #. {0} is a file name, {1} a version number
-#: crates/coldplate-ui/src/update.rs
+#: crates/coldplate-engine/src/update.rs
 msgid "{0} is signed for another version than {1}. The update was refused."
 msgstr ""
 
