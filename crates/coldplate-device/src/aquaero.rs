@@ -19,6 +19,7 @@ pub enum Error {
     Io(io::Error),
     Settings(SettingsError),
     NoStatus,
+    NoSoftwareSensors,
 }
 
 impl fmt::Display for Error {
@@ -28,6 +29,10 @@ impl fmt::Display for Error {
             Self::Settings(error) => write!(f, "{error}"),
             // i18n: error reason
             Self::NoStatus => f.write_str(&tr("the aquaero sent no status report in time")),
+            // i18n: error reason
+            Self::NoSoftwareSensors => f.write_str(&tr(
+                "this aquaero's report descriptor does not give output report 0x07 as 17 bytes",
+            )),
         }
     }
 }
@@ -112,6 +117,26 @@ impl AquaeroListener {
 
     pub fn read_status_report(&mut self, timeout: Duration) -> Result<Vec<u8>, Error> {
         read_status_report(&mut self.hid, timeout)
+    }
+}
+
+pub struct AquaeroFeed {
+    hid: Hidraw,
+}
+
+impl AquaeroFeed {
+    pub fn open(path: impl Into<PathBuf>) -> Result<Self, Error> {
+        let hid = Hidraw::open_read_write(path)?;
+        hid.reserve()?;
+        if !aquaero::takes_software_sensors(&hid.report_descriptor()?) {
+            return Err(Error::NoSoftwareSensors);
+        }
+        Ok(Self { hid })
+    }
+
+    pub fn send(&mut self, values: &aquaero::SoftwareValues) -> io::Result<()> {
+        self.hid
+            .write_output_report(&aquaero::software_sensor_report(values))
     }
 }
 
