@@ -183,7 +183,8 @@ record. Use the normal build for verification.
 Verification runs locally. A maintainer checks the proposed merge
 against the current base and records an independent review. The local
 publisher sends the **Check** result to GitHub for that revision.
-A missing result holds the merge. Review and verification cover the same
+A missing result holds the merge. The review may start beside the checks.
+The reviewer approves only after reading their results. Both cover the same
 revision. A change to the base or head requires a fresh comparison.
 
 One exception saves rounds when several changes are ready together. A
@@ -198,9 +199,9 @@ normally. Each keeps both results if:
 - The checking tools, build environment, tested binaries, title and
   description are unchanged.
 - The evidence is less than 24 hours old.
-- The changes ahead that merged since then leave `Cargo.lock`,
-  `rust-toolchain.toml`, `tools/dev`, `.cargo/` and the AppImage container
-  file alone.
+- The changes ahead that merged since then leave `rust-toolchain.toml`,
+  `tools/dev`, `.cargo/` and the AppImage container file alone. A new
+  `Cargo.lock` is part of the files and binaries compared above.
 
 Otherwise verify and review it again.
 
