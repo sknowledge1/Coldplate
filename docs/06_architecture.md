@@ -158,13 +158,15 @@ clock's gates are separate and wait.
 | Lock | Holder | Effect |
 |---|---|---|
 | Write lock (`flock`) | Each writing handle, for its whole change | A second writer is refused. |
-| Shared reservation (open file description lock on byte 0) | Service input readers, the QUADRO feed, settings and names reads and write jobs | A direct write is refused. The service's own writer shares the reservation. |
+| Shared reservation (open file description lock on byte 0) | Service input readers, the QUADRO and aquaero feeds, settings and names reads and write jobs | A direct write is refused. The service's own writer shares the reservation. |
 | Exclusive reservation, same byte | A direct `coldplatectl` write, before it reads pump marks or settings, until its last check | The service neither monitors, reads nor writes that device. It retries at its next look, every 5 s. |
 
 Reading in `coldplatectl` takes neither lock. The OCTO listener takes
 none either. Its port reserves before it reads settings.
 `override` and `feed` take the OCTO's write lock and reservation before
 claiming bulk. The service's QUADRO feed keeps its monitor's handle.
+Its aquaero feed opens its own handle and takes only the reservation.
+It pauses while an edit of that aquaero runs.
 CLI feeds and timed overrides require a [bench build](devices/adding-a-device.md#bench-commands).
 The service's AMPINEL and farbwerk USB input readers share the
 reservation too. Direct reads and feature status workers take none.
@@ -172,7 +174,7 @@ The LEAKSHIELD feed in `coldplatectl` takes no reservation. Its interface
 claim excludes the service's feed.
 
 A direct write that is stopped or hangs keeps its reservation. Until it
-ends, that device has no monitoring, settings reads or QUADRO feed. The
+ends, that device has no monitoring, settings reads or software sensor feed. The
 window reports the exclusive lock. A lock alone cannot identify the
 program that holds it.
 
@@ -406,6 +408,7 @@ Direct CLI selection verifies the chosen controller after each report.
 |---|---|
 | OCTO | Scale and offset before conversion. Cut toward zero as [recorded](devices/octo-protocol.md#software-sensors-selector-0x04), after moving the value 1e-6 of a sent unit away from zero, so 0.29 does not lose a unit to binary rounding. Send `0x7FFF` for missing values or a controller source outside temperature and percentage. Expiry invokes fallback. |
 | QUADRO | Require status at most three seconds old. Check firmware and available profile. Truncate to hundredths of °C. Exclude remote sources and QUADRO software feedback. Losing all inputs clears slots. Removing the last assignment lets them expire. |
+| aquaero | Require structure 1200 and a status at most ten seconds old. New sources go only to the unit that edits follow. A saved one stays with its serial after another unit is chosen. Take °C and readings without a temperature unit. Exclude remote sources and software or virtual sensors of an aquaero or QUADRO, also through virtual sensors and OCTO software sensors. A thread sends, so a stalled transfer cannot hold up sampling. [Report `0x07`](devices/aquaero-protocol.md#report-0x07-software-sensors) lists the checks. |
 | LEAKSHIELD | Require matching source identity. USB sources need firmware ≥1000 and age ≤3 seconds, counted from the request for polled reports. |
 
 [Speed scales](../crates/coldplate-engine/src/session/scales.rs) affect

@@ -311,7 +311,7 @@ impl Watch {
         answers
     }
 
-    fn read_only(&self) -> String {
+    pub(super) fn read_only(&self) -> String {
         match &self.remembered {
             // i18n: {0} is the USB serial number of the aquaero that edits follow
             Some(serial) if !self.followed.contains_key(serial) => trf(
