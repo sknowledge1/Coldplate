@@ -15,7 +15,7 @@ pub use display::{
     PAGE_TIME_OFF, PAGE_TIMES,
 };
 pub use fan::FanField;
-pub use lighting::LIGHT_EFFECTS;
+pub use lighting::{LED_EFFECT_LEN, LED_PLACE_LEN, LIGHT_EFFECTS};
 pub use profile::PROFILE_COUNT;
 pub use pump::{Lowest, LowestOutput};
 
@@ -81,15 +81,6 @@ const CONTROL_LEN: usize = 0x55;
 const FLOW_SENSOR_OFFSET: usize = 0x29;
 
 pub const FLOW_TARGETS: std::ops::RangeInclusive<i32> = 500..=3000;
-
-const LIGHTING_BITS: [(usize, u8); 6] = [
-    (0xED, 0xFF),
-    (0xEF, 0x02),
-    (0x297, 0xFF),
-    (0x2C2, 0xFF),
-    (0x2C3, 0xFF),
-    (0x2C4, 0xFF),
-];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Channel {
@@ -580,9 +571,7 @@ impl Settings {
             known[ALARM_ENABLE_OFFSET + 1] |= low;
         }
         display::known_bits(&mut known);
-        for (offset, mask) in LIGHTING_BITS {
-            known[offset] |= mask;
-        }
+        lighting::known_bits(&mut known);
         (0..SETTINGS_REPORT_LEN - 2)
             .filter(|&offset| (self.report[offset] ^ other.report[offset]) & !known[offset] != 0)
             .collect()
@@ -639,15 +628,7 @@ mod tests {
             .unwrap()
             .with_alarm_limit(4000)
             .unwrap()
-            .with_lighting(
-                false,
-                2,
-                crate::octo::Hsv {
-                    hue: 700,
-                    saturation: 9,
-                    value: 77,
-                },
-            )
+            .with_lighting(false, 77, &crate::octo::Effect::Rain.defaults(0, 0, 0))
             .unwrap();
         for channel in Channel::ALL {
             for field in FanField::all(channel) {
@@ -680,7 +661,10 @@ mod tests {
             (0x9d, 0x80),
             (0xee, 0x01),
             (0xef, 0x01),
-            (0x298, 0x01),
+            (0x293, 0x01),
+            (0x294, 0x01),
+            (0x296, 0x01),
+            (0x2da, 0x01),
             (0x320, 0x01),
             (0x321, 0x10),
         ] {
