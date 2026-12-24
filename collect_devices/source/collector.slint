@@ -342,7 +342,7 @@ export component Collector inherits Window {
                     padding-right: 14px;
                     spacing: 12px;
                     if root.copied && SameState.asks.length > 0: SameUnit {}
-                    if root.copied: Card {
+                    if root.copied && (root.holds.length > 0 || root.changes.length > 0 || root.blanks || root.unexplained): Card {
                         if root.holds.length > 0: Label { text: @tr("Your copy holds:"); strong: true; }
                         for line in root.holds: Label { text: line; }
                         if SendState.typed.length > 0: Typed {}
