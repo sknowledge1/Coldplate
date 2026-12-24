@@ -3,6 +3,7 @@ import { FocusRing, NumberField, Numbers, Slider, TextField } from "widgets.slin
 import { Pages } from "state.slint";
 
 export component Swatches inherits Rectangle {
+    in property <bool> enabled: true;
     in property <int> count;
     in property <int> across;
     in property <length> pitch;
@@ -13,6 +14,7 @@ export component Swatches inherits Rectangle {
     forward-focus: keys;
 
     keys := FocusScope {
+        enabled: root.enabled;
         focus-on-click: false;
         key-pressed(event) => {
             if event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
@@ -56,7 +58,6 @@ component Share inherits Rectangle {
     x: 0px;
     width: 148px;
     height: 25px;
-    forward-focus: field;
     Text {
         x: 0px;
         width: 72px;
@@ -68,7 +69,7 @@ component Share inherits Rectangle {
         overflow: elide;
         accessible-role: none;
     }
-    field := NumberField {
+    NumberField {
         x: 74px;
         width: 60px;
         scope: root.scope;
@@ -157,7 +158,7 @@ export component ColourEditor inherits Rectangle {
     callback edited(text: string);
     callback chosen(index: int, by-key: bool);
     callback escape();
-    forward-focus: red;
+    forward-focus: presets;
 
     property <brush> spectrum: @conic-gradient(#ff0000 0deg, #ff00ff 60deg, #0000ff 120deg, #00ffff 180deg, #00ff00 240deg, #ffff00 300deg, #ff0000 360deg);
     property <float> hue;
@@ -227,7 +228,7 @@ export component ColourEditor inherits Rectangle {
         saturation: root.saturation;
         value: root.value;
     }
-    red := Share {
+    Share {
         y: root.lights ? 0px : 14px;
         label: @tr("Red");
         share: root.colour.red / 255;
@@ -378,7 +379,8 @@ export component ColourEditor inherits Rectangle {
                 }
             }
         }
-        if root.enabled: Swatches {
+        presets := Swatches {
+            enabled: root.enabled;
             count: palette.count;
             across: palette.columns;
             pitch: palette.pitch;
