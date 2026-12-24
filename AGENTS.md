@@ -22,20 +22,14 @@ not match pixel for pixel.
 
 ## Devices
 
-- Never run a firmware update.
-- Standing permission in the main checkout's
-  `internal_use/memory/rules.md` overrides the default test limits
-  only for the devices and actions it covers.
+- Never run a firmware update. A factory reset needs a specific request
+  from the device owner for that test.
+- Follow [real device testing](CONTRIBUTING.md#testing-on-a-real-device).
+  Standing permission in the main checkout's `internal_use/memory/rules.md`
+  covers only the devices and actions it names.
 - Stop only a process you started, never one found by its name. The fans
   may depend on it.
-- Try the window with `--demo`. Keep automated input away from
-  real hardware.
-
-### Default test limits
-
-- Write only when asked. Do not run a factory reset.
-- Save a baseline in `internal_use/` and restore it byte for byte.
-- Use only unused outputs. Stop if an alarm changes an output.
+- Use `--demo` for automated window input. Keep it away from real devices.
 
 ## Read first
 
@@ -67,7 +61,8 @@ not match pixel for pixel.
 
 ## The whole change
 
-Check each path and report which changed.
+Check the affected paths and report what changed. For writes, recovery,
+permissions or shared state, check the whole table. Explain any gap once.
 
 | Where | Ask |
 |---|---|
@@ -88,7 +83,8 @@ Check each path and report which changed.
 - A new `coldplatectl` command, option or device write needs the owner's
   word.
 - If a recheck finds new issues, ask an independent reviewer which ones
-  users are likely to encounter. Fix only those.
+  users are likely to encounter. Apply the
+  [merge rules](CONTRIBUTING.md#what-blocks-a-merge) to their answers.
 - Try the change as a user would. For a setting, check that window, service
   and device agree. Undo it, then check after a restart.
 - Reproduce a bug, fix it, then repeat the steps.
@@ -109,8 +105,8 @@ Check each path and report which changed.
   the assigned branch, never with `--all` or `--mirror`. Merge after
   checks and independent review.
 - Commit no [recordings, real serial numbers or personal details](CONTRIBUTING.md#never-in-the-repository).
-  Take and decompile [nothing from Aqua Computer](CONTRIBUTING.md#nothing-from-aqua-computer).
-- Tags, releases and making the repository public need the owner's word.
+  Follow the [reference rules](CONTRIBUTING.md#nothing-from-aqua-computer).
+- Tags, releases and visibility changes need the owner's word.
   Releases follow no schedule.
 - The main checkout stays on `main` and matches GitHub. Write only to
   its `internal_use/`. Work in a worktree.
