@@ -186,7 +186,8 @@ fn effect_choices(app: &App, edit: &Edit, led: LedController) -> EffectChoices {
         let record = if current == Some(template) {
             record.clone()
         } else {
-            template.record()
+            with_template(&edit.before, led, template)
+                .map_or_else(|_| template.record(), |after| after.led(led))
         };
         record
             .known_effect()
@@ -200,7 +201,7 @@ fn effect_choices(app: &App, edit: &Edit, led: LedController) -> EffectChoices {
     let (descriptions, samples): (Vec<_>, Vec<_>) = choices.into_iter().unzip();
     let names: Vec<_> = template_names().into_iter().map(Into::into).collect();
     EffectChoices {
-        key: if empty { "add-effect" } else { "effect" }.into(),
+        key: "effect".into(),
         current: current
             .and_then(|t| Template::ALL.iter().position(|&other| other == t))
             .map_or(-1, |index| index as i32),
@@ -335,6 +336,34 @@ fn new_colour(settings: &Settings) -> SingleColour {
         led_count: 1,
         colour: Hsv::from_rgb(32, 185, 209),
     }
+}
+
+fn with_template(
+    before: &Settings,
+    led: LedController,
+    template: Template,
+) -> Result<Settings, String> {
+    if before.led(led) != SingleColour::empty_slot() {
+        return EffectSlot::replaced(before, led, template).apply(before);
+    }
+    let single = new_colour(before);
+    if template == Template::Single {
+        return SlotChange {
+            led,
+            single: Some(single),
+        }
+        .apply(before);
+    }
+    let room = u8::try_from(STRIP_LEDS).unwrap_or(u8::MAX) - single.first_led;
+    EffectSlot {
+        led,
+        effect: Some(Placed {
+            template,
+            first_led: single.first_led,
+            led_count: template.record().led_count.min(room),
+        }),
+    }
+    .apply(before)
 }
 
 fn editor(
@@ -789,7 +818,7 @@ impl Controller {
         let Some(edit) = &mut self.quadro.edit else {
             return;
         };
-        if matches!(field, "effect" | "add-effect") {
+        if field == "effect" {
             let Some(template) = text
                 .parse::<usize>()
                 .ok()
@@ -800,29 +829,7 @@ impl Controller {
             if !app.get_can_set_quadro_effects() || edit.before != edit.after {
                 return;
             }
-            let before = &edit.before;
-            let after = match (field, template) {
-                ("effect", _) => EffectSlot::replaced(before, led, template).apply(before),
-                (_, Template::Single) => SlotChange {
-                    led,
-                    single: Some(new_colour(before)),
-                }
-                .apply(before),
-                _ => {
-                    let first_led = new_colour(before).first_led;
-                    let room = u8::try_from(STRIP_LEDS).unwrap_or(u8::MAX) - first_led;
-                    EffectSlot {
-                        led,
-                        effect: Some(Placed {
-                            template,
-                            first_led,
-                            led_count: template.record().led_count.min(room),
-                        }),
-                    }
-                    .apply(before)
-                }
-            };
-            match after {
+            match with_template(&edit.before, led, template) {
                 Ok(after) => {
                     edit.after = after;
                     self.show_setup(&app);

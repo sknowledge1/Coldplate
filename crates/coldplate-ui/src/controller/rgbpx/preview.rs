@@ -11,6 +11,7 @@ pub(in crate::controller) fn colours(effect: Effect, record: &LedRecord) -> Vec<
         &effect.defaults(record.strip, record.first_led, record.led_count)
     };
     let palette = &preview.colours;
+    let listed = preview.listed_colours().map_or(1, |(_, count)| count);
     let parts = preview.limit_count().map_or(1, |(_, count)| count + 1);
     (0..LEDS)
         .map(|led| {
@@ -24,7 +25,9 @@ pub(in crate::controller) fn colours(effect: Effect, record: &LedRecord) -> Vec<
                     hue: (led * HUE_STEPS as usize / LEDS) as u16,
                     ..Hsv::RED
                 },
-                Effect::ColourChange | Effect::ColourSequence => palette[i / 8 % 2],
+                Effect::ColourChange | Effect::ColourSequence => {
+                    palette[i / 8 % listed.clamp(1, 2)]
+                }
                 Effect::Sequence | Effect::Scanner | Effect::Laser | Effect::Wave => {
                     palette[usize::from((9..16).contains(&i))]
                 }
