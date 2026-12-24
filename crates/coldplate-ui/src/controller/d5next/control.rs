@@ -2,7 +2,7 @@ use coldplate_engine::fans::{USER_DEFINED, speed_factors};
 use coldplate_ipc::SettingChange;
 use coldplate_ipc::curve;
 use coldplate_ipc::d5next::{
-    Snapshot, changes_factors, fan_changes, lowest_cause, needs_factors, pump_changes,
+    Snapshot, accept_control, changes_factors, fan_changes, lowest_cause, pump_changes,
 };
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::d5next::{Channel, FanField, Mode, Settings};
@@ -194,6 +194,7 @@ impl Controller {
             "controller-speed" | "discard" | "previous" | "original" => false,
             _ => setup.user_defined,
         };
+        setup.speed_problem = SharedString::default();
         let protocol = self.protocol;
         let update = match field {
             "discard" => {
@@ -212,12 +213,10 @@ impl Controller {
             "review" | "back" | "user-defined" => Ok(()),
             _ => {
                 let mut next = draft.clone();
-                change(&mut next).and_then(|()| {
-                    if needs_factors(protocol, channel, &before, &next) {
-                        return Err(update_for_pages());
+                change(&mut next).map(|()| {
+                    if !accept_control(protocol, channel, &before, draft, next) {
+                        setup.speed_problem = update_for_pages().into();
                     }
-                    *draft = next;
-                    Ok(())
                 })
             }
         };

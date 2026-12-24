@@ -213,6 +213,7 @@ export component PumpOutput inherits VerticalLayout {
         session: root.setup.session * 20;
         setup: root.output;
         source-warning: root.missing;
+        speed-problem: root.setup.speed-problem;
         has-flow: root.pump && App.can-edit-d5-pages;
         measured-flow: App.d5-readings.flow;
         pending: (root.pump ? root.setup.pump-changes : root.setup.fan-changes).length > 0;

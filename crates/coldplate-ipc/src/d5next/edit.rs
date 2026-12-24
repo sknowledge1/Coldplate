@@ -14,6 +14,20 @@ pub fn needs_factors(protocol: u32, channel: Channel, before: &Settings, after: 
     protocol < D5_NEXT_FACTORS_SINCE && changes_factors(channel, before, after)
 }
 
+pub fn accept_control(
+    protocol: u32,
+    channel: Channel,
+    before: &Settings,
+    draft: &mut Settings,
+    next: Settings,
+) -> bool {
+    let accepted = !needs_factors(protocol, channel, before, &next);
+    if accepted {
+        *draft = next;
+    }
+    accepted
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Calibration {
     pub read: u32,
@@ -328,6 +342,7 @@ impl Edit {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{fan_changes, pump_changes};
     use super::*;
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::d5next::{FanField, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
@@ -348,6 +363,33 @@ mod tests {
                 assert_eq!(needs_factors(current - 1, channel, &before, &after), factor);
                 assert!(!needs_factors(current, channel, &before, &after));
             }
+        }
+    }
+
+    #[test]
+    fn a_target_can_still_be_saved_after_an_older_service_refused_a_speed() {
+        let mut bytes = [0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        seal_report(&mut bytes);
+        let before = Settings::from_report(&bytes).unwrap();
+        let older = D5_NEXT_FACTORS_SINCE - 1;
+        for channel in Channel::ALL {
+            let with = |settings: &Settings, field, value| {
+                let mut next = settings.clone();
+                next.set_control(channel, field, value).unwrap();
+                next
+            };
+            let mut draft = before.clone();
+            let target = with(&draft, FanField::Target, 3300);
+            assert!(accept_control(older, channel, &before, &mut draft, target));
+            let faster = with(&draft, FanField::FactorP, 2500);
+            assert!(!accept_control(older, channel, &before, &mut draft, faster));
+            let changes = match channel {
+                Channel::Fan => fan_changes(&before, &draft),
+                Channel::Pump => pump_changes(&before, &draft),
+            };
+            let changes: Vec<_> = changes.iter().map(|c| (&*c.name, c.value)).collect();
+            assert_eq!(changes, [(&*FanField::Target.name(), 3300)]);
         }
     }
 

@@ -142,6 +142,7 @@ export component OutputMode inherits Panel {
     in property <FanSetup> setup;
     in property <int> session;
     in property <string> source-warning;
+    in property <string> speed-problem;
     in property <bool> has-flow;
     in property <string> measured-flow;
     in property <bool> pending;
@@ -210,6 +211,7 @@ export component OutputMode inherits Panel {
         }
         edited(field, value) => { root.edited(field, value); }
     }
+    if root.fan.mode == 1 && root.speed-problem != "": Notice { warning: true; text: root.speed-problem; }
     if TargetControl.overflows(root.fan): OverflowWarning { fan: root.fan; untested: true; }
     if root.fan.mode == 2: Curve {
         setup: root.setup;
