@@ -215,7 +215,7 @@ impl<I: BufRead, O: Write> Talk<I, O> {
             let line = now.as_ref().map(|(progress, due)| {
                 let left = due.saturating_duration_since(Instant::now()).as_secs();
                 format!(
-                    "{}: {}, {}",
+                    "{}: {}. {}",
                     progress.device,
                     testing::title(progress.test),
                     testing::time_left(left)
