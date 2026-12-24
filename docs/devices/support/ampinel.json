@@ -6,7 +6,7 @@
   "checks": [
     {
       "part": "AMPINEL",
-      "result": "Two simulated monitors sent [544-byte USB reports](docs/devices/ampinel-protocol.md). We checked all ten readings, zero current, a missing hotspot, wrong serials, stale readings, sleep and unplugging. No keyboard interface was opened. Both types need a hardware check."
+      "result": "Two simulated monitors sent [544-byte USB reports](docs/devices/ampinel-protocol.md) with all ten readings. Both types need a hardware check."
     }
   ]
 }

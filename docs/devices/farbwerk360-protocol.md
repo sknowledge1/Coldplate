@@ -125,6 +125,16 @@ respectively. The Windows software reportedly writes wave’s shortest and start
 to parameter 5. Parameters 4 and 6 remain unexplained.
 The CLI rejects unseen codes 06, 0D, 12, 14–17 (sound), 18 and 21.
 
+## Review and undo
+
+Lighting and offsets are reviewed separately. Coldplate checks the report
+before writing and around the save. Undo needs the saved result.
+
+The window and `coldplatectl` send the same service requests for one-page
+settings, controller edits and JSON page restores. The service answers
+them during its start delay. Only restores write directly. They hold the
+device lock and recheck the full report first.
+
 ## Where Coldplate differs from aquacontrol
 
 | Operation | Coldplate | aquacontrol |
@@ -134,4 +144,4 @@ The CLI rejects unseen codes 06, 0D, 12, 14–17 (sound), 18 and 21.
 | Brightness | OCTO rounding, 50% → 127. Rounding by the Windows software unknown. | Round percent ×255/100, 50% → 128 |
 | Choose effect | `coldplatectl farbwerk360 set` edits placed records only. Specify parameters and colours too. | Replaces record with defaults. Controllers follow creation order and renumber after removal. |
 | Copy | Require both placed. Copy effect, visible switches and parameters, used colours and intensities onto destination. Preserve placement, sources, curves, remaining flags and colours. Skip wave parameter 4 and colour sequence parameter 2 (menu selection can set defaults). Verify named edits reproduce report and reverse byte-for-byte. | |
-| Restore | JSON preserves unknown bytes and unused controllers. Raw preview lists each changed offset once in °C and unknown byte pairs in hex. An exact reversal of one duplicate, removal or put-back from this unit’s kept CLI copy needs no flag. Other unknown changes require a [matching dump or `--unknown-bytes`](../01_user-guide.md#the-command-line). | |
+| Restore | JSON preserves unknown bytes and unused controllers. Raw preview lists each changed offset once in °C and unknown byte pairs in hex. An exact reversal of one duplicate, removal or put-back from this unit’s kept CLI copy needs no flag. Other unknown changes require a [matching dump or `--unknown-bytes`](../10_command-line.md#before-any-change). | |

@@ -31,6 +31,7 @@ BUDGETS = {
     "docs/devices/leakshield-protocol.md": 300,
     "docs/devices/adding-a-device.md": 350,
 }
+NUMBERED = re.compile(r"\d{2}_[^/]+\.md")
 SKIPPED = {"CHANGELOG.md", "THIRD-PARTY-NOTICES.md"}
 HISTORY = [
     (re.compile(r"(^|[.!?]\s+)Before,"), '"Before, …": say what is, not what was'),
@@ -101,6 +102,8 @@ def check(path):
     relative = path.resolve().relative_to(ROOT).as_posix()
     text = path.read_text(encoding="utf-8")
     problems = list(links(path.resolve(), text))
+    if path.resolve().parent == ROOT / "docs" and not NUMBERED.fullmatch(path.name):
+        problems.append(f"{relative}: start the name with two digits and an underscore, such as 01_user-guide.md")
     words = 0
     for number, paragraph in prose(text):
         plain = readable(paragraph)
@@ -125,7 +128,7 @@ def tracked():
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Keeps the Markdown files short: advisory word and sentence lengths, local links, no history.",
+        description="Keeps the Markdown files short: advisory word and sentence lengths, local links, no history, numbered guides in docs/.",
         epilog="Code blocks and tables are not counted. Prints each problem and exits with 1.",
     )
     parser.add_argument(

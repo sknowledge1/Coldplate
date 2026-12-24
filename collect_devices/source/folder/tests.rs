@@ -544,6 +544,25 @@ fn only_recordings_of_the_same_model_and_firmware_are_asked_about() {
 }
 
 #[test]
+fn pages_are_asked_for_only_while_no_recording_of_the_model_has_them() {
+    let mut recordings = demo::recordings();
+    let mut options = options();
+    options.existing = None;
+    assert!(without_pages(&recordings, &options).is_empty());
+    let there = [
+        "fixtures/octo-1020/pages.jsonl",
+        "fixtures/quadro-1034/device.json",
+    ];
+    options.existing = Some(there.map(Into::into).into());
+    assert_eq!(without_pages(&recordings, &options), ["QUADRO"]);
+    options.leave_out.insert(1);
+    assert!(without_pages(&recordings, &options).is_empty());
+    options.leave_out.clear();
+    recordings[0].pages = Some(vec![json!({"page": "Fans"})]);
+    assert!(without_pages(&recordings, &options).is_empty());
+}
+
+#[test]
 fn a_private_word_in_an_answer_or_report_stops_the_packing() {
     let recordings = demo::recordings();
     let asked = questions(&recordings);

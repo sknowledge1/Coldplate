@@ -93,7 +93,7 @@ A recorded +1.00 °C internal change appeared after 0.83 s,
 3 s before save.
 
 Restore lists both values for each unknown byte difference.
-Applying needs `--unknown-bytes` unless [the dump matches](../01_user-guide.md#the-command-line).
+Applying needs `--unknown-bytes` unless [the dump matches](../10_command-line.md#before-any-change).
 All force rules apply to changed restore values.
 
 ### Saving
@@ -109,6 +109,16 @@ If the live report matches an unconfirmed alarm or monitoring change,
 the service refuses unrelated writes, including names. A reviewed
 correction must replace each unconfirmed value. The service keeps
 both reports if the correction also loses its reply.
+
+Coldplate compares every byte after writing and around the save. Alarm
+limits are checked again on fresh readings. A monitoring change checks
+all enabled alarms and both flows. A volume reset is sent once, without
+a save. JSON restores skip the aquabus address and USB current.
+
+The window and `coldplatectl` send the same service requests for one-page
+`set` changes, RGBpx copies, names, volume resets and JSON page restores.
+The service answers them during its start delay. Only restores write
+directly, under the device lock.
 
 ### Display
 
@@ -191,7 +201,11 @@ can cut power immediately outside alarms. Response to pulses in 0–2
 is unknown. The meter cannot detect wiring.
 `set` requires `--force` for every alarm or mode change and standby
 mask `0x17`. Raw restore requires it for every mode change, alarm
-changes in 3–5 and standby mask `0x17`.
+changes in 3–5 and standby mask `0x17`. USB current over 500 mA and
+alarms that would be raised at once or lack a reading need it too. So do
+two flow readings that disagree about the alarm, and a flow alarm
+switched on while standby does not cover it. Other alarm changes in 0–2
+need no flag.
 
 Other unknown bytes are `0x005`, `0x007..008`, `0x00B..00E`,
 `0x011..014` (`02 BC 02 58`, 700/600), `0x026`, `0x28C`, `0x28E..28F`,

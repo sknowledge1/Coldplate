@@ -16049,6 +16049,16 @@ msgstr ""
 msgid "The project already has {0}, so these files can’t be sent. Run the collector again to make new ones."
 msgstr ""
 
+#. {0} lists devices
+#: collect_devices/source/folder/same.rs
+msgid "The project has no pages of the Windows software yet of: {0}. If you also use Windows and the software already opens them there, start the collector in Windows and choose Read the Pages."
+msgstr ""
+
+#. {0} lists devices
+#: collect_devices/source/folder/same.rs
+msgid "The project has none yet of: {0}. Read them only if the Windows software already opens them for you."
+msgstr ""
+
 #: collect_devices/source/send.rs
 msgid "The proxy of this network didn’t let us reach GitHub. Check the proxy settings or use another network, then try again."
 msgstr ""
