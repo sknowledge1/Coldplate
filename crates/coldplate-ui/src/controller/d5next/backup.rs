@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use coldplate_ipc::D5_NEXT_EFFECTS_SINCE;
-use coldplate_ipc::d5next::backup::{Backup, Kept, Page, Retained, Target};
+use coldplate_ipc::d5next::backup::{Backup, Kept, Page, Preview as Change, Retained, Target};
 use coldplate_ipc::d5next::{Lighting, Snapshot};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::d5next::{Channel, FanField, Mode, Settings};
@@ -29,8 +29,13 @@ fn page(view: DeviceView) -> Option<Page> {
     }
 }
 
-fn listed_rows(before: &Settings, after: &Settings) -> usize {
-    effect_rows(before, after).len()
+fn preview(file: &Backup, snapshot: &Snapshot, area: Page) -> Result<Option<Change>, String> {
+    let mut change = file.preview(snapshot, area)?;
+    if let (Page::Rgbpx, Some(change), Some(before)) = (area, &mut change, snapshot.current()) {
+        let rows = effect_rows(&before, &change.settings).len();
+        change.count = Lighting::change_count(&before, &change.settings, rows);
+    }
+    Ok(change)
 }
 
 fn needs_update(
@@ -212,22 +217,20 @@ impl Controller {
                         "Update the Coldplate service to restore the pump settings.",
                     )),
                     Some(area) => {
-                        file.data
-                            .preview(snapshot, area, listed_rows)
-                            .and_then(|preview| match preview {
-                                Some(change)
-                                    if needs_update(
-                                        &app,
-                                        self.protocol,
-                                        snapshot,
-                                        area,
-                                        &change.settings,
-                                    ) =>
-                                {
-                                    Err(update_for_pages())
-                                }
-                                preview => Ok(preview.map(|p| p.count)),
-                            })
+                        preview(&file.data, snapshot, area).and_then(|preview| match preview {
+                            Some(change)
+                                if needs_update(
+                                    &app,
+                                    self.protocol,
+                                    snapshot,
+                                    area,
+                                    &change.settings,
+                                ) =>
+                            {
+                                Err(update_for_pages())
+                            }
+                            preview => Ok(preview.map(|p| p.count)),
+                        })
                     }
                     None => Ok(None),
                 };
@@ -254,7 +257,7 @@ impl Controller {
         if file.data.device != target || (area == Page::Pump && !app.get_can_edit_d5_pump()) {
             return;
         }
-        let Ok(Some(change)) = file.data.preview(snapshot, area, listed_rows) else {
+        let Ok(Some(change)) = preview(&file.data, snapshot, area) else {
             return;
         };
         if needs_update(&app, self.protocol, snapshot, area, &change.settings) {
