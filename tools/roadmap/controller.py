@@ -23,6 +23,13 @@ def check_note(value):
     return value.strip()
 
 
+def reservation(task, job):
+    claim = {"task": task, "owner": job["owner"]}
+    if job.get("extra_paths"):
+        claim["extra_paths"] = job["extra_paths"]
+    return claim
+
+
 class Campaign(Store):
     def control(self, action, now, mode=None):
         if action == "stop":
@@ -161,15 +168,15 @@ class Campaign(Store):
             else:
                 owner = job["owner"]
             job.pop("activity", None)
-            job["scope"] = identity(task)
+            job["scope"] = identity(work.reserved(task, job))
             job["title"] = task["title"]
             job["resource"] = task.get("resource", "build")
             self.state["jobs"][key] = job
-            self.queue["claims"][key] = {"task": task, "owner": owner}
+            self.queue["claims"][key] = reservation(task, job)
             self.log(now, "assigned", key, owner)
             for member in back[1:]:
                 self.state["jobs"][member] = waiting.pop(member)
-                self.queue["claims"][member] = {"task": self.tasks[member], "owner": owner}
+                self.queue["claims"][member] = reservation(self.tasks[member], self.state["jobs"][member])
             for member in back if former else ():
                 self.state["jobs"][member].pop("activity", None)
                 self.state["jobs"][member]["bundle"] = list(back)
@@ -183,7 +190,7 @@ class Campaign(Store):
                     self.enlist(member, key)
                 self.log(now, "assigned", member, owner)
             for member in (key, *members):
-                task = self.tasks[member]
+                task = work.reserved(self.tasks[member], self.state["jobs"][member])
                 assignments[member] = dict(self.state["jobs"][member], resource=task.get("resource", "build"),
                                            paths=task["paths"], acceptance=task["acceptance"], stream=task["stream"],
                                            priority=self.approvals[member]["priority"])
@@ -247,12 +254,43 @@ class Campaign(Store):
         require(not unmet(self.tasks, key, group), "a prerequisite outside this assignment is not done")
         task = self.tasks[key]
         require(any(related(self.tasks[member], task) for member in group), "needs the same area and overlapping paths")
-        others = [c["task"] for c in self.queue["claims"].values() if c["owner"] != first["owner"]]
-        others += [t for t in self.tasks.values() if t["status"] == "active"]
-        require(not any(work.overlap(t["paths"], task["paths"]) for t in others),
-                "paths reserved by another assignment")
+        self.check_paths(group, task["paths"])
         job = self.enlist(key, lead)
         self.log(now, "joined", key, lead)
+        return job
+
+    def check_paths(self, group, paths):
+        others = [work.reserved(c["task"], c) for k, c in self.queue["claims"].items() if k not in group]
+        others += [t for t in self.tasks.values() if t["status"] == "active"]
+        require(not any(work.overlap(t["paths"], paths) for t in others), "paths reserved by another assignment")
+
+    def amend(self, key, owner, path, note, now):
+        reason = check_note(note)
+        require(not nightly.pending(self.folder, now), "overnight verification queued")
+        group = self.members(key)
+        for member in group:
+            job = self.claim(member)
+            task = self.tasks[member]
+            require(job["owner"] == owner, "assignment changed owner")
+            require(job["phase"] in ("assigned", "working") and "pr" not in job, "assignment already published")
+            require(in_mode(task, self.approvals[member]["priority"], POLICY["modes"][self.state["mode"]]),
+                    "task outside the current mode")
+            require(job["scope"] == identity(work.reserved(task, job)), "assignment changed scope")
+        job = self.state["jobs"][key]
+        task = self.tasks[key]
+        target = Path(path)
+        root = Path(job["path"]) if job.get("path") else self.root.parents[2]
+        require(path.strip() and path == str(target) and target.parts and not target.is_absolute()
+                and ".." not in target.parts and ".git" not in target.parts and "#" not in path
+                and not (root / target).is_dir(), "supply one relative file path")
+        self.check_paths(group, [path])
+        require(path not in work.reserved(task, job)["paths"], "file already reserved")
+        job["extra_paths"] = [*job.get("extra_paths", []), path]
+        job["scope"] = identity(work.reserved(task, job))
+        self.queue["claims"][key] = reservation(task, job)
+        for member in group:
+            self.state["jobs"][member].pop("preflight", None)
+        self.log(now, "amended", key, dict(owner=owner, path=path, reason=reason))
         return job
 
     def claim(self, key):
@@ -260,7 +298,7 @@ class Campaign(Store):
         task = self.tasks[key]
         require(approved(task, self.approvals.get(key)), "task left the approved scope")
         require(not task["blockers"] and not unmet(self.tasks, key, self.members(key)), "prerequisites changed")
-        require(self.queue["claims"].get(key) == {"task": task, "owner": job["owner"]},
+        require(self.queue["claims"].get(key) == reservation(task, job),
                 "claim has changed, reconcile before continuing")
         return job
 
@@ -283,7 +321,7 @@ class Campaign(Store):
             task = self.tasks.get(key)
             entry = self.approvals.get(key)
             claim = self.queue["claims"].get(key)
-            valid = (task and approved(task, entry) and claim == {"owner": job["owner"], "task": task}
+            valid = (task and approved(task, entry) and claim == reservation(task, job)
                      and not task["blockers"] and not unmet(self.tasks, key, job.get("bundle", [key])))
             build = task and task.get("resource", "build") == "build"
             seat = job["owner"] in seated or remaining and (builds or not build)
@@ -339,7 +377,8 @@ class Campaign(Store):
         names = git(path, "diff", "--no-renames", "--name-only", "-z", base, head).split("\0")
         sources = [name for name in names if name and not derived(name)]
         paths = [p.partition("#")[0] for member in group for p in self.tasks[member]["paths"]]
-        require(sources and all(any(name == p or Path(p) in Path(name).parents for p in paths)
+        extra = {p for member in group for p in self.state["jobs"][member].get("extra_paths", [])}
+        require(sources and all(name in extra or any(name == p or Path(p) in Path(name).parents for p in paths)
                                 for name in sources), "review paths and reserve all source edits")
         revision = dict(head=head, base=base, branch=job["branch"])
         for member in group:

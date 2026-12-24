@@ -117,8 +117,9 @@ words and say where from.
 ## Nothing from Aqua Computer
 
 No code, firmware, pictures, icons, sounds, fonts, texts or translations
-from Aqua Computer's software or website. Nothing worked out by
-decompiling or disassembling their software.
+from Aqua Computer's software or website. Use any lawful method to
+study behaviour. Record the source, keep private material private and
+implement the behaviour independently.
 
 ## Never in the repository
 
@@ -131,10 +132,15 @@ decompiling or disassembling their software.
 
 Coldplate controls cooling hardware, and a wrong setting can stop a pump.
 
-- Save the device's settings first (`coldplatectl dump <folder>` for the
-  OCTO), and restore them when you are done.
-- Try things on an output nothing depends on.
-- Read back what you wrote and compare.
+- With the device owner's consent, test readings and writes, including
+  on active outputs. Agree on the device, test and intended final state.
+  Follow the [firmware and reset rules](AGENTS.md#devices).
+- Save a private baseline first (`coldplatectl dump <folder>` for OCTO).
+  Read back changes. After temporary tests, restore and compare the
+  original bytes. Report any settings you could not verify.
+- For pump changes, check for one clear confirmation per reviewed change.
+  Name outputs that could slow down, including followers. Check fallback,
+  import, profile switches, restore and restart. Keep alarm consent separate.
 - Update the [device evidence](docs/devices/support). Run `python3 tools/regenerate.py` before integration.
 
 ## Before you open a pull request
@@ -168,8 +174,9 @@ checks, lints or runs it in seconds with little RAM. It shows saved
 - **One problem** per pull request. Related features for one device area
   can share a pull request. Keep unrelated cleanup separate.
 - **Agree on large changes** in an issue or the approved roadmap.
-- **Breaking changes** are allowed during the beta. Say in the pull
-  request what breaks and what users must do.
+- **Breaking changes** are allowed within the agreed scope, including
+  automated roadmap work. Describe the break, migration and recovery
+  in the pull request.
 - **Left out on purpose:** firmware updates and factory reset. A pull
   request that adds either will not be merged.
 - **The window first:** build every feature in the window.
@@ -200,10 +207,12 @@ checks, lints or runs it in seconds with little RAM. It shows saved
 - **[Review the interface](docs/12_interface-review.md)** when the window
   changes. A maintainer can check a reference you cannot access.
   Everyone follows the same review process.
-- **Screenshots are optional.** Use `--demo` and keep them out of commits.
+- **Keep screenshots private** during review. Leave them out of pull
+  request descriptions and comments. Only reviewed demo pictures for
+  documentation belong in commits.
 - **Docs** need short sentences, accurate facts and working local links.
   State each thing once. When something changes, rewrite its text.
-  Word budgets are advisory. Check facts against the implementation.
+  Sentence length and word budgets are advisory. Check facts against the implementation.
 - **Leave `CHANGELOG.md` alone.** It is written at
   [release time](docs/08_releasing.md).
 
@@ -215,12 +224,12 @@ Ship working features. What a person would not do is not taken care of.
   use. A restart, sleep or an unplugged cable counts. Leave out
   split-second timing, several rare faults together and anything only a
   script could cause. Fuzz targets may also check that parsers never panic.
-- **A finding blocks** only if a person would meet it in ordinary use.
-  It must also be worse than `main`, or able to stop cooling or lose
-  settings. Run the same steps on `main` to compare.
+- **Compare with main.** Repeat the same steps. Block unintended
+  regressions in ordinary use. Report existing faults separately.
+- **Cooling and settings take priority.** Keep credible risks of lost
+  cooling or settings in the affected workflow open until checked.
+  Block a confirmed risk in ordinary use even if main has it too.
 - **Drop what a person would not meet.** Add no test, fix or issue for it.
-- **A fault people meet** that `main` already has does not block. Report
-  it separately.
 - **One review** lists every blocker. One recheck covers those fixes.
   Of any new findings, fix only what a user is
   [likely to encounter](AGENTS.md#code).
@@ -228,6 +237,8 @@ Ship working features. What a person would not do is not taken care of.
 
 ## How checks reach GitHub
 
+A contributor may push an assigned branch for review. Maintainers who
+prepare changes locally obtain independent approval before opening a PR.
 A maintainer verifies and reviews the proposed merge, then publishes the
 **Check** result. A missing result holds the merge. See
 [the procedure](tools/verify/README.md#how-checks-reach-github).

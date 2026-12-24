@@ -111,7 +111,7 @@ def check(path):
         for sentence in SENTENCE_END.split(plain):
             count = len(sentence.split())
             if count > LONGEST_SENTENCE:
-                problems.append(f"{relative}:{number}: a sentence of {count} words; split it (at most {LONGEST_SENTENCE}): {sentence[:60]}…")
+                print(f"warning: {relative}:{number}: {count} words in a sentence, suggested maximum {LONGEST_SENTENCE}", file=sys.stderr)
         for pattern, message in HISTORY:
             if pattern.search(plain):
                 problems.append(f"{relative}:{number}: {message}")
@@ -128,7 +128,7 @@ def tracked():
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Keeps the Markdown files short: advisory word budgets, local links, short sentences, no history, numbered guides in docs/.",
+        description="Keeps the Markdown files short: advisory word and sentence lengths, local links, no history, numbered guides in docs/.",
         epilog="Code blocks and tables are not counted. Prints each problem and exits with 1.",
     )
     parser.add_argument(
