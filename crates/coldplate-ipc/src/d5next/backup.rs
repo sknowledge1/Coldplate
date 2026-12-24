@@ -215,11 +215,9 @@ impl Backup {
                 if before == saved {
                     return Ok(None);
                 }
-                let count = usize::from(before.brightness != saved.brightness)
-                    + usize::from(before.enabled != saved.enabled)
-                    + usize::from(before.effect != saved.effect)
-                    + usize::from((before.hue, before.saturation) != (saved.hue, saved.saturation));
-                (state.lighting(saved)?, count)
+                let count = Lighting::changes(&current, &self.settings).len()
+                    + usize::from(Lighting::changes_effect(&current, &self.settings));
+                (state.lighting(&saved)?, count)
             }
         };
         Ok(Some(Preview { settings, count }))
@@ -266,6 +264,7 @@ mod tests {
     use crate::d5next::{Edit, PumpEdit, pump_changes};
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::d5next::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Status};
+    use coldplate_proto::octo::{Effect, LedRecord};
 
     #[test]
     fn a_flow_backup_restores_the_pump_whatever_its_unused_temperature_source() {
@@ -305,6 +304,41 @@ mod tests {
         assert_eq!(control.mode, Mode::Flow);
         assert_eq!(control.flow_decilitres, Some(1200));
         assert_eq!(control.source, Source(0));
+    }
+
+    #[test]
+    fn the_settings_of_another_effect_count_beside_the_effect() {
+        let target = Target {
+            serial: "00000-00006".into(),
+            firmware: 1019,
+            demo: false,
+        };
+        let mut bytes = [0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        bytes[0xed] = 204;
+        let rainbow = Effect::RotatingRainbow.defaults(1, 0, 6);
+        bytes[0x294..0x2da].copy_from_slice(&rainbow.to_bytes());
+        seal_report(&mut bytes);
+        let current = Settings::from_report(&bytes).unwrap();
+        let mut state = Snapshot::new(&Status::default(), &current);
+        state.firmware = target.firmware;
+        state.coolant = Some(3000);
+        state.alarms = Some(0);
+        let count = |record: &LedRecord| {
+            let saved = current.with_lighting(true, 51, record).unwrap();
+            let file = target.open(&target.backup(&saved).unwrap()).unwrap();
+            file.preview(&state, Page::Rgbpx).unwrap().unwrap().count
+        };
+        assert_eq!(count(&rainbow), 1);
+        let mut record = rainbow.clone();
+        record.parameters[0] += 1;
+        assert_eq!(count(&record), 2);
+        record.colours[0].hue += 1;
+        record.colours[0].value -= 1;
+        assert_eq!(count(&record), 3);
+        let mut rain = Effect::Rain.defaults(1, 0, 6);
+        rain.colours[0] = rainbow.colours[0];
+        assert_eq!(count(&rain), 3);
     }
 
     #[test]
@@ -361,13 +395,20 @@ mod tests {
             )
             .unwrap();
         assert!(file.preview(&state, Page::Pump).is_err());
+        let mut coloured = bytes;
+        coloured[0x2c2..0x2c6].copy_from_slice(&[2, 0xff, 204, 15]);
+        seal_report(&mut coloured);
+        let coloured = Settings::from_report(&coloured).unwrap();
+        let coloured = target.open(&target.backup(&coloured).unwrap()).unwrap();
+        let change = coloured.preview(&state, Page::Rgbpx).unwrap().unwrap();
+        assert_eq!(change.count, 1);
         for (page, offsets, file) in [
             (Page::Sensors, &[0x2d, 0x2e][..], &file),
             (Page::Fan, &[0x42, 0x43], &file),
             (Page::Pump, &[0x39, 0x3a, 0x96], &pump),
             (Page::Alarms, &[0x324, 0x325], &file),
             (Page::Display, &[0x09, 0x0a], &file),
-            (Page::Rgbpx, &[0xed, 0xef], &file),
+            (Page::Rgbpx, &[0xed, 0xef, 0x298], &file),
         ] {
             let change = file.preview(&state, page).unwrap().unwrap();
             let mut expected = bytes;

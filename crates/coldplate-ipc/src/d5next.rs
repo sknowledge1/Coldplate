@@ -219,7 +219,7 @@ impl Snapshot {
             .ok_or_else(|| tr("Read the D5 NEXT settings again."))
     }
 
-    pub fn lighting(&self, lighting: Lighting) -> Result<Settings, String> {
+    pub fn lighting(&self, lighting: &Lighting) -> Result<Settings, String> {
         let before = self.running()?;
         self.check_coolant(&before)?;
         let after = lighting.apply_to(&before)?;
@@ -446,6 +446,7 @@ mod tests {
     use super::*;
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::d5next::SETTINGS_REPORT_ID;
+    use coldplate_proto::octo::Effect;
 
     #[test]
     fn lighting_writes_need_a_running_pump_and_a_real_change() {
@@ -461,9 +462,12 @@ mod tests {
             },
             &before,
         );
-        let mut lighting = Lighting::from(&before);
-        lighting.set_rgb(0, 0, 255);
-        let edit = Edit::Lighting(LightingEdit { read: 7, lighting });
+        let rain = Effect::Rain.defaults(0, 0, 0);
+        let lighting = Lighting::from(&before.with_lighting(true, 255, &rain).unwrap());
+        let edit = Edit::Lighting(LightingEdit {
+            read: 7,
+            lighting: lighting.clone(),
+        });
         assert!(edit.apply(&state).is_err());
         state.coolant = Some(3000);
         state.alarms = Some(16);
@@ -478,9 +482,36 @@ mod tests {
                 .unwrap(),
             before
         );
-        assert!(state.lighting(Lighting::from(&before)).is_err());
+        assert!(state.lighting(&Lighting::from(&before)).is_err());
         state.firmware = 1;
         assert!(edit.apply(&state).is_err());
+    }
+
+    #[test]
+    fn an_older_window_changes_the_colour_but_not_the_effect() {
+        let mut bytes = [0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        bytes[0x297] = 3;
+        bytes[0x2ab] = 30;
+        seal_report(&mut bytes);
+        let before = Settings::from_report(&bytes).unwrap();
+        let colour = r#"{"enabled":true,"brightness":90,"effect":3,"hue":1024,"saturation":200}"#;
+        let after = serde_json::from_str::<Lighting>(colour)
+            .unwrap()
+            .apply_to(&before)
+            .unwrap();
+        bytes[0xed] = 90;
+        bytes[0x2c2..0x2c5].copy_from_slice(&[4, 0, 200]);
+        seal_report(&mut bytes);
+        assert_eq!(after.as_report(), bytes);
+        assert!(!Lighting::needs_record(&before, &after));
+        let effect = serde_json::from_str::<Lighting>(&colour.replace("3,", "5,")).unwrap();
+        assert!(effect.apply_to(&before).is_err());
+        let short = Lighting {
+            record: Some("05".to_owned()),
+            ..Lighting::from(&before)
+        };
+        assert!(short.apply_to(&before).is_err());
     }
 
     #[test]

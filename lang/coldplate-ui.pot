@@ -1693,6 +1693,7 @@ msgid "Breathing"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/d5next/display.rs
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/ui/colour-editor.slint
@@ -4807,6 +4808,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Effect length"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
+msgid "Effect settings"
 msgstr ""
 
 #. one part of a sound effect on an LED strip, numbered from 1
@@ -10922,6 +10927,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/devices/pump.rs
 #: crates/coldplate-ipc/src/d5next.rs
 #: crates/coldplate-ipc/src/d5next/backup.rs
+#: crates/coldplate-ipc/src/d5next/edit.rs
 #: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/controller/d5next/display.rs
 #: crates/coldplate-ui/src/controller/d5next/page.rs
@@ -12584,6 +12590,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/aquaero.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Software sensors with a source: {}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/d5next.rs
+msgid "Some effects ignore the base colour."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/farbwerk/backup.rs
@@ -17028,6 +17038,10 @@ msgstr ""
 msgid "Update Coldplate the way you installed it."
 msgstr ""
 
+#: crates/coldplate-ipc/src/d5next/edit.rs
+msgid "Update Coldplate, then open its window again to change this D5 NEXT effect."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/name_copies.rs
 msgid "Update and restart the Coldplate service before restoring names."
 msgstr ""
@@ -17165,6 +17179,7 @@ msgid "Update the Coldplate service to change the temperature at point 16."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/d5next.rs
+#: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Update the Coldplate service to change these D5 NEXT settings."
 msgstr ""

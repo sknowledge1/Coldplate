@@ -52,7 +52,13 @@ export struct D5Lighting {
     colour: PropRow,
     hue: int,
     saturation: int,
+    value: int,
     known: bool,
+    effects-editable: bool,
+    rainbow: bool,
+    speed: PropRow,
+    range: PropRow,
+    reverse: PropRow,
 }
 
 export struct D5Setup {
@@ -60,6 +66,7 @@ export struct D5Setup {
     lights: D5Lighting,
     stored-lights: D5Lighting,
     lights-changed: bool,
+    light-changes: [D5PageChange],
     lights-previous: bool,
     lights-original: bool,
     session: int,

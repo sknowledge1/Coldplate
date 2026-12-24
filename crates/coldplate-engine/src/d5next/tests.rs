@@ -3,6 +3,7 @@ use super::*;
 use coldplate_ipc::hex;
 use coldplate_proto::checksum::seal_report;
 use coldplate_proto::d5next::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
+use coldplate_proto::octo::Effect;
 
 #[test]
 fn alarm_undo_keeps_the_latest_matching_pair_across_failed_writes() {
@@ -315,6 +316,7 @@ fn pump_undo_restores_its_own_bytes_and_stays_apart_from_the_fan() {
     fs::create_dir(&dir).unwrap();
     let mut report = [0; SETTINGS_REPORT_LEN];
     report[0] = SETTINGS_REPORT_ID;
+    report[0x297] = 1;
     report[0x32..0x34].copy_from_slice(&10000_u16.to_be_bytes());
     report[0x3b..0x3d].copy_from_slice(&10000_u16.to_be_bytes());
     report[0x97..0x99].copy_from_slice(&6000_u16.to_be_bytes());
@@ -382,7 +384,7 @@ fn pump_undo_restores_its_own_bytes_and_stays_apart_from_the_fan() {
             &fanned,
             Group::Pump
         ),
-        Some(first)
+        Some(first.clone())
     );
     let mut moved = fanned.as_report().to_vec();
     moved[0x99] ^= 1;
@@ -395,6 +397,30 @@ fn pump_undo_restores_its_own_bytes_and_stays_apart_from_the_fan() {
         ),
         None
     );
+    let rain = fanned
+        .with_lighting(true, 90, &Effect::Rain.defaults(0, 0, 0))
+        .unwrap();
+    let light_pending = dir.join("lighting.pending");
+    keep(
+        root.path(),
+        "demo",
+        Group::Lighting,
+        &light_pending,
+        &fanned,
+        &rain,
+    )
+    .unwrap();
+    let state = recalled(&rain);
+    assert_eq!(
+        state.previous_pump,
+        coldplate_ipc::d5next::pump_changes(&rain, &first)
+    );
+    for lighting in [
+        state.previous_lighting.clone(),
+        state.original_lighting.clone(),
+    ] {
+        assert_eq!(state.lighting(&lighting.unwrap()), Ok(fanned.clone()));
+    }
 }
 
 #[test]
