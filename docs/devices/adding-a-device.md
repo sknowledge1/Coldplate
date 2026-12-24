@@ -2,8 +2,8 @@
 
 Read [the architecture](../06_architecture.md). Start with the
 [recorded devices](https://github.com/sknowledge1/virtual_devices/tree/main/fixtures).
-Owners make them with the [collector](../../collect_devices/README.md) or the
-recorder. Older text reports are on
+Owners use the [collector without a Windows VM](../../CONTRIBUTING.md#without-a-windows-vm)
+or the [recorder with a Windows VM](../../CONTRIBUTING.md#with-a-windows-vm). Older text reports are on
 [#68](https://github.com/sknowledge1/Coldplate/issues/68).
 The existing udev rule covers the vendor. Check whether Linux already
 supplies the readings.
