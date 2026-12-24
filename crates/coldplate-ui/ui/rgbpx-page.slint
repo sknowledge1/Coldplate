@@ -224,6 +224,13 @@ component Preview inherits HorizontalLayout {
     }
 }
 
+component LedLine inherits PropLine {
+    scope: Octo.led-selected;
+    label-width: 200px;
+    lights: true;
+    set(key, value) => { Octo.set-led-setting(key, value); }
+}
+
 component LedPreview inherits HorizontalLayout {
     property <float> turned;
     height: 13px;
@@ -251,6 +258,7 @@ export component RgbpxPage inherits Rectangle {
     property <int> controller: Octo.led-selected;
     property <int> expanded: root.controller < 0 ? root.strip : root.controller >= 6 ? 1 : 0;
     property <bool> known: Octo.led-settings.length > 2 && Octo.led-settings[2].key == "effect";
+    property <bool> wheel: Octo.led-settings[6].kind == 4 && Octo.led-settings[6].on;
     property <string> open-colour;
     property <int> effect;
     property <string> draft;
@@ -520,20 +528,42 @@ export component RgbpxPage inherits Rectangle {
                 }
 
                 if Octo.led-strips && root.controller >= 0: VerticalLayout {
-                    spacing: 2px;
-                    for setting in Octo.led-settings: VerticalLayout {
+                    for setting[index] in Octo.led-settings: VerticalLayout {
+                        padding-top: index == 0 || (root.wheel && index > 6) ? 0px : 2px;
                         if setting.key == "name" && root.known: Label {
                             text: setting.text;
                             height: 20px;
                         }
                         if setting.key == "name" && Octo.led-preview.length > 0: LedPreview { }
-                        if setting.key != "effect" && (setting.key != "name" || !root.known): PropLine {
-                            scope: root.controller;
+                        if setting.key != "effect" && (setting.key != "name" || !root.known) && (!root.wheel || index < 6): LedLine {
                             setting: setting;
-                            label-width: 200px;
-                            lights: true;
                             open-colour <=> root.open-colour;
-                            set(key, value) => { Octo.set-led-setting(key, value); }
+                        }
+                        if root.wheel && index == 6: Rectangle {
+                            property <length> left: 56px + editor.colour-width + 20px;
+                            property <bool> beside: self.width >= self.left + 336px;
+                            height: self.beside ? Math.max(editor.height, others.preferred-height) : editor.height + 2px + others.preferred-height;
+                            editor := LedLine {
+                                x: 0px;
+                                y: 0px;
+                                width: parent.beside ? parent.left - 20px : parent.width;
+                                label-width: parent.beside ? 52px : 200px;
+                                setting: setting;
+                                open-colour <=> root.open-colour;
+                            }
+                            others := VerticalLayout {
+                                x: parent.beside ? parent.left : 0px;
+                                y: parent.beside ? 0px : editor.height + 2px;
+                                width: parent.width - self.x;
+                                height: self.preferred-height;
+                                for other[place] in Octo.led-settings: VerticalLayout {
+                                    padding-top: place > 7 ? 2px : 0px;
+                                    if place > 6: LedLine {
+                                        setting: other;
+                                        label-width: others.x == 0px ? 200px : other.key == "source" ? Math.min(130px, others.width - 264px) : 130px;
+                                    }
+                                }
+                            }
                         }
                     }
                 }
