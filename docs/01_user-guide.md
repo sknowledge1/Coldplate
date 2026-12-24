@@ -235,8 +235,11 @@ While it tests a device, Coldplate cannot see that device.
   Choose an effect and check the preview. **Apply** changes the
   controller. The back arrow discards the choice.
 - On **RGBpx**, choose a colour with the wheel, the colour shares in
-  percent, a hex value or a swatch. The other colour settings open the
-  same editor. **Random colour** hides the colours it replaces. The row
+  percent, a hex value or a swatch. The swatch beside any other colour
+  opens the same editor in a panel at the right. The LEDs follow your
+  changes at once. The tick keeps the new colour. The back arrow,
+  Escape or a click beside the panel brings the old one back.
+  **Random colour** hides the colours it replaces. The row
   of LEDs above previews the effect. Rotating rainbow moves while the
   window has focus, unless the desktop turns animations off. The other
   effects show a still sample.

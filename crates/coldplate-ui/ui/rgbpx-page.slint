@@ -1,4 +1,4 @@
-import { Brightness, BrightnessMode, EffectPicker } from "workflow-lighting.slint";
+import { Brightness, BrightnessMode, ColourPanel, EffectPicker, PageArea } from "workflow-lighting.slint";
 import { Theme } from "theme.slint";
 import { Toggle, Button, PageScroll, FocusRing, SelectableText } from "widgets.slint";
 import { PropLine, PropList } from "props.slint";
@@ -249,6 +249,13 @@ export component RgbpxPage inherits Rectangle {
     property <bool> known: Octo.led-settings.length > 2 && Octo.led-settings[2].key == "effect";
     property <bool> wheel: Octo.led-settings[6].kind == 4 && Octo.led-settings[6].on;
     property <string> open-colour;
+    property <int> colour-row;
+    property <PageArea> area: {
+        left: root.absolute-position.x,
+        right: root.absolute-position.x + root.width,
+        top: root.absolute-position.y,
+        bottom: root.absolute-position.y + root.height,
+    };
     function expand(strip: int) {
         root.strip = strip;
         Octo.select-led(-1);
@@ -339,12 +346,7 @@ export component RgbpxPage inherits Rectangle {
                         }
                     }
                     if root.known: EffectPicker {
-                        page: {
-                            left: root.absolute-position.x,
-                            right: root.absolute-position.x + root.width,
-                            top: root.absolute-position.y,
-                            bottom: root.absolute-position.y + root.height,
-                        };
+                        page: root.area;
                         scope: root.controller;
                         effects: Octo.led-settings[2].choices;
                         current: Octo.led-settings[2].choice;
@@ -370,6 +372,12 @@ export component RgbpxPage inherits Rectangle {
                         if setting.key != "effect" && (setting.key != "name" || !root.known) && (!root.wheel || index < 6): LedLine {
                             setting: setting;
                             open-colour <=> root.open-colour;
+                            side-panel: true;
+                            open-panel => {
+                                root.colour-row = index;
+                                Octo.set-led-setting("panel-open", "");
+                                colours.open();
+                            }
                         }
                         if root.wheel && index == 6: Rectangle {
                             property <length> left: 56px + editor.colour-width + 20px;
@@ -537,5 +545,14 @@ export component RgbpxPage inherits Rectangle {
                 }
             }
         }
+    }
+
+    colours := ColourPanel {
+        page: root.area;
+        scope: "\{Octo.edit-session}/\{root.controller}/\{Octo.led-settings[2].choice}/\{Octo.led-settings.length}";
+        label: Octo.led-settings[root.colour-row].label;
+        colour: Octo.led-settings[root.colour-row].colour;
+        edited(text) => { Octo.set-led-setting("panel-" + Octo.led-settings[root.colour-row].key, text); }
+        cancelled => { Octo.set-led-setting("panel-cancel", ""); }
     }
 }

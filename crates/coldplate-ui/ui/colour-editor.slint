@@ -1,8 +1,9 @@
 import { Theme } from "theme.slint";
-import { FocusRing, NumberField, Numbers, Slider } from "widgets.slint";
+import { FocusRing, NumberField, Numbers, Slider, TextField } from "widgets.slint";
 import { Pages } from "state.slint";
 
 export component Swatches inherits Rectangle {
+    in property <bool> enabled: true;
     in property <int> count;
     in property <int> across;
     in property <length> pitch;
@@ -13,6 +14,7 @@ export component Swatches inherits Rectangle {
     forward-focus: keys;
 
     keys := FocusScope {
+        enabled: root.enabled;
         focus-on-click: false;
         key-pressed(event) => {
             if event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
@@ -151,10 +153,12 @@ export component ColourEditor inherits Rectangle {
     in-out property <int> edits;
     in-out property <int> cursor;
     in property <bool> take-focus;
+    in property <string> code-label;
     out property <length> needed: root.lights ? (root.ring ? 282px : 257px) : root.wide ? 196px : 196px + 8 * 19px;
     callback edited(text: string);
     callback chosen(index: int, by-key: bool);
     callback escape();
+    forward-focus: presets;
 
     property <brush> spectrum: @conic-gradient(#ff0000 0deg, #ff00ff 60deg, #0000ff 120deg, #00ffff 180deg, #00ff00 240deg, #ffff00 300deg, #ff0000 360deg);
     property <float> hue;
@@ -247,6 +251,16 @@ export component ColourEditor inherits Rectangle {
         enabled: root.enabled;
         scope: root.scope;
         edited(share) => { root.mix(root.kept.red / 255, root.kept.green / 255, share); }
+    }
+    if root.code-label != "": TextField {
+        x: 74px;
+        y: 105px;
+        width: 76px;
+        scope: root.scope;
+        label: root.code-label;
+        enabled: root.enabled;
+        value: Numbers.hex(root.colour);
+        edited(text) => { root.edited(text); }
     }
 
     wheel := Rectangle {
@@ -365,7 +379,8 @@ export component ColourEditor inherits Rectangle {
                 }
             }
         }
-        if root.enabled: Swatches {
+        presets := Swatches {
+            enabled: root.enabled;
             count: palette.count;
             across: palette.columns;
             pitch: palette.pitch;
