@@ -13081,6 +13081,10 @@ msgstr ""
 msgid "Settings and names saved to {0}."
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Settings appear here once the service has read them."
+msgstr ""
+
 #. printed by coldplatectl; {0} is four bytes in hexadecimal such as "00 00 1a 2b"
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Settings bytes 0x03 to 0x06: {0}. Most likely the time of the last save from the manufacturer's software, in seconds since 2009-01-01."
@@ -16422,6 +16426,10 @@ msgstr ""
 msgid "The server keeps the message"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/play.rs
+msgid "The service cannot be reached. Start it, then try again."
+msgstr ""
+
 #. a backup page cannot be restored and undone exactly
 #: crates/coldplatectl/src/highflow/shared.rs
 msgid "The service cannot restore this page and undo it exactly. Nothing was written."
@@ -19091,6 +19099,10 @@ msgstr ""
 
 #: crates/coldplate-device/src/aquastream.rs
 msgid "Wait for the aquastream ULTIMATE to finish starting."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/play.rs
+msgid "Wait for the service to read its settings, then try again."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller.rs

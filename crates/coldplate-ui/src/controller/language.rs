@@ -67,7 +67,9 @@ impl Controller {
         self.play.ui.language = choice.to_string();
         self.language.asked = None;
         self.save_ui();
-        self.send_service();
+        if self.settings_arrived {
+            self.send_service();
+        }
         self.language_changed();
     }
 

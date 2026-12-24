@@ -174,6 +174,7 @@ pub struct Controller {
     device: Option<DeviceInfo>,
     octo_connection: Option<u64>,
     got_device_event: bool,
+    settings_arrived: bool,
     octo_view: u64,
     confirmed: Option<Settings>,
     shown: Option<Settings>,
@@ -374,6 +375,7 @@ impl Controller {
             device: None,
             octo_connection: None,
             got_device_event: false,
+            settings_arrived: false,
             octo_view: 0,
             confirmed: None,
             shown: None,
@@ -1090,6 +1092,9 @@ impl Controller {
             ));
             return;
         }
+        if self.held_back(&request, &kind) {
+            return;
+        }
         if let Some(backend) = &self.backend {
             backend.send(request);
             self.awaiting.push_back(kind);
@@ -1134,6 +1139,7 @@ impl Controller {
                     backend.connected(socket);
                 }
                 self.service_reached();
+                self.set_settings_arrived(false);
                 self.set_service_connected(true);
             }
             Incoming::Disconnected => {
@@ -1146,6 +1152,7 @@ impl Controller {
                 self.forget_requests();
                 self.forget_device();
                 self.history.clear();
+                self.set_settings_arrived(false);
                 self.set_service_connected(false);
                 self.refresh_static();
                 self.refresh_live();
