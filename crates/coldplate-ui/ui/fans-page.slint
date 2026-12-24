@@ -5,7 +5,7 @@ import { SpeedScaleRow } from "speed-scale.slint";
 import { FanHistory, ModeTiles } from "fan-parts.slint";
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
-import { DialogKeys, IconButton, Expander, Panel, FanTile, ValueBar, NumberField, Numbers, TextField, Toggle, Graduations, Slider, UnitSlider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, SelectableText } from "widgets.slint";
+import { DialogKeys, HelpButton, IconButton, Expander, Panel, FanTile, ValueBar, NumberField, Numbers, TextField, Toggle, Graduations, Slider, UnitSlider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, SelectableText } from "widgets.slint";
 import { Octo, FanConfig, FanLive } from "state.slint";
 import { Picker, PropLine } from "props.slint";
 import { ValueTree } from "value-tree.slint";
@@ -23,6 +23,132 @@ component Label inherits SelectableText {
     font-size: 12px;
     color: Theme.text;
     vertical-alignment: center;
+}
+
+component ChartMaximum inherits HorizontalLayout {
+    in property <int> fan;
+    in property <int> value;
+    in property <bool> explained;
+    alignment: start;
+    spacing: 15px;
+    height: 25px;
+    HorizontalLayout {
+        spacing: 6px;
+        Label {
+            text: @tr("Top of the speed scale");
+        }
+
+        if root.explained: VerticalLayout {
+            alignment: center;
+            HelpButton {
+                label: @tr("Top of the speed scale");
+                // i18n: about the saved maximum of a fan's speed bar and chart; "Automatic" and "Manual" are the choices of "Speed scale" in the Status section
+                text: @tr("The saved maximum of the speed bar and chart. It applies while the speed scale is Manual, and in Automatic until a peak is recorded. It does not limit the fan.");
+            }
+        }
+    }
+
+    NumberField {
+        scope: root.fan;
+        label: @tr("Top of the speed scale");
+        unit: "rpm";
+        refuse-outside: true;
+        width: 70px;
+        value: root.value;
+        minimum: 100;
+        maximum: 20000;
+        step: 100;
+        edited(value) => {
+            Octo.set-fan(root.fan, "chart-maximum-speed", value);
+        }
+    }
+
+    if root.explained: Label {
+        text: "rpm";
+    }
+}
+
+component OverrideRow inherits Rectangle {
+    in property <FanLive> live;
+    in property <length> room;
+    callback opened(links: bool);
+    property <length> output-width: offset-label.preferred-width + scale-label.preferred-width + controller-label.preferred-width + 281px;
+    property <int> rows: root.room < root.output-width ? 3
+        : root.room < root.output-width + input-label.preferred-width + 85px ? 2 : 1;
+    property <length> right: Math.min(root.width, root.room);
+    height: root.rows * 35px - 10px;
+    HorizontalLayout {
+        x: 0px;
+        y: 0px;
+        width: self.preferred-width;
+        height: 25px;
+        spacing: 15px;
+        input-label := Label {
+            text: @tr("Input offset");
+            color: Theme.text-dim;
+        }
+
+        Label {
+            text: "\{(root.live.input-offset / 100).to-fixed(1)} K";
+        }
+    }
+
+    HorizontalLayout {
+        x: (root.rows == 3 ? root.right : controller.x - 15px) - self.width;
+        y: root.rows == 1 ? 0px : 35px;
+        width: self.preferred-width;
+        height: 25px;
+        spacing: 15px;
+        offset-label := Label {
+            text: @tr("Output offset");
+            color: Theme.text-dim;
+        }
+
+        Label {
+            text: "\{(root.live.output-offset / 100).to-fixed(1)} %";
+        }
+    }
+
+    controller := HorizontalLayout {
+        x: root.right - self.width;
+        y: (root.rows - 1) * 35px;
+        width: self.preferred-width;
+        height: 25px;
+        spacing: 15px;
+        scale-label := Label {
+            text: @tr("Output scale factor");
+            color: Theme.text-dim;
+        }
+
+        Label {
+            text: "\{(root.live.output-scale / 1000).to-fixed(3)} x";
+        }
+
+        controller-label := Label {
+            text: @tr("Controller output");
+            color: Theme.text-dim;
+        }
+
+        Label {
+            text: "\{(root.live.controller / 100).to-fixed(1)} %";
+        }
+
+        IconButton {
+            width: 23px;
+            height: 23px;
+            icon: "M2 5H8V3H12V5H22V7H12V9H8V7H2Z M2 11H14V9H18V11H22V13H18V15H14V13H2Z M2 17H5V15H9V17H22V19H9V21H5V19H2Z";
+            label: @tr("Make Input Values and Link Them");
+            clicked => { root.opened(true); }
+        }
+
+        IconButton {
+            width: 23px;
+            height: 23px;
+            icon: Icons.gear;
+            label: @tr("Set Up…");
+            clicked => { root.opened(false); }
+        }
+    }
 }
 
 component TargetLabel inherits Label {
@@ -187,6 +313,7 @@ export component FansPage inherits Rectangle {
     property <int> index: Octo.selected-fan;
     property <FanConfig> fan: Octo.fans[root.index];
     property <FanLive> live: Octo.fans-live[root.index];
+    property <length> room: root.width - 2 * Theme.page-margin - 30px;
     property <bool> controlled: root.fan.mode == 1 || root.fan.mode == 2;
     property <bool> manual-open;
     property <int> point-index: Math.max(0, Octo.curve-selected);
@@ -258,15 +385,18 @@ export component FansPage inherits Rectangle {
             text: Octo.poweradjust-warning;
         }
 
-        Panel {
+        status-panel := Panel {
             foldable: true;
             title: @tr("Status");
-            HorizontalLayout {
-                height: 150px;
-                spacing: 20px;
-                VerticalLayout {
+            if !status-panel.folded: Rectangle {
+                property <bool> stacked: root.room < bars.width + 360px;
+                height: self.stacked ? 310px : 150px;
+                bars := VerticalLayout {
+                    x: 0px;
+                    y: 0px;
+                    height: 150px;
                     property <length> label-width: Math.max(130px, output-bar.label-needs, speed-bar.label-needs, power-bar.label-needs, voltage-bar.label-needs, current-bar.label-needs) + 8px;
-                    property <length> bar-width: Math.clamp(root.width - 2 * Theme.page-margin - 30px - 20px - 300px - self.label-width - 130px, 80px, 150px);
+                    property <length> bar-width: Math.clamp(root.room - 20px - 300px - self.label-width - 130px, 80px, 150px);
                     width: self.label-width + self.bar-width + 130px;
                     alignment: start;
                     padding-top: 4px;
@@ -319,6 +449,10 @@ export component FansPage inherits Rectangle {
                 }
 
                 FanHistory {
+                    x: parent.stacked ? 0px : bars.width + 20px;
+                    y: parent.stacked ? 160px : 0px;
+                    width: Math.min(parent.width, root.room) - self.x;
+                    height: 150px;
                     top: Octo.speed-scale.top;
                     history: Octo.fan-history;
                     ticks: Octo.fan-history-ticks;
@@ -619,6 +753,7 @@ export component FansPage inherits Rectangle {
                         horizontal-alignment: right;
                     }
                     curve-plot := Rectangle {
+                        property <bool> halves: Units.temperature-unit == "°C" && Octo.curve-x-ticks.length > 1 && Octo.curve-x-ticks[1].text.to-float() - Octo.curve-x-ticks[0].text.to-float() == 1;
                         x: 42px;
                         y: 4px;
                         width: parent.width - 42px;
@@ -715,6 +850,30 @@ export component FansPage inherits Rectangle {
                                     Octo.curve-dragged(self.mouse-x / self.width, self.mouse-y / self.height);
                                 }
                             }
+                        }
+                    }
+
+                    for step in 22: Rectangle {
+                        property <length> long: Math.mod(step, 5) == 0 ? 4px : 2px;
+                        x: curve-plot.x - self.long;
+                        y: curve-plot.y + Math.min((1 - step / 21) * curve-plot.height, curve-plot.height - 1px);
+                        width: self.long;
+                        height: 1px;
+                        background: Theme.outline;
+                    }
+                    for tick[place] in Octo.curve-x-ticks: Rectangle {
+                        property <float> next: Octo.curve-x-ticks[place + 1].position;
+                        x: curve-plot.x + tick.position * curve-plot.width;
+                        y: curve-plot.y + curve-plot.height;
+                        width: 1px;
+                        height: 4px;
+                        background: Theme.outline;
+                        if curve-plot.halves && place + 1 < Octo.curve-x-ticks.length: Rectangle {
+                            x: (parent.next - tick.position) / 2 * curve-plot.width;
+                            y: 0px;
+                            width: 1px;
+                            height: 2px;
+                            background: Theme.outline;
                         }
                     }
 
@@ -1030,69 +1189,14 @@ export component FansPage inherits Rectangle {
             }
 
             if root.fan.mode < 3: Separator { }
-            if root.fan.mode < 3: HorizontalLayout {
-                spacing: 15px;
+            if root.fan.mode < 3: Label {
                 height: 25px;
-                Label {
-                    text: @tr("Controller override");
-                }
-
-                Rectangle { }
-
-                IconButton {
-                    width: 23px;
-                    height: 23px;
-                    icon: "M2 5H8V3H12V5H22V7H12V9H8V7H2Z M2 11H14V9H18V11H22V13H18V15H14V13H2Z M2 17H5V15H9V17H22V19H9V21H5V19H2Z";
-                    label: @tr("Make Input Values and Link Them");
-                    clicked => { root.edit-override(true); }
-                }
-                override-button := IconButton {
-                    width: 23px;
-                    height: 23px;
-                    icon: Icons.gear;
-                    label: @tr("Set Up…");
-                    clicked => { root.edit-override(false); }
-                }
+                text: @tr("Controller override");
             }
-            if root.fan.mode < 3: HorizontalLayout {
-                alignment: start;
-                spacing: 15px;
-                height: 25px;
-                Label {
-                    text: @tr("Input offset");
-                    color: Theme.text-dim;
-                }
-
-                Label {
-                    text: "\{(root.live.input-offset / 100).to-fixed(1)} K";
-                }
-
-                Label {
-                    text: @tr("Output offset");
-                    color: Theme.text-dim;
-                }
-
-                Label {
-                    text: "\{(root.live.output-offset / 100).to-fixed(1)} %";
-                }
-
-                Label {
-                    text: @tr("Output scale factor");
-                    color: Theme.text-dim;
-                }
-
-                Label {
-                    text: "\{(root.live.output-scale / 1000).to-fixed(3)} x";
-                }
-
-                Label {
-                    text: @tr("Controller output");
-                    color: Theme.text-dim;
-                }
-
-                Label {
-                    text: "\{(root.live.controller / 100).to-fixed(1)} %";
-                }
+            if root.fan.mode < 3: OverrideRow {
+                live: root.live;
+                room: root.room;
+                opened(links) => { root.edit-override(links); }
             }
         }
 
@@ -1119,6 +1223,12 @@ export component FansPage inherits Rectangle {
                 }
             }
 
+            if root.fan.mode < 3: ChartMaximum {
+                fan: root.index;
+                value: root.fan.chart-max;
+                explained: true;
+            }
+
             HorizontalLayout {
                 alignment: start;
                 pump-toggle := Toggle {
@@ -1142,28 +1252,9 @@ export component FansPage inherits Rectangle {
                 }
             }
 
-            if !Octo.speed-scale.automatic && (root.fan.mode < 3 || Octo.speed-scale.key != ""): HorizontalLayout {
-                alignment: start;
-                spacing: 15px;
-                height: 25px;
-                Label {
-                    text: @tr("Top of the speed scale");
-                }
-
-                chart-field := NumberField {
-                    scope: root.index;
-                    label: @tr("Top of the speed scale");
-                    unit: "rpm";
-                    refuse-outside: true;
-                    width: 70px;
-                    value: root.fan.chart-max;
-                    minimum: 100;
-                    maximum: 20000;
-                    step: 100;
-                    edited(value) => {
-                        Octo.set-fan(root.index, "chart-maximum-speed", value);
-                    }
-                }
+            if root.fan.mode >= 3 && !Octo.speed-scale.automatic && Octo.speed-scale.key != "": ChartMaximum {
+                fan: root.index;
+                value: root.fan.chart-max;
             }
 
             if root.fan.mode < 3: HorizontalLayout {
