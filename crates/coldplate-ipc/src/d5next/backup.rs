@@ -1,11 +1,14 @@
 use std::path::Path;
 
-use coldplate_proto::d5next::{Channel, Mode, Settings, Source};
+use coldplate_proto::d5next::{Channel, FanField, Mode, Settings, Source};
 use serde::{Deserialize, Serialize};
 
-use super::{FIRST_RUNNING, Lighting, Snapshot, alarm_changes, control_changes, display_changes};
+use super::{
+    FIRST_RUNNING, Lighting, Snapshot, alarm_changes, changes_factors, control_changes,
+    display_changes,
+};
 use crate::i18n::{tr, trf};
-use crate::{folders, hex};
+use crate::{SettingChange, folders, hex};
 
 pub const FILE_NAME: &str = "d5next-settings.json";
 const FORMAT: &str = "coldplate-d5next-1";
@@ -207,7 +210,11 @@ impl Backup {
                     Channel::Fan => state.fan(&changes)?,
                     Channel::Pump => state.pump(&changes)?,
                 };
-                (after, changes.len())
+                let factors = FanField::FACTORS.map(FanField::name);
+                let own = |change: &&SettingChange| !factors.contains(&change.name);
+                let speed = changes_factors(channel, &current, &after);
+                let count = changes.iter().filter(own).count() + usize::from(speed);
+                (after, count)
             }
             Page::Rgbpx => {
                 let before = Lighting::from(&current);
@@ -260,7 +267,6 @@ impl Backup {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::SettingChange;
     use crate::d5next::{Edit, PumpEdit, pump_changes};
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::d5next::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Status};
@@ -304,6 +310,37 @@ mod tests {
         assert_eq!(control.mode, Mode::Flow);
         assert_eq!(control.flow_decilitres, Some(1200));
         assert_eq!(control.source, Source(0));
+    }
+
+    #[test]
+    fn a_controller_speed_counts_as_one_change_and_returns_byte_for_byte() {
+        let target = Target {
+            serial: "00000-00006".into(),
+            firmware: 1027,
+            demo: false,
+        };
+        let status = Status {
+            firmware: target.firmware,
+            coolant_centidegrees: Some(2800),
+            alarm_word: Some(0),
+            ..Default::default()
+        };
+        let mut bytes = [0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        bytes[0x3b..0x3d].copy_from_slice(&10000_u16.to_be_bytes());
+        bytes[0x96] = 1;
+        seal_report(&mut bytes);
+        let state = Snapshot::new(&status, &Settings::from_report(&bytes).unwrap());
+        let mut saved = bytes;
+        saved[0x9b..0xa7]
+            .copy_from_slice(&[0x0c, 0x80, 0x75, 0x30, 0x03, 0x20, 0, 1, 0, 0, 0xff, 0xff]);
+        seal_report(&mut saved);
+        let saved = Settings::from_report(&saved).unwrap();
+        let file = target.open(&target.backup(&saved).unwrap()).unwrap();
+        let change = file.preview(&state, Page::Pump).unwrap().unwrap();
+        assert_eq!(change.count, 2);
+        assert_eq!(change.settings, saved);
+        assert!(!file.retained(&state.current().unwrap()).unknown);
     }
 
     #[test]
@@ -502,11 +539,11 @@ mod tests {
         ] {
             assert!(file.preview(&state, page).unwrap().is_none());
         }
-        let mut timing = changed.as_report().to_vec();
-        timing[0x48] ^= 0x05;
-        seal_report(&mut timing);
+        let mut other = changed.as_report().to_vec();
+        other[0x52] ^= 0x05;
+        seal_report(&mut other);
         assert_eq!(
-            file.retained(&Settings::from_report(&timing).unwrap()),
+            file.retained(&Settings::from_report(&other).unwrap()),
             Retained {
                 values: listed,
                 unknown: true,

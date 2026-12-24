@@ -59,7 +59,7 @@ mod tests {
         report[0] = SETTINGS_REPORT_ID;
         report[0x39..0x3f].fill(0);
         report[0x96..0x99].fill(0);
-        report[0x9b..0x9d].fill(0);
+        report[0x9b..0xa7].fill(0);
         report[0xa9..0xed].fill(0);
         report[0xeb..0xed].copy_from_slice(&1000_u16.to_be_bytes());
         seal_report(&mut report);
@@ -78,6 +78,11 @@ mod tests {
             (Maximum, 0x3b, 10000),
             (Fallback, 0x3d, 8000),
             (Target, 0x9b, 3160),
+            (FactorP, 0x9d, 30000),
+            (FactorI, 0x9f, 800),
+            (FactorD, 0xa1, 500),
+            (ResetTime, 0xa3, 600),
+            (Hysteresis, 0xa5, 65535),
             (Startup, 0xa9, -50),
             (Flow, 0xeb, 3000),
         ];
@@ -117,6 +122,8 @@ mod tests {
             (Fallback, 10001),
             (Target, 15001),
             (Startup, -5001),
+            (FactorP, -1),
+            (Hysteresis, 65536),
             (Output(Point::all().last().unwrap()), 10001),
         ] {
             let mut changed = original.clone();

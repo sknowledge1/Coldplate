@@ -5,6 +5,7 @@ mod page;
 mod profile;
 mod source;
 
+use coldplate_engine::fans::factors_choice;
 use coldplate_engine::readings::Source;
 use coldplate_ipc::d5next::{
     Calibration, Edit, FanEdit, Lighting, LightingEdit, PumpEdit, Snapshot,
@@ -151,6 +152,8 @@ fn output(settings: &Settings, channel: Channel) -> FanSetup {
     let control = settings.control(channel);
     let setup = settings.setup(channel);
     let source = control.source.0;
+    let factors = control.factors.map(i32::from);
+    let [p, i, d, reset_time, hysteresis] = factors;
     let config = FanConfig {
         pump: channel == Channel::Pump,
         mode: match control.mode {
@@ -170,6 +173,12 @@ fn output(settings: &Settings, channel: Channel) -> FanSetup {
         }
         .into(),
         target: control.target_centidegrees.into(),
+        p,
+        i,
+        d,
+        reset_time,
+        hysteresis,
+        speed_choice: factors_choice(factors) as i32,
         flow_target: control.flow_decilitres.unwrap_or_default().into(),
         startup: control.curve_start_centidegrees.into(),
         hold_min: setup.hold_minimum.unwrap_or_default(),

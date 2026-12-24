@@ -8,6 +8,8 @@ export struct D5FanChange {
     flow: bool,
     before: int,
     after: int,
+    before-text: string,
+    after-text: string,
 }
 
 export struct D5PageChange {
@@ -114,6 +116,8 @@ export struct D5Setup {
     profile-name: string,
     fan-unsure: bool,
     fan-changed: bool,
+    user-defined: bool,
+    speed-problem: string,
     pump: FanSetup,
     fan: FanSetup,
 }

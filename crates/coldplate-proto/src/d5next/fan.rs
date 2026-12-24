@@ -9,6 +9,11 @@ pub enum FanField {
     Maximum,
     Fallback,
     Target,
+    FactorP,
+    FactorI,
+    FactorD,
+    ResetTime,
+    Hysteresis,
     Startup,
     Flow,
     Temperature(Point),
@@ -16,6 +21,14 @@ pub enum FanField {
 }
 
 impl FanField {
+    pub const FACTORS: [Self; 5] = [
+        Self::FactorP,
+        Self::FactorI,
+        Self::FactorD,
+        Self::ResetTime,
+        Self::Hysteresis,
+    ];
+
     pub fn all(channel: Channel) -> impl Iterator<Item = Self> {
         [
             Self::Mode,
@@ -27,6 +40,7 @@ impl FanField {
             Self::Startup,
         ]
         .into_iter()
+        .chain(Self::FACTORS)
         .chain(channel.has_flow().then_some(Self::Flow))
         .chain(Point::all().flat_map(|p| [Self::Temperature(p), Self::Output(p)]))
     }
@@ -39,6 +53,11 @@ impl FanField {
             Self::Maximum => "maximum-power",
             Self::Fallback => "fallback-power",
             Self::Target => "target-temperature",
+            Self::FactorP => "factor-p",
+            Self::FactorI => "factor-i",
+            Self::FactorD => "factor-d",
+            Self::ResetTime => "reset-time",
+            Self::Hysteresis => "hysteresis",
             Self::Startup => "startup-temperature",
             Self::Flow => "flow",
             Self::Temperature(p) => return format!("curve{}.temperature", p.number()),
@@ -79,7 +98,11 @@ impl FanField {
                 _ => return Err(tr("Choose power-preset, target-temperature or curve.")),
             }
         } else {
-            let decimals = if self == Self::Flow { 1 } else { 2 };
+            let decimals = match self {
+                Self::FactorP | Self::FactorI | Self::FactorD => 0,
+                Self::Flow | Self::ResetTime => 1,
+                _ => 2,
+            };
             parse_decimal(value, decimals).map_err(|e| e.to_string())?
         };
         self.check(channel, raw)?;
@@ -96,6 +119,11 @@ impl FanField {
             Self::Mode => control + CONTROL_MODE,
             Self::Power => control + CONTROL_POWER,
             Self::Target => control + CONTROL_TARGET,
+            Self::FactorP => control + CONTROL_FACTORS,
+            Self::FactorI => control + CONTROL_FACTORS + 2,
+            Self::FactorD => control + CONTROL_FACTORS + 4,
+            Self::ResetTime => control + CONTROL_FACTORS + 6,
+            Self::Hysteresis => control + CONTROL_FACTORS + 8,
             Self::Startup => control + CONTROL_CURVE_START,
             Self::Flow => control + CONTROL_FLOW,
             Self::Temperature(p) => control + CONTROL_CURVE_TEMPERATURES + 2 * p.index(),
@@ -107,11 +135,17 @@ impl FanField {
         matches!(self, Self::Target | Self::Startup | Self::Temperature(_))
     }
 
+    pub fn factor(self) -> bool {
+        Self::FACTORS.contains(&self)
+    }
+
     fn check(self, channel: Channel, value: i32) -> Result<(), String> {
         let range = if self == Self::Mode {
             0..=if channel.has_flow() { 3 } else { 2 }
         } else if self == Self::Flow {
             FLOW_TARGETS
+        } else if self.factor() {
+            0..=u16::MAX.into()
         } else if self.temperature() {
             -5000..=15000
         } else {
@@ -235,7 +269,7 @@ mod tests {
         report[0] = SETTINGS_REPORT_ID;
         report[0x30..0x36].fill(0);
         report[0x41..0x44].fill(0);
-        report[0x46..0x48].fill(0);
+        report[0x46..0x52].fill(0);
         report[0x54..0x96].fill(0);
         seal_report(&mut report);
         let original = Settings::from_report(&report).unwrap();
@@ -246,6 +280,11 @@ mod tests {
             (Maximum, 0x32, 10000),
             (Fallback, 0x34, 8000),
             (Target, 0x46, 3160),
+            (FactorP, 0x48, 30000),
+            (FactorI, 0x4a, 800),
+            (FactorD, 0x4c, 500),
+            (ResetTime, 0x4e, 600),
+            (Hysteresis, 0x50, 1000),
             (Startup, 0x54, -50),
         ];
         for p in Point::all() {
