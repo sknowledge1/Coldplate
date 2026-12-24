@@ -2,8 +2,8 @@
 
 aquaero 5 and 6 use `0c70:f001`. Coldplate read two 6 PRO units.
 Issue #13 covers firmware 2009 with a poweradjust 3 on aquabus.
-[Issue #144](https://github.com/sknowledge1/Coldplate/issues/144) covers 2104 with a QUADRO. Coldplate sent only
-the speed command to that unit.
+[Issue #144](https://github.com/sknowledge1/Coldplate/issues/144) covers 2104 with a QUADRO.
+An earlier build sent only the speed command to that unit.
 
 **Seen** covers these reads, the manufacturer’s software and posted
 capture bytes. Other projects and reporters’ interpretations are
@@ -229,7 +229,9 @@ Coldplate can send this report. It has not been tried on real hardware.
 
 | Step | Rule |
 |---|---|
-| Before sending | A fresh status report with structure 1200 and hardware 5600/6000. The descriptor gives output report `0x07` as 17 bytes. |
+| Before sending | A status report at most ten seconds old, with structure 1200 and hardware 5600/6000. The descriptor gives output report `0x07` as 17 bytes. |
+| Sources | °C and readings without a temperature unit. No remote source, and no software or virtual sensor of an aquaero or QUADRO, not even through a virtual sensor or an OCTO software sensor. |
+| Unit | A new source goes only to the unit that edits follow. A saved one stays with its serial after another unit is chosen. |
 | Transfer | A write to the hidraw node of interface 2. That interface has no interrupt OUT endpoint, so the kernel sends SET_REPORT output `0x0207`. |
 | Rate | About once per second on one open handle. Paused while Coldplate changes settings on the same unit. |
 | Values | Signed hundredths. `7FFF` for each sensor without a source or reading. Nothing is sent when all eight are missing. |
@@ -270,6 +272,7 @@ refuses to write.
 | All controller changes | Known assignments for all 12 slots. Local followers are DC/PWM fans, each with 0% ≤ minimum < maximum ≤ 100%. Exactly one fan or exact shared group of 2–4, counting both presets for moves. Confirm exclusive use by listed fans on apply and undo. Other outputs and pumps outside these slots cannot be checked. |
 | Aquabus followers | A preset, PID target or curve point that slots 5–12 follow can change. The group lists every local fan and slot on that controller. Each slot needs mode byte `00` or `02` and 0% ≤ minimum < maximum ≤ 100%. A second confirmation names each slot. Undo keeps the group. |
 | Service transaction | Exclusive lock. Check status and entire reviewed report before and after backup. PID and curve edits require source `0x00..0B` (inputs 1–12) or `0x10..17` (software sensors 1–8). Inputs 13–16 and virtual sensors stay read-only. Missing `7FFF` at either check or latest status before send blocks writing. Preserve timestamp and unrelated bytes. Send `0x0B` once without `0x06`, compare all 2707 bytes, never retry. |
+| Undo | It must reproduce the original report exactly. Curve temperature and power share one history. |
 
 Firmware limits, steps, spacing, side effects, persistence and fan response
 need hardware checks. The preset capture covers no PID or point change.

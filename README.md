@@ -74,7 +74,7 @@ or in **Settings → Privacy**.
 
 | Device | What you can do | Tested on real hardware? |
 |---|---|---|
-| **OCTO** | Monitor and control fans and pumps | ![Yes](docs/badges/tested.svg)<br>Fan readings and fan control |
+| **OCTO** | Monitor and control fans and pumps | ![Partly](docs/badges/partly.svg)<br>Fan readings and fan control |
 | **QUADRO** | Monitor and control fans | ![Readings only](docs/badges/readings-only.svg) |
 | **aquaero 5 and 6** | Monitor and adjust fans | ![Readings only](docs/badges/readings-only.svg)<br>6 PRO only |
 | **D5 NEXT** | Monitor and control the pump and fan | ![Not yet](docs/badges/not-yet.svg) |
@@ -89,7 +89,8 @@ Choose **Sensors** to see available readings from USB or the Linux driver.
 Add readings to pages or logs.
 The goal is what the Windows software does, in a window that looks and
 works the same. How far each device is, and what was tested on real
-hardware: [TESTED.md](TESTED.md). Not built yet:
+hardware: [TESTED.md](TESTED.md). It also names the devices Coldplate
+does not recognise yet. Not built yet:
 [the user guide](docs/01_user-guide.md#not-there-yet).
 
 ## Install
@@ -124,11 +125,11 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 </details>
 
 Then open Coldplate from the application menu. Select your device on the
-left. OCTO and QUADRO have [starting pages](docs/03_page-editing.md#the-devices-starting-page).
+left. Most devices get a [starting page](docs/03_page-editing.md#the-devices-starting-page)
+at their first readings.
 
 From 0.8.0 on, the AppImage and per-user GitHub Flatpak
 [update automatically](docs/01_user-guide.md#updates).
-The next launch uses the new version.
 
 ## How it works
 
@@ -141,6 +142,7 @@ flowchart LR
     pc["💻 Your PC's sensors"]
 
     cli <-- USB --> device
+    cli <-- "local socket" --> service
     device <-- USB --> service
     pc --> service
     service <-- "local socket" --> window
@@ -160,7 +162,7 @@ drawn while nothing changes (frame times:
 - 🧪 **Try it** and tell us what works. Use `--demo --demo-quadros 2` for an OCTO and two QUADROs.
 - 🔌 **Make a virtual copy of your devices** for our tests, via
   **Help → Create Device Report** or the
-  [standalone collector](CONTRIBUTING.md#help-with-a-device).
+  [standalone collector](collect_devices/README.md).
   It asks before it tests or sends anything.
   [Request a missing control](https://github.com/sknowledge1/Coldplate/issues/new?template=device-support.yml).
   Follow work on [several devices](https://github.com/sknowledge1/Coldplate/issues/224)

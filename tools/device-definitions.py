@@ -384,7 +384,7 @@ def bindings(controllers):
 
 
 def reference(devices):
-    lines = ["# Device definitions", "", "Run `python3 tools/device-definitions.py` to rebuild this page.",
+    lines = ["# Device definitions", "", "Run `python3 tools/regenerate.py` to rebuild this page.",
              "The source is in [definitions](../../crates/coldplate-proto/definitions).",
              "A dash means the definition has no entry. It grants no write access.", "",
              "| Device | USB product | Tested | Reported | Status | Settings | Names | Save |",
@@ -530,7 +530,7 @@ def main():
         if path.is_file() and path.read_text() == content:
             continue
         if args.check:
-            print(f"{path.relative_to(ROOT)} is stale. Run python3 tools/device-definitions.py", file=sys.stderr)
+            print(f"{path.relative_to(ROOT)} is stale. Run python3 tools/regenerate.py", file=sys.stderr)
             failed = True
         else:
             path.parent.mkdir(parents=True, exist_ok=True)

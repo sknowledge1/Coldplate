@@ -36,12 +36,12 @@ Use `{n}` for the count. Keep the decimal point in all languages.
 
 | Where | Rule |
 |---|---|
-| Rust | Import from `coldplate_ipc::i18n` in the engine and window, `crate::i18n` inside IPC and `coldplate_i18n` elsewhere. Mark user-facing errors too. |
+| Rust | Import from `coldplate_ipc::i18n` in the engine and window, `crate::i18n` inside IPC and `coldplate_i18n` elsewhere. Mark user-facing errors too, also those of `coldplatectl`. |
 | Static strings | Use `tr_static` or `trc_static` at display time. Mark constant entries with `tr_later`, then look them up when shown. Never cache a translation as a key. |
 | Window | Slint updates automatically. Refresh Rust properties and models from [`refresh_texts`](../crates/coldplate-ui/src/controller/language.rs) when the language changes. The service receives the window's choice. |
 | [Web page](../crates/coldplate-engine/src/web/page.js) | Use `tr`, `trf` or `trc` with double-quoted literals. The page shares the catalogues. |
 | [Device collector](../collect_devices/README.md) | The window uses Coldplate’s language when opened from Help or System. The standalone collector follows the system. Extraction includes Rust and Slint texts in [the shared source](../collect_devices/source) and its folders. |
-| Untranslated | IDs, keys, file formats, user and device names, units, API fields, machine-readable output, command help, standard error, probe diagnostics, device reports and test data. |
+| Untranslated | IDs, keys, file formats, user and device names, units, API fields, machine-readable output, command help, fixed text the service prints to its journal, probe diagnostics, device reports and test data. |
 
 ## Keeping the template in step
 
@@ -55,7 +55,7 @@ Use an AI assistant for all languages before release.
 
 1. Run `tools/extract-texts.py --sync`. Follow each glossary.
    Fill empty entries and review fuzzy guesses. Preserve other translations,
-   including speakers' corrections.
+   including speakers' corrections, except where one breaks the glossary.
 2. Run `tools/extract-texts.py --sync --lint` and `tools/extract-texts.py --long all`.
    Check long labels on their pages and shorten clipped text.
 3. Update the translations in `packaging/*.desktop` and `packaging/*.metainfo.xml` by hand.

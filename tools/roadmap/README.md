@@ -86,7 +86,7 @@ For an expected handoff, a private `handoff.json` with `status` set to
 dashboard. Clear the notice when the approved tasks take over.
 
 Each command below takes the token and task first. Name any member of a
-bundle. Commands except `block` act on every member, and `preflight`
+bundle. Commands except `block` and `reopen` act on every member, and `preflight`
 checks all their reserved paths.
 
 | Command | Remaining arguments and result |

@@ -4,37 +4,9 @@ Issues and pull requests are welcome, for devices and everything else.
 
 ## Help with a device
 
-One run makes a virtual copy of all your devices, and we test Coldplate with
-it. No installation needed. If you have Coldplate 0.8.0 or newer, choose
-**Help → Create Device Report** and skip to step 2. As a Flatpak, Coldplate
-cannot run the tests, so take the download for them.
-
-1. **Download the collector** for [Windows](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/coldplate-collect.exe)
-   or [Linux](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/Coldplate-Collect.AppImage).
-   On Linux, allow it to run in file properties. Open outside Flatpak.
-2. **Start the run** and answer a few questions. It reads your
-   devices for two minutes. On Linux it can then
-   [test them](collect_devices/README.md#tests). Tests change settings and
-   put them back. Each device needs your yes.
-3. **Check the files.** Serial numbers and names are
-   [replaced](collect_devices/README.md#what-becomes-public). Untick a device
-   to leave it out.
-4. **Send them.** One yes opens a public pull request in
-   [virtual_devices](https://github.com/sknowledge1/virtual_devices) from
-   [your GitHub login](collect_devices/README.md#sending). Or only save them.
-
-<p>
-<a href="docs/screenshots/collector/start-light.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/collector/start-dark.png"><img src="docs/screenshots/collector/start-light.png" alt="Step 2: the collector's first page" width="260"></picture></a>
-<a href="docs/screenshots/collector/check-light.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/collector/check-dark.png"><img src="docs/screenshots/collector/check-light.png" alt="Step 3: the page where you check your devices" width="260"></picture></a>
-<a href="docs/screenshots/collector/report-light.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/collector/report-dark.png"><img src="docs/screenshots/collector/report-light.png" alt="Step 4: the page where you send the copy" width="260"></picture></a>
-</p>
-
-<sub>Pictures from <code>--demo</code> with made-up devices, where nothing is sent.
-Device missing? See the <a href="collect_devices/README.md">collector's page</a>.</sub>
-
-Happy to run Windows in a virtual machine? Take
-[the recorder](https://github.com/sknowledge1/virtual_devices/blob/main/docs/recording.md)
-first. It also records the pages of the Windows software.
+The [device collector](collect_devices/README.md) makes a virtual copy of all
+your devices, and we test Coldplate with it. It asks before it changes or
+sends anything. Its page has the downloads and the steps with pictures.
 
 A [description on #68](https://github.com/sknowledge1/Coldplate/issues/68)
 also helps. Name the model, connections and missing feature.
@@ -53,8 +25,8 @@ Share a cropped, redacted picture only through an agreed private channel.
 ## Using other projects' work
 
 If another project says a feature works, you can build it untested. Name
-the project in [`CREDITS.md`](CREDITS.md), and update the device's row in
-[`TESTED.md`](TESTED.md) once it is tried on real hardware.
+the project in [`CREDITS.md`](CREDITS.md), and update its
+[device evidence](docs/devices/support) once it is tried on real hardware.
 
 ### Licences
 
@@ -65,7 +37,7 @@ with the collector.
 
 | | Licences |
 |---|---|
-| ✅ **Fine** | MIT, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Apache-2.0, MPL-2.0, LGPL-2.1, LGPL-3.0, GPL-2.0-or-later, GPL-3.0, Unlicense, CC0-1.0, public domain. For pictures and texts also CC-BY-4.0 and CC-BY-SA-4.0. |
+| ✅ **Fine** | MIT, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Apache-2.0, MPL-2.0, LGPL-2.1, LGPL-3.0, GPL-2.0-or-later, GPL-3.0, Unlicense, CC0-1.0, public domain. For pictures and texts also CC-BY-4.0 and CC-BY-SA-4.0. For fonts also OFL-1.1. For crates, whatever `deny.toml` allows. |
 | ❌ **Not allowed** | No licence at all (that means all rights reserved, even on GitHub), GPL-2.0-only, non-commercial or no-derivatives (CC-BY-NC, CC-BY-ND), source-available (BUSL, SSPL), proprietary. |
 | ❓ **Not sure?** | Ask in the issue or pull request before you build on it. |
 
@@ -120,11 +92,12 @@ inputs, features, flags and toolchains.
 ```sh
 tools/setup-dev-container.sh        # once
 tools/check-changed.py
-python3 -B tools/verify/fuzz.py pr
+python3 -B tools/verify/fuzz.py pr --storage ~/.cache/coldplate-fuzz
 ```
 
 See [local verification](tools/verify/README.md) for fresh checks,
-fuzz budgets, demo snapshots and paired simulations.
+fuzz budgets and demo snapshots. `--storage` names a private folder outside
+the checkout for the fuzzer's inputs.
 Integrate base changes before final checks. For packages, releases or
 uncertain coverage, run `tools/check-changed.py --full`.
 Use `--list` to preview the selection. `tools/dev --help` explains shared
@@ -201,44 +174,9 @@ Ship working features. What a person would not do is not taken care of.
 
 ## How checks reach GitHub
 
-Verification runs locally. A maintainer checks the proposed merge
-against the current base and records an independent review. The local
-publisher sends the **Check** result to GitHub for that revision.
-A missing result holds the merge. Review and verification cover the same
-revision. A change to the base or head requires a fresh comparison.
-
-One exception saves rounds when several changes are ready together. A
-change may be verified and reviewed on top of the one ahead of it before
-that one merges. Up to three such changes can follow one that was verified
-normally. Each keeps both results if:
-
-- It merges without a conflict, and the real merge has the same files and
-  diff as the tested one.
-- Only the squashes of the changes ahead reached `main`, each exactly as
-  reviewed.
-- The checking tools, build environment, tested binaries, title and
-  description are unchanged.
-- The evidence is less than 24 hours old.
-- The changes ahead that merged since then leave `Cargo.lock`,
-  `rust-toolchain.toml`, `tools/dev`, `.cargo/` and the AppImage container
-  file alone.
-
-Otherwise verify and review it again.
-
-Rust changes also need a workspace build with the minimum version in
-`Cargo.toml` and the dependency policy check. Test the bench commands
-separately. Check package metadata and shell scripts when their inputs
-change. Review dependencies weekly. Dependabot opens one pull request
-for the crates and one for the GitHub actions each month.
-
-GitHub Actions runs three workflows in the background. No merge waits
-for them. Each can also be started by hand from the Actions tab.
-
-| Workflow | What it does |
-|---|---|
-| CodeQL | Looks for security problems once a day, in the workflows, Python and Rust. GitHub's default setup must stay off in the settings. |
-| Clean build | Runs Clippy and the tests on `main` once a week, on a fresh machine without a cache. |
-| Reproduce | [Builds a release's AppImage again](docs/08_releasing.md#how-the-packages-are-built) when the release is published. |
+A maintainer verifies and reviews the proposed merge, then publishes the
+**Check** result. A missing result holds the merge. See
+[the procedure](tools/verify/README.md#how-checks-reach-github).
 
 ## Looks, words and keys
 

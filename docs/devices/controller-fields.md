@@ -1,6 +1,6 @@
 # Device definitions
 
-Run `python3 tools/device-definitions.py` to rebuild this page.
+Run `python3 tools/regenerate.py` to rebuild this page.
 The source is in [definitions](../../crates/coldplate-proto/definitions).
 A dash means the definition has no entry. It grants no write access.
 

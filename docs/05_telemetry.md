@@ -39,7 +39,7 @@ Both packages check this file before collection.
 ## What goes into a report
 
 - Each Aqua Computer model seen over USB, once. Devices on aquabus alone
-  may be missing. An empty list gives `none`, a failed search may give `unknown`.
+  may be missing. AMPINEL, aquaduct and tubemeter count as `other`. An empty list gives `none`, a failed search may give `unknown`.
 - Host Linux distribution, desktop, kernel without custom build names
   and Coldplate service version. Versions include up to three numbers.
   Flatpak may see only the desktop's major version.
@@ -59,6 +59,7 @@ The [Worker](../tools/telemetry/worker.js) stores separate weekly totals
 per category in Cloudflare D1. It saves neither IP addresses nor individual
 reports. Each report clears totals outside the latest 52 weeks.
 Totals count reports, so we cannot tell how many people sent them.
+We publish these totals in [the survey](09%20survey.md).
 
 ## When another report is due
 

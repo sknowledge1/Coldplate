@@ -6,9 +6,12 @@ hardware. Nothing is changed or sent without your yes.
 
 | You have | Start it |
 |---|---|
-| Nothing installed | Use the standalone download, in [four steps with pictures](../CONTRIBUTING.md#help-with-a-device) |
-| Coldplate 0.8.0 or newer | Choose **Help → Create Device Report**. Older versions make only a text report, so use the standalone download |
-| Coldplate as a Flatpak | Use the standalone download. A Flatpak cannot run the tests |
+| Coldplate 0.8.0 or newer | Choose **Help → Create Device Report** |
+| An older Coldplate, a Flatpak or nothing installed | Download the collector for [Windows](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/coldplate-collect.exe) or [Linux](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/Coldplate-Collect.AppImage). It needs no installation |
+
+On Linux, allow the download to run in its file properties and open it
+outside Flatpak. Older versions of Coldplate make only a text report. A
+Flatpak cannot run the tests.
 
 Happy to run Windows in a virtual machine? Take
 [the recorder](https://github.com/sknowledge1/virtual_devices/blob/main/docs/recording.md)
@@ -16,6 +19,14 @@ first, as it also records every page of the Windows software. Everyone else
 takes the collector.
 
 ## The run
+
+<p>
+<a href="../docs/screenshots/collector/start-light.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/screenshots/collector/start-dark.png"><img src="../docs/screenshots/collector/start-light.png" alt="The collector's first page" width="260"></picture></a>
+<a href="../docs/screenshots/collector/check-light.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/screenshots/collector/check-dark.png"><img src="../docs/screenshots/collector/check-light.png" alt="The page where you check your devices" width="260"></picture></a>
+<a href="../docs/screenshots/collector/report-light.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/screenshots/collector/report-dark.png"><img src="../docs/screenshots/collector/report-light.png" alt="The page where you send the copy" width="260"></picture></a>
+</p>
+
+<sub>Pictures from <code>--demo</code> with made-up devices, where nothing is sent.</sub>
 
 1. **Questions.** Say what is connected to each output and whether aquabus cables
    connect your devices. If a pump shares an output with fans, choose
@@ -25,9 +36,9 @@ takes the collector.
    react. It shows the changes and the minutes, then asks for each device.
    Without a yes, that device is only read.
 3. **[Check](#what-becomes-public).** You see what the copy holds, your typed
-   answers, every name that was replaced and what was left out. If
-   virtual_devices already has recordings of your model and firmware, say
-   whether one is of the same device. The copy then only adds what is missing
+   answers, every name that was replaced and what was left out. Untick a
+   device to leave it out. If virtual_devices already has recordings of your
+   model and firmware, say whether one is of the same device. The copy then only adds what is missing
    there. If that folder already has test results, yours stay on your computer.
 4. **[Send](#sending).** You see each file. One last yes opens a pull request in
    [virtual_devices](https://github.com/sknowledge1/virtual_devices) from
@@ -189,9 +200,6 @@ Run one command. For downloads, use the folder containing the file.
 | Coldplate Flatpak | `flatpak run --command=coldplatectl io.github.sknowledge1.Coldplate collect` |
 | Standalone Linux | `./Coldplate-Collect.AppImage --cli` |
 | Windows PowerShell | `.\coldplate-collect.exe --cli` |
-
-Before Coldplate 0.8.0, `coldplatectl collect` makes only a text report. Use
-the standalone download to make a copy there.
 
 On Linux, the terminal goes through the same steps as the window. With its
 input or output in a file or pipe, it prints the text report and changes

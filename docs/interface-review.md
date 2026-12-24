@@ -32,8 +32,8 @@ Cancel once and make sure the original choice survives.
 Use the [demo](../CONTRIBUTING.md#before-you-open-a-pull-request)
 or a stand-in. Check light and dark themes, keyboard access and zoom.
 Try longer labels, including German. Check scrolled controls.
-[Demo snapshots](../tools/verify/README.md) show changes since the last
-approved picture. The Windows reference answers a separate question.
+A maintainer compares [demo snapshots](../tools/verify/README.md) with the
+last approved picture. The Windows reference answers a separate question.
 Would someone recognise the page and use the same steps?
 
 ## In the pull request

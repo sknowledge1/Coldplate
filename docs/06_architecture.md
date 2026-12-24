@@ -138,7 +138,8 @@ these requests. Logind removes udev access for inactive sessions.
 | Refused feature write | Retry the same report once for EPIPE or EAGAIN after that pause. Never retry a timeout, output write or aquaero edit. |
 
 These delays follow the kernel driver, acm-quadro and rgb-studio.
-See the [device notes](devices/adding-a-device.md) for evidence and limits.
+See the [sources](../CREDITS.md#facts-taken-without-code) and
+[OCTO notes](devices/octo-protocol.md#settings-report-0x03) for evidence and limits.
 
 A delayed save follows a fresh check of the device and the report
 written. A mismatch sends no save. In `coldplatectl` it fails, and a
@@ -161,8 +162,10 @@ clock's gates are separate and wait.
 | Shared reservation (open file description lock on byte 0) | Service input readers, the QUADRO and aquaero feeds, settings and names reads and write jobs | A direct write is refused. The service's own writer shares the reservation. |
 | Exclusive reservation, same byte | A direct `coldplatectl` write, before it reads pump marks or settings, until its last check | The service neither monitors, reads nor writes that device. It retries at its next look, every 5 s. |
 
-Reading in `coldplatectl` takes neither lock. The OCTO listener takes
-none either. Its port reserves before it reads settings.
+Reading in `coldplatectl` takes no reservation. The aquastream XT status,
+and `probe` on an aquastream XT, high flow USB or poweradjust 3, hold the
+write lock for their one status request. They are refused during a write.
+The OCTO listener takes neither lock. Its port reserves before it reads settings.
 `override` and `feed` take the OCTO's write lock and reservation before
 claiming bulk. The service's QUADRO feed keeps its monitor's handle.
 Its aquaero feed opens its own handle and takes only the reservation.
@@ -295,15 +298,15 @@ Keep the original bytes before writing. Verify the result before saving.
 Check the relevant [protocol version](../crates/coldplate-ipc/src/lib.rs)
 for edits, imports and undo.
 
-| Device | Review and recovery |
+| Device | Its own rules |
 |---|---|
-| [QUADRO](devices/quadro-protocol.md) | Track names and settings separately. Either write clears both reviews for every client. Match firmware and profile too. JSON excludes names and preserves the aquabus address. Confirm moves between 28 and 29 separately. Before writing, stage a before-and-after pair per serial, firmware, profile and report. Offer the previous report only while the device still shows the staged or last confirmed after-state. A one-slot restore writes that report only if it differs from the device in that RGBpx slot alone. |
-| [aquaero](devices/aquaero-protocol.md) | Check all 12 assignments for controller edits. Confirm each affected local fan, including both groups on a move. Aquabus slots need the exact group and a second confirmation in the window. Recheck every byte even with a matching revision. Undo must reproduce the original report exactly. Curve temperature and power share one history. |
-| [D5 NEXT](devices/d5next-protocol.md) | Match firmware and power-up count. Block calibration, display, pump, fan and lighting writes on alarm, missing coolant or a reached coolant limit. Alarm writes need the alarm word before and after writing, and stop on any alarm without a switch. A stored coolant limit outside the range for new ones must match the undo files again before writing. A `no-write` error means the worker refused before sending settings. Confirm the fan connector, or the lowest pump output. Pump and fan undo are separate groups. Undo preserves other groups. The service keeps the four profiles per serial and firmware and fills missing ones from the first read. A switch writes the whole stored report with the new number and stages its own pair. Undo on a page is offered only while the profile it was made in is active. A verified change updates the active profile if both matched before. |
-| [farbwerk 360](devices/farbwerk360-protocol.md) | Review lighting or offsets separately. Check the report before writing and around the save. Undo requires the saved result. The CLI and window use the same service requests for settings on one page, controller edits and JSON page restores. Only restores write directly. They use the device lock and recheck the full report before writing. The service answers explicit settings requests during its start delay. |
-| [high flow NEXT](devices/highflow-protocol.md) | Compare every byte after writing and around the save. Check alarm limits again on fresh readings. Monitoring changes check all enabled alarms and both flows. Confirm disconnected wiring for signal risks. JSON skips aquabus and USB current. Volume reset sends once without saving. The CLI and window use the same service requests for one-page `set` changes, RGBpx effect copies, names, volume resets and JSON page restores. Only restores write directly. They use the device lock. The service answers explicit requests during its start delay. |
-| [aquastream XT](devices/aquastream-xt-protocol.md) | Writes only the manual fan power. The status worker reads settings on its read-only handle, after a status read that matched the serial. A write runs on the same worker, which holds the lease, through a second, locked read-write handle. It rereads, compares every byte with the review, keeps the old and new report, writes back the length read, sends `02 05 00 00` and reads back. Undo needs the pump to still hold the written report. The original report goes back only while it differs in the fan power alone. Lengths other than 51, 52 or 66 bytes are refused. |
-| [LEAKSHIELD](devices/leakshield-protocol.md) | Live feed only. Recheck revision and sources. A changed source identity stops the feed. A later status confirms it. Nothing persists. |
+| QUADRO | [Review, undo and save](devices/quadro-protocol.md#saving) |
+| aquaero | [Service and window writes](devices/aquaero-protocol.md#service-and-window-writes) |
+| D5 NEXT | [Review, save and undo](devices/d5next-protocol.md#review-save-and-undo) |
+| farbwerk 360 | [Review and undo](devices/farbwerk360-protocol.md#review-and-undo) |
+| high flow NEXT | [Saving](devices/highflow-protocol.md#saving) |
+| aquastream XT | [Fan power writes](devices/aquastream-xt-protocol.md#fan-power-writes) |
+| LEAKSHIELD | Live feed only. Recheck revision and sources. A changed source identity stops the feed. A later status confirms it. Nothing persists. |
 
 For D5 NEXT, farbwerk 360 and high flow NEXT, rebuild one page of JSON
 changes against a fresh review. Check the serial, firmware, demo flag and
@@ -409,8 +412,8 @@ Direct CLI selection verifies the chosen controller after each report.
 | Feed | Constraints |
 |---|---|
 | OCTO | Scale and offset before conversion. Cut toward zero as [recorded](devices/octo-protocol.md#software-sensors-selector-0x04), after moving the value 1e-6 of a sent unit away from zero, so 0.29 does not lose a unit to binary rounding. Send `0x7FFF` for missing values or a controller source outside temperature and percentage. Expiry invokes fallback. |
-| QUADRO | Require status at most three seconds old. Check firmware and available profile. Truncate to hundredths of °C. Exclude remote sources and QUADRO software feedback. Losing all inputs clears slots. Removing the last assignment lets them expire. |
-| aquaero | Require structure 1200 and a status at most ten seconds old. New sources go only to the unit that edits follow. A saved one stays with its serial after another unit is chosen. Take °C and readings without a temperature unit. Exclude remote sources and software or virtual sensors of an aquaero or QUADRO, also through virtual sensors and OCTO software sensors. A thread sends, so a stalled transfer cannot hold up sampling. [Report `0x07`](devices/aquaero-protocol.md#report-0x07-software-sensors) lists the checks. |
+| QUADRO | [Packet `0x04`](devices/quadro-protocol.md#software-sensor-packet-0x04) lists the checks and sources. |
+| aquaero | [Report `0x07`](devices/aquaero-protocol.md#report-0x07-software-sensors) lists the checks and sources. A thread sends, so a stalled transfer cannot hold up sampling. |
 | LEAKSHIELD | Require matching source identity. USB sources need firmware ≥1000 and age ≤3 seconds, counted from the request for polled reports. |
 
 [Speed scales](../crates/coldplate-engine/src/session/scales.rs) affect
@@ -455,7 +458,8 @@ Opening the window from the tray waits up to 20 ms for the activation
 token. The desktop may hand it over a moment after the click. A service that
 started before the desktop has no display. It lets the user manager start the
 window with the desktop's variables. The Flatpak cannot. The window
-starts a missing service once. Closing the window leaves it running.
+starts a missing service once. Without systemd it starts it again if the
+last one ran for at least a minute. Closing the window leaves it running.
 Safe mode persists disabled modules until individually restored.
 See [desktop pages](03_page-editing.md).
 
@@ -634,7 +638,9 @@ read the sandbox's own config folder.
 | `settings/` | `engine.toml`, `automation.json`, private `accounts.json`, pages, charts, UI and machine mark |
 | `state/` | Service lock, window state, `crash.txt` with the last crash message and `state.json` with inputs, profile, recovery questions and shutdown guards |
 | `profiles/`, `baselines/` | Per-device profiles and first reports per firmware |
-| `found/`, `before-write/` | Unexpected settings, direct write backups and device-specific undo records |
+| `found/`, `before-write/` | Unexpected settings. Copies made before service and direct writes, and undo records. |
+| `octos/` | One full folder for each additional OCTO |
+| `exports/` | Exported data files |
 | `logs/`, `events/` | Data and event logs. Review before sharing. The service log can include the last three serial digits. |
 | `state/telemetry/` | Next report time for this computer |
 | `state/update-installed.json` | AppImage update to check on restart |
