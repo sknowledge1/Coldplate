@@ -71,6 +71,7 @@ export component Collector inherits Window {
     in property <bool> can-read-pages;
     in property <bool> reading-pages;
     in property <string> pages-read;
+    in property <string> pages-wanted;
     in-out property <[Ask]> asks;
     in property <[string]> about-outputs;
     in-out property <bool> asking;
@@ -296,7 +297,12 @@ export component Collector inherits Window {
                         }
                     }
                     Label { text: @tr("They show us how your device should look in Coldplate. Open the Windows software first. Its window comes to the front and goes through the pages by itself, about a minute for each device. No setting is changed."); muted: true; }
+                    if root.pages-wanted != "": Label { text: root.pages-wanted; }
                     if root.pages-read != "": Label { text: @tr("In your copy: {}", root.pages-read); }
+                }
+                if !root.can-read-pages && root.copied && root.pages-wanted != "": Card {
+                    Label { text: @tr("Pages of the Windows software"); strong: true; }
+                    Label { text: root.pages-wanted; muted: true; }
                 }
                 if root.pair: Card {
                     CheckBox {
