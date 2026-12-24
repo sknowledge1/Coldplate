@@ -23,7 +23,7 @@ pub(crate) use disk::{keep, save};
 #[cfg(any(windows, test))]
 pub(crate) use pages::is_reading;
 use reactions::{Hidden, LEFT_OUT};
-pub(crate) use same::{Known, known, needed, nothing_new};
+pub(crate) use same::{Known, known, needed, nothing_new, pages_wanted, without_pages};
 use write::{device_json, read_status, readme, setup, status_lines};
 
 type Files = BTreeMap<String, Vec<u8>>;

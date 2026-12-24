@@ -138,7 +138,10 @@ have not sent. Delete one there if you do not want to send it.
 
 ## Pages of the Windows software
 
-They show us how your device should look in Coldplate.
+They show us how your device should look in Coldplate. If virtual_devices has
+none of your model yet, the collector asks you for them, on Linux too.
+Take part only if the Windows software already opens the pages for you. Don’t
+buy, register or unlock anything for it.
 
 1. Open the Windows software as usual, not as administrator. Close its dialogs.
 2. On **Check Your Devices**, choose **Read the Pages**.
