@@ -3579,7 +3579,7 @@ msgstr ""
 
 #. {0} is a version number
 #: crates/coldplate-ui/src/update.rs
-msgid "Coldplate {0} is installed. It will start next time you open Coldplate."
+msgid "Coldplate {0} is installed. It takes effect once every Coldplate window is closed."
 msgstr ""
 
 #. a line of the event log; {0} is a version number
@@ -18641,10 +18641,6 @@ msgstr ""
 
 #: crates/coldplate-engine/src/update.rs
 msgid "Updates come through the software centre."
-msgstr ""
-
-#: crates/coldplate-ui/src/update.rs
-msgid "Updates take effect the next time you start Coldplate."
 msgstr ""
 
 #. {0} is a software sensor number, {1} lists outputs with their fallback power in brackets

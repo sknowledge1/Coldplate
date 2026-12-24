@@ -21,15 +21,7 @@ pub fn show(window: &crate::AppWindow, status: &Status) {
     let own = env!("CARGO_PKG_VERSION");
     let (detail, action, enabled) = match status.phase {
         Phase::Off => (off_reason().unwrap_or_default(), String::new(), false),
-        Phase::Idle => (
-            if updates.get_automatic() {
-                tr("Updates take effect the next time you start Coldplate.")
-            } else {
-                String::new()
-            },
-            tr("Check for Updates"),
-            true,
-        ),
+        Phase::Idle => (String::new(), tr("Check for Updates"), true),
         Phase::Checking => (tr("Looking for a new version…"), tr("Checking…"), false),
         Phase::UpToDate => (
             // i18n: {0} is a version number
@@ -65,7 +57,7 @@ pub fn show(window: &crate::AppWindow, status: &Status) {
         Phase::Installed => (
             // i18n: {0} is a version number
             trf(
-                "Coldplate {0} is installed. It will start next time you open Coldplate.",
+                "Coldplate {0} is installed. It takes effect once every Coldplate window is closed.",
                 &[version],
             ),
             if status.can_restart {
