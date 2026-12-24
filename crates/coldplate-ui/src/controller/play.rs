@@ -18,7 +18,7 @@ use super::settings::UiSettings;
 use super::{Awaiting, Controller, sync, sync_props};
 use crate::pages::palette::Colour;
 use crate::pages::{page_import, sensor_import};
-use crate::{BlockKindRow, BlockRow, ItemRow, Play, PortRow, ProfileRow, PropRow, WireRow};
+use crate::{App, BlockKindRow, BlockRow, ItemRow, Play, PortRow, ProfileRow, PropRow, WireRow};
 
 const BLOCK_WIDTH: f32 = 180.0;
 const HEAD: f32 = 26.0;
@@ -523,7 +523,48 @@ impl Controller {
         self.refresh_hotkeys();
     }
 
+    pub(super) fn held_back(&mut self, request: &Request, kind: &Awaiting) -> bool {
+        if self.settings_arrived
+            || !matches!(
+                request,
+                Request::SetLogs { .. }
+                    | Request::SetExports { .. }
+                    | Request::SetInputs { .. }
+                    | Request::SetVirtualSensors { .. }
+                    | Request::SetActions { .. }
+                    | Request::SetHotkeys { .. }
+                    | Request::SetService { .. }
+                    | Request::SetAccounts { .. }
+            )
+        {
+            return false;
+        }
+        match kind {
+            Awaiting::Play => self.play_refused(),
+            Awaiting::Exports => self.exports_refused(),
+            _ => {}
+        }
+        let connected = self
+            .window
+            .upgrade()
+            .is_some_and(|window| window.global::<App>().get_service_connected());
+        self.problem(&if connected {
+            tr("Wait for the service to read its settings, then try again.")
+        } else {
+            tr("The service cannot be reached. Start it, then try again.")
+        });
+        true
+    }
+
+    pub(super) fn set_settings_arrived(&mut self, arrived: bool) {
+        self.settings_arrived = arrived;
+        if let Some(window) = self.window.upgrade() {
+            window.global::<App>().set_service_ready(arrived);
+        }
+    }
+
     pub(super) fn service_arrived(&mut self, settings: ServiceSettings, shutdowns: Vec<u64>) {
+        self.set_settings_arrived(true);
         self.play.confirmed.service.clone_from(&settings);
         self.play.service = settings;
         self.play.shutdowns = shutdowns;

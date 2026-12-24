@@ -461,7 +461,12 @@ export component ServicePage inherits Rectangle {
 
         if App.service-connected && App.missing-feeds.length > 0: MissingFeeds { }
 
-        if App.service-connected: Panel {
+        if App.service-connected && !App.service-ready: Label {
+            color: Theme.text-dim;
+            text: @tr("Settings appear here once the service has read them.");
+        }
+
+        if App.service-ready: Panel {
             title: @tr("Service Administration");
             PropList {
                 height: self.needed;
@@ -506,7 +511,7 @@ export component ServicePage inherits Rectangle {
             }
         }
 
-        if App.service-connected: Panel {
+        if App.service-ready: Panel {
             title: @tr("Automation Settings");
             LockedProps {
                 settings: Play.module-settings;
@@ -523,7 +528,7 @@ export component ServicePage inherits Rectangle {
             }
         }
 
-        if App.service-connected: Panel {
+        if App.service-ready: Panel {
             title: @tr("Hardware Monitor");
             PropList {
                 height: self.needed;
@@ -763,7 +768,12 @@ export component RemotePage inherits Rectangle {
                 : @tr("Not encrypted: others in this network can read the values. Use it only in a network you trust.");
         }
 
-        if App.service-connected: Panel {
+        if App.service-connected && !App.service-ready: Label {
+            color: Theme.text-dim;
+            text: @tr("Settings appear here once the service has read them.");
+        }
+
+        if App.service-ready: Panel {
             title: @tr("Web Page");
             Label {
                 color: Theme.text-dim;
