@@ -1,6 +1,9 @@
-export enum PageKind { other, sensors, pump, fan, alarms, rgbpx, display, aquabus, profiles }
+import { DeviceView } from "state-shared.slint";
 
-export struct WantedPage {
+export enum PageKind { other, sensors, pump, fan, alarms, rgbpx, display, aquabus, profiles, standby, names, system }
+
+export struct DevicePage {
+    view: DeviceView,
     kind: PageKind,
     name: string,
     request: string,
@@ -23,7 +26,8 @@ export struct OtherDevice {
     leakshield: bool,
     usb-problem: string,
     readable: bool,
-    missing: [WantedPage],
+    expandable: bool,
+    pages: [DevicePage],
     expanded: bool,
     quadro: bool,
     farbwerk: bool,

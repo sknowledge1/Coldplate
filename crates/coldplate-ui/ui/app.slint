@@ -272,6 +272,13 @@ export component AppWindow inherits Window {
         App.other-device-shown();
     }
 
+    pure function has-page(device: OtherDevice, view: DeviceView) -> bool {
+        if view == DeviceView.sensors { return device.readable; }
+        if view == DeviceView.details { return true; }
+        if device.xt { return App.can-read-xt; }
+        return view != DeviceView.fans || device.d5next || !device.hwmon;
+    }
+
     in-out property <bool> nav-open: true;
     in-out property <bool> data-log-open;
     in-out property <bool> device-open: Octo.connected || App.other-devices.length == 0;
@@ -353,7 +360,7 @@ export component AppWindow inherits Window {
             if App.other-view == DeviceView.rgb { return @tr("RGB Outputs"); }
             if App.other-view == DeviceView.rgbpx { return "RGBpx"; }
             if App.other-view == DeviceView.missing {
-                return device.missing[App.other-missing].name;
+                return device.pages[App.other-missing].name;
             }
             if device.readable { return @tr("Settings"); }
             return device.name;
@@ -608,7 +615,7 @@ export component AppWindow inherits Window {
                                     NavHeader {
                                         text: other.device.name;
                                         subtitle: other.device.usb-port == "" ? "" : @tr("USB port {}", other.device.usb-port);
-                                        expandable: other.device.readable || other.device.missing.length > 0;
+                                        expandable: other.device.expandable;
                                         expanded: other.device.expanded;
                                         selected: other.selected && !self.expanded;
                                         sorting: root.page == Page.sorting;
@@ -625,125 +632,28 @@ export component AppWindow inherits Window {
                                         }
                                     }
                                     if other.device.expanded: VerticalLayout {
-                                        if other.device.readable: NavItem {
-                                            text: @tr("Sensors");
-                                            icon: Icons.gauge;
-                                            selected: other.selected && App.other-view == DeviceView.sensors;
-                                            clicked => { root.show-device(device-place, DeviceView.sensors); }
-                                        }
-                                        if other.device.d5next: NavItem {
-                                            text: @tr("Pump");
-                                            icon: Icons.mode-curve;
-                                            selected: other.selected && App.other-view == DeviceView.pump;
-                                            clicked => { root.show-device(device-place, DeviceView.pump); }
-                                        }
-                                        if other.device.d5next: NavItem {
-                                            text: @tr("Fan");
-                                            icon: Icons.fan;
-                                            selected: other.selected && App.other-view == DeviceView.fans;
-                                            clicked => { root.show-device(device-place, DeviceView.fans); }
-                                        }
-                                        if other.device.xt && App.can-read-xt: NavItem {
-                                            text: @tr("Pump");
-                                            icon: Icons.mode-curve;
-                                            selected: other.selected && App.other-view == DeviceView.pump;
-                                            clicked => { root.show-device(device-place, DeviceView.pump); }
-                                        }
-                                        if other.device.xt && App.can-read-xt: NavItem {
-                                            text: @tr("Fan");
-                                            icon: Icons.fan;
-                                            selected: other.selected && App.other-view == DeviceView.fans;
-                                            clicked => { root.show-device(device-place, DeviceView.fans); }
-                                        }
-                                        if other.device.highflow || other.device.d5next || (other.device.xt && App.can-read-xt): NavItem {
-                                            text: @tr("Alarms");
-                                            icon: Icons.bell;
-                                            selected: other.selected && App.other-view == DeviceView.alarms;
-                                            clicked => { root.show-device(device-place, DeviceView.alarms); }
-                                        }
-                                        if other.device.highflow || other.device.d5next: NavItem {
-                                            text: @tr("Display");
-                                            icon: Icons.monitor;
-                                            selected: other.selected && App.other-view == DeviceView.display;
-                                            clicked => { root.show-device(device-place, DeviceView.display); }
-                                        }
-                                        if other.device.d5next: NavItem {
-                                            text: @tr("Profiles");
-                                            icon: Icons.layers;
-                                            selected: other.selected && App.other-view == DeviceView.profiles;
-                                            clicked => { root.show-device(device-place, DeviceView.profiles); }
-                                        }
-                                        if other.device.highflow: NavItem {
-                                            text: @tr("Standby");
-                                            icon: Icons.moon;
-                                            selected: other.selected && App.other-view == DeviceView.standby;
-                                            clicked => { root.show-device(device-place, DeviceView.standby); }
-                                        }
-                                        if other.device.highflow: NavItem {
-                                            text: @tr("Aquabus");
-                                            icon: Icons.remote;
-                                            selected: other.selected && App.other-view == DeviceView.aquabus;
-                                            clicked => { root.show-device(device-place, DeviceView.aquabus); }
-                                        }
-                                        if other.device.highflow: NavItem {
-                                            text: @tr("USB Current");
-                                            icon: Icons.gauge;
-                                            selected: other.selected && App.other-view == DeviceView.usb-current;
-                                            clicked => { root.show-device(device-place, DeviceView.usb-current); }
-                                        }
-                                        if other.device.readable && !other.device.hwmon && !other.device.farbwerk && !other.device.d5next && !other.device.xt: NavItem {
-                                            text: other.device.quadro ? @tr("Fans") : @tr("Outputs");
-                                            icon: Icons.fan;
-                                            selected: other.selected && App.other-view == DeviceView.fans;
-                                            clicked => { root.show-device(device-place, DeviceView.fans); }
-                                        }
-                                        if other.device.aquaero: NavItem {
-                                            text: @tr("Controllers");
-                                            icon: Icons.mode-curve;
-                                            selected: other.selected && App.other-view == DeviceView.controllers;
-                                            clicked => { root.show-device(device-place, DeviceView.controllers); }
-                                        }
-                                        if other.device.farbwerk-usb: NavItem {
-                                            text: @tr("RGB Outputs");
-                                            icon: Icons.bulb;
-                                            selected: other.selected && App.other-view == DeviceView.rgb;
-                                            clicked => { root.show-device(device-place, DeviceView.rgb); }
-                                        }
-                                        if other.device.quadro || other.device.highflow || other.device.farbwerk || other.device.d5next: NavItem {
-                                            text: "RGBpx";
-                                            icon: Icons.bulb;
-                                            selected: other.selected && App.other-view == DeviceView.rgbpx;
-                                            clicked => { root.show-device(device-place, DeviceView.rgbpx); }
-                                        }
-                                        if other.device.quadro || other.device.highflow: NavItem {
-                                            text: @tr("Names");
-                                            icon: Icons.list;
-                                            selected: other.selected && App.other-view == DeviceView.names;
-                                            clicked => { root.show-device(device-place, DeviceView.names); }
-                                        }
-                                        for page[index] in other.device.missing: NavItem {
-                                            text: page.name;
-                                            icon: page.kind == PageKind.sensors ? Icons.gauge
-                                                : page.kind == PageKind.pump ? Icons.mode-curve
-                                                : page.kind == PageKind.fan ? Icons.fan
-                                                : page.kind == PageKind.alarms ? Icons.bell
-                                                : page.kind == PageKind.rgbpx ? Icons.bulb
-                                                : page.kind == PageKind.display ? Icons.monitor
-                                                : page.kind == PageKind.aquabus ? Icons.remote
-                                                : page.kind == PageKind.profiles ? Icons.layers
-                                                : Icons.help;
-                                            missing: true;
-                                            selected: other.selected && App.other-view == DeviceView.missing && App.other-missing == index;
-                                            clicked => {
-                                                App.other-missing = index;
-                                                root.show-device(device-place, DeviceView.missing);
+                                        for page[index] in other.device.pages: VerticalLayout {
+                                            if root.has-page(other.device, page.view): NavItem {
+                                                text: page.name;
+                                                icon: page.kind == PageKind.sensors ? Icons.gauge
+                                                    : page.kind == PageKind.pump ? Icons.mode-curve
+                                                    : page.kind == PageKind.fan ? Icons.fan
+                                                    : page.kind == PageKind.alarms ? Icons.bell
+                                                    : page.kind == PageKind.rgbpx ? Icons.bulb
+                                                    : page.kind == PageKind.display ? Icons.monitor
+                                                    : page.kind == PageKind.aquabus ? Icons.remote
+                                                    : page.kind == PageKind.profiles ? Icons.layers
+                                                    : page.kind == PageKind.standby ? Icons.moon
+                                                    : page.kind == PageKind.names ? Icons.list
+                                                    : page.kind == PageKind.system ? Icons.gear
+                                                    : Icons.help;
+                                                missing: page.view == DeviceView.missing;
+                                                selected: other.selected && App.other-view == page.view && (!self.missing || App.other-missing == index);
+                                                clicked => {
+                                                    if self.missing { App.other-missing = index; }
+                                                    root.show-device(device-place, page.view);
+                                                }
                                             }
-                                        }
-                                        NavItem {
-                                            text: @tr("System");
-                                            icon: Icons.gear;
-                                            selected: other.selected && App.other-view == DeviceView.details;
-                                            clicked => { root.show-device(device-place, DeviceView.details); }
                                         }
                                     }
                                 }

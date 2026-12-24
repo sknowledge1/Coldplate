@@ -15,7 +15,7 @@ pub const CONTROLLER_SPEEDS: [(i32, i32, i32, i32, i32); 5] = [
 ];
 
 pub fn speed_changes(fan: Fan, speed: i32) -> [(Setting, i32); 5] {
-    let (p, i, d, reset_time, hysteresis) = CONTROLLER_SPEEDS[(2 - speed.clamp(-2, 2)) as usize];
+    let [p, i, d, reset_time, hysteresis] = speed_factors(speed);
     [
         (Setting::FactorP(fan), p),
         (Setting::FactorI(fan), i),
@@ -25,19 +25,28 @@ pub fn speed_changes(fan: Fan, speed: i32) -> [(Setting, i32); 5] {
     ]
 }
 
+pub const USER_DEFINED: usize = CONTROLLER_SPEEDS.len();
+
+pub fn speed_factors(speed: i32) -> [i32; 5] {
+    CONTROLLER_SPEEDS[(2 - speed.clamp(-2, 2)) as usize].into()
+}
+
+pub fn factors_choice(factors: [i32; 5]) -> usize {
+    CONTROLLER_SPEEDS
+        .iter()
+        .position(|speed| *speed == factors.into())
+        .unwrap_or(USER_DEFINED)
+}
+
 pub fn speed_choice(settings: &Settings, fan: Fan) -> usize {
     let get = |setting: Setting| settings.get(setting);
-    let factors = (
+    factors_choice([
         get(Setting::FactorP(fan)),
         get(Setting::FactorI(fan)),
         get(Setting::FactorD(fan)),
         get(Setting::ResetTime(fan)),
         get(Setting::Hysteresis(fan)),
-    );
-    CONTROLLER_SPEEDS
-        .iter()
-        .position(|speed| *speed == factors)
-        .unwrap_or(CONTROLLER_SPEEDS.len())
+    ])
 }
 
 pub fn follow_changes(

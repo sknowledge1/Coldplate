@@ -1,6 +1,7 @@
 import { ConfirmationActions } from "workflow-actions.slint";
 import { ChangeRow } from "controller-output.slint";
 import { DeviceNamed } from "d5next-pump.slint";
+import { PageChanges } from "d5next-profiles.slint";
 import { Brightness, BrightnessMode } from "workflow-lighting.slint";
 import { App, D5Lighting, D5Setup, PropRow } from "state.slint";
 import { Theme } from "theme.slint";
@@ -59,7 +60,7 @@ component LightReview inherits Panel {
             before: root.old.effect;
             after: root.new.effect;
         }
-        if root.old.hue != root.new.hue || root.old.saturation != root.new.saturation: HorizontalLayout {
+        if root.old.hue != root.new.hue || root.old.saturation != root.new.saturation || root.old.value != root.new.value: HorizontalLayout {
             alignment: start;
             spacing: 12px;
             Note { width: 200px; text: @tr("Base colour"); }
@@ -69,6 +70,7 @@ component LightReview inherits Panel {
             Swatch { colour: root.new.colour; }
             Note { text: root.new.colour.text; font-weight: 600; }
         }
+        PageChanges { changes: root.setup.light-changes; }
     }
     if !root.setup.has-alarms: Notice {
         warning: true;
@@ -121,6 +123,7 @@ export component PumpLighting inherits VerticalLayout {
                 label: @tr("Effect");
                 choices: root.lights.effects;
                 choice: root.lights.selected;
+                enabled: root.lights.effects-editable;
                 chosen(i) => { App.edit-d5-light("effect", "\{i}"); }
             }
             if !root.lights.known: Note { text: root.lights.effect; }
@@ -131,6 +134,34 @@ export component PumpLighting inherits VerticalLayout {
             label-width: 120px;
             scope: root.setup.session;
             set(key, value) => { App.edit-d5-light(key, value); }
+        }
+        if root.lights.known && root.lights.rainbow: VerticalLayout {
+            spacing: 6px;
+            PropLine {
+                setting: root.lights.speed;
+                label-width: 120px;
+                enabled: root.lights.effects-editable;
+                scope: root.setup.session;
+                set(key, value) => { App.edit-d5-light(key, value); }
+            }
+            PropLine {
+                setting: root.lights.range;
+                label-width: 120px;
+                enabled: root.lights.effects-editable;
+                scope: root.setup.session;
+                set(key, value) => { App.edit-d5-light(key, value); }
+            }
+            PropLine {
+                setting: root.lights.reverse;
+                label-width: 120px;
+                enabled: root.lights.effects-editable;
+                scope: root.setup.session;
+                set(key, value) => { App.edit-d5-light(key, value); }
+            }
+        }
+        if root.lights.known && !root.lights.effects-editable: Note {
+            text: @tr("Update the Coldplate service to change these D5 NEXT settings.");
+            color: Theme.text-dim;
         }
         if !root.lights.known: Note {
             text: @tr("Coldplate cannot change this effect or its colour. The switch and the brightness still work.");

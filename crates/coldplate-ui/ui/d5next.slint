@@ -366,6 +366,7 @@ component PumpAlarms inherits VerticalLayout {
 export component PumpSettingsPage inherits VerticalLayout {
     in property <string> serial;
     in property <length> page-width;
+    in property <length> page-top;
     in property <length> page-height;
     property <D5Setup> setup: App.d5-setup;
     property <bool> alarms: App.other-view == DeviceView.alarms;
@@ -431,6 +432,8 @@ export component PumpSettingsPage inherits VerticalLayout {
         serial: root.serial;
         pump: root.pump;
         editable: root.can-edit && root.refused == "";
+        page-top: root.page-top;
+        page-height: root.page-height;
     }
     if root.lighting && root.known: PumpLighting { serial: root.serial; }
     if root.alarms: PumpAlarms { }

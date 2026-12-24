@@ -11,6 +11,13 @@ a flow reading. Without a sensor the pump shows no flow below 80 l/h.
 One pump without a reading stayed at its minimum power in this mode, so
 set a minimum that is safe for your loop.
 
+**Controller speed** under **Target temperature** on **Pump** and **Fan**
+sets how fast the output follows the temperature. Choose one of five
+speeds, or **User defined** to set P, I, D, the reset time and the
+hysteresis yourself. A high P can drop the output to 0 % when the
+temperature is far from the target. This was measured on the OCTO only.
+The setting is untested on a real pump.
+
 **Profiles** holds four sets of the pump's settings. Coldplate keeps them
 on this computer, for this pump and its firmware. All four start as a copy
 of the settings Coldplate first reads. Choosing a profile writes all of
@@ -45,6 +52,15 @@ both sources. Coldplate cannot change a source. Restoring a power preset
 keeps the current source. If the service is too old to check the source,
 only power presets appear in the recovery choices. Update the service
 to restore targets and curves from history.
+
+On **RGBpx**, another effect starts with its default settings. Choosing
+the stored effect again before saving brings its own settings back.
+Choosing the effect that is already chosen keeps your unsaved changes. On
+Rotating rainbow you can also set the speed, the colour range and the
+direction. The base colour has its own brightness. **Brightness** under
+**All LEDs** dims everything. An older service changes only the switch,
+brightness and base colour, and a base colour then also sets the
+brightness for all LEDs. This is untested on a real pump.
 
 If Coldplate could not confirm a pump change, check **Pump** before
 saving lighting. Saving the lighting may save that pump change too.

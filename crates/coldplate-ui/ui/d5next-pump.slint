@@ -3,7 +3,7 @@ import { Theme } from "theme.slint";
 import { Notice, Panel, Toggle, Units, ValueBar } from "widgets.slint";
 import { ConfirmationActions } from "workflow-actions.slint";
 import { ChannelHistory } from "fan-parts.slint";
-import { ChangeRow, OutputMode, SavedOutput } from "controller-output.slint";
+import { ChangeRow, OutputMode, OverflowWarning, SavedOutput, TargetControl } from "controller-output.slint";
 import { PowerLimits } from "controller-controls.slint";
 import { Curve } from "controller-curve.slint";
 import { Note } from "device-readings.slint";
@@ -72,7 +72,8 @@ component ControlReview inherits Panel {
     pure function flow(value: int) -> string {
         return "\{(Units.flow-shown(value) / Units.flow-scale).to-fixed(Units.flow-decimals)} \{Units.flow-unit}";
     }
-    pure function display(value: int, change: D5FanChange) -> string {
+    pure function display(value: int, text: string, change: D5FanChange) -> string {
+        if text != "" { return text; }
         if change.mode {
             return value == 0 ? @tr("Power preset") : value == 1 ? @tr("Target temperature") : value == 2 ? @tr("Curve controller") : @tr("Flow");
         }
@@ -88,8 +89,8 @@ component ControlReview inherits Panel {
         spacing: 6px;
         for change in (root.pump ? root.setup.pump-changes : root.setup.fan-changes): ChangeRow {
             label: change.label;
-            before: root.display(change.before, change);
-            after: root.display(change.after, change);
+            before: root.display(change.before, change.before-text, change);
+            after: root.display(change.after, change.after-text, change);
         }
     }
     Note {
@@ -104,6 +105,7 @@ component ControlReview inherits Panel {
         text: @tr("Controller source (unconfirmed): {}. Check its reading and the fallback power.", root.output.fan.source-name);
     }
     if root.output.fan.mode != 0 && root.missing != "": Notice { warning: true; text: root.missing; }
+    if TargetControl.overflows(root.output.fan): OverflowWarning { fan: root.output.fan; untested: true; }
     if !root.setup.has-alarms: Notice {
         warning: true;
         text: @tr("The pump did not report its alarm state.");
@@ -182,6 +184,8 @@ export component PumpOutput inherits VerticalLayout {
     in property <string> serial;
     in property <bool> pump;
     in property <bool> editable;
+    in property <length> page-top;
+    in property <length> page-height;
     property <D5Setup> setup: App.d5-setup;
     property <FanSetup> output: root.pump ? root.setup.pump : root.setup.fan;
     property <PumpChannel> live: root.pump ? App.d5-readings.pump : App.d5-readings.fan;
@@ -197,6 +201,8 @@ export component PumpOutput inherits VerticalLayout {
             speed-fraction: root.top > 0 && root.rpm >= 0 ? root.rpm / root.top : 0;
             top: root.top;
             label: @tr("Rotation speed and current over time, now {0} and {1}", root.live.speed, root.live.current);
+            page-top: root.page-top;
+            page-height: root.page-height;
         }
     }
     if root.setup.firmware > 0 && root.setup.review: ControlReview {
@@ -207,6 +213,7 @@ export component PumpOutput inherits VerticalLayout {
         session: root.setup.session * 20;
         setup: root.output;
         source-warning: root.missing;
+        speed-problem: root.setup.speed-problem;
         has-flow: root.pump && App.can-edit-d5-pages;
         measured-flow: App.d5-readings.flow;
         pending: (root.pump ? root.setup.pump-changes : root.setup.fan-changes).length > 0;
