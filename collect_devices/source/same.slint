@@ -1,5 +1,4 @@
-import { ComboBox } from "std-widgets.slint";
-import { Card, Label } from "parts.slint";
+import { Card, Choice, Label } from "parts.slint";
 
 export struct SameAsk {
     device: string,
@@ -19,11 +18,11 @@ export component SameUnit inherits Card {
     for item[index] in SameState.asks: HorizontalLayout {
         spacing: 12px;
         Label { text: item.device; horizontal-stretch: 1; }
-        ComboBox {
+        Choice {
             width: 250px;
             model: item.choices;
             current-index <=> item.chosen;
-            accessible-label: item.device + " · " + SameState.text;
+            label: item.device + ": " + SameState.text;
             selected => { SameState.answer(index, self.current-index); }
         }
     }

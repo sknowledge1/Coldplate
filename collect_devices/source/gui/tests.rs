@@ -542,8 +542,8 @@ mod window {
     use slint::platform::{PointerEventButton, WindowEvent};
     use slint::{LogicalPosition, LogicalSize};
 
-    use super::super::Ask;
     use super::super::send::tests::offscreen;
+    use super::super::{Ask, SameAsk, SameState};
     use super::*;
     use crate::ask::{Reply, Topic, questions};
     use crate::{Report, demo};
@@ -618,23 +618,11 @@ mod window {
         }
     }
 
-    #[test]
-    fn the_mouse_wheel_never_changes_an_answer() {
-        let ui = collector();
-        let asks = ["one", "two"].map(|text| Ask {
-            text: text.into(),
-            choices: ["Not sure", "Fan", "Pump", "Nothing"].map(<_>::from)[..].into(),
-            ..Ask::default()
-        });
-        ui.set_asks(asks[..].into());
-        ui.set_asking(true);
-        show(&ui);
-        let answers = Rc::new(Cell::new(None));
-        let given = answers.clone();
-        ui.on_answer(move |_, chosen, _| given.set(Some(chosen)));
+    fn turn_the_wheel(ui: &Collector, answers: &Cell<Option<i32>>) {
+        show(ui);
         let pick = |y, n: u8| {
-            click(&ui, 540., y);
-            click(&ui, 540., y + 34. * f32::from(n));
+            click(ui, 540., y);
+            click(ui, 540., y + 34. * f32::from(n));
             answers.take()
         };
         let y = (100..600)
@@ -652,6 +640,41 @@ mod window {
         }
         assert_eq!(pick(y, 2), Some(2));
         assert_eq!(pick(y, 0), Some(0));
+    }
+
+    #[test]
+    fn the_mouse_wheel_never_changes_an_answer() {
+        let ui = collector();
+        let asks = ["one", "two"].map(|text| Ask {
+            text: text.into(),
+            choices: ["Not sure", "Fan", "Pump", "Nothing"].map(<_>::from)[..].into(),
+            ..Ask::default()
+        });
+        ui.set_asks(asks[..].into());
+        ui.set_asking(true);
+        let answers = Rc::new(Cell::new(None));
+        let given = answers.clone();
+        ui.on_answer(move |_, chosen, _| given.set(Some(chosen)));
+        turn_the_wheel(&ui, &answers);
+    }
+
+    #[test]
+    fn the_mouse_wheel_never_changes_the_folder_of_a_device() {
+        let ui = collector();
+        let state = ui.global::<SameState>();
+        let folders = ["Not sure", "No", "octo-1021", "octo-1021-2"].map(<_>::from);
+        let ask = SameAsk {
+            device: "OCTO".into(),
+            choices: folders[..].into(),
+            chosen: 0,
+        };
+        state.set_asks([ask][..].into());
+        ui.set_copied(true);
+        ui.set_step(2);
+        let answers = Rc::new(Cell::new(None));
+        let given = answers.clone();
+        state.on_answer(move |_, chosen| given.set(Some(chosen)));
+        turn_the_wheel(&ui, &answers);
     }
 
     #[test]
