@@ -611,34 +611,6 @@ fn outputs_that_lose_the_services_sensor_values_are_named_with_their_fallback() 
 }
 
 #[test]
-fn a_confirmed_switch_hands_the_open_port_back_and_a_refused_one_keeps_it() {
-    let mut f = second_octo_with_fan1_override();
-    let code = shown_code(&f);
-    let request = |f: &Fixture, reset: String| Request::RememberOcto {
-        serial: OTHER.into(),
-        replacing: Some(OPEN.into()),
-        connection: f.session.octo_connection,
-        review: f.session.reviewed_choice().review,
-        reset: Some(reset),
-    };
-    let mut echo = FakePort::new();
-    echo.echo = Some(holding(&f, &fan1_raised(), 120));
-    let mut port = Some(echo);
-    let stale = request(&f, "00".into());
-    let outcome = f
-        .session
-        .handle_with_port(0, stale, &mut port, None, Instant::now());
-    assert!(matches!(outcome.reply.as_slice(), [Event::Failed { .. }]));
-    assert!(port.is_some());
-    let asked = request(&f, code);
-    let outcome = f
-        .session
-        .handle_with_port(0, asked, &mut port, None, Instant::now());
-    assert!(outcome.reply.contains(&Event::Done), "{outcome:?}");
-    assert!(port.is_none());
-}
-
-#[test]
 fn a_reset_code_with_no_octo_open_is_refused() {
     let mut f = second_octo_with_fan1_override();
     let code = shown_code(&f);

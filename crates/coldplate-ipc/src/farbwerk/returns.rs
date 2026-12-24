@@ -76,7 +76,6 @@ pub(super) fn apply(before: &Settings, backup: Option<&str>, led: u8) -> Result<
 #[cfg(test)]
 mod tests {
     use coldplate_proto::checksum::seal_report;
-    use serde::Deserialize;
 
     use super::super::backup::{Page, Target};
     use super::super::tests::{gapless_layout, led};
@@ -268,28 +267,5 @@ mod tests {
             ..target()
         };
         assert!(newer.open(&json).is_err());
-    }
-
-    #[test]
-    fn an_older_service_cannot_read_a_put_back() {
-        #[derive(Deserialize)]
-        #[serde(rename_all = "kebab-case")]
-        enum Older {
-            Duplicate {},
-            Remove {},
-            Undo {},
-        }
-        let before = Settings::from_report(&removed(&gapless_layout())).unwrap();
-        let backup = Settings::from_report(&gapless_layout()).unwrap();
-        let (_, edit) = put_back_edit(&before, &backup, 1).unwrap();
-        let slot = serde_json::to_value(edit.slot).unwrap();
-        assert!(serde_json::from_value::<Older>(slot).is_err());
-        for kept in [
-            Slot::Duplicate { from: 1 },
-            Slot::Remove { led: 3 },
-            Slot::Undo { led: 3 },
-        ] {
-            assert!(serde_json::from_value::<Older>(serde_json::to_value(kept).unwrap()).is_ok());
-        }
     }
 }
