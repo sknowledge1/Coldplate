@@ -667,6 +667,7 @@ impl Session {
             Request::ReadD5NextSettings { .. }
             | Request::CalibrateD5Next { .. }
             | Request::SetD5NextAlarmLimit { .. }
+            | Request::SetD5NextSensors { .. }
             | Request::SetD5NextAlarms { .. }
             | Request::SetD5NextDisplay { .. }
             | Request::SwitchD5NextProfile { .. }

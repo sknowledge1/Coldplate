@@ -12,13 +12,13 @@ use coldplate_device::d5next::D5Next;
 use coldplate_device::hidraw::{self, Found};
 use coldplate_ipc::d5next::{
     Edit, Lighting, ProfileKeep, Snapshot, alarm_changes, display_changes, fan_changes,
-    pump_changes,
+    pump_changes, sensor_changes,
 };
 use coldplate_ipc::i18n::{tr, tr_later, trf};
 use coldplate_ipc::{Event, HostSensorInfo, Unit};
 use coldplate_proto::d5next::{
-    AlarmField, Channel, DisplayField, FanField, SOFTWARE_SENSOR_COUNT, STATUS_REPORT_ID, Settings,
-    Status, USB_PRODUCT_ID,
+    AlarmField, Channel, DisplayField, FanField, SOFTWARE_SENSOR_COUNT, STATUS_REPORT_ID,
+    SensorField, Settings, Status, USB_PRODUCT_ID,
 };
 
 use self::profiles::{described, fill_profiles, keep_profile, save_profile};
@@ -443,7 +443,10 @@ impl Group {
                     && reviewed.original_pump == current.original_pump
             }
             Self::Calibration => {
-                reviewed.previous == current.previous && reviewed.original == current.original
+                reviewed.previous == current.previous
+                    && reviewed.original == current.original
+                    && reviewed.previous_sensors == current.previous_sensors
+                    && reviewed.original_sensors == current.original_sensors
             }
             Self::Lighting => {
                 reviewed.previous_lighting == current.previous_lighting
@@ -476,9 +479,11 @@ impl Group {
     fn copy(self, from: &Settings, to: &mut Settings) -> Option<()> {
         match self {
             Self::Calibration => {
-                let offset = from.coolant_correction_centidegrees();
-                if to.coolant_correction_centidegrees() != offset {
-                    *to = to.with_offset(offset).ok()?;
+                for field in SensorField::ALL {
+                    let value = field.get(from);
+                    if field.get(to) != value {
+                        *to = to.restoring_sensor(field, value).ok()?;
+                    }
                 }
             }
             Self::Alarms => {
@@ -552,7 +557,11 @@ fn recall(dir: &Path, current: &Settings, snapshot: &mut Snapshot) {
                 }
             })
     };
-    snapshot.previous = undo(Group::Calibration).map(|old| old.coolant_correction_centidegrees());
+    if let Some(old) = undo(Group::Calibration) {
+        let offset = old.coolant_correction_centidegrees();
+        snapshot.previous = (current.coolant_correction_centidegrees() != offset).then_some(offset);
+        snapshot.previous_sensors = sensor_changes(current, &old);
+    }
     if let Some(old) = undo(Group::Alarms) {
         let limit = old.alarm_coolant_limit_centidegrees();
         snapshot.previous_alarm_limit =
@@ -582,6 +591,9 @@ fn recall(dir: &Path, current: &Settings, snapshot: &mut Snapshot) {
             .is_ok()
             .then(|| old.alarm_coolant_limit_centidegrees());
         let restores = |group: Group| group.copy(&old, &mut current.clone()).is_some();
+        if restores(Group::Calibration) {
+            snapshot.original_sensors = sensor_changes(current, &old);
+        }
         if restores(Group::Alarms) {
             snapshot.original_alarms = alarm_changes(current, &old);
         }
@@ -809,7 +821,7 @@ fn run(
     let store = ProfileStore::new(folders.profiles, &name);
     let (status, current) = if let Some((review, edit)) = &write {
         let group = match edit {
-            Edit::Calibration(_) => Group::Calibration,
+            Edit::Calibration(_) | Edit::Sensors(_) => Group::Calibration,
             Edit::Alarms(_) => Group::Alarms,
             Edit::Display(_) => Group::Display,
             Edit::Fan(_) => Group::Fan,

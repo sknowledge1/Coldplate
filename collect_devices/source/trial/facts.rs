@@ -60,6 +60,7 @@ pub(crate) struct Facts {
     pub warm_alarm: bool,
     pub truth: bool,
     pub least: (u16, u16),
+    pub flow_floor: Option<u16>,
     pub found: Vec<Option<Turn>>,
     pub net: Option<bool>,
 }

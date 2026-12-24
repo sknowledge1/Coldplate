@@ -211,6 +211,10 @@ msgstr ""
 msgid "A D5 NEXT pump setting appears twice."
 msgstr ""
 
+#: crates/coldplate-ipc/src/d5next/edit.rs
+msgid "A D5 NEXT sensor setting appears twice."
+msgstr ""
+
 #: collect_devices/source/collector.slint
 msgid "A Few Questions"
 msgstr ""
@@ -338,6 +342,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "A flag may refer to an earlier alarm."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/d5next/page.rs
+msgid "A flow sensor uses the fan connector in place of a fan. Do not save fan settings while it is connected."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/profiles.rs
@@ -2684,6 +2692,10 @@ msgstr ""
 msgid "Choose a flow alarm limit from 0 to 300 l/h."
 msgstr ""
 
+#: crates/coldplate-proto/src/d5next.rs
+msgid "Choose a flow correction from −25.00 to 25.00 %."
+msgstr ""
+
 #: crates/coldplate-engine/src/session/assistant.rs
 msgid "Choose a global profile with at most one OCTO profile and no button or profile actions."
 msgstr ""
@@ -3166,6 +3178,10 @@ msgstr ""
 msgid "Coldplate cannot save the update in {0}: {1}"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Coldplate cannot send readings to the software sensors of the D5 NEXT yet."
+msgstr ""
+
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Coldplate cannot tell what an aquabus slot drives."
 msgstr ""
@@ -3311,12 +3327,20 @@ msgstr ""
 msgid "Coldplate does not know firmware {}. Check the pump after every change."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next/page.rs
+msgid "Coldplate does not know the pulse rate for this combination of sensor, coolant and fittings. Your previous choice stays."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Coldplate does not know this effect. It stays on the device as it is."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings/other_readings.rs
 msgid "Coldplate does not know this firmware."
+msgstr ""
+
+#: crates/coldplate-proto/src/d5next.rs
+msgid "Coldplate does not know this pulse rate. Choose a flow sensor from the list."
 msgstr ""
 
 #: crates/coldplate-ipc/src/aquaero.rs
@@ -3579,7 +3603,7 @@ msgstr ""
 
 #. {0} is a version number
 #: crates/coldplate-ui/src/update.rs
-msgid "Coldplate {0} is installed. It will start next time you open Coldplate."
+msgid "Coldplate {0} is installed. It takes effect once every Coldplate window is closed."
 msgstr ""
 
 #. a line of the event log; {0} is a version number
@@ -4022,6 +4046,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/d5next/backup.rs
 #: crates/coldplate-ui/src/controller/d5next.rs
+#: crates/coldplate-ui/src/controller/d5next/page.rs
 #: crates/coldplate-ui/src/controller/highflow.rs
 #: crates/coldplate-ui/src/controller/settings/other_readings.rs
 #: crates/coldplate-ui/src/demo/highflow.rs
@@ -4048,7 +4073,7 @@ msgstr ""
 msgid "Coolant and fitting diameter"
 msgstr ""
 
-#: crates/coldplate-ui/ui/d5next.slint
+#: crates/coldplate-ui/src/controller/d5next/page.rs
 msgid "Coolant offset"
 msgstr ""
 
@@ -4170,6 +4195,7 @@ msgstr ""
 
 #. by how many percent the reading of the flow sensor is corrected
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Correction"
@@ -4983,6 +5009,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "During Standby"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/d5next/page.rs
+msgid "During a flow alarm the pump runs at 100 %."
 msgstr ""
 
 #. {0} is the name the user gave the account
@@ -6068,6 +6098,7 @@ msgstr ""
 
 #. the fittings the flow sensor is connected with
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/d5next/page.rs
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Fittings"
 msgstr ""
@@ -6168,6 +6199,7 @@ msgid "Flow before corrections"
 msgstr ""
 
 #: collect_devices/source/Linux/testing.rs
+#: crates/coldplate-ui/src/controller/d5next/page.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "Flow correction"
 msgstr ""
@@ -6955,6 +6987,7 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/d5next-profiles.slint
 #: crates/coldplate-ui/ui/d5next-pump.slint
+#: crates/coldplate-ui/ui/d5next.slint
 msgid "I checked that this loop is safe at the lowest output above."
 msgstr ""
 
@@ -7281,6 +7314,7 @@ msgstr ""
 
 #. fittings of the flow sensor
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/d5next/page.rs
 #: crates/coldplate-ui/ui/sensors-page.slint
 #: crates/coldplatectl/src/quadro.rs
 msgid "Inner diameter of 7 mm or less"
@@ -7288,6 +7322,7 @@ msgstr ""
 
 #. fittings of the flow sensor
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/d5next/page.rs
 #: crates/coldplate-ui/ui/sensors-page.slint
 #: crates/coldplatectl/src/quadro.rs
 msgid "Inner diameter over 7 mm"
@@ -9255,6 +9290,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/highflow/standby.rs
 #: crates/coldplate-ui/src/controller/leakshield.rs
 #: crates/coldplate-ui/src/controller/pump.rs
+#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/device-page.slint
 #: crates/coldplate-ui/ui/device-readings.slint
 msgid "No reading"
@@ -9780,7 +9816,6 @@ msgstr ""
 #. what is added to the value that feeds a software sensor
 #. what is added to the reading of a temperature sensor to correct it
 #: crates/coldplate-engine/src/web/page.js
-#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/aquaero-feeds.slint
 #: crates/coldplate-ui/ui/d5next.slint
@@ -9788,10 +9823,6 @@ msgstr ""
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Offset"
-msgstr ""
-
-#: crates/coldplate-ui/ui/d5next.slint
-msgid "Offset saved. Check cooling."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings/app.rs
@@ -12611,10 +12642,6 @@ msgid "Saving the fan power…"
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
-msgid "Saving the offset…"
-msgstr ""
-
-#: crates/coldplate-ui/ui/d5next.slint
 msgid "Saving the settings…"
 msgstr ""
 
@@ -12893,6 +12920,7 @@ msgstr ""
 
 #. which flow sensor is connected
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/d5next/page.rs
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Sensor type"
 msgstr ""
@@ -12910,6 +12938,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/aquastream.slint
+#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/poweradjust3.slint
 #: crates/coldplate-ui/ui/quadro-names.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
@@ -13368,7 +13397,6 @@ msgid "Snowfall"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings/other_readings.rs
-#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/farbwerk.slint
 #: crates/coldplate-ui/ui/quadro-names.slint
 msgid "Software Sensors"
@@ -14160,7 +14188,6 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/ui/aquaero.slint
 #: crates/coldplate-ui/ui/controller-curve.slint
-#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Temperature"
@@ -14449,7 +14476,11 @@ msgstr ""
 msgid "The D5 NEXT already has these lighting settings."
 msgstr ""
 
-#: crates/coldplate-ipc/src/d5next.rs
+#: crates/coldplate-ipc/src/d5next/edit.rs
+msgid "The D5 NEXT already has these sensor settings."
+msgstr ""
+
+#: crates/coldplate-ipc/src/d5next/edit.rs
 msgid "The D5 NEXT already has this offset."
 msgstr ""
 
@@ -14514,6 +14545,10 @@ msgstr ""
 #: crates/coldplate-engine/src/d5next.rs
 #: crates/coldplate-ui/src/controller/d5next.rs
 msgid "The D5 NEXT save is unconfirmed. Check cooling and read the pump again before making another change."
+msgstr ""
+
+#: crates/coldplate-proto/src/d5next.rs
+msgid "The D5 NEXT sensor setting “{0}” is outside the known range."
 msgstr ""
 
 #: crates/coldplate-device/src/d5next.rs
@@ -15602,6 +15637,10 @@ msgstr ""
 msgid "The flow alarm is on. Coldplate cannot predict the flow after calibration or whether the alarm would trip."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next/page.rs
+msgid "The flow alarm uses this reading. A wrong sensor or correction can delay the alarm or set it off."
+msgstr ""
+
 #. why forgetting an alarm is asked about first
 #: crates/coldplate-engine/src/session/alarms.rs
 msgid "The flow alarm would be off for up to 5 seconds."
@@ -15611,12 +15650,21 @@ msgstr ""
 msgid "The flow correction changes for a few seconds."
 msgstr ""
 
-#: collect_devices/source/trial/safety.rs
-msgid "The flow fell below half of its earlier value."
-msgstr ""
-
 #: crates/coldplate-ipc/src/d5next.rs
 msgid "The flow is below this limit, so the alarm would go off at once. Choose a lower limit."
+msgstr ""
+
+#. {0} is a number of impulses per liter that belongs to no flow sensor Coldplate knows
+#: crates/coldplate-ui/src/controller/d5next/backup.rs
+msgid "The flow sensor in this backup has {0} impulses per liter, which Coldplate does not know. The sensor type on the D5 NEXT stays."
+msgstr ""
+
+#: collect_devices/source/trial/safety.rs
+msgid "The flow stopped or fell below half of its earlier value."
+msgstr ""
+
+#: collect_devices/source/trial/words.rs
+msgid "The flow was too low when the pumps ran slower, so they then kept at least {0} %."
 msgstr ""
 
 #. {0} and {1} are flow rates in litres per hour
@@ -16045,6 +16093,16 @@ msgstr ""
 msgid "The project already has {0}, so these files can’t be sent. Run the collector again to make new ones."
 msgstr ""
 
+#. {0} lists devices
+#: collect_devices/source/folder/same.rs
+msgid "The project has no pages of the Windows software yet of: {0}. If you also use Windows and the software already opens them there, start the collector in Windows and choose Read the Pages."
+msgstr ""
+
+#. {0} lists devices
+#: collect_devices/source/folder/same.rs
+msgid "The project has no pages yet of: {0}. Read them only if the Windows software already opens them for you."
+msgstr ""
+
 #: collect_devices/source/send.rs
 msgid "The proxy of this network didn’t let us reach GitHub. Check the proxy settings or use another network, then try again."
 msgstr ""
@@ -16095,6 +16153,10 @@ msgstr ""
 
 #: collect_devices/source/trial/words.rs
 msgid "The pump follows the water temperature."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/d5next/page.rs
+msgid "The pump follows this flow. A wrong sensor or correction changes its speed."
 msgstr ""
 
 #. {0} identifies a pump output and {1} the fan it follows
@@ -16789,6 +16851,10 @@ msgstr ""
 msgid "The value halfway between A and B."
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "The virtual flow sensor needs DP Ultra, a pump speed of at least 3000 rpm, a flow above 80 l/h and no second pump. Coldplate cannot calibrate it. For other sensors, only combinations with a known pulse rate can be chosen."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app.slint
 msgid "The virtual sensors are switched off."
 msgstr ""
@@ -17241,7 +17307,7 @@ msgstr ""
 msgid "This can happen after a power cut or when another program changes the OCTO."
 msgstr ""
 
-#: crates/coldplate-ui/ui/d5next.slint
+#: crates/coldplate-ui/src/controller/d5next/page.rs
 msgid "This can slow the pump or fan and change when alarms sound. Check cooling after saving."
 msgstr ""
 
@@ -17496,7 +17562,7 @@ msgstr ""
 msgid "This minimum is below {0} %. At low powers it depends on the fan or pump what happens: some stop, others run at full power. A power is a PWM duty, not a pump speed."
 msgstr ""
 
-#: crates/coldplate-ipc/src/d5next.rs
+#: crates/coldplate-ipc/src/d5next/edit.rs
 msgid "This offset could trigger the D5 NEXT coolant alarm. Choose a smaller offset."
 msgstr ""
 
@@ -18257,6 +18323,11 @@ msgstr ""
 msgid "Unknown"
 msgstr ""
 
+#. a flow sensor Coldplate does not know; {0} is its number of impulses per liter
+#: crates/coldplate-ui/src/controller/d5next/page.rs
+msgid "Unknown ({0} impulses per liter)"
+msgstr ""
+
 #. a value of a device setting that has no known meaning; {0} is a byte such as 0x40
 #: crates/coldplate-proto/src/aquastream_xt/settings.rs
 #: crates/coldplate-ui/src/controller/aquaero.rs
@@ -18278,6 +18349,10 @@ msgstr ""
 
 #: crates/coldplate-proto/src/d5next/fan.rs
 msgid "Unknown D5 NEXT pump setting “{0}”."
+msgstr ""
+
+#: crates/coldplate-proto/src/d5next.rs
+msgid "Unknown D5 NEXT sensor setting “{0}”."
 msgstr ""
 
 #. {0} is a hexadecimal mask of unknown alarm bits.
@@ -18643,10 +18718,6 @@ msgstr ""
 msgid "Updates come through the software centre."
 msgstr ""
 
-#: crates/coldplate-ui/src/update.rs
-msgid "Updates take effect the next time you start Coldplate."
-msgstr ""
-
 #. {0} is a software sensor number, {1} lists outputs with their fallback power in brackets
 #: crates/coldplate-engine/src/session/sampling.rs
 msgid "Updates to software sensor {0} are paused. After 15 seconds without a reading the OCTO uses fallback power. The outputs and fallback power at the last check were {1}."
@@ -18875,6 +18946,11 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/settings/service.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Virtual Sensors"
+msgstr ""
+
+#. a pump works out this flow itself, no flow sensor is connected
+#: crates/coldplate-ui/src/controller/d5next/page.rs
+msgid "Virtual flow sensor"
 msgstr ""
 
 #. a kind of file in a file dialog
@@ -19121,6 +19197,7 @@ msgstr ""
 #. a coolant; "DP Ultra" is the name of another one
 #: collect_devices/source/collector.slint
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/d5next/page.rs
 #: crates/coldplate-ui/src/demo/highflow.rs
 #: crates/coldplate-ui/ui/sensors-page.slint
 #: crates/coldplatectl/src/quadro.rs
@@ -19406,6 +19483,7 @@ msgstr ""
 msgid "Without a USB serial number, Coldplate can only show readings from Linux."
 msgstr ""
 
+#: crates/coldplate-ipc/src/d5next/source.rs
 #: crates/coldplate-ui/ui/d5next-pump.slint
 msgid "Without a flow reading the pump may stay at its minimum power instead of the fallback power."
 msgstr ""

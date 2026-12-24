@@ -292,6 +292,18 @@ class CampaignTests(unittest.TestCase):
         with patch("nightly.time.time", return_value=self.now):
             self.assertFalse(nightly.developing(read(self.c.statefile)))
 
+    def test_a_checkpoint_keeps_a_long_next_step_and_a_refusal_names_the_limit(self):
+        token = self.cycle()
+        self.dispatch()
+        self.command("checkpoint", token, "one", note="x" * 4000)
+        with self.assertRaisesRegex(ValueError, "4001 characters, the limit is 4000. Nothing was saved"):
+            self.command("checkpoint", token, "one", note="y" * 4001)
+        with self.assertRaisesRegex(ValueError, "1501 characters, the limit is 1500"):
+            self.command("focus", token, "one", note="y" * 1501)
+        with self.assertRaisesRegex(ValueError, "note is empty"):
+            self.command("checkpoint", token, "one", note=" ")
+        self.assertEqual(read(self.c.statefile)["jobs"]["one"]["note"], "x" * 4000)
+
     def test_a_queued_night_refuses_a_new_worker(self):
         token = self.cycle()
         self.dispatch()

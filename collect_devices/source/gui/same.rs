@@ -1,12 +1,12 @@
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::mpsc::Receiver;
 
 use slint::{ComponentHandle, Model};
 
-use super::{Collector, SameAsk, SameState, Session, lines};
-use crate::folder::{Known, Publish, known, needed};
+use super::{Collector, SameAsk, SameState, Session, lines, place};
+use crate::folder::{Known, Publish, known, needed, pages_wanted, without_pages};
 use crate::send::{self, Contents};
 
 #[derive(Default)]
@@ -26,6 +26,21 @@ impl Same {
 }
 
 impl Session {
+    pub(super) fn left_out(&self) -> BTreeSet<u8> {
+        let left_out = self.include.iter().enumerate().filter(|(_, keep)| !**keep);
+        left_out.map(|(i, _)| place(i)).collect()
+    }
+
+    pub(super) fn ask_for_pages(&self, ui: &Collector) {
+        let options = Publish {
+            existing: self.existing.clone(),
+            leave_out: self.left_out(),
+            ..Publish::default()
+        };
+        let wanted = pages_wanted(&without_pages(&self.copies, &options));
+        ui.set_pages_wanted(wanted.unwrap_or_default().into());
+    }
+
     pub(super) fn ask_same(&mut self, ui: &Collector, options: &mut Publish) -> bool {
         let state = ui.global::<SameState>();
         let same = &mut self.same;
@@ -96,6 +111,7 @@ impl Session {
     pub(super) fn poll_same(&mut self, ui: &Collector) {
         if let Some(Ok(existing)) = self.found.as_ref().map(Receiver::try_recv) {
             self.existing = Some(existing);
+            self.ask_for_pages(ui);
             if self.package.is_some() {
                 self.pack(ui);
             }
@@ -306,11 +322,19 @@ mod tests {
         let (ui, session) = checked(demo::recordings(), &[]);
         let state = ui.global::<SameState>();
         assert_eq!(state.get_asks().row_count(), 0);
+        session.borrow().ask_for_pages(&ui);
+        assert!(ui.get_pages_wanted().contains("of: QUADRO, OCTO."));
         let (tell, found) = std::sync::mpsc::channel();
         session.borrow_mut().found = Some(found);
-        tell.send(vec!["fixtures/octo-1021/device.json".into()])
-            .unwrap();
+        let there = ["device.json", "pages.jsonl"];
+        tell.send(
+            there
+                .map(|name| format!("fixtures/octo-1021/{name}"))
+                .into(),
+        )
+        .unwrap();
         session.borrow_mut().poll(&ui);
+        assert!(ui.get_pages_wanted().contains("of: QUADRO."));
         assert_eq!(state.get_asks().row_count(), 1);
         assert!(makes(&session, "octo-1021-2"));
     }

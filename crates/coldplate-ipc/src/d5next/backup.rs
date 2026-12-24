@@ -1,11 +1,13 @@
 use std::path::Path;
 
-use coldplate_proto::d5next::{Channel, FanField, Mode, Settings, Source};
+use coldplate_proto::d5next::{
+    Channel, FLOW_PULSES, FanField, Mode, SensorField, Settings, Source,
+};
 use serde::{Deserialize, Serialize};
 
 use super::{
     FIRST_RUNNING, Lighting, Snapshot, alarm_changes, changes_factors, control_changes,
-    display_changes,
+    display_changes, sensor_changes,
 };
 use crate::i18n::{tr, trf};
 use crate::{SettingChange, folders, hex};
@@ -143,11 +145,14 @@ impl Backup {
         let current = state.running()?;
         let (settings, count) = match page {
             Page::Sensors => {
-                let offset = self.settings.coolant_correction_centidegrees();
-                if current.coolant_correction_centidegrees() == offset {
+                let mut changes = sensor_changes(&current, &self.settings);
+                if self.unsupported_pulses(&current).is_some() {
+                    changes.retain(|change| change.name != SensorField::FlowPulses.name());
+                }
+                if changes.is_empty() {
                     return Ok(None);
                 }
-                (state.calibrated(offset)?, 1)
+                (state.sensors(&changes)?, changes.len())
             }
             Page::Alarms => {
                 let changes = alarm_changes(&current, &self.settings);
@@ -210,6 +215,11 @@ impl Backup {
         Ok(Some(Preview { settings, count }))
     }
 
+    pub fn unsupported_pulses(&self, current: &Settings) -> Option<u16> {
+        let saved = self.settings.flow_pulses();
+        (saved != current.flow_pulses() && !FLOW_PULSES.contains(&saved)).then_some(saved)
+    }
+
     pub fn keeps_unknown(&self, current: &Settings) -> bool {
         !current.unexplained_differences(&self.settings).is_empty()
     }
@@ -261,6 +271,75 @@ mod tests {
         assert_eq!(control.mode, Mode::Flow);
         assert_eq!(control.flow_decilitres, Some(1200));
         assert_eq!(control.source, Source(0));
+    }
+
+    #[test]
+    fn a_sensors_backup_brings_the_flow_sensor_back_but_keeps_the_pump_s_for_an_unsupported_one() {
+        let target = Target {
+            serial: "00000-00006".into(),
+            firmware: 1027,
+            demo: false,
+        };
+        let status = Status {
+            firmware: target.firmware,
+            coolant_centidegrees: Some(2800),
+            alarm_word: Some(0),
+            ..Default::default()
+        };
+        let mut bytes = [0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        bytes[0x29..0x2f].copy_from_slice(&[0, 0x93, 0, 0, 0xff, 0xe7]);
+        bytes[0x96] = 3;
+        seal_report(&mut bytes);
+        let current = Settings::from_report(&bytes).unwrap();
+        let state = Snapshot::new(&status, &current);
+        for (words, kept, expected, count) in [
+            (
+                [0, 0xad, 0x01, 0xf2, 0, 50],
+                None,
+                [0, 0xad, 0x01, 0xf2, 0, 50],
+                3,
+            ),
+            (
+                [0x01, 0x4d, 0, 0, 0, 50],
+                Some(333),
+                [0, 0x93, 0, 0, 0, 50],
+                1,
+            ),
+            (
+                [0x01, 0x4d, 0, 0, 0xff, 0xe7],
+                Some(333),
+                [0, 0x93, 0, 0, 0xff, 0xe7],
+                0,
+            ),
+        ] {
+            let sealed = |words: [u8; 6]| {
+                let mut bytes = bytes;
+                bytes[0x29..0x2f].copy_from_slice(&words);
+                seal_report(&mut bytes);
+                Settings::from_report(&bytes).unwrap()
+            };
+            let file = target
+                .open(&target.backup(&sealed(words)).unwrap())
+                .unwrap();
+            assert_eq!(file.unsupported_pulses(&current), kept);
+            assert!(!file.keeps_unknown(&current));
+            match file.preview(&state, Page::Sensors).unwrap() {
+                Some(change) => {
+                    let edit = |confirm_pump| {
+                        Edit::Sensors(PumpEdit {
+                            read: 1,
+                            changes: sensor_changes(&current, &change.settings),
+                            confirm_pump,
+                        })
+                    };
+                    assert_eq!(edit(false).apply(&state).is_err(), kept.is_none());
+                    assert_eq!(edit(true).apply(&state).as_ref(), Ok(&change.settings));
+                    assert_eq!((change.settings, change.count), (sealed(expected), count));
+                }
+                None => assert_eq!(count, 0),
+            }
+        }
     }
 
     #[test]

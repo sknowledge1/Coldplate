@@ -75,6 +75,15 @@ impl Service {
                 query,
                 edit,
             } => Some(pump(serial, *query, Work::Edit(Edit::Calibration(*edit)))),
+            Request::SetD5NextSensors {
+                serial,
+                query,
+                edit,
+            } => Some(pump(
+                serial,
+                *query,
+                Work::Edit(Edit::Sensors(edit.clone())),
+            )),
             Request::SetD5NextAlarms {
                 serial,
                 query,

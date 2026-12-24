@@ -102,6 +102,10 @@ pub struct Snapshot {
     pub previous: Option<i16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub original: Option<i16>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub previous_sensors: Vec<SettingChange>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub original_sensors: Vec<SettingChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_alarm_limit: Option<i16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -144,6 +148,8 @@ impl Snapshot {
             alarms: status.alarm_word,
             previous: None,
             original: None,
+            previous_sensors: Vec::new(),
+            original_sensors: Vec::new(),
             previous_alarm_limit: None,
             original_alarm_limit: None,
             previous_alarms: Vec::new(),
@@ -262,24 +268,6 @@ impl Snapshot {
         }
         settings.check_control(channel)?;
         Ok(settings)
-    }
-
-    pub fn calibrated(&self, offset: i16) -> Result<Settings, String> {
-        let settings = self.running()?;
-        let before = settings.coolant_correction_centidegrees();
-        let after = settings.with_offset(offset)?;
-        if before == offset {
-            return Err(tr("The D5 NEXT already has this offset."));
-        }
-        let coolant = self.check_coolant(&settings)?;
-        let limit = settings.alarm_coolant_limit_centidegrees();
-        let predicted = i32::from(coolant) + i32::from(offset) - i32::from(before);
-        if settings.alarm_enable() & 4 != 0 && predicted >= i32::from(limit) {
-            return Err(tr(
-                "This offset could trigger the D5 NEXT coolant alarm. Choose a smaller offset.",
-            ));
-        }
-        Ok(after)
     }
 
     pub fn display(&self, changes: &[SettingChange]) -> Result<Settings, String> {
@@ -717,35 +705,6 @@ mod tests {
             .unwrap();
         state.settings = hex::encode(flowing.as_report());
         assert_eq!(state.pump(&pump_changes(&flowing, &unset)), Ok(unset));
-    }
-
-    #[test]
-    fn calibration_needs_a_running_pump_and_a_reading_and_checks_the_coolant_limit() {
-        let mut bytes = [0; SETTINGS_REPORT_LEN];
-        bytes[0] = SETTINGS_REPORT_ID;
-        bytes[0x2d..0x2f].copy_from_slice(&(-10_i16).to_be_bytes());
-        bytes[0x321] = 4;
-        bytes[0x324..0x326].copy_from_slice(&3500_i16.to_be_bytes());
-        seal_report(&mut bytes);
-        let settings = Settings::from_report(&bytes).unwrap();
-        let mut snapshot = Snapshot::new(&Status::default(), &settings);
-        snapshot.firmware = 1019;
-        assert!(snapshot.calibrated(0).is_err());
-        snapshot.coolant = Some(3440);
-        assert!(snapshot.calibrated(50).is_err());
-        assert_eq!(snapshot.calibrated(49), settings.with_offset(49));
-        assert!(snapshot.calibrated(-10).is_err());
-        snapshot.alarms = Some(0x200);
-        assert!(snapshot.calibrated(0).is_err());
-        snapshot.alarms = Some(0);
-        snapshot.coolant = Some(3500);
-        assert!(snapshot.calibrated(-25).is_err());
-        snapshot.coolant = Some(3440);
-        snapshot.firmware = 1;
-        assert!(snapshot.calibrated(49).is_err());
-        snapshot.firmware = 1019;
-        snapshot.settings.replace_range(..2, "00");
-        assert!(snapshot.calibrated(49).is_err());
     }
 
     fn alarm_state(enable: u16, limit: i16) -> Snapshot {

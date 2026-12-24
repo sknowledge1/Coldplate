@@ -3,14 +3,15 @@ import { PumpDisplay } from "d5next-display.slint";
 import { PropList } from "props.slint";
 import { App, D5Readings, D5Setup, DeviceView } from "state.slint";
 import { Theme } from "theme.slint";
-import { Button, HelpButton, Notice, NumberField, Panel, Toggle, Units, ValueBar } from "widgets.slint";
+import { Button, HelpButton, Notice, NumberField, Panel, SelectableText, Toggle, Units, UnitSlider, ValueBar, WrappingToggle } from "widgets.slint";
 import { AlarmLimit, AlarmRow } from "workflow-alarms.slint";
 import { ConfirmationActions, DeviceStatus } from "workflow-actions.slint";
 import { ChangeRow } from "controller-output.slint";
 import { PumpLighting } from "d5next-lighting.slint";
-import { DeviceNamed, PumpOutput } from "d5next-pump.slint";
+import { DeviceNamed, LowestOutput, PumpOutput } from "d5next-pump.slint";
 import { PageChanges, PumpProfiles } from "d5next-profiles.slint";
-import { Note, ReadingGrid, PumpChannelPanel } from "device-readings.slint";
+import { Note, PumpChannelPanel } from "device-readings.slint";
+import { FlowSensorPickers, SensorTile } from "sensors-page.slint";
 
 export component PumpBackups inherits DeviceBackups {
     property <D5Setup> setup: App.d5-setup;
@@ -45,98 +46,11 @@ component AlarmState inherits VerticalLayout {
     }
 }
 
-export component CoolantPanel inherits Panel {
+component SensorReview inherits Panel {
     in property <string> serial;
     property <D5Setup> setup: App.d5-setup;
-    property <bool> ready: root.setup.firmware > 0;
-    property <bool> changed: root.setup.draft != root.setup.offset;
-    property <length> names: 180px;
-    title: @tr("Coolant");
-
-    pure function offset(value: int) -> string {
-        return "\{(value / 100).to-fixed(2)} K";
-    }
-
-    pure function shown(value: int) -> string {
-        return "\{(Units.temperature(value) / 100).to-fixed(2)} \{Units.temperature-unit}";
-    }
-
-    if App.d5-readings.ready: VerticalLayout {
-        ValueBar { label-width: root.names; label: @tr("Temperature"); value: App.d5-readings.coolant; }
-        ValueBar { label-width: root.names; label: @tr("Flow"); value: App.d5-readings.flow; }
-    }
-    if !App.can-calibrate-d5 || root.setup.reading || root.setup.problem != "" || root.setup.saved
-        || (root.ready && !root.setup.review && (root.setup.has-previous || root.setup.has-original)): DeviceStatus {
-        padding-left: 0px;
-        padding-right: 0px;
-        session: root.setup.session;
-        problem: root.setup.problem != "";
-        text: !App.can-calibrate-d5 ? @tr("Update the Coldplate service to calibrate this pump.")
-            : root.setup.saving ? @tr("Saving the offset…")
-            : root.setup.reading ? @tr("Reading the D5 NEXT settings…")
-            : root.setup.problem != "" ? root.setup.problem
-            : root.setup.saved ? @tr("Offset saved. Check cooling.") : "";
-        previous-value: root.offset(root.setup.previous);
-        original-value: root.offset(root.setup.original);
-        previous: root.ready && !root.setup.reading && !root.setup.review && root.setup.has-previous && root.setup.previous != root.setup.draft;
-        original: root.ready && !root.setup.reading && !root.setup.review && root.setup.has-original && root.setup.original != root.setup.draft;
-        can-read: App.can-calibrate-d5 && root.setup.problem != "" && !root.setup.reading;
-        restore => { App.draft-d5(root.setup.previous); }
-        restore-original => { App.draft-d5(root.setup.original); }
-        read-again => { App.read-d5(); }
-    }
-    if root.ready && !root.setup.review: HorizontalLayout {
-        alignment: start;
-        spacing: 8px;
-        Note { width: root.names - 2px; text: @tr("Offset"); font-size: 14px; }
-        NumberField {
-            width: 94px;
-            label: @tr("Offset");
-            unit: "K";
-            value: root.setup.draft;
-            minimum: -1500;
-            maximum: 1500;
-            scale: 100;
-            decimals: 2;
-            step: 10;
-            refuse-outside: true;
-            edited(value) => { App.draft-d5(value); }
-        }
-        Note { text: Units.range("K", "−15", "15"); }
-        Button {
-            text: @tr("Reset to Zero");
-            enabled: root.setup.draft != 0;
-            clicked => { App.draft-d5(0); }
-        }
-        VerticalLayout {
-            alignment: center;
-            HelpButton {
-                label: @tr("Offset");
-                text: @tr("Correct the coolant temperature using a reference thermometer.");
-            }
-        }
-    }
-    if root.ready && !root.setup.review && root.changed && root.setup.has-coolant: ValueBar {
-        label-width: root.names;
-        label: @tr("Temperature after saving");
-        value: root.shown(root.setup.coolant - root.setup.offset + root.setup.draft);
-    }
-    if root.ready && !root.setup.review && root.changed: ValueBar {
-        label-width: root.names;
-        label: @tr("Saved offset");
-        value: root.offset(root.setup.offset);
-    }
-    if root.ready && !root.setup.has-alarms: Notice { warning: true; text: @tr("The pump did not report its alarm state."); }
-    if root.ready && root.setup.firmware-note != "": FirmwareNotice { }
-    if root.ready && !root.setup.review && !App.demo: Notice {
-        warning: true;
-        text: @tr("Calibration is untested on real hardware. Check cooling after every change.");
-    }
-}
-
-component OffsetReview inherits Panel {
-    in property <string> serial;
-    property <D5Setup> setup: App.d5-setup;
+    property <bool> offset-changed: root.setup.sensors.offset != root.setup.sensors.saved-offset;
+    property <bool> confirmed;
     title: @tr("Confirm Changes");
 
     pure function shown(value: int) -> string {
@@ -144,40 +58,235 @@ component OffsetReview inherits Panel {
     }
 
     DeviceNamed { serial: root.serial; }
+    if root.setup.sensors.steers-pump: LowestOutput { review: true; }
     VerticalLayout {
         spacing: 6px;
-        ChangeRow {
-            label: @tr("Coolant offset");
-            before: "\{(root.setup.offset / 100).to-fixed(2)} K";
-            after: "\{(root.setup.draft / 100).to-fixed(2)} K";
-        }
-        if root.setup.has-coolant: ChangeRow {
+        PageChanges { changes: root.setup.page-changes; }
+        if root.setup.has-coolant && root.offset-changed: ChangeRow {
             label: @tr("Coolant temperature");
             before: root.shown(root.setup.coolant);
-            after: root.shown(root.setup.coolant - root.setup.offset + root.setup.draft);
+            after: root.shown(root.setup.coolant - root.setup.sensors.saved-offset + root.setup.sensors.offset);
         }
     }
-    Notice {
-        warning: true;
-        text: @tr("This can slow the pump or fan and change when alarms sound. Check cooling after saving.");
-    }
+    if root.setup.page-caution != "": Notice { warning: true; text: root.setup.page-caution; }
+    if root.setup.pump.fan.mode == 3 && App.d5-readings.pump-source != "": Notice { warning: true; text: App.d5-readings.pump-source; }
     if root.setup.warning != "": Notice { warning: true; text: root.setup.warning; }
     if !App.demo: Note {
-        text: @tr("This is untested on real hardware. Check every controller that uses this temperature, also on an aquaero, and stop other programs that change this pump.");
+        text: root.offset-changed
+            ? @tr("This is untested on real hardware. Check every controller that uses this temperature, also on an aquaero, and stop other programs that change this pump.")
+            : @tr("This is untested on real hardware. Stop other programs that change this pump.");
+    }
+    if root.setup.sensors.steers-pump: WrappingToggle {
+        text: @tr("I checked that this loop is safe at the lowest output above.");
+        enabled: !root.setup.saving;
+        on: root.confirmed;
+        toggled(on) => { root.confirmed = on; }
     }
     if !root.setup.saving: ConfirmationActions {
         action-key: "\{root.setup.session}";
-        allowed: root.setup.warning == "";
-        back => { App.review-d5(false); }
-        confirm => { App.save-d5(); }
+        allowed: root.setup.warning == "" && (root.confirmed || !root.setup.sensors.steers-pump);
+        back => { App.edit-d5-page("back", ""); }
+        confirm => { App.save-d5-sensors(root.confirmed); }
     }
 }
 
-export component CoolantCalibration inherits VerticalLayout {
+component SensorNumber inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> unit;
+    in property <string> range;
+    in property <int> value;
+    in property <int> limit;
+    in property <int> divisions;
+    in property <bool> enabled;
+    callback edited(int);
+    height: 25px;
+    spacing: 10px;
+    Note { width: 140px; text: root.label; }
+    NumberField {
+        scope: App.d5-setup.session;
+        width: 80px;
+        label: root.label;
+        unit: root.unit;
+        value: root.value;
+        minimum: -root.limit;
+        maximum: root.limit;
+        scale: 100;
+        decimals: 2;
+        step: 10;
+        refuse-outside: true;
+        enabled: root.enabled;
+        edited(value) => { root.edited(value); }
+    }
+    Note { min-width: self.preferred-width; text: root.range; }
+    UnitSlider {
+        label: root.label;
+        unit: root.unit;
+        value: root.value;
+        minimum: -root.limit;
+        maximum: root.limit;
+        step: 10;
+        small-step: 1;
+        from-value: true;
+        divisions: root.divisions;
+        enabled: root.enabled;
+        edited(value) => { root.edited(value); }
+    }
+    @children
+}
+
+export component PumpSensors inherits VerticalLayout {
     in property <string> serial;
+    property <D5Setup> setup: App.d5-setup;
+    property <D5Readings> live: App.d5-readings;
+    property <bool> known: root.setup.firmware > 0;
+    property <bool> resting: root.known && App.can-calibrate-d5 && !root.setup.reading && !root.setup.review;
+    property <bool> flow-ready: root.resting && App.can-edit-d5-flow;
+    property <bool> changed-here: root.setup.page-changes.length > 0;
+    property <string> warning: root.changed-here ? "" : root.setup.warning;
+    property <bool> previous: root.resting && root.setup.page-previous;
+    property <bool> original: root.resting && root.setup.page-original;
+    property <bool> reread: App.can-calibrate-d5 && root.setup.problem != "" && !root.setup.reading;
+    property <int> selected: App.d5-sensor < 2 + root.live.software.length ? App.d5-sensor : 0;
+    property <bool> flow-notices: root.selected == 1 || (root.setup.sensors.changes-flow && !root.setup.review);
+    property <string> no-reading: @tr("No reading");
+    property <string> coolant: root.live.ready ? root.live.coolant : root.no-reading;
+    property <string> flow: root.live.ready ? root.live.flow : root.no-reading;
+    property <string> name: root.selected == 0 ? @tr("Coolant") : root.selected == 1 ? @tr("Flow") : root.live.software[root.selected - 2].name;
+    property <string> value: root.selected == 0 ? root.coolant : root.selected == 1 ? root.flow : root.live.software[root.selected - 2].value;
+    property <string> state: !App.can-calibrate-d5 ? @tr("Update the Coldplate service to calibrate this pump.")
+        : root.setup.saving ? @tr("Saving the settings…")
+        : root.setup.reading ? @tr("Reading the D5 NEXT settings…")
+        : root.setup.problem != "" ? root.setup.problem
+        : root.warning != "" ? root.warning
+        : root.setup.saved ? @tr("Settings saved. Check cooling.") : "";
     spacing: Theme.panel-gap;
-    CoolantPanel { serial: root.serial; }
-    if App.d5-setup.firmware > 0 && App.d5-setup.review: OffsetReview { serial: root.serial; }
+
+    pure function shown(value: int) -> string {
+        return "\{(Units.temperature(value) / 100).to-fixed(2)} \{Units.temperature-unit}";
+    }
+
+    if root.state != "" || root.previous || root.original || root.reread: DeviceStatus {
+        text: root.state;
+        problem: root.setup.problem != "" || root.warning != "";
+        previous: root.previous;
+        original: root.original;
+        previous-value: root.setup.sensors.previous;
+        original-value: root.setup.sensors.original;
+        can-read: root.reread;
+        session: root.setup.session;
+        restore => { App.edit-d5-page("previous", ""); }
+        restore-original => { App.edit-d5-page("original", ""); }
+        read-again => { App.read-d5(); }
+    }
+    if root.known && !root.setup.has-alarms: Notice { warning: true; text: @tr("The pump did not report its alarm state."); }
+    if root.known && root.setup.firmware-note != "": FirmwareNotice { }
+    if root.known && root.setup.review: SensorReview { serial: root.serial; }
+
+    tiles := Rectangle {
+        property <int> per-row: max(1, floor((self.width - 16px) / 162px));
+        height: Math.ceil((2 + root.live.software.length) / self.per-row) * 56px + 14px;
+        background: Theme.panel;
+        border-radius: Theme.radius;
+        accessible-role: list;
+        accessible-label: @tr("Sensors");
+        for index in 2 + root.live.software.length: SensorTile {
+            x: 8px + Math.mod(index, tiles.per-row) * 162px;
+            y: 7px + Math.floor(index / tiles.per-row) * 56px;
+            name: index == 0 ? @tr("Coolant") : index == 1 ? @tr("Flow") : root.live.software[index - 2].name;
+            value: index == 0 ? root.coolant : index == 1 ? root.flow : root.live.software[index - 2].value;
+            selected: index == root.selected;
+            clicked => { App.d5-sensor = index; }
+        }
+    }
+
+    Rectangle {
+        height: detail.preferred-height;
+        background: Theme.panel;
+        border-radius: Theme.radius;
+        detail := VerticalLayout {
+            padding: 12px;
+            spacing: 12px;
+            HorizontalLayout {
+                alignment: start;
+                spacing: 24px;
+                SelectableText { text: root.name; font-size: 19px; color: Theme.text; }
+                SelectableText { text: root.value; font-size: 19px; color: Theme.text; }
+            }
+            Rectangle { height: 1px; background: Theme.line; }
+            if root.selected == 0 && root.known: SensorNumber {
+                label: @tr("Offset");
+                unit: "K";
+                range: Units.range("K", "−15", "15");
+                value: root.setup.sensors.offset;
+                limit: 1500;
+                divisions: 30;
+                enabled: root.resting;
+                edited(value) => { App.edit-d5-page("offset", value); }
+                Button {
+                    text: @tr("Reset to Zero");
+                    enabled: root.resting && root.setup.sensors.offset != 0;
+                    clicked => { App.edit-d5-page("offset", "0"); }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    HelpButton {
+                        label: @tr("Offset");
+                        text: @tr("Correct the coolant temperature using a reference thermometer.");
+                    }
+                }
+            }
+            if root.selected == 0 && root.resting && root.setup.sensors.offset != root.setup.sensors.saved-offset: VerticalLayout {
+                if root.setup.has-coolant: ValueBar {
+                    label-width: 180px;
+                    label: @tr("Temperature after saving");
+                    value: root.shown(root.setup.coolant - root.setup.sensors.saved-offset + root.setup.sensors.offset);
+                }
+                ValueBar {
+                    label-width: 180px;
+                    label: @tr("Saved offset");
+                    value: "\{(root.setup.sensors.saved-offset / 100).to-fixed(2)} K";
+                }
+            }
+            if root.selected == 1 && root.known: FlowSensorPickers {
+                names: root.setup.sensors.names;
+                sensor: root.setup.sensors.sensor;
+                coolant: root.setup.sensors.coolant;
+                fittings: root.setup.sensors.fittings;
+                minds-fittings: root.setup.sensors.minds-fittings;
+                minds-coolant: root.setup.sensors.known;
+                enabled: root.flow-ready;
+                help: @tr("The virtual flow sensor needs DP Ultra, a pump speed of at least 3000 rpm, a flow above 80 l/h and no second pump. Coldplate cannot calibrate it. For other sensors, only combinations with a known pulse rate can be chosen.");
+                chosen(sensor, coolant, fittings) => {
+                    if sensor != root.setup.sensors.sensor { App.edit-d5-page("sensor", sensor); }
+                    else if coolant != root.setup.sensors.coolant { App.edit-d5-page("coolant", coolant); }
+                    else { App.edit-d5-page("fittings", fittings); }
+                }
+            }
+            if root.selected == 1 && root.setup.sensors.note != "": Notice { warning: true; text: root.setup.sensors.note; }
+            if root.selected == 1 && root.known: SensorNumber {
+                label: @tr("Correction");
+                unit: "%";
+                range: Units.range("%", "−25", "25");
+                value: root.setup.sensors.correction;
+                limit: 2500;
+                divisions: 50;
+                enabled: root.flow-ready;
+                edited(value) => { App.edit-d5-page("flow-correction", value); }
+            }
+            if root.selected == 1 && root.resting && !App.can-edit-d5-flow: Note {
+                text: @tr("Update the Coldplate service to change these D5 NEXT settings.");
+            }
+            if root.selected > 1: Note { text: @tr("Coldplate cannot send readings to the software sensors of the D5 NEXT yet."); }
+            if root.flow-notices && root.setup.sensors.uses != "": Notice { warning: true; text: root.setup.sensors.uses; }
+            if root.flow-notices && root.setup.pump.fan.mode == 3 && root.live.pump-source != "": Notice { warning: true; text: root.live.pump-source; }
+            if root.flow-notices && root.resting && root.setup.sensors.steers-pump: LowestOutput { }
+            if root.flow-notices && root.setup.sensors.connector != "": Notice { warning: true; text: root.setup.sensors.connector; }
+        }
+    }
+    if root.resting && !App.demo: Notice {
+        warning: true;
+        text: @tr("Calibration is untested on real hardware. Check cooling after every change.");
+    }
 }
 
 export component PumpReadingsPage inherits VerticalLayout {
@@ -188,17 +297,12 @@ export component PumpReadingsPage inherits VerticalLayout {
     spacing: Theme.panel-gap;
 
     if root.data.possible != "": AlarmState { quiet: false; }
-    CoolantCalibration { serial: root.serial; }
+    PumpSensors { serial: root.serial; }
 
     GridLayout {
         spacing: Theme.panel-gap;
         PumpChannelPanel { row: 0; col: 0; title: @tr("Pump"); channel: root.data.pump; }
         PumpChannelPanel { row: root.narrow ? 1 : 0; col: root.narrow ? 0 : 1; title: @tr("Fan"); channel: root.data.fan; }
-    }
-
-    if root.data.software.length > 0: Panel {
-        title: @tr("Software Sensors");
-        ReadingGrid { readings: root.data.software; }
     }
 
     Panel {
