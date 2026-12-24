@@ -172,14 +172,14 @@ export global App {
     callback read-d5();
     callback close-d5-backup();
     callback preview-d5-page(DeviceView);
+    in-out property <int> d5-sensor;
     in property <bool> can-calibrate-d5;
-    callback draft-d5(int);
-    callback review-d5(bool);
-    callback save-d5();
+    in property <bool> can-edit-d5-flow;
     in property <bool> can-edit-d5-pages;
     in property <bool> can-limit-d5;
     callback edit-d5-page(string, string);
     callback save-d5-page();
+    callback save-d5-sensors(bool);
     in property <bool> can-keep-d5-profiles;
     callback choose-d5-profile(int);
     callback switch-d5-profile(bool, bool);

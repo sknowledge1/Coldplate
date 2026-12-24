@@ -101,7 +101,9 @@ export component FlowSensorPickers inherits VerticalLayout {
     in property <int> coolant;
     in property <int> fittings;
     in property <bool> minds-fittings;
+    in property <bool> minds-coolant: root.sensor < root.names.length - 1;
     in property <bool> enabled: true;
+    in property <string> help: @tr("The pulse rate cannot identify the meter. Connect the high flow 2 temperature lead to a separate temperature input. The high flow LT measures flow only.");
     callback chosen(sensor: int, coolant: int, fittings: int);
 
     spacing: 12px;
@@ -128,12 +130,12 @@ export component FlowSensorPickers inherits VerticalLayout {
             padding-left: 10px;
             HelpButton {
                 label: @tr("Sensor type");
-                text: @tr("The pulse rate cannot identify the meter. Connect the high flow 2 temperature lead to a separate temperature input. The high flow LT measures flow only.");
+                text: root.help;
             }
         }
     }
     @children
-    if root.sensor < root.names.length - 1: HorizontalLayout {
+    if root.minds-coolant: HorizontalLayout {
         alignment: start;
         height: 25px;
         Label {

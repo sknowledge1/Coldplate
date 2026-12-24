@@ -6,9 +6,10 @@ use coldplate_proto::checksum::seal_report;
 use super::{Device, LINUX_DEVICES};
 
 const LOWEST_VIRTUAL_FLOW: u16 = 800;
+const LOWEST_VIRTUAL_SPEED: u16 = 3000;
 
-fn demo_flow(rpm: u16) -> u16 {
-    (u32::from(rpm) * 4 / 15) as u16
+fn demo_flow(rpm: u16, correction: i32) -> u16 {
+    (i32::from(rpm) * 4 * (10_000 + correction) / 150_000) as u16
 }
 
 pub(super) fn demo_pump() -> coldplate_proto::d5next::Status {
@@ -139,6 +140,11 @@ pub(super) fn asked(request: Request) -> Result<Asked, Box<Request>> {
             query,
             edit,
         } => (serial, query, Some(Edit::Calibration(edit))),
+        Request::SetD5NextSensors {
+            serial,
+            query,
+            edit,
+        } => (serial, query, Some(Edit::Sensors(edit))),
         Request::SetD5NextAlarmLimit {
             serial,
             query,
@@ -256,7 +262,7 @@ impl Device {
 
     fn change_pump(&mut self, edit: Edit) -> Result<coldplate_ipc::d5next::Snapshot, String> {
         use coldplate_ipc::d5next::{
-            Lighting, alarm_changes, display_changes, fan_changes, pump_changes,
+            Lighting, alarm_changes, display_changes, fan_changes, pump_changes, sensor_changes,
         };
         if self.pump_read != Some(edit.read()) {
             return Err(tr("Read the D5 NEXT settings again."));
@@ -273,10 +279,15 @@ impl Device {
                 .get_or_insert(original.coolant_correction_centidegrees());
         }
         match edit {
-            Edit::Calibration(edit) => {
+            Edit::Calibration(_) | Edit::Sensors(_) => {
                 let offset = before.coolant_correction_centidegrees();
-                self.pump.previous = Some(offset);
-                self.pump.coolant = self.pump.coolant.map(|c| c + edit.offset - offset);
+                let change = next.coolant_correction_centidegrees() - offset;
+                self.pump.previous = (change != 0).then_some(offset);
+                self.pump.coolant = self.pump.coolant.map(|c| c + change);
+                self.pump.previous_sensors = sensor_changes(&next, &before);
+                if let Some(original) = demo_pump_settings().current() {
+                    self.pump.original_sensors = sensor_changes(&next, &original);
+                }
             }
             Edit::Alarms(_) => {
                 self.pump.previous_alarms = alarm_changes(&next, &before);
@@ -314,6 +325,7 @@ impl Device {
                     ..fresh
                 };
                 if let Some(original) = demo_pump_settings().current() {
+                    self.pump.original_sensors = sensor_changes(&next, &original);
                     self.pump.original_alarms = alarm_changes(&next, &original);
                     self.pump.original_display = display_changes(&next, &original);
                     self.pump.original_fan = fan_changes(&next, &original);
@@ -340,9 +352,17 @@ impl Device {
     pub(super) fn live_pump(&self) -> coldplate_proto::d5next::Status {
         let mut pump = demo_pump();
         pump.coolant_centidegrees = self.pump.coolant;
+        let mut lowest = LOWEST_VIRTUAL_FLOW;
+        let mut slowest = LOWEST_VIRTUAL_SPEED;
+        let mut correction = 0;
         if let Some(settings) = self.pump.current() {
             use coldplate_ipc::d5next::source::{Inputs, source_missing};
-            use coldplate_proto::d5next::{Channel, Mode};
+            use coldplate_proto::d5next::{Channel, Mode, SensorField};
+            if !settings.measures_flow_without_a_sensor() {
+                lowest = 0;
+                slowest = 0;
+            }
+            correction = SensorField::FlowCorrection.get(&settings).max(-9_999);
             let inputs = Inputs::from(&pump);
             for channel in Channel::ALL {
                 let control = settings.control(channel);
@@ -376,10 +396,11 @@ impl Device {
                     }
                     (Mode::Flow, Channel::Pump) => {
                         let target = control.flow_decilitres.unwrap_or_default();
-                        let wanted = if target < LOWEST_VIRTUAL_FLOW {
+                        let speed = f32::from(target) * 37_500.0 / (10_000 + correction) as f32;
+                        let wanted = if target < lowest || speed < f32::from(slowest) {
                             0
                         } else {
-                            (u32::from(target) * 15 / 4 * 100 / 47 + 5) as u16
+                            (speed * 100.0 / 47.0 + 5.0) as u16
                         };
                         wanted
                             .max(limits.minimum_centipercent)
@@ -414,8 +435,8 @@ impl Device {
                 }
             }
         }
-        pump.flow_decilitres_per_hour =
-            Some(demo_flow(pump.pump.rpm)).filter(|flow| *flow >= LOWEST_VIRTUAL_FLOW);
+        pump.flow_decilitres_per_hour = Some(demo_flow(pump.pump.rpm, correction))
+            .filter(|flow| pump.pump.rpm >= slowest && *flow >= lowest);
         pump
     }
 }

@@ -8,7 +8,7 @@ mod source;
 use coldplate_engine::fans::factors_choice;
 use coldplate_engine::readings::Source;
 use coldplate_ipc::d5next::{
-    Calibration, Edit, FanEdit, Lighting, LightingEdit, PumpEdit, Snapshot,
+    Edit, FanEdit, Lighting, LightingEdit, PumpEdit, Snapshot, sensor_changes,
 };
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{D5_NEXT_EFFECTS_SINCE, Request};
@@ -222,6 +222,7 @@ impl Controller {
             && let Some(window) = self.window.upgrade()
         {
             window.global::<App>().set_d5_setup(D5Setup::default());
+            window.global::<App>().set_d5_sensor(0);
         }
     }
 
@@ -298,9 +299,7 @@ impl Controller {
             return;
         };
         let setup = window.global::<App>().get_d5_setup();
-        let edited = self.d5.draft.as_ref().is_some_and(|draft| *draft != shown)
-            || setup.draft != setup.offset
-            || setup.review;
+        let edited = self.d5.draft.as_ref().is_some_and(|draft| *draft != shown) || setup.review;
         if self.d5.serial.as_deref() == Some(serial) && !setup.reading && !edited {
             self.read_d5();
         }
@@ -311,29 +310,6 @@ impl Controller {
             self.d5.snapshot = None;
             window.global::<App>().set_d5_setup(D5Setup::default());
         }
-    }
-
-    pub(super) fn draft_d5(&mut self, value: i32) {
-        let (Some(window), Some(snapshot), Ok(offset)) = (
-            self.window.upgrade(),
-            &self.d5.snapshot,
-            i16::try_from(value),
-        ) else {
-            return;
-        };
-        let app = window.global::<App>();
-        let mut setup = app.get_d5_setup();
-        if setup.reading || setup.review {
-            return;
-        }
-        setup.draft = value;
-        setup.saved = false;
-        setup.warning = if value == setup.offset {
-            SharedString::default()
-        } else {
-            snapshot.calibrated(offset).err().unwrap_or_default().into()
-        };
-        app.set_d5_setup(setup);
     }
 
     pub(super) fn follow_d5_coolant(&mut self) {
@@ -359,69 +335,16 @@ impl Controller {
         snapshot.coolant = coolant;
         setup.coolant = coolant.unwrap_or_default().into();
         setup.has_coolant = coolant.is_some();
-        if setup.draft != setup.offset {
-            setup.warning = i16::try_from(setup.draft)
-                .ok()
-                .and_then(|offset| snapshot.calibrated(offset).err())
+        if let (Some(before), Some(draft)) = (snapshot.current(), &self.d5.draft)
+            && before != *draft
+        {
+            setup.warning = snapshot
+                .sensors(&sensor_changes(&before, draft))
+                .err()
                 .unwrap_or_default()
                 .into();
         }
         app.set_d5_setup(setup);
-    }
-
-    pub(super) fn review_d5(&mut self, review: bool) {
-        if let Some(window) = self.window.upgrade() {
-            let app = window.global::<App>();
-            let mut setup = app.get_d5_setup();
-            setup.review =
-                review && !setup.reading && setup.draft != setup.offset && setup.warning.is_empty();
-            app.set_d5_setup(setup);
-        }
-    }
-
-    pub(super) fn save_d5(&mut self) {
-        let (Some(window), Some(snapshot), Some(serial)) = (
-            self.window.upgrade(),
-            &self.d5.snapshot,
-            self.d5.serial.clone(),
-        ) else {
-            return;
-        };
-        let app = window.global::<App>();
-        let setup = app.get_d5_setup();
-        if self.d5.view != Some(DeviceView::Sensors)
-            || !setup.review
-            || setup.reading
-            || !app.get_can_calibrate_d5()
-            || !app.get_service_connected()
-        {
-            return;
-        }
-        let Ok(offset) = i16::try_from(setup.draft) else {
-            return;
-        };
-        if snapshot.calibrated(offset).is_err() {
-            return;
-        }
-        let edit = Calibration {
-            read: self.d5.query,
-            offset,
-        };
-        let query = self.d5.query.wrapping_add(1);
-        self.d5.query = query;
-        app.set_d5_setup(D5Setup {
-            reading: true,
-            saving: true,
-            ..setup
-        });
-        self.send(
-            Request::CalibrateD5Next {
-                serial,
-                query,
-                edit,
-            },
-            Awaiting::D5Settings(query),
-        );
     }
 
     pub(super) fn edit_d5_light(&mut self, field: &str, value: &str) {
@@ -505,8 +428,11 @@ impl Controller {
                 read,
                 lighting: Lighting::from(draft),
             }),
+            (DeviceView::Sensors, Some(confirm_pump)) if app.get_can_calibrate_d5() => {
+                Group::Sensors.edit(read, &before, draft, confirm_pump)
+            }
             (view, None) => match Group::of(view).filter(|group| group.editable(&app)) {
-                Some(group) => group.edit(read, &before, draft),
+                Some(group) => group.edit(read, &before, draft, false),
                 None => return,
             },
             _ => return,
@@ -574,6 +500,9 @@ impl Controller {
         if !app.get_can_edit_d5_pages() {
             snapshot.use_alarm_limits_only();
         }
+        if !app.get_can_edit_d5_flow() {
+            snapshot.use_offsets_only();
+        }
         let Some(settings) = snapshot.current() else {
             return self.d5_failure(
                 query,
@@ -585,10 +514,7 @@ impl Controller {
             && !self.d5.snapshot.as_ref().is_some_and(|old| {
                 old.firmware == snapshot.firmware
                     && old.power_cycles == snapshot.power_cycles
-                    && match &self.d5.draft {
-                        Some(draft) => draft == &settings,
-                        None => old.calibrated(setup.draft as i16).as_ref() == Ok(&settings),
-                    }
+                    && self.d5.draft.as_ref() == Some(&settings)
             })
         {
             let message = if self.d5.view == Some(DeviceView::Alarms) {
@@ -636,20 +562,14 @@ impl Controller {
             } else {
                 control::problem(pump_page, &settings, Channel::Pump)
             },
-            draft: settings.coolant_correction_centidegrees().into(),
-            previous: snapshot.previous.unwrap_or_default().into(),
-            has_previous: snapshot.previous.is_some(),
             coolant: snapshot.coolant.unwrap_or_default().into(),
             has_coolant: snapshot.coolant.is_some(),
-            original: snapshot.original.unwrap_or_default().into(),
-            has_original: snapshot.original.is_some(),
             has_alarms: snapshot.alarms.is_some(),
             firmware_note: coldplate_proto::versions::D5_NEXT
                 .note(snapshot.firmware)
                 .unwrap_or_default()
                 .into(),
             firmware: snapshot.firmware.into(),
-            offset: settings.coolant_correction_centidegrees().into(),
             pump: output(&settings, Channel::Pump),
             fan: output(&settings, Channel::Fan),
             ..Default::default()

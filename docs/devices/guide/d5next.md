@@ -4,7 +4,21 @@
 
 | Device | Before applying a change |
 |---|---|
-| [D5 NEXT](../d5next-protocol.md) | **Sensors → Coolant → Offset** takes the total coolant correction in kelvin. It can slow the pump and fan or change alarms. **Alarms** accepts a new coolant limit from 5 to 50 °C. Leave at least 2 °C above the current coolant temperature. **Restore Previous** and **Restore Original** return to a limit this pump stored, up to 100 °C. A flow or fan alarm turns on only if its reading would not raise it at once. An unconfirmed change may persist after a restart. Read again before saving anything else. Save fan settings only with a fan attached. A pump or flow sensor must never be on that connector during a change. **Automatic Setup** replaces all 16 curve points and the startup temperature. **Pump** shows its lowest output under **Pump Setup**. The review names the lowest output the change allows. It counts a preset below the minimum, and a maximum below the preset. Target, curve and flow modes may stop the pump. **Display** changes the pump’s own screen, not Coldplate’s units. Leaving a page discards edits. |
+| [D5 NEXT](../d5next-protocol.md) | **Sensors → Coolant → Offset** takes the total coolant correction in kelvin, typed or by slider. It can slow the pump and fan or change alarms. **Alarms** accepts a new coolant limit from 5 to 50 °C. Leave at least 2 °C above the current coolant temperature. **Restore Previous** and **Restore Original** return to a limit this pump stored, up to 100 °C. A flow or fan alarm turns on only if its reading would not raise it at once. An unconfirmed change may persist after a restart. Read again before saving anything else. Save fan settings only with a fan attached. A pump or flow sensor must never be on that connector during a change. **Automatic Setup** replaces all 16 curve points and the startup temperature. **Pump** shows its lowest output under **Pump Setup**. The review names the lowest output the change allows. It counts a preset below the minimum, and a maximum below the preset. Target, curve and flow modes may stop the pump. **Display** changes the pump’s own screen, not Coldplate’s units. Leaving a page discards edits. |
+
+**Sensors** shows the coolant, the flow and the eight software sensors as
+tiles. Choose **Flow** to set the sensor type and a correction from −25
+to 25 %. The virtual flow sensor needs no meter. The three high flow
+models also ask for the coolant and the fittings. If Coldplate does not
+know the pulse rate of a combination, it says so and keeps your previous
+choice. A sensor with an unknown pulse rate stays until you choose
+another one. A flow sensor uses the fan connector in place of a fan.
+The page and the review warn if the flow alarm or the pump depends on
+the flow. If the pump follows the flow, another sensor or correction can
+take it down to its minimum power. The review then names the lowest
+output and asks you to confirm it. A restore does the same. An offset
+alone does not ask. Coldplate cannot start the flow calibration. An older service
+changes only the offset. This is untested on a real pump.
 
 **Flow** under **Pump → Mode** holds a flow from 50 to 300 l/h. It needs
 a flow reading. Without a sensor the pump shows no flow below 80 l/h.
@@ -32,6 +46,10 @@ choose the earlier profile.
 To restore the alarms, open **System → Preview Backup** and choose
 **Preview Changes** on the **Alarms** row. A coolant limit from the file
 counts as a new limit, even if it matches a previous one.
+
+The **Sensors** row restores the offset, the flow sensor and its
+correction. If the file holds a flow sensor Coldplate does not know, the
+sensor type on the pump stays and the page says so.
 
 **Pump Setup** and **Fan Setup** hold the top of the speed scale. The
 pump allows up to 10,000 rpm and the fan 20,000 rpm. The speed bar and

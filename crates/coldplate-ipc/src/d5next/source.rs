@@ -66,19 +66,29 @@ pub fn missing_source(settings: &Settings, channel: Channel, inputs: Inputs) -> 
 }
 
 fn flow_problem(settings: &Settings, target: u16, measured: bool) -> Option<String> {
-    if settings.measures_flow_without_a_sensor() && target < LOWEST_FLOW_WITHOUT_A_SENSOR {
-        return Some(tr(
-            "Without a flow sensor the pump shows no flow below 80 l/h (21 US gal/h). Choose a higher target.",
-        ));
-    }
-    (!measured).then(|| {
+    let too_low =
+        settings.measures_flow_without_a_sensor() && target < LOWEST_FLOW_WITHOUT_A_SENSOR;
+    let consequence = if !measured {
         let minimum = settings.setup(Channel::Pump).minimum_centipercent;
         // i18n: {0} is a power such as 30.00 %
         trf(
             "The pump reports no flow. In this mode it may then stay at its minimum power of {0}.",
             &[&format!("{}.{:02} %", minimum / 100, minimum % 100)],
         )
-    })
+    } else if too_low {
+        tr(
+            "Without a flow reading the pump may stay at its minimum power instead of the fallback power.",
+        )
+    } else {
+        return None;
+    };
+    if !too_low {
+        return Some(consequence);
+    }
+    let target = tr(
+        "Without a flow sensor the pump shows no flow below 80 l/h (21 US gal/h). Choose a higher target.",
+    );
+    Some(format!("{target} {consequence}"))
 }
 
 #[cfg(test)]
@@ -118,10 +128,11 @@ mod tests {
         bytes[0x96] = 3;
         bytes[0x39..0x3b].copy_from_slice(&2500_u16.to_be_bytes());
         for (target, sensor, flow, expected) in [
-            (700, 0, Some(900), Some("80 l/h")),
-            (700, 1, Some(900), None),
-            (1000, 0, Some(900), None),
-            (1000, 0, None, Some("25.00 %")),
+            (700, 0, Some(900), &["80 l/h", "minimum power"][..]),
+            (700, 0, None, &["80 l/h", "25.00 %"]),
+            (700, 1, Some(900), &[]),
+            (1000, 0, Some(900), &[]),
+            (1000, 0, None, &["25.00 %"]),
         ] {
             bytes[0xeb..0xed].copy_from_slice(&u16::to_be_bytes(target));
             bytes[0x2a] = sensor;
@@ -129,9 +140,9 @@ mod tests {
             let settings = Settings::from_report(&bytes).unwrap();
             status.flow_decilitres_per_hour = flow;
             let note = missing_source(&settings, Channel::Pump, Inputs::from(&status));
-            match expected {
-                Some(part) => assert!(note.unwrap().contains(part)),
-                None => assert!(note.is_none()),
+            assert_eq!(note.is_none(), expected.is_empty());
+            for part in expected {
+                assert!(note.as_ref().unwrap().contains(part));
             }
         }
 
