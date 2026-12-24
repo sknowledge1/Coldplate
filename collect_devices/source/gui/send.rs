@@ -92,7 +92,7 @@ impl Sharing {
         self.from_start = false;
     }
 
-    pub fn store(&mut self, ui: &Collector, package: &Package) -> bool {
+    pub fn store(&mut self, ui: &Collector, package: &Package, copies: &[Recording]) -> bool {
         if ui.get_demo() {
             return true;
         }
@@ -104,7 +104,10 @@ impl Sharing {
                 self.replace(&saved);
                 self.saved = Some(saved);
             }
-            Err(error) => ui.set_message(send::not_saved(&error).into()),
+            Err(error) => {
+                let kept = self.keep(ui, copies);
+                ui.set_message(format!("{}\n{kept}", send::not_saved(&error)).into());
+            }
         }
         stored
     }

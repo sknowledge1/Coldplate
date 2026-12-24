@@ -276,7 +276,7 @@ impl Session {
         match make(&options) {
             Ok(package) if waits => {
                 if keep {
-                    safe = self.sharing.store(ui, &package);
+                    safe = self.sharing.store(ui, &package, &self.copies);
                 }
             }
             Ok(package) => {
@@ -289,7 +289,7 @@ impl Session {
                     self.sharing.replace(&nothing);
                     state.set_stored(false);
                 } else if keep {
-                    safe = self.sharing.store(ui, &package);
+                    safe = self.sharing.store(ui, &package, &self.copies);
                 }
                 ui.set_blanks(options.unexplained || package.blanks);
                 self.package = Some(package);
@@ -299,7 +299,8 @@ impl Session {
                 if keep {
                     options.unexplained = false;
                     let without = make(&options);
-                    safe = without.is_ok_and(|package| self.sharing.store(ui, &package));
+                    safe =
+                        without.is_ok_and(|package| self.sharing.store(ui, &package, &self.copies));
                 }
                 if !ui.get_demo() {
                     problem.push('\n');

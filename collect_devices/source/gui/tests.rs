@@ -484,6 +484,22 @@ mod saved {
     }
 
     #[test]
+    fn a_copy_that_cannot_be_saved_keeps_the_window_open() {
+        let (parent, ui, mut session) = prepared("unsaved-window");
+        std::fs::write(&parent, "").unwrap();
+        ui.show().unwrap();
+        session.testing.closing = true;
+        test(&ui, &mut session, || ui.get_step() == 1);
+        assert!(ui.window().is_visible());
+        let message = ui.get_message();
+        let (copy, full) = message.split_once('\n').unwrap();
+        assert!(copy.starts_with("Could not save the copy: "), "{copy}");
+        assert!(full.starts_with("Could not save the full recording: "));
+        assert!(!ui.global::<SendState>().get_on_this_computer());
+        std::fs::remove_file(parent).unwrap();
+    }
+
+    #[test]
     fn a_private_word_is_told_on_the_page_of_the_questions() {
         let (_, ui, mut session) = prepared("private-word");
         ui.set_demo(true);
