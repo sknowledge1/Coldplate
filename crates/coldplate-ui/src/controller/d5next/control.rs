@@ -38,6 +38,9 @@ pub(super) fn label(field: FanField) -> String {
         FanField::Minimum => tr("Minimum power"),
         FanField::Maximum => tr("Maximum power"),
         FanField::Fallback => tr("Fallback power"),
+        FanField::ChartMaximum => tr("Top of the speed scale"),
+        FanField::StartBoost => tr("Full power until it turns"),
+        FanField::HoldMinimum => tr("Never go below the minimum"),
         FanField::Target => tr("Target temperature"),
         FanField::FactorP
         | FanField::FactorI
@@ -51,6 +54,21 @@ pub(super) fn label(field: FanField) -> String {
     }
 }
 
+pub(super) fn setup_value(field: FanField, value: i32) -> Option<String> {
+    match (field, value) {
+        (FanField::ChartMaximum, rpm) => Some(trf("{0} rpm", &[&rpm])),
+        (FanField::StartBoost | FanField::HoldMinimum, 0) => Some(tr("Off")),
+        (FanField::StartBoost | FanField::HoldMinimum, _) => Some(tr("On")),
+        _ => None,
+    }
+}
+
+pub(super) fn limits_differ(channel: Channel, before: &Settings, after: &Settings) -> bool {
+    [FanField::Minimum, FanField::Maximum, FanField::Fallback]
+        .into_iter()
+        .any(|field| field.get_on(channel, before) != field.get_on(channel, after))
+}
+
 pub(super) fn differences(
     channel: Channel,
     before: &Settings,
@@ -58,14 +76,19 @@ pub(super) fn differences(
 ) -> Vec<D5FanChange> {
     let mut rows: Vec<_> = FanField::all(channel)
         .filter(|f| !f.factor() && f.get_on(channel, before) != f.get_on(channel, after))
-        .map(|key| D5FanChange {
-            label: label(key).into(),
-            mode: key == FanField::Mode,
-            temperature: key.temperature(),
-            flow: key == FanField::Flow,
-            before: key.get_on(channel, before),
-            after: key.get_on(channel, after),
-            ..Default::default()
+        .map(|key| {
+            let (from, to) = (key.get_on(channel, before), key.get_on(channel, after));
+            let text = |value| setup_value(key, value).unwrap_or_default().into();
+            D5FanChange {
+                label: label(key).into(),
+                mode: key == FanField::Mode,
+                temperature: key.temperature(),
+                flow: key == FanField::Flow,
+                before: from,
+                after: to,
+                before_text: text(from),
+                after_text: text(to),
+            }
         })
         .collect();
     if changes_factors(channel, before, after) {
@@ -195,6 +218,7 @@ impl Controller {
             _ => setup.user_defined,
         };
         setup.speed_problem = SharedString::default();
+        setup.setup_problem = SharedString::default();
         let protocol = self.protocol;
         let update = match field {
             "discard" => {
@@ -215,7 +239,12 @@ impl Controller {
                 let mut next = draft.clone();
                 change(&mut next).map(|()| {
                     if !accept_control(protocol, channel, &before, draft, next) {
-                        setup.speed_problem = update_for_pages().into();
+                        let problem = if FanField::named(field).is_ok_and(FanField::setup) {
+                            &mut setup.setup_problem
+                        } else {
+                            &mut setup.speed_problem
+                        };
+                        *problem = update_for_pages().into();
                     }
                 })
             }
@@ -237,6 +266,7 @@ impl Controller {
         if setup.user_defined {
             shown.fan.speed_choice = USER_DEFINED as i32;
         }
+        setup.limits_pending = limits_differ(channel, &before, draft);
         let listed: Vec<_> = differences(channel, &before, draft);
         match channel {
             Channel::Fan => {

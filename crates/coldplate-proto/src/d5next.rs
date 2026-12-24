@@ -123,6 +123,13 @@ impl Channel {
         self == Self::Fan
     }
 
+    pub fn chart_maxima(self) -> std::ops::RangeInclusive<i32> {
+        match self {
+            Self::Pump => 100..=10_000,
+            Self::Fan => 100..=20_000,
+        }
+    }
+
     pub fn has_flow(self) -> bool {
         self == Self::Pump
     }
@@ -615,6 +622,8 @@ mod tests {
         report[0] = SETTINGS_REPORT_ID;
         report[0x297] = 1;
         report[0xeb..0xed].copy_from_slice(&1000_u16.to_be_bytes());
+        report[0x36..0x38].copy_from_slice(&2000_u16.to_be_bytes());
+        report[0x3f..0x41].copy_from_slice(&5000_u16.to_be_bytes());
         report[0x324..0x326].copy_from_slice(&4500_i16.to_be_bytes());
         seal_report(&mut report);
         let pump = Settings::from_report(&report).unwrap();
@@ -630,15 +639,13 @@ mod tests {
                 let value = match field {
                     FanField::Mode => 2,
                     FanField::Flow => 500,
+                    FanField::ChartMaximum => 100,
                     _ => 1,
                 };
                 restored.set_control(channel, field, value).unwrap();
             }
         }
         let mut kept = restored.as_report().to_vec();
-        kept[0x2f] ^= 0x03;
-        kept[0x36] ^= 0x01;
-        kept[0x3f] ^= 0x01;
         kept[0x44] ^= 0x01;
         kept[0x99] ^= 0x01;
         kept[0x320] ^= 0xc0;

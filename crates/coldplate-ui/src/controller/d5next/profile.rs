@@ -74,7 +74,7 @@ fn control_rows(channel: Channel, before: &Settings, after: &Settings) -> Vec<D5
         }
         let shown = |raw| match field {
             FanField::Mode => mode_name(raw),
-            _ => percent(raw),
+            _ => control::setup_value(field, raw).unwrap_or_else(|| percent(raw)),
         };
         rows.push(D5PageChange {
             from,
@@ -101,30 +101,6 @@ fn control_rows(channel: Channel, before: &Settings, after: &Settings) -> Vec<D5
             tr("Controller speed"),
             speed_name(from),
             speed_name(to),
-        ));
-    }
-    let shown = |on: bool| if on { tr("On") } else { tr("Off") };
-    for (label, from, to) in [
-        (
-            tr("Never go below the minimum (unconfirmed)"),
-            was.hold_min,
-            is.hold_min,
-        ),
-        (
-            tr("Full power until it turns (unconfirmed)"),
-            was.start_boost,
-            is.start_boost,
-        ),
-    ] {
-        if from != to {
-            rows.push(text(label, shown(from), shown(to)));
-        }
-    }
-    if was.chart_max != is.chart_max {
-        rows.push(text(
-            tr("Top of the speed scale"),
-            trf("{0} rpm", &[&was.chart_max]),
-            trf("{0} rpm", &[&is.chart_max]),
         ));
     }
     rows

@@ -320,20 +320,38 @@ fn pump_undo_restores_its_own_bytes_and_stays_apart_from_the_fan() {
     report[0x32..0x34].copy_from_slice(&10000_u16.to_be_bytes());
     report[0x3b..0x3d].copy_from_slice(&10000_u16.to_be_bytes());
     report[0x97..0x99].copy_from_slice(&6000_u16.to_be_bytes());
+    report[0x2f] = 0x01;
+    report[0x36..0x38].copy_from_slice(&2000_u16.to_be_bytes());
+    report[0x3f..0x41].copy_from_slice(&5000_u16.to_be_bytes());
     seal_report(&mut report);
     let first = Settings::from_report(&report).unwrap();
     let mut pumped = first.clone();
-    pumped
-        .set_control(Channel::Pump, FanField::Power, 4500)
-        .unwrap();
-    pumped
-        .set_control(Channel::Pump, FanField::Fallback, 2500)
-        .unwrap();
+    for (field, value) in [
+        (FanField::Power, 4500),
+        (FanField::Fallback, 2500),
+        (FanField::ChartMaximum, 4800),
+    ] {
+        pumped.set_control(Channel::Pump, field, value).unwrap();
+    }
     let pending = dir.join("pump.pending");
     keep(root.path(), "demo", Group::Pump, &pending, &first, &pumped).unwrap();
     fs::rename(&pending, dir.join("pump.bin")).unwrap();
     let mut fanned = pumped.clone();
-    fanned.set_fan(FanField::Power, 5150).unwrap();
+    let fan_fields = [
+        (FanField::Power, 5150, 0),
+        (FanField::ChartMaximum, 1800, 2000),
+        (FanField::StartBoost, 1, 0),
+        (FanField::HoldMinimum, 0, 1),
+    ];
+    for (field, value, _) in fan_fields {
+        fanned.set_fan(field, value).unwrap();
+    }
+    assert_eq!(
+        fanned.as_report()[0x2f..0x41],
+        [
+            2, 0, 0, 0x27, 0x10, 0, 0, 0x07, 0x08, 0, 0, 0, 0x27, 0x10, 0x09, 0xc4, 0x12, 0xc0
+        ]
+    );
     let fan_pending = dir.join("fan.pending");
     keep(
         root.path(),
@@ -360,9 +378,11 @@ fn pump_undo_restores_its_own_bytes_and_stays_apart_from_the_fan() {
     assert_eq!(state.previous_fan, fan_changes(&fanned, &pumped));
     assert_eq!(state.original_pump, state.previous_pump);
     let mut back = state.pump(&state.previous_pump).unwrap();
-    assert_eq!(back.as_report()[..0x41], first.as_report()[..0x41]);
+    assert_eq!(back.as_report()[0x38..0x41], first.as_report()[0x38..0x41]);
     assert_eq!(back.as_report()[0x96..807], first.as_report()[0x96..807]);
-    back.set_fan(FanField::Power, 0).unwrap();
+    for (field, _, stored) in fan_fields {
+        back.set_fan(field, stored).unwrap();
+    }
     assert_eq!(back, first);
     let fan_back = state.fan(&state.previous_fan).unwrap();
     assert_eq!(fan_back, pumped);
@@ -749,13 +769,24 @@ fn profiles_start_as_copies_and_an_undo_never_crosses_a_switch() {
     fill_profiles(&store, &current).unwrap();
     let louder = current.with_offset(100).unwrap();
     save_profile(&store, 3, &louder).unwrap();
+    let mut boosted = bytes;
+    boosted[0x2f] = 0x03;
+    boosted[0x36..0x38].copy_from_slice(&1800_u16.to_be_bytes());
+    boosted[0x3f..0x41].copy_from_slice(&4800_u16.to_be_bytes());
+    seal_report(&mut boosted);
+    let boosted = Settings::from_report(&boosted).unwrap();
+    save_profile(&store, 4, &boosted).unwrap();
     store.rename(3, " Summer ").unwrap();
     fill_profiles(&store, &current).unwrap();
     let kept = stored(&store);
     assert_eq!(kept.len(), 4);
     assert_eq!(kept[2].name, "Summer");
     for (number, kept) in (1..).zip(&kept) {
-        let source = if number == 3 { &louder } else { &current };
+        let source = match number {
+            3 => &louder,
+            4 => &boosted,
+            _ => &current,
+        };
         let expected = source.with_profile(number).unwrap();
         assert_eq!(
             kept.settings,

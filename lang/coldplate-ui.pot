@@ -5460,7 +5460,6 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero-feeds.slint
 #: crates/coldplate-ui/ui/aquaero.slint
-#: crates/coldplate-ui/ui/controller-controls.slint
 msgid "Fallback"
 msgstr ""
 
@@ -5470,6 +5469,7 @@ msgstr ""
 msgid "Fallback power"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next-pump.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Fallback power in %"
@@ -6384,16 +6384,12 @@ msgid "From: {0}"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/d5next/control.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
+#: crates/coldplate-ui/ui/d5next-pump.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Full power until it turns"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/d5next/backup.rs
-#: crates/coldplate-ui/src/controller/d5next/profile.rs
-#: crates/coldplate-ui/ui/d5next-pump.slint
-msgid "Full power until it turns (unconfirmed)"
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph/kind.rs
@@ -8007,6 +8003,11 @@ msgstr ""
 msgid "Limiter"
 msgstr ""
 
+#. opens the minimum, maximum and fallback power of a pump or fan
+#: crates/coldplate-ui/ui/d5next-pump.slint
+msgid "Limits"
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Limits, start boost and fallback can change the fan output."
 msgstr ""
@@ -8489,7 +8490,6 @@ msgstr ""
 #: crates/coldplate-ipc/src/graph/kind.rs
 #: crates/coldplate-ui/src/controller/data.rs
 #: crates/coldplate-ui/src/controller/play.rs
-#: crates/coldplate-ui/ui/controller-controls.slint
 #: crates/coldplate-ui/ui/leakshield.slint
 msgid "Maximum"
 msgstr ""
@@ -8498,6 +8498,7 @@ msgstr ""
 #: crates/coldplate-proto/src/aquastream_xt/settings.rs
 #: crates/coldplate-ui/src/controller/d5next/control.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
+#: crates/coldplate-ui/ui/d5next-pump.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Maximum power"
@@ -8632,7 +8633,6 @@ msgstr ""
 #: crates/coldplate-ipc/src/graph/kind.rs
 #: crates/coldplate-ui/src/controller/data.rs
 #: crates/coldplate-ui/src/controller/play.rs
-#: crates/coldplate-ui/ui/controller-controls.slint
 #: crates/coldplate-ui/ui/leakshield.slint
 msgid "Minimum"
 msgstr ""
@@ -8649,6 +8649,7 @@ msgid "Minimum power"
 msgstr ""
 
 #: crates/coldplate-ui/ui/controller-curve.slint
+#: crates/coldplate-ui/ui/d5next-pump.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Minimum power in %"
@@ -8890,17 +8891,13 @@ msgid "Never Below Minimum"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/d5next/control.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/aquaero.slint
+#: crates/coldplate-ui/ui/d5next-pump.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Never go below the minimum"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/d5next/backup.rs
-#: crates/coldplate-ui/src/controller/d5next/profile.rs
-#: crates/coldplate-ui/ui/d5next-pump.slint
-msgid "Never go below the minimum (unconfirmed)"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquastream-xt.slint
@@ -9694,7 +9691,7 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
 #: crates/coldplate-ui/src/controller/aquaero/feeds.rs
-#: crates/coldplate-ui/src/controller/d5next/backup.rs
+#: crates/coldplate-ui/src/controller/d5next/control.rs
 #: crates/coldplate-ui/src/controller/d5next/display.rs
 #: crates/coldplate-ui/src/controller/d5next/page.rs
 #: crates/coldplate-ui/src/controller/d5next/profile.rs
@@ -9750,7 +9747,7 @@ msgstr ""
 
 #. the label of the days of the week a condition holds on: "On: Mon Tue Wed"
 #: crates/coldplate-ui/src/controller/aquaero.rs
-#: crates/coldplate-ui/src/controller/d5next/backup.rs
+#: crates/coldplate-ui/src/controller/d5next/control.rs
 #: crates/coldplate-ui/src/controller/d5next/display.rs
 #: crates/coldplate-ui/src/controller/d5next/page.rs
 #: crates/coldplate-ui/src/controller/d5next/profile.rs
@@ -10293,6 +10290,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Output power"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next-pump.slint
+msgid "Output power while the source has no value, for example because a sensor has failed."
 msgstr ""
 
 #: crates/coldplate-ui/ui/fans-page.slint
@@ -14414,10 +14415,6 @@ msgstr ""
 msgid "The D5 NEXT has no hidraw device file."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/d5next/backup.rs
-msgid "The D5 NEXT keeps these values. Coldplate cannot change them."
-msgstr ""
-
 #: crates/coldplate-ipc/src/d5next.rs
 msgid "The D5 NEXT pump already has these settings."
 msgstr ""
@@ -15075,6 +15072,7 @@ msgid "The controller keeps its name and LEDs."
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/d5next-pump.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "The controller's 0 to 100 % is spread over the range between the minimum and the maximum power."
 msgstr ""
@@ -15299,6 +15297,11 @@ msgstr ""
 #. {1} a number of seconds
 #: crates/coldplate-engine/src/server.rs
 msgid "The drive {0} took longer than half a second to tell how full it is; its space values are left out for {1} s."
+msgstr ""
+
+#. about the saved maximum of the speed bar and the chart on a pump's or fan's page
+#: crates/coldplate-ui/ui/d5next-pump.slint
+msgid "The end of the speed bar and the chart. It does not limit the speed."
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
@@ -15677,6 +15680,10 @@ msgstr ""
 msgid "The limit of an alarm that is switched off changes a little."
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next-pump.slint
+msgid "The limits have changes that are not saved."
+msgstr ""
+
 #: crates/coldplate-ui/ui/aquaero.slint
 #: crates/coldplatectl/src/aquaero.rs
 msgid "The list is incomplete. Coldplate could not identify every sensor source or fan assignment."
@@ -15710,6 +15717,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/graph/kind.rs
 msgid "The lowest the input has been in the chosen stretch of time."
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next-pump.slint
+msgid "The maximum is below the preset and may cap it."
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph/kind.rs
@@ -15766,6 +15777,14 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 msgid "The meter sends a fan speed signal of 1000 rpm per 100 l/h."
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next-pump.slint
+msgid "The minimum is above the maximum."
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next-pump.slint
+msgid "The minimum is above the preset and may raise it."
 msgstr ""
 
 #. coldplatectl quadro set; follows "Warning: fan … still runs at … %"; aquabus is the name of a connection between devices
@@ -17245,6 +17264,7 @@ msgid "This curve controls only this fan and the new temperature is safe for it"
 msgstr ""
 
 #: crates/coldplate-ui/ui/controller-output.slint
+#: crates/coldplate-ui/ui/d5next-pump.slint
 msgid "This curve is not valid. Its temperatures must rise and its powers must not exceed 100 %."
 msgstr ""
 
@@ -17832,9 +17852,9 @@ msgstr ""
 msgid "Top left, outside"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/d5next/backup.rs
-#: crates/coldplate-ui/src/controller/d5next/profile.rs
+#: crates/coldplate-ui/src/controller/d5next/control.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
+#: crates/coldplate-ui/ui/d5next-pump.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Top of the speed scale"
@@ -18190,9 +18210,12 @@ msgstr ""
 msgid "Unknown model"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/d5next/backup.rs
 #: crates/coldplate-ui/src/controller/highflow/backup.rs
 msgid "Unknown settings differ."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/d5next/backup.rs
+msgid "Unknown settings differ. Coldplate leaves them unchanged."
 msgstr ""
 
 #: crates/coldplate-ipc/src/aquaero.rs
@@ -19282,6 +19305,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings/other_devices.rs
 msgid "Without a USB serial number, Coldplate can only show readings from Linux."
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next-pump.slint
+msgid "Without a flow reading the pump may stay at its minimum power instead of the fallback power."
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
@@ -21473,8 +21500,7 @@ msgid "{0} power consumption"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
-#: crates/coldplate-ui/src/controller/d5next/backup.rs
-#: crates/coldplate-ui/src/controller/d5next/profile.rs
+#: crates/coldplate-ui/src/controller/d5next/control.rs
 msgid "{0} rpm"
 msgstr ""
 
@@ -21669,11 +21695,6 @@ msgstr ""
 #. the same time by the clock of twenty-four ("15:04"): use the one the language writes.
 #: crates/coldplate-ui/src/controller.rs
 msgid "{0}, {1} {2}, {3} {4}"
-msgstr ""
-
-#. {0} is a D5 NEXT page, {1} a setting on it, {2} its value on the pump, {3} its value in the backup
-#: crates/coldplate-ui/src/controller/d5next/backup.rs
-msgid "{0}, {1}: D5 NEXT {2}, backup {3}"
 msgstr ""
 
 #. {0} is what is wrong with the name, {n} a number of characters
