@@ -1,19 +1,19 @@
 # Coldplate Device Collector
 
-The collector makes a virtual copy of every Aqua Computer device you own.
-With the copies, we can build and test Coldplate without having your
-hardware. Nothing is changed or sent without your yes.
+There are two ways to share a virtual copy of your devices for Coldplate tests.
+
+- **[Without a Windows VM](../CONTRIBUTING.md#without-a-windows-vm)** — use this collector on Linux or Windows. Follow the four steps with pictures.
+- **[With a Windows VM](../CONTRIBUTING.md#with-a-windows-vm)** — use the Linux recorder to see what each control in the Windows software changes.
+
+## Start the collector without a Windows VM
+
+The collector asks before it changes settings or sends your copy.
 
 | You have | Start it |
 |---|---|
-| Nothing installed | Use the standalone download, in [four steps with pictures](../CONTRIBUTING.md#help-with-a-device) |
+| Nothing installed | [Download the collector for Linux or Windows](../CONTRIBUTING.md#without-a-windows-vm) |
 | Coldplate 0.8.0 or newer | Choose **Help → Create Device Report**. Older versions make only a text report, so use the standalone download |
-| Coldplate as a Flatpak | Use the standalone download. A Flatpak cannot run the tests |
-
-Happy to run Windows in a virtual machine? Take
-[the recorder](https://github.com/sknowledge1/virtual_devices/blob/main/docs/recording.md)
-first, as it also records every page of the Windows software. Everyone else
-takes the collector.
+| Coldplate as a Flatpak | You can make a copy from **Help**. For the optional tests, use the standalone AppImage |
 
 ## The run
 

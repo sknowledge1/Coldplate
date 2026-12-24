@@ -1,8 +1,11 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Make a copy of your devices
-    url: https://github.com/sknowledge1/Coldplate/issues/68
-    about: Download the Windows or Linux collector. One run copies all your devices and can send the copy as a pull request.
+  - name: Share device data without a Windows VM
+    url: https://github.com/sknowledge1/Coldplate/blob/main/CONTRIBUTING.md#without-a-windows-vm
+    about: Use the collector in Coldplate 0.8.0 or newer, or download it for Linux or Windows.
+  - name: Share device data with a Windows VM
+    url: https://github.com/sknowledge1/Coldplate/blob/main/CONTRIBUTING.md#with-a-windows-vm
+    about: Let the Linux recorder set up Windows and try the controls on a virtual copy.
   - name: Report a security problem privately
     url: https://github.com/sknowledge1/Coldplate/security/advisories/new
     about: Keep security problems and reports containing private data out of public issues.
