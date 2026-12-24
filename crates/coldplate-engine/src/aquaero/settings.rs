@@ -161,6 +161,11 @@ impl Watch {
                 query,
                 edit,
             } => (serial, *query, Some(edit.review)),
+            Request::SetAquaeroSoftware {
+                serial,
+                query,
+                edit,
+            } => (serial, *query, Some(edit.review)),
             _ => return Err(changed()),
         };
         let (access, status) = if let Some(status) = shown.status(serial) {

@@ -652,3 +652,33 @@ fn losing_a_second_turn_is_a_refusal_before_transfer() {
     assert_eq!(sent, 0);
     assert_eq!(error, "busy");
 }
+
+#[test]
+fn a_software_sensor_sends_its_two_words_once_without_a_live_input() {
+    for (hardware, index) in [(5600, 0), (6000, 7)] {
+        let (status, settings, mut port) = reviewed(hardware, 1);
+        let mut raw = settings.as_report().to_vec();
+        let at = 0x177 + 5 * index;
+        raw[at..at + 5].copy_from_slice(&[1, 0x13, 0x8B, 0x01, 0x2C]);
+        let before = Settings::from_report(&raw).unwrap();
+        let change = |fallback, timeout| FanChange::Software {
+            index,
+            fallback,
+            timeout,
+        };
+        for (fallback, timeout) in [(5003, 90), (4210, 300), (4210, 90)] {
+            let mut expected = raw.clone();
+            expected[at + 1..at + 3].copy_from_slice(&i16::to_be_bytes(fallback));
+            expected[at + 3..at + 5].copy_from_slice(&u16::to_be_bytes(timeout));
+            let after = Settings::from_report(&expected).unwrap();
+            check_report(
+                status,
+                &mut port,
+                &before,
+                &after,
+                change(fallback, timeout),
+            );
+            check_report(status, &mut port, &after, &before, change(5003, 300));
+        }
+    }
+}

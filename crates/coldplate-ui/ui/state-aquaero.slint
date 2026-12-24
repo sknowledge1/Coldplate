@@ -14,6 +14,8 @@ export struct AquaeroController {
     shared: bool,
     note: string,
     value: int,
+    timeout: int,
+    locked: string,
     celsius: bool,
 }
 
@@ -78,6 +80,7 @@ export struct AquaeroSetup {
     undo-shared-assignment: bool,
     undo-target: int,
     undo-preset: int,
+    undo-software: int,
     undo-curve: int,
     first-curve: int,
     curves: [AquaeroCurve],
@@ -94,6 +97,7 @@ export struct AquaeroSetup {
     review-assignment: bool,
     review-move: bool,
     review-groups: [AquaeroRow],
+    review-lines: [AquaeroRow],
     review-move-details: [string],
     review-output: int,
     review-fans: [int],

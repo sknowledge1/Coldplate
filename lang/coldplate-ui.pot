@@ -307,6 +307,10 @@ msgstr ""
 msgid "A fan can stall, even above 0 %. Check the wiring and every assignment. Not for pumps or other loads."
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
+msgid "A fan or pump could slow down or stop. A low fallback or a long timeout may delay cooling. A short timeout may switch to the fallback sooner. Outputs already on the fallback may change at once."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "A fan that uses a sensor you switch off here goes to its fallback."
 msgstr ""
@@ -1328,6 +1332,7 @@ msgstr ""
 msgid "Applies before the service opens the device and runs automation."
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
 #: crates/coldplate-ui/ui/aquaero.slint
 #: crates/coldplate-ui/ui/workflow-lighting.slint
 msgid "Apply"
@@ -2332,6 +2337,10 @@ msgstr ""
 msgid "Changing the fan power is untested on real hardware. Check the fan after every change."
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
+msgid "Changing these settings is untested on real hardware. The change may stay after a restart."
+msgstr ""
+
 #: crates/coldplate-ui/ui/ampinel.slint
 msgid "Channel Currents"
 msgstr ""
@@ -2743,6 +2752,10 @@ msgstr ""
 msgid "Choose a small high flow NEXT backup file."
 msgstr ""
 
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "Choose a software sensor from 1 to 8."
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Choose a source before applying changes."
 msgstr ""
@@ -2990,6 +3003,7 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/aquaero.rs
 #: crates/coldplate-ipc/src/aquaero/moves.rs
+#: crates/coldplate-ipc/src/aquaero/software.rs
 #: crates/coldplate-ui/src/demo.rs
 #: crates/coldplate-ui/src/demo/follow.rs
 msgid "Coldplate can only read these aquaero settings."
@@ -3205,6 +3219,10 @@ msgstr ""
 msgid "Coldplate cannot yet read the coolant level."
 msgstr ""
 
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "Coldplate changes only a timeout between 30 and 3600 s and a fallback between 0 °C and 100 °C."
+msgstr ""
+
 #: crates/coldplate-device/src/aquastream_xt.rs
 msgid "Coldplate changes only the manual fan power of an aquastream XT. Nothing was written."
 msgstr ""
@@ -3317,6 +3335,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 msgid "Coldplate does not recognise this controller layout. Nothing can be changed here."
+msgstr ""
+
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "Coldplate does not recognise this sensor's state, so its timeout and fallback stay read-only."
 msgstr ""
 
 #. coldplatectl dump, after the line naming a saved report file; {0} is the reason, which starts with a small letter
@@ -3809,6 +3831,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/aquaero.rs
 msgid "Confirm that this preset controls only this fan and the power is safe for it."
+msgstr ""
+
+#: crates/coldplate-ipc/src/aquaero/software.rs
+msgid "Confirm that you have checked every output this sensor can affect."
 msgstr ""
 
 #: crates/coldplate-ipc/src/d5next/edit.rs
@@ -5483,6 +5509,11 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Fallback power: {} %"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero/software.rs
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
+msgid "Fallback temperature"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
@@ -9959,6 +9990,7 @@ msgstr ""
 msgid "Only the settings changed."
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Only the simulated aquaero will change."
 msgstr ""
@@ -11644,6 +11676,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/aquaero/backup.rs
 #: crates/coldplate-ui/src/demo.rs
 #: crates/coldplate-ui/src/demo/aquaero_move.rs
+#: crates/coldplate-ui/src/demo/aquaero_software.rs
 msgid "Read the aquaero settings again."
 msgstr ""
 
@@ -13350,7 +13383,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/devices/quadro.rs
 #: crates/coldplate-ipc/src/aquaero.rs
 #: crates/coldplate-ipc/src/d5next/backup.rs
-#: crates/coldplate-ui/src/controller/aquaero.rs
+#: crates/coldplate-ui/src/controller/aquaero/software.rs
 #: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/controller/highflow/names.rs
 #: crates/coldplate-ui/src/controller/name_copies.rs
@@ -13365,9 +13398,23 @@ msgstr ""
 msgid "Software sensor {0} (numbering unconfirmed) has no reading, and Coldplate cannot send one to the D5 NEXT."
 msgstr ""
 
+#. {0} is a software sensor's number, {1} a time such as "300 s", {2} a temperature, {3} lists fans
+#: crates/coldplate-ui/src/controller/aquaero/software.rs
+msgid "Software sensor {0} reads back with a timeout of {1} and a fallback of {2}. Check {3} under Outputs. The settings may change after a restart."
+msgstr ""
+
+#. {0} is a software sensor's number, {1} a time such as "300 s", {2} a temperature
+#: crates/coldplate-ui/src/controller/aquaero/software.rs
+msgid "Software sensor {0} reads back with a timeout of {1} and a fallback of {2}. The settings may change after a restart."
+msgstr ""
+
 #. printed by coldplatectl aquaero status; a software sensor holds a value the computer sends; {0} is its number, {1} a temperature such as 50.00
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Software sensor {0}: {1} °C"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Software sensor {} can return to its previous timeout and fallback."
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
@@ -14880,6 +14927,7 @@ msgid "The aquabus address stays {0}. The file holds {1}."
 msgstr ""
 
 #: crates/coldplate-device/src/aquaero.rs
+#: crates/coldplate-ui/src/controller/aquaero/software.rs
 msgid "The aquaero change is unconfirmed. Check cooling and read the settings again."
 msgstr ""
 
@@ -17553,6 +17601,10 @@ msgstr ""
 msgid "This restricts the controls on the meter. You can enable the keys and unlock the menu here over USB."
 msgstr ""
 
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "This sensor has no stored fallback, so its timeout and fallback stay read-only."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/backup.rs
 msgid "This service cannot check settings and names together. Update and restart the Coldplate service before importing."
 msgstr ""
@@ -17574,6 +17626,10 @@ msgstr ""
 #. a line of the event log; {0} is a folder
 #: crates/coldplate-engine/src/main.rs
 msgid "This service waited until the settings folder {0} was back."
+msgstr ""
+
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "This software sensor already has that timeout and fallback."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/sound.rs
@@ -17710,8 +17766,14 @@ msgstr ""
 msgid "Time since waking"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/aquaero/software.rs
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Timeout"
+msgstr ""
+
+#. how long an aquaero waits for a new value before it uses the fallback, in seconds
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
+msgid "Timeout in s"
 msgstr ""
 
 #: crates/coldplatectl/src/aquaero.rs
@@ -18453,6 +18515,10 @@ msgstr ""
 msgid "Update the Coldplate service to change the temperature at point 16."
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
+msgid "Update the Coldplate service to change the timeout and fallback."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/d5next.slint
@@ -18818,7 +18884,7 @@ msgstr ""
 #. a temperature the aquaero calculates from its other sensors
 #: crates/coldplate-engine/src/readings.rs
 #: crates/coldplate-ipc/src/aquaero.rs
-#: crates/coldplate-ui/src/controller/aquaero.rs
+#: crates/coldplate-ui/src/controller/aquaero/software.rs
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Virtual sensor {0}"
 msgstr ""
@@ -21538,7 +21604,7 @@ msgstr ""
 
 #. how long the statistics look back; s is short for seconds
 #: crates/coldplate-ui/src/controller.rs
-#: crates/coldplate-ui/src/controller/aquaero.rs
+#: crates/coldplate-ui/src/controller/aquaero/software.rs
 #: crates/coldplate-ui/src/controller/d5next/display.rs
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
@@ -21559,6 +21625,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-proto/src/aquastream_xt/settings.rs
 #: crates/coldplate-ui/src/controller/aquaero.rs
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
 msgid "{0} to {1}"
 msgstr ""
 
