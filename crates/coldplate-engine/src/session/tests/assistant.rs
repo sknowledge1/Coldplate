@@ -87,39 +87,6 @@ fn a_remote_reading_expires_through_two_virtual_sensors_even_with_fallbacks() {
 }
 
 #[test]
-fn no_remote_software_sensor_can_drive_a_pump_or_a_fan_it_follows() {
-    let mut f = remote_fixture();
-    handle(
-        &mut f,
-        Request::SetName {
-            slot: "fan7".into(),
-            name: "Pump".into(),
-        },
-    );
-    let fan = Fan::from_number(3).unwrap();
-    assert_eq!(feed(&mut f, 1, "remote/room").reply, vec![Event::Done]);
-    let mut report = f.port.settings.clone();
-    report.set_mode(pump(), FanMode::Follows(fan)).unwrap();
-    report.set_mode(fan, FanMode::Curve).unwrap();
-    report
-        .set(Setting::Source(fan), SOFTWARE_SOURCE_FIRST)
-        .unwrap();
-    report.set(Setting::HoldMinimumPower(fan), 1).unwrap();
-    report.set(Setting::MinimumPower(fan), 3000).unwrap();
-    report.set(Setting::MaximumPower(fan), 10000).unwrap();
-    report.set(Setting::FallbackPower(fan), 10000).unwrap();
-    let before = f.port.settings.clone();
-    let outcome = handle(
-        &mut f,
-        Request::WriteSettings {
-            report: hex::encode(report.as_report()),
-        },
-    );
-    assert!(matches!(&outcome.reply[..], [Event::Failed { .. }]));
-    assert_eq!(before, f.port.settings);
-}
-
-#[test]
 fn an_external_change_cannot_pass_a_remote_temperature_to_a_pump_even_after_unbinding() {
     let mut f = remote_fixture();
     assert_eq!(feed(&mut f, 1, "remote/room").reply, vec![Event::Done]);

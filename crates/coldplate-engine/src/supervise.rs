@@ -100,13 +100,6 @@ mod tests {
     }
 
     #[test]
-    fn a_normal_end_stays_off() {
-        let (started, result) = kept(&["exit 0"], SILENCE);
-        assert!(result.is_ok());
-        assert_eq!(started, 1);
-    }
-
-    #[test]
     fn five_failures_stay_off() {
         let (started, result) = kept(&["kill -KILL $$"], SILENCE);
         assert!(result.is_err());

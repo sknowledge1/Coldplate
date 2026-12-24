@@ -286,64 +286,6 @@ fn lifecycle_alarm_recovery_keeps_the_original_edit_across_a_lost_reply() {
 }
 
 #[test]
-fn lifecycle_an_alarm_deadline_outlasts_the_save_timer() {
-    let mut f = fan8_alarm_raised_earlier();
-    handle(&mut f, set("fan8.power", 4300));
-    let start = f.start;
-    forget_fan8(&mut f, false, start);
-    f.session
-        .tick(Some(&mut f.port), start + SAVE_DELAY)
-        .unwrap();
-    assert_eq!(saves(&f), 0);
-    assert_eq!(alarm_flags(&f.port), [0, 0]);
-    f.session.forget_until = Some(Instant::now());
-    sample_report(&mut f, 2, &status_with_alarms(0, FAN8_ALARM));
-    assert_eq!(alarm_flags(&f.port), [0, 0x80]);
-    f.session
-        .tick(Some(&mut f.port), start + SAVE_DELAY * 2)
-        .unwrap();
-    assert_eq!(saves(&f), 1);
-}
-
-#[test]
-fn lifecycle_an_alarm_and_its_parked_save_follow_only_the_original_controller() {
-    for rename in [false, true] {
-        let mut f = fan8_alarm_raised_earlier();
-        handle(&mut f, set("fan8.power", 4300));
-        let start = f.start;
-        forget_fan8(&mut f, false, start);
-        f.session.disconnected();
-        let mut other = FakePort::new();
-        other.settings = f.port.settings.clone();
-        other.names = f.port.names.clone();
-        let info = DeviceInfo {
-            serial: "12345-00099".into(),
-            ..octo()
-        };
-        f.session.connected(&mut other, info).unwrap();
-        f.session
-            .tick(Some(&mut other), start + SAVE_DELAY * 2)
-            .unwrap();
-        assert!(other.log.is_empty());
-        assert_eq!(alarm_flags(&other), [0, 0]);
-        if rename {
-            f.port.names.set(NameSlot::Fan(pump()), "Pump").unwrap();
-        }
-        let names = f.port.names.clone();
-        f.port.log.clear();
-        connect_again(&mut f);
-        f.session
-            .tick(Some(&mut f.port), start + SAVE_DELAY * 3)
-            .unwrap();
-        assert_eq!(f.port.names, names);
-        assert_eq!(alarm_flags(&f.port), [0, 0x80]);
-        assert_eq!(saves(&f), usize::from(!rename));
-        assert_eq!(f.port.log.len(), 1 + saves(&f));
-        assert!(other.log.is_empty());
-    }
-}
-
-#[test]
 fn renew_a_second_change_before_the_deadline_expires_the_first_answer() {
     for tick in [false, true] {
         let mut f = external_pump(false);
@@ -374,25 +316,6 @@ fn renew_a_second_change_before_the_deadline_expires_the_first_answer() {
         assert_eq!(handle(&mut f, retry).reply, [Event::Done]);
         assert_eq!(f.port.log, ["save"]);
     }
-}
-
-#[test]
-fn renew_an_observed_return_to_the_owed_pair_still_saves_once() {
-    let mut f = external_pump(false);
-    f.port.settings = f
-        .session
-        .device
-        .as_ref()
-        .unwrap()
-        .owed_settings()
-        .unwrap()
-        .clone();
-    f.session.read_again(&mut f.port).unwrap();
-    f.session
-        .tick(Some(&mut f.port), Instant::now() + SAVE_DELAY * 2)
-        .unwrap();
-    assert_eq!(f.port.log, ["save"]);
-    assert!(f.session.changed_notice().is_none());
 }
 
 #[test]

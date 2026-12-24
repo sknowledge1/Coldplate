@@ -1,8 +1,8 @@
 use coldplate_ipc::aquaero::{
     AssignmentChange, AssignmentEdit, Control, ControllerEdit, Mode, ModeChange, ModeEdit, Output,
     PointChange, PointEdit, PointField, PresetEdit, SharedAssignmentEdit, SharedPointChange,
-    SharedPointEdit, SharedPresetEdit, SharedTargetEdit, Snapshot, TargetEdit,
-    parse_point_temperature, parse_preset, software_state_name, source_name,
+    SharedPointEdit, SharedPresetEdit, SharedTargetEdit, Snapshot, SoftwareEdit, TargetEdit,
+    parse_point_temperature, parse_preset, source_name,
 };
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::values::ValueInfo;
@@ -20,6 +20,7 @@ mod changes;
 mod feeds;
 mod follow;
 mod moves;
+mod software;
 use crate::{
     App, AquaeroBank, AquaeroController, AquaeroCurve, AquaeroDestinations, AquaeroPointLimit,
     AquaeroPointOptions, AquaeroRow, AquaeroSetup, DeviceView, OtherDevice, PlotPoint, SensorFeed,
@@ -795,53 +796,12 @@ fn stored_controllers(
             editable(preset, i32::from(power), shared, allowed)
         })
         .collect::<Vec<_>>();
-    let software = bank
-        .software
-        .iter()
-        .enumerate()
-        .map(|(i, sensor)| {
-            let mut name = trf("Software sensor {0}", &[&(i + 1)]);
-            if sensor.state != 1 {
-                name = format!("{name}, {}", software_state_name(sensor.state));
-            }
-            let mut values = vec![
-                sensor.fallback.map_or_else(|| "—".to_owned(), celsius),
-                trf("{0} s", &[&sensor.timeout]),
-            ];
-            let Some(users) = bank.software_users.as_ref().map(|all| &all[i]) else {
-                return AquaeroController {
-                    name: name.into(),
-                    values: values
-                        .into_iter()
-                        .map(SharedString::from)
-                        .collect::<Vec<_>>()
-                        .as_slice()
-                        .into(),
-                    ..Default::default()
-                };
-            };
-            let readers: Vec<_> = users
-                .virtual_sensors
-                .iter()
-                .map(|n| trf("Virtual sensor {0}", &[n]))
-                .chain(
-                    users
-                        .controllers
-                        .iter()
-                        .map(|&c| control_info(c, fahrenheit).0),
-                )
-                .collect();
-            values.push(if readers.is_empty() {
-                "—".to_owned()
-            } else {
-                readers.join(", ")
-            });
-            AquaeroController {
-                unused: false,
-                ..entry(name, &values, &users.slots)
-            }
-        })
-        .collect::<Vec<_>>();
+    let software = software::rows(
+        snapshot,
+        bank,
+        !read_only && app.get_can_edit_aquaero_software(),
+        fahrenheit,
+    );
     let aquabus = bank
         .aquabus
         .iter()
@@ -964,6 +924,7 @@ enum Edit {
         source: u16,
         start: Option<i16>,
     },
+    Software(SoftwareEdit),
 }
 
 impl Edit {
@@ -1010,6 +971,7 @@ impl Edit {
                     && app.get_can_edit_aquaero_target()
                     && (matches!(self, Self::Target(_)) || app.get_can_edit_aquaero_shared_target())
             }
+            Self::Software(_) => software::available(app),
         }
     }
 
@@ -1102,6 +1064,7 @@ impl Edit {
                         bank.presets[usize::from(change.preset) - 1] == change.hundredths
                     })
             }
+            Self::Software(SoftwareEdit { change, .. }) => software::matches(snapshot, change),
         }
     }
 
@@ -1218,6 +1181,7 @@ impl Edit {
                     &[&change.preset, &percent(change.hundredths), &fans],
                 )
             }
+            Self::Software(SoftwareEdit { change, .. }) => software::result(snapshot, change),
         };
         if let Some(source) = self.live_source()
             && let Err(missing) = snapshot.check_input(source)
@@ -1250,6 +1214,8 @@ impl Controller {
                 edit.failure(tr(
                     "The service disconnected during a shared preset change. Read the settings again.",
                 ))
+            } else if matches!(edit, Edit::Software(_)) {
+                software::unconfirmed()
             } else {
                 tr(
                     "The service disconnected during an aquaero change. Check the fan and read the settings again.",
@@ -1765,6 +1731,10 @@ impl Controller {
                 preset.slots_checked = slots_checked;
                 preset.review == self.aquaero.query && snapshot.check_shared_preset(*preset).is_ok()
             }
+            Edit::Software(edit) => {
+                edit.outputs_checked = fan_only;
+                edit.review == self.aquaero.query && snapshot.check_software(*edit).is_ok()
+            }
         };
         if !valid {
             return;
@@ -1889,6 +1859,11 @@ impl Controller {
                 query,
                 edit,
             },
+            Some(Edit::Software(edit)) => Request::SetAquaeroSoftware {
+                serial,
+                query,
+                edit,
+            },
             None => Request::ReadAquaeroSettings { serial, query },
         };
         self.send(request, Awaiting::AquaeroSettings(query));
@@ -1965,6 +1940,8 @@ impl Controller {
                             tr(
                                 "The aquaero did not confirm the shared preset change. Read the settings again.",
                             )
+                        } else if matches!(change, Edit::Software(_)) {
+                            software::unconfirmed()
                         } else {
                             tr(
                                 "The aquaero did not confirm the change. Check the fan and read the settings again.",
@@ -2031,6 +2008,7 @@ impl Controller {
             .filter(|change| snapshot.other_mode(change.output).as_ref() == Ok(change));
         let mut review_fans = Vec::new();
         let mut review_groups = Vec::new();
+        let mut review_lines = Vec::new();
         let mut review_source = String::new();
         let mut review_neighbours = String::new();
         let mut review_curve = 0;
@@ -2280,6 +2258,14 @@ impl Controller {
                 ];
                 (0, change.preset, changed)
             }
+            Some(Edit::Software(SoftwareEdit { change, .. })) => {
+                let Some(lines) = software::review(snapshot, change) else {
+                    return;
+                };
+                review_lines = lines;
+                let title = software::name(change.sensor);
+                (0, 0, [title, String::new(), String::new()])
+            }
             None => (0, 0, Default::default()),
         };
         let (review_slots, review_slot_details) =
@@ -2334,11 +2320,13 @@ impl Controller {
                 .as_slice()
                 .into(),
             review_groups: review_groups.as_slice().into(),
+            review_lines: review_lines.as_slice().into(),
             mode_targets: mode_targets.as_slice().into(),
             mode_problems: problems.as_slice().into(),
             undo_output: undo.map_or(0, |c| i32::from(c.output)),
             undo_preset: undo_number.map_or(0, i32::from),
             undo_target: undo_pid.map_or(0, i32::from),
+            undo_software: software::undo(snapshot).map_or(0, |c| i32::from(c.sensor)),
             review_source: review_source.into(),
             review_note: review_note.into(),
             review_neighbours: review_neighbours.into(),

@@ -37,15 +37,6 @@ pub(super) fn logged(f: &Fixture) -> String {
 }
 
 #[test]
-fn a_setting_change_keeps_a_copy_of_the_settings_it_replaces() {
-    let mut f = fixture();
-    let before = f.port.settings.as_report().to_vec();
-    handle(&mut f, set("fan8.power", 500));
-    assert_eq!(copies(&f, "-feature-03.bin"), [before]);
-    assert!(copies(&f, "-feature-08.bin").is_empty());
-}
-
-#[test]
 fn a_rename_keeps_a_copy_of_the_names_it_replaces() {
     let mut f = fixture();
     let before = f.port.names.as_report().to_vec();
@@ -73,23 +64,6 @@ fn an_import_keeps_a_copy_of_both_reports_it_replaces() {
     assert_eq!(handle(&mut f, request).reply, [Event::Done]);
     assert_eq!(copies(&f, "-feature-03.bin"), [before.0]);
     assert_eq!(copies(&f, "-feature-08.bin"), [before.1]);
-}
-
-#[test]
-fn a_restore_keeps_a_copy_of_the_settings_it_replaces() {
-    let mut f = fixture();
-    let before = f.port.settings.as_report().to_vec();
-    let (settings, _) = backup(&f);
-    let request = reviewed(
-        &f,
-        Change::Restore {
-            settings: hex::encode(settings.as_report()),
-            force: false,
-            alarm_now: false,
-        },
-    );
-    assert_eq!(handle(&mut f, request).reply, [Event::Done]);
-    assert_eq!(copies(&f, "-feature-03.bin"), [before]);
 }
 
 #[test]

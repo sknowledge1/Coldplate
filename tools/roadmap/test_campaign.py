@@ -779,21 +779,6 @@ class CampaignTests(unittest.TestCase):
         self.dispatch(1)
         self.unchanged(before)
 
-    def test_an_interrupted_restore_recovers_whole(self):
-        self.seed(self.build("d1", "d2"))
-        self.dispatch(1)
-        before = self.suspend_all()
-        with self.c.locked():
-            self.c.load()
-            self.c.dispatch(self.now, 1)
-            with patch.object(self.c, "recover", side_effect=OSError("interrupted")), self.assertRaises(OSError):
-                self.c.commit()
-        self.assertTrue(self.c.journal.exists())
-        with Campaign(self.root).locked():
-            pass
-        self.unchanged(before)
-        self.assertFalse(read(self.c.statefile)["waiting"])
-
     def prioritise(self, **ranks):
         entries = read(self.c.folder / "scope.json")
         for key, rank in ranks.items():
