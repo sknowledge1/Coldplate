@@ -1,10 +1,32 @@
-use coldplate_proto::d5next::{AlarmField, LED_EFFECT_LEN, LED_PLACE_LEN, Settings};
+use coldplate_proto::d5next::{AlarmField, Channel, LED_EFFECT_LEN, LED_PLACE_LEN, Settings};
 use coldplate_proto::octo::{Effect, Hsv, LedRecord};
 use serde::{Deserialize, Serialize};
 
 use super::{ProfileEdit, Snapshot, changes_fan};
 use crate::i18n::tr;
-use crate::{D5_NEXT_EFFECTS_SINCE, Request, SettingChange, hex};
+use crate::{D5_NEXT_EFFECTS_SINCE, D5_NEXT_FACTORS_SINCE, Request, SettingChange, hex};
+
+pub fn changes_factors(channel: Channel, before: &Settings, after: &Settings) -> bool {
+    before.control(channel).factors != after.control(channel).factors
+}
+
+pub fn needs_factors(protocol: u32, channel: Channel, before: &Settings, after: &Settings) -> bool {
+    protocol < D5_NEXT_FACTORS_SINCE && changes_factors(channel, before, after)
+}
+
+pub fn accept_control(
+    protocol: u32,
+    channel: Channel,
+    before: &Settings,
+    draft: &mut Settings,
+    next: Settings,
+) -> bool {
+    let accepted = !needs_factors(protocol, channel, before, &next);
+    if accepted {
+        *draft = next;
+    }
+    accepted
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Calibration {
@@ -320,9 +342,56 @@ impl Edit {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{fan_changes, pump_changes};
     use super::*;
     use coldplate_proto::checksum::seal_report;
-    use coldplate_proto::d5next::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
+    use coldplate_proto::d5next::{FanField, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
+
+    #[test]
+    fn only_a_controller_speed_needs_a_newer_service() {
+        let mut bytes = [0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        seal_report(&mut bytes);
+        let before = Settings::from_report(&bytes).unwrap();
+        let current = D5_NEXT_FACTORS_SINCE;
+        for channel in Channel::ALL {
+            for field in FanField::all(channel) {
+                let mut after = before.clone();
+                let value = if field == FanField::Flow { 500 } else { 1 };
+                after.set_control(channel, field, value).unwrap();
+                let factor = FanField::FACTORS.contains(&field);
+                assert_eq!(needs_factors(current - 1, channel, &before, &after), factor);
+                assert!(!needs_factors(current, channel, &before, &after));
+            }
+        }
+    }
+
+    #[test]
+    fn a_target_can_still_be_saved_after_an_older_service_refused_a_speed() {
+        let mut bytes = [0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        seal_report(&mut bytes);
+        let before = Settings::from_report(&bytes).unwrap();
+        let older = D5_NEXT_FACTORS_SINCE - 1;
+        for channel in Channel::ALL {
+            let with = |settings: &Settings, field, value| {
+                let mut next = settings.clone();
+                next.set_control(channel, field, value).unwrap();
+                next
+            };
+            let mut draft = before.clone();
+            let target = with(&draft, FanField::Target, 3300);
+            assert!(accept_control(older, channel, &before, &mut draft, target));
+            let faster = with(&draft, FanField::FactorP, 2500);
+            assert!(!accept_control(older, channel, &before, &mut draft, faster));
+            let changes = match channel {
+                Channel::Fan => fan_changes(&before, &draft),
+                Channel::Pump => pump_changes(&before, &draft),
+            };
+            let changes: Vec<_> = changes.iter().map(|c| (&*c.name, c.value)).collect();
+            assert_eq!(changes, [(&*FanField::Target.name(), 3300)]);
+        }
+    }
 
     #[test]
     fn a_brightness_change_is_listed_for_an_effect_that_is_almost_black() {
