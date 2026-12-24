@@ -1,6 +1,6 @@
 import { App, D5FanChange, D5Setup, FanConfig, FanSetup, PumpChannel } from "state.slint";
 import { Theme } from "theme.slint";
-import { Expander, HelpButton, Notice, NumberField, Panel, SelectableText, Toggle, Units } from "widgets.slint";
+import { Expander, HelpButton, Notice, NumberField, Panel, SelectableText, Toggle, Units, WrappingToggle } from "widgets.slint";
 import { ConfirmationActions } from "workflow-actions.slint";
 import { ChannelHistory } from "fan-parts.slint";
 import { ChangeRow, OutputMode, OverflowWarning, SavedOutput, TargetControl } from "controller-output.slint";
@@ -119,7 +119,7 @@ component ControlReview inherits Panel {
     if !App.demo: Note {
         text: @tr("This is untested on real hardware. Check any aquaero on aquabus, and stop other programs that change this pump.");
     }
-    Toggle {
+    WrappingToggle {
         text: root.pump ? @tr("I checked that this loop is safe at the lowest output above.")
             : @tr("Only a fan is connected here. There is no pump or flow sensor on this output.");
         enabled: !root.setup.saving;

@@ -2,7 +2,7 @@ import { App, D5PageChange, D5Setup } from "state.slint";
 import { ChangeRow, OverflowWarning, TargetControl } from "controller-output.slint";
 import { DeviceNamed, LowestOutput } from "d5next-pump.slint";
 import { Note } from "device-readings.slint";
-import { Notice, Panel, Toggle, Units } from "widgets.slint";
+import { Notice, Panel, Toggle, Units, WrappingToggle } from "widgets.slint";
 import { ConfirmationActions } from "workflow-actions.slint";
 import { ProfileList } from "workflow-profiles.slint";
 
@@ -56,7 +56,7 @@ component ProfileReview inherits Panel {
         on: root.confirmed;
         toggled(on) => { root.confirmed = on; }
     }
-    if root.setup.fan-changed: Toggle {
+    if root.setup.fan-changed: WrappingToggle {
         text: @tr("Only a fan is connected to the fan output. There is no pump or flow sensor on it.");
         enabled: !root.setup.saving;
         on: root.fan-confirmed;

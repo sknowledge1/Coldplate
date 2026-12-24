@@ -1489,14 +1489,15 @@ export component TextField inherits Rectangle {
     }
 }
 
-export component Toggle inherits Rectangle {
+component ToggleParts inherits Rectangle {
     in property <bool> on;
     in property <string> text;
     in property <bool> enabled: true;
+    in property <TextWrap> wrap: no-wrap;
+    out property <length> full-width: 50px + label.preferred-width;
+    out property <length> full-height: Math.max(20px, label.preferred-height);
     callback toggled(on: bool);
 
-    height: 20px;
-    width: 50px + label.preferred-width;
     accessible-role: switch;
     accessible-label: root.text;
     accessible-enabled: root.enabled;
@@ -1513,6 +1514,7 @@ export component Toggle inherits Rectangle {
 
         Rectangle {
             x: 0px;
+            y: (parent.height - self.height) / 2;
             width: 40px;
             height: 20px;
             border-radius: 10px;
@@ -1541,8 +1543,10 @@ export component Toggle inherits Rectangle {
 
         label := Text {
             x: 50px;
+            width: parent.width - 50px;
             height: parent.height;
             text: root.text;
+            wrap: root.wrap;
             font-size: 12px;
             color: Theme.text;
             vertical-alignment: center;
@@ -1556,6 +1560,18 @@ export component Toggle inherits Rectangle {
             }
         }
     }
+}
+
+export component Toggle inherits ToggleParts {
+    width: self.full-width;
+    height: 20px;
+}
+
+export component WrappingToggle inherits ToggleParts {
+    wrap: word-wrap;
+    preferred-width: self.full-width;
+    max-width: self.full-width;
+    height: self.full-height;
 }
 
 export component Radio inherits Rectangle {
