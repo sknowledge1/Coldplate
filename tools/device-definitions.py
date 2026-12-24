@@ -388,7 +388,7 @@ def reference(devices):
              "The source is in [definitions](../../crates/coldplate-proto/definitions).",
              "A dash means the definition has no entry. It grants no write access.",
              "[Recording coverage](https://github.com/sknowledge1/virtual_devices/blob/main/docs/coverage.md)",
-             "lists the recorded firmware of each model.", "",
+             "lists the firmware of each recorded model.", "",
              "| Device | USB product | Status | Settings | Names | Save |",
              "|---|---|---|---|---|---|"]
     for d in devices:
