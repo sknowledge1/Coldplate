@@ -60,6 +60,25 @@ export component SystemPage inherits Rectangle {
 
             HorizontalLayout {
                 alignment: start;
+                height: 25px;
+                description-label := Label {
+                    width: root.label-width;
+                    // i18n: label of a field where the user describes the device in own words
+                    text: @tr("Device description");
+                }
+
+                description-field := TextField {
+                    width: Math.min(450px, root.inner-width - root.label-width);
+                    label: @tr("Device description");
+                    value: Octo.device-description;
+                    edited(text) => {
+                        Octo.set-device-description(text);
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: start;
                 height: 20px;
                 hardware-label := Label {
                     width: root.label-width;
@@ -98,25 +117,6 @@ export component SystemPage inherits Rectangle {
                 Label {
                     // i18n: {0} is the power all fan outputs draw together, such as "12.3 W"; 100 W is the most the OCTO allows for all of them
                     text: Octo.total-power == "" ? "" : @tr("{0} of 100 W", Octo.total-power);
-                }
-            }
-
-            HorizontalLayout {
-                alignment: start;
-                height: 25px;
-                description-label := Label {
-                    width: root.label-width;
-                    // i18n: label of a field where the user describes the device in own words
-                    text: @tr("Device description");
-                }
-
-                description-field := TextField {
-                    width: Math.min(450px, root.inner-width - root.label-width);
-                    label: @tr("Device description");
-                    value: Octo.device-description;
-                    edited(text) => {
-                        Octo.set-device-description(text);
-                    }
                 }
             }
         }

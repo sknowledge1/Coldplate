@@ -449,7 +449,7 @@ pub fn host_text(hundredths: Option<i64>, unit: Unit) -> String {
     format!("{number} {}", unit.symbol()).trim_end().to_string()
 }
 
-fn measured_symbol(id: &str, unit: Unit) -> &'static str {
+pub fn measured_symbol(id: &str, unit: Unit) -> &'static str {
     match leakshield_key(id) {
         Some("filled" | "capacity") => return "ml",
         Some("volume-change") => return "ml/h",

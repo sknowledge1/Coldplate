@@ -8,7 +8,8 @@ use crate::package;
 const UNIT: &str = "coldplated-app.service";
 const UNITS: [&str; 2] = ["coldplated-app*.service", "coldplated.service"];
 const PACKAGED: &str = include_str!("../../../packaging/systemd/coldplated.service");
-const PASSED_ON: [&str; 25] = [
+const PASSED_ON: [&str; 26] = [
+    "COLDPLATE_DISABLE_AUTO_UPDATE",
     "COLDPLATE_FOLDER",
     "XDG_CONFIG_HOME",
     "XDG_DATA_HOME",

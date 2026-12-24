@@ -17,11 +17,12 @@ use super::{Awaiting, Controller};
 mod aquabus;
 mod backup;
 mod changes;
+mod feeds;
 mod follow;
 mod moves;
 use crate::{
     App, AquaeroBank, AquaeroController, AquaeroCurve, AquaeroDestinations, AquaeroPointLimit,
-    AquaeroPointOptions, AquaeroRow, AquaeroSetup, DeviceView, OtherDevice, PlotPoint,
+    AquaeroPointOptions, AquaeroRow, AquaeroSetup, DeviceView, OtherDevice, PlotPoint, SensorFeed,
 };
 use changes::{
     check_point, preset_change, shared_preset_change, shared_target_change, target_change,
@@ -46,6 +47,8 @@ pub(super) struct State {
     pending_file: Option<backup::Settings>,
     writing: Option<(Unit, Edit)>,
     confirmed: Option<Edit>,
+    pub(super) feeds: Vec<coldplate_ipc::aquaero::Feeds>,
+    feed_draft: Option<coldplate_ipc::quadro::Feed>,
 }
 
 pub(super) fn slot(id: &str) -> Option<&str> {
@@ -1229,6 +1232,7 @@ impl Edit {
 impl Controller {
     pub(super) fn disconnect_aquaero(&mut self) {
         self.aquaero.devices_current = false;
+        self.aquaero.feeds.clear();
         if let Some((_, edit)) = self.aquaero.writing.take() {
             let message = if matches!(edit, Edit::SharedPoint { .. }) {
                 edit.failure(tr(
@@ -1261,16 +1265,20 @@ impl Controller {
         self.aquaero.snapshot = None;
         self.aquaero.review = None;
         self.aquaero.confirmed = None;
+        self.aquaero.feed_draft = None;
         if self.aquaero.selected.take().is_some()
             && let Some(window) = self.window.upgrade()
         {
-            window
-                .global::<App>()
-                .set_aquaero_setup(AquaeroSetup::default());
+            let app = window.global::<App>();
+            app.set_aquaero_setup(AquaeroSetup::default());
+            app.set_aquaero_feed(SensorFeed::default());
         }
     }
 
     pub(super) fn follow_aquaero(&mut self, app: &App, selected: Option<&OtherDevice>) {
+        if app.get_other_view() != DeviceView::Controllers {
+            self.aquaero.feed_draft = None;
+        }
         let current = selected
             .filter(|d| {
                 self.aquaero.devices_current

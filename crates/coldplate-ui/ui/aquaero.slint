@@ -5,11 +5,8 @@ import { Button, Expander, FanTile, NumberField, Panel, Toggle, Units } from "wi
 import { Picker } from "props.slint";
 import { Theme } from "theme.slint";
 import { ReadingGrid } from "device-readings.slint";
-import { Label, Warning, Line, Cells, ControllerRow, CurveCard, CurveChart } from "aquaero-parts.slint";
-
-export global AquaeroDraft {
-    in-out property <bool> changed;
-}
+import { AquaeroDraft, Label, Warning, Line, Cells, ControllerRow, CurveCard, CurveChart } from "aquaero-parts.slint";
+import { AquaeroFeed } from "aquaero-feeds.slint";
 
 component ChangeReview inherits VerticalLayout {
     in property <OtherDevice> device;
@@ -472,7 +469,8 @@ component StoredControllers inherits VerticalLayout {
     in property <OtherDevice> device;
     property <int> group <=> App.aquaero-group;
     property <bool> reviewing: App.aquaero-setup.review-title != "";
-    property <bool> selectable: !root.device.aquaero-read-only && !root.reviewing
+    property <bool> feeding: root.group == 4 && App.can-feed-aquaero;
+    property <bool> selectable: root.feeding ? !AquaeroDraft.feed-review : !root.device.aquaero-read-only && !root.reviewing
         && (root.group == 1 ? App.can-edit-aquaero-target : root.group == 3 && App.can-edit-aquaero-preset);
     in-out property <int> chosen;
     in-out property <int> point;
@@ -485,7 +483,7 @@ component StoredControllers inherits VerticalLayout {
         : root.group == 2 ? App.aquaero-setup.two-point : root.group == 3 ? App.aquaero-setup.presets
         : root.group == 4 ? App.aquaero-setup.software : App.aquaero-setup.aquabus;
     property <[AquaeroController]> rows: root.bank.rows;
-    property <int> selected: root.group == 1 ? App.aquaero-target : App.aquaero-preset;
+    property <int> selected: root.group == 1 ? App.aquaero-target : root.group == 4 ? App.aquaero-feed.sensor : App.aquaero-preset;
     property <[string]> headings: root.group == 1 ? [@tr("Controller Source"), @tr("Target"), @tr("Outputs")]
         : root.group == 2 ? [@tr("Controller Source"), @tr("Outputs")]
         : root.group == 3 ? [@tr("fan" => "Power"), @tr("Outputs")]
@@ -499,7 +497,9 @@ component StoredControllers inherits VerticalLayout {
     property <bool> bus: root.group == 0 ? App.aquaero-setup.curves[root.current].bus : root.bank.bus;
 
     function choose(number: int) {
-        if root.group == 1 { App.aquaero-target = number; } else { App.aquaero-preset = number; }
+        if root.group == 1 { App.aquaero-target = number; }
+        else if root.group == 4 { App.edit-aquaero-feed("slot", number - 1); }
+        else { App.aquaero-preset = number; }
     }
     init => { AquaeroDraft.changed = false; }
 
@@ -517,6 +517,8 @@ component StoredControllers inherits VerticalLayout {
                 if index == root.group { return; }
                 if root.reviewing { App.review-aquaero(0); }
                 AquaeroDraft.changed = false;
+                AquaeroDraft.feed-review = false;
+                App.edit-aquaero-feed("discard", 0);
                 root.group = index;
             }
         }
@@ -556,7 +558,15 @@ component StoredControllers inherits VerticalLayout {
         selected: root.selected;
         chosen(number) => { root.choose(number); }
     }
-    if root.selectable && root.selected > 0: ControllerEditor {
+    if root.feeding && root.selected > 0: AquaeroFeed {
+        device: root.device;
+        sensor: root.rows[root.selected - 1];
+    }
+    if root.group == 4 && !App.can-feed-aquaero: Label {
+        color: Theme.text-dim;
+        text: @tr("Update the Coldplate service to manage software sensors.");
+    }
+    if root.selectable && !root.feeding && root.selected > 0: ControllerEditor {
         target: root.group == 1;
         number: root.selected;
         controller: root.rows[root.selected - 1];
@@ -866,6 +876,14 @@ export component AquaeroPages inherits VerticalLayout {
     if App.aquaero-setup.firmware-note != "": DeviceStatus {
         text: App.aquaero-setup.firmware-note;
         problem: true;
+    }
+    if root.controllers && App.aquaero-feed.problem != "": DeviceStatus {
+        text: App.aquaero-feed.problem;
+        problem: true;
+    }
+    if root.controllers && App.aquaero-feed.fed != "": DeviceStatus {
+        // i18n: {} lists software sensors by name
+        text: @tr("Software sensors with a source: {}", App.aquaero-feed.fed);
     }
     if root.settings && root.idle && !root.controllers && App.aquaero-setup.undo-output > 0: DeviceStatus {
         text: @tr("Fan {} can return to its previous mode.", App.aquaero-setup.undo-output);

@@ -100,6 +100,7 @@ impl Session {
         port: Option<&mut dyn Port>,
     ) -> Result<Vec<Event>, DeviceError> {
         self.quadro_packets.clear();
+        self.aquaero_packets.clear();
         let mut port = port;
         let now = Instant::now();
         if let Some(raw) = report
@@ -143,7 +144,7 @@ impl Session {
             std::borrow::Cow::Owned(frozen)
         };
 
-        self.prepare_quadro_feeds(&device_host);
+        self.prepare_device_feeds(&device_host);
         self.send_software_sensor_values(
             &mut port,
             &device_host,

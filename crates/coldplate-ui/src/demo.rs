@@ -1,3 +1,4 @@
+mod aquaero_feed;
 mod aquaero_move;
 mod aquastream_xt;
 mod controller;
@@ -504,6 +505,7 @@ pub struct Device {
     speed_slots: Vec<(usize, String)>,
     aquaero_noise: Noise,
     aquaero_drift: f32,
+    aquaero_fed: aquaero_feed::Fed,
     aquaero_setup: AquaeroSettings,
     aquaero_5_setup: Option<AquaeroSettings>,
     aquaero_mode: Option<(AquaeroSettings, ModeChange)>,
@@ -900,8 +902,12 @@ fn aquaero_setup(
     }
 }
 
-fn aquaero_layout(status: ReportStatus, bus: bool) -> Vec<Slot> {
+fn aquaero_layout(status: ReportStatus, bus: bool, fed: &aquaero_feed::Fed) -> Vec<Slot> {
     let mut readings = aquaero_readings(status, 0.0, &mut Noise(1));
+    fed.list(
+        usize::from(status == AQUAERO_5_STATUS),
+        &mut readings.software_sensors,
+    );
     if bus {
         readings.fans[4..8].fill(Some(FanReading {
             rpm: 0,
@@ -914,11 +920,11 @@ fn aquaero_layout(status: ReportStatus, bus: bool) -> Vec<Slot> {
     aquaero::present(&readings)
 }
 
-fn aquaero_values(report: &Readings, bus: bool) -> Vec<Option<i64>> {
+fn aquaero_values(report: &Readings, bus: bool, fed: &aquaero_feed::Fed) -> Vec<Option<i64>> {
     let status = report.status;
     let readings = Readings::from_report(&report.to_report(status.firmware, status.hardware))
         .expect("the made-up aquaero report reads back");
-    aquaero_layout(status, bus)
+    aquaero_layout(status, bus, fed)
         .into_iter()
         .map(|slot| aquaero::hundredths(&readings, slot))
         .collect()
@@ -1374,6 +1380,7 @@ fn host_sensors(
     controllers: Controllers,
     monitor: coldplate_ipc::Monitor,
     followed: Option<&str>,
+    fed: &aquaero_feed::Fed,
 ) -> Vec<HostSensorInfo> {
     let boards = monitor.boards;
     let quadros = if monitor.quadro {
@@ -1382,12 +1389,12 @@ fn host_sensors(
         0
     };
     let aquaero = if aquaero_state(monitor.aquaero, controllers.aquaero) == State::Reading {
-        aquaero_layout(AQUAERO_STATUS, quadros > 0)
+        aquaero_layout(AQUAERO_STATUS, quadros > 0, fed)
     } else {
         Vec::new()
     };
     let second = if monitor.aquaero && controllers.pair() {
-        aquaero_layout(AQUAERO_5_STATUS, false)
+        aquaero_layout(AQUAERO_5_STATUS, false, fed)
     } else {
         Vec::new()
     };
@@ -1538,6 +1545,7 @@ fn other_devices(
     let seen = |product: u16, serial: &str, reading: String| SeenDevice {
         usb_port: String::new(),
         feed_problem: String::new(),
+        software_sent: Vec::new(),
         aquaero: None,
         aquaero_monitor: None,
         aquaero_read_only: false,
@@ -1951,6 +1959,7 @@ impl Device {
             controllers,
             monitor,
             config.service.aquaero.as_deref(),
+            &Default::default(),
         );
         let speed_slots = speed_slots(&sensors);
         let mut session = Session::new(
@@ -2016,6 +2025,7 @@ impl Device {
             speed_slots,
             aquaero_noise: Noise(0x5A17_C0DE),
             aquaero_drift: 0.0,
+            aquaero_fed: Default::default(),
             aquaero_setup: aquaero_settings(controllers.aquaero),
             aquaero_5_setup: controllers.pair().then(aquaero_5_settings),
             aquaero_mode: None,
@@ -2069,6 +2079,7 @@ impl Device {
             self.session.monitor(),
         );
         devices[0].leak_feed = self.leak_feed.state();
+        self.aquaero_fed.mark(&mut devices);
         follow::mark(&mut devices, self.session.followed_aquaero());
         if self.reversed {
             let start = if self.controllers.pair() { 3 } else { 2 };
@@ -2497,6 +2508,21 @@ impl Device {
                 message: tr("No QUADRO is available."),
             }];
         }
+        if let Request::SetAquaeroFeeds {
+            serial,
+            before,
+            after,
+        } = &request
+            && after.iter().any(|slot| !before.contains(slot))
+            && !self
+                .seen()
+                .iter()
+                .any(|d| d.serial == *serial && d.aquaero.is_some())
+        {
+            return vec![Event::Failed {
+                message: tr("Wait for live readings from this aquaero and try again."),
+            }];
+        }
         if request == Request::Subscribe {
             return Vec::new();
         }
@@ -2714,7 +2740,11 @@ impl Device {
         aquaero_state(self.session.monitor().aquaero, self.controllers.aquaero)
     }
 
-    fn aquaero(&mut self, bus: Option<&mut coldplate_proto::quadro::Status>) -> Vec<Option<i64>> {
+    fn aquaero(
+        &mut self,
+        bus: Option<&mut coldplate_proto::quadro::Status>,
+        time: u64,
+    ) -> Vec<Option<i64>> {
         if self.aquaero_state() != State::Reading {
             return Vec::new();
         }
@@ -2722,6 +2752,8 @@ impl Device {
         self.aquaero_drift =
             (self.aquaero_drift + noise.next() * 0.2 - self.aquaero_drift * 0.05).clamp(-1.0, 1.0);
         let mut made_up = aquaero_readings(AQUAERO_STATUS, self.aquaero_drift, noise);
+        let fed = &self.aquaero_fed;
+        fed.show(0, &self.aquaero_setup, &mut made_up.software_sensors, time);
         self.aquaero_temperatures = made_up.sources();
         for (fan, output) in made_up.fans.iter_mut().zip(self.aquaero_setup.outputs) {
             use coldplate_ipc::aquaero::Control;
@@ -2801,11 +2833,12 @@ impl Device {
             }
             controller::on_aquabus(status, &made_up.fans[4..8]);
         }
-        let first = aquaero_values(&made_up, linked);
+        let first = aquaero_values(&made_up, linked, fed);
         let second = if let Some(settings) = &mut self.aquaero_5_setup {
-            let second = aquaero_readings(AQUAERO_5_STATUS, -self.aquaero_drift, noise);
+            let mut second = aquaero_readings(AQUAERO_5_STATUS, -self.aquaero_drift, noise);
+            fed.show(1, settings, &mut second.software_sensors, time);
             settings.set_sources(second.sources());
-            aquaero_values(&second, false)
+            aquaero_values(&second, false, fed)
         } else {
             Vec::new()
         };
@@ -2819,6 +2852,7 @@ impl Device {
             self.controllers,
             self.session.monitor(),
             self.session.followed_aquaero(),
+            &self.aquaero_fed,
         );
         self.speed_slots = speed_slots(&sensors);
         self.session.replace_hardware(sensors, reset_aquaero)
@@ -2828,7 +2862,7 @@ impl Device {
         let mut events = Vec::new();
         let on = self.session.monitor().quadro;
         let quadros = if on { self.controllers.quadros } else { 0 };
-        if self.session.take_rediscover() {
+        if self.aquaero_fed.grew() | self.session.take_rediscover() {
             if self.aquaero_state() != State::Reading {
                 self.aquaero_read = None;
             }
@@ -2849,7 +2883,7 @@ impl Device {
             .take(usize::from(quadros))
             .map(|device| device.status(time))
             .collect();
-        host.extend(self.aquaero(statuses.first_mut()));
+        host.extend(self.aquaero(statuses.first_mut(), time));
         for status in &statuses {
             host.extend(quadro::values(Some(status)));
         }
@@ -2928,6 +2962,9 @@ impl Device {
                 .tick(port, Instant::now())
                 .expect("the made-up device answers"),
         );
+        if self.aquaero_fed.hear(&self.session, time) {
+            events.extend(self.session.set_seen(self.seen()));
+        }
         for controller in self.quadros.iter_mut().take(usize::from(quadros)) {
             controller.feed(time, &self.session);
         }
