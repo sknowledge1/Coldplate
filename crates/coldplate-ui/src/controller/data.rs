@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -28,6 +28,7 @@ use crate::pages::drawing::{self, Align, Brush, Motion, Shape};
 use crate::pages::palette::Colour;
 use crate::{AxisTick, ChartData, ChartMark, Data, ItemRow, LogLine, Prim, PropRow, ValueRow};
 
+const EXPORT_NAME: &str = "coldplate-values";
 const PATH_SEPARATOR: &str = "\u{1f}";
 const SHORTEST: u64 = 60;
 const LONGEST: u64 = 400 * 86_400;
@@ -176,6 +177,7 @@ pub(super) struct DataState {
 
     pub(super) logs: Vec<LogState>,
     pub(super) exports: Vec<ExportSet>,
+    exports_confirmed: Vec<ExportSet>,
     export_problems: BTreeMap<String, String>,
 
     chart: Chart,
@@ -330,6 +332,7 @@ impl DataState {
             chart_plot: (0.0, 0.0),
             logs: Vec::new(),
             exports: Vec::new(),
+            exports_confirmed: Vec::new(),
             export_problems: BTreeMap::new(),
             chart: Chart::default(),
             read: Vec::new(),
@@ -2305,6 +2308,15 @@ impl Controller {
         problems: BTreeMap<String, String>,
     ) {
         self.data.export_problems = problems;
+        self.data.exports_confirmed.clone_from(&exports);
+        self.show_exports(exports);
+    }
+
+    pub(super) fn exports_refused(&mut self) {
+        self.show_exports(self.data.exports_confirmed.clone());
+    }
+
+    fn show_exports(&mut self, exports: Vec<ExportSet>) {
         let looked_at = self
             .selected_export()
             .map(|index| self.data.exports[index].id.clone());
@@ -2421,7 +2433,18 @@ impl Controller {
                 0,
                 (1.0, 3600.0),
             ));
-            if let Some(problem) = self.data.export_problems.get(&export.id) {
+            let sharing = self
+                .data
+                .exports
+                .iter()
+                .find(|other| other.id != export.id && other.shares_file(export));
+            if let Some(other) = sharing {
+                // i18n: {0} is the name of another automatic export
+                settings.push(note_row(&trf(
+                    "Export “{0}” uses the same file. Only the last of them in the list writes to it. Choose another file for one of them.",
+                    &[&other.name],
+                )));
+            } else if let Some(problem) = self.data.export_problems.get(&export.id) {
                 // i18n: {0} is what the system said went wrong
                 settings.push(note_row(&trf(
                     "The file cannot be written: {0}. A folder that is not there is not made; the export is tried again at its next time.",
@@ -2442,7 +2465,7 @@ impl Controller {
 
     fn send_exports(&mut self) {
         let exports = self.data.exports.clone();
-        self.send(Request::SetExports { exports }, Awaiting::Other);
+        self.send(Request::SetExports { exports }, Awaiting::Exports);
         self.refresh_exports();
     }
 
@@ -2459,7 +2482,7 @@ impl Controller {
         let format = ExportSet::default().format;
         let path = self
             .own_export_folder()
-            .map(|folder| own_export_path(&folder, format))
+            .map(|folder| own_export_path(&folder, format, &self.data.exports))
             .unwrap_or_default();
         self.data.exports.push(ExportSet {
             id,
@@ -2505,6 +2528,8 @@ impl Controller {
         } else {
             None
         };
+        let mut others = self.data.exports.clone();
+        others.remove(index);
         let export = &mut self.data.exports[index];
         match key {
             "name" => {
@@ -2516,13 +2541,10 @@ impl Controller {
             }
             "active" => export.active = text == "1",
             "type" => {
-                let own = |format| {
-                    own_folder
-                        .as_deref()
-                        .map(|folder| own_export_path(folder, format))
-                };
-                let was_own = own(export.format).is_some_and(|path| path == export.path);
-                let was_memory = export.memory;
+                let was_own = own_folder
+                    .as_deref()
+                    .is_some_and(|folder| is_own_export(folder, &export.path, export.format));
+                let before = (export.memory, export.format);
                 (export.memory, export.format) = match text {
                     "0" => (false, ExportFormat::Xml),
                     "2" => (false, ExportFormat::Csv),
@@ -2530,14 +2552,17 @@ impl Controller {
                     "4" => (true, ExportFormat::Json),
                     _ => (false, ExportFormat::Json),
                 };
-                if was_memory != export.memory {
+                if before == (export.memory, export.format) {
+                    return;
+                }
+                if before.0 != export.memory {
                     export.path.clear();
                 }
                 if !export.memory
                     && (export.path.is_empty() || was_own)
-                    && let Some(path) = own(export.format)
+                    && let Some(folder) = own_folder
                 {
-                    export.path = path;
+                    export.path = own_export_path(&folder, export.format, &others);
                 }
             }
             "path" if !export.memory => {
@@ -2566,18 +2591,19 @@ impl Controller {
         self.set_export_setting("path", path);
     }
 
-    pub fn export_file_name(&self) -> &'static str {
-        export_name(
-            self.selected_export()
-                .map_or(ExportFormat::Json, |index| self.data.exports[index].format),
-        )
+    pub fn export_file_name(&self) -> String {
+        let format = self
+            .selected_export()
+            .map_or(ExportFormat::Json, |index| self.data.exports[index].format);
+        let ending = export_ending(format);
+        self.export_file_name_kept()
+            .filter(|name| name.ends_with(ending))
+            .unwrap_or_else(|| format!("{EXPORT_NAME}{ending}"))
     }
 
-    pub fn export_file_name_kept(&self) -> String {
-        self.selected_export()
-            .and_then(|index| self.data.exports[index].file())
-            .and_then(|file| Some(file.file_name()?.to_string_lossy().into_owned()))
-            .unwrap_or_else(|| self.export_file_name().to_string())
+    pub fn export_file_name_kept(&self) -> Option<String> {
+        let file = self.data.exports[self.selected_export()?].file()?;
+        Some(file.file_name()?.to_string_lossy().into_owned())
     }
 
     pub(super) fn toggle_exported(&mut self, id: &str) {
@@ -2595,22 +2621,46 @@ impl Controller {
     }
 }
 
-fn export_name(format: ExportFormat) -> &'static str {
+fn export_ending(format: ExportFormat) -> &'static str {
     match format {
-        ExportFormat::Xml => "coldplate-values.xml",
-        ExportFormat::Csv => "coldplate-values.csv",
-        ExportFormat::Json => "coldplate-values.json",
+        ExportFormat::Xml => ".xml",
+        ExportFormat::Csv => ".csv",
+        ExportFormat::Json => ".json",
     }
 }
 
-fn own_export_path(folder: &std::path::Path, format: ExportFormat) -> String {
+fn own_export_path(folder: &Path, format: ExportFormat, others: &[ExportSet]) -> String {
+    let ending = export_ending(format);
+    let taken: Vec<String> = others
+        .iter()
+        .filter_map(ExportSet::file)
+        .filter(|file| file.parent() == Some(folder))
+        .filter_map(|file| Some(file.file_name()?.to_str()?.strip_suffix(ending)?.to_owned()))
+        .collect();
+    let taken: Vec<&str> = taken.iter().map(String::as_str).collect();
     folder
-        .join(export_name(format))
+        .join(format!("{}{ending}", free_id(EXPORT_NAME, &taken)))
         .to_string_lossy()
         .into_owned()
 }
 
-fn full_path(text: &str, home: Option<&std::path::Path>) -> Option<String> {
+fn is_own_export(folder: &Path, path: &str, format: ExportFormat) -> bool {
+    let path = Path::new(path);
+    let number = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.strip_prefix(EXPORT_NAME))
+        .and_then(|name| name.strip_suffix(export_ending(format)));
+    path.parent() == Some(folder)
+        && number.is_some_and(|number| {
+            number.is_empty()
+                || number
+                    .strip_prefix('-')
+                    .is_some_and(|number| number.parse::<u32>().is_ok())
+        })
+}
+
+fn full_path(text: &str, home: Option<&Path>) -> Option<String> {
     let text = text.trim();
     if text.is_empty() {
         return Some(String::new());
