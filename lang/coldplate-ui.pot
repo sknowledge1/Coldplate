@@ -2216,7 +2216,6 @@ msgstr ""
 msgid "Change only fans here, not pumps or other loads."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/d5next/display.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 msgid "Change pages automatically"
 msgstr ""
@@ -4746,6 +4745,14 @@ msgstr ""
 msgid "Direction"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next/display.rs
+msgid "Disable automatic page change"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/d5next/display.rs
+msgid "Disable device keys"
+msgstr ""
+
 #: collect_devices/source/collector.slint
 #: collect_devices/source/tests.slint
 #: crates/coldplate-ui/ui/workflow-actions.slint
@@ -5135,7 +5142,6 @@ msgstr ""
 msgid "Enable Maintenance Mode"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/d5next/display.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 msgid "Enable device keys"
 msgstr ""

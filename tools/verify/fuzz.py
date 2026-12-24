@@ -11,7 +11,7 @@ from pathlib import Path
 import proof
 
 ROOT = proof.ROOT
-BUDGET = {"edit": 15, "pr": 60, "parser": 240, "background": 1800, "overnight": 14400, "release": 28800}
+BUDGET = {"edit": 15, "pr": 60, "parser": 240, "manual": 1800}
 TARGETS = [row["name"] for row in tomllib.loads((ROOT / "fuzz/Cargo.toml").read_text())["bin"]]
 
 
@@ -72,17 +72,17 @@ def main():
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--list", action="store_true")
     parser.add_argument("--fresh", action="store_true")
-    parser.add_argument("--seconds", type=int, help="custom background or overnight campaign")
+    parser.add_argument("--seconds", type=int, help="time per target for a manual run")
     parser.add_argument("--storage", type=Path)
     args = parser.parse_args()
-    if args.seconds is not None and (args.tier not in ("background", "overnight") or args.seconds < 1):
-        parser.error("custom seconds must be positive and for background or overnight runs")
+    if args.seconds is not None and (args.tier != "manual" or args.seconds < 1):
+        parser.error("custom seconds must be positive and for manual runs")
     if args.jobs < 1:
         parser.error("jobs must be positive")
     changes = runpy.run_path(str(ROOT / "tools/check-changed.py"))
     files = [] if args.target else changes["changed_files"](args.base)
     selected, critical = affected(files)
-    long_run = args.tier in ("background", "overnight", "release")
+    long_run = args.tier == "manual"
     tasks = set(args.target or (TARGETS if long_run else selected))
     direct = {Path(p).stem for p in files if p.startswith("fuzz/fuzz_targets/")}
     order = sorted(tasks, key=lambda name: (name not in direct, name not in critical, name))
