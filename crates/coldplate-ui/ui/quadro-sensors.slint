@@ -378,15 +378,18 @@ export component Sensors inherits VerticalLayout {
 export component Backups inherits Panel {
     in property <bool> dirty;
     title: @tr("Device Settings");
-    if !App.saving-setup && !root.dirty: BackupActions {
+    if !App.saving-setup: BackupActions {
+        ready: !root.dirty;
         save-backup => { App.save-setup-file(); }
         open-backup => { App.open-setup-file(); }
         if App.can-edit-setup && App.has-setup-copy: Button {
             text: @tr("Preview Last Service Copy");
+            enabled: !root.dirty;
             clicked => { App.open-setup-copy(); }
         }
         Button {
             text: @tr("Read Again");
+            enabled: !root.dirty;
             clicked => { App.read-setup(); }
         }
     }
