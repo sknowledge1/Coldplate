@@ -290,7 +290,7 @@ Readings were taken at different times.
 | Pump-labelled 1/2 followed 100% presets, 0 A | `0x5C/5D`, both 100%, 0 mA and 0 W |
 | Fan 3 at 20%, target 8 °C. Software 1 “Delat T CPU” read 8.1 °C from Temp CPU Rad minus ambient (QUADRO 3 → input 11). | PID 1 at `0x59C`, source `0x10`, target 8 °C. Fallback 50 °C, output 100%. |
 | Fan 8 at 301 rpm | PID 2 (`0x41`), source `0x11`, target 13 °C, output 100% |
-| Fans 5–7 used software 6 from two fan speeds. At 16.6 °C below Start, curve output 20% gave 36/20/20%. | Curve 2 (`0x59`), source `0x15` at fallback 50 °C. Fan 5 held minimum 20%, 6/7 stopped. Hours later without restart, same fallback, 59.98/49.98/49.98% near expected curve values. Cause open. Clock and virtual reading changed, settings never reread. |
+| Fans 5–7 used software 6 from two fan speeds. At 16.6 °C below Start, curve output 20% gave 36/20/20%. | Curve 2 (`0x59`), source `0x15` at fallback 50 °C. Fan 5 held minimum 20%, 6/7 stopped. Hours later without restart, same fallback, 59.98/49.98/49.98% near expected curve values. [#192](https://github.com/sknowledge1/Coldplate/issues/192) saw 59.98/49.98/49.98% before and 20/0/0% after a likely restart at the same fallback. Cause open. Clock and virtual reading changed, settings never reread. |
 | Virtual 1 “Delta T CPU” unused, misconfigured, 18.4 °C. Difference of Temp CPU Rad and Delat T CPU, third source blank, −4.40 K. | `0x15B` sources `0x00/10`, +4 `FFFF`, mode 3, offset −440 at `0x10B` |
 
 ## Devices on aquabus

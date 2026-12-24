@@ -30,6 +30,8 @@ these settings has only been tried on simulated controllers.
 - A low fallback or a long timeout may delay cooling. A short timeout may
   switch to the fallback sooner. Outputs already on the fallback may change
   at once.
+- Fans on a curve may stay stopped after an aquaero restart if the fallback is
+  below the curve's **Start**. This was seen on one unit and the cause is open.
 - The data source is saved by the service, the timeout and fallback on the
   aquaero. Apply or discard one before changing the other.
 - If the change is unconfirmed, check cooling and choose **Read Again**.
