@@ -20364,6 +20364,10 @@ msgstr ""
 msgid "settings"
 msgstr ""
 
+#: collect_devices/source/folder.rs
+msgid "some pages of the Windows software"
+msgstr ""
+
 #: collect_devices/source/Windows/pages.rs
 msgid "something lay over the software"
 msgstr ""

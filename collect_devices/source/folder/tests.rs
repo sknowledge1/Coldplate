@@ -289,6 +289,8 @@ fn what_is_left_out_is_named_in_plain_words() {
         "usb-descriptors.bin",
         "string4.bin",
         EVERY,
+        "pages.jsonl",
+        "pages.jsonl: dialogs, menus and choices",
     ];
     octo.missing = missing
         .map(|what| Missing {
@@ -316,6 +318,8 @@ fn what_is_left_out_is_named_in_plain_words() {
             "a steady reading of settings",
             "part of the USB description",
             "readings and settings",
+            "pages of the Windows software",
+            "some pages of the Windows software",
         ]
     );
 }

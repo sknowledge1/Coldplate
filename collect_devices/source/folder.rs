@@ -478,7 +478,8 @@ fn plain(family: &Family, what: &str) -> String {
         }
         // i18n: {0} is a number such as 0x05
         Some((_, id)) => trf("report {0}", &[&format!("{id:#04x}")]),
-        None if what.starts_with("pages.jsonl") => tr("pages of the Windows software"),
+        None if what == "pages.jsonl" => tr("pages of the Windows software"),
+        None if what.starts_with("pages.jsonl") => tr("some pages of the Windows software"),
         None if what.starts_with("status") => tr("readings"),
         None if what == EVERY => tr("readings and settings"),
         None if what.ends_with(".bin") || what == OTHER_STRINGS => {
