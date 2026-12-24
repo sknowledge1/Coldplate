@@ -177,9 +177,12 @@ Use `--run` once per UTC day. A live cycle or worker queues the run, and
 nothing new starts. When `check` or `status` reports `nightly`, everyone
 checkpoints and ends. Use `--run` again once nobody is live, then resume
 development. The suite runs until it
-finishes or stops on a fault, resource constraint or operator request.
+finishes or stops on a resource constraint or operator request. A failed
+step does not end it. After failed workflows the pictures need proof of
+this run's build, or the receipt says why they were skipped.
 Use a dedicated clean detached checkout
-at `internal_use/worktrees/roadmap-nightly` matching fetched main.
+at `internal_use/worktrees/roadmap-nightly` matching fetched main. The
+night keeps the revision it starts on, also when main moves meanwhile.
 Inspect [demo captures](../verify/README.md#review-the-window) in both
 languages and themes. The dated folder holds the revision in `result.json`
 and the review inputs under `visual/`. Only pixel differences qualify for
