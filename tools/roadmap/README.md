@@ -48,6 +48,10 @@ python3 -B "$control" checkpoint "$token" "$task" "$next"
 python3 -B "$control" end "$token"
 ```
 
+A checkpoint holds up to 4,000 characters and other notes 1,500. A longer
+one is refused and nothing is saved, so run `end` only after `checkpoint`
+succeeded.
+
 `begin` returns the coordinator's token. One cycle runs at a time. Recover
 pending work before dispatch and keep filling available slots as work
 finishes. There is no daily quota or time limit on active work. Keep the

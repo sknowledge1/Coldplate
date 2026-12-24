@@ -148,14 +148,14 @@ def plan(files, *, full=False):
                 ["--workspace", "--exclude", "coldplate-ui"]
                 if full else [part for name in tested for part in ("-p", name)]
             )
-            commands.append(["tools/dev", "cargo", "test", "--locked", *targets])
+            commands.append(["tools/dev", "cargo", "test", "--locked", "--no-fail-fast", *targets])
         if "coldplatectl" in affected:
             bench = ["-p", "coldplatectl", "--features", "bench"]
             commands.append(
                 ["tools/dev", "cargo", "clippy", "--locked", "--all-targets", *bench,
                  "--", "-D", "warnings"]
             )
-            commands.append(["tools/dev", "cargo", "test", "--locked", *bench])
+            commands.append(["tools/dev", "cargo", "test", "--locked", "--no-fail-fast", *bench])
     if full or any(file.startswith(FUZZ_ALSO) for file in files) or touched & fuzz_reaches(uses):
         fuzz = ["--manifest-path", "fuzz/Cargo.toml"]
         commands.append(["tools/dev", "cargo", "fmt", "--check", *fuzz])
@@ -271,15 +271,15 @@ def self_test():
         raise SystemExit("the full suite must be independent of the diff")
     tests = [cmd for cmd in commands if cmd[:3] == ["tools/dev", "cargo", "test"]]
     if tests != [
-        ["tools/dev", "cargo", "test", "--locked", "--workspace", "--exclude", "coldplate-ui"],
-        ["tools/dev", "cargo", "test", "--locked", "-p", "coldplatectl", "--features", "bench"],
+        ["tools/dev", "cargo", "test", "--locked", "--no-fail-fast", "--workspace", "--exclude", "coldplate-ui"],
+        ["tools/dev", "cargo", "test", "--locked", "--no-fail-fast", "-p", "coldplatectl", "--features", "bench"],
     ] or commands.count(texts) != 1:
         raise SystemExit("full checks should run workspace, bench and text checks once each")
     for path, expected in [
         ("crates/coldplate-ui/ui/app.slint", []),
         ("crates/coldplate-engine/src/lib.rs", [["-p", "coldplate-engine"]]),
     ]:
-        tests = [cmd[4:] for cmd in plan([path])[2] if cmd[:3] == ["tools/dev", "cargo", "test"]]
+        tests = [cmd[5:] for cmd in plan([path])[2] if cmd[:3] == ["tools/dev", "cargo", "test"]]
         if tests != expected:
             raise SystemExit(f"unexpected test targets for {path}: {tests}")
     subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", "tools/roadmap"], cwd=ROOT, check=True)
