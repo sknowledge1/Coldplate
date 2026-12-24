@@ -64,6 +64,8 @@ when the author reports no window change but the diff suggests one.
 Record a match, a justified difference or a gap already present on main.
 Name the safeguard, Linux requirement or added feature behind an exception.
 Keep an existing gap open. Return a new unexplained difference for correction.
-When evidence is missing, leave that comparison open and make no parity claim.
+If evidence is missing, name the observation needed. A contributor can
+hand this to a maintainer. Resolve the comparison before merging.
+Keep screenshots private and describe the result in words.
 Apply the [merge rules](../CONTRIBUTING.md#what-blocks-a-merge) to faults.
 Record simulation and physical results separately.

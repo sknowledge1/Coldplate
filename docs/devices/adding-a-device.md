@@ -71,8 +71,7 @@ Compare with a capture.
 | Message layout | One line per constant. Keep each closing enum brace at the left margin. Agree the next protocol number before merging. |
 
 Follow the [hardware rules](../../CONTRIBUTING.md#testing-on-a-real-device).
-Save a baseline, change one setting on an unused output, read back each
-write and restore the exact original bytes.
+Change one setting at a time.
 
 ### Bench commands
 
