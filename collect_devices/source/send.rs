@@ -47,7 +47,7 @@ pub(crate) enum Problem {
     Account(String),
     Slow,
     Limited(u64),
-    Down(u16),
+    Down,
     Taken(String),
     Path(String),
     TooMany(usize),
@@ -97,10 +97,7 @@ impl Problem {
                 &[],
             ),
             // i18n: {0} is an HTTP status number, such as 502
-            Self::Down(status) => trf(
-                "GitHub has a problem right now (status {0}). Try again later.",
-                &[status],
-            ),
+            Self::Down => tr("GitHub has a problem right now. Try again later."),
             // i18n: {0} is the path of a file
             Self::Taken(path) => trf(
                 "The project already has {0}, so these files can’t be sent. Run the collector again to make new ones.",
@@ -173,7 +170,7 @@ pub(crate) enum Stage {
     Check {
         account: String,
         destination: String,
-        files: Vec<(String, usize)>,
+        files: Vec<String>,
         typed: Vec<String>,
     },
     Working(Doing),
@@ -405,11 +402,7 @@ impl Worker {
             self.show(Stage::Check {
                 account: account.login.clone(),
                 destination: format!("https://github.com/{}", project.name),
-                files: package
-                    .files
-                    .iter()
-                    .map(|(path, content)| (path.clone(), content.len()))
-                    .collect(),
+                files: folder::paths(&package),
                 typed: folder::typed(&package),
             });
             while !*agreed {
@@ -631,6 +624,8 @@ struct Note {
     body: String,
     branch: String,
     files: Vec<String>,
+    #[serde(default)]
+    names: BTreeMap<String, String>,
     sent: Option<String>,
     by_hand: Option<String>,
 }
@@ -754,7 +749,7 @@ impl Saved {
             Some(setup["recorded"].as_str()?.to_owned())
         });
         match day {
-            Some(day) => format!("{devices} · {day}"),
+            Some(day) => format!("{devices}, {day}"),
             None => devices.into(),
         }
     }
@@ -776,6 +771,7 @@ impl Saved {
             body: package.body.clone(),
             branch: package.branch.clone(),
             files: package.files.iter().map(|(path, _)| path.clone()).collect(),
+            names: package.names.clone(),
             sent: sent.clone(),
             by_hand,
         };
@@ -801,6 +797,7 @@ impl Saved {
                 body: note.body,
                 branch: note.branch,
                 files,
+                names: note.names,
                 ..Package::default()
             },
             sent: note.sent,

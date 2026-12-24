@@ -70,7 +70,7 @@ impl<I: BufRead, O: Write> Talk<I, O> {
                 }
                 continue;
             }
-            self.say(&format!("{} · {}", offer.name, offer.time))?;
+            self.say(&format!("{}: {}", offer.name, offer.time))?;
             for (title, lines) in [
                 (tr("What the tests do:"), &offer.changes),
                 (tr("Left out:"), &offer.left_out),
@@ -110,7 +110,7 @@ impl<I: BufRead, O: Write> Talk<I, O> {
         }
         self.say("")?;
         for (device, text) in &pumps {
-            self.say(&format!("{device} · {text}"))?;
+            self.say(&format!("{device}, {text}"))?;
         }
         self.say(&testing::watch_pump())?;
         if self.agree(
@@ -215,7 +215,7 @@ impl<I: BufRead, O: Write> Talk<I, O> {
             let line = now.as_ref().map(|(progress, due)| {
                 let left = due.saturating_duration_since(Instant::now()).as_secs();
                 format!(
-                    "{} · {} · {}",
+                    "{}: {}, {}",
                     progress.device,
                     testing::title(progress.test),
                     testing::time_left(left)

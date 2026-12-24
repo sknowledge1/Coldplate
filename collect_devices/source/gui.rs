@@ -81,26 +81,13 @@ const SENSORS: [&str; 5] = [
     "digmesa_33",
 ];
 
-fn label(d: &Device) -> String {
-    let model = if d.model == "Unknown model" {
-        tr("Unknown model")
-    } else {
-        d.model.to_owned()
-    };
-    let mut name = format!("{} · {model}", d.id);
-    if let Some(version) = d.firmware {
-        name.push_str(&trf(" · firmware {0}", &[&version]));
-    }
-    name
-}
-
 fn detail(d: &Device) -> String {
     match d.result {
         "readings_and_settings" => tr("Readings and selected settings included."),
         "readings" => tr("Readings included."),
-        "access_denied" if cfg!(target_os = "linux") => {
-            tr("No access to readings. See Install in the project README for USB access.")
-        }
+        "access_denied" if cfg!(target_os = "linux") => tr(
+            "No access to readings. Open the collector again. Its first page helps you allow access.",
+        ),
         "access_denied" => tr("Windows denied access. You can still include the basic details."),
         "settings_skipped" | "settings_unrecognised" | "settings_unavailable" => {
             tr("Readings included. We couldn’t check the settings.")
@@ -350,6 +337,29 @@ impl Session {
         });
     }
 
+    fn name(&self, index: usize) -> String {
+        if let Some(copy) = self.copies.iter().find(|copy| copy.place == place(index)) {
+            return ask::label(&self.copies, copy);
+        }
+        let model = self.report.devices[index].model;
+        let same = self.report.devices.iter().filter(|d| d.model == model);
+        let shown = if model == "Unknown model" {
+            tr("Unknown model")
+        } else {
+            model.to_owned()
+        };
+        ask::numbered(&shown, same.count(), place(index))
+    }
+
+    fn label(&self, index: usize) -> String {
+        let name = self.name(index);
+        match self.report.devices[index].firmware {
+            // i18n: {0} is a device, {1} a version number
+            Some(version) => trf("{0}, firmware {1}", &[&name, &version]),
+            None => name,
+        }
+    }
+
     fn pair(&self) -> Option<[usize; 2]> {
         if !self.copies.is_empty() {
             return None;
@@ -396,7 +406,7 @@ impl Session {
             .map(|(i, _)| i);
         for (index, d) in self.report.devices.iter().enumerate() {
             entries.push(Entry {
-                name: label(d).into(),
+                name: self.label(index).into(),
                 detail: detail(d).into(),
                 include: self.include[index],
                 retry: matches!(
@@ -414,12 +424,10 @@ impl Session {
             ui.set_coolant(0);
             self.flow = flow;
         }
-        ui.set_subject(
-            flow.map_or_else(SharedString::new, |i| label(&self.report.devices[i]).into()),
-        );
+        ui.set_subject(flow.map_or_else(SharedString::new, |i| self.label(i).into()));
         ui.set_entries(entries.as_slice().into());
         let read = self.copies.iter().filter(|copy| copy.pages.is_some());
-        ui.set_pages_read(self.labels(read).into());
+        ui.set_pages_read(self.names(read).into());
         ui.set_selected(self.include.contains(&true) || self.report.backup.is_some());
         ui.set_backup(self.report.backup.is_some());
         !self.tested() || !self.copied() || ui.get_asking() || self.pack(ui)
@@ -472,7 +480,7 @@ impl Session {
                         .insert("coolant", if c == 1 { "dp_ultra" } else { "water" });
                 }
             }
-            summary.push(format!("{}\n{}", label(&d), detail(&d)));
+            summary.push(format!("{}\n{}", self.label(i), detail(&d)));
             output.devices.push(d);
         }
         if !skip
@@ -533,10 +541,9 @@ impl Session {
         });
     }
 
-    fn labels<'a>(&self, copies: impl Iterator<Item = &'a Recording>) -> String {
-        let device = |copy: &Recording| &self.report.devices[usize::from(copy.place) - 1];
-        let labels: Vec<_> = copies.map(|copy| label(device(copy))).collect();
-        labels.join(", ")
+    fn names<'a>(&self, copies: impl Iterator<Item = &'a Recording>) -> String {
+        let names: Vec<_> = copies.map(|copy| ask::label(&self.copies, copy)).collect();
+        names.join(", ")
     }
 
     fn pages(&mut self, ui: &Collector) {
@@ -549,7 +556,7 @@ impl Session {
                 News::Done(copies, done) => (copies, done),
             };
             let without = copies.iter().filter(|copy| copy.pages.is_none());
-            let without = self.labels(without);
+            let without = self.names(without);
             let message = match done {
                 Ok(()) if without.is_empty() => String::new(),
                 Ok(()) => trf("The Windows software shows no pages of {0}.", &[&without]),
@@ -771,7 +778,7 @@ pub fn window(
             ui.set_busy(false);
             ui.set_allowing(false);
             ui.set_asking(false);
-            ui.set_message(tr("Reading cancelled. Nothing was sent.").into());
+            ui.set_message(tr("Reading cancelled.").into());
         } else {
             let _ = ui.hide();
         }

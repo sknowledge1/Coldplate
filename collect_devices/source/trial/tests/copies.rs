@@ -189,10 +189,9 @@ fn check_every_model(unexplained: bool) {
     let mut holds = holds(&package);
     assert_eq!(holds.pop().unwrap(), "Your answers to the questions");
     assert_eq!(holds.len(), MODELS.len());
-    assert!(holds.iter().any(|line| line.contains("in 12 tests")));
     for line in &holds {
-        let blank = line.starts_with("vision") && !unexplained;
-        assert_eq!(line.contains("what it did in"), !blank, "{line}");
+        let blank = line.starts_with("VISION") && !unexplained;
+        assert_eq!(line.contains("test results"), !blank, "{line}");
     }
     let left_out = package.changes.iter().filter(|c| c.contains("the tests"));
     assert_eq!(left_out.count(), usize::from(!unexplained));

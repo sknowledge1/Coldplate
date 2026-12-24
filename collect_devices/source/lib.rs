@@ -212,9 +212,9 @@ impl Report {
     fn render(&mut self) -> io::Result<String> {
         let mut text = String::from("**Coldplate device report**");
         if self.example {
-            text.push_str(" · EXAMPLE ONLY");
+            text.push_str(", example only");
         }
-        text.push_str(" · ");
+        text.push_str(", ");
         text.push_str(self.platform);
         text.push_str("\n\n");
         if let Some(page) = &self.wanted {
@@ -222,11 +222,11 @@ impl Report {
         }
         for (index, d) in self.devices.iter_mut().enumerate() {
             d.identify(index);
-            text.push_str(&format!("- {} · {}", d.id, d.model));
+            text.push_str(&format!("- {}, {}", d.id, d.model));
             if let Some(version) = d.firmware {
-                text.push_str(&format!(" · firmware {version}"));
+                text.push_str(&format!(", firmware {version}"));
             }
-            text.push_str(&format!(" · {}\n", d.result.replace('_', " ")));
+            text.push_str(&format!(", {}\n", d.result.replace('_', " ")));
         }
         if let Some([a, b]) = self.owner_aquabus {
             text.push_str(&format!(

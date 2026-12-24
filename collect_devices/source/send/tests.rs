@@ -58,7 +58,8 @@ fn package() -> Package {
                 setup(&["octo-1020-2", "highflow-1017-2"]),
             ),
         ],
-        changes: vec!["octo-1020-2: a made-up number stands in.".into()],
+        names: [("octo-1020-2".into(), "OCTO".into())].into(),
+        changes: vec!["OCTO: a made-up number stands in.".into()],
         ..Package::default()
     }
 }
@@ -169,7 +170,7 @@ fn a_package_becomes_one_pull_request() {
         "https://github.com/sknowledge1/virtual_devices"
     );
     assert_eq!(files.len(), package.files.len());
-    assert_eq!(files[1], ("fixtures/octo-1020-2/feature-03.bin".into(), 5));
+    assert_eq!(files[1], "fixtures/octo-1020-2/feature-03.bin");
     thread::sleep(Duration::from_millis(100));
     assert!(github.world().written().is_empty());
 
@@ -305,7 +306,7 @@ fn repeating_never_makes_a_second_pull_request() {
     let github = Pretend::new();
     github.fail("/pulls", 502, "", json!({}));
     let first = github.send(&package());
-    assert_eq!(failed(&first), Problem::Down(502));
+    assert_eq!(failed(&first), Problem::Down);
     drop(first);
     assert!(github.world().pulls.is_empty());
     let (address, earlier) = done(&github.send(&package()));
@@ -420,7 +421,8 @@ fn a_folder_taken_in_the_meantime_gets_the_next_number() {
         String::from_utf8(setup(&["octo-1020-4", "highflow-1017-2"])).unwrap()
     );
     assert_eq!(new.body, "Made up.\n\n- `fixtures/octo-1020-4`");
-    assert_eq!(new.changes, ["octo-1020-4: a made-up number stands in."]);
+    assert_eq!(new.names["octo-1020-4"], "OCTO");
+    assert_eq!(new.changes, ["OCTO: a made-up number stands in."]);
     assert!(!old.exists());
     let waiting = Saved::waiting(&packages);
     assert_eq!(waiting.len(), 1);
@@ -760,6 +762,7 @@ fn saved_packages_wait_until_they_are_sent() {
         .unwrap();
     assert_eq!(found.package.files, package().files);
     assert_eq!(found.package.title, package().title);
+    assert_eq!(found.package.names, package().names);
     let file = first
         .folder
         .join(UPLOAD)
@@ -931,7 +934,7 @@ fn a_terminal_leads_through_it() {
     github.fail("/git/trees", 500, "", json!({}));
     let (sent, text) = run("yes\ny\n");
     assert!(sent.unwrap().ends_with("/pull/20"));
-    assert!(text.contains("(status 500)"));
+    assert!(text.contains("GitHub has a problem right now"));
     let (sent, text) = run("");
     assert!(sent.unwrap().ends_with("/pull/20"));
     assert!(text.contains("already sent"));

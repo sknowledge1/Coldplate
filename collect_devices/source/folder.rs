@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use coldplate_i18n::{tr, tr_later, trf, trn};
+use coldplate_i18n::{tr, tr_later, trf};
 use serde_json::Value;
 
 use crate::ask::{self, Answers};
@@ -29,6 +29,9 @@ use write::{device_json, read_status, readme, setup, status_lines};
 type Files = BTreeMap<String, Vec<u8>>;
 
 const UNEXPLAINED: &str = "unexplained";
+pub(crate) const EVERY: &str = "every report";
+pub(crate) const OTHER_STRINGS: &str = "other USB strings";
+pub(crate) const UNSTEADY: &str = "a steady ";
 const ADDED_LATER: [&str; 2] = [reactions::FILE, "pages.jsonl"];
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -441,6 +444,7 @@ fn shown_serial(family: &Family, files: &Files) -> Option<(usize, Vec<u8>)> {
 }
 
 struct About {
+    name: String,
     folder: String,
     new: bool,
     unit: u32,
@@ -460,26 +464,56 @@ fn reason(why: &str) -> String {
     }
 }
 
-fn left_out(folder: &str, missing: &Missing) -> String {
-    // i18n: {0} is the name of a folder, {1} a report such as "feature 0x05", {2} the reason
+fn plain(family: &Family, what: &str) -> String {
+    let (what, steady) = match what.strip_prefix(UNSTEADY) {
+        Some(what) => (what, false),
+        None => (what, true),
+    };
+    let report = what.split_once(" 0x");
+    let report = report.and_then(|(kind, id)| Some((kind, u8::from_str_radix(id, 16).ok()?)));
+    let text = match report {
+        Some(("feature", id)) if family.settings == Some(id) => tr("settings"),
+        Some(("feature", id)) if family.names.is_some_and(|names| names.report == id) => {
+            tr("names")
+        }
+        // i18n: {0} is a number such as 0x05
+        Some((_, id)) => trf("report {0}", &[&format!("{id:#04x}")]),
+        None if what.starts_with("pages.jsonl") => tr("pages of the Windows software"),
+        None if what.starts_with("status") => tr("readings"),
+        None if what == EVERY => tr("readings and settings"),
+        None if what.ends_with(".bin") || what == OTHER_STRINGS => {
+            tr("part of the USB description")
+        }
+        None => tr(what),
+    };
+    if steady {
+        text
+    } else {
+        // i18n: {0} is what was read, such as settings
+        trf("a steady reading of {0}", &[&text])
+    }
+}
+
+fn left_out(name: &str, family: &Family, missing: &Missing) -> String {
+    // i18n: {0} is a device, {1} what was left out, such as settings, {2} the reason
     trf(
         "{0}: left out {1}, {2}.",
-        &[&folder, &tr(&missing.what), &reason(&missing.why)],
+        &[&name, &plain(family, &missing.what), &reason(&missing.why)],
     )
 }
 
-fn changes(recording: &Recording, folder: &str, packed: &Packed, unexplained: bool) -> Vec<String> {
+fn changes(recording: &Recording, name: &str, packed: &Packed, unexplained: bool) -> Vec<String> {
     let has = |why: Why| packed.changed.iter().filter(|c| c.4 == why).count();
     let mut found = Vec::new();
     if has(Why::Serial) > 0 || packed.files.keys().any(|name| name.starts_with("string")) {
-        // i18n: {0} is the name of a folder
+        // i18n: {0} is a device
         found.push(trf(
             "{0}: a made-up number stands in for the serial number.",
-            &[&folder],
+            &[&name],
         ));
     }
     if has(Why::Key) > 0 {
-        found.push(trf("{0}: the device key is zero.", &[&folder]));
+        found.push(trf("{0}: the device key is zero.", &[&name]));
     }
     if has(Why::Name) > 0 {
         let replaced = packed.changed.iter().filter(|c| c.4 == Why::Name);
@@ -488,35 +522,30 @@ fn changes(recording: &Recording, folder: &str, packed: &Packed, unexplained: bo
             Some(families::name(report.get(at..at + len)?))
         });
         let names = names.collect::<Vec<_>>().join(", ");
-        // i18n: {0} is the name of a folder, {n} how many names there were, {1} those names; keep Name1
-        found.push(trn(
-            "{0}: {n} name is replaced by a neutral one such as Name1. It was: {1}",
-            "{0}: {n} names are replaced by neutral ones such as Name1. They were: {1}",
-            has(Why::Name),
-            &[&folder, &names],
+        // i18n: {0} is a device, {1} the names that were replaced; keep Name1
+        found.push(trf(
+            "{0}: neutral names such as Name1 stand in for: {1}",
+            &[&name, &names],
         ));
     }
     if has(Why::Picture) > 0 {
         found.push(trf(
             "{0}: small pictures behind the names are zero.",
-            &[&folder],
+            &[&name],
         ));
     }
     if packed.blanked > 0 {
-        found.push(trn(
-            "{0}: {n} byte nobody can explain yet is zero.",
-            "{0}: {n} bytes nobody can explain yet are zero.",
-            packed.blanked,
-            &[&folder],
-        ));
+        found.push(trf("{0}: bytes nobody can explain yet are zero.", &[&name]));
     }
     if unexplained {
         found.push(trf(
             "{0}: bytes nobody can explain yet are included as read.",
-            &[&folder],
+            &[&name],
         ));
     }
-    found.extend(packed.missing.iter().map(|m| left_out(folder, m)));
+    let family = families::of(recording);
+    found.extend(packed.missing.iter().map(|m| left_out(name, family, m)));
+    found.dedup();
     found
 }
 
@@ -566,6 +595,7 @@ pub(crate) fn public(
         );
         taken.insert(folder.clone());
         let mut about = About {
+            name: ask::label(recordings, recording),
             folder,
             new: known.is_none(),
             unit,
@@ -621,15 +651,18 @@ pub(crate) fn public(
             blanks &= about.tests > 0 || !packed.missing.is_empty();
         }
         package.changes.extend(match packed.missing.first() {
-            _ if about.adds => changes(recording, &about.folder, &packed, unexplained),
-            Some(missing) => vec![left_out(&about.folder, missing)],
-            // i18n: {0} is the name of a folder
+            _ if about.adds => changes(recording, &about.name, &packed, unexplained),
+            Some(missing) => vec![left_out(&about.name, family, missing)],
+            // i18n: {0} is a device
             None => vec![trf(
                 "{0}: nothing to add. The folder already has everything this run recorded.",
-                &[&about.folder],
+                &[&about.name],
             )],
         });
         package.blanks |= blanks;
+        package
+            .names
+            .insert(about.folder.clone(), about.name.clone());
         package.files.extend(
             files
                 .into_iter()
@@ -747,38 +780,34 @@ pub(crate) fn holds(package: &Package) -> Vec<String> {
                     parts.push(tr("neutral names"));
                 }
                 let reports = files.keys().filter(|name| feature_id(name).is_some());
-                let other = reports.count() - usize::from(settings) - usize::from(names);
-                if other > 0 {
-                    parts.push(trn("{n} other report", "{n} other reports", other, &[]));
+                if reports.count() > usize::from(settings) + usize::from(names) {
+                    parts.push(tr("other reports"));
                 }
-                let statuses = about["statuses"].as_u64().unwrap_or(0) as usize;
-                parts.push(trn(
-                    "{n} status report",
-                    "{n} status reports",
-                    statuses,
-                    &[],
-                ));
+                if about["statuses"].as_u64() > Some(0) {
+                    parts.push(tr("readings"));
+                }
             }
             if files.contains_key("pages.jsonl") {
                 parts.push(tr("pages of the Windows software"));
             }
-            if let Some(text) = files.get(reactions::FILE) {
-                let tests = reactions::tests_in(&String::from_utf8_lossy(text));
-                // i18n: {n} is how many tests the copy of a device holds
-                parts.push(trn(
-                    "what it did in {n} test",
-                    "what it did in {n} tests",
-                    tests,
-                    &[],
-                ));
+            if files.contains_key(reactions::FILE) {
+                parts.push(tr("test results"));
             }
-            format!("{folder}: {}", parts.join(", "))
+            format!("{}: {}", called(package, folder), parts.join(", "))
         })
         .collect();
     if setup_in(package).is_some() {
         found.push(tr("Your answers to the questions"));
     }
     found
+}
+
+pub(crate) fn paths(package: &Package) -> Vec<String> {
+    package.files.iter().map(|(path, _)| path.clone()).collect()
+}
+
+fn called<'a>(package: &'a Package, folder: &'a str) -> &'a str {
+    package.names.get(folder).map_or(folder, String::as_str)
 }
 
 fn setup_in(package: &Package) -> Option<Value> {
@@ -796,10 +825,10 @@ pub(crate) fn typed(package: &Package) -> Vec<String> {
     let devices = setup["devices"].as_array().into_iter().flatten();
     devices
         .flat_map(|device| {
-            let folder = device["folder"].as_str().unwrap_or_default();
+            let name = called(package, device["folder"].as_str().unwrap_or_default());
             let texts = ask::TYPED.iter();
             let texts = texts.filter_map(|key| device["said"][*key].as_str());
-            texts.map(move |text| format!("{folder}: {text}"))
+            texts.map(move |text| format!("{name}: {text}"))
         })
         .collect()
 }

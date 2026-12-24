@@ -256,14 +256,6 @@ pub(super) fn tests<'a>(names: impl Iterator<Item = &'a str>) -> usize {
         .len()
 }
 
-pub(super) fn tests_in(text: &str) -> usize {
-    let lines: Vec<Value> = text
-        .lines()
-        .filter_map(|line| serde_json::from_str(line).ok())
-        .collect();
-    tests(lines.iter().filter_map(|line| line["test"].as_str()))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

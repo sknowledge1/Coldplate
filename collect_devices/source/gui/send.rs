@@ -40,19 +40,14 @@ fn show(ui: &Collector, view: SendView, message: &str) {
     ui.set_message(message.into());
 }
 
-fn list_files(ui: &Collector, files: impl Iterator<Item = (String, usize)>, typed: &[String]) {
-    let files: Vec<_> = files
-        .map(|(path, size)| format!("{path} · {size} B"))
-        .collect();
+fn list_files(ui: &Collector, files: &[String], typed: &[String]) {
     let state = ui.global::<SendState>();
-    state.set_files(lines(&files));
+    state.set_files(lines(files));
     state.set_typed(lines(typed));
 }
 
 fn list_package(ui: &Collector, package: &Package) {
-    let sizes = package.files.iter();
-    let sizes = sizes.map(|(path, data)| (path.clone(), data.len()));
-    list_files(ui, sizes, &folder::typed(package));
+    list_files(ui, &folder::paths(package), &folder::typed(package));
 }
 
 fn steps(ui: &Collector, pages: [Page; 2]) {
@@ -170,7 +165,7 @@ impl Sharing {
                 typed,
             } => {
                 state.set_text(send::who_and_where(&account, &destination).into());
-                list_files(ui, files.into_iter(), &typed);
+                list_files(ui, &files, &typed);
                 show(ui, SendView::Confirm, "");
             }
             Stage::Working(doing) => work(ui, doing.text()),
@@ -524,7 +519,7 @@ pub(super) mod tests {
         let typed = || state.get_typed().iter().collect::<Vec<_>>();
         let saved = Saved::unsaved(&package);
         session.borrow_mut().sharing.offer(&ui, saved, "");
-        assert_eq!(typed(), ["quadro-1034: blue in Kim’s flat"]);
+        assert_eq!(typed(), ["QUADRO: blue in Kim’s flat"]);
         state.set_typed(<_>::default());
         assert_eq!((ui.get_step(), state.get_access().as_str()), (3, ""));
         assert!(github.world().seen.is_empty());
@@ -535,7 +530,7 @@ pub(super) mod tests {
         until(SendView::Confirm);
         assert!(state.get_text().starts_with("Account: helper."));
         assert_eq!(state.get_files().row_count(), package.files.len());
-        assert_eq!(typed(), ["quadro-1034: blue in Kim’s flat"]);
+        assert_eq!(typed(), ["QUADRO: blue in Kim’s flat"]);
         state.invoke_stop();
         until(SendView::Offer);
         assert!(ui.get_message().starts_with("Stopped."));
@@ -554,7 +549,11 @@ pub(super) mod tests {
         until(SendView::Confirm);
         state.invoke_agree();
         until(SendView::Offer);
-        assert!(ui.get_message().contains("(status 500)") && state.get_again());
+        assert!(
+            ui.get_message()
+                .starts_with("GitHub has a problem right now")
+        );
+        assert!(state.get_again());
         assert!(github.world().pulls.is_empty());
 
         state.invoke_sign_in();

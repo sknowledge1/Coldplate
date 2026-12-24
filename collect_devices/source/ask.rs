@@ -271,7 +271,7 @@ fn wording(topic: Topic) -> (String, String, Form) {
             Form::Text,
         ),
         Topic::Flow => (
-            tr("Which flow meter is connected?"),
+            tr("Which flow sensor is connected?"),
             String::new(),
             or_unsure(
                 FlowSensorType::ALL
@@ -284,10 +284,10 @@ fn wording(topic: Topic) -> (String, String, Form) {
             tr("Coolant and fitting diameter"),
             String::new(),
             or_unsure(vec![
-                tr("DP Ultra · over 7 mm"),
-                tr("DP Ultra · up to 7 mm"),
-                tr("Water · over 7 mm"),
-                tr("Water · up to 7 mm"),
+                tr("DP Ultra, over 7 mm"),
+                tr("DP Ultra, up to 7 mm"),
+                tr("Water, over 7 mm"),
+                tr("Water, up to 7 mm"),
             ]),
         ),
         Topic::Strips => (
@@ -404,20 +404,19 @@ pub(crate) fn about_outputs(asked: &[Question]) -> Vec<String> {
     lines
 }
 
-pub(crate) fn label(recordings: &[Recording], recording: &Recording) -> String {
-    let same = recordings
-        .iter()
-        .filter(|other| other.product_name == recording.product_name)
-        .count();
+pub(crate) fn numbered(model: &str, same: usize, place: u8) -> String {
     if same > 1 {
         // i18n: {0} is a device model, {1} its number among the connected devices
-        trf(
-            "{0} (device {1})",
-            &[&recording.product_name, &recording.place],
-        )
+        trf("{0} (device {1})", &[&model, &place])
     } else {
-        recording.product_name.clone()
+        model.into()
     }
+}
+
+pub(crate) fn label(recordings: &[Recording], recording: &Recording) -> String {
+    let model = &recording.product_name;
+    let same = recordings.iter().filter(|r| r.product_name == *model);
+    numbered(model, same.count(), recording.place)
 }
 
 pub(crate) fn questions(recordings: &[Recording]) -> Vec<Question> {
@@ -431,7 +430,7 @@ pub(crate) fn questions(recordings: &[Recording]) -> Vec<Question> {
             let (_, _, form) = wording(Topic::Output(n));
             let mut text = output(recording.product, n);
             if let Some(name) = names.get(n).filter(|name| !name.is_empty()) {
-                text.push_str(&format!(" · {name}"));
+                text.push_str(&format!(", {name}"));
             }
             needed.push(Question {
                 place: recording.place,

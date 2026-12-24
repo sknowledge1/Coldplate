@@ -110,8 +110,15 @@ fn a_copy_holds_neither_serial_numbers_nor_names() {
         "blue, serial 10000-00001"
     );
     assert!(setup.get("aquabus").is_none());
-    assert_eq!(holds(&package).len(), 3);
-    assert_eq!(typed(&package), ["quadro-1034: blue, serial 10000-00001"]);
+    assert_eq!(
+        holds(&package),
+        [
+            "OCTO: USB description, settings, neutral names, readings",
+            "QUADRO: USB description, settings, neutral names, readings",
+            "Your answers to the questions",
+        ]
+    );
+    assert_eq!(typed(&package), ["QUADRO: blue, serial 10000-00001"]);
 }
 
 #[test]
@@ -125,12 +132,12 @@ fn every_typed_answer_is_shown_as_it_goes_out() {
     let mut said = Vec::new();
     for (n, question) in questions(&recordings).iter().enumerate() {
         if question.form == Form::Text {
-            let folder = ["quadro-1034", "octo-1021", "highflow-1021"];
+            let device = ["QUADRO", "OCTO", "high flow NEXT"];
             let text = format!("text {n} in Kim’s flat");
             answers.give(question, &Reply::Text(text.clone()));
             said.push(format!(
                 "{}: {text}",
-                folder[usize::from(question.place) - 1]
+                device[usize::from(question.place) - 1]
             ));
         } else {
             answers.give(question, &Reply::Choice(1));
@@ -265,6 +272,51 @@ fn pictures_and_reports_nobody_can_explain_are_left_out() {
             .any(|(path, _)| path.contains("feature-0")
                 && !path.ends_with("03.bin")
                 && !path.ends_with("08.bin"))
+    );
+}
+
+#[test]
+fn what_is_left_out_is_named_in_plain_words() {
+    let mut octo = demo::recordings().remove(1);
+    let missing = [
+        "feature 0x03",
+        "feature 0x08",
+        "feature 0x05",
+        "input 0x03",
+        "status",
+        "status after 20 seconds",
+        "a steady feature 0x03",
+        "usb-descriptors.bin",
+        "string4.bin",
+        EVERY,
+    ];
+    octo.missing = missing
+        .map(|what| Missing {
+            what: what.into(),
+            why: "Linux does not show it".into(),
+        })
+        .into();
+    let package = public(&[octo], &Answers::default(), &options()).unwrap();
+    let left_out: Vec<_> = package
+        .changes
+        .iter()
+        .filter_map(|line| {
+            line.strip_prefix("OCTO: left out ")?
+                .strip_suffix(", Linux does not show it.")
+        })
+        .collect();
+    assert_eq!(
+        left_out,
+        [
+            "settings",
+            "names",
+            "report 0x05",
+            "report 0x03",
+            "readings",
+            "a steady reading of settings",
+            "part of the USB description",
+            "readings and settings",
+        ]
     );
 }
 
@@ -450,12 +502,9 @@ fn a_unit_with_a_folder_gets_no_second_copy() {
     recordings[1].pages = Some(vec![json!({"page": "Fans"})]);
     options.unexplained = true;
     let package = public(&recordings, &Answers::default(), &options).unwrap();
-    let octo = package
-        .changes
-        .iter()
-        .filter(|c| c.starts_with("octo-1021: "));
+    let octo = package.changes.iter().filter(|c| c.starts_with("OCTO: "));
     let octo = octo.cloned().collect::<Vec<_>>().join("\n");
-    assert!(octo.contains("3 names are replaced") && !octo.contains("bytes"));
+    assert!(octo.contains("Name1 stand in for: ") && !octo.contains("bytes"));
 }
 
 #[test]

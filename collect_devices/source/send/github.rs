@@ -117,7 +117,7 @@ impl Reply {
         let mut message = answer.message;
         for error in &answer.errors {
             if let Some(text) = error["message"].as_str().or(error.as_str()) {
-                message.push_str(" · ");
+                message.push_str(", ");
                 message.push_str(text);
             }
         }
@@ -422,7 +422,12 @@ impl Taken {
             body,
             branch: package.branch.clone(),
             files,
-            changes: package.changes.iter().map(|text| swap(text)).collect(),
+            names: package
+                .names
+                .iter()
+                .map(|(folder, name)| (swap(folder), name.clone()))
+                .collect(),
+            changes: package.changes.clone(),
             blanks: package.blanks,
         }
     }
@@ -554,7 +559,7 @@ impl<'a> Github<'a> {
                     seconds
                 }
                 Ok(reply) if reply.status < 500 => return Ok(reply),
-                Ok(reply) if last || !call.repeat => return Err(Problem::Down(reply.status)),
+                Ok(_) if last || !call.repeat => return Err(Problem::Down),
                 Err(problem) if last || !call.repeat || problem != Problem::Offline => {
                     return Err(problem);
                 }
@@ -618,7 +623,7 @@ impl<'a> Github<'a> {
                 *code.device.0
             );
             let reply = match self.call(&Call::sign_in("/login/oauth/access_token", body, false)) {
-                Err(Problem::Offline | Problem::Down(_)) => {
+                Err(Problem::Offline | Problem::Down) => {
                     every = (every + 5).min(30);
                     continue;
                 }
@@ -886,7 +891,7 @@ impl<'a> Github<'a> {
             .and_then(|reply| reply.wanted(&[201])?.read::<Page>());
         match created {
             Ok(page) => Ok(page.html_url),
-            Err(problem @ (Problem::Offline | Problem::Down(_) | Problem::Answer(422, _))) => {
+            Err(problem @ (Problem::Offline | Problem::Down | Problem::Answer(422, _))) => {
                 self.request_of(project, token, &head)?.ok_or(problem)
             }
             Err(problem) => Err(problem),

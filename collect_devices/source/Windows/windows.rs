@@ -7,6 +7,7 @@ use coldplate_i18n::tr_later;
 use crate::collect::{ReadPages, Reader, Target};
 use crate::copy::Source;
 use crate::families;
+use crate::folder::EVERY;
 use crate::rebuild::{configuration, descriptor_set, lengths, platform, report_descriptor};
 use crate::record::{Fault, Kind, Missing, Recording};
 use crate::{Device, Interface};
@@ -96,7 +97,7 @@ fn source(unit: &Unit) -> Source {
     let reader = best(unit).and_then(Hid::open);
     if reader.is_none() {
         let why = tr_later("Windows did not open the device");
-        left(&mut recording, "every report", why);
+        left(&mut recording, EVERY, why);
     }
     let reader = reader.map(|hid| Box::new(Vendor(hid)) as Box<dyn Reader>);
     Source { recording, reader }

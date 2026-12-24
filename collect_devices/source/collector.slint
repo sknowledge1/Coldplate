@@ -130,7 +130,7 @@ export component Collector inherits Window {
             }
         }
         if TestsState.warning != "": Danger {}
-        if root.demo: Label { text: @tr("Demo · Made-up devices and account. Nothing is sent."); muted: true; }
+        if root.demo: Label { text: @tr("Demo with made-up devices and a made-up account. Nothing is sent."); muted: true; }
         Label {
             text: root.step < 0 ? TestsState.title : root.step > 2 ? SendState.title : root.allowing ? @tr("Waiting for the Password…") : root.reading-pages ? @tr("Reading the Pages…") : root.busy ? @tr("Reading Your Devices…") :
                 root.asking ? @tr("A Few Questions") : root.step == 0 ? @tr("Help Coldplate Support Your Device") :
@@ -223,11 +223,11 @@ export component Collector inherits Window {
                             @tr("Tests of how your devices react need Linux.");
                         muted: true;
                     }
-                    Label { text: @tr("For a copy, the program asks GitHub which recordings exist already and sends nothing about your devices."); muted: true; }
+                    Label { text: @tr("For a copy, the collector asks GitHub which recordings exist already and sends nothing about your devices."); muted: true; }
                 }
                 if root.access-missing: Card {
                     Label { text: @tr("Linux does not let this program read your devices yet."); strong: true; }
-                    Label { text: @tr("The next step installs Coldplate’s USB rule. Your system asks for the administrator password once."); }
+                    Label { text: @tr("The next step installs Coldplate’s udev rule. Your system asks for the administrator password once."); }
                     HorizontalLayout {
                         alignment: start;
                         Button { text: @tr("Continue Without Access"); clicked => { root.begin(-2); } }
@@ -280,7 +280,7 @@ export component Collector inherits Window {
                         }
                         Rectangle {}
                         if item.retry: Button {
-                            text: @tr("Retry");
+                            text: @tr("Try Again");
                             clicked => { root.begin(index); }
                         }
                     }
@@ -306,13 +306,13 @@ export component Collector inherits Window {
                     Label { text: @tr("Leave this unticked if you’re unsure."); muted: true; }
                 }
                 if root.subject != "": Card {
-                    Label { text: @tr("Optional · {}", root.subject); strong: true; }
+                    Label { text: @tr("Optional: {}", root.subject); strong: true; }
                     Label { text: @tr("Which flow sensor is selected in the Windows software? If you can’t tell the devices apart, skip this."); }
                     Choice { model: root.sensors; current-index <=> root.sensor; }
                     if root.sensor > 0 && root.sensor <= 3: VerticalLayout {
                         Label { text: @tr("Coolant and fitting diameter"); }
                         Choice {
-                            model: [@tr("I’m Not Sure"), @tr("DP Ultra · over 7 mm"), @tr("DP Ultra · up to 7 mm"), @tr("Water · over 7 mm"), @tr("Water · up to 7 mm")];
+                            model: [@tr("I’m Not Sure"), @tr("DP Ultra, over 7 mm"), @tr("DP Ultra, up to 7 mm"), @tr("Water, over 7 mm"), @tr("Water, up to 7 mm")];
                             current-index <=> root.coolant;
                         }
                     }
@@ -323,7 +323,7 @@ export component Collector inherits Window {
                 }
                 if root.backup: HorizontalLayout {
                     Button { text: @tr("Remove Backup"); clicked => { root.pick-backup(); } }
-                    Label { text: @tr("A separate backup outline is included."); }
+                    Label { text: @tr("Backup structure included."); }
                 }
                 Rectangle {}
             }
@@ -365,7 +365,11 @@ export component Collector inherits Window {
                 }
             }
             if root.expanded: TextEdit { text: root.report; read-only: true; wrap: word-wrap; }
-            if !root.copied && !root.demo: LineEdit { text: root.link; read-only: true; }
+            if !root.copied && !root.demo: HorizontalLayout {
+                spacing: 12px;
+                Label { text: @tr("Page for reports:"); }
+                LineEdit { text: root.link; read-only: true; accessible-label: @tr("Page for reports:"); }
+            }
         }
         if root.step < 0: TestsPage {}
         if root.step > 2: SendPage {}
@@ -429,7 +433,7 @@ export component Collector inherits Window {
                 clicked => { SendState.open(); }
             }
             if !root.busy && root.step == 2 && !root.copied: Button {
-                text: @tr("Save As…");
+                text: @tr("Save Report…");
                 clicked => { root.save(); }
             }
             if !root.busy && root.step == 2 && !root.copied && !root.demo: Button {

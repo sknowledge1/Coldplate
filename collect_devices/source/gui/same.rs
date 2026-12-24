@@ -159,6 +159,13 @@ mod tests {
         (ui, session)
     }
 
+    fn makes(session: &RefCell<Session>, folder: &str) -> bool {
+        let device = format!("fixtures/{folder}/device.json");
+        let session = session.borrow();
+        let package = session.package.as_ref().unwrap();
+        package.files.iter().any(|(path, _)| *path == device)
+    }
+
     fn waits(session: &RefCell<Session>) -> bool {
         session.borrow().same.getting.is_some()
     }
@@ -189,12 +196,12 @@ mod tests {
         assert_eq!((state.get_asks().row_count(), ask.chosen), (1, 0));
         assert_eq!(ask.device, "OCTO");
         assert_eq!(shown(&ask.choices), "Not sure\nNo\nocto-1021\n");
-        assert!(shown(&ui.get_holds()).contains("octo-1021-2: "));
+        assert!(makes(&session, "octo-1021-2"));
 
         state.invoke_answer(0, 2);
         assert_eq!(state.get_asks().row_data(0).unwrap().chosen, 2);
-        assert!(!shown(&ui.get_holds()).contains("octo"));
-        assert!(shown(&ui.get_changes()).contains("octo-1021: nothing to add."));
+        assert!(!shown(&ui.get_holds()).contains("OCTO"));
+        assert!(shown(&ui.get_changes()).contains("OCTO: nothing to add."));
         assert_eq!(ui.get_problem(), "");
 
         session.borrow_mut().include[0] = false;
@@ -203,7 +210,7 @@ mod tests {
         assert_eq!(ui.get_problem(), "There is nothing new to send.");
 
         state.invoke_answer(0, 1);
-        assert!(shown(&ui.get_holds()).starts_with("octo-1021-2: "));
+        assert!(makes(&session, "octo-1021-2") && shown(&ui.get_holds()).starts_with("OCTO: "));
         assert_eq!(ui.get_problem(), "");
     }
 
@@ -219,7 +226,7 @@ mod tests {
         change.replies = vec![Reply::Choice(0); change.asked.len()];
         change.replies[light.unwrap()] = Reply::Text("blue in Kim’s flat".into());
         change.pack(&ui);
-        assert_eq!(typed(), "quadro-1034: blue in Kim’s flat\n");
+        assert_eq!(typed(), "QUADRO: blue in Kim’s flat\n");
         change.skipped = true;
         change.pack(&ui);
         assert_eq!(typed(), "");
@@ -234,7 +241,7 @@ mod tests {
             "fixtures/octo-1021/device.json",
             "fixtures/octo-1021-2/device.json",
         ];
-        let (ui, _session) = checked(copies, &there);
+        let (ui, session) = checked(copies, &there);
         let state = ui.global::<SameState>();
         assert_eq!(state.get_asks().row_count(), 2);
         state.invoke_answer(1, 3);
@@ -246,7 +253,7 @@ mod tests {
         assert_eq!(row(0), ("OCTO (device 1)".into(), first.into(), 0));
         let second = "Not sure\nNo\nocto-1021\nocto-1021-2\n";
         assert_eq!(row(1), ("OCTO (device 2)".into(), second.into(), 3));
-        assert!(shown(&ui.get_holds()).starts_with("octo-1021-3: "));
+        assert!(makes(&session, "octo-1021-3"));
         state.invoke_answer(0, 2);
         assert_eq!((row(0).2, row(1).2), (2, 2));
     }
@@ -267,30 +274,30 @@ mod tests {
         state.invoke_answer(0, 2);
         assert!(waits());
         state.invoke_answer(0, 1);
-        assert!(!waits() && shown(&ui.get_holds()).contains("octo-1021-2: "));
+        assert!(!waits() && makes(&session, "octo-1021-2"));
         state.invoke_answer(0, 2);
         ui.set_message("".into());
         session.borrow_mut().preview(&ui, false);
         wait();
         assert!(ui.get_message().contains("status 404"));
         assert_eq!(state.get_asks().row_data(0).unwrap().chosen, 0);
-        assert!(shown(&ui.get_holds()).contains("octo-1021-2: "));
+        assert!(makes(&session, "octo-1021-2"));
 
         github.world().files = demo::published().files;
         let tests = std::mem::take(&mut session.borrow_mut().copies[1].reactions);
         state.invoke_answer(0, 2);
-        assert!(!waits() && !shown(&ui.get_holds()).contains("octo"));
+        assert!(!waits() && !shown(&ui.get_holds()).contains("OCTO"));
         session.borrow_mut().copies[1].reactions = tests;
         session.borrow_mut().pack(&ui);
         wait();
         assert_eq!(ui.get_message(), "");
         assert_eq!(state.get_asks().row_data(0).unwrap().chosen, 2);
-        assert!(shown(&ui.get_holds()).contains("octo-1021: what it did in 1 test\n"));
+        assert!(shown(&ui.get_holds()).contains("OCTO: test results\n"));
         ui.set_unexplained(true);
         session.borrow_mut().pack(&ui);
         let changes = shown(&ui.get_changes());
-        assert!(changes.contains("octo-1021: 3 names are replaced"));
-        assert!(changes.contains("octo-1021: bytes nobody can explain yet are included"));
+        assert!(changes.contains("OCTO: neutral names such as Name1 stand in for: "));
+        assert!(changes.contains("OCTO: bytes nobody can explain yet are included"));
         std::fs::remove_dir_all(parent).unwrap();
     }
 
@@ -305,7 +312,7 @@ mod tests {
             .unwrap();
         session.borrow_mut().poll(&ui);
         assert_eq!(state.get_asks().row_count(), 1);
-        assert!(shown(&ui.get_holds()).contains("octo-1021-2: "));
+        assert!(makes(&session, "octo-1021-2"));
     }
 
     #[test]

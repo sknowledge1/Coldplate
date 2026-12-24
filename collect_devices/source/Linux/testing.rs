@@ -33,7 +33,7 @@ pub(crate) struct Pump {
 
 #[derive(Clone, Debug)]
 struct Done {
-    changes: usize,
+    tested: bool,
     whole: bool,
     back: bool,
     notes: Vec<String>,
@@ -338,7 +338,7 @@ impl Tests {
         self.stopped = report.stopped;
         self.danger = report.danger;
         for (offer, outcome) in asked {
-            let changes = outcome.steps.len();
+            let tested = !outcome.steps.is_empty();
             if let Some(copy) = copies.iter_mut().find(|copy| copy.key == offer.key) {
                 if !pumps {
                     copy.reactions.clear();
@@ -353,7 +353,7 @@ impl Tests {
             notes.extend(outcome.restored.err());
             notes.dedup();
             offer.done = Some(Done {
-                changes: changes + before.map_or(0, |done| done.changes),
+                tested: tested || before.is_some_and(|done| done.tested),
                 whole,
                 back,
                 notes,
@@ -395,14 +395,10 @@ impl Tests {
         let mut told = Vec::new();
         for offer in self.offers.iter().filter(tested) {
             let Some(done) = &offer.done else { continue };
-            let mut lines = vec![match done.changes {
-                0 => tr("It was not tested."),
-                n => trn(
-                    "{n} change was recorded.",
-                    "{n} changes were recorded.",
-                    n,
-                    &[],
-                ),
+            let mut lines = vec![if done.tested {
+                tr("It was tested.")
+            } else {
+                tr("It was not tested.")
             }];
             lines.extend(done.notes.iter().cloned());
             lines.extend(words::left_out(&offer.facts));

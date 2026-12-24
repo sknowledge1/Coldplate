@@ -185,12 +185,8 @@ impl Run {
             .devices
             .values()
             .map(|d| {
-                format!(
-                    "{} · {}{}",
-                    d.id,
-                    d.model,
-                    if d.result == "timeout" { "…" } else { " ✓" }
-                )
+                let done = if d.result == "timeout" { "…" } else { " ✓" };
+                format!("{}{done}", d.model)
             })
             .collect::<Vec<_>>()
             .join("     ");

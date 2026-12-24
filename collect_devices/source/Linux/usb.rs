@@ -13,9 +13,9 @@ use super::{Linux, USB, chip};
 use crate::Interface;
 use crate::copy::{Source, why};
 use crate::families::{self, Family};
+use crate::folder::{EVERY, OTHER_STRINGS};
 use crate::record::{Fault, Kind, Missing, Recording};
 
-const EVERY: &str = tr_later("every report");
 const STRING: u16 = 3;
 const BOS: u16 = 15;
 const ENGLISH: u16 = 0x0409;
@@ -268,11 +268,7 @@ pub(super) fn source(port: &str, product: u16, nodes: &[Found]) -> Source {
                 recording.reports.insert(number, reports(&descriptor));
                 recording.files.insert(name, descriptor);
             }
-            _ => miss(
-                &mut recording,
-                &name,
-                tr_later("no Linux driver holds this interface"),
-            ),
+            _ => miss(&mut recording, &name, tr_later("Linux does not show it")),
         }
     }
     let family = families::lookup(product, &recording.product_name, None);
@@ -290,7 +286,11 @@ pub(super) fn source(port: &str, product: u16, nodes: &[Found]) -> Source {
             ),
         }
     } else {
-        miss(&mut recording, EVERY, tr_later("no interface offers them"));
+        miss(
+            &mut recording,
+            EVERY,
+            tr_later("the device does not offer them"),
+        );
     }
     match usbfs::node_of_port(port).and_then(|node| Usb::open(&node)) {
         Ok(usb) => {
@@ -311,11 +311,7 @@ pub(super) fn source(port: &str, product: u16, nodes: &[Found]) -> Source {
                     .files
                     .insert(format!("string{index}.bin"), string(&text));
             }
-            miss(
-                &mut recording,
-                tr_later("other USB strings"),
-                &why(&fault(&error)),
-            );
+            miss(&mut recording, OTHER_STRINGS, &why(&fault(&error)));
         }
     }
     Source {

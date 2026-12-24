@@ -90,8 +90,8 @@ pub(crate) fn terminal(
                 files,
                 typed,
             } => {
-                for (path, size) in &files {
-                    writeln!(out, "  {path} · {size} B")?;
+                for path in &files {
+                    writeln!(out, "  {path}")?;
                 }
                 if !typed.is_empty() {
                     writeln!(out, "{}", folder::as_typed())?;

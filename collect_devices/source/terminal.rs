@@ -190,7 +190,10 @@ impl<I: BufRead, O: Write> Talk<I, O> {
                 self.say("")?;
                 self.say(&if output {
                     // i18n: {0} is a device model
-                    trf("What hangs on each output of the {0}?", &[&question.device])
+                    trf(
+                        "What is connected to each output of the {0}?",
+                        &[&question.device],
+                    )
                 } else {
                     question.device.clone()
                 })?;
@@ -376,7 +379,7 @@ impl<I: BufRead, O: Write> Talk<I, O> {
             Access::Missing => {
                 let question = tr(
                     "Linux does not let this program read your devices yet. Install Coldplate’s \
-                     USB rule now? The system asks for the administrator password once.",
+                     udev rule now? The system asks for the administrator password once.",
                 );
                 if self.agree(&question, true)?
                     && let Err(problem) = access::install(true)
@@ -404,7 +407,7 @@ impl<I: BufRead, O: Write> Talk<I, O> {
         }
         if report.backup.is_none() {
             self.say(&tr(
-                "For a copy, the program asks GitHub which recordings exist already and sends nothing about your devices.",
+                "For a copy, the collector asks GitHub which recordings exist already and sends nothing about your devices.",
             ))?;
         }
         let copy = report.backup.is_none()
@@ -507,7 +510,7 @@ mod tests {
     #[test]
     fn declining_the_copy_prints_only_the_report() {
         let (said, printed) = talk("n\n", Options::new(true));
-        assert!(printed.contains("EXAMPLE ONLY"));
+        assert!(printed.contains("example only"));
         assert!(!said.contains("output"), "{said}");
     }
 
@@ -544,9 +547,9 @@ mod tests {
         let outputs = "1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n2\n";
         let (said, _) = demo_folder("tested", &format!("y\n{outputs}2\nn\n\ny\ny\ny\n"));
         let at = |text: &str| said.find(text).unwrap_or_else(|| panic!("{text}\n{said}"));
-        assert!(!said.contains("QUADRO · What each output drives"), "{said}");
-        assert!(at("OCTO · What each output drives") < at("The tests are done."));
-        assert!(at("The tests are done.") < at("OCTO · The pump stops for ten seconds"));
+        assert!(!said.contains("QUADRO: What each output drives"), "{said}");
+        assert!(at("OCTO: What each output drives") < at("The tests are done."));
+        assert!(at("The tests are done.") < at("OCTO: The pump stops for ten seconds"));
         assert_eq!(
             said.matches("Every setting is back as it was before.")
                 .count(),
@@ -579,7 +582,7 @@ mod tests {
         let told = at("If you send the copy, your answers become public as you type them.");
         assert!(told < at("Which colours do its lights show"), "{said}");
         let heading = "Your answers become public as you typed them:";
-        let shown = format!("quadro-1034: {text}");
+        let shown = format!("QUADRO: {text}");
         let check = said.find(&format!("{heading}\n  - {shown}\n")).unwrap();
         assert!(at("Your answers to the questions") < check);
         let last = said.rfind(&format!("{heading}\n  {shown}\n")).unwrap();
@@ -652,7 +655,7 @@ mod tests {
                 "setups/quadro-1034+octo-1021-2.json"
             ]
         );
-        assert!(said.contains("octo-1021: what it did in 1 test"), "{said}");
+        assert!(said.contains("OCTO: test results"), "{said}");
         assert_eq!(
             package.title,
             "Devices: recordings of QUADRO 1034, additions to OCTO 1021"
@@ -661,7 +664,7 @@ mod tests {
         let (package, _) = run(&copies[1..], "2\nn\n");
         let title = "Devices: additions to the recording of OCTO 1021";
         assert_eq!(package.title, title);
-        assert!(Saved::unsaved(&package).label().starts_with("OCTO 1021 "));
+        assert!(Saved::unsaved(&package).label().starts_with("OCTO 1021, "));
 
         copies[1].reactions.clear();
         let (package, _) = run(&copies, "2\nn\n");
@@ -673,7 +676,7 @@ mod tests {
 
         let (package, said) = run(&copies[1..], "2\n");
         assert!(package.files.is_empty());
-        assert!(said.contains("octo-1021: nothing to add."), "{said}");
+        assert!(said.contains("OCTO: nothing to add."), "{said}");
         assert!(said.ends_with("There is nothing new to send.\n"), "{said}");
 
         let (package, _) = run(&copies[1..], "1\nn\n");
@@ -812,13 +815,13 @@ mod tests {
         assert_eq!(said.matches(problem).count(), 1, "{said}");
         let next = said.find("Which sensors are connected").unwrap();
         assert!(said.find(problem).unwrap() < next, "{said}");
-        assert!(said.contains("  - quadro-1034: all blue\n"), "{said}");
+        assert!(said.contains("  - QUADRO: all blue\n"), "{said}");
     }
 
     #[test]
     fn a_closed_input_saves_nothing() {
         let (said, printed) = talk("", Options::new(true));
-        assert!(printed.contains("EXAMPLE ONLY"));
+        assert!(printed.contains("example only"));
         assert!(!said.contains("Saved"), "{said}");
     }
 }
