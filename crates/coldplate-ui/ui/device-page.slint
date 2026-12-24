@@ -167,6 +167,7 @@ export component OtherDevicePage inherits Rectangle {
         if root.pump-settings: PumpSettingsPage {
             serial: root.device.serial;
             page-width: root.absolute-position.x + root.width;
+            page-top: root.absolute-position.y;
             page-height: root.absolute-position.y + root.height;
         }
         if root.shield: LeakReadingsPage { }
@@ -336,6 +337,8 @@ export component OtherDevicePage inherits Rectangle {
         if root.device.xt && App.other-view == DeviceView.details && App.service-connected: XtSettings { view: App.other-view; }
         if root.showing && root.device.quadro: QuadroSetup {
             room: root.width - 2 * Theme.page-margin;
+            page-top: root.absolute-position.y;
+            page-height: root.absolute-position.y + root.height;
         }
 
         if App.other-view == DeviceView.details && App.service-connected

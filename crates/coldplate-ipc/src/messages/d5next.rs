@@ -1,3 +1,5 @@
+pub const D5_NEXT_FACTORS_SINCE: u32 = 68;
+pub const D5_NEXT_EFFECTS_SINCE: u32 = 67;
 pub const D5_NEXT_PROFILES_SINCE: u32 = 65;
 pub const D5_NEXT_PAGES_SINCE: u32 = 64;
 pub const D5_NEXT_PUMP_SINCE: u32 = 57;

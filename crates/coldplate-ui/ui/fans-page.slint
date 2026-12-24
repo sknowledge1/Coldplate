@@ -1,13 +1,14 @@
 import { ControllerInput, PowerSlider } from "controller-controls.slint";
 import { SensorPicker } from "controller-source.slint";
 import { Editors } from "controller-editors.slint";
+import { ControllerSpeed, OverflowWarning, TargetControl } from "controller-output.slint";
 import { SpeedScaleRow } from "speed-scale.slint";
 import { FanHistory, ModeTiles } from "fan-parts.slint";
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
 import { DialogKeys, HelpButton, IconButton, Expander, Panel, FanTile, ValueBar, NumberField, Numbers, TextField, Toggle, Graduations, Slider, UnitSlider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, SelectableText } from "widgets.slint";
 import { Octo, FanConfig, FanLive } from "state.slint";
-import { Picker, PropLine } from "props.slint";
+import { PropLine } from "props.slint";
 import { ValueTree } from "value-tree.slint";
 
 component OctoInput inherits ControllerInput {
@@ -449,15 +450,15 @@ export component FansPage inherits Rectangle {
                 }
 
                 FanHistory {
-                    property <length> from-top: self.absolute-position.y - root.absolute-position.y;
-                    property <bool> in-view: self.from-top < root.height && self.from-top + self.height > 0px;
                     x: parent.stacked ? 0px : bars.width + 20px;
                     y: parent.stacked ? 160px : 0px;
                     width: Math.min(parent.width, root.room) - self.x;
                     height: 150px;
                     top: Octo.speed-scale.top;
                     history: Octo.fan-history;
-                    ticks: self.in-view ? Octo.fan-history-ticks : [];
+                    ticks: Octo.fan-history-ticks;
+                    page-top: root.absolute-position.y;
+                    page-height: root.absolute-position.y + root.height;
                     pan: root.bench == 3 ? root.swing * Octo.fan-history.pan-max : Octo.fan-history.pan-max;
                     // i18n: a screen reader's name for the chart of a fan's last minutes; {0} is its speed, {1} its current
                     label: @tr("Rotation speed and current over time, now {0} rpm and {1} A", root.live.rpm, (root.live.current / 1000).to-fixed(2));
@@ -617,95 +618,20 @@ export component FansPage inherits Rectangle {
                     }
                 }
 
-                HorizontalLayout {
-                    alignment: start;
-                    spacing: 10px;
-                    height: 25px;
-                    TargetLabel {
-                        text: @tr("Controller speed");
-                    }
-
-                    speed-picker := Picker {
-                        width: 210px;
-                        label: @tr("Controller speed");
-                        choices: [
-                            // i18n: the fastest of five speeds a controller reacts at; +2 counts the steps above normal
-                            @tr("Fastest (+2)"),
-                            // i18n: a speed a controller reacts at, one step above normal
-                            @tr("Faster (+1)"),
-                            // i18n: the middle one of five speeds a controller reacts at
-                            @tr("Normal speed"),
-                            // i18n: a speed a controller reacts at, one step below normal
-                            @tr("Slower (\u{2212}1)"),
-                            // i18n: the slowest of five speeds a controller reacts at
-                            @tr("Slowest (\u{2212}2)"),
-                            // i18n: the last of the controller speeds: the factors P, I and D, the reset time and the hysteresis are typed in
-                            @tr("User defined")
-                        ];
-                        choice: root.user-defined ? 5 : root.fan.speed-choice;
-                        chosen(index) => {
-                            root.user-defined = index == 5;
-                            if index < 5 {
-                                Octo.set-controller-speed(root.index, 2 - index);
-                            }
+                ControllerSpeed {
+                    scope: root.index;
+                    fan: root.fan;
+                    choice: root.user-defined ? 5 : root.fan.speed-choice;
+                    chosen(index) => {
+                        root.user-defined = index == 5;
+                        if index < 5 {
+                            Octo.set-controller-speed(root.index, 2 - index);
                         }
                     }
-                }
-
-                if root.user-defined || root.fan.speed-choice == 5: VerticalLayout {
-                    spacing: 12px;
-                    for gain[index] in [Editors.octo-p, Editors.octo-i, Editors.octo-d]: HorizontalLayout {
-                        alignment: start;
-                        spacing: 10px;
-                        height: 25px;
-                        factor := TargetLabel {
-                            text: [@tr("Factor P"), @tr("Factor I"), @tr("Factor D")][index];
-                        }
-                        OctoInput {
-                            scope: root.index;
-                            label: factor.text;
-                            spec: gain;
-                            value: [root.fan.p, root.fan.i, root.fan.d][index];
-                        }
-                        if index == 2: Label {
-                            text: @tr("D reset time");
-                        }
-                        if index == 2: OctoInput {
-                            scope: root.index;
-                            label: @tr("D reset time");
-                            spec: Editors.octo-reset-time;
-                            value: root.fan.reset-time;
-                        }
-                        if index == 2: Label {
-                            text: "s";
-                        }
-                    }
-
-                    HorizontalLayout {
-                        alignment: start;
-                        spacing: 10px;
-                        height: 25px;
-                        TargetLabel {
-                            // i18n: K is the unit kelvin
-                            text: @tr("Hysteresis, K");
-                        }
-                        OctoInput {
-                            scope: root.index;
-                            label: @tr("Hysteresis, K");
-                            spec: Editors.octo-hysteresis;
-                            value: root.fan.hysteresis;
-                        }
-                        Label {
-                            text: "K";
-                        }
-                    }
+                    edited(field, value) => { Octo.set-fan(root.index, field, value); }
                 }
             }
-            if root.fan.mode == 1 && root.fan.p > 3650: overflow-warning := Notice {
-                warning: true;
-                // i18n: {0} is a temperature difference in kelvin; above it the device's own arithmetic overflows
-                text: @tr("The fan can drop to 0 % when the source is more than {0} K away from the target.", (Math.floor(134217727 / root.fan.p / 10) / 10).to-fixed(1));
-            }
+            if TargetControl.overflows(root.fan): OverflowWarning { fan: root.fan; }
             if root.fan.mode == 2: VerticalLayout {
                 spacing: 12px;
                 HorizontalLayout {

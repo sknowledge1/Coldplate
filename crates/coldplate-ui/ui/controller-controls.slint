@@ -29,6 +29,7 @@ export component FanValue inherits HorizontalLayout {
     in property <bool> temperature;
     in property <int> slot;
     in property <length> field-width: 82px;
+    in property <length> label-width;
     in property <bool> show-unit: true;
     in property <InputSpec> spec: root.temperature ? {
         key: root.key, unit: Units.temperature-unit,
@@ -38,7 +39,7 @@ export component FanValue inherits HorizontalLayout {
 
     spacing: 6px;
     alignment: start;
-    Note { text: root.label; }
+    Note { text: root.label; min-width: Math.max(root.label-width, self.preferred-width); }
     ControllerInput {
         width: root.field-width;
         scope: root.session + root.slot;

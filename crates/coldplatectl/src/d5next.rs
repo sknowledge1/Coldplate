@@ -89,7 +89,7 @@ fn lighting_entries(settings: &Settings) -> [(&'static str, String); 4] {
         |effect| effect.key().to_owned(),
     );
     let colour = if settings.can_edit_led_effect() {
-        let (r, g, b) = lights.colour().to_rgb();
+        let (r, g, b) = settings.led_colour().to_rgb();
         format!("#{r:02X}{g:02X}{b:02X}")
     } else {
         "unconfirmed".into()

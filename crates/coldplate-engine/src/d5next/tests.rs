@@ -3,6 +3,7 @@ use super::*;
 use coldplate_ipc::hex;
 use coldplate_proto::checksum::seal_report;
 use coldplate_proto::d5next::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
+use coldplate_proto::octo::Effect;
 
 #[test]
 fn alarm_undo_keeps_the_latest_matching_pair_across_failed_writes() {
@@ -315,6 +316,7 @@ fn pump_undo_restores_its_own_bytes_and_stays_apart_from_the_fan() {
     fs::create_dir(&dir).unwrap();
     let mut report = [0; SETTINGS_REPORT_LEN];
     report[0] = SETTINGS_REPORT_ID;
+    report[0x297] = 1;
     report[0x32..0x34].copy_from_slice(&10000_u16.to_be_bytes());
     report[0x3b..0x3d].copy_from_slice(&10000_u16.to_be_bytes());
     report[0x97..0x99].copy_from_slice(&6000_u16.to_be_bytes());
@@ -382,7 +384,7 @@ fn pump_undo_restores_its_own_bytes_and_stays_apart_from_the_fan() {
             &fanned,
             Group::Pump
         ),
-        Some(first)
+        Some(first.clone())
     );
     let mut moved = fanned.as_report().to_vec();
     moved[0x99] ^= 1;
@@ -395,6 +397,94 @@ fn pump_undo_restores_its_own_bytes_and_stays_apart_from_the_fan() {
         ),
         None
     );
+    let rain = fanned
+        .with_lighting(true, 90, &Effect::Rain.defaults(0, 0, 0))
+        .unwrap();
+    let light_pending = dir.join("lighting.pending");
+    keep(
+        root.path(),
+        "demo",
+        Group::Lighting,
+        &light_pending,
+        &fanned,
+        &rain,
+    )
+    .unwrap();
+    let state = recalled(&rain);
+    assert_eq!(
+        state.previous_pump,
+        coldplate_ipc::d5next::pump_changes(&rain, &first)
+    );
+    for lighting in [
+        state.previous_lighting.clone(),
+        state.original_lighting.clone(),
+    ] {
+        assert_eq!(state.lighting(&lighting.unwrap()), Ok(fanned.clone()));
+    }
+}
+
+#[test]
+fn a_controller_speed_writes_the_recorded_bytes_and_undo_returns_them() {
+    let recorded: [[u8; 10]; 5] = [
+        [0x0f, 0xa0, 0x0d, 0xac, 0x03, 0xe8, 0, 0x05, 0, 0x0a],
+        [0x09, 0xc4, 0x07, 0xd0, 0x01, 0xf4, 0, 0x0a, 0, 0x0a],
+        [0x05, 0x78, 0x04, 0xb0, 0, 0, 0, 0x28, 0, 0x14],
+        [0x03, 0xe8, 0x03, 0x20, 0, 0, 0, 0x50, 0, 0x1e],
+        [0x01, 0xf4, 0x01, 0x2c, 0, 0, 0, 0x64, 0, 0x1e],
+    ];
+    let mut report = [0xa5; SETTINGS_REPORT_LEN];
+    report[0] = SETTINGS_REPORT_ID;
+    for (setup, control) in [(0x2f, 0x41), (0x38, 0x96)] {
+        report[setup + 1..setup + 7].copy_from_slice(&[0, 0, 0x27, 0x10, 0x1f, 0x40]);
+        report[control..control + 7].copy_from_slice(&[1, 0, 0, 0, 0, 0x0c, 0x80]);
+    }
+    report[0x320..0x322].fill(0);
+    seal_report(&mut report);
+    let first = Settings::from_report(&report).unwrap();
+    for (group, at) in [(Group::Fan, 0x48), (Group::Pump, 0x9d)] {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("demo");
+        fs::create_dir(&dir).unwrap();
+        for (choice, bytes) in recorded.iter().enumerate() {
+            let factors = crate::fans::speed_factors(2 - choice as i32);
+            assert_eq!(crate::fans::factors_choice(factors), choice);
+            let changes: Vec<_> = FanField::FACTORS
+                .into_iter()
+                .zip(factors)
+                .map(|(field, value)| coldplate_ipc::SettingChange {
+                    name: field.name(),
+                    value,
+                })
+                .collect();
+            let recalled = |current: &Settings| {
+                let mut snapshot = Snapshot::new(&Status::default(), current);
+                snapshot.firmware = 1027;
+                snapshot.alarms = Some(0);
+                snapshot.coolant = Some(3000);
+                recall(&dir, current, &mut snapshot);
+                snapshot
+            };
+            let write = |state: &Snapshot, changes: &[_]| match group {
+                Group::Fan => state.fan(changes).unwrap(),
+                _ => state.pump(changes).unwrap(),
+            };
+            let chosen = write(&recalled(&first), &changes);
+            let mut expected = report;
+            expected[at..at + 10].copy_from_slice(bytes);
+            seal_report(&mut expected);
+            assert_eq!(chosen.as_report(), expected);
+
+            let pending = dir.join(format!("{}.pending", group.stem()));
+            keep(root.path(), "demo", group, &pending, &first, &chosen).unwrap();
+            let state = recalled(&chosen);
+            let (previous, original) = match group {
+                Group::Fan => (&state.previous_fan, &state.original_fan),
+                _ => (&state.previous_pump, &state.original_pump),
+            };
+            assert_eq!(write(&state, previous), first);
+            assert_eq!(write(&state, original), first);
+        }
+    }
 }
 
 #[test]

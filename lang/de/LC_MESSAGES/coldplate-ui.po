@@ -12981,6 +12981,10 @@ msgstr "Softwaresensor {}"
 msgid "Software sensors"
 msgstr "Softwaresensoren"
 
+#: crates/coldplate-ui/src/controller/d5next.rs
+msgid "Some effects ignore the base colour."
+msgstr "Manche Effekte ignorieren die Grundfarbe."
+
 #: crates/coldplate-ui/src/controller/farbwerk/backup.rs
 msgid "Some other settings differ. The device keeps its unknown fields and unused LED controllers."
 msgstr "Einige weitere Einstellungen weichen ab. Das Gerät behält seine unbekannten Felder und unbenutzten LED-Steuerungen."
