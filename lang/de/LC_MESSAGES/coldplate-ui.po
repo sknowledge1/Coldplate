@@ -420,6 +420,10 @@ msgstr "Ein Profil wirkt auf den Signalausgang"
 msgid "A pump could slow down or stop. If sending stops, fans can switch to fallback power after about 5–10 seconds."
 msgstr "Eine Pumpe könnte langsamer werden oder stehen bleiben. Endet das Senden, können Lüfter nach etwa 5–10 Sekunden auf ihre Ersatzleistung wechseln."
 
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
+msgid "A pump could slow down or stop. If sending stops, outputs may follow the fallback at once or after the timeout."
+msgstr "Eine Pumpe könnte langsamer werden oder stehen bleiben. Endet das Senden, folgen die Ausgänge womöglich sofort oder erst nach der Wartezeit dem Ersatzwert."
+
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "A pump on any affected output could slow down or stop. Check the limits and fallback first."
 msgstr "Eine Pumpe an einem betroffenen Ausgang könnte langsamer werden oder stehen bleiben. Prüfen Sie zuerst die Grenzwerte und die Ersatzleistung."
@@ -775,8 +779,8 @@ msgid "After a change on the aquaero itself, read the settings again."
 msgstr "Wenn Sie etwas direkt am aquaero ändern, lesen Sie danach die Einstellungen erneut ein."
 
 #: crates/coldplate-ui/ui/quadro-sensors.slint
-msgid "After reconnecting, fans using this sensor may run at fallback power. A pump could slow down or stop."
-msgstr "Nach dem erneuten Verbinden laufen Lüfter, die diesen Sensor verwenden, womöglich mit Ersatzleistung. Eine Pumpe könnte langsamer werden oder stehen bleiben."
+msgid "After reconnecting, outputs using this sensor may follow their fallback settings. A pump could slow down or stop."
+msgstr "Nach dem erneuten Verbinden folgen Ausgänge, die diesen Sensor verwenden, womöglich ihren Ersatzeinstellungen. Eine Pumpe könnte langsamer werden oder stehen bleiben."
 
 #. {0} lists the numbers of OCTO outputs, {1} each with its fallback power, {n} how many there are
 #: crates/coldplate-ipc/src/choice.rs
@@ -1980,6 +1984,7 @@ msgstr "Die Telemetrie-Einstellung kann nicht gespeichert werden. {0}"
 msgid "Cannot save {0}: {1}"
 msgstr "{0} kann nicht gespeichert werden: {1}"
 
+#: crates/coldplate-engine/src/aquaero/feed.rs
 #: crates/coldplate-engine/src/quadro.rs
 msgid "Cannot send software sensors to {0}. Check USB access and close other programs using the interface. {1}"
 msgstr "Softwaresensoren können nicht an {0} gesendet werden. Prüfen Sie den USB-Zugriff und schließen Sie andere Programme, die die Schnittstelle verwenden. {1}"
@@ -2333,6 +2338,10 @@ msgstr "Prüfen Sie die Seriennummer des OCTO."
 msgid "Check the QUADRO sensor number, multiplier and offset."
 msgstr "Prüfen Sie Sensornummer, Multiplikator und Offset des QUADRO."
 
+#: crates/coldplate-engine/src/session/feeds.rs
+msgid "Check the aquaero sensor number, multiplier and offset."
+msgstr "Prüfen Sie Sensornummer, Multiplikator und Offset des aquaero."
+
 #: crates/coldplate-ipc/src/quadro.rs
 msgid "Check the colours on LED controller {0}."
 msgstr "Prüfen Sie die Farben an LED-Steuerung {0}."
@@ -2537,6 +2546,10 @@ msgstr "Wählen Sie einen aktuellen Pumpen-Messwert zwischen 1000 und 32766 rpm.
 #: crates/coldplate-ipc/src/aquaero.rs
 msgid "Choose a local fan that already uses a preset."
 msgstr "Wählen Sie einen lokalen Lüfter, der bereits eine Leistungsvorgabe verwendet."
+
+#: crates/coldplate-engine/src/session/feeds.rs
+msgid "Choose a local reading that does not depend on Home Assistant or on a software or virtual sensor of an aquaero or QUADRO. Temperatures have to be in °C."
+msgstr "Wählen Sie einen lokalen Messwert, der weder von Home Assistant noch von einem Softwaresensor oder virtuellen Sensor eines aquaero oder QUADRO abhängt. Temperaturen müssen in °C vorliegen."
 
 #: crates/coldplate-engine/src/session/feeds.rs
 msgid "Choose a local temperature in °C that does not depend on Home Assistant or a QUADRO software sensor."
@@ -3554,6 +3567,7 @@ msgstr "Die Leitfähigkeit bei 100% Wasserqualität muss niedriger sein als bei 
 msgid "Configuration"
 msgstr "Konfiguration"
 
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
 #: crates/coldplate-ui/ui/aquaero.slint
 #: crates/coldplate-ui/ui/aquastream-xt.slint
 #: crates/coldplate-ui/ui/d5next-lighting.slint
@@ -4120,6 +4134,11 @@ msgstr "Aktueller Druck"
 msgid "Current settings that are not saved in a profile will be lost."
 msgstr "Aktuelle Einstellungen, die in keinem Profil gespeichert sind, gehen verloren."
 
+#. what a software sensor of the aquaero reads at the moment
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
+msgid "Current value"
+msgstr "Aktueller Wert"
+
 #: crates/coldplate-engine/src/web/page.js
 msgid "Curve"
 msgstr "Kurve"
@@ -4276,7 +4295,7 @@ msgstr "Datenlücken"
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 #: crates/coldplate-ui/src/controller/settings/profiles.rs
 #: crates/coldplate-ui/ui/d5next-display.slint
-#: crates/coldplate-ui/ui/quadro-sensors.slint
+#: crates/coldplate-ui/ui/feed-fields.slint
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Data source"
 msgstr "Datenquelle"
@@ -4498,10 +4517,6 @@ msgstr "Heben Sie die Verknüpfung des Home-Assistant-Werts mit der Pumpe an Aus
 #: crates/coldplate-engine/src/session/selection.rs
 msgid "Disconnect the open OCTO before choosing another one."
 msgstr "Trennen Sie das geöffnete OCTO, bevor Sie ein anderes wählen."
-
-#: crates/coldplate-ui/ui/quadro-sensors.slint
-msgid "Disconnected QUADROs"
-msgstr "Getrennte QUADRO-Geräte"
 
 #: crates/coldplate-ui/src/controller/home_assistant.rs
 msgid "Discovery uses UDP port 5353. Open it only on the local network."
@@ -5195,6 +5210,7 @@ msgstr "Bereiche überblenden"
 msgid "Fall per second"
 msgstr "Abfall pro Sekunde"
 
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
 #: crates/coldplate-ui/ui/aquaero.slint
 #: crates/coldplate-ui/ui/controller-controls.slint
 msgid "Fallback"
@@ -6524,6 +6540,7 @@ msgstr "Hysterese, K"
 msgid "I checked that this loop is safe at the lowest output above."
 msgstr "Geprüft, dass dieser Kreislauf bei der niedrigsten Leistung oben sicher ist."
 
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "I have checked every affected output"
@@ -6608,6 +6625,10 @@ msgstr "Hängt Ihr OCTO, Ihr QUADRO oder Ihre D5 NEXT per aquabus an diesem aqua
 #: crates/coldplate-ui/src/controller/settings/other_devices.rs
 msgid "If aquabus connects your QUADRO to this aquaero, the aquaero controls its outputs. Changes made over USB have no effect on them."
 msgstr "Hängt Ihr QUADRO per aquabus an diesem aquaero, steuert der aquaero dessen Ausgänge. Änderungen über USB wirken sich nicht auf sie aus."
+
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
+msgid "If it loses a reading, this virtual sensor keeps sending a value based on a fallback. Choose “No value” in each of its data sources to let the aquaero use its own fallback."
+msgstr "Fällt ein Messwert aus, sendet dieser virtuelle Sensor weiter einen Wert, der auf einem Ersatzwert beruht. Wählen Sie in jeder seiner Datenquellen „Kein Wert“, damit der aquaero seinen eigenen Ersatzwert verwendet."
 
 #. stars are GitHub's way to bookmark and recommend a project
 #: crates/coldplate-ui/ui/app.slint
@@ -7389,6 +7410,11 @@ msgstr "Letzter Messwert"
 msgid "Last reading for {0} was {1} {2}."
 msgstr "Letzter Messwert für {0}: {1} {2}."
 
+#. when the service last sent a value to a software sensor
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
+msgid "Last sent"
+msgstr "Zuletzt gesendet"
+
 #. label; when the device's settings were last saved into this profile follows. Not an update of software
 #: crates/coldplate-ui/ui/workflow-profiles.slint
 msgid "Last update"
@@ -7476,6 +7502,10 @@ msgstr "Kleiner"
 #: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Less or equal"
 msgstr "Kleiner oder gleich"
+
+#: crates/coldplate-ui/src/controller/aquaero/feeds.rs
+msgid "Less than 5 s ago"
+msgstr "Vor weniger als 5 s"
 
 #: crates/coldplate-engine/src/tray.rs
 msgid "Let the Rules Switch Profiles"
@@ -8256,6 +8286,8 @@ msgstr "Multiplikation"
 
 #. what the value that feeds a software sensor is multiplied by
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
+#: crates/coldplate-ui/ui/feed-fields.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Multiplier"
@@ -8751,6 +8783,11 @@ msgstr "Zurzeit kein Wert"
 msgid "No value comes from this source."
 msgstr "Von dieser Quelle kommt kein Wert."
 
+#. {0} is the name of an aquaero, {1} lists the numbers of software sensors, such as "1, 6"
+#: crates/coldplate-ipc/src/aquaero/feeds.rs
+msgid "No value is sent to {0} for software sensors {1}. The source is missing, out of range, switched off or not allowed for an aquaero."
+msgstr "An {0} wird für die Softwaresensoren {1} kein Wert gesendet. Die Quelle fehlt, liegt außerhalb des Bereichs, ist ausgeschaltet oder für einen aquaero nicht erlaubt."
+
 #. shown on the Help page when "Open Project Page" or "Report a Bug" found no web browser; the address follows below
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "No web browser could be opened. The page is at this address:"
@@ -9130,6 +9167,7 @@ msgid "October"
 msgstr "Oktober"
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
+#: crates/coldplate-ui/src/controller/aquaero/feeds.rs
 #: crates/coldplate-ui/src/controller/d5next/backup.rs
 #: crates/coldplate-ui/src/controller/d5next/display.rs
 #: crates/coldplate-ui/src/controller/d5next/page.rs
@@ -9159,12 +9197,14 @@ msgstr "Bei Alarm aus"
 msgid "Off threshold"
 msgstr "Ausschaltschwelle"
 
-#. what is added to the reading of a temperature sensor to correct it
 #. what is added to the value that feeds a software sensor
+#. what is added to the reading of a temperature sensor to correct it
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
 #: crates/coldplate-ui/ui/d5next.slint
+#: crates/coldplate-ui/ui/feed-fields.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Offset"
@@ -9371,6 +9411,7 @@ msgstr "Nur diese Lüfter verwenden diesen PID-Regler. Die Solltemperatur ist f�
 msgid "Only these fans use this preset. The power is safe for all of them"
 msgstr "Nur diese Lüfter verwenden diese Leistungsvorgabe. Die Leistung ist für alle sicher"
 
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Only this simulated controller will change."
@@ -9761,6 +9802,7 @@ msgid "Output {}"
 msgstr "Ausgang {}"
 
 #: crates/coldplate-ui/ui/app.slint
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Outputs"
 msgstr "Ausgänge"
@@ -10890,6 +10932,7 @@ msgstr "Lesen"
 msgid "Read Again"
 msgstr "Erneut lesen"
 
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Read By"
 msgstr "Gelesen von"
@@ -11197,8 +11240,8 @@ msgid "Remove This Value"
 msgstr "Diesen Wert entfernen"
 
 #: crates/coldplate-ui/ui/quadro-sensors.slint
-msgid "Remove a saved source to keep the service from sending it when the controller reconnects."
-msgstr "Entfernen Sie eine gespeicherte Quelle, damit der Dienst sie nicht sendet, wenn die Lüftersteuerung wieder verbunden ist."
+msgid "Remove a saved source to keep the service from sending it when the controller is available again."
+msgstr "Entfernen Sie eine gespeicherte Quelle, damit der Dienst sie nicht sendet, wenn die Lüftersteuerung wieder verfügbar ist."
 
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 msgid "Remove controller {0}"
@@ -11719,6 +11762,7 @@ msgstr "Angezeigte Daten speichern"
 msgid "Save Target to File…"
 msgstr "Sollwert in Datei speichern…"
 
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Save and Send"
 msgstr "Speichern und senden"
@@ -12032,6 +12076,10 @@ msgstr "Das Senden neutraler Übersteuerungen an OCTO {0} ist fehlgeschlagen: {1
 msgid "Sending replaces all 16 software sensor values and resumes after a restart."
 msgstr "Das Senden ersetzt alle 16 Softwaresensor-Werte und wird nach einem Neustart fortgesetzt."
 
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
+msgid "Sending replaces all 8 software sensor values and resumes after a restart."
+msgstr "Das Senden ersetzt alle 8 Softwaresensorwerte und wird nach einem Neustart fortgesetzt."
+
 #: crates/coldplate-ui/ui/leakshield.slint
 msgid "Sending stops on sleep, restart, a missing reading or a failed check. The device can keep each value for about five minutes."
 msgstr "Das Senden endet beim Wechsel in den Energiesparzustand, bei einem Neustart, einem fehlenden Messwert oder einer fehlgeschlagenen Prüfung. Das Gerät kann jeden Wert etwa fünf Minuten lang behalten."
@@ -12039,6 +12087,10 @@ msgstr "Das Senden endet beim Wechsel in den Energiesparzustand, bei einem Neust
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Sending to a QUADRO is untested on real hardware. Stop other programs that send it values."
 msgstr "Das Senden an einen QUADRO ist noch nicht an echter Hardware getestet. Beenden Sie andere Programme, die ihm Werte senden."
+
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
+msgid "Sending to an aquaero is untested on real hardware. Stop other programs that send it values."
+msgstr "Das Senden an einen aquaero ist noch nicht an echter Hardware getestet. Beenden Sie andere Programme, die ihm Werte senden."
 
 #. the test of an account is on its way
 #: crates/coldplate-ui/src/controller/play.rs
@@ -12560,6 +12612,7 @@ msgid "Software sensors"
 msgstr "Softwaresensoren"
 
 #. {} lists software sensors by name
+#: crates/coldplate-ui/ui/aquaero.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Software sensors with a source: {}"
 msgstr "Softwaresensoren mit Quelle: {}"
@@ -12909,6 +12962,7 @@ msgstr "Ziehen der Verbindung abbrechen"
 msgid "Stop Protecting"
 msgstr "Schutz aufheben"
 
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
 #: crates/coldplate-ui/ui/leakshield.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Stop Sending"
@@ -13428,6 +13482,10 @@ msgstr "Der Coldplate-Dienst läuft nicht."
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "The Coldplate service sends this temperature to the QUADRO, also while this window is closed."
 msgstr "Der Coldplate-Dienst sendet diese Temperatur an den QUADRO, auch wenn dieses Fenster geschlossen ist."
+
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
+msgid "The Coldplate service sends this value to the aquaero, also while this window is closed. The aquaero takes every value as a temperature in °C, so 16.4 % arrives as 16.4 °C."
+msgstr "Der Coldplate-Dienst sendet diesen Wert an den aquaero, auch wenn dieses Fenster geschlossen ist. Der aquaero nimmt jeden Wert als Temperatur in °C, daher kommen 16.4 % als 16.4 °C an."
 
 #. {0} and {1} are version numbers
 #: crates/coldplate-ui/src/controller.rs
@@ -13976,6 +14034,10 @@ msgstr "Der aquaero hat keine USB-Schnittstelle 2. `coldplatectl probe` listet s
 #: crates/coldplate-device/src/aquaero.rs
 msgid "The aquaero or its settings changed. Read the settings again."
 msgstr "Der aquaero oder seine Einstellungen haben sich geändert. Lesen Sie die Einstellungen erneut ein."
+
+#: crates/coldplate-engine/src/session/feeds.rs
+msgid "The aquaero software sensors changed. Review them again."
+msgstr "Die Softwaresensoren des aquaero haben sich geändert. Prüfen Sie sie erneut."
 
 #: crates/coldplate-device/src/aquastream.rs
 msgid "The aquastream ULTIMATE needs a USB serial number."
@@ -14565,6 +14627,10 @@ msgstr "Die Tastenkürzel sind nicht sinnvoll eingerichtet."
 #: crates/coldplate-ui/ui/app.slint
 msgid "The hotkeys are switched off."
 msgstr "Die Tastenkürzel sind ausgeschaltet."
+
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
+msgid "The input is missing or outside the range. No value will be sent for this sensor."
+msgstr "Der Eingang fehlt oder liegt außerhalb des Bereichs. Für diesen Sensor wird kein Wert gesendet."
 
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "The input is missing or outside the range. The QUADRO will have no value for this sensor."
@@ -16507,6 +16573,11 @@ msgstr ""
 msgid "To install it, run {0} --install-udev-rule"
 msgstr "Führen Sie zur Installation {0} --install-udev-rule aus"
 
+#. “Load device profile” is the action “Load device profile {0}” without its number
+#: crates/coldplate-ui/ui/workflow-profiles.slint
+msgid "To let a global profile load one of these, give it a “Load device profile” action in Automation → Global Profiles."
+msgstr "Damit ein globales Profil eines dieser Profile lädt, geben Sie ihm unter Automatisierung → Globale Profile eine Aktion „Geräteprofil laden“."
+
 #: crates/coldplate-engine/src/aquastream_xt.rs
 msgid "To read the aquastream XT, turn on “Mainboard and other sensor chips” on the Service page."
 msgstr "Um die aquastream XT auszulesen, schalten Sie auf der Seite „Dienst“ „Mainboard und andere Sensorchips“ ein."
@@ -16697,7 +16768,7 @@ msgstr "Di"
 msgid "Tuesday"
 msgstr "Dienstag"
 
-#: crates/coldplate-ui/ui/quadro-sensors.slint
+#: crates/coldplate-ui/ui/feed-fields.slint
 msgid "Turn Off"
 msgstr "Ausschalten"
 
@@ -16782,6 +16853,10 @@ msgstr "Nicht zugewiesen (0xffff)"
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Unavailable"
 msgstr "Nicht verfügbar"
+
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Unavailable Controllers"
+msgstr "Nicht verfügbare Lüftersteuerungen"
 
 #. {0} is the name or ID of a saved data source that is no longer listed
 #: crates/coldplate-ui/src/controller/play.rs
@@ -17155,6 +17230,7 @@ msgstr "Aktualisieren Sie den Coldplate-Dienst, um Einstellungen zu bearbeiten."
 msgid "Update the Coldplate service to edit this QUADRO lighting effect."
 msgstr "Aktualisieren Sie den Coldplate-Dienst, um diesen Beleuchtungseffekt des QUADRO zu bearbeiten."
 
+#: crates/coldplate-ui/ui/aquaero.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Update the Coldplate service to manage software sensors."
@@ -17393,10 +17469,12 @@ msgstr "Farbe Wert"
 msgid "Value font size"
 msgstr "Schriftgröße Wert"
 
-#. the temperature the QUADRO is sent after the multiplier and offset
+#. the value a controller is sent after the multiplier and offset
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
+#: crates/coldplate-ui/ui/feed-fields.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
-msgid "Value sent"
-msgstr "Gesendeter Wert"
+msgid "Value to send"
+msgstr "Zu sendender Wert"
 
 #. the label of one of the values an output action sends; {0} counts from 1
 #: crates/coldplate-ui/src/controller/play.rs
@@ -17540,6 +17618,11 @@ msgstr "Warten Sie auf aktuelle Messwerte des gewählten aquaero und versuchen S
 #: crates/coldplate-engine/src/server/routing.rs
 msgid "Wait for live readings from this QUADRO and try again."
 msgstr "Warten Sie auf aktuelle Messwerte dieses QUADRO und versuchen Sie es erneut."
+
+#: crates/coldplate-engine/src/aquaero/feed.rs
+#: crates/coldplate-ui/src/demo.rs
+msgid "Wait for live readings from this aquaero and try again."
+msgstr "Warten Sie auf aktuelle Messwerte dieses aquaero und versuchen Sie es erneut."
 
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Wait for readings from this device before adding an overview page."
@@ -19313,6 +19396,11 @@ msgstr "die Daten dieses aquaero haben die Strukturversion {0}; Coldplate schrei
 msgid "this aquaero's report descriptor does not give output report 0x06 as 7 bytes"
 msgstr "der Report-Deskriptor dieses aquaero gibt Output-Report 0x06 nicht mit 7 Bytes an"
 
+#. error reason
+#: crates/coldplate-device/src/aquaero.rs
+msgid "this aquaero's report descriptor does not give output report 0x07 as 17 bytes"
+msgstr "der Report-Deskriptor dieses aquaero gibt Output-Report 0x07 nicht mit 17 Bytes an"
+
 #. error reason; {0} is a version number such as 1013
 #: crates/coldplate-proto/src/aquaero.rs
 msgid "this aquaero's status report has structure version {0}; Coldplate reads readings only from structure version 1200"
@@ -19586,6 +19674,11 @@ msgstr "Verbindung zu {0} getrennt."
 msgid "{0} does not list {1}."
 msgstr "{0} führt {1} nicht auf."
 
+#. {0} is the name of an aquaero
+#: crates/coldplate-engine/src/aquaero/feed.rs
+msgid "{0} does not show the values sent to its software sensors. Its outputs may follow the fallback."
+msgstr "{0} zeigt die an seine Softwaresensoren gesendeten Werte nicht. Seine Ausgänge folgen womöglich dem Ersatzwert."
+
 #. error printed by coldplatectl record; {0} is a file name
 #: crates/coldplatectl/src/record.rs
 msgid "{0} exists already. coldplatectl record writes only a new file."
@@ -19787,6 +19880,11 @@ msgstr "{0} rpm"
 msgid "{0} s"
 msgstr "{0} s"
 
+#. {0} is a number of seconds
+#: crates/coldplate-ui/src/controller/aquaero/feeds.rs
+msgid "{0} s ago"
+msgstr "Vor {0} s"
+
 #. a range of two temperatures, such as 24.00 °C to 41.00 °C
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-proto/src/aquastream_xt/settings.rs
@@ -19914,6 +20012,7 @@ msgid "{0}, read by Coldplate"
 msgstr "{0}, von Coldplate gelesen"
 
 #. {0} is the aquaero's model, {1} its serial number, {2} its firmware
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "{0}, serial number {1}, firmware {2}"
 msgstr "{0}, Seriennummer {1}, Firmware {2}"
@@ -19935,6 +20034,11 @@ msgstr "{0}, Softwaresensor {1}"
 #: crates/coldplate-ui/src/controller/quadro/feeds.rs
 msgid "{0}, software sensor {1}: {2}"
 msgstr "{0}, Softwaresensor {1}: {2}"
+
+#. {0} is a temperature, {1} a time such as "300 s"
+#: crates/coldplate-ui/ui/aquaero-feeds.slint
+msgid "{0}, timeout {1}"
+msgstr "{0}, Wartezeit {1}"
 
 #: crates/coldplate-ui/ui/app.slint
 msgid "{0}, {1}"

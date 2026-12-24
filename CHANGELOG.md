@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.8.0] - 2026-12-23
+## [0.8.0] - 2026-12-24
 
 _Coldplate now installs new releases by itself unless switched off, and the OCTO's flow on firmware 1020 reads a tenth of its earlier value._
 
@@ -12,12 +12,13 @@ _Coldplate now installs new releases by itself unless switched off, and the OCTO
 - Show QUADRO, D5 NEXT and aquaero fans in the OCTO's layout; call Device Details System ([#562](https://github.com/sknowledge1/Coldplate/pull/562), [#574](https://github.com/sknowledge1/Coldplate/pull/574), [#580](https://github.com/sknowledge1/Coldplate/pull/580))
 - Turn an OCTO fan's start boost on or off for the fans that follow it too, except pumps ([#540](https://github.com/sknowledge1/Coldplate/pull/540))
 - Change an OCTO fan's override in the window in its own dialog, and only after Apply ([#527](https://github.com/sknowledge1/Coldplate/pull/527), [#539](https://github.com/sknowledge1/Coldplate/pull/539), [#558](https://github.com/sknowledge1/Coldplate/pull/558))
-- Arrange the OCTO's Fans, Profiles and System pages like the Windows software ([#527](https://github.com/sknowledge1/Coldplate/pull/527), [#539](https://github.com/sknowledge1/Coldplate/pull/539), [#555](https://github.com/sknowledge1/Coldplate/pull/555), [#558](https://github.com/sknowledge1/Coldplate/pull/558))
+- Arrange the OCTO's Fans, Profiles and System pages like the Windows software ([#527](https://github.com/sknowledge1/Coldplate/pull/527), [#539](https://github.com/sknowledge1/Coldplate/pull/539), [#555](https://github.com/sknowledge1/Coldplate/pull/555), [#558](https://github.com/sknowledge1/Coldplate/pull/558), [#587](https://github.com/sknowledge1/Coldplate/pull/587))
 - Accept a decimal comma in the window; step OCTO presets, fallback and scales by 0.1 ([#540](https://github.com/sknowledge1/Coldplate/pull/540), [#541](https://github.com/sknowledge1/Coldplate/pull/541), [#555](https://github.com/sknowledge1/Coldplate/pull/555), [#558](https://github.com/sknowledge1/Coldplate/pull/558))
 - Name the high flow NEXT's readings Flow before corrections and Flow after corrections ([#548](https://github.com/sknowledge1/Coldplate/pull/548))
 
 ### Added
 
+- Send computer readings to an aquaero's software sensors, untested on real hardware ([#586](https://github.com/sknowledge1/Coldplate/pull/586))
 - Change QUADRO, aquaero, D5 NEXT and aquastream XT fans from the web page ([#551](https://github.com/sknowledge1/Coldplate/pull/551), [#553](https://github.com/sknowledge1/Coldplate/pull/553), [#571](https://github.com/sknowledge1/Coldplate/pull/571))
 - Undo changes on the web page; make an OCTO's fans, not its pumps, quieter or cooler ([#551](https://github.com/sknowledge1/Coldplate/pull/551), [#553](https://github.com/sknowledge1/Coldplate/pull/553), [#571](https://github.com/sknowledge1/Coldplate/pull/571))
 - Change the D5 NEXT's alarms and display, hold a target flow and switch four profiles ([#574](https://github.com/sknowledge1/Coldplate/pull/574), [#577](https://github.com/sknowledge1/Coldplate/pull/577), [#581](https://github.com/sknowledge1/Coldplate/pull/581))
@@ -25,7 +26,6 @@ _Coldplate now installs new releases by itself unless switched off, and the OCTO
 - Preview OCTO lighting effects, and choose LED colours with a wheel and sliders ([#539](https://github.com/sknowledge1/Coldplate/pull/539), [#540](https://github.com/sknowledge1/Coldplate/pull/540), [#556](https://github.com/sknowledge1/Coldplate/pull/556), [#568](https://github.com/sknowledge1/Coldplate/pull/568))
 - List the pages only the Windows software has, and ask for one with a device report ([#543](https://github.com/sknowledge1/Coldplate/pull/543), [#567](https://github.com/sknowledge1/Coldplate/pull/567))
 - Open the bug report form from Help, and keep a crash's last message in the event log ([#554](https://github.com/sknowledge1/Coldplate/pull/554))
-- Explain in the user guide how to run the service before login and in Gaming Mode ([#569](https://github.com/sknowledge1/Coldplate/pull/569))
 
 ### Removed
 

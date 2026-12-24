@@ -1,3 +1,4 @@
+use coldplate_ipc::aquaero::Feeds;
 use coldplate_ipc::assistant::{Access, Command, Reading};
 use coldplate_ipc::play::RuleCondition;
 use coldplate_proto::octo::{
@@ -403,21 +404,41 @@ impl Session {
     }
 
     pub(super) fn blocked_for_quadro(&self) -> Reached {
-        let mut reached = self.sources(&self.config);
-        for id in self
-            .config
+        self.reached_from(self.virtual_inputs().filter(|host| {
+            host.starts_with("quadro/") && host.contains("/soft")
+                || host.starts_with("hwmon/quadro")
+        }))
+    }
+
+    pub(super) fn blocked_for_aquaero(&self) -> Reached {
+        let octo = self.config.software_sensors.iter().flatten();
+        let switched = self
+            .access_in(&self.config)
+            .is_some_and(|access| !access.profiles.is_empty());
+        self.reached_from(
+            self.virtual_inputs()
+                .chain(octo.map(String::as_str))
+                .filter(|host| Feeds::loops(host))
+                .chain(
+                    [GLOBAL_PROFILE, "state/octo/profile"]
+                        .into_iter()
+                        .filter(|_| switched),
+                ),
+        )
+    }
+
+    fn virtual_inputs(&self) -> impl Iterator<Item = &str> {
+        self.config
             .play
             .sensors
             .iter()
             .flat_map(|s| s.graph.sources())
-        {
-            if let Some(host) = id.strip_prefix("host/")
-                && (host.starts_with("quadro/") && host.contains("/soft")
-                    || host.starts_with("hwmon/quadro"))
-            {
-                reached.hosts.insert(host.to_owned());
-            }
-        }
+            .filter_map(|id| id.strip_prefix("host/"))
+    }
+
+    fn reached_from<'a>(&self, hosts: impl Iterator<Item = &'a str>) -> Reached {
+        let mut reached = self.sources(&self.config);
+        reached.hosts.extend(hosts.map(str::to_owned));
         reached.trace_active(&self.config, self.device.as_ref());
         reached
     }

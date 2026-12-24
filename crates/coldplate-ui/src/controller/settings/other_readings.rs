@@ -257,6 +257,7 @@ impl Controller {
         self.follow_volume(&app, selected.as_ref());
         self.show_facts(&app, selected.as_ref());
         self.show_quadro_feed(&app);
+        self.show_aquaero_feed(&app);
         let mut rows = Vec::new();
         let mut fans = BTreeMap::<usize, crate::FanReadings>::new();
         let mut aux = Vec::new();

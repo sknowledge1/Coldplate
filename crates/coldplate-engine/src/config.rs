@@ -150,6 +150,8 @@ struct File {
     software_sensors: BTreeMap<String, SoftwareSource>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     quadro_feeds: Vec<coldplate_ipc::quadro::Feeds>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    aquaero_feeds: Vec<coldplate_ipc::aquaero::Feeds>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     device_descriptions: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -178,13 +180,14 @@ struct File {
     old_rules: Vec<OldRule>,
 }
 
-const SETTINGS_VERSION: u32 = 10;
+const SETTINGS_VERSION: u32 = 11;
 
 const NEWER_COPY: &str = "newer-settings";
 
 impl File {
-    const KEYS: [&str; 11] = [
+    const KEYS: [&str; 12] = [
         "quadro_feeds",
+        "aquaero_feeds",
         "software_sensors",
         "device_descriptions",
         "pump_outputs",
@@ -214,6 +217,7 @@ pub struct Automation {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Config {
     pub quadro_feeds: Vec<coldplate_ipc::quadro::Feeds>,
+    pub aquaero_feeds: Vec<coldplate_ipc::aquaero::Feeds>,
     pub software_sensors: [Option<String>; SoftwareSensor::COUNT],
     pub software_scaling: [SensorScaling; SoftwareSensor::COUNT],
     pub descriptions: BTreeMap<String, String>,
@@ -246,6 +250,7 @@ pub enum ConfigError {
         key: String,
     },
     QuadroFeeds(PathBuf),
+    AquaeroFeeds(PathBuf),
     NotFinite {
         path: PathBuf,
         key: String,
@@ -277,6 +282,11 @@ impl fmt::Display for ConfigError {
             Self::QuadroFeeds(path) => write!(
                 f,
                 "{}: invalid or duplicate QUADRO software sensors",
+                path.display()
+            ),
+            Self::AquaeroFeeds(path) => write!(
+                f,
+                "{}: invalid or duplicate aquaero software sensors",
                 path.display()
             ),
             Self::Newer { version, error } => write!(
@@ -570,8 +580,15 @@ impl Config {
                 return Err(ConfigError::QuadroFeeds(path.to_owned()));
             }
         }
+        let mut serials = std::collections::HashSet::new();
+        for feeds in &file.aquaero_feeds {
+            if !feeds.valid() || !serials.insert(&feeds.serial) {
+                return Err(ConfigError::AquaeroFeeds(path.to_owned()));
+            }
+        }
         let mut config = Self {
             quadro_feeds: file.quadro_feeds,
+            aquaero_feeds: file.aquaero_feeds,
             logs: file.log,
             exports: file
                 .export
@@ -771,6 +788,7 @@ impl Config {
             .collect();
         let file = File {
             quadro_feeds: self.quadro_feeds.clone(),
+            aquaero_feeds: self.aquaero_feeds.clone(),
             software_sensors,
             device_descriptions: self
                 .descriptions

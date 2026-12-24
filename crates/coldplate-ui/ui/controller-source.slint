@@ -14,6 +14,7 @@ export component SensorPicker inherits Rectangle {
     in property <length> panel-right;
     in property <length> panel-top;
     property <bool> tiles: root.panel-width > 0px;
+    property <bool> bare: root.compact && root.vacant;
     in property <int> count;
     pure callback name-at(int) -> string;
     pure callback value-at(int) -> string;
@@ -22,11 +23,11 @@ export component SensorPicker inherits Rectangle {
     property <int> cursor: -1;
 
     height: root.compact ? 25px : 33px;
-    width: root.compact ? 420px : root.vacant ? 116px : row.preferred-width + 20px;
+    width: root.bare ? 54px : root.compact ? 420px : root.vacant ? 116px : row.preferred-width + 20px;
     border-radius: root.compact ? 3px : 8px;
-    border-width: root.empty ? 2px : 1px;
+    border-width: root.bare ? 0px : root.empty ? 2px : 1px;
     border-color: root.empty ? Theme.alarm-now : touch.has-hover ? Theme.text-dim : Theme.field-border;
-    background: root.compact ? Theme.field : transparent;
+    background: root.compact && !root.bare ? Theme.field : transparent;
     forward-focus: keys;
     accessible-role: combobox;
     accessible-label: root.label;
@@ -36,7 +37,23 @@ export component SensorPicker inherits Rectangle {
     accessible-action-expand => { popup.show(); }
     accessible-action-default => { popup.show(); }
 
-    if root.compact: Text {
+    if root.bare: Text {
+        x: 0px;
+        height: parent.height;
+        text: "---";
+        font-size: 12px;
+        color: Theme.text;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+    if root.bare: Icon {
+        x: parent.width - 24px;
+        width: 24px;
+        height: 24px;
+        icon: Icons.plus-circle;
+        colour: touch.has-hover ? Theme.bright : Theme.text;
+    }
+    if root.compact && !root.bare: Text {
         x: 8px;
         width: parent.width - 30px;
         height: parent.height;
@@ -47,7 +64,7 @@ export component SensorPicker inherits Rectangle {
         overflow: elide;
         accessible-role: none;
     }
-    if root.compact: Icon {
+    if root.compact && !root.bare: Icon {
         x: parent.width - 20px;
         y: 6px;
         width: 14px;
@@ -96,7 +113,7 @@ export component SensorPicker inherits Rectangle {
     popup := PopupWindow {
         x: root.tiles ? -root.absolute-position.x : 0px;
         y: root.tiles ? root.panel-top - root.absolute-position.y : root.height + (root.compact ? 2px : 3px);
-        width: root.tiles ? root.panel-right : root.compact ? root.width : 340px;
+        width: root.tiles ? root.panel-right : root.compact ? 420px : 340px;
         height: root.tiles ? root.panel-height : Math.min(root.compact ? 450px : 424px, root.count * 26px + 2px);
         forward-focus: source-keys;
 
