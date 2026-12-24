@@ -17,6 +17,14 @@ pub(super) struct Same {
     getting: Option<(u8, String, Receiver<Contents>)>,
 }
 
+#[cfg(all(test, target_os = "linux"))]
+impl Same {
+    pub fn waits(&mut self, place: u8, folder: &str, files: Receiver<Contents>) {
+        self.replies.insert(place, Some(folder.into()));
+        self.getting = Some((place, folder.into(), files));
+    }
+}
+
 impl Session {
     pub(super) fn ask_same(&mut self, ui: &Collector, options: &mut Publish) -> bool {
         let state = ui.global::<SameState>();
@@ -246,6 +254,7 @@ mod tests {
     #[test]
     fn tests_wait_for_the_folder_they_are_added_to() {
         let github = Pretend::new();
+        let parent = crate::send::tests::save_in("same-unit");
         let copies = crate::send::tests::tested();
         let there = [
             "fixtures/octo-1021/device.json",
@@ -282,6 +291,7 @@ mod tests {
         let changes = shown(&ui.get_changes());
         assert!(changes.contains("octo-1021: 3 names are replaced"));
         assert!(changes.contains("octo-1021: bytes nobody can explain yet are included"));
+        std::fs::remove_dir_all(parent).unwrap();
     }
 
     #[test]

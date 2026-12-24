@@ -380,7 +380,7 @@ export component Collector inherits Window {
         if root.step >= 0: HorizontalLayout {
             spacing: 8px;
             if root.step < 3: Button {
-                text: root.busy || (root.step == 0 && !root.asking) ? @tr("Cancel") : SendState.stored ? @tr("Close") : @tr("Discard");
+                text: root.busy || (root.step == 0 && !root.asking) ? @tr("Cancel") : SendState.on-this-computer ? @tr("Close") : @tr("Discard");
                 clicked => { root.cancel(); }
             }
             if !root.busy && root.step == 1 && (TestsState.offered || root.asks.length > 0): Button {

@@ -219,7 +219,7 @@ export component TestsButtons inherits HorizontalLayout {
     callback back();
     spacing: 8px;
     if TestsState.view != TestsView.running: Button {
-        text: SendState.stored ? @tr("Close") : @tr("Discard");
+        text: SendState.on-this-computer ? @tr("Close") : @tr("Discard");
         clicked => { root.discard(); }
     }
     if TestsState.view == TestsView.offer && root.questions: Button {

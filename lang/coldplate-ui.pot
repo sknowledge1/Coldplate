@@ -4182,10 +4182,12 @@ msgstr ""
 msgid "Could not read this backup. You can continue without it."
 msgstr ""
 
-#: collect_devices/source/gui/send.rs
-#: collect_devices/source/send/talk.rs
-#: collect_devices/source/terminal.rs
+#: collect_devices/source/send.rs
 msgid "Could not save the copy: {0}"
+msgstr ""
+
+#: collect_devices/source/send.rs
+msgid "Could not save the full recording: {0}"
 msgstr ""
 
 #: collect_devices/source/gui.rs
@@ -21292,7 +21294,7 @@ msgstr ""
 
 #. {0} is a device, {1} a file or report
 #: collect_devices/source/folder/check.rs
-msgid "{0}: the copy of {1} differs from what was read. Nothing was saved."
+msgid "{0}: the copy of {1} differs from what was read, so no copy was made."
 msgstr ""
 
 #: collect_devices/source/folder.rs
@@ -21358,7 +21360,7 @@ msgstr ""
 
 #. {0} is a device, {1} a file, {2} a private word such as the person's user name
 #: collect_devices/source/folder/check.rs
-msgid "{0}: {1} still holds “{2}”. Nothing was saved. Leave out this device or the bytes nobody can explain."
+msgid "{0}: {1} still holds “{2}”, so no copy was made. Leave out this device or the bytes nobody can explain."
 msgstr ""
 
 #. what a screen reader says for a fan's tile: {0} is the fan's name, {1} its speed, {2} the power it is given

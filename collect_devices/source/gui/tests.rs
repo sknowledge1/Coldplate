@@ -191,8 +191,8 @@ impl Session {
     }
 
     fn check(&mut self, ui: &Collector) {
-        self.refresh(ui);
         ui.set_message("".into());
+        self.refresh(ui);
         ui.set_step(1);
     }
 
@@ -202,8 +202,7 @@ impl Session {
             return;
         };
         let state = ui.global::<TestsState>();
-        self.testing.running = None;
-        self.testing.closing |= Signals::asked();
+        let over = self.testing.running.take();
         let before = if self.testing.tests.pump_tests().is_empty() {
             TestsView::Offer
         } else {
@@ -215,11 +214,16 @@ impl Session {
                     state.set_results(told(self.testing.tests.told()));
                     let pumps = self.testing.tests.pump_tests();
                     let back = self.testing.tests.back() && state.get_warning().is_empty();
-                    self.refresh(ui);
-                    if self.testing.closing && back {
+                    self.sharing.read_again(ui);
+                    ui.set_message("".into());
+                    let safe = self.refresh(ui);
+                    if !safe && !ui.get_problem().is_empty() {
+                        ui.set_message(ui.get_problem());
+                    }
+                    self.testing.closing |= Signals::asked();
+                    if self.testing.closing && back && safe {
                         let _ = ui.hide();
                     } else if pumps.is_empty() {
-                        ui.set_message("".into());
                         ui.set_step(1);
                     } else {
                         let pumps = pumps.into_iter().map(|(name, text)| (name, vec![text]));
@@ -238,7 +242,8 @@ impl Session {
             News::Failed(why) => why,
             News::Now(_) => return,
         };
-        if self.testing.closing {
+        drop(over);
+        if self.testing.closing || Signals::asked() {
             let _ = ui.hide();
         }
         view(ui, before);
@@ -406,10 +411,24 @@ mod saved {
         session.pack(&ui);
         let taken = send::branch(session.package.as_ref().unwrap()).replace('/', "-");
         std::fs::write(parent.join(taken), "").unwrap();
-        session.sharing.kept = Some(parent.clone());
         open(&ui, &mut session);
         assert!(ui.get_message().starts_with("Could not save the copy: "));
         assert_eq!(saved()[0].files, last[0].files);
+        std::fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
+    fn a_closed_window_keeps_the_results_whatever_github_is_doing() {
+        let (parent, ui, mut session) = prepared("closed-window");
+        let there = ["device.json", "feature-03.bin"];
+        let there = there.map(|name| format!("fixtures/octo-1021/{name}"));
+        session.existing = Some(there.into());
+        let (_tell, files) = mpsc::channel();
+        session.same.waits(2, "octo-1021", files);
+        ui.show().unwrap();
+        session.testing.closing = true;
+        test(&ui, &mut session, || !ui.window().is_visible());
+        assert!(holds(&saved(), "fixtures/octo-1021-2/reactions.jsonl"));
         std::fs::remove_dir_all(parent).unwrap();
     }
 
@@ -427,6 +446,40 @@ mod saved {
             .unwrap();
         session.poll(&ui);
         assert!(holds(&saved(), "fixtures/octo-1021-2/"));
+        std::fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
+    fn a_refused_copy_keeps_the_window_open_and_says_where_the_recording_is() {
+        let (parent, ui, mut session) = prepared("refused-window");
+        session.copies[1].software = "of kim@example.com".into();
+        ui.show().unwrap();
+        session.testing.closing = true;
+        test(&ui, &mut session, || ui.get_step() == 1);
+        assert!(ui.window().is_visible() && !session.testing.closing);
+        let state = ui.global::<SendState>();
+        let told = |text: &str| {
+            let (problem, kept) = text.split_once('\n').unwrap();
+            assert!(problem.ends_with(
+                "so no copy was made. Leave out this device or the bytes nobody can explain."
+            ));
+            assert_eq!(state.get_kept(), kept);
+            let start = "The full recording with your serial numbers and names stays in ";
+            let (folder, _) = kept.strip_prefix(start).unwrap().split_once(". ").unwrap();
+            assert!(
+                PathBuf::from(folder)
+                    .join("2-f011/reactions.jsonl")
+                    .is_file()
+            );
+        };
+        told(&ui.get_message());
+        assert!(!state.get_stored() && state.get_on_this_computer());
+        session.preview(&ui, false);
+        assert_eq!((ui.get_step(), ui.get_message().as_str()), (2, ""));
+        told(&ui.get_problem());
+        session.include[1] = false;
+        session.refresh(&ui);
+        assert!(holds(&saved(), "fixtures/quadro-1034/"));
         std::fs::remove_dir_all(parent).unwrap();
     }
 

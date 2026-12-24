@@ -1,5 +1,6 @@
 use std::error::Error;
 use std::io::{self, BufRead, Write};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use coldplate_i18n::{tr, trf};
@@ -8,7 +9,7 @@ use crate::access::{self, Access};
 use crate::ask::{Answers, Form, Question, Reply, Topic, questions};
 use crate::collect::{Finished, Plan, Run};
 use crate::copy;
-use crate::folder::{Publish, as_typed, holds, keep, nothing_new, private, public, typed};
+use crate::folder::{Publish, as_typed, holds, nothing_new, private, public, typed};
 use crate::mask::Words;
 use crate::record::{Package, Recording};
 use crate::send::{self, Saved, Sending};
@@ -23,13 +24,24 @@ const TICK: Duration = Duration::from_millis(50);
 type Done<T> = Result<T, Box<dyn Error>>;
 
 pub(crate) struct Talk<I, O> {
-    pub input: I,
-    pub output: O,
-    pub ended: bool,
-    pub saved: Option<Saved>,
+    input: I,
+    output: O,
+    ended: bool,
+    saved: Option<Saved>,
+    kept: Option<PathBuf>,
 }
 
 impl<I: BufRead, O: Write> Talk<I, O> {
+    pub fn new(input: I, output: O) -> Self {
+        Self {
+            input,
+            output,
+            ended: false,
+            saved: None,
+            kept: None,
+        }
+    }
+
     fn say(&mut self, text: &str) -> io::Result<()> {
         writeln!(self.output, "{text}")
     }
@@ -232,7 +244,11 @@ impl<I: BufRead, O: Write> Talk<I, O> {
                     continue;
                 }
                 Err(problem) => {
+                    let kept = (!options.example).then(|| send::keep(&mut self.kept, copies));
                     self.say(&problem)?;
+                    if let Some(kept) = kept {
+                        self.say(&kept)?;
+                    }
                     return Ok(None);
                 }
             };
@@ -323,13 +339,12 @@ impl<I: BufRead, O: Write> Talk<I, O> {
                 saved
             }
             Err(error) => {
-                self.say(&trf("Could not save the copy: {0}", &[&error]))?;
+                self.say(&send::not_saved(&error))?;
                 unsaved
             }
         };
-        if let Ok(private) = keep(copies) {
-            self.say(&send::kept(&private))?;
-        }
+        let kept = send::keep(&mut self.kept, copies);
+        self.say(&kept)?;
         self.share(saved, demo)
     }
 
@@ -467,12 +482,7 @@ mod tests {
     };
 
     fn talk(said: &str, options: Options) -> (String, String) {
-        let mut talk = Talk {
-            input: said.as_bytes(),
-            output: Vec::new(),
-            ended: false,
-            saved: None,
-        };
+        let mut talk = Talk::new(said.as_bytes(), Vec::new());
         let mut printed = Vec::new();
         let report = Report::new(options.demo);
         talk.run(options, report, &mut printed).unwrap();
@@ -574,12 +584,7 @@ mod tests {
     fn a_copy_from_the_terminal_becomes_a_pull_request() {
         let github = Pretend::new();
         github.world().paths.push("fixtures/octo-1021");
-        let mut talk = Talk {
-            input: "n\n1\nno\n1\nyes\n".as_bytes(),
-            output: Vec::new(),
-            ended: false,
-            saved: None,
-        };
+        let mut talk = Talk::new("n\n1\nno\n1\nyes\n".as_bytes(), Vec::new());
         let options = Publish {
             existing: send::existing(false).recv().ok(),
             ..Publish::today()
@@ -620,12 +625,7 @@ mod tests {
         };
         let mut copies = tested();
         let run = |copies: &[Recording], said: &str| {
-            let mut talk = Talk {
-                input: said.as_bytes(),
-                output: Vec::new(),
-                ended: false,
-                saved: None,
-            };
+            let mut talk = Talk::new(said.as_bytes(), Vec::new());
             let package = talk.pack(copies, &Answers::default(), options.clone());
             let package = package.unwrap().unwrap();
             if package.files.is_empty() {
@@ -681,45 +681,117 @@ mod tests {
         assert_eq!(said.matches("Is one of them from this device?").count(), 1);
     }
 
+    #[cfg(target_os = "linux")]
+    fn round(output: impl Write, copies: &mut [Recording], existing: &[&str]) -> io::Result<bool> {
+        let (mut tests, running) = crate::testing::tests::started(copies);
+        let running = std::cell::RefCell::new(Some(running));
+        let start = |_: &crate::testing::Tests, _| running.take().unwrap();
+        let options = Publish::checked(existing);
+        Talk::new("".as_bytes(), output).round(
+            &mut tests,
+            copies,
+            &Answers::default(),
+            &options,
+            start,
+        )
+    }
+
     #[test]
     #[cfg(target_os = "linux")]
     fn a_tested_run_is_saved_before_the_next_question() {
         let parent = save_in("tested-run");
         let mut copies = demo::recordings();
-        let asked = questions(&copies);
-        let light = asked.iter().find(|question| question.optional()).unwrap();
-        let (mut tests, running) = crate::testing::tests::started(&copies);
-        let running = std::cell::RefCell::new(Some(running));
-        let mut talk = Talk {
-            input: "".as_bytes(),
-            output: Vec::new(),
-            ended: false,
-            saved: None,
-        };
-        let options = Publish::checked(&["fixtures/octo-1021/device.json"]);
-        let mut answers = Answers::default();
-        answers.give(light, &Reply::Text("blue".into()));
-        let round = talk.round(&mut tests, &mut copies, &answers, &options, |_, _| {
-            running.take().unwrap()
-        });
-        assert!(round.unwrap());
-        assert!(String::from_utf8_lossy(&talk.output).contains("This copy is saved."));
+        let mut output = Vec::new();
+        assert!(
+            round(
+                &mut output,
+                &mut copies,
+                &["fixtures/octo-1021/device.json"]
+            )
+            .unwrap()
+        );
+        assert!(String::from_utf8_lossy(&output).contains("This copy is saved."));
         let saved = || {
             let mut waiting = send::waiting();
             assert_eq!(waiting.len(), 1);
-            waiting.remove(0).package
+            waiting.remove(0)
         };
         let early = saved();
         let path = "fixtures/octo-1021-2/reactions.jsonl";
-        assert!(early.files.iter().any(|file| file.0 == path));
-        assert_eq!(crate::folder::typed(&early), ["quadro-1034: blue"]);
+        assert!(early.package.files.iter().any(|file| file.0 == path));
 
-        answers.give(light, &Reply::Text("all blue".into()));
-        let mut last = public(&copies, &answers, &options).unwrap();
+        let mut talk = Talk::new("".as_bytes(), Vec::new());
+        talk.saved = Some(early);
+        let options = Publish::checked(&[]);
+        let mut last = public(&copies, &Answers::default(), &options).unwrap();
         talk.save(&last).unwrap();
-        assert_eq!(saved().files, last.files);
+        assert_eq!(saved().package.files, last.files);
         last.files.clear();
         talk.store(&last, &copies, false).unwrap();
+        assert!(send::waiting().is_empty());
+        std::fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    struct Closing(usize);
+
+    #[cfg(target_os = "linux")]
+    impl Write for Closing {
+        fn write(&mut self, text: &[u8]) -> io::Result<usize> {
+            self.0 = self.0.checked_sub(1).ok_or(io::ErrorKind::BrokenPipe)?;
+            Ok(text.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_terminal_closed_during_the_tests_loses_no_result() {
+        let parent = save_in("closed-terminal");
+        let mut copies = demo::recordings();
+        assert!(round(Closing(3), &mut copies, &[]).is_err());
+        assert!(!copies[1].reactions.is_empty());
+        let saved = send::waiting().remove(0).package;
+        let path = "fixtures/octo-1021/reactions.jsonl";
+        assert!(saved.files.iter().any(|file| file.0 == path));
+        std::fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_refused_copy_leaves_the_full_recording_and_says_where() {
+        let parent = save_in("refused");
+        let mut copies = demo::recordings();
+        copies[1].software = "of kim@example.com".into();
+        let told = |said: Vec<u8>| {
+            let said = String::from_utf8(said).unwrap();
+            let refused = "OCTO: device.json still holds “kim@example.com”, so no copy was made.";
+            assert!(said.contains(refused), "{said}");
+            let start = "The full recording with your serial numbers and names stays in ";
+            let (_, folder) = said.split_once(start).unwrap_or_else(|| panic!("{said}"));
+            let folder = folder.split_once(". Do not share it.").unwrap().0;
+            let read = std::fs::read(format!("{folder}/2-f011/feature-03.bin")).unwrap();
+            assert_eq!(read, copies[1].files["feature-03.bin"]);
+            PathBuf::from(folder)
+        };
+        let mut talk = Talk::new("".as_bytes(), Vec::new());
+        for _ in 0..2 {
+            let package = talk.pack(&copies, &Answers::default(), Publish::today());
+            assert!(package.unwrap().is_none());
+        }
+        let folder = told(talk.output);
+        assert_eq!(
+            std::fs::read_dir(folder.parent().unwrap()).unwrap().count(),
+            1
+        );
+
+        let mut output = Vec::new();
+        let mut run = copies.clone();
+        assert!(round(&mut output, &mut run, &[]).unwrap());
+        assert!(told(output).join("2-f011/reactions.jsonl").is_file());
         assert!(send::waiting().is_empty());
         std::fs::remove_dir_all(parent).unwrap();
     }

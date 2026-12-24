@@ -265,12 +265,7 @@ pub fn print_report(options: Options) -> Result<(), Box<dyn std::error::Error>> 
     report.backup = options.backup.as_deref().map(backup::read).transpose()?;
     report.wanted.clone_from(&options.wanted);
     if platform::COPIES && io::stdin().is_terminal() && io::stdout().is_terminal() {
-        let mut talk = terminal::Talk {
-            input: io::stdin().lock(),
-            output: io::stderr(),
-            ended: false,
-            saved: None,
-        };
+        let mut talk = terminal::Talk::new(io::stdin().lock(), io::stderr());
         return talk.run(options, report, io::stdout());
     }
     let seconds = options.seconds.unwrap_or(10);

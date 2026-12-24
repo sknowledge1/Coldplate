@@ -19,11 +19,11 @@ thread_local! {
     static PACKAGES: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
 }
 
-pub(super) fn packages() -> Option<PathBuf> {
+pub(crate) fn packages() -> Option<PathBuf> {
     PACKAGES.with_borrow(Clone::clone)
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", feature = "desktop"))]
 pub(crate) fn save_in(name: &str) -> PathBuf {
     let folder = folder(name);
     PACKAGES.set(Some(folder.clone()));

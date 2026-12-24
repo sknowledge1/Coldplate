@@ -14,7 +14,7 @@ use coldplate_i18n::{tr, trf, trn};
 use serde::{Deserialize, Serialize};
 
 use crate::folder;
-use crate::record::{Package, Time};
+use crate::record::{Package, Recording, Time};
 use demo::Demo;
 use github::{Account, CLIENT, Github, Net, PROJECT, Project, Taken, Token, Web, encode};
 
@@ -666,6 +666,21 @@ pub(crate) fn kept(folder: &Path) -> String {
         "The full recording with your serial numbers and names stays in {0}. Do not share it.",
         &[&folder.display()],
     )
+}
+
+pub(crate) fn keep(place: &mut Option<PathBuf>, copies: &[Recording]) -> String {
+    let folder = match place.take() {
+        Some(folder) => Ok(folder),
+        None => folder::keep(copies),
+    };
+    match folder {
+        Ok(folder) => kept(place.insert(folder)),
+        Err(error) => trf("Could not save the full recording: {0}", &[&error]),
+    }
+}
+
+pub(crate) fn not_saved(error: &io::Error) -> String {
+    trf("Could not save the copy: {0}", &[error])
 }
 
 #[cfg(not(test))]

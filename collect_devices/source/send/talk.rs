@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use coldplate_i18n::{tr, trf};
 
 use super::{
-    Page, Saved, Sending, Stage, by_hand, enter_code, find_fork, finished, remember, remove_access,
-    who_and_where,
+    Page, Saved, Sending, Stage, by_hand, enter_code, find_fork, finished, not_saved, remember,
+    remove_access, who_and_where,
 };
 use crate::folder;
 use crate::record::Package;
@@ -56,7 +56,7 @@ pub(crate) fn save_as(
                 return Ok(Some(folder));
             }
             Err(error) => {
-                let text = trf("Could not save the copy: {0}", &[&error]);
+                let text = not_saved(&error);
                 writeln!(out, "{text}")?;
             }
         }

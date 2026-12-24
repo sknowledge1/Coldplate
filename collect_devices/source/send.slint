@@ -35,6 +35,7 @@ export global SendState {
     in property <bool> looking;
     in property <bool> on-disk;
     in property <bool> stored;
+    out property <bool> on-this-computer: root.stored || root.kept != "";
     out property <string> title:
         root.view == SendView.code ? @tr("Sign In with GitHub") :
         root.view == SendView.confirm ? @tr("Send These Files?") :

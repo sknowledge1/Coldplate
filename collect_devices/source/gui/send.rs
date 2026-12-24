@@ -10,7 +10,7 @@ use slint::ComponentHandle;
 
 use super::{Collector, SendState, SendView, Session, lines};
 use crate::folder;
-use crate::record::Package;
+use crate::record::{Package, Recording};
 use crate::send::{self, Fork, Page, Problem, Saved, Sending, Stage};
 
 enum Answer {
@@ -20,7 +20,7 @@ enum Answer {
 
 #[derive(Default)]
 pub(super) struct Sharing {
-    pub kept: Option<PathBuf>,
+    kept: Option<PathBuf>,
     waiting: Vec<Saved>,
     saved: Option<Saved>,
     from_start: bool,
@@ -92,23 +92,38 @@ impl Sharing {
         self.from_start = false;
     }
 
-    pub fn store(&mut self, ui: &Collector, package: &Package) {
-        let saved = if ui.get_demo() {
-            None
-        } else {
-            send::save(package).ok()
-        };
-        ui.global::<SendState>().set_stored(saved.is_some());
-        if let Some(saved) = saved {
-            self.replace(&saved);
-            self.saved = Some(saved);
+    pub fn store(&mut self, ui: &Collector, package: &Package) -> bool {
+        if ui.get_demo() {
+            return true;
         }
+        let saved = send::save(package);
+        let stored = saved.is_ok();
+        ui.global::<SendState>().set_stored(stored);
+        match saved {
+            Ok(saved) => {
+                self.replace(&saved);
+                self.saved = Some(saved);
+            }
+            Err(error) => ui.set_message(send::not_saved(&error).into()),
+        }
+        stored
+    }
+
+    pub fn keep(&mut self, ui: &Collector, copies: &[Recording]) -> String {
+        let text = send::keep(&mut self.kept, copies);
+        if self.kept.is_some() {
+            ui.global::<SendState>().set_kept(text.as_str().into());
+        }
+        text
+    }
+
+    pub fn read_again(&mut self, ui: &Collector) {
+        self.kept = None;
+        ui.global::<SendState>().set_kept("".into());
     }
 
     fn offer(&mut self, ui: &Collector, saved: Saved, message: &str) {
         let state = ui.global::<SendState>();
-        let kept = self.kept.as_deref().map(send::kept);
-        state.set_kept(kept.unwrap_or_default().into());
         state.set_rights(send::rights().into());
         state.set_again(false);
         state.set_can_send(true);
@@ -313,7 +328,7 @@ impl Sharing {
                 show(ui, SendView::Saved, "");
             }
             Err(error) => {
-                ui.set_message(trf("Could not save the copy: {0}", &[&error]).into());
+                ui.set_message(send::not_saved(&error).into());
             }
         }
     }
@@ -332,10 +347,11 @@ pub(super) fn open(ui: &Collector, session: &mut Session) {
                 sharing.replace(&new);
                 saved = new;
             }
-            Err(error) => message = trf("Could not save the copy: {0}", &[&error]),
+            Err(error) => message = send::not_saved(&error),
         }
+        let kept = sharing.keep(ui, &session.copies);
         if sharing.kept.is_none() {
-            sharing.kept = folder::keep(&session.copies).ok();
+            message = kept;
         }
     }
     sharing.from_start = false;

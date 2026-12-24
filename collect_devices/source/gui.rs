@@ -153,7 +153,7 @@ impl Session {
             ui.set_asking(false);
         }
         ui.set_copied(copy);
-        self.sharing.kept = None;
+        self.sharing.read_again(ui);
         if copy && retry.is_none() {
             self.found = Some(crate::send::existing(ui.get_demo()));
         }
@@ -244,7 +244,7 @@ impl Session {
         }
     }
 
-    fn pack(&mut self, ui: &Collector) {
+    fn pack(&mut self, ui: &Collector) -> bool {
         self.package = None;
         let state = ui.global::<SendState>();
         ui.set_holds(ModelRc::default());
@@ -259,17 +259,27 @@ impl Session {
             leave_out: left_out.map(|(i, _)| place(i)).collect(),
             ..Publish::today()
         };
-        if self.ask_same(ui, &mut options) {
-            ui.set_message(send::ask_github().into());
-            return;
+        let waits = self.ask_same(ui, &mut options);
+        if waits {
+            options.same_unit.clear();
         }
         let answers = self.answers();
         let keep = self.tested() && ui.get_step() < 3;
-        match public(&self.copies, &answers, &options) {
-            Ok(mut package) => {
-                if let Some(page) = &self.report.wanted {
-                    package.body.push_str(&format!("\nPage wanted: {page}\n"));
+        let make = |options: &Publish| {
+            let mut package = public(&self.copies, &answers, options)?;
+            if let Some(page) = &self.report.wanted {
+                package.body.push_str(&format!("\nPage wanted: {page}\n"));
+            }
+            Ok::<_, String>(package)
+        };
+        let mut safe = true;
+        match make(&options) {
+            Ok(package) if waits => {
+                if keep {
+                    safe = self.sharing.store(ui, &package);
                 }
+            }
+            Ok(package) => {
                 ui.set_holds(lines(&holds(&package)));
                 state.set_typed(lines(&typed(&package)));
                 ui.set_changes(lines(&package.changes));
@@ -279,19 +289,29 @@ impl Session {
                     self.sharing.replace(&nothing);
                     state.set_stored(false);
                 } else if keep {
-                    self.sharing.store(ui, &package);
+                    safe = self.sharing.store(ui, &package);
                 }
                 ui.set_blanks(options.unexplained || package.blanks);
                 self.package = Some(package);
             }
-            Err(problem) => {
-                ui.set_problem(problem.into());
-                options.unexplained = false;
-                if keep && let Ok(package) = public(&self.copies, &answers, &options) {
-                    self.sharing.store(ui, &package);
+            Err(mut problem) => {
+                state.set_stored(false);
+                if keep {
+                    options.unexplained = false;
+                    let without = make(&options);
+                    safe = without.is_ok_and(|package| self.sharing.store(ui, &package));
                 }
+                if !ui.get_demo() {
+                    problem.push('\n');
+                    problem.push_str(&self.sharing.keep(ui, &self.copies));
+                }
+                ui.set_problem(problem.into());
             }
         }
+        if waits {
+            ui.set_message(send::ask_github().into());
+        }
+        safe
     }
 
     fn tested(&self) -> bool {
@@ -351,7 +371,7 @@ impl Session {
             .any(|copy| self.include[usize::from(copy.place) - 1] && playable(copy))
     }
 
-    fn refresh(&mut self, ui: &Collector) {
+    fn refresh(&mut self, ui: &Collector) -> bool {
         if !ui.get_asking() {
             ui.set_copied(self.copied());
         }
@@ -400,9 +420,7 @@ impl Session {
         ui.set_pages_read(self.labels(read).into());
         ui.set_selected(self.include.contains(&true) || self.report.backup.is_some());
         ui.set_backup(self.report.backup.is_some());
-        if self.tested() && self.copied() && !ui.get_asking() {
-            self.pack(ui);
-        }
+        !self.tested() || !self.copied() || ui.get_asking() || self.pack(ui)
     }
 
     fn preview(&mut self, ui: &Collector, skip: bool) {
@@ -488,8 +506,9 @@ impl Session {
         }
     }
 
-    fn read_pages(&mut self, demo: bool) {
-        self.sharing.kept = None;
+    fn read_pages(&mut self, ui: &Collector) {
+        self.sharing.read_again(ui);
+        let demo = ui.get_demo();
         let Some(read) = platform::PAGES.map(|read| if demo { demo::pages } else { read }) else {
             return;
         };
@@ -858,7 +877,7 @@ pub fn window(
         ui.set_activity("".into());
         ui.set_reading_pages(true);
         ui.set_busy(true);
-        session.read_pages(ui.get_demo());
+        session.read_pages(&ui);
     });
     let weak = ui.as_weak();
     ui.on_preview(move |skip| {

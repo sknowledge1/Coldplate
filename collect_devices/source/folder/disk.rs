@@ -57,6 +57,12 @@ pub(crate) fn save(package: &Package, parent: &Path) -> io::Result<PathBuf> {
     Ok(folder)
 }
 
+#[cfg(test)]
+fn state() -> Option<PathBuf> {
+    crate::send::tests::packages()
+}
+
+#[cfg(not(test))]
 fn state() -> Option<PathBuf> {
     let folder = |name: &str| {
         std::env::var_os(name)

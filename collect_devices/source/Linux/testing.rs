@@ -494,6 +494,17 @@ impl Running {
         }
     }
 
+    pub fn end(&self) -> News {
+        self.stop();
+        loop {
+            match self.news() {
+                Some(News::Now(_)) => {}
+                Some(end) => return end,
+                None => std::thread::sleep(Duration::from_millis(50)),
+            }
+        }
+    }
+
     pub fn stop(&self) {
         self.stop.store(true, Ordering::Relaxed);
     }
