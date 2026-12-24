@@ -48,7 +48,7 @@ unsaved change.
 
 Select the icon at the right of **Status**, **Mode** or the setup to
 fold that section. Your unsaved changes stay, and warnings that apply
-stay on the page.
+stay on the page. After a review, the mode and the setup are open again.
 
 A restored **Pump** or **Fan** page brings these settings back too.
 **Preview Backup** adds one line if other, unknown settings differ. They

@@ -351,11 +351,17 @@ export component PumpOutput inherits VerticalLayout {
         return "";
     }
 
-    changed pump => {
-        root.status-folded = false;
+    function unfold-settings() {
         root.mode-folded = false;
         root.setup-folded = false;
     }
+
+    changed pump => {
+        root.status-folded = false;
+        root.unfold-settings();
+    }
+    changed choosing => { root.unfold-settings(); }
+    changed editable => { root.unfold-settings(); }
     spacing: Theme.panel-gap;
 
     if App.d5-readings.ready: Panel {
