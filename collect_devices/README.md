@@ -145,10 +145,11 @@ They show us how your device should look in Coldplate.
 3. Leave the mouse and keyboard alone for about a minute for each device. Its
    window comes to the front and goes through the pages by itself.
 
-The collector opens only the pages of the devices you ticked. It chooses
-entries in their lists but never uses a control. It compares your settings
-after each page and leaves the pages out if one changed. Only pages the
-Windows software shows you can be read.
+The collector records only the pages of the devices you ticked. To find
+them, it briefly opens two pages of every device. It chooses entries in
+lists but never uses a control. It compares your settings after each page
+and leaves the pages out if one changed. Only pages the Windows software
+shows you can be read.
 
 ## If a device is missing
 
