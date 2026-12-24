@@ -497,7 +497,7 @@ msgid "A saved chart keeps its series with the stretch each reads, their looks, 
 msgstr ""
 
 #: collect_devices/source/Windows/pages.rs
-msgid "A setting of {0} changed while its pages were read, so they are left out. Check the settings in the Windows software."
+msgid "A setting of {0} changed while its pages were read, so this reading is not used. Check the settings in the Windows software."
 msgstr ""
 
 #. the window is the Coldplate window
@@ -10611,6 +10611,11 @@ msgstr ""
 msgid "Pages of the Windows software"
 msgstr ""
 
+#. {0} lists devices
+#: collect_devices/source/gui/pages.rs
+msgid "Pages still missing: {0}."
+msgstr ""
+
 #. {} is the serial number of another aquaero
 #: crates/coldplate-ui/ui/aquaero-follow.slint
 msgid "Pages, logs, automation and sensor feeds that name no aquaero use the one with serial number {}."
@@ -11707,6 +11712,10 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/d5next/page.rs
 #: crates/coldplate-ui/src/demo/d5next.rs
 msgid "Read the D5 NEXT settings again."
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "Read the Missing Pages"
 msgstr ""
 
 #: collect_devices/source/collector.slint
@@ -14957,7 +14966,7 @@ msgstr ""
 msgid "The Windows software is not open, or it runs as administrator. Open it as usual, then try again."
 msgstr ""
 
-#: collect_devices/source/gui.rs
+#: collect_devices/source/gui/pages.rs
 msgid "The Windows software shows no pages of {0}."
 msgstr ""
 

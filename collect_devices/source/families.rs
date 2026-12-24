@@ -230,11 +230,14 @@ const AQUAERO: Family = Family {
         id: 7,
         length: 17,
     }],
-    withheld: &[Withheld {
-        kind: Kind::Input,
-        id: 0x0C,
-        why: "name",
-    }],
+    withheld: &[
+        Withheld {
+            kind: Kind::Input,
+            id: 0x0C,
+            why: "name",
+        },
+        picture(8),
+    ],
     outputs: 4,
     rpm: Some(each(0x167, 2, 12, 12)),
     explained: &[

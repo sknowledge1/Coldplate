@@ -621,6 +621,52 @@ mod window {
     }
 
     #[test]
+    fn trying_again_keeps_the_pages_that_were_read() {
+        let ui = collector();
+        let mut session = Session::new(Report::new(true));
+        session.copies = demo::recordings();
+        session.include = vec![true; session.copies.len()];
+        let page = |name: &str| Some(vec![serde_json::json!({ "page": name })]);
+        let end = |session: &mut Session, copies, done| {
+            let (tell, news) = mpsc::channel();
+            tell.send(super::super::pages::News::Done(copies, done))
+                .unwrap();
+            session.reading = Some(super::super::pages::Reading {
+                stop: std::sync::Arc::default(),
+                news,
+                thread: None,
+            });
+            session.pages(&ui);
+        };
+        let has = |copies: &[Recording]| copies.iter().map(|c| c.pages.clone()).collect::<Vec<_>>();
+
+        let mut copies = session.to_read();
+        copies[0].pages = page("first");
+        end(&mut session, copies, Err("OCTO does not answer.".into()));
+        assert_eq!(has(&session.copies), [page("first"), None]);
+        assert_eq!(ui.get_pages_read(), "QUADRO");
+        assert!(ui.get_pages_left());
+        assert_eq!(
+            ui.get_message(),
+            "OCTO does not answer.\nPages still missing: OCTO."
+        );
+
+        let mut copies = session.to_read();
+        assert_eq!(has(&copies), [page("first"), None]);
+        copies[1].pages = page("second");
+        end(&mut session, copies, Ok(()));
+        assert_eq!(has(&session.copies), [page("first"), page("second")]);
+        assert!(!ui.get_pages_left());
+        assert_eq!(ui.get_message(), "");
+
+        let copies = session.to_read();
+        assert_eq!(has(&copies), [None, None]);
+        end(&mut session, copies, Err("Stopped.".into()));
+        assert_eq!(has(&session.copies), [page("first"), page("second")]);
+        assert_eq!(ui.get_message(), "Stopped.");
+    }
+
+    #[test]
     fn the_tests_page_says_which_device_was_tested_already() {
         let ui = collector();
         let mut session = Session::new(Report::new(true));
