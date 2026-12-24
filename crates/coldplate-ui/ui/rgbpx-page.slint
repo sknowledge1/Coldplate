@@ -1,6 +1,6 @@
 import { Brightness, BrightnessMode, ColourPanel, EffectPicker, PageArea } from "workflow-lighting.slint";
 import { Theme } from "theme.slint";
-import { Toggle, Button, PageScroll, FocusRing, SelectableText } from "widgets.slint";
+import { Toggle, Button, KeyFocus, PageScroll, FocusRing, SelectableText } from "widgets.slint";
 import { PropLine, PropList } from "props.slint";
 import { ValueTree } from "value-tree.slint";
 import { App, Octo, LedBar } from "state.slint";
@@ -213,6 +213,85 @@ component Timeline inherits Rectangle {
     }
 }
 
+component StripHeader inherits Rectangle {
+    in property <int> strip;
+    in property <int> lanes;
+    in property <bool> open;
+    callback opened;
+    property <length> led: (self.width - 2px) / Strip.leds;
+
+    height: root.open ? 23px : 52px + Math.max(1, root.lanes) * 5px;
+    accessible-role: button;
+    accessible-label: Octo.strip-rows[root.strip].name;
+    // i18n: read out for an LED strip that is folded to a summary
+    accessible-description: root.open ? "" : @tr("Opens the strip to choose or add a controller.");
+    accessible-enabled: !root.open;
+    accessible-expandable: true;
+    accessible-expanded: root.open;
+    accessible-action-default => {
+        if !root.open {
+            root.opened();
+        }
+    }
+
+    Rectangle {
+        x: -8px;
+        width: root.width + 16px;
+        border-radius: Theme.radius;
+        background: root.open ? transparent : touch.has-hover ? Theme.tile-hover : Theme.tile;
+        touch := TouchArea {
+            enabled: !root.open;
+            mouse-cursor: pointer;
+            clicked => { root.opened(); }
+        }
+        KeyFocus {
+            enabled: !root.open;
+            ring-radius: Theme.radius;
+            ring-gap: 0px;
+            activate => { root.opened(); }
+        }
+    }
+
+    Text {
+        x: 0px;
+        y: root.open ? 0px : 5px;
+        height: root.open ? 23px : 16px;
+        text: Octo.strip-rows[root.strip].name;
+        font-size: 12px;
+        color: Theme.text;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+
+    if !root.open: Rectangle {
+        for tick[index] in 18: Text {
+            x: ((index + 1) * 5 - 0.5) * root.led - self.width / 2;
+            y: 21px;
+            text: (index + 1) * 5;
+            font-size: 10px;
+            color: Theme.text-dim;
+            accessible-role: none;
+        }
+        for mark[index] in Strip.leds: Rectangle {
+            x: (index + 0.15) * root.led;
+            y: 36px;
+            width: 0.7 * root.led;
+            height: 6px;
+            background: Theme.line;
+        }
+        for bar in Octo.led-bars: Rectangle {
+            visible: bar.strip == root.strip;
+            x: bar.first * root.led;
+            y: 46px + bar.lane * 5px;
+            width: Math.max(3px, bar.count * root.led - 2px);
+            height: 5px;
+            border-width: 1px;
+            border-color: Theme.field-border;
+            background: bar.colour;
+        }
+    }
+}
+
 component LedLine inherits PropLine {
     scope: Octo.led-selected;
     label-width: 200px;
@@ -276,45 +355,28 @@ export component RgbpxPage inherits Rectangle {
                     spacing: 12px;
                     for room[strip] in Octo.strip-has-room: VerticalLayout {
                         spacing: 6px;
-                        HorizontalLayout {
-                            spacing: 10px;
-                            height: 23px;
-                            if root.expanded < 0 || strip == root.expanded: Label {
-                                width: 80px;
-                                text: Octo.strip-rows[strip].name;
-                            }
-                            if root.expanded >= 0 && strip != root.expanded: Button {
-                                text: Octo.strip-rows[strip].name;
-                                clicked => { root.expand(strip); }
+                        Rectangle {
+                            height: header.height;
+                            header := StripHeader {
+                                x: 0px;
+                                width: self.open ? 78px : parent.width;
+                                strip: strip;
+                                lanes: Octo.strip-lanes[strip];
+                                open: strip == root.expanded;
+                                opened => { root.expand(strip); }
                             }
 
-                            add-button := Button {
+                            if strip == root.expanded: Button {
+                                x: 90px;
                                 text: @tr("Add a Controller");
                                 enabled: room;
                                 clicked => {
                                     Octo.add-led(strip);
                                 }
                             }
-
-                            Rectangle {
-                                if root.expanded >= 0 && strip != root.expanded: Rectangle {
-                                    for bar in Octo.led-bars: Rectangle {
-                                        visible: bar.strip == strip;
-                                        x: bar.first * parent.width / Strip.leds;
-                                        y: 2px + bar.lane * 3px;
-                                        width: Math.max(1px, bar.count * parent.width / Strip.leds - 2px);
-                                        height: 3px;
-                                        background: bar.colour;
-                                    }
-                                    TouchArea {
-                                        mouse-cursor: pointer;
-                                        clicked => { root.expand(strip); }
-                                    }
-                                }
-                            }
                         }
 
-                        if root.expanded < 0 || strip == root.expanded: Timeline {
+                        if strip == root.expanded: Timeline {
                             strip: strip;
                             lanes: Octo.strip-lanes[strip];
                         }

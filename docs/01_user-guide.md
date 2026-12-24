@@ -231,7 +231,7 @@ While it tests a device, Coldplate cannot see that device.
   before copying fan settings between profiles. The speed alarm switch
   stays separate. Use the gear beside a profile to rename it.
   Clear the name to show its number again.
-- On **RGBpx**, choose a controller bar, then the gear.
+- On **RGBpx**, open a strip, choose a controller bar, then the gear.
   Choose an effect and check the preview. **Apply** changes the
   controller. The back arrow discards the choice.
 - On **RGBpx**, choose a colour with the wheel, the colour shares in
