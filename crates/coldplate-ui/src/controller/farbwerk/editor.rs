@@ -156,7 +156,7 @@ fn fields(settings: &Settings, route: Route) -> Vec<PropRow> {
     let mut rows = vec![
         picker_row(
             "strip",
-            &tr("Output"),
+            &tr("LED output"),
             &["RGBpx 1", "RGBpx 2", "RGBpx 3", "RGBpx 4"],
             usize::from(route.strip),
         ),
