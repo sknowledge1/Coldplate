@@ -366,7 +366,6 @@ impl Controller {
         octo.set_alarm_states(ModelRc::from(models.alarm_states.clone()));
         let override_settings: Rc<VecModel<crate::PropRow>> = Rc::default();
         octo.set_override_settings(ModelRc::from(override_settings.clone()));
-        models.history_ticks.set_vec(minute_ticks());
 
         let controller = Rc::new(RefCell::new(Self {
             window: window.as_weak(),
@@ -3024,42 +3023,26 @@ impl Controller {
         }
         let scale = window.global::<Octo>().get_speed_scale().top;
         self.history_drawn_for = Some((fan, scale));
-        let maximum = scale.max(1) as f32;
-        let first = self
-            .history
-            .iter()
-            .position(|moment| moment.status.is_some())
-            .unwrap_or(self.history.len());
-        let visible = (self.history.len() - first).min(VISIBLE_SAMPLES);
         let measured = |pick: fn(&coldplate_proto::octo::FanStatus) -> u16| {
-            self.history.iter().skip(first).map(move |moment| {
-                moment
-                    .status
-                    .as_ref()
-                    .map(|status| f32::from(pick(&status.fans[fan.index()])))
-            })
+            self.history
+                .iter()
+                .map(|moment| {
+                    moment
+                        .status
+                        .as_ref()
+                        .map(|status| f32::from(pick(&status.fans[fan.index()])))
+                })
+                .collect()
         };
-        let speed = chart::history(measured(|fan| fan.rpm), maximum, width, height, visible);
-        let current = chart::history(
-            measured(|fan| fan.current_milliamps),
-            CURRENT_TOP,
-            width,
-            height,
-            visible,
-        );
-        let span = visible.saturating_sub(1);
-        sync(
+        let chart = channel_history::fan_chart(
             &self.models.fan_history_ticks,
-            history_ticks(span, history_step(span)),
+            self.history_plot,
+            [
+                (measured(|fan| fan.rpm), scale.max(1) as f32),
+                (measured(|fan| fan.current_milliamps), CURRENT_TOP),
+            ],
         );
-        window.global::<Octo>().set_fan_history(ChartData {
-            area: speed.area.into(),
-            line: (speed.line + &speed.lone).into(),
-            line2: (current.line + &current.lone).into(),
-            width,
-            height,
-            pan_max: speed.pan_max,
-        });
+        window.global::<Octo>().set_fan_history(chart);
     }
 
     fn refresh_curve(&mut self) {
@@ -3460,8 +3443,4 @@ fn history_ticks(span: usize, step: usize) -> Vec<AxisTick> {
             .into(),
         })
         .collect()
-}
-
-fn minute_ticks() -> Vec<AxisTick> {
-    history_ticks(VISIBLE_SAMPLES - 1, 60)
 }

@@ -1846,6 +1846,7 @@ msgid "Breathing"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/d5next/display.rs
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/ui/colour-editor.slint
@@ -3928,8 +3929,9 @@ msgid "Controller source (unverified)"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/d5next/control.rs
 #: crates/coldplate-ui/src/controller/d5next/profile.rs
-#: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 msgid "Controller speed"
 msgstr ""
 
@@ -3952,6 +3954,7 @@ msgstr ""
 msgid "Controller {0}: {1} at {2} °C"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Controllers"
 msgstr ""
@@ -4379,7 +4382,7 @@ msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/quadro.rs
-#: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "D reset time"
 msgstr ""
@@ -5001,6 +5004,10 @@ msgstr ""
 msgid "Effect length"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next/profile.rs
+msgid "Effect settings"
+msgstr ""
+
 #. one part of a sound effect on an LED strip, numbered from 1
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
@@ -5369,21 +5376,21 @@ msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/quadro.rs
-#: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Factor D"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/quadro.rs
-#: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Factor I"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/quadro.rs
-#: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Factor P"
 msgstr ""
@@ -5791,6 +5798,7 @@ msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/values.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/quadro-names.slint
 msgid "Fans"
@@ -5835,14 +5843,14 @@ msgstr ""
 #. a speed a controller reacts at, one step above normal
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/d5next/profile.rs
-#: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 msgid "Faster (+1)"
 msgstr ""
 
 #. the fastest of five speeds a controller reacts at; +2 counts the steps above normal
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/d5next/profile.rs
-#: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 msgid "Fastest (+2)"
 msgstr ""
 
@@ -6783,7 +6791,7 @@ msgid "Hysteresis"
 msgstr ""
 
 #. K is the unit kelvin
-#: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 msgid "Hysteresis, K"
 msgstr ""
 
@@ -7622,6 +7630,7 @@ msgstr ""
 msgid "LED current limit"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 #: crates/coldplate-ui/ui/rgbpx-page.slint
 msgid "LED output"
 msgstr ""
@@ -8686,6 +8695,7 @@ msgstr ""
 
 #: collect_devices/source/Linux/testing.rs
 #: crates/coldplate-ui/src/controller/highflow/backup.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Names"
 msgstr ""
@@ -9178,7 +9188,7 @@ msgstr ""
 #. the middle one of five speeds a controller reacts at
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/d5next/profile.rs
-#: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 msgid "Normal speed"
 msgstr ""
 
@@ -9979,7 +9989,6 @@ msgid "Outline width"
 msgstr ""
 
 #. how much power a fan is given
-#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 #: crates/coldplate-ui/ui/aquaero.slint
 #: crates/coldplate-ui/ui/controller-curve.slint
 #: crates/coldplate-ui/ui/fan-parts.slint
@@ -10192,6 +10201,7 @@ msgstr ""
 msgid "Output {}"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/aquaero-feeds.slint
 #: crates/coldplate-ui/ui/aquaero.slint
@@ -11263,6 +11273,7 @@ msgstr ""
 msgid "Quit Maintenance Mode"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "RGB Outputs"
 msgstr ""
@@ -11403,6 +11414,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/devices/pump.rs
 #: crates/coldplate-ipc/src/d5next.rs
 #: crates/coldplate-ipc/src/d5next/backup.rs
+#: crates/coldplate-ipc/src/d5next/edit.rs
 #: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/controller/d5next/display.rs
 #: crates/coldplate-ui/src/controller/d5next/page.rs
@@ -13045,14 +13057,14 @@ msgstr ""
 #. a speed a controller reacts at, one step below normal
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/d5next/profile.rs
-#: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 msgid "Slower (−1)"
 msgstr ""
 
 #. the slowest of five speeds a controller reacts at
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/d5next/profile.rs
-#: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 msgid "Slowest (−2)"
 msgstr ""
 
@@ -13131,6 +13143,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/aquaero.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Software sensors with a source: {}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/d5next.rs
+msgid "Some effects ignore the base colour."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/farbwerk/backup.rs
@@ -13271,6 +13287,7 @@ msgid "Square wave"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/backup.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Standby"
 msgstr ""
@@ -13718,6 +13735,7 @@ msgstr ""
 
 #. the device's own settings, in the navigation
 #: crates/coldplate-ui/src/controller/play.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "System"
 msgstr ""
@@ -15077,8 +15095,13 @@ msgid "The fan and the pump follow the water temperature."
 msgstr ""
 
 #. {0} is a temperature difference in kelvin; above it the device's own arithmetic overflows
-#: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 msgid "The fan can drop to 0 % when the source is more than {0} K away from the target."
+msgstr ""
+
+#. {0} is a temperature difference in kelvin; above it the device's own arithmetic overflows
+#: crates/coldplate-ui/ui/controller-output.slint
+msgid "The fan can drop to 0 % when the source is more than {0} K away from the target. This was measured on the OCTO only."
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next-pump.slint
@@ -15686,6 +15709,11 @@ msgstr ""
 msgid "The pump and the fan can slow down or stop. Check the pump speed and cooling after saving."
 msgstr ""
 
+#. {0} is a temperature difference in kelvin; above it the device's own arithmetic overflows
+#: crates/coldplate-ui/ui/controller-output.slint
+msgid "The pump can drop to 0 % when the source is more than {0} K away from the target. This was measured on the OCTO only."
+msgstr ""
+
 #: crates/coldplate-ui/ui/d5next-pump.slint
 msgid "The pump can slow down or stop. Check the pump speed and cooling after saving."
 msgstr ""
@@ -15865,6 +15893,11 @@ msgstr ""
 #. about the saved maximum of a fan's speed bar and chart; "Automatic" and "Manual" are the choices of "Speed scale" in the Status section
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "The saved maximum of the speed bar and chart. It applies while the speed scale is Manual, and in Automatic until a peak is recorded. It does not limit the fan."
+msgstr ""
+
+#. about the saved maximum of a fan's speed bar and chart; "Automatic" is the switch beside it
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "The saved maximum of the speed bar and chart. With Automatic on, it applies until a peak is recorded. Then both end just above the peak. It does not limit the fan."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/feeds.rs
@@ -17707,6 +17740,7 @@ msgstr ""
 msgid "USB 5 V supply"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "USB Current"
 msgstr ""
@@ -17955,6 +17989,10 @@ msgstr ""
 msgid "Update Coldplate the way you installed it."
 msgstr ""
 
+#: crates/coldplate-ipc/src/d5next/edit.rs
+msgid "Update Coldplate, then open its window again to change this D5 NEXT effect."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/name_copies.rs
 msgid "Update and restart the Coldplate service before restoring names."
 msgstr ""
@@ -18092,6 +18130,7 @@ msgid "Update the Coldplate service to change the temperature at point 16."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/d5next.rs
+#: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Update the Coldplate service to change these D5 NEXT settings."
 msgstr ""
@@ -18309,7 +18348,7 @@ msgstr ""
 
 #. the last of the controller speeds: the factors P, I and D, the reset time and the hysteresis are typed in
 #: crates/coldplate-engine/src/web/page.js
-#: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 msgid "User defined"
 msgstr ""
 

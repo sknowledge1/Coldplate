@@ -121,7 +121,11 @@ impl Service {
                 serial,
                 query,
                 edit,
-            } => Some(pump(serial, *query, Work::Edit(Edit::Lighting(*edit)))),
+            } => Some(pump(
+                serial,
+                *query,
+                Work::Edit(Edit::Lighting(edit.clone())),
+            )),
             Request::Farbwerk360Settings {
                 serial,
                 query,
