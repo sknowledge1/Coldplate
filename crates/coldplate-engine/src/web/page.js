@@ -1479,7 +1479,7 @@ function curvePart(at, height) {
         h("span", { class: "pnav" }, near(tr("Previous Point"), "rev", -1), near(tr("Next Point"), "", 1), h("button", { type: "button", "aria-label": tr("Close"), onclick: () => choosePoint(at, null) }, icon("close"))),
       ),
       numberLine({ key: `${own}/${chosen}/t`, label: tr("Temperature"), value: curve[chosen][0], scale: 100, decimals: 1, unit: "°C", step: 50, low: reach.cold, high: reach.hot, send: warmTo }),
-      numberLine({ key: `${own}/${chosen}/p`, label: tr("Power"), value: curve[chosen][1], scale: 100, unit: "%", step: 100, low: reach.least, high: reach.most, send: (raw) => sendPoint(at, got(own, fan.curve).map((point, which) => (which === chosen ? [point[0], raw] : point)), chosen) }),
+      numberLine({ key: `${own}/${chosen}/p`, label: trc("fan", "Power"), value: curve[chosen][1], scale: 100, unit: "%", step: 100, low: reach.least, high: reach.most, send: (raw) => sendPoint(at, got(own, fan.curve).map((point, which) => (which === chosen ? [point[0], raw] : point)), chosen) }),
     ),
   ];
 }
@@ -1880,7 +1880,7 @@ function fanPart(at, height) {
     );
   } else {
     const power = Math.round(unit.id ? fan.power / 100 : outputOf(at, now));
-    parts.push(numberLine({ key: unit.id ? key + "/power" : key, label: tr("Power"), value: power, unit: "%", low: 0, high: 100, send: (percent) => setPower(at, percent) }));
+    parts.push(numberLine({ key: unit.id ? key + "/power" : key, label: trc("fan", "Power"), value: power, unit: "%", low: 0, high: 100, send: (percent) => setPower(at, percent) }));
   }
   parts.push(speedPart(at, height ? 90 : 56));
   // i18n: a heading that opens the rarely changed settings of a fan

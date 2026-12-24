@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use coldplate_i18n::{tr, trf, trn};
+use coldplate_i18n::{fill, tr, trc, trf, trn};
 use coldplate_proto::octo::FlowSensorType;
 use coldplate_proto::{aquastream, aquastream_xt, d5next};
 
@@ -399,9 +399,10 @@ pub(crate) fn output(product: u16, n: usize) -> String {
         (
             d5next::USB_PRODUCT_ID | aquastream::USB_PRODUCT_ID | aquastream_xt::USB_PRODUCT_ID,
             0,
-        ) => tr("Fan output"),
+        ) => trc("connector", "Fan output"),
         (d5next::USB_PRODUCT_ID, _) => tr("Pump"),
-        _ => trf("Output {0}", &[&(n + 1)]),
+        // i18n: the numbered connector a fan or pump is plugged into
+        _ => fill(&trc("connector", "Output {0}"), &[&(n + 1)]),
     }
 }
 

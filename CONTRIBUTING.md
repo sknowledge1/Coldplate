@@ -5,8 +5,9 @@ Issues and pull requests are welcome, for devices and everything else.
 ## Help with a device
 
 One run makes a virtual copy of all your devices, and we test Coldplate with
-it. No installation needed. Use the download even if you have Coldplate.
-In its released versions, **Help → Create Device Report** makes only a text report.
+it. No installation needed. If you have Coldplate 0.8.0 or newer, choose
+**Help → Create Device Report** and skip to step 2. As a Flatpak, Coldplate
+cannot run the tests, so take the download for them.
 
 1. **Download the collector** for [Windows](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/coldplate-collect.exe)
    or [Linux](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/Coldplate-Collect.AppImage).
