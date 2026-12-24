@@ -1,10 +1,11 @@
 import { App, D5FanChange, D5Setup, FanConfig, FanSetup, PumpChannel } from "state.slint";
 import { Theme } from "theme.slint";
-import { Notice, Panel, Toggle, Units, ValueBar } from "widgets.slint";
+import { Expander, HelpButton, Notice, NumberField, Panel, SelectableText, Toggle, Units } from "widgets.slint";
 import { ConfirmationActions } from "workflow-actions.slint";
 import { ChannelHistory } from "fan-parts.slint";
 import { ChangeRow, OutputMode, OverflowWarning, SavedOutput, TargetControl } from "controller-output.slint";
-import { PowerLimits } from "controller-controls.slint";
+import { ControllerInput, ControllerSpecs, FinePowerSlider } from "controller-controls.slint";
+import { RangeSlider } from "fans-page.slint";
 import { Curve } from "controller-curve.slint";
 import { Note } from "device-readings.slint";
 
@@ -137,46 +138,183 @@ component ControlReview inherits Panel {
     }
 }
 
+component Label inherits SelectableText {
+    font-size: 12px;
+    color: Theme.text;
+    vertical-alignment: center;
+    horizontal-stretch: 0;
+}
+
+component Switch inherits HorizontalLayout {
+    in property <string> text;
+    in property <bool> enabled;
+    in property <bool> on;
+    callback toggled(bool);
+    alignment: start;
+    Toggle {
+        text: root.text;
+        enabled: root.enabled;
+        on: root.on;
+        toggled(on) => { root.toggled(on); }
+    }
+}
+
+component LimitSliders inherits VerticalLayout {
+    in property <int> session;
+    in property <FanConfig> fan;
+    callback edited(string, int);
+    property <bool> controlled: root.fan.mode != 0;
+
+    spacing: 10px;
+    if root.controlled: Note {
+        text: @tr("The controller's 0 to 100 % is spread over the range between the minimum and the maximum power.");
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        height: 25px;
+        Label { text: @tr("Minimum power in %"); }
+        ControllerInput {
+            width: 64px;
+            scope: root.session;
+            label: @tr("Minimum power in %");
+            spec: ControllerSpecs.power("minimum-power");
+            value: root.fan.min-power;
+            edited(value) => { root.edited(self.spec.key, value); }
+        }
+        RangeSlider {
+            low: root.fan.min-power;
+            high: root.fan.max-power;
+            step: 10;
+            divisions: 20;
+            low-edited(value) => { root.edited("minimum-power", value); }
+            high-edited(value) => { root.edited("maximum-power", value); }
+        }
+        ControllerInput {
+            width: 64px;
+            scope: root.session;
+            label: @tr("Maximum power");
+            spec: ControllerSpecs.power("maximum-power");
+            value: root.fan.max-power;
+            edited(value) => { root.edited(self.spec.key, value); }
+        }
+        Label { text: @tr("Maximum power"); }
+    }
+    if root.controlled && !root.fan.pump: Switch {
+        text: @tr("Never go below the minimum");
+        enabled: true;
+        on: root.fan.hold-min;
+        toggled(on) => { root.edited("hold-minimum-power", on ? 1 : 0); }
+    }
+    Note {
+        text: @tr("Output power while the source has no value, for example because a sensor has failed.");
+    }
+    HorizontalLayout {
+        spacing: 15px;
+        height: 25px;
+        Label { text: @tr("Fallback power in %"); }
+        ControllerInput {
+            width: 64px;
+            scope: root.session;
+            label: @tr("Fallback power in %");
+            spec: ControllerSpecs.power("fallback-power");
+            value: root.fan.fallback;
+            edited(value) => { root.edited(self.spec.key, value); }
+        }
+        FinePowerSlider {
+            label: @tr("Fallback power in %");
+            spec: ControllerSpecs.power("fallback-power");
+            value: root.fan.fallback;
+            edited(value) => { root.edited(self.spec.key, value); }
+        }
+    }
+}
+
 component OutputSetup inherits Panel {
     in property <bool> pump;
     in property <bool> editable;
+    in property <string> limits-warning;
     property <D5Setup> setup: App.d5-setup;
     property <FanConfig> fan: root.pump ? root.setup.pump.fan : root.setup.fan.fan;
+    property <bool> preset: root.fan.mode == 0;
+    property <string> limits-reason: root.limits-warning != "" ? root.limits-warning
+        : root.setup.limits-pending ? @tr("The limits have changes that are not saved.") : "";
+    property <bool> limits-open;
 
-    title: root.pump ? @tr("Pump Setup") : @tr("Fan Setup");
-    if !root.pump: HorizontalLayout {
-        alignment: start;
-        Toggle {
-            text: @tr("Full power until it turns (unconfirmed)");
-            enabled: false;
-            on: root.fan.start-boost;
-        }
+    function edit(field: string, value: int) {
+        if root.pump { App.edit-d5-pump(field, value); } else { App.edit-d5-fan(field, value); }
     }
-    if root.editable: HorizontalLayout {
+    function follow-reason() {
+        if root.limits-reason != "" { root.limits-open = true; }
+    }
+
+    init => { root.follow-reason(); }
+    changed limits-reason => { root.follow-reason(); }
+    foldable: true;
+    title: root.pump ? @tr("Pump Setup") : @tr("Fan Setup");
+    HorizontalLayout {
         alignment: start;
-        spacing: 10px;
-        PowerLimits {
-            session: root.setup.session * 20;
-            fan: root.fan;
-            edited(field, value) => {
-                if root.pump { App.edit-d5-pump(field, value); } else { App.edit-d5-fan(field, value); }
+        spacing: 15px;
+        height: 25px;
+        HorizontalLayout {
+            spacing: 6px;
+            Label { text: @tr("Top of the speed scale"); }
+            VerticalLayout {
+                alignment: center;
+                HelpButton {
+                    label: @tr("Top of the speed scale");
+                    // i18n: about the saved maximum of the speed bar and the chart on a pump's or fan's page
+                    text: @tr("The end of the speed bar and the chart. It does not limit the speed.");
+                }
             }
         }
+        NumberField {
+            width: 70px;
+            scope: root.setup.session * 20;
+            label: @tr("Top of the speed scale");
+            unit: "rpm";
+            enabled: root.editable;
+            value: root.fan.chart-max;
+            minimum: 100;
+            maximum: root.pump ? 10000 : 20000;
+            step: 100;
+            refuse-outside: true;
+            edited(value) => { root.edit("chart-maximum-speed", value); }
+        }
+        Label { text: "rpm"; }
     }
-    if !root.editable: LimitsNote { fan: root.fan; }
-    if !root.pump: HorizontalLayout {
+    if !root.pump: Switch {
+        text: @tr("Full power until it turns");
+        enabled: root.editable;
+        on: root.fan.start-boost;
+        toggled(on) => { root.edit("start-boost", on ? 1 : 0); }
+    }
+    if root.setup.setup-problem != "": Notice { warning: true; text: root.setup.setup-problem; }
+    if root.editable && root.preset: HorizontalLayout {
         alignment: start;
-        Toggle {
-            text: @tr("Never go below the minimum (unconfirmed)");
-            enabled: false;
-            on: root.fan.hold-min;
+        spacing: 15px;
+        height: 25px;
+        Expander {
+            // i18n: opens the minimum, maximum and fallback power of a pump or fan
+            text: @tr("Limits");
+            open: root.limits-open;
+            clicked => { root.limits-open = !root.limits-open; }
+        }
+        if root.limits-warning == "" && root.limits-reason != "": Label {
+            text: root.limits-reason;
+            color: Theme.text-dim;
         }
     }
-    if root.pump: LowestOutput { }
-    if root.editable && !App.demo: Notice {
-        warning: true;
-        text: root.pump ? @tr("Pump control is untested on real hardware. Check the pump speed after every change.")
-            : @tr("Fan control is untested on real hardware. Check the fan after every change.");
+    if root.limits-warning != "": Notice { warning: true; text: root.limits-warning; }
+    if root.editable && (!root.preset || root.limits-open): LimitSliders {
+        session: root.setup.session * 20;
+        fan: root.fan;
+        edited(field, value) => { root.edit(field, value); }
+    }
+    if !root.editable: LimitsNote { fan: root.fan; }
+    if !root.editable && !root.pump && !root.preset: Switch {
+        text: @tr("Never go below the minimum");
+        enabled: false;
+        on: root.fan.hold-min;
     }
 }
 
@@ -192,11 +330,32 @@ export component PumpOutput inherits VerticalLayout {
     property <float> rpm: root.pump ? App.d5-readings.pump-rpm : App.d5-readings.fan-rpm;
     property <string> missing: root.pump ? App.d5-readings.pump-source : App.d5-readings.fan-source;
     property <int> top: root.output.fan.chart-max;
+    property <bool> choosing: root.setup.firmware > 0 && !root.setup.review;
+    property <bool> status-folded;
+    property <bool> mode-folded;
+    property <bool> setup-folded;
+    property <string> limits-warning: root.limits-doubt(root.output.fan);
+
+    pure function limits-doubt(fan: FanConfig) -> string {
+        if fan.mode != 0 { return ""; }
+        if fan.min-power > fan.max-power { return @tr("The minimum is above the maximum."); }
+        if fan.max-power < fan.power { return @tr("The maximum is below the preset and may cap it."); }
+        if !fan.pump && fan.min-power > fan.power { return @tr("The minimum is above the preset and may raise it."); }
+        return "";
+    }
+
+    changed pump => {
+        root.status-folded = false;
+        root.mode-folded = false;
+        root.setup-folded = false;
+    }
     spacing: Theme.panel-gap;
 
     if App.d5-readings.ready: Panel {
+        foldable: true;
+        folded <=> root.status-folded;
         title: @tr("Status");
-        ChannelHistory {
+        if !root.status-folded: ChannelHistory {
             channel: root.live;
             speed-fraction: root.top > 0 && root.rpm >= 0 ? root.rpm / root.top : 0;
             top: root.top;
@@ -209,7 +368,9 @@ export component PumpOutput inherits VerticalLayout {
         serial: root.serial;
         pump: root.pump;
     }
-    if root.setup.firmware > 0 && !root.setup.review && root.editable: OutputMode {
+    if root.choosing && root.editable: OutputMode {
+        foldable: true;
+        folded <=> root.mode-folded;
         session: root.setup.session * 20;
         setup: root.output;
         source-warning: root.missing;
@@ -222,14 +383,45 @@ export component PumpOutput inherits VerticalLayout {
             if root.pump { App.edit-d5-pump(field, value); } else { App.edit-d5-fan(field, value); }
         }
     }
-    if root.setup.firmware > 0 && !root.setup.review && !root.editable: SavedOutput {
+    if root.choosing && !root.editable: SavedOutput {
+        foldable: true;
+        folded <=> root.mode-folded;
         setup: root.output;
         source-warning: root.missing;
         has-flow: root.pump;
         measured-flow: App.d5-readings.flow;
     }
-    if root.setup.firmware > 0 && !root.setup.review: OutputSetup {
+    if root.choosing && root.mode-folded && root.missing != "": Notice { warning: true; text: root.missing; }
+    if root.choosing && (root.mode-folded || !root.editable) && TargetControl.overflows(root.output.fan): OverflowWarning {
+        fan: root.output.fan;
+        untested: true;
+    }
+    if root.choosing && root.mode-folded && root.output.fan.mode == 1 && root.setup.speed-problem != "": Notice {
+        warning: true;
+        text: root.setup.speed-problem;
+    }
+    if root.choosing && root.mode-folded && root.output.fan.mode == 2 && root.output.points.length == 0: Notice {
+        warning: true;
+        text: @tr("This curve is not valid. Its temperatures must rise and its powers must not exceed 100 %.");
+    }
+    if root.choosing: OutputSetup {
+        folded <=> root.setup-folded;
         pump: root.pump;
         editable: root.editable;
+        limits-warning: root.limits-warning;
+    }
+    if root.choosing && root.setup-folded && root.setup.setup-problem != "": Notice {
+        warning: true;
+        text: root.setup.setup-problem;
+    }
+    if root.choosing && root.setup-folded && root.limits-warning != "": Notice { warning: true; text: root.limits-warning; }
+    if root.choosing && root.pump: LowestOutput {
+        padding-left: 15px;
+        padding-right: 15px;
+    }
+    if root.choosing && root.editable && !App.demo: Notice {
+        warning: true;
+        text: root.pump ? @tr("Pump control is untested on real hardware. Check the pump speed after every change.")
+            : @tr("Fan control is untested on real hardware. Check the fan after every change.");
     }
 }

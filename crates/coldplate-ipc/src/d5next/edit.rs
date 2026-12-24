@@ -1,17 +1,27 @@
-use coldplate_proto::d5next::{AlarmField, Channel, LED_EFFECT_LEN, LED_PLACE_LEN, Settings};
+use coldplate_proto::d5next::{
+    AlarmField, Channel, FanField, LED_EFFECT_LEN, LED_PLACE_LEN, Settings,
+};
 use coldplate_proto::octo::{Effect, Hsv, LedRecord};
 use serde::{Deserialize, Serialize};
 
 use super::{ProfileEdit, Snapshot, changes_fan};
 use crate::i18n::tr;
-use crate::{D5_NEXT_EFFECTS_SINCE, D5_NEXT_FACTORS_SINCE, Request, SettingChange, hex};
+use crate::{
+    D5_NEXT_EFFECTS_SINCE, D5_NEXT_FACTORS_SINCE, D5_NEXT_SETUP_SINCE, Request, SettingChange, hex,
+};
 
 pub fn changes_factors(channel: Channel, before: &Settings, after: &Settings) -> bool {
     before.control(channel).factors != after.control(channel).factors
 }
 
-pub fn needs_factors(protocol: u32, channel: Channel, before: &Settings, after: &Settings) -> bool {
-    protocol < D5_NEXT_FACTORS_SINCE && changes_factors(channel, before, after)
+pub fn needs_newer(protocol: u32, channel: Channel, before: &Settings, after: &Settings) -> bool {
+    let setup = || {
+        FanField::SETUP
+            .into_iter()
+            .any(|field| field.get_on(channel, before) != field.get_on(channel, after))
+    };
+    (protocol < D5_NEXT_FACTORS_SINCE && changes_factors(channel, before, after))
+        || (protocol < D5_NEXT_SETUP_SINCE && setup())
 }
 
 pub fn accept_control(
@@ -21,7 +31,7 @@ pub fn accept_control(
     draft: &mut Settings,
     next: Settings,
 ) -> bool {
-    let accepted = !needs_factors(protocol, channel, before, &next);
+    let accepted = !needs_newer(protocol, channel, before, &next);
     if accepted {
         *draft = next;
     }
@@ -345,23 +355,35 @@ mod tests {
     use super::super::{fan_changes, pump_changes};
     use super::*;
     use coldplate_proto::checksum::seal_report;
-    use coldplate_proto::d5next::{FanField, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
+    use coldplate_proto::d5next::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
 
     #[test]
-    fn only_a_controller_speed_needs_a_newer_service() {
+    fn a_speed_a_switch_and_a_chart_maximum_need_a_newer_service() {
         let mut bytes = [0; SETTINGS_REPORT_LEN];
         bytes[0] = SETTINGS_REPORT_ID;
+        for at in [0x36, 0x3f] {
+            bytes[at..at + 2].copy_from_slice(&2000_u16.to_be_bytes());
+        }
         seal_report(&mut bytes);
         let before = Settings::from_report(&bytes).unwrap();
-        let current = D5_NEXT_FACTORS_SINCE;
         for channel in Channel::ALL {
             for field in FanField::all(channel) {
                 let mut after = before.clone();
-                let value = if field == FanField::Flow { 500 } else { 1 };
+                let value = match field {
+                    FanField::Flow | FanField::ChartMaximum => 500,
+                    _ => 1,
+                };
                 after.set_control(channel, field, value).unwrap();
-                let factor = FanField::FACTORS.contains(&field);
-                assert_eq!(needs_factors(current - 1, channel, &before, &after), factor);
-                assert!(!needs_factors(current, channel, &before, &after));
+                let since = if field.factor() {
+                    D5_NEXT_FACTORS_SINCE
+                } else if field.setup() {
+                    D5_NEXT_SETUP_SINCE
+                } else {
+                    0
+                };
+                let older = needs_newer(since.saturating_sub(1), channel, &before, &after);
+                assert_eq!(older, since > 0);
+                assert!(!needs_newer(since, channel, &before, &after));
             }
         }
     }
