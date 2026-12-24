@@ -181,9 +181,12 @@ def wrapper_test(temporary):
     if flavour(root, dict(clean, **{DEBUG: "everything"})) != UNKNOWN:
         raise SystemExit("accepted an unknown debug setting")
 
-    def live(line, **extra):
+    def dev(line, **extra):
         return subprocess.run([str(root / "tools/dev"), *line.split()], capture_output=True, text=True,
-                              env=dict(clean, SHOW="1", COLDPLATE_CARGO_LIVE="1", **extra))
+                              env=dict(clean, SHOW="1", **extra))
+
+    def live(line, **extra):
+        return dev(line, COLDPLATE_CARGO_LIVE="1", **extra)
 
     for line, expected in [
         ("cargo clippy --locked -p coldplate-ui -- -D warnings",
@@ -199,6 +202,21 @@ def wrapper_test(temporary):
                         ("cargo build --target-dir elsewhere", {}), ("cargo build", {"CARGO_TARGET_DIR": "elsewhere"})]:
         if live(line, **extra).returncode != 2:
             raise SystemExit(f"accepted live preview for {line} with {extra}")
+    for line, extra, expected in [
+        ("cargo build -p coldplate-ui", {}, True),
+        ("cargo clippy --locked --all-targets --package=coldplate-views -- -D warnings", {}, True),
+        ("cargo run -p coldplate-ui -- --demo", {}, True),
+        ("cargo build -p coldplate-ui", {"COLDPLATE_CARGO_LIVE": "0"}, False),
+        ("cargo build -p coldplate-ui", {"CARGO_TARGET_DIR": "elsewhere"}, False),
+        ("cargo build --release -p coldplate-ui", {}, False),
+        ("cargo build --workspace", {}, False),
+        ("cargo test --workspace --exclude coldplate-ui", {}, False),
+        ("cargo clippy -p coldplate-engine -- -p coldplate-ui", {}, False),
+        ("cargo fmt --check -p coldplate-ui", {}, False),
+    ]:
+        shown = dev(line, **extra)
+        if shown.stdout.startswith(f"1|{root}/target/live|") != expected or ("live preview" in shown.stderr) != expected:
+            raise SystemExit(f"wrong default for {line} with {extra}: {shown}")
 
     def build(branch, *command, built=True, keep=False, **extra):
         git("checkout", "--quiet", "-B", branch)

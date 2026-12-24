@@ -6,8 +6,7 @@ real device or the service that runs on this computer.
 They need bubblewrap, Xvfb and Chrome or Chromium. A Flatpak of Chrome
 works too.
 
-Build the window once with
-`COLDPLATE_CARGO_LIVE=1 tools/dev cargo build -p coldplate-ui`.
+Build the window once with `tools/dev cargo build -p coldplate-ui`.
 The page itself needs no build. `serve.py`, `look.py` and `check.py`
 read its script, styles and markup from the source files.
 
