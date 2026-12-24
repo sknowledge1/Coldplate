@@ -34,6 +34,7 @@ component SensorReview inherits VerticalLayout {
     }
     ConfirmationActions {
         action-key: root.action-key;
+        focus-back: true;
         accept-label: root.accept-label;
         allowed: root.checked;
         back => { root.back(); }

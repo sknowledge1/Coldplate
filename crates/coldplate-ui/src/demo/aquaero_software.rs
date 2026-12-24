@@ -1,10 +1,22 @@
-use coldplate_ipc::aquaero::{Snapshot as AquaeroSettings, SoftwareChange, SoftwareEdit};
+use coldplate_ipc::aquaero::{
+    Control, Snapshot as AquaeroSettings, SoftwareChange, SoftwareEdit, SoftwareUsers,
+};
 use coldplate_ipc::i18n::tr;
 use coldplate_proto::aquaero::SoftwareValues;
 
 use super::Device;
 
 const UNFED: usize = 1;
+
+pub(super) fn users(on_slot_8: Control) -> [SoftwareUsers; 8] {
+    let mut users: [SoftwareUsers; 8] = Default::default();
+    users[0] = SoftwareUsers {
+        controllers: vec![on_slot_8],
+        slots: vec![8],
+        ..SoftwareUsers::default()
+    };
+    users
+}
 
 pub(super) fn rest(setup: &AquaeroSettings, shown: &mut SoftwareValues) {
     if let Some(stored) = &setup.controllers {

@@ -6,10 +6,37 @@
 |---|---|
 | [aquaero 5 and 6](../aquaero-protocol.md) | **Outputs** and **Controllers** share one settings read for the unit you open. After switching profiles or changing something on the aquaero itself, choose **Read Again**. Opening a read-only unit keeps edits on the same controller. If a page says **Live readings only**, choose this unit under **System**. If that choice is missing, update the service. Under **Controllers → Show → Software sensors**, check each sensor's timeout, fallback and what reads it. Fans can stop. PID targets and curves on inputs 1–12 or software sensors can change. The review says when a software sensor reads the same as its stored fallback. |
 | aquaero fan changes | Check wiring and limits for every listed fan. Only change outputs wired to fans. Leave pumps and relays alone. DC can stop a PWM fan. Fan mode is editable on output 4 of a 5 and outputs 1–4 of a 6. Under **Outputs → Fan Setup → Controller**, a fan can move between presets, PID controllers and curves. Coldplate cannot predict its output after a move. **Restore Previous** moves it back. |
-| aquaero software sensors | See [Sending values to an aquaero](#sending-values-to-an-aquaero). |
+| aquaero software sensors | See [Timeout and fallback](#timeout-and-fallback-of-a-software-sensor) and [Sending values to an aquaero](#sending-values-to-an-aquaero). |
 | [Preset and PID target files](../../01_user-guide.md#backups-and-undo) | Use the same aquaero, firmware, controller, fan and mode. A PID target also needs the same temperature source and a live reading. Demo files stay in the demo. Only the preset power or target changes. Check the current limits. Undo works while the settings still match. |
 | aquaero Flow 2 | Under **Sensors**, Flow 2 also reads zero while its input is switched off. Coldplate cannot tell the two apart. A note under a zero reading says so. Check the input setting on the aquaero and whether coolant flows. |
 | Shared controllers | Check both preset groups and powers before joining or splitting. A preset, PID target or curve point can affect four local fans and aquabus fan slots 5 to 12. Higher temperatures can delay cooling. Below Start, the controller may keep point 1's output. Even positive power can stall fans. Controller edits need known assignments and local DC or PWM fans. With aquabus slots on the controller, a second switch names each slot. Coldplate cannot tell what a slot drives. Curves and targets need a live reading from their temperature source. |
+
+## Timeout and fallback of a software sensor
+
+When no new value arrives within the timeout, the aquaero uses the
+fallback temperature. Fans and pumps that read the sensor follow it. Changing
+these settings has only been tried on simulated controllers.
+
+1. Open **Controllers → Show → Software sensors** and choose a sensor.
+2. Set **Timeout in s**, **Fallback temperature** or both. The arrows
+   step by 1 s and 0.1 °C.
+3. Choose **Review Changes**. Check the unit, the sensor, what reads it and
+   which outputs follow. Coldplate cannot see everything that may use a sensor.
+4. Turn on **I have checked every affected output**, then choose **Apply**.
+
+- Coldplate allows 30 to 3600 s and 0 to 100 °C. These are its own limits.
+  The aquaero may accept others.
+- The review shows °C even if you chose °F.
+- A low fallback or a long timeout may delay cooling. A short timeout may
+  switch to the fallback sooner. Outputs already on the fallback may change
+  at once.
+- The data source is saved by the service, the timeout and fallback on the
+  aquaero. Apply or discard one before changing the other.
+- If the change is unconfirmed, check cooling and choose **Read Again**.
+- **Restore Previous** brings back the last timeout and fallback while
+  the settings still match, also after a service restart.
+- Name and mode cannot be changed. A sensor with an unknown state, no
+  fallback or values outside these limits stays read-only. The page says why.
 
 ## Sending values to an aquaero
 

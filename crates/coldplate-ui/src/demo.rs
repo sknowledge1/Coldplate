@@ -670,12 +670,6 @@ fn aquaero_settings(demo: Option<DemoAquaero>) -> AquaeroSettings {
         target: targets[0].target,
     };
     aquabus[4] = pair.control;
-    let mut software_users: [SoftwareUsers; 8] = Default::default();
-    software_users[0] = SoftwareUsers {
-        controllers: vec![aquabus[3]],
-        slots: vec![8],
-        ..SoftwareUsers::default()
-    };
     let mut controllers = Controllers {
         aquabus: Some(aquabus),
         aquabus_fans: Some(std::array::from_fn(|slot| BusFan {
@@ -712,7 +706,7 @@ fn aquaero_settings(demo: Option<DemoAquaero>) -> AquaeroSettings {
             fallback: Some(5000),
             timeout: 300,
         }; 8],
-        software_users: Some(software_users),
+        software_users: Some(aquaero_software::users(aquabus[3])),
     };
     let preset = Control::Preset {
         number: 13,

@@ -408,7 +408,7 @@ impl fmt::Display for SettingsError {
                 "This sensor has no stored fallback, so its timeout and fallback stay read-only.",
             ),
             Self::SoftwareValues => tr(
-                "Both the current and new values must be between 30 and 3600 s for the timeout and between 0 °C and 100 °C for the fallback.",
+                "Coldplate changes only a timeout between 30 and 3600 s and a fallback between 0 °C and 100 °C.",
             ),
             Self::SoftwareUnchanged => {
                 tr("This software sensor already has that timeout and fallback.")
