@@ -33,11 +33,26 @@ To restore the alarms, open **System → Preview Backup** and choose
 **Preview Changes** on the **Alarms** row. A coolant limit from the file
 counts as a new limit, even if it matches a previous one.
 
-**Preview Backup** lists the values the D5 NEXT keeps that differ, with
-its value and the backup's. These are the fan's hold minimum and start
-boost and each chart maximum. Coldplate cannot change them. One line
-flags other unknown settings. With nothing kept that differs, no list
-appears.
+**Pump Setup** and **Fan Setup** hold the top of the speed scale. The
+pump allows up to 10,000 rpm and the fan 20,000 rpm. The speed bar and
+the chart follow it. A fan can also start at full power until it turns.
+In target and curve mode it can stay at or above its minimum power. An
+older service cannot change these settings, and Coldplate asks for an
+update.
+
+The preset, the limits and the fallback have sliders in steps of 0.1 %.
+Type hundredths in the field beside one. With a power preset, choose
+**Limits** to see the minimum, maximum and fallback. They open by
+themselves, with the reason, if one conflicts with the preset or has an
+unsaved change.
+
+Select the icon at the right of **Status**, **Mode** or the setup to
+fold that section. Your unsaved changes stay, and warnings that apply
+stay on the page. After a review, the mode and the setup are open again.
+
+A restored **Pump** or **Fan** page brings these settings back too.
+**Preview Backup** adds one line if other, unknown settings differ. They
+stay as they are.
 
 If a target or curve has no temperature reading, **Pump** and **Fan**
 show the expected fallback power. During review this is the proposed

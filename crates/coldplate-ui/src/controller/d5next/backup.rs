@@ -1,8 +1,8 @@
 use std::path::Path;
 
 use coldplate_ipc::D5_NEXT_EFFECTS_SINCE;
-use coldplate_ipc::d5next::backup::{Backup, Kept, Page, Preview as Change, Retained, Target};
-use coldplate_ipc::d5next::{Lighting, Snapshot, needs_factors};
+use coldplate_ipc::d5next::backup::{Backup, Page, Preview as Change, Target};
+use coldplate_ipc::d5next::{Lighting, Snapshot, needs_newer};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::d5next::{Channel, FanField, Mode, Settings};
 use slint::{ComponentHandle, Model};
@@ -53,48 +53,17 @@ fn needs_update(
         Page::Pump => {
             let flow = |settings: &Settings| FanField::Flow.get_on(Channel::Pump, settings);
             let runs = |settings: &Settings| settings.control(Channel::Pump).mode == Mode::Flow;
-            return needs_factors(protocol, Channel::Pump, &before, after)
+            return needs_newer(protocol, Channel::Pump, &before, after)
                 || !app.get_can_edit_d5_pages()
                     && (runs(&before) || runs(after) || flow(&before) != flow(after));
         }
-        Page::Fan => return needs_factors(protocol, Channel::Fan, &before, after),
+        Page::Fan => return needs_newer(protocol, Channel::Fan, &before, after),
         Page::Rgbpx => {
             return protocol < D5_NEXT_EFFECTS_SINCE && Lighting::needs_record(&before, after);
         }
         _ => return false,
     };
     !group.editable(app) || group.needs_update(app, &before, after)
-}
-
-fn kept_note(retained: Retained) -> String {
-    if retained == Retained::default() {
-        return String::new();
-    }
-    let mut lines = vec![tr(
-        "The D5 NEXT keeps these values. Coldplate cannot change them.",
-    )];
-    for value in retained.values {
-        let (page, label) = match value.kept {
-            Kept::HoldMinimum => (tr("Fan"), tr("Never go below the minimum (unconfirmed)")),
-            Kept::StartBoost => (tr("Fan"), tr("Full power until it turns (unconfirmed)")),
-            Kept::ChartMaximum(Channel::Pump) => (tr("Pump"), tr("Top of the speed scale")),
-            Kept::ChartMaximum(Channel::Fan) => (tr("Fan"), tr("Top of the speed scale")),
-        };
-        let shown = |raw: u16| match value.kept {
-            Kept::ChartMaximum(_) => trf("{0} rpm", &[&raw]),
-            _ if raw != 0 => tr("On"),
-            _ => tr("Off"),
-        };
-        // i18n: {0} is a D5 NEXT page, {1} a setting on it, {2} its value on the pump, {3} its value in the backup
-        lines.push(trf(
-            "{0}, {1}: D5 NEXT {2}, backup {3}",
-            &[&page, &label, &shown(value.device), &shown(value.backup)],
-        ));
-    }
-    if retained.unknown {
-        lines.push(tr("Unknown settings differ."));
-    }
-    lines.join("\n")
 }
 
 impl Controller {
@@ -201,7 +170,8 @@ impl Controller {
             setup.backup.name = file.name.as_str().into();
             setup.backup.note = snapshot
                 .current()
-                .map(|current| kept_note(file.data.retained(&current)))
+                .filter(|current| file.data.keeps_unknown(current))
+                .map(|_| tr("Unknown settings differ. Coldplate leaves them unchanged."))
                 .unwrap_or_default()
                 .into();
             let pages = [
