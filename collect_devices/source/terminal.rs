@@ -8,7 +8,8 @@ use crate::access::{self, Access};
 use crate::ask::{Answers, Form, Question, Reply, Topic, questions};
 use crate::collect::{Finished, Plan, Run};
 use crate::copy;
-use crate::folder::{Publish, as_typed, holds, keep, nothing_new, public, typed};
+use crate::folder::{Publish, as_typed, holds, keep, nothing_new, private, public, typed};
+use crate::mask::Words;
 use crate::record::{Package, Recording};
 use crate::send::{self, Saved, Sending};
 use crate::{Options, Report};
@@ -111,7 +112,14 @@ impl<I: BufRead, O: Write> Talk<I, O> {
         let choices = match &question.form {
             Form::Text => {
                 self.say(&format!("  {text}"))?;
-                return self.hear("  >").map(Reply::Text);
+                loop {
+                    let said = self.hear("  >")?;
+                    let typed = [said.as_str()].into_iter();
+                    let Some(problem) = private(typed, &Words::of_this_computer()) else {
+                        return Ok(Reply::Text(said));
+                    };
+                    self.say(&problem)?;
+                }
             }
             Form::Choice(choices) => choices,
         };
@@ -211,7 +219,7 @@ impl<I: BufRead, O: Write> Talk<I, O> {
     fn pack(
         &mut self,
         copies: &[Recording],
-        mut answers: Answers,
+        answers: Answers,
         existing: Vec<String>,
         demo: bool,
     ) -> Done<Option<Package>> {
@@ -231,13 +239,7 @@ impl<I: BufRead, O: Write> Talk<I, O> {
                 }
                 Err(problem) => {
                     self.say(&problem)?;
-                    if !answers.typed()
-                        || !self.agree(&tr("Leave out everything you typed?"), true)?
-                    {
-                        return Ok(None);
-                    }
-                    answers.forget_typed();
-                    continue;
+                    return Ok(None);
                 }
             };
             self.contents(&package)?;
@@ -694,7 +696,7 @@ mod tests {
             saved: None,
         };
         let mut answers = Answers::default();
-        answers.give(light, &Reply::Text("mail kim@example.com".into()));
+        answers.give(light, &Reply::Text("blue".into()));
         let round = talk.round(&mut tests, &mut copies, &answers, |_, _| {
             running.take().unwrap()
         });
@@ -708,7 +710,7 @@ mod tests {
         let early = saved();
         let path = "fixtures/octo-1021/reactions.jsonl";
         assert!(early.files.iter().any(|file| file.0 == path));
-        assert!(crate::folder::typed(&early).is_empty());
+        assert_eq!(crate::folder::typed(&early), ["quadro-1034: blue"]);
 
         answers.give(light, &Reply::Text("all blue".into()));
         let mut last = public(&copies, &answers, &Publish::today()).unwrap();
@@ -718,6 +720,19 @@ mod tests {
         talk.store(&last, &copies, false).unwrap();
         assert!(send::waiting().is_empty());
         std::fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
+    fn a_private_word_is_told_at_its_question() {
+        let answers = "\n".repeat(12);
+        let typed = "mail kim@example.com\nall blue\n";
+        let said = format!("y\n{answers}{ALARMS}y\n{typed}{}", "\n".repeat(11));
+        let (said, _) = talk(&said, Options::new(true));
+        let problem = "One of your answers holds “kim@example.com”. Take it out, then try again.";
+        assert_eq!(said.matches(problem).count(), 1, "{said}");
+        let next = said.find("Which sensors are connected").unwrap();
+        assert!(said.find(problem).unwrap() < next, "{said}");
+        assert!(said.contains("  - quadro-1034: all blue\n"), "{said}");
     }
 
     #[test]

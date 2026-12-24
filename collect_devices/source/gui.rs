@@ -11,10 +11,11 @@ use coldplate_proto::octo::FlowSensorType;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::access::{self, Access};
-use crate::ask::{Answers, Form, Question, Reply, Said, questions};
+use crate::ask::{self, Answers, Form, Question, Reply, Said, questions};
 use crate::collect::{Plan, Run};
 use crate::copy::playable;
-use crate::folder::{Publish, holds, nothing_new, public, typed, without_texts};
+use crate::folder::{Publish, holds, nothing_new, private, public, typed};
+use crate::mask::Words;
 use crate::record::{Package, Recording};
 use crate::{Device, ISSUE, Options, Report, backup, demo, platform};
 
@@ -226,6 +227,23 @@ impl Session {
         answers
     }
 
+    fn answered(&mut self, ui: &Collector, skip: bool) {
+        self.skipped = skip;
+        let answers = self.answers();
+        let typed = answers.devices.values().flat_map(ask::Device::typed);
+        let problem = private(typed, &Words::of_this_computer());
+        let stays = problem.is_some();
+        ui.set_message(problem.unwrap_or_default().into());
+        if stays {
+            return;
+        }
+        ui.set_asking(false);
+        if !ui.get_busy() {
+            self.refresh(ui);
+            self.after_questions(ui);
+        }
+    }
+
     fn pack(&mut self, ui: &Collector) {
         self.package = None;
         let state = ui.global::<SendState>();
@@ -268,7 +286,8 @@ impl Session {
             }
             Err(problem) => {
                 ui.set_problem(problem.into());
-                if keep && let Ok(package) = without_texts(&self.copies, &answers, &options) {
+                options.unexplained = false;
+                if keep && let Ok(package) = public(&self.copies, &answers, &options) {
                     self.sharing.store(ui, &package);
                 }
             }
@@ -816,13 +835,7 @@ pub fn window(
         let Some(ui) = weak.upgrade() else {
             return;
         };
-        let mut s = shared.borrow_mut();
-        s.skipped = skip;
-        ui.set_asking(false);
-        if !ui.get_busy() {
-            s.refresh(&ui);
-            s.after_questions(&ui);
-        }
+        shared.borrow_mut().answered(&ui, skip);
     });
     let weak = ui.as_weak();
     let shared = state.clone();

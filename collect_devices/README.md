@@ -94,9 +94,9 @@ results and your answers as you typed them. On Windows it can also hold
 | Readings, start counts and running times | As read |
 
 The collector also looks for your user name, computer name, home folder and
-mail addresses. If a report or an answer holds one, it makes no copy to send
-and says where. The copy saved after the tests then leaves out the answers you
-typed. `device.json` lists every place that was replaced.
+mail addresses. If an answer holds one, you change it before the run goes on.
+If a report holds one, the collector makes no copy and says where.
+`device.json` lists every place that was replaced.
 
 The full recording holds your serial numbers and names. Do not share it. It
 stays in `~/.local/state/coldplate-collect/` on Linux and

@@ -615,16 +615,12 @@ pub(crate) fn public(
     if !included.iter().any(|(_, about)| about.adds) {
         return Ok(package);
     }
-    let mut typed = included
+    let typed = included
         .iter()
         .filter_map(|(recording, _)| answers.devices.get(&recording.place))
         .flat_map(ask::Device::typed);
-    if let Some(word) = typed.find_map(|text| options.words.stops(text.as_bytes())) {
-        // i18n: {0} is a name or mail address the person typed
-        return Err(trf(
-            "One of your answers holds “{0}”. Take it out, then try again.",
-            &[&word],
-        ));
+    if let Some(problem) = private(typed, &options.words) {
+        return Err(problem);
     }
     let setup = setup(&included, answers, &mask, options);
     let text = serde_json::to_string_pretty(&setup).map_err(|error| error.to_string())? + "\n";
@@ -686,18 +682,16 @@ pub(crate) fn public(
     Ok(package)
 }
 
-pub(crate) fn without_texts(
-    recordings: &[Recording],
-    answers: &Answers,
-    options: &Publish,
-) -> Result<Package, String> {
-    let mut answers = answers.clone();
-    answers.forget_typed();
-    let options = Publish {
-        unexplained: false,
-        ..options.clone()
-    };
-    public(recordings, &answers, &options)
+pub(crate) fn private<'a>(
+    mut typed: impl Iterator<Item = &'a str>,
+    words: &Words,
+) -> Option<String> {
+    let word = typed.find_map(|text| words.stops(text.as_bytes()))?;
+    // i18n: {0} is a name or mail address the person typed
+    Some(trf(
+        "One of your answers holds “{0}”. Take it out, then try again.",
+        &[&word],
+    ))
 }
 
 pub(crate) fn holds(package: &Package) -> Vec<String> {

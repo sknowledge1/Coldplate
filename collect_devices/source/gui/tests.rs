@@ -324,66 +324,83 @@ pub(super) fn wire(ui: &Collector, session: &Rc<RefCell<Session>>) {
 
 #[cfg(test)]
 mod saved {
+    use std::path::PathBuf;
+
     use super::super::SendState;
     use super::super::send::{open, tests::offscreen};
     use super::*;
-    use crate::ask::{Reply, questions};
+    use crate::ask::{Form, Reply, questions};
     use crate::record::Package;
     use crate::send::{self, tests::save_in};
     use crate::testing::tests::started;
     use crate::{Report, demo};
 
-    #[test]
-    fn a_tested_run_is_saved_before_the_window_can_close() {
-        let parent = save_in("tested-window");
+    fn prepared(name: &str) -> (PathBuf, Collector, Session) {
+        let parent = save_in(name);
         offscreen();
         let ui = Collector::new().unwrap();
         let mut session = Session::new(Report::new(true));
         session.copies = demo::recordings();
         session.include = vec![true; 2];
         session.asked = questions(&session.copies);
-        session.replies = vec![Reply::Choice(0); session.asked.len()];
+        session.replies = session
+            .asked
+            .iter()
+            .map(|question| match question.form {
+                Form::Choice(_) => Reply::Choice(0),
+                Form::Text => Reply::Text(String::new()),
+            })
+            .collect();
+        (parent, ui, session)
+    }
+
+    fn test(ui: &Collector, session: &mut Session, mut end: impl FnMut() -> bool) {
         let (tests, running) = started(&session.copies);
         session.testing.tests = tests;
         session.testing.running = Some(running);
-        session.refresh(&ui);
-        let saved = || -> Vec<Package> {
-            let waiting = send::waiting().into_iter();
-            waiting.map(|saved| saved.package).collect()
-        };
-        let state = ui.global::<SendState>();
-        assert!(saved().is_empty() && !state.get_stored());
-        view(&ui, TestsView::Running);
+        view(ui, TestsView::Running);
         for _ in 0..2000 {
-            session.poll(&ui);
-            if ui.get_step() == 1 {
-                break;
+            session.poll(ui);
+            if end() {
+                return;
             }
             std::thread::sleep(Duration::from_millis(5));
         }
-        assert!(ui.get_step() == 1 && state.get_stored());
-        let copy = &saved()[..];
-        let holds = |copy: &[Package], start: &str| {
-            assert_eq!(copy.len(), 1);
-            let mut paths = copy[0].files.iter().map(|file| &file.0);
-            paths.any(|path| path.starts_with(start))
-        };
-        assert!(holds(copy, "fixtures/octo-1021/reactions.jsonl"));
-        assert!(holds(copy, "fixtures/quadro-1034/"));
+        panic!("the tests do not end");
+    }
+
+    fn saved() -> Vec<Package> {
+        let waiting = send::waiting().into_iter();
+        waiting.map(|saved| saved.package).collect()
+    }
+
+    fn holds(copy: &[Package], start: &str) -> bool {
+        assert_eq!(copy.len(), 1);
+        let mut paths = copy[0].files.iter().map(|file| &file.0);
+        paths.any(|path| path.starts_with(start))
+    }
+
+    #[test]
+    fn a_tested_run_is_saved_before_the_window_can_close() {
+        let (parent, ui, mut session) = prepared("tested-window");
+        session.refresh(&ui);
+        let state = ui.global::<SendState>();
+        assert!(saved().is_empty() && !state.get_stored());
+        test(&ui, &mut session, || ui.get_step() == 1);
+        assert!(state.get_stored());
+        assert!(holds(&saved(), "fixtures/octo-1021/reactions.jsonl"));
+        assert!(holds(&saved(), "fixtures/quadro-1034/"));
 
         session.include[0] = false;
-        let light = session.asked.iter().position(|one| one.optional());
-        let light = light.unwrap();
-        session.replies[light] = Reply::Text("mail kim@example.com".into());
         session.refresh(&ui);
         assert!(!holds(&saved(), "fixtures/quadro-1034/"));
         session.include[0] = true;
         session.preview(&ui, false);
-        assert!(!ui.get_problem().is_empty() && session.package.is_none());
         let last = saved();
         assert!(holds(&last, "fixtures/quadro-1034/"));
 
-        session.replies[light] = Reply::Text("all blue".into());
+        let light = session.asked.iter().position(|one| one.optional());
+        session.replies[light.unwrap()] = Reply::Text("all blue".into());
         ui.set_step(3);
         session.pack(&ui);
         let taken = send::branch(session.package.as_ref().unwrap()).replace('/', "-");
@@ -393,5 +410,27 @@ mod saved {
         assert!(ui.get_message().starts_with("Could not save the copy: "));
         assert_eq!(saved()[0].files, last[0].files);
         std::fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
+    fn a_private_word_is_told_on_the_page_of_the_questions() {
+        let (_, ui, mut session) = prepared("private-word");
+        ui.set_demo(true);
+        let light = session.asked.iter().position(|one| one.optional());
+        let say = |session: &mut Session, text: &str, skip| {
+            session.replies[light.unwrap()] = Reply::Text(text.into());
+            ui.set_step(0);
+            ui.set_asking(true);
+            session.answered(&ui, skip);
+            (ui.get_asking(), ui.get_step(), ui.get_message().to_string())
+        };
+        let problem = "One of your answers holds “kim@example.com”. Take it out, then try again.";
+        let private = "mail kim@example.com";
+        assert_eq!(say(&mut session, private, false), (true, 0, problem.into()));
+        assert_eq!(
+            say(&mut session, "all blue", false),
+            (false, -1, String::new())
+        );
+        assert_eq!(say(&mut session, private, true), (false, -1, String::new()));
     }
 }

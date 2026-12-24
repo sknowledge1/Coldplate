@@ -5,7 +5,7 @@ use coldplate_i18n::{tr, trf};
 
 use super::{TICK, Talk};
 use crate::ask::Answers;
-use crate::folder::{Publish, public, without_texts};
+use crate::folder::{Publish, public};
 use crate::record::Recording;
 use crate::signals::{Signals, forget_typed};
 use crate::testing::{self, Earlier, News, Running, Tests};
@@ -122,10 +122,7 @@ impl<I: BufRead, O: Write> Talk<I, O> {
     }
 
     fn secure(&mut self, copies: &[Recording], answers: &Answers) -> bool {
-        let options = Publish::today();
-        public(copies, answers, &options)
-            .or_else(|_| without_texts(copies, answers, &options))
-            .is_ok_and(|package| self.save(&package).is_ok())
+        public(copies, answers, &Publish::today()).is_ok_and(|package| self.save(&package).is_ok())
     }
 
     pub(super) fn round(

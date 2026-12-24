@@ -161,24 +161,6 @@ const COOLANTS: [&str; 4] = [
 ];
 
 impl Answers {
-    pub fn typed(&self) -> bool {
-        self.devices
-            .values()
-            .any(|device| device.typed().next().is_some())
-    }
-
-    pub fn forget_typed(&mut self) {
-        for device in self.devices.values_mut() {
-            *device = Device {
-                outputs: std::mem::take(&mut device.outputs),
-                alarms: device.alarms,
-                flow: device.flow,
-                coolant: device.coolant,
-                ..Device::default()
-            };
-        }
-    }
-
     pub fn expect(&mut self, questions: &[Question]) {
         for question in questions {
             match question.topic {
@@ -595,7 +577,6 @@ mod tests {
         assert!(answers.devices[&1].said().is_empty());
         for (choice, said) in [(1, "yes"), (2, "no")] {
             answers.give(alarms[0], &Reply::Choice(choice));
-            answers.forget_typed();
             assert_eq!(answers.devices[&1].said(), [("alarms", said.to_owned())]);
         }
     }
