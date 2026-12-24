@@ -1,6 +1,6 @@
 import { ConfirmationActions, Review } from "workflow-actions.slint";
 import { App, AquaeroController, OtherDevice, SensorFeed } from "state.slint";
-import { Toggle } from "widgets.slint";
+import { NumberField, Toggle, Units } from "widgets.slint";
 import { Theme } from "theme.slint";
 import { FeedFields, FeedRow, FeedText } from "feed-fields.slint";
 import { AquaeroDraft, Label, Line, Warning } from "aquaero-parts.slint";
@@ -9,13 +9,13 @@ component FallbackWarning inherits Warning {
     text: @tr("If it loses a reading, this virtual sensor keeps sending a value based on a fallback. Choose “No value” in each of its data sources to let the aquaero use its own fallback.");
 }
 
-component FeedReview inherits VerticalLayout {
+component SensorReview inherits VerticalLayout {
     in property <OtherDevice> device;
-    in property <AquaeroController> sensor;
+    in property <string> accept-label;
+    in property <string> action-key;
     callback back();
-    property <SensorFeed> feed: App.aquaero-feed;
-    property <bool> starting: root.feed.source > 0;
-    property <bool> checked;
+    callback confirm();
+    out property <bool> checked;
     spacing: 8px;
     Label {
         text: @tr("Confirm Changes");
@@ -25,6 +25,76 @@ component FeedReview inherits VerticalLayout {
         // i18n: {0} is the aquaero's model, {1} its serial number, {2} its firmware
         text: @tr("{0}, serial number {1}, firmware {2}", root.device.name, root.device.serial, root.device.firmware);
         color: Theme.text-dim;
+    }
+    @children
+    Toggle {
+        text: @tr("I have checked every affected output");
+        on: root.checked;
+        toggled(on) => { root.checked = on; }
+    }
+    ConfirmationActions {
+        action-key: root.action-key;
+        accept-label: root.accept-label;
+        allowed: root.checked;
+        back => { root.back(); }
+        confirm => { root.confirm(); }
+    }
+}
+
+component SettingsReview inherits SensorReview {
+    in property <AquaeroController> sensor;
+    action-key: "\{App.aquaero-setup.read-query}";
+    accept-label: @tr("Apply");
+    back => { App.review-aquaero(0); }
+    confirm => { App.apply-aquaero(root.checked, false); }
+    Label {
+        text: App.aquaero-setup.review-title;
+        font-weight: 600;
+    }
+    for line in App.aquaero-setup.review-lines: HorizontalLayout {
+        min-height: 26px;
+        spacing: 8px;
+        alignment: start;
+        Label {
+            width: 190px;
+            text: line.name;
+        }
+        Label {
+            text: line.values[0];
+            color: line.values.length > 1 ? Theme.text-dim : Theme.text;
+        }
+        if line.values.length > 1: Label { text: "→"; }
+        if line.values.length > 1: Label {
+            text: line.values[1];
+            font-weight: 600;
+        }
+    }
+    if root.sensor.values.length == 4: Line {
+        label: @tr("Read By");
+        value: root.sensor.values[2];
+    }
+    if root.sensor.values.length == 4: Line {
+        label: @tr("Outputs");
+        value: root.sensor.values[3];
+    }
+    Label {
+        text: App.demo ? @tr("Only the simulated aquaero will change.")
+            : @tr("Changing these settings is untested on real hardware. The change may stay after a restart.");
+    }
+    Warning {
+        text: @tr("A fan or pump could slow down or stop. A low fallback or a long timeout may delay cooling. A short timeout may switch to the fallback sooner. Outputs already on the fallback may change at once.");
+    }
+}
+
+component FeedReview inherits SensorReview {
+    in property <AquaeroController> sensor;
+    property <SensorFeed> feed: App.aquaero-feed;
+    property <bool> starting: root.feed.source > 0;
+    action-key: "\{App.aquaero-feed-session}";
+    accept-label: root.starting ? @tr("Save and Send") : @tr("Stop Sending");
+    confirm => {
+        root.back();
+        App.apply-aquaero-feed();
     }
     HorizontalLayout {
         spacing: 12px;
@@ -80,36 +150,40 @@ component FeedReview inherits VerticalLayout {
     Warning {
         text: @tr("A pump could slow down or stop. If sending stops, outputs may follow the fallback at once or after the timeout.");
     }
-    Toggle {
-        text: @tr("I have checked every affected output");
-        on: root.checked;
-        toggled(on) => { root.checked = on; }
-    }
-    ConfirmationActions {
-        action-key: "\{App.aquaero-feed-session}";
-        accept-label: root.starting ? @tr("Save and Send") : @tr("Stop Sending");
-        allowed: root.checked;
-        back => { root.back(); }
-        confirm => {
-            root.back();
-            App.apply-aquaero-feed();
-        }
-    }
 }
 
 export component AquaeroFeed inherits VerticalLayout {
     in property <OtherDevice> device;
     in property <AquaeroController> sensor;
     property <SensorFeed> feed: App.aquaero-feed;
+    property <bool> reviewing-settings: App.aquaero-setup.review-title != "";
+    property <int> timeout: -1;
+    property <int> fallback: -1;
+    property <bool> changed-settings: root.timeout >= 0 || root.fallback >= 0;
+    property <int> number: root.feed.sensor;
     property <int> approved: -1;
     property <bool> reviewing: root.feed.dirty && root.approved == App.aquaero-feed-session;
-    property <bool> pending: root.feed.dirty && !root.reviewing;
+    property <bool> pending: root.feed.dirty ? !root.reviewing : root.changed-settings && !root.reviewing-settings;
+    property <bool> resting: !root.reviewing && !root.reviewing-settings;
     property <int> asked: Review.asked;
     property <int> dropped: Review.dropped;
-    changed asked => {
-        if root.feed.dirty { root.approved = App.aquaero-feed-session; }
+    function drop-settings() {
+        root.timeout = -1;
+        root.fallback = -1;
     }
-    changed dropped => { App.edit-aquaero-feed("discard", 0); }
+    changed number => { root.drop-settings(); }
+    changed asked => {
+        if root.feed.dirty {
+            root.approved = App.aquaero-feed-session;
+        } else if root.changed-settings {
+            App.review-aquaero-software(root.number, root.fallback >= 0 ? root.fallback : root.sensor.value,
+                root.timeout >= 0 ? root.timeout : root.sensor.timeout);
+        }
+    }
+    changed dropped => {
+        root.drop-settings();
+        App.edit-aquaero-feed("discard", 0);
+    }
     changed reviewing => { AquaeroDraft.feed-review = root.reviewing; }
     changed pending => { AquaeroDraft.changed = root.pending; }
     init => {
@@ -118,34 +192,84 @@ export component AquaeroFeed inherits VerticalLayout {
     }
 
     spacing: 12px;
-    if !root.reviewing: Label {
+    if root.resting: Label {
         text: root.sensor.name;
         font-weight: 600;
     }
-    if !root.reviewing: FeedFields {
+    if root.resting: FeedRow {
+        // i18n: how long an aquaero waits for a new value before it uses the fallback, in seconds
+        label: @tr("Timeout in s");
+        NumberField {
+            width: 82px;
+            scope: root.number;
+            enabled: root.sensor.editable && !root.feed.dirty;
+            label: @tr("Timeout in s");
+            value: root.timeout >= 0 ? root.timeout : root.sensor.timeout;
+            minimum: 30;
+            maximum: 3600;
+            refuse-outside: true;
+            edited(value) => { root.timeout = value == root.sensor.timeout ? -1 : value; }
+        }
+        if root.sensor.editable: FeedText { text: @tr("{0} to {1}", 30, 3600); }
+    }
+    if root.resting: FeedRow {
+        label: @tr("Fallback temperature");
+        if root.sensor.values[0] == "—": FeedText { text: "—"; }
+        if root.sensor.values[0] != "—": NumberField {
+            width: 82px;
+            scope: root.number;
+            enabled: root.sensor.editable && !root.feed.dirty;
+            label: @tr("Fallback temperature");
+            unit: "°C";
+            value: root.fallback >= 0 ? root.fallback : root.sensor.value;
+            scale: 100;
+            decimals: 2;
+            minimum: 0;
+            maximum: 10000;
+            step: 10;
+            refuse-outside: true;
+            edited(value) => { root.fallback = value == root.sensor.value ? -1 : value; }
+        }
+        if root.sensor.values[0] != "—": FeedText {
+            text: root.sensor.editable ? Units.range("°C", "0.00", "100.00") : "°C";
+        }
+    }
+    if root.resting && !root.device.aquaero-read-only && !App.can-edit-aquaero-software: Label {
+        color: Theme.text-dim;
+        text: @tr("Update the Coldplate service to change the timeout and fallback.");
+    }
+    if root.resting && root.sensor.locked != "": Label {
+        color: Theme.text-dim;
+        text: root.sensor.locked;
+    }
+    if root.resting: FeedFields {
         feed: root.feed;
         sources: App.aquaero-feed-sources;
         session: App.aquaero-feed-session;
-        editable: !root.device.aquaero-read-only;
-        stoppable: true;
+        editable: !root.device.aquaero-read-only && !root.changed-settings;
+        stoppable: !root.changed-settings;
         help: @tr("The Coldplate service sends this value to the aquaero, also while this window is closed. The aquaero takes every value as a temperature in °C, so 16.4 % arrives as 16.4 °C.");
         missing: @tr("The input is missing or outside the range. No value will be sent for this sensor.");
         edit(field, value) => { App.edit-aquaero-feed(field, value); }
     }
-    if !root.reviewing: FeedRow {
+    if root.resting: FeedRow {
         // i18n: what a software sensor of the aquaero reads at the moment
         label: @tr("Current value");
         FeedText { text: root.feed.current; }
     }
-    if !root.reviewing && root.feed.last-sent != "": FeedRow {
+    if root.resting && root.feed.last-sent != "": FeedRow {
         // i18n: when the service last sent a value to a software sensor
         label: @tr("Last sent");
         FeedText { text: root.feed.last-sent; }
     }
-    if !root.reviewing && root.feed.source > 0 && root.feed.uses-fallback: FallbackWarning { }
+    if root.resting && root.feed.source > 0 && root.feed.uses-fallback: FallbackWarning { }
     if root.reviewing: FeedReview {
         device: root.device;
         sensor: root.sensor;
         back => { root.approved = -1; }
+    }
+    if root.reviewing-settings: SettingsReview {
+        device: root.device;
+        sensor: root.sensor;
     }
 }

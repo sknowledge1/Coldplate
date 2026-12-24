@@ -470,7 +470,7 @@ component StoredControllers inherits VerticalLayout {
     property <int> group <=> App.aquaero-group;
     property <bool> reviewing: App.aquaero-setup.review-title != "";
     property <bool> feeding: root.group == 4 && App.can-feed-aquaero;
-    property <bool> selectable: root.feeding ? !AquaeroDraft.feed-review : !root.device.aquaero-read-only && !root.reviewing
+    property <bool> selectable: root.feeding ? !AquaeroDraft.feed-review && !root.reviewing : !root.device.aquaero-read-only && !root.reviewing
         && (root.group == 1 ? App.can-edit-aquaero-target : root.group == 3 && App.can-edit-aquaero-preset);
     in-out property <int> chosen;
     in-out property <int> point;
@@ -571,7 +571,7 @@ component StoredControllers inherits VerticalLayout {
         number: root.selected;
         controller: root.rows[root.selected - 1];
     }
-    if root.reviewing && root.group != 0: ChangeReview { device: root.device; }
+    if root.reviewing && root.group != 0 && root.group != 4: ChangeReview { device: root.device; }
     if root.group != 0 && root.none > 0: HorizontalLayout {
         alignment: start;
         Expander {
@@ -904,6 +904,12 @@ export component AquaeroPages inherits VerticalLayout {
         text: @tr("Preset {} can return to its previous power.", App.aquaero-setup.undo-preset);
         previous: true;
         restore => { App.review-aquaero-controller(0, ""); }
+    }
+    if root.settings && root.idle && root.controllers && App.aquaero-group == 4 && App.can-feed-aquaero && App.aquaero-setup.undo-software > 0: DeviceStatus {
+        text: @tr("Software sensor {} can return to its previous timeout and fallback.", App.aquaero-setup.undo-software);
+        previous: !AquaeroDraft.changed && !AquaeroDraft.feed-review;
+        min-height: 23px;
+        restore => { App.review-aquaero-software(0, 0, 0); }
     }
     if root.settings && root.idle && root.controllers && App.aquaero-group == 0 && App.aquaero-setup.undo-curve > 0: DeviceStatus {
         property <AquaeroCurve> curve: App.aquaero-setup.curves[App.aquaero-setup.undo-curve - 1];
