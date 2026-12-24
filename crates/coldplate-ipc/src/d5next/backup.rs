@@ -468,14 +468,14 @@ mod tests {
         let state = Snapshot::new(&status, &changed);
         let alarms = file.preview(&state, Page::Alarms).unwrap().unwrap();
         assert_eq!((alarms.count, alarms.settings.alarm_enable()), (2, 0x0004));
-        for (page, count, spans) in [
-            (Page::Fan, 3, &[0x2f..0x30, 0x36..0x38][..]),
-            (Page::Pump, 1, &[0x3f..0x41]),
+        for (page, count, places) in [
+            (Page::Fan, 3, &[0x2f, 0x36, 0x37][..]),
+            (Page::Pump, 1, &[0x3f, 0x40]),
         ] {
             let change = file.preview(&state, page).unwrap().unwrap();
             let mut expected = changed.as_report().to_vec();
-            for span in spans {
-                expected[span.clone()].copy_from_slice(&bytes[span.clone()]);
+            for &at in places {
+                expected[at] = bytes[at];
             }
             seal_report(&mut expected);
             assert_eq!(change.count, count);
