@@ -69,24 +69,18 @@ or in **Settings → Privacy**.
 
 ## Supported devices
 
-| Device | What Coldplate does |
-|---|---|
-| **OCTO** | Fan and pump control, in the window and from the command line |
-| QUADRO | An overview page, live readings, fan control, software sensors, calibration, six RGBpx effects, channel names and settings backups for each QUADRO in the window. Writes still need a hardware test. |
-| high flow NEXT | Live USB readings, overview pages, volume counter, sensor calibration, alarms, signal output, display, RGBpx, channel names and backups in the window. Other settings from the command line. Writes still need a hardware test. |
-| AMPINEL | Compare six channel currents. Read total power, total current, voltage and hotspot temperature over USB. No alarms or settings. |
-| farbwerk USB | Compare four temperature inputs and see red, green and blue levels on four outputs. Includes an overview for each controller. No lighting changes yet. |
-| farbwerk 360 | Read four temperatures, 16 software sensors and firmware over USB. Chart temperatures, adjust offsets, edit existing RGBpx controllers and back up settings. Based on [other projects’ work](CREDITS.md) |
-| D5 NEXT | An overview page for each pump. Set the pump and fan controllers, power limits, alarms, display and RGBpx lighting. Switch between four profiles. Calibrate the coolant sensor. Back up and restore these settings. Read USB values |
-| aquaero 5 and 6 | Monitor several controllers at once. Each has its own overview and settings. See aquabus pump readings by slot. The window can edit one controller. The others are read-only. Check the four local outputs and their limits, modes and shared controllers. View curves, PID targets, two-point sources, presets and software sensor fallbacks. Send computer readings to its eight software sensors. See which controllers drive local fans and aquabus slots 5 to 12, and which software sensors they read. Review and undo a DC or PWM change. Adjust a preset, PID target or curve point for one to four local fans. Review the affected fans before changing power or temperature. These changes still need hardware tests. The direct speed command changed no output on firmware 2104. |
-| LEAKSHIELD | An overview page for each device. Corrected pressure, raw readings, limits, reservoir fill and rates of change over USB. Send live pump speed and flow |
-| aquastream ULTIMATE | A page for each pump. Read temperatures, flow, pressure, speeds, electrical readings and raw fan torque and output over USB. No settings yet. |
-| aquastream XT | A page for each pump. Check current and maximum pump speed, fan speed and output, voltages, estimated pump current and three temperatures over USB. Some readings depend on the edition. Change manual fan power in the window. Other settings are read-only. |
-| poweradjust 3 | A page for each controller. Read fan speed, voltage, current, flow and both temperatures over USB. No settings yet. |
-| high flow USB and mps flow | Flow, two temperatures and an overview. Direct USB needs an explicit meter name and serial number. For devices named only MPS, use the Linux readings. No calibration yet. |
-| farbwerk | Live sensors in the window when the Linux driver supplies them |
-| VISION | Recognised |
-| aquaero 4, aquaduct mark II to V, tubemeter and multiswitch | USB details only. Each pair of aquaduct generations shares an ID. A multiswitch needs an explicit product name. |
+| Device | What you can do | Tested on real hardware? |
+|---|---|---|
+| **OCTO** | Monitor and control fans and pumps | ![Yes](docs/badges/tested.svg)<br>Fan readings and fan control |
+| **QUADRO** | Monitor and control fans | ![Readings only](docs/badges/readings-only.svg) |
+| **aquaero 5 and 6** | Monitor and adjust fans | ![Readings only](docs/badges/readings-only.svg)<br>6 PRO only |
+| **D5 NEXT** | Monitor and control the pump and fan | ![Not yet](docs/badges/not-yet.svg) |
+| **aquastream XT** | Monitor the pump and set fan power manually | ![Not yet](docs/badges/not-yet.svg) |
+| **high flow NEXT** | Monitor flow and set alarms | ![Not yet](docs/badges/not-yet.svg) |
+| **farbwerk 360** | Monitor temperatures and adjust lighting | ![Not yet](docs/badges/not-yet.svg) |
+| **LEAKSHIELD** | Monitor pressure and send pump speed and flow | ![Not yet](docs/badges/not-yet.svg) |
+| AMPINEL, aquastream ULTIMATE, farbwerk USB, high flow USB, mps flow, poweradjust 3 | Readings only | ![Not yet](docs/badges/not-yet.svg) |
+| VISION, aquaero 4, aquaduct mark II to V, tubemeter, multiswitch | Detection only | ![Not yet](docs/badges/not-yet.svg) |
 
 Choose **Sensors** to see available readings from USB or the Linux driver.
 Add readings to pages or logs.
