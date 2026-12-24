@@ -51,6 +51,7 @@ pub(super) struct Device {
     pub loads: Vec<Load>,
     pub warm: i32,
     pub flow: u16,
+    pub flows_from: u16,
     pub pressure: i16,
     pub alarm: u16,
     pub expires: Duration,
@@ -208,6 +209,7 @@ impl Device {
             loads,
             warm: 3_000,
             flow: 0,
+            flows_from: 0,
             pressure: 0,
             alarm: 0,
             expires: Duration::from_secs(if product == QUADRO { 7 } else { 15 }),
@@ -389,7 +391,12 @@ impl Device {
             .filter(|(l, _)| matches!(l, Load::Pump | Load::Stuck | Load::Weak))
             .map(|(_, s)| u32::from(s.rpm))
             .sum();
-        let flow = (u32::from(self.flow) * pumps / 4_800) as u16;
+        let slow = |(l, s): (&Load, &Spin)| *l == Load::Pump && s.power < self.flows_from;
+        let flow = if self.loads.iter().zip(&self.spins).any(slow) {
+            0
+        } else {
+            (u32::from(self.flow) * pumps / 4_800) as u16
+        };
         if let Some(board) = board(self.product) {
             for (out, (spin, load)) in board.outs.iter().zip(self.spins.iter().zip(&self.loads)) {
                 put(&mut r, out.status, spin.power);
