@@ -35,6 +35,32 @@ pub struct Stored {
     pub speed_scales: BTreeMap<String, SpeedHistory>,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub flow_scale_noted: BTreeSet<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub carried: Option<Carried>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Carried {
+    pub boot: String,
+    pub profile: Option<u8>,
+    pub inputs: BTreeMap<String, f64>,
+    pub rules: RuleTimers,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RuleTimers {
+    pub holds: Vec<Vec<RuleHold>>,
+    pub rounds_from: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RuleHold {
+    pub since: Option<u64>,
+    pub counting: bool,
+    pub lost_at: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

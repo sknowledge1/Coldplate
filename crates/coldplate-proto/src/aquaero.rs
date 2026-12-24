@@ -19,6 +19,8 @@ pub const USB_INTERFACE: u8 = 2;
 
 pub const COMMAND_REPORT_ID: u8 = 0x06;
 pub const COMMAND_REPORT_LEN: usize = 7;
+pub const SOFTWARE_REPORT_ID: u8 = 0x07;
+pub const SOFTWARE_REPORT_LEN: usize = 17;
 
 const STRUCTURE_OFFSET: usize = 0x05;
 pub const FIRMWARE_OFFSET: usize = 0x0B;
@@ -441,6 +443,23 @@ pub fn check_commands(descriptor: &[u8]) -> Result<(), SettingsError> {
         Some(COMMAND_REPORT_LEN) => Ok(()),
         found => Err(SettingsError::DescribedCommand { found }),
     }
+}
+
+pub type SoftwareValues = [Option<i16>; SOFTWARE_SENSOR_COUNT];
+
+pub fn software_sensor_report(values: &SoftwareValues) -> [u8; SOFTWARE_REPORT_LEN] {
+    let mut report = [0; SOFTWARE_REPORT_LEN];
+    report[0] = SOFTWARE_REPORT_ID;
+    for (word, value) in report[1..].as_chunks_mut::<2>().0.iter_mut().zip(values) {
+        let raw = value.map_or(NO_SENSOR, |v| v.clamp(-32766, 32766) as u16);
+        *word = raw.to_be_bytes();
+    }
+    report
+}
+
+pub fn takes_software_sensors(descriptor: &[u8]) -> bool {
+    hid_descriptor::report_len(descriptor, ReportKind::Output, SOFTWARE_REPORT_ID)
+        == Some(SOFTWARE_REPORT_LEN)
 }
 
 pub fn check_writable(descriptor: &[u8]) -> Result<(), SettingsError> {
@@ -2907,6 +2926,38 @@ mod tests {
             check_writable(&descriptor(0x0a92, 0x0004)),
             Err(SettingsError::DescribedCommand { found: Some(5) })
         );
+    }
+
+    #[test]
+    fn a_software_sensor_report_holds_eight_signed_temperatures_and_marks_missing_ones() {
+        let mut values = SoftwareValues::default();
+        values[0] = Some(383);
+        values[1] = Some(-250);
+        values[2] = Some(i16::MAX);
+        values[3] = Some(i16::MIN);
+        values[5] = Some(1639);
+        assert_eq!(
+            software_sensor_report(&values),
+            [
+                0x07, 0x01, 0x7F, 0xFF, 0x06, 0x7F, 0xFE, 0x80, 0x02, 0x7F, 0xFF, 0x06, 0x67, 0x7F,
+                0xFF, 0x7F, 0xFF
+            ]
+        );
+    }
+
+    #[test]
+    fn software_sensors_need_output_report_0x07_as_17_bytes() {
+        let bytes = descriptor(0x0a92, 0x0006);
+        assert!(takes_software_sensors(&bytes));
+        assert!(!takes_software_sensors(&[]));
+        let mut longer = bytes;
+        let report = [0x85, 0x07, 0x15, 0x00, 0x26, 0xff, 0x00, 0x75, 0x08, 0x96];
+        let at = longer
+            .windows(report.len())
+            .position(|w| w == report)
+            .unwrap();
+        longer[at + report.len()] = 0x11;
+        assert!(!takes_software_sensors(&longer));
     }
 
     fn descriptor(settings_count: u16, command_count: u16) -> Vec<u8> {

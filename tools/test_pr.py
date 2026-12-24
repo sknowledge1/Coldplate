@@ -44,6 +44,16 @@ class PullRequest(unittest.TestCase):
             with self.subTest(answer=answer):
                 self.assertTrue(problems(answer))
 
+    def test_a_line_break_inside_a_paragraph_or_list_item(self):
+        for text in ("One sentence\ngoes on.", "- One item\n  goes on.", "1. One step\ngoes on."):
+            with self.subTest(text=text):
+                self.assertTrue(lint["wrapped"](text))
+        for text in ("## Why\nA typo.", "Steps:\n1. Open it.\n2. Close it.", "- One\n  - Two\n\nDone.",
+                     "```sh\nfirst\nsecond\n```", "<!-- One\ntwo -->", "| A | B |\n|---|---|\n| 1 | 2 |",
+                     "<details>\n<summary>Log</summary>\n\nText.\n\n</details>", "First  \nsecond"):
+            with self.subTest(text=text):
+                self.assertFalse(lint["wrapped"](text))
+
 
 if __name__ == "__main__":
     unittest.main()

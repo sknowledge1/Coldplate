@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use coldplate_ipc::graph::{Graph, Kind, Runner, World};
+use coldplate_ipc::state::{RuleHold as Hold, RuleTimers};
 use coldplate_ipc::{Action, GlobalProfiles, OutputAction, RuleCondition, VirtualSensor, WhenNone};
 
 use crate::config::Automation;
@@ -19,13 +20,6 @@ const FIRST_READ_WAIT: u64 = 10;
 pub struct Due {
     pub run: Vec<(usize, f64)>,
     pub unread: Vec<(usize, String)>,
-}
-
-#[derive(Debug, Clone, Copy, Default)]
-struct Hold {
-    since: Option<u64>,
-    counting: bool,
-    lost_at: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -107,6 +101,7 @@ pub struct Runtime {
     rule_holds: Vec<Vec<Hold>>,
     rounds_from: Option<u64>,
     rules_from: Option<u64>,
+    resumed: bool,
     seen: Option<u64>,
     read_once: HashSet<String>,
     unread_sensors: HashSet<String>,
@@ -134,9 +129,26 @@ impl Runtime {
                 .collect(),
             rounds_from: None,
             rules_from: None,
+            resumed: false,
             seen: None,
             read_once: HashSet::new(),
             unread_sensors: HashSet::new(),
+        }
+    }
+
+    pub fn rule_timers(&self) -> RuleTimers {
+        RuleTimers {
+            holds: self.rule_holds.clone(),
+            rounds_from: self.rounds_from,
+        }
+    }
+
+    pub fn resume_rules(&mut self, timers: &RuleTimers) {
+        let lengths = |holds: &[Vec<Hold>]| holds.iter().map(Vec::len).collect::<Vec<_>>();
+        if lengths(&timers.holds) == lengths(&self.rule_holds) {
+            self.rule_holds.clone_from(&timers.holds);
+            self.rounds_from = timers.rounds_from;
+            self.resumed = true;
         }
     }
 
@@ -208,6 +220,7 @@ impl Runtime {
         }
         if old.profiles.rules == new.profiles.rules {
             next.rule_holds = self.rule_holds;
+            next.resumed = self.resumed;
         }
         if old.profiles == new.profiles {
             next.rounds_from = self.rounds_from;
@@ -471,6 +484,8 @@ impl Runtime {
         }
         let rounds_from = *self.rounds_from.get_or_insert(time);
         let rules_from = *self.rules_from.get_or_insert(time);
+        let starting = time < rules_from + FIRST_READ_WAIT;
+        let resuming = starting && self.resumed;
         let mut unread = false;
         let mut wanted = None;
         let mut states = Vec::with_capacity(profiles.rules.len());
@@ -487,8 +502,13 @@ impl Runtime {
                         band,
                         release,
                     } => {
-                        let reading = read(value);
+                        let stand_in = resuming && self.unread_sensors.contains(value);
+                        let reading = read(value).filter(|_| !stand_in);
                         unread |= reading.is_none() && wanted.is_none();
+                        if resuming && reading.is_none() {
+                            met &= hold.counting;
+                            continue;
+                        }
                         let band = if hold.counting { *band } else { 0.0 };
                         (
                             reading.is_some_and(|reading| {
@@ -545,7 +565,7 @@ impl Runtime {
             }
         }
         states.resize(profiles.rules.len(), None);
-        if unread && active == 0 && time < rules_from + FIRST_READ_WAIT {
+        if unread && starting && (active == 0 || resuming) {
             return (None, states);
         }
         let none_holds = match profiles.when_none {

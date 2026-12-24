@@ -212,6 +212,10 @@ active the default still applies.
 While the service chooses its first profile, Global Profiles and
 `coldplatectl profile` say none is active yet.
 
+A restart [into an update](01_user-guide.md#updates) is no such start. The
+active profile, its rules with their delays, and the input values carry on.
+Blocks that remember, such as a delay in a virtual sensor, start afresh.
+
 ### Rules
 
 | Condition | Boundary |

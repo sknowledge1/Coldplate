@@ -160,6 +160,7 @@ pub struct Session {
     folders: Folders,
     hardware: Vec<HostSensorInfo>,
     host_sensors: Vec<HostSensorInfo>,
+    aquaero_packets: Vec<(String, coldplate_proto::aquaero::SoftwareValues)>,
     quadro_packets: Vec<(
         coldplate_ipc::quadro::Target,
         coldplate_proto::quadro::SoftwareValues,
@@ -200,6 +201,7 @@ pub struct Session {
     active_profile: u8,
     pending_profiles: HashSet<String>,
     start_profile: Option<u8>,
+    resumed: bool,
     state: State,
     events: EventLog,
     outputs: EventLog,
@@ -341,6 +343,12 @@ fn renamed_sensors(config: &Config, hardware: &[HostSensorInfo]) -> Option<(Conf
         )
         .chain(
             changed
+                .aquaero_feeds
+                .iter_mut()
+                .flat_map(|set| set.slots.iter_mut().map(|s| &mut s.source)),
+        )
+        .chain(
+            changed
                 .logs
                 .iter_mut()
                 .flat_map(|log| log.values.iter_mut()),
@@ -375,9 +383,18 @@ fn uses_of(config: &Config, pages: &[&PageValues], id: &str) -> Vec<String> {
             || crate::host::renamed(saved, &[id]).is_some()
     };
     let mut places = Vec::new();
-    for set in &config.quadro_feeds {
-        for slot in set.slots.iter().filter(|s| used(&s.source)) {
-            let name = crate::readings::Source::quadro(&set.target.serial).name;
+    let quadros = config.quadro_feeds.iter().map(|set| {
+        (
+            crate::readings::Source::quadro(&set.target.serial).name,
+            &set.slots,
+        )
+    });
+    let aquaeros = config.aquaero_feeds.iter().map(|set| {
+        let source = crate::readings::Source::aquaero_usb(&set.serial, "aquaero");
+        (source.name, &set.slots)
+    });
+    for (name, slots) in quadros.chain(aquaeros) {
+        for slot in slots.iter().filter(|s| used(&s.source)) {
             places.push(trf("{0}, software sensor {1}", &[&name, &slot.sensor]));
         }
     }
@@ -483,8 +500,7 @@ impl Session {
                 events.note(&trf("Cannot save {0}: {1}", &[&path.display(), &error]));
             }
         }
-        let input_values = Self::starting_inputs(&config.play.inputs, &state);
-        let start_profile = Self::startup_profile(&config, &state);
+        let start = Self::starting_point(&config, &state);
         let log_dir = folders.logs.clone();
         if let Ok(entries) = fs::read_dir(&log_dir) {
             let old: Vec<PathBuf> = entries
@@ -503,7 +519,8 @@ impl Session {
         let mut session = Self {
             host_sensors: Self::all_sensors(&hardware, &config),
             quadro_packets: Vec::new(),
-            runtime: Runtime::new(&config.play),
+            aquaero_packets: Vec::new(),
+            runtime: start.runtime,
             virtual_last: Self::starting_sensors(
                 &config.play.sensors,
                 &state,
@@ -544,10 +561,11 @@ impl Session {
             logs: logs::Logs::default(),
             prune_at: 0,
             automatic: exports::Automatic::default(),
-            input_values,
-            active_profile: 0,
+            input_values: start.input_values,
+            active_profile: start.active_profile,
             pending_profiles: HashSet::new(),
-            start_profile,
+            start_profile: start.start_profile,
+            resumed: start.resumed,
             state,
             events,
             outputs,
@@ -822,7 +840,11 @@ impl Session {
     }
 
     pub fn start_delay(&self) -> u32 {
-        self.config.service.start_delay
+        if self.resumed {
+            0
+        } else {
+            self.config.service.start_delay
+        }
     }
 
     pub fn offer(&mut self, host: &mut Vec<crate::host::HostSensor>) {
@@ -1875,6 +1897,7 @@ impl Session {
     fn software_sensors_event(&self) -> Event {
         Event::SoftwareSensors {
             quadros: self.config.quadro_feeds.clone(),
+            aquaeros: self.config.aquaero_feeds.clone(),
             sources: self.config.software_sensors.to_vec(),
             scaling: self.config.software_scaling.to_vec(),
             units: self.software_units(),
