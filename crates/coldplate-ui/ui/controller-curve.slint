@@ -2,7 +2,7 @@ import { App, ChartData, FanInput, FanSetup } from "state.slint";
 import { AreaChart, Button, Expander, NumberField, Slider, Units } from "widgets.slint";
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
-import { ControllerInput } from "controller-controls.slint";
+import { ControllerInput, ControllerSpecs } from "controller-controls.slint";
 import { InputSpec } from "controller-editors.slint";
 import { Note } from "device-readings.slint";
 
@@ -373,7 +373,7 @@ component CurveField inherits VerticalLayout {
         key: root.key, unit: Units.temperature-unit,
         low: Units.temperature(-5000), high: Units.temperature(15000),
         decimals: 2, scale: 100, step: 100,
-    } : { key: root.key, unit: "%", low: 0, high: 10000, decimals: 2, scale: 100, step: 100 };
+    } : ControllerSpecs.power(root.key);
 
     spacing: 3px;
     Note { text: root.title; }
