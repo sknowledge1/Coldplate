@@ -1,9 +1,18 @@
+export struct EffectChoices {
+    key: string,
+    current: int,
+    names: [string],
+    descriptions: [string],
+    samples: [[color]],
+}
+
 export struct QuadroLight {
     name: string,
     effect: string,
     first: int,
     count: int,
     colours: [color],
+    effects: EffectChoices,
 }
 
 export struct QuadroChange {

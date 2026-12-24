@@ -1,5 +1,6 @@
 import { PropRow, QuadroLight } from "state.slint";
-import { Button, FocusRing, KeyFocus, NumberField, Numbers, Panel, SelectableText, Slider, Toggle } from "widgets.slint";
+import { Button, DialogKeys, FocusRing, IconButton, KeyFocus, ListKeys, NumberField, Numbers, Panel, SelectableText, Slider, TextField, Toggle } from "widgets.slint";
+import { Icons } from "icons.slint";
 import { Picker, PropList } from "props.slint";
 import { Theme } from "theme.slint";
 
@@ -218,6 +219,240 @@ export component Swatches inherits HorizontalLayout {
     }
 }
 
+export struct PageArea {
+    left: length,
+    right: length,
+    top: length,
+    bottom: length,
+}
+
+component Sample inherits HorizontalLayout {
+    in property <[color]> pixels;
+    spacing: 2px;
+    for pixel in root.pixels: Rectangle {
+        height: self.width;
+        background: pixel;
+        border-radius: 2px;
+    }
+}
+
+export component EffectPicker inherits Rectangle {
+    in property <PageArea> page;
+    in property <bool> enabled: true;
+    in property <int> scope;
+    in property <[string]> effects;
+    in property <int> current;
+    in property <bool> named;
+    in property <string> name;
+    in property <int> name-limit;
+    pure callback description(int) -> string;
+    pure callback sample(int) -> [color];
+    callback name-error(string) -> string;
+    callback chosen(int);
+    callback renamed(string);
+    property <int> effect;
+    property <string> draft;
+    property <string> problem;
+    property <int> refused;
+    width: 22px;
+    height: 22px;
+
+    changed scope => {
+        if panel.is-open { panel.close(); }
+    }
+    function confirm() {
+        let rename = root.named && root.draft != root.name;
+        if rename {
+            root.problem = root.name-error(root.draft);
+            if root.problem != "" {
+                root.refused += 1;
+                return;
+            }
+        }
+        panel.close();
+        if root.effect != root.current { root.chosen(root.effect); }
+        if rename { root.renamed(root.draft); }
+    }
+
+    IconButton {
+        icon: Icons.gear;
+        label: @tr("Choose an Effect");
+        enabled: root.enabled;
+        takes-focus: true;
+        clicked => {
+            root.effect = root.current;
+            root.draft = root.name;
+            root.problem = "";
+            panel.show();
+        }
+    }
+
+    panel := PopupWindow {
+        x: -root.absolute-position.x;
+        y: root.page.top - root.absolute-position.y;
+        width: root.page.right;
+        height: root.page.bottom - root.page.top;
+        close-policy: close-on-click-outside;
+        forward-focus: modes;
+        DialogKeys {
+            cancel => { panel.close(); }
+            Rectangle {
+                background: Theme.shadow;
+                TouchArea {
+                    clicked => { panel.close(); }
+                }
+            }
+            Rectangle {
+                x: parent.width - self.width;
+                width: min(root.page.right - root.page.left, 450px);
+                background: Theme.popup;
+                TouchArea { }
+                VerticalLayout {
+                    Rectangle {
+                        height: 44px;
+                        background: Theme.panel-header;
+                        IconButton {
+                            x: 12px;
+                            width: 24px;
+                            height: 24px;
+                            icon: Icons.chevron-right;
+                            label: @tr("Back");
+                            clicked => { panel.close(); }
+                        }
+                        Label {
+                            x: 48px;
+                            width: parent.width - 60px;
+                            text: @tr("Choose an Effect");
+                            font-size: 16px;
+                        }
+                    }
+                    if root.named: HorizontalLayout {
+                        padding: 12px;
+                        spacing: 10px;
+                        Label {
+                            text: @tr("Name");
+                            horizontal-stretch: 0;
+                        }
+                        TextField {
+                            property <int> refused: root.refused;
+                            horizontal-stretch: 1;
+                            label: @tr("Name");
+                            value: root.draft;
+                            max-length: root.name-limit;
+                            live: true;
+                            changed refused => { self.focus(); }
+                            edited(value) => {
+                                root.draft = value;
+                                root.problem = "";
+                            }
+                        }
+                    }
+                    if root.problem != "": HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        padding-bottom: 8px;
+                        Label {
+                            text: root.problem;
+                            color: Theme.not-met;
+                        }
+                    }
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        padding-top: root.named ? 0px : 12px;
+                        height: root.named ? 18px : 30px;
+                        Sample { pixels: root.sample(root.effect); }
+                    }
+                    list := Flickable {
+                        content-height: root.effects.length * 74px;
+                        content-y: clamp(-root.current * 74px, min(0px, self.height - self.content-height), 0px);
+                        accessible-role: AccessibleRole.list;
+                        accessible-label: @tr("Effect");
+                        accessible-delegate-focus: root.effect;
+                        for name[index] in root.effects: Rectangle {
+                            x: 12px;
+                            y: index * 74px + 6px;
+                            height: 68px;
+                            width: list.width - 28px;
+                            background: tap.has-hover ? Theme.tile-hover : Theme.field;
+                            border-radius: 6px;
+                            border-color: index == root.effect ? Theme.focus : Theme.field-border;
+                            border-width: index == root.effect ? 2px : 1px;
+                            accessible-role: list-item;
+                            accessible-label: name;
+                            accessible-description: root.description(index);
+                            accessible-item-selectable: true;
+                            accessible-item-selected: index == root.effect;
+                            accessible-action-default => { root.effect = index; }
+                            VerticalLayout {
+                                padding: 9px;
+                                spacing: 4px;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Label {
+                                        text: name;
+                                        font-weight: 600;
+                                    }
+                                    Sample {
+                                        width: 43%;
+                                        pixels: root.sample(index);
+                                    }
+                                }
+                                Label {
+                                    text: root.description(index);
+                                    color: Theme.text-dim;
+                                }
+                            }
+                            tap := TouchArea {
+                                clicked => { root.effect = index; modes.focus(); }
+                            }
+                        }
+                    }
+                    modes := ListKeys {
+                        width: 0px;
+                        height: 0px;
+                        count: root.effects.length;
+                        cursor <=> root.effect;
+                        row-height: 74px;
+                        view-height: list.height;
+                        viewport-y <=> list.content-y;
+                        chosen(index) => { root.confirm(); }
+                    }
+                    HorizontalLayout {
+                        padding: 12px;
+                        alignment: end;
+                        Button {
+                            text: @tr("Apply");
+                            clicked => { root.confirm(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component LightTitle inherits HorizontalLayout {
+    in property <PageArea> page;
+    in property <QuadroLight> light;
+    in property <int> scope;
+    in property <bool> enabled: true;
+    callback chosen(string, string);
+    alignment: start;
+    spacing: 8px;
+    Label { text: root.light.name; font-weight: 600; }
+    if root.light.effects.names.length > 0: EffectPicker {
+        page: root.page;
+        enabled: root.enabled;
+        scope: root.scope;
+        effects: root.light.effects.names;
+        current: root.light.effects.current;
+        description(index) => { root.light.effects.descriptions[index] }
+        sample(index) => { root.light.effects.samples[index] }
+        chosen(index) => { root.chosen(root.light.effects.key, "\{index}"); }
+    }
+}
+
 export enum BrightnessMode { slider, numeric, percent }
 
 export component Brightness inherits HorizontalLayout {
@@ -295,6 +530,7 @@ export component CopyEffect inherits VerticalLayout {
 }
 
 export component LightingEditor inherits VerticalLayout {
+    in property <PageArea> page;
     in property <length> room;
     property <bool> narrow: root.room < 840px;
     in property <bool> editing;
@@ -380,7 +616,13 @@ export component LightingEditor inherits VerticalLayout {
             col: root.narrow ? 0 : 1;
             title: root.current.effect;
             horizontal-stretch: 1;
-            Label { text: root.current.name; font-weight: 600; }
+            LightTitle {
+                page: root.page;
+                light: root.current;
+                scope: root.scope;
+                enabled: root.editing;
+                chosen(key, value) => { root.edit(key, value); }
+            }
             if root.current.colours.length > 1: Swatches { colours: root.current.colours; }
             if root.editing && root.capacity > 0: LedRange {
                 light: root.current;

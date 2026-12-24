@@ -8,6 +8,7 @@ import { RangeSlider } from "fans-page.slint";
 import { App, DeviceView, FanConfig, FanInput, FanReadings, FanSetup, FlowAddress, FollowChoice, QuadroChange } from "state.slint";
 import { ChannelEditor } from "quadro-names.slint";
 import { Lighting } from "quadro-lighting.slint";
+import { PageArea } from "workflow-lighting.slint";
 import { Backups, FeedReview, Sensors } from "quadro-sensors.slint";
 import { SpeedPeak } from "speed-scale.slint";
 import { Button, Expander, FanTile, HelpButton, Panel, SelectableText, Units, NumberField, Toggle, Slider } from "widgets.slint";
@@ -725,6 +726,7 @@ export component QuadroSetup inherits ReviewWorkflow {
     in property <length> room;
     in property <length> page-top;
     in property <length> page-height;
+    in property <PageArea> page;
     property <bool> fans: App.other-view == DeviceView.fans;
     property <bool> sensors: App.other-view == DeviceView.sensors;
     property <bool> names: App.other-view == DeviceView.names;
@@ -814,6 +816,7 @@ export component QuadroSetup inherits ReviewWorkflow {
     if root.names && root.editing && App.channel-names.length > 0: ChannelEditor { group <=> root.name-group; }
     if root.lighting && root.ready && !root.reviewing && App.light-rows.length > 0: Lighting {
         room: root.room;
+        page: root.page;
         editing: root.editing && App.can-light-quadro;
     }
     if root.details && root.ready && !root.reviewing && App.setup-comparison == "": Address { editing: root.editing; }

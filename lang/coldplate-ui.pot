@@ -606,10 +606,6 @@ msgstr ""
 msgid "Add Data to Chart"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/quadro/lighting.rs
-msgid "Add Effect"
-msgstr ""
-
 #: crates/coldplate-ui/ui/device-page.slint
 msgid "Add Linux Overview Page"
 msgstr ""
@@ -1204,7 +1200,7 @@ msgid "Applies before the service opens the device and runs automation."
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
-#: crates/coldplate-ui/ui/rgbpx-page.slint
+#: crates/coldplate-ui/ui/workflow-lighting.slint
 msgid "Apply"
 msgstr ""
 
@@ -1438,8 +1434,8 @@ msgstr ""
 
 #: collect_devices/source/collector.slint
 #: crates/coldplate-ui/ui/leakshield.slint
-#: crates/coldplate-ui/ui/rgbpx-page.slint
 #: crates/coldplate-ui/ui/workflow-actions.slint
+#: crates/coldplate-ui/ui/workflow-lighting.slint
 msgid "Back"
 msgstr ""
 
@@ -2594,7 +2590,7 @@ msgstr ""
 msgid "Choose a value under Data Sources and add it to the chart."
 msgstr ""
 
-#: crates/coldplate-ui/ui/rgbpx-page.slint
+#: crates/coldplate-ui/ui/workflow-lighting.slint
 msgid "Choose an Effect"
 msgstr ""
 
@@ -4799,11 +4795,10 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
-#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 #: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/farbwerk.slint
-#: crates/coldplate-ui/ui/rgbpx-page.slint
+#: crates/coldplate-ui/ui/workflow-lighting.slint
 msgid "Effect"
 msgstr ""
 
@@ -8305,8 +8300,8 @@ msgstr ""
 #: crates/coldplate-ui/ui/overview-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
-#: crates/coldplate-ui/ui/rgbpx-page.slint
 #: crates/coldplate-ui/ui/sensors-page.slint
+#: crates/coldplate-ui/ui/workflow-lighting.slint
 #: crates/coldplate-ui/ui/workflow-profiles.slint
 msgid "Name"
 msgstr ""
