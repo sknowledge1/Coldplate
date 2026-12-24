@@ -21,7 +21,7 @@ _Coldplate now installs new releases by itself unless switched off, and the OCTO
 - Send computer readings to an aquaero's software sensors, untested on real hardware ([#586](https://github.com/sknowledge1/Coldplate/pull/586))
 - Change QUADRO, aquaero, D5 NEXT and aquastream XT fans from the web page ([#551](https://github.com/sknowledge1/Coldplate/pull/551), [#553](https://github.com/sknowledge1/Coldplate/pull/553), [#571](https://github.com/sknowledge1/Coldplate/pull/571))
 - Undo changes on the web page; make an OCTO's fans, not its pumps, quieter or cooler ([#551](https://github.com/sknowledge1/Coldplate/pull/551), [#553](https://github.com/sknowledge1/Coldplate/pull/553), [#571](https://github.com/sknowledge1/Coldplate/pull/571))
-- Change the D5 NEXT's alarms and display, hold a target flow and switch four profiles ([#574](https://github.com/sknowledge1/Coldplate/pull/574), [#577](https://github.com/sknowledge1/Coldplate/pull/577), [#581](https://github.com/sknowledge1/Coldplate/pull/581))
+- Change D5 NEXT alarms and display, hold a flow, switch four profiles, untested on a pump ([#574](https://github.com/sknowledge1/Coldplate/pull/574), [#577](https://github.com/sknowledge1/Coldplate/pull/577), [#581](https://github.com/sknowledge1/Coldplate/pull/581))
 - Set D5 NEXT controller speed, start boost, hold minimum and rainbow, untested on a pump ([#596](https://github.com/sknowledge1/Coldplate/pull/596), [#600](https://github.com/sknowledge1/Coldplate/pull/600), [#604](https://github.com/sknowledge1/Coldplate/pull/604))
 - Restart the service after a crash or a hang, and log its last message at the next start ([#547](https://github.com/sknowledge1/Coldplate/pull/547), [#554](https://github.com/sknowledge1/Coldplate/pull/554), [#565](https://github.com/sknowledge1/Coldplate/pull/565))
 - Preview OCTO, QUADRO and farbwerk 360 effects; pick LED colours with a wheel and sliders ([#539](https://github.com/sknowledge1/Coldplate/pull/539), [#540](https://github.com/sknowledge1/Coldplate/pull/540), [#556](https://github.com/sknowledge1/Coldplate/pull/556), [#568](https://github.com/sknowledge1/Coldplate/pull/568), [#601](https://github.com/sknowledge1/Coldplate/pull/601))
@@ -30,7 +30,7 @@ _Coldplate now installs new releases by itself unless switched off, and the OCTO
 
 ### Removed
 
-- Remove most raw values, the Service page's sensor list and the web page's current chart ([#562](https://github.com/sknowledge1/Coldplate/pull/562), [#571](https://github.com/sknowledge1/Coldplate/pull/571))
+- Remove most raw values, the Service page's sensor list and the web page's chart of current ([#562](https://github.com/sknowledge1/Coldplate/pull/562), [#571](https://github.com/sknowledge1/Coldplate/pull/571))
 
 ### Fixed
 
@@ -39,7 +39,7 @@ _Coldplate now installs new releases by itself unless switched off, and the OCTO
 - Include the number typed last in Review Changes ([#602](https://github.com/sknowledge1/Coldplate/pull/602))
 - Ask before an override on the web page slows a pump ([#571](https://github.com/sknowledge1/Coldplate/pull/571))
 - Open the window from the tray, except in Flatpak, if the service started first ([#569](https://github.com/sknowledge1/Coldplate/pull/569))
-- Read OCTO 1020, longer D5 NEXT and LEAKSHIELD, and 51-byte aquastream XT data ([#529](https://github.com/sknowledge1/Coldplate/pull/529), [#545](https://github.com/sknowledge1/Coldplate/pull/545))
+- Open 51-byte aquastream XT settings; report OCTO 1020, longer D5 NEXT and LEAKSHIELD data ([#529](https://github.com/sknowledge1/Coldplate/pull/529), [#545](https://github.com/sknowledge1/Coldplate/pull/545))
 
 ## [0.7.0] - 2026-12-20
 

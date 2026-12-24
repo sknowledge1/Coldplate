@@ -158,7 +158,8 @@ drawn while nothing changes (frame times:
 ## Help out
 
 - 🧪 **Try it** and tell us what works. Use `--demo --demo-quadros 2` for an OCTO and two QUADROs.
-- 🔌 **Make a virtual copy of your devices** for our tests, with the
+- 🔌 **Make a virtual copy of your devices** for our tests, via
+  **Help → Create Device Report** or the
   [standalone collector](CONTRIBUTING.md#help-with-a-device).
   It asks before it tests or sends anything.
   [Request a missing control](https://github.com/sknowledge1/Coldplate/issues/new?template=device-support.yml).

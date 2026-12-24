@@ -15735,7 +15735,7 @@ msgstr "Der Grenzwert eines ausgeschalteten Alarms ändert sich ein wenig."
 
 #: crates/coldplate-ui/ui/d5next-pump.slint
 msgid "The limits have changes that are not saved."
-msgstr "Die Grenzen haben Änderungen, die noch nicht gespeichert sind."
+msgstr "Die Leistungsgrenzen haben Änderungen, die noch nicht gespeichert sind."
 
 #: crates/coldplate-ui/ui/aquaero.slint
 #: crates/coldplatectl/src/aquaero.rs
