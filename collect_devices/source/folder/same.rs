@@ -116,7 +116,7 @@ pub(crate) fn pages_wanted(devices: &[String]) -> Option<String> {
     Some(if cfg!(windows) {
         // i18n: {0} lists devices
         trf(
-            "The project has none yet of: {0}. Read them only if the Windows software already opens them for you.",
+            "The project has no pages yet of: {0}. Read them only if the Windows software already opens them for you.",
             &[&names],
         )
     } else {

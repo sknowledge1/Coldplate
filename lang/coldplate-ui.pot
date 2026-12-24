@@ -16056,7 +16056,7 @@ msgstr ""
 
 #. {0} lists devices
 #: collect_devices/source/folder/same.rs
-msgid "The project has none yet of: {0}. Read them only if the Windows software already opens them for you."
+msgid "The project has no pages yet of: {0}. Read them only if the Windows software already opens them for you."
 msgstr ""
 
 #: collect_devices/source/send.rs
