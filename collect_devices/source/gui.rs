@@ -343,12 +343,7 @@ impl Session {
         }
         let model = self.report.devices[index].model;
         let same = self.report.devices.iter().filter(|d| d.model == model);
-        let shown = if model == "Unknown model" {
-            tr("Unknown model")
-        } else {
-            model.to_owned()
-        };
-        ask::numbered(&shown, same.count(), place(index))
+        ask::numbered(&tr(model), same.count(), place(index))
     }
 
     fn label(&self, index: usize) -> String {
@@ -542,8 +537,8 @@ impl Session {
     }
 
     fn names<'a>(&self, copies: impl Iterator<Item = &'a Recording>) -> String {
-        let names: Vec<_> = copies.map(|copy| ask::label(&self.copies, copy)).collect();
-        names.join(", ")
+        let names = copies.map(|copy| ask::label(&self.copies, copy));
+        names.collect::<Vec<_>>().join(", ")
     }
 
     fn pages(&mut self, ui: &Collector) {
@@ -555,8 +550,7 @@ impl Session {
                 }
                 News::Done(copies, done) => (copies, done),
             };
-            let without = copies.iter().filter(|copy| copy.pages.is_none());
-            let without = self.names(without);
+            let without = self.names(copies.iter().filter(|copy| copy.pages.is_none()));
             let message = match done {
                 Ok(()) if without.is_empty() => String::new(),
                 Ok(()) => trf("The Windows software shows no pages of {0}.", &[&without]),

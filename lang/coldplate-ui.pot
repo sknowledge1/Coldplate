@@ -18041,7 +18041,6 @@ msgid "Unknown mode {}"
 msgstr ""
 
 #: collect_devices/source/Linux/testing.rs
-#: collect_devices/source/gui.rs
 msgid "Unknown model"
 msgstr ""
 
