@@ -15064,6 +15064,11 @@ msgstr ""
 msgid "The saved aquaero choice changed. Check the System page and choose again."
 msgstr ""
 
+#. about the saved maximum of a fan's speed bar and chart; "Automatic" and "Manual" are the choices of "Speed scale" in the Status section
+#: crates/coldplate-ui/ui/fans-page.slint
+msgid "The saved maximum of the speed bar and chart. It applies while the speed scale is Manual, and in Automatic until a peak is recorded. It does not limit the fan."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro/feeds.rs
 msgid "The saved source has no usable temperature."
 msgstr ""
@@ -19840,6 +19845,7 @@ msgid "{0} rpm"
 msgstr ""
 
 #. how long the statistics look back; s is short for seconds
+#: crates/coldplate-ui/src/controller.rs
 #: crates/coldplate-ui/src/controller/aquaero.rs
 #: crates/coldplate-ui/src/controller/d5next/display.rs
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
