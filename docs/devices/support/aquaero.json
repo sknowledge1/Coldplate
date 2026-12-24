@@ -60,6 +60,10 @@
       "result": "The service sent a simulated CPU temperature to software sensor 6 of one of two stand-ins, once per second. A negative value kept its sign. Losing the source stopped the reports. A refused write was reported, and sending resumed after it and after a restart with the USB order exchanged. The read-only unit and all settings stayed unchanged. In the demo we chose a source and turned it off again. No report has been sent to a real aquaero. Its timeout, fallback and handling of missing values need a hardware test."
     },
     {
+      "part": "aquaero timeout and fallback",
+      "result": "On USB stand-ins for an aquaero 5 and 6 the window changed the timeout alone, the fallback alone and both. Only their bytes changed among 2707, and undo restored every byte, also after a service restart. The other unit stayed unchanged. A report changed since the review blocked the write. A lost reply was reported as unconfirmed, and a new reading showed the change. Sending from the service paused during the write and went on. In the demo a sensor reached its new fallback at its new timeout. The limits of 30 to 3600 s and 0 to 100 °C are Coldplate's own. No hardware test."
+    },
+    {
       "part": "aquaero controllers",
       "result": "Three [settings reports](docs/devices/aquaero-protocol.md#controllers-and-presets) held 12 curves with 16 points each. Only one curve had a source. It drove fans 5 to 7 on aquabus. With a stand-in, the window and CLI read all 16 points, identified those slots and matched fan 8 to PID 2. Settings rebuilt from #144's original configuration traced software sensor 1 to fan 3, sensor 2 to slot 8 and sensor 6 to slots 5 to 7. The curve display and software sensor tracing still need live checks."
     },

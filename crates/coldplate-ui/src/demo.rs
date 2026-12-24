@@ -1,5 +1,6 @@
 mod aquaero_feed;
 mod aquaero_move;
+mod aquaero_software;
 mod aquastream_xt;
 mod controller;
 mod d5next;
@@ -511,6 +512,7 @@ pub struct Device {
     aquaero_mode: Option<(AquaeroSettings, ModeChange)>,
     aquaero_assignment: Option<(AquaeroSettings, Assignment)>,
     aquaero_move: Option<(AquaeroSettings, coldplate_ipc::aquaero::ControllerChange)>,
+    aquaero_software: Option<(AquaeroSettings, coldplate_ipc::aquaero::SoftwareChange)>,
     aquaero_preset: Option<(AquaeroSettings, PresetChange)>,
     aquaero_shared_preset: Option<(AquaeroSettings, SharedPresetChange)>,
     aquaero_target: Option<(AquaeroSettings, TargetChange)>,
@@ -668,12 +670,6 @@ fn aquaero_settings(demo: Option<DemoAquaero>) -> AquaeroSettings {
         target: targets[0].target,
     };
     aquabus[4] = pair.control;
-    let mut software_users: [SoftwareUsers; 8] = Default::default();
-    software_users[0] = SoftwareUsers {
-        controllers: vec![aquabus[3]],
-        slots: vec![8],
-        ..SoftwareUsers::default()
-    };
     let mut controllers = Controllers {
         aquabus: Some(aquabus),
         aquabus_fans: Some(std::array::from_fn(|slot| BusFan {
@@ -710,7 +706,7 @@ fn aquaero_settings(demo: Option<DemoAquaero>) -> AquaeroSettings {
             fallback: Some(5000),
             timeout: 300,
         }; 8],
-        software_users: Some(software_users),
+        software_users: Some(aquaero_software::users(aquabus[3])),
     };
     let preset = Control::Preset {
         number: 13,
@@ -898,6 +894,7 @@ fn aquaero_setup(
         temperatures: None,
         sources: None,
         previous_controller: None,
+        previous_software: None,
         revision: None,
     }
 }
@@ -2031,6 +2028,7 @@ impl Device {
             aquaero_mode: None,
             aquaero_assignment: None,
             aquaero_move: None,
+            aquaero_software: None,
             aquaero_preset: None,
             aquaero_shared_preset: None,
             aquaero_target: None,
@@ -2117,6 +2115,7 @@ impl Device {
             }
         }
         snapshot.previous_controller = self.previous_aquaero_move();
+        snapshot.previous_software = self.previous_aquaero_software();
         snapshot.previous_preset = self
             .aquaero_preset
             .as_ref()
@@ -2344,6 +2343,9 @@ impl Device {
         }
         | Request::SetAquaeroSharedPreset {
             ref serial, query, ..
+        }
+        | Request::SetAquaeroSoftware {
+            ref serial, query, ..
         } = request
         {
             let serial = serial.clone();
@@ -2373,6 +2375,8 @@ impl Device {
                 self.change_aquaero_shared_assignment(edit)
             } else if let Request::SetAquaeroController { edit, .. } = request {
                 self.change_aquaero_controller(edit)
+            } else if let Request::SetAquaeroSoftware { edit, .. } = request {
+                self.change_aquaero_software(edit)
             } else if let Request::SetAquaeroPreset { edit, .. } = request {
                 self.change_aquaero_preset(edit)
             } else if let Request::SetAquaeroSharedPreset { edit, .. } = request {
@@ -2753,6 +2757,7 @@ impl Device {
             (self.aquaero_drift + noise.next() * 0.2 - self.aquaero_drift * 0.05).clamp(-1.0, 1.0);
         let mut made_up = aquaero_readings(AQUAERO_STATUS, self.aquaero_drift, noise);
         let fed = &self.aquaero_fed;
+        aquaero_software::rest(&self.aquaero_setup, &mut made_up.software_sensors);
         fed.show(0, &self.aquaero_setup, &mut made_up.software_sensors, time);
         self.aquaero_temperatures = made_up.sources();
         for (fan, output) in made_up.fans.iter_mut().zip(self.aquaero_setup.outputs) {

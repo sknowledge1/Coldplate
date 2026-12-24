@@ -860,6 +860,13 @@ impl Controller {
                 &value
             )
         );
+        connect!(
+            c,
+            app,
+            on_review_aquaero_software,
+            |this, sensor, fallback, timeout| this
+                .review_aquaero_software(sensor, fallback, timeout)
+        );
         connect!(c, app, on_apply_aquaero, |this, fan_only, slots_checked| {
             this.apply_aquaero(fan_only, slots_checked)
         });
@@ -1216,6 +1223,7 @@ impl Controller {
             window
                 .global::<App>()
                 .set_can_edit_aquaero_controller(false);
+            window.global::<App>().set_can_edit_aquaero_software(false);
             window.global::<App>().set_can_edit_aquaero_preset(false);
             window
                 .global::<App>()
@@ -1613,6 +1621,9 @@ impl Controller {
                     );
                     window.global::<App>().set_can_edit_aquaero_shared_target(
                         protocol >= coldplate_ipc::AQUAERO_SHARED_TARGET_SINCE,
+                    );
+                    window.global::<App>().set_can_edit_aquaero_software(
+                        protocol >= coldplate_ipc::AQUAERO_SOFTWARE_SINCE,
                     );
                     window.global::<App>().set_can_edit_aquaero_preset(
                         protocol >= coldplate_ipc::AQUAERO_PRESET_SINCE,

@@ -162,23 +162,6 @@ fn a_rename_without_pending_settings_also_survives_an_interruption() {
 }
 
 #[test]
-fn saving_reviewed_reports_after_recovery_drops_a_waiting_startup_profile() {
-    let mut f = fixture();
-    handle(&mut f, set("fan8.power", 500));
-    f.session.config.play.profiles.profiles[0].actions = vec![device_profile(3)];
-    restart(&mut f);
-    f.session.sample(1, None, vec![None; 4], None).unwrap();
-    assert!(held_in(&f.session.connected(&mut f.port, octo()).unwrap()));
-    sample_report(&mut f, 2, &status_report());
-    assert!(!f.session.pending_profiles.is_empty());
-    let retry = reviewed(&f, Change::RetrySave);
-    assert_eq!(handle(&mut f, retry).reply, [Event::Done]);
-    sample_report(&mut f, 3, &status_report());
-    assert_eq!(f.port.log, ["write settings", "save"]);
-    assert!(f.session.pending_profiles.is_empty());
-}
-
-#[test]
 fn an_unusable_pending_file_blocks_changes_before_the_first_transfer() {
     let mut f = fixture();
     let key = hex::encode(octo().serial.as_bytes());

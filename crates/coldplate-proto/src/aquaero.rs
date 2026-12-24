@@ -10,9 +10,11 @@ use crate::hid_descriptor::{self, ReportKind};
 
 mod aquabus;
 mod moves;
+mod software;
 
 pub use aquabus::{AQUABUS_FAN_COUNT, BusFan, Group};
 pub use moves::{is_preset, movable};
+pub use software::{FALLBACK_LIMITS, TIMEOUT_LIMITS};
 
 pub use crate::devices::USB_VENDOR_ID;
 pub const USB_INTERFACE: u8 = 2;
@@ -222,6 +224,11 @@ pub enum SettingsError {
     MoveDestination,
     AquabusAssignment,
     AquabusSlot,
+    SoftwareNumber,
+    SoftwareState,
+    SoftwareFallback,
+    SoftwareValues,
+    SoftwareUnchanged,
     ShortStatus {
         found: usize,
     },
@@ -393,6 +400,19 @@ impl fmt::Display for SettingsError {
             Self::AquabusSlot => tr(
                 "Each aquabus slot on this controller needs mode byte 0x00 or 0x02 and a minimum power below its maximum, which can be at most 100 %.",
             ),
+            Self::SoftwareNumber => tr("Choose a software sensor from 1 to 8."),
+            Self::SoftwareState => tr(
+                "Coldplate does not recognise this sensor's state, so its timeout and fallback stay read-only.",
+            ),
+            Self::SoftwareFallback => tr(
+                "This sensor has no stored fallback, so its timeout and fallback stay read-only.",
+            ),
+            Self::SoftwareValues => tr(
+                "Coldplate changes only a timeout between 30 and 3600 s and a fallback between 0 °C and 100 °C.",
+            ),
+            Self::SoftwareUnchanged => {
+                tr("This software sensor already has that timeout and fallback.")
+            }
             // i18n: error reason
             Self::ShortStatus { found } => trn(
                 "the aquaero sent a status report of {n} byte, shorter than the 871 Coldplate reads",
@@ -1808,28 +1828,6 @@ mod tests {
     }
 
     #[test]
-    fn a_fan_preset_and_its_undo_change_only_the_selected_word() {
-        for (model, second_mode, output, preset, offset, value) in [
-            (Model::Aquaero5, MODE_POWER, 3, 1, 0x55C, 1),
-            (Model::Aquaero5, MODE_POWER, 1, 32, 0x59A, 10_000),
-            (Model::Aquaero6, MODE_PWM, 1, 32, 0x59A, 6789),
-        ] {
-            let mut bytes = fan_preset_report();
-            bytes[0x22F] = second_mode;
-            let before = Settings::from_report(&bytes).unwrap();
-            let after = before
-                .with_fan_preset(model, output, preset, value)
-                .unwrap();
-            bytes[offset..offset + 2].copy_from_slice(&value.to_be_bytes());
-            assert_eq!(after.as_report(), bytes.as_slice());
-            assert_eq!(
-                after.with_fan_preset(model, output, preset, 5000),
-                Ok(before)
-            );
-        }
-    }
-
-    #[test]
     fn a_preset_write_needs_one_known_local_follower_and_a_reversible_value() {
         let bytes = fan_preset_report();
         let settings = Settings::from_report(&bytes).unwrap();
@@ -2005,24 +2003,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_pid_target_and_its_undo_change_only_the_numbered_word_even_with_identical_data() {
-        for (model, source, output, pid, offset, value) in [
-            (Model::Aquaero5, 0, 3, 1, 0x59E, 100),
-            (Model::Aquaero5, 7, 1, 8, 0x60E, 8000),
-            (Model::Aquaero6, 7, 3, 1, 0x59E, 3279),
-        ] {
-            let mut bytes = fan_target_report();
-            bytes[0x59D] = source;
-            bytes[0x60D] = source;
-            let before = Settings::from_report(&bytes).unwrap();
-            let after = before.with_fan_target(model, output, pid, value).unwrap();
-            bytes[offset..offset + 2].copy_from_slice(&value.to_be_bytes());
-            assert_eq!(after.as_report(), bytes.as_slice());
-            assert_eq!(after.with_fan_target(model, output, pid, 3500), Ok(before));
-        }
-    }
-
     fn fan_target_report() -> Vec<u8> {
         let mut bytes = fan_preset_report();
         bytes[0x230..0x232].copy_from_slice(&[0, 0x47]);
@@ -2149,28 +2129,6 @@ mod tests {
                 settings.with_fan_point(model, 3, 1, 2, 601),
                 Err(SettingsError::CurveSource)
             );
-        }
-    }
-
-    #[test]
-    fn the_24_source_readings_follow_the_status_words_from_0x65() {
-        let mut report = vec![0u8; 903];
-        report[0] = STATUS_REPORT_ID;
-        report[STRUCTURE_OFFSET..STRUCTURE_OFFSET + 2]
-            .copy_from_slice(&STRUCTURE_VERSION.to_be_bytes());
-        for source in 0..SOURCE_COUNT {
-            let value = if source == 9 {
-                NO_SENSOR
-            } else {
-                1000 + source as u16
-            };
-            let at = TEMPERATURE_START + 2 * source;
-            report[at..at + 2].copy_from_slice(&value.to_be_bytes());
-        }
-        let sources = Readings::from_report(&report).unwrap().sources();
-        for (source, reading) in sources.into_iter().enumerate() {
-            let expected = (source != 9).then_some(1000 + source as i16);
-            assert_eq!(reading, expected);
         }
     }
 

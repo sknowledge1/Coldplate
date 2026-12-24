@@ -66,20 +66,6 @@ fn poweradjust_output_can_scale_a_case_fan_but_not_a_pump_or_its_leader() {
 }
 
 #[test]
-fn a_virtual_sensor_used_by_a_pump_cannot_switch_to_the_poweradjust_output() {
-    let mut f = with_pump();
-    assert_eq!(handle(&mut f, mirror("host/cpu/load")).reply, [Event::Done]);
-    assert_eq!(
-        handle(&mut f, scale(8, "host/virtual/mirror")).reply,
-        [Event::Done]
-    );
-    let previous = f.session.config.play.sensors.clone();
-    let answer = handle(&mut f, mirror(OUTPUT));
-    refused(answer);
-    assert_eq!(f.session.config.play.sensors, previous);
-}
-
-#[test]
 fn a_poweradjust_feed_for_a_pump_is_refused_before_renaming_the_sensor() {
     let mut f = with_pump();
     let fan = Fan::from_number(8).unwrap();

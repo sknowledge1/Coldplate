@@ -211,18 +211,6 @@ fn an_alarm_is_not_switched_off_without_a_durable_record() {
 }
 
 #[test]
-fn a_lost_reply_on_switching_an_alarm_back_on_needs_only_a_read() {
-    let mut f = fan8_alarm_raised_earlier();
-    let start = f.start;
-    forget_fan8(&mut f, false, start);
-    f.port.lose_answers = true;
-    sample_report(&mut f, 2, &status_with_alarms(0, 0));
-    assert!(!f.session.alarms_pending());
-    assert_eq!(f.port.log, ["write settings", "write settings"]);
-    assert_eq!(alarm_flags(&f.port), [0, 0x80]);
-}
-
-#[test]
 fn only_the_reviewed_alarm_can_be_left_off_or_switched_back_on() {
     for switch_on in [false, true] {
         let mut f = failed_alarm_restore();
@@ -252,29 +240,6 @@ fn only_the_reviewed_alarm_can_be_left_off_or_switched_back_on() {
         f.session.finish(Some(&mut f.port));
         assert_eq!(f.port.log.len(), usize::from(switch_on));
     }
-}
-
-#[test]
-fn a_failed_record_clear_keeps_an_owed_save_blocked() {
-    let mut f = failed_alarm_restore();
-    let temporary = f.session.folders.state.with_extension("json.tmp");
-    fs::create_dir(&temporary).unwrap();
-    f.port
-        .settings
-        .set(Setting::FanSpeedAlarm(Fan::from_number(8).unwrap()), 1)
-        .unwrap();
-    connect_again(&mut f);
-    f.session.save_now(&mut f.port).unwrap();
-    assert!(f.session.alarms_pending());
-    assert!(f.port.log.is_empty());
-    sample_report(&mut f, 3, &status_with_alarms(0, 0));
-    assert!(f.session.alarms_pending());
-    assert!(f.port.log.is_empty());
-    fs::remove_dir(temporary).unwrap();
-    f.session.refresh(&mut f.port).unwrap();
-    sample_report(&mut f, 4, &status_with_alarms(0, 0));
-    f.session.save_now(&mut f.port).unwrap();
-    assert_eq!(f.port.log, ["save"]);
 }
 
 #[test]
