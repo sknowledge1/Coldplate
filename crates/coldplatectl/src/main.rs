@@ -34,6 +34,7 @@ mod record;
 mod recovery;
 mod reports;
 mod saving;
+mod software_values;
 mod through;
 
 use clap::{Parser, Subcommand};

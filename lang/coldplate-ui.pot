@@ -16,6 +16,11 @@ msgstr ""
 msgid "  controller {0} %"
 msgstr ""
 
+#. coldplatectl status, after a number from the device; {0} is the code of a unit Coldplate does not know
+#: crates/coldplatectl/src/software_values.rs
+msgid " (unknown unit {0})"
+msgstr ""
+
 #. printed by coldplatectl after a device's firmware version; {0} and {1} list version numbers such as "1020, 1021"
 #: crates/coldplate-proto/src/versions.rs
 msgid "(Coldplate was tested on firmware {0}; other projects' work was done on {1})"
