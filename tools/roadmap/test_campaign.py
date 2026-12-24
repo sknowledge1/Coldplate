@@ -384,6 +384,84 @@ class CampaignTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.command("check", token, "one")
 
+    def test_amend_reserves_one_file_until_release(self):
+        self.seed([*self.build("a", "b"), sample("later", paths=["extra.rs"], value=1, resource="build")])
+        token = self.cycle()
+        before = self.dispatch(1)
+        owner = before["a"]["owner"]
+        state = read(self.c.statefile)
+        for job in state["jobs"].values():
+            job["preflight"] = {"head": "old"}
+        persist(self.c.statefile, state)
+        note = "The same control also uses this file"
+        result = self.command("amend", token, "b", owner=owner, path="extra.rs", note=note)
+        self.assertNotEqual(before["b"]["scope"], result["scope"])
+        self.assertEqual(result["attempts"], 0)
+        state = read(self.c.statefile)
+        self.assertEqual(state["events"][-1]["detail"], dict(owner=owner, path="extra.rs", reason=note))
+        self.assertTrue(all("preflight" not in job for job in state["jobs"].values()))
+        self.command("check", token, "a")
+        queue = work.schedule(self.tasks, read(self.c.queuefile), 4)
+        self.assertFalse(queue["selected"])
+        self.c.control("redirect", self.now, "full-speed")
+        self.assertFalse(self.dispatch(2))
+        self.c.control("redirect", self.now, "hardware-lab")
+        self.c.control("redirect", self.now, "full-speed")
+        resumed = self.dispatch(2)
+        self.assertEqual(set(resumed), {"a", "b"})
+        self.assertEqual(resumed["b"]["paths"], ["demo.rs", "extra.rs"])
+        self.assertEqual(resumed["b"]["owner"], owner)
+        self.command("block", self.cycle(), "b", note="Wait for hardware")
+        self.assertEqual(set(self.dispatch(2)), {"later"})
+
+    def test_a_resumed_bundle_cannot_take_back_a_file_now_in_use(self):
+        self.seed([*self.build("a", "b"), sample("later", paths=["extra.rs"], value=1, resource="build")])
+        token = self.cycle()
+        owner = self.dispatch(1)["a"]["owner"]
+        self.command("amend", token, "b", owner=owner, path="extra.rs", note="The second setting uses this file")
+        self.c.control("redirect", self.now, "hardware-lab")
+        self.prioritise(later=0)
+        self.c.control("redirect", self.now, "full-speed")
+        resumed = self.dispatch(2)
+        self.assertEqual(set(resumed), {"a", "later"})
+        self.assertEqual(resumed["a"]["owner"], owner)
+        self.assertEqual(read(self.c.statefile)["waiting"]["b"]["extra_paths"], ["extra.rs"])
+
+    def test_amend_refuses_conflicts_and_stale_authority(self):
+        self.seed([*self.build("a"), sample("desk", paths=["shared"])])
+        token = self.cycle()
+        owner = self.dispatch(1)["a"]["owner"]
+        worker = self.command("lend", token, "a")["token"]
+        before = read(self.c.queuefile)
+
+        def refused(who=token, **args):
+            fields = dict(owner=owner, path="new.rs", note="Test the same control") | args
+            with self.assertRaises(ValueError):
+                self.command("amend", who, "a", **fields)
+            self.assertEqual(read(self.c.queuefile), before)
+            self.assertNotIn("extra_paths", read(self.c.statefile)["jobs"]["a"])
+
+        refused(worker)
+        refused(owner="someone")
+        refused(note=" ")
+        for path in ("shared/x.rs", "demo.rs", "/tmp", "../file", "./", "x/../file", "dir/", "a#b"):
+            refused(path=path)
+        self.c.flag.touch()
+        refused()
+        self.c.flag.unlink()
+        state = read(self.c.statefile)
+        state["jobs"]["a"].update(phase="published", pr=42)
+        persist(self.c.statefile, state)
+        refused()
+        state["jobs"]["a"].update(phase="working")
+        del state["jobs"]["a"]["pr"]
+        persist(self.c.statefile, state)
+        persist(self.c.folder / "scope.json", {})
+        refused()
+        persist(self.c.folder / "scope.json", scope(self.tasks))
+        self.now += LIMITS["idle_seconds"]
+        refused()
+
     def test_research_scope_and_renewal(self):
         self.seed([sample("one", resource="build"), sample("two")])
         self.dispatch(1)

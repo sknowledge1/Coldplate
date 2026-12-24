@@ -34,7 +34,7 @@ use crate::pages::model::{
     starter_poweradjust3, starter_pump, starter_quadro, whole_degrees,
 };
 use crate::pages::palette::Colour;
-use crate::pages::render::{self, Shown};
+use crate::pages::render::{self, FAN_MARGINS, Shown};
 use crate::pages::ring::{self, Cap};
 use crate::pages::{icons, page_import};
 use crate::{AxisTick, PageElement, PageInfo, Pages, Prim, PropRow, RingFace, RingStretch, Swatch};
@@ -42,7 +42,6 @@ use crate::{AxisTick, PageElement, PageInfo, Pages, Prim, PropRow, RingFace, Rin
 mod edit;
 
 pub(super) use edit::connect as connect_editing;
-const FAN_MARGINS: (f32, f32) = (150.0, 54.0);
 const FAN_SAMPLES: usize = 300;
 const NO_VALUE: &str = "- - -";
 

@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Did the collector leave a setting changed? Open it again first. It offers to put your settings back.
-        If you sent [a copy of your devices](https://github.com/sknowledge1/Coldplate/issues/68), link the pull request here.
+        If you sent [a copy of your devices](https://github.com/sknowledge1/Coldplate/blob/main/CONTRIBUTING.md#help-with-a-device), link the pull request here.
         Keep serial numbers, personal details, screenshots, backups and raw diagnostic output private.
         [Report security problems privately](https://github.com/sknowledge1/Coldplate/security/advisories/new).
   - type: textarea

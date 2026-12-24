@@ -34,7 +34,7 @@
     "idle_seconds": 1800,
     "minimum_free_gib": 30
   },
-  "standing": ["implementation", "architecture", "compatible dependencies", "testing", "assignment", "review", "branch publication", "merge verified PRs"],
-  "reserved": ["changes of scope", "breaking user workflows", "expenses", "commercial dependencies", "releases", "tags", "visibility", "exceptional external communications"],
+  "standing": ["implementation", "architecture", "compatible dependencies", "testing", "assignment", "review", "branch publication", "merge verified PRs", "intentional breaking changes within scope"],
+  "reserved": ["changes of scope", "expenses", "commercial dependencies", "releases", "tags", "visibility", "exceptional external communications"],
   "prohibited": ["firmware upgrades", "ordinary code comments", "personal data in Git", "Flathub submissions", "interfering with other processes"]
 }

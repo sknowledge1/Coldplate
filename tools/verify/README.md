@@ -25,17 +25,21 @@ Each target gets its own budget.
 | edit | 15 seconds | Affected targets |
 | pr | 60 seconds | Affected targets, with 240 seconds for changed parsers |
 | parser | 240 seconds | Affected targets |
-| background | 30 minutes | All |
-| overnight | 4 hours | All |
-| release | 8 hours | All |
+| manual | 30 minutes, or `--seconds` | All |
+
+Start a manual run only when the maintainer asks for one. Pull requests,
+nightly checks and releases never need it. For an hour on one target:
+
+```sh
+python3 -B tools/verify/fuzz.py manual --target request --seconds 3600
+```
 
 Use `--target request` to select one target. Repeat the option for more.
 Use `--jobs 2` to bound concurrency. Cargo slots still apply.
 Use `--storage` with a private directory outside the checkout for a standalone clone.
 Each run replays saved failures first. Corpora persist across branches.
-Short tiers keep 32 MB of freed memory under watch to save RAM. The three
-longest keep the sanitizer's default.
-The three longest tiers always run fresh. Use `--fresh` for shorter runs.
+Short tiers keep 32 MB of freed memory under watch to save RAM. Manual runs
+keep the sanitizer's default and always run fresh. Use `--fresh` for the others.
 
 ## Review the window
 
