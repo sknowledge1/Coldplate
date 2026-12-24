@@ -388,11 +388,15 @@ mod saved {
         (parent, ui, session)
     }
 
-    fn test(ui: &Collector, session: &mut Session, mut end: impl FnMut() -> bool) {
+    fn test(ui: &Collector, session: &mut Session, end: impl FnMut() -> bool) {
         let (tests, running) = started(&session.copies);
         session.testing.tests = tests;
         session.testing.running = Some(running);
         view(ui, TestsView::Running);
+        follow(ui, session, end);
+    }
+
+    fn follow(ui: &Collector, session: &mut Session, mut end: impl FnMut() -> bool) {
         for _ in 0..2000 {
             session.poll(ui);
             if end() {
@@ -442,6 +446,25 @@ mod saved {
         open(&ui, &mut session);
         assert!(ui.get_message().starts_with("Could not save the copy: "));
         assert_eq!(saved()[0].files, last[0].files);
+        std::fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
+    fn a_second_run_that_is_stopped_leaves_the_saved_copy_as_it_is() {
+        let (parent, ui, mut session) = prepared("stopped-window");
+        test(&ui, &mut session, || ui.get_step() == 1);
+        let whole = saved();
+        assert!(holds(&whole, "fixtures/octo-1021/reactions.jsonl"));
+        let state = ui.global::<TestsState>();
+        test(&ui, &mut session, || {
+            state.get_test() == testing::title("expiry")
+        });
+        session.testing.running.iter().for_each(Running::stop);
+        follow(&ui, &mut session, || ui.get_step() == 1);
+        assert!(saved()[0].files == whole[0].files);
+        let told = state.get_results().row_data(1).unwrap();
+        let kept = "The results of the earlier run are kept.";
+        assert_eq!(told.lines.row_data(0).unwrap(), kept);
         std::fs::remove_dir_all(parent).unwrap();
     }
 
