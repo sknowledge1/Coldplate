@@ -161,6 +161,29 @@ fn tests_go_on_above_the_pump_power_that_moves_no_water() {
 }
 
 #[test]
+fn a_flow_meter_of_its_own_raises_only_the_power_of_the_slow_pump() {
+    let mut octo = Device::new(OCTO, 1020);
+    octo.flows_from = 5_000;
+    let mut meter = Device::new(HIGH_FLOW, 1017);
+    meter.flow = 1_800;
+    let mut all = vec![Device::new(D5_NEXT, 1027), octo, meter];
+    for (serial, device) in (1..).zip(&mut all) {
+        device.serial = (serial, serial);
+    }
+    let world = World::new(all.clone());
+    let report = go(&world, &Folder::new(), &Table::default());
+    assert_eq!(report.stopped, None);
+    assert!(report.units.iter().all(|unit| unit.whole));
+    let floors = [0, 1].map(|n| report.units[n].facts.flow_floor);
+    assert_eq!(floors, [None, Some(5_000)]);
+    let least = [(0, 1), (1, 6)].map(|(n, pump)| world.device(n).least[pump]);
+    assert_eq!(least, [PUMP_FLOOR, 4_500]);
+    for (n, device) in all.iter().enumerate() {
+        assert_back(&world.device(n), device, "after the run");
+    }
+}
+
+#[test]
 fn flow_that_does_not_come_back_at_full_power_ends_the_tests() {
     for (product, pump) in [(OCTO, 6), (QUADRO, 2), (D5_NEXT, 1)] {
         let mut device = Device::new(product, 1020);

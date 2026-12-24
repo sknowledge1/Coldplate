@@ -52,6 +52,7 @@ pub(super) struct Device {
     pub warm: i32,
     pub flow: u16,
     pub flows_from: u16,
+    dry: bool,
     pub pressure: i16,
     pub alarm: u16,
     pub expires: Duration,
@@ -210,6 +211,7 @@ impl Device {
             warm: 3_000,
             flow: 0,
             flows_from: 0,
+            dry: false,
             pressure: 0,
             alarm: 0,
             expires: Duration::from_secs(if product == QUADRO { 7 } else { 15 }),
@@ -363,6 +365,11 @@ impl Device {
         }
     }
 
+    fn slow(&self) -> bool {
+        let mut loads = self.loads.iter().zip(&self.spins);
+        loads.any(|(l, s)| *l == Load::Pump && s.power < self.flows_from)
+    }
+
     fn status(&mut self, now: Duration) -> Vec<u8> {
         let len = match self.product {
             OCTO => 327,
@@ -391,8 +398,7 @@ impl Device {
             .filter(|(l, _)| matches!(l, Load::Pump | Load::Stuck | Load::Weak))
             .map(|(_, s)| u32::from(s.rpm))
             .sum();
-        let slow = |(l, s): (&Load, &Spin)| *l == Load::Pump && s.power < self.flows_from;
-        let flow = if self.loads.iter().zip(&self.spins).any(slow) {
+        let flow = if self.slow() {
             0
         } else {
             (u32::from(self.flow) * pumps / 4_800) as u16
@@ -446,8 +452,9 @@ impl Device {
                 put(&mut r, 0x8D, self.alarm);
             }
             HIGH_FLOW => {
-                put(&mut r, 0x51, self.flow);
-                put(&mut r, 0x53, self.flow);
+                let flow = if self.dry { 0 } else { self.flow };
+                put(&mut r, 0x51, flow);
+                put(&mut r, 0x53, flow);
                 put(&mut r, 0x55, warm);
                 put(&mut r, 0x57, 0x7FFF);
             }
@@ -606,7 +613,11 @@ impl Time for World {
         while inner.now < end {
             inner.now = end.min(inner.now + Duration::from_millis(250));
             let now = inner.now;
-            inner.devices.iter_mut().for_each(|d| d.pass(now));
+            let dry = inner.devices.iter().any(Device::slow);
+            for device in &mut inner.devices {
+                device.dry = dry;
+                device.pass(now);
+            }
         }
     }
 }
