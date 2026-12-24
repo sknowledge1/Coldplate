@@ -99,7 +99,7 @@ preflight for the bundle. The amended reservation belongs to this
 assignment. The backlog and approval stay the same.
 
 Each command below takes the token and task first. Name any member of a
-bundle. Commands except `block` and `amend` act on every member, and `preflight`
+bundle. Commands except `block`, `reopen` and `amend` act on every member, and `preflight`
 checks all their reserved paths.
 
 | Command | Remaining arguments and result |

@@ -3,6 +3,9 @@
 Run these tools from a linked checkout with Python 3.11 or later.
 Keep reports, inputs and screenshots private.
 
+`visual.py --capture`, `demo.py` and `lab.py run` need the maintainer's
+private test harness. Everyone else can use `coldplate --demo --snapshot FILE`.
+
 ## Reuse a result
 
 [Changed checks](../check-changed.py) can reuse passing local tests and
@@ -174,3 +177,44 @@ A failed lookup leaves the last controls and a recording in the run folder.
 For live edits, build with `COLDPLATE_CARGO_LIVE=1 tools/dev cargo build -p coldplate-ui`
 and add `--live` to the interactive demo. Live sessions produce no completion
 record. Use the normal build for verification.
+
+## How checks reach GitHub
+
+Verification runs locally. A maintainer checks the proposed merge
+against the current base and records an independent review. The local
+publisher sends the **Check** result to GitHub for that revision.
+A missing result holds the merge. Review and verification cover the same
+revision. A change to the base or head requires a fresh comparison.
+
+One exception saves rounds when several changes are ready together. A
+change may be verified and reviewed on top of the one ahead of it before
+that one merges. Up to three such changes can follow one that was verified
+normally. Each keeps both results if:
+
+- It merges without a conflict, and the real merge has the same files and
+  diff as the tested one.
+- Only the squashes of the changes ahead reached `main`, each exactly as
+  reviewed.
+- The checking tools, build environment, tested binaries, title and
+  description are unchanged.
+- The evidence is less than 24 hours old.
+- The changes ahead that merged since then leave `Cargo.lock`,
+  `rust-toolchain.toml`, `tools/dev`, `.cargo/` and the AppImage container
+  file alone.
+
+Otherwise verify and review it again.
+
+Rust changes also need a workspace build with the minimum version in
+`Cargo.toml` and the dependency policy check. Test the bench commands
+separately. Check package metadata and shell scripts when their inputs
+change. Review dependencies weekly. Dependabot opens one pull request
+for the crates and one for the GitHub actions each month.
+
+GitHub Actions runs three workflows in the background. No merge waits
+for them. Each can also be started by hand from the Actions tab.
+
+| Workflow | What it does |
+|---|---|
+| CodeQL | Looks for security problems once a day, in the workflows, Python and Rust. GitHub's default setup must stay off in the settings. |
+| Clean build | Runs Clippy and the tests on `main` once a week, on a fresh machine without a cache. |
+| Reproduce | [Builds a release's AppImage again](../../docs/08_releasing.md#how-the-packages-are-built) when the release is published. |

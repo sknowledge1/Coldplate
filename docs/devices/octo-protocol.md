@@ -114,9 +114,8 @@ to the device file. Older versions, and a program without it, keep it
 per handle only. A read-back after 150 ms worked once. The minimum is **open**.
 
 The manufacturer specifies **25 W per output and 100 W total**.
-[Save a baseline](../../CONTRIBUTING.md#testing-on-a-real-device) and
-restore it byte for byte. Test only an unused output. Stop if an alarm
-changes an output.
+Follow [testing on a real device](../../CONTRIBUTING.md#testing-on-a-real-device).
+Stop if an alarm changes an output.
 
 ### Saving
 

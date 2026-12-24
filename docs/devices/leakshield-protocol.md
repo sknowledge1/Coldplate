@@ -76,5 +76,5 @@ Put `--serial NUMBER` before the command with multiple devices.
 | Sender | Requirements |
 |---|---|
 | **Sensors → Review Changes** | Confirm selected readings. Service sends every 10 s with matching status within 3 s and firmware ≥1000. Stops unless subsequent reports confirm values within 3 s. |
-| `coldplatectl leakshield feed --rpm N --flow L`, [bench build](adding-a-device.md#implementation) only | Once or every 10 s. Before each packet reject missing or ambiguous USB serial, mismatched device, missing or short report, firmware 1 or rpm below 1000 without `--force`. Other firmware below 1000 only warns. |
+| `coldplatectl leakshield feed --rpm N --flow L`, [bench build](adding-a-device.md#bench-commands) only | Once or every 10 s. Before each packet reject missing or ambiguous USB serial, mismatched device, missing or short report, firmware 1 or rpm below 1000 without `--force`. Other firmware below 1000 only warns. |
 | `feed` after sending | A mismatch at 1.5 s warns but continues. Matching numbers alone cannot confirm units. |
