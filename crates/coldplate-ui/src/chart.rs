@@ -4,6 +4,7 @@ use std::fmt::Write as _;
 pub struct History {
     pub area: String,
     pub line: String,
+    pub lone: String,
     pub pan_max: f32,
 }
 
@@ -43,6 +44,7 @@ pub fn history(
 
     let mut area = String::with_capacity(values.len() * 16);
     let mut line = String::with_capacity(values.len() * 16);
+    let mut lone = String::new();
     let mut in_run = false;
     let mut last_x = 0.0;
     for (index, value) in values.iter().enumerate() {
@@ -57,6 +59,15 @@ pub fn history(
                     let _ = write!(line, "M{x:.1} {y:.1} ");
                     let _ = write!(area, "M{x:.1} {height:.1} L{x:.1} {y:.1} ");
                     in_run = true;
+                    if values.get(index + 1).is_none_or(Option::is_none) {
+                        let x = x.min(width - 3.0);
+                        let y = y.clamp(2.0, (height - 3.0).max(2.0));
+                        let (left, right, top, bottom) = (x - 1.0, x + 1.0, y - 1.0, y + 1.0);
+                        let _ = write!(
+                            lone,
+                            "M{left:.1} {top:.1} L{right:.1} {top:.1} L{right:.1} {bottom:.1} L{left:.1} {bottom:.1} Z "
+                        );
+                    }
                 }
                 last_x = x;
             }
@@ -74,6 +85,7 @@ pub fn history(
     History {
         area,
         line,
+        lone,
         pan_max: (total - width).max(0.0),
     }
 }
