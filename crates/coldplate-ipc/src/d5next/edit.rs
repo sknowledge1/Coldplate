@@ -1,5 +1,5 @@
 use coldplate_proto::d5next::{
-    AlarmField, Channel, FanField, LED_EFFECT_LEN, LED_PLACE_LEN, SensorField, Settings,
+    AlarmField, Channel, FanField, LED_EFFECT_LEN, LED_PLACE_LEN, Mode, SensorField, Settings,
 };
 use coldplate_proto::octo::{Effect, Hsv, LedRecord};
 use serde::{Deserialize, Serialize};
@@ -278,6 +278,10 @@ pub fn changes_flow_sensor(before: &Settings, after: &Settings) -> bool {
         .any(|field| field.get(before) != field.get(after))
 }
 
+pub fn changes_pump_flow(before: &Settings, after: &Settings) -> bool {
+    after.control(Channel::Pump).mode == Mode::Flow && changes_flow_sensor(before, after)
+}
+
 impl Snapshot {
     pub fn use_offsets_only(&mut self) {
         let Some(current) = self.current() else {
@@ -350,7 +354,7 @@ impl Snapshot {
 pub enum Edit {
     Lighting(LightingEdit),
     Calibration(Calibration),
-    Sensors(PageEdit),
+    Sensors(PumpEdit),
     Alarms(PageEdit),
     Display(PageEdit),
     Fan(FanEdit),
@@ -362,10 +366,10 @@ impl Edit {
     pub fn read(&self) -> u32 {
         match self {
             Self::Calibration(edit) => edit.read,
-            Self::Sensors(edit) | Self::Alarms(edit) | Self::Display(edit) => edit.read,
+            Self::Alarms(edit) | Self::Display(edit) => edit.read,
             Self::Lighting(edit) => edit.read,
             Self::Fan(edit) => edit.read,
-            Self::Pump(edit) => edit.read,
+            Self::Sensors(edit) | Self::Pump(edit) => edit.read,
             Self::Profile(edit) => edit.read,
         }
     }
@@ -416,9 +420,24 @@ impl Edit {
     }
 
     pub fn apply(&self, snapshot: &Snapshot) -> Result<Settings, String> {
+        let unconfirmed = || {
+            Err(tr(
+                "Confirm the pump change and the lowest output it allows.",
+            ))
+        };
         match self {
             Self::Calibration(edit) => snapshot.calibrated(edit.offset),
-            Self::Sensors(edit) => snapshot.sensors(&edit.changes),
+            Self::Sensors(edit) => {
+                let after = snapshot.sensors(&edit.changes)?;
+                if !edit.confirm_pump
+                    && snapshot
+                        .current()
+                        .is_none_or(|before| changes_pump_flow(&before, &after))
+                {
+                    return unconfirmed();
+                }
+                Ok(after)
+            }
             Self::Alarms(edit) => snapshot.alarms(&edit.changes),
             Self::Display(edit) => snapshot.display(&edit.changes),
             Self::Lighting(edit) => snapshot.lighting(&edit.lighting),
@@ -436,9 +455,7 @@ impl Edit {
                 }
                 Ok(after)
             }
-            Self::Pump(_) | Self::Profile(_) => Err(tr(
-                "Confirm the pump change and the lowest output it allows.",
-            )),
+            Self::Pump(_) | Self::Profile(_) => unconfirmed(),
         }
     }
 }
@@ -712,6 +729,36 @@ mod tests {
         assert_eq!(state.sensors(&undo), Ok(unknown));
         state.alarms = Some(0x100);
         assert!(state.sensors(&undo).is_err());
+    }
+
+    #[test]
+    fn a_flow_change_that_steers_the_pump_needs_its_confirmation_also_in_a_restore() {
+        let (mut bytes, mut state) = sensor_state([0, 0x93, 0, 0, 0xff, 0xe7]);
+        let edit = |changes: &[SettingChange], confirm_pump| {
+            Edit::Sensors(PumpEdit {
+                read: 1,
+                changes: changes.to_vec(),
+                confirm_pump,
+            })
+        };
+        let virtual_flow = [change("flow-pulses", 0)];
+        assert!(edit(&virtual_flow, false).apply(&state).is_ok());
+        bytes[0x96] = 3;
+        seal_report(&mut bytes);
+        state.settings = hex::encode(&bytes);
+        state.previous_sensors = vec![change("flow-pulses", 333)];
+        state.original_sensors = vec![change("flow-pulses", 173), change("offset", 0)];
+        for changes in [
+            &virtual_flow[..],
+            &[change("flow-correction", 1000)],
+            &state.previous_sensors,
+            &state.original_sensors,
+        ] {
+            assert!(edit(changes, false).apply(&state).is_err(), "{changes:?}");
+            assert_eq!(edit(changes, true).apply(&state), state.sensors(changes));
+            assert!(state.sensors(changes).is_ok());
+        }
+        assert!(edit(&[change("offset", 50)], false).apply(&state).is_ok());
     }
 
     #[test]

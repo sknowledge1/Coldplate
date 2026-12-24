@@ -14,7 +14,10 @@ know the pulse rate of a combination, it says so and keeps your previous
 choice. A sensor with an unknown pulse rate stays until you choose
 another one. A flow sensor uses the fan connector in place of a fan.
 The page and the review warn if the flow alarm or the pump depends on
-the flow. Coldplate cannot start the flow calibration. An older service
+the flow. If the pump follows the flow, another sensor or correction can
+take it down to its minimum power. The review then names the lowest
+output and asks you to confirm it. A restore does the same. An offset
+alone does not ask. Coldplate cannot start the flow calibration. An older service
 changes only the offset. This is untested on a real pump.
 
 **Flow** under **Pump → Mode** holds a flow from 50 to 300 l/h. It needs

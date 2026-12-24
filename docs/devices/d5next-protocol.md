@@ -107,13 +107,15 @@ A review holds for one firmware and power-up count.
 | Stored coolant limit outside 5..50 °C | It must match the undo files again before writing. |
 | `no-write` error | The worker refused before sending settings. |
 | Fan or pump | Confirm the fan connector, or the lowest pump output. |
+| Flow sensor or correction in flow mode | Confirm the lowest pump output, also in a restore. |
 | Undo | Pump and fan are separate groups. The coolant offset, flow sensor and flow correction share one history, so older offset undo files still work. Undo keeps the other groups. A page offers it only while the profile it was made in is active. |
 | Profiles | The service keeps all four per serial and firmware. It fills missing ones from the first read. |
 | Profile switch | It writes the whole stored report with the new number and stages its own pair. |
 | Verified change | It updates the active profile if both matched before. |
 
 From protocol 71 a flow sensor or correction travels in its own request,
-with the offset if that changed too. An offset alone keeps the older
+with the offset if that changed too. In flow mode it needs
+`confirm_pump`, like a pump edit. An offset alone keeps the older
 request. With an older service the window locks the flow sensor, and
 refuses a backup or profile that would change it. How the pump reacts to
 these words is unmeasured. Coldplate does not start the flow calibration.

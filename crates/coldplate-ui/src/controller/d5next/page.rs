@@ -1,7 +1,7 @@
 use coldplate_ipc::SettingChange;
 use coldplate_ipc::d5next::{
-    Calibration, Edit, PageEdit, Snapshot, alarm_changes, changes_flow_sensor, display_changes,
-    sensor_changes,
+    Calibration, Edit, PageEdit, PumpEdit, Snapshot, alarm_changes, changes_flow_sensor,
+    changes_pump_flow, display_changes, sensor_changes,
 };
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::d5next::{
@@ -208,6 +208,7 @@ fn sensors(before: &Settings, draft: &Settings) -> D5Sensors {
         fittings: i32::from(choice.is_some_and(|choice| choice.small_fittings)),
         minds_fittings: choice.is_some_and(|choice| choice.sensor.minds_fittings()),
         uses: flow_uses(draft).into(),
+        steers_pump: changes_pump_flow(before, draft),
         connector: if pulses == 0 {
             String::new()
         } else {
@@ -291,21 +292,28 @@ impl Group {
         }
     }
 
-    pub(super) fn edit(self, read: u32, before: &Settings, after: &Settings) -> Edit {
+    pub(super) fn edit(
+        self,
+        read: u32,
+        before: &Settings,
+        after: &Settings,
+        confirm_pump: bool,
+    ) -> Edit {
         if self == Self::Sensors && !changes_flow_sensor(before, after) {
             return Edit::Calibration(Calibration {
                 read,
                 offset: after.coolant_correction_centidegrees(),
             });
         }
-        let page = PageEdit {
-            read,
-            changes: self.changes(before, after),
-        };
+        let changes = self.changes(before, after);
         match self {
-            Self::Sensors => Edit::Sensors(page),
-            Self::Alarms => Edit::Alarms(page),
-            Self::Display => Edit::Display(page),
+            Self::Sensors => Edit::Sensors(PumpEdit {
+                read,
+                changes,
+                confirm_pump,
+            }),
+            Self::Alarms => Edit::Alarms(PageEdit { read, changes }),
+            Self::Display => Edit::Display(PageEdit { read, changes }),
         }
     }
 

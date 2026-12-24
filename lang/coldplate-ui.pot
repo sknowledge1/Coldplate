@@ -6987,6 +6987,7 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/d5next-profiles.slint
 #: crates/coldplate-ui/ui/d5next-pump.slint
+#: crates/coldplate-ui/ui/d5next.slint
 msgid "I checked that this loop is safe at the lowest output above."
 msgstr ""
 
@@ -19472,6 +19473,7 @@ msgstr ""
 msgid "Without a USB serial number, Coldplate can only show readings from Linux."
 msgstr ""
 
+#: crates/coldplate-ipc/src/d5next/source.rs
 #: crates/coldplate-ui/ui/d5next-pump.slint
 msgid "Without a flow reading the pump may stay at its minimum power instead of the fallback power."
 msgstr ""

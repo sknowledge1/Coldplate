@@ -35,7 +35,7 @@ enum Request {
     SetD5NextSensors {
         serial: String,
         query: u32,
-        edit: d5next::PageEdit,
+        edit: d5next::PumpEdit,
     },
     SetD5NextAlarms {
         serial: String,

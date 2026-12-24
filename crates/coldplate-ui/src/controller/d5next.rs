@@ -428,8 +428,11 @@ impl Controller {
                 read,
                 lighting: Lighting::from(draft),
             }),
+            (DeviceView::Sensors, Some(confirm_pump)) if app.get_can_calibrate_d5() => {
+                Group::Sensors.edit(read, &before, draft, confirm_pump)
+            }
             (view, None) => match Group::of(view).filter(|group| group.editable(&app)) {
-                Some(group) => group.edit(read, &before, draft),
+                Some(group) => group.edit(read, &before, draft, false),
                 None => return,
             },
             _ => return,

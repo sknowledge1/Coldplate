@@ -289,6 +289,7 @@ mod tests {
         let mut bytes = [0; SETTINGS_REPORT_LEN];
         bytes[0] = SETTINGS_REPORT_ID;
         bytes[0x29..0x2f].copy_from_slice(&[0, 0x93, 0, 0, 0xff, 0xe7]);
+        bytes[0x96] = 3;
         seal_report(&mut bytes);
         let current = Settings::from_report(&bytes).unwrap();
         let state = Snapshot::new(&status, &current);
@@ -325,6 +326,15 @@ mod tests {
             assert!(!file.keeps_unknown(&current));
             match file.preview(&state, Page::Sensors).unwrap() {
                 Some(change) => {
+                    let edit = |confirm_pump| {
+                        Edit::Sensors(PumpEdit {
+                            read: 1,
+                            changes: sensor_changes(&current, &change.settings),
+                            confirm_pump,
+                        })
+                    };
+                    assert_eq!(edit(false).apply(&state).is_err(), kept.is_none());
+                    assert_eq!(edit(true).apply(&state).as_ref(), Ok(&change.settings));
                     assert_eq!((change.settings, change.count), (sealed(expected), count));
                 }
                 None => assert_eq!(count, 0),

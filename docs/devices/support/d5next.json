@@ -54,7 +54,7 @@
     },
     {
       "part": "D5 NEXT flow sensor and correction",
-      "result": "Simulated only: every sensor type, the correction, undo of an unknown pulse rate after a restart, a backup, a profile switch and an older service. The pulse rates match a recording of the Windows software. No real pump or flow sensor tested."
+      "result": "Simulated only: every sensor type, the correction, undo of an unknown pulse rate after a restart, a backup, a profile switch, an older service and the confirmation while the pump follows the flow. The pulse rates match a recording of the Windows software. No real pump or flow sensor tested."
     },
     {
       "part": "D5 NEXT settings",

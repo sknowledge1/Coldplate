@@ -882,6 +882,8 @@ impl Controller {
         connect!(c, app, on_edit_d5_page, |this, field, value| this
             .edit_d5_page(&field, &value));
         connect!(c, app, on_save_d5_page, |this| this.save_d5_control(None));
+        connect!(c, app, on_save_d5_sensors, |this, confirmed| this
+            .save_d5_control(Some(confirmed)));
         connect!(c, app, on_choose_d5_profile, |this, number| this
             .choose_d5_profile(number));
         connect!(c, app, on_switch_d5_profile, |this, pump, fan| this

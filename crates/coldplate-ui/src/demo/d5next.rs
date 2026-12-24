@@ -6,6 +6,7 @@ use coldplate_proto::checksum::seal_report;
 use super::{Device, LINUX_DEVICES};
 
 const LOWEST_VIRTUAL_FLOW: u16 = 800;
+const LOWEST_VIRTUAL_SPEED: u16 = 3000;
 
 fn demo_flow(rpm: u16, correction: i32) -> u16 {
     (i32::from(rpm) * 4 * (10_000 + correction) / 150_000) as u16
@@ -352,12 +353,14 @@ impl Device {
         let mut pump = demo_pump();
         pump.coolant_centidegrees = self.pump.coolant;
         let mut lowest = LOWEST_VIRTUAL_FLOW;
+        let mut slowest = LOWEST_VIRTUAL_SPEED;
         let mut correction = 0;
         if let Some(settings) = self.pump.current() {
             use coldplate_ipc::d5next::source::{Inputs, source_missing};
             use coldplate_proto::d5next::{Channel, Mode, SensorField};
             if !settings.measures_flow_without_a_sensor() {
                 lowest = 0;
+                slowest = 0;
             }
             correction = SensorField::FlowCorrection.get(&settings).max(-9_999);
             let inputs = Inputs::from(&pump);
@@ -393,10 +396,10 @@ impl Device {
                     }
                     (Mode::Flow, Channel::Pump) => {
                         let target = control.flow_decilitres.unwrap_or_default();
-                        let wanted = if target < lowest {
+                        let speed = f32::from(target) * 37_500.0 / (10_000 + correction) as f32;
+                        let wanted = if target < lowest || speed < f32::from(slowest) {
                             0
                         } else {
-                            let speed = f32::from(target) * 37_500.0 / (10_000 + correction) as f32;
                             (speed * 100.0 / 47.0 + 5.0) as u16
                         };
                         wanted
@@ -432,8 +435,8 @@ impl Device {
                 }
             }
         }
-        pump.flow_decilitres_per_hour =
-            Some(demo_flow(pump.pump.rpm, correction)).filter(|flow| *flow >= lowest);
+        pump.flow_decilitres_per_hour = Some(demo_flow(pump.pump.rpm, correction))
+            .filter(|flow| pump.pump.rpm >= slowest && *flow >= lowest);
         pump
     }
 }
