@@ -5,10 +5,19 @@ use coldplate_ipc::Event;
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::state::Recovery;
 
+use crate::play::Runtime;
 use crate::state::Carried;
 
 use super::alarms::{alarm_switches, switched_alarms};
 use super::{Config, EventLog, Note, Outcome, Port, SHUTDOWN_STREAK, Session, Shown, State};
+
+pub(super) struct StartingPoint {
+    pub(super) input_values: Vec<f64>,
+    pub(super) active_profile: u8,
+    pub(super) start_profile: Option<u8>,
+    pub(super) runtime: Runtime,
+    pub(super) resumed: bool,
+}
 
 impl Session {
     pub(super) fn note_unexpected_end(&mut self) {
@@ -53,7 +62,35 @@ impl Session {
         self.keep_state();
     }
 
-    pub(super) fn carried_over(state: &State) -> Option<&Carried> {
+    pub(super) fn starting_point(config: &Config, state: &State) -> StartingPoint {
+        let mut start = StartingPoint {
+            input_values: Self::starting_inputs(&config.play.inputs, state),
+            active_profile: 0,
+            start_profile: Self::startup_profile(config, state),
+            runtime: Runtime::new(&config.play),
+            resumed: false,
+        };
+        let Some(carried) = Self::carried_over(state) else {
+            return start;
+        };
+        for (value, input) in start.input_values.iter_mut().zip(&config.play.inputs) {
+            if let Some(kept) = carried.inputs.get(&input.id) {
+                *value = input.fitted(*kept);
+            }
+        }
+        if let Some(profile) = carried
+            .profile
+            .filter(|profile| *profile == 0 || config.play.profiles.has(*profile))
+        {
+            start.active_profile = profile;
+            start.start_profile = None;
+        }
+        start.runtime.resume_rules(&carried.rules);
+        start.resumed = true;
+        start
+    }
+
+    fn carried_over(state: &State) -> Option<&Carried> {
         let carried = state.stored.carried.as_ref()?;
         (crate::state::boot_id()? == carried.boot).then_some(carried)
     }

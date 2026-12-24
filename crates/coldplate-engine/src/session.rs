@@ -500,29 +500,7 @@ impl Session {
                 events.note(&trf("Cannot save {0}: {1}", &[&path.display(), &error]));
             }
         }
-        let mut input_values = Self::starting_inputs(&config.play.inputs, &state);
-        let mut start_profile = Self::startup_profile(&config, &state);
-        let mut active_profile = 0;
-        let carried = Self::carried_over(&state);
-        if let Some(carried) = carried {
-            for (value, input) in input_values.iter_mut().zip(&config.play.inputs) {
-                if let Some(kept) = carried.inputs.get(&input.id) {
-                    *value = input.fitted(*kept);
-                }
-            }
-            if let Some(profile) = carried
-                .profile
-                .filter(|profile| *profile == 0 || config.play.profiles.has(*profile))
-            {
-                active_profile = profile;
-                start_profile = None;
-            }
-        }
-        let mut runtime = Runtime::new(&config.play);
-        if let Some(carried) = carried {
-            runtime.resume_rules(&carried.rules);
-        }
-        let resumed = carried.is_some();
+        let start = Self::starting_point(&config, &state);
         let log_dir = folders.logs.clone();
         if let Ok(entries) = fs::read_dir(&log_dir) {
             let old: Vec<PathBuf> = entries
@@ -542,7 +520,7 @@ impl Session {
             host_sensors: Self::all_sensors(&hardware, &config),
             quadro_packets: Vec::new(),
             aquaero_packets: Vec::new(),
-            runtime,
+            runtime: start.runtime,
             virtual_last: Self::starting_sensors(
                 &config.play.sensors,
                 &state,
@@ -583,11 +561,11 @@ impl Session {
             logs: logs::Logs::default(),
             prune_at: 0,
             automatic: exports::Automatic::default(),
-            input_values,
-            active_profile,
+            input_values: start.input_values,
+            active_profile: start.active_profile,
             pending_profiles: HashSet::new(),
-            start_profile,
-            resumed,
+            start_profile: start.start_profile,
+            resumed: start.resumed,
             state,
             events,
             outputs,
