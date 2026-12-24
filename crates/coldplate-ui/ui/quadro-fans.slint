@@ -6,13 +6,12 @@ import { Editors, InputSpec } from "controller-editors.slint";
 import { ChannelHistory, ModeTiles } from "fan-parts.slint";
 import { RangeSlider } from "fans-page.slint";
 import { App, DeviceView, FanConfig, FanInput, FanReadings, FanSetup, FlowAddress, FollowChoice, QuadroChange } from "state.slint";
-import { ChannelEditor } from "quadro-names.slint";
+import { ChannelEditor, ChannelField } from "quadro-names.slint";
 import { Lighting } from "quadro-lighting.slint";
 import { PageArea } from "workflow-lighting.slint";
 import { Backups, FeedReview, Sensors } from "quadro-sensors.slint";
 import { SpeedPeak } from "speed-scale.slint";
-import { Button, Expander, FanTile, HelpButton, Panel, SelectableText, Units, NumberField, Toggle, Slider } from "widgets.slint";
-import { Picker } from "props.slint";
+import { Button, Expander, FanTile, HelpButton, Panel, Radio, SelectableText, Units, NumberField, Toggle, Slider } from "widgets.slint";
 import { Icons } from "icons.slint";
 import { Theme } from "theme.slint";
 
@@ -105,8 +104,6 @@ component FanStatus inherits Panel {
             volts: root.live.volts,
             amps: root.live.amps,
         };
-        top-watts: 15;
-        top-amps: 2.5;
         speed-fraction: root.live.speed-fraction;
         top: root.live.speed-scale.top;
         // i18n: a screen reader's name for the chart of a fan's last minutes; {0} is its speed, {1} its current, both with their units
@@ -174,7 +171,7 @@ component InputStatus inherits VerticalLayout {
 component Confirmation inherits VerticalLayout {
     property <bool> aquabus: App.quadro-address.from != App.quadro-address.to;
     property <FlowAddress> review;
-    property <bool> check-outputs: !root.aquabus && App.other-view != DeviceView.names && !App.only-lighting;
+    property <bool> check-outputs: !root.aquabus && !App.naming && App.other-view != DeviceView.names && !App.only-lighting;
     callback back();
     property <bool> checked;
     spacing: 8px;
@@ -235,6 +232,7 @@ component Field inherits HorizontalLayout {
     spacing: 6px;
     ControllerInput {
         width: 82px;
+        enabled: !App.naming;
         scope: App.setup-session * 100 + App.other-fan * 20 + root.slot;
         label: root.label;
         spec: root.spec;
@@ -299,7 +297,7 @@ component CurveSetup inherits VerticalLayout {
         height: 260px;
         setup: root.setup;
         reading: App.fan-inputs[App.other-fan];
-        editing: !root.automatic;
+        editing: !root.automatic && !App.naming;
         listed: false;
         selected <=> root.point;
         edited(field, value) => { App.edit-setup(App.other-fan, field, value); }
@@ -448,6 +446,7 @@ component Mode inherits Panel {
         Label { text: @tr("Output power"); }
         Field { label: @tr("Output power"); spec: Editors.quadro-power; value: root.fan.power; }
         PowerSlider {
+            enabled: !App.naming;
             spec: Editors.quadro-power;
             value: root.fan.power;
             edited(value) => { App.edit-setup(App.other-fan, self.spec.key, value); }
@@ -539,81 +538,10 @@ component Mode inherits Panel {
     }
 }
 
-component Setup inherits Panel {
+component Limits inherits VerticalLayout {
     in property <FanConfig> fan;
     in property <bool> editing;
-    callback rename();
-    property <FanReadings> live: App.other-fans[App.other-fan];
-    property <bool> automatic: root.live.speed-scale.automatic;
-    property <bool> following: root.fan.mode >= 3;
-    foldable: true;
-    title: @tr("Fan Setup");
-    HorizontalLayout {
-        alignment: start;
-        spacing: 15px;
-        height: 25px;
-        Label {
-            width: 72px;
-            text: @tr("Name");
-        }
-        Label { text: root.live.name; }
-        if root.editing && App.can-name-quadro: Button {
-            // i18n: a button beside a fan's or sensor's name: opens the page where names are changed
-            text: @tr("Rename…");
-            enabled: App.setup-review == "";
-            clicked => { root.rename(); }
-        }
-    }
-    HorizontalLayout {
-        alignment: start;
-        spacing: 15px;
-        height: 25px;
-        HorizontalLayout {
-            spacing: 6px;
-            Label { text: @tr("Top of the speed scale"); }
-            if !root.following: VerticalLayout {
-                alignment: center;
-                HelpButton {
-                    label: @tr("Top of the speed scale");
-                    // i18n: about the saved maximum of a fan's speed bar and chart; "Automatic" is the switch beside it
-                    text: @tr("The saved maximum of the speed bar and chart. With Automatic on, it applies until a peak is recorded. Then both end just above the peak. It does not limit the fan.");
-                }
-            }
-        }
-        NumberField {
-            width: 70px;
-            scope: App.setup-session * 100 + App.other-fan * 20;
-            label: @tr("Top of the speed scale");
-            unit: "rpm";
-            enabled: root.editing && !(root.following && root.automatic);
-            value: root.following && root.automatic ? root.live.speed-scale.top : root.fan.chart-max;
-            maximum: 65535;
-            step: 100;
-            refuse-outside: true;
-            edited(value) => { App.edit-setup(App.other-fan, "chart-maximum-speed", value); }
-        }
-        Label { text: "rpm"; }
-        if root.live.speed-scale.key != "": Toggle {
-            text: @tr("Automatic");
-            on: root.automatic;
-            toggled(on) => { App.set-speed-scale(root.live.speed-scale.key, on); }
-        }
-    }
-    if root.live.speed-scale.key != "": HorizontalLayout {
-        alignment: start;
-        spacing: 15px;
-        height: 25px;
-        SpeedPeak { scale: root.live.speed-scale; }
-    }
-    HorizontalLayout {
-        alignment: start;
-        Toggle {
-            text: @tr("Full power until it turns");
-            enabled: root.editing;
-            on: root.fan.start-boost;
-            toggled(on) => { App.edit-setup(App.other-fan, "start-boost", on ? 1 : 0); }
-        }
-    }
+    spacing: 10px;
     HorizontalLayout {
         spacing: 10px;
         height: 25px;
@@ -679,31 +607,165 @@ component Setup inherits Panel {
     }
 }
 
+component Setup inherits Panel {
+    in property <FanSetup> setup;
+    in property <bool> editing;
+    in property <bool> nameable;
+    property <FanReadings> live: App.other-fans[App.other-fan];
+    property <bool> automatic: root.live.speed-scale.automatic;
+    property <FanConfig> fan: root.setup.fan;
+    property <bool> following: root.fan.mode >= 3;
+    property <bool> preset: root.fan.mode == 0;
+    property <string> reason: root.limits-warning != "" ? root.limits-warning
+        : root.setup.limits-pending ? @tr("The limits have changes that are not saved.") : "";
+    property <bool> limits-open;
+    property <int> output: App.other-fan;
+    in property <string> limits-warning;
+
+    function follow-reason() {
+        if root.reason != "" { root.limits-open = true; }
+    }
+
+    init => { root.follow-reason(); }
+    changed reason => { root.follow-reason(); }
+    changed output => { root.follow-reason(); }
+    foldable: true;
+    title: @tr("Fan Setup");
+    ChannelField {
+        key: "fan\{App.other-fan + 1}";
+        name: root.live.name;
+        enabled: root.nameable;
+        label-width: 72px;
+    }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 15px;
+        height: 25px;
+        HorizontalLayout {
+            spacing: 6px;
+            Label { text: @tr("Top of the speed scale"); }
+            if !root.following: VerticalLayout {
+                alignment: center;
+                HelpButton {
+                    label: @tr("Top of the speed scale");
+                    // i18n: about the saved maximum of a fan's speed bar and chart; "Automatic" is the switch beside it
+                    text: @tr("The saved maximum of the speed bar and chart. With Automatic on, it applies until a peak is recorded. Then both end just above the peak. It does not limit the fan.");
+                }
+            }
+        }
+        NumberField {
+            width: 70px;
+            scope: App.setup-session * 100 + App.other-fan * 20;
+            label: @tr("Top of the speed scale");
+            unit: "rpm";
+            enabled: root.editing && !(root.following && root.automatic);
+            value: root.following && root.automatic ? root.live.speed-scale.top : root.fan.chart-max;
+            maximum: 65535;
+            step: 100;
+            refuse-outside: true;
+            edited(value) => { App.edit-setup(App.other-fan, "chart-maximum-speed", value); }
+        }
+        Label { text: "rpm"; }
+        if root.live.speed-scale.key != "": Toggle {
+            text: @tr("Automatic");
+            on: root.automatic;
+            toggled(on) => { App.set-speed-scale(root.live.speed-scale.key, on); }
+        }
+    }
+    if root.live.speed-scale.key != "": HorizontalLayout {
+        alignment: start;
+        spacing: 15px;
+        height: 25px;
+        SpeedPeak { scale: root.live.speed-scale; }
+    }
+    HorizontalLayout {
+        alignment: start;
+        Toggle {
+            text: @tr("Full power until it turns");
+            enabled: root.editing;
+            on: root.fan.start-boost;
+            toggled(on) => { App.edit-setup(App.other-fan, "start-boost", on ? 1 : 0); }
+        }
+    }
+    if root.preset: HorizontalLayout {
+        alignment: start;
+        spacing: 15px;
+        height: 25px;
+        Expander {
+            // i18n: opens the minimum, maximum and fallback power of a pump or fan
+            text: @tr("Limits");
+            open: root.limits-open;
+            clicked => { root.limits-open = !root.limits-open; }
+        }
+        if root.limits-warning == "" && root.reason != "": Label {
+            text: root.reason;
+            color: Theme.text-dim;
+        }
+    }
+    if root.limits-warning != "": Label { text: root.limits-warning; color: Theme.warning; }
+    if root.preset && !root.limits-open: Label {
+        text: @tr("Minimum {0} %, maximum {1} %, fallback {2} %", (root.fan.min-power / 100).to-fixed(2),
+            (root.fan.max-power / 100).to-fixed(2), (root.fan.fallback / 100).to-fixed(2));
+        color: Theme.text-dim;
+    }
+    if root.preset && !root.limits-open: Label {
+        text: "\{@tr("Never go below the minimum")}: \{root.fan.hold-min ? @tr("On") : @tr("Off")}";
+        color: Theme.text-dim;
+    }
+    if !root.preset || root.limits-open: Limits {
+        fan: root.fan;
+        editing: root.editing;
+    }
+}
+
 component Address inherits Panel {
     in property <bool> editing;
     property <bool> known: App.quadro-address.from == 28 || App.quadro-address.from == 29;
     property <bool> blocked: App.setup-review != "" && App.quadro-address.from == App.quadro-address.to;
+    property <bool> choosable: App.can-edit-quadro-aquabus && root.editing && !root.blocked;
     title: @tr("Aquabus Address");
+
+    pure function choice(address: int) -> string {
+        // i18n: {0} is 1 or 2 and tells two QUADROs on one aquabus apart; {1} is the address that goes with it, 28 or 29
+        return @tr("QUADRO {0}, bus address {1}", address - 27, address);
+    }
+
     if !root.known: Label {
         color: Theme.warning;
         text: @tr("Unknown aquabus address {}. Coldplate will leave it unchanged.", App.quadro-address.from);
     }
-    if root.known: Row {
-        label: @tr("Address");
-        if App.can-edit-quadro-aquabus: Picker {
-            width: 140px;
-            label: @tr("Address");
-            enabled: root.editing && !root.blocked;
-            choices: ["28", "29"];
-            choice: App.quadro-address.to - 28;
-            chosen(index) => { App.edit-quadro-address(index + 28); }
+    if root.known && root.choosable: HorizontalLayout {
+        alignment: start;
+        spacing: 15px;
+        height: 25px;
+        VerticalLayout {
+            alignment: center;
+            first := Radio {
+                text: root.choice(28);
+                selected: App.quadro-address.to == 28;
+                clicked => { App.edit-quadro-address(28); }
+                step(by) => {
+                    if by > 0 { second.choose-by-keys(); }
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            second := Radio {
+                text: root.choice(29);
+                selected: App.quadro-address.to == 29;
+                clicked => { App.edit-quadro-address(29); }
+                step(by) => {
+                    if by < 0 { first.choose-by-keys(); }
+                }
+            }
         }
         if App.quadro-address.from != App.quadro-address.to: Label {
             text: @tr("Saved: {}", App.quadro-address.from);
             color: Theme.text-dim;
         }
-        if !App.can-edit-quadro-aquabus: Label { text: App.quadro-address.from; }
     }
+    if root.known && !root.choosable: Label { text: root.choice(App.quadro-address.from); }
     if root.blocked && App.can-edit-quadro-aquabus: Label { text: @tr("Save or discard the other changes first."); }
     if !App.can-edit-quadro-aquabus: Label {
         color: Theme.warning;
@@ -738,6 +800,9 @@ export component QuadroSetup inherits ReviewWorkflow {
     property <bool> lighting: App.other-view == DeviceView.rgbpx;
     property <bool> details: App.other-view == DeviceView.details;
     property <int> name-group;
+    property <bool> setup-folded;
+    property <FanConfig> output: App.fan-setups[App.other-fan].fan;
+    property <string> limits-warning: root.ready && root.output.min-power > root.output.max-power ? @tr("The minimum is above the maximum.") : "";
     property <int> sensor;
     property <bool> feeding: App.setup-review == "" && App.quadro-feed.dirty;
     changes: App.setup-review != "" ? App.setup-review : root.feeding ? "feed" : "";
@@ -746,7 +811,8 @@ export component QuadroSetup inherits ReviewWorkflow {
         if root.feeding { App.edit-quadro-feed("discard", 0); }
         else { App.restore-setup(false); }
     }
-    property <bool> editing: App.can-edit-setup && !root.reviewing && !App.saving-setup;
+    property <bool> nameable: App.can-name-quadro && !root.reviewing && !App.saving-setup;
+    property <bool> editing: App.can-edit-setup && !root.reviewing && !App.saving-setup && !App.naming;
     property <bool> ready: App.fan-setups.length > 0;
     property <bool> waiting: App.can-read-setup && !App.saving-setup && (root.names ? App.channel-names.length == 0 : !root.ready) && App.setup-problem == "";
     property <string> hurdle: !App.can-read-setup ? @tr("Update the Coldplate service to read QUADRO settings.") :
@@ -754,15 +820,11 @@ export component QuadroSetup inherits ReviewWorkflow {
         root.waiting || App.saving-setup ? "" :
         root.lighting && !App.can-light-quadro ? @tr("Update the Coldplate service to change QUADRO lighting.") :
         !App.can-edit-setup ? @tr("Update the Coldplate service to edit settings.") : "";
-    property <bool> previous: App.can-restore-setup && App.setup-comparison == "" && !root.dirty && !App.saving-setup;
+    property <bool> previous: App.can-restore-setup && App.setup-comparison == "" && !root.dirty && !App.saving-setup && !(App.saved-setup && App.saved-name);
 
     function go(view: DeviceView) {
         App.other-view = view;
         App.other-device-shown();
-    }
-    function rename(group: int) {
-        root.name-group = group;
-        root.go(DeviceView.names);
     }
     function open-sensor(source: int) {
         root.sensor = source;
@@ -774,7 +836,7 @@ export component QuadroSetup inherits ReviewWorkflow {
         text: App.saving-setup ? @tr("Checking the QUADRO, writing and saving…") :
             root.hurdle != "" ? root.hurdle :
             App.saved-setup && root.details ? @tr("Changes applied. Check the cooling controls and live outputs.") :
-            App.saved-setup && root.names ? @tr("Changes applied.") :
+            App.saved-setup && (root.names || App.saved-name) ? @tr("Changes applied.") :
             App.saved-setup && root.lighting ? @tr("Changes applied. Check the strip.") :
             App.saved-setup ? @tr("Changes applied. Check the fan outputs.") :
             @tr("You can undo the last change.");
@@ -801,22 +863,36 @@ export component QuadroSetup inherits ReviewWorkflow {
         selected <=> root.sensor;
         editable: root.editing;
         ready: root.ready;
-        rename(group) => { root.rename(group); }
+        nameable: root.nameable && root.ready;
     }
     if root.waiting: DeviceStatus {
         text: !App.reading-setup ? @tr("Waiting for live readings from this QUADRO.") :
             root.names ? @tr("Reading the QUADRO names…") : @tr("Reading the QUADRO settings…");
     }
-    if root.fans && root.ready && !root.reviewing && !App.saving-setup: Mode {
-        setup: App.fan-setups[App.other-fan];
-        editing: root.editing;
-        open-sensor(source) => { root.open-sensor(source); }
+    if root.fans && root.ready && !root.reviewing && !App.saving-setup: Rectangle {
+        height: mode.preferred-height;
+        mode := Mode {
+            setup: App.fan-setups[App.other-fan];
+            editing: App.can-edit-setup;
+            opacity: App.naming ? 0.5 : 1;
+            open-sensor(source) => { root.open-sensor(source); }
+        }
+        if App.naming: TouchArea {
+            y: 30px;
+            height: parent.height - 30px;
+        }
     }
     if App.setup-error != "" && !root.dirty: Label { color: Theme.warning; text: App.setup-error; }
     if root.fans && root.ready && !root.reviewing && !App.saving-setup: Setup {
-        fan: App.fan-setups[App.other-fan].fan;
+        folded <=> root.setup-folded;
+        setup: App.fan-setups[App.other-fan];
+        limits-warning: root.limits-warning;
         editing: root.editing;
-        rename => { root.rename(0); }
+        nameable: root.nameable;
+    }
+    if root.fans && root.ready && !root.reviewing && !App.saving-setup && root.setup-folded && root.limits-warning != "": Label {
+        color: Theme.warning;
+        text: root.limits-warning;
     }
     if root.names && root.editing && App.channel-names.length > 0: ChannelEditor { group <=> root.name-group; }
     if root.lighting && root.ready && !root.reviewing && App.light-rows.length > 0: Lighting {
@@ -824,8 +900,8 @@ export component QuadroSetup inherits ReviewWorkflow {
         page: root.page;
         editing: root.editing && App.can-light-quadro;
     }
-    if root.details && root.ready && !root.reviewing && App.setup-comparison == "": Address { editing: root.editing; }
     if root.details && root.ready && !root.reviewing && App.setup-comparison == "": Backups { dirty: root.dirty; }
+    if root.details && root.ready && !root.reviewing && App.setup-comparison == "": Address { editing: root.editing; }
     if root.details && App.setup-comparison != "": Panel {
         title: @tr("Windows Backup Comparison");
         HorizontalLayout {

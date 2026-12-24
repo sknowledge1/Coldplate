@@ -9,6 +9,74 @@ component Label inherits SelectableText {
     vertical-alignment: center;
 }
 
+export component ChannelField inherits VerticalLayout {
+    in property <string> key;
+    in property <string> name;
+    in property <bool> enabled;
+    in property <length> label-width;
+    property <bool> blocked: !App.naming && (App.setup-review != "" || App.quadro-feed.dirty);
+    property <bool> open: root.enabled && !root.blocked;
+    property <bool> listed: App.can-name-quadro && App.channel-names.length > 0;
+
+    if !root.listed: HorizontalLayout {
+        alignment: start;
+        spacing: 15px;
+        height: 25px;
+        Label { width: root.label-width; text: @tr("Name"); }
+        Label { text: root.name; }
+        if !App.can-name-quadro: Label {
+            color: Theme.text-dim;
+            text: @tr("Update the Coldplate service to read and change QUADRO names.");
+        }
+    }
+    for row[index] in root.listed ? App.channel-names : []: VerticalLayout {
+        if row.key == root.key: HorizontalLayout {
+            alignment: start;
+            spacing: 15px;
+            height: 25px;
+            Label { width: root.label-width; text: @tr("Name"); }
+            TextField {
+                scope: App.setup-session;
+                label: @tr("Name");
+                live: true;
+                enabled: root.open;
+                value: row.value;
+                edited(text) => { App.edit-channel(index, text); }
+            }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    text: @tr("Reset");
+                    enabled: root.open && row.saved != row.value;
+                    clicked => { App.edit-channel(index, row.saved); }
+                }
+            }
+            if row.can-restore && !App.naming: VerticalLayout {
+                alignment: center;
+                Button {
+                    // i18n: {} is the value the button brings back, such as "0.50 K"
+                    text: @tr("Restore Previous ({})", row.previous == "" ? row.label : row.previous);
+                    enabled: root.open;
+                    clicked => { App.edit-channel(index, row.previous); }
+                }
+            }
+            Label {
+                color: Theme.text-dim;
+                // i18n: beside the name of a fan or sensor; {} is what it is called without a name, such as "Fan 1"
+                text: root.enabled && root.blocked ? @tr("Save or discard the other changes first.") : @tr("Default label: {}", row.label);
+            }
+        }
+        if row.key == root.key && row.problem != "": Label {
+            color: Theme.warning;
+            text: row.problem;
+        }
+    }
+    if App.naming: Label {
+        color: Theme.text-dim;
+        text: @tr("Save or discard the name before you change settings.");
+    }
+}
+
 export component ChannelEditor inherits Panel {
     in property <bool> meter;
     property <[ChannelName]> rows: root.meter ? App.flow-setup.names : App.channel-names;

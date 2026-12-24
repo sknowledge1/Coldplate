@@ -1,3 +1,4 @@
+import { ChannelField } from "quadro-names.slint";
 import { BackupActions } from "device-backups.slint";
 import { ConfirmationActions, DeviceStatus } from "workflow-actions.slint";
 import { FlowSensorPickers, SensorTile } from "sensors-page.slint";
@@ -292,7 +293,7 @@ export component Sensors inherits VerticalLayout {
     in property <bool> editable;
     in property <bool> ready;
     in-out property <int> selected;
-    callback rename(group: int);
+    in property <bool> nameable;
     property <SourceChoice> sensor: App.quadro-sources[root.selected];
     spacing: Theme.panel-gap;
 
@@ -351,15 +352,11 @@ export component Sensors inherits VerticalLayout {
                 height: 1px;
                 background: Theme.line;
             }
-            Row {
-                label: @tr("Name");
-                Label { text: root.sensor.name; }
-                if root.editable && App.can-name-quadro: Button {
-                    // i18n: a button beside a fan's or sensor's name: opens the page where names are changed
-                    text: @tr("Rename…");
-                    enabled: App.setup-review == "";
-                    clicked => { root.rename(root.selected < 5 ? 1 : 2); }
-                }
+            ChannelField {
+                key: root.selected < 4 ? "sensor\{root.selected + 1}" : root.selected == 4 ? "flow" : "soft\{root.selected - 4}";
+                name: root.sensor.name;
+                enabled: root.nameable;
+                label-width: 135px;
             }
             if root.ready && root.selected < 4: Offset {
                 index: root.selected;
