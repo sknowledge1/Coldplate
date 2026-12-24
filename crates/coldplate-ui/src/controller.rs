@@ -118,6 +118,7 @@ enum Awaiting {
     HomeAssistant,
     Pairing,
     Lighting,
+    Exports,
     Other,
 }
 
@@ -2186,6 +2187,11 @@ impl Controller {
             }
             Some(Awaiting::Pairing) => self.pairing_settled(),
             Some(Awaiting::OctoChoice) => self.octo_choice_answered(),
+            Some(Awaiting::Exports) => {
+                if failure.is_some() {
+                    self.exports_refused();
+                }
+            }
             Some(Awaiting::Lighting) => {
                 if failure.is_some() {
                     self.refresh_led_settings();

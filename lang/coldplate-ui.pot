@@ -5405,6 +5405,11 @@ msgstr ""
 msgid "Export {0}"
 msgstr ""
 
+#. {0} and {1} are the names of automatic exports
+#: crates/coldplate-engine/src/session/exports.rs
+msgid "Export {0} and export {1} cannot write to the same file. Choose another file for one of them."
+msgstr ""
+
 #. {0} is the name of an automatic export, {1} what went wrong
 #: crates/coldplate-engine/src/session/exports.rs
 msgid "Export {0} cannot be written: {1}. It is tried again at its next time."
@@ -5425,6 +5430,11 @@ msgstr[1] ""
 #. {0} is the name of an automatic export
 #: crates/coldplate-engine/src/session/exports.rs
 msgid "Export {0} writes again."
+msgstr ""
+
+#. {0} is the name of another automatic export
+#: crates/coldplate-ui/src/controller/data.rs
+msgid "Export “{0}” uses the same file. Only the last of them in the list writes to it. Choose another file for one of them."
 msgstr ""
 
 #: crates/coldplate-ui/src/pages/sensor_import.rs

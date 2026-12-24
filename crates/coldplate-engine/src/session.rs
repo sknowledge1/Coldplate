@@ -1674,6 +1674,9 @@ impl Session {
                 ));
             }
         }
+        if let Some(problem) = exports::shared_file(&exports, &self.config.exports) {
+            return Outcome::failed(problem);
+        }
         let mut changed = self.config.clone();
         changed.exports = exports;
         match self.commit(changed) {

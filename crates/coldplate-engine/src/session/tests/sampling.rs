@@ -268,6 +268,73 @@ fn a_stalled_automatic_export_leaves_sensor_packets_and_the_sleep_save_running()
 }
 
 #[test]
+fn two_active_exports_cannot_share_a_file() {
+    let mut f = fixture();
+    let path = f._dir.path().join("values.csv");
+    let export = |id: &str, name: &str| ExportSet {
+        id: id.into(),
+        name: name.into(),
+        path: path.display().to_string(),
+        interval: 1,
+        format: ExportFormat::Csv,
+        values: vec![format!("octo/{id}")],
+        ..Default::default()
+    };
+    let first = export("temp1", "Panel");
+    let second = export("temp2", "Sheet");
+    let ask =
+        |f: &mut Fixture, exports: Vec<ExportSet>| handle(f, Request::SetExports { exports }).reply;
+    assert_eq!(ask(&mut f, vec![first.clone()]), [Event::Done]);
+    let reply = ask(&mut f, vec![first.clone(), second.clone()]);
+    assert!(
+        matches!(&reply[..], [Event::Failed { message }] if message.contains("Panel") && message.contains("Sheet"))
+    );
+    let off = ExportSet {
+        active: false,
+        ..second.clone()
+    };
+    assert_eq!(ask(&mut f, vec![first.clone(), off]), [Event::Done]);
+
+    f.session.config.exports = vec![first.clone(), second.clone()];
+    let renamed = ExportSet {
+        name: "Table".into(),
+        ..second.clone()
+    };
+    assert_eq!(ask(&mut f, vec![first.clone(), renamed]), [Event::Done]);
+    for second in 1..=3 {
+        sample_report(
+            &mut f,
+            second,
+            &later(&status_report(), second as u32, None),
+        );
+    }
+    assert_eq!(
+        f.session
+            .automatic
+            .problems()
+            .into_keys()
+            .collect::<Vec<_>>(),
+        ["temp1"]
+    );
+    let elsewhere = ExportSet {
+        path: f._dir.path().join("other.csv").display().to_string(),
+        ..first
+    };
+    assert_eq!(ask(&mut f, vec![elsewhere, second]), [Event::Done]);
+    sample_report(&mut f, 4, &later(&status_report(), 4, None));
+    f.session.finish(Some(&mut f.port));
+    assert!(f.session.automatic.problems().is_empty());
+    let rows = |name: &str| {
+        let text = std::fs::read_to_string(f._dir.path().join(name)).unwrap();
+        text.lines().count() - 1
+    };
+    assert_eq!((rows("values.csv"), rows("other.csv")), (4, 1));
+    let files = std::fs::read_dir(f._dir.path()).unwrap();
+    let names = files.map(|file| file.unwrap().file_name().into_string().unwrap());
+    assert_eq!(names.filter(|name| name.contains(".csv")).count(), 2);
+}
+
+#[test]
 fn stalled_log_writes_leave_the_sensor_packets_and_sleep_save_running() {
     let mut f = fixture();
     feed(&mut f, 1, "hwmon/cpu/temp1");

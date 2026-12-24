@@ -290,6 +290,10 @@ impl ExportSet {
         }
         Some(PathBuf::from(path))
     }
+
+    pub fn shares_file(&self, other: &Self) -> bool {
+        self.active && other.active && self.file().is_some_and(|file| other.file() == Some(file))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
