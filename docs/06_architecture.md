@@ -171,7 +171,9 @@ CLI feeds and timed overrides require a [bench build](devices/adding-a-device.md
 The service's AMPINEL and farbwerk USB input readers share the
 reservation too. Direct reads and feature status workers take none.
 The LEAKSHIELD feed in `coldplatectl` takes no reservation. Its interface
-claim excludes the service's feed.
+claim excludes the service's feed. So does the claim of the
+[device collector](#device-collector) during a test. The device file is gone
+until it ends.
 
 A direct write that is stopped or hangs keeps its reservation. Until it
 ends, that device has no monitoring, settings reads or software sensor feed. The
@@ -296,7 +298,7 @@ for edits, imports and undo.
 | Device | Review and recovery |
 |---|---|
 | [QUADRO](devices/quadro-protocol.md) | Track names and settings separately. Either write clears both reviews for every client. Match firmware and profile too. JSON excludes names and preserves the aquabus address. Confirm moves between 28 and 29 separately. Before writing, stage a before-and-after pair per serial, firmware, profile and report. Offer the previous report only while the device still shows the staged or last confirmed after-state. A one-slot restore writes that report only if it differs from the device in that RGBpx slot alone. |
-| [aquaero](devices/aquaero-protocol.md) | Check all 12 assignments for controller edits. Confirm each affected local fan, including both groups on a move. Aquabus slots need the exact group and a second confirmation in the window. Recheck every byte even with a matching revision. Undo must reproduce the original report exactly. Curve temperature and power share one history. A software sensor's timeout and fallback share another and need protocol 69. |
+| [aquaero](devices/aquaero-protocol.md) | Check all 12 assignments for controller edits. Confirm each affected local fan, including both groups on a move. Aquabus slots need the exact group and a second confirmation in the window. Recheck every byte even with a matching revision. Undo must reproduce the original report exactly. Curve temperature and power share one history. A software sensor's timeout and fallback share another and need protocol 70. |
 | [D5 NEXT](devices/d5next-protocol.md) | Match firmware and power-up count. Block calibration, display, pump, fan and lighting writes on alarm, missing coolant or a reached coolant limit. Alarm writes need the alarm word before and after writing, and stop on any alarm without a switch. A stored coolant limit outside the range for new ones must match the undo files again before writing. A `no-write` error means the worker refused before sending settings. Confirm the fan connector, or the lowest pump output. Pump and fan undo are separate groups. Undo preserves other groups. The service keeps the four profiles per serial and firmware and fills missing ones from the first read. A switch writes the whole stored report with the new number and stages its own pair. Undo on a page is offered only while the profile it was made in is active. A verified change updates the active profile if both matched before. |
 | [farbwerk 360](devices/farbwerk360-protocol.md) | Review lighting or offsets separately. Check the report before writing and around the save. Undo requires the saved result. The CLI and window use the same service requests for settings on one page, controller edits and JSON page restores. Only restores write directly. They use the device lock and recheck the full report before writing. The service answers explicit settings requests during its start delay. |
 | [high flow NEXT](devices/highflow-protocol.md) | Compare every byte after writing and around the save. Check alarm limits again on fresh readings. Monitoring changes check all enabled alarms and both flows. Confirm disconnected wiring for signal risks. JSON skips aquabus and USB current. Volume reset sends once without saving. The CLI and window use the same service requests for one-page `set` changes, RGBpx effect copies, names, volume resets and JSON page restores. Only restores write directly. They use the device lock. The service answers explicit requests during its start delay. |
@@ -491,12 +493,44 @@ The hidden `--demo-config` starts from a settings file without its
 exports, which would write to the paths the file names.
 See [tested coverage](../TESTED.md) for hardware evidence.
 
-[Device reports](../collect_devices/README.md) use the same [library](../collect_devices/source)
+### Device collector
+
+The [device collector](../collect_devices/README.md) is one [library](../collect_devices/source)
 in the standalone downloads, `coldplate --collect` and `coldplatectl collect`.
 The window launches a separate collector with its language, design and demo setting.
 A page only the Windows software has also passes its name for the report.
-The collector reads USB directly without starting the service.
-In demo mode it uses made-up devices and disables sharing.
+The collector reads USB directly without starting the service. Its requests
+share the 200 ms spacing with other programs.
+
+One [table](../collect_devices/source/families.rs) says what each model's reports hold.
+Fixed [rules](../collect_devices/source/mask.rs) replace serial numbers and names.
+The [writer](../collect_devices/source/folder.rs) then rebuilds every report from
+its files. It stops if an unexpected byte differs.
+On Windows, the collector [asks the USB hub](../collect_devices/source/Windows/usb.rs)
+for the device's descriptions and [rebuilds](../collect_devices/source/Windows/rebuild.rs)
+the two that Windows hides. It [reads the pages](../collect_devices/source/Windows/pages.rs)
+of the Windows software through UI Automation. The Windows program has no code
+that writes to a device. In demo mode the collector uses made-up devices and a
+made-up GitHub account. It opens no hardware and no network.
+
+On Linux, the collector can [test a device](../collect_devices/source/trial) after a yes:
+
+| Part | How |
+|---|---|
+| [Claim](../collect_devices/source/Linux/claim.rs) | It takes the USB interfaces from Linux, so neither the service nor the kernel driver sees the device. Without the claim it writes nothing. A LEAKSHIELD keeps its keyboard interface. An aquaero keeps all but interface 2. |
+| [Plan](../collect_devices/source/trial/plan.rs) | Tests are data. Every write names what may change. |
+| [Safety check](../collect_devices/source/trial/safety.rs) | It checks each write against the plan, the baseline and the yes. Bytes outside the test must equal the baseline. It also holds the rules that stop a run. |
+| [Way back](../collect_devices/source/trial/keep.rs) | Baseline and planned change are on disk before the write. A restore reads first and asks about bytes that hold neither the old nor a test value. |
+| Guard | A second process holds the device too and restores it if the first one ends. |
+| Login start | A one-time systemd user unit or autostart entry runs the same program and restores. It removes itself. |
+
+Requests during a test keep 500 ms apart. A write without an answer is read
+back, never repeated. The tests run in no Flatpak, as the guard would end with
+the sandbox.
+
+[Sending](../collect_devices/source/send.rs) knows nothing about devices. It signs in
+through GitHub's device flow, forks virtual_devices and adds one commit under
+the no-reply address. Then it opens the pull request. The access stays in memory only.
 
 ### Shared device controls
 

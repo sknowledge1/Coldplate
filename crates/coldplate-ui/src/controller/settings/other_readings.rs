@@ -133,6 +133,9 @@ impl Controller {
             controller: none.clone(),
             output: none.clone(),
             output_fraction: -1.0,
+            watts: -1.0,
+            volts: -1.0,
+            amps: -1.0,
             voltage: none.clone(),
             current: none.clone(),
             power: none,
@@ -294,6 +297,10 @@ impl Controller {
                 }
                 let reading = self.reading(&info.id);
                 let value = self.value_text(info, reading).into();
+                let raw = || {
+                    self.reading_raw(&info.id)
+                        .map_or(-1.0, |value| value as f32)
+                };
                 if device.aquaero && slot.starts_with("aux/") {
                     aux.push(crate::DeviceReading {
                         name: info.name.clone().into(),
@@ -328,9 +335,18 @@ impl Controller {
                                 .reading_raw(&info.id)
                                 .map_or(-1.0, |percent| (percent / 100.0) as f32);
                         }
-                        "voltage" => row.voltage = value,
-                        "current" => row.current = value,
-                        "power" => row.power = value,
+                        "voltage" => {
+                            row.voltage = value;
+                            row.volts = raw();
+                        }
+                        "current" => {
+                            row.current = value;
+                            row.amps = raw();
+                        }
+                        "power" => {
+                            row.power = value;
+                            row.watts = raw();
+                        }
                         _ => {}
                     }
                 } else {

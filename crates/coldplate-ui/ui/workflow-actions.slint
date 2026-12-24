@@ -53,12 +53,14 @@ export component ConfirmationActions inherits HorizontalLayout {
     spacing: 8px;
     Button {
         text: root.back-label;
+        takes-focus: true;
         action-key: root.action-key;
         init => { if root.focus-back { self.show-focus(); } }
         clicked => { root.back(); }
     }
     Button {
         text: root.accept-label;
+        takes-focus: true;
         enabled: root.allowed;
         action-key: root.action-key;
         clicked => { root.confirm(); }
@@ -70,6 +72,8 @@ export component ReviewActions inherits ConfirmationActions {
     accept-label: @tr("Review Changes");
 }
 
+enum PendingAction { none, discard, review }
+
 export component PendingBar inherits Rectangle {
     in property <string> problem;
     in property <string> text: @tr("Changes not saved");
@@ -77,6 +81,22 @@ export component PendingBar inherits Rectangle {
     in property <string> action-key;
     callback discard();
     callback review();
+    private property <PendingAction> requested;
+    private property <PendingAction> due;
+    private property <string> requested-key;
+
+    function request(action: PendingAction) {
+        root.requested-key = root.action-key;
+        root.requested = action;
+    }
+
+    changed requested => { root.due = root.requested; }
+    changed due => {
+        root.requested = PendingAction.none;
+        if root.requested-key != root.action-key { return; }
+        if root.due == PendingAction.discard { root.discard(); }
+        if root.due == PendingAction.review && root.allowed { root.review(); }
+    }
     height: max(44px, row.preferred-height);
     background: Theme.panel-header;
     row := HorizontalLayout {
@@ -96,8 +116,8 @@ export component PendingBar inherits Rectangle {
         ReviewActions {
             allowed: root.allowed;
             action-key: root.action-key;
-            back => { root.discard(); }
-            confirm => { root.review(); }
+            back => { root.request(PendingAction.discard); }
+            confirm => { root.request(PendingAction.review); }
         }
     }
 }

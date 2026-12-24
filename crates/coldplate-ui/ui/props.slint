@@ -274,14 +274,17 @@ export component PropLine inherits Rectangle {
     in property <bool> enabled: true;
     in property <int> scope;
     in-out property <string> open-colour;
+    in property <bool> side-panel;
     callback set(key: string, value: string);
+    callback open-panel();
 
+    property <bool> beside: root.side-panel && !setting.on;
     property <length> at: root.label-width + 4px;
     property <int> icons-across: Math.max(1, Math.floor((root.width - root.at) / 30px));
     property <int> swatch-cursor;
     property <int> colour-edits;
     property <string> colour-key: setting.on ? "-" + setting.key : setting.key;
-    property <bool> colour-open: setting.kind == 4 && (root.open-colour == root.colour-key) != setting.on;
+    property <bool> colour-open: setting.kind == 4 && !root.beside && (root.open-colour == root.colour-key) != setting.on;
     property <bool> colour-ring: root.lights && setting.number == 1;
     out property <length> colour-width: root.lights ? (root.colour-ring ? 450px : 406px) : 516px;
     property <bool> colour-wide: root.width - root.at >= root.colour-width;
@@ -388,12 +391,22 @@ export component PropLine inherits Rectangle {
             accessible-role: button;
             // i18n: a screen reader's name for the button that opens the colours to choose from; {} is the setting
             accessible-label: @tr("Choose a Colour for {}", setting.label);
-            accessible-expandable: true;
+            accessible-expandable: !root.beside;
             accessible-expanded: root.colour-open;
             accessible-enabled: root.enabled;
             accessible-action-default => {
-                root.toggle-colour();
+                self.press();
             }
+
+            function press() {
+                if root.beside {
+                    swatch-keys.focus();
+                    root.open-panel();
+                } else {
+                    root.toggle-colour();
+                }
+            }
+
             Rectangle {
                 x: 1px;
                 y: 1px;
@@ -405,7 +418,7 @@ export component PropLine inherits Rectangle {
             swatch-touch := TouchArea {
                 enabled: root.enabled;
                 clicked => {
-                    root.toggle-colour();
+                    swatch.press();
                 }
             }
 
@@ -413,8 +426,12 @@ export component PropLine inherits Rectangle {
                 enabled: root.enabled;
                 ring-radius: 0px;
                 activate => {
-                    root.swatch-cursor = 0;
-                    root.toggle-colour();
+                    if root.beside {
+                        root.open-panel();
+                    } else {
+                        root.swatch-cursor = 0;
+                        root.toggle-colour();
+                    }
                 }
             }
         }

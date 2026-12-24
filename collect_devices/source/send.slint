@@ -1,0 +1,313 @@
+import { Button, LineEdit, ProgressIndicator, ScrollView } from "std-widgets.slint";
+import { Theme } from "../../crates/coldplate-ui/ui/theme.slint";
+import { Card, Copyable, Label } from "parts.slint";
+
+export enum SendView {
+    offer,
+    code,
+    confirm,
+    working,
+    fork,
+    upload,
+    sent,
+    saved,
+}
+
+export global SendState {
+    in property <SendView> view;
+    in property <[string]> waiting;
+    in property <[string]> files;
+    in property <[string]> typed;
+    in property <string> rights;
+    in property <string> text;
+    in property <string> code;
+    in property <string> address;
+    in property <string> access;
+    in property <string> access-page;
+    in property <string> place;
+    in property <string> kept;
+    in property <[string]> steps;
+    in property <[string]> pages;
+    in-out property <string> name;
+    in property <bool> can-send: true;
+    in property <bool> can-upload: true;
+    in property <bool> again;
+    in property <bool> looking;
+    in property <bool> on-disk;
+    in property <bool> stored;
+    out property <bool> on-this-computer: root.stored || root.kept != "";
+    out property <string> title:
+        root.view == SendView.code ? @tr("Sign In with GitHub") :
+        root.view == SendView.confirm ? @tr("Send These Files?") :
+        root.view == SendView.working ? @tr("Please Wait…") :
+        root.view == SendView.fork || root.view == SendView.upload ? @tr("Upload in Your Browser") :
+        root.view == SendView.sent ? @tr("Your Copy Was Sent") :
+        root.view == SendView.saved ? @tr("Your Copy Is Saved") : @tr("Send Your Copy");
+    out property <bool> running: root.view == SendView.code || root.view == SendView.confirm || root.view == SendView.working;
+    callback open();
+    callback resume(int);
+    callback sign-in();
+    callback agree();
+    callback stop();
+    callback by-hand();
+    callback next();
+    callback back();
+    callback pick-folder();
+    callback show-files();
+    callback visit(string);
+    callback close();
+}
+
+export component Typed inherits VerticalLayout {
+    spacing: 4px;
+    Label { text: @tr("Your answers become public as you typed them:"); strong: true; }
+    for line in SendState.typed: Label { text: line; }
+}
+
+component Files inherits Card {
+    HorizontalLayout {
+        Label { text: @tr("Files"); strong: true; }
+        Rectangle {}
+        if SendState.view == SendView.offer && SendState.on-disk: Button {
+            text: @tr("Show Files");
+            clicked => { SendState.show-files(); }
+        }
+    }
+    VerticalLayout {
+        spacing: 2px;
+        for file in SendState.files: Label { text: file; muted: true; font-size: 13px; }
+    }
+}
+
+component Step inherits Card {
+    in property <string> text;
+    in property <string> address;
+    in property <bool> enabled: true;
+    HorizontalLayout {
+        spacing: 12px;
+        Label { text: root.text; horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: @tr("Open Page");
+                enabled: root.enabled;
+                clicked => { SendState.visit(root.address); }
+            }
+        }
+    }
+}
+
+component Access inherits Card {
+    HorizontalLayout {
+        spacing: 12px;
+        Copyable { text: SendState.access; horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: center;
+            Button { text: @tr("Open Page"); clicked => { SendState.visit(SendState.access-page); } }
+        }
+    }
+}
+
+export component Waiting inherits Card {
+    Label { text: @tr("You have not sent these copies yet:"); strong: true; }
+    for copy[index] in SendState.waiting: HorizontalLayout {
+        spacing: 12px;
+        Label { text: copy; horizontal-stretch: 1; }
+        Button { text: @tr("Send…"); clicked => { SendState.resume(index); } }
+    }
+}
+
+export component SendPage inherits VerticalLayout {
+    spacing: 14px;
+    if SendState.view == SendView.offer: ScrollView {
+        VerticalLayout {
+            padding-right: 14px;
+            spacing: 12px;
+            Label { text: @tr("Nothing has been sent. Your copy becomes a public pull request in the project that holds our virtual devices."); }
+            if SendState.typed.length > 0: Card { Typed {} }
+            if SendState.access != "": Access {}
+            if SendState.can-send: Card {
+                Label { text: @tr("With Your GitHub Account"); strong: true; }
+                Label { text: SendState.rights; }
+                Label { text: @tr("You see the account and the files again before anything is sent."); muted: true; }
+            }
+            if SendState.can-upload: Card {
+                HorizontalLayout {
+                    spacing: 12px;
+                    Label { text: @tr("Without the Sign-In"); strong: true; }
+                    Rectangle {}
+                    Button { text: @tr("Upload in Your Browser…"); clicked => { SendState.by-hand(); } }
+                }
+                Label { text: @tr("You upload the files yourself. We show you each page."); muted: true; }
+            }
+            Files {}
+            Rectangle {}
+        }
+    }
+    if SendState.view == SendView.code: VerticalLayout {
+        spacing: 14px;
+        Label { text: SendState.text; }
+        code := TextInput {
+            text: SendState.code;
+            read-only: true;
+            font-size: 44px;
+            font-weight: 600;
+            letter-spacing: 3px;
+            horizontal-alignment: center;
+            color: Theme.text;
+            vertical-stretch: 0;
+        }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 8px;
+            Button {
+                text: @tr("Copy Code");
+                clicked => {
+                    code.select-all();
+                    code.copy();
+                    code.clear-selection();
+                }
+            }
+            Button {
+                text: @tr("Open GitHub");
+                primary: true;
+                clicked => { SendState.visit(SendState.address); }
+            }
+        }
+        Label { text: @tr("This page goes on by itself once you have allowed the access."); muted: true; horizontal-alignment: center; }
+        Rectangle {}
+    }
+    if SendState.view == SendView.confirm: ScrollView {
+        VerticalLayout {
+            padding-right: 14px;
+            spacing: 12px;
+            Label { text: SendState.text; strong: true; }
+            if SendState.typed.length > 0: Card { Typed {} }
+            Files {}
+            Rectangle {}
+        }
+    }
+    if SendState.view == SendView.working: VerticalLayout {
+        spacing: 14px;
+        ProgressIndicator { indeterminate: true; }
+        Label { text: SendState.text; strong: true; }
+        Rectangle {}
+    }
+    if SendState.view == SendView.fork: ScrollView {
+        VerticalLayout {
+            padding-right: 14px;
+            spacing: 12px;
+            for text[index] in SendState.steps: Step { text: "\{index + 1}. \{text}"; address: SendState.pages[index]; }
+            Card {
+                HorizontalLayout {
+                    spacing: 12px;
+                    Label { text: "3. " + @tr("Your GitHub user name:"); }
+                    LineEdit {
+                        text <=> SendState.name;
+                        accessible-label: @tr("Your GitHub user name:");
+                        accepted => { SendState.next(); }
+                    }
+                }
+            }
+            Rectangle {}
+        }
+    }
+    if SendState.view == SendView.upload: ScrollView {
+        VerticalLayout {
+            padding-right: 14px;
+            spacing: 12px;
+            Card {
+                HorizontalLayout {
+                    spacing: 12px;
+                    Label { text: "4. " + @tr("Choose where to put the files, such as your desktop."); horizontal-stretch: 1; }
+                    VerticalLayout {
+                        alignment: center;
+                        Button { text: @tr("Choose Folder…"); clicked => { SendState.pick-folder(); } }
+                    }
+                }
+                if SendState.place != "": HorizontalLayout {
+                    spacing: 12px;
+                    Copyable { text: SendState.place; horizontal-stretch: 1; }
+                    VerticalLayout {
+                        alignment: center;
+                        Button { text: @tr("Show Files"); clicked => { SendState.show-files(); } }
+                    }
+                }
+            }
+            for text[index] in SendState.steps: Step {
+                text: "\{index + 5}. \{text}";
+                address: SendState.pages[index];
+                enabled: SendState.place != "";
+            }
+            Rectangle {}
+        }
+    }
+    if SendState.view == SendView.sent || SendState.view == SendView.saved: ScrollView {
+        VerticalLayout {
+            padding-right: 14px;
+            spacing: 12px;
+            Card {
+                Copyable { text: SendState.text; font-weight: 600; }
+                if SendState.view == SendView.sent: Copyable { text: SendState.address; }
+                HorizontalLayout {
+                    alignment: start;
+                    if SendState.view == SendView.sent: Button {
+                        text: @tr("Open Page");
+                        clicked => { SendState.visit(SendState.address); }
+                    }
+                    if SendState.view == SendView.saved: Button {
+                        text: @tr("Show Files");
+                        clicked => { SendState.show-files(); }
+                    }
+                }
+                if SendState.view == SendView.sent || SendState.on-disk: Label {
+                    text: SendState.view == SendView.sent ? @tr("There is nothing else to do. If we have a question, we ask it on that page.") :
+                        @tr("You can send it later. The start page offers it the next time you open the collector.");
+                }
+            }
+            if SendState.access != "": Access {}
+            if SendState.kept != "": Copyable { text: SendState.kept; color: Theme.text-dim; }
+            Rectangle {}
+        }
+    }
+}
+
+export component SendButtons inherits HorizontalLayout {
+    spacing: 8px;
+    Button {
+        text: SendState.running ? @tr("Cancel") : @tr("Close");
+        clicked => { SendState.running ? SendState.stop() : SendState.close(); }
+    }
+    if !SendState.running && SendState.view != SendView.sent: Button {
+        text: @tr("Back");
+        enabled: !SendState.looking;
+        clicked => { SendState.back(); }
+    }
+    Rectangle {}
+    if SendState.view == SendView.offer: Button {
+        text: @tr("Save Only…");
+        clicked => { SendState.pick-folder(); }
+    }
+    if SendState.view == SendView.offer && SendState.can-send: Button {
+        text: SendState.again ? @tr("Try Again") : @tr("Sign In with GitHub");
+        primary: true;
+        clicked => { SendState.sign-in(); }
+    }
+    if SendState.view == SendView.confirm: Button {
+        text: @tr("Send Now");
+        primary: true;
+        clicked => { SendState.agree(); }
+    }
+    if SendState.view == SendView.fork: Button {
+        text: @tr("Continue");
+        primary: true;
+        enabled: SendState.name != "" && !SendState.looking;
+        clicked => { SendState.next(); }
+    }
+    if SendState.view == SendView.upload: Button {
+        text: @tr("Find My Pull Request");
+        primary: true;
+        enabled: SendState.place != "" && !SendState.looking;
+        clicked => { SendState.next(); }
+    }
+}

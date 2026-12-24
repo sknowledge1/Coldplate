@@ -12,6 +12,7 @@ import { AmpinelReadingsPage } from "ampinel.slint";
 import { PoweradjustReadingsPage } from "poweradjust3.slint";
 import { LeakReadingsPage } from "leakshield.slint";
 import { AquaeroPages } from "aquaero.slint";
+import { PageArea } from "workflow-lighting.slint";
 import { AquaeroDraft } from "aquaero-parts.slint";
 import { AquaeroFollow } from "aquaero-follow.slint";
 import { QuadroSetup } from "quadro-fans.slint";
@@ -140,6 +141,12 @@ export component OtherDevicePage inherits Rectangle {
     property <bool> aquaero-draft: root.aquaero-pages && AquaeroDraft.changed && App.aquaero-setup.ready && App.aquaero-setup.review-title == "";
     property <bool> unsaved: App.service-connected && (root.aquaero-draft || (root.pending != "" && !Review.open) || root.d5-pump || root.d5-fan || root.d5-light || root.d5-offset || root.d5-page || root.xt-fan);
     property <length> bar: 44px;
+    property <PageArea> area: {
+        left: root.absolute-position.x,
+        right: root.absolute-position.x + root.width,
+        top: root.absolute-position.y,
+        bottom: root.absolute-position.y + root.height,
+    };
     clip: true;
     init => {
         App.other-device-shown();
@@ -250,6 +257,7 @@ export component OtherDevicePage inherits Rectangle {
         if root.device.farbwerk && (App.other-view == DeviceView.rgbpx || App.other-view == DeviceView.sensors) && App.service-connected: FarbwerkSettings {
             sensors: App.other-view == DeviceView.sensors;
             narrow: root.width < 840px + 2 * Theme.page-margin;
+            page: root.area;
         }
 
         if root.device.highflow && (App.other-view == DeviceView.sensors || App.other-view == DeviceView.display || App.other-view == DeviceView.standby || App.other-view == DeviceView.aquabus || App.other-view == DeviceView.usb-current || App.other-view == DeviceView.alarms || App.other-view == DeviceView.rgbpx || App.other-view == DeviceView.names) && App.service-connected: HighFlowSetup {
@@ -336,6 +344,7 @@ export component OtherDevicePage inherits Rectangle {
         if root.device.highflow && App.other-view == DeviceView.details && App.service-connected: MeterBackups { }
         if root.device.xt && App.other-view == DeviceView.details && App.service-connected: XtSettings { view: App.other-view; }
         if root.showing && root.device.quadro: QuadroSetup {
+            page: root.area;
             room: root.width - 2 * Theme.page-margin;
             page-top: root.absolute-position.y;
             page-height: root.absolute-position.y + root.height;
@@ -384,7 +393,7 @@ export component OtherDevicePage inherits Rectangle {
                 spacing: 12px;
                 Label {
                     horizontal-stretch: 1;
-                    text: @tr("Opens a read-only report. Nothing is sent. Check it before you post it publicly.");
+                    text: @tr("Makes a virtual copy of your devices for tests. Asks before it changes or sends anything.");
                 }
 
                 Button {

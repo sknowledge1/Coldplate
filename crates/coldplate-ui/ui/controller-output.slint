@@ -1,10 +1,10 @@
 import { FanConfig, FanSetup } from "state.slint";
 import { Theme } from "theme.slint";
-import { Expander, Notice, Panel, SelectableText, Units, ValueBar } from "widgets.slint";
+import { Notice, Panel, SelectableText, Units, ValueBar } from "widgets.slint";
 import { Picker } from "props.slint";
 import { Editors } from "controller-editors.slint";
 import { Note } from "device-readings.slint";
-import { AutoCurve, Curve, CurvePointEditor } from "controller-curve.slint";
+import { CurveChart, CurveEditor, CurveList } from "controller-curve.slint";
 import { ControllerInput, FanValue, PowerPreset } from "controller-controls.slint";
 import { ModeTiles } from "fan-parts.slint";
 import { AlarmLimit } from "workflow-alarms.slint";
@@ -148,13 +148,7 @@ export component OutputMode inherits Panel {
     in property <bool> pending;
     callback edited(string, int);
     callback make-curve(from: int, to: int, low: int, high: int, shape: int);
-    property <bool> automatic;
-    changed session => { root.automatic = false; }
-    changed pending => {
-        if !root.pending { root.automatic = false; }
-    }
     property <FanConfig> fan: root.setup.fan;
-    property <int> point;
 
     // i18n: how a fan output is driven
     title: @tr("Mode");
@@ -213,38 +207,12 @@ export component OutputMode inherits Panel {
     }
     if root.fan.mode == 1 && root.speed-problem != "": Notice { warning: true; text: root.speed-problem; }
     if TargetControl.overflows(root.fan): OverflowWarning { fan: root.fan; untested: true; }
-    if root.fan.mode == 2: Curve {
+    if root.fan.mode == 2: CurveEditor {
         setup: root.setup;
-        editing: !root.automatic;
-        selected <=> root.point;
-        edited(field, value) => { root.edited(field, value); }
-    }
-    if root.fan.mode == 2: HorizontalLayout {
-        alignment: start;
-        Expander {
-            text: @tr("Automatic Setup");
-            open: root.automatic;
-            clicked => { root.automatic = !root.automatic; }
-        }
-    }
-    if root.fan.mode == 2 && root.automatic: AutoCurve {
-        setup: root.setup;
-        scope: root.session;
+        session: root.session;
+        pending: root.pending;
         make(from, to, low, high, shape) => { root.make-curve(from, to, low, high, shape); }
-    }
-    if root.fan.mode == 2 && !root.automatic: CurvePointEditor {
-        session: root.session;
-        setup: root.setup;
-        point <=> root.point;
         edited(field, value) => { root.edited(field, value); }
-    }
-    if root.fan.mode == 2 && !root.automatic: FanValue {
-        session: root.session;
-        label: @tr("Startup temperature");
-        key: "startup-temperature";
-        value: root.fan.startup;
-        temperature: true;
-        changed-value(field, value) => { root.edited(field, value); }
     }
 }
 
@@ -292,7 +260,8 @@ export component SavedOutput inherits Panel {
         warning: true;
         text: @tr("This curve is not valid. Its temperatures must rise and its powers must not exceed 100 %.");
     }
-    if root.fan.mode == 2: Curve { setup: root.setup; }
+    if root.fan.mode == 2 && root.setup.points.length > 0: CurveChart { setup: root.setup; }
+    if root.fan.mode == 2: CurveList { setup: root.setup; }
     if root.fan.mode == 2: ValueBar {
         label-width: root.names;
         label: @tr("Startup temperature");

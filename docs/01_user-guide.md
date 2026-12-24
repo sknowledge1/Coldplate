@@ -94,7 +94,7 @@ Two services would compete. First switch off login start and choose
 | Package | Unit settings |
 |---|---|
 | Native | Keep `coldplated` on the service's `PATH`. |
-| AppImage | Set `ExecStart=/path/to/Coldplate-0.7.0-x86_64.AppImage coldplated run`. |
+| AppImage | Set `ExecStart=/path/to/Coldplate-0.8.0-x86_64.AppImage coldplated run`. |
 | Flatpak | Set `ExecStart=flatpak run --command=coldplated io.github.sknowledge1.Coldplate run` and `Type=simple`. Remove `WatchdogSec` and `Restart`: the Flatpak restarts its service itself. Stop it with **Quit Coldplate** in the tray or **Stop** in the window. `systemctl stop` does not reach it. |
 
 This unit starts before the desktop, so hotkeys may not reach it. Bind the
@@ -196,7 +196,10 @@ After a crash, the event log of the next start shows the service's last
 message, if it left one. It leaves out your home folder and long numbers. Check it before
 sharing.
 
-Choose **Help → Create Device Report** to [review all devices](../collect_devices/README.md).
+Choose **Help → Create Device Report** to [make a copy of your devices](../collect_devices/README.md).
+In a Flatpak it cannot run the tests. Use the standalone collector for them.
+We test Coldplate with the copy. The collector asks before it tests or sends anything.
+While it tests a device, Coldplate cannot see that device.
 
 ### OCTO
 
@@ -232,8 +235,11 @@ Choose **Help → Create Device Report** to [review all devices](../collect_devi
   Choose an effect and check the preview. **Apply** changes the
   controller. The back arrow discards the choice.
 - On **RGBpx**, choose a colour with the wheel, the colour shares in
-  percent, a hex value or a swatch. The other colour settings open the
-  same editor. **Random colour** hides the colours it replaces. The row
+  percent, a hex value or a swatch. The swatch beside any other colour
+  opens the same editor in a panel at the right. The LEDs follow your
+  changes at once. The tick keeps the new colour. The back arrow,
+  Escape or a click beside the panel brings the old one back.
+  **Random colour** hides the colours it replaces. The row
   of LEDs above previews the effect. Rotating rainbow moves while the
   window has focus, unless the desktop turns animations off. The other
   effects show a still sample.
@@ -293,7 +299,7 @@ Open one and choose **Ask for This Page**. The device report then names it.
 | OCTO | Only the OCTO imports backups from the Windows software. The Windows software cannot read Coldplate's exports. |
 | QUADRO | No profile switching, effects beyond the six recorded, or non-temperature feeds. |
 | aquaero 5 and 6 | No general restore, aquabus setup, alarm edits or PID tuning. Fans cannot move to a two-point controller. |
-| D5 NEXT | No changes to temperature sources, the flow sensor, start boost, hold minimum or chart maxima on their pages. No software feeds. |
+| D5 NEXT | No changes to temperature sources or the flow sensor on their pages. No software feeds. |
 | high flow NEXT and farbwerk 360 | No device profiles or software feeds. |
 | AMPINEL | Readings only. The six channel numbers follow report order. Their physical positions are unknown. No alarm or protection settings. |
 | farbwerk USB | Readings only. Trust temperatures only on inputs configured for temperature. |
@@ -316,7 +322,7 @@ For **Restore Previous**, check that current settings still match the last save.
 | QUADRO | Under **System**, save or preview Coldplate JSON for the same profile. Names stay. [Preview Backup](devices/guide/quadro.md) lists the address and lighting effects the QUADRO keeps. **Restore Previous** undoes the last settings or names the service wrote for any window or `coldplatectl`, even after restart. A direct write, another profile or other firmware hides it. **Preview Last Service Copy** shows the settings before the last service write. Undo an address there too. Use **RGBpx** to undo the last slot change, also after a restart. |
 | QUADRO XML | Choose **Preview Backup** under **System**. Select a [Windows XML backup](devices/quadro-protocol.md#comparing-backups-from-the-windows-software) for this serial and firmware. Compare current values on the left with the backup on the right. A differing stored profile byte gets a warning. **Dismiss** closes the comparison. XML cannot be applied. |
 | D5 NEXT, high flow NEXT, farbwerk 360 | Under **System**, read again, **Save Backup** or **Preview Backup**, then review and save one page at a time. JSON needs matching device and firmware. Demo files stay in demo. Unknown settings stay untouched. |
-| D5 NEXT | Restore the coolant offset, pump, fan, alarms, display or lighting independently. [Preview Backup](devices/guide/d5next.md) lists the values the pump keeps. A coolant limit from a backup counts as a new limit. Choose previous or original settings for this firmware, review and save. Targets and curves need the same source. A pump restore names its lowest output and needs confirmation. |
+| D5 NEXT | Restore the coolant offset, pump, fan, alarms, display or lighting independently. [Preview Backup](devices/guide/d5next.md) says when unknown settings differ. A coolant limit from a backup counts as a new limit. Choose previous or original settings for this firmware, review and save. Targets and curves need the same source. A pump restore names its lowest output and needs confirmation. |
 | high flow NEXT | Restore Sensors, Alarms, Standby, Display, RGBpx or Names. [Preview Backup](devices/guide/highflow.md) shows which settings the meter keeps. Counters stay unchanged. Undo remembers names separately from the last settings page. |
 | farbwerk 360 | Restore offsets or lighting. Lighting needs the same active controllers. If the backup holds the next controller, RGBpx first puts that one back. Preview again for the next. Open the last saved page for **Restore Previous**. |
 | aquaero preset | Under **Controllers → Show → Presets**, select a preset for one local fan. **Save Preset to File** keeps the displayed power. To restore it, select the same preset and choose **Preview Preset File**. Compare the fresh reading with the saved power. Check the wiring before **Apply**. **Back** changes nothing. |
@@ -326,13 +332,13 @@ For **Restore Previous**, check that current settings still match the last save.
 ## The command line
 
 Use `coldplatectl --help` and each command's `--help` for fields and
-options. For AppImage use `./Coldplate-0.7.0-x86_64.AppImage coldplatectl`.
+options. For AppImage use `./Coldplate-0.8.0-x86_64.AppImage coldplatectl`.
 For Flatpak use
 `flatpak run --command=coldplatectl io.github.sknowledge1.Coldplate`.
 
 ```sh
 coldplatectl service           # 0 with OCTO, 1 without OCTO, 2 without service
-coldplatectl collect           # one read-only report for all connected devices
+coldplatectl collect           # the device collector in the terminal
 coldplatectl values --json     # service readings
 coldplatectl status            # OCTO readings
 coldplatectl dump backup/      # OCTO reports
@@ -439,7 +445,7 @@ On a wide screen they are at the side.
 |---|---|
 | Change a fan's power | Drag its bar, or tap the bar and set **Power**. The change is saved when you let go. |
 | Give a fan its curve, target or leader back | Tap **Back to Curve**, **Back to Target** or **Back to Follow** on its bar. The page offers it after you drag such a fan, until the fan leaves the preset. |
-| Choose what controls a fan | Tap the fan, then **Preset**, **Target**, **Curve** or **Follow**. **Preset** keeps the present power for good. |
+| Choose what controls a fan | Tap the fan, then **Preset**, **Target**, **Curve** or **Follow**. The D5 NEXT has no **Follow**. Its pump has **Flow** instead. On an aquaero, choose the **Controller**. **Preset** keeps the present power for good. |
 | See why a fan runs as it does | Tap the fan. The page shows its curve, temperature, power and speed. |
 | Change a curve | Tap a fan in curve mode and drag the large point. The points beside it come along. To move one point, tap it first. On an aquaero, points move one at a time, up and down only. |
 | Move all fans of the OCTO at once | Drag the bar between **Quieter** and **Cooler**. It adds up to 50 % to the outputs, or takes it away. **Back to 0** ends it. |
@@ -558,6 +564,10 @@ waits for its OCTO holds it back too. Restarting the computer uses the new versi
 
 The event log names each installed version and each restart.
 
+Versions up to 0.7.0 do not install updates by themselves. In the
+AppImage choose **Download**, then **Restart and Install**. For the
+Flatpak install the new bundle from the release page.
+
 Turn off **Download and install updates automatically** under
 **Settings → Updates** to check and install by hand.
 `COLDPLATE_DISABLE_AUTO_UPDATE=1` disables all built-in checks. For the
@@ -565,6 +575,10 @@ Flatpak, set it with `flatpak override --env`.
 If the Flatpak cannot update itself, install the bundle from the release
 page. Repository Flatpaks update through the software centre.
 AppImageUpdate skips Coldplate’s signature check and writes a new file.
+After that, or after downloading an AppImage by hand, switch **Start the
+service when I log in** off and on again in the new version. Otherwise
+the old file still starts at login. Do the same for **Open the window
+when I log in** if you use it.
 
 Older versions keep only settings they understand. Check `newer-settings`
 for the saved copy. The newer version offers restoration once and keeps
@@ -575,7 +589,7 @@ the other set under `kept`.
 **Screen readers are unsupported.** Orca can miss fan and pump values
 with units and announce disabled buttons as usable. Charts and editors
 can lack names or structure. Never rely on spoken readings for cooling.
-[Terminal reports](../collect_devices/README.md#terminal) work on Linux and Windows.
+The [device collector](../collect_devices/README.md#terminal) also runs in a terminal.
 
 Tab reaches controls. Use Space or Return to activate, arrows to adjust
 and Esc to dismiss. Zoom with Ctrl+mouse wheel and reset with Ctrl+0.

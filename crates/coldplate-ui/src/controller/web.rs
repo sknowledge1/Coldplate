@@ -1,10 +1,10 @@
 use coldplate_ipc::Request;
+use coldplate_ipc::access::Refused;
 use coldplate_ipc::i18n::{tr, trf};
 use qrcodegen::{QrCode, QrCodeEcc};
 use slint::{ComponentHandle as _, Image, Rgb8Pixel, SharedPixelBuffer, SharedString};
 
 use super::{Awaiting, Controller};
-use crate::access::Refused;
 use crate::firewall::{self, Firewall};
 
 const QUIET: i32 = 4;

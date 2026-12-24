@@ -22,12 +22,14 @@ use crate::pages::palette::Colour;
 use crate::{LedBar, Octo, PropRow, StripRow};
 
 mod foreign;
+mod panel;
 pub(super) mod preview;
 pub(super) use foreign::{code_name, foreign_note};
 
 #[derive(Default)]
 pub(super) struct Rgbpx {
     selected: Option<LedController>,
+    panel: Option<panel::PanelEdit>,
     override_open: Option<usize>,
     draft: Option<(usize, f64)>,
     pub(super) picking: bool,
@@ -518,11 +520,7 @@ pub(super) fn effect_edits(
             return Some(Vec::new());
         }
         let hsv = Hsv::from_rgb(colour.red(), colour.green(), colour.blue());
-        return Some(vec![
-            (LedField::Hue(index), i32::from(hsv.hue)),
-            (LedField::Saturation(index), i32::from(hsv.saturation)),
-            (LedField::Value(index), i32::from(hsv.value)),
-        ]);
+        return Some(panel::colour_fields(index, hsv).to_vec());
     }
     if let Some(bit) = key.strip_prefix("flag") {
         let bit = bit.parse::<u16>().ok()?;
@@ -1195,6 +1193,9 @@ impl Controller {
         let Some(mut record) = self.rgbpx_record(controller) else {
             return;
         };
+        if let Some(key) = key.strip_prefix("panel-") {
+            return self.set_panel_colour(controller, key, text);
+        }
         let number = text.trim().parse::<f64>().ok();
         let whole = number.map(|number| number.round() as i32);
         let led = |field: LedField| Setting::Led(controller, field);

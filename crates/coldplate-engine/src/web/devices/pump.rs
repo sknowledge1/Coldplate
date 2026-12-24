@@ -65,7 +65,10 @@ fn only_raises(before: &Settings, changed: &SettingChange) -> bool {
         | FanField::Fallback
         | FanField::Output(_) => changed.value >= was,
         FanField::Target | FanField::Startup | FanField::Temperature(_) => changed.value <= was,
+        FanField::ChartMaximum => true,
         FanField::Mode
+        | FanField::StartBoost
+        | FanField::HoldMinimum
         | FanField::Flow
         | FanField::FactorP
         | FanField::FactorI

@@ -29,12 +29,16 @@ pub fn how_to_install() -> String {
     } else if let Some(appimage) = appimage() {
         run_appimage(&appimage)
     } else {
-        // i18n: the commands follow on the next lines; keep them as they are
-        trf(
-            "To install it, run these commands in a terminal:\n{0}",
-            &[&commands()],
-        )
+        how_to_install_by_hand()
     }
+}
+
+pub fn how_to_install_by_hand() -> String {
+    // i18n: the commands follow on the next lines; keep them as they are
+    trf(
+        "To install it, run these commands in a terminal:\n{0}",
+        &[&commands()],
+    )
 }
 
 pub fn how_to_install_briefly() -> String {

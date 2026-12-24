@@ -1,5 +1,11 @@
-import { Button, CheckBox, ComboBox, LineEdit, Palette, ProgressIndicator, ScrollView, TextEdit } from "std-widgets.slint";
+import { Button, CheckBox, LineEdit, Palette, ProgressIndicator, ScrollView, TextEdit } from "std-widgets.slint";
 import { Theme } from "../../crates/coldplate-ui/ui/theme.slint";
+import { Card, Choice, Copyable, Label } from "parts.slint";
+import { SameAsk, SameState, SameUnit } from "same.slint";
+import { SendButtons, SendPage, SendState, SendView, Typed, Waiting } from "send.slint";
+import { Danger, Earlier, Results, TestsButtons, TestsPage, TestsState, TestsView } from "tests.slint";
+
+export { SameAsk, SameState, SendState, SendView, TestsState, TestsView }
 
 export struct Entry {
     name: string,
@@ -8,27 +14,15 @@ export struct Entry {
     retry: bool,
 }
 
-component Label inherits Text {
-    in property <bool> muted;
-    in property <bool> strong;
-    color: root.muted ? Theme.text-dim : Theme.text;
-    wrap: word-wrap;
-    vertical-alignment: center;
-    font-weight: root.strong ? 600 : 400;
-    vertical-stretch: 0;
-}
-
-component Card inherits Rectangle {
-    border-color: Theme.frame;
-    background: Theme.panel;
-    border-radius: 8px;
-    border-width: 1px;
-    vertical-stretch: 0;
-    VerticalLayout {
-        padding: 16px;
-        spacing: 10px;
-        @children
-    }
+export struct Ask {
+    heading: string,
+    text: string,
+    help: string,
+    choices: [string],
+    chosen: int,
+    typed: string,
+    optional: bool,
+    first-optional: bool,
 }
 
 export component Collector inherits Window {
@@ -68,6 +62,27 @@ export component Collector inherits Window {
     in-out property <bool> expanded;
     in property <bool> marked;
     in property <int> seconds;
+    in property <bool> can-copy;
+    in-out property <bool> copy;
+    in property <bool> copied;
+    in property <bool> access-missing;
+    in property <string> access-help;
+    in property <bool> allowing;
+    in property <bool> can-read-pages;
+    in property <bool> reading-pages;
+    in property <string> pages-read;
+    in-out property <[Ask]> asks;
+    in property <[string]> about-outputs;
+    in-out property <bool> asking;
+    in property <[string]> holds;
+    in property <[string]> changes;
+    in property <string> problem;
+    in property <bool> blanks;
+    in-out property <bool> unexplained;
+    private property <bool> with-copy: root.step > 2 || (root.step == 0 && !root.busy && !root.asking ? root.copy : root.copied);
+    private property <int> tests: TestsState.exist ? 1 : 0;
+    private property <int> page: root.step < 0 ? 2 : !root.with-copy ? root.step : root.step > 2 ? root.step + root.tests : root.step > 0 ? 2 + root.tests : root.busy || root.asking ? 1 : 0;
+    private property <[string]> pages: !root.with-copy ? [@tr("Start"), @tr("Check"), @tr("Share or Save")] : TestsState.exist ? [@tr("Start"), @tr("Questions"), @tr("Tests"), @tr("Check"), @tr("Send"), @tr("Done")] : [@tr("Start"), @tr("Questions"), @tr("Check"), @tr("Send"), @tr("Done")];
     callback begin(int);
     callback cancel();
     callback pick-backup();
@@ -77,6 +92,10 @@ export component Collector inherits Window {
     callback share();
     callback describe();
     callback mark();
+    callback answer(int, int, string);
+    callback answered(bool);
+    callback repack();
+    callback read-pages();
     public function scheme(dark: bool) {
         Palette.color-scheme = dark ? ColorScheme.dark : ColorScheme.light;
     }
@@ -91,68 +110,147 @@ export component Collector inherits Window {
         spacing: 16px;
         HorizontalLayout {
             spacing: 10px;
-            for name[index] in [@tr("Start"), @tr("Check"), @tr("Share or Save")]: HorizontalLayout {
+            for name[index] in root.pages: HorizontalLayout {
                 spacing: 7px;
                 Rectangle {
                     width: 25px;
                     height: 25px;
                     border-radius: 13px;
-                    background: root.step >= index ? Theme.accent : Theme.tile;
+                    background: root.page >= index ? Theme.accent : Theme.tile;
                     Text {
                         text: index + 1;
                         horizontal-alignment: center;
                         vertical-alignment: center;
-                        color: root.step >= index ? Theme.on-accent : Theme.text;
+                        color: root.page >= index ? Theme.on-accent : Theme.text;
                         font-size: 13px;
                         font-weight: 600;
                     }
                 }
-                Label { text: name; strong: root.step == index; muted: root.step != index; }
+                Label { text: name; strong: root.page == index; muted: root.page != index; }
             }
         }
-        if root.demo: Label { text: @tr("Demo · Made-up devices. Sharing is off."); muted: true; }
+        if TestsState.warning != "": Danger {}
+        if root.demo: Label { text: @tr("Demo with made-up devices and a made-up account. Nothing is sent."); muted: true; }
         Label {
-            text: root.busy ? @tr("Reading Your Devices…") : root.step == 0 ? @tr("Help Coldplate Support Your Device") :
-                root.step == 1 ? @tr("Check Your Devices") : @tr("Your Report Is Ready");
+            text: root.step < 0 ? TestsState.title : root.step > 2 ? SendState.title : root.allowing ? @tr("Waiting for the Password…") : root.reading-pages ? @tr("Reading the Pages…") : root.busy ? @tr("Reading Your Devices…") :
+                root.asking ? @tr("A Few Questions") : root.step == 0 ? @tr("Help Coldplate Support Your Device") :
+                root.step == 1 ? @tr("Check Your Devices") : root.copied ? @tr("Check Your Copy") : @tr("Your Report Is Ready");
             font-size: 23px;
             strong: true;
         }
         if root.busy: VerticalLayout {
             spacing: 14px;
-            ProgressIndicator { progress: root.progress; }
+            ProgressIndicator { progress: root.progress; indeterminate: root.reading-pages; }
             Label { text: root.activity; strong: true; }
-            Label { text: @tr("You can keep using your computer. Leave your settings as they are."); }
-            if root.longer: Button {
+            if !root.asking: Label {
+                text: root.reading-pages ? @tr("Leave the mouse and keyboard alone until this window comes back.") :
+                    @tr("You can keep using your computer. Leave your settings as they are.");
+            }
+            if root.longer && !root.copied && !root.allowing && !root.asking && !root.reading-pages: Button {
                 text: root.marked ? @tr("Event Marked") : @tr("Mark an Event Now");
                 enabled: !root.marked;
                 clicked => { root.mark(); }
             }
-            Rectangle {}
+            if !root.asking: Rectangle {}
         }
-        if !root.busy && root.step == 0: ScrollView {
+        if root.asking: Label { text: @tr("Leave a question as it is if you are not sure. If you send the copy, your answers become public as you type them."); }
+        if root.asking: ScrollView {
+            VerticalLayout {
+                padding-right: 14px;
+                spacing: 12px;
+                for line in root.about-outputs: Label { text: line; }
+                for item[index] in root.asks: VerticalLayout {
+                    spacing: 8px;
+                    if item.first-optional: HorizontalLayout {
+                        spacing: 12px;
+                        Label { text: @tr("Optional questions about displays, lights, sensors and cables"); strong: true; }
+                        Rectangle {}
+                        Button { text: @tr("Skip All"); clicked => { root.answered(true); } }
+                    }
+                    if item.heading != "": Label { text: item.heading; strong: true; }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        VerticalLayout {
+                            alignment: center;
+                            Label { text: item.text; }
+                            if item.help != "": Label { text: item.help; muted: true; font-size: 13px; }
+                        }
+                        if item.choices.length > 0: VerticalLayout {
+                            alignment: center;
+                            Choice {
+                                width: 250px;
+                                model: item.choices;
+                                current-index: item.chosen;
+                                label: item.text;
+                                selected => { root.answer(index, self.current-index, ""); }
+                            }
+                        }
+                        if item.choices.length == 0: VerticalLayout {
+                            alignment: center;
+                            LineEdit {
+                                width: 250px;
+                                text: item.typed;
+                                accessible-label: item.text;
+                                edited(text) => { root.answer(index, 0, text); }
+                            }
+                        }
+                    }
+                }
+                Rectangle {}
+            }
+        }
+        if !root.busy && !root.asking && root.step == 0: ScrollView {
             VerticalLayout {
                 spacing: 14px;
+                if TestsState.earlier.length > 0: Earlier {}
                 if root.wanted != "": Label {
                     text: @tr("Page you ask for: {}", root.wanted);
                     strong: true;
                 }
                 Card {
-                    Label { text: @tr("We’ll read your connected Aqua Computer devices for about {} seconds.", root.longer ? 120 : root.seconds); }
-                    Label { text: @tr("The report includes models, firmware, sensor readings and selected settings. You choose which devices to include."); muted: true; }
-                    Label { text: @tr("No serial numbers or custom names. Nothing is changed or sent."); strong: true; }
+                    Label { text: @tr("We’ll read your connected Aqua Computer devices for about {} seconds.", root.longer || root.copy ? 120 : root.seconds); }
+                    if !root.copy: Label { text: @tr("The report includes models, firmware, sensor readings and selected settings. You choose which devices to include."); muted: true; }
+                    Label { text: @tr("No serial numbers or custom names. Nothing is changed or sent without your yes."); strong: true; }
                 }
-                HorizontalLayout {
+                if root.can-copy: Card {
+                    CheckBox {
+                        text: @tr("Make a copy of my devices");
+                        checked <=> root.copy;
+                    }
+                    Label { text: @tr("With a copy, we can test Coldplate on your devices without having them. It replaces the text report. At the end, you check it and decide whether to send it."); muted: true; }
+                    Label {
+                        text: TestsState.exist ? @tr("Tests can follow to show how your devices react. They change settings and put them back, so each device needs its own yes.") :
+                            @tr("Tests of how your devices react need Linux.");
+                        muted: true;
+                    }
+                    Label { text: @tr("For a copy, the collector asks GitHub which recordings exist already and sends nothing about your devices."); muted: true; }
+                }
+                if root.access-missing: Card {
+                    Label { text: @tr("Linux does not let this program read your devices yet."); strong: true; }
+                    Label { text: @tr("The next step installs Coldplate’s udev rule. Your system asks for the administrator password once."); }
+                    HorizontalLayout {
+                        alignment: start;
+                        Button { text: @tr("Continue Without Access"); clicked => { root.begin(-2); } }
+                    }
+                    Label { text: @tr("Without access, the report holds only the basic details."); muted: true; }
+                }
+                if root.access-help != "": Card {
+                    Label { text: @tr("Linux does not let this program read your devices yet."); strong: true; }
+                    Copyable { text: root.access-help; }
+                }
+                if SendState.waiting.length > 0: Waiting {}
+                if !root.copy: HorizontalLayout {
                     alignment: start;
                     Button {
                         text: root.more ? @tr("Fewer Details") : @tr("Add More Details");
                         clicked => { root.more = !root.more; }
                     }
                 }
-                if root.more: CheckBox {
+                if root.more && !root.copy: CheckBox {
                     text: @tr("Listen for two minutes to catch changes during normal use");
                     checked <=> root.longer;
                 }
-                if root.more && !root.demo: HorizontalLayout {
+                if root.more && !root.copy && !root.demo: HorizontalLayout {
                     spacing: 12px;
                     Button {
                         text: root.backup ? @tr("Remove Backup") : @tr("Choose Backup…");
@@ -165,8 +263,14 @@ export component Collector inherits Window {
         }
         if !root.busy && root.step == 1: ScrollView {
             VerticalLayout {
+                padding-right: 14px;
                 spacing: 12px;
-                Label { text: @tr("Untick a device to leave all its details out of the report."); muted: true; }
+                Label {
+                    text: root.copied ? @tr("Untick a device to leave all its details out of the copy.") :
+                        @tr("Untick a device to leave all its details out of the report.");
+                    muted: true;
+                }
+                if TestsState.results.length > 0: Results {}
                 for item[index] in root.entries: Card {
                     HorizontalLayout {
                         CheckBox {
@@ -176,11 +280,23 @@ export component Collector inherits Window {
                         }
                         Rectangle {}
                         if item.retry: Button {
-                            text: @tr("Retry");
+                            text: @tr("Try Again");
                             clicked => { root.begin(index); }
                         }
                     }
                     Label { text: item.detail; muted: true; }
+                }
+                if root.can-read-pages && root.copied && root.selected: Card {
+                    HorizontalLayout {
+                        Label { text: @tr("Pages of the Windows software"); strong: true; }
+                        Rectangle {}
+                        Button {
+                            text: root.pages-read == "" ? @tr("Read the Pages") : @tr("Read Them Again");
+                            clicked => { root.read-pages(); }
+                        }
+                    }
+                    Label { text: @tr("They show us how your device should look in Coldplate. Open the Windows software first. Its window comes to the front and goes through the pages by itself, about a minute for each device. No setting is changed."); muted: true; }
+                    if root.pages-read != "": Label { text: @tr("In your copy: {}", root.pages-read); }
                 }
                 if root.pair: Card {
                     CheckBox {
@@ -190,32 +306,33 @@ export component Collector inherits Window {
                     Label { text: @tr("Leave this unticked if you’re unsure."); muted: true; }
                 }
                 if root.subject != "": Card {
-                    Label { text: @tr("Optional · {}", root.subject); strong: true; }
+                    Label { text: @tr("Optional: {}", root.subject); strong: true; }
                     Label { text: @tr("Which flow sensor is selected in the Windows software? If you can’t tell the devices apart, skip this."); }
-                    ComboBox { model: root.sensors; current-index <=> root.sensor; }
+                    Choice { model: root.sensors; current-index <=> root.sensor; }
                     if root.sensor > 0 && root.sensor <= 3: VerticalLayout {
                         Label { text: @tr("Coolant and fitting diameter"); }
-                        ComboBox {
-                            model: [@tr("I’m Not Sure"), @tr("DP Ultra · over 7 mm"), @tr("DP Ultra · up to 7 mm"), @tr("Water · over 7 mm"), @tr("Water · up to 7 mm")];
+                        Choice {
+                            model: [@tr("I’m Not Sure"), @tr("DP Ultra, over 7 mm"), @tr("DP Ultra, up to 7 mm"), @tr("Water, over 7 mm"), @tr("Water, up to 7 mm")];
                             current-index <=> root.coolant;
                         }
                     }
                     if root.sensor >= 4 && root.sensor <= 5: VerticalLayout {
                         Label { text: @tr("Coolant"); }
-                        ComboBox { model: [@tr("I’m Not Sure"), "DP Ultra", @tr("Water")]; current-index <=> root.coolant; }
+                        Choice { model: [@tr("I’m Not Sure"), "DP Ultra", @tr("Water")]; current-index <=> root.coolant; }
                     }
                 }
                 if root.backup: HorizontalLayout {
                     Button { text: @tr("Remove Backup"); clicked => { root.pick-backup(); } }
-                    Label { text: @tr("A separate backup outline is included."); }
+                    Label { text: @tr("Backup structure included."); }
                 }
                 Rectangle {}
             }
         }
         if !root.busy && root.step == 2: VerticalLayout {
             spacing: 12px;
-            Label { text: @tr("Nothing has been sent. Review your report before posting it in a public GitHub comment."); }
-            HorizontalLayout {
+            if root.copied && root.problem != "": Label { text: root.problem; strong: true; }
+            if !root.copied || root.problem == "": Label { text: root.copied ? @tr("Nothing has been sent. The next page shows the files and how to send them.") : @tr("Nothing has been sent. Review your report before posting it in a public GitHub comment."); }
+            if !root.copied: HorizontalLayout {
                 alignment: start;
                 Button {
                     text: root.expanded ? @tr("Show Summary") : @tr("View Full Report");
@@ -224,32 +341,79 @@ export component Collector inherits Window {
             }
             if !root.expanded: ScrollView {
                 VerticalLayout {
-                    Card { Label { text: root.summary; } }
+                    padding-right: 14px;
+                    spacing: 12px;
+                    if root.copied && SameState.asks.length > 0: SameUnit {}
+                    if root.copied && (root.holds.length > 0 || root.changes.length > 0 || root.blanks || root.unexplained): Card {
+                        if root.holds.length > 0: Label { text: @tr("Your copy holds:"); strong: true; }
+                        for line in root.holds: Label { text: line; }
+                        if SendState.typed.length > 0: Typed {}
+                        if root.changes.length > 0: Label { text: @tr("Replaced or left out:"); strong: true; }
+                        for line in root.changes: Label { text: line; muted: true; }
+                        if root.blanks || root.unexplained: CheckBox {
+                            text: @tr("Also include bytes nobody can explain yet");
+                            checked <=> root.unexplained;
+                            toggled => { root.repack(); }
+                        }
+                        if root.blanks || root.unexplained: Label {
+                            text: @tr("They could hold something private that we cannot recognise.");
+                            muted: true;
+                        }
+                    }
+                    if !root.copied: Card { Label { text: root.summary; } }
                     Rectangle {}
                 }
             }
             if root.expanded: TextEdit { text: root.report; read-only: true; wrap: word-wrap; }
-            if !root.demo: LineEdit { text: root.link; read-only: true; }
+            if !root.copied && !root.demo: HorizontalLayout {
+                spacing: 12px;
+                Label { text: @tr("Page for reports:"); }
+                LineEdit { text: root.link; read-only: true; accessible-label: @tr("Page for reports:"); }
+            }
         }
-        if root.message != "": Label { text: root.message; strong: true; }
-        HorizontalLayout {
+        if root.step < 0: TestsPage {}
+        if root.step > 2: SendPage {}
+        if SendState.stored && !root.busy && !root.asking && root.step != 0 && root.step < 3 && (root.step > 0 || TestsState.view != TestsView.running): Label {
+            text: @tr("This copy is saved. You can also send it another day.");
+            muted: true;
+        }
+        if root.message != "": Copyable { text: root.message; font-weight: 600; }
+        if root.step < 0: TestsButtons {
+            questions: root.asks.length > 0;
+            discard => { root.cancel(); }
+            back => { root.step = 0; root.asking = true; root.message = ""; }
+        }
+        if root.step >= 0: HorizontalLayout {
             spacing: 8px;
-            Button {
-                text: root.busy || root.step == 0 ? @tr("Cancel") : @tr("Discard");
+            if root.step < 3: Button {
+                text: root.busy || (root.step == 0 && !root.asking) ? @tr("Cancel") : SendState.on-this-computer ? @tr("Close") : @tr("Discard");
                 clicked => { root.cancel(); }
+            }
+            if !root.busy && root.step == 1 && (TestsState.offered || root.asks.length > 0): Button {
+                text: @tr("Back");
+                clicked => {
+                    root.message = "";
+                    if TestsState.offered { TestsState.open(); } else { root.step = 0; root.asking = true; }
+                }
             }
             if !root.busy && root.step == 2: Button {
                 text: @tr("Back");
                 clicked => { root.step = 1; root.message = ""; }
             }
-            Rectangle {}
-            if !root.busy && root.step == 0 && root.message != "" && !root.demo: Button {
+            if root.step < 3: Rectangle {}
+            if !root.busy && !root.asking && root.step == 0 && root.message != "" && !root.demo: Button {
                 text: @tr("Describe My Device");
                 clicked => { root.describe(); }
             }
-            if !root.busy && root.step == 0: Button {
-                text: root.message == "" ? @tr("Create Report") : @tr("Try Again");
+            if root.asking: Button {
+                text: @tr("Continue");
                 primary: true;
+                clicked => { root.answered(false); }
+            }
+            if !root.busy && !root.asking && root.step == 0: Button {
+                text: root.message != "" ? @tr("Try Again") : root.copy ? @tr("Create Copy") : @tr("Create Report");
+                primary: true;
+                enabled: !TestsState.settling;
                 clicked => { root.begin(-1); }
             }
             if !root.busy && root.step == 1 && (root.subject != "" || root.pair): Button {
@@ -262,11 +426,17 @@ export component Collector inherits Window {
                 enabled: root.selected;
                 clicked => { root.preview(false); }
             }
-            if !root.busy && root.step == 2: Button {
-                text: @tr("Save As…");
+            if !root.busy && root.step == 2 && root.copied: Button {
+                text: @tr("Continue");
+                primary: true;
+                enabled: root.holds.length > 0;
+                clicked => { SendState.open(); }
+            }
+            if !root.busy && root.step == 2 && !root.copied: Button {
+                text: @tr("Save Report…");
                 clicked => { root.save(); }
             }
-            if !root.busy && root.step == 2 && !root.demo: Button {
+            if !root.busy && root.step == 2 && !root.copied && !root.demo: Button {
                 text: @tr("Copy Report and Open GitHub");
                 primary: true;
                 clicked => {
@@ -276,6 +446,7 @@ export component Collector inherits Window {
                     root.share();
                 }
             }
+            if root.step > 2: SendButtons {}
         }
     }
 }

@@ -6,8 +6,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        **Sharing a device report?** [Post once on #68](https://github.com/sknowledge1/Coldplate/issues/68) instead of opening an issue.
-        The collector is available for [Windows](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/coldplate-collect.exe) and [Linux](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/Coldplate-Collect.AppImage).
+        **Want to help with your device?** [Make a copy of it](https://github.com/sknowledge1/Coldplate/issues/68) instead of opening an issue.
+        The collector sends it as a pull request if you agree. It is available for [Windows](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/coldplate-collect.exe) and [Linux](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/Coldplate-Collect.AppImage).
 
         A feature request needs only a description. Leave out serial numbers, personal details, screenshots, backups and diagnostic output.
   - type: input
@@ -27,5 +27,5 @@ body:
   - type: input
     id: report
     attributes:
-      label: Link to your comment on issue 68 (optional)
-      description: Leave this blank if you have no report.
+      label: Link to the copy of your devices or your comment on issue 68 (optional)
+      description: Leave this blank if you have none.

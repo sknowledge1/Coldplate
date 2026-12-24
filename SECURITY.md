@@ -32,8 +32,10 @@ Any other fix is an ordinary pull request.
 - The web page: who may open it, and what it may change.
 - Home Assistant's API: who may reach it, and its signatures.
 - The updater, and the signature it checks on each release.
-- The [device collector](collect_devices/README.md), including unexpected
-  device writes or private data in a report. Keep affected reports private.
+- The [device collector](collect_devices/README.md):
+  - device writes nobody agreed to, or settings it does not put back
+  - private data in a copy or report. Keep the affected files private
+  - how it signs in to GitHub, and what it does with that access
 
 Problems in a dependency belong to that project. Tell us too if Coldplate
 uses it in an unsafe way.

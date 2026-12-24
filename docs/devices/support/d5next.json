@@ -29,6 +29,10 @@
       "result": "Tests wrote all five presets to the pump and the fan and checked the bytes, the checksum and byte-for-byte undo. On a simulated pump a preset survived a restart, and previous and original settings and a backup returned their bytes. With an older service the window asked for an update and wrote nothing. The demo switched profiles with different speeds. The pump's presets and typed fields match a recording of the Windows software. For the fan only the two fastest were recorded. No real pump tested."
     },
     {
+      "part": "D5 NEXT switches, speed scale and limits",
+      "result": "On a simulated pump we switched start boost and hold minimum and set the top of the speed scale of pump and fan. Each changed only its own bytes and the checksum. The values survived a restart, and previous and original settings, a backup and a profile switch brought them back. With an older service the window asked for an update and wrote nothing. We moved the power sliders by mouse and keyboard and opened the limits in a power preset. With all sections folded, a missing coolant reading still showed its warning until it returned. The demo followed in German. The ranges match a recording of the Windows software. No real pump tested."
+    },
+    {
       "part": "D5 NEXT coolant alarm limit",
       "result": "The demo checked the 2 °C margin. We entered a limit in Fahrenheit in the window and restored it on a simulated pump. We checked the bytes and checksum, a rise in temperature during the save delay and undo after a lost reply and a failed second write."
     },

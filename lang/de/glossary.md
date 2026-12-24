@@ -153,6 +153,11 @@ are changed where they differ.
 | report (what `coldplatectl probe` prints to send in) | der Bericht | |
 | strips (LED) | die Streifen | „LED-Streifen“ where it would be unclear |
 | brightness | die Helligkeit | |
+| fan controller, pump controller (the control loop, as a chart source on the D5 NEXT display) | der Regler des Lüfters, der Regler der Pumpe | „Lüfterregler“ stays banned; the device is „die Lüftersteuerung“ |
+| target flow | der Solldurchfluss | like „Solltemperatur“ and „Solldruck“ |
+| go to its fallback (a fan, a curve) | auf seine, ihre Ersatzleistung wechseln | „erhält seine Ersatzleistung“ for “gets its fallback power” |
+| flow alarm, coolant alarm, fan alarm; go off | der Durchflussalarm, der Kühlmittelalarm, der Lüfteralarm; ausgelöst werden | „Alarmgrenzwert des Durchflusses“, „Alarmgrenzwert des Kühlmittels“ |
+| edition (of the aquastream: Advanced, Ultra) | die Ausführung | never „Variante“ |
 
 ## Automation
 
@@ -297,6 +302,12 @@ Kinds of condition, and the times of an interval:
 | file; picture; folder | die Datei; das Bild; der Ordner | |
 | screenshot (a picture of the window) | das Bildschirmfoto | |
 | licences | die Lizenzen | |
+| Appearance (heading in the settings) | Erscheinungsbild | „Design“ and „Darstellung“ mean other things |
+| Renderer (label on the Help page) | Darstellung | what draws the window |
+| safe mode | der abgesicherte Modus | „Abgesicherten Modus beenden“ |
+| pairing key; pairing string (Home Assistant) | der Kopplungsschlüssel; die Kopplungszeichenfolge | the string contains the key |
+| user guide | das Benutzerhandbuch | |
+| software centre | die Softwareverwaltung | the desktop's program for installing software |
 
 ## Verbs on buttons
 
@@ -330,6 +341,10 @@ hinzufügen“, „Diese Regel entfernen“.
 | bring to front, send to back | in den Vordergrund, in den Hintergrund | |
 | import…, export… | importieren…, exportieren… | |
 | quit | beenden | „Coldplate beenden“ |
+| fold, unfold (a panel) | einklappen, ausklappen | „{} einklappen“ |
+| undo | rückgängig machen | button „Rückgängig“ |
+| put back (a profile) | zurückschreiben | „Profil {0} zurückschreiben“; „zurückholen“ stays for settings and LED controllers |
+| Restore Original | Ursprünglichen Stand wiederherstellen | beside „Vorherigen Stand wiederherstellen“ |
 
 ## Further terms
 
@@ -475,3 +490,16 @@ Shortened because a picture of the page showed the text cut off:
 | changelog; fix; settings layout | das Änderungsprotokoll; die Fehlerbehebung; der Aufbau der Einstellungen |  |
 | standby (of the high flow NEXT); factory value; a sensor's rate (pulses per litre) | der Bereitschaftsbetrieb; der Werkswert; die Impulszahl |  |
 | Alarm Actions, Alarm Configuration, Configuration, Information Pages, Infrared, Pumps, Time Settings, Timer, User Interface (pages only the Windows software has); ask for a page | Alarmaktionen, Alarmkonfiguration, Konfiguration, Informationsseiten, Infrarot, Pumpen, Zeiteinstellungen, Zeitschaltuhr, Benutzeroberfläche; eine Seite anfragen |  |
+| unconfirmed; unverified | unbestätigt, nicht bestätigt; ungeprüft, nicht überprüft | in brackets after a label: „(unbestätigt)“, „(ungeprüft)“ |
+| untested on real hardware | noch nicht an echter Hardware getestet | „Dies ist noch nicht an echter Hardware getestet.“ |
+| Not for pumps or other loads. | Nicht für Pumpen oder andere Lasten. | the ending of aquaero warnings |
+| Changes applied. | Änderungen übernommen. | the start of result messages |
+| now reads back … (result of a change to an aquaero) | Zurückgelesen: … | „Zurückgelesen: Lüfter {0} nutzt jetzt Leistungsvorgabe {1} …“ |
+| feed (a software sensor), sensor feed | speisen, die Sensoreinspeisung | |
+| sending is paused | das Senden ist angehalten | |
+| two-point controller (of an aquaero) | der Zweipunktregler | |
+| Fan summary, Pump summary (pages of the D5 NEXT display) | Lüfterübersicht, Pumpenübersicht | |
+| touch controls (D5 NEXT) | die Touch-Bedienung | |
+| default label | die Standardbezeichnung | |
+| hold time (of a reading) | die Haltezeit | after it a curve uses its fallback; „Wartezeit bis zum Ersatzwert“ stays for the data source block |
+| Unused (LED controller) | Ungenutzt | |
