@@ -1,23 +1,41 @@
 #![deny(unsafe_code)]
 
 use std::collections::BTreeMap;
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::path::PathBuf;
 
 use coldplate_proto::devices;
 use serde::Serialize;
 
+#[cfg(target_os = "linux")]
+#[path = "Linux/access.rs"]
+mod access;
+#[cfg(windows)]
+#[path = "Windows/access.rs"]
+mod access;
+mod ask;
 mod backup;
 mod collect;
+mod copy;
+mod demo;
+mod families;
+mod folder;
 #[cfg(feature = "desktop")]
 mod gui;
 mod layout;
+mod mask;
 #[cfg(target_os = "linux")]
 #[path = "Linux/linux.rs"]
 mod platform;
 #[cfg(windows)]
 #[path = "Windows/windows.rs"]
 mod platform;
+#[expect(
+    dead_code,
+    reason = "the tests fill in reactions and pages; a copy has neither"
+)]
+mod record;
+mod terminal;
 #[cfg(feature = "desktop")]
 pub use gui::window;
 
@@ -208,24 +226,41 @@ impl Report {
 pub fn print_report(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     let mut report = Report::new(options.demo);
     report.backup = options.backup.as_deref().map(backup::read).transpose()?;
+    report.wanted.clone_from(&options.wanted);
+    if platform::COPIES && io::stdin().is_terminal() && io::stdout().is_terminal() {
+        let mut talk = terminal::Talk {
+            input: io::stdin().lock(),
+            output: io::stderr(),
+            ended: false,
+        };
+        return talk.run(options, report, io::stdout());
+    }
     let seconds = options.seconds.unwrap_or(10);
     eprintln!("Reading devices for up to {seconds} seconds. Nothing will be sent.");
-    let mut run = collect::Run::start(options.demo, seconds, None);
+    let mut run = collect::Run::start(collect::Plan {
+        demo: options.demo,
+        seconds,
+        ..Default::default()
+    });
     loop {
         if let Some(done) = run.poll() {
-            report.devices = done;
+            report.devices = done.devices;
             report.elapsed_ms = run.elapsed();
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
+    print(&mut report, &mut io::stdout().lock())
+}
+
+fn print(report: &mut Report, out: &mut impl Write) -> Result<(), Box<dyn std::error::Error>> {
     if report.devices.is_empty() && report.backup.is_none() {
         return Err(format!("No accessible USB devices. Check the connection and device permissions. You can also describe your device at {ISSUE}").into());
     }
     if report.devices.iter().any(|d| d.result == "access_denied") {
         eprintln!("Some readings were unavailable. Check USB access.");
     }
-    io::stdout().lock().write_all(report.render()?.as_bytes())?;
+    out.write_all(report.render()?.as_bytes())?;
     if !report.example {
         eprintln!("Review this text before sharing it in a comment at {ISSUE}");
     }

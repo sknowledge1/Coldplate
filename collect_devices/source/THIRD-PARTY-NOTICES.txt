@@ -7,12 +7,12 @@ with its own copyright lines above it. This file is written by
 
 ## Crates by licence
 
-- MIT License (MIT): 336
+- MIT License (MIT): 338
 - Unicode License v3 (Unicode-3.0): 26
 - Apache License 2.0 (Apache-2.0): 11
 - GNU General Public License v3.0 only (GPL-3.0-only): 10
+- GNU General Public License v3.0 or later (GPL-3.0-or-later): 5
 - BSD 3-Clause "New" or "Revised" License (BSD-3-Clause): 4
-- GNU General Public License v3.0 or later (GPL-3.0-or-later): 4
 - Boost Software License 1.0 (BSL-1.0): 2
 - zlib License (Zlib): 2
 - BSD 2-Clause "Simplified" License (BSD-2-Clause): 1
@@ -606,6 +606,7 @@ Used by:
 - coldplate-collect 0.5.2
 - coldplate-device 0.7.0, https://github.com/sknowledge1/Coldplate
 - coldplate-i18n 0.7.0, https://github.com/sknowledge1/Coldplate
+- coldplate-ipc 0.7.0, https://github.com/sknowledge1/Coldplate
 - coldplate-proto 0.7.0, https://github.com/sknowledge1/Coldplate
 
 The text is the same as under “GNU General Public License v3.0 only” above.
@@ -760,6 +761,8 @@ Used by, under each copyright line:
   - colorchoice 1.0.5, https://github.com/rust-cli/anstyle.git
   - is_terminal_polyfill 1.70.2, https://github.com/polyfill-rs/is_terminal_polyfill
   - once_cell_polyfill 1.70.2, https://github.com/polyfill-rs/once_cell_polyfill
+  - serde_spanned 1.1.3, https://github.com/toml-rs/toml
+  - toml 1.2.3+spec-1.1.0, https://github.com/toml-rs/toml
   - toml_datetime 1.1.3+spec-1.1.0, https://github.com/toml-rs/toml
   - toml_edit 0.25.19+spec-1.1.0, https://github.com/toml-rs/toml
   - toml_parser 1.1.7+spec-1.1.0, https://github.com/toml-rs/toml

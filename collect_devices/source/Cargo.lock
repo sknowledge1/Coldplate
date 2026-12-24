@@ -817,6 +817,7 @@ dependencies = [
  "clap",
  "coldplate-device",
  "coldplate-i18n",
+ "coldplate-ipc",
  "coldplate-proto",
  "hidapi",
  "png",
@@ -842,6 +843,19 @@ dependencies = [
 [[package]]
 name = "coldplate-i18n"
 version = "0.7.0"
+
+[[package]]
+name = "coldplate-ipc"
+version = "0.7.0"
+dependencies = [
+ "base64",
+ "coldplate-i18n",
+ "coldplate-proto",
+ "roxmltree",
+ "serde",
+ "serde_json",
+ "toml",
+]
 
 [[package]]
 name = "coldplate-proto"

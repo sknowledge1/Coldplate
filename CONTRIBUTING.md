@@ -12,7 +12,8 @@ choose it and skip to step 2.
    or [Linux](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/Coldplate-Collect.AppImage).
    On Linux, allow it to run in file properties. Open outside Flatpak.
 2. **Choose Create Report.** It reads for ten seconds and changes
-   nothing.
+   nothing. On Linux it can also [make a copy of your devices](collect_devices/README.md#a-copy-of-your-devices)
+   in two minutes.
 3. **Check your devices.** Untick any to leave out; the questions are
    optional. Choose **Continue**.
 4. **Share it.** Choose **Copy Report and Open GitHub** and paste the text

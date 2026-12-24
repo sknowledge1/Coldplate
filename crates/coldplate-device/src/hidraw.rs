@@ -9,6 +9,8 @@ use std::time::{Duration, Instant};
 
 use coldplate_i18n::{tr, trf, trn};
 
+use crate::usbfs::{DeviceRead, Usb};
+
 mod clock;
 mod reservation;
 
@@ -334,6 +336,13 @@ impl Hidraw {
 
     pub fn get_feature_report(&self, report_id: u8, max_len: usize) -> io::Result<Vec<u8>> {
         self.get_feature_report_with(report_id, max_len, read_refused)
+    }
+
+    pub fn read_usb(&self, usb: &Usb, what: DeviceRead, length: u16) -> io::Result<Vec<u8>> {
+        self.pacing.run(read_refused, |go| {
+            go()?;
+            usb.read(what, length)
+        })
     }
 
     pub(crate) fn get_feature_report_once(

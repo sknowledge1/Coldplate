@@ -1,10 +1,15 @@
-use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
+use std::{cell::RefCell, path::PathBuf, rc::Rc, sync::mpsc, time::Duration};
 
 use coldplate_i18n::{tr, trf};
 use coldplate_proto::octo::FlowSensorType;
-use slint::{ComponentHandle, SharedString};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
-use crate::{Device, ISSUE, Options, Report, backup, collect::Run};
+use crate::access::{self, Access};
+use crate::ask::{Answers, Form, Question, Reply, Said, questions};
+use crate::collect::{Plan, Run};
+use crate::folder::{Publish, blanks, holds, keep, public, save};
+use crate::record::{Package, Recording};
+use crate::{Device, ISSUE, Options, Report, backup, platform};
 
 slint::include_modules!();
 
@@ -13,7 +18,30 @@ struct Session {
     include: Vec<bool>,
     run: Option<(Run, Option<usize>)>,
     flow: Option<usize>,
+    allowing: Option<mpsc::Receiver<Result<(), String>>>,
+    asked: Vec<Question>,
+    replies: Vec<Reply>,
+    skipped: bool,
+    copies: Vec<Recording>,
+    package: Option<Package>,
 }
+
+fn place(index: usize) -> u8 {
+    index as u8 + 1
+}
+
+fn lines(lines: &[String]) -> ModelRc<SharedString> {
+    let lines: Vec<SharedString> = lines.iter().map(SharedString::from).collect();
+    lines.as_slice().into()
+}
+
+const SENSORS: [&str; 5] = [
+    "high_flow_2",
+    "high_flow_lt",
+    "high_flow",
+    "digmesa_56",
+    "digmesa_33",
+];
 
 fn label(d: &Device) -> String {
     let model = if d.model == "Unknown model" {
@@ -48,7 +76,149 @@ fn detail(d: &Device) -> String {
 }
 
 impl Session {
+    fn begin(&mut self, ui: &Collector, retry: Option<usize>) {
+        let key = retry.map(|i| (self.report.devices[i].key.clone(), place(i)));
+        let copy = if retry.is_some() {
+            !self.copies.is_empty()
+        } else {
+            ui.get_copy()
+        };
+        if retry.is_none() {
+            self.asked.clear();
+            self.replies.clear();
+            self.copies.clear();
+            self.skipped = false;
+            ui.set_asks(ModelRc::default());
+            ui.set_asking(false);
+        }
+        ui.set_copied(copy);
+        self.report.event_ms = None;
+        let seconds = if ui.get_longer() {
+            120
+        } else {
+            ui.get_seconds() as u64
+        };
+        let plan = Plan {
+            demo: ui.get_demo(),
+            seconds,
+            copy,
+            retry: key,
+        };
+        self.run = Some((Run::start(plan), retry));
+    }
+
+    fn ask(&mut self, ui: &Collector, seen: &[Recording]) {
+        self.asked = questions(seen);
+        self.replies = self
+            .asked
+            .iter()
+            .map(|question| match question.form {
+                Form::Choice(_) => Reply::Choice(0),
+                Form::Text => Reply::Text(String::new()),
+            })
+            .collect();
+        let mut heading = String::new();
+        let mut optional = false;
+        let asks: Vec<Ask> = self
+            .asked
+            .iter()
+            .map(|question| {
+                let choices: Vec<SharedString> = match &question.form {
+                    Form::Choice(choices) => choices.iter().map(SharedString::from).collect(),
+                    Form::Text => Vec::new(),
+                };
+                let first_optional = question.optional() && !optional;
+                optional = question.optional();
+                let new = heading != question.device || first_optional;
+                heading.clone_from(&question.device);
+                Ask {
+                    heading: if new {
+                        heading.as_str().into()
+                    } else {
+                        "".into()
+                    },
+                    text: question.text.as_str().into(),
+                    help: question.help.as_str().into(),
+                    choices: choices.as_slice().into(),
+                    chosen: 0,
+                    typed: "".into(),
+                    optional,
+                    first_optional,
+                }
+            })
+            .collect();
+        ui.set_asking(!asks.is_empty());
+        ui.set_asks(ModelRc::new(VecModel::from(asks)));
+    }
+
+    fn answers(&self) -> Answers {
+        let mut answers = Answers::default();
+        answers.expect(&self.asked);
+        for (question, reply) in self.asked.iter().zip(&self.replies) {
+            if !(self.skipped && question.optional()) {
+                answers.give(question, reply);
+            }
+        }
+        answers
+    }
+
+    fn pack(&mut self, ui: &Collector) {
+        self.package = None;
+        ui.set_holds(ModelRc::default());
+        ui.set_changes(ModelRc::default());
+        ui.set_problem("".into());
+        let left_out = self.include.iter().enumerate().filter(|(_, keep)| !**keep);
+        let options = Publish {
+            unexplained: ui.get_unexplained(),
+            example: ui.get_demo(),
+            leave_out: left_out.map(|(i, _)| place(i)).collect(),
+            ..Publish::today()
+        };
+        match public(&self.copies, &self.answers(), &options) {
+            Ok(package) => {
+                ui.set_holds(lines(&holds(&package)));
+                ui.set_changes(lines(&package.changes));
+                ui.set_blanks(options.unexplained || blanks(&package));
+                self.package = Some(package);
+            }
+            Err(problem) => ui.set_problem(problem.into()),
+        }
+    }
+
+    fn said(&self, output: &mut Report, answers: &Answers) {
+        let kept: Vec<usize> = (0..self.include.len())
+            .filter(|&i| self.include[i])
+            .collect();
+        for (device, &i) in output.devices.iter_mut().zip(&kept) {
+            let Some(answer) = answers.devices.get(&place(i)) else {
+                continue;
+            };
+            if let Some(sensor) = answer.flow.and_then(|n| SENSORS.get(n)) {
+                device.owner.insert("source", "owner_answer");
+                device.owner.insert("sensor", sensor);
+            }
+            if let Some(n) = answer.coolant {
+                let coolant = if n < 2 { "dp_ultra" } else { "water" };
+                let fittings = ["over_7_mm", "up_to_7_mm"][n % 2];
+                device.owner.insert("source", "owner_answer");
+                device.owner.insert("coolant", coolant);
+                device.owner.insert("fittings", fittings);
+            }
+        }
+        output.owner_aquabus = answers.aquabus.iter().find_map(|(&(from, to), said)| {
+            let id = |wanted: u8| {
+                let n = kept.iter().position(|&i| place(i) == wanted)?;
+                Some(output.devices.get(n)?.id)
+            };
+            (*said == Said::Yes).then_some(())?;
+            Some([id(from)?, id(to)?])
+        });
+    }
+
     fn pair(&self) -> Option<[usize; 2]> {
+        if !self.copies.is_empty() {
+            return None;
+        }
         let unique = |pid| {
             let mut matches = self
                 .report
@@ -73,7 +243,11 @@ impl Session {
             .devices
             .iter()
             .enumerate()
-            .filter(|(i, d)| self.include[*i] && d.settings.contains_key("pulses_per_litre"))
+            .filter(|(i, d)| {
+                self.copies.is_empty()
+                    && self.include[*i]
+                    && d.settings.contains_key("pulses_per_litre")
+            })
             .min_by_key(|(_, d)| d.product_id != 0xf00d)
             .map(|(i, _)| i);
         for (index, d) in self.report.devices.iter().enumerate() {
@@ -104,7 +278,10 @@ impl Session {
         ui.set_backup(self.report.backup.is_some());
     }
 
-    fn preview(&self, ui: &Collector, skip: bool) {
+    fn preview(&mut self, ui: &Collector, skip: bool) {
+        if !self.copies.is_empty() {
+            self.pack(ui);
+        }
         let mut output = Report::new(self.report.example);
         output.elapsed_ms = self.report.elapsed_ms;
         output.event_ms = self.report.event_ms;
@@ -124,13 +301,7 @@ impl Session {
                 && self.flow == Some(i)
                 && let 1..=5 = ui.get_sensor()
             {
-                let sensor = [
-                    "high_flow_2",
-                    "high_flow_lt",
-                    "high_flow",
-                    "digmesa_56",
-                    "digmesa_33",
-                ][ui.get_sensor() as usize - 1];
+                let sensor = SENSORS[ui.get_sensor() as usize - 1];
                 d.owner.insert("source", "windows_selection");
                 d.owner.insert("sensor", sensor);
                 let c = ui.get_coolant();
@@ -163,6 +334,12 @@ impl Session {
             }));
             summary.push(tr("QUADRO connected to aquaero by aquabus."));
         }
+        if !self.copies.is_empty() {
+            self.said(&mut output, &self.answers());
+            if output.owner_aquabus.is_some() {
+                summary.push(tr("Your answer about aquabus is included."));
+            }
+        }
         if output.backup.is_some() {
             summary.push(tr("Backup structure included."));
         }
@@ -181,15 +358,41 @@ impl Session {
     }
 
     fn poll(&mut self, ui: &Collector) {
+        if let Some(outcome) = self.allowing.as_ref().and_then(|wait| wait.try_recv().ok()) {
+            self.allowing = None;
+            ui.set_allowing(false);
+            match outcome {
+                Ok(()) => {
+                    ui.set_access_missing(false);
+                    self.begin(ui, None);
+                }
+                Err(problem) => {
+                    ui.set_busy(false);
+                    ui.set_message(problem.into());
+                }
+            }
+        }
         let Some((run, retry)) = &mut self.run else {
             return;
         };
         let (fraction, names) = run.progress();
         ui.set_activity(names.into());
         ui.set_progress(fraction);
-        let Some(mut devices) = run.poll() else {
+        let finished = run.poll();
+        if retry.is_none()
+            && ui.get_copied()
+            && self.asked.is_empty()
+            && let Some(seen) = run.seen()
+        {
+            self.ask(ui, &seen);
+        }
+        let Some((run, retry)) = &mut self.run else {
             return;
         };
+        let Some(finished) = finished else {
+            return;
+        };
+        let mut devices = finished.devices;
         let elapsed = run.elapsed();
         if let Some(i) = *retry {
             if let Some(mut d) = devices.pop() {
@@ -199,6 +402,11 @@ impl Session {
                 self.flow = None;
                 ui.set_connected(false);
                 self.report.event_ms = None;
+                for copy in finished.copies {
+                    if let Some(old) = self.copies.iter_mut().find(|c| c.place == copy.place) {
+                        *old = copy;
+                    }
+                }
             } else {
                 ui.set_message(
                     tr("We couldn’t find that device again. Your original results are still here.")
@@ -209,6 +417,7 @@ impl Session {
             self.report.devices = devices;
             self.report.elapsed_ms = elapsed;
             self.include = vec![true; self.report.devices.len()];
+            self.copies = finished.copies;
         }
         self.run = None;
         ui.set_busy(false);
@@ -220,7 +429,9 @@ impl Session {
             return;
         }
         self.refresh(ui);
-        ui.set_step(1);
+        if !ui.get_asking() {
+            ui.set_step(1);
+        }
     }
 }
 
@@ -239,6 +450,15 @@ pub fn window(
     ui.set_demo(options.demo);
     ui.set_link(ISSUE.into());
     ui.set_seconds(options.seconds.unwrap_or(10) as i32);
+    ui.set_can_copy(platform::COPIES);
+    ui.set_copy(platform::COPIES && options.wanted.is_none());
+    if !options.demo {
+        match access::check() {
+            Access::Open => {}
+            Access::Missing => ui.set_access_missing(true),
+            Access::Elsewhere(help) => ui.set_access_help(help.into()),
+        }
+    }
     let mut sensors: Vec<SharedString> = vec![tr("I’m Not Sure").into()];
     sensors.extend(FlowSensorType::ALL.map(|s| SharedString::from(s.name())));
     ui.set_sensors(sensors.as_slice().into());
@@ -258,6 +478,12 @@ pub fn window(
         include: vec![],
         run: None,
         flow: None,
+        allowing: None,
+        asked: vec![],
+        replies: vec![],
+        skipped: false,
+        copies: vec![],
+        package: None,
     }));
     let timer = slint::Timer::default();
     let weak = ui.as_weak();
@@ -278,23 +504,28 @@ pub fn window(
             return;
         };
         let mut session = shared.borrow_mut();
-        if session.run.is_some() {
+        if session.run.is_some() || session.allowing.is_some() {
             return;
         }
-        let retry = usize::try_from(index).ok();
-        let key = retry.map(|i| session.report.devices[i].key.clone());
         ui.set_message("".into());
         ui.set_activity("".into());
         ui.set_progress(0.);
         ui.set_busy(true);
         ui.set_marked(false);
-        session.report.event_ms = None;
-        let seconds = if ui.get_longer() {
-            120
-        } else {
-            ui.get_seconds() as u64
-        };
-        session.run = Some((Run::start(ui.get_demo(), seconds, key), retry));
+        let retry = usize::try_from(index).ok();
+        if ui.get_access_missing() {
+            ui.set_access_missing(access::check() == Access::Missing);
+        }
+        if ui.get_access_missing() && retry.is_none() {
+            ui.set_allowing(true);
+            let (tell, wait) = mpsc::channel();
+            session.allowing = Some(wait);
+            std::thread::spawn(move || {
+                let _ = tell.send(access::install(false));
+            });
+            return;
+        }
+        session.begin(&ui, retry);
     });
     let weak = ui.as_weak();
     let shared = state.clone();
@@ -313,8 +544,10 @@ pub fn window(
             return;
         };
         let mut s = shared.borrow_mut();
-        if s.run.take().is_some() {
+        if s.run.take().is_some() || s.allowing.take().is_some() {
             ui.set_busy(false);
+            ui.set_allowing(false);
+            ui.set_asking(false);
             ui.set_message(tr("Reading cancelled. Nothing was sent.").into());
         } else {
             let _ = ui.hide();
@@ -372,10 +605,82 @@ pub fn window(
         });
         s.refresh(&ui);
     });
+    let shared = state.clone();
+    let weak = ui.as_weak();
+    ui.on_answer(move |index, chosen, typed| {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        let mut s = shared.borrow_mut();
+        let index = index as usize;
+        let Some(reply) = s.replies.get_mut(index) else {
+            return;
+        };
+        *reply = match reply {
+            Reply::Choice(_) => Reply::Choice(chosen.max(0) as usize),
+            Reply::Text(_) => Reply::Text(typed.as_str().into()),
+        };
+        let asks = ui.get_asks();
+        if let Some(mut ask) = asks.row_data(index) {
+            ask.chosen = chosen;
+            ask.typed = typed;
+            asks.set_row_data(index, ask);
+        }
+    });
+    let weak = ui.as_weak();
+    let shared = state.clone();
+    ui.on_answered(move |skip| {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        shared.borrow_mut().skipped = skip;
+        ui.set_asking(false);
+        if !ui.get_busy() {
+            ui.set_step(1);
+        }
+    });
+    let weak = ui.as_weak();
+    let shared = state.clone();
+    ui.on_repack(move || {
+        if let Some(ui) = weak.upgrade() {
+            shared.borrow_mut().pack(&ui);
+        }
+    });
+    let weak = ui.as_weak();
+    let shared = state.clone();
+    ui.on_save_copy(move || {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        let Some(parent) = rfd::FileDialog::new().pick_folder() else {
+            return;
+        };
+        let s = shared.borrow();
+        let Some(package) = &s.package else {
+            return;
+        };
+        let message = match save(package, &parent) {
+            Ok(folder) => {
+                let mut said = trf("Saved in {0}. Nothing was sent.", &[&folder.display()]);
+                if !ui.get_demo()
+                    && let Ok(private) = keep(&s.copies)
+                {
+                    said.push('\n');
+                    said.push_str(&trf(
+                        "The full recording with your serial numbers and names stays in {0}. Do not share it.",
+                        &[&private.display()],
+                    ));
+                }
+                said
+            }
+            Err(error) => trf("Could not save the copy: {0}", &[&error]),
+        };
+        ui.set_message(message.into());
+    });
     let weak = ui.as_weak();
     ui.on_preview(move |skip| {
         if let Some(ui) = weak.upgrade() {
-            state.borrow().preview(&ui, skip);
+            state.borrow_mut().preview(&ui, skip);
         }
     });
     let weak = ui.as_weak();
@@ -431,7 +736,7 @@ pub fn window(
                 "Snapshots require demo mode.",
             )));
         }
-        if matches!(page.as_deref(), Some("check" | "report")) {
+        if matches!(page.as_deref(), Some("questions" | "check" | "report")) {
             ui.invoke_begin(-1);
         }
         let weak = ui.as_weak();
@@ -444,6 +749,10 @@ pub fn window(
                     return;
                 };
                 if ui.get_busy() {
+                    return;
+                }
+                if ui.get_asking() && page.as_deref() != Some("questions") {
+                    ui.invoke_answered(false);
                     return;
                 }
                 if page.as_deref() == Some("report") && ui.get_step() == 1 {
