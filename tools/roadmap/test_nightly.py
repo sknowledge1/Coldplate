@@ -1,4 +1,5 @@
 import fcntl
+import hashlib
 import json
 import os
 import sys
@@ -35,11 +36,27 @@ class Nightly(unittest.TestCase):
                  "jobs": {}, "events": [], **kwargs}
         nightly.persist(self.folder / "state.json", state)
 
-    def trial(self, script):
-        steps = {"workflows": [sys.executable, "-c", script], "visual": [sys.executable, "-c", "pass"]}
+    def trial(self, script, **later):
+        steps = {name: [sys.executable, "-c", code] for name, code in
+                 {"workflows": script, "visual": "pass", **later}.items()}
         with (patch.object(nightly, "checkout", return_value=(self.tree, "tree")),
               patch.object(nightly, "free_space"), patch.object(nightly, "plan", return_value=steps)):
             return nightly.run(self.root, self.day, True)
+
+    def verifier(self, code=1, head="tree", build="passed", window=b"window"):
+        run = self.root / "tests/customer_uses/results/verify/review-1"
+        run.mkdir(parents=True, exist_ok=True)
+        binary = self.tree / "target/debug/coldplate"
+        binary.parent.mkdir(parents=True, exist_ok=True)
+        binary.write_bytes(b"window")
+        nightly.persist(run / "result.json", dict(
+            source=dict(head=head), binaries=dict(coldplate=hashlib.sha256(window).hexdigest()),
+            outcomes=[dict(id="build", status=build), dict(id="gpu", status="failed")]))
+        return f"print({str(run)!r})\nraise SystemExit({code})"
+
+    def pictures(self):
+        review = self.receipt.with_suffix("") / "visual/review/review.json"
+        return f"import pathlib\np = pathlib.Path({str(review)!r})\np.parent.mkdir(parents=True)\np.write_text('{{}}')"
 
     def test_preview_and_rotation(self):
         for source in ("tests/customer_uses/verify.py", "tests/verification/visual/approved/fans-light.png",
@@ -83,6 +100,16 @@ class Nightly(unittest.TestCase):
                                                      folder, frames, head)
         self.assertEqual(nightly.read(output / "result.json")["source"]["head"], head)
         self.assertEqual(nightly.read(folder / "inspection.json")["head"], head)
+
+    def test_an_inspection_without_eligible_frames_is_recorded(self):
+        output = self.receipt.with_suffix("")
+        (output / "visual/review").mkdir(parents=True)
+        nightly.persist(output / "visual/review/review.json",
+                        {"sensors-light": {"issues": ["unexpected pixels or colours"]}})
+        with patch.dict(sys.modules, shots=Mock()):
+            nightly.record_visual(self.root, output, "a" * 40)
+        self.assertEqual(nightly.read(output / "visual/inspection.json"),
+                         dict(head="a" * 40, frames={}, reviewed={}))
 
     def test_refuse_overlapping_and_suspended_runs(self):
         self.control(status="paused")
@@ -159,10 +186,62 @@ class Nightly(unittest.TestCase):
         self.assertEqual(result["status"], "blocked")
         self.assertEqual(result["steps"], {})
 
-    def test_failed_workflow_stops_before_using_stale_binaries(self):
-        result = self.trial("raise SystemExit(1)")
+    def test_failed_workflow_never_uses_stale_binaries(self):
+        run = self.root / "tests/customer_uses/results/verify/review-1"
+        for case, code, reason in (
+                (dict(), 1, "no run folder"), (dict(head="older"), 1, "another revision"),
+                (dict(build="failed"), 1, "build did not pass"), (dict(window=b"other"), 1, "built again"),
+                (dict(build="blocked"), 2, "build did not pass"), ("missing", 1, "No such file"),
+                ("damaged", 1, "Expecting value"), ("[]", 1, "list indices")):
+            with self.subTest(case=case, code=code):
+                script = self.verifier(code, **case) if isinstance(case, dict) else self.verifier(code)
+                if case == {}:
+                    script = "raise SystemExit(1)"
+                elif case == "missing":
+                    (run / "result.json").unlink()
+                elif isinstance(case, str):
+                    (run / "result.json").write_text(case)
+                result = self.trial(script, visual="raise SystemExit('stale')", fuzz="pass")
+                self.assertEqual(result["status"], "failed" if code == 1 else "blocked")
+                self.assertEqual(result["steps"]["visual"]["status"], "skipped")
+                self.assertIn(reason, result["steps"]["visual"]["reason"])
+                self.assertEqual(result["steps"]["fuzz"]["status"], "passed")
+            self.day += timedelta(days=1)
+
+    def test_failed_workflow_with_a_proven_build_keeps_the_later_steps(self):
+        result = self.trial(self.verifier(), fuzz="pass")
+        self.assertEqual({name: step["status"] for name, step in result["steps"].items()},
+                         dict(workflows="failed", visual="passed", fuzz="passed"))
         self.assertEqual(result["status"], "failed")
-        self.assertNotIn("visual", result["steps"])
+
+    def test_a_failed_picture_record_blocks_only_its_step(self):
+        with patch.object(nightly, "record_visual", side_effect=ModuleNotFoundError("No module named 'parity.core'")):
+            result = self.trial("pass", visual=self.pictures(), fuzz="pass")
+        self.assertEqual(result["status"], "blocked")
+        self.assertEqual(result["steps"]["visual"]["status"], "blocked")
+        self.assertIn("parity.core", result["steps"]["visual"]["reason"])
+        self.assertEqual(result["steps"]["fuzz"]["status"], "passed")
+
+    def test_stops_still_end_the_night(self):
+        def paused(*args):
+            self.control(status="paused")
+            raise OSError("disk")
+
+        for effect, reason in ((KeyboardInterrupt, "interrupted"), (paused, "paused")):
+            with self.subTest(reason=reason), patch.object(nightly, "record_visual", side_effect=effect):
+                result = self.trial("pass", visual=self.pictures(), fuzz="pass")
+                self.assertEqual(result["status"], "blocked")
+                self.assertIn(reason, result["reason"])
+                self.assertEqual(result["steps"]["visual"]["status"], "blocked")
+                self.assertNotEqual(result["steps"].get("fuzz", {}).get("status"), "passed")
+            self.control()
+            self.day += timedelta(days=1)
+            self.receipt = self.receipt.with_name(f"{self.day}.json")
+        stop = f"import pathlib\npathlib.Path({str(self.folder / 'STOP')!r}).touch()\n"
+        result = self.trial(stop + self.verifier(), fuzz="pass")
+        self.assertEqual(result["status"], "blocked")
+        self.assertIn("stopped", result["reason"])
+        self.assertEqual(list(result["steps"]), ["workflows"])
 
     def test_long_run_refreshes_without_cutoff(self):
         reports = []

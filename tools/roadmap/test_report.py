@@ -80,7 +80,7 @@ class DailyReport(unittest.TestCase):
         self.save("backlog.queue.json", {"newly_unblocked": ["fans"], "ready": ["fans"], "capacity": 0})
         self.save("campaign/nightly/2026-04-01.json", {"status": "passed"})
         self.save("campaign/nightly/2026-04-02.json", {
-            "steps": {"visual": {"status": "failed"}},
+            "steps": {"visual": {"status": "skipped", "reason": "no proven build"}, "fuzz": {"status": "failed"}},
             "seconds": 70, "status": "failed", "reason": "Missing frames", "head": "12345678"})
         self.state.update(status="stopped", jobs={"flow": {"phase": "observed", "owner": "qa"},
                                                   "fans": {"phase": "merged", "pr": 12}})
@@ -90,7 +90,7 @@ class DailyReport(unittest.TestCase):
                        "Build slots · 0", "observed · Flow · qa",
                        "2026-04-02 · failed · 1.2 min · 12345678 · Missing frames"]:
             self.assertIn(phrase, self.daily.read_text())
-        self.assertIn("visual failed", self.page.read_text())
+        self.assertIn("visual skipped (no proven build) · fuzz failed", self.page.read_text())
         self.assertIn("merged · fans · PR #12", self.page.read_text())
         self.assertIn("width:100.00%", self.page.read_text())
         self.assertNotIn("outdated", self.daily.read_text())

@@ -1,6 +1,7 @@
 import argparse
 import contextlib
 import fcntl
+import hashlib
 import json
 import os
 import shutil
@@ -69,6 +70,18 @@ def plan(private, tree, day, output):
     }
 
 
+def require_build(private, tree, head, log):
+    runs = f"{private}/tests/customer_uses/results/verify/"
+    folders = [line for line in log.read_text(errors="replace").splitlines() if line.startswith(runs)]
+    require(folders, "no run folder in the log")
+    result = read(Path(folders[-1]) / "result.json")
+    require(result["source"]["head"] == head, "the run tested another revision")
+    builds = [row["status"] for row in result["outcomes"] if row["id"] == "build"]
+    require(builds == ["passed"], "its build did not pass")
+    window = (tree / "target/debug/coldplate").read_bytes()
+    require(hashlib.sha256(window).hexdigest() == result["binaries"]["coldplate"], "the window was built again since")
+
+
 def record_visual(private, output, head):
     folder = output / "visual"
     frames = read(folder / "review/review.json")
@@ -77,11 +90,10 @@ def record_visual(private, output, head):
         from shots import inspect_visual
     finally:
         sys.path.pop(0)
+    persist(folder / "inspection.json", dict(head=head, frames={}, reviewed={}))
     if any(row["issues"] == ["unexpected pixels or colours"] for row in frames.values()):
         inspect_visual(private / "tests/verification/visual/approved", folder, frames, head)
         require(read(folder / "inspection.json")["head"] == head, "wrong visual revision")
-    else:
-        persist(folder / "inspection.json", dict(head=head, frames={}, reviewed={}))
     persist(output / "result.json", dict(source=dict(head=head)))
 
 
@@ -200,20 +212,29 @@ def run(private, day, enabled):
             for name, command in commands.items():
                 require(checkout(private) == (tree, head), "nightly revision changed")
                 log = output / f"{name}.log"
+                if name == "visual" and report["steps"].get("workflows", {}).get("code"):
+                    try:
+                        require_build(private, tree, head, output / "workflows.log")
+                    except (OSError, LookupError, TypeError, ValueError) as error:
+                        report["steps"][name] = dict(
+                            status="skipped", reason=f"workflows left no proven build of this revision: {error}")
+                        continue
                 step = dict(status="running", command=command, log=str(log))
                 report["steps"][name] = step
                 save()
                 code = execute(command, tree, log, guard)
+                result = dict(code=code, status="passed" if code == 0 else "blocked" if code == 2 else "failed")
                 if name == "visual" and (output / "visual/review/review.json").is_file():
                     require(checkout(private) == (tree, head), "nightly revision changed")
-                    record_visual(private, output, head)
-                step.update(code=code, status="passed" if code == 0 else "blocked" if code == 2 else "failed")
-                if code and name == "workflows":
-                    break
+                    try:
+                        record_visual(private, output, head)
+                    except Exception as error:
+                        result.update(status="blocked", reason=f"could not record the picture review: {error}")
+                step.update(result)
             require(checkout(private) == (tree, head), "nightly revision changed")
             guard()
             statuses = {step["status"] for step in report["steps"].values()}
-            report["status"] = "failed" if "failed" in statuses else "blocked" if "blocked" in statuses else "passed"
+            report["status"] = "failed" if "failed" in statuses else "passed" if statuses == {"passed"} else "blocked"
         except (OSError, KeyError, ValueError, ImportError, KeyboardInterrupt) as error:
             status = "timeout" if isinstance(error, TimeoutError) else "blocked"
             report.update(status=status, reason=str(error) or "nightly interrupted")
