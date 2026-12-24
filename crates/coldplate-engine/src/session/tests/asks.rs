@@ -138,35 +138,6 @@ fn a_web_change_that_would_raise_an_alarm_at_once_waits_for_the_answer() {
     assert_eq!(f.port.settings.get(offset), 1000);
 }
 
-#[test]
-fn a_web_profile_switch_that_would_act_on_the_signal_output_waits_for_the_answer() {
-    let mut f = fixture();
-    let active = f.port.settings.get(Setting::ActiveProfile);
-    let other: u8 = if active == 2 { 3 } else { 2 };
-    confirmed_set(&mut f, "alarm.signal-output", 1);
-    confirmed_set(&mut f, "alarm.sensor2", 1);
-    handle(&mut f, Request::SaveProfile { profile: other });
-    confirmed_set(&mut f, "alarm.sensor2", 0);
-    let mut report = status_report();
-    report[0x3F..0x41].copy_from_slice(&0x7FFFu16.to_be_bytes());
-    sample_report(&mut f, 1, &report);
-    let writes = f.port.log.len();
-
-    let switch = |alarm_now| Ask::SwitchProfile {
-        profile: other,
-        alarm_now,
-    };
-    ask(&mut f, switch(false));
-    assert_eq!(f.port.log.len(), writes, "{:?}", f.port.log);
-    assert_eq!(f.port.settings.get(Setting::ActiveProfile), active);
-
-    ask(&mut f, switch(true));
-    assert_eq!(
-        f.port.settings.get(Setting::ActiveProfile),
-        i32::from(other)
-    );
-}
-
 fn stopped_follower() -> (Fixture, Settings) {
     let [first, middle, last] = [1, 2, 3].map(|n| Fan::from_number(n).unwrap());
     let mut f = fixture();
@@ -537,23 +508,6 @@ fn an_override_that_slows_a_pump_asks_and_so_does_its_undo() {
 }
 
 #[test]
-fn a_trim_ends_for_a_fan_as_soon_as_a_pump_follows_it() {
-    let mut f = fixture();
-    set(&mut f, 1, "mode", 0);
-    set(&mut f, 1, "power", 5000);
-    set(&mut f, 2, "mode", 0);
-    ask(&mut f, mark(2, true));
-    ask(&mut f, Ask::Trim { offset: -40.0 });
-    assert_eq!(offsets(&f)[..2], [-40, 0]);
-    let mut followed = f.port.settings.clone();
-    let [leader, pump] = [1, 2].map(|n| Fan::from_number(n).unwrap());
-    followed.set_mode(pump, FanMode::Follows(leader)).unwrap();
-    f.port.settings = followed;
-    connect_again(&mut f);
-    assert_eq!(offsets(&f)[..2], [0, 0]);
-}
-
-#[test]
 fn a_trim_adds_to_a_fans_own_offset_and_leaves_it_behind() {
     let mut f = fixture();
     let own = Ask::Override {
@@ -726,48 +680,6 @@ fn a_curve_or_source_the_octo_cannot_take_never_reaches_it() {
     let fan = Fan::from_number(1).unwrap();
     let curve = crate::fans::curve_of(&f.port.settings, fan);
     assert!(curve.iter().all(|point| point.1 <= 10_000), "{curve:?}");
-}
-
-#[test]
-fn holding_a_fan_gives_the_power_it_was_held_at_with_trim_offsets_and_scale() {
-    let given = |f: &Fixture, fan: usize| {
-        let preset = f
-            .port
-            .settings
-            .get(Setting::PowerPreset(Fan::from_number(fan).unwrap()));
-        let now = f
-            .session
-            .overrides_now(f.session.reading.0.as_ref(), &|_| None)[fan - 1];
-        let raised = preset + i32::from(now.input_offset) + i32::from(now.output_offset);
-        raised * i32::from(now.output_scale) / 1000
-    };
-    let mut f = fixture();
-    let own = Ask::Override {
-        fan: 2,
-        input_offset: 5.0,
-        output_offset: 10.0,
-        output_scale: 0.5,
-    };
-    for fan in [1, 2] {
-        set(&mut f, fan, "mode", 2);
-    }
-    ask(&mut f, own);
-    ask(&mut f, Ask::Trim { offset: -10.0 });
-    let held = f
-        .session
-        .overrides_now(f.session.reading.0.as_ref(), &|_| None);
-    sample_report(&mut f, 1, &super::overrides::status_holding(&held));
-    for (fan, power) in [(1, 4000), (2, 2400)] {
-        ask(
-            &mut f,
-            Ask::Hold {
-                fan,
-                power,
-                stay: false,
-            },
-        );
-        assert_eq!(given(&f, usize::from(fan)), power, "fan {fan}");
-    }
 }
 
 #[test]

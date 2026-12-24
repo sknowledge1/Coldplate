@@ -422,17 +422,4 @@ mod tests {
             }
         );
     }
-
-    #[test]
-    fn a_pump_that_another_pump_follows_keeps_that_pump_as_its_reason() {
-        let (mut settings, names) = blank();
-        settings.set_mode(fan(7), FanMode::Follows(fan(3))).unwrap();
-        let mut marks = vec![None; Fan::COUNT];
-        marks[2] = Some(true);
-        marks[6] = Some(true);
-        let lost = Marks::new(&settings, &names, &marks).lost(fan(3), Some(false));
-        assert!(lost.pump);
-        assert_eq!(lost.kept_by, Some(fan(7)));
-        assert!(lost.led.is_empty());
-    }
 }

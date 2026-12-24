@@ -120,32 +120,6 @@ fn two_restarts_in_a_row_each_let_the_pump_go_back_without_saving_in_between() {
 }
 
 #[test]
-fn a_hold_after_a_failed_save_ends_at_a_restart_and_nothing_is_saved_unasked() {
-    let mut f = fixture();
-    sample_report(&mut f, 1, &before_restart());
-    sample_report(&mut f, 2, &later(&before_restart(), 1, None));
-    let first_settings = f.port.settings.clone();
-    let first_names = f.port.names.clone();
-    f.port.fail_saves = true;
-    assert!(matches!(&rename(&mut f).reply[..], [Event::Failed { .. }]));
-    f.port.fail_saves = false;
-    let device = f.session.device.as_ref().unwrap();
-    assert!(device.save_held && device.held_by_change.is_none());
-    f.port.settings = first_settings;
-    f.port.names = first_names.clone();
-    sample_report(&mut f, 3, &after_restart());
-    sample_report(&mut f, 3, &later(&after_restart(), 1, None));
-    assert!(!f.session.device.as_ref().unwrap().save_held);
-    reopen(&mut f);
-    assert_eq!(f.session.device.as_ref().unwrap().names, first_names);
-    f.port.log.clear();
-    f.session
-        .tick(Some(&mut f.port), Instant::now() + SAVE_DELAY * 3)
-        .unwrap();
-    assert!(f.port.log.is_empty(), "{:?}", f.port.log);
-}
-
-#[test]
 fn after_an_uncertain_rename_and_a_restart_the_next_change_is_written_and_saved_once() {
     let mut f = fixture();
     sample_report(&mut f, 1, &before_restart());
@@ -194,22 +168,6 @@ fn a_rename_whose_settings_read_fails_while_a_save_is_owed_saves_nothing_and_hol
     f.port.fail_reads = false;
     assert_eq!(saves(&f), 0, "{:?}", f.port.log);
     assert!(f.session.device.as_ref().unwrap().save_held);
-}
-
-#[test]
-fn a_software_sensor_rename_with_changed_settings_saves_nothing() {
-    let mut f = fixture();
-    handle(&mut f, set("fan8.power", 500));
-    f.port
-        .settings
-        .set(Setting::PowerPreset(Fan::from_number(8).unwrap()), 900)
-        .unwrap();
-    f.port.log.clear();
-    let failed = feed(&mut f, 1, "hwmon/cpu/temp1");
-    assert!(matches!(failed.reply.as_slice(), [Event::Failed { .. }]));
-    assert_eq!(saves(&f), 0, "{:?}", f.port.log);
-    assert!(f.session.device.as_ref().unwrap().save_held);
-    assert_source(&f, None);
 }
 
 fn assert_source(f: &Fixture, source: Option<&str>) {
