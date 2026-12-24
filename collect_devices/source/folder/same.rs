@@ -47,7 +47,7 @@ pub(crate) fn known(recordings: &[Recording], options: &Publish) -> Vec<Known> {
             .strip_suffix("/device.json")?;
         Some(folder.to_owned())
     };
-    let recorded: Vec<String> = options.existing.iter().filter_map(recorded).collect();
+    let recorded: Vec<String> = options.there().iter().filter_map(recorded).collect();
     recordings
         .iter()
         .filter(|recording| !options.leave_out.contains(&recording.place))
@@ -76,7 +76,8 @@ pub(crate) fn known(recordings: &[Recording], options: &Publish) -> Vec<Known> {
         .collect()
 }
 
-pub(crate) fn needed(recording: &Recording, folder: &str, existing: &[String]) -> Vec<String> {
+pub(crate) fn needed(recording: &Recording, folder: &str, options: &Publish) -> Vec<String> {
+    let existing = options.there();
     let own = format!("fixtures/{folder}/");
     if recording.reactions.is_empty() || existing.contains(&format!("{own}{}", reactions::FILE)) {
         return Vec::new();

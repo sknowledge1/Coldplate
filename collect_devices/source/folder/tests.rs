@@ -18,6 +18,7 @@ fn options() -> Publish {
             computer: "workbench".into(),
             home: "/home/ben".into(),
         },
+        existing: Some(vec![]),
         ..Publish::default()
     }
 }
@@ -303,7 +304,7 @@ fn a_status_whose_end_looks_like_a_checksum_is_copied_like_any_other() {
         assert!(report_checksum_is_valid(&copy[0].2));
     }
     let added = Publish {
-        existing: vec!["fixtures/octo-1021/device.json".into()],
+        existing: Some(vec!["fixtures/octo-1021/device.json".into()]),
         same_unit: [(2, "octo-1021".to_owned())].into(),
         published: demo::published().files.into_iter().collect(),
         ..options()
@@ -401,8 +402,8 @@ fn only_a_half_among_unexplained_bytes_keeps_a_report_back() {
 #[test]
 fn a_second_unit_gets_the_next_number_and_a_left_out_device_stays_masked() {
     let taken = ["octo-1021".to_owned(), "octo-1021-2".to_owned()].into();
-    assert_eq!(unit("octo", 1021, &taken), (3, "octo-1021-3".into()));
-    assert_eq!(unit("octo", 1020, &taken), (1, "octo-1020".into()));
+    assert_eq!(unit("octo", 1021, &taken, 1), (3, "octo-1021-3".into()));
+    assert_eq!(unit("octo", 1020, &taken, 1), (1, "octo-1020".into()));
     let mut recordings = demo::recordings();
     let quadro = recordings[0].stream[0].1[3..7].to_vec();
     for (_, report) in &mut recordings[1].stream {
@@ -410,10 +411,10 @@ fn a_second_unit_gets_the_next_number_and_a_left_out_device_stays_masked() {
     }
     let options = Publish {
         leave_out: [1].into(),
-        existing: vec![
+        existing: Some(vec![
             "fixtures/octo-1021/device.json".into(),
             "setups/octo-1021-2.json".into(),
-        ],
+        ]),
         ..options()
     };
     let mut answers = Answers::default();
@@ -430,7 +431,7 @@ fn a_second_unit_gets_the_next_number_and_a_left_out_device_stays_masked() {
 #[test]
 fn a_unit_with_a_folder_gets_no_second_copy() {
     let mut options = Publish {
-        existing: vec!["fixtures/octo-1021/device.json".into()],
+        existing: Some(vec!["fixtures/octo-1021/device.json".into()]),
         same_unit: [(2, "octo-1021".to_owned())].into(),
         ..options()
     };
@@ -462,17 +463,19 @@ fn only_recordings_of_the_same_model_and_firmware_are_asked_about() {
     let mut recordings = demo::recordings();
     recordings.remove(0);
     let mut options = Publish {
-        existing: [
-            "fixtures/octo-1021/feature-03.bin",
-            "fixtures/octo-1021-2/device.json",
-            "fixtures/octo-1021-10/device.json",
-            "fixtures/octo-1021-20261223/device.json",
-            "fixtures/octo-10210/device.json",
-            "fixtures/octo-1020/device.json",
-            "fixtures/quadro-1021/device.json",
-        ]
-        .map(Into::into)
-        .into(),
+        existing: Some(
+            [
+                "fixtures/octo-1021/feature-03.bin",
+                "fixtures/octo-1021-2/device.json",
+                "fixtures/octo-1021-10/device.json",
+                "fixtures/octo-1021-20261223/device.json",
+                "fixtures/octo-10210/device.json",
+                "fixtures/octo-1020/device.json",
+                "fixtures/quadro-1021/device.json",
+            ]
+            .map(Into::into)
+            .into(),
+        ),
         ..options()
     };
     let asked = known(&recordings, &options);

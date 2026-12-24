@@ -192,7 +192,11 @@ pub(crate) fn recordings() -> Vec<Recording> {
 
 pub(crate) fn published() -> Package {
     let octo = recording(&MODELS[1], 1);
-    public(&[octo], &Answers::default(), &Publish::default()).unwrap_or_default()
+    let options = Publish {
+        existing: Some(vec![]),
+        ..Publish::default()
+    };
+    public(&[octo], &Answers::default(), &options).unwrap_or_default()
 }
 
 #[cfg_attr(

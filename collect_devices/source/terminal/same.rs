@@ -6,12 +6,7 @@ use crate::record::Recording;
 use crate::send::{self, Problem};
 
 impl<I: BufRead, O: Write> Talk<I, O> {
-    pub(super) fn same(
-        &mut self,
-        copies: &[Recording],
-        options: &mut Publish,
-        demo: bool,
-    ) -> io::Result<()> {
+    pub(super) fn same(&mut self, copies: &[Recording], options: &mut Publish) -> io::Result<()> {
         for copy in copies {
             let mut all = known(copies, options).into_iter();
             let Some(asked) = all.find(|one| one.place == copy.place && !one.folders.is_empty())
@@ -28,8 +23,8 @@ impl<I: BufRead, O: Write> Talk<I, O> {
                 let Some(folder) = asked.folder(chosen) else {
                     break;
                 };
-                let paths = needed(copy, folder, &options.existing);
-                let files = send::contents(paths, demo).recv();
+                let paths = needed(copy, folder, options);
+                let files = send::contents(paths, options.example).recv();
                 match files.unwrap_or(Err(Problem::Stopped)) {
                     Ok(files) => {
                         options.published.extend(files);

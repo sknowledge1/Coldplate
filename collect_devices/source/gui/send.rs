@@ -461,8 +461,8 @@ pub(super) mod tests {
         let mut session = Session::new(Report::new(true));
         session.copies = demo::recordings().split_off(1);
         session.include = vec![false, true];
-        session.existing = vec!["fixtures/octo-1021/device.json".into()];
-        let package = public(&session.copies, &Answers::default(), &Publish::today()).unwrap();
+        session.existing = Some(vec!["fixtures/octo-1021/device.json".into()]);
+        let package = public(&session.copies, &Answers::default(), &Publish::checked(&[])).unwrap();
         let saved = crate::send::tests::saved("nothing-new", &package);
         session.sharing.offer(&ui, saved.clone(), "");
         let session = Rc::new(RefCell::new(session));
@@ -501,7 +501,7 @@ pub(super) mod tests {
         let light = asked.iter().find(|question| question.form == Form::Text);
         let mut answers = Answers::default();
         answers.give(light.unwrap(), &Reply::Text("blue in Kim’s flat".into()));
-        let package = public(&copies, &answers, &Publish::today()).unwrap();
+        let package = public(&copies, &answers, &Publish::checked(&[])).unwrap();
         let typed = || state.get_typed().iter().collect::<Vec<_>>();
         let saved = Saved::unsaved(&package);
         session.borrow_mut().sharing.offer(&ui, saved, "");

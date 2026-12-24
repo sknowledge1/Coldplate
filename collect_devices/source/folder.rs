@@ -36,7 +36,7 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub(crate) struct Publish {
     pub example: bool,
     pub unexplained: bool,
-    pub existing: Vec<String>,
+    pub existing: Option<Vec<String>>,
     pub leave_out: BTreeSet<u8>,
     pub same_unit: BTreeMap<u8, String>,
     pub published: Files,
@@ -52,6 +52,29 @@ impl Publish {
             ..Self::default()
         }
     }
+
+    #[cfg(test)]
+    pub fn checked(existing: &[&str]) -> Self {
+        Self {
+            existing: Some(existing.iter().map(|&path| path.into()).collect()),
+            ..Self::today()
+        }
+    }
+
+    fn there(&self) -> &[String] {
+        self.existing.as_deref().unwrap_or_default()
+    }
+}
+
+pub(crate) fn by_date(day: &str) -> u32 {
+    day.replace('-', "").parse().unwrap_or(2)
+}
+
+pub(crate) fn has_date(folder: &str) -> bool {
+    folder
+        .rsplit('-')
+        .next()
+        .is_some_and(|unit| unit.len() == 8)
 }
 
 pub(crate) fn today() -> String {
@@ -81,14 +104,18 @@ fn report_name(kind: Kind, id: u8) -> String {
     format!("{} 0x{id:02x}", kind.text())
 }
 
-pub(crate) fn unit(model: &str, firmware: u16, taken: &BTreeSet<String>) -> (u16, String) {
+fn unit(model: &str, firmware: u16, taken: &BTreeSet<String>, mut unit: u32) -> (u32, String) {
     let first = format!("{model}-{firmware}");
-    let (mut unit, mut name) = (1, first.clone());
-    while taken.contains(&name) {
+    loop {
+        let name = match unit {
+            1 => first.clone(),
+            _ => format!("{first}-{unit}"),
+        };
+        if !taken.contains(&name) {
+            return (unit, name);
+        }
         unit += 1;
-        name = format!("{first}-{unit}");
     }
-    (unit, name)
 }
 
 fn model(recording: &Recording, family: &Family) -> String {
@@ -416,7 +443,7 @@ fn shown_serial(family: &Family, files: &Files) -> Option<(usize, Vec<u8>)> {
 struct About {
     folder: String,
     new: bool,
-    unit: u16,
+    unit: u32,
     model: String,
     firmware: u16,
     tests: usize,
@@ -507,11 +534,15 @@ pub(crate) fn public(
         let mut parts = path.split('/');
         (parts.next() == Some(folder)).then(|| parts.next().map(str::to_owned))?
     };
-    let mut taken: BTreeSet<String> = options
-        .existing
+    let there = options.there();
+    let mut taken: BTreeSet<String> = there
         .iter()
         .filter_map(|path| part(path, "fixtures"))
         .collect();
+    let first = match options.existing {
+        Some(_) => 1,
+        None => by_date(&options.recorded),
+    };
     let mut package = Package::default();
     let mut included = Vec::new();
     for recording in recordings {
@@ -530,7 +561,7 @@ pub(crate) fn public(
         let model = model(recording, family);
         let firmware = firmware(recording);
         let (unit, folder) = known.map_or_else(
-            || unit(&model, firmware, &taken),
+            || unit(&model, firmware, &taken, first),
             |folder| (1, folder.clone()),
         );
         taken.insert(folder.clone());
@@ -577,12 +608,9 @@ pub(crate) fn public(
             || packed.changed.iter().any(|c| c.4 == Why::Unexplained);
         let mut unexplained = options.unexplained;
         if known.is_some() {
-            let there = |name: &str| {
-                let path = format!("fixtures/{}/{name}", about.folder);
-                options.existing.contains(&path)
-            };
-            files.retain(|name, _| ADDED_LATER.contains(&name.as_str()) && !there(name));
-            let left = |m: &Missing| m.what == LEFT_OUT && !there(reactions::FILE);
+            let has = |name: &str| there.contains(&format!("fixtures/{}/{name}", about.folder));
+            files.retain(|name, _| ADDED_LATER.contains(&name.as_str()) && !has(name));
+            let left = |m: &Missing| m.what == LEFT_OUT && !has(reactions::FILE);
             packed.missing.retain(left);
             if !files.contains_key(reactions::FILE) {
                 about.tests = 0;
@@ -631,7 +659,7 @@ pub(crate) fn public(
     let together = folders(&included).join("+");
     let mut name = together.clone();
     let mut number = 1;
-    while options.existing.contains(&format!("setups/{name}.json")) {
+    while there.contains(&format!("setups/{name}.json")) {
         number += 1;
         name = format!("{together}-{number}");
     }

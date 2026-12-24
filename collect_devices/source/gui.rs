@@ -57,7 +57,7 @@ struct Session {
     package: Option<Package>,
     reading: Option<Reading>,
     found: Option<mpsc::Receiver<Vec<String>>>,
-    existing: Vec<String>,
+    existing: Option<Vec<String>>,
     same: same::Same,
     sharing: send::Sharing,
     #[cfg(target_os = "linux")]
@@ -128,7 +128,7 @@ impl Session {
             package: None,
             reading: None,
             found: None,
-            existing: vec![],
+            existing: None,
             same: same::Same::default(),
             sharing: send::Sharing::default(),
             #[cfg(target_os = "linux")]

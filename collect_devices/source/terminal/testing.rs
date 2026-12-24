@@ -47,10 +47,10 @@ impl<I: BufRead, O: Write> Talk<I, O> {
         &mut self,
         copies: &mut [Recording],
         answers: &Answers,
-        demo: bool,
+        options: &Publish,
     ) -> io::Result<bool> {
         self.say("")?;
-        let mut tests = match Tests::offer(copies, answers, demo) {
+        let mut tests = match Tests::offer(copies, answers, options.example) {
             Ok(tests) => tests,
             Err(why) => {
                 self.say(&why)?;
@@ -100,7 +100,7 @@ impl<I: BufRead, O: Write> Talk<I, O> {
         self.say(&tr(
             "Leave the computer on and idle. Ctrl+C stops the tests and puts your settings back.",
         ))?;
-        if !self.round(&mut tests, copies, answers, Tests::start)? {
+        if !self.round(&mut tests, copies, answers, options, Tests::start)? {
             return Ok(false);
         }
         let pumps = tests.pump_tests();
@@ -116,13 +116,14 @@ impl<I: BufRead, O: Write> Talk<I, O> {
             &tr("Are you at the computer? Start the pump test now?"),
             false,
         )? {
-            return self.round(&mut tests, copies, answers, |tests, _| tests.start_pumps());
+            let start = |tests: &Tests, _| tests.start_pumps();
+            return self.round(&mut tests, copies, answers, options, start);
         }
         Ok(true)
     }
 
-    fn secure(&mut self, copies: &[Recording], answers: &Answers) -> bool {
-        public(copies, answers, &Publish::today()).is_ok_and(|package| self.save(&package).is_ok())
+    fn secure(&mut self, copies: &[Recording], answers: &Answers, options: &Publish) -> bool {
+        public(copies, answers, options).is_ok_and(|package| self.save(&package).is_ok())
     }
 
     pub(super) fn round(
@@ -130,6 +131,7 @@ impl<I: BufRead, O: Write> Talk<I, O> {
         tests: &mut Tests,
         copies: &mut [Recording],
         answers: &Answers,
+        options: &Publish,
         start: impl Fn(&Tests, bool) -> Running,
     ) -> io::Result<bool> {
         let mut anyway = false;
@@ -142,7 +144,7 @@ impl<I: BufRead, O: Write> Talk<I, O> {
                 }
                 News::Ended(ended) => match tests.ended(copies, ended) {
                     Ok(()) => {
-                        let saved = !tests.demo && self.secure(copies, answers);
+                        let saved = !tests.demo && self.secure(copies, answers, options);
                         if let Some(danger) = tests.danger() {
                             self.warn(danger)?;
                         }

@@ -142,6 +142,7 @@ fn options() -> Publish {
     Publish {
         recorded: "2026-12-23".into(),
         words: Words::default(),
+        existing: Some(vec![]),
         ..Publish::default()
     }
 }
@@ -223,7 +224,7 @@ fn a_folder_of_the_same_unit_gets_only_its_reactions() {
     let mut recordings = run_all(&World::new(vec![changed]), &["OCTO"]);
     recordings[0].place = 2;
     let mut options = Publish {
-        existing: old.files.iter().map(|(path, _)| path.clone()).collect(),
+        existing: Some(old.files.iter().map(|(path, _)| path.clone()).collect()),
         same_unit: [(2, "octo-1020".to_owned())].into(),
         published: old.files.into_iter().collect(),
         ..options()

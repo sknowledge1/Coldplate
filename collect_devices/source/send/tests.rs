@@ -472,6 +472,51 @@ fn a_browser_upload_without_an_answer_takes_no_folder_of_another() {
 }
 
 #[test]
+fn a_copy_made_without_an_answer_never_has_the_name_of_an_existing_one() {
+    no_answer();
+    let twins = [2, 3].map(|place| Recording {
+        place,
+        ..crate::demo::recordings().remove(1)
+    });
+    let copy = public(&twins, &Answers::default(), &Publish::today()).unwrap();
+    let first = folder::by_date(&folder::today());
+    let names = [first, first + 1].map(|unit| format!("octo-1021-{unit}"));
+    let right = |package: &Package| {
+        let mut paths = package.files.iter().map(|file| &file.0);
+        assert!(paths.all(|path| names.iter().any(|name| {
+            path.starts_with(&format!("fixtures/{name}/"))
+                || *path == format!("setups/{}.json", names.join("+"))
+        })));
+        for (name, unit) in names.iter().zip([first, first + 1]) {
+            let path = format!("fixtures/{name}/device.json");
+            let about = &package.files.iter().find(|file| file.0 == path).unwrap().1;
+            let about: serde_json::Value = serde_json::from_slice(about).unwrap();
+            assert_eq!(about["unit"], unit);
+        }
+    };
+    right(&copy);
+    let packages = folder("unchecked");
+    let mut saved = Saved::save(&packages, &copy).unwrap();
+    find_fork("helper", &mut saved, false).unwrap();
+    assert_eq!(saved.package.files, copy.files);
+    let chosen = folder::save(&saved.package, &packages.join("chosen")).unwrap();
+    assert!(chosen.join("fixtures").join(&names[0]).is_dir());
+    assert!(!chosen.join("fixtures/octo-1021").exists());
+
+    let github = Pretend::new();
+    github
+        .world()
+        .paths
+        .extend(["fixtures/octo-1021", "fixtures/octo-1021/device.json"]);
+    let mut later = Saved::waiting(&packages).remove(0);
+    find_fork("helper", &mut later, false).unwrap();
+    right(&later.package);
+    fs::remove_dir_all(packages).unwrap();
+    assert!(!done(&github.send(&copy)).1);
+    assert_eq!(github.world().trees.values().next().unwrap(), &copy.files);
+}
+
+#[test]
 fn an_addition_saved_for_another_day_keeps_its_folder() {
     let github = Pretend::new();
     let addition = Package {
@@ -737,7 +782,7 @@ fn saved_packages_wait_until_they_are_sent() {
 #[test]
 fn a_saved_package_holds_none_of_the_replaced_names() {
     let copies = crate::demo::recordings();
-    let package = public(&copies, &Answers::default(), &Publish::today()).unwrap();
+    let package = public(&copies, &Answers::default(), &Publish::checked(&[])).unwrap();
     assert!(package.changes.concat().contains("Radiator left"));
     let packages = folder("names");
     let mut folders = vec![Saved::save(&packages, &package).unwrap().folder];

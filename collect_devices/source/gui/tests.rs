@@ -342,6 +342,7 @@ mod saved {
         let mut session = Session::new(Report::new(true));
         session.copies = demo::recordings();
         session.include = vec![true; 2];
+        session.existing = Some(vec![]);
         session.asked = questions(&session.copies);
         session.replies = session
             .asked
@@ -409,6 +410,23 @@ mod saved {
         open(&ui, &mut session);
         assert!(ui.get_message().starts_with("Could not save the copy: "));
         assert_eq!(saved()[0].files, last[0].files);
+        std::fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
+    fn a_number_nobody_could_check_yet_is_the_date() {
+        let (parent, ui, mut session) = prepared("unchecked-window");
+        session.existing = None;
+        let (tell, found) = mpsc::channel();
+        session.found = Some(found);
+        test(&ui, &mut session, || ui.get_step() == 1);
+        let day = crate::folder::by_date(&crate::folder::today());
+        assert!(holds(&saved(), &format!("fixtures/octo-1021-{day}/")));
+        assert!(!holds(&saved(), "fixtures/octo-1021/"));
+        tell.send(vec!["fixtures/octo-1021/device.json".into()])
+            .unwrap();
+        session.poll(&ui);
+        assert!(holds(&saved(), "fixtures/octo-1021-2/"));
         std::fs::remove_dir_all(parent).unwrap();
     }
 

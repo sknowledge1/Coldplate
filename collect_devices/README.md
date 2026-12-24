@@ -108,7 +108,9 @@ you do not want to send it.
 ## Sending
 
 - For a copy, the collector asks GitHub at the start which recordings
-  virtual_devices has. That request says nothing about your devices.
+  virtual_devices has. That request says nothing about your devices. Without
+  an answer, the number of your folder is the date, so that it replaces nobody
+  else's.
 - If you say that one of them is of the same device, the collector may
   download that one folder to compare it with yours. Without that answer, it
   loads no recording.
@@ -125,8 +127,7 @@ you do not want to send it.
   your account's own copy of virtual_devices. What was public once can stay
   readable after you delete it.
 - Without the sign-in, the collector guides you through an upload in your
-  browser. If it cannot see which recordings exist, it numbers your folder
-  with the date, so that you replace nobody else's.
+  browser.
 - Without a GitHub account, the copy stays on your computer.
 
 ## Pages of the Windows software

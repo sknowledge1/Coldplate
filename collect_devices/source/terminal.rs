@@ -219,18 +219,12 @@ impl<I: BufRead, O: Write> Talk<I, O> {
     fn pack(
         &mut self,
         copies: &[Recording],
-        answers: Answers,
-        existing: Vec<String>,
-        demo: bool,
+        answers: &Answers,
+        mut options: Publish,
     ) -> Done<Option<Package>> {
-        let mut options = Publish {
-            example: demo,
-            existing,
-            ..Publish::today()
-        };
-        self.same(copies, &mut options, demo)?;
+        self.same(copies, &mut options)?;
         loop {
-            let package = match public(copies, &answers, &options) {
+            let package = match public(copies, answers, &options) {
                 Ok(package) => package,
                 Err(problem) if options.unexplained => {
                     self.say(&problem)?;
@@ -432,23 +426,24 @@ impl<I: BufRead, O: Write> Talk<I, O> {
         )]
         let mut finished = finished.ok_or("The reading stopped.")?;
         report.elapsed_ms = run.elapsed();
+        let publish = Publish {
+            example: options.demo,
+            existing: existing.and_then(|found| found.try_recv().ok()),
+            ..Publish::today()
+        };
         #[cfg(not(target_os = "linux"))]
         if !finished.copies.is_empty() {
             self.say(&tr("Tests of how your devices react need Linux."))?;
         }
         #[cfg(target_os = "linux")]
-        if !finished.copies.is_empty()
-            && !self.tests(&mut finished.copies, &answers, options.demo)?
-        {
+        if !finished.copies.is_empty() && !self.tests(&mut finished.copies, &answers, &publish)? {
             return Ok(());
         }
         report.devices = finished.devices;
-        if finished.copies.iter().any(copy::playable) {
-            let existing = existing.and_then(|found| found.try_recv().ok());
-            let existing = existing.unwrap_or_default();
-            if let Some(package) = self.pack(&finished.copies, answers, existing, options.demo)? {
-                return Ok(self.store(&package, &finished.copies, options.demo)?);
-            }
+        if finished.copies.iter().any(copy::playable)
+            && let Some(package) = self.pack(&finished.copies, &answers, publish)?
+        {
+            return Ok(self.store(&package, &finished.copies, options.demo)?);
         }
         crate::print(&mut report, &mut printed)
     }
@@ -585,10 +580,13 @@ mod tests {
             ended: false,
             saved: None,
         };
-        let existing = send::existing(false).recv().unwrap();
+        let options = Publish {
+            existing: send::existing(false).recv().ok(),
+            ..Publish::today()
+        };
         let copies = demo::recordings();
         let package = talk
-            .pack(&copies, Answers::default(), existing, false)
+            .pack(&copies, &Answers::default(), options)
             .unwrap()
             .unwrap();
         talk.share(Saved::unsaved(&package), false).unwrap();
@@ -616,7 +614,10 @@ mod tests {
             "setups/quadro-1034+octo-1021.json",
         ]);
         github.world().files = demo::published().files;
-        let existing = send::existing(false).recv().unwrap();
+        let options = Publish {
+            existing: send::existing(false).recv().ok(),
+            ..Publish::today()
+        };
         let mut copies = tested();
         let run = |copies: &[Recording], said: &str| {
             let mut talk = Talk {
@@ -625,7 +626,7 @@ mod tests {
                 ended: false,
                 saved: None,
             };
-            let package = talk.pack(copies, Answers::default(), existing.clone(), false);
+            let package = talk.pack(copies, &Answers::default(), options.clone());
             let package = package.unwrap().unwrap();
             if package.files.is_empty() {
                 talk.store(&package, copies, false).unwrap();
@@ -695,9 +696,10 @@ mod tests {
             ended: false,
             saved: None,
         };
+        let options = Publish::checked(&["fixtures/octo-1021/device.json"]);
         let mut answers = Answers::default();
         answers.give(light, &Reply::Text("blue".into()));
-        let round = talk.round(&mut tests, &mut copies, &answers, |_, _| {
+        let round = talk.round(&mut tests, &mut copies, &answers, &options, |_, _| {
             running.take().unwrap()
         });
         assert!(round.unwrap());
@@ -708,12 +710,12 @@ mod tests {
             waiting.remove(0).package
         };
         let early = saved();
-        let path = "fixtures/octo-1021/reactions.jsonl";
+        let path = "fixtures/octo-1021-2/reactions.jsonl";
         assert!(early.files.iter().any(|file| file.0 == path));
         assert_eq!(crate::folder::typed(&early), ["quadro-1034: blue"]);
 
         answers.give(light, &Reply::Text("all blue".into()));
-        let mut last = public(&copies, &answers, &Publish::today()).unwrap();
+        let mut last = public(&copies, &answers, &options).unwrap();
         talk.save(&last).unwrap();
         assert_eq!(saved().files, last.files);
         last.files.clear();

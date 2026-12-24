@@ -34,7 +34,7 @@ impl Session {
         if same.getting.is_none() {
             same.getting = self.copies.iter().find_map(|copy| {
                 let folder = given.get(&copy.place)?;
-                let mut paths = needed(copy, folder, &self.existing);
+                let mut paths = needed(copy, folder, options);
                 paths.retain(|path| !same.published.contains_key(path));
                 let wanted = !paths.is_empty();
                 let files = || send::contents(paths, ui.get_demo());
@@ -87,7 +87,7 @@ impl Session {
 
     pub(super) fn poll_same(&mut self, ui: &Collector) {
         if let Some(Ok(existing)) = self.found.as_ref().map(Receiver::try_recv) {
-            self.existing = existing;
+            self.existing = Some(existing);
             if self.package.is_some() {
                 self.pack(ui);
             }
@@ -144,7 +144,7 @@ mod tests {
         let mut session = Session::new(Report::new(true));
         session.include = vec![true; copies.len()];
         session.copies = copies;
-        session.existing = existing.iter().map(|&path| path.into()).collect();
+        session.existing = Some(existing.iter().map(|&path| path.into()).collect());
         let session = Rc::new(RefCell::new(session));
         wire(&ui, &session);
         session.borrow_mut().pack(&ui);

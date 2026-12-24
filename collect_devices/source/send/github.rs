@@ -14,6 +14,7 @@ use ureq::tls::{RootCerts, TlsConfig};
 use zeroize::Zeroizing;
 
 use super::{Doing, Problem, branch};
+use crate::folder;
 use crate::record::{Package, Time};
 
 pub(super) const PROJECT: &str = "sknowledge1/virtual_devices";
@@ -320,13 +321,13 @@ impl Taken {
         }
     }
 
-    pub fn unknown(package: &Package, next: u32) -> Self {
+    pub fn unknown(package: &Package) -> Self {
         let paths = package.files.iter();
         let folders = paths.filter_map(|(path, _)| Some(path.rsplit_once('/')?.0.to_owned()));
-        let paths = folders.filter(|folder| folder != "setups").collect();
+        let plain = |folder: &String| folder != "setups" && !folder::has_date(folder);
         Self {
-            next,
-            ..Self::new(paths)
+            next: folder::by_date(&folder::today()),
+            ..Self::new(folders.filter(plain).collect())
         }
     }
 
