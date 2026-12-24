@@ -203,12 +203,12 @@ impl Controller {
                 .unwrap_or_default()
                 .into();
             let pages = [
-                (DeviceView::Sensors, tr("Sensors")),
                 (DeviceView::Pump, tr("Pump")),
                 (DeviceView::Fans, tr("Fan")),
+                (DeviceView::Rgbpx, "RGBpx".into()),
+                (DeviceView::Sensors, tr("Sensors")),
                 (DeviceView::Alarms, tr("Alarms")),
                 (DeviceView::Display, tr("Display")),
-                (DeviceView::Rgbpx, "RGBpx".into()),
             ]
             .map(|(view, label)| {
                 let count = match page(view) {
