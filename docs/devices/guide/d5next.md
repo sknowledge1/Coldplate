@@ -47,7 +47,8 @@ only power presets appear in the recovery choices. Update the service
 to restore targets and curves from history.
 
 On **RGBpx**, another effect starts with its default settings. Choosing
-the stored effect again before saving brings its own settings back. On
+the stored effect again before saving brings its own settings back.
+Choosing the effect that is already chosen keeps your unsaved changes. On
 Rotating rainbow you can also set the speed, the colour range and the
 direction. The base colour has its own brightness. **Brightness** under
 **All LEDs** dims everything. An older service changes only the switch,

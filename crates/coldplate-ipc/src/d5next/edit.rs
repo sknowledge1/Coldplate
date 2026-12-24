@@ -1,5 +1,5 @@
 use coldplate_proto::d5next::{AlarmField, LED_EFFECT_LEN, LED_PLACE_LEN, Settings};
-use coldplate_proto::octo::{Hsv, LedRecord};
+use coldplate_proto::octo::{Effect, Hsv, LedRecord};
 use serde::{Deserialize, Serialize};
 
 use super::{ProfileEdit, Snapshot, changes_fan};
@@ -139,6 +139,22 @@ impl Lighting {
 
     pub fn apply_to(&self, before: &Settings) -> Result<Settings, String> {
         before.with_lighting(self.enabled, self.brightness, &self.record_on(before)?)
+    }
+
+    pub fn with_effect(
+        before: &Settings,
+        stored: &Settings,
+        effect: Effect,
+    ) -> Result<Settings, String> {
+        let (now, stored) = (before.led_record(), stored.led_record());
+        let record = if effect.code() == now.effect {
+            now
+        } else if effect.code() == stored.effect {
+            stored
+        } else {
+            effect.defaults(now.strip, now.first_led, now.led_count)
+        };
+        before.with_lighting(before.leds_enabled(), before.led_brightness(), &record)
     }
 
     pub fn base_colour(settings: &Settings, protocol: u32) -> Hsv {
@@ -307,7 +323,6 @@ mod tests {
     use super::*;
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::d5next::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
-    use coldplate_proto::octo::Effect;
 
     #[test]
     fn a_brightness_change_is_listed_for_an_effect_that_is_almost_black() {
@@ -327,6 +342,35 @@ mod tests {
             );
         }
         assert_eq!(Lighting::changes(&dim, &dim), []);
+    }
+
+    #[test]
+    fn choosing_the_chosen_effect_again_keeps_the_unsaved_settings() {
+        let mut bytes = [0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        let rainbow = Effect::RotatingRainbow;
+        bytes[0x294..0x2da].copy_from_slice(&rainbow.defaults(1, 0, 6).to_bytes());
+        seal_report(&mut bytes);
+        let stored = Settings::from_report(&bytes).unwrap();
+        let mut record = stored.led_record();
+        record.parameters[0] = 77;
+        record.parameters[1] = 12;
+        record.flags |= 2;
+        record.colours[0] = Hsv {
+            hue: 0x2ff,
+            saturation: 204,
+            value: 90,
+        };
+        let draft = stored.with_lighting(true, 51, &record).unwrap();
+        let again = Lighting::with_effect(&draft, &stored, rainbow).unwrap();
+        assert_eq!(again, draft);
+
+        let rain = Lighting::with_effect(&draft, &stored, Effect::Rain).unwrap();
+        assert_eq!(rain.led_record(), Effect::Rain.defaults(1, 0, 6));
+        assert_eq!(rain.led_brightness(), 51);
+        let back = Lighting::with_effect(&rain, &stored, rainbow).unwrap();
+        assert_eq!(back.led_record(), stored.led_record());
+        assert_eq!(back.led_brightness(), 51);
     }
 
     #[test]

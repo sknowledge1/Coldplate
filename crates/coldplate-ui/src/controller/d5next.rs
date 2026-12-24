@@ -116,12 +116,8 @@ fn lighting_change(
         "effect" => {
             let index = value.parse::<usize>().map_err(|_| invalid())?;
             let effect = LIGHT_EFFECTS.get(index).ok_or_else(invalid)?;
-            let stored = snapshot.current().ok_or_else(invalid)?.led_record();
-            if effect.code() == stored.effect {
-                record = stored;
-            } else if effect.code() != record.effect {
-                record = effect.defaults(record.strip, record.first_led, record.led_count);
-            }
+            let stored = snapshot.current().ok_or_else(invalid)?;
+            return Lighting::with_effect(draft, &stored, *effect);
         }
         "colour" => {
             let rgb = Colour::parse(value)

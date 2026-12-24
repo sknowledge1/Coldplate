@@ -153,7 +153,12 @@ impl Target {
 }
 
 impl Backup {
-    pub fn preview(&self, state: &Snapshot, page: Page) -> Result<Option<Preview>, String> {
+    pub fn preview(
+        &self,
+        state: &Snapshot,
+        page: Page,
+        effect_rows: impl Fn(&Settings, &Settings) -> usize,
+    ) -> Result<Option<Preview>, String> {
         if state.firmware != self.device.firmware {
             return Err(tr("Read the D5 NEXT settings again."));
         }
@@ -215,11 +220,10 @@ impl Backup {
                 if before == saved {
                     return Ok(None);
                 }
-                let count = Lighting::changes(&current, &self.settings).len()
-                    + usize::from(
-                        before.effect == saved.effect
-                            && Lighting::changes_effect(&current, &self.settings),
-                    );
+                let mut count = Lighting::changes(&current, &self.settings).len();
+                if before.effect == saved.effect {
+                    count += effect_rows(&current, &self.settings);
+                }
                 (state.lighting(&saved)?, count)
             }
         };
@@ -267,6 +271,7 @@ mod tests {
     use crate::d5next::{Edit, PumpEdit, pump_changes};
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::d5next::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Status};
+    use coldplate_proto::octo::{Effect, LedRecord};
 
     #[test]
     fn a_flow_backup_restores_the_pump_whatever_its_unused_temperature_source() {
@@ -300,12 +305,49 @@ mod tests {
                     .unwrap(),
             )
             .unwrap();
-        let restored = file.preview(&state, Page::Pump).unwrap().unwrap();
+        let restored = file.preview(&state, Page::Pump, |_, _| 0).unwrap().unwrap();
         assert_eq!(restored.count, 2);
         let control = restored.settings.control(Channel::Pump);
         assert_eq!(control.mode, Mode::Flow);
         assert_eq!(control.flow_decilitres, Some(1200));
         assert_eq!(control.source, Source(0));
+    }
+
+    #[test]
+    fn the_lighting_count_matches_the_rows_the_review_lists() {
+        let target = Target {
+            serial: "00000-00006".into(),
+            firmware: 1019,
+            demo: false,
+        };
+        let mut bytes = [0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        bytes[0xed] = 204;
+        let rainbow = Effect::RotatingRainbow.defaults(1, 0, 6);
+        bytes[0x294..0x2da].copy_from_slice(&rainbow.to_bytes());
+        seal_report(&mut bytes);
+        let current = Settings::from_report(&bytes).unwrap();
+        let mut state = Snapshot::new(&Status::default(), &current);
+        state.firmware = target.firmware;
+        state.coolant = Some(3000);
+        state.alarms = Some(0);
+        let count = |record: &LedRecord, listed| {
+            let saved = current.with_lighting(true, 51, record).unwrap();
+            let file = target.open(&target.backup(&saved).unwrap()).unwrap();
+            let change = file.preview(&state, Page::Rgbpx, |_, _| listed);
+            change.unwrap().unwrap().count
+        };
+        assert_eq!(count(&rainbow, 0), 1);
+        let mut record = rainbow.clone();
+        record.parameters[0] += 1;
+        record.flags |= 2;
+        assert_eq!(count(&record, 2), 3);
+        record.colours[0].hue += 1;
+        record.colours[0].value -= 1;
+        assert_eq!(count(&record, 2), 4);
+        let mut rain = Effect::Rain.defaults(1, 0, 6);
+        rain.colours[0] = rainbow.colours[0];
+        assert_eq!(count(&rain, 12), 2);
     }
 
     #[test]
@@ -361,13 +403,16 @@ mod tests {
                     .unwrap(),
             )
             .unwrap();
-        assert!(file.preview(&state, Page::Pump).is_err());
+        assert!(file.preview(&state, Page::Pump, |_, _| 0).is_err());
         let mut coloured = bytes;
         coloured[0x2c2..0x2c6].copy_from_slice(&[2, 0xff, 204, 15]);
         seal_report(&mut coloured);
         let coloured = Settings::from_report(&coloured).unwrap();
         let coloured = target.open(&target.backup(&coloured).unwrap()).unwrap();
-        let change = coloured.preview(&state, Page::Rgbpx).unwrap().unwrap();
+        let change = coloured
+            .preview(&state, Page::Rgbpx, |_, _| 0)
+            .unwrap()
+            .unwrap();
         assert_eq!(change.count, 1);
         for (page, offsets, file) in [
             (Page::Sensors, &[0x2d, 0x2e][..], &file),
@@ -377,7 +422,7 @@ mod tests {
             (Page::Display, &[0x09, 0x0a], &file),
             (Page::Rgbpx, &[0xed, 0xef, 0x298], &file),
         ] {
-            let change = file.preview(&state, page).unwrap().unwrap();
+            let change = file.preview(&state, page, |_, _| 0).unwrap().unwrap();
             let mut expected = bytes;
             for &i in offsets {
                 expected[i] = if i == 0xef { bytes[i] | 2 } else { saved[i] };
@@ -396,10 +441,13 @@ mod tests {
                 assert_eq!(edit(true).apply(&state).unwrap(), change.settings);
             }
             let written = Snapshot::new(&status, &change.settings);
-            assert!(file.preview(&written, page).unwrap().is_none());
+            assert!(file.preview(&written, page, |_, _| 0).unwrap().is_none());
             let undo = target.open(&target.backup(&current).unwrap()).unwrap();
             assert_eq!(
-                undo.preview(&written, page).unwrap().unwrap().settings,
+                undo.preview(&written, page, |_, _| 0)
+                    .unwrap()
+                    .unwrap()
+                    .settings,
                 current
             );
         }
@@ -458,7 +506,10 @@ mod tests {
             }
         );
         let state = Snapshot::new(&status, &changed);
-        let alarms = file.preview(&state, Page::Alarms).unwrap().unwrap();
+        let alarms = file
+            .preview(&state, Page::Alarms, |_, _| 0)
+            .unwrap()
+            .unwrap();
         assert_eq!((alarms.count, alarms.settings.alarm_enable()), (2, 0x0004));
         for page in [
             Page::Sensors,
@@ -467,7 +518,7 @@ mod tests {
             Page::Display,
             Page::Rgbpx,
         ] {
-            assert!(file.preview(&state, page).unwrap().is_none());
+            assert!(file.preview(&state, page, |_, _| 0).unwrap().is_none());
         }
         let mut timing = changed.as_report().to_vec();
         timing[0x48] ^= 0x05;
@@ -487,8 +538,12 @@ mod tests {
         let preset = Settings::from_report(&preset).unwrap();
         assert_eq!(file.retained(&preset), Retained::default());
         let state = Snapshot::new(&status, &preset);
-        assert!(file.preview(&state, Page::Fan).unwrap().is_none());
-        assert!(file.preview(&state, Page::Pump).unwrap().is_none());
+        assert!(file.preview(&state, Page::Fan, |_, _| 0).unwrap().is_none());
+        assert!(
+            file.preview(&state, Page::Pump, |_, _| 0)
+                .unwrap()
+                .is_none()
+        );
 
         let mut controllers = bytes;
         controllers[0x41] = 2;
@@ -506,15 +561,15 @@ mod tests {
         assert_eq!(file.retained(&other), Retained::default());
         let state = Snapshot::new(&status, &other);
         assert_eq!(
-            file.preview(&state, Page::Fan).err().unwrap(),
+            file.preview(&state, Page::Fan, |_, _| 0).err().unwrap(),
             "Fan temperature source: D5 NEXT Software sensor 2, backup Coolant (numbering unconfirmed). Coldplate cannot change it."
         );
         assert_eq!(
-            file.preview(&state, Page::Pump).err().unwrap(),
+            file.preview(&state, Page::Pump, |_, _| 0).err().unwrap(),
             "Pump temperature source: D5 NEXT Software sensor 3, backup Coolant (numbering unconfirmed). Coldplate cannot change it."
         );
         let back = Snapshot::new(&status, &saved);
-        assert!(file.preview(&back, Page::Fan).unwrap().is_none());
+        assert!(file.preview(&back, Page::Fan, |_, _| 0).unwrap().is_none());
     }
 
     #[test]
@@ -543,14 +598,17 @@ mod tests {
             let settings = current.restoring_alarm_limit(limit).unwrap();
             target.open(&target.backup(&settings).unwrap()).unwrap()
         };
-        assert!(saved(6000).preview(&state, Page::Alarms).is_err());
-        assert!(saved(3900).preview(&state, Page::Alarms).is_err());
+        assert!(saved(6000).preview(&state, Page::Alarms, |_, _| 0).is_err());
+        assert!(saved(3900).preview(&state, Page::Alarms, |_, _| 0).is_err());
         let file = saved(4000);
-        let change = file.preview(&state, Page::Alarms).unwrap().unwrap();
+        let change = file
+            .preview(&state, Page::Alarms, |_, _| 0)
+            .unwrap()
+            .unwrap();
         assert_eq!(change.count, 1);
         state.alarms = Some(0x200);
-        assert!(file.preview(&state, Page::Alarms).is_err());
+        assert!(file.preview(&state, Page::Alarms, |_, _| 0).is_err());
         state.alarms = None;
-        assert!(file.preview(&state, Page::Alarms).is_err());
+        assert!(file.preview(&state, Page::Alarms, |_, _| 0).is_err());
     }
 }

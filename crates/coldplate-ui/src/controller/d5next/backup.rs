@@ -8,6 +8,7 @@ use coldplate_proto::d5next::{Channel, FanField, Mode, Settings};
 use slint::{ComponentHandle, Model};
 
 use super::page::Group;
+use super::profile::effect_rows;
 use super::{Controller, update_for_pages};
 use crate::{App, BackupSetup, DeviceView};
 
@@ -26,6 +27,10 @@ fn page(view: DeviceView) -> Option<Page> {
         DeviceView::Rgbpx => Some(Page::Rgbpx),
         _ => None,
     }
+}
+
+fn listed_rows(before: &Settings, after: &Settings) -> usize {
+    effect_rows(before, after).len()
 }
 
 fn needs_update(
@@ -208,7 +213,7 @@ impl Controller {
                     )),
                     Some(area) => {
                         file.data
-                            .preview(snapshot, area)
+                            .preview(snapshot, area, listed_rows)
                             .and_then(|preview| match preview {
                                 Some(change)
                                     if needs_update(
@@ -249,7 +254,7 @@ impl Controller {
         if file.data.device != target || (area == Page::Pump && !app.get_can_edit_d5_pump()) {
             return;
         }
-        let Ok(Some(change)) = file.data.preview(snapshot, area) else {
+        let Ok(Some(change)) = file.data.preview(snapshot, area, listed_rows) else {
             return;
         };
         if needs_update(&app, self.protocol, snapshot, area, &change.settings) {
