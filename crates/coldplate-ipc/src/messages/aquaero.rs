@@ -1,3 +1,4 @@
+pub const AQUAERO_SOFTWARE_SINCE: u32 = 69;
 pub const AQUAERO_FEEDS_SINCE: u32 = 66;
 pub const AQUAERO_CONTROLLER_SINCE: u32 = 61;
 pub const AQUAERO_FOLLOW_SINCE: u32 = 61;
@@ -88,6 +89,11 @@ enum Request {
         serial: String,
         query: u32,
         edit: aquaero::PointEdit,
+    },
+    SetAquaeroSoftware {
+        serial: String,
+        query: u32,
+        edit: aquaero::SoftwareEdit,
     },
 }
 

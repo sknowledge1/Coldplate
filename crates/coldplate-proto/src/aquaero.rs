@@ -10,9 +10,11 @@ use crate::hid_descriptor::{self, ReportKind};
 
 mod aquabus;
 mod moves;
+mod software;
 
 pub use aquabus::{AQUABUS_FAN_COUNT, BusFan, Group};
 pub use moves::{is_preset, movable};
+pub use software::{FALLBACK_LIMITS, TIMEOUT_LIMITS};
 
 pub use crate::devices::USB_VENDOR_ID;
 pub const USB_INTERFACE: u8 = 2;
@@ -222,6 +224,11 @@ pub enum SettingsError {
     MoveDestination,
     AquabusAssignment,
     AquabusSlot,
+    SoftwareNumber,
+    SoftwareState,
+    SoftwareFallback,
+    SoftwareValues,
+    SoftwareUnchanged,
     ShortStatus {
         found: usize,
     },
@@ -393,6 +400,19 @@ impl fmt::Display for SettingsError {
             Self::AquabusSlot => tr(
                 "Each aquabus slot on this controller needs mode byte 0x00 or 0x02 and a minimum power below its maximum, which can be at most 100 %.",
             ),
+            Self::SoftwareNumber => tr("Choose a software sensor from 1 to 8."),
+            Self::SoftwareState => tr(
+                "Coldplate does not recognise this sensor's state, so its timeout and fallback stay read-only.",
+            ),
+            Self::SoftwareFallback => tr(
+                "This sensor has no stored fallback, so its timeout and fallback stay read-only.",
+            ),
+            Self::SoftwareValues => tr(
+                "Both the current and new values must be between 30 and 3600 s for the timeout and between 0 °C and 100 °C for the fallback.",
+            ),
+            Self::SoftwareUnchanged => {
+                tr("This software sensor already has that timeout and fallback.")
+            }
             // i18n: error reason
             Self::ShortStatus { found } => trn(
                 "the aquaero sent a status report of {n} byte, shorter than the 871 Coldplate reads",

@@ -662,7 +662,8 @@ impl Session {
             | Request::SetAquaeroSharedPoint { .. }
             | Request::SetAquaeroSharedPointTemperature { .. }
             | Request::SetAquaeroPointTemperature { .. }
-            | Request::SetAquaeroPoint { .. } => Outcome::failed(tr("No aquaero is available.")),
+            | Request::SetAquaeroPoint { .. }
+            | Request::SetAquaeroSoftware { .. } => Outcome::failed(tr("No aquaero is available.")),
             Request::ReadD5NextSettings { .. }
             | Request::CalibrateD5Next { .. }
             | Request::SetD5NextAlarmLimit { .. }
