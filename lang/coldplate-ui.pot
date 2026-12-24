@@ -15083,6 +15083,7 @@ msgstr ""
 msgid "The copy keeps all settings, including hidden ones. Overlapping effects may change the colours. Apply before moving the copy."
 msgstr ""
 
+#. {0} is the path of a folder
 #: collect_devices/source/send.rs
 msgid "The copy with your test results stays in {0}."
 msgstr ""
