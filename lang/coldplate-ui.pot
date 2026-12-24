@@ -19307,6 +19307,10 @@ msgstr ""
 msgid "Without a USB serial number, Coldplate can only show readings from Linux."
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next-pump.slint
+msgid "Without a flow reading the pump may stay at its minimum power instead of the fallback power."
+msgstr ""
+
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/d5next/source.rs
 msgid "Without a flow sensor the pump shows no flow below 80 l/h (21 US gal/h). Choose a higher target."

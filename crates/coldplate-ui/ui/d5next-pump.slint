@@ -210,7 +210,8 @@ component LimitSliders inherits VerticalLayout {
         toggled(on) => { root.edited("hold-minimum-power", on ? 1 : 0); }
     }
     Note {
-        text: @tr("Output power while the source has no value, for example because a sensor has failed.");
+        text: root.fan.mode == 3 ? @tr("Without a flow reading the pump may stay at its minimum power instead of the fallback power.")
+            : @tr("Output power while the source has no value, for example because a sensor has failed.");
     }
     HorizontalLayout {
         spacing: 10px;
