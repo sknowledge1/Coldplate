@@ -136,7 +136,7 @@ fn colour_name(colour: Hsv) -> String {
     format!("#{red:02X}{green:02X}{blue:02X}")
 }
 
-fn lighting_rows(before: &Settings, after: &Settings) -> Vec<D5PageChange> {
+pub(super) fn lighting_rows(before: &Settings, after: &Settings) -> Vec<D5PageChange> {
     let value = |field, settings: &Settings| match field {
         LightingField::Enabled if settings.leds_enabled() => tr("On"),
         LightingField::Enabled => tr("Off"),

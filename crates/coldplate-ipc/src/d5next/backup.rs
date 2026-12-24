@@ -215,8 +215,8 @@ impl Backup {
                 if before == saved {
                     return Ok(None);
                 }
-                let effect = usize::from(Lighting::changes_effect(&current, &self.settings));
-                let count = Lighting::change_count(&current, &self.settings, effect);
+                let count = Lighting::changes(&current, &self.settings).len()
+                    + usize::from(Lighting::changes_effect(&current, &self.settings));
                 (state.lighting(&saved)?, count)
             }
         };
@@ -307,7 +307,7 @@ mod tests {
     }
 
     #[test]
-    fn the_lighting_count_matches_the_rows_the_review_lists() {
+    fn the_settings_of_another_effect_count_beside_the_effect() {
         let target = Target {
             serial: "00000-00006".into(),
             firmware: 1019,
@@ -324,27 +324,21 @@ mod tests {
         state.firmware = target.firmware;
         state.coolant = Some(3000);
         state.alarms = Some(0);
-        let count = |record: &LedRecord, listed: usize| {
+        let count = |record: &LedRecord| {
             let saved = current.with_lighting(true, 51, record).unwrap();
             let file = target.open(&target.backup(&saved).unwrap()).unwrap();
-            let change = file.preview(&state, Page::Rgbpx).unwrap().unwrap();
-            assert_eq!(
-                change.count,
-                Lighting::change_count(&current, &saved, listed.min(1))
-            );
-            Lighting::change_count(&current, &change.settings, listed)
+            file.preview(&state, Page::Rgbpx).unwrap().unwrap().count
         };
-        assert_eq!(count(&rainbow, 0), 1);
+        assert_eq!(count(&rainbow), 1);
         let mut record = rainbow.clone();
         record.parameters[0] += 1;
-        record.flags |= 2;
-        assert_eq!(count(&record, 2), 3);
+        assert_eq!(count(&record), 2);
         record.colours[0].hue += 1;
         record.colours[0].value -= 1;
-        assert_eq!(count(&record, 2), 4);
+        assert_eq!(count(&record), 3);
         let mut rain = Effect::Rain.defaults(1, 0, 6);
         rain.colours[0] = rainbow.colours[0];
-        assert_eq!(count(&rain, 12), 2);
+        assert_eq!(count(&rain), 3);
     }
 
     #[test]

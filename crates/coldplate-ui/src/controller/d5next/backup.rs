@@ -8,7 +8,7 @@ use coldplate_proto::d5next::{Channel, FanField, Mode, Settings};
 use slint::{ComponentHandle, Model};
 
 use super::page::Group;
-use super::profile::effect_rows;
+use super::profile::lighting_rows;
 use super::{Controller, update_for_pages};
 use crate::{App, BackupSetup, DeviceView};
 
@@ -32,8 +32,7 @@ fn page(view: DeviceView) -> Option<Page> {
 fn preview(file: &Backup, snapshot: &Snapshot, area: Page) -> Result<Option<Change>, String> {
     let mut change = file.preview(snapshot, area)?;
     if let (Page::Rgbpx, Some(change), Some(before)) = (area, &mut change, snapshot.current()) {
-        let rows = effect_rows(&before, &change.settings).len();
-        change.count = Lighting::change_count(&before, &change.settings, rows);
+        change.count = lighting_rows(&before, &change.settings).len();
     }
     Ok(change)
 }

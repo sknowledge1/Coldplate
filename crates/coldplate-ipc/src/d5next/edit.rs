@@ -204,11 +204,6 @@ impl Lighting {
         .collect()
     }
 
-    pub fn change_count(before: &Settings, after: &Settings, effect_rows: usize) -> usize {
-        let same = before.led_record().effect == after.led_record().effect;
-        Self::changes(before, after).len() + if same { effect_rows } else { 0 }
-    }
-
     pub fn changes_effect(before: &Settings, after: &Settings) -> bool {
         let mut old = before.led_record();
         let new = after.led_record();
