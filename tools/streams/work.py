@@ -87,13 +87,19 @@ def pending(records, claims, key):
             and not (owner and claims.get(k, {}).get("owner") == owner)]
 
 
+def reserved(task, assignment):
+    if not assignment.get("extra_paths"):
+        return task
+    return dict(task, paths=task["paths"] + assignment["extra_paths"])
+
+
 def schedule(records, previous, slots, owners=None, desk=2, limit=None):
     claims = dict(previous.get("claims", {}))
     active = [t for t in records.values() if t["status"] == "active"]
     for key, claim in claims.items():
         require(key in records and claim["task"] == records[key], f"release stale assignment {key}")
         require(not pending(records, claims, key), f"release assignment with changed prerequisites {key}")
-        active.append(records[key])
+        active.append(reserved(records[key], claim))
     needed = {}
     ready = []
     blocked = {}

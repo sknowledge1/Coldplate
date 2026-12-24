@@ -6,7 +6,7 @@
   "checks": [
     {
       "part": "poweradjust 3",
-      "result": "Two simulated controllers answered USB status requests. We checked the [firmware 1010 layout](docs/devices/poweradjust3-protocol.md), replies of 49 and 50 bytes, stopped fans, missing readings and Linux flow units. The sample's output byte `0x0D` reads 100 %, labelled unverified. Physical reply lengths, serial numbers, the output byte and edition differences remain unverified."
+      "result": "Simulated only, with the [firmware 1010 layout](docs/devices/poweradjust3-protocol.md) from another project. Physical reply lengths, serial numbers, the output byte and edition differences remain unverified."
     }
   ]
 }

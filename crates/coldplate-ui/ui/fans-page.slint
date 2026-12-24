@@ -570,6 +570,10 @@ export component FansPage inherits Rectangle {
                     }
 
                     target-source := SourcePicker {
+                        panel-width: Math.min(380px, root.width);
+                        panel-height: root.height;
+                        panel-right: root.absolute-position.x + root.width;
+                        panel-top: root.absolute-position.y;
                         fan: root.index;
                         name: root.fan.source-name;
                         value: Octo.fans-live[root.index].source-value;

@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="57" height="23" viewBox="0 0 57 23">
-  <rect width="57" height="23" rx="11.5" fill="#dafbe1" />
-  <g transform="translate(14,11.5)" stroke="#116329" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" fill="none">
-    <circle r="6" />
-    <path d="M-3 0l2 2 4-4" />
-  </g>
-  <text x="25" y="16" font-family="Arial,Helvetica,sans-serif" font-size="12.5" font-weight="bold" fill="#116329">Yes</text>
-</svg>

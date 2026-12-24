@@ -17,9 +17,9 @@ The updater checks signatures against
    Check it with `python3 tools/lint-changelog.py`. Check
    [every page](../tools/verify/README.md#review-the-window) in light and
    dark mode. Update the release in
-   `packaging/*.metainfo.xml` and the README download links and installation
-   version. Update the file names in `README.md`,
-   [05_telemetry.md](05_telemetry.md) and the [user guide](01_user-guide.md).
+   `packaging/*.metainfo.xml`. Update the version and file names in
+   `README.md`, [05_telemetry.md](05_telemetry.md), the [user guide](01_user-guide.md)
+   and [the command line](10_command-line.md).
 5. Build in a clean linked worktree at the release commit on `main`.
    Start with an empty `dist/`. Leftover packages could be signed by mistake.
 
@@ -39,11 +39,11 @@ python3 tools/release-notes.py VERSION > dist/notes.md
 
 Use those notes and upload six files together. Choose pre-release during beta.
 Every file carries the version in its name. The tools take it from
-`Cargo.toml`. Rename nothing by hand. For 0.7.0:
+`Cargo.toml`. Rename nothing by hand:
 
-- `Coldplate-0.7.0-x86_64.AppImage`, its `.zsync` and `.cdx.json`
-- `Coldplate-0.7.0.flatpak`
-- `Coldplate-0.7.0-SHA256SUMS` and its `.minisig`
+- `Coldplate-VERSION-x86_64.AppImage`, its `.zsync` and `.cdx.json`
+- `Coldplate-VERSION.flatpak`
+- `Coldplate-VERSION-SHA256SUMS` and its `.minisig`
 
 Releases up to 0.6.1 have no version in their file names. AppImages up
 to 0.6.0 find only those names, so they update to 0.6.1 first. Their
@@ -70,7 +70,7 @@ verify both links on [#68](https://github.com/sknowledge1/Coldplate/issues/68)
 and that its text matches the new version.
 Compare both `--demo --cli` reports with their output in a pipe. Walk through
 the whole run in both windows with `--demo`, up to the made-up pull request.
-The three pictures in [CONTRIBUTING](../CONTRIBUTING.md#help-with-a-device)
+The three pictures in [CONTRIBUTING](../CONTRIBUTING.md#without-a-windows-vm)
 show those windows. Renew them when a page changes.
 
 ## A defect found on the day

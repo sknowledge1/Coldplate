@@ -7,9 +7,10 @@ and the crate notices for [Coldplate](THIRD-PARTY-NOTICES.md) and the
 
 ## Thank you
 
-Support for devices other than the OCTO, and some OCTO details, come from
-three projects that work out the same hardware on Linux. Thank you to
-their authors for sharing their work under free licences:
+Much of the support for devices other than the OCTO, and some OCTO
+details, come from three projects. They work out the same hardware on
+Linux. Thank you to their authors for sharing their work under free
+licences. [Facts from others](#facts-taken-without-code) are listed below.
 
 - [aqdctl](https://github.com/detrophy/aqdctl) by detrophy: careful notes
   and recordings of the OCTO and the high flow NEXT, with the OCTO's flow
@@ -49,7 +50,7 @@ What came from these projects counts as untested in
 | [liquidctl](https://github.com/liquidctl/liquidctl) | GPL-3.0-or-later | Report lengths; read errors when control reports come too fast; direct access writes without saving |
 | [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) | MPL-2.0 | [aquastream XT](docs/devices/aquastream-xt-protocol.md) maximum pump frequency and fan output scale, D5 NEXT voltages and flow; high flow NEXT alarms; high flow USB report; [farbwerk USB](docs/devices/farbwerk-usb-protocol.md) report size, firmware, temperatures, RGB order and scale |
 | [AIDA64 forum](https://forums.aida64.com/topic/7294-fixed-aquacomputer-farbwerk-360/#comment-31372) | none given | farbwerk USB report sizes, structure 4, firmware 1009 and sample readings |
-| Aqua Computer and AIDA64 forums | none given | [USB IDs and product names](docs/devices/adding-a-device.md) for aquaduct, tubemeter and multiswitch |
+| Public information | none given | [USB IDs and product names](docs/devices/adding-a-device.md) for aquaduct, tubemeter and multiswitch |
 | [HighFlowNext](https://github.com/Bergmann89/HighFlowNext) | MIT | high flow NEXT LED data sources, brightness rule, record start, damping and conductivity places |
 | [aquapx](https://github.com/hirparak/aquapx) | GPL-3.0 | D5 NEXT lighting fields and 14 effect codes, from [commit 5810f1e](https://github.com/hirparak/aquapx/blob/5810f1e/internal/aqua/d5next.go). Overlapping reads on one handle stall a device |
 | [pyquaero](https://codeberg.org/shred/pyquaero) | LGPL-3.0 | aquaero structure version, status lengths, interface 2, regulation bit; bootloader version, torque and aquabus pump records |
@@ -75,5 +76,6 @@ What came from these projects counts as untested in
 | QUADRO report layouts: status, settings, fan setup and controller places, follow modes, limits | `crates/coldplate-proto/src/quadro/` | [open-aqua](https://github.com/lamba92/open-aqua), `ac7ca99` | Copyright Lamberto Basti | Apache-2.0 |
 | D5 NEXT report layouts | `crates/coldplate-proto/src/d5next.rs` | [open-aqua](https://github.com/lamba92/open-aqua), `ac7ca99` | Copyright Lamberto Basti | Apache-2.0 |
 | farbwerk 360 status report layout | `crates/coldplate-proto/src/farbwerk360/status.rs` | [open-aqua](https://github.com/lamba92/open-aqua), `ac7ca99` | Copyright Lamberto Basti | Apache-2.0 |
+| QUADRO effect templates: six recorded LED records | `crates/coldplate-proto/src/quadro/templates.rs` | [aquacontrol](https://github.com/stefanriegel/aquacontrol), `428bcd7`, and [aquacomputer-quadro-control](https://github.com/leoratte/aquacomputer-quadro-control), `1bfbe3d` | Copyright (c) 2026 Stefan Riegel; leoratte | MIT; GPL-3.0 |
 | farbwerk 360 settings layout, effect list, LED placement table, a recorded LED record | `crates/coldplate-proto/src/farbwerk360/settings.rs` | [aquacontrol](https://github.com/raffaele-90/aquacontrol), `2299824` | Copyright Raffaele Schiavone | GPL-3.0 |
 | aquaero PWM and DC places and values | `crates/coldplate-proto/src/aquaero.rs` | [aquacontrol](https://github.com/raffaele-90/aquacontrol), `2299824` | Copyright Raffaele Schiavone | GPL-3.0 |

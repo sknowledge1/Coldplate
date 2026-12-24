@@ -65,6 +65,11 @@ class Lifecycle(unittest.TestCase):
             c.load()
             with self.assertRaisesRegex(ValueError, "reserve"):
                 c.preflight("input")
+            c.amend("input", job["owner"], "outside", "Add the second fixture", 14)
+            c.commit()
+        with c.locked():
+            c.load()
+            self.assertEqual(c.preflight("input")["head"], self.git(tree, "rev-parse", "HEAD"))
         self.git(tree, "rm", "-q", "outside")
         self.git(tree, "commit", "-qm", "limited")
         head = self.git(tree, "rev-parse", "HEAD")
