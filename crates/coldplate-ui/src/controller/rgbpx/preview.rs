@@ -50,7 +50,7 @@ pub(in crate::controller) fn colours(effect: Effect, record: &LedRecord) -> Vec<
                 Effect::SoundFlash | Effect::SoundSlider | Effect::SoundShift => {
                     palette[1 + i / 12]
                 }
-                Effect::ColourGradient => palette[2 + i / 6],
+                Effect::ColourGradient => palette[2 + led * parts / LEDS],
                 _ => palette[0],
             };
             let (red, green, blue) = hsv.to_rgb();
