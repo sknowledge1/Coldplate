@@ -29,11 +29,9 @@
 <a href="docs/screenshots/main-window.png"><img src="docs/screenshots/main-window.png" alt="Coldplate's main window with an overview page" width="800"></a>
 
 <a href="docs/screenshots/fans.png"><img src="docs/screenshots/fans.png" alt="A fan and its curve" title="Fans and curves" width="160"></a>
-<a href="docs/screenshots/overview-page.png"><img src="docs/screenshots/overview-page.png" alt="An overview page" title="Overview pages" width="160"></a>
+<a href="docs/screenshots/overview-page.png"><img src="docs/screenshots/overview-page.png" alt="The overview page of a high flow NEXT" title="Overview pages" width="160"></a>
 <a href="docs/screenshots/automation.png"><img src="docs/screenshots/automation.png" alt="The automation block editor" title="Automation" width="160"></a>
 <a href="docs/screenshots/data-log.png"><img src="docs/screenshots/data-log.png" alt="The data log chart" title="Data log" width="160"></a>
-
-<sub>Demo mode (<code>coldplate --demo</code>), with a made-up OCTO. Click a picture to see it full size.</sub>
 
 </div>
 
@@ -77,12 +75,12 @@ or in **Settings → Privacy**.
 
 | Device | What you can do | Tested on real hardware? |
 |---|---|---|
-| **OCTO** | Monitor and control fans and pumps | ![Yes](docs/badges/tested.svg)<br>Fan readings and fan control |
+| **OCTO** | Monitor and control fans and pumps | ![Partly](docs/badges/partly.svg)<br>Fan readings and fan control |
 | **QUADRO** | Monitor and control fans | ![Readings only](docs/badges/readings-only.svg) |
 | **aquaero 5 and 6** | Monitor and adjust fans | ![Readings only](docs/badges/readings-only.svg)<br>6 PRO only |
-| **D5 NEXT** | Monitor and control the pump and fan | ![Not yet](docs/badges/not-yet.svg) |
+| **D5 NEXT** | Control the pump and fan, set alarms, display and lighting | ![Not yet](docs/badges/not-yet.svg) |
 | **aquastream XT** | Monitor the pump and set fan power manually | ![Not yet](docs/badges/not-yet.svg) |
-| **high flow NEXT** | Monitor flow and set alarms | ![Not yet](docs/badges/not-yet.svg) |
+| **high flow NEXT** | Monitor flow, set alarms, display and lighting | ![Not yet](docs/badges/not-yet.svg) |
 | **farbwerk 360** | Monitor temperatures and adjust lighting | ![Not yet](docs/badges/not-yet.svg) |
 | **LEAKSHIELD** | Monitor pressure and send pump speed and flow | ![Not yet](docs/badges/not-yet.svg) |
 | AMPINEL, aquastream ULTIMATE, farbwerk USB, high flow USB, mps flow, poweradjust 3 | Readings only | ![Not yet](docs/badges/not-yet.svg) |
@@ -92,7 +90,8 @@ Choose **Sensors** to see available readings from USB or the Linux driver.
 Add readings to pages or logs.
 The goal is what the Windows software does, in a window that looks and
 works the same. How far each device is, and what was tested on real
-hardware: [TESTED.md](TESTED.md). Not built yet:
+hardware: [TESTED.md](TESTED.md). It also names the devices Coldplate
+does not recognise yet. Not built yet:
 [the user guide](docs/01_user-guide.md#not-there-yet).
 
 ## Install
@@ -127,11 +126,11 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 </details>
 
 Then open Coldplate from the application menu. Select your device on the
-left. OCTO and QUADRO have [starting pages](docs/03_page-editing.md#the-devices-starting-page).
+left. Most devices get a [starting page](docs/03_page-editing.md#the-devices-starting-page)
+at their first readings.
 
 From 0.8.0 on, the AppImage and per-user GitHub Flatpak
 [update automatically](docs/01_user-guide.md#updates).
-The next launch uses the new version.
 
 ## How it works
 
@@ -144,6 +143,7 @@ flowchart LR
     pc["💻 Your PC's sensors"]
 
     cli <-- USB --> device
+    cli <-- "local socket" --> service
     device <-- USB --> service
     pc --> service
     service <-- "local socket" --> window

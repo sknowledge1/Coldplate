@@ -30,6 +30,8 @@ count as part of their device.
 ## Updating this file
 
 Change the [device evidence](docs/devices/support) and run
-`python3 tools/device-definitions.py`. Record physical tests with their
-firmware. A report or simulation cannot verify hardware writes.
+`python3 tools/regenerate.py`. Give each part at most 60 words: what ran on
+real hardware and its firmware, what failed and what is still untested.
+Steps tried on simulated devices belong in the pull request.
+A report or simulation cannot verify hardware writes.
 Keep incomplete work In progress.

@@ -6,7 +6,7 @@
   "checks": [
     {
       "part": "farbwerk",
-      "result": "A [firmware 1009 sample](docs/devices/farbwerk-usb-protocol.md) supplies recorded fields for the parser tests. Two simulated controllers sent 139 and 140 bytes. We checked four temperatures, twelve RGB levels, firmware and the exclusion from direct software sensor feeds. Input modes and colours need physical checks."
+      "result": "Simulated only, with a [firmware 1009 sample](docs/devices/farbwerk-usb-protocol.md) from another project. Input modes and colours need physical checks."
     }
   ]
 }

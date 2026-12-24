@@ -41,8 +41,8 @@ not match pixel for pixel.
 
 | Before work on | Read |
 |---|---|
-| The window, web page or collector | [Interface design](docs/interface-design.md) |
-| A window page | [Window guidelines](CONTRIBUTING.md#looks-words-and-keys) and [interface review](docs/interface-review.md) |
+| The window, web page or collector | [Interface design](docs/11_interface-design.md) |
+| A window page | [Window guidelines](CONTRIBUTING.md#looks-words-and-keys) and [interface review](docs/12_interface-review.md) |
 | The web page | [Its tools](tools/web/README.md) |
 | Window text | [Translation](docs/07_translating.md) |
 | Any crate | The part of the [architecture](docs/06_architecture.md) you change |
@@ -55,6 +55,7 @@ not match pixel for pixel.
 | Home Assistant's API | [Home Assistant](docs/04_home-assistant.md) |
 | Data collection | [Telemetry](docs/05_telemetry.md) |
 | User instructions | [User guide](docs/01_user-guide.md) |
+| `coldplatectl` | [The command line](docs/10_command-line.md) |
 | A dependency or borrowed work | [Licences](CONTRIBUTING.md#using-other-projects-work) |
 | An autonomous batch | [Campaign controls](tools/roadmap/README.md) |
 | A release | [Release steps](docs/08_releasing.md) |

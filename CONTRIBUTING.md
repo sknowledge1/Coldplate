@@ -79,8 +79,8 @@ Share a cropped, redacted picture only through an agreed private channel.
 ## Using other projects' work
 
 If another project says a feature works, you can build it untested. Name
-the project in [`CREDITS.md`](CREDITS.md), and update the device's row in
-[`TESTED.md`](TESTED.md) once it is tried on real hardware.
+the project in [`CREDITS.md`](CREDITS.md), and update its
+[device evidence](docs/devices/support) once it is tried on real hardware.
 
 ### Licences
 
@@ -91,7 +91,7 @@ with the collector.
 
 | | Licences |
 |---|---|
-| ✅ **Fine** | MIT, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Apache-2.0, MPL-2.0, LGPL-2.1, LGPL-3.0, GPL-2.0-or-later, GPL-3.0, Unlicense, CC0-1.0, public domain. For pictures and texts also CC-BY-4.0 and CC-BY-SA-4.0. |
+| ✅ **Fine** | MIT, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Apache-2.0, MPL-2.0, LGPL-2.1, LGPL-3.0, GPL-2.0-or-later, GPL-3.0, Unlicense, CC0-1.0, public domain. For pictures and texts also CC-BY-4.0 and CC-BY-SA-4.0. For fonts also OFL-1.1. For crates, whatever `deny.toml` allows. |
 | ❌ **Not allowed** | No licence at all (that means all rights reserved, even on GitHub), GPL-2.0-only, non-commercial or no-derivatives (CC-BY-NC, CC-BY-ND), source-available (BUSL, SSPL), proprietary. |
 | ❓ **Not sure?** | Ask in the issue or pull request before you build on it. |
 
@@ -152,11 +152,12 @@ inputs, features, flags and toolchains.
 ```sh
 tools/setup-dev-container.sh        # once
 tools/check-changed.py
-python3 -B tools/verify/fuzz.py pr
+python3 -B tools/verify/fuzz.py pr --storage ~/.cache/coldplate-fuzz
 ```
 
 See [local verification](tools/verify/README.md) for fresh checks,
-fuzz budgets, demo snapshots and paired simulations.
+fuzz budgets and demo snapshots. `--storage` names a private folder outside
+the checkout for the fuzzer's inputs.
 Integrate base changes before final checks. For packages, releases or
 uncertain coverage, run `tools/check-changed.py --full`.
 Use `--list` to preview the selection. `tools/dev --help` explains shared
@@ -203,7 +204,7 @@ checks, lints or runs it in seconds with little RAM. It shows saved
   tool once. Check it against the final diff and with
   `python3 tools/lint-pr.py < description.md`. A small change needs only
   three sections. The template says when.
-- **[Review the interface](docs/interface-review.md)** when the window
+- **[Review the interface](docs/12_interface-review.md)** when the window
   changes. A maintainer can check a reference you cannot access.
   Everyone follows the same review process.
 - **Keep screenshots private** during review. Leave them out of pull
@@ -238,44 +239,9 @@ Ship working features. What a person would not do is not taken care of.
 
 A contributor may push an assigned branch for review. Maintainers who
 prepare changes locally obtain independent approval before opening a PR.
-Verification runs locally. A maintainer checks the proposed merge
-against the current base and records an independent review. The local
-publisher sends the **Check** result to GitHub for that revision.
-A missing result holds the merge. Review and verification cover the same
-revision. A change to the base or head requires a fresh comparison.
-
-One exception saves rounds when several changes are ready together. A
-change may be verified and reviewed on top of the one ahead of it before
-that one merges. Up to three such changes can follow one that was verified
-normally. Each keeps both results if:
-
-- It merges without a conflict, and the real merge has the same files and
-  diff as the tested one.
-- Only the squashes of the changes ahead reached `main`, each exactly as
-  reviewed.
-- The checking tools, build environment, tested binaries, title and
-  description are unchanged.
-- The evidence is less than 24 hours old.
-- The changes ahead that merged since then leave `Cargo.lock`,
-  `rust-toolchain.toml`, `tools/dev`, `.cargo/` and the AppImage container
-  file alone.
-
-Otherwise verify and review it again.
-
-Rust changes also need a workspace build with the minimum version in
-`Cargo.toml` and the dependency policy check. Test the bench commands
-separately. Check package metadata and shell scripts when their inputs
-change. Review dependencies weekly. Dependabot opens one pull request
-for the crates and one for the GitHub actions each month.
-
-GitHub Actions runs three workflows in the background. No merge waits
-for them. Each can also be started by hand from the Actions tab.
-
-| Workflow | What it does |
-|---|---|
-| CodeQL | Looks for security problems once a day, in the workflows, Python and Rust. GitHub's default setup must stay off in the settings. |
-| Clean build | Runs Clippy and the tests on `main` once a week, on a fresh machine without a cache. |
-| Reproduce | [Builds a release's AppImage again](docs/08_releasing.md#how-the-packages-are-built) when the release is published. |
+A maintainer verifies and reviews the proposed merge, then publishes the
+**Check** result. A missing result holds the merge. See
+[the procedure](tools/verify/README.md#how-checks-reach-github).
 
 ## Looks, words and keys
 
@@ -291,8 +257,8 @@ identical. They need not match pixel for pixel.
 Differ from the Windows software only to protect a pump or an alarm, to
 work on Linux or to add what it lacks. Some features are
 [left out on purpose](#before-you-open-a-pull-request).
-[Compare each page](docs/interface-review.md) and name every difference
-in the pull request. The [design rules](docs/interface-design.md) cover
+[Compare each page](docs/12_interface-review.md) and name every difference
+in the pull request. The [design rules](docs/11_interface-design.md) cover
 texts and whatever the Windows software and KDE leave open.
 
 | Topic | Rule |

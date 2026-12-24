@@ -4,7 +4,7 @@
 
 | Device | Before applying a change |
 |---|---|
-| [aquastream XT](../aquastream-xt-protocol.md) | **Fan → Mode → Manual power** changes one byte while the saved fan mode is manual. Coldplate does not switch the mode. Check what the fan output drives: it can run slower. **Restore Previous** writes back the settings kept before the last change while the pump still holds that change, also after a restart. **Restore Original** goes back to the power before Coldplate first wrote, while only the fan power differs. If the saved power changes after review, read the settings again and review the new value. Standard editions may have no fan output. |
+| [aquastream XT](../aquastream-xt-protocol.md) | **Fan → Mode → Manual power** changes one byte while the saved fan mode is manual. Coldplate does not switch the mode. Check what the fan output drives: it can run slower. **Restore Previous** writes back the settings kept before the last change while the pump still holds that change, also after a restart. **Restore Original** goes back to the power before Coldplate first wrote, while only the fan power differs. If the saved power changes after review, read the settings again and review the new value. Standard editions have no fan output, and Coldplate cannot tell the edition. |
 
 On **Fan**, compare the saved manual power with the reported output,
 speed and voltage. These are the same readings as on **Sensors**.
