@@ -1,6 +1,7 @@
 import { PropRow, QuadroLight } from "state.slint";
 import { Button, DialogKeys, FocusRing, IconButton, KeyFocus, ListKeys, NumberField, Numbers, Panel, SelectableText, Slider, TextField, Toggle } from "widgets.slint";
 import { Icons } from "icons.slint";
+import { ColourEditor } from "colour-editor.slint";
 import { Picker, PropList } from "props.slint";
 import { Theme } from "theme.slint";
 
@@ -236,6 +237,46 @@ component Sample inherits HorizontalLayout {
     }
 }
 
+component SidePanel inherits DialogKeys {
+    in property <length> room;
+    in property <string> title;
+    callback back();
+    cancel => { root.back(); }
+    Rectangle {
+        background: Theme.shadow;
+        TouchArea {
+            clicked => { root.back(); }
+        }
+    }
+    Rectangle {
+        x: parent.width - self.width;
+        width: min(root.room, 450px);
+        background: Theme.popup;
+        TouchArea { }
+        VerticalLayout {
+            Rectangle {
+                height: 44px;
+                background: Theme.panel-header;
+                IconButton {
+                    x: 12px;
+                    width: 24px;
+                    height: 24px;
+                    icon: Icons.chevron-right;
+                    label: @tr("Back");
+                    clicked => { root.back(); }
+                }
+                Label {
+                    x: 48px;
+                    width: parent.width - 60px;
+                    text: root.title;
+                    font-size: 16px;
+                }
+            }
+            @children
+        }
+    }
+}
+
 export component EffectPicker inherits Rectangle {
     in property <PageArea> page;
     in property <bool> enabled: true;
@@ -294,138 +335,183 @@ export component EffectPicker inherits Rectangle {
         height: root.page.bottom - root.page.top;
         close-policy: close-on-click-outside;
         forward-focus: modes;
-        DialogKeys {
-            cancel => { panel.close(); }
-            Rectangle {
-                background: Theme.shadow;
-                TouchArea {
-                    clicked => { panel.close(); }
+        SidePanel {
+            room: root.page.right - root.page.left;
+            title: @tr("Choose an Effect");
+            back => { panel.close(); }
+            if root.named: HorizontalLayout {
+                padding: 12px;
+                spacing: 10px;
+                Label {
+                    text: @tr("Name");
+                    horizontal-stretch: 0;
+                }
+                TextField {
+                    property <int> refused: root.refused;
+                    horizontal-stretch: 1;
+                    label: @tr("Name");
+                    value: root.draft;
+                    max-length: root.name-limit;
+                    live: true;
+                    changed refused => { self.focus(); }
+                    edited(value) => {
+                        root.draft = value;
+                        root.problem = "";
+                    }
                 }
             }
+            if root.problem != "": HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                padding-bottom: 8px;
+                Label {
+                    text: root.problem;
+                    color: Theme.not-met;
+                }
+            }
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                padding-top: root.named ? 0px : 12px;
+                height: root.named ? 18px : 30px;
+                Sample { pixels: root.sample(root.effect); }
+            }
+            list := Flickable {
+                content-height: root.effects.length * 74px;
+                content-y: clamp(-root.current * 74px, min(0px, self.height - self.content-height), 0px);
+                accessible-role: AccessibleRole.list;
+                accessible-label: @tr("Effect");
+                accessible-delegate-focus: root.effect;
+                for name[index] in root.effects: Rectangle {
+                    x: 12px;
+                    y: index * 74px + 6px;
+                    height: 68px;
+                    width: list.width - 28px;
+                    background: tap.has-hover ? Theme.tile-hover : Theme.field;
+                    border-radius: 6px;
+                    border-color: index == root.effect ? Theme.focus : Theme.field-border;
+                    border-width: index == root.effect ? 2px : 1px;
+                    accessible-role: list-item;
+                    accessible-label: name;
+                    accessible-description: root.description(index);
+                    accessible-item-selectable: true;
+                    accessible-item-selected: index == root.effect;
+                    accessible-action-default => { root.effect = index; }
+                    VerticalLayout {
+                        padding: 9px;
+                        spacing: 4px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Label {
+                                text: name;
+                                font-weight: 600;
+                            }
+                            Sample {
+                                width: 43%;
+                                pixels: root.sample(index);
+                            }
+                        }
+                        Label {
+                            text: root.description(index);
+                            color: Theme.text-dim;
+                        }
+                    }
+                    tap := TouchArea {
+                        clicked => { root.effect = index; modes.focus(); }
+                    }
+                }
+            }
+            modes := ListKeys {
+                width: 0px;
+                height: 0px;
+                count: root.effects.length;
+                cursor <=> root.effect;
+                row-height: 74px;
+                view-height: list.height;
+                viewport-y <=> list.content-y;
+                chosen(index) => { root.confirm(); }
+            }
+            HorizontalLayout {
+                padding: 12px;
+                alignment: end;
+                Button {
+                    text: @tr("Apply");
+                    clicked => { root.confirm(); }
+                }
+            }
+        }
+    }
+}
+
+export component ColourPanel inherits Rectangle {
+    in property <PageArea> page;
+    in property <string> scope;
+    in property <string> label;
+    in property <color> colour;
+    callback edited(text: string);
+    callback cancelled();
+    property <bool> choosing;
+    property <int> edits;
+    property <bool> shown: panel.is-open;
+    width: 0px;
+    height: 0px;
+
+    changed scope => { root.leave(); }
+    changed shown => {
+        if !root.shown { root.cancel(); }
+    }
+    public function open() {
+        root.choosing = true;
+        panel.show();
+    }
+    function leave() {
+        root.choosing = false;
+        if panel.is-open { panel.close(); }
+    }
+    function cancel() {
+        if root.choosing {
+            root.leave();
+            root.cancelled();
+        }
+    }
+
+    panel := PopupWindow {
+        x: -root.absolute-position.x;
+        y: root.page.top - root.absolute-position.y;
+        width: root.page.right;
+        height: root.page.bottom - root.page.top;
+        close-policy: close-on-click-outside;
+        forward-focus: editor;
+        SidePanel {
+            room: root.page.right - root.page.left;
+            title: @tr("Choose a Colour");
+            back => { root.cancel(); }
             Rectangle {
-                x: parent.width - self.width;
-                width: min(root.page.right - root.page.left, 450px);
-                background: Theme.popup;
-                TouchArea { }
-                VerticalLayout {
-                    Rectangle {
-                        height: 44px;
-                        background: Theme.panel-header;
-                        IconButton {
-                            x: 12px;
-                            width: 24px;
-                            height: 24px;
-                            icon: Icons.chevron-right;
-                            label: @tr("Back");
-                            clicked => { panel.close(); }
-                        }
-                        Label {
-                            x: 48px;
-                            width: parent.width - 60px;
-                            text: @tr("Choose an Effect");
-                            font-size: 16px;
-                        }
+                editor := ColourEditor {
+                    x: (parent.width - self.width) / 2;
+                    y: 14px;
+                    width: 406px;
+                    height: self.needed;
+                    lights: true;
+                    enabled: true;
+                    colour: root.colour;
+                    code-label: root.label;
+                    scope: root.edits;
+                    edits <=> root.edits;
+                    edited(text) => {
+                        if root.choosing && root.shown { root.edited(text); }
                     }
-                    if root.named: HorizontalLayout {
-                        padding: 12px;
-                        spacing: 10px;
-                        Label {
-                            text: @tr("Name");
-                            horizontal-stretch: 0;
-                        }
-                        TextField {
-                            property <int> refused: root.refused;
-                            horizontal-stretch: 1;
-                            label: @tr("Name");
-                            value: root.draft;
-                            max-length: root.name-limit;
-                            live: true;
-                            changed refused => { self.focus(); }
-                            edited(value) => {
-                                root.draft = value;
-                                root.problem = "";
-                            }
-                        }
-                    }
-                    if root.problem != "": HorizontalLayout {
-                        padding-left: 12px;
-                        padding-right: 12px;
-                        padding-bottom: 8px;
-                        Label {
-                            text: root.problem;
-                            color: Theme.not-met;
-                        }
-                    }
-                    HorizontalLayout {
-                        padding-left: 12px;
-                        padding-right: 12px;
-                        padding-top: root.named ? 0px : 12px;
-                        height: root.named ? 18px : 30px;
-                        Sample { pixels: root.sample(root.effect); }
-                    }
-                    list := Flickable {
-                        content-height: root.effects.length * 74px;
-                        content-y: clamp(-root.current * 74px, min(0px, self.height - self.content-height), 0px);
-                        accessible-role: AccessibleRole.list;
-                        accessible-label: @tr("Effect");
-                        accessible-delegate-focus: root.effect;
-                        for name[index] in root.effects: Rectangle {
-                            x: 12px;
-                            y: index * 74px + 6px;
-                            height: 68px;
-                            width: list.width - 28px;
-                            background: tap.has-hover ? Theme.tile-hover : Theme.field;
-                            border-radius: 6px;
-                            border-color: index == root.effect ? Theme.focus : Theme.field-border;
-                            border-width: index == root.effect ? 2px : 1px;
-                            accessible-role: list-item;
-                            accessible-label: name;
-                            accessible-description: root.description(index);
-                            accessible-item-selectable: true;
-                            accessible-item-selected: index == root.effect;
-                            accessible-action-default => { root.effect = index; }
-                            VerticalLayout {
-                                padding: 9px;
-                                spacing: 4px;
-                                HorizontalLayout {
-                                    spacing: 8px;
-                                    Label {
-                                        text: name;
-                                        font-weight: 600;
-                                    }
-                                    Sample {
-                                        width: 43%;
-                                        pixels: root.sample(index);
-                                    }
-                                }
-                                Label {
-                                    text: root.description(index);
-                                    color: Theme.text-dim;
-                                }
-                            }
-                            tap := TouchArea {
-                                clicked => { root.effect = index; modes.focus(); }
-                            }
-                        }
-                    }
-                    modes := ListKeys {
-                        width: 0px;
-                        height: 0px;
-                        count: root.effects.length;
-                        cursor <=> root.effect;
-                        row-height: 74px;
-                        view-height: list.height;
-                        viewport-y <=> list.content-y;
-                        chosen(index) => { root.confirm(); }
-                    }
-                    HorizontalLayout {
-                        padding: 12px;
-                        alignment: end;
-                        Button {
-                            text: @tr("Apply");
-                            clicked => { root.confirm(); }
-                        }
-                    }
+                    escape => { root.cancel(); }
+                }
+                IconButton {
+                    x: editor.x + editor.width - self.width;
+                    y: editor.y + editor.height + 14px;
+                    width: 32px;
+                    height: 32px;
+                    icon: "M 2 12 A 10 10 0 1 1 22 12 A 10 10 0 1 1 2 12 Z M 10.5 17 L 18 9.5 L 16.5 8 L 10.5 14 L 7.5 11 L 6 12.5 Z";
+                    label: @tr("Keep the Colour");
+                    takes-focus: true;
+                    clicked => { root.leave(); }
                 }
             }
         }

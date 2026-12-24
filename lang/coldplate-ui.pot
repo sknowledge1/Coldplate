@@ -2578,6 +2578,10 @@ msgstr ""
 msgid "Choose a Coldplate high flow NEXT backup with valid settings and names checksums."
 msgstr ""
 
+#: crates/coldplate-ui/ui/workflow-lighting.slint
+msgid "Choose a Colour"
+msgstr ""
+
 #. a screen reader's name for the button that opens the colours to choose from; {} is the setting
 #: crates/coldplate-ui/ui/props.slint
 msgid "Choose a Colour for {}"
@@ -7549,6 +7553,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Keep at least one page or chart on. The meter shows them in this order, charts last."
+msgstr ""
+
+#: crates/coldplate-ui/ui/workflow-lighting.slint
+msgid "Keep the Colour"
 msgstr ""
 
 #. a button: go on with the settings as they are

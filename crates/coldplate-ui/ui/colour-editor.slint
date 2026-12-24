@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { FocusRing, NumberField, Numbers, Slider } from "widgets.slint";
+import { FocusRing, NumberField, Numbers, Slider, TextField } from "widgets.slint";
 import { Pages } from "state.slint";
 
 export component Swatches inherits Rectangle {
@@ -56,6 +56,7 @@ component Share inherits Rectangle {
     x: 0px;
     width: 148px;
     height: 25px;
+    forward-focus: field;
     Text {
         x: 0px;
         width: 72px;
@@ -67,7 +68,7 @@ component Share inherits Rectangle {
         overflow: elide;
         accessible-role: none;
     }
-    NumberField {
+    field := NumberField {
         x: 74px;
         width: 60px;
         scope: root.scope;
@@ -151,10 +152,12 @@ export component ColourEditor inherits Rectangle {
     in-out property <int> edits;
     in-out property <int> cursor;
     in property <bool> take-focus;
+    in property <string> code-label;
     out property <length> needed: root.lights ? (root.ring ? 282px : 257px) : root.wide ? 196px : 196px + 8 * 19px;
     callback edited(text: string);
     callback chosen(index: int, by-key: bool);
     callback escape();
+    forward-focus: red;
 
     property <brush> spectrum: @conic-gradient(#ff0000 0deg, #ff00ff 60deg, #0000ff 120deg, #00ffff 180deg, #00ff00 240deg, #ffff00 300deg, #ff0000 360deg);
     property <float> hue;
@@ -224,7 +227,7 @@ export component ColourEditor inherits Rectangle {
         saturation: root.saturation;
         value: root.value;
     }
-    Share {
+    red := Share {
         y: root.lights ? 0px : 14px;
         label: @tr("Red");
         share: root.colour.red / 255;
@@ -247,6 +250,16 @@ export component ColourEditor inherits Rectangle {
         enabled: root.enabled;
         scope: root.scope;
         edited(share) => { root.mix(root.kept.red / 255, root.kept.green / 255, share); }
+    }
+    if root.code-label != "": TextField {
+        x: 74px;
+        y: 105px;
+        width: 76px;
+        scope: root.scope;
+        label: root.code-label;
+        enabled: root.enabled;
+        value: Numbers.hex(root.colour);
+        edited(text) => { root.edited(text); }
     }
 
     wheel := Rectangle {
