@@ -49,13 +49,6 @@ pub fn with_curve_temperature(
     let points: Vec<_> = Point::all()
         .map(|p| (get(FanField::Temperature(p)), get(FanField::Output(p))))
         .collect();
-    let taken =
-        |(at, (other, _)): (usize, &(i32, i32))| at != point.index() && *other == temperature;
-    if points.iter().enumerate().any(taken) {
-        return Err(tr(
-            "Each curve temperature must be higher than the previous one.",
-        ));
-    }
     let moved = curve::with_point(
         &points,
         point.index(),
@@ -565,7 +558,18 @@ mod tests {
                     (2500, 3500)
                 ]
             );
-            assert!(with_curve_temperature(&before, channel, point(3), 2300).is_err());
+            before.set_control(channel, FanField::Mode, 2).unwrap();
+            let equal = with_curve_temperature(&before, channel, point(3), 2300).unwrap();
+            assert_eq!(
+                [3, 4].map(|n| (
+                    FanField::Temperature(point(n)).get_on(channel, &equal),
+                    FanField::Output(point(n)).get_on(channel, &equal),
+                )),
+                [(2300, 2000), (2300, 2500)]
+            );
+            assert!(equal.check_control(channel).is_err());
+            let fixed = with_curve_temperature(&equal, channel, point(3), 2250).unwrap();
+            assert!(fixed.check_control(channel).is_ok());
             assert_eq!(
                 with_curve_temperature(&before, channel, point(3), 2200).unwrap(),
                 before
