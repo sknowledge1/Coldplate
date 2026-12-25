@@ -57,11 +57,23 @@ export component Lighting inherits VerticalLayout {
     property <QuadroLight> last: App.light-rows[App.light-rows.length - 1];
     property <int> used: root.last.lane + (root.last.used ? 1 : 0);
     property <int> spare: App.light-rows.length - root.used;
+    property <int> held: -1;
+    property <int> held-first;
+    property <int> held-last;
     property <int> columns: max(1, floor((root.room - 24px) / 236px));
     spacing: Theme.panel-gap;
 
     function select(index: int) {
         if index != App.light-index { App.edit-light(index, "select", ""); }
+    }
+    function follow(index: int, held: bool, first: int, last: int) {
+        if held {
+            root.held = index;
+            root.held-first = first;
+            root.held-last = last;
+        } else if root.held == index {
+            root.held = -1;
+        }
     }
     function place(index: int, first: int, count: int) {
         root.select(index);
@@ -100,6 +112,10 @@ export component Lighting inherits VerticalLayout {
                     movable: root.editing && light.movable;
                     removing: light.removing;
                     takes-focus: true;
+                    live: true;
+                    changed held => { root.follow(i, self.held, self.first-led, self.last-led); }
+                    changed first-led => { root.follow(i, self.held, self.first-led, self.last-led); }
+                    changed last-led => { root.follow(i, self.held, self.first-led, self.last-led); }
                     // i18n: read out for an LED controller on the strip while its removal waits to be saved
                     about: light.removing ? @tr("Removed when you save.") :
                         !self.movable ? light.effect :
@@ -174,7 +190,10 @@ export component Lighting inherits VerticalLayout {
             spacing: 10px;
             Label { text: root.current.name; font-weight: 600; }
             Label { text: root.current.effect; color: Theme.text-dim; }
-            if root.current.used: Label { text: Strip.span(root.current.first + 1, root.current.first + root.current.count); }
+            if root.current.used: Label {
+                text: root.held == root.index ? Strip.span(root.held-first, root.held-last) :
+                    Strip.span(root.current.first + 1, root.current.first + root.current.count);
+            }
         }
         if root.current.colours.length > 1: Swatches { colours: root.current.colours; }
         if App.light-controls.length > 0: PropList {

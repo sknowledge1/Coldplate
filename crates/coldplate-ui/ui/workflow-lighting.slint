@@ -25,6 +25,7 @@ export component StripBar inherits Rectangle {
     in property <bool> movable: true;
     in property <bool> removing;
     in property <bool> takes-focus;
+    in property <bool> live;
     // i18n: read out for an LED controller on the strip
     in property <string> about: @tr("Left and right arrow move it, with Shift they change its length.");
     callback select();
@@ -39,7 +40,9 @@ export component StripBar inherits Rectangle {
     property <int> from: Math.min(root.bar.first + root.shift + root.head, Strip.leds - 1);
     property <int> to: Math.clamp(root.bar.first + root.shift + root.bar.count + root.tail, root.from + 1, Strip.leds);
     property <length> end: (root.to - root.from) * root.led;
-    property <bool> held: touch.pressed || head-grip.pressed || tail-grip.pressed;
+    out property <bool> held: touch.pressed || head-grip.pressed || tail-grip.pressed;
+    out property <int> first-led: root.bar.first + 1 + (root.live && root.held ? root.shift + root.head : 0);
+    out property <int> last-led: root.bar.first + root.bar.count + (root.live && root.held ? root.shift + root.tail : 0);
 
     x: root.from * root.led;
     width: Math.max(6px, root.end);
@@ -50,7 +53,7 @@ export component StripBar inherits Rectangle {
     background: root.removing ? Theme.field : root.bar.colour;
     accessible-role: list-item;
     // i18n: what a screen reader says for an LED controller on the strip: {0} is its name, {1} its first LED, {2} its last
-    accessible-label: @tr("{0}: LEDs {1} to {2}", root.bar.name, root.bar.first + 1, root.bar.first + root.bar.count);
+    accessible-label: @tr("{0}: LEDs {1} to {2}", root.bar.name, root.first-led, root.last-led);
     accessible-description: root.about;
     accessible-item-selectable: true;
     accessible-item-selected: root.selected;
