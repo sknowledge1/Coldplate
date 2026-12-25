@@ -9,6 +9,7 @@ use coldplate_engine::readings::Source;
 use coldplate_ipc::i18n::{tr, trf, trn};
 use coldplate_ipc::quadro::{
     AquabusReview, EffectCopy, Restore, Target, changes, changes_animation, made_curve, preview,
+    with_curve_temperature,
 };
 use coldplate_ipc::{Request, hex};
 use coldplate_proto::quadro::{
@@ -757,7 +758,17 @@ impl Controller {
         let Ok(setting) = format!("fan{}.{field}", fan.number()).parse::<Setting>() else {
             return;
         };
-        self.set_setup(&app, setting, value);
+        let Setting::CurveTemperature(fan, point) = setting else {
+            return self.set_setup(&app, setting, value);
+        };
+        let Some(edit) = &mut self.quadro.edit else {
+            return;
+        };
+        match with_curve_temperature(&edit.after, fan, point, value) {
+            Ok(after) => edit.after = after,
+            Err(problem) => return app.set_setup_error(problem.into()),
+        }
+        self.show_setup(&app);
     }
 
     pub(super) fn make_quadro_curve(

@@ -39,6 +39,7 @@ export component Curve inherits HorizontalLayout {
     in property <bool> listed: true;
     callback edited(string, int);
     in-out property <int> selected;
+    in-out property <int> target;
     property <int> left-edge;
     property <int> right-edge;
     height: 190px;
@@ -100,14 +101,13 @@ export component Curve inherits HorizontalLayout {
                 border-radius: self.width / 2;
                 background: self.chosen ? Theme.line2 : Theme.accent-line;
             }
-            if root.editing: touch := TouchArea {
-                property <int> target;
-                exit := FieldExit { left => { root.selected = touch.target; } }
+            if root.editing: TouchArea {
+                exit := FieldExit { left => { root.selected = root.target; } }
                 pointer-event(event) => {
                     if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
                         root.left-edge = root.setup.low;
                         root.right-edge = root.setup.high;
-                        self.target = App.nearest-setup-point(root.setup.points, self.mouse-x / self.width, self.mouse-y / self.height);
+                        root.target = App.nearest-setup-point(root.setup.points, self.mouse-x / self.width, self.mouse-y / self.height);
                         exit.leave();
                     }
                 }
@@ -423,6 +423,7 @@ component PointButton inherits VerticalLayout {
         height: 25px;
         text: root.forward ? ">" : "<";
         icon: root.forward ? Icons.chevron-right : Icons.chevron-left;
+        // i18n: a screen reader's names for the buttons ">" and "<" that show the next and the previous curve point
         accessible-label: root.forward ? @tr("Next Point") : @tr("Previous Point");
         // i18n: {0} is the number of the curve point shown, {1} how many there are
         accessible-description: @tr("Point {0} of {1}", root.point + 1, root.points);
@@ -434,11 +435,19 @@ component PointButton inherits VerticalLayout {
     }
 }
 
-component ManualCurve inherits HorizontalLayout {
+export global CurvePoints {
+    public pure function after-move(point: int, from: int, to: int) -> int {
+        return point == from ? to : from < point && point <= to ? point - 1 : to <= point && point < from ? point + 1 : point;
+    }
+}
+
+export component ManualCurve inherits HorizontalLayout {
     in property <int> session;
     in property <FanSetup> setup;
     in property <int> point;
     in property <bool> enabled: true;
+    in property <int> lowest: -2000;
+    in property <int> highest: 11000;
     callback picked(int);
     callback moved(from: int, to: int);
     callback edited(string, int);
@@ -490,8 +499,8 @@ component ManualCurve inherits HorizontalLayout {
         key: "startup-temperature";
         value: root.setup.fan.startup;
         temperature: true;
-        lowest: -2000;
-        highest: 11000;
+        lowest: root.lowest;
+        highest: root.highest;
         edited(field, value) => { root.edited(field, value); }
     }
     VerticalLayout {
@@ -676,13 +685,7 @@ export component CurveEditor inherits VerticalLayout {
         root.request(CurveAction.point);
     }
     function follow(from: int, to: int) {
-        if root.point == from {
-            root.point = to;
-        } else if from < root.point && root.point <= to {
-            root.point -= 1;
-        } else if to <= root.point && root.point < from {
-            root.point += 1;
-        }
+        root.point = CurvePoints.after-move(root.point, from, to);
         root.selected = to;
     }
     function toggle(action: CurveAction) {

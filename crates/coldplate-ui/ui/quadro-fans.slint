@@ -1,5 +1,5 @@
 import { ConfirmationActions, DeviceStatus, ReviewWorkflow } from "workflow-actions.slint";
-import { AutoCurve, Curve } from "controller-curve.slint";
+import { AutoCurve, Curve, CurvePoints, ManualCurve } from "controller-curve.slint";
 import { ControllerInput, PowerSlider } from "controller-controls.slint";
 import { OverflowWarning, TargetControl, TargetNote } from "controller-output.slint";
 import { SensorPicker } from "controller-source.slint";
@@ -295,6 +295,11 @@ component CurveSetup inherits VerticalLayout {
     property <bool> automatic;
     property <bool> manual;
     property <bool> pending: App.setup-review != "";
+    property <int> next;
+    property <int> asked;
+    property <int> due;
+    changed asked => { root.due = root.asked; }
+    changed due => { root.point = root.next; }
     changed fan => { root.automatic = false; }
     changed session => { root.automatic = false; }
     changed pending => {
@@ -308,6 +313,7 @@ component CurveSetup inherits VerticalLayout {
         editing: !root.automatic && !App.naming;
         listed: false;
         selected <=> root.point;
+        target <=> root.next;
         edited(field, value) => { App.edit-setup(App.other-fan, field, value); }
     }
     Rectangle {
@@ -358,75 +364,22 @@ component CurveSetup inherits VerticalLayout {
                     text: @tr("Save or discard the name before you change settings.");
                 }
             }
-            if root.manual: HorizontalLayout {
-                alignment: start;
-                spacing: 5px;
-                VerticalLayout {
-                    alignment: end;
-                    Button {
-                        width: 21px;
-                        takes-focus: true;
-                        height: 25px;
-                        text: "<";
-                        icon: Icons.chevron-left;
-                        // i18n: a screen reader's name for the button "<" that shows the curve point before
-                        accessible-label: @tr("Previous Point");
-                        enabled: root.point > 0;
-                        clicked => { root.point -= 1; }
-                    }
+            if root.manual: ManualCurve {
+                session: root.session * 100 + root.fan * 20;
+                setup: root.setup;
+                point: root.point;
+                enabled: !App.naming;
+                lowest: -5000;
+                highest: 15000;
+                picked(point) => {
+                    root.next = point;
+                    root.asked += 1;
                 }
-                VerticalLayout {
-                    spacing: 3px;
-                    Label { text: @tr("Temperature"); }
-                    Field {
-                        label: @tr("Temperature");
-                        slot: root.point;
-                        key: "curve\{root.point + 1}.temperature";
-                        value: root.setup.temperatures[root.point];
-                        temperature: true;
-                    }
+                moved(from, to) => {
+                    root.next = CurvePoints.after-move(root.next, from, to);
+                    root.point = to;
                 }
-                VerticalLayout {
-                    spacing: 3px;
-                    Label { text: @tr("Controller output"); }
-                    Field {
-                        label: @tr("Controller output");
-                        slot: root.point;
-                        spec: { key: "curve\{root.point + 1}.power", unit: "%", low: 0, high: 10000, scale: 100, decimals: 2, step: 100 };
-                        value: root.setup.powers[root.point];
-                    }
-                }
-                VerticalLayout {
-                    alignment: end;
-                    Button {
-                        width: 21px;
-                        takes-focus: true;
-                        height: 25px;
-                        text: ">";
-                        icon: Icons.chevron-right;
-                        // i18n: a screen reader's name for the button ">" that shows the next curve point
-                        accessible-label: @tr("Next Point");
-                        enabled: root.point < root.setup.temperatures.length - 1;
-                        clicked => { root.point += 1; }
-                    }
-                }
-                Rectangle { width: 12px; }
-                VerticalLayout {
-                    spacing: 3px;
-                    Label { text: @tr("Startup temperature"); }
-                    Field {
-                        label: @tr("Startup temperature");
-                        key: "startup-temperature";
-                        value: root.setup.fan.startup;
-                        temperature: true;
-                    }
-                }
-                Label {
-                    min-width: 90px;
-                    horizontal-alignment: center;
-                    // i18n: {0} is the number of the curve point shown, {1} how many there are
-                    text: @tr("Point {0} of {1}", root.point + 1, root.setup.temperatures.length);
-                }
+                edited(field, value) => { App.edit-setup(root.fan, field, value); }
             }
         }
     }
@@ -898,7 +851,10 @@ export component QuadroSetup inherits ReviewWorkflow {
         previous: root.previous;
         can-read: App.setup-problem != "" && App.can-read-setup && !App.saving-setup;
         session: App.setup-session;
-        restore => { App.restore-setup(true); }
+        restore => {
+            App.restore-setup(true);
+            if root.dirty && App.setup-error == "" { root.begin-review(); }
+        }
         read-again => { App.read-setup(); }
     }
     if App.quadro-firmware-note != "": Label { color: Theme.warning; text: App.quadro-firmware-note; }
