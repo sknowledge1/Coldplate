@@ -135,10 +135,11 @@ export component OtherDevicePage inherits Rectangle {
     property <bool> d5-fan: root.d5-resting && App.other-view == DeviceView.fans && App.d5-setup.fan-changes.length > 0;
     property <bool> d5-light: root.d5-resting && App.other-view == DeviceView.rgbpx && App.d5-setup.lights-changed;
     property <bool> d5-page: root.d5-resting && (App.other-view == DeviceView.sensors || App.other-view == DeviceView.alarms || App.other-view == DeviceView.display) && App.d5-setup.page-changes.length > 0;
+    property <bool> d5-names: root.d5-resting && App.d5-names.changes.length > 0 && !App.d5-names.review && !App.d5-names.saving;
     property <bool> xt-fan: root.device.xt && App.other-view == DeviceView.fans && App.xt-setup.manual && !App.xt-setup.review && !App.xt-setup.saving && App.xt-setup.draft != App.xt-setup.power;
     property <bool> narrow: root.width < 900px + 2 * Theme.page-margin;
     property <bool> aquaero-draft: root.aquaero-pages && AquaeroDraft.changed && App.aquaero-setup.ready && App.aquaero-setup.review-title == "";
-    property <bool> unsaved: App.service-connected && (root.aquaero-draft || (root.pending != "" && !Review.open) || root.d5-pump || root.d5-fan || root.d5-light || root.d5-page || root.xt-fan);
+    property <bool> unsaved: App.service-connected && (root.aquaero-draft || (root.pending != "" && !Review.open) || root.d5-pump || root.d5-fan || root.d5-light || root.d5-page || root.d5-names || root.xt-fan);
     property <length> bar: 44px;
     property <PageArea> area: {
         left: root.absolute-position.x,
@@ -150,7 +151,7 @@ export component OtherDevicePage inherits Rectangle {
     init => {
         App.other-device-shown();
     }
-    property <bool> d5-review: (root.pump-settings || (root.device.d5next && App.other-view == DeviceView.sensors)) && App.d5-setup.review;
+    property <bool> d5-review: (root.pump-settings || (root.device.d5next && App.other-view == DeviceView.sensors)) && (App.d5-setup.review || App.d5-names.review);
     changed d5-review => {
         if root.d5-review { scroller.show-from(0px); }
     }
@@ -409,10 +410,11 @@ export component OtherDevicePage inherits Rectangle {
         changed height => { root.bar = self.height; }
         text: root.xt-fan ? @tr("Changes not saved") : @tr("Changes not saved. Leaving this page discards them.");
         problem: root.aquaero-draft ? "" : root.device.quadro ? (App.quadro-feed.dirty && App.quadro-feed.source > 0 && App.quadro-feed.paused ? @tr("Sending is paused.") : App.setup-error) : root.device.farbwerk ? App.farbwerk.problem
-            : root.device.highflow ? App.flow-setup.problem : root.device.d5next ? App.d5-setup.warning : "";
+            : root.device.highflow ? App.flow-setup.problem : root.d5-names ? App.d5-names.warning : root.device.d5next ? App.d5-setup.warning : "";
         action-key: root.device.quadro ? "\{App.setup-session}:\{App.feed-session}" : root.device.farbwerk ? "\{App.farbwerk.session}"
-            : root.device.highflow ? "\{App.flow-setup.session}" : "\{App.d5-setup.session}";
+            : root.device.highflow ? "\{App.flow-setup.session}" : "\{App.d5-setup.session}:\{App.d5-names.session}";
         discard => {
+            if root.d5-names { App.change-d5-names("discard"); return; }
             if root.d5-pump { App.edit-d5-pump("discard", 0); }
             else if root.d5-fan { App.edit-d5-fan("discard", 0); }
             else if root.d5-light { App.edit-d5-light("discard", ""); }
@@ -421,6 +423,7 @@ export component OtherDevicePage inherits Rectangle {
             else { Review.dropped += 1; }
         }
         review => {
+            if root.d5-names { App.change-d5-names("review"); return; }
             if root.d5-pump { App.edit-d5-pump("review", 0); }
             else if root.d5-fan { App.edit-d5-fan("review", 0); }
             else if root.d5-light { App.edit-d5-light("review", ""); }

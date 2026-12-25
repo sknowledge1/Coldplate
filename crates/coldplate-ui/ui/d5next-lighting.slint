@@ -1,6 +1,6 @@
 import { ConfirmationActions } from "workflow-actions.slint";
 import { ChangeRow } from "controller-output.slint";
-import { DeviceNamed } from "d5next-pump.slint";
+import { DeviceNamed, DeviceNames, Held, NameField, NameItem, NameNotes } from "d5next-pump.slint";
 import { PageChanges } from "d5next-profiles.slint";
 import { Brightness, BrightnessMode } from "workflow-lighting.slint";
 import { App, D5Lighting, D5Setup, PropRow } from "state.slint";
@@ -95,82 +95,96 @@ export component PumpLighting inherits VerticalLayout {
     in property <string> serial;
     property <D5Setup> setup: App.d5-setup;
     property <D5Lighting> lights: root.setup.lights;
-    property <bool> editing: App.can-light-d5 && !root.setup.review;
+    property <bool> editing: App.can-light-d5 && !root.setup.review && !App.d5-names.review;
     spacing: Theme.panel-gap;
 
-    if root.editing: Panel {
-        title: @tr("All LEDs");
-        Toggle {
-            text: @tr("Enable lighting");
-            on: root.lights.enabled;
-            toggled(on) => { App.edit-d5-light("enabled", on ? "true" : "false"); }
+    if root.editing: Held {
+        held: DeviceNames.changing;
+        Panel {
+            title: @tr("All LEDs");
+            Toggle {
+                text: @tr("Enable lighting");
+                on: root.lights.enabled;
+                toggled(on) => { App.edit-d5-light("enabled", on ? "true" : "false"); }
+            }
+            Brightness {
+                scope: root.setup.session;
+                mode: BrightnessMode.numeric;
+                value: root.lights.brightness;
+                edited(value) => { App.edit-d5-light("brightness", "\{value}"); }
+            }
         }
-        Brightness {
-            scope: root.setup.session;
-            mode: BrightnessMode.numeric;
-            value: root.lights.brightness;
-            edited(value) => { App.edit-d5-light("brightness", "\{value}"); }
+        Panel {
+            title: @tr("LED Controller");
+            HorizontalLayout {
+                alignment: start;
+                spacing: 4px;
+                Note { text: @tr("Effect"); width: 120px; }
+                if root.lights.known: Picker {
+                    width: 220px;
+                    label: @tr("Effect");
+                    choices: root.lights.effects;
+                    choice: root.lights.selected;
+                    enabled: root.lights.effects-editable;
+                    chosen(i) => { App.edit-d5-light("effect", "\{i}"); }
+                }
+                if !root.lights.known: Note { text: root.lights.effect; }
+            }
+            if root.lights.known: PropLine {
+                setting: root.lights.colour;
+                lights: true;
+                label-width: 120px;
+                scope: root.setup.session;
+                set(key, value) => { App.edit-d5-light(key, value); }
+            }
+            if root.lights.known && root.lights.rainbow: VerticalLayout {
+                spacing: 6px;
+                PropLine {
+                    setting: root.lights.speed;
+                    label-width: 120px;
+                    enabled: root.lights.effects-editable;
+                    scope: root.setup.session;
+                    set(key, value) => { App.edit-d5-light(key, value); }
+                }
+                PropLine {
+                    setting: root.lights.range;
+                    label-width: 120px;
+                    enabled: root.lights.effects-editable;
+                    scope: root.setup.session;
+                    set(key, value) => { App.edit-d5-light(key, value); }
+                }
+                PropLine {
+                    setting: root.lights.reverse;
+                    label-width: 120px;
+                    enabled: root.lights.effects-editable;
+                    scope: root.setup.session;
+                    set(key, value) => { App.edit-d5-light(key, value); }
+                }
+            }
+            if root.lights.known && !root.lights.effects-editable: Note {
+                text: @tr("Update the Coldplate service to change these D5 NEXT settings.");
+                color: Theme.text-dim;
+            }
+            if !root.lights.known: Note {
+                text: @tr("Coldplate cannot change this effect or its colour. The switch and the brightness still work.");
+                color: Theme.text-dim;
+            }
+            if !App.demo: Notice {
+                warning: true;
+                text: @tr("Lighting is untested on real hardware. Check the pump after every change.");
+            }
         }
     }
-    if root.editing: Panel {
-        title: @tr("LED Controller");
-        HorizontalLayout {
-            alignment: start;
-            spacing: 4px;
-            Note { text: @tr("Effect"); width: 120px; }
-            if root.lights.known: Picker {
-                width: 220px;
-                label: @tr("Effect");
-                choices: root.lights.effects;
-                choice: root.lights.selected;
-                enabled: root.lights.effects-editable;
-                chosen(i) => { App.edit-d5-light("effect", "\{i}"); }
-            }
-            if !root.lights.known: Note { text: root.lights.effect; }
-        }
-        if root.lights.known: PropLine {
-            setting: root.lights.colour;
-            lights: true;
-            label-width: 120px;
-            scope: root.setup.session;
-            set(key, value) => { App.edit-d5-light(key, value); }
-        }
-        if root.lights.known && root.lights.rainbow: VerticalLayout {
-            spacing: 6px;
-            PropLine {
-                setting: root.lights.speed;
-                label-width: 120px;
-                enabled: root.lights.effects-editable;
-                scope: root.setup.session;
-                set(key, value) => { App.edit-d5-light(key, value); }
-            }
-            PropLine {
-                setting: root.lights.range;
-                label-width: 120px;
-                enabled: root.lights.effects-editable;
-                scope: root.setup.session;
-                set(key, value) => { App.edit-d5-light(key, value); }
-            }
-            PropLine {
-                setting: root.lights.reverse;
-                label-width: 120px;
-                enabled: root.lights.effects-editable;
-                scope: root.setup.session;
-                set(key, value) => { App.edit-d5-light(key, value); }
-            }
-        }
-        if root.lights.known && !root.lights.effects-editable: Note {
-            text: @tr("Update the Coldplate service to change these D5 NEXT settings.");
+    if !root.setup.review && !App.d5-names.review: Panel {
+        title: @tr("Names");
+        NameField { place: DeviceNames.place(NameItem.strip); label: @tr("RGBpx strip"); alone: false; }
+        NameField { place: DeviceNames.place(NameItem.led-controller); label: @tr("LED controller {0}", 1); alone: false; }
+        Note {
             color: Theme.text-dim;
+            // i18n: on the page for a pump's own lighting, below the name of LED controller 1 of the strip connected to it
+            text: @tr("The effect on this page belongs to the pump’s own LEDs, not to LED controller 1.");
         }
-        if !root.lights.known: Note {
-            text: @tr("Coldplate cannot change this effect or its colour. The switch and the brightness still work.");
-            color: Theme.text-dim;
-        }
-        if !App.demo: Notice {
-            warning: true;
-            text: @tr("Lighting is untested on real hardware. Check the pump after every change.");
-        }
+        NameNotes { free: !root.setup.reading && !root.setup.lights-changed; }
     }
     if root.setup.review: LightReview { serial: root.serial; }
     if !App.can-light-d5: SavedLighting { }

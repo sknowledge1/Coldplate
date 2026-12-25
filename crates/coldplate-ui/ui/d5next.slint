@@ -1,14 +1,14 @@
 import { DeviceBackups } from "device-backups.slint";
 import { PumpDisplay } from "d5next-display.slint";
 import { PropList } from "props.slint";
-import { App, D5Readings, D5Setup, DeviceView } from "state.slint";
+import { App, D5Names, D5Readings, D5Setup, DeviceView } from "state.slint";
 import { Theme } from "theme.slint";
 import { Button, HelpButton, Notice, NumberField, Panel, SelectableText, Toggle, Units, UnitSlider, ValueBar, WrappingToggle } from "widgets.slint";
 import { AlarmLimit, AlarmRow } from "workflow-alarms.slint";
 import { ConfirmationActions, DeviceStatus } from "workflow-actions.slint";
 import { ChangeRow } from "controller-output.slint";
 import { PumpLighting } from "d5next-lighting.slint";
-import { DeviceNamed, LowestOutput, PumpOutput } from "d5next-pump.slint";
+import { DeviceNamed, DeviceNames, LowestOutput, NameField, NameItem, NamesWarning, PumpOutput } from "d5next-pump.slint";
 import { PageChanges, PumpProfiles } from "d5next-profiles.slint";
 import { Note, PumpChannelPanel } from "device-readings.slint";
 import { FlowSensorPickers, SensorTile } from "sensors-page.slint";
@@ -17,7 +17,7 @@ export component PumpBackups inherits DeviceBackups {
     property <D5Setup> setup: App.d5-setup;
     backup: root.setup.backup;
     available: App.can-light-d5;
-    busy: root.setup.reading;
+    busy: root.setup.reading || App.d5-names.reading;
     message: !root.available ? @tr("Update the Coldplate service to back up this D5 NEXT.") :
         root.setup.reading ? @tr("Reading the D5 NEXT settings…") :
         root.setup.problem;
@@ -43,6 +43,33 @@ component AlarmState inherits VerticalLayout {
     }
     if root.quiet && root.data.possible == "": Note {
         text: root.data.alarm-read ? @tr("No alarm reported") : @tr("No alarm reading");
+    }
+}
+
+component NamesStatus inherits DeviceStatus {
+    text: App.d5-names.problem != "" ? App.d5-names.problem
+        : App.d5-names.saving ? @tr("Saving the names…") : @tr("Names saved. Check cooling.");
+    problem: App.d5-names.problem != "";
+    can-read: App.d5-names.problem != "" && !App.d5-setup.reading;
+    session: App.d5-names.session;
+    read-again => { App.read-d5(); }
+}
+
+component NamesReview inherits Panel {
+    in property <string> serial;
+    property <D5Names> names: App.d5-names;
+    title: @tr("Confirm Changes");
+    DeviceNamed { serial: root.serial; }
+    PageChanges { changes: root.names.changes; }
+    NamesWarning { }
+    if !App.demo: Note {
+        text: @tr("This is untested on real hardware. Stop other programs that change this pump.");
+    }
+    if !root.names.saving: ConfirmationActions {
+        action-key: "\{root.names.session}";
+        allowed: root.names.warning == "";
+        back => { App.change-d5-names("back"); }
+        confirm => { App.save-d5-names(); }
     }
 }
 
@@ -139,7 +166,7 @@ export component PumpSensors inherits VerticalLayout {
     property <D5Setup> setup: App.d5-setup;
     property <D5Readings> live: App.d5-readings;
     property <bool> known: root.setup.firmware > 0;
-    property <bool> resting: root.known && App.can-calibrate-d5 && !root.setup.reading && !root.setup.review;
+    property <bool> resting: root.known && App.can-calibrate-d5 && !root.setup.reading && !root.setup.review && !DeviceNames.changing;
     property <bool> flow-ready: root.resting && App.can-edit-d5-flow;
     property <bool> changed-here: root.setup.page-changes.length > 0;
     property <string> warning: root.changed-here ? "" : root.setup.warning;
@@ -151,7 +178,7 @@ export component PumpSensors inherits VerticalLayout {
     property <string> no-reading: @tr("No reading");
     property <string> coolant: root.live.ready ? root.live.coolant : root.no-reading;
     property <string> flow: root.live.ready ? root.live.flow : root.no-reading;
-    property <string> name: root.selected == 0 ? @tr("Coolant") : root.selected == 1 ? @tr("Flow") : root.live.software[root.selected - 2].name;
+    property <string> name: root.label(root.selected);
     property <string> value: root.selected == 0 ? root.coolant : root.selected == 1 ? root.flow : root.live.software[root.selected - 2].value;
     property <string> state: !App.can-calibrate-d5 ? @tr("Update the Coldplate service to calibrate this pump.")
         : root.setup.saving ? @tr("Saving the settings…")
@@ -163,6 +190,16 @@ export component PumpSensors inherits VerticalLayout {
 
     pure function shown(value: int) -> string {
         return "\{(Units.temperature(value) / 100).to-fixed(2)} \{Units.temperature-unit}";
+    }
+
+    pure function place(index: int) -> int {
+        return index == 0 ? DeviceNames.place(NameItem.coolant) : index == 1 ? DeviceNames.place(NameItem.flow)
+            : DeviceNames.place(NameItem.software) + index - 2;
+    }
+
+    pure function label(index: int) -> string {
+        return DeviceNames.shown(root.place(index),
+            index == 0 ? @tr("Coolant") : index == 1 ? @tr("Flow") : root.live.software[index - 2].name);
     }
 
     if root.state != "" || root.previous || root.original || root.reread: DeviceStatus {
@@ -180,7 +217,9 @@ export component PumpSensors inherits VerticalLayout {
     }
     if root.known && !root.setup.has-alarms: Notice { warning: true; text: @tr("The pump did not report its alarm state."); }
     if root.known && root.setup.firmware-note != "": FirmwareNotice { }
+    if DeviceNames.reported: NamesStatus { }
     if root.known && root.setup.review: SensorReview { serial: root.serial; }
+    if root.known && App.d5-names.review: NamesReview { serial: root.serial; }
 
     tiles := Rectangle {
         property <int> per-row: max(1, floor((self.width - 16px) / 162px));
@@ -192,7 +231,7 @@ export component PumpSensors inherits VerticalLayout {
         for index in 2 + root.live.software.length: SensorTile {
             x: 8px + Math.mod(index, tiles.per-row) * 162px;
             y: 7px + Math.floor(index / tiles.per-row) * 56px;
-            name: index == 0 ? @tr("Coolant") : index == 1 ? @tr("Flow") : root.live.software[index - 2].name;
+            name: root.label(index);
             value: index == 0 ? root.coolant : index == 1 ? root.flow : root.live.software[index - 2].value;
             selected: index == root.selected;
             clicked => { App.d5-sensor = index; }
@@ -213,6 +252,7 @@ export component PumpSensors inherits VerticalLayout {
                 SelectableText { text: root.value; font-size: 19px; color: Theme.text; }
             }
             Rectangle { height: 1px; background: Theme.line; }
+            if root.known: NameField { place: root.place(root.selected); }
             if root.selected == 0 && root.known: SensorNumber {
                 label: @tr("Offset");
                 unit: "K";
@@ -301,8 +341,8 @@ export component PumpReadingsPage inherits VerticalLayout {
 
     GridLayout {
         spacing: Theme.panel-gap;
-        PumpChannelPanel { row: 0; col: 0; title: @tr("Pump"); channel: root.data.pump; }
-        PumpChannelPanel { row: root.narrow ? 1 : 0; col: root.narrow ? 0 : 1; title: @tr("Fan"); channel: root.data.fan; }
+        PumpChannelPanel { row: 0; col: 0; title: DeviceNames.shown(DeviceNames.place(NameItem.pump), @tr("Pump")); channel: root.data.pump; }
+        PumpChannelPanel { row: root.narrow ? 1 : 0; col: root.narrow ? 0 : 1; title: DeviceNames.shown(DeviceNames.place(NameItem.fan), @tr("Fan")); channel: root.data.fan; }
     }
 
     Panel {
@@ -492,7 +532,9 @@ export component PumpSettingsPage inherits VerticalLayout {
     property <bool> outdated;
     changed refusal => { if root.refusal != "" { root.outdated = true; } }
     changed reading => { root.outdated = false; }
-    property <bool> resting: root.known && root.can-edit && root.refused == "" && !root.setup.reading && !root.setup.review && !root.changed-here;
+    property <bool> resting: root.known && root.can-edit && root.refused == "" && !root.setup.reading && !root.setup.review && !root.changed-here
+        && !DeviceNames.changing;
+    property <bool> named: root.pump || root.fan || root.lighting;
     property <bool> previous: root.resting && (root.pump ? root.setup.pump-previous : root.fan ? root.setup.fan-previous
         : root.lighting ? root.setup.lights-previous : root.setup.page-previous);
     property <bool> original: root.resting && (root.pump ? root.setup.pump-original : root.fan ? root.setup.fan-original
@@ -530,7 +572,9 @@ export component PumpSettingsPage inherits VerticalLayout {
         restore-original => { root.restore("original"); }
         read-again => { App.read-d5(); }
     }
+    if root.named && DeviceNames.reported: NamesStatus { }
     if root.known && root.setup.firmware-note != "": FirmwareNotice { }
+    if root.known && root.named && App.d5-names.review: NamesReview { serial: root.serial; }
     if (root.alarms || root.display) && root.known && root.setup.review: PageReview { serial: root.serial; }
     if root.pump || root.fan: PumpOutput {
         serial: root.serial;

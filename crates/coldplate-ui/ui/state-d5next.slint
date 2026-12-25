@@ -22,6 +22,30 @@ export struct D5PageChange {
     flow: bool,
 }
 
+export struct D5Name {
+    label: string,
+    shown: string,
+    saved: string,
+    value: string,
+    problem: string,
+    locked: bool,
+}
+
+export struct D5Names {
+    session: int,
+    ready: bool,
+    reading: bool,
+    saving: bool,
+    saved: bool,
+    review: bool,
+    problem: string,
+    warning: string,
+    rows: [D5Name],
+    changes: [D5PageChange],
+    previous: bool,
+    original: bool,
+}
+
 export struct D5Sensors {
     offset: int,
     saved-offset: int,

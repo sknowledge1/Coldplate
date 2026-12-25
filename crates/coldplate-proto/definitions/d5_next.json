@@ -16,5 +16,10 @@
     "length": 809,
     "checksum": "crc16-usb"
   },
+  "names": {
+    "id": 8,
+    "length": 773,
+    "checksum": "crc16-usb"
+  },
   "save": "feature-02"
 }

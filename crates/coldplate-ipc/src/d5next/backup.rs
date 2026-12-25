@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use coldplate_proto::d5next::{
-    Channel, FLOW_PULSES, FanField, Mode, SensorField, Settings, Source,
+    Channel, FLOW_PULSES, FanField, Mode, Names, SensorField, Settings, Source,
 };
 use serde::{Deserialize, Serialize};
 
@@ -29,11 +29,14 @@ struct File {
     format: String,
     device: Target,
     settings: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    names: Option<String>,
 }
 
 pub struct Backup {
     pub device: Target,
     settings: Settings,
+    pub names: Option<Names>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -87,11 +90,20 @@ impl Target {
     }
 
     pub fn backup(&self, settings: &Settings) -> Result<Vec<u8>, String> {
+        self.backup_with(settings, None)
+    }
+
+    pub fn backup_with(
+        &self,
+        settings: &Settings,
+        names: Option<&Names>,
+    ) -> Result<Vec<u8>, String> {
         self.check()?;
         serde_json::to_vec_pretty(&File {
             format: FORMAT.into(),
             device: self.clone(),
             settings: hex::encode(settings.as_report()),
+            names: names.map(|names| hex::encode(names.as_report())),
         })
         .map_err(|e| e.to_string())
     }
@@ -130,9 +142,16 @@ impl Target {
         }
         let settings = Settings::from_report(&hex::decode(&file.settings).ok_or_else(invalid)?)
             .map_err(|_| invalid())?;
+        let names = file
+            .names
+            .map(|names| {
+                Names::from_report(&hex::decode(&names).ok_or_else(invalid)?).map_err(|_| invalid())
+            })
+            .transpose()?;
         Ok(Backup {
             device: file.device,
             settings,
+            names,
         })
     }
 }
@@ -230,7 +249,9 @@ mod tests {
     use super::*;
     use crate::d5next::{Edit, PumpEdit, pump_changes};
     use coldplate_proto::checksum::seal_report;
-    use coldplate_proto::d5next::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Status};
+    use coldplate_proto::d5next::{
+        NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Status,
+    };
     use coldplate_proto::octo::{Effect, LedRecord};
 
     #[test]
@@ -271,6 +292,34 @@ mod tests {
         assert_eq!(control.mode, Mode::Flow);
         assert_eq!(control.flow_decilitres, Some(1200));
         assert_eq!(control.source, Source(0));
+    }
+
+    #[test]
+    fn names_travel_beside_the_settings_and_older_files_open_without_them() {
+        let target = Target {
+            serial: "00000-00006".into(),
+            firmware: 1027,
+            demo: false,
+        };
+        let mut bytes = [0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        seal_report(&mut bytes);
+        let settings = Settings::from_report(&bytes).unwrap();
+        let mut report = [0; NAMES_REPORT_LEN];
+        report[0] = NAMES_REPORT_ID;
+        report[2] = 3;
+        report[27..31].copy_from_slice(b"Loop");
+        seal_report(&mut report);
+        let names = Names::from_report(&report).unwrap();
+        let old = target.backup(&settings).unwrap();
+        assert!(!String::from_utf8_lossy(&old).contains("names"));
+        assert_eq!(target.open(&old).unwrap().names, None);
+        let new = target.backup_with(&settings, Some(&names)).unwrap();
+        assert_eq!(target.open(&new).unwrap().names, Some(names));
+        let broken = String::from_utf8(new)
+            .unwrap()
+            .replace("4c6f6f70", "4c6f6f71");
+        assert!(target.open(broken.as_bytes()).is_err());
     }
 
     #[test]

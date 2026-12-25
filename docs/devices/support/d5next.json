@@ -57,6 +57,10 @@
       "result": "Simulated only: every sensor type, the correction, undo of an unknown pulse rate after a restart, a backup, a profile switch, an older service and the confirmation while the pump follows the flow. The pulse rates match a recording of the Windows software. No real pump or flow sensor tested."
     },
     {
+      "part": "D5 NEXT names",
+      "result": "Simulated only: all 14 names, refused characters, undo after a restart, a lost reply, a failed save, a backup, a profile switch and an older service. The places match a recording of the Windows software. No real pump tested."
+    },
+    {
       "part": "D5 NEXT settings",
       "result": "Simulated only: two pumps with different settings, a bad checksum and a disconnect. No real pump tested."
     }
