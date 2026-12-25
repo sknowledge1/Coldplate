@@ -16832,6 +16832,11 @@ msgstr "Über die Webseite lässt sich diese Einstellung nicht ändern."
 msgid "The web page no longer changes the output of all fans."
 msgstr "Die Webseite ändert die Leistung aller Lüfter nicht mehr."
 
+#. a line of the event log; someone closed the window right after they saved a change; {0} is a device, D5 NEXT or aquaero
+#: crates/coldplate-engine/src/reviews.rs
+msgid "The window was closed before a change to the {0} was written. Nothing was changed."
+msgstr "Das Fenster wurde geschlossen, bevor eine Änderung geschrieben wurde ({0}). Es wurde nichts geändert."
+
 #: crates/coldplate-device/src/ampinel.rs
 #: crates/coldplate-device/src/farbwerk_usb.rs
 #: crates/coldplate-device/src/feature_status.rs

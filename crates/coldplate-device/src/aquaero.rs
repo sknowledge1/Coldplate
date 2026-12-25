@@ -203,7 +203,7 @@ impl Aquaero {
         before: &Settings,
         change: FanChange,
         backup: impl FnOnce(&Settings) -> Result<(), String>,
-        check: impl Fn(Option<usize>) -> Result<(), String>,
+        check: impl Fn(Option<usize>, bool) -> Result<(), String>,
     ) -> Result<Settings, String> {
         self.hid.hold().map_err(|e| e.to_string())?;
         change_fan(self, status, before, change, backup, check)
@@ -341,7 +341,7 @@ fn change_fan(
     before: &Settings,
     change: FanChange,
     backup: impl FnOnce(&Settings) -> Result<(), String>,
-    check: impl Fn(Option<usize>) -> Result<(), String>,
+    check: impl Fn(Option<usize>, bool) -> Result<(), String>,
 ) -> Result<Settings, String> {
     let model = status.writable_model().map_err(|e| e.to_string())?;
     let Some(controls) = before
@@ -485,7 +485,7 @@ fn change_fan(
         | FanChange::Software { .. } => None,
     };
     let mut preflight = || {
-        check(None)?;
+        check(None, false)?;
         let readings = port.fresh_status(status).map_err(|e| e.to_string())?;
         if readings.status != status || port.settings_once().map_err(|e| e.to_string())? != *before
         {
@@ -496,14 +496,14 @@ fn change_fan(
         if input.is_some_and(|i| readings.sources().get(i).copied().flatten().is_none()) {
             return Err(SettingsError::TargetMissing.to_string());
         }
-        check(None)
+        check(None, false)
     };
     preflight()?;
     backup(&after)?;
     preflight()?;
     let unconfirmed = |reason: String| format!("{} {reason}", change_unconfirmed());
     port.send_once(after.as_report(), || {
-        check(input).map_err(|message| io::Error::other(hidraw::Unsent(message)))
+        check(input, false).map_err(|message| io::Error::other(hidraw::Unsent(message)))
     })
     .map_err(|e| {
         if hidraw::sent_nothing(&e) {
@@ -520,7 +520,7 @@ fn change_fan(
             "The settings read back differ from the write.",
         )));
     }
-    check(None).map_err(unconfirmed)?;
+    check(None, true).map_err(unconfirmed)?;
     Ok(stored)
 }
 
