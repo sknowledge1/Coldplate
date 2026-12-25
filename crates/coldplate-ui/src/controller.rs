@@ -2353,11 +2353,7 @@ impl Controller {
             return;
         };
         let source = (!id.is_empty()).then(|| id.to_string());
-        self.names_in_flight += 1;
-        self.send(
-            Request::SetSoftwareSensor { sensor, source },
-            Awaiting::Name,
-        );
+        self.send_host_source(sensor, source, false);
     }
 
     fn set_software_scale(&mut self, sensor: i32, scale: i32, offset: i32) {
