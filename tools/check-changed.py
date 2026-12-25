@@ -27,9 +27,8 @@ DEVICE_DEFINITIONS = (
 )
 BUILT_IN = {
     "crates/coldplate-ui/ui/": ("coldplate-views",),
-    "collect_devices/source/": ("coldplate-ui", "coldplatectl"),
     "packaging/udev/": ("coldplate-ipc", "coldplate-ui"),
-    "packaging/release-key.pub": ("coldplate-ui",),
+    "packaging/release-key.pub": ("coldplate-engine",),
     "assets/icons/": ("coldplate-engine", "coldplate-ui"),
 }
 
@@ -174,7 +173,7 @@ def plan(files, *, full=False):
     if full or "tools/extract-texts.py" in files:
         commands.append(["python3", "tools/extract-texts.py", "--self-test"])
     if full or any(
-        file.startswith(("crates/", "collect_devices/source/", "lang/")) and file.endswith((".rs", ".slint", ".po", ".pot"))
+        file.startswith(("crates/", "lang/")) and file.endswith((".rs", ".slint", ".po", ".pot"))
         for file in files
     ) or "tools/extract-texts.py" in files:
         commands.append(["python3", "tools/extract-texts.py", "--check", "--lint"])

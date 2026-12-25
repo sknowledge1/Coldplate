@@ -290,6 +290,24 @@ export global Updates {
     callback set-automatic(on: bool);
 }
 
+export global Collector {
+    in property <string> about;
+    in property <string> value;
+    in property <string> wanted;
+    in property <bool> unfinished;
+    in property <string> problem;
+    in property <string> note;
+    in property <string> action;
+    in property <bool> action-enabled;
+    in property <bool> has-download;
+    in property <bool> can-remove;
+    callback shown();
+    callback left();
+    callback open();
+    callback remove();
+    callback open-page();
+}
+
 export global Choice {
     in property <bool> shown;
     in property <bool> asking;

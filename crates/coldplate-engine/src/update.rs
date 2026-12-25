@@ -1,6 +1,4 @@
-use std::fs::{self, File, OpenOptions};
-use std::io::{Read, Write};
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::fs::{self, File};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -10,23 +8,23 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use std::{io, thread};
 
-use aws_lc_rs::digest::{Context, SHA256};
+use coldplate_ipc::collector::expected_sum;
 use coldplate_ipc::folders::Folders;
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::package;
-use minisign_verify::{PublicKey, Signature};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 
 mod bundle;
+pub(crate) mod release;
 mod switch;
 pub mod trial;
 
+use release::{GitHub, RELEASE_KEY, Refused, Release, signed};
 use switch::Started;
 pub use switch::switch;
 
 const RELEASES: &str = "https://api.github.com/repos/sknowledge1/Coldplate/releases?per_page=20";
-const RELEASE_KEY: &str = include_str!("../../../packaging/release-key.pub");
 const CHECK_EVERY: Duration = Duration::from_secs(4 * 60 * 60);
 const CHECK_AGAIN: Duration = Duration::from_secs(30 * 60);
 const SERVICE_SETTLES: Duration = Duration::from_secs(5 * 60);
@@ -236,34 +234,6 @@ pub fn start_in_service(
     }
 }
 
-fn agent(longest: Duration) -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .https_only(true)
-        .timeout_global(Some(longest))
-        .timeout_connect(Some(Duration::from_secs(15)))
-        .timeout_recv_response(Some(Duration::from_secs(30)))
-        .user_agent(format!("Coldplate/{}", env!("CARGO_PKG_VERSION")))
-        .build()
-        .into()
-}
-
-#[derive(Deserialize)]
-struct Release {
-    tag_name: String,
-    html_url: String,
-    #[serde(default)]
-    draft: bool,
-    #[serde(default)]
-    assets: Vec<Asset>,
-}
-
-#[derive(Deserialize)]
-struct Asset {
-    name: String,
-    browser_download_url: String,
-    size: u64,
-}
-
 struct Found {
     version: Version,
     page: String,
@@ -327,8 +297,8 @@ fn newest(releases: Vec<Release>, own: &Version, kind: &Kind) -> Option<Found> {
         .into_iter()
         .filter(|release| !release.draft)
         .filter_map(|release| {
-            let version = Version::parse(release.tag_name.trim_start_matches('v')).ok()?;
-            let asset = |name: &str| release.assets.iter().find(|asset| asset.name == name);
+            let version = release.version()?;
+            let asset = |name: &str| release.asset(name);
             let package = asset(&kind.asset(&version))
                 .map(|asset| (asset.browser_download_url.clone(), asset.size));
             let sums = asset(&sums_asset(&version)).map(|asset| asset.browser_download_url.clone());
@@ -349,47 +319,24 @@ fn newest(releases: Vec<Release>, own: &Version, kind: &Kind) -> Option<Found> {
         .max_by(|a, b| a.version.cmp(&b.version))
 }
 
-fn expected_sum(sums: &str, package: &str) -> Option<String> {
-    sums.lines().find_map(|line| {
-        let (sum, name) = line.split_once(char::is_whitespace)?;
-        (name.trim().trim_start_matches('*') == package).then(|| sum.to_ascii_lowercase())
-    })
-}
-
 fn release_comment(version: &Version) -> String {
     format!("Coldplate {version}")
 }
 
 fn signed_for(sums: &[u8], signature: &str, version: &Version) -> Result<(), String> {
-    let refused = || {
+    signed(RELEASE_KEY, sums, signature, &release_comment(version)).map_err(|refused| match refused
+    {
         // i18n: {0} is a file name
-        trf(
+        Refused::NotSigned => trf(
             "{0} is not signed with Coldplate's release key. The update was refused.",
             &[&sums_asset(version)],
-        )
-    };
-    let key = PublicKey::decode(RELEASE_KEY).map_err(|_| refused())?;
-    let signature = Signature::decode(signature).map_err(|_| refused())?;
-    key.verify(sums, &signature, false).map_err(|_| refused())?;
-    if signature.trusted_comment() != release_comment(version) {
+        ),
         // i18n: {0} is a file name, {1} a version number
-        return Err(trf(
+        Refused::OtherVersion => trf(
             "{0} is signed for another version than {1}. The update was refused.",
             &[&sums_asset(version), version],
-        ));
-    }
-    Ok(())
-}
-
-fn problem_of(error: &ureq::Error) -> String {
-    match error {
-        ureq::Error::StatusCode(403 | 429) => {
-            tr("GitHub turns away too many questions in a row right now; try again in an hour.")
-        }
-        // i18n: {0} is an HTTP status number, such as 404
-        ureq::Error::StatusCode(code) => trf("GitHub answered with status {0}.", &[code]),
-        other => other.to_string(),
-    }
+        ),
+    })
 }
 
 enum Fetched {
@@ -411,8 +358,7 @@ struct Worker {
     report: Box<dyn Fn(Status) + Send>,
     found: Option<Found>,
     marker: Option<PathBuf>,
-    api: ureq::Agent,
-    files: ureq::Agent,
+    github: GitHub,
 }
 
 impl Worker {
@@ -431,8 +377,7 @@ impl Worker {
             report: Box::new(report),
             found: None,
             marker: None,
-            api: agent(Duration::from_secs(30)),
-            files: agent(Duration::from_secs(30 * 60)),
+            github: GitHub::new(true),
         }
     }
 
@@ -554,15 +499,7 @@ impl Worker {
     }
 
     fn look(&self) -> Result<Option<Found>, String> {
-        let text = self
-            .api
-            .get(RELEASES)
-            .header("Accept", "application/vnd.github+json")
-            .call()
-            .and_then(|mut response| response.body_mut().read_to_string())
-            .map_err(|error| problem_of(&error))?;
-        let releases: Vec<Release> =
-            serde_json::from_str(&text).map_err(|error| error.to_string())?;
+        let releases = self.github.releases(RELEASES)?;
         Ok(newest(releases, &self.own, &self.kind))
     }
 
@@ -660,18 +597,9 @@ impl Worker {
         signature_url: &str,
         part: &Path,
     ) -> Result<Fetched, String> {
-        let sums = self
-            .api
-            .get(sums_url)
-            .call()
-            .and_then(|mut response| response.body_mut().read_to_vec())
-            .map_err(|error| problem_of(&error))?;
-        let signature = self
-            .api
-            .get(signature_url)
-            .call()
-            .and_then(|mut response| response.body_mut().read_to_string())
-            .map_err(|error| problem_of(&error))?;
+        let sums = self.github.small(sums_url)?;
+        let signature = self.github.small(signature_url)?;
+        let signature = String::from_utf8_lossy(&signature);
         signed_for(&sums, &signature, version)?;
         let package = self.kind.asset(version);
         let expected =
@@ -682,62 +610,19 @@ impl Worker {
         if self.kind.installed().as_ref() == Some(version) {
             return Ok(Fetched::Installed);
         }
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(part)
-            .map_err(|error| {
+        self.github.save(
+            (url, size),
+            &expected,
+            (part, matches!(self.kind, Kind::AppImage(_))),
+            |folder, error| {
                 // i18n: {0} is a folder, {1} what the system said went wrong
                 trf(
                     "Coldplate cannot save the update in {0}: {1}",
-                    &[&part.parent().unwrap_or(part).display(), &error],
+                    &[&folder.display(), error],
                 )
-            })?;
-        let response = self
-            .files
-            .get(url)
-            .call()
-            .map_err(|error| problem_of(&error))?;
-        let total = response.body().content_length().unwrap_or(size).max(1);
-        let mut reader = response.into_body().into_reader();
-        let mut digest = Context::new(&SHA256);
-        let mut buffer = vec![0; 64 * 1024];
-        let mut received: u64 = 0;
-        let mut shown = 0;
-        loop {
-            let count = reader
-                .read(&mut buffer)
-                .map_err(|error| error.to_string())?;
-            if count == 0 {
-                break;
-            }
-            digest.update(&buffer[..count]);
-            file.write_all(&buffer[..count])
-                .map_err(|error| error.to_string())?;
-            received += count as u64;
-            let percent = (received * 100 / total).min(100) as u8;
-            if percent != shown {
-                shown = percent;
-                self.set(Phase::Downloading, |status| status.percent = percent);
-            }
-        }
-        let got: String = digest
-            .finish()
-            .as_ref()
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
-        if got != expected {
-            return Err(tr(
-                "The download does not match its checksum and was thrown away.",
-            ));
-        }
-        if matches!(self.kind, Kind::AppImage(_)) {
-            file.set_permissions(fs::Permissions::from_mode(0o755))
-                .map_err(|error| error.to_string())?;
-        }
-        file.sync_all().map_err(|error| error.to_string())?;
+            },
+            |percent| self.set(Phase::Downloading, |status| status.percent = percent),
+        )?;
         Ok(Fetched::New)
     }
 

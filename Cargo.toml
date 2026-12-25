@@ -1,7 +1,6 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
-exclude = ["collect_devices/source"]
 
 [workspace.package]
 version = "0.8.0"
@@ -23,7 +22,6 @@ allow_attributes_without_reason = "warn"
 disallowed_methods = "allow"
 
 [workspace.dependencies]
-coldplate-collect = { path = "collect_devices/source", default-features = false }
 coldplate-i18n = { path = "crates/coldplate-i18n" }
 coldplate-proto = { path = "crates/coldplate-proto" }
 coldplate-device = { path = "crates/coldplate-device" }

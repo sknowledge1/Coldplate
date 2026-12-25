@@ -152,7 +152,8 @@ flowchart LR
 The **device** runs the fan curves, even with Coldplate closed. Each
 second the **service** samples the device and PC sensors. It feeds in
 temperatures, runs automations and writes logs. The **window** uses the
-service. The collector uses USB directly.
+service. The [device collector](https://github.com/sknowledge1/Coldplate_collector) is a program
+of its own and uses USB directly.
 
 Native Rust, drawn on the GPU with [Slint](https://slint.dev). Nothing is
 drawn while nothing changes (frame times:
@@ -194,7 +195,7 @@ target/release/coldplate --demo    # try it with a simulated device
 tools/build-appimage.sh            # or tools/build-flatpak.sh
 ```
 
-[Build the standalone collector](collect_devices/README.md#build-from-source).
+The device collector has [its own repository](https://github.com/sknowledge1/Coldplate_collector).
 
 Test one or more devices with [virtual_devices](https://github.com/sknowledge1/virtual_devices).
 Serve them to a VM only.
@@ -226,5 +227,4 @@ License, version 3 or later, without any warranty. See [LICENSE](LICENSE).
 - Noto Sans: SIL Open Font License 1.1
   (`crates/coldplate-ui/ui/fonts/LICENSE-NotoSans.txt`).
 - Icons and sounds: made for this project, under the code's licence.
-- Third-party notices for [Coldplate](THIRD-PARTY-NOTICES.md) and the
-  [collector](collect_devices/source/THIRD-PARTY-NOTICES.txt).
+- [Third-party notices](THIRD-PARTY-NOTICES.md).

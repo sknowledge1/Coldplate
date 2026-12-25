@@ -7,6 +7,7 @@ pub mod aquastream_xt;
 pub mod assistant;
 mod audio;
 mod choice;
+pub mod collector;
 pub mod curve;
 pub mod d5next;
 pub mod farbwerk;

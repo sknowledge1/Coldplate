@@ -7,7 +7,8 @@ GitHub's private vulnerability reporting:
 <https://github.com/sknowledge1/Coldplate/security/advisories/new>.
 
 Say what is affected, how to reproduce it, and which version you used.
-For the device collector, include the filename and when you downloaded it.
+For the device collector, include the filename. It has [its own repository](https://github.com/sknowledge1/Coldplate_collector),
+but report its problems here too.
 Leave out serial numbers and other personal details.
 
 ## Supported versions
@@ -31,8 +32,9 @@ Any other fix is an ordinary pull request.
   Assistant key.
 - The web page: who may open it, and what it may change.
 - Home Assistant's API: who may reach it, and its signatures.
-- The updater, and the signature it checks on each release.
-- The [device collector](collect_devices/README.md):
+- The updater and the download of the collector, and the signature both
+  check on each release.
+- The [device collector](https://github.com/sknowledge1/Coldplate_collector):
   - device writes nobody agreed to, or settings it does not put back
   - private data in a copy or report. Keep the affected files private
   - how it signs in to GitHub, and what it does with that access

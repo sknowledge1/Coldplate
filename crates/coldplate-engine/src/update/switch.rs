@@ -42,29 +42,9 @@ fn place(image: &Path) -> Option<(u64, u64)> {
 }
 
 pub(super) fn outside(command: &mut Command) -> &mut Command {
-    if let Some(mounted) = env::var_os("APPDIR") {
-        let mounted = PathBuf::from(mounted);
-        let paths = env::var_os("LD_LIBRARY_PATH").unwrap_or_default();
-        let kept: Vec<PathBuf> = env::split_paths(&paths)
-            .filter(|path| !path.as_os_str().is_empty() && !path.starts_with(&mounted))
-            .collect();
-        match env::join_paths(kept) {
-            Ok(paths) if !paths.is_empty() => command.env("LD_LIBRARY_PATH", paths),
-            _ => command.env_remove("LD_LIBRARY_PATH"),
-        };
-    }
-    for name in [
-        "APPDIR",
-        "APPIMAGE",
-        "ARGV0",
-        "OWD",
-        "COLDPLATE_OFF_MOUNT",
-        ON_TRIAL,
-        WENT_BACK,
-    ] {
-        command.env_remove(name);
-    }
-    command
+    coldplate_ipc::package::outside(command)
+        .env_remove(ON_TRIAL)
+        .env_remove(WENT_BACK)
 }
 
 fn refusals(socket: &Path) -> PathBuf {

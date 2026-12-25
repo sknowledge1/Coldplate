@@ -12,10 +12,11 @@ import { QuickViewPage } from "quick-view-page.slint";
 import { LogSettingsPage, AnalyzePage, ExportPage } from "log-pages.slint";
 import { VirtualSensorsPage, InputValuesPage, OutputActionsPage, GlobalProfilesPage, HotkeysPage } from "play-pages.slint";
 import { SettingsPage, ServicePage, RemotePage, AudioVideoPage, AccountsPage, HelpPage, SortingPage } from "app-pages.slint";
+import { CollectorPage } from "collector-page.slint";
 import { MissingPage, OtherDevicePage } from "device-page.slint";
 import { AquaeroCurve, AquaeroRow, AquaeroSetup } from "state.slint";
 export { AquaeroCurve, AquaeroRow, AquaeroSetup }
-import { RingStretch, RingFace, Updates, Choice } from "state.slint";
+import { RingStretch, RingFace, Updates, Collector, Choice } from "state.slint";
 import { SpeedDisplay, DeviceView, FlowConfirmation, DeviceReading, FanInput, FanSetup, SensorSetup, ChannelName, QuadroLight } from "state.slint";
 export { SpeedDisplay, DeviceView, FlowConfirmation, DeviceReading, FanInput, FanSetup, SensorSetup, ChannelName, QuadroLight }
 import { Play, ItemRow, ChartMark, PortRow, BlockRow, WireRow, BlockKindRow, ProfileRow } from "state.slint";
@@ -23,7 +24,7 @@ import { App, OtherDevice, PageKind, FanReadings, Octo, Pages, Data, PlotPoint, 
 
 export { Play, ItemRow, ChartMark, PortRow, BlockRow, WireRow, BlockKindRow, ProfileRow }
 export { App, OtherDevice, FanReadings, Octo, Pages, Data, PlotPoint, AxisTick, ChartData, FanLive, FanConfig, FollowChoice, SensorInfo, SourceChoice, HostSensor, ProfileInfo, ImportOffer, PageElement, Prim, PropRow, Swatch, PageInfo, ValueRow, LogLine, LevelRow }
-export { RingStretch, RingFace, Updates, Choice }
+export { RingStretch, RingFace, Updates, Collector, Choice }
 export { TextLimit }
 export { Theme }
 export { Numbers, TypedNumber, Units }
@@ -47,6 +48,7 @@ export enum Page {
     hotkeys,
     settings,
     service,
+    collector,
     remote,
     audio-video,
     accounts,
@@ -258,6 +260,7 @@ export component AppWindow inherits Window {
     property <bool> log-wanted;
     changed page => {
         if root.page != Page.settings { root.log-wanted = false; }
+        if root.page != Page.collector { Collector.left(); }
         Tip.clear();
         Play.selection-changed();
         Octo.stop-picking-override();
@@ -341,6 +344,7 @@ export component AppWindow inherits Window {
         if page == Page.hotkeys { return @tr("Hotkeys"); }
         if page == Page.settings { return @tr("Settings"); }
         if page == Page.service { return @tr("Service"); }
+        if page == Page.collector { return @tr("Collector"); }
         if page == Page.remote { return @tr("Remote"); }
         if page == Page.audio-video { return @tr("Audio and Video"); }
         if page == Page.accounts { return @tr("Accounts"); }
@@ -748,6 +752,16 @@ export component AppWindow inherits Window {
                                 }
 
                                 NavItem {
+                                    // i18n: a navigation entry: the page that downloads and opens the device collector
+                                    text: @tr("Collector");
+                                    icon: Icons.collector;
+                                    selected: root.page == Page.collector;
+                                    clicked => {
+                                        root.page = Page.collector;
+                                    }
+                                }
+
+                                NavItem {
                                     // i18n: a navigation entry: the page that sets up the web page for phones
                                     text: @tr("Remote");
                                     icon: Icons.remote;
@@ -1032,6 +1046,7 @@ export component AppWindow inherits Window {
                 if root.page == Page.service: ServicePage {
                     quick-view => { root.page = Page.quick-view; }
                 }
+                if root.page == Page.collector: CollectorPage { }
                 if root.page == Page.remote: RemotePage { }
                 if root.page == Page.audio-video: AudioVideoPage { }
                 if root.page == Page.accounts: AccountsPage { }

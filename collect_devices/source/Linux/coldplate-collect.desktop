@@ -1,8 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Coldplate Device Collector
-Comment=Make a virtual copy of your devices
-Exec=coldplate-collect
-Icon=coldplate-collect
-Terminal=false
-Categories=Utility;

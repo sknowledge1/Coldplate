@@ -1,15 +1,15 @@
 {
   "checks": [
     {
-      "part": "[Device collector](collect_devices/README.md)",
+      "part": "[Device collector](https://github.com/sknowledge1/Coldplate_collector)",
       "result": "The AppImage read a real aquaero and QUADRO and copied a real OCTO 1021 on Linux. On Windows it copied only simulated devices. The Flatpak's sharing button was tried with made-up devices on X11 and Plasma Wayland. GNOME and a real browser are untested."
     },
     {
-      "part": "[Collector tests](collect_devices/README.md#tests)",
+      "part": "[Collector tests](https://github.com/sknowledge1/Coldplate_collector#tests)",
       "result": "On a real OCTO 1021 with six fans and a D5 pump, all tests but the pump test ran beside the service. The pump stayed at 20 % or more. Settings and names were equal afterwards. The pump test, other models, power loss and killed runs were simulated only. On the D5 NEXT and QUADRO nothing went below 60 %."
     },
     {
-      "part": "[Collector sending](collect_devices/README.md#sending)",
+      "part": "[Collector sending](https://github.com/sknowledge1/Coldplate_collector#sending)",
       "result": "A stand-in for GitHub checked every step. Reading the public file list worked on GitHub itself. No real sign-in or upload yet."
     },
     {

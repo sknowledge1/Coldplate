@@ -1,8 +1,8 @@
-use coldplate_ipc::i18n::{self, tr};
+use coldplate_ipc::i18n::tr;
 use slint::{ComponentHandle, Model};
 
 use super::super::Controller;
-use crate::{Pages, icon};
+use crate::{Pages, collector, icon};
 
 pub(super) fn tray_note() -> String {
     let gnome = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktop| {
@@ -145,37 +145,19 @@ impl Controller {
         let wanted = app
             .get_other_devices()
             .row_data(app.get_other_selected() as usize)
-            .and_then(|device| device.pages.row_data(app.get_other_missing() as usize));
-        self.create_report(wanted.as_ref().map(|page| page.request.as_str()));
+            .and_then(|device| {
+                let page = device.pages.row_data(app.get_other_missing() as usize)?;
+                Some(collector::Wanted {
+                    request: page.request.into(),
+                    shown: format!("{}, {}", device.name, page.name),
+                })
+            });
+        collector::ask(&window, wanted);
     }
 
-    pub(in crate::controller) fn create_report(&mut self, wanted: Option<&str>) {
-        let Some(window) = self.window.upgrade() else {
-            return;
-        };
-        let result = std::env::current_exe().and_then(|path| {
-            let mut command = std::process::Command::new(path);
-            let dark = window.global::<crate::Theme>().get_dark();
-            command.args([
-                "--collect",
-                "--language",
-                i18n::language(),
-                "--design",
-                if dark { "dark" } else { "light" },
-            ]);
-            if window.global::<crate::App>().get_demo() {
-                command.arg("--demo");
-            }
-            if let Some(page) = wanted {
-                command.args(["--wanted", page]);
-            }
-            command.spawn()
-        });
-        match result {
-            Ok(mut child) => {
-                std::thread::spawn(move || child.wait());
-            }
-            Err(_) => self.problem(&tr("Could not open the device collector.")),
+    pub(in crate::controller) fn create_report(&mut self) {
+        if let Some(window) = self.window.upgrade() {
+            collector::ask(&window, None);
         }
     }
 
@@ -191,7 +173,7 @@ impl Controller {
         self.open_page(bug_form(&version, &system_and_desktop()));
     }
 
-    fn open_page(&mut self, page: String) {
+    pub(in crate::controller) fn open_page(&mut self, page: String) {
         let Some(window) = self.window.upgrade() else {
             return;
         };

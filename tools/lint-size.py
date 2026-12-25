@@ -16,7 +16,7 @@ SELF = "tools/lint-size.py"
 DEFAULT_BUDGET = 1000
 ROOM = 500
 SLACK = 1000
-FOLDERS = ("crates/", "fuzz/", "tools/", "collect_devices/", "packaging/")
+FOLDERS = ("crates/", "fuzz/", "tools/", "packaging/")
 SUFFIXES = {".rs", ".slint", ".py", ".sh", ".bash"}
 SCRIPT = re.compile(r"#!.*\b(?:python3?|(?:ba)?sh)\b")
 BUDGETS = {
@@ -167,8 +167,8 @@ def rewrite(path, budgets):
 def made_up():
     return {
         ".gitignore": "ignored/\n",
-        "collect_devices/source/build.sh": "true\n" * 10,
-        "collect_devices/source/gui.slint": "x\n" * 1200,
+        "crates/b/build.sh": "true\n" * 10,
+        "crates/b/ui/app.slint": "x\n" * 1200,
         "crates/a/ignored/big.rs": "x\n" * 5000,
         "crates/a/notes.md": "x\n" * 5000,
         "crates/a/src/exact.rs": "x\n" * 1000,
@@ -188,9 +188,9 @@ def made_up():
 
 
 LINK = ("crates/a/src/link.rs", "../../../docs/far.rs")
-TRACKED = [".gitignore", "collect_devices", "crates/a/src"]
+TRACKED = [".gitignore", "crates/b", "crates/a/src"]
 TRIED = {
-    "collect_devices/source/gui.slint": 1234,
+    "crates/b/ui/app.slint": 1234,
     "crates/a/src/gone.rs": 2000,
     "crates/a/src/listed.rs": 1500,
     "crates/a/src/loose.rs": 2500,
@@ -209,12 +209,12 @@ FOUND = [
     "tools/run: 1001 lines, over the default budget of 1000; split",
 ]
 WRITTEN = {
-    "collect_devices/source/gui.slint": 1234,
     "crates/a/src/grown.rs": 1750,
     "crates/a/src/listed.rs": 1500,
     "crates/a/src/loose.rs": 2000,
     "crates/a/src/over.slint": 2001,
     "crates/a/src/tight.rs": 2500,
+    "crates/b/ui/app.slint": 1234,
     "fuzz/fuzz_targets/edge.rs": 1500,
     "packaging/appimage/AppRun": 1501,
     "tools/run": 1501,

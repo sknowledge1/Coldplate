@@ -15,7 +15,6 @@ bench = []
 workspace = true
 
 [dependencies]
-coldplate-collect.workspace = true
 coldplate-i18n.workspace = true
 coldplate-proto.workspace = true
 coldplate-device.workspace = true

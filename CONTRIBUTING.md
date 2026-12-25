@@ -12,23 +12,25 @@ Choose **one** way to make a virtual copy of your devices for our tests.
 ### Without a Windows VM
 
 1. **Open the collector.** In Coldplate 0.8.0 or newer, choose **Help → Create Device Report**.
-   You can also download it directly. No installation needed.
+   If that shows the **Collector** page, choose **Download and Open Collector**.
+   You can also get the collector from its
+   [latest release](https://github.com/sknowledge1/Coldplate_collector/releases/latest). No installation needed.
 
    | Download | How to open it |
    |---|---|
-   | [Linux AppImage](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/Coldplate-Collect.AppImage) | In the file’s properties, allow it to run as a program. Open it outside Flatpak. |
-   | [Windows EXE](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/coldplate-collect.exe) | Double-click the file. |
+   | Linux: `Coldplate-Collect-…-x86_64.AppImage` | In the file’s properties, allow it to run as a program. Open it outside Flatpak. |
+   | Windows: `coldplate-collect-….exe` | Double-click the file. |
 
 2. **Choose Create Copy** and answer the questions about your setup.
-   On Linux, [optional tests](collect_devices/README.md#tests) change settings
+   On Linux, [optional tests](https://github.com/sknowledge1/Coldplate_collector#tests) change settings
    and put them back. Each device needs your permission.
    Choose **Continue Without Tests** to skip them. Flatpak users can
    run the tests with the standalone AppImage above.
 3. **Check your devices.** Untick any you want to leave out. On Windows,
-   you can also [read the pages](collect_devices/README.md#pages-of-the-windows-software).
-   Review [what becomes public](collect_devices/README.md#what-becomes-public), including your answers.
+   you can also [read the pages](https://github.com/sknowledge1/Coldplate_collector#pages-of-the-windows-software).
+   Review [what becomes public](https://github.com/sknowledge1/Coldplate_collector#what-becomes-public), including your answers.
 4. **Share or save.** Choose **Sign In with GitHub**, check the files and
-   choose **Send Now** to open a [public pull request](collect_devices/README.md#sending)
+   choose **Send Now** to open a [public pull request](https://github.com/sknowledge1/Coldplate_collector#sending)
    in [virtual_devices](https://github.com/sknowledge1/virtual_devices).
    Choose **Save Only…** to keep the copy on your computer.
 
@@ -39,7 +41,7 @@ Choose **one** way to make a virtual copy of your devices for our tests.
 </p>
 
 <sub>Pictures from <code>--demo</code> with made-up devices, where nothing is sent.
-Device missing? See the <a href="collect_devices/README.md#if-a-device-is-missing">collector's page</a>.</sub>
+Device missing? See the <a href="https://github.com/sknowledge1/Coldplate_collector#if-a-device-is-missing">collector's page</a>.</sub>
 
 ### With a Windows VM
 
@@ -83,11 +85,6 @@ the project in [`CREDITS.md`](CREDITS.md), and update its
 [device evidence](docs/devices/support) once it is tried on real hardware.
 
 ### Licences
-
-The [collector’s licence checks](collect_devices/source/about.toml) allow
-the Boost Software License 1.0 only for `clipboard-win` and `error-code`
-on Windows. Keep their [notices](collect_devices/source/THIRD-PARTY-NOTICES.txt)
-with the collector.
 
 | | Licences |
 |---|---|

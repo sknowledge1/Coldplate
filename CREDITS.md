@@ -2,8 +2,8 @@
 
 Code, pictures and texts Coldplate took from other projects. Each keeps
 its own licence and copyright notice. See [allowed licences](CONTRIBUTING.md#licences)
-and the crate notices for [Coldplate](THIRD-PARTY-NOTICES.md) and the
-[device collector](collect_devices/source/THIRD-PARTY-NOTICES.txt).
+and [Coldplate's crate notices](THIRD-PARTY-NOTICES.md). The
+[device collector](https://github.com/sknowledge1/Coldplate_collector) keeps its own.
 
 ## Thank you
 

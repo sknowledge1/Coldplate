@@ -14,7 +14,7 @@ options.
 
 ```sh
 coldplatectl service           # 0 with OCTO, 1 without OCTO, 2 without service
-coldplatectl collect           # the device collector in the terminal
+coldplatectl collect           # the downloaded device collector in the terminal
 coldplatectl values --json     # service readings
 coldplatectl status            # OCTO readings
 coldplatectl dump backup/      # OCTO reports

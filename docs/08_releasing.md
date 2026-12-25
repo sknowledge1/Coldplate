@@ -10,8 +10,7 @@ The updater checks signatures against
    [receiver](../tools/telemetry/worker.js) and its logging settings.
    An empty host disables sending in both packages.
 3. Set `version` in `Cargo.toml`. Run `tools/dev cargo update --workspace --offline`
-   and `tools/third-party-notices.sh`. Check `fuzz/Cargo.lock`
-   and `collect_devices/source/Cargo.lock` too.
+   and `tools/third-party-notices.sh`. Check `fuzz/Cargo.lock` too.
 4. Update `CHANGELOG.md` in [Common Changelog](https://common-changelog.org)
    form: one short imperative line per change, with its pull request or commit.
    Check it with `python3 tools/lint-changelog.py`. Check
@@ -64,14 +63,8 @@ is the newest. 0.6.1 comes from `maintenance/0.6`, a branch from `v0.6.0`.
 
 ## Standalone collector
 
-[Collector builds](../collect_devices/README.md#build-from-source) share
-`dist/`. Keep them separate. When replacing the [downloads](../collect_devices/),
-verify both links on [#68](https://github.com/sknowledge1/Coldplate/issues/68)
-and that its text matches the new version.
-Compare both `--demo --cli` reports with their output in a pipe. Walk through
-the whole run in both windows with `--demo`, up to the made-up pull request.
-The three pictures in [CONTRIBUTING](../CONTRIBUTING.md#without-a-windows-vm)
-show those windows. Renew them when a page changes.
+The device collector is released from [its own repository](https://github.com/sknowledge1/Coldplate_collector), signed with
+the same key.
 
 ## A defect found on the day
 
