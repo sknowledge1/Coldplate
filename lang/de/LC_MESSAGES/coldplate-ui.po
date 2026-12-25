@@ -21876,6 +21876,11 @@ msgstr "{0}: kann bis auf {1} sinken (derzeit mindestens {2})"
 msgid "{0}: cannot keep 200 ms between Coldplate programs, so this program keeps its own 200 ms only: {1}"
 msgstr "{0}: zwischen Coldplate-Programmen lassen sich keine 200 ms Abstand einhalten, daher hält dieses Programm nur seine eigenen 200 ms ein: {1}"
 
+#. shown when somebody typed a number that a setting does not take; {0} is the setting's name, {1} the smallest and {2} the largest value with its unit
+#: crates/coldplate-engine/src/web/page.js
+msgid "{0}: enter a value from {1} to {2}."
+msgstr "{0}: Geben Sie einen Wert von {1} bis {2} ein."
+
 #. {0} is a device, {1} what was left out, such as settings, {2} the reason
 #: collect_devices/source/folder.rs
 msgid "{0}: left out {1}, {2}."
