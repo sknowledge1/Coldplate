@@ -838,7 +838,6 @@ msgstr ""
 
 #. label; the address of the web page follows
 #: crates/coldplate-ui/ui/app-pages.slint
-#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Address"
 msgstr ""
 
@@ -3990,6 +3989,7 @@ msgstr ""
 #: crates/coldplate-ui/ui/aquaero.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
+#: crates/coldplate-ui/ui/quadro-names.slint
 msgid "Controller source"
 msgstr ""
 
@@ -4415,6 +4415,7 @@ msgstr ""
 #: crates/coldplate-ui/ui/d5next-pump.slint
 #: crates/coldplate-ui/ui/fan-parts.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
+#: crates/coldplate-ui/ui/quadro-names.slint
 msgid "Curve controller"
 msgstr ""
 
@@ -4616,6 +4617,11 @@ msgstr ""
 #. the name of a sound: the usual one
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Default"
+msgstr ""
+
+#. below the name of a fan or sensor; {} is what it is called without a name, such as "Fan 1"
+#: crates/coldplate-ui/ui/quadro-names.slint
+msgid "Default label: {}"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings/profiles.rs
@@ -6297,6 +6303,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fan-parts.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
+#: crates/coldplate-ui/ui/quadro-names.slint
 msgid "Follow"
 msgstr ""
 
@@ -8110,6 +8117,7 @@ msgstr ""
 
 #. opens the minimum, maximum and fallback power of a pump or fan
 #: crates/coldplate-ui/ui/d5next-pump.slint
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Limits"
 msgstr ""
 
@@ -8781,6 +8789,7 @@ msgid "Minimum temperature"
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next-pump.slint
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Minimum {0} %, maximum {1} %, fallback {2} %"
 msgstr ""
 
@@ -8903,7 +8912,7 @@ msgstr ""
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/log-pages.slint
 #: crates/coldplate-ui/ui/overview-page.slint
-#: crates/coldplate-ui/ui/quadro-fans.slint
+#: crates/coldplate-ui/ui/quadro-names.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 #: crates/coldplate-ui/ui/sensors-page.slint
 #: crates/coldplate-ui/ui/workflow-lighting.slint
@@ -10965,6 +10974,7 @@ msgstr ""
 #: crates/coldplate-ui/ui/d5next-pump.slint
 #: crates/coldplate-ui/ui/fan-parts.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
+#: crates/coldplate-ui/ui/quadro-names.slint
 msgid "Power preset"
 msgstr ""
 
@@ -11521,6 +11531,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/files.rs
 msgid "QUADRO settings"
+msgstr ""
+
+#. {0} is 1 or 2 and tells two QUADROs on one aquabus apart; {1} is the address that goes with it, 28 or 29
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "QUADRO {0}, bus address {1}"
 msgstr ""
 
 #. the name of a sound of the desktop's sound theme
@@ -12104,12 +12119,6 @@ msgstr ""
 msgid "Rename the Profile"
 msgstr ""
 
-#. a button beside a fan's or sensor's name: opens the page where names are changed
-#: crates/coldplate-ui/ui/quadro-fans.slint
-#: crates/coldplate-ui/ui/quadro-sensors.slint
-msgid "Rename…"
-msgstr ""
-
 #. label; the name of the software that draws the window follows
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Renderer"
@@ -12252,6 +12261,7 @@ msgid "Restore Original ({})"
 msgstr ""
 
 #. {} is the value the button brings back, such as "0.50 K"
+#: crates/coldplate-ui/ui/quadro-names.slint
 #: crates/coldplate-ui/ui/workflow-actions.slint
 msgid "Restore Previous"
 msgstr ""
@@ -12610,6 +12620,12 @@ msgid "Save or discard the changes to {} first."
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
+#: crates/coldplate-ui/ui/quadro-names.slint
+msgid "Save or discard the name before you change settings."
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
+#: crates/coldplate-ui/ui/quadro-names.slint
 msgid "Save or discard the other changes first."
 msgstr ""
 
@@ -14214,6 +14230,7 @@ msgstr ""
 #: crates/coldplate-ui/ui/d5next-pump.slint
 #: crates/coldplate-ui/ui/fan-parts.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
+#: crates/coldplate-ui/ui/quadro-names.slint
 msgid "Target temperature"
 msgstr ""
 
@@ -15853,6 +15870,7 @@ msgid "The limit of an alarm that is switched off changes a little."
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next-pump.slint
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "The limits have changes that are not saved."
 msgstr ""
 
@@ -15952,6 +15970,7 @@ msgid "The meter sends a fan speed signal of 1000 rpm per 100 l/h."
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next-pump.slint
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "The minimum is above the maximum."
 msgstr ""
 
@@ -18708,6 +18727,7 @@ msgid "Update the Coldplate service to read QUADRO settings."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
+#: crates/coldplate-ui/ui/quadro-names.slint
 msgid "Update the Coldplate service to read and change QUADRO names."
 msgstr ""
 
