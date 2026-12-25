@@ -16,6 +16,7 @@ pub struct Clock {
 pub type BlockValues = Vec<Vec<Option<f32>>>;
 
 const FIRST_READ_WAIT: u64 = 10;
+const WAKE_GRACE: f64 = 3.0;
 
 pub struct Due {
     pub run: Vec<(usize, f64)>,
@@ -175,6 +176,34 @@ impl Runtime {
         }
         earlier(&mut self.rounds_from);
         earlier(&mut self.rules_from);
+    }
+
+    pub fn sensors_slept(&mut self, play: &Automation) {
+        let graphs = play.sensors.iter().map(|sensor| &sensor.graph);
+        let mut remembered: HashSet<&str> = graphs
+            .chain(play.actions.iter().map(|action| &action.graph))
+            .flat_map(|graph| graph.blocks.iter().zip(graph.remembered()))
+            .filter_map(|(block, kept)| match &block.kind {
+                Kind::Source { value, .. } if kept => Some(value.as_str()),
+                _ => None,
+            })
+            .collect();
+        loop {
+            let before = remembered.len();
+            for sensor in &play.sensors {
+                if remembered.contains(format!("host/{}", sensor.host_id()).as_str()) {
+                    remembered.extend(sensor.graph.sources());
+                }
+            }
+            if before == remembered.len() {
+                break;
+            }
+        }
+        for (runner, sensor) in self.sensors.iter_mut().zip(&play.sensors) {
+            if !remembered.contains(format!("host/{}", sensor.host_id()).as_str()) {
+                runner.slept(&sensor.graph, WAKE_GRACE);
+            }
+        }
     }
 
     pub fn restart_sensors(&mut self, play: &Automation) {

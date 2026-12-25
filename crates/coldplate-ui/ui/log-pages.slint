@@ -1,6 +1,7 @@
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
-import { Button, DialogKeys, FocusRing, KeyFocus, ListKeys, SelectableText, TextField } from "widgets.slint";
+import { DeleteQuestion } from "delete-question.slint";
+import { Button, FocusRing, KeyFocus, ListKeys, SelectableText, TextField } from "widgets.slint";
 import { PropList } from "props.slint";
 import { Data, ItemRow, LogLine } from "state.slint";
 import { PrimView } from "elements.slint";
@@ -278,6 +279,10 @@ export component LogSettingsPage inherits Rectangle {
                 }
             }
         }
+    }
+    if Data.question != "": DeleteQuestion {
+        text: Data.question;
+        answer(yes) => { Data.answer(yes); }
     }
 }
 
@@ -958,59 +963,9 @@ export component AnalyzePage inherits Rectangle {
         }
     }
 
-    if Data.question != "": DialogKeys {
-        cancel => {
-            Data.answer(false);
-        }
-        Rectangle {
-            background: Theme.shadow;
-        }
-
-        TouchArea { }
-
-        Rectangle {
-            width: Math.min(460px, parent.width - 40px);
-            height: question-text.preferred-height + 80px;
-            background: Theme.popup;
-            border-radius: Theme.radius;
-            border-width: 1px;
-            border-color: Theme.frame;
-            accessible-role: groupbox;
-            accessible-label: Data.question;
-            question-text := SelectableText {
-                x: 20px;
-                y: 20px;
-                width: parent.width - 40px;
-                height: self.preferred-height;
-                text: Data.question;
-                font-size: 13px;
-                color: Theme.text;
-                wrap: word-wrap;
-            }
-
-            HorizontalLayout {
-                x: parent.width - self.preferred-width - 20px;
-                y: parent.height - 40px;
-                height: 23px;
-                spacing: 8px;
-                yes-button := Button {
-                    text: @tr("Yes");
-                    init => {
-                        self.show-focus();
-                    }
-                    clicked => {
-                        Data.answer(true);
-                    }
-                }
-
-                no-button := Button {
-                    text: @tr("No");
-                    clicked => {
-                        Data.answer(false);
-                    }
-                }
-            }
-        }
+    if Data.question != "": DeleteQuestion {
+        text: Data.question;
+        answer(yes) => { Data.answer(yes); }
     }
 }
 
