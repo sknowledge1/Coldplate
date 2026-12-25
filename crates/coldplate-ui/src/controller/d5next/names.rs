@@ -69,6 +69,17 @@ fn problem(error: NameError) -> String {
     })
 }
 
+fn refused(names: &mut Names, slot: NameSlot, saved: &str, name: &str) -> SharedString {
+    if name == saved {
+        return SharedString::default();
+    }
+    names
+        .set(slot, name)
+        .err()
+        .map(|error| problem(error).into())
+        .unwrap_or_default()
+}
+
 fn sentence(text: &str) -> String {
     let mut letters = text.chars();
     let mut whole: String = letters
@@ -214,21 +225,37 @@ impl Controller {
         if names.review || row.locked {
             return;
         }
+        row.problem = refused(&mut current, slot, &row.saved, &name);
         row.value = name;
-        row.problem = if row.value == row.saved {
-            SharedString::default()
-        } else {
-            current
-                .set(slot, &row.value)
-                .err()
-                .map(|error| problem(error).into())
-                .unwrap_or_default()
-        };
         names.rows.set_row_data(index as usize, row);
         self.show_d5_names(&window.global::<App>(), names, false);
     }
 
+    pub(in crate::controller) fn try_d5_name(&mut self, index: i32, name: &str) -> SharedString {
+        let Some(((_, names), mut current)) = self.d5_names().zip(self.d5.names.current()) else {
+            return tr("Read the D5 NEXT names again.").into();
+        };
+        NameSlot::all()
+            .nth(index as usize)
+            .zip(names.rows.row_data(index as usize))
+            .map(|(slot, row)| refused(&mut current, slot, &row.saved, name))
+            .unwrap_or_default()
+    }
+
+    pub(super) fn lost_d5_names(&self, app: &App) -> Option<String> {
+        let names = app.get_d5_names();
+        if names.saving {
+            return Some(unconfirmed());
+        }
+        (names.changes.row_count() > 0).then(|| {
+            tr("Lost the connection to the Coldplate service. The unsaved D5 NEXT names were discarded.")
+        })
+    }
+
     pub(in crate::controller) fn change_d5_names(&mut self, action: &str) {
+        if action == "save" {
+            return self.save_d5_names();
+        }
         let (Some((window, names)), Some(snapshot)) = (self.d5_names(), &self.d5.names.snapshot)
         else {
             return;
@@ -285,7 +312,7 @@ impl Controller {
         }
     }
 
-    pub(in crate::controller) fn save_d5_names(&mut self) {
+    fn save_d5_names(&mut self) {
         let (Some((window, names)), Some(snapshot), Some(serial)) = (
             self.d5_names(),
             &self.d5.names.snapshot,
@@ -395,13 +422,13 @@ impl Controller {
         let shown = app.get_d5_names();
         if !app.get_can_name_d5() {
             Some(tr(
-                "A backup leaves out the names. Update the Coldplate service to include them.",
+                "A new backup leaves out the names. Update the Coldplate service to include them.",
             ))
         } else if shown.reading || self.d5.names.snapshot.is_some() {
             None
         } else {
             Some(trf(
-                "A backup leaves out the names, because Coldplate could not read them. {0}",
+                "A new backup leaves out the names, because Coldplate could not read them. {0}",
                 &[&shown.problem],
             ))
         }

@@ -909,9 +909,9 @@ impl Controller {
         connect!(c, app, on_save_d5_light, |this| this.save_d5_control(None));
         connect!(c, app, on_edit_d5_name, |this, index, name| this
             .edit_d5_name(index, name));
+        connect!(c, app, on_try_d5_name, |this, i, n| this.try_d5_name(i, &n));
         connect!(c, app, on_change_d5_names, |this, action| this
             .change_d5_names(&action));
-        connect!(c, app, on_save_d5_names, |this| this.save_d5_names());
         connect!(c, app, on_close_d5_backup, |this| this.close_d5_backup());
         connect!(c, app, on_preview_d5_page, |this, view| this
             .preview_d5_page(view));
@@ -1304,7 +1304,7 @@ impl Controller {
         }
         self.clear_quadro();
         self.disconnect_aquaero();
-        self.clear_d5();
+        self.disconnect_d5();
         self.clear_xt();
         self.disconnect_farbwerk();
         self.disconnect_flow();

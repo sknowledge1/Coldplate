@@ -185,8 +185,8 @@ brightness and base colour. The brightness of a base colour then goes to
 ## Names report `0x08`
 
 Shared HID feature, 773 bytes. The recorded report begins `08 00 03`.
-Slot `n` starts at `3 + 24n` and holds 24 bytes, padded with zeros. An
-empty slot shows the default label. The CRC covers bytes 1 to 770, as in
+Slot `n` starts at `3 + 24n` and holds 24 bytes, padded with zeros.
+Coldplate shows its default label for an empty slot. The CRC covers bytes 1 to 770, as in
 the settings report.
 
 | Slots | Names |
@@ -211,22 +211,28 @@ change exactly.
 Requests to read and change names exist from protocol 72. An older
 service gets none, and the window asks for an update. A change names the
 reviewed settings, names, firmware and power-up count. The service
-refuses it if one of them differs, or if the coolant is near its alarm
-limit.
+refuses it if one of them differs, an alarm is active, the coolant has no
+reading, or it is at or above the enabled limit.
 
-1. Send feature `0x08` once and compare both `0x08` and `0x03` on
-   read-back.
-2. Wait and save as for settings. The save covers the whole device, so it
-   can also keep an earlier unconfirmed settings change. The page and the
-   review say so.
-3. Compare both reports again. A lost reply leaves the names unconfirmed.
-   The service does not send them again.
+1. Send feature `0x08` once and read back `0x08` at once.
+2. Wait 3.8 s, then read `0x08` and `0x03` and compare both. Save as for
+   settings. The save covers the whole device, so it can also keep an
+   earlier unconfirmed settings change. The page and the review say so.
+3. Read and compare both reports again.
+
+Every status report that arrives from the first read to the end is
+checked for an alarm, a missing coolant reading and the enabled limit, as
+in a settings save. After step 1 such a report, a difference or a lost
+reply leaves the names unconfirmed. The service does not save or send them
+again.
 
 Names have their own first and last pair beside the settings pairs, in
 `names-original.bin` and `names.bin`. Undoing one leaves the other alone.
-A device backup holds the whole names report since protocol 72. A restore
-takes the 14 slots above and skips those it could not undo. Older windows
-refuse a backup with names.
+A window that knows the names report puts all of it in a device backup if
+the service has protocol 72 and could read it. Otherwise the backup holds
+only the settings, and **System** says so. A restore takes the 14 slots
+above and skips those it could not undo. Older windows refuse a backup
+with names.
 
 ## Not used
 

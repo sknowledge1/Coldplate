@@ -57,10 +57,18 @@ export enum NameItem { fan, pump, led-controller, coolant, flow, strip, software
 
 export global DeviceNames {
     out property <bool> changing: App.d5-names.changes.length > 0 || App.d5-names.saving;
+    out property <bool> settled: !App.d5-setup.reading && !App.d5-setup.review && App.d5-setup.pump-changes.length == 0
+        && App.d5-setup.fan-changes.length == 0 && App.d5-setup.page-changes.length == 0 && !App.d5-setup.lights-changed;
+    out property <string> first: @tr("Save or discard the other changes first.");
     out property <bool> reported: App.d5-names.problem != "" || App.d5-names.saving || App.d5-names.saved;
 
     public pure function shown(place: int, label: string) -> string {
         return App.d5-names.rows.length > place && App.d5-names.rows[place].shown != "" ? App.d5-names.rows[place].shown : label;
+    }
+
+    public pure function open(place: int) -> bool {
+        return App.d5-names.ready && !App.d5-names.reading && !App.d5-names.saving && !App.d5-names.review
+            && root.settled && App.d5-names.rows.length > place && !App.d5-names.rows[place].locked;
     }
 
     public pure function place(item: NameItem) -> int {
@@ -69,15 +77,16 @@ export global DeviceNames {
     }
 }
 
-export component Held inherits Rectangle {
-    in property <bool> held;
-    in property <length> spacing: Theme.panel-gap;
-    opacity: root.held ? 0.45 : 1;
-    VerticalLayout {
+export component Fitted inherits Rectangle {
+    in property <length> room;
+    in property <length> spacing: 10px;
+    height: fitted.preferred-height;
+    fitted := VerticalLayout {
+        x: 0px;
+        width: Math.min(root.width, root.room - 30px);
         spacing: root.spacing;
         @children
     }
-    if root.held: TouchArea { }
 }
 
 export component NamesWarning inherits Notice {
@@ -85,24 +94,28 @@ export component NamesWarning inherits Notice {
     text: @tr("Saving names may also save an earlier unconfirmed pump change. Check the pump settings first and cooling after saving.");
 }
 
+component NamesHeld inherits VerticalLayout {
+    spacing: 5px;
+    Note {
+        color: Theme.text-dim;
+        text: @tr("Save or discard the name before you change settings.");
+    }
+    NamesWarning { }
+}
+
 export component NameNotes inherits VerticalLayout {
-    in property <bool> free;
     property <D5Names> names: App.d5-names;
-    property <bool> resting: root.names.ready && !root.names.reading && root.free && !DeviceNames.changing;
+    property <bool> resting: root.names.ready && !root.names.reading && DeviceNames.settled && !DeviceNames.changing;
     spacing: 5px;
     if !App.can-name-d5 && App.service-connected: Note {
         color: Theme.text-dim;
         text: @tr("Update the Coldplate service to read and change D5 NEXT names.");
     }
-    if root.names.ready && !root.free && !App.d5-setup.reading && !App.d5-setup.review: Note {
+    if root.names.ready && !DeviceNames.settled && !App.d5-setup.reading && !App.d5-setup.review: Note {
         color: Theme.text-dim;
-        text: @tr("Save or discard the other changes first.");
+        text: DeviceNames.first;
     }
-    if root.names.changes.length > 0 && !root.names.review: Note {
-        color: Theme.text-dim;
-        text: @tr("Save or discard the name before you change settings.");
-    }
-    if root.names.changes.length > 0 && !root.names.review: NamesWarning { }
+    if root.names.changes.length > 0 && !root.names.review: NamesHeld { }
     if root.resting && (root.names.previous || root.names.original): HorizontalLayout {
         alignment: start;
         spacing: 8px;
@@ -119,24 +132,18 @@ export component NameNotes inherits VerticalLayout {
     }
 }
 
-export component NameField inherits VerticalLayout {
+export component NameField inherits Fitted {
     in property <int> place;
-    in property <string> label: @tr("Name");
-    in property <length> label-width: 140px;
-    in property <bool> alone: true;
     property <D5Names> names: App.d5-names;
     property <D5Name> item: root.names.rows[root.place];
-    property <bool> free: !App.d5-setup.reading && !App.d5-setup.review && App.d5-setup.pump-changes.length == 0
-        && App.d5-setup.fan-changes.length == 0 && App.d5-setup.page-changes.length == 0 && !App.d5-setup.lights-changed;
-    property <bool> resting: root.names.ready && !root.names.reading && !root.names.saving && !root.names.review;
-    property <bool> open: root.resting && root.free && !root.item.locked;
+    property <bool> open: DeviceNames.open(root.place);
     spacing: 5px;
 
     HorizontalLayout {
         spacing: 15px;
         min-height: 25px;
         alignment: start;
-        Note { width: root.label-width; text: root.label; }
+        Note { width: 140px; text: @tr("Name"); }
         if root.names.ready: VerticalLayout {
             alignment: center;
             field := Rectangle {
@@ -147,7 +154,7 @@ export component NameField inherits VerticalLayout {
                 TextField {
                     width: field.width;
                     scope: root.names.session * 20 + root.place;
-                    label: root.label;
+                    label: @tr("Name");
                     live: true;
                     enabled: root.open;
                     value: root.item.value;
@@ -166,7 +173,7 @@ export component NameField inherits VerticalLayout {
         }
         if !root.names.ready && !root.names.reading: Note { text: @tr("Unknown"); }
     }
-    if root.names.ready && root.alone: Note {
+    if root.names.ready: Note {
         color: Theme.text-dim;
         // i18n: below the name of a fan or sensor; {} is what it is called without a name, such as "Fan 1"
         text: @tr("Default label: {}", root.item.label);
@@ -178,7 +185,7 @@ export component NameField inherits VerticalLayout {
         color: Theme.warning;
         text: root.item.problem;
     }
-    if root.alone: NameNotes { free: root.free; }
+    NameNotes { }
 }
 
 component LimitsNote inherits Note {
@@ -290,6 +297,7 @@ component Switch inherits HorizontalLayout {
 component LimitSliders inherits VerticalLayout {
     in property <int> session;
     in property <FanConfig> fan;
+    in property <bool> enabled;
     callback edited(string, int);
     property <bool> controlled: root.fan.mode != 0;
     property <length> label-width: max(minimum.preferred-width, fallback.preferred-width);
@@ -307,6 +315,7 @@ component LimitSliders inherits VerticalLayout {
         }
         ControllerInput {
             width: 64px;
+            enabled: root.enabled;
             scope: root.session;
             label: @tr("Minimum power in %");
             spec: ControllerSpecs.power("minimum-power");
@@ -314,6 +323,7 @@ component LimitSliders inherits VerticalLayout {
             edited(value) => { root.edited(self.spec.key, value); }
         }
         RangeSlider {
+            enabled: root.enabled;
             low: root.fan.min-power;
             high: root.fan.max-power;
             step: 10;
@@ -323,6 +333,7 @@ component LimitSliders inherits VerticalLayout {
         }
         ControllerInput {
             width: 64px;
+            enabled: root.enabled;
             scope: root.session;
             label: @tr("Maximum power");
             spec: ControllerSpecs.power("maximum-power");
@@ -333,7 +344,7 @@ component LimitSliders inherits VerticalLayout {
     }
     if root.controlled && !root.fan.pump: Switch {
         text: @tr("Never go below the minimum");
-        enabled: true;
+        enabled: root.enabled;
         on: root.fan.hold-min;
         toggled(on) => { root.edited("hold-minimum-power", on ? 1 : 0); }
     }
@@ -350,6 +361,7 @@ component LimitSliders inherits VerticalLayout {
         }
         ControllerInput {
             width: 64px;
+            enabled: root.enabled;
             scope: root.session;
             label: @tr("Fallback power in %");
             spec: ControllerSpecs.power("fallback-power");
@@ -357,6 +369,7 @@ component LimitSliders inherits VerticalLayout {
             edited(value) => { root.edited(self.spec.key, value); }
         }
         FinePowerSlider {
+            enabled: root.enabled;
             label: @tr("Fallback power in %");
             spec: ControllerSpecs.power("fallback-power");
             value: root.fan.fallback;
@@ -369,7 +382,9 @@ component OutputSetup inherits Panel {
     in property <bool> pump;
     in property <bool> editable;
     in property <string> limits-warning;
+    in property <length> room;
     property <D5Setup> setup: App.d5-setup;
+    property <bool> settable: root.editable && !DeviceNames.changing;
     property <FanConfig> fan: root.pump ? root.setup.pump.fan : root.setup.fan.fan;
     property <bool> preset: root.fan.mode == 0;
     property <string> limits-reason: root.limits-warning != "" ? root.limits-warning
@@ -387,75 +402,73 @@ component OutputSetup inherits Panel {
     changed limits-reason => { root.follow-reason(); }
     foldable: true;
     title: root.pump ? @tr("Pump Setup") : @tr("Fan Setup");
-    NameField { place: DeviceNames.place(root.pump ? NameItem.pump : NameItem.fan); }
-    Held {
-        held: DeviceNames.changing;
-        spacing: 10px;
+    NameField { room: root.room; place: DeviceNames.place(root.pump ? NameItem.pump : NameItem.fan); }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 15px;
+        height: 25px;
         HorizontalLayout {
-            alignment: start;
-            spacing: 15px;
-            height: 25px;
-            HorizontalLayout {
-                spacing: 6px;
-                Label { text: @tr("Top of the speed scale"); }
-                VerticalLayout {
-                    alignment: center;
-                    HelpButton {
-                        label: @tr("Top of the speed scale");
-                        // i18n: about the saved maximum of the speed bar and the chart on a pump's or fan's page
-                        text: @tr("The end of the speed bar and the chart. It does not limit the speed.");
-                    }
+            spacing: 6px;
+            Label { text: @tr("Top of the speed scale"); }
+            VerticalLayout {
+                alignment: center;
+                HelpButton {
+                    label: @tr("Top of the speed scale");
+                    // i18n: about the saved maximum of the speed bar and the chart on a pump's or fan's page
+                    text: @tr("The end of the speed bar and the chart. It does not limit the speed.");
                 }
             }
-            NumberField {
-                width: 70px;
-                scope: root.setup.session * 20;
-                label: @tr("Top of the speed scale");
-                unit: "rpm";
-                enabled: root.editable;
-                value: root.fan.chart-max;
-                minimum: 100;
-                maximum: root.pump ? 10000 : 20000;
-                step: 100;
-                refuse-outside: true;
-                edited(value) => { root.edit("chart-maximum-speed", value); }
-            }
-            Label { text: "rpm"; }
         }
-        if !root.pump: Switch {
-            text: @tr("Full power until it turns");
-            enabled: root.editable;
-            on: root.fan.start-boost;
-            toggled(on) => { root.edit("start-boost", on ? 1 : 0); }
+        NumberField {
+            width: 70px;
+            scope: root.setup.session * 20;
+            label: @tr("Top of the speed scale");
+            unit: "rpm";
+            enabled: root.settable;
+            value: root.fan.chart-max;
+            minimum: 100;
+            maximum: root.pump ? 10000 : 20000;
+            step: 100;
+            refuse-outside: true;
+            edited(value) => { root.edit("chart-maximum-speed", value); }
         }
-        if root.setup.setup-problem != "": Notice { warning: true; text: root.setup.setup-problem; }
-        if root.editable && root.preset: HorizontalLayout {
-            alignment: start;
-            spacing: 15px;
-            height: 25px;
-            Expander {
-                // i18n: opens the minimum, maximum and fallback power of a pump or fan
-                text: @tr("Limits");
-                open: root.limits-open;
-                clicked => { root.limits-open = !root.limits-open; }
-            }
-            if root.limits-warning == "" && root.limits-reason != "": Label {
-                text: root.limits-reason;
-                color: Theme.text-dim;
-            }
+        Label { text: "rpm"; }
+    }
+    if !root.pump: Switch {
+        text: @tr("Full power until it turns");
+        enabled: root.settable;
+        on: root.fan.start-boost;
+        toggled(on) => { root.edit("start-boost", on ? 1 : 0); }
+    }
+    if root.setup.setup-problem != "": Notice { warning: true; text: root.setup.setup-problem; }
+    if root.editable && root.preset: HorizontalLayout {
+        alignment: start;
+        spacing: 15px;
+        height: 25px;
+        Expander {
+            enabled: root.settable;
+            // i18n: opens the minimum, maximum and fallback power of a pump or fan
+            text: @tr("Limits");
+            open: root.limits-open;
+            clicked => { root.limits-open = !root.limits-open; }
         }
-        if root.limits-warning != "": Notice { warning: true; text: root.limits-warning; }
-        if root.editable && (!root.preset || root.limits-open): LimitSliders {
-            session: root.setup.session * 20;
-            fan: root.fan;
-            edited(field, value) => { root.edit(field, value); }
+        if root.limits-warning == "" && root.limits-reason != "": Label {
+            text: root.limits-reason;
+            color: Theme.text-dim;
         }
-        if !root.editable: LimitsNote { fan: root.fan; }
-        if !root.editable && !root.pump && !root.preset: Switch {
-            text: @tr("Never go below the minimum");
-            enabled: false;
-            on: root.fan.hold-min;
-        }
+    }
+    if root.limits-warning != "": Notice { warning: true; text: root.limits-warning; }
+    if root.editable && (!root.preset || root.limits-open): LimitSliders {
+        enabled: root.settable;
+        session: root.setup.session * 20;
+        fan: root.fan;
+        edited(field, value) => { root.edit(field, value); }
+    }
+    if !root.editable: LimitsNote { fan: root.fan; }
+    if !root.editable && !root.pump && !root.preset: Switch {
+        text: @tr("Never go below the minimum");
+        enabled: false;
+        on: root.fan.hold-min;
     }
 }
 
@@ -465,6 +478,7 @@ export component PumpOutput inherits VerticalLayout {
     in property <bool> editable;
     in property <length> page-top;
     in property <length> page-height;
+    in property <length> room;
     property <D5Setup> setup: App.d5-setup;
     property <FanSetup> output: root.pump ? root.setup.pump : root.setup.fan;
     property <PumpChannel> live: root.pump ? App.d5-readings.pump : App.d5-readings.fan;
@@ -515,23 +529,22 @@ export component PumpOutput inherits VerticalLayout {
         serial: root.serial;
         pump: root.pump;
     }
-    if root.choosing && root.editable: Held {
-        held: DeviceNames.changing;
-        OutputMode {
-            foldable: true;
-            folded <=> root.mode-folded;
-            session: root.setup.session * 20;
-            setup: root.output;
-            source-warning: root.missing;
-            speed-problem: root.setup.speed-problem;
-            has-flow: root.pump && App.can-edit-d5-pages;
-            measured-flow: App.d5-readings.flow;
-            pending: (root.pump ? root.setup.pump-changes : root.setup.fan-changes).length > 0;
-            make-curve(from, to, low, high, shape) => { App.make-d5-curve(root.pump, from, to, low, high, shape); }
-            edited(field, value) => {
-                if root.pump { App.edit-d5-pump(field, value); } else { App.edit-d5-fan(field, value); }
+    if root.choosing && root.editable: OutputMode {
+        enabled: !DeviceNames.changing;
+        foldable: true;
+        folded <=> root.mode-folded;
+        session: root.setup.session * 20;
+        setup: root.output;
+        source-warning: root.missing;
+        speed-problem: root.setup.speed-problem;
+        has-flow: root.pump && App.can-edit-d5-pages;
+        measured-flow: App.d5-readings.flow;
+        pending: (root.pump ? root.setup.pump-changes : root.setup.fan-changes).length > 0;
+        make-curve(from, to, low, high, shape) => { App.make-d5-curve(root.pump, from, to, low, high, shape); }
+        edited(field, value) => {
+            if root.pump { App.edit-d5-pump(field, value); } else { App.edit-d5-fan(field, value); }
         }
-    } }
+    }
     if root.choosing && !root.editable: SavedOutput {
         foldable: true;
         folded <=> root.mode-folded;
@@ -558,6 +571,11 @@ export component PumpOutput inherits VerticalLayout {
         pump: root.pump;
         editable: root.editable;
         limits-warning: root.limits-warning;
+        room: root.room;
+    }
+    if root.choosing && root.setup-folded && App.d5-names.changes.length > 0: Fitted {
+        room: root.room;
+        NamesHeld { }
     }
     if root.choosing && root.setup-folded && root.setup.setup-problem != "": Notice {
         warning: true;

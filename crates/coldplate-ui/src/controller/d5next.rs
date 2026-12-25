@@ -229,6 +229,17 @@ impl Controller {
         }
     }
 
+    pub(super) fn disconnect_d5(&mut self) {
+        let lost = self
+            .window
+            .upgrade()
+            .and_then(|window| self.lost_d5_names(&window.global::<App>()));
+        if let Some(message) = lost {
+            self.problem(&message);
+        }
+        self.clear_d5();
+    }
+
     pub(super) fn d5_channel(&self, app: &App) -> Option<(String, i32, f32)> {
         let prefix = Source::d5next(self.d5.serial.as_ref()?).prefix;
         let setup = app.get_d5_setup();
@@ -279,7 +290,9 @@ impl Controller {
     }
 
     pub(super) fn read_d5(&mut self) {
-        if let (Some(window), Some(serial)) = (self.window.upgrade(), self.d5.serial.clone()) {
+        if let (Some(window), Some(serial)) = (self.window.upgrade(), self.d5.serial.clone())
+            && !self.renaming_d5(&window.global::<App>())
+        {
             self.d5.snapshot = None;
             self.d5.draft = None;
             self.drop_d5_names(true);

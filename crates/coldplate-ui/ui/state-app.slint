@@ -175,8 +175,8 @@ export global App {
     in property <bool> can-name-d5;
     in property <D5Names> d5-names;
     callback edit-d5-name(int, string);
+    callback try-d5-name(int, string) -> string;
     callback change-d5-names(string);
-    callback save-d5-names();
     callback close-d5-backup();
     callback preview-d5-page(DeviceView);
     in-out property <int> d5-sensor;

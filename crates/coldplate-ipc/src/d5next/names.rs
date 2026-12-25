@@ -49,6 +49,10 @@ impl Snapshot {
         Names::from_report(&hex::decode(&self.names)?).ok()
     }
 
+    pub fn settings(&self) -> Option<Settings> {
+        Settings::from_report(&hex::decode(&self.settings)?).ok()
+    }
+
     pub fn holds(&self, status: &Status, settings: &Settings, names: &Names) -> bool {
         self.firmware == status.firmware
             && self.power_cycles == status.power_cycles

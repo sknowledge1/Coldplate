@@ -14,7 +14,7 @@ use coldplate_proto::d5next::{Names, Settings, Status};
 use super::undo::{
     confirm_pair, newest_pair, pair_matches, revisions, stage_pair, staged_transfer,
 };
-use super::{Connection, Failure, changed, check_queue, device_name, open, read};
+use super::{Connection, Failure, changed, check_cooling, check_queue, device_name, open, read};
 
 const ORIGINAL: &str = "names-original.bin";
 const STEM: &str = "names";
@@ -74,12 +74,6 @@ pub(super) fn keep(
     )
 }
 
-fn safe(status: &Status, settings: &Settings) -> Result<(), String> {
-    super::Snapshot::new(status, settings)
-        .check_coolant(settings)
-        .map(|_| ())
-}
-
 fn read_all(
     device: &mut D5Next,
     found: &Found,
@@ -109,22 +103,23 @@ pub(super) fn run(
         return Ok(described(&status, &settings, &names, &dir));
     };
     let before = review.current().ok_or_else(changed)?;
+    let reviewed = review.settings().ok_or_else(changed)?;
     let active = || awake.strong_count() > 0 && connection.active();
-    let same_run = |live: &Status| {
+    let safe = |live: &Status| {
         if live.firmware != review.firmware || live.power_cycles != review.power_cycles {
             return Err(changed());
         }
-        Ok(())
+        check_cooling(live, &reviewed)
     };
     let look = |device: &mut D5Next, expected: &Names| {
-        let (status, settings, names, received) = read_all(device, found, awake, same_run)?;
+        let (status, settings, names, received) = read_all(device, found, awake, safe)?;
         if names != *expected || !review.holds(&status, &settings, &before) {
             return Err(changed());
         }
-        safe(&status, &settings)?;
+        safe(&status)?;
         Ok::<_, String>((status, settings, received))
     };
-    let (status, settings, _) = look(&mut device, &before)?;
+    let (status, ..) = look(&mut device, &before)?;
     let name = device_name(found, status.firmware);
     let dir = folder.join(&name);
     let pending = dir.join(format!("{STEM}.pending"));
@@ -149,11 +144,7 @@ pub(super) fn run(
         let validate = |device: &D5Next, received: Instant| {
             let refused = |reason| std::io::Error::other(hidraw::Unsent(reason));
             gate()?;
-            check_queue(device, found, |live| {
-                same_run(live)?;
-                safe(live, &settings)
-            })
-            .map_err(refused)?;
+            check_queue(device, found, safe).map_err(refused)?;
             if received.elapsed() >= Duration::from_secs(1) || !active() {
                 return Err(refused(changed()));
             }

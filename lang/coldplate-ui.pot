@@ -236,14 +236,6 @@ msgstr ""
 msgid "A Windows backup can only be compared, not restored. Each line shows the QUADRO first, then the backup."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/d5next/names.rs
-msgid "A backup leaves out the names, because Coldplate could not read them. {0}"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/d5next/names.rs
-msgid "A backup leaves out the names. Update the Coldplate service to include them."
-msgstr ""
-
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "A band of light runs back and forth."
 msgstr ""
@@ -428,6 +420,14 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "A new address can interrupt cooling control by an aquaero. Check the wiring and the other bus addresses first."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/d5next/names.rs
+msgid "A new backup leaves out the names, because Coldplate could not read them. {0}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/d5next/names.rs
+msgid "A new backup leaves out the names. Update the Coldplate service to include them."
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph/kind.rs
@@ -1966,6 +1966,7 @@ msgstr ""
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/aquaero-follow.slint
 #: crates/coldplate-ui/ui/controller-source.slint
+#: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 #: crates/coldplate-ui/ui/system-page.slint
@@ -4641,6 +4642,7 @@ msgid "Default"
 msgstr ""
 
 #. below the name of a fan or sensor; {} is what it is called without a name, such as "Fan 1"
+#: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/d5next-pump.slint
 #: crates/coldplate-ui/ui/quadro-names.slint
 msgid "Default label: {}"
@@ -8415,6 +8417,10 @@ msgstr[1] ""
 msgid "Lost the OCTO: {0}"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next/names.rs
+msgid "Lost the connection to the Coldplate service. The unsaved D5 NEXT names were discarded."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "Lost the connection while saving changes to {0}. Read the controller again and check the live outputs."
 msgstr ""
@@ -8935,6 +8941,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/settings/hotkeys.rs
 #: crates/coldplate-ui/src/controller/settings/profiles.rs
 #: crates/coldplate-ui/src/pages/model.rs
+#: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/d5next-pump.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/log-pages.slint
@@ -8980,7 +8987,6 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/highflow/backup.rs
 #: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/ui/app.slint
-#: crates/coldplate-ui/ui/d5next-lighting.slint
 msgid "Names"
 msgstr ""
 
@@ -12156,6 +12162,7 @@ msgstr ""
 msgid "Removed filter {0}"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/workflow-profiles.slint
 msgid "Rename"
 msgstr ""
@@ -14044,6 +14051,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Straight line"
+msgstr ""
+
+#. opens and heads a dialog with the name of the RGBpx strip connected to a pump
+#: crates/coldplate-ui/ui/d5next-lighting.slint
+msgid "Strip Name"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
@@ -16903,6 +16915,7 @@ msgid "The stored correction is outside ±10 %. Enter a value within this range 
 msgstr ""
 
 #: crates/coldplate-ipc/src/d5next/names.rs
+#: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/d5next-pump.slint
 msgid "The stored name has characters Coldplate could not put back exactly. It stays unchanged."
 msgstr ""

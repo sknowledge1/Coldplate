@@ -21,12 +21,13 @@ alone does not ask. Coldplate cannot start the flow calibration. An older servic
 changes only the offset. This is untested on a real pump.
 
 **Name** on **Pump**, on **Fan** and for each tile on **Sensors** gives it
-your own name. **RGBpx** has one for the LED strip and one for LED
-controller 1. A name holds up to 23 plain characters without accents.
+your own name. On **RGBpx**, click the title of the strip or LED
+controller 1 below it. A name holds up to 23 plain characters without accents.
 Clear it to go back to the default label. The pages of this pump show the
 names. Other lists and the web page keep the default labels. Names and
 settings are saved separately, so save or discard one before you change
-the other. Saving names can also save an earlier unconfirmed pump change.
+the other. If the Coldplate service stops, an unsaved name is lost and the
+window says so. Saving names can also save an earlier unconfirmed pump change.
 Check the pump settings first. **Restore Previous Names** and **Restore
 Original Names** leave the settings alone, and switching profiles leaves
 the names alone. If a stored name has characters Coldplate could not put
@@ -67,7 +68,9 @@ sensor type on the pump stays and the page says so.
 The **Names** row restores the names. A backup from before Coldplate read
 names has none, and the names on the pump stay. If Coldplate cannot read
 the names, **System** says that a new backup leaves them out. An older
-Coldplate cannot open a backup with names.
+Coldplate refuses a backup with names. Keep a backup from before the
+update in case you go back. It holds only the settings and opens in
+both versions.
 
 **Pump Setup** and **Fan Setup** hold the top of the speed scale. The
 pump allows up to 10,000 rpm and the fan 20,000 rpm. The speed bar and

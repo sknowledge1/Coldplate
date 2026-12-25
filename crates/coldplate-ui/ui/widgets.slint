@@ -954,18 +954,21 @@ export component ModeTile inherits Rectangle {
     in property <bool> selected;
     in property <bool> small;
     in property <bool> cursor;
+    in property <bool> enabled: true;
     callback clicked;
     callback step(by: int);
     callback focused();
 
     width: root.small ? 100px : 120px;
     height: root.small ? 70px : 90px;
+    opacity: root.enabled ? 1 : 0.45;
     accessible-role: radio-button;
     accessible-label: root.text;
+    accessible-enabled: root.enabled;
     accessible-checkable: true;
     accessible-checked: root.selected;
     accessible-action-default => {
-        root.clicked();
+        if root.enabled { root.clicked(); }
     }
     changed cursor => {
         if root.cursor {
@@ -1004,12 +1007,14 @@ export component ModeTile inherits Rectangle {
     }
 
     touch := TouchArea {
+        enabled: root.enabled;
         clicked => {
             root.clicked();
         }
     }
 
     keys := KeyFocus {
+        enabled: root.enabled;
         arrows: true;
         list-order: true;
         ring-radius: 8px;
@@ -1019,10 +1024,10 @@ export component ModeTile inherits Rectangle {
             }
         }
         activate => {
-            root.clicked();
+            if root.enabled { root.clicked(); }
         }
         step(by) => {
-            root.step(by);
+            if root.enabled { root.step(by); }
         }
     }
 }
@@ -1030,17 +1035,20 @@ export component ModeTile inherits Rectangle {
 export component Expander inherits Rectangle {
     in property <string> text;
     in property <bool> open;
+    in property <bool> enabled: true;
     callback clicked;
     width: expander-row.preferred-width;
     accessible-role: button;
     accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    opacity: root.enabled ? 1 : 0.45;
     accessible-expandable: true;
     accessible-expanded: root.open;
     accessible-action-default => {
-        root.clicked();
+        if root.enabled { root.clicked(); }
     }
     accessible-action-expand => {
-        root.clicked();
+        if root.enabled { root.clicked(); }
     }
 
     expander-row := HorizontalLayout {
@@ -1061,14 +1069,16 @@ export component Expander inherits Rectangle {
     }
 
     TouchArea {
+        enabled: root.enabled;
         clicked => {
             root.clicked();
         }
     }
 
     KeyFocus {
+        enabled: root.enabled;
         activate => {
-            root.clicked();
+            if root.enabled { root.clicked(); }
         }
     }
 }

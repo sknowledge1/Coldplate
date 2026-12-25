@@ -179,6 +179,7 @@ impl Controller {
             ready: !app.get_d5_names().reading,
             ..Default::default()
         };
+        let missing = self.d5_names_missing(&app);
         if let Some(file) = self
             .d5
             .backup
@@ -190,8 +191,9 @@ impl Controller {
                 .current()
                 .filter(|current| file.data.keeps_unknown(current))
                 .map(|_| tr("Unknown settings differ. Coldplate leaves them unchanged."));
-            let notes: Vec<_> = unknown
+            let notes: Vec<_> = missing
                 .into_iter()
+                .chain(unknown)
                 .chain(kept_sensor(&file.data, snapshot))
                 .chain(self.d5_names_kept(&file.data))
                 .collect();
@@ -241,7 +243,7 @@ impl Controller {
             setup.backup.pages = pages.as_slice().into();
         } else {
             self.d5.backup = None;
-            setup.backup.note = self.d5_names_missing(&app).unwrap_or_default().into();
+            setup.backup.note = missing.unwrap_or_default().into();
         }
         app.set_d5_setup(setup);
     }

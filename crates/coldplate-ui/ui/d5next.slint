@@ -8,7 +8,7 @@ import { AlarmLimit, AlarmRow } from "workflow-alarms.slint";
 import { ConfirmationActions, DeviceStatus } from "workflow-actions.slint";
 import { ChangeRow } from "controller-output.slint";
 import { PumpLighting } from "d5next-lighting.slint";
-import { DeviceNamed, DeviceNames, LowestOutput, NameField, NameItem, NamesWarning, PumpOutput } from "d5next-pump.slint";
+import { DeviceNamed, DeviceNames, Fitted, LowestOutput, NameField, NameItem, NamesWarning, PumpOutput } from "d5next-pump.slint";
 import { PageChanges, PumpProfiles } from "d5next-profiles.slint";
 import { Note, PumpChannelPanel } from "device-readings.slint";
 import { FlowSensorPickers, SensorTile } from "sensors-page.slint";
@@ -47,10 +47,12 @@ component AlarmState inherits VerticalLayout {
 }
 
 component NamesStatus inherits DeviceStatus {
-    text: App.d5-names.problem != "" ? App.d5-names.problem
+    property <bool> failed: App.d5-names.problem != "" && !App.d5-setup.reading;
+    text: root.failed && !DeviceNames.settled && !App.d5-setup.review ? "\{App.d5-names.problem}\n\{DeviceNames.first}"
+        : App.d5-names.problem != "" ? App.d5-names.problem
         : App.d5-names.saving ? @tr("Saving the names…") : @tr("Names saved. Check cooling.");
     problem: App.d5-names.problem != "";
-    can-read: App.d5-names.problem != "" && !App.d5-setup.reading;
+    can-read: root.failed && DeviceNames.settled;
     session: App.d5-names.session;
     read-again => { App.read-d5(); }
 }
@@ -58,18 +60,26 @@ component NamesStatus inherits DeviceStatus {
 component NamesReview inherits Panel {
     in property <string> serial;
     property <D5Names> names: App.d5-names;
+    in property <length> room;
     title: @tr("Confirm Changes");
-    DeviceNamed { serial: root.serial; }
-    PageChanges { changes: root.names.changes; }
-    NamesWarning { }
-    if !App.demo: Note {
-        text: @tr("This is untested on real hardware. Stop other programs that change this pump.");
-    }
-    if !root.names.saving: ConfirmationActions {
-        action-key: "\{root.names.session}";
-        allowed: root.names.warning == "";
-        back => { App.change-d5-names("back"); }
-        confirm => { App.save-d5-names(); }
+    Fitted {
+        room: root.room;
+        DeviceNamed { serial: root.serial; }
+        PageChanges { changes: root.names.changes; }
+        if !App.d5-setup.has-alarms && App.other-view != DeviceView.sensors: Notice {
+            warning: true;
+            text: @tr("The pump did not report its alarm state.");
+        }
+        NamesWarning { }
+        if !App.demo: Note {
+            text: @tr("This is untested on real hardware. Stop other programs that change this pump.");
+        }
+        if !root.names.saving: ConfirmationActions {
+            action-key: "\{root.names.session}";
+            allowed: root.names.warning == "";
+            back => { App.change-d5-names("back"); }
+            confirm => { App.change-d5-names("save"); }
+        }
     }
 }
 
@@ -163,6 +173,7 @@ component SensorNumber inherits HorizontalLayout {
 
 export component PumpSensors inherits VerticalLayout {
     in property <string> serial;
+    in property <length> room;
     property <D5Setup> setup: App.d5-setup;
     property <D5Readings> live: App.d5-readings;
     property <bool> known: root.setup.firmware > 0;
@@ -172,7 +183,7 @@ export component PumpSensors inherits VerticalLayout {
     property <string> warning: root.changed-here ? "" : root.setup.warning;
     property <bool> previous: root.resting && root.setup.page-previous;
     property <bool> original: root.resting && root.setup.page-original;
-    property <bool> reread: App.can-calibrate-d5 && root.setup.problem != "" && !root.setup.reading;
+    property <bool> reread: App.can-calibrate-d5 && root.setup.problem != "" && !root.setup.reading && !DeviceNames.changing;
     property <int> selected: App.d5-sensor < 2 + root.live.software.length ? App.d5-sensor : 0;
     property <bool> flow-notices: root.selected == 1 || (root.setup.sensors.changes-flow && !root.setup.review);
     property <string> no-reading: @tr("No reading");
@@ -219,7 +230,7 @@ export component PumpSensors inherits VerticalLayout {
     if root.known && root.setup.firmware-note != "": FirmwareNotice { }
     if DeviceNames.reported: NamesStatus { }
     if root.known && root.setup.review: SensorReview { serial: root.serial; }
-    if root.known && App.d5-names.review: NamesReview { serial: root.serial; }
+    if root.known && App.d5-names.review: NamesReview { serial: root.serial; room: root.room; }
 
     tiles := Rectangle {
         property <int> per-row: max(1, floor((self.width - 16px) / 162px));
@@ -252,7 +263,7 @@ export component PumpSensors inherits VerticalLayout {
                 SelectableText { text: root.value; font-size: 19px; color: Theme.text; }
             }
             Rectangle { height: 1px; background: Theme.line; }
-            if root.known: NameField { place: root.place(root.selected); }
+            if root.known: NameField { room: root.room; place: root.place(root.selected); }
             if root.selected == 0 && root.known: SensorNumber {
                 label: @tr("Offset");
                 unit: "K";
@@ -332,12 +343,13 @@ export component PumpSensors inherits VerticalLayout {
 export component PumpReadingsPage inherits VerticalLayout {
     in property <string> serial;
     in property <bool> narrow;
+    in property <length> room;
     property <D5Readings> data: App.d5-readings;
     property <length> names: 180px;
     spacing: Theme.panel-gap;
 
     if root.data.possible != "": AlarmState { quiet: false; }
-    PumpSensors { serial: root.serial; }
+    PumpSensors { serial: root.serial; room: root.room; }
 
     GridLayout {
         spacing: Theme.panel-gap;
@@ -512,6 +524,7 @@ export component PumpSettingsPage inherits VerticalLayout {
     in property <length> page-width;
     in property <length> page-top;
     in property <length> page-height;
+    in property <length> room;
     property <D5Setup> setup: App.d5-setup;
     property <bool> alarms: App.other-view == DeviceView.alarms;
     property <bool> display: App.other-view == DeviceView.display;
@@ -539,7 +552,7 @@ export component PumpSettingsPage inherits VerticalLayout {
         : root.lighting ? root.setup.lights-previous : root.setup.page-previous);
     property <bool> original: root.resting && (root.pump ? root.setup.pump-original : root.fan ? root.setup.fan-original
         : root.lighting ? root.setup.lights-original : root.setup.page-original);
-    property <bool> reread: App.can-read-d5 && !root.setup.reading && (root.setup.problem != "" || root.refused != ""
+    property <bool> reread: App.can-read-d5 && !root.setup.reading && !DeviceNames.changing && (root.setup.problem != "" || root.refused != ""
         || (root.outdated && !root.changed-here) || (root.alarms && root.known && !root.setup.has-alarms));
     property <string> state: !App.can-read-d5 ? @tr("Update the Coldplate service to read the D5 NEXT settings.")
         : root.setup.problem != "" ? root.setup.problem
@@ -574,7 +587,7 @@ export component PumpSettingsPage inherits VerticalLayout {
     }
     if root.named && DeviceNames.reported: NamesStatus { }
     if root.known && root.setup.firmware-note != "": FirmwareNotice { }
-    if root.known && root.named && App.d5-names.review: NamesReview { serial: root.serial; }
+    if root.known && root.named && App.d5-names.review: NamesReview { serial: root.serial; room: root.room; }
     if (root.alarms || root.display) && root.known && root.setup.review: PageReview { serial: root.serial; }
     if root.pump || root.fan: PumpOutput {
         serial: root.serial;
@@ -582,8 +595,14 @@ export component PumpSettingsPage inherits VerticalLayout {
         editable: root.can-edit && root.refused == "";
         page-top: root.page-top;
         page-height: root.page-height;
+        room: root.room;
     }
-    if root.lighting && root.known: PumpLighting { serial: root.serial; }
+    if root.lighting && root.known: PumpLighting {
+        serial: root.serial;
+        page-width: root.page-width;
+        page-height: root.page-height;
+        room: root.room;
+    }
     if root.alarms: PumpAlarms { }
     if root.display && root.known: PumpDisplay { }
     if root.profiles && root.known && root.can-edit: PumpProfiles {

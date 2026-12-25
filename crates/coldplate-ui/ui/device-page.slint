@@ -169,13 +169,14 @@ export component OtherDevicePage inherits Rectangle {
             controllers: root.controllers;
         }
 
-        if root.pump: PumpReadingsPage { serial: root.device.serial; narrow: root.narrow; }
-        if !root.pump && root.device.d5next && App.service-connected && App.other-view == DeviceView.sensors: PumpSensors { serial: root.device.serial; }
+        if root.pump: PumpReadingsPage { serial: root.device.serial; narrow: root.narrow; room: root.width - 2 * Theme.page-margin; }
+        if !root.pump && root.device.d5next && App.service-connected && App.other-view == DeviceView.sensors: PumpSensors { serial: root.device.serial; room: root.width - 2 * Theme.page-margin; }
         if root.pump-settings: PumpSettingsPage {
             serial: root.device.serial;
             page-width: root.absolute-position.x + root.width;
             page-top: root.absolute-position.y;
             page-height: root.absolute-position.y + root.height;
+            room: root.width - 2 * Theme.page-margin;
         }
         if root.shield: LeakReadingsPage { }
         if root.aquastream: AquastreamReadingsPage { narrow: root.narrow; }

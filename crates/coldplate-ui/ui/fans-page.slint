@@ -176,6 +176,7 @@ export component RangeSlider inherits Rectangle {
     in property <int> maximum: 10000;
     in property <int> step: 100;
     in property <int> divisions;
+    in property <bool> enabled: true;
     callback low-edited(value: int);
     callback high-edited(value: int);
 
@@ -196,13 +197,14 @@ export component RangeSlider inherits Rectangle {
         return root.step < 100 ? "\{(value / 100).to-fixed(1)} %" : "\{Math.round(value / 100)} %";
     }
     function set-low(value: int) {
-        root.low-edited(Math.min(Math.clamp(value, 0, root.maximum), root.high));
+        if root.enabled { root.low-edited(Math.min(Math.clamp(value, 0, root.maximum), root.high)); }
     }
     function set-high(value: int) {
-        root.high-edited(Math.max(Math.clamp(value, 0, root.maximum), root.low));
+        if root.enabled { root.high-edited(Math.max(Math.clamp(value, 0, root.maximum), root.low)); }
     }
 
     height: 20px;
+    opacity: root.enabled ? 1 : 0.45;
 
     Graduations {
         divisions: root.divisions;
@@ -231,6 +233,7 @@ export component RangeSlider inherits Rectangle {
         background: Theme.accent-line;
         accessible-role: slider;
         accessible-label: @tr("Minimum power in %");
+        accessible-enabled: root.enabled;
         accessible-value: root.spoken(root.low);
         accessible-value-minimum: 0;
         accessible-value-maximum: root.maximum;
@@ -243,6 +246,7 @@ export component RangeSlider inherits Rectangle {
         }
 
         KeyFocus {
+            enabled: root.enabled;
             arrows: true;
             ends: true;
             ring-radius: 2px;
@@ -267,6 +271,7 @@ export component RangeSlider inherits Rectangle {
         background: Theme.accent-line;
         accessible-role: slider;
         accessible-label: @tr("Maximum power");
+        accessible-enabled: root.enabled;
         accessible-value: root.spoken(root.high);
         accessible-value-minimum: 0;
         accessible-value-maximum: root.maximum;
@@ -279,6 +284,7 @@ export component RangeSlider inherits Rectangle {
         }
 
         KeyFocus {
+            enabled: root.enabled;
             arrows: true;
             ends: true;
             ring-radius: 2px;
@@ -295,6 +301,7 @@ export component RangeSlider inherits Rectangle {
     }
 
     touch := TouchArea {
+        enabled: root.enabled;
         pointer-event(event) => {
             if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                 root.moving-high = Math.abs(root.value-at(self.mouse-x) - root.high) < Math.abs(root.value-at(self.mouse-x) - root.low);

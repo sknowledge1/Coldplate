@@ -438,6 +438,12 @@ fn uncertain_alarms() -> String {
     )
 }
 
+fn check_cooling(live: &Status, settings: &Settings) -> Result<(), String> {
+    Snapshot::new(live, settings)
+        .check_coolant(settings)
+        .map(|_| ())
+}
+
 fn check_queue(
     device: &D5Next,
     found: &Found,
@@ -809,12 +815,16 @@ fn run(
                 if live.firmware != review.firmware || live.power_cycles != review.power_cycles {
                     return Err(changed());
                 }
-                let state = Snapshot::new(live, &after);
                 if matches!(group, Group::Alarms | Group::Profile) {
-                    state.check_written_alarms(&before, &after, raised, before_save)?;
+                    Snapshot::new(live, &after).check_written_alarms(
+                        &before,
+                        &after,
+                        raised,
+                        before_save,
+                    )?;
                 }
                 if group != Group::Alarms {
-                    state.check_coolant(&after)?;
+                    check_cooling(live, &after)?;
                 }
                 Ok::<_, String>(())
             };
