@@ -306,7 +306,7 @@ impl Doer for Quiet {
 
     fn start_unit(&mut self, _unit: &str) {}
 
-    fn command(&mut self, _command: &str, _written: &str, _action: &str) {}
+    fn command(&mut self, _command: &str) {}
 
     fn power(&mut self, _what: Power, _action: &str) {}
 

@@ -12,7 +12,7 @@ fn told(system: &mut System, commands: &[(&str, &str)]) -> Vec<Failure> {
     let mut failures = Vec::new();
     for (written, value) in commands {
         let command = written.replace("{value}", value);
-        system.command(&command, written, "Pump alarm");
+        system.command_of(&command, written, "Pump alarm");
         thread::sleep(Duration::from_millis(200));
         failures.extend(system.failures());
     }

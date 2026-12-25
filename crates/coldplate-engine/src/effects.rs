@@ -125,7 +125,10 @@ pub trait Doer {
     fn notify(&mut self, note: &Note);
     fn journal(&mut self, source: &str, text: &str, category: Category);
     fn start_unit(&mut self, unit: &str);
-    fn command(&mut self, command: &str, written: &str, action: &str);
+    fn command(&mut self, command: &str);
+    fn command_of(&mut self, command: &str, _written: &str, _action: &str) {
+        self.command(command);
+    }
     fn power(&mut self, what: Power, action: &str);
     fn mail(&mut self, account: &MailAccount, mail: &Mail, errand: Errand);
     fn mqtt(&mut self, account: &MqttAccount, message: &Message, errand: Errand);
@@ -848,7 +851,11 @@ impl Doer for System {
             });
     }
 
-    fn command(&mut self, command: &str, written: &str, action: &str) {
+    fn command(&mut self, command: &str) {
+        self.command_of(command, command, "");
+    }
+
+    fn command_of(&mut self, command: &str, written: &str, action: &str) {
         let noted = self.noter(Failure::Command {
             action: action.to_string(),
             command: written.to_string(),
