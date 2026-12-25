@@ -1184,6 +1184,7 @@ impl Session {
                 let wrote = device.settings != before;
                 if wrote {
                     device.owe_save(now);
+                    self.renew_question(&before);
                 }
                 if let Some((profile, risks)) = warned.filter(|_| wrote) {
                     self.warn_profile_alarms(profile, &risks);

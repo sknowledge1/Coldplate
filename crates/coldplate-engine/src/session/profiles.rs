@@ -280,6 +280,16 @@ impl Session {
             .or_insert_with(|| ProfileAnswer::Shown(device.settings.clone(), device.names.clone()));
     }
 
+    pub(super) fn renew_question(&mut self, before: &Settings) {
+        if let Some(device) = &self.device
+            && let Some(ProfileAnswer::Shown(settings, _)) =
+                self.profile_answers.get_mut(&device.info.serial)
+            && settings == before
+        {
+            settings.clone_from(&device.settings);
+        }
+    }
+
     pub(super) fn retire_question(&mut self) -> Vec<Event> {
         let Some(device) = &self.device else {
             return Vec::new();

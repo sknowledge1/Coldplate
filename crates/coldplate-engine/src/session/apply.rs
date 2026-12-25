@@ -369,6 +369,7 @@ impl Session {
                 };
             }
             device.owe_save(now);
+            self.renew_question(&before.0);
             self.keep_in_profile(kept);
         }
         let Some(device) = self.device.as_mut() else {
