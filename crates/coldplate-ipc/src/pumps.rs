@@ -2,8 +2,8 @@ use coldplate_proto::octo::{Fan, FanMode, NameSlot, Names, Setting, Settings, So
 
 use crate::graph::{Graph, Input, Kind};
 use crate::i18n::trf;
-use crate::values::Source;
-use crate::{FanOverride, Request, is_pump};
+use crate::values::{self, Source};
+use crate::{FanOverride, HostSensorInfo, Request, is_pump};
 
 pub fn loses_protection(before: Option<bool>, after: Option<bool>, name: &str) -> bool {
     is_pump(before, name) && !is_pump(after, name)
@@ -339,10 +339,16 @@ impl<'a> Marks<'a> {
         sensor: SoftwareSensor,
         now: Option<&str>,
         next: Option<&str>,
+        host: &[HostSensorInfo],
     ) -> Vec<String> {
         if now == next {
             return Vec::new();
         }
+        let feeds = next.is_some_and(|id| {
+            let found = host.iter().find(|one| one.id == id);
+            values::can_feed_device(id)
+                && found.is_some_and(|one| values::fed_in_hundredths(one.unit))
+        });
         let source = i32::try_from(SOFTWARE_SOURCE_FIRST + sensor.index()).ok();
         let question = |pump: Fan| {
             let leader = *chain(self.settings, pump).last()?;
@@ -353,7 +359,7 @@ impl<'a> Marks<'a> {
             if !reads || Some(self.settings.get(Setting::Source(leader))) != source {
                 return None;
             }
-            if next.is_some() {
+            if feeds {
                 return Some(affected_pump(pump));
             }
             let fallback = self.settings.get(Setting::FallbackPower(leader));

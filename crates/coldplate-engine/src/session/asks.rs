@@ -643,10 +643,20 @@ impl Session {
         };
         let now = self.config.software_sensors[sensor.index()].as_deref();
         let marks = self.pump_mark_list();
-        Marks::new(&device.settings, &device.names, &marks).slowed_by_source(sensor, now, next)
+        Marks::new(&device.settings, &device.names, &marks).slowed_by_source(
+            sensor,
+            now,
+            next,
+            &self.host_sensors,
+        )
     }
 
-    pub(super) fn unconfirmed_source(&self, sensor: u8, next: &Option<String>) -> Option<Outcome> {
+    pub(super) fn unconfirmed_source(
+        &self,
+        sensor: u8,
+        next: &Option<String>,
+        confirmed: bool,
+    ) -> Option<Outcome> {
         if self.device.is_none() {
             let now = self
                 .config
@@ -656,7 +666,7 @@ impl Session {
                 .then(|| Outcome::failed(tr("No OCTO is connected.")));
         }
         let lines = self.slowed_by_source(sensor, next.as_deref());
-        (!lines.is_empty()).then(|| Self::needs_confirmation(&lines.join(" ")))
+        (!confirmed && !lines.is_empty()).then(|| Self::needs_confirmation(&lines.join(" ")))
     }
 
     pub(super) fn slowed_by_override(&self, fan: Fan, next: &FanOverride) -> Option<Fan> {

@@ -371,7 +371,12 @@ impl Controller {
             .host_sources
             .get(sensor.index())
             .and_then(Option::as_deref);
-        Marks::new(settings, names, &self.pump_marks).slowed_by_source(sensor, now, next)
+        Marks::new(settings, names, &self.pump_marks).slowed_by_source(
+            sensor,
+            now,
+            next,
+            &self.host_sensors,
+        )
     }
 
     pub(super) fn override_picking(&self) -> Option<usize> {

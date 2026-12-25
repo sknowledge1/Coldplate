@@ -784,6 +784,8 @@ fn a_stop_without_quieter_sends_no_overrides() {
 
 #[test]
 fn a_marked_pump_loses_or_changes_its_software_sensor_only_after_a_confirmation() {
+    use crate::web::PageAsk;
+
     let mut f = fixture();
     let [leader, pump] = [1, 2].map(|n| Fan::from_number(n).unwrap());
     f.port.settings.set_mode(leader, FanMode::Curve).unwrap();
@@ -834,7 +836,13 @@ fn a_marked_pump_loses_or_changes_its_software_sensor_only_after_a_confirmation(
     let refused = direct(&mut f, &other, false);
     assert!(matches!(&refused[..], [Event::Failed { .. }]));
 
-    for (next, named) in [(&other, "pump output 2"), (&None, "30 %")] {
+    let speed = Some("hwmon/board/fan1".to_owned());
+    for (next, named) in [
+        (&other, "pump output 2"),
+        (&speed, "30 %"),
+        (&first, "pump output 2"),
+        (&None, "30 %"),
+    ] {
         let before = kept(&f);
         let asked = page(&mut f, next, None);
         assert!(asked.question[0].contains(named), "{:?}", asked.question);
@@ -849,9 +857,11 @@ fn a_marked_pump_loses_or_changes_its_software_sensor_only_after_a_confirmation(
 
     assert_eq!(direct(&mut f, &first, true), [Event::Done]);
     f.session.disconnected();
-    let refused = direct(&mut f, &None, false);
-    assert!(matches!(&refused[..], [Event::Failed { .. }]));
-    assert_eq!(kept(&f), first);
+    for confirmed in [false, true] {
+        let refused = direct(&mut f, &None, confirmed);
+        assert!(matches!(&refused[..], [Event::Failed { .. }]));
+        assert_eq!(kept(&f), first);
+    }
 
     f.port.settings.set(fallback, 10_000).unwrap();
     connect_again(&mut f);

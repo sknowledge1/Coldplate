@@ -736,7 +736,7 @@ impl Session {
                 source,
                 confirmed,
             } => {
-                if !confirmed && let Some(refused) = self.unconfirmed_source(sensor, &source) {
+                if let Some(refused) = self.unconfirmed_source(sensor, &source, confirmed) {
                     return Break(refused);
                 }
                 self.set_software_sensor(sensor, source, port, now)
