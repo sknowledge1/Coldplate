@@ -1,12 +1,29 @@
-use coldplate_ipc::d5next::{Edit, Profile, ProfileKeep};
+use coldplate_ipc::d5next::{Edit, Profile, ProfileKeep, names};
 use coldplate_ipc::i18n::tr;
 use coldplate_ipc::{Event, Request};
 use coldplate_proto::checksum::seal_report;
+use coldplate_proto::d5next::{NAMES_REPORT_ID, NAMES_REPORT_LEN, Names};
 
 use super::{Device, LINUX_DEVICES};
 
 const LOWEST_VIRTUAL_FLOW: u16 = 800;
 const LOWEST_VIRTUAL_SPEED: u16 = 3000;
+
+#[derive(Default)]
+pub(super) struct Read {
+    settings: Option<u32>,
+    names: Option<u32>,
+    held: Option<Names>,
+    previous: Option<Names>,
+}
+
+fn demo_names() -> Names {
+    let mut report = [0; NAMES_REPORT_LEN];
+    report[0] = NAMES_REPORT_ID;
+    report[2] = 3;
+    seal_report(&mut report);
+    Names::from_report(&report).expect("sealed demo report")
+}
 
 fn demo_flow(rpm: u16, correction: i32) -> u16 {
     (i32::from(rpm) * 4 * (10_000 + correction) / 150_000) as u16
@@ -129,12 +146,26 @@ pub(super) struct Asked {
     query: u32,
     edit: Option<Edit>,
     keep: Option<ProfileKeep>,
+    names: Option<Option<names::Edit>>,
 }
 
 pub(super) fn asked(request: Request) -> Result<Asked, Box<Request>> {
     let mut keep = None;
+    let mut names = None;
     let (serial, query, edit) = match request {
         Request::ReadD5NextSettings { serial, query } => (serial, query, None),
+        Request::ReadD5NextNames { serial, query } => {
+            names = Some(None);
+            (serial, query, None)
+        }
+        Request::SetD5NextNames {
+            serial,
+            query,
+            edit,
+        } => {
+            names = Some(Some(edit));
+            (serial, query, None)
+        }
         Request::CalibrateD5Next {
             serial,
             query,
@@ -195,6 +226,7 @@ pub(super) fn asked(request: Request) -> Result<Asked, Box<Request>> {
         query,
         edit,
         keep,
+        names,
     })
 }
 
@@ -205,11 +237,31 @@ impl Device {
             query,
             edit,
             keep,
+            names,
         } = asked;
         let live = self.live_pump();
         self.pump.follow(&live);
-        let result = if serial != LINUX_DEVICES[1].1 {
-            Err(tr("No matching D5 NEXT is connected."))
+        let known = serial == LINUX_DEVICES[1].1;
+        let unknown = || tr("No matching D5 NEXT is connected.");
+        if let Some(edit) = names {
+            let result = if known {
+                self.pump_names(edit)
+            } else {
+                Err(unknown())
+            };
+            self.pump_read.names = result.is_ok().then_some(query);
+            return vec![
+                Event::Done,
+                Event::D5NextNames {
+                    serial,
+                    query,
+                    no_write: result.is_err(),
+                    result: result.map(Box::new),
+                },
+            ];
+        }
+        let result = if !known {
+            Err(unknown())
         } else if let Some(edit) = edit {
             self.change_pump(edit)
         } else if let Some(keep) = keep {
@@ -217,7 +269,7 @@ impl Device {
         } else {
             Ok(self.pump.clone())
         };
-        self.pump_read = result.is_ok().then_some(query);
+        self.pump_read.settings = result.is_ok().then_some(query);
         vec![
             Event::Done,
             Event::D5NextSettings {
@@ -229,13 +281,35 @@ impl Device {
         ]
     }
 
+    fn pump_names(&mut self, edit: Option<names::Edit>) -> Result<names::Snapshot, String> {
+        let read_again = || tr("Read the D5 NEXT names again.");
+        let settings = self.pump.current().ok_or_else(read_again)?;
+        let before = self.pump_read.held.clone().unwrap_or_else(demo_names);
+        if let Some(edit) = edit {
+            if self.pump_read.names != Some(edit.read) {
+                return Err(read_again());
+            }
+            self.pump.check_coolant(&settings)?;
+            let after = names::renamed(&before, &edit.names)?;
+            self.pump_read.held = Some(after);
+            self.pump_read.previous = Some(before);
+        }
+        let current = self.pump_read.held.clone().unwrap_or_else(demo_names);
+        let mut snapshot = names::Snapshot::new(&demo_pump(), &settings, &current);
+        if let Some(previous) = &self.pump_read.previous {
+            snapshot.previous = names::changes(&current, previous);
+            snapshot.original = names::changes(&current, &demo_names());
+        }
+        Ok(snapshot)
+    }
+
     fn keep_pump_profile(
         &mut self,
         keep: ProfileKeep,
     ) -> Result<coldplate_ipc::d5next::Snapshot, String> {
         let kept = usize::from(keep.profile)
             .checked_sub(1)
-            .filter(|_| self.pump_read == Some(keep.read))
+            .filter(|_| self.pump_read.settings == Some(keep.read))
             .and_then(|index| self.pump.profiles.get_mut(index))
             .ok_or_else(|| tr("Read the D5 NEXT settings again."))?;
         match keep.name {
@@ -264,7 +338,7 @@ impl Device {
         use coldplate_ipc::d5next::{
             Lighting, alarm_changes, display_changes, fan_changes, pump_changes, sensor_changes,
         };
-        if self.pump_read != Some(edit.read()) {
+        if self.pump_read.settings != Some(edit.read()) {
             return Err(tr("Read the D5 NEXT settings again."));
         }
         let next = edit.apply(&self.pump)?;

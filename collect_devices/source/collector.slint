@@ -71,6 +71,7 @@ export component Collector inherits Window {
     in property <bool> can-read-pages;
     in property <bool> reading-pages;
     in property <string> pages-read;
+    in property <bool> pages-left;
     in property <string> pages-wanted;
     in-out property <[Ask]> asks;
     in property <[string]> about-outputs;
@@ -292,7 +293,7 @@ export component Collector inherits Window {
                         Label { text: @tr("Pages of the Windows software"); strong: true; }
                         Rectangle {}
                         Button {
-                            text: root.pages-read == "" ? @tr("Read the Pages") : @tr("Read Them Again");
+                            text: root.pages-read == "" ? @tr("Read the Pages") : root.pages-left ? @tr("Read the Missing Pages") : @tr("Read Them Again");
                             clicked => { root.read-pages(); }
                         }
                     }

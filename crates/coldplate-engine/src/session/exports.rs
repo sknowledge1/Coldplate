@@ -394,6 +394,25 @@ impl Automatic {
     }
 }
 
+pub(super) fn shared_file(exports: &[ExportSet], saved: &[ExportSet]) -> Option<String> {
+    let shared = |list: &[ExportSet], one: &str, other: &str| {
+        let find = |id: &str| list.iter().find(|export| export.id == id);
+        find(one)
+            .zip(find(other))
+            .is_some_and(|(one, other)| one.shares_file(other))
+    };
+    exports.iter().enumerate().find_map(|(index, export)| {
+        let other = exports[..index].iter().find(|other| {
+            other.shares_file(export) && !shared(saved, &other.id, &export.id)
+        })?;
+        // i18n: {0} and {1} are the names of automatic exports
+        Some(trf(
+            "Export {0} and export {1} cannot write to the same file. Choose another file for one of them.",
+            &[&in_quotes(&other.name), &in_quotes(&export.name)],
+        ))
+    })
+}
+
 fn xml_text(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")

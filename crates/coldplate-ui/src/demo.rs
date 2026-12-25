@@ -187,7 +187,8 @@ fn run(
     controllers: Controllers,
     mut web: Web,
 ) {
-    let mut device = Device::new(seed, controllers);
+    let mut device = Device::new(seed, controllers, live);
+    let mut next = Instant::now() + Duration::from_secs(1);
     let _ = DATA.set(device.folder.join("data"));
     let connect = |device: &mut Device| {
         deliver(Incoming::Connected(0));
@@ -207,7 +208,6 @@ fn run(
     };
     connect(&mut device);
     let mut running = true;
-    let mut next = Instant::now() + Duration::from_secs(1);
     loop {
         follow_web(&mut web, &mut device, deliver, running);
         let updates = device.storage_updates();
@@ -526,7 +526,7 @@ pub struct Device {
     quadros: Vec<controller::Quadro>,
     farbwerk: farbwerk::Device,
     pump: coldplate_ipc::d5next::Snapshot,
-    pump_read: Option<u32>,
+    pump_read: d5next::Read,
     highflow: highflow::Meter,
     xt: aquastream_xt::Pump,
     leak_feed: coldplate_engine::leakshield::Feeder,
@@ -1899,7 +1899,7 @@ fn automation() -> Automation {
 }
 
 impl Device {
-    pub fn new(seed: Option<Config>, controllers: Controllers) -> Self {
+    pub fn new(seed: Option<Config>, controllers: Controllers, live: bool) -> Self {
         static COUNT: AtomicU32 = AtomicU32::new(0);
         let folder = std::env::temp_dir().join(format!(
             "coldplate-demo-{}-{}",
@@ -2043,7 +2043,7 @@ impl Device {
                 .collect(),
             farbwerk: farbwerk::Device::new(),
             pump: d5next::demo_pump_settings(),
-            pump_read: None,
+            pump_read: d5next::Read::default(),
             highflow: highflow::Meter::new(),
             xt: aquastream_xt::Pump::new(),
             leak_feed: Default::default(),
@@ -2052,11 +2052,12 @@ impl Device {
             reversed: false,
             folder,
         };
-        let end = now();
+        let start = now() - HISTORY;
+        let made_up = |second: &u64| *second < HISTORY || (live && start + second <= now());
         let deadline = Instant::now() + Duration::from_secs(5);
-        for second in 0..HISTORY {
-            device.step(end - (HISTORY - second), Vec::new());
-            if second % 64 == 63 || second + 1 == HISTORY {
+        for second in (0..).take_while(made_up) {
+            device.step(start + second, Vec::new());
+            if second % 64 == 63 || second + 1 >= HISTORY {
                 while device.session.reads_logs() && Instant::now() < deadline {
                     device.storage_updates();
                     std::thread::sleep(Duration::from_millis(1));
@@ -2705,6 +2706,7 @@ impl Device {
         for (shown, fed) in software_sensors.iter_mut().zip(&fed) {
             *shown = fed.map(|value| Temperature(value.held()));
         }
+        let software_units = fed.map(|value| value.map_or(0, SoftwareSensorValue::unit));
         self.uptime = self.uptime.saturating_add(10);
         Status {
             serial: self.serial,
@@ -2725,6 +2727,7 @@ impl Device {
                 None,
             ],
             software_sensors,
+            software_units,
             fans,
             strips: self.hardware.strip_scales.map(|output_scale| StripStatus {
                 output_scale,

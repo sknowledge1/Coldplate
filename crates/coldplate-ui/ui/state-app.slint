@@ -1,7 +1,7 @@
 import { PlotPoint, AxisTick, ChartData, SourceChoice, DeviceReading, PropRow, FanReadings, DeviceView, ChannelName, SensorSetup, FanInput, FanSetup } from "state-shared.slint";
 import { QuadroLight, SensorFeed, QuadroChange } from "state-quadro.slint";
 import { FarbwerkPosition, FarbwerkSetup, FarbwerkUsbReadings, Farbwerk360Readings } from "state-farbwerk.slint";
-import { D5Setup, D5Readings } from "state-d5next.slint";
+import { D5Names, D5Setup, D5Readings } from "state-d5next.slint";
 import { LeakFeed, LeakReadings } from "state-leakshield.slint";
 import { HighFlowReadings, FlowMeterReadings, FlowVolume, FlowConfirmation, FlowAddress, FlowUsb, FlowSetup } from "state-highflow.slint";
 import { AmpinelReadings, PoweradjustReadings } from "state-meters.slint";
@@ -18,10 +18,13 @@ export global App {
     in-out property <DeviceView> other-view;
     in-out property <int> other-missing;
     in-out property <int> other-fan;
+    in-out property <int> aquaero-output;
     in property <[FanSetup]> fan-setups;
     in property <[FanInput]> fan-inputs;
     in property <[int]> review-outputs;
     in property <[ChannelName]> channel-names;
+    in property <bool> naming;
+    in property <bool> saved-name;
     in property <bool> can-name-quadro;
     in property <bool> can-feed-quadro;
     in property <bool> can-light-quadro;
@@ -111,6 +114,7 @@ export global App {
     in property <string> quadro-firmware-note;
     in property <[SourceChoice]> quadro-sources;
     in property <ChartData> channel-history;
+    in property <ChartData> aquaero-history;
     in property <[AxisTick]> channel-history-ticks;
     callback channel-history-resized(width: length, height: length);
     in property <int> setup-session;
@@ -170,6 +174,11 @@ export global App {
     in property <bool> can-read-d5;
     in property <D5Setup> d5-setup;
     callback read-d5();
+    in property <bool> can-name-d5;
+    in property <D5Names> d5-names;
+    callback edit-d5-name(int, string);
+    callback try-d5-name(int, string) -> string;
+    callback change-d5-names(string);
     callback close-d5-backup();
     callback preview-d5-page(DeviceView);
     in-out property <int> d5-sensor;
@@ -236,6 +245,7 @@ export global App {
     in property <string> other-folders;
     in property <string> other-supply;
     in property <bool> service-connected;
+    in property <bool> service-ready;
     in property <bool> service-stopped;
     in property <bool> service-starting;
     callback start-service(safe-mode: bool);

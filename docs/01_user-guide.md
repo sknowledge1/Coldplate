@@ -225,7 +225,8 @@ You can share a virtual copy of your devices for our tests in two ways.
   If the OCTO cannot save the name, the source stays unchanged.
   Check the name and any pending save before choosing the source again.
   Temperatures and percentages keep two decimals. Other values are sent
-  as whole numbers.
+  as whole numbers. A software sensor cannot receive its own value back
+  through virtual sensors or another controller.
   Select that sensor on Fans. To map another unit, use a
   [virtual sensor](02_automation-behaviour.md#choosing-a-fallback-value)
   with a Table and a °C output.
@@ -235,7 +236,7 @@ You can share a virtual copy of your devices for our tests in two ways.
   before copying fan settings between profiles. The speed alarm switch
   stays separate. Use the gear beside a profile to rename it.
   Clear the name to show its number again.
-- On **RGBpx**, choose a controller bar, then the gear.
+- On **RGBpx**, open a strip, choose a controller bar, then the gear.
   Choose an effect and check the preview. **Apply** changes the
   controller. The back arrow discards the choice.
 - On **RGBpx**, choose a colour with the wheel, the colour shares in
@@ -328,7 +329,7 @@ For **Restore Previous**, check that current settings still match the last save.
 | QUADRO | Under **System**, save or preview Coldplate JSON for the same profile. Names stay. [Preview Backup](devices/guide/quadro.md) lists the address and lighting effects the QUADRO keeps. **Restore Previous** undoes the last settings or names the service wrote for any window or `coldplatectl`, even after restart. A direct write, another profile or other firmware hides it. **Preview Last Service Copy** shows the settings before the last service write. Undo an address there too. Use **RGBpx** to undo the last slot change, also after a restart. |
 | QUADRO XML | Choose **Preview Backup** under **System**. Select a [Windows XML backup](devices/quadro-protocol.md#comparing-backups-from-the-windows-software) for this serial and firmware. Compare current values on the left with the backup on the right. A differing stored profile byte gets a warning. **Dismiss** closes the comparison. XML cannot be applied. |
 | D5 NEXT, high flow NEXT, farbwerk 360 | Under **System**, read again, **Save Backup** or **Preview Backup**, then review and save one page at a time. JSON needs matching device and firmware. Demo files stay in demo. Unknown settings stay untouched. |
-| D5 NEXT | Restore the sensors, pump, fan, alarms, display or lighting independently. [Preview Backup](devices/guide/d5next.md) says when unknown settings differ. A coolant limit from a backup counts as a new limit. Choose previous or original settings for this firmware, review and save. Targets and curves need the same source. A pump restore names its lowest output and needs confirmation. So does a flow sensor or correction while the pump follows the flow. |
+| D5 NEXT | Restore the sensors, pump, fan, alarms, display, lighting or names independently. [Preview Backup](devices/guide/d5next.md) says when unknown settings differ. A coolant limit from a backup counts as a new limit. Choose previous or original settings for this firmware, review and save. Targets and curves need the same source. A pump restore names its lowest output and needs confirmation. So does a flow sensor or correction while the pump follows the flow. Names have their own undo. |
 | high flow NEXT | Restore Sensors, Alarms, Standby, Display, RGBpx or Names. [Preview Backup](devices/guide/highflow.md) shows which settings the meter keeps. Counters stay unchanged. Undo remembers names separately from the last settings page. |
 | farbwerk 360 | Restore offsets or lighting. Lighting needs the same active controllers. If the backup holds the next controller, RGBpx first puts that one back. Preview again for the next. Open the last saved page for **Restore Previous**. |
 | aquaero preset | Under **Controllers → Show → Presets**, select a preset for one local fan. **Save Preset to File** keeps the displayed power. To restore it, select the same preset and choose **Preview Preset File**. Compare the fresh reading with the saved power. Check the wiring before **Apply**. **Back** changes nothing. |

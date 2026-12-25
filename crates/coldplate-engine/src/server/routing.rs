@@ -70,6 +70,14 @@ impl Service {
                 })
             }
             Request::ReadD5NextSettings { serial, query } => Some(pump(serial, *query, Work::Read)),
+            Request::ReadD5NextNames { serial, query } => {
+                Some(pump(serial, *query, Work::ReadNames))
+            }
+            Request::SetD5NextNames {
+                serial,
+                query,
+                edit,
+            } => Some(pump(serial, *query, Work::Rename(edit.clone()))),
             Request::CalibrateD5Next {
                 serial,
                 query,

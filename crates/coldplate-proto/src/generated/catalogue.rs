@@ -80,6 +80,8 @@ pub mod d5_next {
     pub const STATUS_REPORT_MIN_LEN: usize = 118;
     pub const SETTINGS_REPORT_ID: u8 = 3;
     pub const SETTINGS_REPORT_LEN: usize = 809;
+    pub const NAMES_REPORT_ID: u8 = 8;
+    pub const NAMES_REPORT_LEN: usize = 773;
     pub const SAVE_KIND: crate::hid_descriptor::ReportKind = crate::hid_descriptor::ReportKind::Feature;
     pub const SAVE_REPORT: [u8; 11] = [2, 0, 0, 0, 2, 0, 0, 0, 0, 0x34, 0xc6];
 }

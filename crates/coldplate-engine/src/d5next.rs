@@ -1,4 +1,6 @@
+mod names;
 mod profiles;
+mod undo;
 
 use std::fs;
 use std::os::unix::net::UnixStream;
@@ -22,9 +24,12 @@ use coldplate_proto::d5next::{
 };
 
 use self::profiles::{described, fill_profiles, keep_profile, save_profile};
+use self::undo::{
+    confirm_pair, newest_pair, pair_matches, recovery_files, stage_pair, staged_transfer,
+};
 use crate::profiles::ProfileStore;
 use crate::readings::{Slot, Source, SpeedInput};
-use crate::reviews::{Operation, Requests};
+use crate::reviews::{Devices, Operation, Requests};
 use crate::usb_readings::{self, InputReport, Report};
 
 impl Report for Status {
@@ -227,6 +232,14 @@ enum Failure {
     Unconfirmed(String),
 }
 
+impl Failure {
+    fn message(self) -> String {
+        match self {
+            Self::Refused(message) | Self::Unconfirmed(message) => message,
+        }
+    }
+}
+
 impl From<String> for Failure {
     fn from(message: String) -> Self {
         Self::Refused(message)
@@ -237,14 +250,17 @@ pub(crate) enum Work {
     Read,
     Edit(Edit),
     Keep(ProfileKeep),
+    ReadNames,
+    Rename(names::Edit),
 }
 
 impl Work {
     fn read(&self) -> Option<u32> {
         match self {
-            Self::Read => None,
+            Self::Read | Self::ReadNames => None,
             Self::Edit(edit) => Some(edit.read()),
             Self::Keep(keep) => Some(keep.read),
+            Self::Rename(edit) => Some(edit.read),
         }
     }
 }
@@ -258,6 +274,18 @@ pub(crate) struct Folders<'a> {
 #[derive(Default)]
 pub(crate) struct SettingsWorker {
     requests: Requests<Snapshot, Failure>,
+    names: Requests<names::Snapshot, Failure>,
+}
+
+fn busy() -> String {
+    tr("This D5 NEXT is busy. Wait for it to finish and read it again.")
+}
+
+fn may_start<T, W>(other: &Devices<T, W>, serial: &str, writing: bool) -> Result<(), String> {
+    if other.writing(serial) || writing && other.busy(serial) {
+        return Err(busy());
+    }
+    Ok(())
 }
 
 pub(crate) struct Connection {
@@ -285,6 +313,7 @@ impl Connection {
 impl SettingsWorker {
     pub fn look(&mut self, nodes: &[Found]) {
         self.requests.look::<Status>(nodes);
+        self.names.look::<Status>(nodes);
     }
 
     pub fn start(
@@ -296,14 +325,35 @@ impl SettingsWorker {
         folders: Folders,
         connection: Connection,
     ) -> Result<(), String> {
+        let operation = Operation::settings(work.read().is_some());
+        let writing = operation == Operation::Write;
         let found = D5Next::selected(Some(&serial))?;
-        let Some(mut request) = self.requests.request(
-            client,
-            found,
-            query,
-            Operation::settings(work.read().is_some()),
-            || tr("This D5 NEXT is busy. Wait for it to finish and read it again."),
-        )?
+        let names = match work {
+            Work::ReadNames => Some(None),
+            Work::Rename(ref edit) => Some(Some(edit.clone())),
+            Work::Read | Work::Edit(_) | Work::Keep(_) => None,
+        };
+        if let Some(edit) = names {
+            may_start(&self.requests, &serial, writing)?;
+            let Some(mut request) = self.names.request(client, found, query, operation, busy)?
+            else {
+                return Ok(());
+            };
+            let write = edit
+                .map(|edit| {
+                    let (_, review) = request.review(edit.read).ok_or_else(changed)?;
+                    let after = review.renamed(&edit.names)?;
+                    Ok::<_, String>((review, after))
+                })
+                .transpose()?;
+            let undo = folders.undo.to_owned();
+            return request
+                .spawn(move |found, awake| names::run(&found, &awake, &connection, &undo, write));
+        }
+        may_start(&self.names, &serial, writing)?;
+        let Some(mut request) = self
+            .requests
+            .request(client, found, query, operation, busy)?
         else {
             return Ok(());
         };
@@ -341,26 +391,38 @@ impl SettingsWorker {
                 serial,
                 query,
                 no_write: matches!(result, Err(Failure::Refused(_))),
-                result: result.map(Box::new).map_err(|error| match error {
-                    Failure::Refused(message) | Failure::Unconfirmed(message) => message,
-                }),
+                result: result.map(Box::new).map_err(Failure::message),
             },
             || Failure::Refused(changed()),
             || Failure::Unconfirmed(uncertain()),
+        );
+        self.names.answers(
+            &mut answers,
+            |serial, query, result| Event::D5NextNames {
+                serial,
+                query,
+                no_write: matches!(result, Err(Failure::Refused(_))),
+                result: result.map(Box::new).map_err(Failure::message),
+            },
+            || Failure::Refused(changed()),
+            || Failure::Unconfirmed(names::uncertain()),
         );
         answers
     }
 
     pub fn left(&mut self, client: u64) {
         self.requests.left(client);
+        self.names.left(client);
     }
 
     pub fn invalidate(&mut self) {
         self.requests.invalidate();
+        self.names.invalidate();
     }
 
     pub fn finish(&mut self) {
         self.requests.finish();
+        self.names.finish();
     }
 }
 
@@ -374,6 +436,12 @@ fn uncertain_alarms() -> String {
     tr(
         "The D5 NEXT alarm change is unconfirmed. The new settings may be active and may persist after a restart. Check cooling and read the pump again before making another change.",
     )
+}
+
+fn check_cooling(live: &Status, settings: &Settings) -> Result<(), String> {
+    Snapshot::new(live, settings)
+        .check_coolant(settings)
+        .map(|_| ())
 }
 
 fn check_queue(
@@ -541,21 +609,9 @@ fn previous(bytes: &[u8], current: &Settings, group: Group) -> Option<Settings> 
 
 fn recall(dir: &Path, current: &Settings, snapshot: &mut Snapshot) {
     let undo = |group: Group| {
-        let stem = group.stem();
-        ["pending", "interrupted", "bin"]
-            .into_iter()
-            .find_map(|ext| {
-                let bytes = fs::read(dir.join(format!("{stem}.{ext}"))).ok()?;
-                if ext == "interrupted" {
-                    let mut pairs = bytes.chunks_exact(2 * current.as_report().len());
-                    if !pairs.remainder().is_empty() {
-                        return None;
-                    }
-                    pairs.find_map(|pair| previous(pair, current, group))
-                } else {
-                    previous(&bytes, current, group)
-                }
-            })
+        newest_pair(dir, group.stem(), current.as_report().len(), |pair| {
+            previous(pair, current, group)
+        })
     };
     if let Some(old) = undo(Group::Calibration) {
         let offset = old.coolant_correction_centidegrees();
@@ -614,154 +670,19 @@ fn keep(
     before: &Settings,
     after: &Settings,
 ) -> std::io::Result<Vec<u8>> {
-    use crate::profiles::{keep_found, write_whole};
-    keep_found(folder, name, before.as_report())?;
+    crate::profiles::keep_found(folder, name, before.as_report())?;
     let dir = folder.join(name);
     let original = dir.join("original.bin");
     if !original.try_exists()? {
-        write_whole(&original, before.as_report())?;
+        crate::profiles::write_whole(&original, before.as_report())?;
     }
     Settings::from_report(&fs::read(&original)?).map_err(std::io::Error::other)?;
-    if pending.try_exists()? {
-        let prior = fs::read(pending)?;
-        if previous(&prior, before, group).is_some() {
-            let interrupted = pending.with_extension("interrupted");
-            let mut history = prior;
-            if interrupted.try_exists()? {
-                let older = fs::read(&interrupted)?;
-                let pairs = older.chunks_exact(history.len());
-                if !pairs.remainder().is_empty() {
-                    return Err(std::io::ErrorKind::InvalidData.into());
-                }
-                for pair in pairs {
-                    if previous(pair, before, group).is_none() {
-                        history.extend_from_slice(pair);
-                    }
-                }
-            }
-            write_pair(&interrupted, &history)?;
-        }
-    }
-    let pair = [before.as_report(), after.as_report()].concat();
-    fs::File::open(original)?.sync_all()?;
-    fs::File::open(dir)?.sync_all()?;
-    fs::File::open(folder)?.sync_all()?;
-    if let Some(parent) = folder.parent().filter(|path| !path.as_os_str().is_empty()) {
-        fs::File::open(parent)?.sync_all()?;
-    }
-    if let Err(error) = write_pair(pending, &pair) {
-        if pair_matches(pending, &pair) {
-            let _ = discard_pair(pending);
-        }
-        return Err(error);
-    }
-    Ok(pair)
-}
-
-fn discard_pair(pending: &Path) -> std::io::Result<()> {
-    fs::remove_file(pending)?;
-    fs::File::open(pending.parent().ok_or(std::io::ErrorKind::InvalidInput)?)?.sync_all()
-}
-
-fn write_pair(path: &Path, pair: &[u8]) -> std::io::Result<()> {
-    crate::profiles::write_whole(path, pair)?;
-    fs::File::open(path)?.sync_all()?;
-    fs::File::open(path.parent().ok_or(std::io::ErrorKind::InvalidInput)?)?.sync_all()
-}
-
-fn pair_matches(path: &Path, pair: &[u8]) -> bool {
-    fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() == pair.len() as u64)
-        && fs::read(path).is_ok_and(|bytes| bytes == pair)
-}
-
-fn retire_pending(path: &Path, expected: &[u8]) -> std::io::Result<()> {
-    let mut index = 0_u64;
-    loop {
-        let saved = path.with_extension(format!("conflict-{index}"));
-        match fs::File::create_new(&saved) {
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-                index += 1;
-                continue;
-            }
-            result => drop(result?),
-        }
-        if let Err(error) = fs::rename(path, &saved) {
-            let _ = fs::remove_file(saved);
-            if error.kind() == std::io::ErrorKind::NotFound {
-                return Ok(());
-            }
-            return Err(error);
-        }
-        return if pair_matches(&saved, expected) {
-            discard_pair(&saved)
-        } else {
-            fs::File::open(path.parent().ok_or(std::io::ErrorKind::InvalidInput)?)?.sync_all()
-        };
-    }
-}
-
-fn staged_transfer<T>(
-    pending: &Path,
-    pair: &[u8],
-    transfer: impl FnOnce() -> Result<T, Failure>,
-) -> Result<T, Failure> {
-    match transfer() {
-        Ok(verified) => Ok(verified),
-        Err(Failure::Refused(message)) => {
-            if let Err(error) = retire_pending(pending, pair) {
-                return Err(Failure::Refused(format!("{message} {error}")));
-            }
-            Err(Failure::Refused(message))
-        }
-        Err(Failure::Unconfirmed(message)) => {
-            if !pair_matches(pending, pair)
-                && let Err(error) =
-                    retire_pending(pending, pair).and_then(|()| write_pair(pending, pair))
-            {
-                return Err(Failure::Unconfirmed(format!("{message} {error}")));
-            }
-            Err(Failure::Unconfirmed(message))
-        }
-    }
-}
-
-fn confirm_pair(pending: &Path, pair: &[u8]) -> std::io::Result<()> {
-    if !pair_matches(pending, pair) {
-        return Err(std::io::Error::other(changed()));
-    }
-    write_pair(&pending.with_extension("bin"), pair)?;
-    let interrupted = pending.with_extension("interrupted");
-    if interrupted.try_exists()? {
-        discard_pair(&interrupted)?;
-    }
-    retire_pending(pending, pair)
-}
-
-#[derive(PartialEq, Eq)]
-struct Revision {
-    device: u64,
-    inode: u64,
-    seconds: i64,
-    nanos: i64,
-}
-
-fn recovery_files(dir: &Path, stem: &str) -> Result<[Option<Revision>; 4], String> {
-    use std::os::unix::fs::MetadataExt;
-    let revision = |path: &Path| match fs::metadata(path) {
-        Ok(meta) if meta.is_file() => Ok(Some(Revision {
-            device: meta.dev(),
-            inode: meta.ino(),
-            seconds: meta.ctime(),
-            nanos: meta.ctime_nsec(),
-        })),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        _ => Err(changed()),
-    };
-    let original = revision(&dir.join("original.bin"))?.ok_or_else(changed)?;
-    let pending = revision(&dir.join(format!("{stem}.pending")))?.ok_or_else(changed)?;
-    let previous = revision(&dir.join(format!("{stem}.bin")))?;
-    let interrupted = revision(&dir.join(format!("{stem}.interrupted")))?;
-    Ok([Some(original), Some(pending), previous, interrupted])
+    stage_pair(
+        &original,
+        pending,
+        [before.as_report(), after.as_report()],
+        |pair| previous(pair, before, group).is_some(),
+    )
 }
 
 fn confirm_edit(
@@ -894,12 +815,16 @@ fn run(
                 if live.firmware != review.firmware || live.power_cycles != review.power_cycles {
                     return Err(changed());
                 }
-                let state = Snapshot::new(live, &after);
                 if matches!(group, Group::Alarms | Group::Profile) {
-                    state.check_written_alarms(&before, &after, raised, before_save)?;
+                    Snapshot::new(live, &after).check_written_alarms(
+                        &before,
+                        &after,
+                        raised,
+                        before_save,
+                    )?;
                 }
                 if group != Group::Alarms {
-                    state.check_coolant(&after)?;
+                    check_cooling(live, &after)?;
                 }
                 Ok::<_, String>(())
             };

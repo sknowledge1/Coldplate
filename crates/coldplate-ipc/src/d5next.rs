@@ -1,5 +1,6 @@
 pub mod backup;
 mod edit;
+pub mod names;
 mod profile;
 pub mod source;
 

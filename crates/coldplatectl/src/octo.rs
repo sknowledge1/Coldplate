@@ -29,6 +29,7 @@ use crate::reports::{
     dump_warning, own_dump, preview_restore, refuse_foreign_bytes, save_file, unknown_bytes,
 };
 use crate::saving::save_between;
+use crate::software_values::software_values;
 use crate::through::{Service, saved_by_service, service, written_by_service};
 use crate::{
     Access, CommandResult, Lifted, STATUS_TIMEOUT, firmware_note, highflow, listen, overrides,
@@ -270,15 +271,8 @@ pub(crate) fn status() -> CommandResult {
             )?;
         }
     }
-    for (index, sensor) in status.software_sensors.iter().enumerate() {
-        if let Some(temperature) = sensor {
-            writeln!(
-                text,
-                "Software sensor {:2}: {:6.2} °C",
-                index + 1,
-                temperature.celsius()
-            )?;
-        }
+    for (number, value) in software_values(&status) {
+        writeln!(text, "Software sensor {number:2}: {value}")?;
     }
     for (index, fan) in status.fans.iter().enumerate() {
         writeln!(
@@ -1006,13 +1000,8 @@ impl FeedPort for DirectFeed {
 
     fn report(&mut self, second: u64, sending: bool) -> CommandResult {
         let status = &self.guard.last;
-        let seen: Vec<String> = status
-            .software_sensors
-            .iter()
-            .enumerate()
-            .filter_map(|(index, value)| {
-                value.map(|v| format!("soft{}={:.2}", index + 1, v.celsius()))
-            })
+        let seen: Vec<String> = software_values(status)
+            .map(|(number, value)| format!("soft{number}={}", value.trim_start()))
             .collect();
         print(&format!(
             "{second:3} s  {}  device reports: {}\n",

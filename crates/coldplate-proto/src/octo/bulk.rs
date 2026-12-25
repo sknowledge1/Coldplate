@@ -44,6 +44,10 @@ impl SoftwareSensorValue {
     pub fn held(self) -> i16 {
         self.raw().0
     }
+
+    pub fn unit(self) -> u8 {
+        self.raw().1
+    }
 }
 
 pub fn software_sensor_packet(

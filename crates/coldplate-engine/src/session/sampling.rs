@@ -14,6 +14,7 @@ use super::assistant::Reached;
 use super::scheduling::Chosen;
 use super::{
     DeviceError, Port, SHUTDOWN_GUARD, SLEEP_GAP, SOFTWARE_SOURCE_FIRST, Session, exports, lend,
+    loops,
 };
 use crate::play::Runtime;
 
@@ -144,6 +145,7 @@ impl Session {
             std::borrow::Cow::Owned(frozen)
         };
 
+        self.follow_loops(status.as_ref(), &device_host);
         self.prepare_device_feeds(&device_host);
         self.send_software_sensor_values(
             &mut port,
@@ -789,7 +791,10 @@ impl Session {
         }
         let mut changed = false;
         let mut labels = None;
-        for export in self.config.exports.iter().filter(|export| export.active) {
+        for (index, export) in self.config.exports.iter().enumerate() {
+            if !export.active {
+                continue;
+            }
             let Some(target) = self.automatic.due(export, time) else {
                 continue;
             };
@@ -797,7 +802,10 @@ impl Session {
             let in_use = self
                 .exporting
                 .iter()
-                .any(|(writing, _)| writing == &target.path);
+                .any(|(writing, _)| writing == &target.path)
+                || self.config.exports[index + 1..]
+                    .iter()
+                    .any(|later| later.shares_file(export));
             let snapshot = exports::Snapshot::capture(time, export, labels, read);
             changed |= self.automatic.submit(
                 target,
@@ -842,7 +850,7 @@ impl Session {
             let Some(id) = &self.config.software_sensors[sensor] else {
                 continue;
             };
-            if !values::can_feed_device(id) {
+            if !values::can_feed_device(id) || self.looped.contains(&loops::octo_slot(sensor)) {
                 continue;
             }
             let Some(index) = self.host_sensors.iter().position(|host| &host.id == id) else {

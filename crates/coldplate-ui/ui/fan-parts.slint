@@ -7,6 +7,7 @@ export component ModeTiles inherits HorizontalLayout {
     in property <int> mode;
     in property <[FollowChoice]> follow;
     in property <bool> has-flow;
+    in property <bool> enabled: true;
     callback chosen(mode: int);
     property <int> cursor: -1;
     property <[string]> names: root.has-flow ? [@tr("Power preset"), @tr("Target temperature"), @tr("Curve controller"), @tr("Flow")]
@@ -22,6 +23,7 @@ export component ModeTiles inherits HorizontalLayout {
     padding-left: 5px;
     for name[place] in root.names: ModeTile {
         text: name;
+        enabled: root.enabled;
         icon: root.icons[place];
         selected: root.mode == place;
         cursor: root.cursor == place;
@@ -49,6 +51,7 @@ export component ModeTiles inherits HorizontalLayout {
                 y: Math.floor(place / tiles.per-row) * 80px;
                 small: true;
                 text: choice.name;
+                enabled: root.enabled;
                 icon: Icons.fan;
                 selected: root.mode == choice.mode;
                 cursor: root.cursor == 3 + place;
@@ -133,7 +136,7 @@ export component ChannelStatus inherits VerticalLayout {
     }
 }
 
-export component FanHistory inherits Rectangle {
+component HistoryChart inherits Rectangle {
     in property <int> top;
     in property <ChartData> history;
     in property <[AxisTick]> ticks;
@@ -141,12 +144,16 @@ export component FanHistory inherits Rectangle {
     in property <length> page-top;
     in property <length> page-height;
     in property <string> label;
+    in property <length> left-space: 40px;
+    in property <length> right-space;
+    in property <bool> axis-below;
+    out property <length> plot-right: history-plot.x + history-plot.width;
+    out property <length> plot-height: history-plot.height;
     callback resized(width: length, height: length);
     property <bool> in-view: self.absolute-position.y < root.page-height && self.absolute-position.y + self.height > root.page-top;
-    property <length> legend-width: Math.max(54px, speed-legend.preferred-width, current-legend.preferred-width);
     property <int> tick-stride: Math.max(1, Math.ceil(36px * (root.ticks.length + 1) / Math.max(1px, history-plot.width)));
     for step in 5: Text {
-        x: 0px;
+        x: root.left-space - 40px;
         y: step / 4 * history-plot.height - 6px;
         width: 34px;
         text: Math.round(root.top * (4 - step) / 4);
@@ -155,9 +162,9 @@ export component FanHistory inherits Rectangle {
         horizontal-alignment: right;
     }
     history-plot := Rectangle {
-        x: 40px;
+        x: root.left-space;
         y: 0px;
-        width: parent.width - 106px - root.legend-width;
+        width: parent.width - root.left-space - root.right-space;
         height: parent.height - 22px;
         init => {
             root.resized(self.width, self.height);
@@ -191,7 +198,7 @@ export component FanHistory inherits Rectangle {
         }
 
         Rectangle {
-            y: parent.height - 1px;
+            y: parent.height - (root.axis-below ? 0px : 1px);
             height: 1px;
             background: Theme.outline;
         }
@@ -199,7 +206,7 @@ export component FanHistory inherits Rectangle {
 
     for tick[place] in root.in-view ? root.ticks : []: Text {
         visible: Math.mod(place, root.tick-stride) == 0;
-        x: 40px + tick.position * history-plot.width - 30px;
+        x: root.left-space + tick.position * history-plot.width - 30px;
         y: history-plot.height + 6px;
         width: 60px;
         text: tick.text;
@@ -207,9 +214,15 @@ export component FanHistory inherits Rectangle {
         color: Theme.text;
         horizontal-alignment: center;
     }
+    @children
+}
+
+export component FanHistory inherits HistoryChart {
+    property <length> legend-width: Math.max(54px, speed-legend.preferred-width, current-legend.preferred-width);
+    right-space: 66px + root.legend-width;
     for step in 5: Text {
-        x: history-plot.x + history-plot.width + 5px;
-        y: step / 4 * history-plot.height - 6px;
+        x: root.plot-right + 5px;
+        y: step / 4 * root.plot-height - 6px;
         text: "\{((4 - step) / 2).to-fixed(2)} A";
         font-size: 9px;
         color: Theme.text;
@@ -245,6 +258,24 @@ export component FanHistory inherits Rectangle {
         text: @tr("Current");
         font-size: 9px;
         color: Theme.text;
+    }
+}
+
+export component PowerHistory inherits HistoryChart {
+    top: 100;
+    left-space: 56px;
+    right-space: 12px;
+    axis-below: true;
+    Text {
+        x: 6px - self.width / 2;
+        y: (root.plot-height - self.height) / 2;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        // i18n: stands beside the chart of a fan's power over the last minutes, from 0 to 100
+        text: @tr("Power in %");
+        font-size: 9px;
+        color: Theme.text;
+        transform-rotation: -90deg;
     }
 }
 
@@ -284,6 +315,39 @@ export component ChannelHistory inherits Rectangle {
         history: App.channel-history;
         ticks: App.channel-history-ticks;
         pan: App.channel-history.pan-max;
+        page-top: root.page-top;
+        page-height: root.page-height;
+        label: root.label;
+        resized(width, height) => { App.channel-history-resized(width, height); }
+    }
+}
+
+export component OutputHistory inherits Rectangle {
+    in property <PumpChannel> channel;
+    in property <float> speed-fraction;
+    in property <string> speed-top;
+    in property <string> label;
+    in property <length> page-top;
+    in property <length> page-height;
+    property <bool> stacked: root.width < status.needed-width + 320px;
+    height: root.stacked ? status.height * 2 + 16px : status.height;
+    status := ChannelStatus {
+        x: 0px;
+        y: 0px;
+        width: self.needed-width;
+        height: self.preferred-height;
+        channel: root.channel;
+        speed-fraction: root.speed-fraction;
+        speed-top: root.speed-top;
+    }
+    PowerHistory {
+        x: root.stacked ? 0px : status.width + 20px;
+        y: root.stacked ? status.height + 16px : 0px;
+        width: root.width - self.x;
+        height: status.height;
+        history: App.aquaero-history;
+        ticks: App.channel-history-ticks;
+        pan: App.aquaero-history.pan-max;
         page-top: root.page-top;
         page-height: root.page-height;
         label: root.label;

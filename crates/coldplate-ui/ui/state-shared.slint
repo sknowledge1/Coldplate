@@ -387,6 +387,8 @@ export struct ChannelName {
     saved: string,
     value: string,
     problem: string,
+    previous: string,
+    can-restore: bool,
 }
 
 export struct SensorSetup {
@@ -416,6 +418,7 @@ export struct FanSetup {
     temperatures: [int],
     powers: [int],
     points: [PlotPoint],
+    limits-pending: bool,
 }
 
 export struct PumpChannel {

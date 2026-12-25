@@ -1,12 +1,13 @@
 pub use crate::catalogue::d5_next::SAVE_KIND;
 pub use crate::catalogue::d5_next::{
-    SAVE_REPORT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN,
-    USB_PRODUCT_ID,
+    NAMES_REPORT_ID, NAMES_REPORT_LEN, SAVE_REPORT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
+    STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN, USB_PRODUCT_ID,
 };
 mod alarms;
 mod display;
 mod fan;
 mod lighting;
+mod names;
 mod profile;
 mod pump;
 pub use alarms::{AlarmField, FLOW_LIMIT_HIGHEST, SWITCHABLE_ALARMS};
@@ -16,6 +17,7 @@ pub use display::{
 };
 pub use fan::FanField;
 pub use lighting::{LED_EFFECT_LEN, LED_PLACE_LEN, LIGHT_EFFECTS};
+pub use names::{NameSlot, Names};
 pub use profile::PROFILE_COUNT;
 pub use pump::{Lowest, LowestOutput};
 

@@ -6,9 +6,10 @@ use std::time::{Duration, Instant};
 use coldplate_i18n::tr;
 
 use coldplate_proto::d5next::{
-    ReportError, SAVE_REPORT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_REPORT_ID, Settings,
-    Status, USB_PRODUCT_ID, USB_VENDOR_ID,
+    NAMES_REPORT_ID, NAMES_REPORT_LEN, Names, ReportError, SAVE_REPORT, SETTINGS_REPORT_ID,
+    SETTINGS_REPORT_LEN, STATUS_REPORT_ID, Settings, Status, USB_PRODUCT_ID, USB_VENDOR_ID,
 };
+use coldplate_proto::octo::NamesError;
 
 use crate::hidraw::{self, Hidraw};
 
@@ -18,6 +19,7 @@ pub enum Error {
     Unsent(io::Error),
     NoStatus,
     Report(ReportError),
+    Names(NamesError),
 }
 
 impl fmt::Display for Error {
@@ -26,6 +28,7 @@ impl fmt::Display for Error {
             Self::Io(error) | Self::Unsent(error) => write!(f, "{error}"),
             Self::NoStatus => f.write_str("the D5 NEXT sent no status report in time"),
             Self::Report(error) => write!(f, "{error}"),
+            Self::Names(error) => write!(f, "{error}"),
         }
     }
 }
@@ -194,20 +197,45 @@ impl D5Next {
         settings: &Settings,
         check: &dyn Fn() -> io::Result<()>,
     ) -> Result<(), Error> {
+        self.send_once(settings.as_report(), check)?;
+        if self.read_settings()? != *settings {
+            return Err(io::Error::other(tr(
+                "The D5 NEXT settings read back differ from the write.",
+            ))
+            .into());
+        }
+        Ok(())
+    }
+
+    fn send_once(&self, report: &[u8], check: &dyn Fn() -> io::Result<()>) -> Result<(), Error> {
         self.hid
-            .set_feature_report_once(settings.as_report(), check)
+            .set_feature_report_once(report, check)
             .map_err(|error| {
                 if hidraw::sent_nothing(&error) {
                     Error::Unsent(error)
                 } else {
                     Error::Io(error)
                 }
-            })?;
-        if self.read_settings()? != *settings {
-            return Err(io::Error::other(tr(
-                "The D5 NEXT settings read back differ from the write.",
-            ))
-            .into());
+            })
+    }
+
+    pub fn read_names(&self) -> Result<Names, Error> {
+        let report = self
+            .hid
+            .get_feature_report(NAMES_REPORT_ID, NAMES_REPORT_LEN)?;
+        Names::from_report(&report).map_err(Error::Names)
+    }
+
+    pub fn write_names(
+        &self,
+        names: &Names,
+        check: &dyn Fn() -> io::Result<()>,
+    ) -> Result<(), Error> {
+        self.send_once(names.as_report(), check)?;
+        if self.read_names()? != *names {
+            return Err(
+                io::Error::other(tr("The D5 NEXT names read back differ from the write.")).into(),
+            );
         }
         Ok(())
     }

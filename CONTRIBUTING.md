@@ -167,9 +167,10 @@ build runs and the other lacks memory, or while the other has reached its
 own limit of builds. A `cargo build`, `check` or `clippy` with nothing to
 compile needs no slot. Use no lock of your own around them.
 
-While working on the window, `COLDPLATE_CARGO_LIVE=1 tools/dev cargo …`
-checks, lints or runs it in seconds with little RAM. It shows saved
-`.slint` files at once. The checks before a pull request use the normal build.
+While working on the window, name it: `tools/dev cargo … -p coldplate-ui`
+checks, lints or runs it in seconds with little RAM. The program in
+`target/live/debug` shows saved `.slint` files at once. The checks before a
+pull request use the normal build. `COLDPLATE_CARGO_LIVE=0` makes one too.
 
 - **One problem** per pull request. Related features for one device area
   can share a pull request. Keep unrelated cleanup separate.

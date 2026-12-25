@@ -91,7 +91,7 @@ pub const KNOWN: [Known; 18] = [
         reports: Reports {
             status: Some(catalogue::d5_next::STATUS_REPORT_ID),
             settings: Some(catalogue::d5_next::SETTINGS_REPORT_ID),
-            names: None,
+            names: Some(catalogue::d5_next::NAMES_REPORT_ID),
             save: Some(catalogue::d5_next::SAVE_KIND),
         },
     },

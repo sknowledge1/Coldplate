@@ -1,11 +1,12 @@
 import { ConfirmationActions } from "workflow-actions.slint";
 import { ChangeRow } from "controller-output.slint";
-import { DeviceNamed } from "d5next-pump.slint";
+import { DeviceNamed, DeviceNames, Fitted, NameItem, NameNotes } from "d5next-pump.slint";
 import { PageChanges } from "d5next-profiles.slint";
 import { Brightness, BrightnessMode } from "workflow-lighting.slint";
-import { App, D5Lighting, D5Setup, PropRow } from "state.slint";
+import { App, D5Lighting, D5Name, D5Setup, PropRow } from "state.slint";
+import { Icon, Icons } from "icons.slint";
 import { Theme } from "theme.slint";
-import { Notice, Panel, Toggle, ValueBar } from "widgets.slint";
+import { Button, DialogKeys, IconButton, KeyFocus, Notice, Panel, SelectableText, TextField, Toggle, ValueBar } from "widgets.slint";
 import { Picker, PropLine } from "props.slint";
 import { Note } from "device-readings.slint";
 
@@ -91,21 +92,233 @@ component LightReview inherits Panel {
     }
 }
 
+component NameEntry inherits Rectangle {
+    in property <int> place;
+    in property <string> title;
+    in property <bool> heading;
+    in property <length> page-width;
+    in property <length> page-height;
+    property <D5Name> item: App.d5-names.rows[root.place];
+    property <bool> open: DeviceNames.open(root.place);
+    property <string> name: root.item.value == root.item.saved ? root.item.shown
+        : root.item.value == "" ? root.item.label : root.item.value;
+    property <string> draft;
+    property <string> problem;
+    property <int> refused;
+
+    function show() {
+        root.draft = root.item.value;
+        root.problem = "";
+        keys.focus();
+        dialog.show();
+    }
+    function confirm() {
+        root.problem = App.try-d5-name(root.place, root.draft);
+        if root.problem == "" {
+            dialog.close();
+            App.edit-d5-name(root.place, root.draft);
+        } else {
+            root.refused += 1;
+        }
+    }
+
+    height: root.heading ? 30px : 25px;
+    accessible-role: button;
+    accessible-label: root.title;
+    accessible-description: root.name;
+    accessible-enabled: root.open;
+    accessible-action-default => { if root.open { root.show(); } }
+
+    HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+        padding-left: root.heading ? 15px : 0px;
+        Text {
+            text: root.name;
+            font-size: root.heading ? 15px : 12px;
+            color: Theme.text;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        Icon {
+            width: 14px;
+            icon: Icons.gear;
+            colour: !root.open ? Theme.text-disabled : touch.has-hover ? Theme.bright : Theme.text;
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.open;
+        clicked => { root.show(); }
+    }
+
+    keys := KeyFocus {
+        enabled: root.open;
+        activate => { if root.open { root.show(); } }
+    }
+
+    dialog := PopupWindow {
+        x: -root.absolute-position.x;
+        y: -root.absolute-position.y;
+        width: root.page-width;
+        height: root.page-height;
+        close-policy: close-on-click-outside;
+        forward-focus: field;
+        Rectangle {
+            background: Theme.shadow;
+            TouchArea {
+                clicked => { dialog.close(); }
+            }
+            DialogKeys {
+                cancel => { dialog.close(); }
+                Rectangle {
+                    width: 480px;
+                    height: box.preferred-height;
+                    background: Theme.popup;
+                    border-radius: Theme.radius;
+                    accessible-role: groupbox;
+                    accessible-label: root.title;
+                    TouchArea { }
+                    box := VerticalLayout {
+                        Rectangle {
+                            height: 38px;
+                            background: Theme.panel-header;
+                            border-top-left-radius: Theme.radius;
+                            border-top-right-radius: Theme.radius;
+                            SelectableText {
+                                x: 15px;
+                                width: parent.width - 60px;
+                                text: root.title;
+                                font-size: 16px;
+                                color: Theme.text;
+                                vertical-alignment: center;
+                            }
+                            IconButton {
+                                x: parent.width - 35px;
+                                y: 10px;
+                                width: 18px;
+                                height: 18px;
+                                icon: Icons.close;
+                                label: @tr("Cancel");
+                                clicked => { dialog.close(); }
+                            }
+                        }
+                        VerticalLayout {
+                            padding: 15px;
+                            spacing: 10px;
+                            HorizontalLayout {
+                                spacing: 15px;
+                                Note { text: @tr("Name"); horizontal-stretch: 0; }
+                                field := TextField {
+                                    property <int> refused: root.refused;
+                                    width: 250px;
+                                    label: @tr("Name");
+                                    value: root.draft;
+                                    select-on-focus: true;
+                                    live: true;
+                                    changed refused => { self.focus(); }
+                                    edited(text) => {
+                                        root.draft = text;
+                                        root.problem = "";
+                                    }
+                                    accepted => { root.confirm(); }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    Button {
+                                        text: @tr("Rename");
+                                        clicked => { root.confirm(); }
+                                    }
+                                }
+                            }
+                            Note {
+                                color: Theme.text-dim;
+                                // i18n: below the name of a fan or sensor; {} is what it is called without a name, such as "Fan 1"
+                                text: @tr("Default label: {}", root.item.label);
+                            }
+                            if root.problem != "": Note {
+                                color: Theme.warning;
+                                text: root.problem;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component PumpStrip inherits Rectangle {
+    in property <length> page-width;
+    in property <length> page-height;
+    in property <length> room;
+    property <int> strip: DeviceNames.place(NameItem.strip);
+    property <int> controller: DeviceNames.place(NameItem.led-controller);
+    background: Theme.panel;
+    border-radius: Theme.radius;
+    accessible-role: groupbox;
+    accessible-label: DeviceNames.shown(root.strip, @tr("RGBpx strip"));
+
+    VerticalLayout {
+        Rectangle {
+            height: 30px;
+            background: Theme.panel-header;
+            border-top-left-radius: Theme.radius;
+            border-top-right-radius: Theme.radius;
+            NameEntry {
+                place: root.strip;
+                // i18n: opens and heads a dialog with the name of the RGBpx strip connected to a pump
+                title: @tr("Strip Name");
+                heading: true;
+                page-width: root.page-width;
+                page-height: root.page-height;
+            }
+        }
+        VerticalLayout {
+            padding: 15px;
+            Fitted {
+                room: root.room;
+                NameEntry {
+                    place: root.controller;
+                    title: @tr("LED controller {0}", 1);
+                    page-width: root.page-width;
+                    page-height: root.page-height;
+                }
+                Note {
+                    color: Theme.text-dim;
+                    // i18n: on the page for a pump's own lighting, below the name of LED controller 1 of the strip connected to it
+                    text: @tr("The effect on this page belongs to the pump’s own LEDs, not to LED controller 1.");
+                }
+                if App.d5-names.rows[root.strip].locked || App.d5-names.rows[root.controller].locked: Note {
+                    text: @tr("The stored name has characters Coldplate could not put back exactly. It stays unchanged.");
+                }
+                NameNotes { }
+            }
+        }
+    }
+}
+
 export component PumpLighting inherits VerticalLayout {
     in property <string> serial;
     property <D5Setup> setup: App.d5-setup;
     property <D5Lighting> lights: root.setup.lights;
-    property <bool> editing: App.can-light-d5 && !root.setup.review;
+    property <bool> editing: App.can-light-d5 && !root.setup.review && !App.d5-names.review;
+    property <bool> settable: !DeviceNames.changing;
+    in property <length> page-width;
+    in property <length> page-height;
+    in property <length> room;
     spacing: Theme.panel-gap;
 
     if root.editing: Panel {
         title: @tr("All LEDs");
         Toggle {
             text: @tr("Enable lighting");
+            enabled: root.settable;
             on: root.lights.enabled;
             toggled(on) => { App.edit-d5-light("enabled", on ? "true" : "false"); }
         }
         Brightness {
+            enabled: root.settable;
             scope: root.setup.session;
             mode: BrightnessMode.numeric;
             value: root.lights.brightness;
@@ -123,13 +336,14 @@ export component PumpLighting inherits VerticalLayout {
                 label: @tr("Effect");
                 choices: root.lights.effects;
                 choice: root.lights.selected;
-                enabled: root.lights.effects-editable;
+                enabled: root.settable && root.lights.effects-editable;
                 chosen(i) => { App.edit-d5-light("effect", "\{i}"); }
             }
             if !root.lights.known: Note { text: root.lights.effect; }
         }
         if root.lights.known: PropLine {
             setting: root.lights.colour;
+            enabled: root.settable;
             lights: true;
             label-width: 120px;
             scope: root.setup.session;
@@ -140,21 +354,21 @@ export component PumpLighting inherits VerticalLayout {
             PropLine {
                 setting: root.lights.speed;
                 label-width: 120px;
-                enabled: root.lights.effects-editable;
+                enabled: root.settable && root.lights.effects-editable;
                 scope: root.setup.session;
                 set(key, value) => { App.edit-d5-light(key, value); }
             }
             PropLine {
                 setting: root.lights.range;
                 label-width: 120px;
-                enabled: root.lights.effects-editable;
+                enabled: root.settable && root.lights.effects-editable;
                 scope: root.setup.session;
                 set(key, value) => { App.edit-d5-light(key, value); }
             }
             PropLine {
                 setting: root.lights.reverse;
                 label-width: 120px;
-                enabled: root.lights.effects-editable;
+                enabled: root.settable && root.lights.effects-editable;
                 scope: root.setup.session;
                 set(key, value) => { App.edit-d5-light(key, value); }
             }
@@ -171,6 +385,11 @@ export component PumpLighting inherits VerticalLayout {
             warning: true;
             text: @tr("Lighting is untested on real hardware. Check the pump after every change.");
         }
+    }
+    if !root.setup.review && !App.d5-names.review: PumpStrip {
+        page-width: root.page-width;
+        page-height: root.page-height;
+        room: root.room;
     }
     if root.setup.review: LightReview { serial: root.serial; }
     if !App.can-light-d5: SavedLighting { }

@@ -1,6 +1,7 @@
 mod backup;
 mod control;
 mod display;
+mod names;
 mod page;
 mod profile;
 mod source;
@@ -29,6 +30,7 @@ pub(super) struct State {
     draft: Option<Settings>,
     snapshot: Option<Box<Snapshot>>,
     backup: Option<backup::Preview>,
+    names: names::State,
 }
 
 fn update_for_pages() -> String {
@@ -223,7 +225,19 @@ impl Controller {
         {
             window.global::<App>().set_d5_setup(D5Setup::default());
             window.global::<App>().set_d5_sensor(0);
+            self.drop_d5_names(false);
         }
+    }
+
+    pub(super) fn disconnect_d5(&mut self) {
+        let lost = self
+            .window
+            .upgrade()
+            .and_then(|window| self.lost_d5_names(&window.global::<App>()));
+        if let Some(message) = lost {
+            self.problem(&message);
+        }
+        self.clear_d5();
     }
 
     pub(super) fn d5_channel(&self, app: &App) -> Option<(String, i32, f32)> {
@@ -268,6 +282,7 @@ impl Controller {
             }
             self.d5.serial = Some(device.serial.to_string());
             self.d5.view = Some(view);
+            self.drop_d5_names(true);
             if view != DeviceView::Sensors || app.get_can_calibrate_d5() {
                 self.read_d5();
             }
@@ -275,9 +290,12 @@ impl Controller {
     }
 
     pub(super) fn read_d5(&mut self) {
-        if let (Some(window), Some(serial)) = (self.window.upgrade(), self.d5.serial.clone()) {
+        if let (Some(window), Some(serial)) = (self.window.upgrade(), self.d5.serial.clone())
+            && !self.renaming_d5(&window.global::<App>())
+        {
             self.d5.snapshot = None;
             self.d5.draft = None;
+            self.drop_d5_names(true);
             self.d5.query = self.d5.query.wrapping_add(1);
             let query = self.d5.query;
             window.global::<App>().set_d5_setup(D5Setup {
@@ -299,7 +317,9 @@ impl Controller {
             return;
         };
         let setup = window.global::<App>().get_d5_setup();
-        let edited = self.d5.draft.as_ref().is_some_and(|draft| *draft != shown) || setup.review;
+        let edited = self.d5.draft.as_ref().is_some_and(|draft| *draft != shown)
+            || setup.review
+            || self.renaming_d5(&window.global::<App>());
         if self.d5.serial.as_deref() == Some(serial) && !setup.reading && !edited {
             self.read_d5();
         }
@@ -473,6 +493,7 @@ impl Controller {
                 problem: message.into(),
                 ..Default::default()
             });
+            self.drop_d5_names(false);
         }
     }
 
@@ -581,6 +602,7 @@ impl Controller {
         profile::open(&mut next, &snapshot, &settings);
         app.set_d5_setup(next);
         self.d5.snapshot = Some(snapshot);
+        self.read_d5_names();
         self.refresh_other_readings();
         if self.d5.view == Some(DeviceView::Details) {
             self.show_d5_backup();

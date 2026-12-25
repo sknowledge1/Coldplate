@@ -29,7 +29,7 @@ struct Edit<T = Settings> {
 
 enum Pending {
     Settings(Edit, DeviceView),
-    Names(Edit<Names>),
+    Names(Edit<Names>, DeviceView),
 }
 
 #[derive(Default)]
@@ -44,6 +44,8 @@ pub(super) struct Read {
     comparison: Option<coldplate_ipc::quadro::WindowsBackup>,
     pending: HashMap<u32, (Target, Pending)>,
     names: Option<Names>,
+    names_stale: bool,
+    renamed: bool,
     previous_names: HashMap<Target, Edit<Names>>,
     undo: HashMap<Target, Edit>,
     feeds: Vec<coldplate_ipc::quadro::Feeds>,
@@ -241,7 +243,11 @@ impl Controller {
             app.set_review_outputs(ModelRc::default());
             self.quadro.view = None;
             self.quadro.names = None;
+            self.quadro.names_stale = false;
+            self.quadro.renamed = false;
             app.set_channel_names(ModelRc::default());
+            app.set_naming(false);
+            app.set_saved_name(false);
             app.set_channel_error("".into());
             app.set_fan_setups(ModelRc::default());
             app.set_sensor_setup(SensorSetup::default());
@@ -391,7 +397,9 @@ impl Controller {
     }
 
     pub(super) fn quadro_failed(&mut self, query: u32, message: String) {
-        if let Some((target, _)) = self.quadro.pending.remove(&query) {
+        let mut naming = self.quadro.view == Some(DeviceView::Names);
+        if let Some((target, pending)) = self.quadro.pending.remove(&query) {
+            naming |= matches!(pending, Pending::Names(..));
             self.problem(&trf(
                 "{0}: {1}",
                 &[&Source::quadro(&target.serial).name, &message],
@@ -411,7 +419,7 @@ impl Controller {
             let app = window.global::<App>();
             self.quadro.edit = None;
             self.quadro.comparison = None;
-            if self.quadro.view == Some(DeviceView::Names) {
+            if naming {
                 self.quadro.names = None;
                 app.set_channel_names(ModelRc::default());
             }
@@ -517,7 +525,20 @@ impl Controller {
             app.set_setup_session(query as i32);
             self.show_setup(&app);
             self.show_quadro_comparison();
-            app.set_saved_setup(written_on.is_some());
+            let renamed = std::mem::take(&mut self.quadro.renamed);
+            app.set_saved_name(renamed);
+            app.set_saved_setup(written_on.is_some() || renamed);
+            if app.get_can_name_quadro()
+                && matches!(written_on, Some(DeviceView::Fans | DeviceView::Sensors))
+            {
+                self.quadro.names_stale = true;
+                app.set_channel_names(ModelRc::default());
+                let serial = serial.to_owned();
+                self.send(
+                    Request::ReadQuadroNames { serial, query },
+                    Awaiting::QuadroNames(query),
+                );
+            }
         }
     }
 
@@ -575,7 +596,19 @@ impl Controller {
         let Some(edit) = &self.quadro.edit else {
             return;
         };
-        let fans: Vec<_> = Fan::all().map(|fan| setup(&edit.after, fan)).collect();
+        let fans: Vec<_> = Fan::all()
+            .map(|fan| FanSetup {
+                limits_pending: [
+                    Setting::MinimumPower(fan),
+                    Setting::MaximumPower(fan),
+                    Setting::HoldMinimumPower(fan),
+                    Setting::FallbackPower(fan),
+                ]
+                .into_iter()
+                .any(|limit| edit.before.get(limit) != edit.after.get(limit)),
+                ..setup(&edit.after, fan)
+            })
+            .collect();
         app.set_fan_setups(fans.as_slice().into());
         app.set_sensor_setup(sensors(
             &edit.after,
@@ -712,6 +745,7 @@ impl Controller {
         };
         let app = window.global::<App>();
         if !app.get_can_edit_setup()
+            || app.get_naming()
             || app.get_other_fan() != fan
             || self.quadro.view != Some(DeviceView::Fans)
         {
@@ -740,6 +774,7 @@ impl Controller {
         };
         let app = window.global::<App>();
         if !app.get_can_edit_setup()
+            || app.get_naming()
             || app.get_other_fan() != fan
             || self.quadro.view != Some(DeviceView::Fans)
         {
@@ -773,7 +808,10 @@ impl Controller {
             return;
         };
         let app = window.global::<App>();
-        if !app.get_can_edit_setup() || self.quadro.view != Some(DeviceView::Sensors) {
+        if !app.get_can_edit_setup()
+            || app.get_naming()
+            || self.quadro.view != Some(DeviceView::Sensors)
+        {
             return;
         }
         let setting = match input {
@@ -792,7 +830,10 @@ impl Controller {
             return;
         };
         let app = window.global::<App>();
-        if !app.get_can_edit_setup() || self.quadro.view != Some(DeviceView::Sensors) {
+        if !app.get_can_edit_setup()
+            || app.get_naming()
+            || self.quadro.view != Some(DeviceView::Sensors)
+        {
             return;
         }
         self.quadro.flow_small_fittings = fittings == 1;
@@ -993,13 +1034,13 @@ impl Controller {
     }
 
     pub(super) fn restore_setup(&mut self, undo: bool) {
-        if self.quadro.view == Some(DeviceView::Names) {
-            return self.restore_names(undo);
-        }
         let Some(window) = self.window.upgrade() else {
             return;
         };
         let app = window.global::<App>();
+        if self.quadro.view == Some(DeviceView::Names) || app.get_naming() {
+            return self.restore_names(undo);
+        }
         if self.quadro.comparison.is_some() {
             if !undo {
                 self.quadro.comparison = None;
@@ -1027,7 +1068,8 @@ impl Controller {
 
     pub(super) fn apply_setup(&mut self, allow_low: bool, address: Option<FlowAddress>) {
         let Some(view) = self.quadro.view else { return };
-        if view == DeviceView::Names {
+        let naming = |window: crate::AppWindow| window.global::<App>().get_naming();
+        if view == DeviceView::Names || self.window.upgrade().is_some_and(naming) {
             return self.apply_names();
         }
         let (Some(window), Some(target), Some(edit)) = (
@@ -1126,6 +1168,7 @@ impl Controller {
         self.quadro.pending.insert(query, (target, edit));
         app.set_saving_setup(true);
         show_review(app, &[], &[]);
+        app.set_naming(false);
         app.set_can_restore_setup(false);
         let awaiting = if matches!(request, Request::ApplyQuadroNames { .. }) {
             Awaiting::QuadroNames(query)
@@ -1210,6 +1253,7 @@ pub(super) fn with_curve(config: FanConfig, temperatures: Vec<i32>, powers: Vec<
         temperatures: temperatures.as_slice().into(),
         powers: powers.as_slice().into(),
         points: points.as_slice().into(),
+        ..Default::default()
     }
 }
 

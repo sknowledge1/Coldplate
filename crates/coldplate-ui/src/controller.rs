@@ -67,6 +67,7 @@ const CURVE_TOP: f32 = 105.0;
 const CURRENT_TOP: f32 = 2000.0;
 
 struct Moment {
+    time: u64,
     status: Option<Status>,
     host: Vec<Option<i64>>,
 }
@@ -98,6 +99,7 @@ enum Awaiting {
     QuadroNames(u32),
     AquaeroSettings(u32),
     D5Settings(u32),
+    D5Names(u32),
     XtSettings(u32),
     Farbwerk(u32),
     HighFlow(u32),
@@ -118,6 +120,7 @@ enum Awaiting {
     HomeAssistant,
     Pairing,
     Lighting,
+    Exports,
     Other,
 }
 
@@ -173,6 +176,7 @@ pub struct Controller {
     device: Option<DeviceInfo>,
     octo_connection: Option<u64>,
     got_device_event: bool,
+    settings_arrived: bool,
     octo_view: u64,
     confirmed: Option<Settings>,
     shown: Option<Settings>,
@@ -373,6 +377,7 @@ impl Controller {
             device: None,
             octo_connection: None,
             got_device_event: false,
+            settings_arrived: false,
             octo_view: 0,
             confirmed: None,
             shown: None,
@@ -903,6 +908,11 @@ impl Controller {
         connect!(c, app, on_edit_d5_light, |this, field, value| this
             .edit_d5_light(&field, &value));
         connect!(c, app, on_save_d5_light, |this| this.save_d5_control(None));
+        connect!(c, app, on_edit_d5_name, |this, index, name| this
+            .edit_d5_name(index, name));
+        connect!(c, app, on_try_d5_name, |this, i, n| this.try_d5_name(i, &n));
+        connect!(c, app, on_change_d5_names, |this, action| this
+            .change_d5_names(&action));
         connect!(c, app, on_close_d5_backup, |this| this.close_d5_backup());
         connect!(c, app, on_preview_d5_page, |this, view| this
             .preview_d5_page(view));
@@ -1089,10 +1099,17 @@ impl Controller {
             ));
             return;
         }
+        if self.held_back(&request, &kind) {
+            return;
+        }
         if let Some(backend) = &self.backend {
             backend.send(request);
             self.awaiting.push_back(kind);
         }
+    }
+
+    pub fn awaits_reply(&self) -> bool {
+        !self.awaiting.is_empty()
     }
 
     pub fn note(&self, message: &str) {
@@ -1133,6 +1150,7 @@ impl Controller {
                     backend.connected(socket);
                 }
                 self.service_reached();
+                self.set_settings_arrived(false);
                 self.set_service_connected(true);
             }
             Incoming::Disconnected => {
@@ -1145,6 +1163,7 @@ impl Controller {
                 self.forget_requests();
                 self.forget_device();
                 self.history.clear();
+                self.set_settings_arrived(false);
                 self.set_service_connected(false);
                 self.refresh_static();
                 self.refresh_live();
@@ -1250,6 +1269,7 @@ impl Controller {
             window.global::<App>().set_can_calibrate_d5(false);
             window.global::<App>().set_can_edit_d5_flow(false);
             window.global::<App>().set_can_edit_d5_pages(false);
+            window.global::<App>().set_can_name_d5(false);
             window.global::<App>().set_can_limit_d5(false);
             window.global::<App>().set_can_keep_d5_profiles(false);
             window.global::<App>().set_can_edit_d5_fan(false);
@@ -1285,7 +1305,7 @@ impl Controller {
         }
         self.clear_quadro();
         self.disconnect_aquaero();
-        self.clear_d5();
+        self.disconnect_d5();
         self.clear_xt();
         self.disconnect_farbwerk();
         self.disconnect_flow();
@@ -1441,6 +1461,12 @@ impl Controller {
                 result,
                 ..
             } => self.d5_answer(&serial, query, result),
+            Event::D5NextNames {
+                serial,
+                query,
+                result,
+                ..
+            } => self.d5_names_answer(&serial, query, result),
             Event::AquastreamXtSettings {
                 serial,
                 query,
@@ -1646,6 +1672,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_edit_d5_pages(protocol >= coldplate_ipc::D5_NEXT_PAGES_SINCE);
+                    window
+                        .global::<App>()
+                        .set_can_name_d5(protocol >= coldplate_ipc::D5_NEXT_NAMES_SINCE);
                     window.global::<App>().set_can_keep_d5_profiles(
                         protocol >= coldplate_ipc::D5_NEXT_PROFILES_SINCE,
                     );
@@ -2067,6 +2096,7 @@ impl Controller {
                         | Awaiting::QuadroNames(_)
                         | Awaiting::AquaeroSettings(_)
                         | Awaiting::D5Settings(_)
+                        | Awaiting::D5Names(_)
                         | Awaiting::XtSettings(_)
                         | Awaiting::Farbwerk(_)
                         | Awaiting::HighFlow(_)
@@ -2090,6 +2120,11 @@ impl Controller {
             Some(Awaiting::D5Settings(query)) => {
                 if let Some(message) = failure {
                     self.d5_failure(query, message);
+                }
+            }
+            Some(Awaiting::D5Names(query)) => {
+                if let Some(message) = failure {
+                    self.d5_names_failure(query, message);
                 }
             }
             Some(Awaiting::XtSettings(query)) => {
@@ -2186,6 +2221,11 @@ impl Controller {
             }
             Some(Awaiting::Pairing) => self.pairing_settled(),
             Some(Awaiting::OctoChoice) => self.octo_choice_answered(),
+            Some(Awaiting::Exports) => {
+                if failure.is_some() {
+                    self.exports_refused();
+                }
+            }
             Some(Awaiting::Lighting) => {
                 if failure.is_some() {
                     self.refresh_led_settings();
@@ -3331,10 +3371,10 @@ fn fan_at(index: i32) -> Option<Fan> {
 
 fn moment(sample: coldplate_ipc::Sample) -> Moment {
     Moment {
+        time: sample.time,
         status: sample
             .report
-            .and_then(|report| hex::decode(&report))
-            .and_then(|bytes| Status::parse(&bytes).ok()),
+            .and_then(|report| Status::parse(&hex::decode(&report)?).ok()),
         host: sample.host,
     }
 }

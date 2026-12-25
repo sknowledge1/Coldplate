@@ -1,9 +1,9 @@
-import { Brightness, BrightnessMode, ColourPanel, EffectPicker, PageArea } from "workflow-lighting.slint";
+import { Brightness, BrightnessMode, ColourPanel, EffectPicker, PageArea, Strip, StripBar, StripRuler } from "workflow-lighting.slint";
 import { Theme } from "theme.slint";
-import { Toggle, Button, PageScroll, FocusRing, SelectableText } from "widgets.slint";
+import { Toggle, Button, KeyFocus, PageScroll, SelectableText } from "widgets.slint";
 import { PropLine, PropList } from "props.slint";
 import { ValueTree } from "value-tree.slint";
-import { App, Octo, LedBar } from "state.slint";
+import { App, Octo } from "state.slint";
 
 component Label inherits SelectableText {
     font-size: 12px;
@@ -11,204 +11,81 @@ component Label inherits SelectableText {
     vertical-alignment: center;
 }
 
-global Strip {
-    out property <int> leds: 90;
-}
+component StripHeader inherits Rectangle {
+    in property <int> strip;
+    in property <int> lanes;
+    in property <bool> open;
+    callback opened;
+    property <length> led: (self.width - 2px) / Strip.leds;
 
-component Bar inherits Rectangle {
-    in property <LedBar> bar;
-    in property <length> track;
-    in property <bool> selected;
-    property <int> shift;
-    property <bool> dragging;
-    property <int> head;
-    property <int> tail;
-    property <length> led: root.track / Strip.leds;
-    property <length> grip: Math.min(5px, Math.max(6px, root.bar.count * root.led) / 4);
-    property <length> end: (root.bar.count - root.head + root.tail) * root.led;
-
-    x: (root.bar.first + root.shift + root.head) * root.led;
-    width: Math.max(6px, (root.bar.count - root.head + root.tail) * root.led);
-    height: 18px;
-    border-radius: 3px;
-    border-width: root.selected ? 2px : 1px;
-    border-color: root.selected ? Theme.bright : Theme.field-border;
-    background: root.bar.colour;
-    accessible-role: list-item;
-    // i18n: what a screen reader says for an LED controller on the strip: {0} is its name, {1} its first LED, {2} its last
-    accessible-label: @tr("{0}: LEDs {1} to {2}", root.bar.name, root.bar.first + 1, root.bar.first + root.bar.count);
-    // i18n: read out for an LED controller on the strip
-    accessible-description: @tr("Left and right arrow move it, with Shift they change its length.");
-    accessible-item-selectable: true;
-    accessible-item-selected: root.selected;
+    height: root.open ? 23px : 52px + Math.max(1, root.lanes) * 5px;
+    accessible-role: button;
+    accessible-label: Octo.strip-rows[root.strip].name;
+    // i18n: read out for an LED strip that is folded to a summary
+    accessible-description: root.open ? "" : @tr("Opens the strip to choose or add a controller.");
+    accessible-enabled: !root.open;
+    accessible-expandable: true;
+    accessible-expanded: root.open;
     accessible-action-default => {
-        Octo.select-led(root.bar.controller);
+        if !root.open {
+            root.opened();
+        }
     }
 
     Rectangle {
-        x: 3px;
-        y: 2px;
-        width: Math.max(0px, parent.width - 6px);
-        height: parent.height - 4px;
-        border-radius: 2px;
-        background: #00000080;
-        visible: name.preferred-width + 8px < parent.width;
-        name := Text {
-            text: root.bar.name;
-            font-size: 10px;
-            color: #ffffff;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-            overflow: elide;
-            accessible-role: none;
+        x: -8px;
+        width: root.width + 16px;
+        border-radius: Theme.radius;
+        background: root.open ? transparent : touch.has-hover ? Theme.tile-hover : Theme.tile;
+        touch := TouchArea {
+            enabled: !root.open;
+            mouse-cursor: pointer;
+            clicked => { root.opened(); }
+        }
+        KeyFocus {
+            enabled: !root.open;
+            ring-radius: Theme.radius;
+            ring-gap: 0px;
+            activate => { root.opened(); }
         }
     }
 
-    keys := FocusScope {
-        enabled: root.visible;
-        focus-on-click: false;
-        key-pressed(event) => {
-            if event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
-                return reject;
-            }
-            if event.text == " " || event.text == Key.Return {
-                Octo.select-led(root.bar.controller);
-                return accept;
-            }
-            let by = event.text == Key.LeftArrow ? -1 : event.text == Key.RightArrow ? 1 : 0;
-            if by == 0 {
-                return reject;
-            }
-            if event.modifiers.shift {
-                let count = Math.clamp(root.bar.count + by, 1, Strip.leds - root.bar.first);
-                if count != root.bar.count {
-                    Octo.resize-led(root.bar.controller, root.bar.first, count);
-                }
-            } else {
-                let first = Math.clamp(root.bar.first + by, 0, Strip.leds - root.bar.count);
-                if first != root.bar.first {
-                    Octo.move-led(root.bar.controller, first);
-                }
-            }
-            accept
-        }
-    }
-
-    if keys.has-focus: FocusRing {
-        gap: 1px;
-    }
-
-    touch := TouchArea {
-        mouse-cursor: root.dragging ? grabbing : pointer;
-        moved => {
-            if self.pressed {
-                root.shift = Math.clamp(Math.round((self.mouse-x - self.pressed-x) / root.led) + root.shift, -root.bar.first, Strip.leds - root.bar.count - root.bar.first);
-                root.dragging = root.dragging || root.shift != 0;
-            }
-        }
-        pointer-event(event) => {
-            if event.kind == PointerEventKind.down {
-                root.dragging = false;
-                root.shift = 0;
-            }
-            if event.kind == PointerEventKind.up {
-                if root.dragging && root.shift != 0 {
-                    Octo.move-led(root.bar.controller, root.bar.first + root.shift);
-                } else {
-                    Octo.select-led(root.bar.controller);
-                }
-                root.dragging = false;
-                root.shift = 0;
-            }
-        }
-    }
-
-    head-grip := TouchArea {
+    Text {
         x: 0px;
-        width: root.grip;
-        mouse-cursor: ew-resize;
-        moved => {
-            if self.pressed {
-                root.head = Math.clamp(Math.round((self.mouse-x - self.pressed-x) / root.led) + root.head, -root.bar.first, root.bar.count - 1);
-            }
-        }
-        pointer-event(event) => {
-            if event.kind == PointerEventKind.down {
-                root.head = 0;
-            }
-            if event.kind == PointerEventKind.up {
-                if root.head != 0 {
-                    Octo.resize-led(root.bar.controller, root.bar.first + root.head, root.bar.count - root.head);
-                } else {
-                    Octo.select-led(root.bar.controller);
-                }
-                root.head = 0;
-            }
-        }
+        y: root.open ? 0px : 5px;
+        height: root.open ? 23px : 16px;
+        text: Octo.strip-rows[root.strip].name;
+        font-size: 12px;
+        color: Theme.text;
+        vertical-alignment: center;
+        accessible-role: none;
     }
 
-    tail-grip := TouchArea {
-        x: Math.max(0px, root.end - root.grip);
-        width: root.grip;
-        mouse-cursor: ew-resize;
-        moved => {
-            if self.pressed {
-                root.tail = Math.clamp(Math.round((self.mouse-x - self.pressed-x) / root.led) + root.tail, 1 - root.bar.count, Strip.leds - root.bar.first - root.bar.count);
-            }
-        }
-        pointer-event(event) => {
-            if event.kind == PointerEventKind.down {
-                root.tail = 0;
-            }
-            if event.kind == PointerEventKind.up {
-                if root.tail != 0 {
-                    Octo.resize-led(root.bar.controller, root.bar.first, root.bar.count + root.tail);
-                } else {
-                    Octo.select-led(root.bar.controller);
-                }
-                root.tail = 0;
-            }
-        }
-    }
-}
-
-component Timeline inherits Rectangle {
-    in property <int> strip;
-    in property <int> lanes;
-    property <length> track: self.width - 2px;
-
-    height: 22px + Math.max(1, root.lanes) * 22px;
-
-    for tick[index] in 18: Rectangle {
-        x: (index + 1) * 5 * root.track / Strip.leds - root.track / Strip.leds / 2;
-        y: 0px;
-        width: 1px;
-        height: 16px + Math.max(1, root.lanes) * 22px;
-        background: Theme.field-border;
-        Text {
-            x: 3px;
-            y: 0px;
+    if !root.open: Rectangle {
+        for tick[index] in 18: Text {
+            x: ((index + 1) * 5 - 0.5) * root.led - self.width / 2;
+            y: 21px;
             text: (index + 1) * 5;
             font-size: 10px;
             color: Theme.text-dim;
+            accessible-role: none;
         }
-    }
-
-    track := Rectangle {
-        y: 18px;
-        height: parent.height - 18px;
-        border-width: 1px;
-        border-color: Theme.field-border;
-        background: Theme.field;
-        accessible-role: AccessibleRole.list;
-        // i18n: a screen reader's name for the strip on which the LED controllers are placed
-        accessible-label: @tr("LED Controllers");
-        for bar in Octo.led-bars: Bar {
+        for mark[index] in Strip.leds: Rectangle {
+            x: (index + 0.15) * root.led;
+            y: 36px;
+            width: 0.7 * root.led;
+            height: 6px;
+            background: Theme.line;
+        }
+        for bar in Octo.led-bars: Rectangle {
             visible: bar.strip == root.strip;
-            y: 2px + bar.lane * 22px;
-            bar: bar;
-            track: root.track;
-            selected: bar.controller == Octo.led-selected;
+            x: bar.first * root.led;
+            y: 46px + bar.lane * 5px;
+            width: Math.max(3px, bar.count * root.led - 2px);
+            height: 5px;
+            border-width: 1px;
+            border-color: Theme.field-border;
+            background: bar.colour;
         }
     }
 }
@@ -276,47 +153,39 @@ export component RgbpxPage inherits Rectangle {
                     spacing: 12px;
                     for room[strip] in Octo.strip-has-room: VerticalLayout {
                         spacing: 6px;
-                        HorizontalLayout {
-                            spacing: 10px;
-                            height: 23px;
-                            if root.expanded < 0 || strip == root.expanded: Label {
-                                width: 80px;
-                                text: Octo.strip-rows[strip].name;
-                            }
-                            if root.expanded >= 0 && strip != root.expanded: Button {
-                                text: Octo.strip-rows[strip].name;
-                                clicked => { root.expand(strip); }
+                        Rectangle {
+                            height: header.height;
+                            header := StripHeader {
+                                x: 0px;
+                                width: self.open ? 78px : parent.width;
+                                strip: strip;
+                                lanes: Octo.strip-lanes[strip];
+                                open: strip == root.expanded;
+                                opened => { root.expand(strip); }
                             }
 
-                            add-button := Button {
+                            if strip == root.expanded: Button {
+                                x: 90px;
                                 text: @tr("Add a Controller");
                                 enabled: room;
                                 clicked => {
                                     Octo.add-led(strip);
                                 }
                             }
-
-                            Rectangle {
-                                if root.expanded >= 0 && strip != root.expanded: Rectangle {
-                                    for bar in Octo.led-bars: Rectangle {
-                                        visible: bar.strip == strip;
-                                        x: bar.first * parent.width / Strip.leds;
-                                        y: 2px + bar.lane * 3px;
-                                        width: Math.max(1px, bar.count * parent.width / Strip.leds - 2px);
-                                        height: 3px;
-                                        background: bar.colour;
-                                    }
-                                    TouchArea {
-                                        mouse-cursor: pointer;
-                                        clicked => { root.expand(strip); }
-                                    }
-                                }
-                            }
                         }
 
-                        if root.expanded < 0 || strip == root.expanded: Timeline {
-                            strip: strip;
+                        if strip == root.expanded: ruler := StripRuler {
                             lanes: Octo.strip-lanes[strip];
+                            for bar in Octo.led-bars: StripBar {
+                                visible: bar.strip == strip;
+                                y: 2px + bar.lane * 22px;
+                                bar: bar;
+                                track: ruler.track;
+                                selected: bar.controller == Octo.led-selected;
+                                select => { Octo.select-led(bar.controller); }
+                                move(first) => { Octo.move-led(bar.controller, first); }
+                                resize(first, count) => { Octo.resize-led(bar.controller, first, count); }
+                            }
                         }
                     }
                 }

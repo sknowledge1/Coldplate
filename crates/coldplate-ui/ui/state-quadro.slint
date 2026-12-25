@@ -13,6 +13,14 @@ export struct QuadroLight {
     count: int,
     colours: [color],
     effects: EffectChoices,
+    colour: color,
+    lane: int,
+    used: bool,
+    removing: bool,
+    movable: bool,
+    add: int,
+    duplicate: string,
+    remove: string,
 }
 
 export struct QuadroChange {
