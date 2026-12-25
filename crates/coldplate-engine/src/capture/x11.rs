@@ -9,7 +9,7 @@ use x11rb::protocol::shm::{self, ConnectionExt as _};
 use x11rb::protocol::xproto::{ConnectionExt as _, ImageFormat, ImageOrder, VisualClass, Window};
 use x11rb::rust_connection::RustConnection;
 
-use super::{Layout, PACE, TICK};
+use super::{BLOCK, Layout, PACE, Picture, RGB, TICK};
 
 fn refused(error: &impl std::fmt::Display) -> String {
     // i18n: why the screen cannot be captured; {0} is what the X server said went wrong
@@ -103,10 +103,7 @@ impl Drop for Segment {
     }
 }
 
-pub(super) fn run(
-    stop: &AtomicBool,
-    publish: &mut impl FnMut(usize, usize, &[u8]),
-) -> Result<(), String> {
+pub(super) fn run(stop: &AtomicBool, publish: &mut impl FnMut(Picture)) -> Result<(), String> {
     let (connection, number) = x11rb::connect(None).map_err(|error| {
         // i18n: why the screen cannot be captured; {0} is what the system said went wrong
         trf("the X display cannot be reached: {0}", &[&error])
@@ -118,15 +115,14 @@ pub(super) fn run(
         .and_then(|cookie| cookie.reply().ok())
         .is_some_and(|version| (version.major_version, version.minor_version) >= (1, 2));
     let mut segment: Option<Segment> = None;
-    let mut rgb = Vec::new();
     let mut failed_before = false;
     while !stop.load(Ordering::Relaxed) {
         let began = Instant::now();
-        match grab(&connection, &screen, &mut shared, &mut segment, &mut rgb) {
+        match grab(&connection, &screen, &mut shared, &mut segment) {
             Ok(_) if stop.load(Ordering::Relaxed) => break,
-            Ok((width, height)) => {
+            Ok(picture) => {
                 failed_before = false;
-                publish(width, height, &rgb);
+                publish(picture);
             }
             Err(Grab::Fatal(problem)) => return Err(problem),
             Err(Grab::Again(problem)) if failed_before => return Err(problem),
@@ -184,7 +180,7 @@ fn screen(connection: &RustConnection, number: usize) -> Result<Screen, String> 
         })
     };
     let pixels = match (byte_of(masks[0]), byte_of(masks[1]), byte_of(masks[2])) {
-        (Some(red), Some(green), Some(blue)) => Pixels::Bytes(Layout {
+        (Some(red), Some(green), Some(blue)) if bytes > 2 => Pixels::Bytes(Layout {
             bytes,
             red,
             green,
@@ -215,8 +211,7 @@ fn grab(
     screen: &Screen,
     shared: &mut bool,
     segment: &mut Option<Segment>,
-    rgb: &mut Vec<u8>,
-) -> Result<(usize, usize), Grab> {
+) -> Result<Picture, Grab> {
     let geometry = connection
         .get_geometry(screen.root)
         .map_err(|error| Grab::Fatal(refused(&error)))?
@@ -285,22 +280,27 @@ fn grab(
         Image::Shared(bytes) => bytes,
         Image::Owned(bytes) => bytes.as_slice(),
     };
-    match screen.pixels {
-        Pixels::Bytes(layout) => super::pack(source, (width, height), stride, layout, rgb),
+    Ok(read(source, (width, height), stride, screen.pixels))
+}
+
+fn read(source: &[u8], (width, height): (usize, usize), stride: usize, pixels: Pixels) -> Picture {
+    match pixels {
+        Pixels::Bytes(layout) => Picture::read(source, (width, height), stride, layout),
         Pixels::Masks {
             bytes,
             first_high,
             masks,
-        } => unpack(
-            source,
-            (width, height),
-            stride,
-            (bytes, first_high),
-            masks,
-            rgb,
-        ),
+        } => {
+            let mut picture = Picture::empty((width, height));
+            let mut rgb = Vec::new();
+            for band in source.chunks(stride * BLOCK).take(picture.rows) {
+                let size = (width, BLOCK);
+                unpack(band, size, stride, (bytes, first_high), masks, &mut rgb);
+                picture.add(&rgb, width * RGB.bytes, RGB);
+            }
+            picture
+        }
     }
-    Ok((width, height))
 }
 
 enum Image<'a> {
@@ -341,6 +341,46 @@ fn unpack(
                 let level = (value & mask) >> shift;
                 *channel =
                     u8::try_from(u64::from(level) * 255 / u64::from(most)).unwrap_or(u8::MAX);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::capture::tests::{noise, pixel_by_pixel};
+
+    #[test]
+    fn colours_that_are_not_whole_bytes_keep_their_block_means() {
+        for (bytes, masks) in [
+            (2_usize, [0xF800, 0x07E0, 0x001F]),
+            (2, [0x7C00, 0x03E0, 0x001F]),
+            (4, [0x3FF0_0000, 0x000F_FC00, 0x0000_03FF]),
+        ] {
+            for first_high in [false, true] {
+                let (width, height) = (333, 77);
+                let stride = (width * bytes).next_multiple_of(4);
+                let source = noise(stride * (height - 1) + width * bytes, 0x9E37_79B9);
+                let expected = pixel_by_pixel((width, height), |x, y| {
+                    let at = y * stride + x * bytes;
+                    let mut pixel = source[at..at + bytes].to_vec();
+                    if first_high {
+                        pixel.reverse();
+                    }
+                    pixel.resize(4, 0);
+                    let value = u32::from_le_bytes([pixel[0], pixel[1], pixel[2], pixel[3]]);
+                    masks.map(|mask: u32| {
+                        let shift = mask.trailing_zeros();
+                        (((value & mask) >> shift) * 255 / (mask >> shift)) as u8
+                    })
+                });
+                let pixels = Pixels::Masks {
+                    bytes,
+                    first_high,
+                    masks,
+                };
+                assert!(read(&source, (width, height), stride, pixels) == expected);
             }
         }
     }

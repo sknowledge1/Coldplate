@@ -8,6 +8,9 @@ use libloading::Library;
 
 use super::{Layout, Picture};
 
+#[cfg(test)]
+mod tests;
+
 type Pointer = *mut c_void;
 
 const LIBRARY: &str = "libpipewire-0.3.so.0";
@@ -20,6 +23,7 @@ const STATE_PAUSED: c_int = 2;
 const STATE_STREAMING: c_int = 3;
 const STALLED: Duration = Duration::from_secs(10);
 const CHUNK_CORRUPTED: i32 = 1;
+const ENOUGH_TO_HOLD_ONE: usize = 3;
 
 const POD_ID: u32 = 3;
 const POD_RECTANGLE: u32 = 10;
@@ -83,6 +87,8 @@ pub(super) struct Api {
     loop_get: LoopGet,
     loop_start: LoopStart,
     loop_stop: LoopCall,
+    loop_lock: LoopCall,
+    loop_unlock: LoopCall,
     loop_destroy: LoopCall,
     context_new: ContextNew,
     context_destroy: LoopCall,
@@ -126,6 +132,8 @@ impl Api {
                 loop_get: *library.get(b"pw_thread_loop_get_loop\0")?,
                 loop_start: *library.get(b"pw_thread_loop_start\0")?,
                 loop_stop: *library.get(b"pw_thread_loop_stop\0")?,
+                loop_lock: *library.get(b"pw_thread_loop_lock\0")?,
+                loop_unlock: *library.get(b"pw_thread_loop_unlock\0")?,
                 loop_destroy: *library.get(b"pw_thread_loop_destroy\0")?,
                 context_new: *library.get(b"pw_context_new\0")?,
                 context_destroy: *library.get(b"pw_context_destroy\0")?,
@@ -171,8 +179,8 @@ static EVENTS: Events = Events {
     control_info: None,
     io_changed: None,
     param_changed: Some(param_changed),
-    add_buffer: None,
-    remove_buffer: None,
+    add_buffer: Some(add_buffer),
+    remove_buffer: Some(remove_buffer),
     process: Some(process),
     drained: None,
 };
@@ -216,10 +224,32 @@ struct Format {
     layout: Option<Layout>,
 }
 
+struct Frame {
+    buffer: *mut Buffer,
+    pixels: *const [u8],
+    size: (usize, usize),
+    stride: usize,
+    layout: Layout,
+}
+
+impl Frame {
+    unsafe fn read(&self) -> Picture {
+        // SAFETY: the caller holds the buffer, so its block stays mapped and
+        // unchanged, and `find` checked that the picture lies within it.
+        let pixels = unsafe { &*self.pixels };
+        Picture::read(pixels, self.size, self.stride, self.layout)
+    }
+}
+
+enum Fresh {
+    Held(Frame),
+    Read(Picture),
+}
+
 #[derive(Default)]
 struct Slot {
-    fresh: Option<Picture>,
-    spare: Vec<u8>,
+    fresh: Option<Fresh>,
+    buffers: usize,
     format: Option<Format>,
     streaming: bool,
     paused: Option<Instant>,
@@ -354,16 +384,16 @@ impl Stream {
         unsafe { &*self.shared }
     }
 
-    pub(super) fn next(&self, wait: Duration) -> Result<Option<Picture>, String> {
+    pub(super) fn ready(&self, wait: Duration) -> Result<bool, String> {
         let shared = self.shared();
-        let (mut slot, _) = shared
+        let (slot, _) = shared
             .ready
             .wait_timeout_while(shared.slot(), wait, |slot| {
                 slot.fresh.is_none() && slot.ended.is_none()
             })
             .unwrap_or_else(PoisonError::into_inner);
-        if let Some(picture) = slot.fresh.take() {
-            return Ok(Some(picture));
+        if slot.fresh.is_some() {
+            return Ok(true);
         }
         if let Some(problem) = &slot.ended {
             return Err(problem.clone());
@@ -371,11 +401,30 @@ impl Stream {
         if slot.paused.is_some_and(|since| since.elapsed() > STALLED) {
             return Err(super::ended());
         }
-        Ok(None)
+        Ok(false)
     }
 
-    pub(super) fn give_back(&self, picture: Picture) {
-        self.shared().slot().spare = picture.rgb;
+    pub(super) fn take(&self) -> Option<Picture> {
+        let api = self.api;
+        // SAFETY: the loop lives as long as `self`, and this thread is not
+        // the loop's own.
+        unsafe { (api.loop_lock)(self.looper) };
+        let fresh = self.shared().slot().fresh.take();
+        let picture = fresh.map(|fresh| match fresh {
+            Fresh::Read(picture) => picture,
+            Fresh::Held(frame) => {
+                // SAFETY: the locked loop cannot remove the held buffer,
+                // which then goes back to its stream, once.
+                unsafe {
+                    let picture = frame.read();
+                    (api.queue)(self.stream, frame.buffer);
+                    picture
+                }
+            }
+        });
+        // SAFETY: this thread locked the loop above.
+        unsafe { (api.loop_unlock)(self.looper) };
+        picture
     }
 }
 
@@ -467,6 +516,26 @@ unsafe extern "C" fn param_changed(data: Pointer, id: u32, param: *const c_void)
     }
 }
 
+unsafe extern "C" fn add_buffer(data: Pointer, _buffer: *mut Buffer) {
+    // SAFETY: `data` is the `Shared` the stream was given, which outlives it.
+    let shared = unsafe { &*data.cast::<Shared>() };
+    shared.slot().buffers += 1;
+}
+
+unsafe extern "C" fn remove_buffer(data: Pointer, buffer: *mut Buffer) {
+    // SAFETY: `data` is the `Shared` the stream was given, which outlives it.
+    let shared = unsafe { &*data.cast::<Shared>() };
+    let mut slot = shared.slot();
+    slot.buffers = slot.buffers.saturating_sub(1);
+    if let Some(Fresh::Held(frame)) = &slot.fresh
+        && frame.buffer == buffer
+    {
+        // SAFETY: PipeWire unmaps the buffer only after this call.
+        let picture = unsafe { frame.read() };
+        slot.fresh = Some(Fresh::Read(picture));
+    }
+}
+
 unsafe extern "C" fn process(data: Pointer) {
     // SAFETY: `data` is the `Shared` the stream was given, which outlives it.
     let shared = unsafe { &*data.cast::<Shared>() };
@@ -476,56 +545,56 @@ unsafe extern "C" fn process(data: Pointer) {
     if buffer.is_null() {
         return;
     }
-    let wanted = {
-        let mut slot = shared.slot();
-        match slot.format {
-            Some(format) if slot.ended.is_none() => Some((format, std::mem::take(&mut slot.spare))),
-            _ => None,
-        }
+    // SAFETY: each buffer given here was dequeued from the stream and goes
+    // back to it once.
+    let give_back = |buffer| unsafe { (api.queue)(shared.stream, buffer) };
+    let (format, hold) = {
+        let slot = shared.slot();
+        let format = slot.format.filter(|_| slot.ended.is_none());
+        (format, slot.buffers >= ENOUGH_TO_HOLD_ONE)
     };
-    let Some((format, mut rgb)) = wanted else {
-        // SAFETY: the buffer goes back to the stream it came from, once.
-        unsafe { (api.queue)(shared.stream, buffer) };
+    let Some(format) = format else {
+        give_back(buffer);
         return;
     };
     // SAFETY: the buffer was dequeued from the stream and is ours until it
-    // is queued again just after.
-    let copied = unsafe { copy(buffer, format, &mut rgb) };
-    // SAFETY: the buffer goes back to the stream it came from, once.
-    unsafe { (api.queue)(shared.stream, buffer) };
-    let mut slot = shared.slot();
-    match copied {
-        Copied::Picture => {
-            if let Some(previous) = slot.fresh.replace(Picture {
-                width: format.width,
-                height: format.height,
-                rgb,
-            }) {
-                slot.spare = previous.rgb;
-            }
-            drop(slot);
-            shared.ready.notify_all();
+    // is queued again.
+    let frame = match unsafe { find(buffer, format) } {
+        Found::Frame(frame) => frame,
+        Found::Nothing => {
+            give_back(buffer);
+            return;
         }
-        Copied::Nothing => {
-            slot.spare = rgb;
-        }
-        Copied::Unreadable => {
-            slot.spare = rgb;
-            drop(slot);
+        Found::Unreadable => {
+            give_back(buffer);
             shared.end(unreadable());
+            return;
         }
+    };
+    let fresh = if hold {
+        Fresh::Held(frame)
+    } else {
+        // SAFETY: the buffer is still ours.
+        let picture = unsafe { frame.read() };
+        give_back(buffer);
+        Fresh::Read(picture)
+    };
+    let previous = shared.slot().fresh.replace(fresh);
+    shared.ready.notify_all();
+    if let Some(Fresh::Held(frame)) = previous {
+        give_back(frame.buffer);
     }
 }
 
-enum Copied {
-    Picture,
+enum Found {
+    Frame(Frame),
     Nothing,
     Unreadable,
 }
 
-unsafe fn copy(buffer: *mut Buffer, format: Format, rgb: &mut Vec<u8>) -> Copied {
+unsafe fn find(buffer: *mut Buffer, format: Format) -> Found {
     let Some(layout) = format.layout else {
-        return Copied::Unreadable;
+        return Found::Unreadable;
     };
     // SAFETY: a dequeued buffer points to its SPA buffer, whose first data
     // block and chunk stay valid until the buffer is queued again.
@@ -539,13 +608,13 @@ unsafe fn copy(buffer: *mut Buffer, format: Format, rgb: &mut Vec<u8>) -> Copied
         })
     };
     let Some((data, chunk)) = blocks else {
-        return Copied::Nothing;
+        return Found::Nothing;
     };
     if data.data.is_null() {
-        return Copied::Unreadable;
+        return Found::Unreadable;
     }
     if chunk.size == 0 || chunk.flags & CHUNK_CORRUPTED != 0 {
-        return Copied::Nothing;
+        return Found::Nothing;
     }
     let (width, height) = (format.width, format.height);
     let row = width.saturating_mul(layout.bytes);
@@ -562,13 +631,18 @@ unsafe fn copy(buffer: *mut Buffer, format: Format, rgb: &mut Vec<u8>) -> Copied
     let Some(needed) =
         needed.filter(|needed| stride >= row && offset.saturating_add(*needed) <= maxsize)
     else {
-        return Copied::Nothing;
+        return Found::Nothing;
     };
     // SAFETY: the mapped block holds `maxsize` bytes, and the picture lies
     // within them, as checked above.
-    let source = unsafe { std::slice::from_raw_parts(data.data.cast::<u8>().add(offset), needed) };
-    super::pack(source, (width, height), stride, layout, rgb);
-    Copied::Picture
+    let first = unsafe { data.data.cast::<u8>().add(offset) };
+    Found::Frame(Frame {
+        buffer,
+        pixels: std::ptr::slice_from_raw_parts(first, needed),
+        size: (width, height),
+        stride,
+        layout,
+    })
 }
 
 fn words(pod: &[u8], at: usize) -> Option<u32> {
