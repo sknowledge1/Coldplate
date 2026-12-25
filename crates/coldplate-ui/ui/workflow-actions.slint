@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Button, SelectableText } from "widgets.slint";
+import { Button, Numbers, SelectableText } from "widgets.slint";
 
 export global Review {
     in-out property <bool> open;
@@ -95,7 +95,7 @@ export component PendingBar inherits Rectangle {
         root.requested = PendingAction.none;
         if root.requested-key != root.action-key { return; }
         if root.due == PendingAction.discard { root.discard(); }
-        if root.due == PendingAction.review && root.allowed { root.review(); }
+        if root.due == PendingAction.review && root.allowed && !Numbers.refused-by-press { root.review(); }
     }
     height: max(44px, row.preferred-height);
     background: Theme.panel-header;

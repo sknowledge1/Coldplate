@@ -90,7 +90,7 @@ def validate_controller(device):
             require(uint(opts.get("step", 1)), key)
             require(f["unit"] in ("", "s", "K", "%"), key)
             if device["model"] == "quadro":
-                require(not opts and f["min"] == 0, key)
+                require(opts.keys() <= {"max"} and f["min"] == 0, key)
         mask = f["mask"] if encoding == "bit" else 255
         require(uint(mask, 255) and (encoding != "bit" or mask.bit_count() == 1), key)
         width = 2 if encoding.endswith("be") else 1

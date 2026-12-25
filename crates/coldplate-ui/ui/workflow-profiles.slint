@@ -105,6 +105,7 @@ component ProfilePanel inherits Rectangle {
     callback rename(string);
     callback save();
     in property <ProfileInfo> profile;
+    in property <int> name-limit;
     property <bool> folded;
     in property <length> page-width;
     in property <length> page-height;
@@ -164,6 +165,7 @@ component ProfilePanel inherits Rectangle {
                                 label: @tr("Name");
                                 value: root.draft;
                                 select-on-focus: true;
+                                max-length: root.name-limit;
                                 live: true;
                                 edited(text) => { root.draft = text; }
                                 accepted => { name-ok.clicked(); }
@@ -272,6 +274,7 @@ export component ProfileList inherits VerticalLayout {
     in property <int> active-profile;
     in property <bool> profile-modified;
     in property <string> hint;
+    in property <int> name-limit: 64;
     callback choose(int);
     callback rename(int, string);
     callback save(int);
@@ -324,6 +327,7 @@ export component ProfileList inherits VerticalLayout {
         page-width: root.page-width;
         page-height: root.page-height;
         profile: profile;
+        name-limit: root.name-limit;
     }
 }
 

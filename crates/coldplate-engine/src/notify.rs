@@ -89,6 +89,10 @@ impl Notify {
         self.send("READY=1");
     }
 
+    pub fn successor(&self, process: u32) {
+        self.send(&format!("READY=1\nMAINPID={process}"));
+    }
+
     pub fn stopping(&self) {
         self.send("STOPPING=1");
     }

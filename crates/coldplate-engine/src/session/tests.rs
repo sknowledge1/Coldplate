@@ -758,6 +758,7 @@ fn load_waiting_behind_the_restart_question(f: &mut Fixture, found: Settings) ->
     let chosen = Request::SwitchGlobalProfile {
         profile: 2,
         again: false,
+        ask: false,
     };
     assert_eq!(f.session.handle(chosen, None, f.start).reply, [Event::Done]);
     let profile_1 = std::mem::replace(&mut f.port.settings, found);

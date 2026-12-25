@@ -105,6 +105,7 @@ component Block inherits Rectangle {
     callback wire-start();
     callback wire-end(port: int);
     property <int> edited-port: -1;
+    property <int> returned-port: -1;
     property <length> symbol-width: symbol-measure.preferred-width;
 
     x: block.x;
@@ -341,6 +342,12 @@ component Block inherits Rectangle {
                     root.edited-port = index;
                 }
                 KeyFocus {
+                    init => {
+                        if root.returned-port == index {
+                            root.returned-port = -1;
+                            self.show-focus();
+                        }
+                    }
                     activate => {
                         root.edited-port = index;
                     }
@@ -364,6 +371,10 @@ component Block inherits Rectangle {
                 Play.set-port(block.id, index, text);
             }
             left => {
+                root.edited-port = -1;
+            }
+            accepted => {
+                root.returned-port = index;
                 root.edited-port = -1;
             }
         }

@@ -33,6 +33,16 @@ impl Time for Arc<Fake> {
 
 thread_local! {
     static STAND_IN: RefCell<Option<(String, Arc<Fake>)>> = const { RefCell::new(None) };
+    static OPENED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+pub(in crate::send) fn open(address: &str) -> bool {
+    OPENED.with_borrow_mut(|opened| opened.push(address.into()));
+    true
+}
+
+pub(crate) fn opened() -> Vec<String> {
+    OPENED.take()
 }
 
 pub(crate) fn stand_for_github(address: &str, time: &Arc<Fake>) {
