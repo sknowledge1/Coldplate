@@ -518,7 +518,7 @@ The collector reads USB directly without starting the service. Its requests
 share the 200 ms spacing with other programs.
 
 One [table](../collect_devices/source/families.rs) says what each model's reports hold.
-Fixed [rules](../collect_devices/source/mask.rs) replace serial numbers and names.
+Fixed [rules](../collect_devices/source/mask.rs) replace serial numbers and the names a device stores.
 The [writer](../collect_devices/source/folder.rs) then rebuilds every report from
 its files. It stops if an unexpected byte differs.
 On Windows, the collector [asks the USB hub](../collect_devices/source/Windows/usb.rs)

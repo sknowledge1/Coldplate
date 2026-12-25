@@ -9371,6 +9371,10 @@ msgstr ""
 msgid "No serial numbers or custom names. Nothing is changed or sent without your yes."
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "No serial numbers. Names you typed can remain. Nothing is changed or sent without your yes."
+msgstr ""
+
 #. the first choice of the sound an output action plays
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "No sound"
