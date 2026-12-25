@@ -298,6 +298,36 @@ impl FanOverride {
         }
     }
 
+    pub fn input_id(fan: u8, part: usize) -> String {
+        let part = ["input-offset", "output-offset", "output-scale"][part];
+        format!("fan{fan}-{part}")
+    }
+
+    pub fn linked_to_inputs(&self, fan: u8, parts: [bool; 3]) -> Self {
+        let mut linked = if self.linked {
+            self.clone()
+        } else {
+            Self {
+                input_source: String::new(),
+                output_source: String::new(),
+                scale_source: String::new(),
+                ..self.clone()
+            }
+        };
+        linked.linked = true;
+        let sources = [
+            &mut linked.input_source,
+            &mut linked.output_source,
+            &mut linked.scale_source,
+        ];
+        for (part, source) in sources.into_iter().enumerate() {
+            if parts[part] {
+                *source = format!("host/input/{}", Self::input_id(fan, part));
+            }
+        }
+        linked
+    }
+
     pub fn now(
         &self,
         read: &dyn Fn(&str) -> Option<f64>,
