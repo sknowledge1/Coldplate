@@ -35,7 +35,7 @@ Only real hardware can establish physical behaviour.
 Add the USB identity, kind, report sizes and firmware to
 [definitions](../../crates/coldplate-proto/definitions).
 Run `python3 tools/regenerate.py` to update the registry, report capabilities,
-[reference](controller-fields.md), support table and translation template.
+[reference](controller-fields.md) and support table.
 Compare with a capture.
 
 In a definition, `tested` lists firmware Coldplate itself was tried on.
