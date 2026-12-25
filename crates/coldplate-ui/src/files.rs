@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::fs;
 use std::rc::{Rc, Weak};
 
 use coldplate_ipc::folders::Folders;
@@ -216,15 +217,13 @@ async fn import_page(controller: Weak<RefCell<Controller>>, session: u64, replac
     let Some(file) = chosen else {
         return;
     };
-    let result = String::from_utf8(file.read().await)
-        .map_err(|_| tr("This file is not text."))
-        .and_then(|text| {
-            controller.upgrade().map_or(Ok(()), |controller| {
-                controller
-                    .borrow_mut()
-                    .import_page_file(session, &text, replace)
-            })
-        });
+    let result = read_text(&file).and_then(|text| {
+        controller.upgrade().map_or(Ok(()), |controller| {
+            controller
+                .borrow_mut()
+                .import_page_file(session, &text, replace)
+        })
+    });
     if let Err(error) = result {
         report(
             &controller,
@@ -232,6 +231,11 @@ async fn import_page(controller: Weak<RefCell<Controller>>, session: u64, replac
             &trf("Cannot import {0}: {1}", &[&file.file_name(), &error]),
         );
     }
+}
+
+fn read_text(file: &rfd::FileHandle) -> Result<String, String> {
+    let bytes = fs::read(file.path()).map_err(|error| error.to_string())?;
+    String::from_utf8(bytes).map_err(|_| tr("This file is not text."))
 }
 
 fn item_filter(kind: i32) -> String {
@@ -331,13 +335,11 @@ async fn import_item(controller: Weak<RefCell<Controller>>, kind: i32) {
     let Some(file) = chosen else {
         return;
     };
-    let result = String::from_utf8(file.read().await)
-        .map_err(|_| tr("This file is not text."))
-        .and_then(|text| {
-            controller.upgrade().map_or(Ok(()), |controller| {
-                controller.borrow_mut().import_item_text(kind, &text)
-            })
-        });
+    let result = read_text(&file).and_then(|text| {
+        controller.upgrade().map_or(Ok(()), |controller| {
+            controller.borrow_mut().import_item_text(kind, &text)
+        })
+    });
     if let Err(error) = result {
         report(
             &controller,
@@ -742,9 +744,13 @@ async fn import(controller: Weak<RefCell<Controller>>, session: u64) {
     let Some(file) = chosen else {
         return;
     };
-    let parsed = String::from_utf8(file.read().await)
-        // i18n: what is wrong with a file, said after "Cannot import (its name):"
-        .map_err(|_| tr("this file is not text"))
+    let parsed = fs::read(file.path())
+        .map_err(|error| error.to_string())
+        .and_then(|bytes| {
+            String::from_utf8(bytes)
+                // i18n: what is wrong with a file, said after "Cannot import (its name):"
+                .map_err(|_| tr("this file is not text"))
+        })
         .and_then(|text| Backup::from_xml(&text).map_err(|error| error.to_string()));
     match parsed {
         Ok(backup) => {

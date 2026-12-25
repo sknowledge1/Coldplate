@@ -1039,6 +1039,11 @@ msgstr ""
 msgid "All presets are in use, so no preset and no fan is tested."
 msgstr ""
 
+#. asked before deleting; {0} is the name of a data log
+#: crates/coldplate-ui/src/controller/data.rs
+msgid "All readings of the log {0} are deleted for good. Delete them?"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "All supported settings already match. Nothing will be written."
 msgstr ""
@@ -1964,6 +1969,7 @@ msgstr ""
 #: crates/coldplate-ui/ui/aquaero-follow.slint
 #: crates/coldplate-ui/ui/controller-source.slint
 #: crates/coldplate-ui/ui/d5next-lighting.slint
+#: crates/coldplate-ui/ui/delete-question.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 #: crates/coldplate-ui/ui/system-page.slint
@@ -2547,6 +2553,12 @@ msgstr ""
 #. {0} lists the numbers of OCTO outputs that will receive fan overrides
 #: crates/coldplate-ipc/src/choice.rs
 msgid "Check the wiring on outputs {0}. This computer will override their fan settings."
+msgstr ""
+
+#. the heading of a question before a device profile is switched; the reasons follow
+#: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/app.slint
+msgid "Check this profile before you load it."
 msgstr ""
 
 #. printed by coldplatectl octo remember, before the OCTO is chosen
@@ -4664,6 +4676,7 @@ msgstr ""
 msgid "Delay in seconds"
 msgstr ""
 
+#: crates/coldplate-ui/ui/delete-question.slint
 #: crates/coldplate-ui/ui/log-pages.slint
 #: crates/coldplate-ui/ui/overview-page.slint
 #: crates/coldplate-ui/ui/play-pages.slint
@@ -9099,7 +9112,6 @@ msgstr ""
 #: collect_devices/source/folder/same.rs
 #: collect_devices/source/terminal.rs
 #: crates/coldplate-ui/src/controller/highflow.rs
-#: crates/coldplate-ui/ui/log-pages.slint
 msgid "No"
 msgstr ""
 
@@ -9379,6 +9391,10 @@ msgstr ""
 
 #: collect_devices/source/collector.slint
 msgid "No serial numbers or custom names. Nothing is changed or sent without your yes."
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "No serial numbers. Names you typed can remain. Nothing is changed or sent without your yes."
 msgstr ""
 
 #. the first choice of the sound an output action plays
@@ -11280,6 +11296,11 @@ msgstr ""
 #. a line of the question before a copy; {0} a device profile's number
 #: crates/coldplate-ui/src/controller/alarms.rs
 msgid "Profile {0} has no stored copy and is left as it is."
+msgstr ""
+
+#. a line of the event log; {0} is the number of a device profile, {1} the number of a pump output, {2} and {3} are powers in percent
+#: crates/coldplate-engine/src/session/writes.rs
+msgid "Profile {0} was loaded. Pump output {1} can now go down to {2} %, before it was {3} %."
 msgstr ""
 
 #. a line of the event log and a notification; {0} is the number of a device profile
@@ -16018,6 +16039,11 @@ msgstr ""
 msgid "The log {0}"
 msgstr ""
 
+#. asked before deleting; {0} is the name of a data log
+#: crates/coldplate-ui/src/controller/data.rs
+msgid "The log {0} and all its readings are deleted for good. Delete them?"
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph/kind.rs
 msgid "The logarithm of A to the base B; 0 where there is none."
 msgstr ""
@@ -17875,9 +17901,8 @@ msgstr ""
 msgid "This profile holds no settings. Save the device settings into it first."
 msgstr ""
 
-#. the heading of a question before a device profile is switched; the reasons follow
-#: crates/coldplate-engine/src/web/page.js
-#: crates/coldplate-ui/ui/app.slint
+#. a line of the question before a device profile is loaded; the alarms follow
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "This profile would act on the signal output at once."
 msgstr ""
 
@@ -19802,7 +19827,6 @@ msgstr ""
 #: collect_devices/source/ask.rs
 #: collect_devices/source/terminal.rs
 #: crates/coldplate-ui/src/controller/highflow.rs
-#: crates/coldplate-ui/ui/log-pages.slint
 msgid "Yes"
 msgstr ""
 
