@@ -86,13 +86,19 @@ def tokens_of(pattern, source, where):
             yield kind, value, line
 
 
-def notes_above(notes, line):
+def notes_above(notes, line, used):
     found = []
     line -= 1
     while line in notes:
         found.insert(0, notes[line])
+        used.add(line)
         line -= 1
     return found
+
+
+def refuse_loose(where, notes, used):
+    if loose := notes.keys() - used:
+        raise Problem(f"{where}:{min(loose)}: a note for translators must stand right above a text")
 
 
 class Texts:
@@ -119,6 +125,7 @@ class Texts:
 def read_rust(where, source, texts):
     tokens = list(tokens_of(RUST, source, where))
     notes = {line: value for kind, value, line in tokens if kind == "note"}
+    used = set()
     tokens = [token for token in tokens if token[0] != "note"]
 
     def is_sign(index, sign):
@@ -140,7 +147,7 @@ def read_rust(where, source, texts):
         if first is None:
             continue
         place = f"{where}:{line}"
-        above = notes_above(notes, line)
+        above = notes_above(notes, line, used)
         if word in PLAIN:
             if not (is_sign(index + 3, ",") or is_sign(index + 3, ")")):
                 raise Problem(f"{place}: {word}(...) takes one text, written out in full")
@@ -153,11 +160,13 @@ def read_rust(where, source, texts):
             texts.add(place, "", first, second, above)
         else:
             texts.add(place, first, second, None, above)
+    refuse_loose(where, notes, used)
 
 
 def read_slint(where, source, texts):
     tokens = list(tokens_of(SLINT, source, where))
     notes = {line: value for kind, value, line in tokens if kind == "note"}
+    used = set()
     tokens = [token for token in tokens if token[0] != "note"]
     for index, (kind, word, line) in enumerate(tokens):
         if (kind, word) != ("word", "@tr"):
@@ -181,11 +190,13 @@ def read_slint(where, source, texts):
                     f'{place}: a text that depends on a count is written @tr("one" | "many" % count)'
                 )
             many = rest[1][1]
-        texts.add(place, context, text, many, notes_above(notes, line))
+        texts.add(place, context, text, many, notes_above(notes, line, used))
+    refuse_loose(where, notes, used)
 
 
 def read_script(where, source, texts):
     notes = {}
+    used = set()
     for line, row in enumerate(source.split("\n"), 1):
         found = SCRIPT_NOTE.match(row)
         if found:
@@ -207,7 +218,8 @@ def read_script(where, source, texts):
         else:
             line = source.count("\n", 0, call.start()) + 1
             context = read[0] if len(read) == 2 else ""
-            texts.add(f"{where}:{line}", context, read[-1], None, notes_above(notes, line))
+            texts.add(f"{where}:{line}", context, read[-1], None, notes_above(notes, line, used))
+    refuse_loose(where, notes, used)
 
 
 def collect():
@@ -686,6 +698,16 @@ def self_test():
         "xx: 'Off' (fan): other line breaks than the English",
     ], lint("xx", checked, texts.found)
     assert long_texts("xx", checked) == ["xx: 'Off': 'Steht \"still\"\\nund ändert nichts'"]
+    for read, sample in (
+        (read_rust, "// i18n: a\nlet b = tr(name);\n"),
+        (read_slint, "// i18n: a\ntext: name;\n"),
+        (read_script, "// i18n: a\ntr(name);\n"),
+    ):
+        try:
+            read("sample", sample, Texts())
+        except Problem:
+            continue
+        raise AssertionError(sample)
     print("the readers cope with their samples")
 
 
