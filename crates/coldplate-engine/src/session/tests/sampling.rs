@@ -585,3 +585,74 @@ fn the_status_watch_writes_before_the_software_sensor_packet_of_its_sample() {
         ["settings", "software sensors"]
     );
 }
+
+#[test]
+fn an_input_told_to_keep_its_value_after_it_was_set_has_it_after_a_restart() {
+    let mut f = fixture();
+    let set = |f: &mut Fixture, input: InputValue| {
+        let reply = handle(
+            f,
+            Request::SetInputs {
+                inputs: vec![input],
+            },
+        );
+        assert_eq!(reply.reply, [Event::Done]);
+    };
+    let after_a_restart = |f: &mut Fixture| {
+        f.session.finish(Some(&mut f.port));
+        f.session.config = Config::load_or_default(&f.config_path).unwrap();
+        let state = State::load(Some(f.session.folders.state.clone()));
+        Session::starting_inputs(&f.session.config.play.inputs, &state)
+    };
+    set(&mut f, boost());
+    link_fan1_to_boost(&mut f);
+    let moved = Request::SetInput {
+        id: "boost".into(),
+        value: 70.0,
+    };
+    assert_eq!(handle(&mut f, moved).reply, [Event::Done]);
+    let mut kept = boost();
+    kept.restore = true;
+    set(&mut f, kept);
+    assert_eq!(f.session.input_values, [70.0]);
+    assert_eq!(after_a_restart(&mut f), [70.0]);
+
+    for on in [false, true] {
+        let mut service = f.session.config.service.clone();
+        service.modules.inputs = on;
+        assert_eq!(
+            handle(&mut f, Request::SetService { settings: service })
+                .reply
+                .last(),
+            Some(&Event::Done)
+        );
+    }
+    assert_eq!(f.session.input_values, [70.0]);
+
+    set(&mut f, boost());
+    assert_eq!(f.session.input_values, [70.0]);
+    assert_eq!(after_a_restart(&mut f), [10.0]);
+}
+
+#[test]
+fn a_new_input_does_not_wake_up_with_the_value_of_a_deleted_one() {
+    let mut f = fixture();
+    let mut set = |request| assert_eq!(handle(&mut f, request).reply.last(), Some(&Event::Done));
+    let mut kept = boost();
+    kept.restore = true;
+    let inputs = vec![kept];
+    set(Request::SetInputs {
+        inputs: inputs.clone(),
+    });
+    set(Request::SetInput {
+        id: "boost".into(),
+        value: 80.0,
+    });
+    set(Request::SetInputs { inputs: vec![] });
+    set(Request::SetInputs { inputs });
+    assert_eq!(f.session.input_values, [10.0]);
+    f.session.finish(Some(&mut f.port));
+    let state = State::load(Some(f.session.folders.state.clone()));
+    let inputs = &f.session.config.play.inputs;
+    assert_eq!(Session::starting_inputs(inputs, &state), [10.0]);
+}

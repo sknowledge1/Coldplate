@@ -1439,6 +1439,7 @@ impl Session {
             return Outcome::failed(message);
         }
         self.input_values = values;
+        self.keep_input_values();
         let listed_now: Vec<(String, String, Unit)> = self
             .config
             .play
