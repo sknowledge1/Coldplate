@@ -259,7 +259,9 @@ versions take no reservation.
   Check both reports before answering a profile question or switching
   profiles with a save due. A stale switch or import leaves a matching
   save due. Bind the answer to the serial, settings and names in memory.
-  If either report changes, the old answer expires. Keep the mismatch
+  Coldplate's own writes renew that copy, and a reconnect with the same
+  settings renews the names. If either report changes otherwise, the old
+  answer expires. Keep the mismatch
   in service state. Automatic profile changes wait for a verified match
   or a user decision, even after another restart.
   At sleep or stop, recheck both even after an interrupted import.
@@ -617,6 +619,8 @@ is active, a replaced service [switches](../crates/coldplate-engine/src/update/s
 to the new version. First the new program must report its version.
 The AppImage runs the new file in the same process, so systemd sees no stop.
 The Flatpak starts the new version and waits up to 8 s for its first answer.
+A start waits up to 10 s for the NVIDIA driver. After 4 s it answers that it
+waits, so the old version does not take a slow driver for a failure.
 Without an answer it notes the version in `update-refused` beside the socket
 and lets its supervisor start the old service again. The old service leaves
 the global profile, rule timers and input values in `state.json`. The next start in the
@@ -668,6 +672,9 @@ So do a container, the Flatpak and an AppImage run without its mount.
 In the Flatpak, `coldplated run` first starts a small
 [parent](../crates/coldplate-engine/src/supervise.rs). It starts the service
 again under the packaged unit's limits and listens for the same messages.
+Once asked to stop, it starts nothing more and ends a service that has not
+begun to leave after 10 s. Otherwise a new version that hangs at its start
+would keep the socket and the old one could not return.
 systemd on the host cannot do this. A Flatpak runs in its own scope, which
 neither a unit's stop nor its watchdog reaches.
 A second service waits for the folder lock. A foreign machine mark

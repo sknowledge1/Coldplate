@@ -448,6 +448,7 @@ impl Session {
             }
             events.extend(self.mark_named_pumps());
         }
+        self.renew_question(&before.0, &before.1);
         Outcome::done(events)
     }
 
