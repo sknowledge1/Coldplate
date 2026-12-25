@@ -138,16 +138,20 @@ if [[ "$1" == --save-deps || $needs_slot == 1 ]]; then
     if branch=$(git -C "$root" symbolic-ref --quiet --short HEAD 2>/dev/null) && [[ $branch == roadmap/* ]]; then
         export CARGO_INCREMENTAL=${CARGO_INCREMENTAL:-0}
     fi
+    ordinary=0
+    if [[ $live == 0 && -z ${CARGO_TARGET_DIR:-}${CARGO_BUILD_TARGET_DIR:-}${CARGO_BUILD_BUILD_DIR:-} &&
+          $command =~ ^(build|test|clippy|check|run)$ && ! $line =~ $own_folder ]]; then
+        ordinary=1
+    fi
     debug=${CARGO_PROFILE_DEV_DEBUG:-line-tables-only}
     if [[ $debug != line-tables-only || ${CARGO_PROFILE_TEST_DEBUG:-$debug} != "$debug" ||
           $line == *" --config"[\ =]* || $line == *" CARGO_PROFILE_"* ]]; then
         mark="$root/target/debug/.coldplate-debug"
-        if [[ -e "$mark" ]]; then echo mixed > "$mark"; fi
+        if [[ $ordinary == 1 && -e "$mark" ]]; then echo mixed > "$mark"; fi
     elif [[ -n "$locks" && ${COLDPLATE_CARGO_SEED:-1} == 1 ]]; then
         if [[ $live == 1 ]]; then
             if [[ ! -e "$root/target/live/debug" ]]; then "${slots[@]}" --seed-live "$root" "$cache"; fi
-        elif [[ ! -e "$root/target/debug" && -z ${CARGO_TARGET_DIR:-} && "$1 ${2:-}" == "cargo $command" &&
-                $command =~ ^(build|test|clippy|check|run)$ && ! $line =~ $own_folder ]]; then
+        elif [[ $ordinary == 1 && ! -e "$root/target/debug" && "$1 ${2:-}" == "cargo $command" ]]; then
             "${slots[@]}" --seed "$root" "$cache"
         fi
     fi

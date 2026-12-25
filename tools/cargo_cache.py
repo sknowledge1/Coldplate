@@ -185,10 +185,16 @@ def wrapper_test(temporary):
     mark = root / "target/debug" / MARK
     mark.parent.mkdir(parents=True)
     mark.write_text("line-tables-only")
-    for debug, expected in [("line-tables-only", "line-tables-only"), ("2", "mixed\n")]:
-        dev("cargo build", COLDPLATE_CARGO_LOCKS=str(temporary / "locks"), CARGO_PROFILE_DEV_DEBUG=debug)
+    for line, extra, expected in [
+        ("cargo build", {"CARGO_PROFILE_DEV_DEBUG": "line-tables-only"}, "line-tables-only"),
+        ("cargo test", {"CARGO_PROFILE_DEV_DEBUG": "0", "CARGO_TARGET_DIR": "target/local-ci"}, "line-tables-only"),
+        ("cargo deny check", {"CARGO_PROFILE_DEV_DEBUG": "0"}, "line-tables-only"),
+        ("cargo build --release", {"CARGO_PROFILE_DEV_DEBUG": "0"}, "line-tables-only"),
+        ("cargo build", {"CARGO_PROFILE_DEV_DEBUG": "2"}, "mixed\n"),
+    ]:
+        dev(line, COLDPLATE_CARGO_LOCKS=str(temporary / "locks"), **extra)
         if mark.read_text() != expected:
-            raise SystemExit(f"wrong mark after a build with {debug}: {mark.read_text()!r}")
+            raise SystemExit(f"wrong mark after {line} with {extra}: {mark.read_text()!r}")
 
 
 def self_test():
