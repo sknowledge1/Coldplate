@@ -75,6 +75,7 @@ fn a_stale_edit_keeps_the_pending_save_for_a_fresh_review() {
             settings: original.clone(),
             names: None,
             lower: true,
+            floors: Vec::new(),
             alarms: Vec::new(),
         },
         Change::Restore {
@@ -234,6 +235,7 @@ fn a_names_only_change_saves_the_earlier_settings_once() {
         Request::SetSoftwareSensor {
             sensor: 1,
             source: Some("cpu/load".into()),
+            confirmed: false,
         },
     );
     assert_eq!(&f.port.log[3..], ["write names", "save"]);
@@ -425,4 +427,88 @@ fn a_readback_does_not_replace_a_later_refresh_or_another_octos_reads() {
     f.session.refresh(&mut f.port).unwrap();
     assert_eq!(f.port.looked, ["read names"]);
     assert!(f.port.log.is_empty());
+}
+
+#[test]
+fn an_import_that_an_override_makes_slower_needs_the_warning() {
+    let mut f = fixture();
+    let fan = Fan::from_number(8).unwrap();
+    for (setting, value) in [
+        (Setting::MinimumPower(fan), 5000),
+        (Setting::MaximumPower(fan), 10_000),
+        (Setting::HoldMinimumPower(fan), 1),
+        (Setting::FallbackPower(fan), 10_000),
+        (Setting::PowerPreset(fan), 5500),
+    ] {
+        f.port.settings.set(setting, value).unwrap();
+    }
+    f.port
+        .settings
+        .set_mode(fan, FanMode::TargetTemperature)
+        .unwrap();
+    connect_again(&mut f);
+    let mut preset = f.port.settings.clone();
+    preset.set_mode(fan, FanMode::PowerPreset).unwrap();
+    let mut held = [Override::NONE; OVERRIDE_CHANNELS];
+    held[fan.index()].input_offset = -1000;
+    let mut overrides = vec![FanOverride::default(); OVERRIDE_CHANNELS];
+    overrides[fan.index()].input_offset = -10.0;
+    f.session.config.play.overrides = overrides;
+    sample_report(&mut f, 1, &super::overrides::status_at(5000, &held));
+    f.port.log.clear();
+
+    let unwarned = import(&f, &preset, None);
+    assert!(matches!(
+        &handle(&mut f, unwarned).reply[..],
+        [Event::Failed { .. }]
+    ));
+    assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+
+    let warned = |f: &Fixture, floors: &[(u8, i32)]| {
+        let mut request = import(f, &preset, None);
+        if let Request::ApplyOcto {
+            change:
+                Change::Import {
+                    lower,
+                    floors: seen,
+                    ..
+                },
+            ..
+        } = &mut request
+        {
+            *lower = true;
+            *seen = floors
+                .iter()
+                .map(|&(fan, lowest)| PumpFloor {
+                    fan,
+                    lowest,
+                    kept: 9000,
+                })
+                .collect();
+        }
+        request
+    };
+    for unseen in [&[][..], &[(1, 4500)], &[(8, 4800)]] {
+        let request = warned(&f, unseen);
+        let refused = handle(&mut f, request).reply;
+        assert!(matches!(&refused[..], [Event::Failed { .. }]));
+        assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+    }
+    let request = warned(&f, &[(8, 4500)]);
+    assert_eq!(handle(&mut f, request).reply.last(), Some(&Event::Done));
+
+    let mut f = fixture();
+    f.port.settings = {
+        let mut now = preset.clone();
+        now.set_mode(fan, FanMode::TargetTemperature).unwrap();
+        now
+    };
+    connect_again(&mut f);
+    sample_report(
+        &mut f,
+        1,
+        &super::overrides::status_at(5000, &[Override::NONE; OVERRIDE_CHANNELS]),
+    );
+    let neutral = import(&f, &preset, None);
+    assert_eq!(handle(&mut f, neutral).reply.last(), Some(&Event::Done));
 }
