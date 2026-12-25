@@ -84,6 +84,7 @@ podman run --rm --userns=keep-id --security-opt label=disable \
         install -Dm755 "$CARGO_TARGET_DIR/release/coldplate" "$appdir/usr/bin/coldplate"
         install -Dm755 "$CARGO_TARGET_DIR/release/coldplatectl" "$appdir/usr/bin/coldplatectl"
         install -Dm755 "$CARGO_TARGET_DIR/release/coldplated" "$appdir/usr/bin/coldplated"
+        strip --strip-all "$appdir"/usr/bin/*
         install -Dm644 packaging/systemd/coldplated.service "$appdir/usr/share/coldplate/systemd/coldplated.service"
         install -Dm644 "packaging/$APP_ID.desktop" "$appdir/usr/share/applications/$APP_ID.desktop"
         install -Dm644 "packaging/$APP_ID.metainfo.xml" "$appdir/usr/share/metainfo/$APP_ID.metainfo.xml"
