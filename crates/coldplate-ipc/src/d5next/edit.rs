@@ -1,10 +1,11 @@
 use coldplate_proto::d5next::{
     AlarmField, Channel, FanField, LED_EFFECT_LEN, LED_PLACE_LEN, Mode, SensorField, Settings,
 };
-use coldplate_proto::octo::{Effect, Hsv, LedRecord};
+use coldplate_proto::octo::{CurvePoint as Point, Effect, Hsv, LedRecord};
 use serde::{Deserialize, Serialize};
 
 use super::{ProfileEdit, Snapshot, changes_fan};
+use crate::curve;
 use crate::i18n::tr;
 use crate::{
     D5_NEXT_EFFECTS_SINCE, D5_NEXT_FACTORS_SINCE, D5_NEXT_SETUP_SINCE, Request, SettingChange, hex,
@@ -36,6 +37,36 @@ pub fn accept_control(
         *draft = next;
     }
     accepted
+}
+
+pub fn with_curve_temperature(
+    settings: &Settings,
+    channel: Channel,
+    point: Point,
+    temperature: i32,
+) -> Result<Settings, String> {
+    let get = |field: FanField| field.get_on(channel, settings);
+    let points: Vec<_> = Point::all()
+        .map(|p| (get(FanField::Temperature(p)), get(FanField::Output(p))))
+        .collect();
+    let taken =
+        |(at, (other, _)): (usize, &(i32, i32))| at != point.index() && *other == temperature;
+    if points.iter().enumerate().any(taken) {
+        return Err(tr(
+            "Each curve temperature must be higher than the previous one.",
+        ));
+    }
+    let moved = curve::with_point(
+        &points,
+        point.index(),
+        (temperature, points[point.index()].1),
+    );
+    let mut after = settings.clone();
+    for (p, (temperature, power)) in Point::all().zip(moved) {
+        after.set_control(channel, FanField::Temperature(p), temperature)?;
+        after.set_control(channel, FanField::Output(p), power)?;
+    }
+    Ok(after)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -495,6 +526,50 @@ mod tests {
                 assert_eq!(older, since > 0);
                 assert!(!needs_newer(since, channel, &before, &after));
             }
+        }
+    }
+
+    #[test]
+    fn a_curve_temperature_past_its_neighbours_moves_the_point_there() {
+        let mut bytes = [0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        seal_report(&mut bytes);
+        for channel in Channel::ALL {
+            let mut before = Settings::from_report(&bytes).unwrap();
+            for p in Point::all() {
+                let at = p.index() as i32;
+                for (field, value) in [
+                    (FanField::Temperature(p), 2000 + 100 * at),
+                    (FanField::Output(p), 1000 + 500 * at),
+                ] {
+                    before.set_control(channel, field, value).unwrap();
+                }
+            }
+            let point = |number| Point::from_number(number).unwrap();
+            let after = with_curve_temperature(&before, channel, point(3), 2450).unwrap();
+            let shown: Vec<_> = (2..=6)
+                .map(|n| {
+                    (
+                        FanField::Temperature(point(n)).get_on(channel, &after),
+                        FanField::Output(point(n)).get_on(channel, &after),
+                    )
+                })
+                .collect();
+            assert_eq!(
+                shown,
+                [
+                    (2100, 1500),
+                    (2300, 2500),
+                    (2400, 3000),
+                    (2450, 2000),
+                    (2500, 3500)
+                ]
+            );
+            assert!(with_curve_temperature(&before, channel, point(3), 2300).is_err());
+            assert_eq!(
+                with_curve_temperature(&before, channel, point(3), 2200).unwrap(),
+                before
+            );
         }
     }
 

@@ -3,6 +3,7 @@ use coldplate_ipc::SettingChange;
 use coldplate_ipc::curve;
 use coldplate_ipc::d5next::{
     Snapshot, accept_control, changes_factors, fan_changes, lowest_cause, pump_changes,
+    with_curve_temperature,
 };
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::d5next::{Channel, FanField, Mode, Settings};
@@ -169,6 +170,10 @@ impl Controller {
                 return Ok(());
             }
             let key = FanField::named_on(channel, field)?;
+            if let FanField::Temperature(point) = key {
+                *draft = with_curve_temperature(draft, channel, point, value)?;
+                return Ok(());
+            }
             draft.set_control(channel, key, value)
         });
     }
