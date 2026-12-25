@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::fs;
 use std::path::Path;
 use std::sync::Weak;
@@ -104,7 +105,8 @@ pub(super) fn run(
     };
     let before = review.current().ok_or_else(changed)?;
     let reviewed = review.settings().ok_or_else(changed)?;
-    let active = || awake.strong_count() > 0 && connection.active();
+    let sent = Cell::new(false);
+    let active = || connection.check(awake, sent.get());
     let safe = |live: &Status| {
         if live.firmware != review.firmware || live.power_cycles != review.power_cycles {
             return Err(changed());
@@ -135,20 +137,19 @@ pub(super) fn run(
             if !pair_matches(&pending, &pair)
                 || revisions(&dir, ORIGINAL, STEM).as_ref() != Ok(&staged)
                 || D5Next::selected(Some(&found.serial)).as_ref() != Ok(found)
-                || !active()
             {
                 return Err(std::io::Error::other(hidraw::Unsent(changed())));
             }
-            Ok(())
+            active().map_err(|reason| std::io::Error::other(hidraw::Unsent(reason)))
         };
         let validate = |device: &D5Next, received: Instant| {
             let refused = |reason| std::io::Error::other(hidraw::Unsent(reason));
             gate()?;
             check_queue(device, found, safe).map_err(refused)?;
-            if received.elapsed() >= Duration::from_secs(1) || !active() {
+            if received.elapsed() >= Duration::from_secs(1) {
                 return Err(refused(changed()));
             }
-            Ok(())
+            active().map_err(refused)
         };
         let unsure = |error: &dyn std::fmt::Display| {
             Failure::Unconfirmed(format!("{} {error}", uncertain()))
@@ -166,6 +167,7 @@ pub(super) fn run(
                 }
                 error => unsure(&error),
             })?;
+        sent.set(true);
         gate().map_err(|error| unsure(&error))?;
         thread::sleep(coldplate_device::octo::SAVE_DELAY);
         let (.., received) = look(&mut device, &after).map_err(|error| unsure(&error))?;

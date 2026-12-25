@@ -287,6 +287,7 @@ impl Session {
                     let overrides = &self.config.play.overrides;
                     overrides.get(index).cloned().unwrap_or_default()
                 },
+                confirmed: false,
             },
             Request::SetInput { id, .. } | Request::PressControl { input: id, .. } => {
                 let inputs = &self.config.play.inputs;

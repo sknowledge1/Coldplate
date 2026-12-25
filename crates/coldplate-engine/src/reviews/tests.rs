@@ -169,7 +169,7 @@ fn sleep_refuses_late_reads_and_marks_successful_writes_unconfirmed() {
 }
 
 #[test]
-fn one_slow_device_does_not_hold_up_another_or_reuse_a_departed_clients_write() {
+fn one_slow_device_does_not_hold_up_another_and_a_departed_clients_write_goes_on() {
     let mut settings = Settings::default();
     let old = read(&mut settings, "one", 1, 1, 10);
     answers(&mut settings);
@@ -182,11 +182,36 @@ fn one_slow_device_does_not_hold_up_another_or_reuse_a_departed_clients_write() 
     assert_eq!(answers(&mut settings), [(2, 3, Ok(20))]);
     assert!(settings.writing("one"));
     settings.left(1);
-    assert!(old.upgrade().is_none());
+    assert!(old.upgrade().is_some());
     settings.jobs.get_mut("one").unwrap().worker = Some(Ok(11));
-    assert!(answers(&mut settings).is_empty());
+    assert_eq!(answers(&mut settings), [(NOBODY, 0, Ok(11))]);
+    assert_eq!(review(&mut settings, "one", NOBODY, 0), None);
     assert_eq!(review(&mut settings, "one", 1, 2), None);
     assert_eq!(review(&mut settings, "two", 2, 3), Some(20));
+}
+
+#[test]
+fn unplugging_or_sleep_still_ends_a_departed_clients_write() {
+    for asleep in [true, false] {
+        let mut settings = Settings::default();
+        let old = read(&mut settings, "one", 1, 1, 10);
+        answers(&mut settings);
+        let mut write = request(&mut settings, "one", 1, 2, Operation::Write)
+            .unwrap()
+            .unwrap();
+        assert_eq!(write.review(1), Some((1, 10)));
+        write.start(|_, _| Ok(None)).unwrap();
+        settings.left(1);
+        assert!(old.upgrade().is_some());
+        if asleep {
+            settings.invalidate();
+        } else {
+            settings.look::<Status>(&[]);
+        }
+        assert!(old.upgrade().is_none());
+        settings.jobs.get_mut("one").unwrap().worker = Some(Ok(11));
+        assert_eq!(answers(&mut settings), [(NOBODY, 0, Err("unconfirmed"))]);
+    }
 }
 
 #[test]

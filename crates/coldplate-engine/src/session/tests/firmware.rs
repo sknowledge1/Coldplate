@@ -12,7 +12,14 @@ fn fed_and_overridden(f: &mut Fixture) {
         input_offset: 1.5,
         ..FanOverride::default()
     };
-    handle(f, Request::SetOverride { fan: 8, settings });
+    handle(
+        f,
+        Request::SetOverride {
+            fan: 8,
+            settings,
+            confirmed: false,
+        },
+    );
     f.port.log.clear();
     f.port.sent.clear();
     f.port.overrides.clear();
