@@ -6804,7 +6804,7 @@ msgstr "Höhen"
 
 #: crates/coldplate-ui/ui/speed-scale.slint
 msgid "Highest sustained: {} rpm"
-msgstr "Höchste anhaltende Drehzahl: {} rpm"
+msgstr "Spitzenwert: {} rpm"
 
 #: crates/coldplate-ui/src/controller/home_assistant.rs
 msgid "Highest value"
@@ -9234,7 +9234,7 @@ msgstr "An keinem Ausgang des aquaero dreht sich ein Lüfter mit einer Maximalle
 
 #: crates/coldplate-ui/ui/speed-scale.slint
 msgid "No peak recorded"
-msgstr "Kein Spitzenwert aufgezeichnet"
+msgstr "Kein Spitzenwert"
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
 msgid "No point output can change while keeping the curve rising and each edited output above zero."
@@ -12138,7 +12138,7 @@ msgstr "Zähler zurücksetzen…"
 
 #: crates/coldplate-ui/ui/speed-scale.slint
 msgid "Reset Peak"
-msgstr "Spitzenwert zurücksetzen"
+msgstr "Zurücksetzen"
 
 #: crates/coldplate-ui/ui/app.slint
 msgid "Reset Service State"
@@ -19056,7 +19056,7 @@ msgstr "Warten auf USB-Messwerte. Prüfen Sie die Verbindung und aktualisieren S
 
 #: crates/coldplate-ui/ui/speed-scale.slint
 msgid "Waiting for a sustained speed"
-msgstr "Warten auf eine anhaltende Drehzahl"
+msgstr "Noch kein Spitzenwert"
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Waiting for live readings from this QUADRO."
