@@ -1,5 +1,5 @@
 use coldplate_ipc::i18n::{tr, tr_later, tr_static, trf};
-use coldplate_ipc::pumps::{Marks, affected_pump};
+use coldplate_ipc::pumps::{Marks, affected_pump, confirm_feed};
 use coldplate_ipc::values::{self, Source};
 use coldplate_ipc::{FanOverride, Request};
 use coldplate_proto::octo::{Fan, NameSlot};
@@ -336,6 +336,40 @@ impl Controller {
             None => over.clone(),
         };
         Marks::new(settings, names, &self.pump_marks).slowed_by_override(output, &now, &next)
+    }
+
+    pub(super) fn ask_before_feed(&mut self, request: Request) {
+        let lines = self.slowed_by_feed(&request);
+        if lines.is_empty() {
+            self.send_feed(request, false);
+        } else {
+            self.ask_about_alarms(AlarmWait::Feed(request), &lines.join("\n"));
+        }
+    }
+
+    pub(super) fn send_feed(&mut self, mut request: Request, shown: bool) {
+        confirm_feed(&mut request, shown);
+        let awaiting = if matches!(request, Request::SetSoftwareSensor { .. }) {
+            self.names_in_flight += 1;
+            Awaiting::Name
+        } else {
+            Awaiting::Other
+        };
+        self.send(request, awaiting);
+    }
+
+    fn slowed_by_feed(&self, request: &Request) -> Vec<String> {
+        let (Some(settings), Some(names)) =
+            (self.confirmed.as_ref(), self.names_confirmed.as_ref())
+        else {
+            return Vec::new();
+        };
+        Marks::new(settings, names, &self.pump_marks).slowed_by_feed(
+            request,
+            &self.host_sources,
+            &self.host_scaling,
+            &self.host_sensors,
+        )
     }
 
     pub(super) fn override_picking(&self) -> Option<usize> {

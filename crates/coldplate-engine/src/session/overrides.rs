@@ -286,13 +286,16 @@ impl Session {
                 .then(|| Outcome::failed(tr("No OCTO is connected.")));
         }
         let pump = self.slowed_by_override(fan, next).filter(|_| !confirmed)?;
-        Some(Outcome::failed(format!(
-            "{} {}",
-            affected_pump(pump),
+        Some(Self::needs_confirmation(&affected_pump(pump)))
+    }
+
+    pub(super) fn needs_confirmation(question: &str) -> Outcome {
+        Outcome::failed(format!(
+            "{question} {}",
             tr(
                 "This change needs confirmation for a pump or the signal output. Update and restart the window or coldplatectl, then review the change again."
             )
-        )))
+        ))
     }
 
     pub(super) fn set_override(

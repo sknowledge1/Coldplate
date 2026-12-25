@@ -60,4 +60,7 @@ mod usb_readings;
 pub mod web;
 mod wifi;
 
+#[cfg(test)]
+static PROGRAM_STARTS: std::sync::RwLock<()> = std::sync::RwLock::new(());
+
 pub use coldplate_ipc::curve;

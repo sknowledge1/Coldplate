@@ -3,7 +3,17 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
+use coldplate_proto::octo::{Setting, Settings};
+
 pub const PROFILE_COUNT: u8 = 4;
+
+pub fn moves_to(now: &Settings, backup: &Settings) -> Option<u8> {
+    let profile = backup.get(Setting::ActiveProfile);
+    u8::try_from(profile)
+        .ok()
+        .filter(|number| (1..=PROFILE_COUNT).contains(number))
+        .filter(|_| now.get(Setting::ActiveProfile) != profile)
+}
 
 #[derive(Debug, Clone)]
 pub struct ProfileStore {

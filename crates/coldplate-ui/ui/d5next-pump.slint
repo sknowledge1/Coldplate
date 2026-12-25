@@ -156,6 +156,7 @@ export component NameField inherits Fitted {
                     scope: root.names.session * 20 + root.place;
                     label: @tr("Name");
                     live: true;
+                    max-length: 23;
                     enabled: root.open;
                     value: root.item.value;
                     edited(text) => { App.edit-d5-name(root.place, text); }
@@ -319,6 +320,7 @@ component LimitSliders inherits VerticalLayout {
             scope: root.session;
             label: @tr("Minimum power in %");
             spec: ControllerSpecs.power("minimum-power");
+            maximum: root.fan.max-power;
             value: root.fan.min-power;
             edited(value) => { root.edited(self.spec.key, value); }
         }
@@ -337,6 +339,7 @@ component LimitSliders inherits VerticalLayout {
             scope: root.session;
             label: @tr("Maximum power");
             spec: ControllerSpecs.power("maximum-power");
+            minimum: root.fan.min-power;
             value: root.fan.max-power;
             edited(value) => { root.edited(self.spec.key, value); }
         }
