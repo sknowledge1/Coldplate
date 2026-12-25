@@ -1,5 +1,5 @@
 import { App, ChartData, FanInput, FanSetup } from "state.slint";
-import { AreaChart, Button, Expander, NumberField, Numbers, Slider, Units } from "widgets.slint";
+import { AreaChart, Button, Expander, FieldExit, NumberField, Numbers, Slider, Units } from "widgets.slint";
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
 import { ControllerInput, ControllerSpecs } from "controller-controls.slint";
@@ -100,16 +100,19 @@ export component Curve inherits HorizontalLayout {
                 border-radius: self.width / 2;
                 background: self.chosen ? Theme.line2 : Theme.accent-line;
             }
-            if root.editing: TouchArea {
+            if root.editing: touch := TouchArea {
+                property <int> target;
+                exit := FieldExit { left => { root.selected = touch.target; } }
                 pointer-event(event) => {
                     if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
                         root.left-edge = root.setup.low;
                         root.right-edge = root.setup.high;
-                        root.selected = App.nearest-setup-point(root.setup.points, self.mouse-x / self.width, self.mouse-y / self.height);
+                        self.target = App.nearest-setup-point(root.setup.points, self.mouse-x / self.width, self.mouse-y / self.height);
+                        exit.leave();
                     }
                 }
                 moved => {
-                    if self.pressed {
+                    if self.pressed && !exit.leaving {
                         let x = Math.round(root.left-edge + (root.right-edge - root.left-edge) * Math.clamp(self.mouse-x / self.width, 0, 1));
                         let y = Math.round(10000 * (1 - Math.clamp(self.mouse-y / self.height, 0, 1)));
                         let low = root.selected == 0 ? -5000 : root.setup.temperatures[root.selected - 1] + 1;

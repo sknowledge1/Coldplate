@@ -10,6 +10,7 @@ fn scale(fan: u8, id: &str) -> Request {
             scale_source: id.into(),
             ..FanOverride::default()
         },
+        confirmed: true,
     }
 }
 
@@ -25,6 +26,7 @@ fn remove_scale(f: &mut Fixture) {
     let request = Request::SetOverride {
         fan: 8,
         settings: FanOverride::default(),
+        confirmed: true,
     };
     assert_eq!(handle(f, request).reply, [Event::Done]);
 }
@@ -88,6 +90,7 @@ fn a_poweradjust_feed_for_a_pump_is_refused_before_renaming_the_sensor() {
         Request::SetSoftwareSensor {
             sensor: 1,
             source: Some(id.into()),
+            confirmed: true,
         },
     );
     refused(answer);

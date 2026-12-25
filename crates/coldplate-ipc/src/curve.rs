@@ -103,9 +103,34 @@ pub fn with_point_at(
     (marked.into_iter().map(|(point, _)| point).collect(), at)
 }
 
+pub fn place_after(held: usize, from: usize, to: usize) -> usize {
+    if held == from {
+        to
+    } else if from < held && held <= to {
+        held - 1
+    } else if to <= held && held < from {
+        held + 1
+    } else {
+        held
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_held_point_is_found_again_after_another_one_moved_past_it() {
+        let curve = [(1000, 1), (2000, 2), (3000, 3), (4000, 4)];
+        for from in 0..curve.len() {
+            for temperature in [500, 1500, 2500, 3500, 4500] {
+                let (after, to) = with_point_at(&curve, from, (temperature, curve[from].1));
+                for (held, point) in curve.iter().enumerate() {
+                    assert_eq!(after[place_after(held, from, to)].1, point.1);
+                }
+            }
+        }
+    }
 
     fn powers(curve: &[(i32, i32); POINTS]) -> Vec<i32> {
         curve.iter().map(|point| point.1).collect()

@@ -150,7 +150,8 @@ fn an_external_change_cannot_pass_a_remote_temperature_to_a_pump_even_after_unbi
             &mut f,
             Request::SetSoftwareSensor {
                 sensor: 1,
-                source: None
+                source: None,
+                confirmed: true
             }
         )
         .reply,
@@ -238,6 +239,7 @@ fn a_manual_switch_cannot_load_a_profile_that_gives_a_pump_a_remote_value() {
     let unbind = Request::SetSoftwareSensor {
         sensor: 1,
         source: None,
+        confirmed: true,
     };
     assert_eq!(handle(&mut f, unbind).reply, vec![Event::Done]);
     let loaded = switch(&mut f);
@@ -914,7 +916,15 @@ fn lost_feed_write(names: bool, unsafe_route: bool) {
         ..FanOverride::default()
     };
     assert_eq!(
-        handle(&mut f, Request::SetOverride { fan: 8, settings }).reply,
+        handle(
+            &mut f,
+            Request::SetOverride {
+                fan: 8,
+                settings,
+                confirmed: false
+            }
+        )
+        .reply,
         [Event::Done]
     );
     f.port.lose_answers = true;
