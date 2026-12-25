@@ -1,4 +1,4 @@
-import { PropRow, QuadroLight } from "state.slint";
+import { LedBar, PropRow, QuadroLight } from "state.slint";
 import { Button, DialogKeys, FocusRing, IconButton, KeyFocus, ListKeys, NumberField, Numbers, Panel, SelectableText, Slider, TextField, Toggle } from "widgets.slint";
 import { Icons } from "icons.slint";
 import { ColourEditor } from "colour-editor.slint";
@@ -9,6 +9,209 @@ component Label inherits SelectableText {
     font-size: 12px;
     vertical-alignment: center;
     wrap: word-wrap;
+}
+
+export global Strip {
+    out property <int> leds: 90;
+}
+
+export component StripBar inherits Rectangle {
+    in property <LedBar> bar;
+    in property <length> track;
+    in property <bool> selected;
+    in property <bool> movable: true;
+    in property <bool> removing;
+    // i18n: read out for an LED controller on the strip
+    in property <string> about: @tr("Left and right arrow move it, with Shift they change its length.");
+    callback select();
+    callback move(first: int);
+    callback resize(first: int, count: int);
+    property <int> shift;
+    property <bool> dragging;
+    property <int> head;
+    property <int> tail;
+    property <length> led: root.track / Strip.leds;
+    property <length> grip: Math.min(5px, Math.max(6px, root.bar.count * root.led) / 4);
+    property <length> end: (root.bar.count - root.head + root.tail) * root.led;
+
+    x: (root.bar.first + root.shift + root.head) * root.led;
+    width: Math.max(6px, (root.bar.count - root.head + root.tail) * root.led);
+    height: 18px;
+    border-radius: 3px;
+    border-width: root.selected ? 2px : 1px;
+    border-color: root.removing ? Theme.warning : root.selected ? Theme.bright : Theme.field-border;
+    background: root.removing ? Theme.field : root.bar.colour;
+    accessible-role: list-item;
+    // i18n: what a screen reader says for an LED controller on the strip: {0} is its name, {1} its first LED, {2} its last
+    accessible-label: @tr("{0}: LEDs {1} to {2}", root.bar.name, root.bar.first + 1, root.bar.first + root.bar.count);
+    accessible-description: root.about;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.selected;
+    accessible-action-default => {
+        root.select();
+    }
+
+    Rectangle {
+        x: 3px;
+        y: 2px;
+        width: Math.max(0px, parent.width - 6px);
+        height: parent.height - 4px;
+        border-radius: 2px;
+        background: #00000080;
+        visible: name.preferred-width + 8px < parent.width;
+        name := Text {
+            text: root.bar.name;
+            font-size: 10px;
+            color: #ffffff;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+    }
+
+    keys := FocusScope {
+        enabled: root.visible;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
+                return reject;
+            }
+            if event.text == " " || event.text == Key.Return {
+                root.select();
+                return accept;
+            }
+            let by = event.text == Key.LeftArrow ? -1 : event.text == Key.RightArrow ? 1 : 0;
+            if by == 0 || !root.movable {
+                return reject;
+            }
+            if event.modifiers.shift {
+                let count = Math.clamp(root.bar.count + by, 1, Strip.leds - root.bar.first);
+                if count != root.bar.count {
+                    root.resize(root.bar.first, count);
+                }
+            } else {
+                let first = Math.clamp(root.bar.first + by, 0, Strip.leds - root.bar.count);
+                if first != root.bar.first {
+                    root.move(first);
+                }
+            }
+            accept
+        }
+    }
+
+    if keys.has-focus: FocusRing {
+        gap: 1px;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: root.dragging ? grabbing : pointer;
+        moved => {
+            if self.pressed && root.movable {
+                root.shift = Math.clamp(Math.round((self.mouse-x - self.pressed-x) / root.led) + root.shift, -root.bar.first, Strip.leds - root.bar.count - root.bar.first);
+                root.dragging = root.dragging || root.shift != 0;
+            }
+        }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                root.dragging = false;
+                root.shift = 0;
+            }
+            if event.kind == PointerEventKind.up {
+                if root.dragging && root.shift != 0 {
+                    root.move(root.bar.first + root.shift);
+                } else {
+                    root.select();
+                }
+                root.dragging = false;
+                root.shift = 0;
+            }
+        }
+    }
+
+    head-grip := TouchArea {
+        x: 0px;
+        width: root.grip;
+        enabled: root.movable;
+        mouse-cursor: ew-resize;
+        moved => {
+            if self.pressed {
+                root.head = Math.clamp(Math.round((self.mouse-x - self.pressed-x) / root.led) + root.head, -root.bar.first, root.bar.count - 1);
+            }
+        }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                root.head = 0;
+            }
+            if event.kind == PointerEventKind.up {
+                if root.head != 0 {
+                    root.resize(root.bar.first + root.head, root.bar.count - root.head);
+                } else {
+                    root.select();
+                }
+                root.head = 0;
+            }
+        }
+    }
+
+    tail-grip := TouchArea {
+        x: Math.max(0px, root.end - root.grip);
+        width: root.grip;
+        enabled: root.movable;
+        mouse-cursor: ew-resize;
+        moved => {
+            if self.pressed {
+                root.tail = Math.clamp(Math.round((self.mouse-x - self.pressed-x) / root.led) + root.tail, 1 - root.bar.count, Strip.leds - root.bar.first - root.bar.count);
+            }
+        }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                root.tail = 0;
+            }
+            if event.kind == PointerEventKind.up {
+                if root.tail != 0 {
+                    root.resize(root.bar.first, root.bar.count + root.tail);
+                } else {
+                    root.select();
+                }
+                root.tail = 0;
+            }
+        }
+    }
+}
+
+export component StripRuler inherits Rectangle {
+    in property <int> lanes;
+    out property <length> track: self.width - 2px;
+
+    height: 22px + Math.max(1, root.lanes) * 22px;
+
+    for tick[index] in 18: Rectangle {
+        x: (index + 1) * 5 * root.track / Strip.leds - root.track / Strip.leds / 2;
+        y: 0px;
+        width: 1px;
+        height: 16px + Math.max(1, root.lanes) * 22px;
+        background: Theme.field-border;
+        Text {
+            x: 3px;
+            y: 0px;
+            text: (index + 1) * 5;
+            font-size: 10px;
+            color: Theme.text-dim;
+        }
+    }
+
+    Rectangle {
+        y: 18px;
+        height: parent.height - 18px;
+        border-width: 1px;
+        border-color: Theme.field-border;
+        background: Theme.field;
+        accessible-role: AccessibleRole.list;
+        // i18n: a screen reader's name for the strip on which the LED controllers are placed
+        accessible-label: @tr("LED Controllers");
+        @children
+    }
 }
 
 export component Slot inherits Rectangle {
@@ -295,11 +498,19 @@ export component EffectPicker inherits Rectangle {
     property <string> draft;
     property <string> problem;
     property <int> refused;
+    property <int> opened-scope;
     width: 22px;
     height: 22px;
 
     changed scope => {
-        if panel.is-open { panel.close(); }
+        if panel.is-open && root.scope != root.opened-scope { panel.close(); }
+    }
+    public function open() {
+        root.opened-scope = root.scope;
+        root.effect = root.current;
+        root.draft = root.name;
+        root.problem = "";
+        panel.show();
     }
     function confirm() {
         let rename = root.named && root.draft != root.name;
@@ -320,12 +531,7 @@ export component EffectPicker inherits Rectangle {
         label: @tr("Choose an Effect");
         enabled: root.enabled;
         takes-focus: true;
-        clicked => {
-            root.effect = root.current;
-            root.draft = root.name;
-            root.problem = "";
-            panel.show();
-        }
+        clicked => { root.open(); }
     }
 
     panel := PopupWindow {
@@ -624,7 +830,6 @@ export component LightingEditor inherits VerticalLayout {
     in property <int> index;
     in property <int> session;
     in property <int> capacity;
-    in property <bool> strip-locked;
     in property <bool> on;
     in property <int> brightness;
     in property <string> strip-title;
@@ -646,7 +851,6 @@ export component LightingEditor inherits VerticalLayout {
     callback edit(string, string);
     callback copy(string, int);
     property <int> scope: root.session * 10 + root.index;
-    property <bool> edit-strip: root.editing && !root.strip-locked;
     property <QuadroLight> current: root.lights[root.index];
     spacing: Theme.panel-gap;
     Panel {
@@ -655,14 +859,14 @@ export component LightingEditor inherits VerticalLayout {
             spacing: 14px;
             Toggle {
                 text: root.enable-label;
-                enabled: root.edit-strip;
+                enabled: root.editing;
                 on: root.on;
                 toggled(on) => { root.edit("strips", on ? "1" : "0"); }
             }
             Brightness {
                 horizontal-stretch: 1;
                 value: root.brightness;
-                enabled: root.edit-strip;
+                enabled: root.editing;
                 edited(value) => { root.edit("brightness", "\{value}"); }
             }
         }
