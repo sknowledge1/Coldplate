@@ -258,7 +258,7 @@ fn quieter_never_speeds_up_a_fan_whose_maximum_is_below_its_minimum() {
 
 fn switched(demo: &mut Demo, globally: bool) {
     if globally {
-        ask(&mut demo.f, Ask::SwitchGlobal { profile: 2 });
+        demo.f.confirmed(Ask::SwitchGlobal { profile: 2 });
         demo.sample_again();
     } else {
         let (profile, alarm_now) = (2, true);

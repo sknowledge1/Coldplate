@@ -145,6 +145,7 @@ fn switching(route: Route, variant: Read) {
                 Request::SwitchGlobalProfile {
                     profile: 2,
                     again: false,
+                    ask: false,
                 },
             )
             .broadcast

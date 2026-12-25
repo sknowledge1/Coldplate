@@ -2,7 +2,7 @@ use std::path::Path;
 
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::octo::EditReview;
-use coldplate_ipc::{Event, PumpFloor, Request, SettingChange, hex, is_pump};
+use coldplate_ipc::{Deed, Event, PumpFloor, Request, SettingChange, hex, is_pump};
 use coldplate_proto::octo::{AlarmRisk, Fan, NameSlot, Setting, Settings, Status};
 
 use super::saves::{Keep, fingerprint};
@@ -311,6 +311,33 @@ impl Session {
                 .is_some_and(|fan| is_pump(mark, &device.names.get(NameSlot::Fan(fan))))
         });
         floors
+    }
+
+    pub(super) fn slowed_by_global(&self, global: u8, again: bool) -> Vec<String> {
+        let profiles = &self.config.play.profiles;
+        let loads = self.running().profiles
+            && !profiles.automatic
+            && (again || self.active_profile != global);
+        let index = usize::from(global).wrapping_sub(1);
+        let chosen = profiles.profiles.get(index).filter(|_| loads);
+        let (Some(device), Some(chosen)) = (self.device.as_ref(), chosen) else {
+            return Vec::new();
+        };
+        let mut active = device.settings.get(Setting::ActiveProfile);
+        let loaded = chosen.actions.iter().filter_map(|deed| match deed {
+            Deed::DeviceProfile { profile, serial }
+                if serial.is_empty() || *serial == device.info.serial =>
+            {
+                let next = i32::from(*profile);
+                (std::mem::replace(&mut active, next) != next)
+                    .then(|| Self::stored_profile(device, *profile).ok())
+                    .flatten()
+            }
+            _ => None,
+        });
+        loaded
+            .flat_map(|next| guard::lowered_power(&self.pumps_slowed(device, &next), &device.names))
+            .collect()
     }
 
     pub(super) fn note_pumps_slowed(&self, profile: u8, slowed: &[PumpFloor]) {
