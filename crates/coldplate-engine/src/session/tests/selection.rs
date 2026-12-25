@@ -264,7 +264,15 @@ fn second_octo_with_fan1_sent() -> Fixture {
         ..FanOverride::default()
     };
     assert_eq!(
-        handle(&mut f, Request::SetOverride { fan: 1, settings }).reply,
+        handle(
+            &mut f,
+            Request::SetOverride {
+                fan: 1,
+                settings,
+                confirmed: false
+            }
+        )
+        .reply,
         [Event::Done]
     );
     let none = holding(&f, &NEUTRAL, 100).to_report();

@@ -228,9 +228,13 @@ versions take no reservation.
   Changed names keep the save on hold.
 - For direct OCTO edits the service checks which pumps the change reaches,
   including followers, and whether the signal output could act at once.
+  Since protocol 73 the offset of a temperature sensor counts as a change
+  to the outputs that follow the sensor.
   Since protocol 63 it checks each required answer against the device,
   settings before and after, names, pump marks and current risks.
   Older clients can still send edits that need neither answer.
+  An override that could slow a pump, or a fan it follows, also needs
+  `confirmed`. The service refuses it without.
   Imports, restores and profile switches keep their own checks.
 - [Before each OCTO write](../crates/coldplate-engine/src/session/writes.rs)
   of settings or names, the service copies the old report under
@@ -621,6 +625,8 @@ is active, a replaced service [switches](../crates/coldplate-engine/src/update/s
 to the new version. First the new program must report its version.
 The AppImage runs the new file in the same process, so systemd sees no stop.
 The Flatpak starts the new version and waits up to 8 s for its first answer.
+A start waits up to 10 s for the NVIDIA driver. After 4 s it answers that it
+waits, so the old version does not take a slow driver for a failure.
 Without an answer it notes the version in `update-refused` beside the socket
 and lets its supervisor start the old service again. The old service leaves
 the global profile, rule timers and input values in `state.json`. The next start in the
@@ -672,6 +678,9 @@ So do a container, the Flatpak and an AppImage run without its mount.
 In the Flatpak, `coldplated run` first starts a small
 [parent](../crates/coldplate-engine/src/supervise.rs). It starts the service
 again under the packaged unit's limits and listens for the same messages.
+Once asked to stop, it starts nothing more and ends a service that has not
+begun to leave after 10 s. Otherwise a new version that hangs at its start
+would keep the socket and the old one could not return.
 systemd on the host cannot do this. A Flatpak runs in its own scope, which
 neither a unit's stop nor its watchdog reaches.
 A second service waits for the folder lock. A foreign machine mark

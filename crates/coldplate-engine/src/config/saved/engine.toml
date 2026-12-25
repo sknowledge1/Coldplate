@@ -1,0 +1,76 @@
+[software_sensors]
+soft1 = "hwmon/cpu/temp1"
+soft3 = "virtual/warmest"
+
+[device_descriptions]
+10000-00001 = "Radiator fans"
+
+[pump_outputs.10000-00001]
+fan2 = false
+fan7 = true
+
+[[log]]
+id = "cooling"
+name = "Cooling"
+active = true
+interval = 10
+keep-seconds = 0
+values = ["octo/sensor1", "octo/fan7/speed"]
+
+[service]
+maintenance = false
+guard-shutdown = true
+start-delay = 5
+wake-hold = 15
+safe-mode = true
+language = ""
+log-service = true
+log-outputs = true
+restart = "ask"
+
+[service.monitor]
+processor = false
+graphics = false
+memory = false
+drives = false
+network = false
+boards = false
+power-supplies = false
+aquaero = false
+quadro = false
+
+[service.modules]
+inputs = false
+virtual-sensors = false
+outputs = false
+profiles = false
+hotkeys = false
+
+[service.audio]
+enabled = false
+device = ""
+
+[[service.audio.filters]]
+id = 10
+name = "Low"
+first-band = 0
+last-band = 5
+sensitivity = 65.0
+
+[[service.audio.filters]]
+id = 11
+name = "Mid"
+first-band = 6
+last-band = 13
+sensitivity = 60.0
+
+[[service.audio.filters]]
+id = 12
+name = "High"
+first-band = 14
+last-band = 23
+sensitivity = 60.0
+
+[service.web]
+on = false
+port = 3184

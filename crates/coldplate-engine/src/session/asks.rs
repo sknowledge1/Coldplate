@@ -2,7 +2,7 @@ use std::time::Instant;
 
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::octo::EditReview;
-use coldplate_ipc::pumps::{Marks, Toggle};
+use coldplate_ipc::pumps::{Marks, Toggle, affected_pump};
 use coldplate_ipc::{Deed, Event, FanOverride, Request, SettingChange, WebPage, is_pump};
 use coldplate_proto::octo::{
     Fan, FanMode, NameSlot, Override, Setting, Settings, alarms_raised_at_once,
@@ -185,14 +185,6 @@ fn only_raises(before: &Settings, changes: &[SettingChange]) -> bool {
     })
 }
 
-fn pump_question(pump: usize) -> String {
-    // i18n: {0} is the number of an OCTO output marked as a pump
-    trf(
-        "This change affects pump output {0}. Check that the pump will keep running.",
-        &[&pump],
-    )
-}
-
 pub(super) fn changes_of(changes: &[(Setting, i32)]) -> Request {
     Request::SetSettings {
         changes: changes
@@ -352,7 +344,9 @@ impl Session {
                 question: review
                     .pumps
                     .iter()
-                    .map(|&pump| pump_question(pump))
+                    .copied()
+                    .filter_map(Fan::from_number)
+                    .map(affected_pump)
                     .collect(),
                 pump_edit: Some(pumps),
                 ..Asked::default()
@@ -578,10 +572,12 @@ impl Session {
                     output_scale,
                     ..FanOverride::default()
                 },
+                confirmed: false,
             }),
             Ask::ResetOverride { fan } => plain(Request::SetOverride {
                 fan,
                 settings: FanOverride::default(),
+                confirmed: false,
             }),
             Ask::Input { id, value } => plain(Request::SetInput { id, value }),
             Ask::Press { input, control } => plain(Request::PressControl { input, control }),
@@ -624,21 +620,18 @@ impl Session {
     }
 
     fn slowed_pump(&self, request: &Request) -> Option<Fan> {
-        let (Request::SetOverride { fan, settings }, Some(device)) = (request, &self.device) else {
+        let Request::SetOverride { fan, settings, .. } = request else {
             return None;
         };
-        let fan = Fan::from_number(usize::from(*fan))?;
+        self.slowed_by_override(Fan::from_number(usize::from(*fan))?, settings)
+    }
+
+    pub(super) fn slowed_by_override(&self, fan: Fan, next: &FanOverride) -> Option<Fan> {
+        let device = self.device.as_ref()?;
         let overrides = &self.config.play.overrides;
         let now = overrides.get(fan.index()).cloned().unwrap_or_default();
-        let lower = settings.input_offset < now.input_offset
-            || settings.output_offset < now.output_offset
-            || settings.output_scale < now.output_scale;
         let marks = self.pump_mark_list();
-        let marks = Marks::new(&device.settings, &device.names, &marks);
-        let pumps = marks.pumps(None);
-        let own = pumps.contains(&fan).then_some(fan);
-        own.or_else(|| marks.leader_of(&pumps, fan))
-            .filter(|_| lower)
+        Marks::new(&device.settings, &device.names, &marks).slowed_by_override(fan, &now, next)
     }
 
     pub(super) fn trim(&self) -> f64 {
@@ -759,13 +752,14 @@ impl Session {
             Ok(found) => found,
             Err(asked) => return (*asked, None),
         };
-        if ask.pump_edit.as_deref() != Some(OVERRIDE)
+        let shown = ask.pump_edit.as_deref() == Some(OVERRIDE);
+        if !shown
             && let Some(pump) = requests
                 .iter()
                 .find_map(|request| self.slowed_pump(request))
         {
             let asked = Asked {
-                question: vec![pump_question(pump.number())],
+                question: vec![affected_pump(pump)],
                 pump_edit: Some(OVERRIDE.into()),
                 ..Asked::default()
             };
@@ -788,6 +782,11 @@ impl Session {
                         Err(asked) => return (*asked, None),
                     }
                 }
+                Request::SetOverride { fan, settings, .. } => Request::SetOverride {
+                    fan,
+                    settings,
+                    confirmed: shown,
+                },
                 other => other,
             };
             let mut outcome = self.handle(request, super::lend(&mut port), now);
