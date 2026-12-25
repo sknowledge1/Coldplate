@@ -340,20 +340,23 @@ fn loading_a_profile(id: &str) -> Request {
 }
 
 fn choosing_a_profile(id: &str) -> Request {
-    let mut profiles = GlobalProfiles::default();
-    profiles.automatic = true;
-    profiles.rules = vec![coldplate_ipc::AutoRule {
-        profile: 2,
-        conditions: vec![coldplate_ipc::RuleCondition::Compare {
-            value: id.into(),
-            test: coldplate_ipc::Compare::Less,
-            than: 40.0,
-            to: 0.0,
-            delay: 0,
-            band: 0.0,
-            release: 0,
+    let watching = coldplate_ipc::RuleCondition::Compare {
+        value: id.into(),
+        test: coldplate_ipc::Compare::Less,
+        than: 40.0,
+        to: 0.0,
+        delay: 0,
+        band: 0.0,
+        release: 0,
+    };
+    let profiles = GlobalProfiles {
+        automatic: true,
+        rules: vec![coldplate_ipc::AutoRule {
+            profile: 2,
+            conditions: vec![watching],
         }],
-    }];
+        ..GlobalProfiles::default()
+    };
     Request::SetGlobalProfiles { profiles }
 }
 
