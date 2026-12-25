@@ -1,70 +1,11 @@
 import { Theme, Card } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
+import { Tip, TipLayer } from "tip.slint";
+
+export { Tip, TipLayer }
 
 export global TextLimit {
     pure callback clip(text: string, length: int) -> string;
-}
-
-export global Tip {
-    out property <string> text;
-    out property <length> x;
-    out property <length> y;
-    out property <length> anchor;
-    out property <bool> help;
-    in-out property <bool> shown;
-    property <int> ticket;
-
-    public function point(text: string, x: length, y: length, anchor: length, help: bool, at-once: bool) -> int {
-        root.text = text;
-        root.x = x;
-        root.y = y;
-        root.anchor = anchor;
-        root.help = help;
-        root.shown = at-once;
-        root.ticket += 1;
-        return root.ticket;
-    }
-
-    public function leave(ticket: int) {
-        if ticket == root.ticket {
-            root.clear();
-        }
-    }
-
-    public function clear() {
-        root.text = "";
-        root.shown = false;
-    }
-}
-
-export component TipLayer inherits Rectangle {
-    Timer {
-        interval: 500ms;
-        running: Tip.text != "" && !Tip.shown;
-        triggered => { Tip.shown = true; }
-    }
-    if Tip.text != "" && Tip.shown: Rectangle {
-        property <length> below: Tip.y + Tip.anchor + 6px;
-        x: Math.clamp(Tip.x, 6px, Math.max(6px, root.width - self.width - 6px));
-        y: self.below + self.height > root.height - 6px ? Math.max(6px, Tip.y - self.height - 6px) : self.below;
-        width: words.width + 16px;
-        height: words.height + 10px;
-        border-width: 1px;
-        border-color: Theme.field-border;
-        border-radius: 3px;
-        background: Theme.popup;
-        words := Text {
-            x: 8px;
-            y: 5px;
-            width: Math.min(self.preferred-width, Tip.help ? 320px : 420px);
-            height: self.preferred-height;
-            text: Tip.text;
-            font-size: 11px;
-            color: Theme.text;
-            wrap: word-wrap;
-            accessible-role: none;
-        }
-    }
 }
 
 export component FocusRing inherits Rectangle {
@@ -1106,6 +1047,7 @@ export component Button inherits Rectangle {
     accessible-enabled: root.enabled;
     accessible-action-default => {
         if root.enabled {
+            Numbers.press();
             root.clicked();
         }
     }
@@ -1136,6 +1078,7 @@ export component Button inherits Rectangle {
                     root.pressed-key = root.action-key;
                 }
                 if root.takes-focus {
+                    Numbers.press();
                     keys.focus();
                 }
             }
@@ -1154,6 +1097,7 @@ export component Button inherits Rectangle {
     keys := KeyFocus {
         enabled: root.enabled;
         activate => {
+            Numbers.press();
             root.clicked();
         }
     }
@@ -1165,6 +1109,17 @@ export global Numbers {
     pure callback typed(text: string, scale: int, decimals: int, minimum: int, maximum: int, refuse: bool) -> TypedNumber;
     pure callback brightness-byte(percent: float) -> int;
     pure callback hex(colour: color) -> string;
+    pure callback curve-shape(temperatures: [int], powers: [int]) -> int;
+    property <int> refusals;
+    property <int> before-press;
+    out property <bool> refused-by-press: root.refusals != root.before-press;
+    public function refuse() { root.refusals += 1; }
+    public function press() {
+        root.before-press = root.refusals;
+        if Tip.brief {
+            Tip.clear();
+        }
+    }
 }
 
 export global Units {
@@ -1233,6 +1188,8 @@ export component NumberField inherits Rectangle {
     callback edited(value: int);
     property <bool> typing;
     property <int> drafted;
+    property <string> refusal;
+    property <int> ticket;
 
     pure function shown(raw: int) -> string {
         return (raw / root.scale).to-fixed(root.decimals);
@@ -1246,6 +1203,7 @@ export component NumberField inherits Rectangle {
             return;
         }
         root.typing = false;
+        root.clear-refusal();
         input.text = root.shown(root.value);
         root.submit(raw);
     }
@@ -1253,11 +1211,26 @@ export component NumberField inherits Rectangle {
         if input.text != root.shown(root.value) && (!root.typing || root.drafted == root.scope) {
             let typed = Numbers.typed(input.text, root.scale, root.decimals, root.minimum, root.maximum, root.refuse-outside);
             if typed.taken {
+                root.clear-refusal();
                 root.edited(typed.raw);
+            } else if root.refuse-outside && input.text != "" {
+                root.show-refusal();
             }
         }
         root.typing = false;
         input.text = root.shown(root.value);
+    }
+    function show-refusal() {
+        // i18n: beside a number field after typing a number it does not take; {0} is the smallest and {1} the largest, such as "0" and "100 %"
+        root.refusal = @tr("Enter a value from {0} to {1}.", root.shown(root.minimum), root.unit == "" ? root.shown(root.maximum) : root.shown(root.maximum) + " " + root.unit);
+        root.ticket = Tip.say(root.refusal, root.absolute-position.x, root.absolute-position.y, root.height);
+        Numbers.refuse();
+    }
+    function clear-refusal() {
+        if root.refusal != "" {
+            root.refusal = "";
+            Tip.leave(root.ticket);
+        }
     }
 
     width: 60px;
@@ -1265,6 +1238,7 @@ export component NumberField inherits Rectangle {
     forward-focus: input;
     accessible-role: spinbox;
     accessible-label: root.label;
+    accessible-description: root.refusal;
     accessible-enabled: root.enabled;
     accessible-value: root.unit == "" ? root.shown(root.value) : root.shown(root.value) + " " + root.unit;
     accessible-value-minimum: root.minimum / root.scale;
@@ -1297,6 +1271,7 @@ export component NumberField inherits Rectangle {
     }
     changed scope => {
         root.typing = false;
+        root.clear-refusal();
         input.text = root.shown(root.value);
     }
 
@@ -1323,6 +1298,7 @@ export component NumberField inherits Rectangle {
             edited => {
                 root.typing = true;
                 root.drafted = root.scope;
+                root.clear-refusal();
             }
             key-pressed(event) => {
                 if event.modifiers.control || event.modifiers.alt || event.modifiers.meta {

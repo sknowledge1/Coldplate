@@ -66,6 +66,18 @@ pub fn made(
     Ok(made)
 }
 
+pub fn shape(curve: &[(i32, i32)]) -> i32 {
+    let (Some(first), Some(last)) = (curve.first(), curve.last()) else {
+        return 0;
+    };
+    let mut shapes: Vec<i32> = SHAPES.collect();
+    shapes.sort_by_key(|shape| shape.abs());
+    shapes
+        .into_iter()
+        .find(|&shape| automatic(first.0, last.0, first.1, last.1, shape).0 == curve)
+        .unwrap_or(0)
+}
+
 pub fn with_point(curve: &[(i32, i32)], index: usize, point: (i32, i32)) -> Vec<(i32, i32)> {
     with_point_at(curve, index, point).0
 }
@@ -122,6 +134,18 @@ mod tests {
                 9400, 10_000
             ]
         );
+    }
+
+    #[test]
+    fn a_made_curve_tells_its_shape_and_an_edited_one_is_straight() {
+        for made in SHAPES {
+            let (mut curve, _) = automatic(2700, 4000, 2000, 10_000, made);
+            assert_eq!(shape(&curve), made);
+            curve[7].1 += 300;
+            assert_eq!(shape(&curve), 0);
+        }
+        assert_eq!(shape(&automatic(2700, 4000, 5000, 5000, 20).0), 0);
+        assert_eq!(shape(&[]), 0);
     }
 
     #[test]
