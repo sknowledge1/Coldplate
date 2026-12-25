@@ -8,7 +8,7 @@ use coldplate_ipc::graph::{Block, Graph, Input, Kind, Missing};
 use coldplate_ipc::octo::{Change, Review};
 use coldplate_ipc::{
     Category, ChangedNotice, ExportFormat, FanOverride, InputControl, MailAccount, MqttAccount,
-    OutputAction, Request, RestartChoice, SensorScaling, SoundSource,
+    OutputAction, Power, Request, RestartChoice, SensorScaling, SoundSource,
 };
 use coldplate_proto::checksum::seal_report;
 use coldplate_proto::octo::{
