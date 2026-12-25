@@ -54,7 +54,8 @@ What came from these projects counts as untested in
 | [HighFlowNext](https://github.com/Bergmann89/HighFlowNext) | MIT | high flow NEXT LED data sources, brightness rule, record start, damping and conductivity places |
 | [aquapx](https://github.com/hirparak/aquapx) | GPL-3.0 | D5 NEXT lighting fields and 14 effect codes, from [commit 5810f1e](https://github.com/hirparak/aquapx/blob/5810f1e/internal/aqua/d5next.go). Overlapping reads on one handle stall a device |
 | [pyquaero](https://codeberg.org/shred/pyquaero) | LGPL-3.0 | aquaero structure version, status lengths, interface 2, regulation bit; bootloader version, torque and aquabus pump records |
-| [aerotools](https://github.com/lynix/aerotools) and aerotools-ng | GPL-3.0 | aquaero flags and an older descriptor; aquaero 4 USB ID and reports |
+| [aerotools](https://github.com/lynix/aerotools) and aerotools-ng | GPL-3.0 | aquaero flags and an older descriptor; aquaero 4 USB ID, [report layout](docs/devices/aquaero-protocol.md#aquaero-4) and missing codes |
+| [Aquaero-Commandline-Tool](https://github.com/arne-fuchs/Aquaero-Commandline-Tool) by arne-fuchs | LGPL-2.1, facts only | aquaero 4 name characters, flow mode bits, set power and version scale |
 | [pyaquaero](https://github.com/skeggse/pyaquaero) by Eli Skeggs | MIT | aquaero interface 2 and the direct speed report |
 | [lnleakshield](https://github.com/looncraz/lnleakshield) | none given | LEAKSHIELD report length, raw pressures and correction, pressure and volume change |
 | [aquacomputer_leakshield-update](https://github.com/alexth4ef9/aquacomputer_leakshield-update) | MIT | LEAKSHIELD pump and flow sent every 10 s |

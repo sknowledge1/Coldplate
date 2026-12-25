@@ -34,7 +34,7 @@ export component FanValue inherits HorizontalLayout {
     in property <bool> show-unit: true;
     in property <InputSpec> spec: root.temperature ? {
         key: root.key, unit: Units.temperature-unit,
-        low: Units.temperature(-5000), high: Units.temperature(15000),
+        low: Units.temperature(-4000), high: Units.temperature(12000),
         decimals: 2, scale: 100, step: 100,
     } : ControllerSpecs.power(root.key);
 

@@ -90,7 +90,7 @@ and `homeassistant feed`. To test them, build with
 | Device | What is known | Source |
 |---|---|---|
 | VISION (`f00c`) | [Interface 0](https://github.com/sknowledge1/Coldplate/issues/68#issuecomment-7952510434) advertises input `0x01` (272 bytes). On firmware 1018, 20 slots of 10 bytes from `0x35`: unit byte, index byte, then a big-endian value, `0x7FFF` when missing. Words at `0x2B` and `0x2D` read about 38 °C, meaning **open**. visioncli's five temperatures from `0x34` do not fit this recording | [Recording](https://github.com/sknowledge1/virtual_devices/tree/main/fixtures/vision-1018). visioncli (no licence, facts only) |
-| aquaero 4 (`f0b0`) | one interface; 552-byte status on interrupt endpoint `0x81`; 376-byte output report, byte 0 selects RAM (103) or a profile (107) | aerotools (GPL-3.0), descriptors from a real device |
+| aquaero 4 (`f0b0`) | [Readings](aquaero-protocol.md#aquaero-4), never tried on a real unit. Settings are missing: a 376-byte output report, byte 0 selects RAM (103) or a profile (107) | aerotools (GPL-3.0), descriptors from a real device |
 | aquaduct mark II and III (`f0b8`), IV and V (`f002`) | Preserve the specific USB model name when available. | [Family IDs](https://forums.aida64.com/topic/2458-new-lcd-device-support-aquaero/) and [identification](../../crates/coldplate-proto/src/devices.rs) |
 | tubemeter (`f0b1`) | HID, product name `tubemeter 1.10` | [USB listing](https://forums.aida64.com/topic/3984-problem-with-lcd-smartie-aidadll-not-working-anymore-crystalfontz-cfa634/) |
 | multiswitch | Match an explicit name only on an otherwise unknown product ID. The demo uses a made-up ID. | [Identification](../../crates/coldplate-proto/src/devices.rs) and [demo](../../crates/coldplate-ui/src/demo.rs) |

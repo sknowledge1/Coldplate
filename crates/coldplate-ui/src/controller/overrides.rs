@@ -1,5 +1,7 @@
 use coldplate_ipc::i18n::{tr, tr_later, tr_static, trf};
-use coldplate_ipc::pumps::{Marks, affected_pump, confirm_feed};
+use coldplate_ipc::pumps::{
+    Marks, affected_pump, confirm_feed, follows_set_power, reads_set_power,
+};
 use coldplate_ipc::values::{self, Source};
 use coldplate_ipc::{FanOverride, Request};
 use coldplate_proto::octo::{Fan, NameSlot};
@@ -335,6 +337,9 @@ impl Controller {
             Some(parts) => now.linked_to_inputs(output.number() as u8, parts),
             None => over.clone(),
         };
+        if follows_set_power(&next, &self.host_sources, self.play.confirmed_sensors()) {
+            return None;
+        }
         Marks::new(settings, names, &self.pump_marks).slowed_by_override(output, &now, &next)
     }
 
@@ -364,6 +369,14 @@ impl Controller {
         else {
             return Vec::new();
         };
+        let (feeds, sensors) = (&self.host_sources, self.play.confirmed_sensors());
+        if let Request::SetSoftwareSensor {
+            source: Some(id), ..
+        } = request
+            && reads_set_power(&format!("host/{id}"), feeds, sensors)
+        {
+            return Vec::new();
+        }
         Marks::new(settings, names, &self.pump_marks).slowed_by_feed(
             request,
             &self.host_sources,
@@ -387,6 +400,7 @@ impl Controller {
 
     pub(super) fn override_can_follow(&self, part: usize, id: &str) -> bool {
         values::can_drive_override(id)
+            && !reads_set_power(id, &[], &[])
             && Source::parse(id, &self.host_sensors, &self.host_sources)
                 .and_then(|source| source.unit(&self.host_sensors, &self.host_sources))
                 .is_some_and(|unit| FanOverride::takes(part, unit))
