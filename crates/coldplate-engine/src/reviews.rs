@@ -8,6 +8,25 @@ use coldplate_ipc::Event;
 
 use crate::usb_readings::Report;
 
+pub(crate) const NOBODY: u64 = u64::MAX - 1;
+
+pub(crate) fn failure(event: &Event) -> Option<&str> {
+    match event {
+        Event::QuadroSettings { report, .. } | Event::QuadroNames { report, .. } => {
+            report.as_ref().err()
+        }
+        Event::Farbwerk360Settings { result, .. } => result.as_ref().err(),
+        Event::HighFlowSettings { result, .. } => result.as_ref().err(),
+        Event::HighFlowVolume { result, .. } => result.as_ref().err(),
+        Event::D5NextSettings { result, .. } => result.as_ref().err(),
+        Event::D5NextNames { result, .. } => result.as_ref().err(),
+        Event::AquaeroSettings { result, .. } => result.as_ref().err(),
+        Event::AquastreamXtSettings { report, .. } => report.as_ref().err(),
+        _ => None,
+    }
+    .map(String::as_str)
+}
+
 pub(crate) struct Reviews<T, K = ()> {
     connection: Arc<()>,
     clients: BTreeMap<(u64, K), (u32, T)>,
@@ -229,6 +248,9 @@ impl<T, W> Devices<T, W> {
                     reviews.remember(client, (), query, snapshot);
                 }
             }
+            if writing && job.clients.is_empty() {
+                answer(serial, NOBODY, 0, &result);
+            }
             false
         });
     }
@@ -237,10 +259,8 @@ impl<T, W> Devices<T, W> {
         for (_, reviews) in self.devices.values_mut() {
             reviews.left(client);
         }
-        for (serial, job) in &mut self.jobs {
-            if job.clients.remove(&client).is_some() && job.operation == Operation::Write {
-                self.devices.remove(serial);
-            }
+        for job in self.jobs.values_mut() {
+            job.clients.remove(&client);
         }
     }
 

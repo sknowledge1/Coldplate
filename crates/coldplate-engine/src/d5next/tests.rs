@@ -787,8 +787,16 @@ fn a_closed_window_blocks_transfer_even_with_unread_commands() {
     let connection = Connection::new(&connected, &server).unwrap();
     window.write_all(b"queued").unwrap();
     assert!(connection.active());
+    let plugged = Arc::new(());
+    let awake = Arc::downgrade(&plugged);
+    assert_eq!(connection.check(&awake, false), Ok(()));
     window.shutdown(Shutdown::Write).unwrap();
     assert!(!connection.active());
+    assert_eq!(connection.check(&awake, false), Err(closed()));
+    assert_eq!(connection.check(&awake, true), Ok(()));
+    drop(plugged);
+    assert_eq!(connection.check(&awake, false), Err(changed()));
+    assert_eq!(connection.check(&awake, true), Err(changed()));
     let mut input = Vec::new();
     server.read_to_end(&mut input).unwrap();
     assert_eq!(input, b"queued");

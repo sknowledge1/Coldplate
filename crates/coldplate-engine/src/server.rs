@@ -31,6 +31,7 @@ use crate::desktop::{self, Asked, Desktop};
 use crate::host::{HWMON_ROOT, HostSensor, Reader, Stalled};
 use crate::hotkeys::{Keys, Report};
 use crate::notify::Notify;
+use crate::reviews::{NOBODY, failure};
 use crate::session::{Port, Session, problem_kind, upper_first};
 use crate::sleep::Sleep;
 use crate::threads;
@@ -1167,7 +1168,7 @@ impl Service {
                     .into_iter()
                     .chain(self.farbwerk.answers())
                 {
-                    self.hub.reply(client, &[event]);
+                    self.write_answered(client, event);
                 }
                 self.wait_for_work(now, commands);
                 continue;
@@ -1229,6 +1230,14 @@ impl Service {
 
     fn stopping(&self) -> bool {
         self.stop.load(Ordering::Relaxed) || self.session.quit_requested()
+    }
+
+    fn write_answered(&mut self, client: u64, event: Event) {
+        if client != NOBODY {
+            self.hub.reply(client, &[event]);
+        } else if let Some(message) = failure(&event) {
+            self.session.warn(message);
+        }
     }
 
     fn follow_desktop(&mut self, now: Instant) {
@@ -2459,7 +2468,7 @@ impl Service {
             }
         }
         for (client, event) in self.quadros.settings_answers() {
-            self.hub.reply(client, &[event]);
+            self.write_answered(client, event);
         }
         for (client, event) in self
             .highflow
@@ -2470,7 +2479,7 @@ impl Service {
             .chain(self.aquaero.answers(self.session.monitor().aquaero))
             .chain(self.xt_settings.answers(now))
         {
-            self.hub.reply(client, &[event]);
+            self.write_answered(client, event);
         }
         let Some(port) = &mut self.port else {
             let _ = self.session.tick(None, now);

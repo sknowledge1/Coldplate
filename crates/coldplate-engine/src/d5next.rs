@@ -2,6 +2,7 @@ mod names;
 mod profiles;
 mod undo;
 
+use std::cell::Cell;
 use std::fs;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
@@ -222,6 +223,11 @@ impl Watch {
     }
 }
 
+fn closed() -> String {
+    // i18n: a line of the event log; someone closed the window right after they saved a change
+    tr("The window was closed before the D5 NEXT change was written. Nothing was changed.")
+}
+
 fn changed() -> String {
     tr("The D5 NEXT changed or disconnected. Read its settings again.")
 }
@@ -299,6 +305,16 @@ impl Connection {
             connected: Arc::clone(connected),
             stream: stream.try_clone().map_err(|_| changed())?,
         })
+    }
+
+    fn check(&self, awake: &Weak<()>, sent: bool) -> Result<(), String> {
+        if awake.strong_count() == 0 {
+            return Err(changed());
+        }
+        if !sent && !self.active() {
+            return Err(closed());
+        }
+        Ok(())
     }
 
     fn active(&self) -> bool {
@@ -718,7 +734,8 @@ fn run(
     folders: Folders,
     write: Option<(Snapshot, Edit)>,
 ) -> Result<Snapshot, Failure> {
-    let active = || awake.strong_count() > 0 && connection.active();
+    let sent = Cell::new(false);
+    let active = || connection.check(&awake, sent.get());
     let node = found
         .node
         .as_ref()
@@ -797,11 +814,10 @@ fn run(
                 if !pair_matches(&pending, &pair)
                     || recovery_files(&dir, stem).as_ref() != Ok(&staged)
                     || D5Next::selected(Some(&found.serial)).as_ref() != Ok(&found)
-                    || !active()
                 {
                     return Err(std::io::Error::other(hidraw::Unsent(changed())));
                 }
-                Ok(())
+                active().map_err(|reason| std::io::Error::other(hidraw::Unsent(reason)))
             };
             let (live, actual, _) = read(&mut device, &found, &awake, before_write)?;
             let raised = live.alarm_word.unwrap_or_default();
@@ -835,10 +851,10 @@ fn run(
                     let refused = |reason| std::io::Error::other(hidraw::Unsent(reason));
                     gate()?;
                     check_queue(device, &found, check).map_err(refused)?;
-                    if received.elapsed() >= Duration::from_secs(1) || !active() {
+                    if received.elapsed() >= Duration::from_secs(1) {
                         return Err(refused(changed()));
                     }
-                    Ok(())
+                    active().map_err(refused)
                 };
             #[expect(
                 clippy::disallowed_methods,
@@ -852,6 +868,7 @@ fn run(
                     }
                     error => Failure::Unconfirmed(format!("{} {error}", unsure())),
                 })?;
+            sent.set(true);
             gate().map_err(|_| Failure::Unconfirmed(unsure()))?;
             thread::sleep(coldplate_device::octo::SAVE_DELAY);
             let verify = |device: &mut D5Next, before_save: bool| {
