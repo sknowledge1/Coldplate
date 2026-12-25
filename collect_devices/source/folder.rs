@@ -723,7 +723,7 @@ pub(crate) fn public(
     package.branch = format!("devices/{}", folders(&included).join("-"));
     package.body = format!(
         "{}Read on {} with Coldplate's device collector {VERSION}. {}\n\n{}\n\n\
-         Serial numbers and names are replaced. {}\n\n`setups/{name}.json` starts all devices together.\n",
+         Serial numbers and names read from the devices are replaced. {}\n\n`setups/{name}.json` starts all devices together.\n",
         if options.example {
             "These devices are made up. Do not publish this.\n\n"
         } else {
