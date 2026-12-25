@@ -154,6 +154,7 @@ impl Session {
                     left.push(Request::SwitchGlobalProfile {
                         profile: self.active_profile,
                         again: false,
+                        ask: false,
                     });
                     left.push(Request::SetGlobalProfiles {
                         profiles: self.config.play.profiles.clone(),
@@ -219,6 +220,7 @@ impl Session {
                     Request::SwitchGlobalProfile {
                         profile: before,
                         again: false,
+                        ask: true,
                     },
                 )
             }
