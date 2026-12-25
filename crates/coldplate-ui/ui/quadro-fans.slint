@@ -643,6 +643,8 @@ component Setup inherits Panel {
     property <string> reason: root.limits-warning != "" ? root.limits-warning
         : root.setup.limits-pending ? @tr("The limits have changes that are not saved.") : "";
     property <bool> limits-open;
+    property <int> requested;
+    property <int> due;
     property <int> output: App.other-fan;
     in property <string> limits-warning;
 
@@ -651,6 +653,8 @@ component Setup inherits Panel {
     }
 
     init => { root.follow-reason(); }
+    changed requested => { root.due = root.requested; }
+    changed due => { root.limits-open = !root.limits-open; }
     changed reason => { root.follow-reason(); }
     changed output => { root.follow-reason(); }
     foldable: true;
@@ -715,11 +719,27 @@ component Setup inherits Panel {
         alignment: start;
         spacing: 15px;
         height: 25px;
-        Expander {
-            // i18n: opens the minimum, maximum and fallback power of a pump or fan
-            text: @tr("Limits");
-            open: root.limits-open;
-            clicked => { root.limits-open = !root.limits-open; }
+        folding := FocusScope {
+            property <bool> by-key;
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
+            capture-key-pressed(event) => {
+                self.by-key = (event.text == " " || event.text == Key.Return)
+                    && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta;
+                reject
+            }
+            HorizontalLayout {
+                Expander {
+                    // i18n: opens the minimum, maximum and fallback power of a pump or fan
+                    text: @tr("Limits");
+                    open: root.limits-open;
+                    clicked => {
+                        if !folding.by-key { folding.focus(); }
+                        folding.by-key = false;
+                        root.requested += 1;
+                    }
+                }
+            }
         }
         if root.limits-warning == "" && root.reason != "": Label {
             text: root.reason;
@@ -727,18 +747,23 @@ component Setup inherits Panel {
         }
     }
     if root.limits-warning != "": Label { text: root.limits-warning; color: Theme.warning; }
-    if root.preset && !root.limits-open: Label {
-        text: @tr("Minimum {0} %, maximum {1} %, fallback {2} %", (root.fan.min-power / 100).to-fixed(2),
-            (root.fan.max-power / 100).to-fixed(2), (root.fan.fallback / 100).to-fixed(2));
-        color: Theme.text-dim;
-    }
-    if root.preset && !root.limits-open: Label {
-        text: "\{@tr("Never go below the minimum")}: \{root.fan.hold-min ? @tr("On") : @tr("Off")}";
-        color: Theme.text-dim;
-    }
-    if !root.preset || root.limits-open: Limits {
-        fan: root.fan;
-        editing: root.editing;
+    Rectangle {
+        property <bool> closed: root.preset && !root.limits-open;
+        height: self.closed ? summary.preferred-height : limits.preferred-height;
+        summary := VerticalLayout {
+            visible: parent.closed;
+            spacing: 10px;
+            for line in [
+                @tr("Minimum {0} %, maximum {1} %, fallback {2} %", (root.fan.min-power / 100).to-fixed(2),
+                    (root.fan.max-power / 100).to-fixed(2), (root.fan.fallback / 100).to-fixed(2)),
+                "\{@tr("Never go below the minimum")}: \{root.fan.hold-min ? @tr("On") : @tr("Off")}",
+            ]: Label { text: line; color: Theme.text-dim; }
+        }
+        limits := Limits {
+            visible: !parent.closed;
+            fan: root.fan;
+            editing: root.editing;
+        }
     }
 }
 

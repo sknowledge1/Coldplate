@@ -49,6 +49,7 @@ export component ChannelField inherits VerticalLayout {
                 alignment: center;
                 Button {
                     text: @tr("Reset");
+                    takes-focus: true;
                     enabled: root.open && row.saved != row.value;
                     clicked => { App.edit-channel(index, row.saved); }
                 }
@@ -253,6 +254,7 @@ export component ChannelEditor inherits Panel {
                 }
                 Button {
                     text: @tr("Reset");
+                    takes-focus: true;
                     enabled: row.saved != row.value;
                     clicked => {
                         if root.meter { App.edit-flow(row.key, row.saved); }
