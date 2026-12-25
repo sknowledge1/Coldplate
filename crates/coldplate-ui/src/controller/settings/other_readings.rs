@@ -98,8 +98,15 @@ impl Controller {
                 }
             });
         let text = |value: Option<u16>| value.map(|v| v.to_string()).unwrap_or_default().into();
-        app.set_other_firmware(text(firmware));
-        app.set_other_firmware_note(note.unwrap_or_default().into());
+        if let Some(device) = device.filter(|d| d.aquaero4) {
+            app.set_other_firmware(device.firmware.clone());
+            app.set_other_firmware_note(
+                tr("Coldplate was not tested with any aquaero 4 or its firmware.").into(),
+            );
+        } else {
+            app.set_other_firmware(text(firmware));
+            app.set_other_firmware_note(note.unwrap_or_default().into());
+        }
         app.set_other_profile(text(whole("profile")));
         app.set_other_supply(supply.unwrap_or_default().into());
         let usb = device
@@ -171,6 +178,9 @@ impl Controller {
             .nth(app.get_other_selected() as usize);
         app.set_can_add_linux_page(device.is_some_and(|d| self.can_add_linux_page(d)));
         app.set_can_add_aquaero_page(device.is_some_and(|d| self.can_add_aquaero_page(d)));
+        let aquaero4 = device
+            .filter(|device| device.reading.is_empty())
+            .and_then(|device| device.aquaero4.clone());
         app.set_farbwerk360_readings(
             selected
                 .as_ref()
@@ -266,7 +276,9 @@ impl Controller {
         let mut aux = Vec::new();
         let mut live = [false; coldplate_proto::aquaero::FAN_COUNT];
         app.set_monitor_boards(self.play.service.monitor.boards);
-        if let Some(device) = selected.as_ref().filter(|device| device.hwmon) {
+        if let (Some(device), Some(status)) = (&selected, &aquaero4) {
+            rows = self.aquaero4_readings(&device.prefix, status);
+        } else if let Some(device) = selected.as_ref().filter(|device| device.hwmon) {
             if self.play.service.monitor.boards && !device.prefix.is_empty() {
                 rows = self.kernel_readings(&device.prefix);
             }
@@ -417,6 +429,73 @@ impl Controller {
         sync(&self.models.other_fans, fans.into_values().collect());
         self.show_channel_history();
         sync(&self.models.aquaero_aux, aux);
+    }
+
+    fn aquaero4_readings(
+        &self,
+        prefix: &str,
+        status: &coldplate_ipc::Aquaero4Status,
+    ) -> Vec<crate::DeviceReading> {
+        let row = |key: String, name: String| {
+            let id = format!("{prefix}{key}");
+            let reading = self.reading(&id);
+            crate::DeviceReading {
+                name: name.into(),
+                value: self
+                    .info(&id)
+                    .map(|info| self.value_text(info, reading))
+                    .unwrap_or_default()
+                    .into(),
+                missing: reading.is_none(),
+                ..Default::default()
+            }
+        };
+        let named = |name: Option<&String>, other: String| {
+            name.filter(|name| !name.is_empty())
+                .cloned()
+                .unwrap_or(other)
+        };
+        let mut rows: Vec<_> = status
+            .connected
+            .iter()
+            .map(|&number| {
+                let stored = status.sensors.get(usize::from(number).wrapping_sub(1));
+                let name = named(stored, trf("Sensor {0}", &[&number]));
+                row(format!("temp{number}"), name)
+            })
+            .collect();
+        if let Some(first) = rows.first_mut() {
+            first.heading = tr("Temperature Inputs").into();
+        }
+        let flow = row("flow".to_owned(), named(Some(&status.flow), tr("Flow")));
+        rows.push(crate::DeviceReading {
+            heading: tr("Flow").into(),
+            hint: if status.flow_unit_unconfirmed {
+                tr(
+                    "This aquaero 4 is set to litres per minute. The unit of its reading is unconfirmed, so Coldplate shows no number.",
+                )
+                .into()
+            } else {
+                slint::SharedString::default()
+            },
+            ..flow
+        });
+        for (number, name) in (1..).zip(&status.fans) {
+            let used = number == 4 && status.fan_4_measures_flow;
+            rows.push(crate::DeviceReading {
+                heading: named(Some(name), trf("Fan {0}", &[&number])).into(),
+                hint: if used {
+                    tr("This fan input is used as a flow sensor.").into()
+                } else {
+                    slint::SharedString::default()
+                },
+                ..row(format!("fan{number}/speed"), tr("Rotation speed"))
+            });
+            // i18n: a value stored on an aquaero 4 for one fan, in percent; the fan's real output is not known
+            let power = tr("Set power (stored setting)");
+            rows.push(row(format!("set-power/fan{number}"), power));
+        }
+        rows
     }
 
     fn kernel_readings(&self, prefix: &str) -> Vec<crate::DeviceReading> {

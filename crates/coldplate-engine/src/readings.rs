@@ -62,6 +62,13 @@ impl Source {
         )
     }
 
+    pub fn aquaero4(serial: &str) -> Self {
+        Self::new(
+            format!("aquaero4/{}/", serial_id(serial)),
+            &format!("aquaero 4 {:08x}", coldplate_ipc::short_hash(serial)),
+        )
+    }
+
     pub fn aquastream(serial: &str) -> Self {
         Self::new(
             format!("aquastreamultimate/{}/", serial_id(serial)),
@@ -157,6 +164,7 @@ impl Source {
         use coldplate_proto as proto;
 
         Some(match product {
+            proto::aquaero4::USB_PRODUCT_ID => Self::aquaero4(serial),
             proto::d5next::USB_PRODUCT_ID => Self::d5next(serial),
             proto::aquastream::USB_PRODUCT_ID => Self::aquastream(serial),
             proto::aquastream_xt::USB_PRODUCT_ID => Self::aquastream_xt(serial),
