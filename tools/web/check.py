@@ -253,6 +253,12 @@ def editing(visit):
     page.tap('[aria-label="Never go below the minimum"]')
     visit.becomes("one tap turns a switch on", f"{OCTO}[0].hold_min")
     visit.back(f"!{OCTO}[0].hold_min")
+    most = visit.topic("fans.fans[0].max_power")
+    visit.type('input[aria-label="Maximum power"]', "40.5")
+    visit.becomes("half a percent can be typed", f"{OCTO}[0].max_power === 4050")
+    visit.still("a minimum above the maximum is not saved", "fans.fans[0].min_power", lambda: visit.type('input[aria-label="Minimum power"]', "50"))
+    visit.becomes("and the page names the exact limit", "document.body.textContent.includes('enter a value from 0 % to 40.5 %')")
+    visit.back(f"{OCTO}[0].max_power === {most}")
     visit.press("Automatic Setup")
     visit.becomes("Automatic Setup opens", "document.querySelector('.auto')")
     visit.type('.auto input[aria-label="Minimum power"]', "20")
@@ -320,6 +326,11 @@ def editing(visit):
     visit.back(f"{OCTO}[6].power === {power}")
     visit.step("Power")
     visit.becomes("a faster pump needs no answer", f"!S.questions.length && {OCTO}[6].power === {power + 100}")
+    visit.view("#/sensors/octo/flow")
+    page.js("""(() => { const e = document.querySelector('select[aria-label="Sensor type"]'); e.value = [...e.options].at(-1).value;
+        e.dispatchEvent(new Event('change', { bubbles: true })); })()""")
+    visit.still("a number just below the lowest is not rounded up to it", "sensors.flow.pulses", lambda: visit.type('input[aria-label="Impulses per liter"]', "9.9"))
+    visit.becomes("the impulses keep their limits", "document.body.textContent.includes('enter a value from 10 to 1000')")
     visit.view("#/sensors/octo/soft2")
     page.js("""(() => { const e = document.querySelector('select[aria-label="Data source"]'); e.value = 'demo/cpu'; e.dispatchEvent(new Event('change', { bubbles: true })); })()""")
     visit.becomes("a software sensor takes a reading of the computer", "S.topics.sensors.sensors[6].host_id === 'demo/cpu' && document.querySelector('[aria-label=Multiplier]')")
@@ -509,6 +520,11 @@ def aquaero(visit):
     visit.becomes("a typed temperature moves it sideways", f"{warmth} === {before[0] + 30}")
     visit.say("and only that", visit.topic(f"{fans}[0].curve[{point}][1]") == before[1])
     visit.back(f"{curve} === {was}")
+    warmest = visit.topic(f"{fans}[0].ranges[{point}][0][1]")
+    visit.still("a temperature past the next point is not saved", f"{fans}[0].curve", lambda: visit.type('.point input[aria-label="Temperature"]', "350"))
+    visit.becomes("and the page names the aquaero's own limit", f"document.body.textContent.includes(' to {warmest / 100:.1f}')")
+    page.js("choosePoint({ key: S.point.key }, 0)")
+    visit.becomes("the first point keeps its temperature", "document.querySelector('.point') && !document.querySelector('.point input[aria-label=\"Temperature\"]')")
 
 
 def pumps(visit):
