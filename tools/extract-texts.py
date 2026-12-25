@@ -71,7 +71,7 @@ def tokens_of(pattern, source, where):
         at = found.start()
         kind = found.lastgroup
         value = kind and found[kind]
-        if value == '"':
+        if (kind, value) == ("sign", '"'):
             raise Problem(f"{where}:{line}: a string does not end")
         if kind == "note":
             value = value.lstrip("/!").strip()
@@ -699,7 +699,7 @@ def self_test():
     ], lint("xx", checked, texts.found)
     assert long_texts("xx", checked) == ["xx: 'Off': 'Steht \"still\"\\nund ändert nichts'"]
     for read, sample in (
-        (read_rust, "// i18n: a\nlet b = tr(name);\n"),
+        (read_rust, "let a = r#\"\"\"#;\n// i18n: b\nlet c = tr(name);\n"),
         (read_slint, "// i18n: a\ntext: name;\n"),
         (read_script, "// i18n: a\ntr(name);\n"),
     ):

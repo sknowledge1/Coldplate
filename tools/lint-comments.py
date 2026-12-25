@@ -22,7 +22,7 @@ NOTE = r"(?P<note>//.*|/\*[\s\S]*?(?:\*/|\Z)|#!?\[(?:doc|cfg_attr\([^\]]*\bdoc)\
 I18N = r"^[ \t]*(?:// i18n: \S.*\n[ \t]*)+(?!//)(?=.*(?<![\w.])tr[fnc]?(?:_static|_later)?\()"
 SAFETY = (
     r"^[ \t]*// SAFETY: \S.*\n(?:[ \t]*//(?![/!]).*\n){0,2}"
-    r"(?=\s*(?:#\[.*\]\s*)*(?!\s|//)(?:.*|[^;{}/]*)\bunsafe\b)"
+    rf"(?=[ \t]*(?:#\[.*\][ \t]*\n?[ \t]*)*(?![ \t]|\n|//)(?:(?:[^\"\n]|{TEXT})*|(?:[^;{{}}/\"]|{TEXT})*)\bunsafe\b)"
 )
 REGEX = r"(?<=[\s(\[!])/(?![/*\s])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n])+/"
 MARKUP = r"(?P<note><!--[\s\S]*?-->|/\* [\s\S]*?\*/)"
@@ -84,6 +84,8 @@ def self_test():
         ("a.rs", "/// a\n//! b\n#[doc = \"c\"]\n#[cfg_attr(d, doc = \"e\")]\n", [1, 2, 3, 4]),
         ("a.rs", "// i18n: a\nlet b = tr(\"c\");\n// i18n: d\nlet e = 1;\n", [3]),
         ("a.rs", "// SAFETY: a\n// b\n// c\nunsafe { d() }\n// SAFETY: e\nf();\n", [5]),
+        ("a.rs", "// SAFETY: a\n\nunsafe { b() }\n// SAFETY: c\nlet d = \"unsafe\";\n", [1, 4]),
+        ("a.rs", "// SAFETY: a\n#[b]\nlet c = f(\"d\",\n    unsafe { e() });\n", []),
         ("a.rs", "// SAFETY: a\n// b\n// c\n// d\nunsafe { e() }\n", [1, 2, 3, 4]),
         ("a.rs", "#[test]\n", []),
         ("crates/coldplate-ui/src/a.rs", "#[cfg(test)]\nmod a {\n    #[test]\n", [1, 3]),
