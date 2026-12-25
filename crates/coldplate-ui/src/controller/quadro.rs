@@ -1272,14 +1272,18 @@ pub(super) fn plot(points: ModelRc<PlotPoint>, width: f32, height: f32) -> Chart
 pub(super) fn point_with(
     temperatures: ModelRc<i32>,
     powers: ModelRc<i32>,
+    from: i32,
     temperature: i32,
     power: i32,
 ) -> i32 {
     temperatures
         .iter()
         .zip(powers.iter())
-        .position(|point| point == (temperature, power))
-        .map_or(-1, |at| at as i32)
+        .zip(0..)
+        .filter(|&(point, _)| point == (temperature, power))
+        .map(|(_, at): (_, i32)| at)
+        .min_by_key(|at| at.abs_diff(from))
+        .unwrap_or(-1)
 }
 
 pub(super) fn nearest(points: ModelRc<PlotPoint>, x: f32, y: f32) -> i32 {
