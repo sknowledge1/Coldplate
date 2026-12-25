@@ -972,4 +972,5 @@ fn paired_lost_names_read_suspends_remote_values_and_fixed_overrides() {
     }
 }
 
+mod order;
 mod storage;
