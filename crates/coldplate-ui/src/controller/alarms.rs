@@ -200,6 +200,7 @@ impl Controller {
             AlarmWait::PumpMark(_) => 8,
         });
         octo.set_alarm_question(lines.into());
+        self.let_go_of_curve();
         self.alarm_wait = Some(wait);
     }
 
