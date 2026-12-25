@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::ffi::{CStr, c_char, c_int, c_uint, c_void};
 use std::io;
@@ -107,8 +108,7 @@ struct Shared {
     lists_done: u64,
     close: Option<u64>,
     gpus: Vec<Gpu>,
-    handed: Vec<Gpu>,
-    changed: bool,
+    users: usize,
     listing_since: Option<Instant>,
     wanted: Vec<(u32, Reading)>,
     asked: u64,
@@ -125,8 +125,7 @@ static LINK: (Mutex<Shared>, Condvar) = (
         lists_done: 0,
         close: None,
         gpus: Vec::new(),
-        handed: Vec::new(),
-        changed: false,
+        users: 0,
         listing_since: None,
         wanted: Vec::new(),
         asked: 0,
@@ -139,6 +138,29 @@ static LINK: (Mutex<Shared>, Condvar) = (
     Condvar::new(),
 );
 static STARTED: OnceLock<bool> = OnceLock::new();
+thread_local! {
+    static HANDED: RefCell<Option<Handed>> = const { RefCell::new(None) };
+}
+
+struct Handed(Vec<Gpu>);
+
+impl Handed {
+    fn new() -> Self {
+        lock().users += 1;
+        Self(Vec::new())
+    }
+}
+
+impl Drop for Handed {
+    fn drop(&mut self) {
+        let mut shared = lock();
+        shared.users -= 1;
+        if shared.users == 0 {
+            shared.close = Some(shared.lists_asked);
+            LINK.1.notify_all();
+        }
+    }
+}
 
 fn lock() -> MutexGuard<'static, Shared> {
     LINK.0.lock().unwrap_or_else(PoisonError::into_inner)
@@ -202,6 +224,9 @@ pub fn list(wait: Duration) -> Listing {
             until: now,
         };
     }
+    HANDED.with_borrow_mut(|handed| {
+        handed.get_or_insert_with(Handed::new);
+    });
     let mut shared = lock();
     let stuck = shared.lists_done < shared.lists_asked || stuck(&shared, now);
     shared.lists_asked += 1;
@@ -213,25 +238,30 @@ pub fn list(wait: Duration) -> Listing {
 }
 
 impl Listing {
+    pub fn answers_within(&self, wait: Duration) -> bool {
+        let until = self.until.min(Instant::now() + wait);
+        let done = |shared: &Shared| self.asked.is_none_or(|asked| shared.lists_done >= asked);
+        done(&wait_until(lock(), until, done)) || Instant::now() >= self.until
+    }
+
     pub fn gpus(self) -> Vec<Gpu> {
         let Some(asked) = self.asked else {
             return Vec::new();
         };
-        let mut shared = wait_until(lock(), self.until, |shared| shared.lists_done >= asked);
-        shared.handed = shared.gpus.clone();
-        shared.changed = false;
-        shared.handed.clone()
+        let gpus = wait_until(lock(), self.until, |shared| shared.lists_done >= asked)
+            .gpus
+            .clone();
+        HANDED.with_borrow_mut(|handed| {
+            if let Some(handed) = handed {
+                handed.0.clone_from(&gpus);
+            }
+        });
+        gpus
     }
 }
 
 pub fn close() {
-    if !running() {
-        return;
-    }
-    let mut shared = lock();
-    shared.close = Some(shared.lists_asked);
-    shared.handed.clear();
-    LINK.1.notify_all();
+    HANDED.take();
 }
 
 pub fn forget() {
@@ -288,7 +318,8 @@ pub fn take(asked: Option<u64>, until: Instant) -> Values {
     Values {
         values: shared.values.clone(),
         stalled: std::mem::take(&mut shared.stalled),
-        changed: std::mem::take(&mut shared.changed),
+        changed: HANDED
+            .with_borrow(|handed| handed.as_ref().is_some_and(|given| given.0 != shared.gpus)),
     }
 }
 
@@ -328,7 +359,6 @@ fn serve() {
                 shared.gpus.clear();
                 shared.values.clear();
                 shared.resting.clear();
-                shared.changed = false;
                 shared.lists_done = shared.lists_done.max(upto);
                 listed = listed.max(upto);
                 LINK.1.notify_all();
@@ -356,7 +386,6 @@ fn serve() {
             let gpus: Vec<Gpu> = cards.iter().map(|card| card.gpu.clone()).collect();
             let mut shared = lock();
             shared.listing_since = None;
-            shared.changed = gpus != shared.handed;
             shared
                 .values
                 .retain(|(index, _), _| gpus.iter().any(|gpu| gpu.index == *index));
@@ -647,5 +676,49 @@ impl Drop for Nvml {
         // SAFETY: the library is still loaded (it is dropped after this) and
         // was initialised when this value was created.
         unsafe { (self.shutdown)() };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Barrier;
+
+    use super::*;
+
+    #[test]
+    fn every_service_hears_of_a_late_card_and_none_closes_the_driver_for_another() {
+        let _ = STARTED.set(true);
+        let step = Barrier::new(3);
+        let hears = || {
+            assert!(list(Duration::ZERO).gpus().is_empty());
+            assert!(!take(None, Instant::now()).changed);
+            step.wait();
+            step.wait();
+            assert!(take(None, Instant::now()).changed);
+            assert_eq!(list(Duration::ZERO).gpus().len(), 1);
+            assert!(!take(None, Instant::now()).changed);
+        };
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                hears();
+                close();
+                step.wait();
+            });
+            scope.spawn(|| {
+                hears();
+                step.wait();
+                assert!(lock().close.is_none());
+                close();
+                assert!(lock().close.is_some());
+            });
+            step.wait();
+            lock().gpus = vec![Gpu {
+                index: 0,
+                name: unnamed(0),
+                readings: Vec::new(),
+            }];
+            step.wait();
+            step.wait();
+        });
     }
 }
