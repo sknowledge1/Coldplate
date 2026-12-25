@@ -1,6 +1,9 @@
 use coldplate_ipc::i18n::trf;
 use coldplate_ipc::{PumpFloor, is_pump};
-use coldplate_proto::octo::{CurvePoint, Fan, FanMode, NameSlot, Names, Setting, Settings, Status};
+use coldplate_proto::octo::{
+    CurvePoint, Fan, FanMode, NameSlot, Names, OVERRIDE_CHANNELS, Override, Setting, Settings,
+    Status,
+};
 
 use crate::state::DeviceSeen;
 
@@ -12,6 +15,7 @@ pub struct Seen {
 }
 
 const LEAP: u32 = 100;
+const ONE_PERCENT: i32 = 100;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Held {
@@ -169,17 +173,37 @@ pub fn holding(settings: &Settings, fan: Fan, offset: i16) -> Option<(i16, i32)>
 }
 
 pub fn lowest_output(settings: &Settings, fan: Fan) -> i32 {
+    lowest_under(settings, fan, &[Override::NONE; OVERRIDE_CHANNELS])
+}
+
+fn lowest_under(settings: &Settings, fan: Fan, held: &[Override; OVERRIDE_CHANNELS]) -> i32 {
     match leader(settings, fan) {
-        Some((fan, FanMode::PowerPreset)) => settings.get(Setting::PowerPreset(fan)),
+        Some((fan, FanMode::PowerPreset)) => {
+            let over = &held[fan.index()];
+            let preset = settings.get(Setting::PowerPreset(fan));
+            overridden(preset + i32::from(over.input_offset), over)
+        }
         Some((fan, mode @ (FanMode::TargetTemperature | FanMode::Curve))) => {
-            lowest_controlled(settings, fan, mode)
+            lowest_controlled(settings, fan, mode, &held[fan.index()])
         }
         _ => 0,
     }
 }
 
+fn overridden(asked: i32, over: &Override) -> i32 {
+    if *over == Override::NONE {
+        return asked;
+    }
+    let raised = (asked + i32::from(over.output_offset)).clamp(0, 10_000);
+    (raised * i32::from(over.output_scale) / 1000).clamp(0, 10_000)
+}
+
 pub fn least_output(settings: &Settings, fan: Fan) -> i32 {
-    let lowest = lowest_output(settings, fan);
+    least_under(settings, fan, &[Override::NONE; OVERRIDE_CHANNELS])
+}
+
+fn least_under(settings: &Settings, fan: Fan, held: &[Override; OVERRIDE_CHANNELS]) -> i32 {
+    let lowest = lowest_under(settings, fan, held);
     match leader(settings, fan) {
         Some((fan, FanMode::Curve)) if settings.get(Setting::HoldMinimumPower(fan)) == 0 => 0,
         Some((fan, FanMode::Curve)) => lowest.min(settings.get(Setting::MinimumPower(fan))),
@@ -193,15 +217,56 @@ pub fn can_stop(settings: &Settings, fan: Fan) -> bool {
 }
 
 pub fn lowered(now: &Settings, kept: &Settings, fan: Fan) -> Option<(i32, i32)> {
+    lowered_under(now, kept, fan, &[Override::NONE; OVERRIDE_CHANNELS])
+}
+
+fn lowered_under(
+    now: &Settings,
+    kept: &Settings,
+    fan: Fan,
+    held: &[Override; OVERRIDE_CHANNELS],
+) -> Option<(i32, i32)> {
     [
-        (least_output(now, fan), least_output(kept, fan)),
-        (lowest_output(now, fan), lowest_output(kept, fan)),
+        (least_under(now, fan, held), least_under(kept, fan, held)),
+        (lowest_under(now, fan, held), lowest_under(kept, fan, held)),
     ]
     .into_iter()
     .find(|(now, kept)| now < kept)
 }
 
-fn lowest_controlled(settings: &Settings, fan: Fan, mode: FanMode) -> i32 {
+pub fn import_floors(
+    now: &Settings,
+    backup: &Settings,
+    held: &[Override; OVERRIDE_CHANNELS],
+) -> Vec<PumpFloor> {
+    Fan::all()
+        .filter_map(|fan| {
+            let (lowest, kept) = [
+                lowered_under(backup, now, fan, held),
+                lowered(backup, now, fan),
+            ]
+            .into_iter()
+            .flatten()
+            .min_by_key(|(lowest, _)| *lowest)?;
+            Some(PumpFloor {
+                fan: fan.number() as u8,
+                lowest,
+                kept,
+            })
+        })
+        .collect()
+}
+
+pub fn unseen_floor(shown: &[PumpFloor], floors: &[PumpFloor]) -> bool {
+    floors.iter().any(|floor| {
+        shown
+            .iter()
+            .find(|one| one.fan == floor.fan)
+            .is_none_or(|one| floor.lowest + ONE_PERCENT < one.lowest)
+    })
+}
+
+fn lowest_controlled(settings: &Settings, fan: Fan, mode: FanMode, over: &Override) -> i32 {
     let get = |setting: Setting| settings.get(setting);
     let (minimum, maximum) = (
         get(Setting::MinimumPower(fan)),
@@ -215,6 +280,7 @@ fn lowest_controlled(settings: &Settings, fan: Fan, mode: FanMode) -> i32 {
             .min()
             .unwrap_or(0)
     };
+    let asked = overridden(asked, over);
     let fitted = |controller: i32| {
         let spread = i64::from(controller) * i64::from(maximum - minimum) / 10_000;
         minimum.saturating_add(i32::try_from(spread).unwrap_or(i32::MAX))
@@ -253,18 +319,19 @@ pub fn pump_floors(
         .collect()
 }
 
-pub fn lowered_power(now: &Settings, backup: &Settings, names: &Names) -> Vec<String> {
+pub fn lowered_power(floors: &[PumpFloor], names: &Names) -> Vec<String> {
     let percent = |raw: i32| format!("{:.0} %", f64::from(raw) / 100.0);
-    Fan::all()
-        .filter_map(|fan| {
-            let (after, before) = lowered(backup, now, fan)?;
+    floors
+        .iter()
+        .filter_map(|floor| {
+            let fan = Fan::from_number(usize::from(floor.fan))?;
             // i18n: {0} is the name of a fan or the pump; {1} and {2} are powers in percent: the least the backup lets it get, and the least it gets now
             Some(trf(
                 "{0}: can go down to {1} (now at least {2})",
                 &[
                     &names.get(NameSlot::Fan(fan)),
-                    &percent(after),
-                    &percent(before),
+                    &percent(floor.lowest),
+                    &percent(floor.kept),
                 ],
             ))
         })
@@ -402,6 +469,89 @@ mod tests {
             }]
         );
         assert!(pump_floors(&held, &waiting, &names("Pump"), &|_| None).is_empty());
+    }
+
+    #[test]
+    fn an_override_left_on_an_output_counts_in_what_a_backup_lowers() {
+        let mut now = pump_on_old_curve();
+        for (setting, value) in [
+            (Setting::MinimumPower(pump()), 5000),
+            (Setting::HoldMinimumPower(pump()), 1),
+            (Setting::CurvePower(pump(), CurvePoint::new(0).unwrap()), 0),
+        ] {
+            now.set(setting, value).unwrap();
+        }
+        let mut preset = now.clone();
+        preset.set_mode(pump(), FanMode::PowerPreset).unwrap();
+        preset.set(Setting::PowerPreset(pump()), 5500).unwrap();
+        let given = |now: &Settings, backup: &Settings, over: Override| {
+            let mut held = [Override::NONE; OVERRIDE_CHANNELS];
+            held[pump().index()] = over;
+            lowered_power(&import_floors(now, backup, &held), &names("Pump"))
+        };
+        let colder = Override {
+            input_offset: -1000,
+            ..Override::NONE
+        };
+        let less = Override {
+            output_scale: 500,
+            ..Override::NONE
+        };
+        assert!(given(&now, &preset, Override::NONE).is_empty());
+        assert_eq!(
+            given(&now, &preset, colder),
+            ["Pump: can go down to 45 % (now at least 50 %)"]
+        );
+        assert_eq!(
+            given(&now, &preset, less),
+            ["Pump: can go down to 28 % (now at least 50 %)"]
+        );
+        for over in [colder, less] {
+            assert!(given(&preset, &preset, over).is_empty());
+            assert!(given(&now, &now, over).is_empty());
+        }
+        let raised = Override {
+            output_offset: 3000,
+            ..Override::NONE
+        };
+        let mut stopped = preset.clone();
+        stopped.set(Setting::PowerPreset(pump()), 0).unwrap();
+        for (over, least) in [(Override::NONE, 55), (raised, 55), (colder, 45)] {
+            assert_eq!(
+                given(&preset, &stopped, over),
+                [format!("Pump: can go down to 0 % (now at least {least} %)")]
+            );
+        }
+        let mut waiting = now.clone();
+        waiting.set(Setting::HoldMinimumPower(pump()), 0).unwrap();
+        waiting
+            .set(
+                Setting::CurvePower(pump(), CurvePoint::new(0).unwrap()),
+                100,
+            )
+            .unwrap();
+        for (over, least) in [(Override::NONE, 55), (colder, 45)] {
+            assert_eq!(
+                given(&preset, &waiting, over),
+                [format!("Pump: can go down to 0 % (now at least {least} %)")]
+            );
+        }
+        let floor = |fan, lowest| PumpFloor {
+            fan,
+            lowest,
+            kept: 9000,
+        };
+        let shown = [floor(1, 4000)];
+        assert!(!unseen_floor(&shown, &[floor(1, 3950)]));
+        assert!(!unseen_floor(&shown, &[]));
+        assert!(unseen_floor(&shown, &[floor(1, 3000)]));
+        assert!(unseen_floor(&shown, &[floor(1, 4000), floor(7, 4000)]));
+        let mut follower = preset.clone();
+        let leader = Fan::from_number(3).unwrap();
+        follower.set_mode(pump(), FanMode::Follows(leader)).unwrap();
+        follower.set_mode(leader, FanMode::PowerPreset).unwrap();
+        follower.set(Setting::PowerPreset(leader), 5500).unwrap();
+        assert!(given(&now, &follower, colder).is_empty());
     }
 
     #[test]

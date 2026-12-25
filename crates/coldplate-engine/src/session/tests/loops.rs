@@ -152,7 +152,8 @@ fn a_saved_loop_sends_a_value_only_while_another_reading_feeds_it() {
             &mut f,
             Request::SetSoftwareSensor {
                 sensor: 1,
-                source: None
+                source: None,
+                confirmed: false
             }
         )
         .reply,

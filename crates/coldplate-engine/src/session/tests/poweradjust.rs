@@ -90,6 +90,7 @@ fn a_poweradjust_feed_for_a_pump_is_refused_before_renaming_the_sensor() {
         Request::SetSoftwareSensor {
             sensor: 1,
             source: Some(id.into()),
+            confirmed: true,
         },
     );
     refused(answer);

@@ -107,6 +107,7 @@ enum Awaiting {
     Volume(u32),
     OctoQuestion,
     PutBack(String, ChangedNotice),
+    GlobalProfile(bool),
     OctoBinding(u64),
     OctoChoice,
     Import,
@@ -319,6 +320,12 @@ impl Controller {
                 }
             },
         );
+
+        let numbers = window.global::<crate::Numbers>();
+        numbers.on_curve_shape(|temperatures, powers| {
+            let curve: Vec<(i32, i32)> = temperatures.iter().zip(powers.iter()).collect();
+            coldplate_ipc::curve::shape(&curve)
+        });
 
         let models = Models {
             fans: Rc::default(),
@@ -1306,7 +1313,7 @@ impl Controller {
         self.clear_quadro();
         self.disconnect_aquaero();
         self.disconnect_d5();
-        self.clear_xt();
+        self.disconnect_xt();
         self.disconnect_farbwerk();
         self.disconnect_flow();
         self.octo_connection = None;
@@ -1343,6 +1350,7 @@ impl Controller {
                     | Awaiting::Lighting
                     | Awaiting::OctoQuestion
                     | Awaiting::PutBack(..)
+                    | Awaiting::GlobalProfile(_)
             ) {
                 *awaiting = Awaiting::Other;
             }
@@ -1997,19 +2005,21 @@ impl Controller {
             | Event::ForgetAlarmRisks { .. }
                 if !matches!(
                     self.awaiting.front(),
-                    Some(Awaiting::OctoQuestion | Awaiting::PutBack(..))
+                    Some(
+                        Awaiting::OctoQuestion | Awaiting::PutBack(..) | Awaiting::GlobalProfile(_)
+                    )
                 ) => {}
             Event::ProfileAlarms { profile, risks } => {
-                let put_back = match self.awaiting.front() {
+                let wait = match self.awaiting.front() {
                     Some(Awaiting::PutBack(serial, notice)) => {
-                        Some((serial.clone(), notice.clone()))
+                        alarms::AlarmWait::Profile(profile, Some((serial.clone(), notice.clone())))
                     }
-                    _ => None,
+                    Some(Awaiting::GlobalProfile(again)) => {
+                        alarms::AlarmWait::Global(profile, *again)
+                    }
+                    _ => alarms::AlarmWait::Profile(profile, None),
                 };
-                self.ask_about_alarms(
-                    alarms::AlarmWait::Profile(profile, put_back),
-                    &risks.join("\n"),
-                );
+                self.ask_about_alarms(wait, &risks.join("\n"));
             }
             Event::FanCopy {
                 fan,
@@ -2235,6 +2245,7 @@ impl Controller {
                 Awaiting::OctoBinding(_)
                 | Awaiting::OctoQuestion
                 | Awaiting::PutBack(..)
+                | Awaiting::GlobalProfile(_)
                 | Awaiting::Other,
             )
             | None => {}
@@ -2353,11 +2364,7 @@ impl Controller {
             return;
         };
         let source = (!id.is_empty()).then(|| id.to_string());
-        self.names_in_flight += 1;
-        self.send(
-            Request::SetSoftwareSensor { sensor, source },
-            Awaiting::Name,
-        );
+        self.send_host_source(sensor, source, false);
     }
 
     fn set_software_scale(&mut self, sensor: i32, scale: i32, offset: i32) {
@@ -2520,10 +2527,7 @@ impl Controller {
             (Some(value), Some(Unit::Celsius)) => {
                 self.device_temperature_text(Some(i32::from(value.0)))
             }
-            (Some(value), Some(unit)) if values::fed_in_hundredths(unit) => {
-                host_text(Some(i64::from(value.0)), unit)
-            }
-            (Some(value), Some(unit)) => host_text(Some(i64::from(value.0) * 100), unit),
+            (Some(value), Some(unit)) => values::fed_text(value.0, unit),
             (Some(value), None) => format!("{:.1}", value.celsius()),
             (None, _) => NO_VALUE.to_string(),
         }
@@ -3012,24 +3016,17 @@ impl Controller {
         }
         let scale = window.global::<Octo>().get_speed_scale().top;
         self.history_drawn_for = Some((fan, scale));
-        let measured = |pick: fn(&coldplate_proto::octo::FanStatus) -> u16| {
-            self.history
-                .iter()
-                .map(|moment| {
-                    moment
-                        .status
-                        .as_ref()
-                        .map(|status| f32::from(pick(&status.fans[fan.index()])))
-                })
-                .collect()
-        };
+        let measured = self.history.iter().rev().map(|moment| {
+            let fan = moment.status.as_ref().map(|now| &now.fans[fan.index()]);
+            let speed = fan.map(|fan| f32::from(fan.rpm));
+            let current = fan.map(|fan| f32::from(fan.current_milliamps));
+            (moment.time, [speed, current])
+        });
         let chart = channel_history::fan_chart(
             &self.models.fan_history_ticks,
             self.history_plot,
-            [
-                (measured(|fan| fan.rpm), scale.max(1) as f32),
-                (measured(|fan| fan.current_milliamps), CURRENT_TOP),
-            ],
+            measured,
+            [scale.max(1) as f32, CURRENT_TOP],
         );
         window.global::<Octo>().set_fan_history(chart);
     }

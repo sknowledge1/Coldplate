@@ -8,7 +8,7 @@ use coldplate_proto::d5next::{Channel, FanField, LED_PLACE_LEN, Mode, Settings};
 use coldplate_proto::octo::{Effect, Hsv, LedRecord};
 use slint::ComponentHandle;
 
-use super::super::{Awaiting, Controller, rgbpx, time_text};
+use super::super::{Controller, rgbpx, time_text};
 use super::page::{Group, flow_caution};
 use super::{control, output, update_for_pages};
 use crate::{App, D5PageChange, D5Setup, DeviceView, ProfileInfo};
@@ -316,14 +316,12 @@ impl Controller {
             saving: true,
             ..setup
         });
-        self.send(
-            Request::SwitchD5NextProfile {
-                serial,
-                query,
-                edit,
-            },
-            Awaiting::D5Settings(query),
-        );
+        let request = Request::SwitchD5NextProfile {
+            serial,
+            query,
+            edit,
+        };
+        self.send_d5_save(request, query);
     }
 
     pub(in crate::controller) fn keep_d5_profile(&mut self, number: i32, name: Option<String>) {
@@ -349,13 +347,11 @@ impl Controller {
             saved: false,
             ..setup
         });
-        self.send(
-            Request::KeepD5NextProfile {
-                serial,
-                query,
-                edit,
-            },
-            Awaiting::D5Settings(query),
-        );
+        let request = Request::KeepD5NextProfile {
+            serial,
+            query,
+            edit,
+        };
+        self.send_d5_save(request, query);
     }
 }

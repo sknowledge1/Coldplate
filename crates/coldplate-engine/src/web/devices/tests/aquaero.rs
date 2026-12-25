@@ -69,3 +69,9 @@ fn a_shared_preset_asks_about_every_fan_it_reaches() {
     let keys: Vec<String> = keys.filter_map(|check| check.once).collect();
     assert_eq!(keys, ["fan1", "fan5", "fan6"]);
 }
+
+#[test]
+fn a_controller_names_the_targets_an_aquaero_takes() {
+    let view = held(&[(1, aquaero::CONTROLLER_PID)]).view(&|_| true);
+    assert_eq!(view["fans"][0]["target_range"], json!([100, 8000]));
+}
