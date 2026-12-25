@@ -660,7 +660,15 @@ fn alarm_packets(open: bool) {
         ..FanOverride::default()
     };
     assert_eq!(
-        handle(&mut f, Request::SetOverride { fan: 1, settings }).reply,
+        handle(
+            &mut f,
+            Request::SetOverride {
+                fan: 1,
+                settings,
+                confirmed: false
+            }
+        )
+        .reply,
         [Event::Done]
     );
     let start = f.start;

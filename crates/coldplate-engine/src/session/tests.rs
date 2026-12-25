@@ -838,7 +838,15 @@ fn link_fan1_to_boost(f: &mut Fixture) {
         ..FanOverride::default()
     };
     assert_eq!(
-        handle(f, Request::SetOverride { fan: 1, settings }).reply,
+        handle(
+            f,
+            Request::SetOverride {
+                fan: 1,
+                settings,
+                confirmed: false
+            }
+        )
+        .reply,
         [Event::Done]
     );
 }

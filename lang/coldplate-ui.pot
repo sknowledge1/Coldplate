@@ -9120,6 +9120,7 @@ msgstr ""
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-engine/src/session/alarms.rs
 #: crates/coldplate-engine/src/session/asks.rs
+#: crates/coldplate-engine/src/session/overrides.rs
 #: crates/coldplate-engine/src/session/profiles.rs
 #: crates/coldplate-engine/src/session/requests.rs
 #: crates/coldplate-engine/src/session/scheduling.rs
@@ -17501,7 +17502,7 @@ msgid "This can slow the pump or fan and change when alarms sound. Check cooling
 msgstr ""
 
 #. {0} is the number of an OCTO output marked as a pump
-#: crates/coldplate-engine/src/session/asks.rs
+#: crates/coldplate-ipc/src/pumps.rs
 msgid "This change affects pump output {0}. Check that the pump will keep running."
 msgstr ""
 
@@ -17516,6 +17517,7 @@ msgstr ""
 msgid "This change can no longer be undone."
 msgstr ""
 
+#: crates/coldplate-engine/src/session/overrides.rs
 #: crates/coldplate-engine/src/session/writes.rs
 msgid "This change needs confirmation for a pump or the signal output. Update and restart the window or coldplatectl, then review the change again."
 msgstr ""

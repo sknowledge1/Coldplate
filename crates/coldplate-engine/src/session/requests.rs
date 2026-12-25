@@ -902,7 +902,11 @@ impl Session {
 
     fn answer_overrides(&mut self, request: Request) -> ControlFlow<Outcome, Request> {
         Break(match request {
-            Request::SetOverride { fan, settings } => self.set_override(fan, settings),
+            Request::SetOverride {
+                fan,
+                settings,
+                confirmed,
+            } => self.set_override(fan, settings, confirmed),
             Request::SetStripOverride { strip, settings } => {
                 self.set_strip_override(strip, settings)
             }
@@ -912,7 +916,8 @@ impl Session {
                 input_offset,
                 output_offset,
                 output_scale,
-            } => self.link_override(fan, [input_offset, output_offset, output_scale]),
+                confirmed,
+            } => self.link_override(fan, [input_offset, output_offset, output_scale], confirmed),
             request => return Continue(request),
         })
     }
