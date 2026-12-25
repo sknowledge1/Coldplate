@@ -222,6 +222,7 @@ impl Session {
         self.remote_settings(Some(&next), None)?;
         self.look_before_switching(port, false, recovery)?;
         self.raise_before_write(&next, port);
+        self.note_pumps_slowed(profile, &next);
         let device = self
             .device
             .as_mut()

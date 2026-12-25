@@ -2535,6 +2535,12 @@ msgstr "Prüfen Sie die ID, den Namen und die Grenzen des Werts. Verwenden Sie f
 msgid "Check the wiring on outputs {0}. This computer will override their fan settings."
 msgstr "Prüfen Sie die Verkabelung an den Ausgängen {0}. Dieser Computer übersteuert ihre Lüftereinstellungen."
 
+#. the heading of a question before a device profile is switched; the reasons follow
+#: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/app.slint
+msgid "Check this profile before you load it."
+msgstr "Prüfen Sie dieses Profil, bevor Sie es laden."
+
 #. printed by coldplatectl octo remember, before the OCTO is chosen
 #: crates/coldplatectl/src/choose.rs
 msgid "Check which of its outputs have a pump connected before you choose it. Overrides and software sensor values reach it without a pump check."
@@ -8192,6 +8198,11 @@ msgstr "Standardprofil laden"
 #: crates/coldplate-ui/ui/log-pages.slint
 msgid "Load {}"
 msgstr "{} laden"
+
+#. a line of the event log; {0} is the number of a device profile, {1} names each pump, its new lowest power and the one it has now
+#: crates/coldplate-engine/src/session/writes.rs
+msgid "Loading profile {0} lets a pump run slower. {1}"
+msgstr "Mit dem Laden von Profil {0} kann eine Pumpe langsamer laufen. {1}"
 
 #. the label of the profile a rule loads: "Loads: Gaming"
 #: crates/coldplate-ui/src/controller/settings/profiles.rs
@@ -17595,12 +17606,6 @@ msgstr "Dieses Profil könnte den Kühlmittelalarm der D5 NEXT auslösen. Prüfe
 #: crates/coldplate-ipc/src/d5next/profile.rs
 msgid "This profile holds no settings. Save the device settings into it first."
 msgstr "Dieses Profil enthält keine Einstellungen. Speichern Sie zuerst die Geräteeinstellungen darin."
-
-#. the heading of a question before a device profile is switched; the reasons follow
-#: crates/coldplate-engine/src/web/page.js
-#: crates/coldplate-ui/ui/app.slint
-msgid "This profile would act on the signal output at once."
-msgstr "Dieses Profil würde sofort auf den Signalausgang wirken."
 
 #: collect_devices/source/Linux/comfort.rs
 msgid "This program cannot keep the computer awake. Turn off automatic sleep before you go on."

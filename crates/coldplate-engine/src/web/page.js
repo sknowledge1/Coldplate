@@ -562,7 +562,7 @@ async function ask(body, words) {
       tell(tr("Reload the web page and review the change again."), true);
       return answer;
     }
-    const confirmed = await question([tr("This profile would act on the signal output at once."), ...answer.question], tr("Switch Anyway"));
+    const confirmed = await question([tr("Check this profile before you load it."), ...answer.question], tr("Switch Anyway"));
     return confirmed ? ask({ do: "switch-profile", profile: answer.switches, "alarm-now": true }) : answer;
   }
   if (!answer.ok) {

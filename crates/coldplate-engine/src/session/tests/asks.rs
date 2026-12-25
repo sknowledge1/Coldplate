@@ -314,6 +314,55 @@ fn a_faster_pump_asks_nothing_and_a_slower_one_does() {
 }
 
 #[test]
+fn a_profile_that_slows_a_pump_asks_by_hand_and_is_logged_when_it_loads_by_itself() {
+    for (name, pump, by_hand) in [
+        ("Pump", true, true),
+        ("Pump", true, false),
+        ("Rear", false, true),
+    ] {
+        let mut f = fixture();
+        let fan = Fan::from_number(1).unwrap();
+        f.port.names.set(NameSlot::Fan(fan), name).unwrap();
+        f.port.settings.set_mode(fan, FanMode::PowerPreset).unwrap();
+        f.port
+            .settings
+            .set(Setting::PowerPreset(fan), 8000)
+            .unwrap();
+        connect_again(&mut f);
+        let mut slower = f.port.settings.clone();
+        slower.set(Setting::PowerPreset(fan), 4000).unwrap();
+        let device = f.session.device.as_ref().unwrap();
+        device.profiles.save(2, slower.as_report()).unwrap();
+        let power = |f: &Fixture| f.port.settings.get(Setting::PowerPreset(fan));
+        let line = "Pump: can go down to 40 % (now at least 80 %)";
+        if by_hand {
+            let switch = |alarm_now| Ask::SwitchProfile {
+                profile: 2,
+                alarm_now,
+            };
+            let asked = ask(&mut f, switch(false));
+            if pump {
+                assert_eq!((asked.switches, power(&f)), (Some(2), 8000));
+                assert_eq!(asked.question, [line]);
+                ask(&mut f, switch(true));
+            } else {
+                assert_eq!(asked.switches, None);
+            }
+        } else {
+            sample_report(&mut f, 1, &status_report());
+            sample_report(&mut f, 2, &status_report());
+            let mut profiles = GlobalProfiles::default();
+            profiles.profiles[1].actions = vec![device_profile(2)];
+            handle(&mut f, Request::SetGlobalProfiles { profiles });
+            let (profile, again) = (2, false);
+            handle(&mut f, Request::SwitchGlobalProfile { profile, again });
+        }
+        assert_eq!(power(&f), 4000);
+        assert_eq!(super::copies::logged(&f).contains(line), !by_hand);
+    }
+}
+
+#[test]
 fn restoring_a_pump_leader_needs_both_answers() {
     let (mut f, target) = stopped_follower();
     f.port

@@ -1152,15 +1152,17 @@ impl Session {
             };
             if let Some(next) = &next {
                 let risks = alarms_raised_at_once(&before, next, self.reading.0.as_ref());
+                let slowed = self.pumps_slowed(device, next);
                 if restoring || alarm_now {
                     warned = Some((profile, risks));
-                } else if !risks.is_empty() {
+                } else if !(risks.is_empty() && slowed.is_empty()) {
+                    let risks = risks.iter().map(ToString::to_string);
                     return Outcome {
                         broadcast: back,
                         reply: vec![
                             Event::ProfileAlarms {
                                 profile,
-                                risks: risks.iter().map(ToString::to_string).collect(),
+                                risks: slowed.into_iter().chain(risks).collect(),
                             },
                             Event::Done,
                         ],
