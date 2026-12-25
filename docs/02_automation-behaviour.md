@@ -37,6 +37,13 @@ ID, its name reappears. A listed source can still lack a reading.
 disappears it holds the last reading for the fallback time, normally 10 s.
 A time of 0 always gives the fallback, even with live readings.
 
+After waking, a data source of a virtual sensor holds its last reading for
+about 3 more seconds. A shorter fallback time stays as it is. Then it gives
+the fallback until a new reading arrives. Two kinds of source keep the full
+fallback time: those of output actions, and those whose value reaches a
+**Memory** or **Lasting memory**, also through another virtual sensor. A
+device that returns before that time runs out leaves no fallback in a record.
+
 Choose the fallback for the whole calculation. A high temperature can
 demand more cooling, but subtracting it can have the opposite effect.
 For a maximum, a low fallback can hide a missing source. Give at least one
