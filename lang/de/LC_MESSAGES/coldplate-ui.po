@@ -22110,3 +22110,8 @@ msgstr "ø {0}"
 #: crates/coldplate-ui/src/controller/highflow.rs
 msgid "“Allow standby without aquabus” is on. Check the Standby page before changing the address."
 msgstr "„Bereitschaftsbetrieb ohne aquabus erlauben“ ist eingeschaltet. Prüfen Sie die Seite „Bereitschaftsbetrieb“, bevor Sie die Adresse ändern."
+
+#. a note under "When no rule holds"; {0} is the name of the default global profile
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
+msgid "“{0}” loads no device profile on this OCTO. When no rule holds, the OCTO keeps the settings it has, even if the water gets warmer. To change that, choose “{0}” above and add an action that loads the device profile with your usual settings. It runs the next time “{0}” is loaded. To change the fans now, choose a profile on the OCTO's Profiles page."
+msgstr "„{0}“ lädt kein Geräteprofil auf diesem OCTO. Trifft keine Regel zu, behält das OCTO seine Einstellungen, auch wenn das Wasser wärmer wird. Um das zu ändern, wählen Sie oben „{0}“ und fügen Sie eine Aktion hinzu, die das Geräteprofil mit Ihren üblichen Einstellungen lädt. Sie wird ausgeführt, wenn „{0}“ das nächste Mal geladen wird. Um die Lüfter sofort umzustellen, wählen Sie auf der Seite „Profile“ des OCTO ein Profil."

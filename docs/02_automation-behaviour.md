@@ -213,6 +213,13 @@ comparison value. The first rule with every condition met wins. Otherwise
 the default loads, unless you chose to keep the active profile. With none
 active the default still applies.
 
+A default profile without a device action writes nothing. After a rule
+that loaded a device profile, the OCTO keeps those settings, even if the
+water gets warmer. The page says so under **When no rule holds**. Give
+the default profile an action that loads the device profile with your
+usual settings. It runs the next time the default profile is loaded. To
+change the fans at once, choose a profile on the OCTO's **Profiles** page.
+
 While the service chooses its first profile, Global Profiles and
 `coldplatectl profile` say none is active yet.
 
