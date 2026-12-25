@@ -632,6 +632,8 @@ fn an_input_told_to_keep_its_value_after_it_was_set_has_it_after_a_restart() {
     set(&mut f, boost());
     assert_eq!(f.session.input_values, [70.0]);
     assert_eq!(after_a_restart(&mut f), [10.0]);
+    let state = State::load(Some(f.session.folders.state.clone()));
+    assert!(!state.stored.inputs.contains_key("boost"));
 }
 
 #[test]
