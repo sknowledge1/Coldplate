@@ -563,7 +563,7 @@ async function ask(body, words) {
       return answer;
     }
     const confirmed = await question([tr("Check this profile before you load it."), ...answer.question], tr("Switch Anyway"));
-    return confirmed ? ask({ do: "switch-profile", profile: answer.switches, "alarm-now": true }) : answer;
+    return confirmed ? ask({ ...body, pump_edit: "profile" }) : { ...answer, ok: false };
   }
   if (!answer.ok) {
     tell(answer.error || tr("Coldplate's service did not answer."), true);

@@ -394,8 +394,8 @@ It changes these settings:
 The page asks before the first change to a device other than the OCTO,
 because these writes have not been tested on real hardware. It asks every
 time you change a pump so that it could slow down, on the OCTO too. As in
-the window, it does not ask when a profile or an input value slows a
-pump. Until you reload the page it remembers your answers about fans.
+the window, it does not ask when a global profile or an input value slows
+a pump. Until you reload the page it remembers your answers about fans.
 Charts of these devices begin when the page opens.
 If several OCTOs are connected, the page controls the one that is open
 and names the others under **Sensors**.

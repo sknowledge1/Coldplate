@@ -8199,11 +8199,6 @@ msgstr "Standardprofil laden"
 msgid "Load {}"
 msgstr "{} laden"
 
-#. a line of the event log; {0} is the number of a device profile, {1} names each pump, its new lowest power and the one it has now
-#: crates/coldplate-engine/src/session/writes.rs
-msgid "Loading profile {0} lets a pump run slower. {1}"
-msgstr "Mit dem Laden von Profil {0} kann eine Pumpe langsamer laufen. {1}"
-
 #. the label of the profile a rule loads: "Loads: Gaming"
 #: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Loads"
@@ -11155,6 +11150,11 @@ msgstr "Profil {0} konnte nicht auf das OCTO zurückgeschrieben werden."
 #: crates/coldplate-ui/src/controller/alarms.rs
 msgid "Profile {0} has no stored copy and is left as it is."
 msgstr "Profil {0} hat keine gespeicherte Kopie und bleibt, wie es ist."
+
+#. a line of the event log; {0} is the number of a device profile, {1} the number of a pump output, {2} and {3} are powers in percent
+#: crates/coldplate-engine/src/session/writes.rs
+msgid "Profile {0} was loaded. Pump output {1} can now go down to {2} %, before it was {3} %."
+msgstr "Profil {0} wurde geladen. Pumpenausgang {1} kann jetzt bis auf {2} % heruntergehen, vorher waren es {3} %."
 
 #. a line of the event log and a notification; {0} is the number of a device profile
 #: crates/coldplate-engine/src/session/profiles.rs
@@ -17606,6 +17606,11 @@ msgstr "Dieses Profil könnte den Kühlmittelalarm der D5 NEXT auslösen. Prüfe
 #: crates/coldplate-ipc/src/d5next/profile.rs
 msgid "This profile holds no settings. Save the device settings into it first."
 msgstr "Dieses Profil enthält keine Einstellungen. Speichern Sie zuerst die Geräteeinstellungen darin."
+
+#. a line of the question before a device profile is loaded; the alarms follow
+#: crates/coldplate-engine/src/session/requests.rs
+msgid "This profile would act on the signal output at once."
+msgstr "Dieses Profil würde sofort auf den Signalausgang wirken."
 
 #: collect_devices/source/Linux/comfort.rs
 msgid "This program cannot keep the computer awake. Turn off automatic sleep before you go on."

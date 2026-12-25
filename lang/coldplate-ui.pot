@@ -8293,11 +8293,6 @@ msgstr ""
 msgid "Load {}"
 msgstr ""
 
-#. a line of the event log; {0} is the number of a device profile, {1} names each pump, its new lowest power and the one it has now
-#: crates/coldplate-engine/src/session/writes.rs
-msgid "Loading profile {0} lets a pump run slower. {1}"
-msgstr ""
-
 #. the label of the profile a rule loads: "Loads: Gaming"
 #: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Loads"
@@ -11281,6 +11276,11 @@ msgstr ""
 #. a line of the question before a copy; {0} a device profile's number
 #: crates/coldplate-ui/src/controller/alarms.rs
 msgid "Profile {0} has no stored copy and is left as it is."
+msgstr ""
+
+#. a line of the event log; {0} is the number of a device profile, {1} the number of a pump output, {2} and {3} are powers in percent
+#: crates/coldplate-engine/src/session/writes.rs
+msgid "Profile {0} was loaded. Pump output {1} can now go down to {2} %, before it was {3} %."
 msgstr ""
 
 #. a line of the event log and a notification; {0} is the number of a device profile
@@ -17865,6 +17865,11 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/d5next/profile.rs
 msgid "This profile holds no settings. Save the device settings into it first."
+msgstr ""
+
+#. a line of the question before a device profile is loaded; the alarms follow
+#: crates/coldplate-engine/src/session/requests.rs
+msgid "This profile would act on the signal output at once."
 msgstr ""
 
 #: collect_devices/source/Linux/comfort.rs
