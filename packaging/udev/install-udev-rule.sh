@@ -5,10 +5,11 @@ rule_dst=/etc/udev/rules.d/70-coldplate.rules
 
 if [ "$#" -ne 1 ]; then
     echo "usage: install-udev-rule.sh 70-coldplate.rules" >&2
+    echo "Access for a group: see \"Before login\" in docs/01_user-guide.md." >&2
     exit 2
 fi
 if [ "$(id -u)" -ne 0 ]; then
-    echo "This script must run as root, for example: sudo $0" >&2
+    echo "This script must run as root, for example: sudo $0 70-coldplate.rules" >&2
     exit 1
 fi
 
