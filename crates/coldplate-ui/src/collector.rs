@@ -457,11 +457,10 @@ fn tell(step: Step) {
 
 fn notify(problem: &str) {
     let heading = tr("A collector test did not finish");
-    // i18n: a desktop notification; {0} is what went wrong
-    let text = trf(
-        "The collector that puts your settings back could not be opened. {0} Open Coldplate and choose Collector.",
-        &[&problem],
+    let help = tr(
+        "The collector that puts your settings back could not be opened. Open Coldplate and choose Collector.",
     );
+    let text = format!("{help}\n{problem}");
     let until = Instant::now() + NOTICES;
     while let Err(error) = notice(&heading, &text) {
         if Instant::now() > until {

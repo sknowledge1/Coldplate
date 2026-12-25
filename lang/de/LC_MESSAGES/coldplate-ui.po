@@ -14364,10 +14364,9 @@ msgstr "Der Gerätesammler erstellt für Tests von Coldplate eine virtuelle Kopi
 msgid "The collector or a program it opened is still running. Close it before you remove the download."
 msgstr "Der Gerätesammler oder ein von ihm geöffnetes Programm läuft noch. Schließen Sie es, bevor Sie den Download entfernen."
 
-#. a desktop notification; {0} is what went wrong
 #: crates/coldplate-ui/src/collector.rs
-msgid "The collector that puts your settings back could not be opened. {0} Open Coldplate and choose Collector."
-msgstr "Der Gerätesammler, der Ihre Einstellungen zurückholt, konnte nicht geöffnet werden. {0} Öffnen Sie Coldplate und wählen Sie „Gerätesammler“."
+msgid "The collector that puts your settings back could not be opened. Open Coldplate and choose Collector."
+msgstr "Der Gerätesammler, der Ihre Einstellungen zurückholt, konnte nicht geöffnet werden. Öffnen Sie Coldplate und wählen Sie „Gerätesammler“."
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "The colour moves slowly round the colour wheel."

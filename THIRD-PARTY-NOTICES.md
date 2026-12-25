@@ -7,10 +7,10 @@ with its own copyright lines above it. This file is written by
 
 ## Crates by licence
 
-- MIT License (MIT): 378
+- MIT License (MIT): 381
 - Unicode License v3 (Unicode-3.0): 26
 - Apache License 2.0 (Apache-2.0): 20
-- GNU General Public License v3.0 only (GPL-3.0-only): 11
+- GNU General Public License v3.0 only (GPL-3.0-only): 12
 - GNU General Public License v3.0 or later (GPL-3.0-or-later): 8
 - BSD 3-Clause "New" or "Revised" License (BSD-3-Clause): 6
 - ISC License (ISC): 6
@@ -769,6 +769,7 @@ Used by:
 - i-slint-core-macros 1.19.1, https://github.com/slint-ui/slint
 - i-slint-renderer-anyrender 1.19.1, https://github.com/slint-ui/slint
 - i-slint-renderer-femtovg 1.19.1, https://github.com/slint-ui/slint
+- i-slint-renderer-software 1.19.1, https://github.com/slint-ui/slint
 - slint 1.19.1, https://github.com/slint-ui/slint
 - slint-build 1.19.1, https://github.com/slint-ui/slint
 - slint-macros 1.19.1, https://github.com/slint-ui/slint
@@ -1332,6 +1333,7 @@ Used by, under each copyright line:
   - const-field-offset 0.2.1, https://github.com/slint-ui/slint
   - const-field-offset-macro 0.2.1, https://github.com/slint-ui/slint
   - countme 3.0.1, https://github.com/matklad/countme
+  - ctor 0.10.1, https://github.com/mmastrac/rust-ctor
   - debug_timer 0.1.3, https://github.com/dioxuslabs/blitz
   - displaydoc 0.2.7, https://github.com/yaahc/displaydoc
   - dpi 0.1.2, https://github.com/rust-windowing/winit
@@ -1719,6 +1721,8 @@ Used by, under each copyright line:
 - Copyright (c) 2019- Jake Goulding
   - snafu 0.8.9, https://github.com/shepmaster/snafu
   - snafu-derive 0.8.9, https://github.com/shepmaster/snafu
+- Copyright 2022 Kirill Chibisov
+  - softbuffer 0.4.8, https://github.com/rust-windowing/softbuffer
 - Copyright (c) 2017 Robert Grosse
   - stable_deref_trait 1.2.1, https://github.com/storyyeller/stable_deref_trait
 - Copyright (c) 2017 Nikolai Vazquez
@@ -1740,6 +1744,8 @@ Used by, under each copyright line:
   - sys-locale 0.3.2, https://github.com/1Password/sys-locale
 - Copyright (c) 2025 Bugen Zhao
   - task-local 0.1.1, https://github.com/BugenZhao/task-local
+- Copyright (c) 2023 John Nunley
+  - tiny-xlib 0.2.5, https://github.com/rust-windowing/tiny-xlib
 - Copyright (c) 2019 Tokio Contributors
   - tracing 0.1.44, https://github.com/tokio-rs/tracing
   - tracing-attributes 0.1.31, https://github.com/tokio-rs/tracing

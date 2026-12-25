@@ -14316,9 +14316,8 @@ msgstr ""
 msgid "The collector or a program it opened is still running. Close it before you remove the download."
 msgstr ""
 
-#. a desktop notification; {0} is what went wrong
 #: crates/coldplate-ui/src/collector.rs
-msgid "The collector that puts your settings back could not be opened. {0} Open Coldplate and choose Collector."
+msgid "The collector that puts your settings back could not be opened. Open Coldplate and choose Collector."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
