@@ -47,6 +47,8 @@ enum Request {
         sensor: u8,
         scale: f64,
         offset: f64,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        confirmed: bool,
     },
     SetDeviceDescription {
         description: String,
