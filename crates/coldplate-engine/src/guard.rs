@@ -241,8 +241,13 @@ pub fn import_floors(
 ) -> Vec<PumpFloor> {
     Fan::all()
         .filter_map(|fan| {
-            let (lowest, kept) =
-                lowered_under(backup, now, fan, held).or_else(|| lowered(backup, now, fan))?;
+            let (lowest, kept) = [
+                lowered_under(backup, now, fan, held),
+                lowered(backup, now, fan),
+            ]
+            .into_iter()
+            .flatten()
+            .min_by_key(|(lowest, _)| *lowest)?;
             Some(PumpFloor {
                 fan: fan.number() as u8,
                 lowest,
@@ -504,6 +509,18 @@ mod tests {
         for over in [colder, less] {
             assert!(given(&preset, &preset, over).is_empty());
             assert!(given(&now, &now, over).is_empty());
+        }
+        let raised = Override {
+            output_offset: 3000,
+            ..Override::NONE
+        };
+        let mut stopped = preset.clone();
+        stopped.set(Setting::PowerPreset(pump()), 0).unwrap();
+        for (over, least) in [(Override::NONE, 55), (raised, 55), (colder, 45)] {
+            assert_eq!(
+                given(&preset, &stopped, over),
+                [format!("Pump: can go down to 0 % (now at least {least} %)")]
+            );
         }
         let mut waiting = now.clone();
         waiting.set(Setting::HoldMinimumPower(pump()), 0).unwrap();
