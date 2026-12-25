@@ -308,7 +308,7 @@ Open one and choose **Ask for This Page**. The device report then names it.
 | OCTO | Only the OCTO imports backups from the Windows software. The Windows software cannot read Coldplate's device backups. |
 | QUADRO | No profile switching, effects beyond the six recorded, or non-temperature feeds. |
 | aquaero 5 and 6 | No general restore, aquabus setup, alarm edits or PID tuning. Fans cannot move to a two-point controller. |
-| aquaero 4 | Readings only, never tried on a real unit. **Set power** is a stored setting, not a measured output. See [aquaero 4](devices/guide/aquaero.md#aquaero-4). |
+| aquaero 4 | Readings only, never tried on a real unit. **Set power** is a stored setting, not a measured output. An output linked to it before you mark the output as a pump keeps the link, with a warning. See [aquaero 4](devices/guide/aquaero.md#aquaero-4). |
 | D5 NEXT | No changes to temperature sources. No flow calibration. No software feeds. Lighting covers only the pump's own LEDs, with 14 effects. The other seven controllers and the LED ranges cannot be changed. |
 | high flow NEXT and farbwerk 360 | No device profiles or software feeds. |
 | AMPINEL | Readings only. The six channel numbers follow report order. Their physical positions are unknown. No alarm or protection settings. |

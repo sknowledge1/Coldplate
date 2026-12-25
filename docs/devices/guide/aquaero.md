@@ -95,7 +95,19 @@ device. A sensor or fan without a stored name shows its number.
 | Temperatures | Unconnected sensors are left out. **No reading** marks a value that cannot be a temperature. |
 | Flow | Zero is shown as zero. If the device is set to l/min, Coldplate shows no number because the unit is unconfirmed. |
 | Fan 4 without a speed | The device uses this input as a flow sensor. |
-| **Set power** | The setting stored for the fan. It is not a measured output and does not show that a fan or pump turns. Coldplate refuses it as a source for a pump. |
+| **Set power** | The setting stored for the fan. It is not a measured output and does not show that a fan or pump turns. |
+
+**Set power** may scale an ordinary OCTO fan and appear on overview pages, in
+logs and in notices. Coldplate refuses it, also through a virtual sensor:
+
+- as a source for an output marked as a pump
+- in an output action that sets an input or loads a profile
+- in a rule that chooses the global profile
+- as a software sensor of an aquaero 5 or 6 or a QUADRO
+
+**An output linked to Set power as a fan keeps the link when you mark it as a
+pump later.** Coldplate then shows a lasting warning, but Set power goes on
+changing the pump. Remove the link before you mark the pump.
 
 If no values appear, the page says why:
 

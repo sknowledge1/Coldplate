@@ -327,7 +327,7 @@ Coldplate opens the device for reading and never sends the 376-byte output.
 | `0x000`, `0x02C`, `0x037` | Names of fans 1–4, flow and sensors 1–6, 11 bytes each. The device name at `0x079` has 9. They end at the first zero. `E1` ä, `E2` ß, `E4` µ, `EF` ö, `F5` ü. |
 | `0x082` | Active profile, 0 or 1 |
 | `0x0C6` | Set power of fans 1–4, one byte each, 255 is 100 %. A setting, not a measured output. Whether it follows automatic control is **open**. |
-| `0x0D2` | Flow mode. Bit 0 shows l/min, bit 1 uses fan input 4 as a second flow sensor. |
+| `0x0D2` | Flow mode. Bit 0 shows l/min, reported by aquaero-info alone. Bit 1 uses fan input 4 as a second flow sensor. |
 | `0x171..174` | Hour, minute, second, weekday from Sunday as 0 |
 | `0x1BA` | Speeds of fans 1–4 in rpm. No missing code is known, so 0 can also mean an empty output. |
 | `0x1C2` | Flow in 0.01. 20000 means missing in aerotools, 0 in aquaero-info. Coldplate hides 20000 and shows 0. The unit with mode bit 0 set is **open**. |

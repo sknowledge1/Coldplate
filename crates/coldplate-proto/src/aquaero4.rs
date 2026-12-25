@@ -340,10 +340,18 @@ impl Status {
 }
 
 pub fn blank_private(report: &mut [u8]) {
-    for private in [NAMES, SERIAL] {
-        let end = private.end.min(report.len());
-        if let Some(bytes) = report.get_mut(private.start..end) {
-            bytes.fill(0);
+    const AFTER_REPORT_ID: usize = STATUS_REPORT_LEN + 1;
+    let starts: &[usize] = match report.len() {
+        STATUS_REPORT_LEN => &[0],
+        AFTER_REPORT_ID => &[1],
+        _ => &[0, 1],
+    };
+    for start in starts {
+        for private in [NAMES, SERIAL] {
+            let end = (start + private.end).min(report.len());
+            if let Some(bytes) = report.get_mut(start + private.start..end) {
+                bytes.fill(0);
+            }
         }
     }
 }

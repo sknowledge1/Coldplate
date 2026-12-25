@@ -315,6 +315,8 @@ fn describe_device(
                     devices::Support::Recognised
                         if node.product_id == coldplate_proto::ampinel::USB_PRODUCT_ID =>
                         "USB readings only",
+                    devices::Support::Recognised if node.product_id == AQUAERO_4 =>
+                        "read-only, not tested with a real device",
                     devices::Support::Recognised if devices::lookup(node.product_id).is_none() =>
                         "recognised by name only",
                     devices::Support::Recognised => "recognised, not supported yet",

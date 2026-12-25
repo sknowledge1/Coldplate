@@ -306,3 +306,151 @@ fn neither_an_import_nor_a_profile_puts_a_pump_on_set_power() {
     set_power_refused(&handle(&mut f, request));
     assert_eq!(f.port.settings, before);
 }
+
+fn feed(source: &str) -> coldplate_ipc::quadro::Feed {
+    coldplate_ipc::quadro::Feed {
+        sensor: 1,
+        source: source.strip_prefix("host/").unwrap().into(),
+        thousandths: 1000,
+        offset_hundredths: 0,
+    }
+}
+
+fn action(action: Action, id: &str) -> Request {
+    let trigger = graph_of(vec![reading(2, id)]);
+    Request::SetActions {
+        actions: vec![OutputAction {
+            action,
+            ..shutting_down("Quiet", trigger)
+        }],
+    }
+}
+
+fn setting_an_input(id: &str) -> Request {
+    let quiet = Action::SetInput {
+        input: "quiet".into(),
+        value: 0.5,
+        control: String::new(),
+    };
+    action(quiet, id)
+}
+
+fn loading_a_profile(id: &str) -> Request {
+    action(Action::SwitchProfile { profile: 2 }, id)
+}
+
+fn choosing_a_profile(id: &str) -> Request {
+    let mut profiles = GlobalProfiles::default();
+    profiles.automatic = true;
+    profiles.rules = vec![coldplate_ipc::AutoRule {
+        profile: 2,
+        conditions: vec![coldplate_ipc::RuleCondition::Compare {
+            value: id.into(),
+            test: coldplate_ipc::Compare::Less,
+            than: 40.0,
+            to: 0.0,
+            delay: 0,
+            band: 0.0,
+            release: 0,
+        }],
+    }];
+    Request::SetGlobalProfiles { profiles }
+}
+
+fn feeding_an_aquaero(id: &str) -> Request {
+    coldplate_ipc::aquaero::Feeds {
+        serial: "12345-00001".into(),
+        slots: Vec::new(),
+    }
+    .change(1, Some(feed(id)))
+}
+
+fn feeding_a_quadro(id: &str) -> Request {
+    coldplate_ipc::quadro::Feeds {
+        target: coldplate_ipc::quadro::Target {
+            serial: "00000-00004".into(),
+            firmware: 1033,
+            profile: Some(1),
+            demo: false,
+        },
+        slots: Vec::new(),
+    }
+    .change(1, Some(feed(id)))
+}
+
+fn with_set_power(connected: bool) -> Fixture {
+    let mut f = fixture();
+    f.session.hardware[0].id = SET_POWER.strip_prefix("host/").unwrap().into();
+    f.session.hardware[0].unit = Unit::Percent;
+    f.session.sensors_changed();
+    if !connected {
+        f.session.disconnected();
+    }
+    f
+}
+
+fn ask(f: &mut Fixture, request: Request) -> Outcome {
+    if f.session.device.is_some() {
+        handle(f, request)
+    } else {
+        f.session.handle(request, None, f.start)
+    }
+}
+
+fn celsius(id: &str) -> Request {
+    let Request::SetVirtualSensors { mut sensors } = mirror(id) else {
+        unreachable!()
+    };
+    sensors[0].unit = Unit::Celsius;
+    Request::SetVirtualSensors { sensors }
+}
+
+#[test]
+fn set_power_starts_no_change_and_feeds_no_controller_whichever_step_comes_last() {
+    let uses = [
+        setting_an_input,
+        loading_a_profile,
+        choosing_a_profile,
+        feeding_an_aquaero,
+        feeding_a_quadro,
+    ];
+    for connected in [true, false] {
+        for (number, wanted) in uses.into_iter().enumerate() {
+            let mut f = with_set_power(connected);
+            if number != 4 {
+                set_power_refused(&ask(&mut f, wanted(SET_POWER)));
+            }
+            assert_eq!(ask(&mut f, celsius(SET_POWER)).reply, [Event::Done]);
+            set_power_refused(&ask(&mut f, wanted("host/virtual/mirror")));
+
+            let mut f = with_set_power(connected);
+            let harmless = celsius("host/hwmon/cpu/temp2");
+            assert_eq!(ask(&mut f, harmless).reply, [Event::Done]);
+            let first = ask(&mut f, wanted("host/virtual/mirror"));
+            assert_eq!(first.reply, [Event::Done], "{number}");
+            let before = f.session.config.clone();
+            set_power_refused(&ask(&mut f, celsius(SET_POWER)));
+            if number < 3 {
+                set_power_refused(&ask(&mut f, wanted(SET_POWER)));
+            }
+            assert_eq!(f.session.config, before);
+        }
+    }
+}
+
+#[test]
+fn a_notice_may_watch_set_power_and_a_software_sensor_does_not_hide_it() {
+    let mut f = with_set_power(true);
+    let note = Action::Log { text: "Low".into() };
+    assert_eq!(handle(&mut f, action(note, SET_POWER)).reply, [Event::Done]);
+    assert_eq!(
+        handle(&mut f, source(1, SET_POWER, true)).reply.last(),
+        Some(&Event::Done)
+    );
+    for copy in ["octo/soft1", "host/hwmon/octo/temp5"] {
+        set_power_refused(&handle(&mut f, setting_an_input(copy)));
+    }
+    f.port.names.set(NameSlot::Fan(pump()), "Pump").unwrap();
+    connect_again(&mut f);
+    set_power_refused(&handle(&mut f, scale(7, "host/hwmon/octo/temp5")));
+}

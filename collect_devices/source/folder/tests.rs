@@ -751,3 +751,23 @@ fn the_serial_and_names_an_aquaero_4_reports_never_reach_the_copy() {
         assert_eq!(!status.is_empty(), unexplained);
     }
 }
+
+#[test]
+fn every_private_byte_of_an_aquaero_4_is_zero_with_and_without_a_leading_report_id() {
+    let private: Vec<usize> = (0x000..0x082).chain(0x208..0x20C).collect();
+    for leading in [0, 1] {
+        let mut report = vec![0; leading];
+        report.extend([0xAA; aquaero4::STATUS_REPORT_LEN]);
+        let recording = Recording {
+            place: 1,
+            product: AQUAERO_4,
+            stream: vec![(0, report.clone())],
+            ..Recording::default()
+        };
+        let blanked = &without_stored_names(&recording).stream[0].1;
+        for (at, byte) in blanked.iter().enumerate().skip(leading) {
+            let hidden = private.contains(&(at - leading));
+            assert_eq!(*byte == 0, hidden, "{at:#x} with {leading} before");
+        }
+    }
+}
