@@ -6,12 +6,12 @@ use coldplate_engine::motion::{BLINK, Beat, Pulse, TURN, blink_opacity, turn_deg
 use coldplate_views::{AppWindow, Pages};
 use slint::{ComponentHandle, Timer, TimerMode};
 
-fn follow(beat: Beat, window: &AppWindow, set: fn(&Pages<'_>, i32)) -> impl Fn(i32) -> u32 + use<> {
+fn follow(beat: Beat, window: &AppWindow, beat_on: fn(&Pages<'_>)) -> impl Fn() -> u32 + use<> {
     let weak = window.as_weak();
     let started = Instant::now();
     let pulse = Rc::new(RefCell::new(Pulse::new(beat)));
     let timer = Timer::default();
-    move |beats| {
+    move || {
         if !timer.running() {
             let wait = pulse.borrow_mut().drawn(started.elapsed());
             let pulse = Rc::clone(&pulse);
@@ -19,7 +19,7 @@ fn follow(beat: Beat, window: &AppWindow, set: fn(&Pages<'_>, i32)) -> impl Fn(i
             timer.start(TimerMode::SingleShot, wait, move || {
                 pulse.borrow_mut().advance();
                 if let Some(window) = weak.upgrade() {
-                    set(&window.global::<Pages>(), beats.wrapping_add(1));
+                    beat_on(&window.global::<Pages>());
                 }
             });
         }
@@ -29,8 +29,12 @@ fn follow(beat: Beat, window: &AppWindow, set: fn(&Pages<'_>, i32)) -> impl Fn(i
 
 pub fn install(window: &AppWindow) {
     let pages = window.global::<Pages>();
-    let shown = follow(BLINK, window, |pages, beats| pages.set_blink_beats(beats));
-    pages.on_blink_opacity(move |beats| blink_opacity(shown(beats)));
-    let shown = follow(TURN, window, |pages, beats| pages.set_turn_beats(beats));
-    pages.on_turn_degrees(move |beats| turn_degrees(shown(beats)));
+    let shown = follow(BLINK, window, |pages| {
+        pages.set_blink_beats(pages.get_blink_beats().wrapping_add(1));
+    });
+    pages.on_blink_opacity(move |_| blink_opacity(shown()));
+    let shown = follow(TURN, window, |pages| {
+        pages.set_turn_beats(pages.get_turn_beats().wrapping_add(1));
+    });
+    pages.on_turn_degrees(move |_| turn_degrees(shown()));
 }

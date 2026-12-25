@@ -57,6 +57,7 @@ export global Pages {
     in property <int> blink-beats;
     in property <int> turn-beats;
     pure callback blink-opacity(beats: int) -> float;
+    blink-opacity(beats) => { 1 }
     pure callback turn-degrees(beats: int) -> float;
 }
 
