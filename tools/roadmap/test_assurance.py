@@ -140,6 +140,66 @@ class Gates(unittest.TestCase):
             with self.subTest(case=case), answer(**case), self.assertRaisesRegex(ValueError, why):
                 merge_ready(self.job, unknown)
 
+    def test_an_empty_check_list_asks_github(self):
+        self.approve()
+        empty = self.pr | dict(checks=dict(passed=0, pending=0, failed=[]), checkRuns=[])
+        good = dict(name="Check", status="completed", conclusion="success", head_sha=self.head, app=dict(id=7))
+        scan, run, asked = dict(good, name="Scan", app=dict(id=8)), subprocess.run, []
+
+        def answer(*runs, old=(), app=7, rules=("Check",), total=None, more=0, sha=self.head, fail=None, error=None):
+            required = dict(required_status_checks=[dict(context=rule, integration_id=app) for rule in rules])
+            bodies = {"rules/branches/main": [dict(type="deletion"), dict(type="required_status_checks", parameters=required)],
+                      f"commits/{self.head}/check-runs": dict(total_count=len(runs) if total is None else total, check_runs=runs),
+                      f"commits/{self.head}/status": dict(total_count=len(old) + more, statuses=old, sha=sha)}
+
+            def fake(cmd, *args, **options):
+                if cmd[0] != "gh":
+                    return run(cmd, *args, **options)
+                path = cmd[2].removeprefix("repos/sknowledge1/Coldplate/").partition("?")[0]
+                asked.append(path)
+                if error:
+                    raise error
+                wrong = fail is not None and fail in path
+                return subprocess.CompletedProcess(cmd, int(wrong), json.dumps(bodies[path]), "gh: failed" if wrong else "")
+            return patch("assurance.subprocess.run", fake)
+
+        for pr in (empty, empty | dict(checks=empty["checks"] | dict(incomplete=True))):
+            for case in (answer(good), answer(good, scan), answer(good, dict(scan, conclusion="neutral")),
+                         answer(good, app=None), answer(good, old=[dict(context="Old", state="success")])):
+                with case:
+                    merge_ready(self.job, pr)
+        asked.clear()
+        with answer(good):
+            merge_ready(self.job, self.pr)
+            for change in (dict(checks=None), dict(checks={}), dict(checks=self.pr["checks"]), dict(checkRuns=self.pr["checkRuns"]),
+                           dict(checks=empty["checks"] | dict(pending=1)), dict(checks=empty["checks"] | dict(failed=["Test"])),
+                           dict(checkRuns=[dict(name="Extra", status="success")]), dict(headSha=self.base), dict(unresolvedThreads=1)):
+                with self.subTest(change=change), self.assertRaises(ValueError):
+                    merge_ready(self.job, empty | change)
+        self.assertEqual(asked, [])
+        for case, why in [
+            (answer(), "required check missing"), (answer(scan), "required check missing"),
+            (answer(dict(good, status="in_progress", conclusion=None)), "pending"),
+            (answer(dict(good, conclusion="failure")), "failed"), (answer(dict(good, conclusion="cancelled")), "failed"),
+            (answer(dict(good, conclusion="skipped")), "unsuccessful"), (answer(dict(good, conclusion=None)), "failed"),
+            (answer(good, dict(scan, conclusion="failure")), "failed"),
+            (answer(good, dict(scan, status="queued", conclusion=None)), "pending"),
+            (answer(good, old=[dict(context="Old", state="error")]), "failed"),
+            (answer(good, old=[dict(context="Old", state="pending")]), "pending"),
+            (answer(dict(good, app=dict(id=8))), "another app"), (answer(good, dict(good, app=dict(id=8))), "another app"),
+            (answer(scan, old=[dict(context="Check", state="success")]), "another app"),
+            (answer(good, rules=["Other"]), "does not require"),
+            (answer(good, rules=["Check", "Other"]), "required check missing"),
+            (answer(good, total=2), "only some"), (answer(good, more=1), "only some"),
+            (answer(dict(good, head_sha=self.base)), "another head"), (answer(good, sha=self.base), "another head"),
+            (answer(good, fail="rules"), "gh: failed"), (answer(good, fail="check-runs"), "gh: failed"),
+            (answer(good, fail="status"), "gh: failed"),
+            (answer(good, error=FileNotFoundError("gh")), "did not answer"),
+            (answer(good, error=subprocess.TimeoutExpired("gh", 60)), "did not answer"),
+        ]:
+            with self.subTest(why=why), case, self.assertRaisesRegex(ValueError, why):
+                merge_ready(self.job, empty)
+
     def test_verified_squash(self):
         self.approve()
         self.git("switch", "-q", "main")

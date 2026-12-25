@@ -95,16 +95,39 @@ def review(job, receipt, reviewer, verdict, evidence):
     return signoff
 
 
-def behind(job):
+def github(path):
     try:
-        result = subprocess.run(["gh", "api", f"repos/sknowledge1/Coldplate/compare/main...{job['head']}"],
+        result = subprocess.run(["gh", "api", f"repos/sknowledge1/Coldplate/{path}"],
                                 capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.TimeoutExpired) as error:
         raise ValueError("GitHub did not answer") from error
-    require(result.returncode == 0, result.stderr.strip() or "GitHub did not compare the head with main")
-    data = json.loads(result.stdout)
+    require(result.returncode == 0, result.stderr.strip() or "GitHub refused the request")
+    return json.loads(result.stdout)
+
+
+def behind(job):
+    data = github(f"compare/main...{job['head']}")
     require(data["base_commit"]["sha"] == job["base"], "origin/main moved")
     return data["behind_by"]
+
+
+def reported(head):
+    apps = {check["context"]: check.get("integration_id") for rule in github("rules/branches/main?per_page=100")
+            if rule["type"] == "required_status_checks" for check in rule["parameters"]["required_status_checks"]}
+    require("Check" in apps, "main does not require Check")
+    runs = github(f"commits/{head}/check-runs?filter=latest&per_page=100")
+    old = github(f"commits/{head}/status?per_page=100")
+    require(runs["total_count"] == len(runs["check_runs"]) and old["total_count"] == len(old["statuses"]),
+            "GitHub listed only some checks")
+    require(old["sha"] == head and all(run["head_sha"] == head for run in runs["check_runs"]), "checks of another head")
+    rows = [(run["name"], run["conclusion"] if run["status"] == "completed" else "pending", run["app"]["id"])
+            for run in runs["check_runs"]] + [(status["context"], status["state"], None) for status in old["statuses"]]
+    require(apps.keys() <= {name for name, *_ in rows}, "required check missing")
+    require(all(apps.get(name) in (None, app) for name, _, app in rows), "required check from another app")
+    fine = ("success", "neutral", "skipped")
+    checks = dict(passed=sum(state in fine for _, state, _ in rows), pending=sum(state == "pending" for _, state, _ in rows),
+                  failed=[name for name, state, _ in rows if state not in (*fine, "pending")])
+    return checks, [dict(name=name, status=state, required=name in apps) for name, state, _ in rows]
 
 
 def merge_ready(job, pr):
@@ -121,10 +144,11 @@ def merge_ready(job, pr):
         require(behind(job) == 0, "PR needs an update")
     require(pr.get("unresolvedThreads") == 0 and not pr.get("unresolvedThreadsTruncated")
             and pr.get("reviewDecision") in (None, "approved", "APPROVED"), "review outstanding")
-    checks = pr.get("checks") or {}
+    checks, runs = pr.get("checks") or {}, pr.get("checkRuns") or []
+    if not runs and not checks.get("passed") and checks.get("pending") == 0 and checks.get("failed") == []:
+        checks, runs = reported(job["head"])
     require(not checks.get("incomplete") and checks.get("failed") == [] and checks.get("pending") == 0
             and type(checks.get("passed")) is int and checks["passed"] > 0, "checks missing, failed or pending")
-    runs = pr.get("checkRuns") or []
     require(any(r.get("name") == "Check" for r in runs)
             and all(r.get("status") == "success" and not r.get("placeholder")
                     for r in runs if r.get("required") or r.get("name") == "Check"),

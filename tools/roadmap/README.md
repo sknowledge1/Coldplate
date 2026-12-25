@@ -4,7 +4,8 @@ The [mandate](mandate.json) defines priorities, authority and resource
 ceilings. A private coordinator reads the [stream
 queue](../streams/README.md). A scheduled agent carries out the work.
 The scripts never start an agent or give permission to publish. Only
-`handoff` calls GitHub, to read how far a head is behind main.
+`handoff` calls GitHub. It reads how far a head is behind main. When the
+PR JSON lists no checks yet, it also reads the checks of that head.
 
 ## Controls
 
