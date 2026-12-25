@@ -237,6 +237,21 @@ impl Runner {
         true
     }
 
+    pub fn slept(&mut self, graph: &Graph, grace: f64) {
+        let remembered = graph.remembered();
+        for ((block, memory), kept) in graph.blocks.iter().zip(&mut self.memories).zip(remembered) {
+            if let Kind::Source {
+                fallback_seconds, ..
+            } = block.kind
+                && !kept
+            {
+                memory.seconds = memory
+                    .seconds
+                    .max(f64::from(fallback_seconds) - grace - 1.0);
+            }
+        }
+    }
+
     pub fn outputs(&self) -> &[f64] {
         &self.outputs
     }
