@@ -505,6 +505,7 @@ component StoredControllers inherits VerticalLayout {
             choices: [@tr("All in use"), @tr("Curves"), @tr("PID controllers"), @tr("Two-point controllers"), @tr("Presets"), @tr("Software sensors"), @tr("aquabus fan slots")];
             choice: root.everything ? 0 : root.group + 1;
             chosen(index) => {
+                if index == self.choice { return; }
                 root.show(index == 0 ? AquaeroDraft.all-in-use : index - 1);
             }
         }
