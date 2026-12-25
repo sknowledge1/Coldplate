@@ -711,10 +711,6 @@ msgstr ""
 msgid "Add Overview Page"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/quadro/lighting.rs
-msgid "Add Single Colour"
-msgstr ""
-
 #: crates/coldplate-ui/ui/device-page.slint
 msgid "Add USB Overview Page"
 msgstr ""
@@ -738,6 +734,7 @@ msgstr ""
 msgid "Add a Condition"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-lighting.slint
 #: crates/coldplate-ui/ui/rgbpx-page.slint
 msgid "Add a Controller"
 msgstr ""
@@ -2526,7 +2523,7 @@ msgstr ""
 msgid "Check the pump wiring and make sure the pump is running. Pump marks stay with each OCTO. Fan settings from another OCTO could slow a pump on this one."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+#: crates/coldplate-ui/src/controller/quadro/lighting/slots.rs
 msgid "Check the range, thresholds and colours before duplicating this effect."
 msgstr ""
 
@@ -2644,6 +2641,7 @@ msgstr ""
 msgid "Choose a controller for fan {0}."
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-lighting.slint
 #: crates/coldplate-ui/ui/rgbpx-page.slint
 msgid "Choose a controller to edit its effect or add a controller."
 msgstr ""
@@ -5009,12 +5007,12 @@ msgid "Duplicate rgbpx.led{0} as rgbpx.led{1} ({2})"
 msgstr ""
 
 #: crates/coldplate-ui/ui/farbwerk.slint
+#: crates/coldplate-ui/ui/quadro-lighting.slint
 #: crates/coldplate-ui/ui/rgbpx-page.slint
 msgid "Duplicate the Controller"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
-#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "Duplicate to Controller {0}"
 msgstr ""
 
@@ -5189,10 +5187,6 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/d5next-lighting.slint
 msgid "Enable lighting"
-msgstr ""
-
-#: crates/coldplate-ui/ui/quadro-lighting.slint
-msgid "Enable strip"
 msgstr ""
 
 #: crates/coldplate-ipc/src/aquaero.rs
@@ -7750,7 +7744,6 @@ msgstr ""
 
 #. a screen reader's name for the strip on which the LED controllers are placed
 #: crates/coldplate-ui/ui/farbwerk.slint
-#: crates/coldplate-ui/ui/rgbpx-page.slint
 #: crates/coldplate-ui/ui/workflow-lighting.slint
 msgid "LED Controllers"
 msgstr ""
@@ -7797,7 +7790,7 @@ msgstr ""
 msgid "LED controller {0} has an unsupported effect, source or setting. Coldplate will leave it unchanged."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+#: crates/coldplate-ui/src/controller/quadro/lighting/slots.rs
 msgid "LED controller {0} holds the same effect, so either can be removed."
 msgstr ""
 
@@ -8014,7 +8007,7 @@ msgid "Left and Right move one LED. Up and Down change output."
 msgstr ""
 
 #. read out for an LED controller on the strip
-#: crates/coldplate-ui/ui/rgbpx-page.slint
+#: crates/coldplate-ui/ui/quadro-lighting.slint
 #: crates/coldplate-ui/ui/workflow-lighting.slint
 msgid "Left and right arrow move it, with Shift they change its length."
 msgstr ""
@@ -9182,6 +9175,7 @@ msgid "No device is left to copy."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
+#: crates/coldplate-ui/src/controller/quadro/lighting/slots.rs
 msgid "No empty slot is available for a copy."
 msgstr ""
 
@@ -11995,14 +11989,6 @@ msgstr ""
 msgid "Remove Backup"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/quadro/lighting.rs
-msgid "Remove Effect"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/quadro/lighting.rs
-msgid "Remove Single Colour"
-msgstr ""
-
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Remove Source"
 msgstr ""
@@ -12055,6 +12041,7 @@ msgid "Remove rgbpx.led{0} ({1})"
 msgstr ""
 
 #: crates/coldplate-ui/ui/farbwerk.slint
+#: crates/coldplate-ui/ui/quadro-lighting.slint
 #: crates/coldplate-ui/ui/rgbpx-page.slint
 msgid "Remove the Controller"
 msgstr ""
@@ -12108,6 +12095,11 @@ msgstr ""
 #. the sound source of an LED controller: a filter of the audio analysis that was removed; {0} is its number
 #: crates/coldplate-ipc/src/audio.rs
 msgid "Removed filter {0}"
+msgstr ""
+
+#. read out for an LED controller on the strip while its removal waits to be saved
+#: crates/coldplate-ui/ui/quadro-lighting.slint
+msgid "Removed when you save."
 msgstr ""
 
 #: crates/coldplate-ui/ui/workflow-profiles.slint
@@ -12629,11 +12621,11 @@ msgstr ""
 msgid "Save or discard the other changes first."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/quadro/lighting.rs
-msgid "Save or discard your edits before adding, duplicating or removing a single colour."
+#: crates/coldplate-ui/src/controller/quadro/lighting/slots.rs
+msgid "Save or discard your edits before adding, duplicating or removing a controller."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+#: crates/coldplate-ui/src/controller/quadro/lighting/slots.rs
 msgid "Save or discard your edits before duplicating or removing an effect."
 msgstr ""
 
@@ -13999,6 +13991,7 @@ msgid "Strip {0}, brightness {1} %"
 msgstr ""
 
 #. the LED strips, beside a switch that turns them on and off
+#: crates/coldplate-ui/ui/quadro-lighting.slint
 #: crates/coldplate-ui/ui/rgbpx-page.slint
 msgid "Strips"
 msgstr ""
@@ -16834,7 +16827,7 @@ msgid "The stored profile is damaged: {0}"
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-lighting.slint
-msgid "The strip is off or its brightness is zero. The colours below are the saved or proposed settings."
+msgid "The strip is off or its brightness is zero. The colours above are the saved or proposed settings."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/overrides.rs
@@ -17973,7 +17966,7 @@ msgid "To choose this OCTO, start the service without --octo."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
-msgid "To copy an effect here, select its controller and choose Duplicate to Controller {0}."
+msgid "To copy an effect here, select its controller and choose Duplicate the Controller."
 msgstr ""
 
 #: crates/coldplate-engine/src/aquaero/settings.rs
@@ -18506,6 +18499,11 @@ msgstr ""
 msgid "Unused"
 msgstr ""
 
+#. a screen reader's name for the LED controllers that have no place on the strip
+#: crates/coldplate-ui/ui/quadro-lighting.slint
+msgid "Unused LED controllers"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "Unused, with stored settings"
 msgstr ""
@@ -18582,7 +18580,7 @@ msgid "Update the Coldplate service to add other effects."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
-#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+#: crates/coldplate-ui/src/controller/quadro/lighting/slots.rs
 msgid "Update the Coldplate service to add, duplicate or remove a single colour."
 msgstr ""
 
@@ -18683,7 +18681,7 @@ msgstr ""
 msgid "Update the Coldplate service to change these settings."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+#: crates/coldplate-ui/src/controller/quadro/lighting/slots.rs
 msgid "Update the Coldplate service to choose another effect or remove a unique one."
 msgstr ""
 
@@ -18692,7 +18690,7 @@ msgid "Update the Coldplate service to duplicate or remove LED controllers on th
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
-#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+#: crates/coldplate-ui/src/controller/quadro/lighting/slots.rs
 msgid "Update the Coldplate service to duplicate or remove this effect."
 msgstr ""
 
@@ -21974,7 +21972,7 @@ msgid "{0}. This service waits, and leaves the device, the automation and the ex
 msgstr ""
 
 #. what a screen reader says for an LED controller on the strip: {0} is its name, {1} its first LED, {2} its last
-#: crates/coldplate-ui/ui/rgbpx-page.slint
+#: crates/coldplate-ui/ui/workflow-lighting.slint
 msgid "{0}: LEDs {1} to {2}"
 msgstr ""
 
