@@ -1210,6 +1210,21 @@ pub fn starter_aquaero(prefix: &str) -> Vec<Element> {
     elements
 }
 
+pub fn starter_aquaero4(prefix: &str, temperatures: &[String]) -> Vec<Element> {
+    let temperatures: Vec<_> = temperatures.iter().map(String::as_str).collect();
+    let [fans, _, _, _, _] = AQUAERO_ROWS;
+    let mut elements = Vec::new();
+    for (row, keys) in [fans, &["flow"]]
+        .into_iter()
+        .chain(temperatures.chunks(3))
+        .enumerate()
+    {
+        let top = 10.0 + row as f32 * 95.0;
+        elements.extend(starter_values(prefix, keys, 600.0, top, 85.0, 22.0));
+    }
+    elements
+}
+
 pub fn starter_quadro(prefix: &str) -> Vec<Element> {
     let mut elements = Vec::new();
     let mut tile = |place, key: &str, look: ValueLook| {

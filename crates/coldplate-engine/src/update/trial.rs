@@ -240,6 +240,27 @@ mod tests {
 
     #[test]
     fn a_new_version_stays_or_gives_way_to_the_last_one_and_its_settings() {
+        let mut trials = Command::new(env::current_exe().unwrap());
+        trials
+            .args(["--exact", "update::trial::tests::trials", "--ignored"])
+            .stdout(Stdio::piped());
+        let started = loop {
+            if let Ok(_no_lock_is_held) = crate::PROGRAM_STARTS.try_write() {
+                break trials.spawn();
+            }
+            thread::sleep(Duration::from_millis(1));
+        };
+        let output = started.unwrap().wait_with_output().unwrap();
+        let said = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && said.contains("1 passed"),
+            "{said}"
+        );
+    }
+
+    #[test]
+    #[ignore = "started by the test above, away from other tests' locks"]
+    fn trials() {
         assert_eq!(after_a_trial(""), ["new", "none", "new", "new"]);
         for mode in ["exit 1", "export HANGS=1"] {
             assert_eq!(
