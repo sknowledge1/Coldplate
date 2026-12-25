@@ -1370,6 +1370,7 @@ impl Controller {
         self.profiles_saved.clear();
         self.profile_names.clear();
         self.profile_matches = true;
+        self.refresh_service_settings();
         self.refresh_profiles();
         self.description.clear();
         self.flow_small_fittings = false;
@@ -1941,7 +1942,11 @@ impl Controller {
             } => {
                 self.profiles_saved = saved;
                 self.profile_names = names;
+                let changed = self.profile_matches != device_matches_active;
                 self.profile_matches = device_matches_active;
+                if changed {
+                    self.refresh_service_settings();
+                }
                 self.refresh_profiles();
                 self.refresh_profiles_page();
             }
