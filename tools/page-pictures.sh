@@ -11,6 +11,7 @@ demo device. Needs a display.
   <coldplate>  the program, such as target/release/coldplate
   <folder>     where the pictures go, as <page>-<design>.png
   PAGES        draws only the pages this variable names: PAGES="fans alarms"
+  JOBS         how many to draw at once, one for each processor if left out
 EOF
 }
 
@@ -27,6 +28,11 @@ if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
 fi
 bin="$1"
 out="$2"
+jobs="${JOBS:-$(nproc)}"
+if ! [[ "$jobs" =~ ^[1-9][0-9]*$ ]]; then
+    echo "page-pictures: JOBS must be a whole number from 1" >&2
+    exit 2
+fi
 mkdir -p "$out"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -114,7 +120,27 @@ if [[ "$pages" == *other-device* ]]; then
     fi
 fi
 
-failed=0
+draw() {
+    local file design args home
+    read -r file design args <<< "$1"
+    read -ra args <<< "$args"
+    file="$out/$file-$design.png"
+    home="$(mktemp -d -p "$work")"
+    if ! env XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" \
+        XDG_STATE_HOME="$home/state" XDG_CACHE_HOME="$home/cache" \
+        COLDPLATE_FOLDER="$home/coldplate" \
+        timeout 120 "$bin" --demo --snapshot "$file" "${args[@]}" --design "$design" \
+        2> "$home/stderr" || [ ! -s "$file" ]; then
+        { echo "FAILED: ${file##*/}"; cat "$home/stderr"; } >&2
+        return 1
+    fi
+    rm -rf "$home"
+}
+export -f draw
+export bin out work
+
+declare -A named
+pictures=()
 for page in $pages; do
     args=(--page "$page")
     case "$page" in
@@ -239,17 +265,9 @@ for page in $pages; do
             args=(--page "$view" --other 3 --demo-quadros 2 --size 1350x1020)
             ;;
     esac
-    for design in light dark; do
-        file="$out/$page-$design.png"
-        if ! env XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data" \
-            XDG_STATE_HOME="$work/state" XDG_CACHE_HOME="$work/cache" \
-            COLDPLATE_FOLDER="$work/coldplate" \
-            timeout 120 "$bin" --demo --snapshot "$file" "${args[@]}" --design "$design" \
-            2> "$work/stderr" || [ ! -s "$file" ]; then
-            echo "FAILED: $page, $design" >&2
-            cat "$work/stderr" >&2
-            failed=1
-        fi
-    done
+    if [ -z "${named[$page]:-}" ]; then
+        named[$page]=1
+        pictures+=("$page light ${args[*]}" "$page dark ${args[*]}")
+    fi
 done
-exit "$failed"
+printf '%s\0' "${pictures[@]}" | xargs -0 -n 1 -P "$jobs" bash -c "draw \"\$1\"" _ || exit 1

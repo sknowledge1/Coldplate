@@ -19,13 +19,12 @@ mod pages;
 mod placement;
 mod screenshot;
 mod shortcuts;
+mod snapshot;
 mod taskbar;
 mod update;
 
 use std::cell::RefCell;
-use std::fs::File;
-use std::io::BufWriter;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -127,11 +126,11 @@ struct Cli {
         long,
         value_name = "WIDTHxHEIGHT",
         default_value = "1600x1000",
-        value_parser = snapshot_size,
+        value_parser = snapshot::size,
         requires = "snapshot",
         help = "With --snapshot: the window size in whole logical pixels, from 1024x600 to 4096x4096"
     )]
-    size: SnapshotSize,
+    size: snapshot::Size,
     #[arg(
         long,
         value_name = "CODE",
@@ -509,70 +508,12 @@ fn choose_renderer() -> Result<String, slint::PlatformError> {
     Ok(format!("winit-{DEFAULT_RENDERER}"))
 }
 
+const DEMO_PATIENCE: Duration = Duration::from_secs(15);
 const SNAPSHOT_DELAY: Duration = Duration::from_millis(1500);
-const SNAPSHOT_MOST: u16 = 4096;
 const FOLDER_PATIENCE: Duration = Duration::from_secs(10);
 const VERSION_PATIENCE: Duration = Duration::from_secs(2);
 const QUIT_PATIENCE: Duration = Duration::from_secs(5);
 const UNATTENDED_PATIENCE: Duration = Duration::from_secs(60);
-
-#[derive(Clone, Copy)]
-struct SnapshotSize {
-    width: u16,
-    height: u16,
-}
-
-fn snapshot_size(text: &str) -> Result<SnapshotSize, String> {
-    let (width, height) = text
-        .split_once('x')
-        .ok_or("give it as WIDTHxHEIGHT, such as 1600x1000")?;
-    let within = |part: &str, least: u16| {
-        part.parse::<u16>()
-            .ok()
-            .filter(|value| (least..=SNAPSHOT_MOST).contains(value))
-    };
-    match (within(width, 1024), within(height, 600)) {
-        (Some(width), Some(height)) => Ok(SnapshotSize { width, height }),
-        _ => Err(format!(
-            "give whole pixels from 1024x600 to {SNAPSHOT_MOST}x{SNAPSHOT_MOST}"
-        )),
-    }
-}
-
-fn snapshot_when_ready(
-    weak: slint::Weak<AppWindow>,
-    deadline: Instant,
-    capture: impl FnOnce(bool) + 'static,
-) {
-    use slint::Model;
-
-    let ready = weak.upgrade().is_some_and(|window| {
-        let app = window.global::<App>();
-        app.get_service_connected() && app.get_other_devices().row_count() > 0
-    });
-    if ready || Instant::now() >= deadline {
-        capture(ready);
-    } else {
-        slint::Timer::single_shot(Duration::from_millis(100), move || {
-            snapshot_when_ready(weak, deadline, capture);
-        });
-    }
-}
-
-fn save_snapshot(window: &AppWindow, path: &Path) -> Result<(), Box<dyn std::error::Error>> {
-    let picture = window.window().take_snapshot()?;
-    let mut encoder = png::Encoder::new(
-        BufWriter::new(File::create(path)?),
-        picture.width(),
-        picture.height(),
-    );
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    encoder
-        .write_header()?
-        .write_image_data(picture.as_bytes())?;
-    Ok(())
-}
 
 fn number_in(text: &str, low: f32, high: f32) -> Result<f32, String> {
     text.parse::<f32>()
@@ -1210,9 +1151,10 @@ fn main() -> Result<(), slint::PlatformError> {
         .bench
         .map(|scenario| bench::start(&window, scenario, cli.seconds));
 
+    let demo_deadline = Instant::now() + DEMO_PATIENCE;
     if let Some(path) = cli.import_page.clone() {
         let controller = Rc::clone(&controller);
-        slint::Timer::single_shot(Duration::from_millis(1000), move || {
+        snapshot::when_demo_loaded(window.as_weak(), demo_deadline, move |_| {
             let read = std::fs::read_to_string(&path).map_err(|error| error.to_string());
             if let Err(error) =
                 read.and_then(|text| controller.borrow_mut().import_page_text(&text, true))
@@ -1224,7 +1166,7 @@ fn main() -> Result<(), slint::PlatformError> {
 
     if let Some(path) = cli.import_sensor.clone() {
         let controller = Rc::clone(&controller);
-        slint::Timer::single_shot(Duration::from_millis(1000), move || {
+        snapshot::when_demo_loaded(window.as_weak(), demo_deadline, move |_| {
             let read = std::fs::read_to_string(&path).map_err(|error| error.to_string());
             if let Err(error) =
                 read.and_then(|text| controller.borrow_mut().import_item_text(1, &text))
@@ -1236,7 +1178,7 @@ fn main() -> Result<(), slint::PlatformError> {
 
     if let Some(path) = cli.import_backup.clone() {
         let controller = Rc::clone(&controller);
-        slint::Timer::single_shot(Duration::from_millis(1000), move || {
+        snapshot::when_demo_loaded(window.as_weak(), demo_deadline, move |_| {
             let read = std::fs::read_to_string(&path).map_err(|error| error.to_string());
             match read.and_then(|text| {
                 coldplate_proto::octo::Backup::from_xml(&text).map_err(|error| error.to_string())
@@ -1255,38 +1197,36 @@ fn main() -> Result<(), slint::PlatformError> {
         let outcome = Rc::new(RefCell::new(Err("the window closed first".to_owned())));
         let weak = window.as_weak();
         let told = Rc::clone(&outcome);
+        let imports =
+            cli.import_page.is_some() || cli.import_sensor.is_some() || cli.import_backup.is_some();
+        let delay = if demo && !imports {
+            Duration::ZERO
+        } else {
+            SNAPSHOT_DELAY
+        };
+        let asking = Rc::clone(&controller);
+        let waiting = move || {
+            asking
+                .try_borrow()
+                .map_or(true, |controller| controller.awaits_reply())
+        };
         let capture = move |ready: bool| {
             if !ready {
                 *told.borrow_mut() = Err("the demo did not finish loading".to_owned());
                 let _ = slint::quit_event_loop();
                 return;
             }
-            slint::Timer::single_shot(SNAPSHOT_DELAY, move || {
-                let reading = weak
-                    .upgrade()
-                    .is_some_and(|window| window.global::<App>().get_aquaero_setup().reading);
-                let save = move || {
-                    *told.borrow_mut() = match weak.upgrade() {
-                        Some(window) => {
-                            save_snapshot(&window, &path).map_err(|error| error.to_string())
-                        }
-                        None => Err("the window is gone".to_owned()),
-                    };
+            slint::Timer::single_shot(delay, move || {
+                snapshot::when_settled(weak, waiting, move |picture| {
+                    *told.borrow_mut() = picture.and_then(|picture| {
+                        snapshot::save(&picture, &path).map_err(|error| error.to_string())
+                    });
                     let _ = slint::quit_event_loop();
-                };
-                if reading {
-                    slint::Timer::single_shot(SNAPSHOT_DELAY, save);
-                } else {
-                    save();
-                }
+                });
             });
         };
         if demo {
-            snapshot_when_ready(
-                window.as_weak(),
-                Instant::now() + Duration::from_secs(15),
-                capture,
-            );
+            snapshot::when_demo_loaded(window.as_weak(), demo_deadline, capture);
         } else {
             capture(true);
         }
