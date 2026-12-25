@@ -313,7 +313,7 @@ def main():
         parser.error("--full does not take a comparison ref")
     if arguments.self_test:
         return self_test()
-    os.environ.pop("COLDPLATE_CARGO_LIVE", None)
+    os.environ["COLDPLATE_CARGO_LIVE"] = "0"
 
     try:
         files = [] if arguments.full else changed_files(arguments.ref)
