@@ -13,6 +13,9 @@ component Label inherits SelectableText {
 
 export global Strip {
     out property <int> leds: 90;
+    public pure function span(first: int, last: int) -> string {
+        return last == first ? @tr("LED {}", last) : @tr("LEDs {0}–{1}", first, last);
+    }
 }
 
 export component StripBar inherits Rectangle {
@@ -21,6 +24,7 @@ export component StripBar inherits Rectangle {
     in property <bool> selected;
     in property <bool> movable: true;
     in property <bool> removing;
+    in property <bool> takes-focus;
     // i18n: read out for an LED controller on the strip
     in property <string> about: @tr("Left and right arrow move it, with Shift they change its length.");
     callback select();
@@ -32,10 +36,13 @@ export component StripBar inherits Rectangle {
     property <int> tail;
     property <length> led: root.track / Strip.leds;
     property <length> grip: Math.min(5px, Math.max(6px, root.bar.count * root.led) / 4);
-    property <length> end: (root.bar.count - root.head + root.tail) * root.led;
+    property <int> from: Math.min(root.bar.first + root.shift + root.head, Strip.leds - 1);
+    property <int> to: Math.clamp(root.bar.first + root.shift + root.bar.count + root.tail, root.from + 1, Strip.leds);
+    property <length> end: (root.to - root.from) * root.led;
+    property <bool> held: touch.pressed || head-grip.pressed || tail-grip.pressed;
 
-    x: (root.bar.first + root.shift + root.head) * root.led;
-    width: Math.max(6px, (root.bar.count - root.head + root.tail) * root.led);
+    x: root.from * root.led;
+    width: Math.max(6px, root.end);
     height: 18px;
     border-radius: 3px;
     border-width: root.selected ? 2px : 1px;
@@ -49,6 +56,9 @@ export component StripBar inherits Rectangle {
     accessible-item-selected: root.selected;
     accessible-action-default => {
         root.select();
+    }
+    function take-focus() {
+        if root.takes-focus { keys.focus(); }
     }
 
     Rectangle {
@@ -74,7 +84,7 @@ export component StripBar inherits Rectangle {
         enabled: root.visible;
         focus-on-click: false;
         key-pressed(event) => {
-            if event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
+            if event.modifiers.control || event.modifiers.alt || event.modifiers.meta || (root.takes-focus && root.held) {
                 return reject;
             }
             if event.text == " " || event.text == Key.Return {
@@ -114,6 +124,7 @@ export component StripBar inherits Rectangle {
         }
         pointer-event(event) => {
             if event.kind == PointerEventKind.down {
+                root.take-focus();
                 root.dragging = false;
                 root.shift = 0;
             }
@@ -141,6 +152,7 @@ export component StripBar inherits Rectangle {
         }
         pointer-event(event) => {
             if event.kind == PointerEventKind.down {
+                root.take-focus();
                 root.head = 0;
             }
             if event.kind == PointerEventKind.up {
@@ -166,6 +178,7 @@ export component StripBar inherits Rectangle {
         }
         pointer-event(event) => {
             if event.kind == PointerEventKind.down {
+                root.take-focus();
                 root.tail = 0;
             }
             if event.kind == PointerEventKind.up {
@@ -293,8 +306,7 @@ component LedRange inherits VerticalLayout {
     property <length> padding-x: max(0px, (16px - (root.last - root.first) * root.unit) / 2);
     property <length> left: track.x + root.first * root.unit - root.padding-x;
     property <length> right: track.x + root.last * root.unit + root.padding-x;
-    property <string> span: root.last == root.first + 1 ? @tr("LED {}", root.last) :
-        @tr("LEDs {0}–{1}", root.first + 1, root.last);
+    property <string> span: Strip.span(root.first + 1, root.last);
     spacing: 4px;
 
     changed scope => { root.drag = RangePart.idle; }
@@ -745,7 +757,7 @@ export component LightTitle inherits HorizontalLayout {
     }
 }
 
-export enum BrightnessMode { slider, numeric, percent }
+export enum BrightnessMode { slider, numeric, percent, bytes }
 
 export component Brightness inherits HorizontalLayout {
     in property <string> label: @tr("Brightness");
@@ -754,14 +766,15 @@ export component Brightness inherits HorizontalLayout {
     in property <BrightnessMode> mode;
     property <bool> numeric: root.mode == BrightnessMode.numeric;
     property <bool> percent: root.mode == BrightnessMode.percent;
+    property <bool> level-first: root.percent || root.mode == BrightnessMode.bytes;
     in property <int> scope;
     callback edited(int);
     property <int> position: root.percent ? round(root.value * 100 / 255) : root.value;
     property <string> level: root.percent ? "\{root.position} %" : "\{(root.value * 100 / 255).to-fixed(1)} %";
-    spacing: root.percent ? 10px : root.numeric ? 12px : 14px;
-    if root.percent || root.numeric: Label { text: root.label; width: root.numeric ? 120px : 80px; }
-    if !root.percent && !root.numeric: Label { text: root.label; }
-    if root.percent: Label { text: root.level; width: 50px; }
+    spacing: root.level-first ? 10px : root.numeric ? 12px : 14px;
+    if root.level-first || root.numeric: Label { text: root.label; width: root.numeric ? 120px : 80px; }
+    if !root.level-first && !root.numeric: Label { text: root.label; }
+    if root.level-first: Label { text: root.level; width: 50px; }
     Slider {
         label: root.label;
         value-text: root.numeric ? "\{self.value} / 255" : root.level;
@@ -780,7 +793,7 @@ export component Brightness inherits HorizontalLayout {
         refuse-outside: true;
         edited(value) => { root.edited(value); }
     }
-    if !root.percent: Label { text: root.level; width: root.numeric ? 60px : 68px; horizontal-alignment: right; }
+    if !root.level-first: Label { text: root.level; width: root.numeric ? 60px : 68px; horizontal-alignment: right; }
 }
 
 export component CopyEffect inherits VerticalLayout {

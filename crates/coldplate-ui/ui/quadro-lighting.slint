@@ -90,8 +90,8 @@ export component Lighting inherits VerticalLayout {
                     y: 2px + light.lane * 22px;
                     bar: {
                         controller: i,
-                        first: min(light.first, Strip.leds - 1),
-                        count: clamp(light.count, 1, Strip.leds - min(light.first, Strip.leds - 1)),
+                        first: light.first,
+                        count: light.count,
                         name: light.name,
                         colour: light.colours.length == 0 ? Theme.control : light.colour,
                     };
@@ -99,6 +99,7 @@ export component Lighting inherits VerticalLayout {
                     selected: i == root.index;
                     movable: root.editing && light.movable;
                     removing: light.removing;
+                    takes-focus: true;
                     // i18n: read out for an LED controller on the strip while its removal waits to be saved
                     about: light.removing ? @tr("Removed when you save.") :
                         !self.movable ? light.effect :
@@ -116,18 +117,21 @@ export component Lighting inherits VerticalLayout {
                     text: @tr("Add a Controller");
                     enabled: root.editing && root.target >= 0;
                     action-key: "\{App.setup-session}:\{root.target}";
+                    takes-focus: true;
                     clicked => { root.add(); }
                 }
                 Button {
                     text: @tr("Remove the Controller");
                     enabled: root.editing && root.current.remove != "";
                     action-key: "\{root.index}:\{root.current.remove}";
+                    takes-focus: true;
                     clicked => { App.edit-light(root.index, root.current.remove, ""); }
                 }
                 Button {
                     text: @tr("Duplicate the Controller");
                     enabled: root.editing && root.current.duplicate != "";
                     action-key: root.current.duplicate;
+                    takes-focus: true;
                     clicked => { App.edit-light(root.index, root.current.duplicate, ""); }
                 }
                 effects := EffectPicker {
@@ -170,6 +174,7 @@ export component Lighting inherits VerticalLayout {
             spacing: 10px;
             Label { text: root.current.name; font-weight: 600; }
             Label { text: root.current.effect; color: Theme.text-dim; }
+            if root.current.used: Label { text: Strip.span(root.current.first + 1, root.current.first + root.current.count); }
         }
         if root.current.colours.length > 1: Swatches { colours: root.current.colours; }
         if App.light-controls.length > 0: PropList {
@@ -199,7 +204,7 @@ export component Lighting inherits VerticalLayout {
         }
         Brightness {
             height: 20px;
-            mode: BrightnessMode.percent;
+            mode: BrightnessMode.bytes;
             value: App.strip-brightness;
             enabled: root.editing && !App.changing-quadro-slot;
             edited(value) => { App.edit-light(root.index, "brightness", "\{value}"); }
