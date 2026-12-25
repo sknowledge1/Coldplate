@@ -183,14 +183,24 @@ export component RingElement inherits Rectangle {
     accessible-label: Reading.spoken(root.data);
     accessible-value: root.data.unit == "" ? root.data.value : root.data.value + " " + root.data.unit;
     property <float> f: clamp(root.fraction, 0.0005, 1);
-    property <float> shown: root.f;
+    property <float> shown;
+    property <bool> gliding;
     animate shown {
-        duration: data.ring.animate && !Theme.still ? 400ms : 0ms;
+        duration: root.gliding && data.ring.animate && !Theme.still ? 400ms : 0ms;
         easing: ease-out;
     }
     property <length> radius: Math.max(1px, Math.min(root.width, root.height) / 2 - data.thickness / 2);
     property <length> cy: root.height / 2;
     property <angle> whole: Math.min(data.sweep, 359.9deg);
+    property <length> reach: Math.min(root.width, root.height) / 2 * (root.whole / 1rad);
+
+    init => {
+        root.shown = root.f;
+    }
+    changed f => {
+        root.gliding = Math.abs(root.f - root.shown) * root.reach > 2phx;
+        root.shown = root.f;
+    }
 
     for part[index] in data.ring.track: RingArc {
         width: root.width;
