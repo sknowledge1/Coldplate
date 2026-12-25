@@ -268,6 +268,8 @@ def editing(visit):
     visit.becomes("Undo right after a tap takes that tap back", f"{OCTO}[5].target === {target + 100}")
     visit.type('input[aria-label="Target temperature"]', "nonsense")
     visit.becomes("letters are not taken for a temperature", f"document.querySelector('input[aria-label=\"Target temperature\"]').value === '{(target + 100) / 100:.1f}'")
+    visit.still("a temperature above the highest is not saved", "fans.fans[5].target", lambda: visit.type('input[aria-label="Target temperature"]', "350"))
+    visit.becomes("and the page names the limits", "document.body.textContent.includes('enter a value from \u221240.0 °C to 120.0 °C')")
     visit.still("Follow changes nothing before a fan is picked", "fans.fans[5].mode", lambda: page.tap(".modes > :nth-child(4)"))
     page.tap(".pick > :nth-child(1)")
     visit.becomes("one more tap picks the fan", f"{OCTO}[5].mode === 3")

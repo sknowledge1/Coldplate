@@ -1,6 +1,7 @@
 import { ConfirmationActions, DeviceStatus, ReviewWorkflow } from "workflow-actions.slint";
 import { AutoCurve, Curve } from "controller-curve.slint";
 import { ControllerInput, PowerSlider } from "controller-controls.slint";
+import { OverflowWarning, TargetControl } from "controller-output.slint";
 import { SensorPicker } from "controller-source.slint";
 import { Editors, InputSpec } from "controller-editors.slint";
 import { ChannelHistory, ModeTiles } from "fan-parts.slint";
@@ -499,9 +500,7 @@ component Mode inherits Panel {
         Field { label: @tr("Hysteresis"); spec: Editors.quadro-hysteresis; value: root.fan.hysteresis; }
     }
     if root.fan.mode == 2 && root.editing: CurveSetup { setup: root.setup; }
-    if root.editing && root.fan.mode > 6: Label {
-        text: @tr("Unknown mode {}", root.fan.mode);
-    }
+    if root.editing && root.fan.mode > 6: Label { text: @tr("Unknown mode {}", root.fan.mode); }
     if root.fan.mode >= 3 && root.fan.mode <= 6: Label {
         // i18n: {} is the name of a fan
         text: @tr("This output does what {} does: it follows that fan's controller.", App.other-fans[root.fan.mode - 3].name);
@@ -529,6 +528,7 @@ component Mode inherits Panel {
         Label { text: @tr("Hysteresis"); }
         Label { text: "\{(root.fan.hysteresis / 100).to-fixed(2)} K"; }
     }
+    if TargetControl.overflows(root.fan): OverflowWarning { fan: root.fan; untested: true; }
     if !root.editing && root.fan.mode == 2: Curve { setup: root.setup; reading: App.fan-inputs[App.other-fan]; }
     if !root.editing && root.fan.mode == 2: Row {
         label: @tr("Startup temperature");
@@ -543,10 +543,7 @@ component Mode inherits Panel {
         alignment: start;
         spacing: 15px;
         height: 25px;
-        Label {
-            text: @tr("Controller output");
-            color: Theme.text-dim;
-        }
+        Label { text: @tr("Controller output"); color: Theme.text-dim; }
         Label { text: App.other-fans[App.other-fan].controller == "" ? "- - -" : App.other-fans[App.other-fan].controller; }
         VerticalLayout {
             alignment: center;
@@ -576,6 +573,7 @@ component Limits inherits VerticalLayout {
             scope: App.setup-session * 100 + App.other-fan * 20;
             label: @tr("Minimum power in %");
             spec: Editors.quadro-min-power;
+            maximum: root.fan.max-power;
             value: root.fan.min-power;
             edited(value) => { App.edit-setup(App.other-fan, self.spec.key, value); }
         }
@@ -592,6 +590,7 @@ component Limits inherits VerticalLayout {
             scope: App.setup-session * 100 + App.other-fan * 20;
             label: @tr("Maximum power");
             spec: Editors.quadro-max-power;
+            minimum: root.fan.min-power;
             value: root.fan.max-power;
             edited(value) => { App.edit-setup(App.other-fan, self.spec.key, value); }
         }

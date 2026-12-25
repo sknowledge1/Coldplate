@@ -970,8 +970,15 @@ function number({ key, label, value, scale = 1, decimals = 0, unit = "", step = 
     const input = event.currentTarget;
     const wanted = parse(input.value);
     input.typed = false;
+    const raw = Math.round(wanted * scale);
     if (wanted !== null && input.value !== written) {
-      offer(key, clamp(Math.round(wanted * scale), low, high), send);
+      if (raw >= low && raw <= high) {
+        offer(key, raw, send);
+      } else {
+        const limit = (value) => (value / scale).toFixed(decimals).replace("-", "−") + (unit ? " " + unit : "");
+        // i18n: shown when somebody typed a number that a setting does not take; {0} is the setting's name, {1} the smallest and {2} the largest value with its unit
+        tell(trf("{0}: enter a value from {1} to {2}.", label, limit(low), limit(high)), true);
+      }
     }
     refresh();
   };
@@ -2005,7 +2012,7 @@ function softwarePart(sensor) {
             ...far,
             key: sensor.key + "/scale",
             label: tr("Multiplier"),
-            hint: tr("The device is sent the value times the multiplier, plus the offset. Temperatures and percentages keep two decimals; other values are sent as whole numbers."),
+            hint: tr("The OCTO gets the value times the multiplier, plus the offset. It keeps two decimals of a temperature or percentage, one of a flow and none of other values."),
             value: Math.round(sensor.scale * 1000),
             decimals: 3,
             step: 100,
