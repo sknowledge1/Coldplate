@@ -125,6 +125,21 @@ impl EditReview {
     pub fn needed(&self) -> bool {
         !self.pumps.is_empty() || !self.alarms.is_empty()
     }
+
+    pub fn since(&self, before: &Settings, after: &Settings) -> u32 {
+        let edited = edited(before, after);
+        let by_an_edit = |pump: Fan| {
+            crate::pumps::chain(before, pump)
+                .iter()
+                .any(|fan| edited.contains(fan))
+        };
+        let mut pumps = self.pumps.iter().copied().filter_map(Fan::from_number);
+        if pumps.all(by_an_edit) {
+            OCTO_EDIT_REVIEW_SINCE
+        } else {
+            OCTO_OFFSET_REVIEW_SINCE
+        }
+    }
 }
 
 fn fan_of(setting: Setting) -> Option<Fan> {
@@ -166,24 +181,24 @@ fn steered_by_offsets(before: &Settings, after: &Settings) -> Vec<Fan> {
     Fan::all().filter(|&fan| moved(fan)).collect()
 }
 
+fn edited(before: &Settings, after: &Settings) -> Vec<Fan> {
+    let mut fans: Vec<Fan> = before
+        .differences(after)
+        .iter()
+        .filter_map(|difference| fan_of(difference.setting))
+        .collect();
+    fans.dedup();
+    fans
+}
+
 pub fn touched(before: &Settings, after: &Settings) -> Vec<Fan> {
-    let mut fans = steered_by_offsets(before, after);
-    for difference in before.differences(after) {
-        if let Some(fan) = fan_of(difference.setting)
-            && !fans.contains(&fan)
-        {
+    let mut fans = edited(before, after);
+    for fan in steered_by_offsets(before, after) {
+        if !fans.contains(&fan) {
             fans.push(fan);
         }
     }
     fans
-}
-
-pub fn edit_review_since(before: &Settings, after: &Settings) -> u32 {
-    if steered_by_offsets(before, after).is_empty() {
-        OCTO_EDIT_REVIEW_SINCE
-    } else {
-        OCTO_OFFSET_REVIEW_SINCE
-    }
 }
 
 pub fn shown_notice(protocol: u32, serial: &str, notice: &ChangedNotice) -> Option<ShownNotice> {

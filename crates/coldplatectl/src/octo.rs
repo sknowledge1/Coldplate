@@ -507,7 +507,7 @@ fn set_through<R: BufRead, W: io::Write>(
         })
         .collect();
     if review.needed() {
-        if protocol < coldplate_ipc::octo::edit_review_since(&before, &after) {
+        if protocol < review.since(&before, &after) {
             return Err(tr("Update and restart the Coldplate service so it can check this pump or alarm change.").into());
         }
         service.ask(&Request::EditOcto {
@@ -694,6 +694,48 @@ fn own_octo_dump(
     (false, dump_warning())
 }
 
+fn restore_through<R: BufRead, W: io::Write>(
+    service: &mut Service<R, W>,
+    file: &Path,
+    wanted: &Settings,
+    mut pumps: Option<Pumps>,
+    apply: bool,
+    lifted: Lifted,
+) -> CommandResult {
+    let (review, current, names) = service.reviewed()?;
+    let serial = &review.device.serial;
+    if let Some(pumps) = &mut pumps {
+        pumps.include_service(serial, service.current_pump_marks()?)?;
+    }
+    let (count, mut text) = describe_differences(&current, wanted);
+    if count == 0 {
+        return print("The device already matches this file. Nothing written.\n");
+    }
+    let unknown = current.unexplained_differences(wanted).len();
+    let (own, line) = own_octo_dump(file, unknown, || service.status_report().ok());
+    text.push_str(&line);
+    print(&text)?;
+    if !apply {
+        return preview_restore(count, own, lifted.unknown_bytes);
+    }
+    warn_octo_if_aquaero_present()?;
+    check_limits(wanted, &current)?;
+    refuse_foreign_bytes(own, unknown, lifted.unknown_bytes)?;
+    if let Some(pumps) = &pumps {
+        pumps.check(serial, &current, &names, &touched(&current, wanted))?;
+    }
+    check_alarms(&current, wanted, lifted.alarms, || service.status())?;
+    service.ask(&Request::ApplyOcto {
+        review: Box::new(review),
+        change: Change::Restore {
+            settings: hex::encode(wanted.as_report()),
+            force: lifted.pumps,
+            alarm_now: lifted.alarms,
+        },
+    })?;
+    written_by_service()
+}
+
 pub(crate) fn restore(
     file: &Path,
     apply: bool,
@@ -710,35 +752,7 @@ pub(crate) fn restore(
         if apply {
             saved_by_service(save)?;
         }
-        let (review, current, names) = service.reviewed()?;
-        let serial = &review.device.serial;
-        let (count, mut text) = describe_differences(&current, &wanted);
-        if count == 0 {
-            return print("The device already matches this file. Nothing written.\n");
-        }
-        let unknown = current.unexplained_differences(&wanted).len();
-        let (own, line) = own_octo_dump(file, unknown, || service.status_report().ok());
-        text.push_str(&line);
-        print(&text)?;
-        if !apply {
-            return preview_restore(count, own, lifted.unknown_bytes);
-        }
-        warn_octo_if_aquaero_present()?;
-        check_limits(&wanted, &current)?;
-        refuse_foreign_bytes(own, unknown, lifted.unknown_bytes)?;
-        if let Some(pumps) = &pumps {
-            pumps.check(serial, &current, &names, &touched(&current, &wanted))?;
-        }
-        check_alarms(&current, &wanted, lifted.alarms, || service.status())?;
-        service.ask(&Request::ApplyOcto {
-            review: Box::new(review),
-            change: Change::Restore {
-                settings: hex::encode(wanted.as_report()),
-                force: lifted.pumps,
-                alarm_now: lifted.alarms,
-            },
-        })?;
-        return written_by_service();
+        return restore_through(&mut service, file, &wanted, pumps, apply, lifted);
     }
     let (mut device, guard, preview_report, pumps) = if apply {
         let ((device, guard), pumps) = Pumps::read_holding(
@@ -1129,6 +1143,8 @@ mod tests {
     use crate::reports::tests::DUMP_SERIAL;
     use crate::through::octo_stream::{hello_then, sent, service_with, service_with_marks};
     use crate::through::recent_octo as recent;
+
+    mod restores;
 
     #[cfg(feature = "bench")]
     #[test]

@@ -125,7 +125,7 @@ impl Controller {
             self.queue_settings(after, edits);
             return;
         }
-        if self.protocol < coldplate_ipc::octo::edit_review_since(before, &after) {
+        if self.protocol < review.since(before, &after) {
             self.refuse_edit(flow_before, &tr("Update and restart the Coldplate service so it can check this pump or alarm change."));
             return;
         }

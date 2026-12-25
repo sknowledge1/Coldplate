@@ -599,6 +599,9 @@ fn a_sensor_offset_that_moves_a_pump_needs_an_answer() {
     settings.set_mode(pump(), FanMode::Follows(leader)).unwrap();
     settings.set_mode(leader, FanMode::Curve).unwrap();
     settings.set(Setting::Source(leader), 0).unwrap();
+    let other = Fan::from_number(1).unwrap();
+    settings.set_mode(other, FanMode::Curve).unwrap();
+    settings.set(Setting::Source(other), 1).unwrap();
     connect_again(&mut f);
     let marked = handle(
         &mut f,
@@ -625,6 +628,7 @@ fn a_sensor_offset_that_moves_a_pump_needs_an_answer() {
             f.session.reading.0.as_ref(),
         );
         let pumps = review.pumps.clone();
+        let since = review.since(&device.settings, &after);
         let request = if reviewed {
             Request::EditOcto {
                 changes,
@@ -633,7 +637,7 @@ fn a_sensor_offset_that_moves_a_pump_needs_an_answer() {
         } else {
             Request::SetSettings { changes }
         };
-        (pumps, handle(f, request).reply)
+        ((pumps, since), handle(f, request).reply)
     };
     let offset = |f: &Fixture, sensor: usize| {
         let device = f.session.device.as_ref().unwrap();
@@ -641,8 +645,8 @@ fn a_sensor_offset_that_moves_a_pump_needs_an_answer() {
             .settings
             .get(Setting::TemperatureOffset(sensors[sensor]))
     };
-    let (pumps, unasked) = edit(&mut f, 0, -1000, false);
-    assert_eq!(pumps, [7]);
+    let (asked, unasked) = edit(&mut f, 0, -1000, false);
+    assert_eq!(asked, (vec![7], coldplate_ipc::OCTO_OFFSET_REVIEW_SINCE));
     assert!(
         matches!(&unasked[..], [Event::Failed { .. }]),
         "{unasked:?}"
@@ -651,7 +655,7 @@ fn a_sensor_offset_that_moves_a_pump_needs_an_answer() {
     let (_, answered) = edit(&mut f, 0, -1000, true);
     assert_eq!(answered.last(), Some(&Event::Done), "{answered:?}");
     assert_eq!(offset(&f, 0), -1000);
-    let (pumps, other) = edit(&mut f, 1, -1000, false);
-    assert!(pumps.is_empty());
+    let (asked, other) = edit(&mut f, 1, -1000, false);
+    assert_eq!(asked, (vec![], coldplate_ipc::OCTO_EDIT_REVIEW_SINCE));
     assert_eq!(other.last(), Some(&Event::Done), "{other:?}");
 }
