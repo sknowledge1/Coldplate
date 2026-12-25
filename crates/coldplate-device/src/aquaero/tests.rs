@@ -88,7 +88,7 @@ fn a_reviewed_change_and_its_reverse_send_one_mode_byte_in_one_settings_report_e
                 assert_eq!(target, &after);
                 Ok(())
             },
-            |_| Ok(()),
+            |_, _| Ok(()),
         )
         .unwrap();
         assert_eq!(stored, after);
@@ -104,7 +104,7 @@ fn a_reviewed_change_and_its_reverse_send_one_mode_byte_in_one_settings_report_e
                 mode: OutputMode::Dc,
             },
             |_| Ok(()),
-            |_| Ok(()),
+            |_, _| Ok(()),
         )
         .unwrap();
         assert_eq!(restored, before);
@@ -296,7 +296,8 @@ fn check_source(
                 backed_up = true;
                 Ok(())
             },
-            |input| {
+            |input, sent| {
+                assert_eq!(sent, checks.get() == 2 && input.is_none());
                 if let Some(index) = input {
                     assert_eq!(index, source);
                     checks.set(checks.get() + 1);
@@ -546,7 +547,7 @@ fn aquabus_groups_send_one_reviewed_word_and_need_their_source_through_the_write
                 from,
                 change,
                 |_| Err("no backup".to_owned()),
-                |_| Ok(()),
+                |_, _| Ok(()),
             );
             assert_eq!(result, Err(problem.to_string()));
             assert!(port.writes.is_empty());
@@ -577,7 +578,7 @@ fn check_report(
                 assert_eq!(target, after);
                 Ok(())
             },
-            |_| Ok(()),
+            |_, _| Ok(()),
         );
         if matches!(fault, Some(0 | 1)) {
             assert!(result.is_err() && port.writes.is_empty());
@@ -613,7 +614,7 @@ fn failed_change(
             mode: OutputMode::Pwm,
         },
         |_| backup,
-        |_| Ok(()),
+        |_, _| Ok(()),
     )
     .unwrap_err();
     (error, port.writes.len())

@@ -546,7 +546,14 @@ fn a_failed_packet_stops_the_sample_and_leaves_the_start_profile_for_the_next_on
         input_offset: 1.5,
         ..FanOverride::default()
     };
-    handle(&mut f, Request::SetOverride { fan: 8, settings });
+    handle(
+        &mut f,
+        Request::SetOverride {
+            fan: 8,
+            settings,
+            confirmed: false,
+        },
+    );
     f.port.writes.clear();
     let sample = |f: &mut Fixture, time| {
         f.session.sample(
@@ -584,4 +591,131 @@ fn the_status_watch_writes_before_the_software_sensor_packet_of_its_sample() {
         written(&f.port, &["settings", "software sensors"]),
         ["settings", "software sensors"]
     );
+}
+
+#[test]
+fn an_input_told_to_keep_its_value_after_it_was_set_has_it_after_a_restart() {
+    let mut f = fixture();
+    let set = |f: &mut Fixture, input: InputValue| {
+        let reply = handle(
+            f,
+            Request::SetInputs {
+                inputs: vec![input],
+            },
+        );
+        assert_eq!(reply.reply, [Event::Done]);
+    };
+    let after_a_restart = |f: &mut Fixture| {
+        f.session.finish(Some(&mut f.port));
+        f.session.config = Config::load_or_default(&f.config_path).unwrap();
+        let state = State::load(Some(f.session.folders.state.clone()));
+        Session::starting_inputs(&f.session.config.play.inputs, &state)
+    };
+    set(&mut f, boost());
+    link_fan1_to_boost(&mut f);
+    let moved = Request::SetInput {
+        id: "boost".into(),
+        value: 70.0,
+    };
+    assert_eq!(handle(&mut f, moved).reply, [Event::Done]);
+    let mut kept = boost();
+    kept.restore = true;
+    set(&mut f, kept);
+    assert_eq!(f.session.input_values, [70.0]);
+    assert_eq!(after_a_restart(&mut f), [70.0]);
+
+    for on in [false, true] {
+        let mut service = f.session.config.service.clone();
+        service.modules.inputs = on;
+        assert_eq!(
+            handle(&mut f, Request::SetService { settings: service })
+                .reply
+                .last(),
+            Some(&Event::Done)
+        );
+    }
+    assert_eq!(f.session.input_values, [70.0]);
+
+    set(&mut f, boost());
+    assert_eq!(f.session.input_values, [70.0]);
+    assert_eq!(after_a_restart(&mut f), [10.0]);
+    let state = State::load(Some(f.session.folders.state.clone()));
+    assert!(!state.stored.inputs.contains_key("boost"));
+}
+
+#[test]
+fn a_new_input_does_not_wake_up_with_the_value_of_a_deleted_one() {
+    let mut f = fixture();
+    let mut set = |request| assert_eq!(handle(&mut f, request).reply.last(), Some(&Event::Done));
+    let mut kept = boost();
+    kept.restore = true;
+    let inputs = vec![kept];
+    set(Request::SetInputs {
+        inputs: inputs.clone(),
+    });
+    set(Request::SetInput {
+        id: "boost".into(),
+        value: 80.0,
+    });
+    set(Request::SetInputs { inputs: vec![] });
+    set(Request::SetInputs { inputs });
+    assert_eq!(f.session.input_values, [10.0]);
+    f.session.finish(Some(&mut f.port));
+    let state = State::load(Some(f.session.folders.state.clone()));
+    let inputs = &f.session.config.play.inputs;
+    assert_eq!(Session::starting_inputs(inputs, &state), [10.0]);
+}
+
+#[test]
+fn a_new_virtual_sensor_does_not_start_with_the_memory_of_a_deleted_one() {
+    let mut f = fixture();
+    let mut store = Block::new(3, Kind::Storage, 0.0, 0.0);
+    store.set_input(0, Input::From { from: 2 });
+    store.set_input(1, Input::From { from: 4 });
+    let mut above = Block::new(4, Kind::Greater, 0.0, 0.0);
+    above.set_input(0, Input::From { from: 2 });
+    above.set_input(1, Input::From { from: 3 });
+    let mut graph = Graph::empty();
+    graph
+        .blocks
+        .extend([reading(2, "host/hwmon/cpu/temp1"), store, above]);
+    graph.blocks[0].set_input(0, Input::From { from: 3 });
+    let sensor = |id: &str| VirtualSensor {
+        id: id.into(),
+        name: "Highest".into(),
+        active: true,
+        unit: Unit::Celsius,
+        keep: true,
+        graph: graph.clone(),
+    };
+    let set = |f: &mut Fixture, ids: &[&str]| {
+        let sensors = ids.iter().map(|id| sensor(id)).collect();
+        let reply = handle(f, Request::SetVirtualSensors { sensors }).reply;
+        assert_eq!(reply.last(), Some(&Event::Done));
+    };
+    let at = |f: &mut Fixture, time, cpu| {
+        f.session
+            .sample(
+                time,
+                Some(&status_report()),
+                vec![Some(cpu), None, None, None],
+                Some(&mut f.port),
+            )
+            .unwrap();
+    };
+    set(&mut f, &["sensor", "other"]);
+    at(&mut f, 1, 9000);
+    at(&mut f, 2, 9000);
+    at(&mut f, 3, 3000);
+    assert_eq!(f.session.virtual_last, [Some(9000), Some(9000)]);
+    set(&mut f, &["other"]);
+    set(&mut f, &["other", "sensor"]);
+    f.session.finish(Some(&mut f.port));
+    let state = State::load(Some(f.session.folders.state.clone()));
+    let kept: Vec<_> = state.stored.kept.keys().map(String::as_str).collect();
+    assert_eq!(kept, ["other"]);
+    for time in 4..=6 {
+        at(&mut f, time, 3000);
+    }
+    assert_eq!(f.session.virtual_last, [Some(9000), Some(3000)]);
 }

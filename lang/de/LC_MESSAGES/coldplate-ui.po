@@ -2171,12 +2171,12 @@ msgid "Cannot write to the OCTO: {0}"
 msgstr "Auf das OCTO kann nicht geschrieben werden: {0}"
 
 #. a line of the event log; {0} is the line that was to go into the system's log
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Cannot write to the system's log: this Flatpak finds no journal and may not start programs outside its sandbox. The line was: {0}"
 msgstr "In das Systemprotokoll kann nicht geschrieben werden: Dieses Flatpak findet kein Journal und darf keine Programme außerhalb seiner Sandbox starten. Die Zeile war: {0}"
 
 #. a line of the event log; {0} is the line that was to go into the system's log
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Cannot write to the system's log: {0}"
 msgstr "Ins Systemprotokoll kann nicht geschrieben werden: {0}"
 
@@ -10248,7 +10248,7 @@ msgid "Output action {0} asks the computer to suspend"
 msgstr "Ausgabeaktion {0} fordert die Bereitschaft des Computers an"
 
 #. a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Output action {0} could not hibernate the computer: {1}"
 msgstr "Ausgabeaktion {0} konnte den Computer nicht in den Ruhezustand versetzen: {1}"
 
@@ -10258,7 +10258,7 @@ msgid "Output action {0} could not publish its message: {1}"
 msgstr "Ausgabeaktion {0} konnte ihre Nachricht nicht veröffentlichen: {1}"
 
 #. a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Output action {0} could not restart the computer: {1}"
 msgstr "Ausgabeaktion {0} konnte den Computer nicht neu starten: {1}"
 
@@ -10268,12 +10268,12 @@ msgid "Output action {0} could not send its e-mail: {1}"
 msgstr "Ausgabeaktion {0} konnte ihre E-Mail nicht senden: {1}"
 
 #. a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Output action {0} could not shut the computer down: {1}"
 msgstr "Ausgabeaktion {0} konnte den Computer nicht herunterfahren: {1}"
 
 #. a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Output action {0} could not suspend the computer: {1}"
 msgstr "Ausgabeaktion {0} konnte den Computer nicht in Bereitschaft versetzen: {1}"
 
@@ -15091,8 +15091,13 @@ msgstr "Die Farben des Bildschirms des Computers."
 msgid "The colours shift with the sound of the computer."
 msgstr "Die Farben verschieben sich mit dem Ton des Computers."
 
+#. a line of the event log; {0} is the name of an output action
+#: crates/coldplate-engine/src/session/actions.rs
+msgid "The command of output action {0} ended with an error."
+msgstr "Der Befehl der Ausgabeaktion {0} endete mit einem Fehler."
+
 #. a line of the event log; {0} is a command line
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "The command {0} ended with an error. This Flatpak may not run commands outside its sandbox, only programs inside it."
 msgstr "Der Befehl {0} endete mit einem Fehler. Dieses Flatpak darf keine Befehle außerhalb seiner Sandbox ausführen, nur Programme darin."
 
@@ -15912,6 +15917,11 @@ msgstr "Der nächste Schritt installiert die udev-Regel von Coldplate. Ihr Syste
 msgid "The notification is taken away after the display time; with 0 it is left until it is dismissed. An Error is critical for the desktop, the other categories are normal."
 msgstr "Die Benachrichtigung verschwindet nach der Anzeigedauer. Bei 0 bleibt sie sichtbar, bis sie geschlossen wird. Die Arbeitsumgebung stuft Benachrichtigungen der Kategorie „Fehler“ als kritisch ein, alle anderen als normal."
 
+#. a line of the event log; {0} is the title of a notification
+#: crates/coldplate-engine/src/session/actions.rs
+msgid "The notification {0} could not be shown. No notification service answered."
+msgstr "Die Benachrichtigung {0} konnte nicht angezeigt werden. Kein Benachrichtigungsdienst hat geantwortet."
+
 #: crates/coldplate-engine/src/session/selection.rs
 msgid "The open OCTO has a save that did not finish, so the service keeps it. Retry the save on the System page, or disconnect that OCTO and choose again."
 msgstr "Das geöffnete OCTO hat einen nicht abgeschlossenen Speichervorgang, daher behält der Dienst es. Versuchen Sie das Speichern auf der Seite „System“ erneut, oder trennen Sie dieses OCTO und wählen Sie erneut."
@@ -16614,6 +16624,11 @@ msgstr "Das Signal wird sich ändern. Ziehen Sie das Signalkabel vor dem Speiche
 msgid "The sine of A; A is an angle in radians."
 msgstr "Der Sinus von A; A ist ein Winkel im Bogenmaß."
 
+#. a line of the event log; {0} is the name of a sound, the others are names of programs
+#: crates/coldplate-engine/src/session/actions.rs
+msgid "The sound {0} could not be played. Coldplate plays sounds with pw-play, paplay or aplay."
+msgstr "Der Ton {0} konnte nicht abgespielt werden. Coldplate spielt Töne mit pw-play, paplay oder aplay ab."
+
 #. shown while the source of this output's controller, or of the fan it follows, has no value; {0} is the fallback power in percent, to one decimal place
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
@@ -16686,12 +16701,12 @@ msgid "The sum in the brackets counts for at most 100 % before the scale."
 msgstr "Vor dem Ausgangsfaktor zählt die Summe in der äußeren Klammer höchstens mit 100 %."
 
 #. a line of the event log; {0} is the name of a unit of systemd
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "The systemd unit {0} did not start."
 msgstr "Die systemd-Unit {0} ist nicht gestartet."
 
 #. a line of the event log; {0} is the name of a unit of systemd
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "The systemd unit {0} did not start: this Flatpak may not start programs outside its sandbox."
 msgstr "Die systemd-Unit {0} ist nicht gestartet: Dieses Flatpak darf keine Programme außerhalb seiner Sandbox starten."
 
@@ -16816,6 +16831,11 @@ msgstr "Über die Webseite lässt sich diese Einstellung nicht ändern."
 #: crates/coldplate-engine/src/session/asks.rs
 msgid "The web page no longer changes the output of all fans."
 msgstr "Die Webseite ändert die Leistung aller Lüfter nicht mehr."
+
+#. a line of the event log; someone closed the window right after they saved a change; {0} is a device, D5 NEXT or aquaero
+#: crates/coldplate-engine/src/reviews.rs
+msgid "The window was closed before a change to the {0} was written. Nothing was changed."
+msgstr "Das Fenster wurde geschlossen, bevor eine Änderung geschrieben wurde ({0}). Es wurde nichts geändert."
 
 #: crates/coldplate-device/src/ampinel.rs
 #: crates/coldplate-device/src/farbwerk_usb.rs
@@ -17071,7 +17091,7 @@ msgstr "Dieses Flatpak darf nicht mehr auf {0} zugreifen. Coldplate greift nicht
 msgid "This Flatpak may not look outside its sandbox, so the rule sees only Coldplate's own programs."
 msgstr "Dieses Flatpak darf nicht über seine Sandbox hinaussehen, daher sieht die Regel nur die eigenen Programme von Coldplate."
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "This Flatpak may not look outside its sandbox: checks for a running program see only Coldplate's own programs."
 msgstr "Dieses Flatpak darf nicht über seine Sandbox hinaussehen: Prüfungen auf ein laufendes Programm sehen nur die eigenen Programme von Coldplate."
 
