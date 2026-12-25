@@ -128,6 +128,7 @@ fn after_one_odd_status_report_no_request_reaches_the_device() {
         Request::SetSoftwareSensor {
             sensor: 1,
             source: Some("hwmon/cpu/temp1".into()),
+            confirmed: false,
         },
         Request::RunAction { index: 0 },
         Request::SwitchGlobalProfile {

@@ -1,4 +1,4 @@
-use coldplate_proto::octo::{Fan, NameSlot, Names, Settings, SoftwareSensor};
+use coldplate_proto::octo::{Fan, FanMode, NameSlot, Names, Setting, Settings, SoftwareSensor};
 
 use crate::graph::{Graph, Input, Kind};
 use crate::i18n::trf;
@@ -178,6 +178,9 @@ pub fn poweradjust_links(
     links
 }
 
+const SOFTWARE_SOURCE_FIRST: usize = 5;
+const FULL_POWER: i32 = 10_000;
+
 pub fn could_lower(now: &FanOverride, next: &FanOverride) -> bool {
     let parts = |one: &FanOverride| {
         [
@@ -329,6 +332,40 @@ impl<'a> Marks<'a> {
         let own = pumps.contains(&fan).then_some(fan);
         own.or_else(|| self.leader_of(&pumps, fan))
             .filter(|_| could_lower(now, next))
+    }
+
+    pub fn slowed_by_source(
+        &self,
+        sensor: SoftwareSensor,
+        now: Option<&str>,
+        next: Option<&str>,
+    ) -> Vec<String> {
+        if now == next {
+            return Vec::new();
+        }
+        let source = i32::try_from(SOFTWARE_SOURCE_FIRST + sensor.index()).ok();
+        let question = |pump: Fan| {
+            let leader = *chain(self.settings, pump).last()?;
+            let reads = matches!(
+                self.settings.mode(leader),
+                FanMode::Curve | FanMode::TargetTemperature
+            );
+            if !reads || Some(self.settings.get(Setting::Source(leader))) != source {
+                return None;
+            }
+            if next.is_some() {
+                return Some(affected_pump(pump));
+            }
+            let fallback = self.settings.get(Setting::FallbackPower(leader));
+            (fallback < FULL_POWER).then(|| {
+                // i18n: {0} is the number of an OCTO output marked as a pump, {1} its fallback power in percent
+                trf(
+                    "Pump output {0} would lose this source. About 15 s later it runs at its fallback power of {1} %, even if its minimum is higher.",
+                    &[&pump.number(), &crate::percent(fallback)],
+                )
+            })
+        };
+        self.pumps(None).into_iter().filter_map(question).collect()
     }
 
     pub fn lost(&self, fan: Fan, after: Option<bool>) -> Lost {

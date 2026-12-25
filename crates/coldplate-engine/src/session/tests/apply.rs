@@ -234,6 +234,7 @@ fn a_names_only_change_saves_the_earlier_settings_once() {
         Request::SetSoftwareSensor {
             sensor: 1,
             source: Some("cpu/load".into()),
+            confirmed: false,
         },
     );
     assert_eq!(&f.port.log[3..], ["write names", "save"]);

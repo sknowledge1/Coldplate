@@ -233,6 +233,8 @@ versions take no reservation.
   Older clients can still send edits that need neither answer.
   An override that could slow a pump, or a fan it follows, also needs
   `confirmed`. The service refuses it without.
+  The same holds for a new data source of a software sensor they read.
+  Taking the source away names the fallback power, unless it is 100 %.
   Imports, restores and profile switches keep their own checks.
 - [Before each OCTO write](../crates/coldplate-engine/src/session/writes.rs)
   of settings or names, the service copies the old report under

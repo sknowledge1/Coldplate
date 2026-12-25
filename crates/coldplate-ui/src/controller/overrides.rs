@@ -2,7 +2,7 @@ use coldplate_ipc::i18n::{tr, tr_later, tr_static, trf};
 use coldplate_ipc::pumps::{Marks, affected_pump};
 use coldplate_ipc::values::{self, Source};
 use coldplate_ipc::{FanOverride, Request};
-use coldplate_proto::octo::{Fan, NameSlot};
+use coldplate_proto::octo::{Fan, NameSlot, SoftwareSensor};
 use slint::ComponentHandle;
 
 use super::alarms::AlarmWait;
@@ -336,6 +336,42 @@ impl Controller {
             None => over.clone(),
         };
         Marks::new(settings, names, &self.pump_marks).slowed_by_override(output, &now, &next)
+    }
+
+    pub(super) fn send_host_source(&mut self, sensor: u8, source: Option<String>, confirmed: bool) {
+        let lines = if confirmed {
+            Vec::new()
+        } else {
+            self.slowed_by_source(sensor, source.as_deref())
+        };
+        if !lines.is_empty() {
+            self.ask_about_alarms(AlarmWait::Source { sensor, source }, &lines.join("\n"));
+            return;
+        }
+        self.names_in_flight += 1;
+        self.send(
+            Request::SetSoftwareSensor {
+                sensor,
+                source,
+                confirmed,
+            },
+            Awaiting::Name,
+        );
+    }
+
+    fn slowed_by_source(&self, sensor: u8, next: Option<&str>) -> Vec<String> {
+        let (Some(settings), Some(names), Some(sensor)) = (
+            self.confirmed.as_ref(),
+            self.names_confirmed.as_ref(),
+            SoftwareSensor::from_number(usize::from(sensor)),
+        ) else {
+            return Vec::new();
+        };
+        let now = self
+            .host_sources
+            .get(sensor.index())
+            .and_then(Option::as_deref);
+        Marks::new(settings, names, &self.pump_marks).slowed_by_source(sensor, now, next)
     }
 
     pub(super) fn override_picking(&self) -> Option<usize> {

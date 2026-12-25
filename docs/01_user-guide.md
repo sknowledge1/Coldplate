@@ -14,6 +14,7 @@ and others run at full speed.
 
 On the OCTO, confirm edits to a marked pump or a fan it follows. The
 offset of the temperature sensor they use counts too.
+So does the data source of the software sensor they use.
 An immediate risk at the signal output needs a separate answer.
 If either question needs a newer version, [update](#updates), then close
 every Coldplate window or command. Reload any open web page.

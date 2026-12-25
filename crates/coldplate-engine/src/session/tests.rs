@@ -615,6 +615,7 @@ fn feed(f: &mut Fixture, sensor: u8, source: &str) -> Outcome {
     let request = Request::SetSoftwareSensor {
         sensor,
         source: Some(source.into()),
+        confirmed: false,
     };
     f.session.handle(request, Some(&mut f.port), f.start)
 }

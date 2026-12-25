@@ -731,7 +731,14 @@ impl Session {
                 before,
                 after,
             } => self.set_quadro_feeds(target, before, after),
-            Request::SetSoftwareSensor { sensor, source } => {
+            Request::SetSoftwareSensor {
+                sensor,
+                source,
+                confirmed,
+            } => {
+                if !confirmed && let Some(refused) = self.unconfirmed_source(sensor, &source) {
+                    return Break(refused);
+                }
                 self.set_software_sensor(sensor, source, port, now)
             }
             Request::SetSoftwareSensorScale {
