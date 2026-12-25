@@ -280,13 +280,12 @@ impl Session {
             .or_insert_with(|| ProfileAnswer::Shown(device.settings.clone(), device.names.clone()));
     }
 
-    pub(super) fn renew_question(&mut self, before: &Settings) {
+    pub(super) fn renew_question(&mut self, settings: &Settings, names: &Names) {
         if let Some(device) = &self.device
-            && let Some(ProfileAnswer::Shown(settings, _)) =
-                self.profile_answers.get_mut(&device.info.serial)
-            && settings == before
+            && let Some(answer) = self.profile_answers.get_mut(&device.info.serial)
+            && matches!(answer, ProfileAnswer::Shown(old, called) if old == settings && called == names)
         {
-            settings.clone_from(&device.settings);
+            *answer = ProfileAnswer::Shown(device.settings.clone(), device.names.clone());
         }
     }
 
@@ -314,12 +313,12 @@ impl Session {
     }
 
     pub(super) fn restoring_profile(&self, profile: u8) -> bool {
-        self.device
-            .as_ref()
-            .is_some_and(|device| self.answer_matches(device))
-            && self
-                .changed_notice()
-                .is_some_and(|notice| notice.profile == profile)
+        self.device.as_ref().is_some_and(|device| {
+            device.settings.get(Setting::ActiveProfile) == i32::from(profile)
+                && self.answer_matches(device)
+        }) && self
+            .changed_notice()
+            .is_some_and(|notice| notice.profile == profile)
     }
 
     pub(super) fn still_shown(

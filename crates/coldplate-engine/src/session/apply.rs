@@ -369,7 +369,6 @@ impl Session {
                 };
             }
             device.owe_save(now);
-            self.renew_question(&before.0);
             self.keep_in_profile(kept);
         }
         let Some(device) = self.device.as_mut() else {
@@ -449,6 +448,7 @@ impl Session {
             }
             events.extend(self.mark_named_pumps());
         }
+        self.renew_question(&before.0, &before.1);
         Outcome::done(events)
     }
 

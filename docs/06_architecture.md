@@ -259,8 +259,9 @@ versions take no reservation.
   Check both reports before answering a profile question or switching
   profiles with a save due. A stale switch or import leaves a matching
   save due. Bind the answer to the serial, settings and names in memory.
-  Coldplate's own settings write renews that copy.
-  If either report changes otherwise, the old answer expires. Keep the mismatch
+  Coldplate's own writes renew that copy, and a reconnect with the same
+  settings renews the names. If either report changes otherwise, the old
+  answer expires. Keep the mismatch
   in service state. Automatic profile changes wait for a verified match
   or a user decision, even after another restart.
   At sleep or stop, recheck both even after an interrupted import.
