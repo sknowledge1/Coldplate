@@ -11452,6 +11452,11 @@ msgstr ""
 msgid "Pump output {0} ({1}) could run as low as {3} % instead of {2} %."
 msgstr ""
 
+#. {0} is the number of an OCTO output marked as a pump, {1} its fallback power in percent
+#: crates/coldplate-ipc/src/pumps.rs
+msgid "Pump output {0} would lose this source. About 15 s later it runs at its fallback power of {1} %, even if its minimum is higher."
+msgstr ""
+
 #: crates/coldplate-engine/src/aquastream.rs
 #: crates/coldplate-engine/src/d5next.rs
 #: crates/coldplate-ui/src/controller/d5next/display.rs
@@ -17093,6 +17098,11 @@ msgstr ""
 #. a line of the event log
 #: crates/coldplate-engine/src/session/asks.rs
 msgid "The web page no longer changes the output of all fans."
+msgstr ""
+
+#. a line of the event log; someone closed the window right after they saved a change; {0} is a device, D5 NEXT or aquaero
+#: crates/coldplate-engine/src/reviews.rs
+msgid "The window was closed before a change to the {0} was written. Nothing was changed."
 msgstr ""
 
 #: crates/coldplate-device/src/ampinel.rs

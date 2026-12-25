@@ -244,6 +244,7 @@ fn a_software_sensor_source_is_not_chosen_when_its_rename_cannot_keep_a_copy() {
         Request::SetSoftwareSensor {
             sensor: 1,
             source: Some("hwmon/cpu/temp1".into()),
+            confirmed: false,
         },
     );
     assert!(

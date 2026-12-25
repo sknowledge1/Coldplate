@@ -20,6 +20,11 @@ pub(super) struct StartingPoint {
 }
 
 impl Session {
+    pub fn warn(&self, text: &str) {
+        self.events
+            .note_as(coldplate_ipc::Category::Warning.name(), text);
+    }
+
     pub(super) fn note_unexpected_end(&mut self) {
         let crash = crate::crash::take(&self.folders.state);
         let Some(boot) = crate::state::boot_id() else {
