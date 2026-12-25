@@ -731,7 +731,14 @@ impl Session {
                 before,
                 after,
             } => self.set_quadro_feeds(target, before, after),
-            Request::SetSoftwareSensor { sensor, source } => {
+            Request::SetSoftwareSensor {
+                sensor,
+                source,
+                confirmed,
+            } => {
+                if let Some(refused) = self.unconfirmed_source(sensor, &source, confirmed) {
+                    return Break(refused);
+                }
                 self.set_software_sensor(sensor, source, port, now)
             }
             Request::SetSoftwareSensorScale {
@@ -818,6 +825,10 @@ impl Session {
             Request::SetActions { actions } => self.set_actions(actions),
             Request::PlaySound { sound } => {
                 if crate::sounds::NAMES.contains(&crate::sounds::current(&sound)) {
+                    let action = Action::Sound {
+                        sound: sound.clone(),
+                    };
+                    self.doer.tell_failures_again(&action, "");
                     self.doer.sound(&sound);
                     Outcome::done(Vec::new())
                 } else {
@@ -836,6 +847,8 @@ impl Session {
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |since| since.as_secs());
                 self.runtime.ran(index, time);
+                let action = &self.config.play.actions[index];
+                self.doer.tell_failures_again(&action.action, &action.name);
                 let (mut events, refused) = self.run_action(index, 1.0, time, port, now);
                 events.push(self.actions_event());
                 match refused {
@@ -896,7 +909,11 @@ impl Session {
 
     fn answer_overrides(&mut self, request: Request) -> ControlFlow<Outcome, Request> {
         Break(match request {
-            Request::SetOverride { fan, settings } => self.set_override(fan, settings),
+            Request::SetOverride {
+                fan,
+                settings,
+                confirmed,
+            } => self.set_override(fan, settings, confirmed),
             Request::SetStripOverride { strip, settings } => {
                 self.set_strip_override(strip, settings)
             }
@@ -906,7 +923,8 @@ impl Session {
                 input_offset,
                 output_offset,
                 output_scale,
-            } => self.link_override(fan, [input_offset, output_offset, output_scale]),
+                confirmed,
+            } => self.link_override(fan, [input_offset, output_offset, output_scale], confirmed),
             request => return Continue(request),
         })
     }

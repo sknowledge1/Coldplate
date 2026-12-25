@@ -744,7 +744,10 @@ fn the_serial_and_names_an_aquaero_4_reports_never_reach_the_copy() {
                 assert!(!text.contains(private), "{name}: {text}");
             }
         }
-        let status = file(&package, "fixtures/aquaero4-0/status.jsonl");
+        let mut files = package.files.iter();
+        let (_, status) = files
+            .find(|(name, _)| name.ends_with("/status.jsonl"))
+            .unwrap();
         assert_eq!(!status.is_empty(), unexplained);
     }
 }

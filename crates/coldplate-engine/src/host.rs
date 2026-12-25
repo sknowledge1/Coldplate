@@ -376,13 +376,23 @@ pub fn discover_all_at_start(monitor: Monitor) -> Vec<HostSensor> {
     discover_waiting(monitor, STALE)
 }
 
+pub fn ask_graphics(monitor: Monitor) -> Option<nvidia::Listing> {
+    list_graphics(monitor, STALE)
+}
+
+fn list_graphics(monitor: Monitor, wait: Duration) -> Option<nvidia::Listing> {
+    if monitor.graphics {
+        return Some(nvidia::list(wait));
+    }
+    nvidia::close();
+    None
+}
+
 fn discover_waiting(monitor: Monitor, wait: Duration) -> Vec<HostSensor> {
-    let listing = if monitor.graphics {
-        Some(nvidia::list(wait))
-    } else {
-        nvidia::close();
-        None
-    };
+    discover_with(monitor, list_graphics(monitor, wait))
+}
+
+pub fn discover_with(monitor: Monitor, listing: Option<nvidia::Listing>) -> Vec<HostSensor> {
     let mut sensors = Vec::new();
     let model = processor_model(&fs::read_to_string("/proc/cpuinfo").unwrap_or_default())
         .unwrap_or_else(|| group_folder(Group::Processor));

@@ -10,6 +10,7 @@ fn scale(fan: u8, id: &str) -> Request {
             scale_source: id.into(),
             ..FanOverride::default()
         },
+        confirmed: true,
     }
 }
 
@@ -25,6 +26,7 @@ fn remove_scale(f: &mut Fixture) {
     let request = Request::SetOverride {
         fan: 8,
         settings: FanOverride::default(),
+        confirmed: true,
     };
     assert_eq!(handle(f, request).reply, [Event::Done]);
 }
@@ -88,6 +90,7 @@ fn a_poweradjust_feed_for_a_pump_is_refused_before_renaming_the_sensor() {
         Request::SetSoftwareSensor {
             sensor: 1,
             source: Some(id.into()),
+            confirmed: true,
         },
     );
     refused(answer);
@@ -202,21 +205,104 @@ fn a_spare_poweradjust_block_only_counts_when_wired_to_the_output() {
     refused(handle(&mut f, graph(3)));
 }
 
+const SET_POWER: &str = "host/aquaero4/0123456789abcdef/set-power/fan1";
+
+fn set_power_refused(answer: &Outcome) {
+    assert!(
+        matches!(&answer.reply[..], [Event::Failed { message }] if message.contains("Set power")),
+        "{:?}",
+        answer.reply
+    );
+}
+
+fn source(sensor: u8, id: &str, confirmed: bool) -> Request {
+    Request::SetSoftwareSensor {
+        sensor,
+        source: Some(id.strip_prefix("host/").unwrap().into()),
+        confirmed,
+    }
+}
+
+fn pump_reading_sensor_1(source_id: &str) -> Fixture {
+    let mut f = with_pump();
+    let fan = Fan::from_number(8).unwrap();
+    f.port.settings.set_mode(fan, FanMode::Curve).unwrap();
+    f.port
+        .settings
+        .set(Setting::Source(fan), SOFTWARE_SOURCE_FIRST)
+        .unwrap();
+    connect_again(&mut f);
+    for id in ["cpu/load", SET_POWER.strip_prefix("host/").unwrap()] {
+        f.session.host_sensors.push(HostSensorInfo {
+            id: id.into(),
+            name: id.into(),
+            unit: Unit::Percent,
+            folder: Vec::new(),
+        });
+    }
+    f.session.config.software_sensors[0] =
+        Some(source_id.strip_prefix("host/").unwrap().to_owned());
+    f
+}
+
 #[test]
 fn set_power_of_an_aquaero_4_cannot_drive_a_pump() {
-    let power = "host/aquaero4/0123456789abcdef/set-power/fan1";
     let mut f = with_pump();
-    assert_eq!(handle(&mut f, scale(6, power)).reply, [Event::Done]);
+    assert_eq!(handle(&mut f, scale(6, SET_POWER)).reply, [Event::Done]);
     for fan in [7, 8] {
-        let answer = handle(&mut f, scale(fan, power));
-        assert!(
-            matches!(&answer.reply[..], [Event::Failed { message }] if message.contains("Set power")),
-            "{:?}",
-            answer.reply
-        );
+        set_power_refused(&handle(&mut f, scale(fan, SET_POWER)));
     }
-    assert_eq!(handle(&mut f, mirror(power)).reply, [Event::Done]);
-    let answer = handle(&mut f, scale(7, "host/virtual/mirror"));
-    assert!(matches!(&answer.reply[..], [Event::Failed { .. }]));
+    assert_eq!(handle(&mut f, mirror(SET_POWER)).reply, [Event::Done]);
+    set_power_refused(&handle(&mut f, scale(7, "host/virtual/mirror")));
     assert!(f.session.config.play.overrides[6].is_none());
+}
+
+#[test]
+fn set_power_cannot_become_the_data_source_of_a_pump() {
+    let mut f = pump_reading_sensor_1("host/cpu/load");
+    let asked = handle(&mut f, source(1, SET_POWER, false));
+    assert!(
+        matches!(&asked.reply[..], [Event::Failed { message }] if message.contains("pump output 7")),
+        "{:?}",
+        asked.reply
+    );
+    set_power_refused(&handle(&mut f, source(1, SET_POWER, true)));
+    assert_eq!(
+        f.session.config.software_sensors[0].as_deref(),
+        Some("cpu/load")
+    );
+    assert_eq!(
+        handle(&mut f, source(2, SET_POWER, false)).reply.last(),
+        Some(&Event::Done)
+    );
+    assert_eq!(handle(&mut f, mirror("host/cpu/load")).reply, [Event::Done]);
+    f.session.config.software_sensors[0] = Some("virtual/mirror".into());
+    set_power_refused(&handle(&mut f, mirror(SET_POWER)));
+}
+
+#[test]
+fn neither_an_import_nor_a_profile_puts_a_pump_on_set_power() {
+    let mut f = pump_reading_sensor_1(SET_POWER);
+    let on_set_power = f.port.settings.clone();
+    assert_eq!(
+        handle(&mut f, Request::SaveProfile { profile: 2 }).reply,
+        [Event::Done]
+    );
+    f.port
+        .settings
+        .set_mode(Fan::from_number(8).unwrap(), FanMode::PowerPreset)
+        .unwrap();
+    connect_again(&mut f);
+    let before = f.port.settings.clone();
+    assert_ne!(before, on_set_power);
+
+    let request = import(&f, &on_set_power, None);
+    set_power_refused(&handle(&mut f, request));
+    let request = Request::SwitchProfile {
+        profile: 2,
+        alarm_now: false,
+        put_back: None,
+    };
+    set_power_refused(&handle(&mut f, request));
+    assert_eq!(f.port.settings, before);
 }

@@ -1,10 +1,11 @@
 use coldplate_ipc::i18n::{tr, tr_later, tr_static, trf};
-use coldplate_ipc::pumps::UnprovenOutput;
+use coldplate_ipc::pumps::{Marks, UnprovenOutput, affected_pump};
 use coldplate_ipc::values::{self, Source};
 use coldplate_ipc::{FanOverride, Request};
-use coldplate_proto::octo::NameSlot;
+use coldplate_proto::octo::{Fan, NameSlot, SoftwareSensor};
 use slint::ComponentHandle;
 
+use super::alarms::AlarmWait;
 use super::props::{
     button_row, note_row, number_row, picker_row, refusing, scale_row, switch_row, value_row,
 };
@@ -246,7 +247,7 @@ impl Controller {
         match key {
             "apply" => {
                 self.override_draft = None;
-                self.send_override(fan, over);
+                self.send_override(fan, over, None, false);
                 return;
             }
             "source" => over.linked = text == "1",
@@ -266,20 +267,11 @@ impl Controller {
                 return;
             }
             "make" => {
-                let [input_offset, output_offset, output_scale] = self.override_links;
-                if !(input_offset || output_offset || output_scale) {
+                if !self.override_links.contains(&true) {
                     self.problem(&tr("Switch on at least one part to make an input for."));
                     return;
                 }
-                self.send(
-                    Request::LinkOverride {
-                        fan: fan as u8 + 1,
-                        input_offset,
-                        output_offset,
-                        output_scale,
-                    },
-                    Awaiting::Other,
-                );
+                self.send_override(fan, over, Some(self.override_links), false);
                 return;
             }
             _ => {
@@ -300,17 +292,103 @@ impl Controller {
         self.refresh_override_settings();
     }
 
-    fn send_override(&mut self, fan: usize, over: FanOverride) {
+    pub(super) fn send_override(
+        &mut self,
+        fan: usize,
+        over: FanOverride,
+        links: Option<[bool; 3]>,
+        confirmed: bool,
+    ) {
+        let Ok(number) = u8::try_from(fan + 1) else {
+            return;
+        };
+        if !confirmed && let Some(pump) = self.slowed_pump(fan, &over, links) {
+            self.ask_about_alarms(
+                AlarmWait::Override { fan, over, links },
+                &affected_pump(pump),
+            );
+            return;
+        }
+        if let Some([input_offset, output_offset, output_scale]) = links {
+            self.send(
+                Request::LinkOverride {
+                    fan: number,
+                    input_offset,
+                    output_offset,
+                    output_scale,
+                    confirmed,
+                },
+                Awaiting::Other,
+            );
+            return;
+        }
         self.overrides.resize(10, FanOverride::default());
         self.overrides[fan] = over.clone();
         self.send(
             Request::SetOverride {
-                fan: fan as u8 + 1,
+                fan: number,
                 settings: over,
+                confirmed,
             },
             Awaiting::Override(fan),
         );
         self.refresh_override_settings();
+    }
+
+    fn slowed_pump(&self, fan: usize, over: &FanOverride, links: Option<[bool; 3]>) -> Option<Fan> {
+        let (settings, names) = (self.confirmed.as_ref()?, self.names_confirmed.as_ref()?);
+        let output = Fan::from_number(fan + 1)?;
+        let now = self
+            .confirmed_overrides
+            .get(fan)
+            .cloned()
+            .unwrap_or_default();
+        let next = match links {
+            Some(parts) => now.linked_to_inputs(output.number() as u8, parts),
+            None => over.clone(),
+        };
+        Marks::new(settings, names, &self.pump_marks).slowed_by_override(output, &now, &next)
+    }
+
+    pub(super) fn send_host_source(&mut self, sensor: u8, source: Option<String>, confirmed: bool) {
+        let lines = if confirmed {
+            Vec::new()
+        } else {
+            self.slowed_by_source(sensor, source.as_deref())
+        };
+        if !lines.is_empty() {
+            self.ask_about_alarms(AlarmWait::Source { sensor, source }, &lines.join("\n"));
+            return;
+        }
+        self.names_in_flight += 1;
+        self.send(
+            Request::SetSoftwareSensor {
+                sensor,
+                source,
+                confirmed,
+            },
+            Awaiting::Name,
+        );
+    }
+
+    fn slowed_by_source(&self, sensor: u8, next: Option<&str>) -> Vec<String> {
+        let (Some(settings), Some(names), Some(sensor)) = (
+            self.confirmed.as_ref(),
+            self.names_confirmed.as_ref(),
+            SoftwareSensor::from_number(usize::from(sensor)),
+        ) else {
+            return Vec::new();
+        };
+        let now = self
+            .host_sources
+            .get(sensor.index())
+            .and_then(Option::as_deref);
+        Marks::new(settings, names, &self.pump_marks).slowed_by_source(
+            sensor,
+            now,
+            next,
+            &self.host_sensors,
+        )
     }
 
     pub(super) fn override_picking(&self) -> Option<usize> {

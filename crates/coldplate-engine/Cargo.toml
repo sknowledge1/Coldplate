@@ -31,7 +31,7 @@ minisign-verify = "0.3"
 png = "0.18"
 resvg = { version = "0.51", default-features = false }
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
-rustix = { version = "1.1", features = ["event"] }
+rustix = { version = "1.1", features = ["event", "process"] }
 semver = "1"
 rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
