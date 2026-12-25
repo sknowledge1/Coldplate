@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     CHANGED_NOTICE_SINCE, ChangedNotice, DeviceInfo, OCTO_EDIT_REVIEW_SINCE,
-    OCTO_OFFSET_REVIEW_SINCE, Request, ShownNotice, hex,
+    OCTO_OFFSET_REVIEW_SINCE, PumpFloor, Request, ShownNotice, hex,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -37,6 +37,8 @@ pub enum Change {
         settings: String,
         names: Option<String>,
         lower: bool,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        floors: Vec<PumpFloor>,
         alarms: Vec<Alarm>,
     },
     Restore {

@@ -75,6 +75,7 @@ fn a_stale_edit_keeps_the_pending_save_for_a_fresh_review() {
             settings: original.clone(),
             names: None,
             lower: true,
+            floors: Vec::new(),
             alarms: Vec::new(),
         },
         Change::Restore {
@@ -463,20 +464,38 @@ fn an_import_that_an_override_makes_slower_needs_the_warning() {
     ));
     assert!(f.port.log.is_empty(), "{:?}", f.port.log);
 
-    let mut warned = import(&f, &preset, None);
-    if let Request::ApplyOcto {
-        change: Change::Import { lower, .. },
-        ..
-    } = &mut warned
-    {
-        *lower = true;
+    let warned = |f: &Fixture, floors: &[(u8, i32)]| {
+        let mut request = import(f, &preset, None);
+        if let Request::ApplyOcto {
+            change:
+                Change::Import {
+                    lower,
+                    floors: seen,
+                    ..
+                },
+            ..
+        } = &mut request
+        {
+            *lower = true;
+            *seen = floors
+                .iter()
+                .map(|&(fan, lowest)| PumpFloor {
+                    fan,
+                    lowest,
+                    kept: 9000,
+                })
+                .collect();
+        }
+        request
+    };
+    for unseen in [[(1, 4500)], [(8, 4800)]] {
+        let request = warned(&f, &unseen);
+        let refused = handle(&mut f, request).reply;
+        assert!(matches!(&refused[..], [Event::Failed { .. }]));
+        assert!(f.port.log.is_empty(), "{:?}", f.port.log);
     }
-    assert_eq!(
-        handle(&mut f, warned).reply.last(),
-        Some(&Event::Done),
-        "{:?}",
-        f.port.log
-    );
+    let request = warned(&f, &[(8, 4500)]);
+    assert_eq!(handle(&mut f, request).reply.last(), Some(&Event::Done));
 
     let mut f = fixture();
     f.port.settings = {

@@ -1,7 +1,7 @@
-use coldplate_engine::guard::lowered_power;
+use coldplate_engine::guard::{import_floors, lowered_power, unseen_floor};
 use coldplate_ipc::i18n::tr;
 use coldplate_ipc::octo::{Alarm, Change, Review};
-use coldplate_ipc::{Request, hex};
+use coldplate_ipc::{PumpFloor, Request, hex};
 use coldplate_proto::octo::{Backup, OVERRIDE_CHANNELS, Override, Status};
 use slint::ComponentHandle;
 
@@ -12,7 +12,7 @@ use crate::{ImportOffer, Octo};
 pub(super) struct ImportReview {
     current: Review,
     alarms: Vec<Alarm>,
-    lower: bool,
+    floors: Vec<PumpFloor>,
     unexplained: bool,
 }
 
@@ -71,7 +71,8 @@ impl Controller {
                 coldplate_proto::versions::of_firmware(backup.firmware),
                 coldplate_proto::versions::Look::Running(_)
             );
-        let lowers = lowered_power(now, &backup.settings, names, &self.held_overrides());
+        let floors = import_floors(now, &backup.settings, &self.held_overrides());
+        let lowers = lowered_power(&floors, names);
         let risks = self.alarm_risks(now, &backup.settings);
         let unexplained = now
             .unexplained_differences(&backup.settings)
@@ -102,7 +103,7 @@ impl Controller {
         self.import_review = Some(ImportReview {
             current,
             alarms: risks.iter().map(Alarm::from).collect(),
-            lower: !lowers.is_empty(),
+            floors,
             unexplained: !unexplained.is_empty(),
         });
         let octo = window.global::<Octo>();
@@ -120,25 +121,25 @@ impl Controller {
             self.refresh_import_offer();
             return;
         };
-        let (Some(backup), Some(now), Some(names), Some(shown)) = (
-            &self.import_offer,
-            &self.confirmed,
-            &self.names_confirmed,
-            &self.import_review,
-        ) else {
+        let (Some(backup), Some(now), Some(shown)) =
+            (&self.import_offer, &self.confirmed, &self.import_review)
+        else {
             return;
         };
-        let lowers = lowered_power(now, &backup.settings, names, &self.held_overrides());
-        if review != shown.current || (!shown.lower && !lowers.is_empty()) {
+        if review != shown.current {
             self.refresh_import_offer();
             return;
         }
         let risks = self.alarm_risks(now, &backup.settings);
-        let needs_confirmation = shown.lower || shown.unexplained || !risks.is_empty();
-        if risks
-            .iter()
-            .map(Alarm::from)
-            .ne(shown.alarms.iter().cloned())
+        let floors = import_floors(now, &backup.settings, &self.held_overrides());
+        let unseen = unseen_floor(&shown.floors, &floors);
+        let lower = unseen || !shown.floors.is_empty();
+        let needs_confirmation = lower || shown.unexplained || !risks.is_empty();
+        if unseen
+            || risks
+                .iter()
+                .map(Alarm::from)
+                .ne(shown.alarms.iter().cloned())
             || (!risks_shown && needs_confirmation)
         {
             self.refresh_import_offer();
@@ -155,7 +156,8 @@ impl Controller {
                 .names
                 .as_ref()
                 .map(|names| hex::encode(names.as_report())),
-            lower: shown.lower,
+            lower,
+            floors: shown.floors.clone(),
             alarms: shown.alarms.clone(),
         };
         self.close_import();

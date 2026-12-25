@@ -120,16 +120,19 @@ impl Session {
                 settings: report,
                 names: incoming,
                 lower,
+                floors: seen,
                 alarms,
             } => {
                 settings = Self::checked_settings(device, &report)?;
                 let shown = self.reading.0.as_ref().map(Status::overrides);
                 let held = self.overrides_unseen.or(shown).unwrap_or_default();
-                let lowered =
-                    |fan| guard::lowered_under(&settings, &device.settings, fan, &held).is_some();
-                if (!lower && Fan::all().any(lowered))
-                    || risks(&settings).iter().map(Alarm::from).ne(alarms)
-                {
+                let floors = guard::import_floors(&device.settings, &settings, &held);
+                let unseen = if lower {
+                    !seen.is_empty() && guard::unseen_floor(&seen, &floors)
+                } else {
+                    !floors.is_empty()
+                };
+                if unseen || risks(&settings).iter().map(Alarm::from).ne(alarms) {
                     return Err(stale());
                 }
                 if let Some(incoming) = incoming {

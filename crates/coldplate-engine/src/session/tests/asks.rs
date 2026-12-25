@@ -343,6 +343,7 @@ fn importing_a_leader_change_needs_the_alarm_for_the_right_follower() {
         settings: hex::encode(target.as_report()),
         names: None,
         lower: false,
+        floors: Vec::new(),
         alarms,
     };
     refused_before_writing(&mut f, import(Vec::new()));
