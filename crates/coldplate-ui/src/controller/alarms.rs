@@ -28,6 +28,11 @@ pub enum AlarmWait {
     State(coldplate_ipc::state::Recovery),
     CopyFan(u8),
     PumpMark(coldplate_ipc::pumps::Question),
+    Override {
+        fan: usize,
+        over: coldplate_ipc::FanOverride,
+        links: Option<[bool; 3]>,
+    },
 }
 
 pub fn risk_lines(risks: &[AlarmRisk]) -> String {
@@ -120,7 +125,7 @@ impl Controller {
             self.queue_settings(after, edits);
             return;
         }
-        if self.protocol < coldplate_ipc::OCTO_EDIT_REVIEW_SINCE {
+        if self.protocol < review.since(before, &after) {
             self.refuse_edit(flow_before, &tr("Update and restart the Coldplate service so it can check this pump or alarm change."));
             return;
         }
@@ -177,7 +182,8 @@ impl Controller {
             AlarmWait::Change {
                 question: EditQuestion::Pump,
                 ..
-            } => 9,
+            }
+            | AlarmWait::Override { .. } => 9,
             AlarmWait::Change { .. } => 0,
             AlarmWait::Profile(..) => 1,
             AlarmWait::Forget(_) => 2,
@@ -231,6 +237,9 @@ impl Controller {
             Some(AlarmWait::CopyFan(fan)) => self.copy_fan(fan, true),
             Some(AlarmWait::PumpMark(question)) => {
                 self.send(question.confirm(), Awaiting::Other);
+            }
+            Some(AlarmWait::Override { fan, over, links }) => {
+                self.send_override(fan, over, links, true);
             }
             None => {}
         }

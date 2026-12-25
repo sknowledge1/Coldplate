@@ -10,7 +10,7 @@ use std::process::ExitCode;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use clap::{Parser, Subcommand};
 use coldplate_engine::config::Config;
@@ -27,8 +27,12 @@ use coldplate_ipc::folders::{self, Folders, Held, Machine, Place};
 use coldplate_ipc::taking;
 use coldplate_ipc::{Finish, i18n, package};
 
+#[cfg(test)]
+mod commands_run;
 mod supervise;
 mod telemetry;
+
+const QUIET_START: Duration = Duration::from_secs(4);
 
 #[derive(Parser)]
 #[command(name = "coldplated", version, about = "Coldplate background service")]
@@ -424,13 +428,6 @@ fn run(
             }
         }
     }
-    let Waits {
-        notify,
-        mut watch,
-        earlier,
-        ..
-    } = waits;
-
     let config_path = match (
         followed(config_path.as_deref(), own.as_ref(), &folders),
         config_path,
@@ -460,7 +457,25 @@ fn run(
         config.save(&config_path)?;
     }
 
-    let mut sensors = host::discover_all_at_start(config.service.monitor);
+    let monitor = config.service.monitor;
+    let graphics = host::ask_graphics(monitor);
+    if let Some(listing) = &graphics
+        && !listing.answers_within(QUIET_START)
+        && !waits.wait(
+            // i18n: why the OCTO cannot be used, after "No OCTO can be used right now:"
+            &i18n::tr("the service waits for the graphics driver"),
+            || !listing.answers_within(Duration::ZERO),
+        )
+    {
+        return Ok(None);
+    }
+    let Waits {
+        notify,
+        mut watch,
+        earlier,
+        ..
+    } = waits;
+    let mut sensors = host::discover_with(monitor, graphics);
     coldplate_engine::session::offered(&mut sensors, &config, &[]);
     for (index, source) in config.software_sensors.iter().enumerate() {
         let Some(id) = source else {

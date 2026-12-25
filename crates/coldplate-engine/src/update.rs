@@ -788,3 +788,20 @@ fn relaunch(image: &Path) -> io::Result<()> {
     switch::outside(&mut command);
     command.spawn().map(|_| ())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_release_signed_with_the_key_for_its_own_version_is_installed() {
+        const SUMS: &[u8] = include_bytes!("update/signed/Coldplate-0.8.0-SHA256SUMS");
+        const SIGNATURE: &str = include_str!("update/signed/Coldplate-0.8.0-SHA256SUMS.minisig");
+        let released = Version::new(0, 8, 0);
+        assert_eq!(signed_for(SUMS, SIGNATURE, &released), Ok(()));
+        assert!(signed_for(SUMS, SIGNATURE, &Version::new(0, 9, 0)).is_err());
+        let mut forged = SUMS.to_vec();
+        forged[0] ^= 1;
+        assert!(signed_for(&forged, SIGNATURE, &released).is_err());
+    }
+}

@@ -12,7 +12,8 @@ For OCTO curves and targets, use **Never go below the minimum**.
 Presets and fallback ignore that minimum. At 0 % some pumps stop
 and others run at full speed.
 
-On the OCTO, confirm edits to a marked pump or a fan it follows.
+On the OCTO, confirm edits to a marked pump or a fan it follows. The
+offset of the temperature sensor they use counts too.
 An immediate risk at the signal output needs a separate answer.
 If either question needs a newer version, [update](#updates), then close
 every Coldplate window or command. Reload any open web page.
@@ -218,6 +219,7 @@ You can share a virtual copy of your devices for our tests in two ways.
   the startup temperature. An output can draw up to 25 W.
 - Under **Controller override**, choose the gear to check offsets and
   scales. Choose **Apply the Override** after editing or resetting them.
+  Coldplate asks first if that could slow a marked pump.
   Close the dialog to discard the edits. The sliders link inputs. On a
   power preset the input offset also changes the output. Reset offsets
   to 0 and scales to 1 to remove their effect.
@@ -471,7 +473,7 @@ waits for its OCTO holds it back too. Restarting the computer uses the new versi
 | Logs and automation | They miss that moment. Alerts wait as after any start. Output actions whose condition is still met run again. |
 | Global profile and input values | They stay, also when rules chose the profile. Its actions do not run again. |
 | Web page | It forgets its **Undo** steps and which curve a fan set by hand had before. |
-| A Flatpak service that does not start | The old one returns after up to 15 seconds and keeps running until the computer restarts. |
+| A Flatpak service that does not answer | The old one returns after about 20 seconds and keeps running until the computer restarts. |
 | An AppImage service that does not start | The old file is gone. systemd tries the new one again. Without systemd, open Coldplate. |
 | Safe mode | The service waits until you restart it. |
 
