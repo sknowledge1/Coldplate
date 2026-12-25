@@ -374,22 +374,25 @@ fn a_global_profile_asks_by_hand_and_otherwise_names_the_slower_pump_in_the_log(
         sample_report(&mut f, 2, &status_report());
         let profiles = &mut f.session.config.play.profiles;
         profiles.profiles[0].actions = vec![device_profile(1)];
-        profiles.profiles[1].actions = vec![device_profile(2)];
+        profiles.profiles[2].actions = vec![device_profile(2)];
+        profiles.profiles[3].actions = vec![device_profile(1), device_profile(2)];
         let switch = |profile| Ask::SwitchGlobal { profile };
         if by_hand {
-            let asked = ask(&mut f, switch(2));
-            assert_eq!((asked.switches, asked.question.len()), (Some(2), 1));
+            for global in [3, 4] {
+                let asked = ask(&mut f, switch(global));
+                assert_eq!((asked.switches, asked.question.len()), (Some(global), 1));
+            }
             assert_eq!(
                 (f.session.active_profile, f.port.settings.get(power)),
                 (1, 8000)
             );
-            f.confirmed(switch(2));
+            f.confirmed(switch(3));
             let id = ask(&mut f, switch(1)).undo.unwrap();
             assert_eq!(f.port.settings.get(power), 8000);
-            assert_eq!(ask(&mut f, Ask::Undo { id }).switches, Some(2));
+            assert_eq!(ask(&mut f, Ask::Undo { id }).switches, Some(3));
             f.confirmed(Ask::Undo { id });
         } else {
-            let (profile, again, ask) = (2, false, false);
+            let (profile, again, ask) = (3, false, false);
             let request = Request::SwitchGlobalProfile {
                 profile,
                 again,
@@ -399,7 +402,7 @@ fn a_global_profile_asks_by_hand_and_otherwise_names_the_slower_pump_in_the_log(
         }
         assert_eq!(
             (f.session.active_profile, f.port.settings.get(power)),
-            (2, 4000)
+            (3, 4000)
         );
         let line = "Pump output 1 can now go down to 40 %, before it was 80 %.";
         assert!(super::copies::logged(&f).contains(line));

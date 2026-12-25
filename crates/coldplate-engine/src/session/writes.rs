@@ -2,7 +2,7 @@ use std::path::Path;
 
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::octo::EditReview;
-use coldplate_ipc::{Event, PumpFloor, Request, SettingChange, hex, is_pump};
+use coldplate_ipc::{Deed, Event, PumpFloor, Request, SettingChange, hex, is_pump};
 use coldplate_proto::octo::{AlarmRisk, Fan, NameSlot, Setting, Settings, Status};
 
 use super::saves::{Keep, fingerprint};
@@ -314,17 +314,28 @@ impl Session {
     }
 
     pub(super) fn slowed_by_global(&self, global: u8, again: bool) -> Vec<String> {
+        let profiles = &self.config.play.profiles;
         let loads = self.running().profiles
-            && !self.config.play.profiles.automatic
+            && !profiles.automatic
             && (again || self.active_profile != global);
-        let slowed = |device: &Device| {
-            let profile = self.loaded_by(device, global)?;
-            let held = device.settings.get(Setting::ActiveProfile) == i32::from(profile);
-            let next = Self::stored_profile(device, profile).ok()?;
-            (!held).then(|| guard::lowered_power(&self.pumps_slowed(device, &next), &device.names))
+        let index = usize::from(global).wrapping_sub(1);
+        let chosen = profiles.profiles.get(index).filter(|_| loads);
+        let (Some(device), Some(chosen)) = (self.device.as_ref(), chosen) else {
+            return Vec::new();
         };
-        let device = self.device.as_ref().filter(|_| loads);
-        device.and_then(slowed).unwrap_or_default()
+        let active = device.settings.get(Setting::ActiveProfile);
+        let loaded = chosen.actions.iter().filter_map(|deed| match deed {
+            Deed::DeviceProfile { profile, serial }
+                if (serial.is_empty() || *serial == device.info.serial)
+                    && i32::from(*profile) != active =>
+            {
+                Self::stored_profile(device, *profile).ok()
+            }
+            _ => None,
+        });
+        loaded
+            .flat_map(|next| guard::lowered_power(&self.pumps_slowed(device, &next), &device.names))
+            .collect()
     }
 
     pub(super) fn note_pumps_slowed(&self, profile: u8, slowed: &[PumpFloor]) {

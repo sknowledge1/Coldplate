@@ -242,7 +242,7 @@ impl Session {
         })
     }
 
-    pub(super) fn loaded_by(&self, device: &Device, global: u8) -> Option<u8> {
+    fn loaded_by(&self, device: &Device, global: u8) -> Option<u8> {
         let index = usize::from(global).checked_sub(1)?;
         let profile = self.config.play.profiles.profiles.get(index)?;
         profile.actions.iter().find_map(|deed| match deed {
