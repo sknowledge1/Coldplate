@@ -174,6 +174,7 @@ def wrapper_test(temporary):
         ("work", "cargo test", {"CARGO_PROFILE_TEST_DEBUG": "0"}, "||||cargo test"),
         ("work", "cargo build --config profile.dev.debug=2", {}, "||||cargo build --config profile.dev.debug=2"),
         ("work", "cargo +1.95 build", {}, "||||cargo +1.95 build"),
+        ("work", "cargo t", {}, "--seed\n||||cargo t"),
         ("work", "cargo build --release", {}, "||||cargo build --release"),
         ("work", "cargo build", {"CARGO_TARGET_DIR": "other"}, "|other|||cargo build"),
         ("roadmap/phase", "cargo build", {}, "--seed\n|||0|cargo build"),
@@ -191,7 +192,12 @@ def wrapper_test(temporary):
         ("cargo deny check", {"CARGO_PROFILE_DEV_DEBUG": "0"}, "line-tables-only"),
         ("cargo build --release", {"CARGO_PROFILE_DEV_DEBUG": "0"}, "line-tables-only"),
         ("cargo build", {"CARGO_PROFILE_DEV_DEBUG": "2"}, "mixed\n"),
+        ("cargo t", {"CARGO_PROFILE_DEV_DEBUG": "2"}, "mixed\n"),
+        ("cargo +1.95 check", {}, "mixed\n"),
+        ("cargo build", {"CARGO_PROFILE_DEV_DEBUG": "2", "CARGO_TARGET_DIR": "elsewhere",
+                         "CARGO_BUILD_BUILD_DIR": str(root / "target")}, "mixed\n"),
     ]:
+        mark.write_text("line-tables-only")
         dev(line, COLDPLATE_CARGO_LOCKS=str(temporary / "locks"), **extra)
         if mark.read_text() != expected:
             raise SystemExit(f"wrong mark after {line} with {extra}: {mark.read_text()!r}")
