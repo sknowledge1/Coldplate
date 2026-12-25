@@ -137,7 +137,11 @@ refusals such as an empty command, a missing account or a profile
 switch blocked by rules. The time shown records the attempt, even if
 it failed. It counts towards the limit above. Commands, power requests
 and network deliveries can still fail later. Check the output action log
-for delivery errors.
+for errors.
+
+A command that ends with an error, a sound no player could play and a
+notification no desktop showed are logged once an hour while they keep
+failing. A run by hand logs a failure every time.
 
 ### After a service start or waking
 

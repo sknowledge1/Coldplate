@@ -14,6 +14,7 @@ use coldplate_ipc::{AccountKind, Category, MailAccount, MqttAccount, Power};
 pub use crate::mail::Mail;
 pub use crate::mqtt::Message;
 use crate::play::Clock;
+use crate::sleep;
 use crate::sounds;
 use crate::threads;
 use crate::{mail, mqtt};
@@ -52,9 +53,63 @@ pub struct Note<'a> {
 pub enum Failure {
     Unit(String),
     Journal(String),
-    Command(String),
+    Command { action: String, command: String },
+    Sound(String),
+    Notification { source: String, title: String },
     Programs,
     Power(String, Power, String),
+}
+
+impl Failure {
+    fn told_once(&self) -> Option<Self> {
+        match self {
+            Self::Command { action, .. } => Some(Self::Command {
+                action: action.clone(),
+                command: String::new(),
+            }),
+            Self::Notification { source, .. } => Some(Self::Notification {
+                source: source.clone(),
+                title: String::new(),
+            }),
+            Self::Sound(_) => Some(self.clone()),
+            Self::Unit(_) | Self::Journal(_) | Self::Programs | Self::Power(..) => None,
+        }
+    }
+}
+
+const TOLD_AGAIN: Duration = Duration::from_secs(3600);
+
+#[derive(Default)]
+struct Failures {
+    new: Vec<Failure>,
+    told: Vec<(Failure, Instant)>,
+}
+
+impl Failures {
+    fn ended(&mut self, failure: Failure, well: bool, now: Instant) {
+        let Some(once) = failure.told_once() else {
+            if !well {
+                self.new.push(failure);
+            }
+            return;
+        };
+        let told = self.told.iter().position(|(known, _)| *known == once);
+        match (well, told) {
+            (true, Some(at)) => {
+                self.told.swap_remove(at);
+            }
+            (true, None) => {}
+            (false, Some(at)) if now.duration_since(self.told[at].1) < TOLD_AGAIN => {}
+            (false, Some(at)) => {
+                self.told[at].1 = now;
+                self.new.push(failure);
+            }
+            (false, None) => {
+                self.told.push((once, now));
+                self.new.push(failure);
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,7 +129,7 @@ pub trait Doer {
     fn notify(&mut self, note: &Note);
     fn journal(&mut self, source: &str, text: &str, category: Category);
     fn start_unit(&mut self, unit: &str);
-    fn command(&mut self, command: &str);
+    fn command(&mut self, command: &str, action: &str);
     fn power(&mut self, what: Power, action: &str);
     fn mail(&mut self, account: &MailAccount, mail: &Mail, errand: Errand);
     fn mqtt(&mut self, account: &MqttAccount, message: &Message, errand: Errand);
@@ -86,6 +141,7 @@ pub trait Doer {
     fn failures(&mut self) -> Vec<Failure> {
         Vec::new()
     }
+    fn tell_failures_again(&mut self) {}
 }
 
 fn start_then(
@@ -159,17 +215,13 @@ impl Drop for Testing {
     }
 }
 
-fn start(program: &str, arguments: &[&str]) -> bool {
-    start_then(program, arguments, |_| {})
-}
-
-fn play_file(file: &Path) {
+fn play_file(file: &Path, ended: impl FnOnce(bool) + Clone + Send + 'static) {
     let file = file.to_string_lossy();
-    let played = ["pw-play", "paplay", "aplay"]
+    let started = ["pw-play", "paplay", "aplay"]
         .into_iter()
-        .any(|player| start(player, &[&file]));
-    if !played {
-        eprintln!("no program to play sounds with was found");
+        .any(|player| start_then(player, &[&file], ended.clone()));
+    if !started {
+        ended(false);
     }
 }
 
@@ -388,17 +440,6 @@ fn notification_id(answer: &str) -> Option<u32> {
     digits[..end].parse().ok()
 }
 
-fn bus_problem(said: &str, status: &str) -> String {
-    let Some(line) = said.lines().map(str::trim).rfind(|line| !line.is_empty()) else {
-        return status.to_string();
-    };
-    let line = line.strip_prefix("Error: ").unwrap_or(line);
-    line.strip_prefix("GDBus.Error:")
-        .and_then(|error| error.split_once(": "))
-        .map_or(line, |(_, message)| message)
-        .to_string()
-}
-
 const HOST_LIST_AGE: Duration = Duration::from_secs(3);
 
 const LIST_WAIT: Duration = Duration::from_millis(500);
@@ -411,7 +452,7 @@ pub struct System {
     told_programs: bool,
     on_screen: Arc<OnScreen>,
     taking_away: bool,
-    failed: Arc<Mutex<Vec<Failure>>>,
+    failed: Arc<Mutex<Failures>>,
     delivered: Arc<Mutex<Vec<Delivery>>>,
 }
 
@@ -573,10 +614,6 @@ impl System {
         Some(file)
     }
 
-    fn start_outside(&mut self, arguments: &[&str]) -> bool {
-        self.start_outside_then(arguments, |_| {})
-    }
-
     fn start_outside_then(
         &mut self,
         arguments: &[&str],
@@ -594,15 +631,14 @@ impl System {
         }
     }
 
-    fn noter(&self, failure: Failure) -> impl FnOnce(bool) + Send + 'static {
+    fn noter(&self, failure: Failure) -> impl FnOnce(bool) + Clone + Send + 'static {
         let failed = Arc::clone(&self.failed);
         move |well| {
-            if !well {
-                failed
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .push(failure);
-            }
+            failed.lock().unwrap_or_else(PoisonError::into_inner).ended(
+                failure,
+                well,
+                Instant::now(),
+            );
         }
     }
 }
@@ -618,22 +654,25 @@ impl Doer for System {
         } else {
             Some(PathBuf::from(sound)).filter(|file| file.is_file())
         };
+        let ended = self.noter(Failure::Sound(sound.to_string()));
         let Some(file) = file else {
-            eprintln!("there is no sound {sound:?}");
+            ended(false);
             return;
         };
         if let Some(event) = sounds::event(name) {
-            let tone = file.clone();
+            let (tone, noted) = (file.clone(), ended.clone());
             let started = start_then("canberra-gtk-play", &["-i", event], move |played| {
-                if !played {
-                    play_file(&tone);
+                if played {
+                    noted(true);
+                } else {
+                    play_file(&tone, noted);
                 }
             });
             if started {
                 return;
             }
         }
-        play_file(&file);
+        play_file(&file, ended);
     }
 
     fn notify(&mut self, note: &Note) {
@@ -687,7 +726,11 @@ impl Doer for System {
         }
         let on_screen = Arc::clone(&self.on_screen);
         let source = note.source.to_string();
-        let shown = threads::spawn("coldplate-notification", move || {
+        let ended = self.noter(Failure::Notification {
+            source: source.clone(),
+            title: title.clone(),
+        });
+        let shown = threads::start("coldplate-notification", ended, move |ended| {
             let body = if *on_screen.markup.get_or_init(reads_markup) {
                 plain_markup(&text)
             } else {
@@ -729,6 +772,7 @@ impl Doer for System {
                             .unwrap_or_else(PoisonError::into_inner)
                             .insert(source, id);
                     }
+                    ended(true);
                 }
                 _ => {
                     let sent = Command::new("notify-send")
@@ -741,11 +785,13 @@ impl Doer for System {
                     if !sent {
                         eprintln!("cannot show a notification: gdbus and notify-send failed");
                     }
+                    ended(sent);
                 }
             }
         });
-        if let Err(error) = shown {
+        if let Err((ended, error)) = shown {
             eprintln!("cannot show a notification: {error}");
+            ended(false);
         }
     }
 
@@ -779,73 +825,46 @@ impl Doer for System {
     }
 
     fn failures(&mut self) -> Vec<Failure> {
-        std::mem::take(&mut *self.failed.lock().unwrap_or_else(PoisonError::into_inner))
+        let mut failed = self.failed.lock().unwrap_or_else(PoisonError::into_inner);
+        std::mem::take(&mut failed.new)
     }
 
-    fn command(&mut self, command: &str) {
-        let started = if coldplate_ipc::sandbox::host_closed() {
-            let noted = self.noter(Failure::Command(command.to_string()));
-            self.start_outside_then(&["sh", "-c", command], noted)
-        } else {
-            self.start_outside(&["sh", "-c", command])
-        };
-        if !started {
-            eprintln!("cannot run {command:?}");
+    fn tell_failures_again(&mut self) {
+        self.failed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .told
+            .clear();
+    }
+
+    fn command(&mut self, command: &str, action: &str) {
+        let noted = self.noter(Failure::Command {
+            action: action.to_string(),
+            command: command.to_string(),
+        });
+        if !self.start_outside_then(&["sh", "-c", command], noted.clone()) {
+            noted(false);
         }
     }
 
     fn power(&mut self, what: Power, action: &str) {
-        let method = match what {
-            Power::ShutDown => "PowerOff",
-            Power::Restart => "Reboot",
-            Power::Suspend => "Suspend",
-            Power::Hibernate => "Hibernate",
-        };
         let failed = Arc::clone(&self.failed);
         let action = action.to_string();
         let refused = move |problem: String| {
-            eprintln!("cannot ask the system to {method}: {problem}");
             failed
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
+                .new
                 .push(Failure::Power(action, what, problem));
         };
-        let (give, asked) = mpsc::sync_channel::<std::io::Result<Child>>(1);
-        let waited = threads::start("coldplate-power", refused, move |refused| {
-            match asked.recv() {
-                Ok(Ok(child)) => match child.wait_with_output() {
-                    Ok(answer) if answer.status.success() => {}
-                    Ok(answer) => refused(bus_problem(
-                        &String::from_utf8_lossy(&answer.stderr),
-                        &answer.status.to_string(),
-                    )),
-                    Err(error) => refused(error.to_string()),
-                },
-                Ok(Err(error)) => refused(format!("gdbus: {error}")),
-                Err(_) => {}
+        let asked = threads::start("coldplate-power", refused, move |refused| {
+            if let Err(problem) = sleep::ask(what) {
+                refused(problem);
             }
         });
-        if let Err((refused, error)) = waited {
+        if let Err((refused, error)) = asked {
             refused(threads::problem(&error));
-            return;
         }
-        let started = crate::notify::not_inherited(&mut Command::new("gdbus"))
-            .args([
-                "call",
-                "--system",
-                "--dest",
-                "org.freedesktop.login1",
-                "--object-path",
-                "/org/freedesktop/login1",
-                "--method",
-                &format!("org.freedesktop.login1.Manager.{method}"),
-                "false",
-            ])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .spawn();
-        let _ = give.send(started);
     }
 
     fn mail(&mut self, account: &MailAccount, mail: &Mail, errand: Errand) {

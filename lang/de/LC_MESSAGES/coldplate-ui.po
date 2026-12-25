@@ -10309,6 +10309,11 @@ msgstr "Ausgabeaktion {0} würde den Computer herunterfahren, aber {1} wurde sei
 msgid "Output action {0} would suspend the computer, but {1} has not been read since the service started."
 msgstr "Ausgabeaktion {0} würde den Computer in Bereitschaft versetzen, aber {1} wurde seit dem Start des Dienstes noch nicht gelesen."
 
+#. a line of the event log; {0} is the name of an output action, {1} a command line
+#: crates/coldplate-engine/src/session.rs
+msgid "Output action {0}: the command {1} ended with an error."
+msgstr "Ausgabeaktion {0}: Der Befehl {1} endete mit einem Fehler."
+
 #. a line of the event log; {0} is a number of seconds
 #: crates/coldplate-engine/src/session/sampling.rs
 msgid "Output actions that alert wait {0} s after the service started."
@@ -15912,6 +15917,11 @@ msgstr "Der nächste Schritt installiert die udev-Regel von Coldplate. Ihr Syste
 msgid "The notification is taken away after the display time; with 0 it is left until it is dismissed. An Error is critical for the desktop, the other categories are normal."
 msgstr "Die Benachrichtigung verschwindet nach der Anzeigedauer. Bei 0 bleibt sie sichtbar, bis sie geschlossen wird. Die Arbeitsumgebung stuft Benachrichtigungen der Kategorie „Fehler“ als kritisch ein, alle anderen als normal."
 
+#. a line of the event log; {0} is the title of a notification
+#: crates/coldplate-engine/src/session.rs
+msgid "The notification {0} could not be shown. No notification service answered."
+msgstr "Die Benachrichtigung {0} konnte nicht angezeigt werden. Kein Benachrichtigungsdienst hat geantwortet."
+
 #: crates/coldplate-engine/src/session/selection.rs
 msgid "The open OCTO has a save that did not finish, so the service keeps it. Retry the save on the System page, or disconnect that OCTO and choose again."
 msgstr "Das geöffnete OCTO hat einen nicht abgeschlossenen Speichervorgang, daher behält der Dienst es. Versuchen Sie das Speichern auf der Seite „System“ erneut, oder trennen Sie dieses OCTO und wählen Sie erneut."
@@ -16613,6 +16623,11 @@ msgstr "Das Signal wird sich ändern. Ziehen Sie das Signalkabel vor dem Speiche
 #: crates/coldplate-ipc/src/graph/kind.rs
 msgid "The sine of A; A is an angle in radians."
 msgstr "Der Sinus von A; A ist ein Winkel im Bogenmaß."
+
+#. a line of the event log; {0} is the name of a sound, the others are names of programs
+#: crates/coldplate-engine/src/session.rs
+msgid "The sound {0} could not be played. Coldplate plays sounds with pw-play, paplay or aplay."
+msgstr "Der Ton {0} konnte nicht abgespielt werden. Coldplate spielt Töne mit pw-play, paplay oder aplay ab."
 
 #. shown while the source of this output's controller, or of the fan it follows, has no value; {0} is the fallback power in percent, to one decimal place
 #: crates/coldplate-engine/src/web/page.js

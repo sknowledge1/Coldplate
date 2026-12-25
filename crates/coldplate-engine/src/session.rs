@@ -1187,12 +1187,34 @@ impl Session {
                         &[&text],
                     )
                 }
-                Failure::Command(command) => {
+                Failure::Command { command, .. } if shut_in => {
                     // i18n: a line of the event log; {0} is a command line
                     trf(
                         "The command {0} ended with an error. This Flatpak may not run commands outside its \
                          sandbox, only programs inside it.",
                         &[&in_quotes(&command)],
+                    )
+                }
+                Failure::Command { action, command } => {
+                    // i18n: a line of the event log; {0} is the name of an output action, {1} a command line
+                    trf(
+                        "Output action {0}: the command {1} ended with an error.",
+                        &[&in_quotes(&action), &in_quotes(&command)],
+                    )
+                }
+                Failure::Sound(sound) => {
+                    // i18n: a line of the event log; {0} is the name of a sound, the others are names of programs
+                    trf(
+                        "The sound {0} could not be played. Coldplate plays sounds with pw-play, paplay \
+                         or aplay.",
+                        &[&in_quotes(&sound)],
+                    )
+                }
+                Failure::Notification { title, .. } => {
+                    // i18n: a line of the event log; {0} is the title of a notification
+                    trf(
+                        "The notification {0} could not be shown. No notification service answered.",
+                        &[&in_quotes(&title)],
                     )
                 }
                 Failure::Programs => tr(
