@@ -441,6 +441,8 @@ component StoredControllers inherits VerticalLayout {
     in-out property <int> chosen;
     in-out property <int> point;
     in-out property <int> opened;
+    property <int> landing;
+    property <int> landed;
     property <bool> everything: root.group == AquaeroDraft.all-in-use;
     property <bool> listing: root.group != 0 && !root.everything;
     property <int> review-curve: App.aquaero-setup.review-curve;
@@ -490,8 +492,10 @@ component StoredControllers inherits VerticalLayout {
         } else if group == 3 {
             App.aquaero-preset = number;
         }
-        shown.focus();
+        root.landing += 1;
     }
+    changed landing => { root.landed = root.landing; }
+    changed landed => { shown.focus(); }
     init => { AquaeroDraft.changed = false; }
 
     spacing: 12px;
