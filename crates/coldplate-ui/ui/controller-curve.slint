@@ -451,12 +451,10 @@ component ManualCurve inherits HorizontalLayout {
         temperature: true;
         edited(field, value) => {
             let from = root.point;
-            let before = root.setup.temperatures[from];
             let power = root.setup.powers[from];
             root.edited(field, value);
-            if root.setup.temperatures[from] != before {
-                root.moved(from, App.setup-point-with(root.setup.temperatures, root.setup.powers, value, power));
-            }
+            let to = App.setup-point-with(root.setup.temperatures, root.setup.powers, value, power);
+            if to >= 0 { root.moved(from, to); }
         }
     }
     CurveField {

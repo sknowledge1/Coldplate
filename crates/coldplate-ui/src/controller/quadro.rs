@@ -1279,7 +1279,7 @@ pub(super) fn point_with(
         .iter()
         .zip(powers.iter())
         .position(|point| point == (temperature, power))
-        .unwrap_or_default() as i32
+        .map_or(-1, |at| at as i32)
 }
 
 pub(super) fn nearest(points: ModelRc<PlotPoint>, x: f32, y: f32) -> i32 {
