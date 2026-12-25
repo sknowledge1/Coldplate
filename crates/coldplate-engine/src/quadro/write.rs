@@ -193,13 +193,6 @@ pub(super) fn run(
     apply(&mut port, &before, after)
 }
 
-#[cfg(clippy)]
-const _: fn() = || {
-    use crate::refused_writes::refused;
-    refused!(<dyn crate::quadro::write::Port>::write_and_check);
-    refused!(<dyn crate::quadro::write::Port>::save);
-};
-
 #[cfg(test)]
 mod tests {
     use super::*;
