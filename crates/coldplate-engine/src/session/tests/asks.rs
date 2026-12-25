@@ -410,6 +410,21 @@ fn a_global_profile_asks_by_hand_and_otherwise_names_the_slower_pump_in_the_log(
 }
 
 #[test]
+fn a_global_profile_that_comes_back_to_the_loaded_one_asks_too() {
+    let (mut f, power) = pump_profiles("Pump");
+    let mut stored = f.port.settings.clone();
+    let device = f.session.device.as_ref().unwrap();
+    device.profiles.save(2, stored.as_report()).unwrap();
+    stored.set(power, 4000).unwrap();
+    device.profiles.save(1, stored.as_report()).unwrap();
+    let chosen = &mut f.session.config.play.profiles.profiles[2];
+    chosen.actions = vec![device_profile(2), device_profile(1)];
+    let asked = ask(&mut f, Ask::SwitchGlobal { profile: 3 });
+    assert_eq!((asked.switches, asked.question.len()), (Some(3), 1));
+    assert_eq!(f.port.settings.get(power), 8000);
+}
+
+#[test]
 fn restoring_a_pump_leader_needs_both_answers() {
     let (mut f, target) = stopped_follower();
     f.port

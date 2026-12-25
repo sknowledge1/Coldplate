@@ -323,13 +323,15 @@ impl Session {
         let (Some(device), Some(chosen)) = (self.device.as_ref(), chosen) else {
             return Vec::new();
         };
-        let active = device.settings.get(Setting::ActiveProfile);
+        let mut active = device.settings.get(Setting::ActiveProfile);
         let loaded = chosen.actions.iter().filter_map(|deed| match deed {
             Deed::DeviceProfile { profile, serial }
-                if (serial.is_empty() || *serial == device.info.serial)
-                    && i32::from(*profile) != active =>
+                if serial.is_empty() || *serial == device.info.serial =>
             {
-                Self::stored_profile(device, *profile).ok()
+                let next = i32::from(*profile);
+                (std::mem::replace(&mut active, next) != next)
+                    .then(|| Self::stored_profile(device, *profile).ok())
+                    .flatten()
             }
             _ => None,
         });
