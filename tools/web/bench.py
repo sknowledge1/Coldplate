@@ -44,7 +44,7 @@ def binary(given=None):
         return Path(given).resolve(strict=True)
     found = [ROOT / name for name in BINARIES if (ROOT / name).is_file()]
     if not found:
-        raise SystemExit("build the window first: COLDPLATE_CARGO_LIVE=1 tools/dev cargo build -p coldplate-ui")
+        raise SystemExit("build the window first: tools/dev cargo build -p coldplate-ui")
     return max(found, key=lambda path: path.stat().st_mtime)
 
 

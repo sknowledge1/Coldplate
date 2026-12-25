@@ -16,10 +16,13 @@ compilers already use. COLDPLATE_CARGO_BUILD_GIB replaces that figure,
 COLDPLATE_CARGO_RESERVE_GIB sets spare RAM (6) and COLDPLATE_CARGO_MAX_SLOTS
 caps concurrent builds.
 
-COLDPLATE_CARGO_LIVE=1 builds the window with Slint's live preview, in
-target/live. It needs far less RAM and time, and a running window shows
-saved .slint files at once. Use it for daily checks, never for a release.
-A merge still needs the normal build.
+A Cargo build, check, clippy, run or test that names the window with
+-p coldplate-ui or -p coldplate-views uses Slint's live preview. The program
+is then target/live/debug/coldplate. It needs far less RAM and time to
+build, and a running window shows saved .slint files at once. It starts
+more slowly. COLDPLATE_CARGO_LIVE=0 makes the normal build, in
+target/debug. A merge, page pictures and measurements need that one or a
+release build. COLDPLATE_CARGO_LIVE=1 also takes commands without -p.
 
 COLDPLATE_CARGO_LOW_PRIORITY_AFTER allows one low priority build after
 the given seconds without idle CPUs, if memory permits (0 disables it).
@@ -34,8 +37,9 @@ CARGO_PROFILE_DEV_DEBUG=2 to switch either back. Dependencies are saved
 and reused per debug setting. A checkout built with more than one
 setting cannot save them.
 
-  COLDPLATE_CARGO_LIVE=1 tools/dev cargo clippy -p coldplate-ui
-  COLDPLATE_CARGO_LIVE=1 tools/dev cargo run -p coldplate-ui -- --demo
+  tools/dev cargo clippy -p coldplate-ui
+  tools/dev cargo run -p coldplate-ui -- --demo
+  COLDPLATE_CARGO_LIVE=0 tools/dev cargo build -p coldplate-ui
   COLDPLATE_CARGO_LEAN=1 tools/dev cargo test --workspace --exclude coldplate-ui
   tools/dev cargo test --workspace --exclude coldplate-ui
   tools/dev cargo build --release
@@ -94,10 +98,19 @@ cargo_command() {
     done
 }
 
+own_folder='\ (--release|-[qv]*r[[:alnum:]]*|--profile|--target-dir)[\ =]'
+line=" $* "
+line="${line%% -- *} "
+if [[ -z ${COLDPLATE_CARGO_LIVE:-} && -z ${CARGO_TARGET_DIR:-}${CARGO_BUILD_TARGET_DIR:-} &&
+      $line =~ \ (-p|--package)[\ =]?coldplate-(ui|views)\  && ! $line =~ $own_folder && ! $line =~ \ --config[\ =] &&
+      $(cargo_command "$@") =~ ^(build|check|clippy|run|test)$ ]]; then
+    COLDPLATE_CARGO_LIVE=1
+    echo "tools/dev: live preview build in target/live/debug. COLDPLATE_CARGO_LIVE=0 makes the normal build" >&2
+fi
 live=0
 if [[ ${COLDPLATE_CARGO_LIVE:-0} == 1 && $(cargo_command "$@") =~ ^(build|check|clippy|run|test)$ ]] &&
     python3 -B "$root/tools/cargo-slots.py" --window "$@"; then
-    if [[ -n ${CARGO_TARGET_DIR:-} || " $* " =~ \ (--release|-r|--profile|--target-dir)[\ =] ]]; then
+    if [[ -n ${CARGO_TARGET_DIR:-} || " $* " =~ $own_folder ]]; then
         echo "tools/dev: live preview has its own target folder and no release build. Unset COLDPLATE_CARGO_LIVE" >&2
         exit 2
     fi

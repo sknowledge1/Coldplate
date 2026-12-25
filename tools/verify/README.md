@@ -140,7 +140,7 @@ The driver uses a private display, home and bus. It has no access to USB.
 It prints a fresh private results folder. Keep the pictures and logs there.
 
 ```sh
-tools/dev cargo build --locked --offline -p coldplate-ui -p coldplate-engine
+COLDPLATE_CARGO_LIVE=0 tools/dev cargo build --locked --offline -p coldplate-ui -p coldplate-engine
 python3 -B tools/verify/demo.py --curve --theme dark --language de
 python3 -B tools/verify/demo.py --round-trip
 ```
@@ -175,9 +175,9 @@ quit
 
 Labels must match exactly. Add the role before `|` to disambiguate.
 A failed lookup leaves the last controls and a recording in the run folder.
-For live edits, build with `COLDPLATE_CARGO_LIVE=1 tools/dev cargo build -p coldplate-ui`
+For live edits, build with `tools/dev cargo build -p coldplate-ui`
 and add `--live` to the interactive demo. Live sessions produce no completion
-record. Use the normal build for verification.
+record. Use the normal build for verification: `COLDPLATE_CARGO_LIVE=0`.
 
 ## How checks reach GitHub
 

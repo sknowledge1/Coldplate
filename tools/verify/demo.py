@@ -203,7 +203,8 @@ def main():
     root = proof.ROOT
     binary = root / ("target/live/debug/coldplate" if args.live else "target/debug/coldplate")
     if not binary.is_file() or binary.resolve() != binary:
-        parser.error(f"build the window first, expected {binary}")
+        how = "" if args.live else " with COLDPLATE_CARGO_LIVE=0"
+        parser.error(f"build the window first{how}, expected {binary}")
     if args.service and not (root / "target/debug/coldplated").is_file():
         parser.error("build coldplate-engine first")
     folder = Path(tempfile.mkdtemp(dir=home.parent, prefix="demo-"))
