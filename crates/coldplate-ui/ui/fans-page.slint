@@ -524,19 +524,22 @@ export component FansPage inherits Rectangle {
             foldable: true;
             // i18n: how a fan output is driven
             title: @tr("Mode");
-            ModeTiles {
-                mode: root.fan.mode;
-                follow: Octo.follow-choices;
-                chosen(mode) => {
-                    if Octo.alarm-question == "" { Octo.set-fan(root.index, "mode", mode); }
+            VerticalLayout {
+                spacing: 4px;
+                ModeTiles {
+                    mode: root.fan.mode;
+                    follow: Octo.follow-choices;
+                    chosen(mode) => {
+                        if Octo.alarm-question == "" { Octo.set-fan(root.index, "mode", mode); }
+                    }
                 }
-            }
-            if root.fan.mode >= 3: FollowLine {
-                property <int> followed: root.fan.mode - 3;
-                leader: Octo.fans[self.followed].name;
-                config: Octo.fans[self.followed];
-                next: Octo.fans[self.config.mode - 3].name;
-                now: root.live.on-fallback || self.config.source-unfed ? "" : Octo.fans-live[self.followed].source-value;
+                if root.fan.mode >= 3: FollowLine {
+                    property <int> followed: root.fan.mode - 3;
+                    leader: Octo.fans[self.followed].name;
+                    config: Octo.fans[self.followed];
+                    next: Octo.fans[self.config.mode - 3].name;
+                    now: root.live.on-fallback || self.config.source-unfed ? "" : Octo.fans-live[self.followed].source-value;
+                }
             }
 
             if root.fan.mode < 3: Separator { }
