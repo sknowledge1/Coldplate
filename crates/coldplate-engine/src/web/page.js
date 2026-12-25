@@ -1495,7 +1495,7 @@ function curvePart(at, height) {
         ? numberLine({ key: `${own}/${chosen}/t`, label: tr("Temperature"), value: curve[chosen][0], scale: 100, decimals: 1, unit: "°C", step: 50, low: warmths[0], high: warmths[1], send: warmTo })
         : fact(tr("Temperature"), (curve[chosen][0] / 100).toFixed(1) + " °C"),
       powers
-        ? numberLine({ key: `${own}/${chosen}/p`, label: trc("fan", "Power"), value: curve[chosen][1], scale: 100, unit: "%", step: 100, low: powers[0], high: powers[1], send: (raw) => sendPoint(at, got(own, fan.curve).map((point, which) => (which === chosen ? [point[0], raw] : point)), chosen) })
+        ? numberLine({ key: `${own}/${chosen}/p`, label: trc("fan", "Power"), value: curve[chosen][1], scale: 100, unit: "%", step: 100, low: Math.max(reach.least, powers[0]), high: powers[1], send: (raw) => sendPoint(at, got(own, fan.curve).map((point, which) => (which === chosen ? [point[0], raw] : point)), chosen) })
         : fact(trc("fan", "Power"), Math.round(curve[chosen][1] / 100) + " %"),
     ),
   ];

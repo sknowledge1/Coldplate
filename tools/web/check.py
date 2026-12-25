@@ -525,6 +525,8 @@ def aquaero(visit):
     visit.becomes("and the page names the aquaero's own limit", f"document.body.textContent.includes(' to {warmest / 100:.1f}')")
     page.js("choosePoint({ key: S.point.key }, 0)")
     visit.becomes("the first point keeps its temperature", "document.querySelector('.point') && !document.querySelector('.point input[aria-label=\"Temperature\"]')")
+    visit.still("its power stops at one percent", f"{fans}[0].curve", lambda: visit.type('.point input[aria-label="Power"]', "0.5"))
+    visit.becomes("and the page names that limit", "document.body.textContent.includes('enter a value from 1 % to ')")
 
 
 def pumps(visit):
