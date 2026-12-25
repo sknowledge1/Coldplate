@@ -2549,6 +2549,12 @@ msgstr ""
 msgid "Check the wiring on outputs {0}. This computer will override their fan settings."
 msgstr ""
 
+#. the heading of a question before a device profile is switched; the reasons follow
+#: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/app.slint
+msgid "Check this profile before you load it."
+msgstr ""
+
 #. printed by coldplatectl octo remember, before the OCTO is chosen
 #: crates/coldplatectl/src/choose.rs
 msgid "Check which of its outputs have a pump connected before you choose it. Overrides and software sensor values reach it without a pump check."
@@ -11282,6 +11288,11 @@ msgstr ""
 msgid "Profile {0} has no stored copy and is left as it is."
 msgstr ""
 
+#. a line of the event log; {0} is the number of a device profile, {1} the number of a pump output, {2} and {3} are powers in percent
+#: crates/coldplate-engine/src/session/writes.rs
+msgid "Profile {0} was loaded. Pump output {1} can now go down to {2} %, before it was {3} %."
+msgstr ""
+
 #. a line of the event log and a notification; {0} is the number of a device profile
 #: crates/coldplate-engine/src/session/profiles.rs
 msgid "Profile {0} was put back on the OCTO."
@@ -17875,9 +17886,8 @@ msgstr ""
 msgid "This profile holds no settings. Save the device settings into it first."
 msgstr ""
 
-#. the heading of a question before a device profile is switched; the reasons follow
-#: crates/coldplate-engine/src/web/page.js
-#: crates/coldplate-ui/ui/app.slint
+#. a line of the question before a device profile is loaded; the alarms follow
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "This profile would act on the signal output at once."
 msgstr ""
 

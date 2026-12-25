@@ -261,7 +261,8 @@ fn switched(demo: &mut Demo, globally: bool) {
         ask(&mut demo.f, Ask::SwitchGlobal { profile: 2 });
         demo.sample_again();
     } else {
-        switch_to(&mut demo.f, 2);
+        let (profile, alarm_now) = (2, true);
+        ask(&mut demo.f, Ask::SwitchProfile { profile, alarm_now });
     }
     let profile = demo.f.port.settings.get(Setting::ActiveProfile);
     assert_eq!(profile, 2);
