@@ -2,13 +2,14 @@ use std::path::Path;
 
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::octo::EditReview;
-use coldplate_ipc::{Event, Request, SettingChange, hex};
-use coldplate_proto::octo::{AlarmRisk, Setting, Settings};
+use coldplate_ipc::{Event, PumpFloor, Request, SettingChange, hex, is_pump};
+use coldplate_proto::octo::{AlarmRisk, Fan, NameSlot, Setting, Settings, Status};
 
 use super::saves::{Keep, fingerprint};
 use super::{Device, Port, Session, WRITTEN_KEPT};
 use crate::effects::{Note, Shown};
 use crate::events::EventLog;
+use crate::guard;
 use crate::profiles::{self, PROFILE_COUNT};
 
 #[derive(Clone, Copy)]
@@ -297,6 +298,36 @@ impl Session {
             marked: false,
             shown: Shown::Stays,
         });
+    }
+
+    pub(super) fn pumps_slowed(&self, device: &Device, next: &Settings) -> Vec<PumpFloor> {
+        let shown = self.reading.0.as_ref().map(Status::overrides);
+        let held = self.overrides_unseen.or(shown).unwrap_or_default();
+        let marks = self.config.pump_marks.get(&device.info.serial);
+        let mut floors = guard::import_floors(&device.settings, next, &held);
+        floors.retain(|floor| {
+            let mark = marks.and_then(|marks| marks.get(&floor.fan).copied());
+            Fan::from_number(usize::from(floor.fan))
+                .is_some_and(|fan| is_pump(mark, &device.names.get(NameSlot::Fan(fan))))
+        });
+        floors
+    }
+
+    pub(super) fn note_pumps_slowed(&self, profile: u8, slowed: &[PumpFloor]) {
+        for floor in slowed {
+            // i18n: a line of the event log; {0} is the number of a device profile, {1} the number of a pump output, {2} and {3} are powers in percent
+            let line = trf(
+                "Profile {0} was loaded. Pump output {1} can now go down to {2} %, before it was {3} %.",
+                &[
+                    &profile,
+                    &floor.fan,
+                    &(floor.lowest / 100),
+                    &(floor.kept / 100),
+                ],
+            );
+            self.events
+                .note_as(coldplate_ipc::Category::Warning.name(), &line);
+        }
     }
 
     pub(super) fn switch_settings(
