@@ -10418,11 +10418,6 @@ msgstr ""
 msgid "Output action {0} would suspend the computer, but {1} has not been read since the service started."
 msgstr ""
 
-#. a line of the event log; {0} is the name of an output action, {1} a command line
-#: crates/coldplate-engine/src/session.rs
-msgid "Output action {0}: the command {1} ended with an error."
-msgstr ""
-
 #. a line of the event log; {0} is a number of seconds
 #: crates/coldplate-engine/src/session/sampling.rs
 msgid "Output actions that alert wait {0} s after the service started."
@@ -15309,6 +15304,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "The colours shift with the sound of the computer."
+msgstr ""
+
+#. a line of the event log; {0} is the name of an output action
+#: crates/coldplate-engine/src/session.rs
+msgid "The command of output action {0} ended with an error."
 msgstr ""
 
 #. a line of the event log; {0} is a command line

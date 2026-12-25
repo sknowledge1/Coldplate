@@ -182,7 +182,7 @@ impl Session {
                 return (events, Some(tr("Enter a command line first.")));
             }
             Action::RunCommand { command } => {
-                self.doer.command(&filled(command), &action.name);
+                self.doer.command(&filled(command), command, &action.name);
             }
             Action::StartUnit { unit } if unit.trim().is_empty() => {
                 return (events, Some(tr("Enter the name of a systemd unit first.")));

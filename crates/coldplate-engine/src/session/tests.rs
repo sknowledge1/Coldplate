@@ -81,7 +81,7 @@ impl Doer for FakeDoer {
         self.done.borrow_mut().push(format!("unit {unit}"));
     }
 
-    fn command(&mut self, command: &str, _action: &str) {
+    fn command(&mut self, command: &str, _written: &str, _action: &str) {
         self.done.borrow_mut().push(format!("command {command}"));
     }
 

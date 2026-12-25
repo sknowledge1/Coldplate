@@ -10309,11 +10309,6 @@ msgstr "Ausgabeaktion {0} würde den Computer herunterfahren, aber {1} wurde sei
 msgid "Output action {0} would suspend the computer, but {1} has not been read since the service started."
 msgstr "Ausgabeaktion {0} würde den Computer in Bereitschaft versetzen, aber {1} wurde seit dem Start des Dienstes noch nicht gelesen."
 
-#. a line of the event log; {0} is the name of an output action, {1} a command line
-#: crates/coldplate-engine/src/session.rs
-msgid "Output action {0}: the command {1} ended with an error."
-msgstr "Ausgabeaktion {0}: Der Befehl {1} endete mit einem Fehler."
-
 #. a line of the event log; {0} is a number of seconds
 #: crates/coldplate-engine/src/session/sampling.rs
 msgid "Output actions that alert wait {0} s after the service started."
@@ -15095,6 +15090,11 @@ msgstr "Die Farben des Bildschirms des Computers."
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "The colours shift with the sound of the computer."
 msgstr "Die Farben verschieben sich mit dem Ton des Computers."
+
+#. a line of the event log; {0} is the name of an output action
+#: crates/coldplate-engine/src/session.rs
+msgid "The command of output action {0} ended with an error."
+msgstr "Der Befehl der Ausgabeaktion {0} endete mit einem Fehler."
 
 #. a line of the event log; {0} is a command line
 #: crates/coldplate-engine/src/session.rs

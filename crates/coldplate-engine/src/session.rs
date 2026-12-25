@@ -1195,11 +1195,11 @@ impl Session {
                         &[&in_quotes(&command)],
                     )
                 }
-                Failure::Command { action, command } => {
-                    // i18n: a line of the event log; {0} is the name of an output action, {1} a command line
+                Failure::Command { action, .. } => {
+                    // i18n: a line of the event log; {0} is the name of an output action
                     trf(
-                        "Output action {0}: the command {1} ended with an error.",
-                        &[&in_quotes(&action), &in_quotes(&command)],
+                        "The command of output action {0} ended with an error.",
+                        &[&in_quotes(&action)],
                     )
                 }
                 Failure::Sound(sound) => {

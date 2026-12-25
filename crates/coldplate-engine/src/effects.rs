@@ -9,7 +9,7 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
 use coldplate_ipc::i18n::tr;
-use coldplate_ipc::{AccountKind, Category, MailAccount, MqttAccount, Power};
+use coldplate_ipc::{AccountKind, Action, Category, MailAccount, MqttAccount, Power};
 
 pub use crate::mail::Mail;
 pub use crate::mqtt::Message;
@@ -63,15 +63,11 @@ pub enum Failure {
 impl Failure {
     fn told_once(&self) -> Option<Self> {
         match self {
-            Self::Command { action, .. } => Some(Self::Command {
-                action: action.clone(),
-                command: String::new(),
-            }),
             Self::Notification { source, .. } => Some(Self::Notification {
                 source: source.clone(),
                 title: String::new(),
             }),
-            Self::Sound(_) => Some(self.clone()),
+            Self::Command { .. } | Self::Sound(_) => Some(self.clone()),
             Self::Unit(_) | Self::Journal(_) | Self::Programs | Self::Power(..) => None,
         }
     }
@@ -129,7 +125,7 @@ pub trait Doer {
     fn notify(&mut self, note: &Note);
     fn journal(&mut self, source: &str, text: &str, category: Category);
     fn start_unit(&mut self, unit: &str);
-    fn command(&mut self, command: &str, action: &str);
+    fn command(&mut self, command: &str, written: &str, action: &str);
     fn power(&mut self, what: Power, action: &str);
     fn mail(&mut self, account: &MailAccount, mail: &Mail, errand: Errand);
     fn mqtt(&mut self, account: &MqttAccount, message: &Message, errand: Errand);
@@ -141,7 +137,7 @@ pub trait Doer {
     fn failures(&mut self) -> Vec<Failure> {
         Vec::new()
     }
-    fn tell_failures_again(&mut self) {}
+    fn tell_failures_again(&mut self, _action: &Action, _name: &str) {}
 }
 
 fn start_then(
@@ -829,18 +825,33 @@ impl Doer for System {
         std::mem::take(&mut failed.new)
     }
 
-    fn tell_failures_again(&mut self) {
+    fn tell_failures_again(&mut self, by_hand: &Action, name: &str) {
         self.failed
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .told
-            .clear();
+            .retain(|(failure, _)| match (failure, by_hand) {
+                (Failure::Command { action, command }, Action::RunCommand { command: written }) => {
+                    action != name || command != written
+                }
+                (
+                    Failure::Notification { source, .. },
+                    Action::Popup { .. } | Action::Notification { .. },
+                ) => source != name,
+                (
+                    Failure::Sound(played),
+                    Action::Sound { sound }
+                    | Action::Popup { sound, .. }
+                    | Action::Notification { sound, .. },
+                ) => played != sound,
+                _ => true,
+            });
     }
 
-    fn command(&mut self, command: &str, action: &str) {
+    fn command(&mut self, command: &str, written: &str, action: &str) {
         let noted = self.noter(Failure::Command {
             action: action.to_string(),
-            command: command.to_string(),
+            command: written.to_string(),
         });
         if !self.start_outside_then(&["sh", "-c", command], noted.clone()) {
             noted(false);
