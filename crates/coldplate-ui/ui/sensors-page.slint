@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { SensorPicker } from "controller-source.slint";
-import { HelpButton, NumberField, TextField, UnitSlider, PageScroll, KeyFocus, SelectableText } from "widgets.slint";
+import { FieldExit, HelpButton, NumberField, TextField, UnitSlider, PageScroll, KeyFocus, SelectableText } from "widgets.slint";
 import { Octo, SensorInfo } from "state.slint";
 import { Picker } from "props.slint";
 
@@ -66,9 +66,11 @@ export component SensorTile inherits Rectangle {
 
     touch := TouchArea {
         clicked => {
-            root.clicked();
+            exit.leave();
         }
     }
+
+    exit := FieldExit { left => { root.clicked(); } }
 
     KeyFocus {
         ring-gap: -2px;
