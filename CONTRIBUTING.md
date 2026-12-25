@@ -228,8 +228,8 @@ go wrong.
 - **A second fault.** A risk to cooling that needs a second fault is
   parked, not fixed.
 - **Parked** means one line for the maintainers: what could happen and
-  what it would take. Add no fix, test or issue. A maintainer may revive
-  it.
+  what it would take. Add no fix, test or issue. The project owner may
+  revive it.
 - **Keep a fix small.** A fault a user reported has no limit. Any other
   fix stops at about 150 changed lines, or when it needs a new lock or
   recovery file. Cut it to the smallest fix for the case you saw. If it
