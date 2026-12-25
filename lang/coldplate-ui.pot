@@ -14792,6 +14792,7 @@ msgstr ""
 msgid "The OCTO firmware changed while opening the device."
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "The OCTO gets the value times the multiplier, plus the offset. It keeps two decimals of a temperature or percentage, one of a flow and none of other values."
 msgstr ""
@@ -15513,10 +15514,6 @@ msgstr ""
 #: collect_devices/source/Linux/claim.rs
 #: collect_devices/source/Linux/testing.rs
 msgid "The device is not connected."
-msgstr ""
-
-#: crates/coldplate-engine/src/web/page.js
-msgid "The device is sent the value times the multiplier, plus the offset. Temperatures and percentages keep two decimals; other values are sent as whole numbers."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
@@ -22143,6 +22140,11 @@ msgstr ""
 #. a warning on standard error; {0} is a device file such as /dev/hidraw3, {1} the reason
 #: crates/coldplate-device/src/hidraw/clock.rs
 msgid "{0}: cannot keep 200 ms between Coldplate programs, so this program keeps its own 200 ms only: {1}"
+msgstr ""
+
+#. shown when somebody typed a number that a setting does not take; {0} is the setting's name, {1} the smallest and {2} the largest value with its unit
+#: crates/coldplate-engine/src/web/page.js
+msgid "{0}: enter a value from {1} to {2}."
 msgstr ""
 
 #. {0} is a device, {1} what was left out, such as settings, {2} the reason
