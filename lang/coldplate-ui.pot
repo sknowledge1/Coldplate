@@ -1039,6 +1039,11 @@ msgstr ""
 msgid "All presets are in use, so no preset and no fan is tested."
 msgstr ""
 
+#. asked before deleting; {0} is the name of a data log
+#: crates/coldplate-ui/src/controller/data.rs
+msgid "All readings of the log {0} are deleted for good. Delete them?"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "All supported settings already match. Nothing will be written."
 msgstr ""
@@ -1964,6 +1969,7 @@ msgstr ""
 #: crates/coldplate-ui/ui/aquaero-follow.slint
 #: crates/coldplate-ui/ui/controller-source.slint
 #: crates/coldplate-ui/ui/d5next-lighting.slint
+#: crates/coldplate-ui/ui/delete-question.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 #: crates/coldplate-ui/ui/system-page.slint
@@ -4670,6 +4676,7 @@ msgstr ""
 msgid "Delay in seconds"
 msgstr ""
 
+#: crates/coldplate-ui/ui/delete-question.slint
 #: crates/coldplate-ui/ui/log-pages.slint
 #: crates/coldplate-ui/ui/overview-page.slint
 #: crates/coldplate-ui/ui/play-pages.slint
@@ -9105,7 +9112,6 @@ msgstr ""
 #: collect_devices/source/folder/same.rs
 #: collect_devices/source/terminal.rs
 #: crates/coldplate-ui/src/controller/highflow.rs
-#: crates/coldplate-ui/ui/log-pages.slint
 msgid "No"
 msgstr ""
 
@@ -16029,6 +16035,11 @@ msgstr ""
 msgid "The log {0}"
 msgstr ""
 
+#. asked before deleting; {0} is the name of a data log
+#: crates/coldplate-ui/src/controller/data.rs
+msgid "The log {0} and all its readings are deleted for good. Delete them?"
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph/kind.rs
 msgid "The logarithm of A to the base B; 0 where there is none."
 msgstr ""
@@ -19812,7 +19823,6 @@ msgstr ""
 #: collect_devices/source/ask.rs
 #: collect_devices/source/terminal.rs
 #: crates/coldplate-ui/src/controller/highflow.rs
-#: crates/coldplate-ui/ui/log-pages.slint
 msgid "Yes"
 msgstr ""
 
