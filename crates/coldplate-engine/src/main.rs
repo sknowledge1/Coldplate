@@ -27,6 +27,8 @@ use coldplate_ipc::folders::{self, Folders, Held, Machine, Place};
 use coldplate_ipc::taking;
 use coldplate_ipc::{Finish, i18n, package};
 
+#[cfg(test)]
+mod commands_run;
 mod supervise;
 mod telemetry;
 
