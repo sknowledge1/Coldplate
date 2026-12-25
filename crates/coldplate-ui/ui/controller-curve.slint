@@ -370,6 +370,7 @@ component CurveField inherits VerticalLayout {
     in property <string> key;
     in property <int> value;
     in property <bool> temperature;
+    in property <bool> enabled: true;
     callback edited(string, int);
     property <InputSpec> spec: root.temperature ? {
         key: root.key, unit: Units.temperature-unit,
@@ -384,6 +385,7 @@ component CurveField inherits VerticalLayout {
         spacing: 5px;
         ControllerInput {
             width: 82px;
+            enabled: root.enabled;
             scope: root.scope;
             label: root.label;
             spec: root.spec;
@@ -401,6 +403,7 @@ component PointButton inherits VerticalLayout {
     in property <bool> forward;
     in property <int> point;
     in property <int> points;
+    in property <bool> enabled: true;
     callback clicked;
     alignment: end;
     Button {
@@ -411,7 +414,7 @@ component PointButton inherits VerticalLayout {
         accessible-label: root.forward ? @tr("Next Point") : @tr("Previous Point");
         // i18n: {0} is the number of the curve point shown, {1} how many there are
         accessible-description: @tr("Point {0} of {1}", root.point + 1, root.points);
-        enabled: root.forward ? root.point < root.points - 1 : root.point > 0;
+        enabled: root.enabled && (root.forward ? root.point < root.points - 1 : root.point > 0);
         clicked => {
             if !self.keyboard { self.focus(); }
             root.clicked();
@@ -423,17 +426,20 @@ component ManualCurve inherits HorizontalLayout {
     in property <int> session;
     in property <FanSetup> setup;
     in property <int> point;
+    in property <bool> enabled: true;
     callback picked(int);
     callback edited(string, int);
 
     alignment: start;
     spacing: 5px;
     PointButton {
+        enabled: root.enabled;
         point: root.point;
         points: root.setup.temperatures.length;
         clicked => { root.picked(root.point - 1); }
     }
     CurveField {
+        enabled: root.enabled;
         title: @tr("Temperature");
         scope: root.session + root.point;
         key: "curve\{root.point + 1}.temperature";
@@ -442,6 +448,7 @@ component ManualCurve inherits HorizontalLayout {
         edited(field, value) => { root.edited(field, value); }
     }
     CurveField {
+        enabled: root.enabled;
         title: @tr("Controller output in %");
         label: @tr("Controller output");
         scope: root.session + root.point;
@@ -449,6 +456,7 @@ component ManualCurve inherits HorizontalLayout {
         value: root.setup.powers[root.point];
         edited(field, value) => { root.edited(field, value); }
         PointButton {
+            enabled: root.enabled;
             forward: true;
             point: root.point;
             points: root.setup.temperatures.length;
@@ -457,6 +465,7 @@ component ManualCurve inherits HorizontalLayout {
     }
     Rectangle { width: 12px; }
     CurveField {
+        enabled: root.enabled;
         title: @tr("Startup temperature");
         scope: root.session;
         key: "startup-temperature";
@@ -478,6 +487,7 @@ component ManualCurve inherits HorizontalLayout {
 export component AutoCurve inherits VerticalLayout {
     in property <FanSetup> setup;
     in property <int> scope;
+    in property <bool> enabled: true;
     callback make(from: int, to: int, low: int, high: int, shape: int);
     property <int> from: 2500;
     property <int> to: 4000;
@@ -506,6 +516,7 @@ export component AutoCurve inherits VerticalLayout {
         spacing: 10px;
         Note { text: @tr("Curve shape"); }
         Slider {
+            enabled: root.enabled;
             width: 300px;
             label: @tr("Curve shape");
             value: root.shape;
@@ -531,6 +542,7 @@ export component AutoCurve inherits VerticalLayout {
         spacing: 10px;
         Note { text: @tr("Minimum temperature"); }
         NumberField {
+            enabled: root.enabled;
             width: 82px;
             decimals: 2;
             scope: root.scope;
@@ -550,6 +562,7 @@ export component AutoCurve inherits VerticalLayout {
         Note { text: Units.temperature-unit; }
         Note { text: @tr("Maximum temperature"); }
         NumberField {
+            enabled: root.enabled;
             width: 82px;
             decimals: 2;
             scope: root.scope;
@@ -573,6 +586,7 @@ export component AutoCurve inherits VerticalLayout {
         spacing: 10px;
         Note { text: @tr("Minimum power in %"); }
         NumberField {
+            enabled: root.enabled;
             width: 82px;
             decimals: 2;
             scope: root.scope;
@@ -589,6 +603,7 @@ export component AutoCurve inherits VerticalLayout {
         }
         Note { text: @tr("Maximum power in %"); }
         NumberField {
+            enabled: root.enabled;
             width: 82px;
             decimals: 2;
             scope: root.scope;
@@ -612,6 +627,7 @@ export component CurveEditor inherits VerticalLayout {
     in property <FanSetup> setup;
     in property <int> session;
     in property <bool> pending;
+    in property <bool> enabled: true;
     callback edited(string, int);
     callback make(from: int, to: int, low: int, high: int, shape: int);
     property <bool> pump: root.setup.fan.pump;
@@ -659,7 +675,7 @@ export component CurveEditor inherits VerticalLayout {
     spacing: 12px;
     if root.setup.points.length > 0: CurveChart {
         setup: root.setup;
-        editing: !root.automatic;
+        editing: root.enabled && !root.automatic;
         selected: root.automatic ? -1 : root.manual ? Math.max(0, root.selected) : root.selected;
         pressed => { setups.focus(); }
         picked(point) => { root.pick(point); }
@@ -689,11 +705,13 @@ export component CurveEditor inherits VerticalLayout {
                     alignment: start;
                     spacing: 20px;
                     Expander {
+                        enabled: root.enabled;
                         text: @tr("Automatic Setup");
                         open: root.automatic;
                         clicked => { root.toggle(CurveAction.automatic); }
                     }
                     Expander {
+                        enabled: root.enabled;
                         text: @tr("Manual Setup");
                         open: root.manual;
                         clicked => { root.toggle(CurveAction.manual); }
@@ -701,11 +719,13 @@ export component CurveEditor inherits VerticalLayout {
                 }
             }
             if root.automatic: AutoCurve {
+                enabled: root.enabled;
                 setup: root.setup;
                 scope: root.session;
                 make(from, to, low, high, shape) => { root.make(from, to, low, high, shape); }
             }
             if root.manual: ManualCurve {
+                enabled: root.enabled;
                 session: root.session;
                 setup: root.setup;
                 point: Math.max(0, root.selected);

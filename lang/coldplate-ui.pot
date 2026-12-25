@@ -422,6 +422,14 @@ msgstr ""
 msgid "A new address can interrupt cooling control by an aquaero. Check the wiring and the other bus addresses first."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next/names.rs
+msgid "A new backup leaves out the names, because Coldplate could not read them. {0}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/d5next/names.rs
+msgid "A new backup leaves out the names. Update the Coldplate service to include them."
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph/kind.rs
 msgid "A new number each second, somewhere between the two limits, with three decimals."
 msgstr ""
@@ -1955,6 +1963,7 @@ msgstr ""
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/aquaero-follow.slint
 #: crates/coldplate-ui/ui/controller-source.slint
+#: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 #: crates/coldplate-ui/ui/system-page.slint
@@ -2727,6 +2736,10 @@ msgstr ""
 msgid "Choose a local temperature in °C that does not depend on Home Assistant or a QUADRO software sensor."
 msgstr ""
 
+#: crates/coldplate-ipc/src/d5next/names.rs
+msgid "Choose a name the D5 NEXT can change."
+msgstr ""
+
 #: crates/coldplate-ipc/src/highflow/names.rs
 msgid "Choose a name the high flow NEXT can change."
 msgstr ""
@@ -2849,6 +2862,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/curve.rs
 msgid "Choose curve temperatures from −20 to 110 °C."
+msgstr ""
+
+#: crates/coldplate-ipc/src/d5next/names.rs
+msgid "Choose each D5 NEXT name only once."
 msgstr ""
 
 #: crates/coldplate-ipc/src/highflow/names.rs
@@ -4049,6 +4066,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/d5next/backup.rs
 #: crates/coldplate-ui/src/controller/d5next.rs
+#: crates/coldplate-ui/src/controller/d5next/names.rs
 #: crates/coldplate-ui/src/controller/d5next/page.rs
 #: crates/coldplate-ui/src/controller/highflow.rs
 #: crates/coldplate-ui/src/controller/settings/other_readings.rs
@@ -4218,6 +4236,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/graph/kind.rs
 msgid "Cosine"
+msgstr ""
+
+#: crates/coldplate-engine/src/d5next/names.rs
+msgid "Could not back up the D5 NEXT names. Nothing was written. {0}"
 msgstr ""
 
 #: crates/coldplate-engine/src/d5next.rs
@@ -4618,6 +4640,8 @@ msgid "Default"
 msgstr ""
 
 #. below the name of a fan or sensor; {} is what it is called without a name, such as "Fan 1"
+#: crates/coldplate-ui/ui/d5next-lighting.slint
+#: crates/coldplate-ui/ui/d5next-pump.slint
 #: crates/coldplate-ui/ui/quadro-names.slint
 msgid "Default label: {}"
 msgstr ""
@@ -5585,6 +5609,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/devices.rs
 #: crates/coldplate-engine/src/web/devices/pump.rs
 #: crates/coldplate-ui/src/controller/d5next/backup.rs
+#: crates/coldplate-ui/src/controller/d5next/names.rs
 #: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/settings/other_devices.rs
@@ -6158,6 +6183,7 @@ msgstr ""
 #: crates/coldplate-ipc/src/highflow/alarms.rs
 #: crates/coldplate-proto/src/d5next.rs
 #: crates/coldplate-ui/src/controller/d5next/display.rs
+#: crates/coldplate-ui/src/controller/d5next/names.rs
 #: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/names.rs
@@ -7763,10 +7789,12 @@ msgid "LED channel {0}: {1}"
 msgstr ""
 
 #. what an LED controller is called while it has no name
+#: crates/coldplate-ui/src/controller/d5next/names.rs
 #: crates/coldplate-ui/src/controller/name_copies.rs
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/quadro/names.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ui/ui/d5next-lighting.slint
 msgid "LED controller {0}"
 msgstr ""
 
@@ -8382,6 +8410,10 @@ msgstr[1] ""
 msgid "Lost the OCTO: {0}"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next/names.rs
+msgid "Lost the connection to the Coldplate service. The unsaved D5 NEXT names were discarded."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "Lost the connection while saving changes to {0}. Read the controller again and check the live outputs."
 msgstr ""
@@ -8902,6 +8934,8 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/settings/hotkeys.rs
 #: crates/coldplate-ui/src/controller/settings/profiles.rs
 #: crates/coldplate-ui/src/pages/model.rs
+#: crates/coldplate-ui/ui/d5next-lighting.slint
+#: crates/coldplate-ui/ui/d5next-pump.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/log-pages.slint
 #: crates/coldplate-ui/ui/overview-page.slint
@@ -8942,6 +8976,7 @@ msgid "Name in Home Assistant: {0}"
 msgstr ""
 
 #: collect_devices/source/Linux/testing.rs
+#: crates/coldplate-ui/src/controller/d5next/backup.rs
 #: crates/coldplate-ui/src/controller/highflow/backup.rs
 #: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/ui/app.slint
@@ -8954,6 +8989,14 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "Names restored."
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Names saved. Check cooling."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/d5next/names.rs
+msgid "Names with characters Coldplate could not put back exactly stay as they are on the D5 NEXT."
 msgstr ""
 
 #. a screen reader's name for the strip at the left edge that shows or hides the navigation
@@ -11306,6 +11349,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/devices.rs
 #: crates/coldplate-engine/src/web/devices/pump.rs
 #: crates/coldplate-ui/src/controller/d5next/backup.rs
+#: crates/coldplate-ui/src/controller/d5next/names.rs
 #: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/settings/other_devices.rs
@@ -11593,9 +11637,11 @@ msgstr ""
 msgid "RGBpx needs the same active LED controllers in the backup and on the device."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next/names.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/quadro/names.rs
+#: crates/coldplate-ui/ui/d5next-lighting.slint
 msgid "RGBpx strip"
 msgstr ""
 
@@ -11715,6 +11761,12 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Read only. You can change the aquaero with the lowest serial number."
+msgstr ""
+
+#: crates/coldplate-ipc/src/d5next/names.rs
+#: crates/coldplate-ui/src/controller/d5next/names.rs
+#: crates/coldplate-ui/src/demo/d5next.rs
+msgid "Read the D5 NEXT names again."
 msgstr ""
 
 #: crates/coldplate-engine/src/web/devices/pump.rs
@@ -12102,6 +12154,7 @@ msgstr ""
 msgid "Removed when you save."
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/workflow-profiles.slint
 msgid "Rename"
 msgstr ""
@@ -12168,6 +12221,7 @@ msgstr ""
 
 #. what a press of a button does to a value: it becomes what it starts with
 #: crates/coldplate-ipc/src/play.rs
+#: crates/coldplate-ui/ui/d5next-pump.slint
 #: crates/coldplate-ui/ui/quadro-names.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Reset"
@@ -12252,6 +12306,10 @@ msgstr ""
 msgid "Restore Original ({})"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next-pump.slint
+msgid "Restore Original Names"
+msgstr ""
+
 #. {} is the value the button brings back, such as "0.50 K"
 #: crates/coldplate-ui/ui/quadro-names.slint
 #: crates/coldplate-ui/ui/workflow-actions.slint
@@ -12261,6 +12319,10 @@ msgstr ""
 #. {} is the value the button brings back, such as "0.50 K"
 #: crates/coldplate-ui/ui/workflow-actions.slint
 msgid "Restore Previous ({})"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next-pump.slint
+msgid "Restore Previous Names"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
@@ -12611,11 +12673,13 @@ msgstr ""
 msgid "Save or discard the changes to {} first."
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next-pump.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 #: crates/coldplate-ui/ui/quadro-names.slint
 msgid "Save or discard the name before you change settings."
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next-pump.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 #: crates/coldplate-ui/ui/quadro-names.slint
 msgid "Save or discard the other changes first."
@@ -12674,8 +12738,16 @@ msgstr ""
 msgid "Saving lighting may also save an earlier unconfirmed pump change. Check the pump settings first and cooling after saving."
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next-pump.slint
+msgid "Saving names may also save an earlier unconfirmed pump change. Check the pump settings first and cooling after saving."
+msgstr ""
+
 #: crates/coldplate-ui/ui/aquastream-xt.slint
 msgid "Saving the fan power…"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Saving the names…"
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
@@ -13460,6 +13532,7 @@ msgstr ""
 #: crates/coldplate-ipc/src/d5next/backup.rs
 #: crates/coldplate-ui/src/controller/aquaero/software.rs
 #: crates/coldplate-ui/src/controller/d5next.rs
+#: crates/coldplate-ui/src/controller/d5next/names.rs
 #: crates/coldplate-ui/src/controller/highflow/names.rs
 #: crates/coldplate-ui/src/controller/name_copies.rs
 #: crates/coldplate-ui/src/controller/pump.rs
@@ -13970,6 +14043,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Straight line"
+msgstr ""
+
+#. opens and heads a dialog with the name of the RGBpx strip connected to a pump
+#: crates/coldplate-ui/ui/d5next-lighting.slint
+msgid "Strip Name"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
@@ -14542,6 +14620,7 @@ msgid "The D5 NEXT already uses this profile."
 msgstr ""
 
 #: crates/coldplate-engine/src/d5next.rs
+#: crates/coldplate-ui/src/controller/d5next/names.rs
 msgid "The D5 NEXT changed or disconnected. Read its settings again."
 msgstr ""
 
@@ -14575,8 +14654,18 @@ msgid "The D5 NEXT fan setting “{0}” is outside the known range."
 msgstr ""
 
 #: crates/coldplate-engine/src/d5next.rs
+#: crates/coldplate-engine/src/d5next/names.rs
 #: crates/coldplate-engine/src/d5next/profiles.rs
 msgid "The D5 NEXT has no hidraw device file."
+msgstr ""
+
+#: crates/coldplate-engine/src/d5next/names.rs
+#: crates/coldplate-ui/src/controller/d5next/names.rs
+msgid "The D5 NEXT names are unconfirmed. They may persist after a restart, and so may an earlier unconfirmed pump change. Check cooling and read the pump again before making another change."
+msgstr ""
+
+#: crates/coldplate-device/src/d5next.rs
+msgid "The D5 NEXT names read back differ from the write."
 msgstr ""
 
 #: crates/coldplate-ipc/src/d5next.rs
@@ -15367,6 +15456,7 @@ msgid "The desktop took the hotkeys: {0}"
 msgstr ""
 
 #. printed by coldplatectl
+#: crates/coldplate-ipc/src/d5next/names.rs
 #: crates/coldplate-ipc/src/highflow/names.rs
 #: crates/coldplate-ipc/src/quadro.rs
 #: crates/coldplatectl/src/highflow.rs
@@ -15466,6 +15556,11 @@ msgstr ""
 #. {1} a number of seconds
 #: crates/coldplate-engine/src/server.rs
 msgid "The drive {0} took longer than half a second to tell how full it is; its space values are left out for {1} s."
+msgstr ""
+
+#. on the page for a pump's own lighting, below the name of LED controller 1 of the strip connected to it
+#: crates/coldplate-ui/ui/d5next-lighting.slint
+msgid "The effect on this page belongs to the pump’s own LEDs, not to LED controller 1."
 msgstr ""
 
 #. about the saved maximum of the speed bar and the chart on a pump's or fan's page
@@ -16812,6 +16907,12 @@ msgstr ""
 msgid "The stored correction is outside ±10 %. Enter a value within this range to change it."
 msgstr ""
 
+#: crates/coldplate-ipc/src/d5next/names.rs
+#: crates/coldplate-ui/ui/d5next-lighting.slint
+#: crates/coldplate-ui/ui/d5next-pump.slint
+msgid "The stored name has characters Coldplate could not put back exactly. It stays unchanged."
+msgstr ""
+
 #. {0} and {1} are raw byte values from the QUADRO settings, not profile numbers
 #: crates/coldplate-ipc/src/quadro/windows.rs
 msgid "The stored profile byte differs: {0} on this QUADRO, {1} in the backup. The backup may come from another profile. Its meaning is unverified."
@@ -17342,6 +17443,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/highflow/backup.rs
 msgid "This backup belongs to another high flow NEXT. Select that meter and try again."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/d5next/names.rs
+msgid "This backup has no names. The names on the D5 NEXT stay."
 msgstr ""
 
 #. {0} is the profile in the backup and {1} the active profile reported by the QUADRO
@@ -18724,6 +18829,11 @@ msgstr ""
 msgid "Update the Coldplate service to read QUADRO settings."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next/names.rs
+#: crates/coldplate-ui/ui/d5next-pump.slint
+msgid "Update the Coldplate service to read and change D5 NEXT names."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/quadro-names.slint
 msgid "Update the Coldplate service to read and change QUADRO names."
@@ -19129,6 +19239,7 @@ msgstr ""
 
 #: crates/coldplate-engine/src/d5next.rs
 #: crates/coldplate-ipc/src/d5next.rs
+#: crates/coldplate-ipc/src/d5next/names.rs
 msgid "Wait for the D5 NEXT to finish starting."
 msgstr ""
 
@@ -19995,6 +20106,7 @@ msgstr ""
 msgid "curve point {0}"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next/names.rs
 #: crates/coldplate-ui/src/controller/quadro/names.rs
 msgid "default label"
 msgstr ""
@@ -22119,6 +22231,7 @@ msgstr ""
 #: crates/coldplate-ipc/src/values.rs
 #: crates/coldplate-ui/src/controller.rs
 #: crates/coldplate-ui/src/controller/d5next/display.rs
+#: crates/coldplate-ui/src/controller/d5next/names.rs
 #: crates/coldplate-ui/src/controller/d5next/profile.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs

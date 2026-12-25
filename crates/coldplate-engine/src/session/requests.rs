@@ -665,6 +665,8 @@ impl Session {
             | Request::SetAquaeroPoint { .. }
             | Request::SetAquaeroSoftware { .. } => Outcome::failed(tr("No aquaero is available.")),
             Request::ReadD5NextSettings { .. }
+            | Request::ReadD5NextNames { .. }
+            | Request::SetD5NextNames { .. }
             | Request::CalibrateD5Next { .. }
             | Request::SetD5NextAlarmLimit { .. }
             | Request::SetD5NextSensors { .. }

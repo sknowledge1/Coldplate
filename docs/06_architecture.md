@@ -319,7 +319,9 @@ Offer undo only when the firmware and whole current report match and the
 service can reverse the change exactly.
 For D5 NEXT and aquaero, a synced `.pending` pair records both reports
 before writing. Verification promotes it to `.bin`. Recovery checks the
-pair against current hardware.
+pair against current hardware. D5 NEXT names have their own files,
+`names-original.bin` and `names.pending`, `.interrupted` and `.bin`, so an
+undo of names never touches one of settings.
 
 ## The device is watched for restarts
 

@@ -1,7 +1,7 @@
 import { PlotPoint, AxisTick, ChartData, SourceChoice, DeviceReading, PropRow, FanReadings, DeviceView, ChannelName, SensorSetup, FanInput, FanSetup } from "state-shared.slint";
 import { QuadroLight, SensorFeed, QuadroChange } from "state-quadro.slint";
 import { FarbwerkPosition, FarbwerkSetup, FarbwerkUsbReadings, Farbwerk360Readings } from "state-farbwerk.slint";
-import { D5Setup, D5Readings } from "state-d5next.slint";
+import { D5Names, D5Setup, D5Readings } from "state-d5next.slint";
 import { LeakFeed, LeakReadings } from "state-leakshield.slint";
 import { HighFlowReadings, FlowMeterReadings, FlowVolume, FlowConfirmation, FlowAddress, FlowUsb, FlowSetup } from "state-highflow.slint";
 import { AmpinelReadings, PoweradjustReadings } from "state-meters.slint";
@@ -172,6 +172,11 @@ export global App {
     in property <bool> can-read-d5;
     in property <D5Setup> d5-setup;
     callback read-d5();
+    in property <bool> can-name-d5;
+    in property <D5Names> d5-names;
+    callback edit-d5-name(int, string);
+    callback try-d5-name(int, string) -> string;
+    callback change-d5-names(string);
     callback close-d5-backup();
     callback preview-d5-page(DeviceView);
     in-out property <int> d5-sensor;

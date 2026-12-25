@@ -81,6 +81,7 @@ count as part of their device.
 | D5 NEXT profiles | Simulated only: switching, renaming, saving and refusals near an alarm. The number's place matches the same recording. No real pump tested. |
 | D5 NEXT calibration | Simulated only: one offset, previous and original values, alarm limits and failed saves. No real pump tested. |
 | D5 NEXT flow sensor and correction | Simulated only: every sensor type, the correction, undo of an unknown pulse rate after a restart, a backup, a profile switch, an older service and the confirmation while the pump follows the flow. The pulse rates match a recording of the Windows software. No real pump or flow sensor tested. |
+| D5 NEXT names | Simulated only: all 14 names, refused characters, undo after a restart, a lost reply, a failed save, a backup, a profile switch and an older service. The places match a recording of the Windows software. No real pump tested. |
 | D5 NEXT settings | Simulated only: two pumps with different settings, a bad checksum and a disconnect. No real pump tested. |
 | farbwerk | Simulated only, with a [firmware 1009 sample](docs/devices/farbwerk-usb-protocol.md) from another project. Input modes and colours need physical checks. |
 | farbwerk 360 USB readings | Simulated only: four temperatures, 16 software sensors and firmware. The slot layout needs a hardware check. |

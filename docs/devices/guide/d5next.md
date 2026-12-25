@@ -20,6 +20,20 @@ output and asks you to confirm it. A restore does the same. An offset
 alone does not ask. Coldplate cannot start the flow calibration. An older service
 changes only the offset. This is untested on a real pump.
 
+**Name** on **Pump**, on **Fan** and for each tile on **Sensors** gives it
+your own name. On **RGBpx**, click the title of the strip or LED
+controller 1 below it. A name holds up to 23 plain characters without accents.
+Clear it to go back to the default label. The pages of this pump show the
+names. Other lists and the web page keep the default labels. Names and
+settings are saved separately, so save or discard one before you change
+the other. If the Coldplate service stops, an unsaved name is lost and the
+window says so. Saving names can also save an earlier unconfirmed pump change.
+Check the pump settings first. **Restore Previous Names** and **Restore
+Original Names** leave the settings alone, and switching profiles leaves
+the names alone. If a stored name has characters Coldplate could not put
+back exactly, it stays and the page says so. An older service cannot
+change names. This is untested on a real pump.
+
 **Flow** under **Pump → Mode** holds a flow from 50 to 300 l/h. It needs
 a flow reading. Without a sensor the pump shows no flow below 80 l/h.
 One pump without a reading stayed at its minimum power in this mode, so
@@ -50,6 +64,13 @@ counts as a new limit, even if it matches a previous one.
 The **Sensors** row restores the offset, the flow sensor and its
 correction. If the file holds a flow sensor Coldplate does not know, the
 sensor type on the pump stays and the page says so.
+
+The **Names** row restores the names. A backup from before Coldplate read
+names has none, and the names on the pump stay. If Coldplate cannot read
+the names, **System** says that a new backup leaves them out. An older
+Coldplate refuses a backup with names. Keep a backup from before the
+update in case you go back. It holds only the settings and opens in
+both versions.
 
 **Pump Setup** and **Fan Setup** hold the top of the speed scale. The
 pump allows up to 10,000 rpm and the fan 20,000 rpm. The speed bar and

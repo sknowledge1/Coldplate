@@ -1,4 +1,5 @@
 use super::profiles::stored;
+use super::undo::write_pair;
 use super::*;
 use coldplate_ipc::hex;
 use coldplate_proto::checksum::seal_report;
@@ -869,4 +870,59 @@ fn profiles_start_as_copies_and_an_undo_never_crosses_a_switch() {
     assert!(Group::Profile.same_choices(&review, &latest));
     review.profiles[1].name = "Other".into();
     assert!(!Group::Profile.same_choices(&review, &latest));
+}
+
+#[test]
+fn names_keep_their_own_undo_through_failed_saves_and_leave_the_settings_history_alone() {
+    use coldplate_ipc::d5next::names::Change;
+    use coldplate_proto::d5next::{NAMES_REPORT_ID, NAMES_REPORT_LEN, NameSlot, Names};
+
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("demo");
+    let named = |name: &str| {
+        let mut report = [0; NAMES_REPORT_LEN];
+        report[0] = NAMES_REPORT_ID;
+        report[2] = 3;
+        report[387..389].copy_from_slice(b"K\xfc");
+        seal_report(&mut report);
+        let mut names = Names::from_report(&report).unwrap();
+        names.set(NameSlot::Pump, name).unwrap();
+        names
+    };
+    let mut report = [0; SETTINGS_REPORT_LEN];
+    report[0] = SETTINGS_REPORT_ID;
+    seal_report(&mut report);
+    let settings = Settings::from_report(&report).unwrap();
+    let offered = |name| {
+        let seen = names::described(&Status::default(), &settings, &named(name), &dir);
+        let single = |changes: Vec<Change>| {
+            assert!(changes.iter().all(|change| change.slot == "pump"));
+            changes.into_iter().next().map(|change| change.name)
+        };
+        (single(seen.previous), single(seen.original))
+    };
+    let some = |name: &str| Some(name.to_owned());
+    let pending = dir.join("names.pending");
+    let keep = |from, to| names::keep(root.path(), "demo", &named(from), &named(to)).unwrap();
+
+    let first = keep("", "Loop");
+    confirm_pair(&pending, &first).unwrap();
+    assert_eq!(offered("Loop"), (some(""), some("")));
+    let lost = keep("Loop", "Lost");
+    let unsure = staged_transfer::<()>(&pending, &lost, || {
+        Err(Failure::Unconfirmed(names::uncertain()))
+    });
+    assert!(matches!(unsure, Err(Failure::Unconfirmed(_))));
+    assert_eq!(offered("Lost"), (some("Loop"), some("")));
+    assert_eq!(offered("Loop"), (some(""), some("")));
+    let refused = keep("Lost", "Refused");
+    let stopped = staged_transfer::<()>(&pending, &refused, || Err(Failure::Refused(changed())));
+    assert!(matches!(stopped, Err(Failure::Refused(_))));
+    assert_eq!(offered("Lost"), (some("Loop"), some("")));
+    assert_eq!(offered("Refused"), (None, some("")));
+    assert_eq!(offered(""), (None, None));
+    assert!(!dir.join("original.bin").exists());
+    let mut snapshot = Snapshot::new(&Status::default(), &settings);
+    recall(&dir, &settings, &mut snapshot);
+    assert_eq!(snapshot, Snapshot::new(&Status::default(), &settings));
 }

@@ -28,6 +28,7 @@ export component FanValue inherits HorizontalLayout {
     in property <int> value;
     in property <bool> temperature;
     in property <int> slot;
+    in property <bool> enabled: true;
     in property <length> field-width: 82px;
     in property <length> label-width;
     in property <bool> show-unit: true;
@@ -42,6 +43,7 @@ export component FanValue inherits HorizontalLayout {
     Note { text: root.label; min-width: Math.max(root.label-width, self.preferred-width); }
     ControllerInput {
         width: root.field-width;
+        enabled: root.enabled;
         scope: root.session + root.slot;
         label: root.label;
         spec: root.spec;
@@ -71,6 +73,7 @@ export component FinePowerSlider inherits PowerSlider {
 export component PowerPreset inherits HorizontalLayout {
     in property <int> session;
     in property <int> value;
+    in property <bool> enabled: true;
     in property <InputSpec> spec: ControllerSpecs.power("power");
     callback edited(string, int);
 
@@ -83,6 +86,7 @@ export component PowerPreset inherits HorizontalLayout {
     }
     ControllerInput {
         width: 82px;
+        enabled: root.enabled;
         scope: root.session;
         label: @tr("Output power");
         spec: root.spec;
@@ -94,6 +98,7 @@ export component PowerPreset inherits HorizontalLayout {
         horizontal-stretch: 0;
     }
     FinePowerSlider {
+        enabled: root.enabled;
         spec: root.spec;
         value: root.value;
         edited(value) => { root.edited(root.spec.key, value); }

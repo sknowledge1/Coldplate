@@ -114,7 +114,10 @@ impl Controller {
         let target = self.d5_target()?;
         Some((
             self.d5.query,
-            target.backup(&self.d5.snapshot.as_ref()?.current()?),
+            target.backup_with(
+                &self.d5.snapshot.as_ref()?.current()?,
+                self.d5.names.current().as_ref(),
+            ),
         ))
     }
 
@@ -173,9 +176,10 @@ impl Controller {
         let app = window.global::<App>();
         let mut setup = app.get_d5_setup();
         setup.backup = BackupSetup {
-            ready: true,
+            ready: !app.get_d5_names().reading,
             ..Default::default()
         };
+        let missing = self.d5_names_missing(&app);
         if let Some(file) = self
             .d5
             .backup
@@ -187,12 +191,14 @@ impl Controller {
                 .current()
                 .filter(|current| file.data.keeps_unknown(current))
                 .map(|_| tr("Unknown settings differ. Coldplate leaves them unchanged."));
-            let notes: Vec<_> = unknown
+            let notes: Vec<_> = missing
                 .into_iter()
+                .chain(unknown)
                 .chain(kept_sensor(&file.data, snapshot))
+                .chain(self.d5_names_kept(&file.data))
                 .collect();
             setup.backup.note = notes.join("\n").into();
-            let pages = [
+            let mut pages = [
                 (DeviceView::Pump, tr("Pump")),
                 (DeviceView::Fans, tr("Fan")),
                 (DeviceView::Rgbpx, "RGBpx".into()),
@@ -224,15 +230,37 @@ impl Controller {
                     None => Ok(None),
                 };
                 crate::files::backup_page(view, label, count)
-            });
+            })
+            .to_vec();
+            let names = self
+                .d5_names_in(&app, &file.data)
+                .map(|changes| Some(changes.len()).filter(|&count| count > 0));
+            pages.push(crate::files::backup_page(
+                DeviceView::Names,
+                tr("Names"),
+                names,
+            ));
             setup.backup.pages = pages.as_slice().into();
         } else {
             self.d5.backup = None;
+            setup.backup.note = missing.unwrap_or_default().into();
         }
         app.set_d5_setup(setup);
     }
 
     pub(in crate::controller) fn preview_d5_page(&mut self, view: DeviceView) {
+        if view == DeviceView::Names {
+            if let (Some(window), Some(target), Some(file)) =
+                (self.window.upgrade(), self.d5_target(), &self.d5.backup)
+                && file.data.device == target
+                && let app = window.global::<App>()
+                && let Ok(changes) = self.d5_names_in(&app, &file.data)
+                && !changes.is_empty()
+            {
+                self.preview_d5_names(&app, &changes);
+            }
+            return;
+        }
         let (Some(window), Some(target), Some(area), Some(snapshot), Some(file)) = (
             self.window.upgrade(),
             self.d5_target(),

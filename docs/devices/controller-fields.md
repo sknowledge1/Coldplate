@@ -15,7 +15,7 @@ lists the firmware of each recorded model.
 | aquastream ULTIMATE | `f00b` | 1 · 104 | — | — | — |
 | VISION | `f00c` | — | — | — | — |
 | QUADRO | `f00d` | 1 · (min 161) | 3 · 961 | 8 · 1013 | feature-02 |
-| D5 NEXT | `f00e` | 1 · (min 118) | 3 · 809 | — | feature-02 |
+| D5 NEXT | `f00e` | 1 · (min 118) | 3 · 809 | 8 · 773 | feature-02 |
 | farbwerk 360 | `f010` | 1 · 182 (min 90) | 3 · 1666 | — | output-02 |
 | OCTO | `f011` | 1 · 327 | 3 · 1631 | 8 · 1013 | output-02 |
 | high flow NEXT | `f012` | 1 · 164 (min 117) | 3 · 682 | 8 · 773 | output-02 |

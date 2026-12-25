@@ -182,8 +182,60 @@ effect. With an older service the window changes only the switch,
 brightness and base colour. The brightness of a base colour then goes to
 `0xED`, as it did before.
 
+## Names report `0x08`
+
+Shared HID feature, 773 bytes. The recorded report begins `08 00 03`.
+Slot `n` starts at `3 + 24n` and holds 24 bytes, padded with zeros.
+Coldplate shows its default label for an empty slot. The CRC covers bytes 1 to 770, as in
+the settings report.
+
+| Slots | Names |
+|---|---|
+| 0, 1 | Fan, pump |
+| 8 | LED controller 1 |
+| 16, 17 | Coolant, flow |
+| 22 | LED strip |
+| 24..31 | Software sensors 1..8 |
+
+The slots come from the [recording](https://github.com/sknowledge1/virtual_devices/pull/15)
+of firmware 1027. The Windows software took up to 23 characters for the
+fan, pump, coolant, strip and controller 1. For the other slots that
+limit is **assumed**. The remaining slots, the character set and the two
+bytes after the ID on other firmware are open.
+
+Coldplate writes 1 to 23 printable ASCII characters, or an empty slot.
+A slot with other bytes, or with text after its first zero, stays byte
+for byte. The window refuses to edit it, because it could not undo the
+change exactly.
+
+Requests to read and change names exist from protocol 72. An older
+service gets none, and the window asks for an update. A change names the
+reviewed settings, names, firmware and power-up count. The service
+refuses it if one of them differs, an alarm is active, the coolant has no
+reading, or it is at or above the enabled limit.
+
+1. Send feature `0x08` once and read back `0x08` at once.
+2. Wait 3.8 s, then read `0x08` and `0x03` and compare both. Save as for
+   settings. The save covers the whole device, so it can also keep an
+   earlier unconfirmed settings change. The page and the review say so.
+3. Read and compare both reports again.
+
+Every status report that arrives from the first read to the end is
+checked for an alarm, a missing coolant reading and the enabled limit, as
+in a settings save. After step 1 such a report, a difference or a lost
+reply leaves the names unconfirmed. The service does not save or send them
+again.
+
+Names have their own first and last pair beside the settings pairs, in
+`names-original.bin` and `names.bin`. Undoing one leaves the other alone.
+A window that knows the names report puts all of it in a device backup if
+the service has protocol 72 and could read it. Otherwise the backup holds
+only the settings, and **System** says so. A restore takes the 14 slots
+above and skips those it could not undo. Older windows refuse a backup
+with names.
+
 ## Not used
 
-Names (`0x08` on OCTO) and remaining bytes are open.
+Remaining bytes are open.
 Coldplate skips bulk software sensors `0x04` (open-aqua notes 51 bytes,
 code 67).

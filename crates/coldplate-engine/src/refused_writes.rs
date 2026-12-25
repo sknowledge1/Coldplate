@@ -22,6 +22,7 @@ const _: fn() = || {
     refused!(coldplate_device::aquastream_xt::apply);
     refused!(<dyn coldplate_device::aquastream_xt::Port>::send);
     refused!(<coldplate_device::d5next::D5Next>::write_settings);
+    refused!(<coldplate_device::d5next::D5Next>::write_names);
     refused!(<coldplate_device::d5next::D5Next>::save);
     refused!(<coldplate_device::farbwerk360::Farbwerk360>::write_settings);
     refused!(<coldplate_device::farbwerk360::Farbwerk360>::save);

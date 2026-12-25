@@ -55,6 +55,7 @@ component Row inherits HorizontalLayout {
 export component ControllerSpeed inherits VerticalLayout {
     in property <int> scope;
     in property <FanConfig> fan;
+    in property <bool> enabled: true;
     in property <int> choice: root.fan.speed-choice;
     callback chosen(int);
     callback edited(string, int);
@@ -64,6 +65,7 @@ export component ControllerSpeed inherits VerticalLayout {
         Name { text: @tr("Controller speed"); }
         Picker {
             width: 210px;
+            enabled: root.enabled;
             label: @tr("Controller speed");
             choices: [
                 // i18n: the fastest of five speeds a controller reacts at; +2 counts the steps above normal
@@ -90,6 +92,7 @@ export component ControllerSpeed inherits VerticalLayout {
                 text: [@tr("Factor P"), @tr("Factor I"), @tr("Factor D")][index];
             }
             ControllerInput {
+                enabled: root.enabled;
                 scope: root.scope;
                 label: factor.text;
                 spec: gain;
@@ -98,6 +101,7 @@ export component ControllerSpeed inherits VerticalLayout {
             }
             if index == 2: Label { text: @tr("D reset time"); }
             if index == 2: ControllerInput {
+                enabled: root.enabled;
                 scope: root.scope;
                 label: @tr("D reset time");
                 spec: Editors.octo-reset-time;
@@ -112,6 +116,7 @@ export component ControllerSpeed inherits VerticalLayout {
                 text: @tr("Hysteresis, K");
             }
             ControllerInput {
+                enabled: root.enabled;
                 scope: root.scope;
                 label: @tr("Hysteresis, K");
                 spec: Editors.octo-hysteresis;
@@ -146,6 +151,7 @@ export component OutputMode inherits Panel {
     in property <bool> has-flow;
     in property <string> measured-flow;
     in property <bool> pending;
+    in property <bool> enabled: true;
     callback edited(string, int);
     callback make-curve(from: int, to: int, low: int, high: int, shape: int);
     property <FanConfig> fan: root.setup.fan;
@@ -153,6 +159,7 @@ export component OutputMode inherits Panel {
     // i18n: how a fan output is driven
     title: @tr("Mode");
     ModeTiles {
+        enabled: root.enabled;
         mode: root.fan.mode;
         has-flow: root.has-flow;
         chosen(mode) => { root.edited("mode", mode); }
@@ -162,6 +169,7 @@ export component OutputMode inherits Panel {
         background: Theme.line;
     }
     if root.fan.mode == 0: PowerPreset {
+        enabled: root.enabled;
         session: root.session;
         value: root.fan.power;
         edited(field, value) => { root.edited(field, value); }
@@ -172,6 +180,7 @@ export component OutputMode inherits Panel {
         alignment: start;
         spacing: 40px;
         AlarmLimit {
+            enabled: root.enabled;
             label: @tr("Target flow");
             unit: Units.flow-unit;
             field-width: 82px;
@@ -187,6 +196,7 @@ export component OutputMode inherits Panel {
         if root.measured-flow != "": Note { text: "\{@tr("Measured flow")}: \{root.measured-flow}"; }
     }
     if root.fan.mode == 1: FanValue {
+        enabled: root.enabled;
         session: root.session;
         label: @tr("Target temperature");
         label-width: TargetControl.names;
@@ -197,6 +207,7 @@ export component OutputMode inherits Panel {
         changed-value(field, value) => { root.edited(field, value); }
     }
     if root.fan.mode == 1: ControllerSpeed {
+        enabled: root.enabled;
         scope: root.session;
         fan: root.fan;
         chosen(index) => {
@@ -208,6 +219,7 @@ export component OutputMode inherits Panel {
     if root.fan.mode == 1 && root.speed-problem != "": Notice { warning: true; text: root.speed-problem; }
     if TargetControl.overflows(root.fan): OverflowWarning { fan: root.fan; untested: true; }
     if root.fan.mode == 2: CurveEditor {
+        enabled: root.enabled;
         setup: root.setup;
         session: root.session;
         pending: root.pending;

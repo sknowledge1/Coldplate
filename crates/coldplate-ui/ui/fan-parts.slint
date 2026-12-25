@@ -7,6 +7,7 @@ export component ModeTiles inherits HorizontalLayout {
     in property <int> mode;
     in property <[FollowChoice]> follow;
     in property <bool> has-flow;
+    in property <bool> enabled: true;
     callback chosen(mode: int);
     property <int> cursor: -1;
     property <[string]> names: root.has-flow ? [@tr("Power preset"), @tr("Target temperature"), @tr("Curve controller"), @tr("Flow")]
@@ -22,6 +23,7 @@ export component ModeTiles inherits HorizontalLayout {
     padding-left: 5px;
     for name[place] in root.names: ModeTile {
         text: name;
+        enabled: root.enabled;
         icon: root.icons[place];
         selected: root.mode == place;
         cursor: root.cursor == place;
@@ -49,6 +51,7 @@ export component ModeTiles inherits HorizontalLayout {
                 y: Math.floor(place / tiles.per-row) * 80px;
                 small: true;
                 text: choice.name;
+                enabled: root.enabled;
                 icon: Icons.fan;
                 selected: root.mode == choice.mode;
                 cursor: root.cursor == 3 + place;
