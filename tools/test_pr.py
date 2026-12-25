@@ -9,15 +9,18 @@ COMPARED = """- Reference: The virtual OCTO's fan page
 SMALL = "Small change.\n## Why\nA typo.\n## What this changes\nThe label.\n## How it was checked\nRead it."
 
 
-def problems(answer):
+def problems(answer, summary="The label."):
     headings = [line for line in lint["TEMPLATE"].read_text().splitlines() if line.startswith("## ")]
-    return list(lint["warnings"]("\n".join(heading + "\nChecked." for heading in headings) + "\n" + answer))
+    filled = "\n".join(heading + "\nChecked." for heading in headings)
+    changes = "## What this changes\n"
+    return list(lint["warnings"](filled.replace(changes + "Checked.", f"{changes}{summary}\n{answer}")))
 
 
 class PullRequest(unittest.TestCase):
     def test_a_window_change_is_compared(self):
         for answer in (COMPARED, "No window change."):
             self.assertEqual(problems(answer), [])
+            self.assertTrue(problems(answer, ""), answer)
         for answer in ("", "<!-- No window change. -->", "~~~\n" + COMPARED + "\n~~~", COMPARED + "\nNo window change.",
                        COMPARED.replace("None", "TBD"), COMPARED.partition("- Missing")[0], "No window change.\n![demo](a.png)"):
             self.assertTrue(problems(answer), answer)

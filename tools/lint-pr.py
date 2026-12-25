@@ -26,6 +26,7 @@ def visible_lines(text):
 
 
 FIELDS = ("Reference", "Remaining differences", "Missing evidence")
+PARITY = re.compile(rf"no window change\.?$|- ({'|'.join(FIELDS)}):", re.I)
 PLACEHOLDERS = {"", "todo", "tbd", "...", "…", "-", "?"}
 
 
@@ -79,7 +80,7 @@ def warnings(body):
                 unfinished = True
         elif FOOTER.match(line):
             footer = True
-        elif line.casefold() not in {"todo", "tbd", "...", "…"}:
+        elif line.casefold() not in {"todo", "tbd", "...", "…"} and not PARITY.match(line):
             answers.add(section)
 
     missing = [name for name in headings if name != OPTIONAL and name not in answers]
