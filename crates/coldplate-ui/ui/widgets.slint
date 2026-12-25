@@ -1030,9 +1030,11 @@ export component ModeTile inherits Rectangle {
     touch := TouchArea {
         enabled: root.enabled;
         clicked => {
-            root.clicked();
+            exit.leave();
         }
     }
+
+    exit := FieldExit { left => { root.clicked(); } }
 
     keys := KeyFocus {
         enabled: root.enabled;
