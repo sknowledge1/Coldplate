@@ -160,6 +160,17 @@ impl SavedChart {
     }
 }
 
+enum Deletion {
+    Stretch {
+        log: String,
+        value: String,
+        from: u64,
+        to: u64,
+    },
+    Readings(String),
+    Log(String),
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Chart {
     series: Vec<Series>,
@@ -190,7 +201,7 @@ pub(super) struct DataState {
     source_query: Query,
     held: Option<(Option<u64>, Option<u64>, u64)>,
     held_query: u32,
-    deleting: Option<(String, String, u64, u64)>,
+    deleting: Option<Deletion>,
     query: u32,
     demo_chart: bool,
     named: bool,
@@ -815,10 +826,27 @@ impl Controller {
         self.send_logs();
     }
 
+    fn ask_to_delete(&mut self, deletion: Deletion, question: &str) {
+        self.data.deleting = Some(deletion);
+        if let Some(window) = self.window.upgrade() {
+            window.global::<Data>().set_question(question.into());
+        }
+    }
+
     pub(super) fn delete_log(&mut self) {
         let Some(index) = self.selected_log() else {
             return;
         };
+        let log = &self.data.logs[index].log;
+        // i18n: asked before deleting; {0} is the name of a data log
+        let question = trf(
+            "The log {0} and all its readings are deleted for good. Delete them?",
+            &[&log.name],
+        );
+        self.ask_to_delete(Deletion::Log(log.id.clone()), &question);
+    }
+
+    fn drop_log(&mut self, index: usize) {
         self.data.logs.remove(index);
         if let Some(window) = self.data_global() {
             let last = self.data.logs.len().saturating_sub(1);
@@ -833,10 +861,13 @@ impl Controller {
         let Some(index) = self.selected_log() else {
             return;
         };
-        let log = self.data.logs[index].log.id.clone();
-        self.send(Request::ClearLog { log }, Awaiting::Other);
-        self.query_log();
-        self.source_selected();
+        let log = &self.data.logs[index].log;
+        // i18n: asked before deleting; {0} is the name of a data log
+        let question = trf(
+            "All readings of the log {0} are deleted for good. Delete them?",
+            &[&log.name],
+        );
+        self.ask_to_delete(Deletion::Readings(log.id.clone()), &question);
     }
 
     pub(super) fn set_log_setting(&mut self, key: &str, text: &str) {
@@ -1181,10 +1212,14 @@ impl Controller {
                         &time_label(to, true),
                     ],
                 );
-                self.data.deleting = Some((self.data.logs[log].log.id.clone(), value, from, to));
-                if let Some(window) = self.window.upgrade() {
-                    window.global::<Data>().set_question(question.into());
-                }
+                let log = self.data.logs[log].log.id.clone();
+                let stretch = Deletion::Stretch {
+                    log,
+                    value,
+                    from,
+                    to,
+                };
+                self.ask_to_delete(stretch, &question);
                 return;
             }
             _ => {}
@@ -1251,12 +1286,27 @@ impl Controller {
         if let Some(window) = self.window.upgrade() {
             window.global::<Data>().set_question(SharedString::new());
         }
-        let Some((log, value, from, to)) = self.data.deleting.take() else {
-            return;
+        let (log, value, from, to) = match self.data.deleting.take().filter(|_| yes) {
+            None => return,
+            Some(Deletion::Log(id)) => {
+                if let Some(index) = self.data.logs.iter().position(|state| state.log.id == id) {
+                    self.drop_log(index);
+                }
+                return;
+            }
+            Some(Deletion::Readings(log)) => {
+                self.send(Request::ClearLog { log }, Awaiting::Other);
+                self.query_log();
+                self.source_selected();
+                return;
+            }
+            Some(Deletion::Stretch {
+                log,
+                value,
+                from,
+                to,
+            }) => (log, value, from, to),
         };
-        if !yes {
-            return;
-        }
         self.send(
             Request::DeleteLogData {
                 log: log.clone(),

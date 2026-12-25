@@ -2364,21 +2364,23 @@ impl Controller {
             return;
         };
         let source = (!id.is_empty()).then(|| id.to_string());
-        self.send_host_source(sensor, source, false);
+        self.ask_before_feed(Request::SetSoftwareSensor {
+            sensor,
+            source,
+            confirmed: false,
+        });
     }
 
     fn set_software_scale(&mut self, sensor: i32, scale: i32, offset: i32) {
         let Ok(sensor) = u8::try_from(sensor) else {
             return;
         };
-        self.send(
-            Request::SetSoftwareSensorScale {
-                sensor,
-                scale: f64::from(scale) / 1000.0,
-                offset: f64::from(offset) / 1000.0,
-            },
-            Awaiting::Other,
-        );
+        self.ask_before_feed(Request::SetSoftwareSensorScale {
+            sensor,
+            scale: f64::from(scale) / 1000.0,
+            offset: f64::from(offset) / 1000.0,
+            confirmed: false,
+        });
     }
 
     fn set_flow_sensor(&mut self, sensor: i32, coolant: i32, fittings: i32) {

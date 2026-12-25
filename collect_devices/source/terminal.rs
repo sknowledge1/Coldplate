@@ -488,7 +488,10 @@ mod tests {
     use crate::demo;
     #[cfg(target_os = "linux")]
     use crate::send::tests::save_in;
-    use crate::send::tests::{server::Pretend, tested};
+    use crate::send::tests::{
+        server::{Pretend, opened},
+        tested,
+    };
 
     const ALARMS: &str = if cfg!(target_os = "linux") { "2\n" } else { "" };
     const NO_TESTS: &str = if cfg!(target_os = "linux") {
@@ -618,6 +621,7 @@ mod tests {
             .unwrap()
             .unwrap();
         talk.share(Saved::unsaved(&package), false).unwrap();
+        assert_eq!(opened(), ["https://github.com/login/device"; 2]);
         let said = String::from_utf8(talk.output).unwrap();
         assert!(said.contains("public copy of the project"), "{said}");
         assert!(said.contains("Nothing was sent."), "{said}");
