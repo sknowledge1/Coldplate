@@ -270,4 +270,4 @@ for page in $pages; do
         pictures+=("$page light ${args[*]}" "$page dark ${args[*]}")
     fi
 done
-printf '%s\0' "${pictures[@]}" | xargs -0 -n 1 -P "$jobs" bash -c 'draw "$1"' _ || exit 1
+printf '%s\0' "${pictures[@]}" | xargs -0 -n 1 -P "$jobs" bash -c "draw \"\$1\"" _ || exit 1
