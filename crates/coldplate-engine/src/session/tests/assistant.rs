@@ -914,7 +914,15 @@ fn lost_feed_write(names: bool, unsafe_route: bool) {
         ..FanOverride::default()
     };
     assert_eq!(
-        handle(&mut f, Request::SetOverride { fan: 8, settings }).reply,
+        handle(
+            &mut f,
+            Request::SetOverride {
+                fan: 8,
+                settings,
+                confirmed: false
+            }
+        )
+        .reply,
         [Event::Done]
     );
     f.port.lose_answers = true;

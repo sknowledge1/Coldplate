@@ -546,7 +546,14 @@ fn a_failed_packet_stops_the_sample_and_leaves_the_start_profile_for_the_next_on
         input_offset: 1.5,
         ..FanOverride::default()
     };
-    handle(&mut f, Request::SetOverride { fan: 8, settings });
+    handle(
+        &mut f,
+        Request::SetOverride {
+            fan: 8,
+            settings,
+            confirmed: false,
+        },
+    );
     f.port.writes.clear();
     let sample = |f: &mut Fixture, time| {
         f.session.sample(

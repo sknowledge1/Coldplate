@@ -53,6 +53,7 @@ export global Octo {
     in property <float> curve-now;
     callback curve-resized(width: length, height: length);
     callback curve-pressed(x: float, y: float);
+    callback curve-chosen();
     callback curve-dragged(x: float, y: float);
     callback curve-released();
     callback make-curve(from: int, to: int, low: int, high: int, shape: int);

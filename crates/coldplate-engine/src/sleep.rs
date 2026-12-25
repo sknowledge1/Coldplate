@@ -1,4 +1,7 @@
-use zbus::blocking::{Connection, MessageIterator};
+use std::time::Duration;
+
+use coldplate_ipc::Power;
+use zbus::blocking::{Connection, MessageIterator, connection};
 use zbus::zvariant::OwnedFd;
 use zbus::{MatchRule, message};
 
@@ -7,6 +10,8 @@ use crate::threads;
 const LOGIN: &str = "org.freedesktop.login1";
 const LOGIN_PATH: &str = "/org/freedesktop/login1";
 const MANAGER: &str = "org.freedesktop.login1.Manager";
+
+const ANSWER_WAIT: Duration = Duration::from_secs(25);
 
 pub enum Sleep {
     Going(Option<OwnedFd>),
@@ -21,6 +26,26 @@ pub fn watch(send: impl Fn(Sleep) -> bool + Send + 'static) {
     });
     if let Err(error) = started {
         eprintln!("cannot follow the computer going to sleep: {error}");
+    }
+}
+
+pub fn ask(what: Power) -> Result<(), String> {
+    let method = match what {
+        Power::ShutDown => "PowerOff",
+        Power::Restart => "Reboot",
+        Power::Suspend => "Suspend",
+        Power::Hibernate => "Hibernate",
+    };
+    let call = || {
+        connection::Builder::system()?
+            .method_timeout(ANSWER_WAIT)
+            .build()?
+            .call_method(Some(LOGIN), LOGIN_PATH, Some(MANAGER), method, &(false,))
+    };
+    match call() {
+        Ok(_) => Ok(()),
+        Err(zbus::Error::MethodError(_, Some(problem), _)) => Err(problem),
+        Err(error) => Err(error.to_string()),
     }
 }
 
