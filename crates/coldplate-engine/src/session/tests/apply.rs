@@ -488,8 +488,8 @@ fn an_import_that_an_override_makes_slower_needs_the_warning() {
         }
         request
     };
-    for unseen in [[(1, 4500)], [(8, 4800)]] {
-        let request = warned(&f, &unseen);
+    for unseen in [&[][..], &[(1, 4500)], &[(8, 4800)]] {
+        let request = warned(&f, unseen);
         let refused = handle(&mut f, request).reply;
         assert!(matches!(&refused[..], [Event::Failed { .. }]));
         assert!(f.port.log.is_empty(), "{:?}", f.port.log);

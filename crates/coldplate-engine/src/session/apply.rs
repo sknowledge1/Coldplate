@@ -4,7 +4,8 @@ use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::octo::{Alarm, Change, Review, touched};
 use coldplate_ipc::{Event, Request, hex, is_pump, pumps};
 use coldplate_proto::octo::{
-    Fan, NameSlot, Names, Settings, Status, alarm_settings_differ, alarms_raised_at_once,
+    Fan, NameSlot, Names, OVERRIDE_CHANNELS, Override, Settings, Status, alarm_settings_differ,
+    alarms_raised_at_once,
 };
 
 use super::writes::{Keeping, keep_before};
@@ -127,12 +128,17 @@ impl Session {
                 let shown = self.reading.0.as_ref().map(Status::overrides);
                 let held = self.overrides_unseen.or(shown).unwrap_or_default();
                 let floors = guard::import_floors(&device.settings, &settings, &held);
-                let unseen = if lower {
-                    !seen.is_empty() && guard::unseen_floor(&seen, &floors)
-                } else {
-                    !floors.is_empty()
+                let seen = match (lower, seen.is_empty()) {
+                    (false, _) => Vec::new(),
+                    (true, false) => seen,
+                    (true, true) => {
+                        let neutral = [Override::NONE; OVERRIDE_CHANNELS];
+                        guard::import_floors(&device.settings, &settings, &neutral)
+                    }
                 };
-                if unseen || risks(&settings).iter().map(Alarm::from).ne(alarms) {
+                if guard::unseen_floor(&seen, &floors)
+                    || risks(&settings).iter().map(Alarm::from).ne(alarms)
+                {
                     return Err(stale());
                 }
                 if let Some(incoming) = incoming {
