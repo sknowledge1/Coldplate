@@ -12020,10 +12020,6 @@ msgstr ""
 msgid "Reconnect the OCTO to check which outputs drive pumps before linking the unverified poweradjust 3 output reading."
 msgstr ""
 
-#: crates/coldplate-engine/src/session/overrides.rs
-msgid "Reconnect the OCTO to check which outputs drive pumps before linking “Set power” of an aquaero 4."
-msgstr ""
-
 #. coldplatectl record, before the reports; {0} is a device name such as OCTO, {1} a device file such as /dev/hidraw3, {2} a number of seconds
 #: crates/coldplatectl/src/record.rs
 msgid "Recording {0} at {1} for {2} s. Nothing is sent to it."
@@ -22557,22 +22553,17 @@ msgid "“Set power” is what the aquaero 4 has stored for a fan. It is not a m
 msgstr ""
 
 #: crates/coldplate-engine/src/session/overrides.rs
+msgid "“Set power” of an aquaero 4 is a stored setting, not a measured output, so it cannot change the speed of a fan or pump or the brightness of a strip."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/overrides.rs
 msgid "“Set power” of an aquaero 4 is a stored setting, not a measured output, so it cannot choose a global profile."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/overrides.rs
-msgid "“Set power” of an aquaero 4 is a stored setting, not a measured output, so it cannot feed a software sensor of an aquaero or QUADRO."
+msgid "“Set power” of an aquaero 4 is a stored setting, not a measured output, so it cannot feed a software sensor."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/overrides.rs
 msgid "“Set power” of an aquaero 4 is a stored setting, not a measured output, so it cannot trigger an output action that sets an input or loads a profile."
-msgstr ""
-
-#. {0} is the output number of the affected pump
-#: crates/coldplate-engine/src/session/overrides.rs
-msgid "“Set power” of an aquaero 4 is a stored setting, not a measured output. Choose another source for the pump on output {0} or the fan it follows."
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/overrides.rs
-msgid "“Set power” of an aquaero 4, a stored setting, can affect pump speed. Before removing a link, check that the underlying controller can run the pump safely without it."
 msgstr ""

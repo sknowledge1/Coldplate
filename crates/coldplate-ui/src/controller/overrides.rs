@@ -1,5 +1,5 @@
 use coldplate_ipc::i18n::{tr, tr_later, tr_static, trf};
-use coldplate_ipc::pumps::{Marks, UnprovenOutput, affected_pump};
+use coldplate_ipc::pumps::{Marks, affected_pump, follows_set_power, reads_set_power};
 use coldplate_ipc::values::{self, Source};
 use coldplate_ipc::{FanOverride, Request};
 use coldplate_proto::octo::{Fan, NameSlot, SoftwareSensor};
@@ -59,7 +59,6 @@ impl Controller {
         };
         let mut pumps = Vec::new();
         let mut routes = Vec::new();
-        let mut why = Vec::new();
         for link in links {
             if link.sensor.is_none() && !settings.mode(link.fan).controls_itself() {
                 continue;
@@ -94,23 +93,12 @@ impl Controller {
             if !routes.contains(&route) {
                 routes.push(route);
             }
-            if !why.contains(&link.output) {
-                why.push(link.output);
-            }
         }
         if !pumps.is_empty() {
-            for output in why {
-                pumps.insert(0, tr(match output {
-                    UnprovenOutput::Poweradjust3 => tr_later(
-                        "The unverified poweradjust 3 output reading can affect pump speed. \
-                         Before removing a link, check that the underlying controller can run the pump safely without it.",
-                    ),
-                    UnprovenOutput::Aquaero4SetPower => tr_later(
-                        "“Set power” of an aquaero 4, a stored setting, can affect pump speed. \
-                         Before removing a link, check that the underlying controller can run the pump safely without it.",
-                    ),
-                }));
-            }
+            pumps.insert(0, tr(
+                "The unverified poweradjust 3 output reading can affect pump speed. \
+                 Before removing a link, check that the underlying controller can run the pump safely without it.",
+            ));
             pumps.extend(routes);
         }
         octo.set_poweradjust_warning(pumps.join("\n").into());
@@ -347,6 +335,9 @@ impl Controller {
             Some(parts) => now.linked_to_inputs(output.number() as u8, parts),
             None => over.clone(),
         };
+        if follows_set_power(&next, &self.host_sources, self.play.confirmed_sensors()) {
+            return None;
+        }
         Marks::new(settings, names, &self.pump_marks).slowed_by_override(output, &now, &next)
     }
 
@@ -379,6 +370,10 @@ impl Controller {
         ) else {
             return Vec::new();
         };
+        let (feeds, sensors) = (&self.host_sources, self.play.confirmed_sensors());
+        if next.is_some_and(|id| reads_set_power(&format!("host/{id}"), feeds, sensors)) {
+            return Vec::new();
+        }
         let now = self
             .host_sources
             .get(sensor.index())
@@ -406,6 +401,7 @@ impl Controller {
 
     pub(super) fn override_can_follow(&self, part: usize, id: &str) -> bool {
         values::can_drive_override(id)
+            && !reads_set_power(id, &[], &[])
             && Source::parse(id, &self.host_sensors, &self.host_sources)
                 .and_then(|source| source.unit(&self.host_sensors, &self.host_sources))
                 .is_some_and(|unit| FanOverride::takes(part, unit))

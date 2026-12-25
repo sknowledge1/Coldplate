@@ -23,31 +23,12 @@ pub fn chain(settings: &Settings, pump: Fan) -> Vec<Fan> {
     chain
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UnprovenOutput {
-    Poweradjust3,
-    Aquaero4SetPower,
-}
-
-impl UnprovenOutput {
-    fn of(id: &str) -> Option<Self> {
-        if id.starts_with("poweradjust3/") && id.ends_with("/output") {
-            Some(Self::Poweradjust3)
-        } else if id.starts_with("aquaero4/") && id.contains("/set-power/") {
-            Some(Self::Aquaero4SetPower)
-        } else {
-            None
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PoweradjustLink {
     pub pump: Fan,
     pub fan: Fan,
     pub sensor: Option<SoftwareSensor>,
     pub part: usize,
-    pub output: UnprovenOutput,
     source: String,
     meter: String,
 }
@@ -78,6 +59,10 @@ fn wired_sources(graph: &Graph) -> Vec<&str> {
     sources
 }
 
+pub fn is_set_power(host_id: &str) -> bool {
+    host_id.starts_with("aquaero4/") && host_id.contains("/set-power/")
+}
+
 const FIRST_KERNEL_SLOT: usize = 5;
 
 pub fn reads_set_power(
@@ -92,7 +77,7 @@ pub fn reads_set_power(
             continue;
         }
         let slot = if let Some(host) = id.strip_prefix("host/") {
-            if UnprovenOutput::of(host) == Some(UnprovenOutput::Aquaero4SetPower) {
+            if is_set_power(host) {
                 return true;
             }
             if let Some(key) = host.strip_prefix("virtual/")
@@ -125,6 +110,17 @@ pub fn triggered_by_set_power(
         .any(|id| reads_set_power(id, feeds, sensors))
 }
 
+pub fn follows_set_power(
+    over: &FanOverride,
+    feeds: &[Option<String>],
+    sensors: &[crate::VirtualSensor],
+) -> bool {
+    over.linked
+        && [&over.input_source, &over.output_source, &over.scale_source]
+            .iter()
+            .any(|id| reads_set_power(id, feeds, sensors))
+}
+
 fn override_inputs(overrides: &[FanOverride], fan: Fan) -> impl Iterator<Item = (usize, &str)> {
     overrides
         .get(fan.index())
@@ -147,7 +143,6 @@ pub struct PoweradjustControl {
     fan: Option<Fan>,
     sensor: Option<SoftwareSensor>,
     part: usize,
-    pub output: UnprovenOutput,
     source: String,
     meter: String,
 }
@@ -167,16 +162,11 @@ pub fn poweradjust_controls(
                 continue;
             }
             if let Some(host) = id.strip_prefix("host/") {
-                let copied = || {
-                    (host.starts_with("hwmon/octo") && reads_set_power(&id, feeds, sensors))
-                        .then_some(UnprovenOutput::Aquaero4SetPower)
-                };
-                if let Some(output) = UnprovenOutput::of(host).or_else(copied) {
+                if host.starts_with("poweradjust3/") && host.ends_with("/output") {
                     controls.push(PoweradjustControl {
                         fan,
                         sensor,
                         part,
-                        output,
                         source: source.into(),
                         meter: host.into(),
                     });
@@ -240,7 +230,6 @@ pub fn poweradjust_links(
                         fan,
                         sensor: control.sensor,
                         part: control.part,
-                        output: control.output,
                         source: control.source.clone(),
                         meter: control.meter.clone(),
                     });

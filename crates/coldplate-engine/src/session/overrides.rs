@@ -1,7 +1,7 @@
 use coldplate_ipc::i18n::{tr, tr_static, trf};
 use coldplate_ipc::play::{Action, AutoRule, OutputAction, RuleCondition};
 use coldplate_ipc::pumps::{
-    UnprovenOutput, affected_pump, could_lower, reads_set_power, triggered_by_set_power,
+    affected_pump, could_lower, follows_set_power, reads_set_power, triggered_by_set_power,
 };
 use coldplate_ipc::quadro::Feed;
 use coldplate_ipc::values::{self, Source};
@@ -21,6 +21,8 @@ enum SetPowerUse<'a> {
     Action(&'a OutputAction),
     Rule(&'a AutoRule),
     Feed(&'a str, &'a Feed),
+    Source(usize, &'a str),
+    Override(usize, &'a FanOverride),
 }
 
 fn set_power_uses(config: &Config) -> Vec<SetPowerUse<'_>> {
@@ -51,10 +53,20 @@ fn set_power_uses(config: &Config) -> Vec<SetPowerUse<'_>> {
             .filter(|slot| reads(&format!("host/{}", slot.source)))
             .map(move |slot| SetPowerUse::Feed(serial, slot))
     });
+    let sources = feeds.iter().enumerate().filter_map(|(slot, source)| {
+        let source = source.as_deref()?;
+        reads(&format!("host/{source}")).then_some(SetPowerUse::Source(slot, source))
+    });
+    let overrides = config.play.overrides.iter().enumerate();
+    let overrides = overrides
+        .filter(|(_, over)| follows_set_power(over, feeds, sensors))
+        .map(|(channel, over)| SetPowerUse::Override(channel, over));
     actions
         .map(SetPowerUse::Action)
         .chain(rules.map(SetPowerUse::Rule))
         .chain(slots)
+        .chain(sources)
+        .chain(overrides)
         .collect()
 }
 
@@ -69,8 +81,11 @@ impl Session {
             Some(SetPowerUse::Rule(_)) => Err(tr(
                 "“Set power” of an aquaero 4 is a stored setting, not a measured output, so it cannot choose a global profile.",
             )),
-            Some(SetPowerUse::Feed(..)) => Err(tr(
-                "“Set power” of an aquaero 4 is a stored setting, not a measured output, so it cannot feed a software sensor of an aquaero or QUADRO.",
+            Some(SetPowerUse::Feed(..) | SetPowerUse::Source(..)) => Err(tr(
+                "“Set power” of an aquaero 4 is a stored setting, not a measured output, so it cannot feed a software sensor.",
+            )),
+            Some(SetPowerUse::Override(..)) => Err(tr(
+                "“Set power” of an aquaero 4 is a stored setting, not a measured output, so it cannot change the speed of a fan or pump or the brightness of a strip.",
             )),
         }
     }
@@ -92,15 +107,10 @@ impl Session {
                 )
             };
             let old = controls(&self.config);
-            if let Some(link) = controls(config).iter().find(|link| !old.contains(link)) {
-                return Err(match link.output {
-                    UnprovenOutput::Poweradjust3 => tr(
-                        "Reconnect the OCTO to check which outputs drive pumps before linking the unverified poweradjust 3 output reading.",
-                    ),
-                    UnprovenOutput::Aquaero4SetPower => tr(
-                        "Reconnect the OCTO to check which outputs drive pumps before linking “Set power” of an aquaero 4.",
-                    ),
-                });
+            if controls(config).iter().any(|link| !old.contains(link)) {
+                return Err(tr(
+                    "Reconnect the OCTO to check which outputs drive pumps before linking the unverified poweradjust 3 output reading.",
+                ));
             }
             return Ok(());
         };
@@ -119,19 +129,11 @@ impl Session {
         if !next.is_empty() {
             let old = links(&self.config, &device.settings);
             if let Some(link) = next.iter().find(|link| !old.contains(link)) {
-                let pump = link.pump.number();
-                return Err(match link.output {
-                    // i18n: {0} is the output number of the affected pump
-                    UnprovenOutput::Poweradjust3 => trf(
-                        "The poweradjust 3 output reading is unverified. Choose another source for the pump on output {0} or the fan it follows.",
-                        &[&pump],
-                    ),
-                    // i18n: {0} is the output number of the affected pump
-                    UnprovenOutput::Aquaero4SetPower => trf(
-                        "“Set power” of an aquaero 4 is a stored setting, not a measured output. Choose another source for the pump on output {0} or the fan it follows.",
-                        &[&pump],
-                    ),
-                });
+                // i18n: {0} is the output number of the affected pump
+                return Err(trf(
+                    "The poweradjust 3 output reading is unverified. Choose another source for the pump on output {0} or the fan it follows.",
+                    &[&link.pump.number()],
+                ));
             }
         }
         Ok(())

@@ -2,7 +2,7 @@ use coldplate_engine::readings::Source;
 use coldplate_ipc::aquaero::{Feeds, Sent};
 use coldplate_ipc::graph::{Kind, Missing};
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_ipc::pumps::reads_set_power;
+use coldplate_ipc::pumps::is_set_power;
 use coldplate_ipc::quadro::Feed;
 use coldplate_ipc::{HostSensorInfo, values};
 use coldplate_proto::aquaero::{SOFTWARE_SENSOR_COUNT, USB_PRODUCT_ID};
@@ -13,7 +13,7 @@ use super::{Awaiting, Controller, State};
 use crate::{App, DeviceView, SensorFeed};
 
 fn offered(info: &&HostSensorInfo) -> bool {
-    Feeds::offered(info) && !reads_set_power(&format!("host/{}", info.id), &[], &[])
+    Feeds::offered(info) && !is_set_power(&info.id)
 }
 
 impl State {

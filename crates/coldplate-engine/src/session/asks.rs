@@ -2,7 +2,7 @@ use std::time::Instant;
 
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::octo::EditReview;
-use coldplate_ipc::pumps::{Marks, Toggle, affected_pump};
+use coldplate_ipc::pumps::{Marks, Toggle, affected_pump, follows_set_power, reads_set_power};
 use coldplate_ipc::{Deed, Event, FanOverride, Request, SettingChange, WebPage, is_pump};
 use coldplate_proto::octo::{
     Fan, FanMode, NameSlot, Override, Setting, Settings, SoftwareSensor, alarms_raised_at_once,
@@ -642,7 +642,11 @@ impl Session {
         let (Some(device), Some(sensor)) = (self.device.as_ref(), sensor) else {
             return Vec::new();
         };
-        let now = self.config.software_sensors[sensor.index()].as_deref();
+        let (feeds, sensors) = (&self.config.software_sensors, &self.config.play.sensors);
+        if next.is_some_and(|id| reads_set_power(&format!("host/{id}"), feeds, sensors)) {
+            return Vec::new();
+        }
+        let now = feeds[sensor.index()].as_deref();
         let marks = self.pump_mark_list();
         Marks::new(&device.settings, &device.names, &marks).slowed_by_source(
             sensor,
@@ -672,7 +676,11 @@ impl Session {
 
     pub(super) fn slowed_by_override(&self, fan: Fan, next: &FanOverride) -> Option<Fan> {
         let device = self.device.as_ref()?;
-        let overrides = &self.config.play.overrides;
+        let play = &self.config.play;
+        if follows_set_power(next, &self.config.software_sensors, &play.sensors) {
+            return None;
+        }
+        let overrides = &play.overrides;
         let now = overrides.get(fan.index()).cloned().unwrap_or_default();
         let marks = self.pump_mark_list();
         Marks::new(&device.settings, &device.names, &marks).slowed_by_override(fan, &now, next)
