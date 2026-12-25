@@ -34,9 +34,15 @@ Only real hardware can establish physical behaviour.
 
 Add the USB identity, kind, report sizes and firmware to
 [definitions](../../crates/coldplate-proto/definitions).
-Run `python3 tools/regenerate.py` to update the registry, report capabilities,
-[reference](controller-fields.md) and support table.
-Compare with a capture.
+Run `python3 tools/regenerate.py` to update the registry and report
+capabilities. Compare with a capture. [Recording coverage](https://github.com/sknowledge1/virtual_devices/blob/main/docs/coverage.md)
+lists the firmware of each recorded model.
+
+An OCTO or QUADRO field gives raw limits. Its `offset` starts at the
+report ID. Its `stride` is the bytes per input or output. `editor` selects
+a fan control in the window. `input` makes a number editor, which may have
+a narrower range. `demo` is the starting value in the simulation.
+Overlapping fields are refused.
 
 In a definition, `tested` lists firmware Coldplate itself was tried on.
 The `reported` list holds firmware known from others or not yet written to.
@@ -65,7 +71,7 @@ Both change what the window and the collector say or read.
    [like the Windows software's](../../CONTRIBUTING.md#looks-words-and-keys).
    Cover `--demo` too. Check existing CLI behaviour.
    Leave `full` unset, since only the OCTO uses it. Update
-   [README](../../README.md) and [tested coverage](support) separately.
+   [README](../../README.md) and [tested coverage](../../TESTED.md) separately.
 
 | Device files | Where changes go |
 |---|---|
