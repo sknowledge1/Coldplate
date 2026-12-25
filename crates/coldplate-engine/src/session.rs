@@ -1567,6 +1567,7 @@ impl Session {
             return Outcome::failed(message);
         }
         self.virtual_last = last;
+        self.forget_other_sensors(&listed_before);
         let mut events = if listed(&self.config.play.sensors) == listed_before {
             Vec::new()
         } else {

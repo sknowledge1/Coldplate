@@ -656,3 +656,57 @@ fn a_new_input_does_not_wake_up_with_the_value_of_a_deleted_one() {
     let inputs = &f.session.config.play.inputs;
     assert_eq!(Session::starting_inputs(inputs, &state), [10.0]);
 }
+
+#[test]
+fn a_new_virtual_sensor_does_not_start_with_the_memory_of_a_deleted_one() {
+    let mut f = fixture();
+    let mut store = Block::new(3, Kind::Storage, 0.0, 0.0);
+    store.set_input(0, Input::From { from: 2 });
+    store.set_input(1, Input::From { from: 4 });
+    let mut above = Block::new(4, Kind::Greater, 0.0, 0.0);
+    above.set_input(0, Input::From { from: 2 });
+    above.set_input(1, Input::From { from: 3 });
+    let mut graph = Graph::empty();
+    graph
+        .blocks
+        .extend([reading(2, "host/hwmon/cpu/temp1"), store, above]);
+    graph.blocks[0].set_input(0, Input::From { from: 3 });
+    let sensor = |id: &str| VirtualSensor {
+        id: id.into(),
+        name: "Highest".into(),
+        active: true,
+        unit: Unit::Celsius,
+        keep: true,
+        graph: graph.clone(),
+    };
+    let set = |f: &mut Fixture, ids: &[&str]| {
+        let sensors = ids.iter().map(|id| sensor(id)).collect();
+        let reply = handle(f, Request::SetVirtualSensors { sensors }).reply;
+        assert_eq!(reply.last(), Some(&Event::Done));
+    };
+    let at = |f: &mut Fixture, time, cpu| {
+        f.session
+            .sample(
+                time,
+                Some(&status_report()),
+                vec![Some(cpu), None, None, None],
+                Some(&mut f.port),
+            )
+            .unwrap();
+    };
+    set(&mut f, &["sensor", "other"]);
+    at(&mut f, 1, 9000);
+    at(&mut f, 2, 9000);
+    at(&mut f, 3, 3000);
+    assert_eq!(f.session.virtual_last, [Some(9000), Some(9000)]);
+    set(&mut f, &["other"]);
+    set(&mut f, &["other", "sensor"]);
+    f.session.finish(Some(&mut f.port));
+    let state = State::load(Some(f.session.folders.state.clone()));
+    let kept: Vec<_> = state.stored.kept.keys().map(String::as_str).collect();
+    assert_eq!(kept, ["other"]);
+    for time in 4..=6 {
+        at(&mut f, time, 3000);
+    }
+    assert_eq!(f.session.virtual_last, [Some(9000), Some(3000)]);
+}

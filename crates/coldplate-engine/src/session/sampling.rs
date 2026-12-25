@@ -409,6 +409,25 @@ impl Session {
         stored_changed
     }
 
+    pub(super) fn forget_other_sensors(&mut self, before: &[(String, String, Unit)]) {
+        let sensors = &self.config.play.sensors;
+        let stays = |id: &str| {
+            before.iter().any(|(known, ..)| known == id)
+                && sensors.iter().any(|sensor| sensor.id == id)
+        };
+        let stored = &mut self.state.stored;
+        let held = stored.blocks.len() + stored.kept.len();
+        stored.kept.retain(|id, _| stays(id));
+        stored.blocks.retain(|key, _| {
+            key.strip_prefix("sensor/")
+                .and_then(|key| key.split_once('/'))
+                .is_none_or(|(id, _)| stays(id))
+        });
+        if stored.blocks.len() + stored.kept.len() != held {
+            self.state.touch(Instant::now());
+        }
+    }
+
     fn watch_status(
         &mut self,
         port: &mut Option<&mut dyn Port>,
