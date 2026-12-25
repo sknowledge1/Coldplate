@@ -629,6 +629,14 @@ Once no client is connected and nothing [only it remembers](../crates/coldplate-
 is active, a replaced service [switches](../crates/coldplate-engine/src/update/switch.rs)
 to the new version. First the new program must report its version.
 The AppImage runs the new file in the same process, so systemd sees no stop.
+An update leaves the old AppImage beside the new one as `.<name>.previous`.
+While that file exists, the [new version](../crates/coldplate-engine/src/update/trial.rs)
+first runs its service as a child. The child must answer within 8 s, keep the
+connection for 5 s and answer once more. Then the parent names it to systemd,
+deletes the old file and ends. If the child fails, the parent puts back the
+settings it held in memory and the old AppImage, and becomes the old version.
+`.<name>.refused` keeps the new one from being installed by itself again. A stop
+during the trial changes nothing. The next start tries it again.
 The Flatpak starts the new version and waits up to 8 s for its first answer.
 A start waits up to 10 s for the NVIDIA driver. After 4 s it answers that it
 waits, so the old version does not take a slow driver for a failure.
