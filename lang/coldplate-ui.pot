@@ -21205,6 +21205,11 @@ msgstr ""
 msgid "the service is stopping"
 msgstr ""
 
+#. why the OCTO cannot be used, after "No OCTO can be used right now:"
+#: crates/coldplate-engine/src/main.rs
+msgid "the service waits for the graphics driver"
+msgstr ""
+
 #. why the OCTO cannot be used, after "No OCTO can be used right now:"; {0} is a folder
 #: crates/coldplate-ipc/src/package.rs
 msgid "the settings folder {0} is missing, and Coldplate waits for it"
