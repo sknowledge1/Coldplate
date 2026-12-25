@@ -235,9 +235,13 @@ versions take no reservation.
   Older clients can still send edits that need neither answer.
   An override that could slow a pump, or a fan it follows, also needs
   `confirmed`. The service refuses it without.
-  The same holds for a new data source of a software sensor they read.
+  The same holds for a new data source, multiplier or offset of a
+  software sensor they read.
   Taking the source away names the fallback power, unless it is 100 %.
-  Imports, restores and profile switches keep their own checks.
+  Imports and restores keep their own checks.
+  A device profile loaded by hand asks when it lets a marked pump run
+  slower, and so does a global profile that loads one, if the request
+  sets `ask`. Loaded by itself, it notes the pump in the event log.
 - [Before each OCTO write](../crates/coldplate-engine/src/session/writes.rs)
   of settings or names, the service copies the old report under
   `before-write` (since protocol 62). Its view can be 5 s old,
@@ -522,7 +526,7 @@ The collector reads USB directly without starting the service. Its requests
 share the 200 ms spacing with other programs.
 
 One [table](../collect_devices/source/families.rs) says what each model's reports hold.
-Fixed [rules](../collect_devices/source/mask.rs) replace serial numbers and names.
+Fixed [rules](../collect_devices/source/mask.rs) replace serial numbers and the names a device stores.
 The [writer](../collect_devices/source/folder.rs) then rebuilds every report from
 its files. It stops if an unexpected byte differs.
 On Windows, the collector [asks the USB hub](../collect_devices/source/Windows/usb.rs)

@@ -248,14 +248,21 @@ impl Graph {
         })
     }
 
-    fn feeding_out(&self) -> Vec<bool> {
+    pub fn remembered(&self) -> Vec<bool> {
+        let mut remembered = vec![false; self.blocks.len()];
+        for (index, block) in self.blocks.iter().enumerate() {
+            if matches!(block.kind, Kind::Memory | Kind::Storage) {
+                for (kept, feeds) in remembered.iter_mut().zip(self.feeding(Some(index))) {
+                    *kept |= feeds;
+                }
+            }
+        }
+        remembered
+    }
+
+    fn feeding(&self, start: Option<usize>) -> Vec<bool> {
         let mut feeds = vec![false; self.blocks.len()];
-        let mut next: Vec<usize> = self
-            .blocks
-            .iter()
-            .position(|block| block.kind == Kind::Out)
-            .into_iter()
-            .collect();
+        let mut next: Vec<usize> = start.into_iter().collect();
         while let Some(index) = next.pop() {
             if std::mem::replace(&mut feeds[index], true) {
                 continue;

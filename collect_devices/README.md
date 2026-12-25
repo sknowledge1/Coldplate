@@ -25,8 +25,8 @@ The collector asks before it changes settings or sends your copy.
    react. It shows the changes and the minutes, then asks for each device.
    Without a yes, that device is only read.
 3. **[Check](#what-becomes-public).** You see what the copy holds, your typed
-   answers, every name that was replaced and what was left out. If
-   virtual_devices already has recordings of your model and firmware, say
+   answers, which names from the devices were replaced and what was left
+   out. If virtual_devices already has recordings of your model and firmware, say
    whether one is of the same device. The copy then only adds what is missing
    there. If that folder already has test results, yours stay on your computer.
 4. **[Send](#sending).** You see each file. One last yes opens a pull request in
@@ -94,7 +94,7 @@ results and your answers as you typed them. On Windows it can also hold
 | What | In the copy |
 |---|---|
 | Serial numbers | Made-up numbers such as `10000-00001` |
-| Names of fans, sensors and profiles | `Name1`, `Name2` and so on |
+| Names of fans, sensors and profiles | `Name1`, `Name2` and so on. A name shown on a page of the Windows software can stay |
 | Device keys of aquastream XT, poweradjust 3, high flow USB and mps flow | Zeros |
 | Pictures on a display | Left out |
 | Bytes nobody can explain yet | Zeros, unless you tick the box for them. They could hold something private that we cannot recognise. A report whose unexplained bytes may hold half a serial number is then left out |
@@ -103,7 +103,7 @@ results and your answers as you typed them. On Windows it can also hold
 The collector also looks for your user name, computer name, home folder and
 mail addresses. If an answer holds one, you change it before the run goes on.
 If a report holds one, the collector makes no copy and says where.
-`device.json` lists every place that was replaced.
+`device.json` lists the places that were replaced in the device's reports.
 
 The full recording holds your serial numbers and names. Do not share it. It
 stays in `~/.local/state/coldplate-collect/` on Linux and

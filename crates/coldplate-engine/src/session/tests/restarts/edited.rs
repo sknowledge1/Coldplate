@@ -100,6 +100,7 @@ fn a_waiting_profile_loads_once_the_question_is_answered_after_a_fan_change() {
     let chosen = Request::SwitchGlobalProfile {
         profile: 2,
         again: true,
+        ask: false,
     };
     assert_eq!(handle(&mut f, chosen).reply, [Event::Done]);
     let checksum = f.port.settings.checksum();
