@@ -2,7 +2,7 @@ use coldplate_ipc::RestartChoice;
 use coldplate_ipc::i18n::{tr, tr_static, trc, trf};
 use slint::ComponentHandle;
 
-use super::super::props::{note_row, number_row, picker_row, switch_row, with_help};
+use super::super::props::{button_row, note_row, number_row, picker_row, switch_row, with_help};
 use super::super::{Controller, sync_props};
 use crate::Play;
 
@@ -65,7 +65,7 @@ impl Controller {
             play.set_profiles_running(running.profiles);
             play.set_hotkeys_running(running.hotkeys);
         }
-        let administration = vec![
+        let mut administration = vec![
             with_help(
                 picker_row(
                     "restart",
@@ -113,6 +113,18 @@ impl Controller {
                 ),
             ),
         ];
+        if service.restart == RestartChoice::PutBack && !self.profile_matches {
+            administration.splice(
+                1..1,
+                [
+                    note_row(&tr(
+                        "The OCTO's settings differ from the active profile now. Its next start replaces them. \
+                         To keep them, press “Save Device Settings Into This Profile” at the active profile.",
+                    )),
+                    button_row("open-profiles", &tr("Open Profiles")),
+                ],
+            );
+        }
         sync_props(&self.play.service_settings, administration);
         let mut rows = vec![
             switch_row(
@@ -190,6 +202,12 @@ impl Controller {
     }
 
     pub(in crate::controller) fn set_service_setting(&mut self, key: &str, text: &str) {
+        if key == "open-profiles" {
+            if let Some(window) = self.window.upgrade() {
+                window.set_page(crate::Page::Profiles);
+            }
+            return;
+        }
         let on = text == "1";
         let service = &mut self.play.service;
         let locked = service.maintenance;
