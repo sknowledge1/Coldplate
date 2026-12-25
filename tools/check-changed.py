@@ -33,6 +33,7 @@ BUILT_IN = {
     "packaging/udev/": ("coldplate-ipc", "coldplate-ui"),
     "packaging/release-key.pub": ("coldplate-ui",),
     "assets/icons/": ("coldplate-engine", "coldplate-ui"),
+    "tools/telemetry/": ("coldplate-engine",),
 }
 
 
