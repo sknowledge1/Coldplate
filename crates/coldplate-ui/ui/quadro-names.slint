@@ -53,13 +53,6 @@ export component ChannelField inherits VerticalLayout {
                     clicked => { App.edit-channel(index, row.saved); }
                 }
             }
-            if row.can-restore && root.open && !App.naming: VerticalLayout {
-                alignment: center;
-                Button {
-                    text: @tr("Restore Previous");
-                    clicked => { App.edit-channel(index, row.previous); }
-                }
-            }
             Rectangle { horizontal-stretch: 1; }
         }
         if row.key == root.key: Label {
@@ -67,6 +60,14 @@ export component ChannelField inherits VerticalLayout {
             text: root.enabled && root.blocked ? @tr("Save or discard the other changes first.")
                 // i18n: below the name of a fan or sensor; {} is what it is called without a name, such as "Fan 1"
                 : @tr("Default label: {}", row.label);
+        }
+        if row.key == root.key && row.can-restore && root.open && !App.naming: HorizontalLayout {
+            alignment: start;
+            padding-top: 5px;
+            Button {
+                text: @tr("Restore Previous");
+                clicked => { App.edit-channel(index, row.previous); }
+            }
         }
         if row.key == root.key && row.problem != "": Label {
             color: Theme.warning;
