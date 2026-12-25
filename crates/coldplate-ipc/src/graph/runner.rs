@@ -18,6 +18,8 @@ struct Memory {
     past: VecDeque<f64>,
     phase: f64,
     held: Option<f64>,
+    provisional: Option<Option<f64>>,
+    stands_in: bool,
     was_high: bool,
     seconds: f64,
     started: bool,
@@ -237,6 +239,21 @@ impl Runner {
         true
     }
 
+    pub fn slept(&mut self, graph: &Graph, grace: f64) {
+        let remembered = graph.remembered();
+        for ((block, memory), kept) in graph.blocks.iter().zip(&mut self.memories).zip(remembered) {
+            if let Kind::Source {
+                fallback_seconds, ..
+            } = block.kind
+                && !kept
+            {
+                memory.seconds = memory
+                    .seconds
+                    .max(f64::from(fallback_seconds) - grace - 1.0);
+            }
+        }
+    }
+
     pub fn outputs(&self) -> &[f64] {
         &self.outputs
     }
@@ -277,6 +294,25 @@ impl Runner {
             };
             let record = self.records[index];
             let beside = |position: &usize| record.is_none() || self.records[*position] != record;
+            let outside: Vec<usize> = (0..graph.blocks.len())
+                .filter(|&member| record.is_some() && self.records[member] == record)
+                .flat_map(|member| {
+                    let block = &graph.blocks[member];
+                    (0..block.kind.ports().len()).filter_map(move |port| source(block, port))
+                })
+                .filter(beside)
+                .collect();
+            let stands_in = outside.iter().any(|&from| self.memories[from].stands_in);
+            if let Some(holder) = record
+                && !stands_in
+                && self.memories[holder].provisional.take().is_some()
+            {
+                for (output, member) in self.outputs.iter_mut().zip(&self.records) {
+                    if *member == record {
+                        *output = f64::NAN;
+                    }
+                }
+            }
             let gone: Vec<bool> = (0..ports.len())
                 .map(|port| {
                     wired(port)
@@ -303,13 +339,7 @@ impl Runner {
             let input = |port: usize| taken.get(port).copied().unwrap_or(f64::NAN);
             let lost = |port: usize| gone.get(port).copied().unwrap_or(false);
             let mut marked = match block.kind {
-                _ if record.is_some() => (0..graph.blocks.len()).any(|member| {
-                    let block = &graph.blocks[member];
-                    self.records[member] == record
-                        && (0..block.kind.ports().len())
-                            .filter_map(|port| source(block, port))
-                            .any(|from| beside(&from) && self.missing[from])
-                }),
+                _ if record.is_some() => outside.iter().any(|&from| self.missing[from]),
                 Kind::Switch if !lost(2) => lost(if high(input(2)) { 1 } else { 0 }),
                 _ => gone.contains(&true),
             };
@@ -340,6 +370,7 @@ impl Runner {
                         }
                         None => memory.seconds += 1.0,
                     }
+                    memory.stands_in = false;
                     if let Some((test, left)) = memory.test {
                         memory.test = (left > 1).then_some((test, left - 1));
                         test
@@ -350,7 +381,10 @@ impl Runner {
                                 marked = true;
                                 held.unwrap_or(0.0)
                             }
-                            _ => *fallback,
+                            held => {
+                                memory.stands_in = held.is_none();
+                                *fallback
+                            }
                         }
                     }
                 }
@@ -485,6 +519,14 @@ impl Runner {
                     } else {
                         a
                     }
+                }
+                Kind::Memory | Kind::Storage if stands_in => {
+                    let shown = memory.provisional.get_or_insert(memory.held);
+                    let first = block.kind == Kind::Memory && shown.is_none();
+                    if a.is_finite() && (high(b) || first) {
+                        *shown = Some(a);
+                    }
+                    shown.unwrap_or(nothing)
                 }
                 Kind::Memory => {
                     if a.is_finite() && (high(b) || memory.held.is_none()) {

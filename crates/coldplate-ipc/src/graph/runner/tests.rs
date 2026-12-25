@@ -119,3 +119,83 @@ fn a_loop_that_limits_or_sets_its_memory_is_no_record() {
         assert_eq!(records(&graph), [None; 5]);
     }
 }
+
+#[test]
+fn a_fallback_before_the_first_reading_is_shown_but_not_stored() {
+    for (stored, best) in [(None, 35.0), (Some(90.0), 90.0)] {
+        for ids in ORDERS {
+            let graph = record(ids, Kind::Larger, Missing::Fallback);
+            let mut world = Reading(
+                None,
+                stored.map(|value| (ids[0], value)).into_iter().collect(),
+            );
+            let seen = run(
+                &graph,
+                &mut world,
+                &[(6, None), (1, Some(35.0)), (6, Some(30.0))],
+            );
+            assert_eq!(seen[3..6], [Some(100.0); 3], "{ids:?} {seen:?}");
+            assert_eq!(seen[10..], [Some(best); 3], "{ids:?} {seen:?}");
+            assert_eq!(world.1[&ids[0]], best);
+        }
+    }
+}
+
+#[test]
+fn a_shown_fallback_stays_while_s_is_off_until_the_first_reading() {
+    for ids in ORDERS {
+        for (kind, stored, best) in [
+            (Kind::Storage, Some(31.0), 31.0),
+            (Kind::Memory, None, 24.0),
+        ] {
+            let mut graph = record(ids, Kind::Larger, Missing::Fallback);
+            let holder = graph.blocks.iter().position(|block| block.id == ids[0]);
+            let holder = holder.unwrap();
+            graph.blocks[holder].kind = kind;
+            let mut off = graph.clone();
+            off.blocks[holder].set_input(1, Input::Fixed(0.0));
+            let on = if stored.is_some() { &graph } else { &off };
+            let mut world = Reading(
+                None,
+                stored.map(|value| (ids[0], value)).into_iter().collect(),
+            );
+            let mut runner = Runner::new(on);
+            let mut seen: Vec<_> = (0..4).map(|_| runner.step(on, &mut world)).collect();
+            seen.extend((0..6).map(|_| runner.step(&off, &mut world)));
+            assert_eq!(seen[3..], [Some(100.0); 7], "{ids:?} {seen:?}");
+            world.0 = Some(24.0);
+            let seen: Vec<_> = (0..6).map(|_| runner.step(&off, &mut world)).collect();
+            assert_eq!(seen[3..], [Some(best); 3], "{ids:?} {seen:?}");
+            assert_eq!(world.1.get(&ids[0]).copied(), stored);
+        }
+    }
+}
+
+#[test]
+fn a_test_before_the_first_reading_is_kept_like_a_reading() {
+    for ids in ORDERS {
+        for missing in [Missing::Fallback, Missing::NoValue] {
+            let mut graph = record(ids, Kind::Larger, missing);
+            for block in &mut graph.blocks {
+                if let Kind::Source {
+                    test_value,
+                    test_seconds,
+                    ..
+                } = &mut block.kind
+                {
+                    (*test_value, *test_seconds) = (42.0, 5);
+                }
+            }
+            let mut world = Reading(None, HashMap::from([(ids[0], 31.0)]));
+            let mut runner = Runner::new(&graph);
+            for round in 0..20 {
+                if round == 4 {
+                    assert!(runner.test(&graph, 2));
+                }
+                world.0 = (round > 13).then_some(24.0);
+                runner.step(&graph, &mut world);
+            }
+            assert_eq!(world.1[&ids[0]], 42.0, "{ids:?}");
+        }
+    }
+}
