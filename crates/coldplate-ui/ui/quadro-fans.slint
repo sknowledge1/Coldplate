@@ -1,10 +1,10 @@
 import { ConfirmationActions, DeviceStatus, ReviewWorkflow } from "workflow-actions.slint";
 import { AutoCurve, Curve } from "controller-curve.slint";
 import { ControllerInput, PowerSlider } from "controller-controls.slint";
-import { OverflowWarning, TargetControl } from "controller-output.slint";
+import { OverflowWarning, TargetControl, TargetNote } from "controller-output.slint";
 import { SensorPicker } from "controller-source.slint";
 import { Editors, InputSpec } from "controller-editors.slint";
-import { ChannelHistory, ModeTiles } from "fan-parts.slint";
+import { ChannelHistory, ModeTiles, QuadroFollowLine } from "fan-parts.slint";
 import { RangeSlider } from "fans-page.slint";
 import { App, DeviceView, FanConfig, FanInput, FanReadings, FanSetup, FlowAddress, FollowChoice, QuadroChange } from "state.slint";
 import { ChannelEditor, ChannelField, LockedModes, LockedSource } from "quadro-names.slint";
@@ -124,7 +124,7 @@ component InputStatus inherits VerticalLayout {
     property <bool> software: root.source >= 5 && root.source <= 20;
     property <bool> known: root.source >= 0 && root.source <= 20;
     spacing: 6px;
-    if root.known && (root.reviewing || root.fan.mode >= 3 || !App.can-edit-setup): HorizontalLayout {
+    if root.known && (root.reviewing || (root.fan.mode >= 3 ? App.fan-setups[root.fan.mode - 3].fan.mode >= 3 : !App.can-edit-setup)): HorizontalLayout {
         spacing: 14px;
         alignment: start;
         if root.reviewing: Label { text: App.other-fans[root.index].name; font-weight: 600; }
@@ -483,6 +483,7 @@ component Mode inherits Panel {
         label: @tr("Temperature");
         Field { label: @tr("Temperature"); key: "target-temperature"; value: root.fan.target; temperature: true; }
     }
+    if root.fan.mode == 1 && root.editing: TargetNote { }
     if root.fan.mode == 1 && root.editing: Row {
         label: @tr("Factor P");
         Field { label: @tr("Factor P"); spec: Editors.quadro-p; value: root.fan.p; }
@@ -503,10 +504,7 @@ component Mode inherits Panel {
     }
     if root.fan.mode == 2 && root.editing: CurveSetup { setup: root.setup; }
     if root.editing && root.fan.mode > 6: Label { text: @tr("Unknown mode {}", root.fan.mode); }
-    if root.fan.mode >= 3 && root.fan.mode <= 6: Label {
-        // i18n: {} is the name of a fan
-        text: @tr("This output does what {} does: it follows that fan's controller.", App.other-fans[root.fan.mode - 3].name);
-    }
+    if root.fan.mode >= 3 && root.fan.mode <= 6: QuadroFollowLine { followed: root.fan.mode - 3; }
 
     if !root.editing && root.fan.mode == 0: Row {
         label: @tr("Output power");

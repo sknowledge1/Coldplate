@@ -272,9 +272,15 @@ impl Controller {
             software: std::array::from_fn(|i| data.raw(&format!("soft{}", i + 1)).is_some()),
         };
         let [pump_source, fan_source] = self.d5_source_notes(serial, inputs);
+        let [pump_input, fan_input] = self.d5_inputs(serial, |source| match source {
+            0 => data.raw("coolant"),
+            n => data.raw(&format!("soft{n}")),
+        });
         Some(D5Readings {
             pump_source,
             fan_source,
+            pump_input,
+            fan_input,
             ready: true,
             pump: data.channel_with_output("pump"),
             fan: data.channel_with_output("fan"),

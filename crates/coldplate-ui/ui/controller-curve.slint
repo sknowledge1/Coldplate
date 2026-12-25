@@ -150,6 +150,7 @@ export component Curve inherits HorizontalLayout {
 
 export component CurveChart inherits Rectangle {
     in property <FanSetup> setup;
+    in property <FanInput> input;
     in property <bool> editing;
     in property <int> selected: -1;
     callback pressed;
@@ -260,6 +261,11 @@ export component CurveChart inherits Rectangle {
             made-height: self.data.height;
             area-colour: Theme.accent;
             line-colour: Theme.line2;
+        }
+        if root.input.present && root.along(root.input.value) >= 0 && root.along(root.input.value) <= 1: Rectangle {
+            x: root.along(root.input.value) * parent.width;
+            width: 1px;
+            background: Theme.warning;
         }
         Rectangle {
             x: root.along(root.startup) * parent.width - 1px;
@@ -646,6 +652,7 @@ enum CurveAction { automatic, manual, point }
 
 export component CurveEditor inherits VerticalLayout {
     in property <FanSetup> setup;
+    in property <FanInput> input;
     in property <int> session;
     in property <bool> pending;
     in property <bool> enabled: true;
@@ -706,6 +713,7 @@ export component CurveEditor inherits VerticalLayout {
     spacing: 12px;
     if root.setup.points.length > 0: CurveChart {
         setup: root.setup;
+        input: root.input;
         editing: root.enabled && !root.automatic;
         selected: root.automatic ? -1 : root.manual ? Math.max(0, root.selected) : root.selected;
         pressed => { setups.focus(); }
