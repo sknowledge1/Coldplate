@@ -51,6 +51,7 @@ SLINT = re.compile(
     SKIPPED + r"""|"(?P<text>(?:\\\{(?:"(?:\\[\s\S]|[^"\\])*"|[^"{}])*\}|\\[^{]|[^"\\])*)\""""
     r"""|(?P<word>@tr\b|\w[\w-]*)|(?P<sign>=>|\S)"""
 )
+TESTS = re.compile(r"^#\[cfg\(test\)\]\nmod \w+ \{\n.*?^\}\n", re.S | re.M)
 ESCAPE = re.compile(r"\\(?:u\{([\da-fA-F_]+)\}|x([\da-fA-F]{2})|\r?\n\s*|([\s\S]))")
 
 
@@ -123,6 +124,7 @@ class Texts:
 
 
 def read_rust(where, source, texts):
+    source = TESTS.sub(lambda found: "\n" * found[0].count("\n"), source)
     tokens = list(tokens_of(RUST, source, where))
     notes = {line: value for kind, value, line in tokens if kind == "note"}
     used = set()
@@ -230,8 +232,18 @@ def collect():
     for path in sorted([*windows, *collector.glob("*.slint")]):
         read_slint(path.relative_to(ROOT).as_posix(), path.read_text("utf-8"), texts)
     sources = (ROOT / "crates").glob("*/src/**/*.rs")
-    for path in sorted([*sources, *collector.glob("*.rs"), *collector.glob("*/*.rs")]):
-        read_rust(path.relative_to(ROOT).as_posix(), path.read_text("utf-8"), texts)
+    read = {
+        path: path.read_text("utf-8")
+        for path in sorted([*sources, *collector.glob("*.rs"), *collector.glob("*/*.rs")])
+    }
+    tests = set()
+    for path, source in read.items():
+        folder = path.parent if path.name in ("lib.rs", "main.rs", "mod.rs") else path.with_suffix("")
+        for name in re.findall(r"^#\[cfg\(test\)\]\nmod (\w+);", source, re.M):
+            tests |= {folder / f"{name}.rs", folder / name}
+    for path, source in read.items():
+        if not tests.intersection([path, *path.parents]):
+            read_rust(path.relative_to(ROOT).as_posix(), source, texts)
     return texts.found
 
 
@@ -573,6 +585,11 @@ fn sample<'a>(name: &'a str) {
     let bytes = b"tr(\"bytes\")";
     format!("tr(\"inside a string\")");
 }
+#[cfg(test)]
+mod tests {
+    fn test() { tr("In a test"); let brace = '}'; }
+}
+fn after() { tr("After the tests"); }
 """
 
 SLINT_SAMPLE = r"""
@@ -649,6 +666,7 @@ def self_test():
         ("", "Later"): (None, []),
         ("", "Later too"): (None, []),
         ("", "Static"): (None, []),
+        ("", "After the tests"): (None, []),
     }, found
 
     texts = Texts()
@@ -718,7 +736,7 @@ def main():
             "Reads every @tr(...) in crates/coldplate-ui/ui/*.slint and every call of tr, trf, trn, trc, "
             "tr_static, trc_static and tr_later with the text written out as its first argument in "
             "crates/*/src/**/*.rs. Also reads Slint and Rust files in collect_devices/source. "
-            "The web page's script is read for tr, trf and trc "
+            "Tests are left out. The web page's script is read for tr, trf and trc "
             "with a text in double quotes. Writes the template and lang/LINGUAS, the list of languages; "
             "with --sync also the catalogues, where a "
             "reworded text keeps its old translation as a guess. docs/07_translating.md has the rest."
