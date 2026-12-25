@@ -4,7 +4,7 @@ use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::octo::{Alarm, Change, Review, touched};
 use coldplate_ipc::{Event, Request, hex, is_pump, pumps};
 use coldplate_proto::octo::{
-    Fan, NameSlot, Names, Settings, alarm_settings_differ, alarms_raised_at_once,
+    Fan, NameSlot, Names, Settings, Status, alarm_settings_differ, alarms_raised_at_once,
 };
 
 use super::writes::{Keeping, keep_before};
@@ -123,9 +123,11 @@ impl Session {
                 alarms,
             } => {
                 settings = Self::checked_settings(device, &report)?;
-                if (!lower
-                    && Fan::all()
-                        .any(|fan| guard::lowered(&settings, &device.settings, fan).is_some()))
+                let shown = self.reading.0.as_ref().map(Status::overrides);
+                let held = self.overrides_unseen.or(shown).unwrap_or_default();
+                let lowered =
+                    |fan| guard::lowered_under(&settings, &device.settings, fan, &held).is_some();
+                if (!lower && Fan::all().any(lowered))
                     || risks(&settings).iter().map(Alarm::from).ne(alarms)
                 {
                     return Err(stale());

@@ -2,7 +2,7 @@ use coldplate_engine::guard::lowered_power;
 use coldplate_ipc::i18n::tr;
 use coldplate_ipc::octo::{Alarm, Change, Review};
 use coldplate_ipc::{Request, hex};
-use coldplate_proto::octo::Backup;
+use coldplate_proto::octo::{Backup, OVERRIDE_CHANNELS, Override, Status};
 use slint::ComponentHandle;
 
 use super::alarms::risk_lines;
@@ -71,7 +71,7 @@ impl Controller {
                 coldplate_proto::versions::of_firmware(backup.firmware),
                 coldplate_proto::versions::Look::Running(_)
             );
-        let lowers = lowered_power(now, &backup.settings, names);
+        let lowers = lowered_power(now, &backup.settings, names, &self.held_overrides());
         let risks = self.alarm_risks(now, &backup.settings);
         let unexplained = now
             .unexplained_differences(&backup.settings)
@@ -110,18 +110,26 @@ impl Controller {
         octo.set_import_offered(true);
     }
 
+    fn held_overrides(&self) -> [Override; OVERRIDE_CHANNELS] {
+        self.latest().map(Status::overrides).unwrap_or_default()
+    }
+
     pub(super) fn confirm_import(&mut self, risks_shown: bool) {
         let Some(review) = self.reviewed() else {
             self.send_pending();
             self.refresh_import_offer();
             return;
         };
-        let (Some(backup), Some(now), Some(shown)) =
-            (&self.import_offer, &self.confirmed, &self.import_review)
-        else {
+        let (Some(backup), Some(now), Some(names), Some(shown)) = (
+            &self.import_offer,
+            &self.confirmed,
+            &self.names_confirmed,
+            &self.import_review,
+        ) else {
             return;
         };
-        if review != shown.current {
+        let lowers = lowered_power(now, &backup.settings, names, &self.held_overrides());
+        if review != shown.current || (!shown.lower && !lowers.is_empty()) {
             self.refresh_import_offer();
             return;
         }
