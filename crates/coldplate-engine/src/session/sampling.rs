@@ -314,6 +314,21 @@ impl Session {
         inputs
     }
 
+    pub(super) fn keep_input_values(&mut self) {
+        let mut changed = false;
+        for (input, &value) in self.config.play.inputs.iter().zip(&self.input_values) {
+            let stored = &mut self.state.stored.inputs;
+            changed |= if input.restore {
+                stored.insert(input.id.clone(), value) != Some(value)
+            } else {
+                stored.remove(&input.id).is_some()
+            };
+        }
+        if changed {
+            self.state.touch(Instant::now());
+        }
+    }
+
     fn bring_last_virtual_values(
         &mut self,
         host: &mut Vec<Option<i64>>,
@@ -392,6 +407,25 @@ impl Session {
         }
         self.virtual_last = host[first_virtual..].to_vec();
         stored_changed
+    }
+
+    pub(super) fn forget_other_sensors(&mut self, before: &[(String, String, Unit)]) {
+        let sensors = &self.config.play.sensors;
+        let stays = |id: &str| {
+            before.iter().any(|(known, ..)| known == id)
+                && sensors.iter().any(|sensor| sensor.id == id)
+        };
+        let stored = &mut self.state.stored;
+        let held = stored.blocks.len() + stored.kept.len();
+        stored.kept.retain(|id, _| stays(id));
+        stored.blocks.retain(|key, _| {
+            key.strip_prefix("sensor/")
+                .and_then(|key| key.split_once('/'))
+                .is_none_or(|(id, _)| stays(id))
+        });
+        if stored.blocks.len() + stored.kept.len() != held {
+            self.state.touch(Instant::now());
+        }
     }
 
     fn watch_status(
