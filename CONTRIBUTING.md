@@ -145,9 +145,8 @@ Coldplate controls cooling hardware, and a wrong setting can stop a pump.
 
 ## Before you open a pull request
 
-[Test parallel branches together](tools/streams/README.md). Run affected
-checks during development and before pushing. Reuse passes for unchanged
-inputs, features, flags and toolchains.
+Run affected checks during development and before pushing. Reuse passes
+for unchanged inputs, features, flags and toolchains.
 
 ```sh
 tools/setup-dev-container.sh        # once

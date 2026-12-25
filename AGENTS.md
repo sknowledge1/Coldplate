@@ -57,7 +57,6 @@ not match pixel for pixel.
 | User instructions | [User guide](docs/01_user-guide.md) |
 | `coldplatectl` | [The command line](docs/10_command-line.md) |
 | A dependency or borrowed work | [Licences](CONTRIBUTING.md#using-other-projects-work) |
-| An autonomous batch | [Campaign controls](tools/roadmap/README.md) |
 | A release | [Release steps](docs/08_releasing.md) |
 
 ## The whole change
