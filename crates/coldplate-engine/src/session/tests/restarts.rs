@@ -1,4 +1,5 @@
 use super::*;
+mod edited;
 mod rechecked;
 
 fn sample_change(f: &mut Fixture, time: u64, report: &[u8]) -> Vec<Event> {

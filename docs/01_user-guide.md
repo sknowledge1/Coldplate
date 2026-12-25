@@ -473,7 +473,7 @@ waits for its OCTO holds it back too. Restarting the computer uses the new versi
 | Logs and automation | They miss that moment. Alerts wait as after any start. Output actions whose condition is still met run again. |
 | Global profile and input values | They stay, also when rules chose the profile. Its actions do not run again. |
 | Web page | It forgets its **Undo** steps and which curve a fan set by hand had before. |
-| A Flatpak service that does not start | The old one returns after up to 15 seconds and keeps running until the computer restarts. |
+| A Flatpak service that does not answer | The old one returns after about 20 seconds and keeps running until the computer restarts. |
 | An AppImage service that does not start | The old file is gone. systemd tries the new one again. Without systemd, open Coldplate. |
 | Safe mode | The service waits until you restart it. |
 

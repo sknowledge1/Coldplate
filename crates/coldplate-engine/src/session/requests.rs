@@ -1118,6 +1118,7 @@ impl Session {
             };
         }
         let before = device.settings.clone();
+        let names = device.names.clone();
         let switches = matches!(request, Request::SwitchProfile { .. });
         let replaces = matches!(request, Request::WriteSettings { .. });
         let mut warned = None;
@@ -1189,6 +1190,7 @@ impl Session {
                 let wrote = device.settings != before;
                 if wrote {
                     device.owe_save(now);
+                    self.renew_question(&before, &names);
                 }
                 if let Some((profile, risks)) = warned.filter(|_| wrote) {
                     self.warn_profile_alarms(profile, &risks);

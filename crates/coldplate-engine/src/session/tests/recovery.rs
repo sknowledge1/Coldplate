@@ -321,3 +321,27 @@ fn a_service_does_not_hand_over_what_only_it_remembers() {
     f.session.pending_profiles.insert(String::new());
     assert!(!f.session.can_hand_over());
 }
+
+#[test]
+fn a_service_told_to_stop_before_it_begins_leaves_the_hand_over_for_the_old_one() {
+    let mut f = fixture();
+    let now = f.start;
+    f.session
+        .switch_global(2, Chosen::Hand, Some(&mut f.port), now)
+        .unwrap();
+    f.session.carry_over();
+    f.session.finish(None);
+    let session = |f: &Fixture| {
+        Session::new(
+            f.session.config.clone(),
+            None,
+            f.session.folders.clone(),
+            Vec::new(),
+            Box::new(FakeDoer::default()),
+        )
+    };
+    let (_sender, commands) = crate::server::channel();
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+    crate::server::Service::new(session(&f), Vec::new(), stop).run(commands, Vec::new());
+    assert_eq!(session(&f).active_profile, 2);
+}

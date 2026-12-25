@@ -932,6 +932,8 @@ impl Config {
 }
 
 #[cfg(test)]
+mod saved;
+#[cfg(test)]
 mod tests {
     use super::*;
 
