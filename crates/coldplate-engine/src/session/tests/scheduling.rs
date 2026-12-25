@@ -27,7 +27,11 @@ fn the_start_profile_writes_once_in_either_connection_order() {
 fn choose_away(f: &mut Fixture, profile: u8, again: bool) {
     f.session.disconnected();
     let outcome = f.session.handle(
-        Request::SwitchGlobalProfile { profile, again },
+        Request::SwitchGlobalProfile {
+            profile,
+            again,
+            ask: false,
+        },
         None,
         f.start,
     );
@@ -422,7 +426,15 @@ fn a_global_profile_does_nothing_again_and_writes_only_what_differs() {
     handle(&mut f, Request::SetGlobalProfiles { profiles });
     sample_report(&mut f, 1, &status_report());
     let switch = |f: &mut Fixture, profile: u8, again: bool| {
-        handle(f, Request::SwitchGlobalProfile { profile, again })
+        let ask = false;
+        handle(
+            f,
+            Request::SwitchGlobalProfile {
+                profile,
+                again,
+                ask,
+            },
+        )
     };
     f.port.log.clear();
     switch(&mut f, 2, false);

@@ -17,6 +17,7 @@ use crate::{curve, fans};
 const MOST_PROFILE_NAME: usize = 40;
 const OVERRIDE: &str = "override";
 const SOURCE: &str = "source";
+const PROFILE: &str = "profile";
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(
@@ -596,6 +597,7 @@ impl Session {
             Ask::SwitchGlobal { profile } => plain(Request::SwitchGlobalProfile {
                 profile,
                 again: profile == self.active_profile,
+                ask: true,
             }),
             Ask::EditGlobal {
                 profile,
@@ -837,6 +839,23 @@ impl Session {
                     source,
                     confirmed: answered(SOURCE),
                 },
+                Request::SwitchProfile {
+                    profile,
+                    alarm_now,
+                    put_back,
+                } => Request::SwitchProfile {
+                    profile,
+                    alarm_now: alarm_now || answered(PROFILE),
+                    put_back,
+                },
+                Request::SwitchGlobalProfile { profile, again, .. } => {
+                    let ask = !answered(PROFILE);
+                    Request::SwitchGlobalProfile {
+                        profile,
+                        again,
+                        ask,
+                    }
+                }
                 other => other,
             };
             let mut outcome = self.handle(request, super::lend(&mut port), now);
