@@ -350,8 +350,10 @@ export component FansPage inherits Rectangle {
     property <int> auto-low: 2000;
     property <int> auto-high: 10000;
     property <int> auto-shape;
+    property <bool> auto-edited;
     property <int> curve-end: Octo.curve-temperatures[Octo.curve-temperatures.length - 1];
     function open-automatic() {
+        root.auto-edited = false;
         root.auto-from = Math.round(Octo.curve-temperatures[0] / 10) * 10;
         root.auto-to = Math.max(root.auto-from, Math.round(Octo.curve-temperatures[Octo.curve-temperatures.length - 1] / 10) * 10);
         root.auto-low = Math.round(Octo.curve-powers[0] / 100) * 100;
@@ -359,6 +361,7 @@ export component FansPage inherits Rectangle {
         root.auto-shape = Numbers.curve-shape(Octo.curve-temperatures, Octo.curve-powers);
     }
     function make-curve() {
+        root.auto-edited = true;
         Octo.make-curve(root.auto-from, root.auto-to, root.auto-low, root.auto-high, root.auto-shape);
     }
     property <bool> simulation-open;
@@ -977,7 +980,7 @@ export component FansPage inherits Rectangle {
                                 }
                             }
 
-                            if Math.abs(root.curve-end - root.auto-to) >= 10: Label {
+                            if root.auto-edited && root.curve-end != root.auto-to: Label {
                                 // i18n: below the temperatures of an automatic fan curve; {} is a temperature such as "40.50 °C"
                                 text: @tr("The points are evenly spaced, so the last one is at {}.", "\{(Units.temperature(root.curve-end) / 100).to-fixed(2)} \{Units.temperature-unit}");
                                 color: Theme.text-dim;

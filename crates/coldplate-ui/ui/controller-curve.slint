@@ -582,7 +582,7 @@ export component AutoCurve inherits VerticalLayout {
         }
         Note { text: Units.temperature-unit; }
     }
-    if Math.abs(root.end - root.to) >= 10: Note {
+    if root.end != root.to: Note {
         // i18n: below the temperatures of an automatic fan curve; {} is a temperature such as "40.50 °C"
         text: @tr("The points are evenly spaced, so the last one is at {}.", "\{(Units.temperature(root.end) / 100).to-fixed(2)} \{Units.temperature-unit}");
         color: Theme.text-dim;
