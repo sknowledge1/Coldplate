@@ -197,7 +197,7 @@ impl Controller {
             AlarmWait::Resolve(_, false) => 5,
             AlarmWait::State(coldplate_ipc::state::Recovery::Alarms { .. }) => 7,
             AlarmWait::State(_) => 6,
-            AlarmWait::PumpMark(ref question) => 8 + i32::from(question.marks()),
+            AlarmWait::PumpMark(_) => 8,
         });
         octo.set_alarm_question(lines.into());
         self.let_go_of_curve();
@@ -316,7 +316,7 @@ impl Controller {
         let Some(names) = &self.names else {
             return;
         };
-        let lines = question.lines(names).join("\n");
+        let lines = question.lost().lines(names).join("\n");
         self.ask_about_alarms(AlarmWait::PumpMark(question), &lines);
     }
 

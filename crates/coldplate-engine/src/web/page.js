@@ -539,7 +539,7 @@ async function ask(body, words) {
     return ask({ ...body, confirm: answer.confirm });
   }
   if (answer.unmark && answer.question && answer.question.length) {
-    const confirmed = body.on ? await question([tr("Review the Pump Change"), ...answer.question], tr("Confirm Pump Change")) : await question(
+    const confirmed = await question(
       // i18n: a question before a fan output stops being taken for a pump; what loses protection follows
       [tr("Stop protecting this output as a pump?"), ...answer.question],
       // i18n: a button: stop taking a fan output for a pump after the question named what loses protection

@@ -1,7 +1,7 @@
 use coldplate_proto::octo::{Fan, FanMode, NameSlot, Names, Setting, Settings, SoftwareSensor};
 
 use crate::graph::{Graph, Input, Kind};
-use crate::i18n::{tr, trf};
+use crate::i18n::trf;
 use crate::values::{self, Source};
 use crate::{FanOverride, HostSensorInfo, Request, is_pump};
 
@@ -41,10 +41,6 @@ impl UnprovenOutput {
     }
 }
 
-pub fn is_set_power(host_id: &str) -> bool {
-    UnprovenOutput::of(host_id) == Some(UnprovenOutput::Aquaero4SetPower)
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PoweradjustLink {
     pub pump: Fan,
@@ -54,12 +50,6 @@ pub struct PoweradjustLink {
     pub output: UnprovenOutput,
     source: String,
     meter: String,
-}
-
-impl PoweradjustLink {
-    pub fn is_set_power(&self) -> bool {
-        self.output == UnprovenOutput::Aquaero4SetPower && self.sensor.is_none()
-    }
 }
 
 fn wired_sources(graph: &Graph) -> Vec<&str> {
@@ -102,7 +92,7 @@ pub fn reads_set_power(
             continue;
         }
         let slot = if let Some(host) = id.strip_prefix("host/") {
-            if is_set_power(host) {
+            if UnprovenOutput::of(host) == Some(UnprovenOutput::Aquaero4SetPower) {
                 return true;
             }
             if let Some(key) = host.strip_prefix("virtual/")
@@ -259,18 +249,6 @@ pub fn poweradjust_links(
         }
     }
     links
-}
-
-pub fn remove_links(overrides: &mut [FanOverride], links: &[PoweradjustLink]) {
-    for link in links {
-        if let Some(one) = overrides.get_mut(link.fan.index()) {
-            match link.part {
-                0 => one.input_source.clear(),
-                1 => one.output_source.clear(),
-                _ => one.scale_source.clear(),
-            }
-        }
-    }
 }
 
 const SOFTWARE_SOURCE_FIRST: usize = 5;
@@ -492,31 +470,15 @@ impl<'a> Marks<'a> {
         }
     }
 
-    pub fn toggle(
-        &self,
-        fan: Fan,
-        on: bool,
-        links: impl Fn(&[Option<bool>]) -> Vec<PoweradjustLink>,
-    ) -> Toggle {
+    pub fn toggle(&self, fan: Fan, on: bool) -> Toggle {
         let pump = (on != is_pump(None, &self.name(fan))).then_some(on);
         let request = Request::MarkPump {
             fan: fan.number() as u8,
             pump,
         };
         let lost = self.lost(fan, pump);
-        let mut marks = self.marks.to_vec();
-        marks.resize(Fan::COUNT, None);
-        marks[fan.index()] = pump;
-        let mut unlinked = links(&marks);
-        unlinked.retain(|link| on && link.is_set_power() && link.pump == fan);
-        let mut unlinked: Vec<Fan> = unlinked.iter().map(|link| link.fan).collect();
-        unlinked.dedup();
-        if lost.pump || !unlinked.is_empty() {
-            Toggle::Ask(Question {
-                lost,
-                unlinked,
-                request,
-            })
+        if lost.pump {
+            Toggle::Ask(Question { lost, request })
         } else {
             Toggle::Send(request)
         }
@@ -532,38 +494,12 @@ pub enum Toggle {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Question {
     lost: Lost,
-    unlinked: Vec<Fan>,
     request: Request,
 }
 
 impl Question {
     pub fn lost(&self) -> &Lost {
         &self.lost
-    }
-
-    pub fn marks(&self) -> bool {
-        !self.unlinked.is_empty()
-    }
-
-    pub fn lines(&self, names: &Names) -> Vec<String> {
-        let mut lines = self.lost.lines(names);
-        lines.extend(self.unlinked.iter().map(|&fan| {
-            if fan == self.lost.fan {
-                tr("This output follows Set power of an aquaero 4. Marking it as a pump removes that link. Its speed may change.")
-            } else {
-                // i18n: a line of the question before an output is marked as a pump; {0} is the name of the fan output it follows
-                trf(
-                    "This output follows {0}, which follows Set power of an aquaero 4. Marking this output as a pump removes that link. The speed of both may change.",
-                    &[&names.get(NameSlot::Fan(fan))],
-                )
-            }
-        }));
-        lines
-    }
-
-    pub fn key(&self) -> String {
-        let unlinked = self.unlinked.iter().map(|fan| format!("-{}", fan.number()));
-        self.lost.key() + &unlinked.collect::<String>()
     }
 
     pub fn confirm(self) -> Request {
@@ -607,7 +543,7 @@ mod tests {
         marks[6] = Some(true);
         let marked = Marks::new(&settings, &names, &marks);
 
-        let off = marked.toggle(fan(7), false, |_| Vec::new());
+        let off = marked.toggle(fan(7), false);
         let Toggle::Ask(question) = off else {
             panic!("switching a pump off sent {off:?} without asking");
         };
@@ -622,7 +558,7 @@ mod tests {
         );
         assert_eq!(question.confirm(), Request::MarkPump { fan: 7, pump: None });
         assert_eq!(
-            marked.toggle(fan(2), true, |_| Vec::new()),
+            marked.toggle(fan(2), true),
             Toggle::Send(Request::MarkPump {
                 fan: 2,
                 pump: Some(true)
@@ -631,7 +567,7 @@ mod tests {
 
         names.set(NameSlot::Fan(fan(2)), "Loop pump").unwrap();
         let named = Marks::new(&settings, &names, &marks);
-        let Toggle::Ask(question) = named.toggle(fan(2), false, |_| Vec::new()) else {
+        let Toggle::Ask(question) = named.toggle(fan(2), false) else {
             panic!("a pump identified by name lost its protection without asking");
         };
         assert_eq!(

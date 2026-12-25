@@ -258,21 +258,26 @@ fn set_power_of_an_aquaero_4_cannot_drive_a_pump() {
 }
 
 #[test]
-fn set_power_cannot_become_the_data_source_of_any_software_sensor() {
+fn set_power_cannot_become_the_data_source_of_a_pump() {
     let mut f = pump_reading_sensor_1("host/cpu/load");
-    let before = f.session.config.software_sensors.clone();
-    for sensor in [1, 2] {
-        set_power_refused(&handle(&mut f, source(sensor, SET_POWER, true)));
-    }
-    assert_eq!(handle(&mut f, mirror(SET_POWER)).reply, [Event::Done]);
-    set_power_refused(&handle(&mut f, source(2, "host/virtual/mirror", true)));
-    assert_eq!(f.session.config.software_sensors, before);
-
+    let asked = handle(&mut f, source(1, SET_POWER, false));
+    assert!(
+        matches!(&asked.reply[..], [Event::Failed { message }] if message.contains("pump output 7")),
+        "{:?}",
+        asked.reply
+    );
+    set_power_refused(&handle(&mut f, source(1, SET_POWER, true)));
+    assert_eq!(
+        f.session.config.software_sensors[0].as_deref(),
+        Some("cpu/load")
+    );
+    assert_eq!(
+        handle(&mut f, source(2, SET_POWER, false)).reply.last(),
+        Some(&Event::Done)
+    );
     assert_eq!(handle(&mut f, mirror("host/cpu/load")).reply, [Event::Done]);
-    f.session.config.software_sensors[1] = Some("virtual/mirror".into());
+    f.session.config.software_sensors[0] = Some("virtual/mirror".into());
     set_power_refused(&handle(&mut f, mirror(SET_POWER)));
-    f.session.disconnected();
-    set_power_refused(&f.session.handle(mirror(SET_POWER), None, f.start));
 }
 
 #[test]
@@ -441,167 +446,14 @@ fn a_notice_may_watch_set_power_and_a_software_sensor_does_not_hide_it() {
     let mut f = with_set_power(true);
     let note = Action::Log { text: "Low".into() };
     assert_eq!(handle(&mut f, action(note, SET_POWER)).reply, [Event::Done]);
-    f.session.config.software_sensors[0] =
-        Some(SET_POWER.strip_prefix("host/").unwrap().to_owned());
+    assert_eq!(
+        handle(&mut f, source(1, SET_POWER, true)).reply.last(),
+        Some(&Event::Done)
+    );
     for copy in ["octo/soft1", "host/hwmon/octo/temp5"] {
         set_power_refused(&handle(&mut f, setting_an_input(copy)));
     }
     f.port.names.set(NameSlot::Fan(pump()), "Pump").unwrap();
     connect_again(&mut f);
     set_power_refused(&handle(&mut f, scale(7, "host/hwmon/octo/temp5")));
-}
-
-fn all_linked(scale: &str) -> FanOverride {
-    FanOverride {
-        linked: true,
-        input_source: OUTPUT.into(),
-        output_source: "host/cpu/load".into(),
-        scale_source: scale.into(),
-        ..FanOverride::default()
-    }
-}
-
-fn mark(fan: u8) -> Request {
-    Request::MarkPump {
-        fan,
-        pump: Some(true),
-    }
-}
-
-fn overrides_in(events: &[Event]) -> Option<&Vec<FanOverride>> {
-    events.iter().find_map(|event| match event {
-        Event::Overrides { overrides, .. } => Some(overrides),
-        _ => None,
-    })
-}
-
-fn notices(f: &Fixture) -> Vec<String> {
-    let done = f.done.borrow();
-    done.iter()
-        .filter(|one| one.contains("Set power"))
-        .cloned()
-        .collect()
-}
-
-fn linked_fan_8(id: &str) -> Fixture {
-    let mut f = fixture();
-    f.port
-        .settings
-        .set_mode(pump(), FanMode::Follows(Fan::from_number(8).unwrap()))
-        .unwrap();
-    connect_again(&mut f);
-    assert_eq!(handle(&mut f, mirror(SET_POWER)).reply, [Event::Done]);
-    for fan in [6, 8] {
-        let settings = all_linked(id);
-        let request = Request::SetOverride {
-            fan,
-            settings,
-            confirmed: true,
-        };
-        assert_eq!(handle(&mut f, request).reply, [Event::Done]);
-    }
-    f
-}
-
-#[test]
-fn marking_a_pump_takes_only_the_set_power_part_away_from_it_or_its_leader() {
-    for id in [SET_POWER, "host/virtual/mirror"] {
-        for marked in [7, 8] {
-            let mut f = linked_fan_8(id);
-            let answer = handle(&mut f, mark(marked));
-            assert_eq!(answer.reply, [Event::Done]);
-            let kept = Config::load_or_default(&f.config_path).unwrap();
-            assert_eq!(kept.pump_marks[&octo().serial].get(&marked), Some(&true));
-            assert_eq!(kept.play.overrides[7], all_linked(""));
-            assert_eq!(kept.play.overrides[5], all_linked(id));
-            assert_eq!(overrides_in(&answer.broadcast).unwrap()[7], all_linked(""));
-            assert_eq!(kept.play.sensors, f.session.config.play.sensors);
-        }
-    }
-}
-
-#[test]
-fn a_mark_that_cannot_be_saved_leaves_the_link_and_the_mark_as_they_were() {
-    let mut f = linked_fan_8(SET_POWER);
-    let before = f.session.config.clone();
-    fs::remove_file(&f.config_path).unwrap();
-    fs::create_dir_all(&f.config_path).unwrap();
-    let answer = handle(&mut f, mark(8));
-    assert!(matches!(&answer.reply[..], [Event::Failed { .. }]));
-    assert_eq!(f.session.config, before);
-}
-
-#[test]
-fn a_pump_that_comes_to_a_link_from_outside_loses_only_the_set_power_part() {
-    for (renamed, saves) in [(false, true), (true, true), (false, false)] {
-        let mut f = linked_fan_8(SET_POWER);
-        let fan = Fan::from_number(8).unwrap();
-        if renamed {
-            f.port.names.set(NameSlot::Fan(fan), "Pump").unwrap();
-        } else {
-            let follows = f.port.settings.mode(pump());
-            f.port.settings.set_mode(pump(), FanMode::Curve).unwrap();
-            connect_again(&mut f);
-            assert_eq!(handle(&mut f, mark(7)).reply, [Event::Done]);
-            f.port.settings.set_mode(pump(), follows).unwrap();
-        }
-        let held = f.session.config.play.overrides.clone();
-        assert_eq!(held[7], all_linked(SET_POWER));
-        connect_again(&mut f);
-        f.session.listening.reports = Some(super::super::connection::Readback::Status);
-        assert!(f.session.drop_set_power_links().is_empty());
-        assert_eq!(f.session.config.play.overrides, held);
-        assert!(notices(&f).is_empty());
-
-        f.session.listening.reports = None;
-        if !saves {
-            fs::remove_file(&f.config_path).unwrap();
-            fs::create_dir_all(&f.config_path).unwrap();
-        }
-        let events = sample_report(&mut f, 1, &before_restart());
-        assert_eq!(overrides_in(&events).unwrap()[7], all_linked(""));
-        assert_eq!(f.session.config.play.overrides[7], all_linked(""));
-        assert_eq!(f.session.config.play.overrides[5], all_linked(SET_POWER));
-        if saves {
-            let kept = Config::load_or_default(&f.config_path).unwrap();
-            assert_eq!(kept.play.overrides[7], all_linked(""));
-        }
-        sample_report(&mut f, 2, &later(&before_restart(), 1, None));
-        let told = notices(&f);
-        assert_eq!(told.len(), 1, "{told:?}");
-        assert!(told[0].contains("stays") && told[0].contains("output 8"));
-        assert_eq!(told[0].contains("Cannot save"), !saves, "{told:?}");
-    }
-}
-
-#[test]
-fn naming_a_linked_fan_a_pump_is_refused_and_points_to_the_switch() {
-    let mut f = linked_fan_8(SET_POWER);
-    let name = Request::SetName {
-        slot: "fan8".into(),
-        name: "Pump".into(),
-    };
-    let answer = handle(&mut f, name.clone());
-    assert!(
-        matches!(&answer.reply[..], [Event::Failed { message }] if message.contains("“This output drives a pump”")),
-        "{:?}",
-        answer.reply
-    );
-    assert_eq!(handle(&mut f, mark(8)).reply, [Event::Done]);
-    assert_eq!(handle(&mut f, name).reply, [Event::Done]);
-}
-
-#[test]
-fn a_pump_name_from_an_import_is_taken_and_the_link_goes_with_a_notice() {
-    let mut f = linked_fan_8(SET_POWER);
-    let mut names = f.port.names.clone();
-    let slot = NameSlot::Fan(Fan::from_number(8).unwrap());
-    names.set(slot, "Pump").unwrap();
-    let settings = f.port.settings.clone();
-    let request = import(&f, &settings, Some(&names));
-    let answer = handle(&mut f, request);
-    assert_eq!(answer.reply.last(), Some(&Event::Done), "{answer:?}");
-    sample_report(&mut f, 1, &before_restart());
-    assert_eq!(f.session.config.play.overrides[7], all_linked(""));
-    assert_eq!(notices(&f).len(), 1);
 }
