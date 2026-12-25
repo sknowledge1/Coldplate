@@ -11,7 +11,7 @@ use slint::{ComponentHandle, SharedString};
 
 use super::super::Controller;
 use super::profile::speed_name;
-use super::{output, update_for_pages};
+use super::{output, reviews, update_for_pages};
 use crate::{App, D5FanChange, D5Setup, DeviceView};
 
 pub(super) fn changes(channel: Channel, before: &Settings, after: &Settings) -> Vec<SettingChange> {
@@ -266,7 +266,7 @@ impl Controller {
             .err()
             .unwrap_or_default()
             .into();
-        setup.review = field == "review" && setup.warning.is_empty() && !pending.is_empty();
+        setup.review = reviews(field) && setup.warning.is_empty() && !pending.is_empty();
         let mut shown = output(draft, channel);
         if setup.user_defined {
             shown.fan.speed_choice = USER_DEFINED as i32;

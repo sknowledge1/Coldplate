@@ -99,6 +99,11 @@ power, including when you open a backup. The warning clears when the
 reading returns. Software sensor numbers are unconfirmed. Coldplate
 does not send these readings to the D5 NEXT.
 
+**Restore Previous** takes back the last change saved on that page.
+**Restore Original** goes back to what the pump held before Coldplate
+first changed it. Both open the review with what they change. The pump
+keeps its settings until you choose **Save to Device**.
+
 On **Fan** and **Pump**, **Restore Original** offers a target or curve
 only when the temperature source matches the original. The same rule
 applies to **Restore Previous** and backups. A backup row then names
