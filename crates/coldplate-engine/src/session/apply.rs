@@ -4,7 +4,8 @@ use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::octo::{Alarm, Change, Review, touched};
 use coldplate_ipc::{Event, Request, hex, is_pump, pumps};
 use coldplate_proto::octo::{
-    Fan, NameSlot, Names, Settings, alarm_settings_differ, alarms_raised_at_once,
+    Fan, NameSlot, Names, OVERRIDE_CHANNELS, Override, Settings, Status, alarm_settings_differ,
+    alarms_raised_at_once,
 };
 
 use super::writes::{Keeping, keep_before};
@@ -120,12 +121,22 @@ impl Session {
                 settings: report,
                 names: incoming,
                 lower,
+                floors: seen,
                 alarms,
             } => {
                 settings = Self::checked_settings(device, &report)?;
-                if (!lower
-                    && Fan::all()
-                        .any(|fan| guard::lowered(&settings, &device.settings, fan).is_some()))
+                let shown = self.reading.0.as_ref().map(Status::overrides);
+                let held = self.overrides_unseen.or(shown).unwrap_or_default();
+                let floors = guard::import_floors(&device.settings, &settings, &held);
+                let seen = match (lower, seen.is_empty()) {
+                    (false, _) => Vec::new(),
+                    (true, false) => seen,
+                    (true, true) => {
+                        let neutral = [Override::NONE; OVERRIDE_CHANNELS];
+                        guard::import_floors(&device.settings, &settings, &neutral)
+                    }
+                };
+                if guard::unseen_floor(&seen, &floors)
                     || risks(&settings).iter().map(Alarm::from).ne(alarms)
                 {
                     return Err(stale());
@@ -358,9 +369,9 @@ impl Session {
             return Outcome::done(Vec::new());
         }
         if write {
-            let kept = Self::kept_profile(device, &wanted.settings);
-            if let Err(error) = Self::write_settings(device, port, wanted.settings, Keeping::Needed)
-            {
+            let keep = Self::kept_profile(device, &wanted.settings);
+            let keeping = keep.as_ref().map_or(Keeping::Needed, Keeping::InProfile);
+            if let Err(error) = Self::write_settings(device, port, wanted.settings, keeping) {
                 let mut broadcast = Vec::new();
                 let message = error.recover(self, port, None, &mut broadcast);
                 return Outcome {
@@ -369,13 +380,13 @@ impl Session {
                 };
             }
             device.owe_save(now);
-            self.keep_in_profile(kept);
+            self.keep_in_profile(keep.as_ref());
         }
         let Some(device) = self.device.as_mut() else {
             return Outcome::failed(stale());
         };
         if rename {
-            if !write && let Err(error) = device.stage_save() {
+            if !write && let Err(error) = device.stage_save(None) {
                 return Outcome::failed(error);
             }
             #[expect(
@@ -413,8 +424,13 @@ impl Session {
         let Some(device) = self.device.as_mut() else {
             return Outcome::failed(stale());
         };
+        let keep = device
+            .save_marker
+            .for_device(&device.info)
+            .and_then(|record| record.keep)
+            .filter(|_| wanted.retry);
         if wanted.retry
-            && let Err(error) = device.stage_save()
+            && let Err(error) = device.stage_save(keep.as_ref())
         {
             return Outcome::failed(error);
         }
@@ -435,6 +451,10 @@ impl Session {
             device.held_by_change = None;
             self.held_saves.remove(&device.info.serial);
         }
+        self.keep_in_profile(keep.as_ref());
+        let Some(device) = self.device.as_ref() else {
+            return Outcome::failed(stale());
+        };
         let mut events = reports(device);
         if wanted.retry {
             self.cancel_device_profile();

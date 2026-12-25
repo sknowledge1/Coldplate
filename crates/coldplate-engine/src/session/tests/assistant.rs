@@ -150,7 +150,8 @@ fn an_external_change_cannot_pass_a_remote_temperature_to_a_pump_even_after_unbi
             &mut f,
             Request::SetSoftwareSensor {
                 sensor: 1,
-                source: None
+                source: None,
+                confirmed: true
             }
         )
         .reply,
@@ -238,6 +239,7 @@ fn a_manual_switch_cannot_load_a_profile_that_gives_a_pump_a_remote_value() {
     let unbind = Request::SetSoftwareSensor {
         sensor: 1,
         source: None,
+        confirmed: true,
     };
     assert_eq!(handle(&mut f, unbind).reply, vec![Event::Done]);
     let loaded = switch(&mut f);
@@ -972,4 +974,5 @@ fn paired_lost_names_read_suspends_remote_values_and_fixed_overrides() {
     }
 }
 
+mod order;
 mod storage;

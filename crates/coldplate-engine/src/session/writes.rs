@@ -2,17 +2,20 @@ use std::path::Path;
 
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::octo::EditReview;
-use coldplate_ipc::{Event, Request, SettingChange, hex};
-use coldplate_proto::octo::{AlarmRisk, Setting, Settings};
+use coldplate_ipc::{Deed, Event, PumpFloor, Request, SettingChange, hex, is_pump};
+use coldplate_proto::octo::{AlarmRisk, Fan, NameSlot, Setting, Settings, Status};
 
+use super::saves::{Keep, fingerprint};
 use super::{Device, Port, Session, WRITTEN_KEPT};
 use crate::effects::{Note, Shown};
 use crate::events::EventLog;
+use crate::guard;
 use crate::profiles::{self, PROFILE_COUNT};
 
 #[derive(Clone, Copy)]
 pub(super) enum Keeping<'a> {
     Needed,
+    InProfile(&'a Keep),
     TemporaryAlarm,
     Tried(&'a EventLog),
 }
@@ -35,7 +38,7 @@ pub(super) fn keep_before(
     };
     match keeping {
         // i18n: why an OCTO write is refused; {0} says what went wrong
-        Keeping::Needed | Keeping::TemporaryAlarm => Err(trf(
+        Keeping::Needed | Keeping::InProfile(_) | Keeping::TemporaryAlarm => Err(trf(
             "Could not keep a copy of what the OCTO holds now. Nothing was written. {0}",
             &[&error],
         )),
@@ -127,10 +130,11 @@ impl Session {
             .device
             .as_mut()
             .ok_or_else(|| tr("No OCTO is connected."))?;
-        let kept = Self::kept_profile(device, &settings);
-        Self::write_settings(device, port, settings, Keeping::Needed)
+        let keep = Self::kept_profile(device, &settings);
+        let keeping = keep.as_ref().map_or(Keeping::Needed, Keeping::InProfile);
+        Self::write_settings(device, port, settings, keeping)
             .map_err(|error| error.recover(self, port, None, events))?;
-        self.keep_in_profile(kept);
+        self.keep_in_profile(keep.as_ref());
         let device = self
             .device
             .as_ref()
@@ -138,7 +142,7 @@ impl Session {
         Ok(Self::settings_events(device))
     }
 
-    pub(super) fn kept_profile(device: &Device, next: &Settings) -> Option<u8> {
+    pub(super) fn kept_profile(device: &Device, next: &Settings) -> Option<Keep> {
         let active = device.settings.get(Setting::ActiveProfile);
         if next.get(Setting::ActiveProfile) != active || *next == device.settings {
             return None;
@@ -146,18 +150,32 @@ impl Session {
         let profile = u8::try_from(active)
             .ok()
             .filter(|profile| (1..=PROFILE_COUNT).contains(profile))?;
-        let stored = Settings::from_report(&device.profiles.load(profile).ok()??).ok()?;
-        (Self::as_profile(&stored, profile) == device.settings).then_some(profile)
+        let stored = Self::profile_print(device, profile)?;
+        (stored == fingerprint(device.settings.as_report())).then(|| Keep {
+            profile,
+            stored,
+            settings: fingerprint(next.as_report()),
+        })
     }
 
-    pub(super) fn keep_in_profile(&mut self, kept: Option<u8>) {
-        let (Some(profile), Some(device)) = (kept, self.device.as_ref()) else {
+    fn profile_print(device: &Device, profile: u8) -> Option<[u8; 32]> {
+        let stored = Settings::from_report(&device.profiles.load(profile).ok()??).ok()?;
+        Some(fingerprint(Self::as_profile(&stored, profile).as_report()))
+    }
+
+    pub(super) fn keep_in_profile(&mut self, keep: Option<&Keep>) {
+        let (Some(keep), Some(device)) = (keep, self.device.as_ref()) else {
             return;
         };
-        if device.settings.get(Setting::ActiveProfile) != i32::from(profile) {
+        if keep.settings != fingerprint(device.settings.as_report())
+            || Self::profile_print(device, keep.profile) != Some(keep.stored)
+        {
             return;
         }
-        if let Err(error) = device.profiles.save(profile, device.settings.as_report()) {
+        if let Err(error) = device
+            .profiles
+            .save(keep.profile, device.settings.as_report())
+        {
             let line = trf("Cannot save the profile: {0}", &[&error]);
             self.events.note(&line);
         }
@@ -282,6 +300,63 @@ impl Session {
         });
     }
 
+    pub(super) fn pumps_slowed(&self, device: &Device, next: &Settings) -> Vec<PumpFloor> {
+        let shown = self.reading.0.as_ref().map(Status::overrides);
+        let held = self.overrides_unseen.or(shown).unwrap_or_default();
+        let marks = self.config.pump_marks.get(&device.info.serial);
+        let mut floors = guard::import_floors(&device.settings, next, &held);
+        floors.retain(|floor| {
+            let mark = marks.and_then(|marks| marks.get(&floor.fan).copied());
+            Fan::from_number(usize::from(floor.fan))
+                .is_some_and(|fan| is_pump(mark, &device.names.get(NameSlot::Fan(fan))))
+        });
+        floors
+    }
+
+    pub(super) fn slowed_by_global(&self, global: u8, again: bool) -> Vec<String> {
+        let profiles = &self.config.play.profiles;
+        let loads = self.running().profiles
+            && !profiles.automatic
+            && (again || self.active_profile != global);
+        let index = usize::from(global).wrapping_sub(1);
+        let chosen = profiles.profiles.get(index).filter(|_| loads);
+        let (Some(device), Some(chosen)) = (self.device.as_ref(), chosen) else {
+            return Vec::new();
+        };
+        let mut active = device.settings.get(Setting::ActiveProfile);
+        let loaded = chosen.actions.iter().filter_map(|deed| match deed {
+            Deed::DeviceProfile { profile, serial }
+                if serial.is_empty() || *serial == device.info.serial =>
+            {
+                let next = i32::from(*profile);
+                (std::mem::replace(&mut active, next) != next)
+                    .then(|| Self::stored_profile(device, *profile).ok())
+                    .flatten()
+            }
+            _ => None,
+        });
+        loaded
+            .flat_map(|next| guard::lowered_power(&self.pumps_slowed(device, &next), &device.names))
+            .collect()
+    }
+
+    pub(super) fn note_pumps_slowed(&self, profile: u8, slowed: &[PumpFloor]) {
+        for floor in slowed {
+            // i18n: a line of the event log; {0} is the number of a device profile, {1} the number of a pump output, {2} and {3} are powers in percent
+            let line = trf(
+                "Profile {0} was loaded. Pump output {1} can now go down to {2} %, before it was {3} %.",
+                &[
+                    &profile,
+                    &floor.fan,
+                    &(floor.lowest / 100),
+                    &(floor.kept / 100),
+                ],
+            );
+            self.events
+                .note_as(coldplate_ipc::Category::Warning.name(), &line);
+        }
+    }
+
     pub(super) fn switch_settings(
         &self,
         device: &Device,
@@ -358,8 +433,12 @@ impl Session {
                 keeping,
             )
             .map_err(WriteFailure::Rejected)?;
+            let keep = match keeping {
+                Keeping::InProfile(keep) => Some(keep),
+                _ => None,
+            };
             if !matches!(keeping, Keeping::TemporaryAlarm) {
-                device.stage_save().map_err(WriteFailure::Rejected)?;
+                device.stage_save(keep).map_err(WriteFailure::Rejected)?;
             }
             #[expect(
                 clippy::disallowed_methods,

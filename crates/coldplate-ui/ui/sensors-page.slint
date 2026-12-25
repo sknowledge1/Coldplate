@@ -317,6 +317,7 @@ export component SensorsPage inherits Rectangle {
                     pulses-field := NumberField {
                         width: 80px;
                         label: @tr("Impulses per liter");
+                        refuse-outside: true;
                         value: Octo.flow-pulses;
                         minimum: 10;
                         maximum: 1000;

@@ -87,6 +87,8 @@ enum Request {
         profile: u8,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         again: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        ask: bool,
     },
     SetHotkeys {
         hotkeys: Vec<Hotkey>,
