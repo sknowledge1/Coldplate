@@ -3989,6 +3989,7 @@ msgstr ""
 #: crates/coldplate-ui/ui/aquaero.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
+#: crates/coldplate-ui/ui/quadro-names.slint
 msgid "Controller source"
 msgstr ""
 
@@ -4414,6 +4415,7 @@ msgstr ""
 #: crates/coldplate-ui/ui/d5next-pump.slint
 #: crates/coldplate-ui/ui/fan-parts.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
+#: crates/coldplate-ui/ui/quadro-names.slint
 msgid "Curve controller"
 msgstr ""
 
@@ -6301,6 +6303,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fan-parts.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
+#: crates/coldplate-ui/ui/quadro-names.slint
 msgid "Follow"
 msgstr ""
 
@@ -10966,6 +10969,7 @@ msgstr ""
 #: crates/coldplate-ui/ui/d5next-pump.slint
 #: crates/coldplate-ui/ui/fan-parts.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
+#: crates/coldplate-ui/ui/quadro-names.slint
 msgid "Power preset"
 msgstr ""
 
@@ -14221,6 +14225,7 @@ msgstr ""
 #: crates/coldplate-ui/ui/d5next-pump.slint
 #: crates/coldplate-ui/ui/fan-parts.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
+#: crates/coldplate-ui/ui/quadro-names.slint
 msgid "Target temperature"
 msgstr ""
 

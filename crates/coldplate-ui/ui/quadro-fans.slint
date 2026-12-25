@@ -6,13 +6,13 @@ import { Editors, InputSpec } from "controller-editors.slint";
 import { ChannelHistory, ModeTiles } from "fan-parts.slint";
 import { RangeSlider } from "fans-page.slint";
 import { App, DeviceView, FanConfig, FanInput, FanReadings, FanSetup, FlowAddress, FollowChoice, QuadroChange } from "state.slint";
-import { ChannelEditor, ChannelField } from "quadro-names.slint";
+import { ChannelEditor, ChannelField, LockedModes, LockedSource } from "quadro-names.slint";
 import { Lighting } from "quadro-lighting.slint";
 import { PageArea } from "workflow-lighting.slint";
 import { Backups, FeedReview, Sensors } from "quadro-sensors.slint";
 import { SpeedPeak } from "speed-scale.slint";
 import { Button, Expander, FanTile, HelpButton, Panel, Radio, SelectableText, Units, NumberField, Toggle, Slider } from "widgets.slint";
-import { Icon, Icons } from "icons.slint";
+import { Icons } from "icons.slint";
 import { Theme } from "theme.slint";
 
 component Label inherits SelectableText {
@@ -242,121 +242,6 @@ component Field inherits HorizontalLayout {
         }
     }
     Label { text: root.spec.unit; }
-}
-
-component LockedTile inherits Rectangle {
-    in property <string> text;
-    in property <string> icon;
-    in property <bool> selected;
-    in property <bool> small;
-    width: root.small ? 100px : 120px;
-    height: root.small ? 70px : 90px;
-    accessible-role: radio-button;
-    accessible-label: root.text;
-    accessible-checkable: true;
-    accessible-checked: root.selected;
-    accessible-enabled: false;
-    Rectangle {
-        y: 0px;
-        height: parent.height - 22px;
-        border-radius: 8px;
-        border-width: root.selected ? 2px : 1px;
-        border-color: root.selected ? Theme.outline : Theme.mode-border;
-        Icon {
-            width: root.small ? 34px : 52px;
-            height: self.width;
-            icon: root.icon;
-            colour: root.selected ? Theme.bright : Theme.mode-dim;
-        }
-    }
-    Text {
-        y: parent.height - 18px;
-        width: parent.width;
-        height: 18px;
-        text: root.text;
-        font-size: 12px;
-        color: root.selected ? Theme.text : Theme.mode-dim;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        overflow: elide;
-        accessible-role: none;
-    }
-}
-
-component LockedModes inherits HorizontalLayout {
-    in property <int> mode;
-    in property <[FollowChoice]> follow;
-    property <[string]> names: [@tr("Power preset"), @tr("Target temperature"), @tr("Curve controller")];
-    property <[string]> icons: [Icons.mode-preset, Icons.mode-target, Icons.mode-curve];
-    alignment: start;
-    spacing: 10px;
-    padding-left: 5px;
-    opacity: 0.45;
-    for name[place] in root.names: LockedTile {
-        text: name;
-        icon: root.icons[place];
-        selected: root.mode == place;
-    }
-    VerticalLayout {
-        alignment: start;
-        spacing: 2px;
-        SelectableText {
-            // i18n: stands above the fans whose controller this output can follow
-            text: @tr("Follow");
-            font-size: 12px;
-        }
-        tiles := Rectangle {
-            property <int> per-row: Math.max(1, Math.floor((self.width + 10px) / 110px));
-            min-width: 100px;
-            preferred-width: root.follow.length * 110px - 10px;
-            height: Math.ceil(root.follow.length / self.per-row) * 80px - 10px;
-            for choice[place] in root.follow: LockedTile {
-                x: Math.mod(place, tiles.per-row) * 110px;
-                y: Math.floor(place / tiles.per-row) * 80px;
-                small: true;
-                text: choice.name;
-                icon: Icons.fan;
-                selected: root.mode == choice.mode;
-            }
-        }
-    }
-}
-
-component LockedSource inherits Rectangle {
-    in property <string> name;
-    in property <string> value;
-    in property <bool> empty;
-    height: 33px;
-    width: row.preferred-width + 20px;
-    border-radius: 8px;
-    border-width: root.empty ? 2px : 1px;
-    border-color: root.empty ? Theme.alarm-now : Theme.field-border;
-    opacity: 0.45;
-    accessible-role: combobox;
-    accessible-label: @tr("Controller source");
-    accessible-value: root.value == "" ? root.name : root.name + ", " + root.value;
-    accessible-enabled: false;
-    row := HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 6px;
-        spacing: 14px;
-        if root.empty: Icon {
-            width: 18px;
-            icon: Icons.warning-outline;
-            colour: Theme.alarm-now;
-        }
-        for part in [root.name, root.value]: Text {
-            text: part;
-            font-size: 14px;
-            color: Theme.text;
-            vertical-alignment: center;
-            accessible-role: none;
-        }
-        Icon {
-            width: 24px;
-            icon: Icons.plus-circle;
-        }
-    }
 }
 
 component SourceRow inherits VerticalLayout {
