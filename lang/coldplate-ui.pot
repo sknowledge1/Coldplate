@@ -10195,6 +10195,10 @@ msgstr ""
 msgid "Open Page"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings/service.rs
+msgid "Open Profiles"
+msgstr ""
+
 #. opens Coldplate's page on GitHub in the web browser
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Open Project Page"
@@ -12554,10 +12558,6 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Rounded corners"
-msgstr ""
-
-#: crates/coldplate-ipc/src/curve.rs
-msgid "Rounding the step puts the last curve point above 110 °C. Lower the maximum temperature."
 msgstr ""
 
 #. the input of a table's row; {0} is the row's number. The row's output follows it under "output"
@@ -15011,6 +15011,10 @@ msgstr ""
 #. the title of a notification
 #: crates/coldplate-engine/src/session/scales.rs
 msgid "The OCTO's flow reading was corrected"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/settings/service.rs
+msgid "The OCTO's settings differ from the active profile now. Coldplate can replace them at the OCTO's next start. To keep them, press “Save Device Settings Into This Profile” at the active profile."
 msgstr ""
 
 #. a line of the event log; the System page is a page of the window
@@ -17744,6 +17748,11 @@ msgstr ""
 #. shown under a hotkey from an old settings file that loads one of the device's own profiles itself
 #: crates/coldplate-ui/src/controller/settings/hotkeys.rs
 msgid "This hotkey comes from an old settings file. Pressing it still loads a device profile. To edit the hotkey, remove the device profile action first. You cannot add it back. You can use a global profile to load a device profile instead."
+msgstr ""
+
+#. {0} is the number of a profile, 1 to 4
+#: crates/coldplate-ui/ui/workflow-backups.slint
+msgid "This import switches to profile {0} but is not stored in it. To store it, press “Save Device Settings Into This Profile” for profile {0} on the Profiles page afterwards."
 msgstr ""
 
 #: collect_devices/source/trial/keep.rs
@@ -22478,4 +22487,9 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow.rs
 msgid "“Allow standby without aquabus” is on. Check the Standby page before changing the address."
+msgstr ""
+
+#. a note under "When no rule holds"; {0} is the name of the default global profile
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
+msgid "“{0}” loads no device profile on this OCTO. When no rule holds, the OCTO keeps the settings it has, even if the water gets warmer. To change that, choose “{0}” above and add an action that loads the device profile with your usual settings. It runs the next time “{0}” is loaded. To change the fans now, choose a profile on the OCTO's Profiles page."
 msgstr ""

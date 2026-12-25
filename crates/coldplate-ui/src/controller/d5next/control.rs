@@ -3,6 +3,7 @@ use coldplate_ipc::SettingChange;
 use coldplate_ipc::curve;
 use coldplate_ipc::d5next::{
     Snapshot, accept_control, changes_factors, fan_changes, lowest_cause, pump_changes,
+    with_curve_temperature,
 };
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::d5next::{Channel, FanField, Mode, Settings};
@@ -10,7 +11,7 @@ use slint::{ComponentHandle, SharedString};
 
 use super::super::Controller;
 use super::profile::speed_name;
-use super::{output, update_for_pages};
+use super::{output, reviews, update_for_pages};
 use crate::{App, D5FanChange, D5Setup, DeviceView};
 
 pub(super) fn changes(channel: Channel, before: &Settings, after: &Settings) -> Vec<SettingChange> {
@@ -169,6 +170,10 @@ impl Controller {
                 return Ok(());
             }
             let key = FanField::named_on(channel, field)?;
+            if let FanField::Temperature(point) = key {
+                *draft = with_curve_temperature(draft, channel, point, value)?;
+                return Ok(());
+            }
             draft.set_control(channel, key, value)
         });
     }
@@ -261,7 +266,7 @@ impl Controller {
             .err()
             .unwrap_or_default()
             .into();
-        setup.review = field == "review" && setup.warning.is_empty() && !pending.is_empty();
+        setup.review = reviews(field) && setup.warning.is_empty() && !pending.is_empty();
         let mut shown = output(draft, channel);
         if setup.user_defined {
             shown.fan.speed_choice = USER_DEFINED as i32;
