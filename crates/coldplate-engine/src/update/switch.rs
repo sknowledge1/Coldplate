@@ -11,9 +11,10 @@ use std::{env, fs, io, thread};
 use semver::Version;
 
 use super::Kind;
+use super::trial::{ON_TRIAL, WENT_BACK};
 
 const FLATPAK_UPDATED: &str = "/app/.updated";
-const PATIENCE: Duration = Duration::from_secs(8);
+pub(super) const PATIENCE: Duration = Duration::from_secs(8);
 const GOODBYE: Duration = Duration::from_secs(1);
 
 pub(super) struct Started(Option<(u64, u64)>);
@@ -52,7 +53,15 @@ pub(super) fn outside(command: &mut Command) -> &mut Command {
             _ => command.env_remove("LD_LIBRARY_PATH"),
         };
     }
-    for name in ["APPDIR", "APPIMAGE", "ARGV0", "OWD", "COLDPLATE_OFF_MOUNT"] {
+    for name in [
+        "APPDIR",
+        "APPIMAGE",
+        "ARGV0",
+        "OWD",
+        "COLDPLATE_OFF_MOUNT",
+        ON_TRIAL,
+        WENT_BACK,
+    ] {
         command.env_remove(name);
     }
     command
@@ -68,14 +77,18 @@ pub(super) fn refused(version: &Version) -> bool {
         .is_some_and(|text| text == version.to_string())
 }
 
+pub(super) fn keep_files_here() {
+    // SAFETY: the call takes no pointers and only marks open descriptors to close at exec.
+    unsafe { libc::close_range(3, libc::c_uint::MAX, libc::CLOSE_RANGE_CLOEXEC as i32) };
+}
+
 pub fn switch(socket: &Path) -> io::Result<()> {
     match super::kind() {
         Some(Kind::AppImage(image)) => {
             let mut command = Command::new(image);
             command.arg("coldplated").args(env::args_os().skip(1));
             outside(&mut command);
-            // SAFETY: the call takes no pointers and only marks open descriptors to close at exec.
-            unsafe { libc::close_range(3, libc::c_uint::MAX, libc::CLOSE_RANGE_CLOEXEC as i32) };
+            keep_files_here();
             Err(command.exec())
         }
         Some(Kind::Flatpak) => hand_over(socket),
