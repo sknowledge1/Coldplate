@@ -303,6 +303,87 @@ fn a_leakshield_feed_needs_fresh_readings_and_a_new_start_after_sleep() {
 }
 
 #[test]
+fn a_reading_from_before_sleep_counts_for_three_seconds_after_waking() {
+    for (fallback, held) in [(1, 0), (10, 3), (3600, 3)] {
+        let mut f = fixture();
+        let mut sensor = virtual_sensor("cpu", Unit::Celsius, "host/hwmon/cpu/temp1");
+        for block in &mut sensor.graph.blocks {
+            if let Kind::Source {
+                fallback_seconds, ..
+            } = &mut block.kind
+            {
+                *fallback_seconds = fallback;
+            }
+        }
+        let sensors = vec![sensor];
+        handle(&mut f, Request::SetVirtualSensors { sensors });
+        assert_eq!(feed(&mut f, 1, "virtual/cpu").reply, [Event::Done]);
+        let sample = |f: &mut Fixture, time, cpu| {
+            f.session
+                .sample(time, Some(&status_report()), vec![cpu], Some(&mut f.port))
+                .unwrap();
+            f.port.sent.last().unwrap()[0]
+        };
+        let celsius = |value| Some(SoftwareSensorValue::Temperature(Temperature(value)));
+        assert_eq!(sample(&mut f, 100, Some(3000)), celsius(3000));
+        f.session.going_to_sleep(Some(&mut f.port)).unwrap();
+        f.session.woke();
+        for second in 0..6 {
+            let expected = if second < held { 3000 } else { 10000 };
+            assert_eq!(sample(&mut f, 3701 + second, None), celsius(expected));
+        }
+        assert_eq!(sample(&mut f, 3707, Some(3100)), celsius(3100));
+    }
+}
+
+#[test]
+fn a_device_that_is_late_after_waking_leaves_no_fallback_in_a_record() {
+    let cpu = "host/hwmon/cpu/temp1";
+    let highest = |id: &str, source: &str| {
+        let mut larger = Block::new(3, Kind::Larger, 0.0, 0.0);
+        larger.set_input(0, Input::From { from: 2 });
+        larger.set_input(1, Input::From { from: 4 });
+        let mut held = Block::new(4, Kind::Storage, 0.0, 0.0);
+        held.set_input(0, Input::From { from: 3 });
+        held.set_input(1, Input::Fixed(1.0));
+        let mut sensor = virtual_sensor(id, Unit::Celsius, source);
+        sensor.graph = Graph::empty();
+        let blocks = [reading(2, source), larger, held];
+        sensor.graph.blocks.extend(blocks);
+        sensor.graph.blocks[0].set_input(0, Input::From { from: 4 });
+        sensor
+    };
+    let sensors = vec![
+        virtual_sensor("fan", Unit::Celsius, cpu),
+        virtual_sensor("water", Unit::Celsius, cpu),
+        highest("direct", cpu),
+        highest("second", "host/virtual/water"),
+    ];
+    let mut f = fixture();
+    handle(&mut f, Request::SetVirtualSensors { sensors });
+    let sample = |f: &mut Fixture, time, cpu| {
+        f.session
+            .sample(time, Some(&status_report()), vec![cpu], Some(&mut f.port))
+            .unwrap();
+    };
+    for time in 90..100 {
+        sample(&mut f, time, Some(3000));
+    }
+    f.session.going_to_sleep(Some(&mut f.port)).unwrap();
+    f.session.woke();
+    for time in 3701..3706 {
+        sample(&mut f, time, None);
+    }
+    let kept = Some(3000);
+    assert_eq!(f.session.virtual_last, [Some(10000), kept, kept, kept]);
+    for time in 3706..3712 {
+        sample(&mut f, time, Some(3000));
+    }
+    let stored: Vec<_> = f.session.state.stored.blocks.values().copied().collect();
+    assert_eq!(stored, [30.0; 2]);
+}
+
+#[test]
 fn quadro_packets_follow_only_the_saved_controller_after_restart_and_drop_missing_values() {
     use coldplate_ipc::quadro::{Feed, Feeds, Target};
     let mut f = fixture();
@@ -604,4 +685,50 @@ fn a_value_that_home_assistant_can_switch_by_profile_stays_away_from_an_aquaero(
     };
     assert!(matches!(choose(&mut f, &[2])[..], [Event::Failed { .. }]));
     assert_eq!(choose(&mut f, &[]), [Event::Done]);
+}
+
+#[test]
+fn a_marked_pump_keeps_the_multiplier_and_offset_it_reads_until_a_confirmation() {
+    use super::asks::{ask, mark};
+
+    let mut f = fixture();
+    let pump = Fan::from_number(1).unwrap();
+    f.port.settings.set_mode(pump, FanMode::Curve).unwrap();
+    f.port.settings.set(Setting::Source(pump), 5).unwrap();
+    connect_again(&mut f);
+    sample_report(&mut f, 1, &status_report());
+    f.session.config.software_sensors[0] = Some("hwmon/cpu/temp1".into());
+    let kept = |f: &Fixture| {
+        let scaling = f.session.config.software_scaling[0];
+        (scaling.scale, scaling.offset)
+    };
+    let edit = |scale, offset| Ask::SoftwareScale {
+        sensor: 1,
+        scale,
+        offset,
+    };
+    assert_eq!(ask(&mut f, edit(1.5, 0.0)).outcome.reply, [Event::Done]);
+    assert_eq!(ask(&mut f, mark(1, true)).outcome.reply, [Event::Done]);
+    assert_eq!(ask(&mut f, edit(1.5, 0.0)).outcome.reply, [Event::Done]);
+
+    for (scale, offset) in [(0.5, 0.0), (0.5, -10.0)] {
+        let before = kept(&f);
+        let asked = ask(&mut f, edit(scale, offset));
+        assert!(asked.question[0].contains("pump output 1"));
+        let older = format!(
+            r#"{{"type":"set-software-sensor-scale","sensor":1,"scale":{scale},"offset":{offset}}}"#
+        );
+        let refused = handle(&mut f, serde_json::from_str(&older).unwrap()).reply;
+        assert!(matches!(&refused[..], [Event::Failed { .. }]));
+        assert_eq!(kept(&f), before);
+        let mut confirmed = crate::web::PageAsk::from(edit(scale, offset));
+        confirmed.pump_edit = asked.pump_edit;
+        f.session.asked(confirmed, Some(&mut f.port), f.start);
+        assert_eq!(kept(&f), (scale, offset));
+    }
+
+    f.session.disconnected();
+    let done = |f: &mut Fixture, asks| ask(f, asks).outcome.reply == [Event::Done];
+    assert!(done(&mut f, edit(0.5, -10.0)) && !done(&mut f, edit(1.5, -10.0)));
+    assert_eq!(kept(&f), (0.5, -10.0));
 }

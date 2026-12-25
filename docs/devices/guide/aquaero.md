@@ -53,8 +53,9 @@ these settings has only been tried on simulated controllers.
 
 ## Sending values to an aquaero
 
-This has not been tried on real hardware. Start with a sensor that no
-pump depends on.
+One owner has tried this on a 6 PRO with firmware 2104, with a sensor
+that no controller reads. A sensor that drives fans has not been tried.
+Start with a sensor that no pump depends on.
 
 1. Close other programs that send software sensor values to the aquaero.
 2. Open **Controllers → Show → Software sensors** and choose a sensor.

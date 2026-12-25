@@ -527,7 +527,9 @@ export component FansPage inherits Rectangle {
             ModeTiles {
                 mode: root.fan.mode;
                 follow: Octo.follow-choices;
-                chosen(mode) => { Octo.set-fan(root.index, "mode", mode); }
+                chosen(mode) => {
+                    if Octo.alarm-question == "" { Octo.set-fan(root.index, "mode", mode); }
+                }
             }
 
             if root.fan.mode < 3: Separator { }
