@@ -1204,6 +1204,12 @@ fn main() -> Result<(), slint::PlatformError> {
         } else {
             SNAPSHOT_DELAY
         };
+        let asking = Rc::clone(&controller);
+        let waiting = move || {
+            asking
+                .try_borrow()
+                .map_or(true, |controller| controller.awaits_reply())
+        };
         let capture = move |ready: bool| {
             if !ready {
                 *told.borrow_mut() = Err("the demo did not finish loading".to_owned());
@@ -1211,7 +1217,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 return;
             }
             slint::Timer::single_shot(delay, move || {
-                snapshot::when_settled(weak, move |picture| {
+                snapshot::when_settled(weak, waiting, move |picture| {
                     *told.borrow_mut() = picture.and_then(|picture| {
                         snapshot::save(&picture, &path).map_err(|error| error.to_string())
                     });

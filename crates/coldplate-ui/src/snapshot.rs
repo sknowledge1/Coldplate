@@ -9,6 +9,7 @@ use slint::{ComponentHandle, Model};
 const LOOK: Duration = Duration::from_millis(100);
 const LOOKS_ALIKE: u8 = 3;
 const PATIENCE: Duration = Duration::from_secs(5);
+const READ_PATIENCE: Duration = Duration::from_secs(15);
 const MOST: u16 = 4096;
 
 #[derive(Clone, Copy)]
@@ -52,17 +53,27 @@ pub fn when_demo_loaded(
 
 pub type Picture = slint::SharedPixelBuffer<slint::Rgba8Pixel>;
 
+fn settled(alike: u8, reading: bool, elapsed: Duration) -> bool {
+    if reading {
+        elapsed >= READ_PATIENCE
+    } else {
+        alike >= LOOKS_ALIKE || elapsed >= PATIENCE
+    }
+}
+
 pub fn when_settled(
     weak: slint::Weak<AppWindow>,
+    waiting: impl Fn() -> bool + 'static,
     save: impl FnOnce(Result<Picture, String>) + 'static,
 ) {
-    look_until_settled(weak, Instant::now() + PATIENCE, None, save);
+    look_until_settled(weak, Instant::now(), None, waiting, save);
 }
 
 fn look_until_settled(
     weak: slint::Weak<AppWindow>,
-    deadline: Instant,
+    started: Instant,
     seen: Option<(Picture, u8)>,
+    waiting: impl Fn() -> bool + 'static,
     save: impl FnOnce(Result<Picture, String>) + 'static,
 ) {
     let Some(window) = weak.upgrade() else {
@@ -72,16 +83,16 @@ fn look_until_settled(
         Ok(picture) => picture,
         Err(error) => return save(Err(error.to_string())),
     };
-    let reading = window.global::<App>().get_aquaero_setup().reading;
+    let reading = waiting() || window.global::<App>().get_aquaero_setup().reading;
     let alike = match seen {
         Some((last, alike)) if !reading && last.as_bytes() == picture.as_bytes() => alike + 1,
         _ => 1,
     };
-    if alike >= LOOKS_ALIKE || Instant::now() >= deadline {
+    if settled(alike, reading, started.elapsed()) {
         save(Ok(picture));
     } else {
         slint::Timer::single_shot(LOOK, move || {
-            look_until_settled(weak, deadline, Some((picture, alike)), save);
+            look_until_settled(weak, started, Some((picture, alike)), waiting, save);
         });
     }
 }

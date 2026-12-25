@@ -1101,6 +1101,10 @@ impl Controller {
         }
     }
 
+    pub fn awaits_reply(&self) -> bool {
+        !self.awaiting.is_empty()
+    }
+
     pub fn note(&self, message: &str) {
         if let Some(folder) = &self.events_folder {
             EventLog::of(Category::Window, folder, self.play.ui.log_window).note(message);
