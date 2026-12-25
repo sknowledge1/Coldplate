@@ -202,7 +202,9 @@ versions take no reservation.
   If the mark cannot be kept, the rename is refused.
   CLI protection extends to the fan a pump follows unless forced.
 - Initialise all four profiles from the first settings read. Confirmed edits
-  and imports update the active profile. Selecting it normally writes nothing.
+  and imports update the active profile. The record made before the write names
+  that profile, so **Retry Save** updates it after a lost answer. It needs
+  the same settings and an unchanged profile. Selecting it normally writes nothing.
   While a restart question waits, selecting it restores the whole profile.
 - [Import](../crates/coldplate-engine/src/session/apply.rs) waits for edits.
   Reject wrong formats, missing required data and bad checksums.

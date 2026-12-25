@@ -1,0 +1,76 @@
+import { Theme } from "theme.slint";
+
+export global Tip {
+    out property <string> text;
+    out property <length> x;
+    out property <length> y;
+    out property <length> anchor;
+    out property <bool> help;
+    in-out property <bool> shown;
+    out property <bool> brief;
+    property <int> ticket;
+
+    public function point(text: string, x: length, y: length, anchor: length, help: bool, at-once: bool) -> int {
+        root.text = text;
+        root.x = x;
+        root.y = y;
+        root.anchor = anchor;
+        root.help = help;
+        root.shown = at-once;
+        root.brief = false;
+        root.ticket += 1;
+        return root.ticket;
+    }
+
+    public function say(text: string, x: length, y: length, anchor: length) -> int {
+        let ticket = root.point(text, x, y, anchor, false, true);
+        root.brief = true;
+        return ticket;
+    }
+
+    public function leave(ticket: int) {
+        if ticket == root.ticket {
+            root.clear();
+        }
+    }
+
+    public function clear() {
+        root.text = "";
+        root.shown = false;
+    }
+}
+
+export component TipLayer inherits Rectangle {
+    Timer {
+        interval: 500ms;
+        running: Tip.text != "" && !Tip.shown;
+        triggered => { Tip.shown = true; }
+    }
+    Timer {
+        interval: 6s;
+        running: Tip.shown && Tip.brief;
+        triggered => { Tip.clear(); }
+    }
+    if Tip.text != "" && Tip.shown: Rectangle {
+        property <length> below: Tip.y + Tip.anchor + 6px;
+        x: Math.clamp(Tip.x, 6px, Math.max(6px, root.width - self.width - 6px));
+        y: self.below + self.height > root.height - 6px ? Math.max(6px, Tip.y - self.height - 6px) : self.below;
+        width: words.width + 16px;
+        height: words.height + 10px;
+        border-width: 1px;
+        border-color: Theme.field-border;
+        border-radius: 3px;
+        background: Theme.popup;
+        words := Text {
+            x: 8px;
+            y: 5px;
+            width: Math.min(self.preferred-width, Tip.help ? 320px : 420px);
+            height: self.preferred-height;
+            text: Tip.text;
+            font-size: 11px;
+            color: Theme.text;
+            wrap: word-wrap;
+            accessible-role: none;
+        }
+    }
+}
