@@ -10,6 +10,10 @@ use crate::folders::{Folders, Note, Place, own_mark, sync_dir, sync_folder, writ
 use crate::i18n::trf;
 use crate::settings::{self, Locked};
 
+mod update;
+
+pub use update::Kept;
+
 const SETTINGS: [&str; 7] = [
     "engine.toml",
     "automation.json",
