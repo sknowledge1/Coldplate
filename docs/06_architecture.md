@@ -235,6 +235,8 @@ versions take no reservation.
   Older clients can still send edits that need neither answer.
   An override that could slow a pump, or a fan it follows, also needs
   `confirmed`. The service refuses it without.
+  The same holds for a new data source of a software sensor they read.
+  Taking the source away names the fallback power, unless it is 100 %.
   Imports, restores and profile switches keep their own checks.
 - [Before each OCTO write](../crates/coldplate-engine/src/session/writes.rs)
   of settings or names, the service copies the old report under
@@ -303,6 +305,9 @@ Settings workers check identity and the reviewed report under the device
 lock. A review belongs to one client. Discard stale replies and invalidate
 reviews on sleep or connection loss. Never replay a write on reconnect.
 Keep the original bytes before writing. Verify the result before saving.
+A write goes on to its save after its window closes. Log a failure that
+leaves no window to answer. A D5 NEXT or aquaero write not yet sent
+stops instead.
 Check the relevant [protocol version](../crates/coldplate-ipc/src/lib.rs)
 for edits, imports and undo.
 

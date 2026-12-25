@@ -1015,7 +1015,12 @@ impl Web {
         Self::new(Arc::new(|_| false))
     }
 
-    fn start(&mut self, port: u16, snapshot: &[Event]) {
+    #[cfg(test)]
+    pub(super) fn shows(&self, topic: &str) -> String {
+        self.board.lock().seen.topic(topic).to_string()
+    }
+
+    pub(super) fn start(&mut self, port: u16, snapshot: &[Event]) {
         let server = Arc::new(Server {
             board: Arc::clone(&self.board),
             hand: Arc::clone(&self.hand),

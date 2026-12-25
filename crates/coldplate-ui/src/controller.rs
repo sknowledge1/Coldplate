@@ -4,6 +4,7 @@ mod aquastream_xt;
 mod audio;
 mod backup;
 mod channel_history;
+mod curve_drag;
 mod d5next;
 mod data;
 mod design;
@@ -639,9 +640,7 @@ impl Controller {
         });
         connect!(c, octo, on_fan_selected, |this| {
             this.override_draft = None;
-            this.drag = None;
-            this.dragged = None;
-            this.held_axis = None;
+            this.let_go_of_curve();
             if let Some(window) = this.window.upgrade() {
                 window.global::<Octo>().set_curve_selected(-1);
             }
@@ -658,6 +657,7 @@ impl Controller {
         });
         connect!(c, octo, on_curve_pressed, |this, x, y| this
             .curve_pressed(x, y));
+        connect!(c, octo, on_curve_chosen, |this| this.choose_held_point());
         connect!(c, octo, on_curve_dragged, |this, x, y| this
             .curve_dragged(x, y));
         connect!(c, octo, on_curve_released, |this| this.curve_released());
@@ -2306,6 +2306,7 @@ impl Controller {
                 let power = curve[point.index()].1;
                 let (moved, at) = curve::with_point_at(&curve, point.index(), (value, power));
                 let changes = Self::curve_changes(fan, &curve, &moved);
+                self.keep_held_point(point.index(), at);
                 self.change_settings(&changes);
                 self.choose_curve_point(at);
             }
@@ -2352,11 +2353,7 @@ impl Controller {
             return;
         };
         let source = (!id.is_empty()).then(|| id.to_string());
-        self.names_in_flight += 1;
-        self.send(
-            Request::SetSoftwareSensor { sensor, source },
-            Awaiting::Name,
-        );
+        self.send_host_source(sensor, source, false);
     }
 
     fn set_software_scale(&mut self, sensor: i32, scale: i32, offset: i32) {
@@ -2444,72 +2441,6 @@ impl Controller {
         let low = (low as f32 / 100.0).floor() - 1.0;
         let high = (high as f32 / 100.0).ceil() + 1.0;
         (low, high.max(low + 2.0))
-    }
-
-    fn curve_pressed(&mut self, x: f32, y: f32) {
-        let (Some(fan), Some(settings)) = (self.selected_fan(), &self.shown) else {
-            return;
-        };
-        let (low, high) = self.curve_axis(settings, fan);
-        let (width, height) = self.curve_plot;
-        let to_x = |temperature: i32| (temperature as f32 / 100.0 - low) / (high - low) * width;
-        let to_y = |power: i32| (1.0 - power as f32 / 100.0 / CURVE_TOP) * height;
-        let (pointer_x, pointer_y) = (x * width, y * height);
-
-        let nearest = Self::curve_of(settings, fan)
-            .into_iter()
-            .enumerate()
-            .map(|(index, (temperature, power))| {
-                let distance = (to_x(temperature) - pointer_x).hypot(to_y(power) - pointer_y);
-                (index, distance)
-            })
-            .min_by(|a, b| a.1.total_cmp(&b.1));
-        let startup = to_x(settings.get(Setting::StartupTemperature(fan)));
-        self.drag = match nearest {
-            Some((index, distance)) if distance <= 16.0 => Some(Drag::Point(index)),
-            _ if (startup - pointer_x).abs() <= 8.0 => Some(Drag::Start),
-            _ => None,
-        };
-        if let Some(Drag::Point(index)) = self.drag {
-            self.choose_curve_point(index);
-        }
-        self.dragged = None;
-        self.held_axis = self.drag.map(|_| (low, high));
-    }
-
-    fn curve_dragged(&mut self, x: f32, y: f32) {
-        let (Some(_), Some(fan), Some(settings)) = (self.drag, self.selected_fan(), &self.shown)
-        else {
-            return;
-        };
-        let (low, high) = self.curve_axis(settings, fan);
-        let temperature = ((low + x.clamp(0.0, 1.0) * (high - low)) * 100.0).round() as i32;
-        let power = ((1.0 - y.clamp(0.0, 1.0)) * CURVE_TOP * 100.0).round() as i32;
-        self.dragged = Some((
-            temperature.clamp(curve::LOWEST, curve::HIGHEST),
-            power.clamp(0, 10_000),
-        ));
-        self.refresh_curve();
-    }
-
-    fn curve_released(&mut self) {
-        let (drag, dragged) = (self.drag.take(), self.dragged.take());
-        self.held_axis = None;
-        if let (Some(drag), Some((temperature, power)), Some(fan), Some(settings)) =
-            (drag, dragged, self.selected_fan(), &self.shown)
-        {
-            let changes = match drag {
-                Drag::Start => vec![(Setting::StartupTemperature(fan), temperature)],
-                Drag::Point(index) => {
-                    let curve = Self::curve_of(settings, fan);
-                    let (moved, at) = curve::with_point_at(&curve, index, (temperature, power));
-                    self.choose_curve_point(at);
-                    Self::curve_changes(fan, &curve, &moved)
-                }
-            };
-            self.change_settings(&changes);
-        }
-        self.refresh_curve();
     }
 
     fn choose_curve_point(&self, index: usize) {
