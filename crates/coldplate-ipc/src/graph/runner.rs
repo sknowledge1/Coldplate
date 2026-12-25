@@ -150,14 +150,23 @@ fn records(graph: &Graph) -> Vec<Option<usize>> {
     let mut records = vec![None; graph.blocks.len()];
     let kind = |at: usize| &graph.blocks[at].kind;
     let holds = |at: &usize| matches!(kind(*at), Kind::Memory | Kind::Storage);
-    let compares = |at: &usize| matches!(kind(*at), Kind::Larger | Kind::Smaller);
     for holder in (0..records.len()).filter(holds) {
         let feeds = graph.feeding(Some(holder));
         let mut members: Vec<usize> = (0..records.len())
             .filter(|&at| at != holder && feeds[at] && graph.feeding(Some(at))[holder])
             .collect();
-        let known = |at: &usize| compares(at) || matches!(kind(*at), Kind::Round { .. });
-        if members.iter().any(&compares) && members.iter().all(known) {
+        let has = |wanted: Kind| members.iter().any(|&at| *kind(at) == wanted);
+        let fed = |port: usize| {
+            let input = graph.blocks[holder].input(port);
+            let id = |&at: &usize| graph.blocks[at].id;
+            members
+                .iter()
+                .any(|at| input == Input::From { from: id(at) })
+        };
+        let known =
+            |&at: &usize| matches!(kind(at), Kind::Larger | Kind::Smaller | Kind::Round { .. });
+        let one_way = has(Kind::Larger) != has(Kind::Smaller);
+        if one_way && fed(0) && !fed(1) && members.iter().all(known) {
             members.push(holder);
             for member in members {
                 records[member] = Some(holder);

@@ -57,10 +57,11 @@ reading a missing virtual sensor applies its own fallback policy.
 
 ### Highest and lowest values
 
-To keep a highest value, compare the reading with a **Lasting memory** block
-in **Maximum** and feed the result back into the block. **Minimum** keeps a
-lowest value. The record survives a restart. With **No value**, the sensor
-has no value while a source is missing, then goes on with its record.
+To keep a highest value, wire the reading and a **Lasting memory** block to
+**Maximum**. Wire **Maximum** to A of the block, set its S to 1 and wire the
+block to the output. **Minimum** keeps a lowest value. The record survives a
+restart. With **No value**, the sensor has no value while a source is
+missing, then goes on with its record.
 
 A fallback counts as a reading. The usual 100 stays as the highest value for
 good if a reading is missing longer than the fallback time or arrives after

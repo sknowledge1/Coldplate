@@ -106,3 +106,16 @@ fn a_record_without_a_value_goes_on_when_its_source_returns() {
         }
     }
 }
+
+#[test]
+fn a_loop_that_limits_or_sets_its_memory_is_no_record() {
+    let graph = record([3, 4, 5], Kind::Larger, Missing::NoValue);
+    assert_eq!(records(&graph), [None, None, Some(2), Some(2), Some(2)]);
+    let mut limited = graph.clone();
+    limited.blocks[4].kind = Kind::Smaller;
+    let mut set = graph;
+    set.blocks[2].set_input(1, Input::From { from: 4 });
+    for graph in [limited, set] {
+        assert_eq!(records(&graph), [None; 5]);
+    }
+}
