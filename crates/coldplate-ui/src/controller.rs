@@ -67,6 +67,7 @@ const CURVE_TOP: f32 = 105.0;
 const CURRENT_TOP: f32 = 2000.0;
 
 struct Moment {
+    time: u64,
     status: Option<Status>,
     host: Vec<Option<i64>>,
 }
@@ -3370,10 +3371,10 @@ fn fan_at(index: i32) -> Option<Fan> {
 
 fn moment(sample: coldplate_ipc::Sample) -> Moment {
     Moment {
+        time: sample.time,
         status: sample
             .report
-            .and_then(|report| hex::decode(&report))
-            .and_then(|bytes| Status::parse(&bytes).ok()),
+            .and_then(|report| Status::parse(&hex::decode(&report)?).ok()),
         host: sample.host,
     }
 }

@@ -3,7 +3,7 @@ use slint::{ComponentHandle, Model, SharedString, VecModel};
 use super::{Controller, VISIBLE_SAMPLES, history_step, history_ticks, sync};
 use crate::{App, AxisTick, ChartData, DeviceView, chart};
 
-const POWER_SAMPLES: usize = 5 * 60 + 1;
+const POWER_SECONDS: usize = 5 * 60;
 
 type Readings = Vec<Option<f32>>;
 
@@ -38,11 +38,8 @@ pub(super) fn fan_chart(
 fn power_chart(
     ticks: &VecModel<AxisTick>,
     (width, height): (f32, f32),
-    mut readings: Readings,
+    power: Readings,
 ) -> ChartData {
-    let count = readings.len();
-    let first = readings.iter().position(Option::is_some).unwrap_or(count);
-    let power = readings.split_off(first.max(count.saturating_sub(POWER_SAMPLES)));
     let visible = power.len();
     let span = visible.saturating_sub(1);
     sync(ticks, history_ticks(span, history_step(span)));
@@ -59,6 +56,38 @@ fn power_chart(
     }
 }
 
+fn last_seconds(newest_first: impl Iterator<Item = (u64, Option<f32>)>) -> Readings {
+    let mut seconds = vec![None; POWER_SECONDS + 1];
+    let mut span = None;
+    let mut ago = 0;
+    let mut newer = None;
+    for (time, reading) in newest_first {
+        let between = newer.map(|newer: u64| {
+            let clock_set_back = time > newer;
+            if clock_set_back { 1 } else { newer - time }
+        });
+        newer = Some(time);
+        if between == Some(0) {
+            continue;
+        }
+        let between = usize::try_from(between.unwrap_or(0)).unwrap_or(usize::MAX);
+        ago = between.saturating_add(ago);
+        let timer_skipped_a_second = between == 2;
+        if timer_skipped_a_second && let Some(second) = seconds.get_mut(ago - 1) {
+            *second = reading;
+        }
+        if let Some(second) = seconds.get_mut(ago) {
+            *second = reading;
+        }
+        if reading.is_some() {
+            span = Some(ago.min(POWER_SECONDS));
+        }
+    }
+    seconds.truncate(span.map_or(0, |span| span + 1));
+    seconds.reverse();
+    seconds
+}
+
 impl Controller {
     fn aquaero_power(&self, app: &App) -> Option<Readings> {
         let device = app
@@ -73,7 +102,10 @@ impl Controller {
             .aquaero_readings(&device.serial, &device.prefix)
             .into_iter()
             .find(|(slot, _)| output.as_deref() == Some(*slot));
-        Some(shown.map_or_else(Vec::new, |(_, info)| self.readings(&info.id)))
+        let times = self.history.iter().map(|moment| moment.time);
+        Some(shown.map_or_else(Vec::new, |(_, info)| {
+            last_seconds(times.zip(self.readings(&info.id)).rev())
+        }))
     }
 
     pub(super) fn show_channel_history(&self) {
