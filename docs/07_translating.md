@@ -56,10 +56,10 @@ Use an AI assistant for all languages before release.
 1. Run `tools/extract-texts.py --sync`. Follow each glossary.
    Fill empty entries and review fuzzy guesses. Preserve other translations,
    including speakers' corrections, except where one breaks the glossary.
-2. Run `tools/extract-texts.py --sync --lint` and `tools/extract-texts.py --long all`.
+2. Run `tools/extract-texts.py --sync --lint` and `tools/extract-texts.py --long`.
    Check long labels on their pages and shorten clipped text.
 3. Update the translations in `packaging/*.desktop` and `packaging/*.metainfo.xml` by hand.
-4. Finish with `tools/extract-texts.py --check --sync --lint --complete all`.
+4. Finish with `tools/extract-texts.py --check --sync --lint --complete`.
 
 ## Adding a language
 

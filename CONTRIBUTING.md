@@ -212,7 +212,7 @@ pull request use the normal build. `COLDPLATE_CARGO_LIVE=0` makes one too.
   documentation belong in commits.
 - **Docs** need short sentences, accurate facts and working local links.
   State each thing once. When something changes, rewrite its text.
-  Sentence length and word budgets are advisory. Check facts against the implementation.
+  Sentence length is advisory. Check facts against the implementation.
 - **Leave `CHANGELOG.md` alone.** It is written at
   [release time](docs/08_releasing.md).
 

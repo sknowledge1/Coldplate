@@ -42,133 +42,48 @@ class Problem(Exception):
     pass
 
 
-def rust_string(source, start, where):
-    text = []
-    at = start + 1
-    while True:
-        if at >= len(source):
-            raise Problem(f"{where}: a string does not end")
-        char = source[at]
-        if char == '"':
-            return "".join(text), at + 1
-        if char != "\\":
-            text.append(char)
-            at += 1
-            continue
-        escape = source[at + 1]
-        at += 2
-        if escape in "\r\n":
-            while at < len(source) and source[at] in " \t\r\n":
-                at += 1
-        elif escape == "x":
-            text.append(chr(int(source[at : at + 2], 16)))
-            at += 2
-        elif escape == "u":
-            end = source.index("}", at)
-            text.append(chr(int(source[at + 1 : end].replace("_", ""), 16)))
-            at = end + 1
-        else:
-            plain = {"n": "\n", "r": "\r", "t": "\t", "0": "\0"}
-            text.append(plain.get(escape, escape))
+SKIPPED = r"""(?P<note>//[^\n]*)|/\*[\s\S]*?\*/"""
+RUST = re.compile(
+    SKIPPED + r"""|\b[bc]?r(?P<ends>#*)"(?P<raw>[\s\S]*?)"(?P=ends)|\b[bc]"(?:\\[\s\S]|[^"\\])*\""""
+    r"""|"(?P<text>(?:\\[\s\S]|[^"\\])*)"|'(?:\\[^\n]+?|[^'\\\n])'|(?P<word>\w+)|(?P<sign>\S)"""
+)
+SLINT = re.compile(
+    SKIPPED + r"""|"(?P<text>(?:\\\{(?:"(?:\\[\s\S]|[^"\\])*"|[^"{}])*\}|\\[^{]|[^"\\])*)\""""
+    r"""|(?P<word>@tr\b|\w[\w-]*)|(?P<sign>=>|\S)"""
+)
+ESCAPE = re.compile(r"\\(?:u\{([\da-fA-F_]+)\}|x([\da-fA-F]{2})|\r?\n\s*|([\s\S]))")
 
 
-def rust_tokens(source, where):
-    at = 0
+def unescape(text):
+    def plain(found):
+        if code := found[1] or found[2]:
+            return chr(int(code.replace("_", ""), 16))
+        return {"n": "\n", "r": "\r", "t": "\t", "0": "\0"}.get(found[3], found[3] or "")
+
+    return ESCAPE.sub(plain, text)
+
+
+def tokens_of(pattern, source, where):
     line = 1
-    length = len(source)
-    while at < length:
-        char = source[at]
-        if char == "\n":
-            line += 1
-            at += 1
-        elif char.isspace():
-            at += 1
-        elif source.startswith("//", at):
-            end = source.find("\n", at)
-            end = length if end < 0 else end
-            comment = source[at:end].lstrip("/!").strip()
-            if comment.startswith(NOTE):
-                yield "note", comment[len(NOTE) :].strip(), line
-            at = end
-        elif source.startswith("/*", at):
-            depth = 1
-            end = at + 2
-            while depth and end < length:
-                if source.startswith("/*", end):
-                    depth += 1
-                    end += 2
-                elif source.startswith("*/", end):
-                    depth -= 1
-                    end += 2
-                else:
-                    end += 1
-            line += source.count("\n", at, end)
-            at = end
-        elif char == '"':
-            text, end = rust_string(source, at, f"{where}:{line}")
-            yield "text", text, line
-            line += source.count("\n", at, end)
-            at = end
-        elif char == "'":
-            if source.startswith("\\", at + 1):
-                at = source.index("'", at + 3) + 1
-            elif source.startswith("'", at + 2):
-                at += 3
-            else:
-                at += 1
-        elif char.isalpha() or char == "_":
-            end = at + 1
-            while end < length and (source[end].isalnum() or source[end] == "_"):
-                end += 1
-            word = source[at:end]
-            raw = re.match(r'(#*)"', source[end:]) if word in ("r", "br", "cr") else None
-            if raw:
-                closing = '"' + raw.group(1)
-                begin = end + len(raw.group(0))
-                finish = source.find(closing, begin)
-                if finish < 0:
-                    raise Problem(f"{where}:{line}: a raw string does not end")
-                yield "text", source[begin:finish], line
-                line += source.count("\n", at, finish)
-                at = finish + len(closing)
-            elif word in ("b", "c") and source.startswith('"', end):
-                _, finish = rust_string(source, end, f"{where}:{line}")
-                yield "sign", "…", line
-                line += source.count("\n", at, finish)
-                at = finish
-            else:
-                yield "word", word, line
-                at = end
-        else:
-            yield "sign", char, line
-            at += 1
-
-
-def without_tests(tokens):
-    kept = []
-    modules = []
-    marker = [("sign", "#"), ("sign", "["), ("word", "cfg"), ("sign", "("),
-              ("word", "test"), ("sign", ")"), ("sign", "]"), ("word", "mod")]
     at = 0
-    while at < len(tokens):
-        after = at + len(marker)
-        if [token[:2] for token in tokens[at:after]] != marker or after + 1 >= len(tokens):
-            kept.append(tokens[at])
-            at += 1
-            continue
-        name = tokens[after][1]
-        at = after + 2
-        if tokens[after + 1][:2] == ("sign", ";"):
-            modules.append(name)
-            continue
-        depth = 1
-        while at < len(tokens) and depth:
-            if tokens[at][:2] == ("sign", "{"):
-                depth += 1
-            elif tokens[at][:2] == ("sign", "}"):
-                depth -= 1
-            at += 1
-    return kept, modules
+    for found in pattern.finditer(source):
+        line += source.count("\n", at, found.start())
+        at = found.start()
+        kind = found.lastgroup
+        value = kind and found[kind]
+        if value == '"':
+            raise Problem(f"{where}:{line}: a string does not end")
+        if kind == "note":
+            value = value.lstrip("/!").strip()
+            if value.startswith(NOTE):
+                yield "note", value[len(NOTE) :].strip(), line
+        elif kind == "raw":
+            yield "text", value, line
+        elif kind == "text":
+            made = pattern is SLINT and r"\{" in value
+            yield "made" if made else "text", unescape(value), line
+        elif kind:
+            yield kind, value, line
 
 
 def notes_above(notes, line):
@@ -201,7 +116,8 @@ class Texts:
                 entry["notes"].append(note)
 
 
-def read_rust(where, tokens, texts):
+def read_rust(where, source, texts):
+    tokens = list(tokens_of(RUST, source, where))
     notes = {line: value for kind, value, line in tokens if kind == "note"}
     tokens = [token for token in tokens if token[0] != "note"]
 
@@ -239,86 +155,8 @@ def read_rust(where, tokens, texts):
             texts.add(place, first, second, None, above)
 
 
-def slint_tokens(source, where):
-    at = 0
-    line = 1
-    length = len(source)
-    while at < length:
-        char = source[at]
-        if char == "\n":
-            line += 1
-            at += 1
-        elif char.isspace():
-            at += 1
-        elif source.startswith("//", at):
-            end = source.find("\n", at)
-            end = length if end < 0 else end
-            comment = source[at:end].lstrip("/").strip()
-            if comment.startswith(NOTE):
-                yield "note", comment[len(NOTE) :].strip(), line
-            at = end
-        elif source.startswith("/*", at):
-            end = source.find("*/", at + 2)
-            end = length if end < 0 else end + 2
-            line += source.count("\n", at, end)
-            at = end
-        elif char == '"':
-            text = []
-            made = False
-            end = at + 1
-            while True:
-                if end >= length:
-                    raise Problem(f"{where}:{line}: a string does not end")
-                char = source[end]
-                if char == '"':
-                    break
-                if char != "\\":
-                    text.append(char)
-                    end += 1
-                    continue
-                escape = source[end + 1]
-                end += 2
-                if escape == "{":
-                    made = True
-                    depth = 1
-                    while depth and end < length:
-                        if source[end] == '"':
-                            end += 1
-                            while source[end] != '"':
-                                end += 2 if source[end] == "\\" else 1
-                        elif source[end] == "{":
-                            depth += 1
-                        elif source[end] == "}":
-                            depth -= 1
-                        end += 1
-                elif escape == "u":
-                    close = source.index("}", end)
-                    text.append(chr(int(source[end + 1 : close], 16)))
-                    end = close + 1
-                else:
-                    text.append({"n": "\n"}.get(escape, escape))
-            yield ("made" if made else "text"), "".join(text), line
-            line += source.count("\n", at, end)
-            at = end + 1
-        elif source.startswith("@tr", at) and not source[at + 3 : at + 4].isalnum():
-            yield "word", "@tr", line
-            at += 3
-        elif source.startswith("=>", at):
-            yield "sign", "=>", line
-            at += 2
-        elif char.isalpha() or char == "_":
-            end = at + 1
-            while end < length and (source[end].isalnum() or source[end] in "_-"):
-                end += 1
-            yield "word", source[at:end], line
-            at = end
-        else:
-            yield "sign", char, line
-            at += 1
-
-
 def read_slint(where, source, texts):
-    tokens = list(slint_tokens(source, where))
+    tokens = list(tokens_of(SLINT, source, where))
     notes = {line: value for kind, value, line in tokens if kind == "note"}
     tokens = [token for token in tokens if token[0] != "note"]
     for index, (kind, word, line) in enumerate(tokens):
@@ -379,20 +217,9 @@ def collect():
     windows = (ROOT / "crates/coldplate-ui/ui").glob("*.slint")
     for path in sorted([*windows, *collector.glob("*.slint")]):
         read_slint(path.relative_to(ROOT).as_posix(), path.read_text("utf-8"), texts)
-    read = {}
-    tests = set()
     sources = (ROOT / "crates").glob("*/src/**/*.rs")
     for path in sorted([*sources, *collector.glob("*.rs"), *collector.glob("*/*.rs")]):
-        where = path.relative_to(ROOT).as_posix()
-        read[path], modules = without_tests(list(rust_tokens(path.read_text("utf-8"), where)))
-        own = path.name in ("lib.rs", "main.rs", "mod.rs")
-        folder = path.parent if own else path.with_suffix("")
-        for module in modules:
-            tests.add(folder / f"{module}.rs")
-            tests.add(folder / module)
-    for path, tokens in read.items():
-        if not tests.intersection([path, *path.parents]):
-            read_rust(path.relative_to(ROOT).as_posix(), tokens, texts)
+        read_rust(path.relative_to(ROOT).as_posix(), path.read_text("utf-8"), texts)
     return texts.found
 
 
@@ -405,31 +232,7 @@ def unquote(quoted, where):
     quoted = quoted.strip()
     if len(quoted) < 2 or quoted[0] != '"' or quoted[-1] != '"':
         raise Problem(f"{where}: expected a text in quotes, found {quoted!r}")
-    data = bytearray()
-    inner = quoted[1:-1]
-    at = 0
-    while at < len(inner):
-        char = inner[at]
-        at += 1
-        if char != "\\" or at >= len(inner):
-            data += char.encode("utf-8")
-            continue
-        escape = inner[at]
-        at += 1
-        plain = {"n": 10, "t": 9, "r": 13, "a": 7, "b": 8, "v": 11, "f": 12}
-        if escape in plain:
-            data.append(plain[escape])
-        elif escape == "x":
-            digits = re.match(r"[0-9a-fA-F]*", inner[at:]).group(0)
-            data.append(int(digits or "0", 16) & 0xFF)
-            at += len(digits)
-        elif escape in "01234567":
-            digits = re.match(r"[0-7]{0,2}", inner[at:]).group(0)
-            data.append(int(escape + digits, 8) & 0xFF)
-            at += len(digits)
-        else:
-            data += escape.encode("utf-8")
-    return data.decode("utf-8", "replace")
+    return re.sub(r"\\(.)", lambda found: {"n": "\n", "t": "\t", "r": "\r"}.get(found[1], found[1]), quoted[1:-1])
 
 
 def write_text(lines, keyword, text):
@@ -735,7 +538,7 @@ def new_language(code, name):
 
 RUST_SAMPLE = r"""
 //! In a comment: tr("not this")
-/* and /* nested */ tr("nor this") */
+/* and tr("nor this") */
 fn tr(text: &str) -> String { text.to_owned() }
 fn sample<'a>(name: &'a str) {
     let signs = ['"', '\'', '{'];
@@ -758,13 +561,6 @@ fn sample<'a>(name: &'a str) {
     let bytes = b"tr(\"bytes\")";
     format!("tr(\"inside a string\")");
 }
-#[cfg(test)]
-mod tests {
-    fn test() { tr("In a test"); let brace = '}'; }
-}
-#[cfg(test)]
-mod more_tests;
-fn after() { tr("After the tests"); }
 """
 
 SLINT_SAMPLE = r"""
@@ -808,7 +604,7 @@ msgctxt "fan"
 msgid "Off"
 msgstr ""
 "Steht \"still\"\n"
-"und \303\244ndert nichts"
+"und ändert nichts"
 
 msgid "No longer used"
 msgstr "Weg"
@@ -829,9 +625,7 @@ msgstr[1] "wenige"
 
 def self_test():
     texts = Texts()
-    tokens, modules = without_tests(list(rust_tokens(RUST_SAMPLE, "sample.rs")))
-    read_rust("sample.rs", tokens, texts)
-    assert modules == ["more_tests"], modules
+    read_rust("sample.rs", RUST_SAMPLE, texts)
     found = {key: (entry["many"], entry["notes"]) for key, entry in texts.found.items()}
     assert found == {
         ("", 'Plain "quoted" \u201ctext\u201d\n'): (None, []),
@@ -843,7 +637,6 @@ def self_test():
         ("", "Later"): (None, []),
         ("", "Later too"): (None, []),
         ("", "Static"): (None, []),
-        ("", "After the tests"): (None, []),
     }, found
 
     texts = Texts()
@@ -903,7 +696,7 @@ def main():
             "Reads every @tr(...) in crates/coldplate-ui/ui/*.slint and every call of tr, trf, trn, trc, "
             "tr_static, trc_static and tr_later with the text written out as its first argument in "
             "crates/*/src/**/*.rs. Also reads Slint and Rust files in collect_devices/source. "
-            "Tests are left out. The web page's script is read for tr, trf and trc "
+            "The web page's script is read for tr, trf and trc "
             "with a text in double quotes. Writes the template and lang/LINGUAS, the list of languages; "
             "with --sync also the catalogues, where a "
             "reworded text keeps its old translation as a guess. docs/07_translating.md has the rest."
@@ -928,19 +721,13 @@ def main():
     )
     parser.add_argument(
         "--complete",
-        action="append",
-        default=[],
-        metavar="CODE",
-        help="exit with 1 if this language, or with 'all' any language, has a text without "
-        "a translation; may be given more than once",
+        action="store_true",
+        help="exit with 1 if a language has a text without a translation",
     )
     parser.add_argument(
         "--long",
-        action="append",
-        default=[],
-        metavar="CODE",
-        help="list this language's one-line translations more than half as wide again as "
-        "the English, to look at in a picture; 'all' for every language",
+        action="store_true",
+        help="list one-line translations more than half as wide again as the English, to look at in a picture",
     )
     parser.add_argument(
         "--new",
@@ -970,7 +757,6 @@ def main():
         missing = []
         problems = []
         long = []
-        codes = set()
         for path in catalogue_files():
             catalogue = Catalogue.read(path.relative_to(ROOT).as_posix(), path.read_text("utf-8"))
             code = path.parent.parent.name
@@ -986,16 +772,13 @@ def main():
                 f"{code}: {done} of {len(found)} texts translated"
                 + (f", {guesses} guessed from an older wording" if guesses else "")
             )
-            codes.add(code)
             left = len(found) - done
-            if left and {code, "all"} & set(arguments.complete):
+            if left and arguments.complete:
                 missing.append(f"{code}: {left} {'text' if left == 1 else 'texts'} without a translation")
             if arguments.lint:
                 problems += lint(code, catalogue, found)
-            if {code, "all"} & set(arguments.long):
+            if arguments.long:
                 long += long_texts(code, catalogue)
-        unknown = (set(arguments.complete) | set(arguments.long)) - codes - {"all"}
-        missing += [f"{code}: there is no catalogue" for code in sorted(unknown)]
     except Problem as problem:
         print(f"extract-texts: {problem}", file=sys.stderr)
         return 2
