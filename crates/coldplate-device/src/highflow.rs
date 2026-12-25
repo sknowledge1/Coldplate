@@ -251,7 +251,7 @@ impl HighFlow {
         Ok(self.hid.write_output_report(&SAVE_REPORT)?)
     }
 
-    pub fn reset_volume(&mut self) -> Result<(), Error> {
+    pub(crate) fn reset_volume(&mut self) -> Result<(), Error> {
         Ok(self.hid.write_output_report(&VOLUME_RESET_REPORT)?)
     }
 

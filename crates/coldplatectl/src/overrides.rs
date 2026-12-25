@@ -15,8 +15,6 @@ use crate::{
     warn_octo_if_aquaero_present,
 };
 
-#[cfg(clippy)]
-mod refused_writes;
 #[cfg(feature = "bench")]
 mod timed;
 

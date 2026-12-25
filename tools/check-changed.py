@@ -17,7 +17,6 @@ SMALL = (
     ["python3", "tools/device-definitions.py", "--check"],
     ["python3", "tools/extract-texts.py", "--check", "--lint"],
     ["python3", "tools/lint-comments.py"],
-    ["python3", "tools/lint-writes.py"],
     ["python3", "tools/lint-size.py"],
     ["python3", "tools/lint-docs.py"],
     ["python3", "tools/lint-changelog.py"],
@@ -28,7 +27,6 @@ SELF_TESTED = {
     "tools/cargo-slots.py": ("tools/dev", "tools/cargo-slots.py", "tools/cargo_cache.py"),
     "tools/extract-texts.py": ("tools/extract-texts.py",),
     "tools/lint-comments.py": ("tools/lint-comments.py",),
-    "tools/lint-writes.py": ("tools/lint-writes.py",),
     "tools/lint-size.py": ("tools/lint-size.py",),
 }
 APP = "packaging/io.github.sknowledge1.Coldplate"

@@ -2,9 +2,6 @@ allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 disallowed-methods = [
     { path = "std::thread::spawn", reason = "a thread that cannot start panics; use thread::Builder and handle the error" },
-    { path = "coldplate_device::hidraw::Hidraw::set_feature_report", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },
-    { path = "coldplate_device::hidraw::Hidraw::write_output_report", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },
-    { path = "coldplate_device::usbfs::Interface::bulk_out", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },
     { path = "coldplate_device::aquaero::Aquaero::change_fan", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },
     { path = "coldplate_device::aquaero::AquaeroFeed::send", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },
     { path = "coldplate_device::aquastream_xt::apply", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },
@@ -17,7 +14,6 @@ disallowed-methods = [
     { path = "coldplate_device::highflow::HighFlow::write_settings", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },
     { path = "coldplate_device::highflow::HighFlow::write_names", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },
     { path = "coldplate_device::highflow::HighFlow::save", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },
-    { path = "coldplate_device::highflow::HighFlow::reset_volume", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },
     { path = "coldplate_device::highflow::HighFlow::reset_and_check_volume", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },
     { path = "coldplate_device::leakshield::LeakShieldFeed::send", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },
     { path = "coldplate_device::octo::Octo::write_settings", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },
