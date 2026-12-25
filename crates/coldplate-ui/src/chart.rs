@@ -60,7 +60,7 @@ pub fn history(
                     let _ = write!(area, "M{x:.1} {height:.1} L{x:.1} {y:.1} ");
                     in_run = true;
                     if values.get(index + 1).is_none_or(Option::is_none) {
-                        let x = x.min(width - 3.0);
+                        let x = x.min(total.max(width) - 3.0);
                         let y = y.clamp(2.0, (height - 3.0).max(2.0));
                         let (left, right, top, bottom) = (x - 1.0, x + 1.0, y - 1.0, y + 1.0);
                         let _ = write!(

@@ -1,5 +1,5 @@
 import { App, ChartData, FanInput, FanSetup } from "state.slint";
-import { AreaChart, Button, Expander, FieldExit, NumberField, Slider, Units } from "widgets.slint";
+import { AreaChart, Button, Expander, FieldExit, NumberField, Numbers, Slider, Units } from "widgets.slint";
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
 import { ControllerInput, ControllerSpecs } from "controller-controls.slint";
@@ -497,6 +497,7 @@ export component AutoCurve inherits VerticalLayout {
     property <int> low: 2000;
     property <int> high: 10000;
     property <int> shape;
+    property <int> end: root.setup.temperatures[root.setup.temperatures.length - 1];
     init => { root.read-curve(); }
     function read-curve() {
         let last = root.setup.temperatures.length - 1;
@@ -504,7 +505,7 @@ export component AutoCurve inherits VerticalLayout {
         root.to = Math.clamp(root.setup.temperatures[last], root.from + 100, 11000);
         root.low = Math.clamp(root.setup.powers[0], 0, 10000);
         root.high = Math.clamp(root.setup.powers[last], 0, 10000);
-        root.shape = 0;
+        root.shape = Numbers.curve-shape(root.setup.temperatures, root.setup.powers);
     }
     function changed-curve() {
         root.make(root.from, root.to, root.low, root.high, root.shape);
@@ -583,6 +584,11 @@ export component AutoCurve inherits VerticalLayout {
             }
         }
         Note { text: Units.temperature-unit; }
+    }
+    if root.end != root.to: Note {
+        // i18n: below the temperatures of an automatic fan curve; {} is a temperature such as "40.50 °C"
+        text: @tr("The points are evenly spaced, so the last one is at {}.", "\{(Units.temperature(root.end) / 100).to-fixed(2)} \{Units.temperature-unit}");
+        color: Theme.text-dim;
     }
     HorizontalLayout {
         alignment: start;

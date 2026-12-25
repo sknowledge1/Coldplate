@@ -16,7 +16,7 @@ const _: fn() = || {
     refused!(<coldplate_device::usbfs::Interface>::bulk_out);
     refused!(
         <coldplate_device::aquaero::Aquaero>::change_fan
-            as fn(_, _, _, _, fn(&_) -> _, fn(_) -> _) -> _
+            as fn(_, _, _, _, fn(&_) -> _, fn(_, _) -> _) -> _
     );
     refused!(<coldplate_device::aquaero::AquaeroFeed>::send);
     refused!(coldplate_device::aquastream_xt::apply);
