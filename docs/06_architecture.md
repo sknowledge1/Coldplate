@@ -226,6 +226,8 @@ versions take no reservation.
   Changed names keep the save on hold.
 - For direct OCTO edits the service checks which pumps the change reaches,
   including followers, and whether the signal output could act at once.
+  Since protocol 73 the offset of a temperature sensor counts as a change
+  to the outputs that follow the sensor.
   Since protocol 63 it checks each required answer against the device,
   settings before and after, names, pump marks and current risks.
   Older clients can still send edits that need neither answer.

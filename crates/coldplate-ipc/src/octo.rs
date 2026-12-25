@@ -1,9 +1,13 @@
 use coldplate_proto::octo::{
-    AlarmRisk, Fan, Names, Setting, Settings, Status, alarms_raised_at_once,
+    AlarmRisk, Fan, FanMode, Names, Setting, Settings, Status, TemperatureSensor,
+    alarms_raised_at_once,
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{CHANGED_NOTICE_SINCE, ChangedNotice, DeviceInfo, Request, ShownNotice, hex};
+use crate::{
+    CHANGED_NOTICE_SINCE, ChangedNotice, DeviceInfo, OCTO_EDIT_REVIEW_SINCE,
+    OCTO_OFFSET_REVIEW_SINCE, Request, ShownNotice, hex,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Review {
@@ -148,14 +152,38 @@ fn fan_of(setting: Setting) -> Option<Fan> {
     }
 }
 
+fn steered_by_offsets(before: &Settings, after: &Settings) -> Vec<Fan> {
+    let moved = |fan: Fan| {
+        let sensor = usize::try_from(after.get(Setting::Source(fan)))
+            .ok()
+            .and_then(TemperatureSensor::new);
+        matches!(after.mode(fan), FanMode::TargetTemperature | FanMode::Curve)
+            && sensor.is_some_and(|sensor| {
+                let offset = Setting::TemperatureOffset(sensor);
+                before.get(offset) != after.get(offset)
+            })
+    };
+    Fan::all().filter(|&fan| moved(fan)).collect()
+}
+
 pub fn touched(before: &Settings, after: &Settings) -> Vec<Fan> {
-    let mut fans: Vec<Fan> = before
-        .differences(after)
-        .iter()
-        .filter_map(|difference| fan_of(difference.setting))
-        .collect();
-    fans.dedup();
+    let mut fans = steered_by_offsets(before, after);
+    for difference in before.differences(after) {
+        if let Some(fan) = fan_of(difference.setting)
+            && !fans.contains(&fan)
+        {
+            fans.push(fan);
+        }
+    }
     fans
+}
+
+pub fn edit_review_since(before: &Settings, after: &Settings) -> u32 {
+    if steered_by_offsets(before, after).is_empty() {
+        OCTO_EDIT_REVIEW_SINCE
+    } else {
+        OCTO_OFFSET_REVIEW_SINCE
+    }
 }
 
 pub fn shown_notice(protocol: u32, serial: &str, notice: &ChangedNotice) -> Option<ShownNotice> {

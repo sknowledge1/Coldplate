@@ -12,7 +12,8 @@ For OCTO curves and targets, use **Never go below the minimum**.
 Presets and fallback ignore that minimum. At 0 % some pumps stop
 and others run at full speed.
 
-On the OCTO, confirm edits to a marked pump or a fan it follows.
+On the OCTO, confirm edits to a marked pump or a fan it follows. The
+offset of the temperature sensor they use counts too.
 An immediate risk at the signal output needs a separate answer.
 If either question needs a newer version, [update](#updates), then close
 every Coldplate window or command. Reload any open web page.

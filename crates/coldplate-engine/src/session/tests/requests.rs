@@ -589,3 +589,69 @@ fn starting_a_pump_through_its_leader_needs_both_answers_for_the_same_edit() {
     assert_eq!(fan8_power(&f.port), 5000);
     assert_eq!(f.port.log, ["write settings"]);
 }
+
+#[test]
+fn a_sensor_offset_that_moves_a_pump_needs_an_answer() {
+    let mut f = fixture();
+    let sensors: Vec<TemperatureSensor> = TemperatureSensor::all().collect();
+    let leader = Fan::from_number(8).unwrap();
+    let settings = &mut f.port.settings;
+    settings.set_mode(pump(), FanMode::Follows(leader)).unwrap();
+    settings.set_mode(leader, FanMode::Curve).unwrap();
+    settings.set(Setting::Source(leader), 0).unwrap();
+    connect_again(&mut f);
+    let marked = handle(
+        &mut f,
+        Request::MarkPump {
+            fan: 7,
+            pump: Some(true),
+        },
+    );
+    assert_eq!(marked.reply.last(), Some(&Event::Done));
+    sample_report(&mut f, 1, &status_with_water(3400));
+    let edit = |f: &mut Fixture, sensor: usize, value, reviewed: bool| {
+        let changes = vec![SettingChange {
+            name: Setting::TemperatureOffset(sensors[sensor]).to_string(),
+            value,
+        }];
+        let device = f.session.device.as_ref().unwrap();
+        let after = Session::edited_settings(&device.settings, &changes).unwrap();
+        let review = coldplate_ipc::octo::EditReview::new(
+            &device.info,
+            &device.settings,
+            &after,
+            &device.names,
+            &f.session.pump_mark_list(),
+            f.session.reading.0.as_ref(),
+        );
+        let pumps = review.pumps.clone();
+        let request = if reviewed {
+            Request::EditOcto {
+                changes,
+                review: Box::new(review),
+            }
+        } else {
+            Request::SetSettings { changes }
+        };
+        (pumps, handle(f, request).reply)
+    };
+    let offset = |f: &Fixture, sensor: usize| {
+        let device = f.session.device.as_ref().unwrap();
+        device
+            .settings
+            .get(Setting::TemperatureOffset(sensors[sensor]))
+    };
+    let (pumps, unasked) = edit(&mut f, 0, -1000, false);
+    assert_eq!(pumps, [7]);
+    assert!(
+        matches!(&unasked[..], [Event::Failed { .. }]),
+        "{unasked:?}"
+    );
+    assert_eq!(offset(&f, 0), 0);
+    let (_, answered) = edit(&mut f, 0, -1000, true);
+    assert_eq!(answered.last(), Some(&Event::Done), "{answered:?}");
+    assert_eq!(offset(&f, 0), -1000);
+    let (pumps, other) = edit(&mut f, 1, -1000, false);
+    assert!(pumps.is_empty());
+    assert_eq!(other.last(), Some(&Event::Done), "{other:?}");
+}

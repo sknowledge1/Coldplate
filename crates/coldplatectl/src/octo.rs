@@ -507,7 +507,7 @@ fn set_through<R: BufRead, W: io::Write>(
         })
         .collect();
     if review.needed() {
-        if protocol < coldplate_ipc::OCTO_EDIT_REVIEW_SINCE {
+        if protocol < coldplate_ipc::octo::edit_review_since(&before, &after) {
             return Err(tr("Update and restart the Coldplate service so it can check this pump or alarm change.").into());
         }
         service.ask(&Request::EditOcto {
