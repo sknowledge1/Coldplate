@@ -1020,6 +1020,11 @@ msgstr "Alle laufen"
 msgid "All presets are in use, so no preset and no fan is tested."
 msgstr "Alle Leistungsvorgaben werden verwendet, daher wird weder eine Leistungsvorgabe noch ein Lüfter getestet."
 
+#. asked before deleting; {0} is the name of a data log
+#: crates/coldplate-ui/src/controller/data.rs
+msgid "All readings of the log {0} are deleted for good. Delete them?"
+msgstr "Alle Messwerte der Aufzeichnung {0} werden endgültig gelöscht. Löschen?"
+
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "All supported settings already match. Nothing will be written."
 msgstr "Alle unterstützten Einstellungen stimmen bereits überein. Es wird nichts geschrieben."
@@ -2534,6 +2539,12 @@ msgstr "Prüfen Sie die ID, den Namen und die Grenzen des Werts. Verwenden Sie f
 #: crates/coldplate-ipc/src/choice.rs
 msgid "Check the wiring on outputs {0}. This computer will override their fan settings."
 msgstr "Prüfen Sie die Verkabelung an den Ausgängen {0}. Dieser Computer übersteuert ihre Lüftereinstellungen."
+
+#. the heading of a question before a device profile is switched; the reasons follow
+#: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/app.slint
+msgid "Check this profile before you load it."
+msgstr "Prüfen Sie dieses Profil, bevor Sie es laden."
 
 #. printed by coldplatectl octo remember, before the OCTO is chosen
 #: crates/coldplatectl/src/choose.rs
@@ -11145,6 +11156,11 @@ msgstr "Profil {0} konnte nicht auf das OCTO zurückgeschrieben werden."
 msgid "Profile {0} has no stored copy and is left as it is."
 msgstr "Profil {0} hat keine gespeicherte Kopie und bleibt, wie es ist."
 
+#. a line of the event log; {0} is the number of a device profile, {1} the number of a pump output, {2} and {3} are powers in percent
+#: crates/coldplate-engine/src/session/writes.rs
+msgid "Profile {0} was loaded. Pump output {1} can now go down to {2} %, before it was {3} %."
+msgstr "Profil {0} wurde geladen. Pumpenausgang {1} kann jetzt bis auf {2} % heruntergehen, vorher waren es {3} %."
+
 #. a line of the event log and a notification; {0} is the number of a device profile
 #: crates/coldplate-engine/src/session/profiles.rs
 msgid "Profile {0} was put back on the OCTO."
@@ -11323,6 +11339,11 @@ msgstr "Pumpenausgang {0} ({1}) kann weiterhin mit nur {2} % laufen."
 #: crates/coldplate-ui/src/controller/alarms.rs
 msgid "Pump output {0} ({1}) could run as low as {3} % instead of {2} %."
 msgstr "Pumpenausgang {0} ({1}) könnte mit nur {3} % statt {2} % laufen."
+
+#. {0} is the number of an OCTO output marked as a pump, {1} its fallback power in percent
+#: crates/coldplate-ipc/src/pumps.rs
+msgid "Pump output {0} would lose this source. About 15 s later it runs at its fallback power of {1} %, even if its minimum is higher."
+msgstr "Pumpenausgang {0} würde diese Quelle verlieren. Etwa 15 s später läuft er mit seiner Ersatzleistung von {1} %, auch wenn sein Minimum höher ist."
 
 #: crates/coldplate-engine/src/aquastream.rs
 #: crates/coldplate-engine/src/d5next.rs
@@ -15769,6 +15790,11 @@ msgstr "Die Aufzeichnung, aus der dieses Diagramm erstellt wurde, ist nicht mehr
 msgid "The log {0}"
 msgstr "Die Aufzeichnung {0}"
 
+#. asked before deleting; {0} is the name of a data log
+#: crates/coldplate-ui/src/controller/data.rs
+msgid "The log {0} and all its readings are deleted for good. Delete them?"
+msgstr "Die Aufzeichnung {0} und alle ihre Messwerte werden endgültig gelöscht. Löschen?"
+
 #: crates/coldplate-ipc/src/graph/kind.rs
 msgid "The logarithm of A to the base B; 0 where there is none."
 msgstr "Der Logarithmus von A zur Basis B; 0, wo es keinen gibt."
@@ -16832,6 +16858,11 @@ msgstr "Über die Webseite lässt sich diese Einstellung nicht ändern."
 msgid "The web page no longer changes the output of all fans."
 msgstr "Die Webseite ändert die Leistung aller Lüfter nicht mehr."
 
+#. a line of the event log; someone closed the window right after they saved a change; {0} is a device, D5 NEXT or aquaero
+#: crates/coldplate-engine/src/reviews.rs
+msgid "The window was closed before a change to the {0} was written. Nothing was changed."
+msgstr "Das Fenster wurde geschlossen, bevor eine Änderung geschrieben wurde ({0}). Es wurde nichts geändert."
+
 #: crates/coldplate-device/src/ampinel.rs
 #: crates/coldplate-device/src/farbwerk_usb.rs
 #: crates/coldplate-device/src/feature_status.rs
@@ -17586,9 +17617,8 @@ msgstr "Dieses Profil könnte den Kühlmittelalarm der D5 NEXT auslösen. Prüfe
 msgid "This profile holds no settings. Save the device settings into it first."
 msgstr "Dieses Profil enthält keine Einstellungen. Speichern Sie zuerst die Geräteeinstellungen darin."
 
-#. the heading of a question before a device profile is switched; the reasons follow
-#: crates/coldplate-engine/src/web/page.js
-#: crates/coldplate-ui/ui/app.slint
+#. a line of the question before a device profile is loaded; the alarms follow
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "This profile would act on the signal output at once."
 msgstr "Dieses Profil würde sofort auf den Signalausgang wirken."
 
@@ -21852,6 +21882,11 @@ msgstr "{0}: kann bis auf {1} sinken (derzeit mindestens {2})"
 #: crates/coldplate-device/src/hidraw/clock.rs
 msgid "{0}: cannot keep 200 ms between Coldplate programs, so this program keeps its own 200 ms only: {1}"
 msgstr "{0}: zwischen Coldplate-Programmen lassen sich keine 200 ms Abstand einhalten, daher hält dieses Programm nur seine eigenen 200 ms ein: {1}"
+
+#. shown when somebody typed a number that a setting does not take; {0} is the setting's name, {1} the smallest and {2} the largest value with its unit
+#: crates/coldplate-engine/src/web/page.js
+msgid "{0}: enter a value from {1} to {2}."
+msgstr "{0}: Geben Sie einen Wert von {1} bis {2} ein."
 
 #. {0} is a device, {1} what was left out, such as settings, {2} the reason
 #: collect_devices/source/folder.rs

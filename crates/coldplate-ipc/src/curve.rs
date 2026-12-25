@@ -66,6 +66,18 @@ pub fn made(
     Ok(made)
 }
 
+pub fn shape(curve: &[(i32, i32)]) -> i32 {
+    let (Some(first), Some(last)) = (curve.first(), curve.last()) else {
+        return 0;
+    };
+    let mut shapes: Vec<i32> = SHAPES.collect();
+    shapes.sort_by_key(|shape| shape.abs());
+    shapes
+        .into_iter()
+        .find(|&shape| automatic(first.0, last.0, first.1, last.1, shape).0 == curve)
+        .unwrap_or(0)
+}
+
 pub fn with_point(curve: &[(i32, i32)], index: usize, point: (i32, i32)) -> Vec<(i32, i32)> {
     with_point_at(curve, index, point).0
 }
@@ -91,9 +103,34 @@ pub fn with_point_at(
     (marked.into_iter().map(|(point, _)| point).collect(), at)
 }
 
+pub fn place_after(held: usize, from: usize, to: usize) -> usize {
+    if held == from {
+        to
+    } else if from < held && held <= to {
+        held - 1
+    } else if to <= held && held < from {
+        held + 1
+    } else {
+        held
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_held_point_is_found_again_after_another_one_moved_past_it() {
+        let curve = [(1000, 1), (2000, 2), (3000, 3), (4000, 4)];
+        for from in 0..curve.len() {
+            for temperature in [500, 1500, 2500, 3500, 4500] {
+                let (after, to) = with_point_at(&curve, from, (temperature, curve[from].1));
+                for (held, point) in curve.iter().enumerate() {
+                    assert_eq!(after[place_after(held, from, to)].1, point.1);
+                }
+            }
+        }
+    }
 
     fn powers(curve: &[(i32, i32); POINTS]) -> Vec<i32> {
         curve.iter().map(|point| point.1).collect()
@@ -122,6 +159,18 @@ mod tests {
                 9400, 10_000
             ]
         );
+    }
+
+    #[test]
+    fn a_made_curve_tells_its_shape_and_an_edited_one_is_straight() {
+        for made in SHAPES {
+            let (mut curve, _) = automatic(2700, 4000, 2000, 10_000, made);
+            assert_eq!(shape(&curve), made);
+            curve[7].1 += 300;
+            assert_eq!(shape(&curve), 0);
+        }
+        assert_eq!(shape(&automatic(2700, 4000, 5000, 5000, 20).0), 0);
+        assert_eq!(shape(&[]), 0);
     }
 
     #[test]

@@ -131,7 +131,9 @@ After each USB wait, check the connection, device and recovery files.
 Check each queued status for a restart, alarms and coolant before
 taking a fresh reading. Repeat after the final settings read.
 Count from the last known empty queue. A reading a second old cannot
-authorise a transfer or confirm a save. Check the socket directly.
+authorise a transfer or confirm a save. Check the socket directly
+before the write. Once it is sent, the save follows even if the window
+closes. Unplugging and sleep still stop it.
 Send once. Keep replaced pending files as numbered conflicts outside Undo.
 
 1. Send feature `0x03` and compare all 809 bytes on read-back.

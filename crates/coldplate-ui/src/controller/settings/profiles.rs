@@ -423,9 +423,14 @@ impl Controller {
         }
         if let Ok(profile) = u8::try_from(profile) {
             let again = profile == self.play.active_profile;
+            let ask = true;
             self.send(
-                Request::SwitchGlobalProfile { profile, again },
-                Awaiting::Other,
+                Request::SwitchGlobalProfile {
+                    profile,
+                    again,
+                    ask,
+                },
+                Awaiting::GlobalProfile(again),
             );
         }
     }

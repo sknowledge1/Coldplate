@@ -229,20 +229,26 @@ impl Watch {
             let mut device = open(node, wrote)?;
             check()?;
             let (settings, writable, sources) = if let Some((before, change)) = write {
-                let stored =
-                    edits::change(&mut device, status, &before, change, &folder, |input| {
+                let stored = edits::change(
+                    &mut device,
+                    status,
+                    &before,
+                    change,
+                    &folder,
+                    |input, sent| {
                         let sources = check()?;
                         if input.is_some_and(|i| sources.get(i).copied().flatten().is_none()) {
                             return Err(SettingsError::TargetMissing.to_string());
                         }
-                        if writer.strong_count() == 0
-                            || stop.load(Ordering::Relaxed)
-                            || !connected.load(Ordering::Acquire)
-                        {
+                        if writer.strong_count() == 0 || stop.load(Ordering::Relaxed) {
                             return Err(changed());
                         }
+                        if !sent && !connected.load(Ordering::Acquire) {
+                            return Err(crate::reviews::closed("aquaero"));
+                        }
                         Ok(())
-                    })?;
+                    },
+                )?;
                 let sources = check().map_err(|_| edits::uncertain())?;
                 (stored, true, sources)
             } else {
