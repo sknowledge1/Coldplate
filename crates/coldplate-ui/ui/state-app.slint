@@ -18,6 +18,7 @@ export global App {
     in-out property <DeviceView> other-view;
     in-out property <int> other-missing;
     in-out property <int> other-fan;
+    in-out property <int> aquaero-output;
     in property <[FanSetup]> fan-setups;
     in property <[FanInput]> fan-inputs;
     in property <[int]> review-outputs;
@@ -113,6 +114,7 @@ export global App {
     in property <string> quadro-firmware-note;
     in property <[SourceChoice]> quadro-sources;
     in property <ChartData> channel-history;
+    in property <ChartData> aquaero-history;
     in property <[AxisTick]> channel-history-ticks;
     callback channel-history-resized(width: length, height: length);
     in property <int> setup-session;

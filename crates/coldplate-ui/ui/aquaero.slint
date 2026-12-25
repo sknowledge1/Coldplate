@@ -1,4 +1,4 @@
-import { ChannelStatus } from "fan-parts.slint";
+import { OutputHistory } from "fan-parts.slint";
 import { ConfirmationActions, DeviceStatus, Review } from "workflow-actions.slint";
 import { App, AquaeroBank, AquaeroController, AquaeroCurve, AquaeroDestinations, AquaeroPointLimit, AquaeroRow, FanReadings, OtherDevice } from "state.slint";
 import { Button, Expander, FanTile, NumberField, Panel, Toggle, Units, WrappingToggle } from "widgets.slint";
@@ -728,6 +728,8 @@ component FanDetails inherits VerticalLayout {
     in property <OtherDevice> device;
     in property <FanReadings> fan;
     in property <bool> settings;
+    in property <length> page-top;
+    in property <length> page-height;
     in-out property <int> controller;
     in-out property <int> mode;
     property <bool> known: root.settings && root.fan.number <= App.aquaero-setup.fans.length;
@@ -736,7 +738,10 @@ component FanDetails inherits VerticalLayout {
     Panel {
         foldable: true;
         title: @tr("Status");
-        ChannelStatus {
+        changed folded => {
+            if self.folded { App.channel-history-resized(0px, 0px); }
+        }
+        if !self.folded: OutputHistory {
             channel: {
                 output: root.fan.output,
                 fraction: root.fan.output-fraction,
@@ -747,6 +752,10 @@ component FanDetails inherits VerticalLayout {
             };
             speed-fraction: root.fan.speed-fraction;
             speed-top: root.fan.speed-fraction >= 0 ? root.fan.speed-scale.top : "";
+            // i18n: a screen reader's name for the chart of a fan's power over the last minutes; {0} is the fan, {1} its power, such as 45 %
+            label: @tr("Power of {0} over time, now {1}", root.fan.name, root.fan.output);
+            page-top: root.page-top;
+            page-height: root.page-height;
         }
         if root.fan.link != "": Label {
             text: root.fan.link;
@@ -772,7 +781,9 @@ component FanDetails inherits VerticalLayout {
 component Outputs inherits VerticalLayout {
     in property <OtherDevice> device;
     in property <bool> settings;
-    property <int> index;
+    in property <length> page-top;
+    in property <length> page-height;
+    property <int> index <=> App.aquaero-output;
     property <int> controller;
     property <int> mode;
     property <int> read-query: App.aquaero-setup.read-query;
@@ -784,12 +795,18 @@ component Outputs inherits VerticalLayout {
         }
     }
     function show(index: int) {
-        root.index = index;
+        if index != root.index {
+            root.index = index;
+            App.other-device-shown();
+        }
         root.controller = 0;
         root.mode = 0;
         AquaeroDraft.changed = false;
     }
-    init => { AquaeroDraft.changed = false; }
+    init => {
+        root.index = 0;
+        AquaeroDraft.changed = false;
+    }
     spacing: Theme.panel-gap;
     if App.other-fans.length > 0: tiles := Rectangle {
         property <int> per-row: max(1, floor((self.width - 20px) / 190px));
@@ -819,6 +836,8 @@ component Outputs inherits VerticalLayout {
         mode <=> root.mode;
         fan: App.other-fans[root.index];
         settings: root.settings;
+        page-top: root.page-top;
+        page-height: root.page-height;
     }
     if App.aquaero-aux.length > 0: Panel {
         foldable: true;
@@ -835,6 +854,8 @@ component Outputs inherits VerticalLayout {
 
 export component AquaeroPages inherits VerticalLayout {
     in property <OtherDevice> device;
+    in property <length> page-top;
+    in property <length> page-height;
     in property <bool> controllers;
     property <bool> live-only: root.device.aquaero-monitor && !root.device.aquaero-read-only;
     property <bool> settings: !root.live-only && App.aquaero-setup.ready;
@@ -923,6 +944,8 @@ export component AquaeroPages inherits VerticalLayout {
     if !root.controllers: Outputs {
         device: root.device;
         settings: root.settings;
+        page-top: root.page-top;
+        page-height: root.page-height;
     }
     if root.controllers && root.settings && App.aquaero-setup.curves.length == 4: Rectangle {
         background: Theme.panel;

@@ -167,6 +167,8 @@ export component OtherDevicePage inherits Rectangle {
         if root.aquaero-pages: AquaeroPages {
             device: root.device;
             controllers: root.controllers;
+            page-top: root.absolute-position.y;
+            page-height: root.absolute-position.y + root.height;
         }
 
         if root.pump: PumpReadingsPage { serial: root.device.serial; narrow: root.narrow; room: root.width - 2 * Theme.page-margin; }
