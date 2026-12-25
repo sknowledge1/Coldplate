@@ -1310,6 +1310,7 @@ impl Service {
                 Request::SwitchGlobalProfile {
                     profile,
                     again: profile == active,
+                    ask: false,
                 }
             }
             Asked::Automatic(on) => {

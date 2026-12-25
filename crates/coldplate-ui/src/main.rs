@@ -766,6 +766,7 @@ fn main() -> Result<(), slint::PlatformError> {
         (Some(profile), _) => Some(coldplate_ipc::Request::SwitchGlobalProfile {
             profile,
             again: false,
+            ask: false,
         }),
         (None, Some(hotkey)) => Some(coldplate_ipc::Request::PressHotkey { hotkey }),
         (None, None) => None,

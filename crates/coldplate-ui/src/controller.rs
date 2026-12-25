@@ -107,6 +107,7 @@ enum Awaiting {
     Volume(u32),
     OctoQuestion,
     PutBack(String, ChangedNotice),
+    GlobalProfile(bool),
     OctoBinding(u64),
     OctoChoice,
     Import,
@@ -1349,6 +1350,7 @@ impl Controller {
                     | Awaiting::Lighting
                     | Awaiting::OctoQuestion
                     | Awaiting::PutBack(..)
+                    | Awaiting::GlobalProfile(_)
             ) {
                 *awaiting = Awaiting::Other;
             }
@@ -2003,19 +2005,21 @@ impl Controller {
             | Event::ForgetAlarmRisks { .. }
                 if !matches!(
                     self.awaiting.front(),
-                    Some(Awaiting::OctoQuestion | Awaiting::PutBack(..))
+                    Some(
+                        Awaiting::OctoQuestion | Awaiting::PutBack(..) | Awaiting::GlobalProfile(_)
+                    )
                 ) => {}
             Event::ProfileAlarms { profile, risks } => {
-                let put_back = match self.awaiting.front() {
+                let wait = match self.awaiting.front() {
                     Some(Awaiting::PutBack(serial, notice)) => {
-                        Some((serial.clone(), notice.clone()))
+                        alarms::AlarmWait::Profile(profile, Some((serial.clone(), notice.clone())))
                     }
-                    _ => None,
+                    Some(Awaiting::GlobalProfile(again)) => {
+                        alarms::AlarmWait::Global(profile, *again)
+                    }
+                    _ => alarms::AlarmWait::Profile(profile, None),
                 };
-                self.ask_about_alarms(
-                    alarms::AlarmWait::Profile(profile, put_back),
-                    &risks.join("\n"),
-                );
+                self.ask_about_alarms(wait, &risks.join("\n"));
             }
             Event::FanCopy {
                 fan,
@@ -2241,6 +2245,7 @@ impl Controller {
                 Awaiting::OctoBinding(_)
                 | Awaiting::OctoQuestion
                 | Awaiting::PutBack(..)
+                | Awaiting::GlobalProfile(_)
                 | Awaiting::Other,
             )
             | None => {}
