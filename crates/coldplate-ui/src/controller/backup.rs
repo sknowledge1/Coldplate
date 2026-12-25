@@ -1,4 +1,5 @@
 use coldplate_engine::guard::{import_floors, lowered_power, unseen_floor};
+use coldplate_engine::profiles::moves_to;
 use coldplate_ipc::i18n::tr;
 use coldplate_ipc::octo::{Alarm, Change, Review};
 use coldplate_ipc::{PumpFloor, Request, hex};
@@ -95,6 +96,7 @@ impl Controller {
             made_with: backup.made_with_text().into(),
             other_device,
             other_firmware,
+            moves_to: moves_to(now, &backup.settings).unwrap_or(0).into(),
             lowers: lowers.join("\n").into(),
             alarms: risk_lines(&risks).into(),
             target: current.device.serial.as_str().into(),

@@ -721,6 +721,9 @@ impl Session {
         port: Option<&mut dyn Port>,
         now: Instant,
     ) -> ControlFlow<Outcome, Request> {
+        if let Some(refused) = self.unconfirmed_feed(&request) {
+            return Break(refused);
+        }
         Break(match request {
             Request::SetAquaeroFeeds {
                 serial,
@@ -732,20 +735,14 @@ impl Session {
                 before,
                 after,
             } => self.set_quadro_feeds(target, before, after),
-            Request::SetSoftwareSensor {
-                sensor,
-                source,
-                confirmed,
-            } => {
-                if let Some(refused) = self.unconfirmed_source(sensor, &source, confirmed) {
-                    return Break(refused);
-                }
+            Request::SetSoftwareSensor { sensor, source, .. } => {
                 self.set_software_sensor(sensor, source, port, now)
             }
             Request::SetSoftwareSensorScale {
                 sensor,
                 scale,
                 offset,
+                ..
             } => self.set_software_scaling(sensor, SensorScaling { scale, offset }),
             request => return Continue(request),
         })

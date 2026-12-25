@@ -1013,7 +1013,7 @@ The GNU General Public License does not permit incorporating your program into p
 
 Used by:
 
-- coldplate-collect 0.6.1
+- coldplate-collect 0.6.2
 - coldplate-device 0.8.0, https://github.com/sknowledge1/Coldplate
 - coldplate-engine 0.8.0, https://github.com/sknowledge1/Coldplate
 - coldplate-i18n 0.8.0, https://github.com/sknowledge1/Coldplate
