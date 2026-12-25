@@ -353,7 +353,8 @@ pub(super) fn readme(
         "# {name}, {firmware}
 
 {seen} on {date}, read with Coldplate's device collector {VERSION} on {system}.
-The serial number is replaced. Names are replaced by `Name1`, `Name2` and so on.
+The serial number is replaced. Names read from the device are replaced by `Name1`, `Name2` and so on.
+A name shown on a page of the Windows software can remain.
 {unexplained}
 
 | File | What it holds |
