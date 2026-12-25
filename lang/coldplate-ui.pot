@@ -12614,7 +12614,6 @@ msgstr ""
 msgid "Save or discard the name before you change settings."
 msgstr ""
 
-#. below the name of a fan or sensor; {} is what it is called without a name, such as "Fan 1"
 #: crates/coldplate-ui/ui/quadro-fans.slint
 #: crates/coldplate-ui/ui/quadro-names.slint
 msgid "Save or discard the other changes first."
