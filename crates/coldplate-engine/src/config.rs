@@ -939,6 +939,7 @@ mod tests {
 
     #[test]
     fn settings_from_a_newer_coldplate_and_their_pump_marks_are_never_lost() {
+        let _no_program_starts = crate::PROGRAM_STARTS.read().unwrap();
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("engine.toml");
         let engine = "later = 1\n\n[pump_outputs.TEST0001]\nfan1 = true\n";

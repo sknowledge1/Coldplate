@@ -1047,6 +1047,11 @@ fn demo_flow_meter() -> coldplate_proto::highflow_usb::Status {
     }
 }
 
+fn demo_aquaero4() -> coldplate_proto::aquaero4::Status {
+    use coldplate_proto::aquaero4::{Status, made_up};
+    Status::parse(&made_up(19)).expect("the made-up report is valid")
+}
+
 fn demo_poweradjust3() -> coldplate_proto::poweradjust3::Status {
     coldplate_proto::poweradjust3::Status {
         firmware: 1010,
@@ -1380,6 +1385,20 @@ fn host_sensors(
     fed: &aquaero_feed::Fed,
 ) -> Vec<HostSensorInfo> {
     let boards = monitor.boards;
+    let mut usb = Vec::new();
+    if boards {
+        usb.extend(coldplate_engine::leakshield::sensors(LINUX_DEVICES[0].1));
+        usb.extend(coldplate_engine::d5next::sensors(LINUX_DEVICES[1].1));
+        usb.extend(coldplate_engine::aquastream::sensors(LINUX_DEVICES[4].1));
+        usb.extend(coldplate_engine::aquastream_xt::sensors(LINUX_DEVICES[5].1));
+        usb.extend(coldplate_engine::poweradjust3::sensors(LINUX_DEVICES[6].1));
+        usb.extend(coldplate_engine::highflow_usb::sensors(LINUX_DEVICES[7].1));
+        usb.extend(coldplate_engine::farbwerk_usb::sensors(LINUX_DEVICES[9].1));
+        usb.extend(coldplate_engine::highflow_next::sensors(LINUX_DEVICES[2].1));
+        usb.extend(coldplate_engine::farbwerk360::sensors(LINUX_DEVICES[3].1));
+        usb.extend(coldplate_engine::ampinel::sensors(AMPINEL_SERIAL));
+        usb.extend(coldplate_engine::aquaero4::sensors(&demo_aquaero4()));
+    }
     let quadros = if monitor.quadro {
         controllers.quadros
     } else {
@@ -1451,66 +1470,7 @@ fn host_sensors(
                 }
             }),
     )
-    .chain(
-        boards
-            .then(|| coldplate_engine::leakshield::sensors(LINUX_DEVICES[0].1))
-            .into_iter()
-            .flatten(),
-    )
-    .chain(
-        boards
-            .then(|| coldplate_engine::d5next::sensors(LINUX_DEVICES[1].1))
-            .into_iter()
-            .flatten(),
-    )
-    .chain(
-        boards
-            .then(|| coldplate_engine::aquastream::sensors(LINUX_DEVICES[4].1))
-            .into_iter()
-            .flatten(),
-    )
-    .chain(
-        boards
-            .then(|| coldplate_engine::aquastream_xt::sensors(LINUX_DEVICES[5].1))
-            .into_iter()
-            .flatten(),
-    )
-    .chain(
-        boards
-            .then(|| coldplate_engine::poweradjust3::sensors(LINUX_DEVICES[6].1))
-            .into_iter()
-            .flatten(),
-    )
-    .chain(
-        boards
-            .then(|| coldplate_engine::highflow_usb::sensors(LINUX_DEVICES[7].1))
-            .into_iter()
-            .flatten(),
-    )
-    .chain(
-        boards
-            .then(|| coldplate_engine::farbwerk_usb::sensors(LINUX_DEVICES[9].1))
-            .into_iter()
-            .flatten(),
-    )
-    .chain(
-        boards
-            .then(|| coldplate_engine::highflow_next::sensors(LINUX_DEVICES[2].1))
-            .into_iter()
-            .flatten(),
-    )
-    .chain(
-        boards
-            .then(|| coldplate_engine::farbwerk360::sensors(LINUX_DEVICES[3].1))
-            .into_iter()
-            .flatten(),
-    )
-    .chain(
-        boards
-            .then(|| coldplate_engine::ampinel::sensors(AMPINEL_SERIAL))
-            .into_iter()
-            .flatten(),
-    )
+    .chain(usb)
     .chain(host_sensor_infos(clock))
     .collect()
 }
@@ -1549,6 +1509,7 @@ fn other_devices(
         aquaero_source: String::new(),
         quadro_target: None,
         leak_feed: None,
+        aquaero4: None,
         product,
         name: if product == coldplate_proto::highflow_usb::USB_PRODUCT_ID {
             if serial.is_empty() {
@@ -1633,6 +1594,9 @@ fn other_devices(
         (DEMO_MULTISWITCH_ID, "multiswitch 1.41", "2-5"),
     ] {
         devices.extend(SeenDevice::legacy(product, name, port));
+    }
+    if let Some(seen) = devices.iter_mut().find(|d| d.product == devices::AQUAERO_4) {
+        coldplate_engine::aquaero4::describe(seen, &demo_aquaero4(), monitor.boards);
     }
     devices.push(SeenDevice {
         kernel_driver: false,
@@ -2936,6 +2900,7 @@ impl Device {
                 &self.farbwerk.status(),
             )));
             host.extend(coldplate_engine::ampinel::values(Some(&demo_ampinel())));
+            host.extend(coldplate_engine::aquaero4::values(&demo_aquaero4()));
         }
         host.extend(clock);
         let followed = follow::selected(self.session.followed_aquaero());

@@ -5,6 +5,7 @@ import { Prim, PageElement, Pages, RingStretch } from "state.slint";
 
 export component PrimView inherits Rectangle {
     in property <Prim> prim;
+    in property <bool> seen: true;
     x: prim.x;
     y: prim.y;
     width: prim.w;
@@ -39,13 +40,13 @@ export component PrimView inherits Rectangle {
     if prim.kind == 3 && prim.motion != 0 && !Theme.still: Icon {
         icon: prim.commands;
         colour: prim.fill;
-        opacity: prim.motion == 1 ? 0.7 + 0.3 * Math.cos(Math.mod(animation-tick() / 1ms, 1600) / 1600 * 360deg) : 1;
-        transform-rotation: prim.motion == 2 ? Math.mod(animation-tick() / 1ms, 2000) / 2000 * 360deg : 0deg;
+        opacity: prim.motion == 1 && root.seen ? Pages.blink-opacity(Pages.blink-beats) : 1;
+        transform-rotation: prim.motion == 2 && root.seen ? Pages.turn-degrees(Pages.turn-beats) * 1deg : 0deg;
     }
     if prim.kind == 4: Image {
         source: prim.picture;
         image-fit: contain;
-        transform-rotation: prim.motion == 2 && !Theme.still ? Math.mod(animation-tick() / 1ms, 2000) / 2000 * 360deg : 0deg;
+        transform-rotation: prim.motion == 2 && root.seen && !Theme.still ? Pages.turn-degrees(Pages.turn-beats) * 1deg : 0deg;
     }
     if prim.kind == 5: Path {
         commands: prim.commands;
@@ -183,14 +184,24 @@ export component RingElement inherits Rectangle {
     accessible-label: Reading.spoken(root.data);
     accessible-value: root.data.unit == "" ? root.data.value : root.data.value + " " + root.data.unit;
     property <float> f: clamp(root.fraction, 0.0005, 1);
-    property <float> shown: root.f;
+    property <float> shown;
+    property <bool> gliding;
     animate shown {
-        duration: data.ring.animate && !Theme.still ? 400ms : 0ms;
+        duration: root.gliding && data.ring.animate && !Theme.still ? 400ms : 0ms;
         easing: ease-out;
     }
     property <length> radius: Math.max(1px, Math.min(root.width, root.height) / 2 - data.thickness / 2);
     property <length> cy: root.height / 2;
     property <angle> whole: Math.min(data.sweep, 359.9deg);
+    property <length> reach: Math.min(root.width, root.height) / 2 * (root.whole / 1rad);
+
+    init => {
+        root.shown = root.f;
+    }
+    changed f => {
+        root.gliding = Math.abs(root.f - root.shown) * root.reach > 2phx;
+        root.shown = root.f;
+    }
 
     for part[index] in data.ring.track: RingArc {
         width: root.width;
@@ -774,6 +785,7 @@ component ElementBody inherits Rectangle {
     in property <float> pan: data.pan-max;
     in property <float> fraction: data.fraction;
     in property <bool> live: true;
+    in property <bool> seen: true;
 
     if data.kind == 0: RingElement {
         data: root.data;
@@ -794,6 +806,7 @@ component ElementBody inherits Rectangle {
     if data.kind == 8 || data.kind == 9: Rectangle {
         for prim in data.prims: PrimView {
             prim: prim;
+            seen: root.seen;
         }
     }
     if data.kind >= 10: ControlElement {
@@ -809,6 +822,7 @@ export component ElementView inherits Rectangle {
     in property <float> pan: data.pan-max;
     in property <float> fraction: data.fraction;
     in property <bool> live: true;
+    in property <bool> seen: true;
 
     if data.opacity >= 1: ElementBody {
         data: root.data;
@@ -816,6 +830,7 @@ export component ElementView inherits Rectangle {
         pan: root.pan;
         fraction: root.fraction;
         live: root.live;
+        seen: root.seen;
     }
     if data.opacity < 1: Rectangle {
         opacity: data.opacity;
@@ -825,6 +840,7 @@ export component ElementView inherits Rectangle {
             pan: root.pan;
             fraction: root.fraction;
             live: root.live;
+            seen: root.seen;
         }
     }
 }

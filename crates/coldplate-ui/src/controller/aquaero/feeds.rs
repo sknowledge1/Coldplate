@@ -2,14 +2,19 @@ use coldplate_engine::readings::Source;
 use coldplate_ipc::aquaero::{Feeds, Sent};
 use coldplate_ipc::graph::{Kind, Missing};
 use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::pumps::is_set_power;
 use coldplate_ipc::quadro::Feed;
-use coldplate_ipc::values;
+use coldplate_ipc::{HostSensorInfo, values};
 use coldplate_proto::aquaero::{SOFTWARE_SENSOR_COUNT, USB_PRODUCT_ID};
 use slint::{ComponentHandle, Model, SharedString};
 
 use super::super::quadro::feeds::{off, selected};
 use super::{Awaiting, Controller, State};
 use crate::{App, DeviceView, SensorFeed};
+
+fn offered(info: &&HostSensorInfo) -> bool {
+    Feeds::offered(info) && !is_set_power(&info.id)
+}
 
 impl State {
     pub(in crate::controller) fn set_feeds(&mut self, sets: Vec<Feeds>) {
@@ -115,7 +120,7 @@ impl Controller {
         let saved = selected(&set.slots, draft.sensor);
         let mut sources = vec![SharedString::from(tr("Off"))];
         let mut index = 0;
-        for info in self.host_sensors.iter().filter(|info| Feeds::offered(info)) {
+        for info in self.host_sensors.iter().filter(offered) {
             if info.id == draft.source {
                 index = sources.len();
             }
@@ -198,7 +203,7 @@ impl Controller {
                 let Some(source) = self
                     .host_sensors
                     .iter()
-                    .filter(|info| Feeds::offered(info))
+                    .filter(offered)
                     .nth(value as usize - 1)
                 else {
                     return;

@@ -3,6 +3,7 @@
 
 pub mod ampinel;
 pub mod aquaero;
+pub mod aquaero4;
 pub mod aquastream;
 pub mod aquastream_xt;
 pub mod audio;
@@ -32,6 +33,7 @@ pub mod leakshield;
 mod logread;
 mod logwrite;
 mod mail;
+pub mod motion;
 mod mqtt;
 mod net;
 pub mod notify;
@@ -58,5 +60,8 @@ pub mod update;
 mod usb_readings;
 pub mod web;
 mod wifi;
+
+#[cfg(test)]
+static PROGRAM_STARTS: std::sync::RwLock<()> = std::sync::RwLock::new(());
 
 pub use coldplate_ipc::curve;
