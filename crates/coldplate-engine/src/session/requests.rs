@@ -721,6 +721,9 @@ impl Session {
         port: Option<&mut dyn Port>,
         now: Instant,
     ) -> ControlFlow<Outcome, Request> {
+        if let Some(refused) = self.unconfirmed_feed(&request) {
+            return Break(refused);
+        }
         Break(match request {
             Request::SetAquaeroFeeds {
                 serial,
@@ -732,20 +735,14 @@ impl Session {
                 before,
                 after,
             } => self.set_quadro_feeds(target, before, after),
-            Request::SetSoftwareSensor {
-                sensor,
-                source,
-                confirmed,
-            } => {
-                if let Some(refused) = self.unconfirmed_source(sensor, &source, confirmed) {
-                    return Break(refused);
-                }
+            Request::SetSoftwareSensor { sensor, source, .. } => {
                 self.set_software_sensor(sensor, source, port, now)
             }
             Request::SetSoftwareSensorScale {
                 sensor,
                 scale,
                 offset,
+                ..
             } => self.set_software_scaling(sensor, SensorScaling { scale, offset }),
             request => return Continue(request),
         })
@@ -887,7 +884,18 @@ impl Session {
     ) -> ControlFlow<Outcome, Request> {
         Break(match request {
             Request::SetGlobalProfiles { profiles } => self.set_global_profiles(profiles),
-            Request::SwitchGlobalProfile { profile, again } => {
+            Request::SwitchGlobalProfile {
+                profile,
+                again,
+                ask,
+            } => {
+                let risks = ask.then(|| self.slowed_by_global(profile, again));
+                if let Some(risks) = risks.filter(|risks| !risks.is_empty()) {
+                    return Break(Outcome {
+                        reply: vec![Event::ProfileAlarms { profile, risks }, Event::Done],
+                        ..Outcome::default()
+                    });
+                }
                 let chosen = if again { Chosen::Again } else { Chosen::Hand };
                 match self.switch_global(profile, chosen, port, now) {
                     Ok(events) => Outcome::done(events),

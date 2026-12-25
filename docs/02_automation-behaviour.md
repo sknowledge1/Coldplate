@@ -37,6 +37,13 @@ ID, its name reappears. A listed source can still lack a reading.
 disappears it holds the last reading for the fallback time, normally 10 s.
 A time of 0 always gives the fallback, even with live readings.
 
+After waking, a data source of a virtual sensor holds its last reading for
+about 3 more seconds. A shorter fallback time stays as it is. Then it gives
+the fallback until a new reading arrives. Two kinds of source keep the full
+fallback time: those of output actions, and those whose value reaches a
+**Memory** or **Lasting memory**, also through another virtual sensor. A
+device that returns before that time runs out leaves no fallback in a record.
+
 Choose the fallback for the whole calculation. A high temperature can
 demand more cooling, but subtracting it can have the opposite effect.
 For a maximum, a low fallback can hide a missing source. Give at least one
@@ -63,10 +70,14 @@ block to the output. **Minimum** keeps a lowest value. The record survives a
 restart. With **No value**, the sensor has no value while a source is
 missing, then goes on with its record.
 
-A fallback counts as a reading. The usual 100 stays as the highest value for
-good if a reading is missing longer than the fallback time or arrives after
-the service starts. A USB device such as the D5 NEXT can be that late at every
-start. Choose **No value** for its source.
+Until a source has its first reading after a start, its fallback counts for
+the shown value but not for the record. Later a fallback counts as a reading.
+The usual 100 stays as the highest value for good if a reading is missing
+longer than the fallback time. Choose **No value** to avoid that.
+
+To start a record again, for example after an old 100, wait until the source
+shows a real reading and S is 1. Wire the source to both inputs of
+**Maximum** or **Minimum**. After ten seconds wire the block back.
 
 ### Testing a data source
 
@@ -225,6 +236,13 @@ block manual choices. At startup they can wait up to 10 s for a missing
 comparison value. The first rule with every condition met wins. Otherwise
 the default loads, unless you chose to keep the active profile. With none
 active the default still applies.
+
+A default profile without a device action writes nothing. After a rule
+that loaded a device profile, the OCTO keeps those settings, even if the
+water gets warmer. The page says so under **When no rule holds**. Give
+the default profile an action that loads the device profile with your
+usual settings. It runs the next time the default profile is loaded. To
+change the fans at once, choose a profile on the OCTO's **Profiles** page.
 
 While the service chooses its first profile, Global Profiles and
 `coldplatectl profile` say none is active yet.

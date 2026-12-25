@@ -134,6 +134,7 @@ fn after_one_odd_status_report_no_request_reaches_the_device() {
         Request::SwitchGlobalProfile {
             profile: 2,
             again: false,
+            ask: false,
         },
         Request::PressHotkey {
             hotkey: "test".into(),
