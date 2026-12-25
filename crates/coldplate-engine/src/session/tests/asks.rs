@@ -343,6 +343,7 @@ fn importing_a_leader_change_needs_the_alarm_for_the_right_follower() {
         settings: hex::encode(target.as_report()),
         names: None,
         lower: false,
+        floors: Vec::new(),
         alarms,
     };
     refused_before_writing(&mut f, import(Vec::new()));
@@ -780,4 +781,91 @@ fn a_stop_without_quieter_sends_no_overrides() {
     let before = f.port.overrides.len();
     f.session.finish(Some(&mut f.port));
     assert_eq!(f.port.overrides.len(), before);
+}
+
+#[test]
+fn a_marked_pump_loses_or_changes_its_software_sensor_only_after_a_confirmation() {
+    use crate::web::PageAsk;
+
+    let mut f = fixture();
+    let [leader, pump] = [1, 2].map(|n| Fan::from_number(n).unwrap());
+    f.port.settings.set_mode(leader, FanMode::Curve).unwrap();
+    f.port
+        .settings
+        .set_mode(pump, FanMode::Follows(leader))
+        .unwrap();
+    f.port.settings.set(Setting::Source(leader), 5).unwrap();
+    let fallback = Setting::FallbackPower(leader);
+    f.port.settings.set(fallback, 3000).unwrap();
+    connect_again(&mut f);
+    sample_report(&mut f, 1, &status_report());
+    let first = Some("hwmon/cpu/temp1".to_owned());
+    let other = Some("nvidia/gpu0/temperature".to_owned());
+    let kept = |f: &Fixture| f.session.config.software_sensors[0].clone();
+    let direct = |f: &mut Fixture, source: &Option<String>, confirmed| {
+        let request = Request::SetSoftwareSensor {
+            sensor: 1,
+            source: source.clone(),
+            confirmed,
+        };
+        handle(f, request).reply
+    };
+    let page = |f: &mut Fixture, source: &Option<String>, pump_edit| {
+        let body = PageAsk {
+            pump_edit,
+            ..PageAsk::from(Ask::SoftwareSource {
+                sensor: 1,
+                source: source.clone(),
+            })
+        };
+        f.session.asked(body, Some(&mut f.port), f.start)
+    };
+
+    for source in [&first, &None, &first] {
+        assert_eq!(direct(&mut f, source, false), [Event::Done]);
+    }
+    assert_eq!(ask(&mut f, mark(2, true)).outcome.reply, [Event::Done]);
+    assert_eq!(direct(&mut f, &first, false), [Event::Done]);
+
+    let older = r#"{"type":"set-software-sensor","sensor":1,"source":null}"#;
+    let older: Request = serde_json::from_str(older).unwrap();
+    let refused = handle(&mut f, older).reply;
+    assert!(
+        matches!(&refused[..], [Event::Failed { message }] if message.contains("Pump output 2") && message.contains("30 %")),
+        "{refused:?}"
+    );
+    let refused = direct(&mut f, &other, false);
+    assert!(matches!(&refused[..], [Event::Failed { .. }]));
+
+    let speed = Some("hwmon/board/fan1".to_owned());
+    for (next, named) in [
+        (&other, "pump output 2"),
+        (&speed, "30 %"),
+        (&first, "pump output 2"),
+        (&None, "30 %"),
+    ] {
+        let before = kept(&f);
+        let asked = page(&mut f, next, None);
+        assert!(asked.question[0].contains(named), "{:?}", asked.question);
+        assert_eq!(kept(&f), before);
+        let again = page(&mut f, next, Some("override".into()));
+        assert_eq!(again.pump_edit, asked.pump_edit);
+        assert_eq!(kept(&f), before);
+        let done = page(&mut f, next, asked.pump_edit);
+        assert_eq!(done.outcome.reply, [Event::Done]);
+        assert_eq!(&kept(&f), next);
+    }
+
+    assert_eq!(direct(&mut f, &first, true), [Event::Done]);
+    f.session.disconnected();
+    for confirmed in [false, true] {
+        let refused = direct(&mut f, &None, confirmed);
+        assert!(matches!(&refused[..], [Event::Failed { .. }]));
+        assert_eq!(kept(&f), first);
+    }
+
+    f.port.settings.set(fallback, 10_000).unwrap();
+    connect_again(&mut f);
+    assert_eq!(direct(&mut f, &None, false), [Event::Done]);
+    assert_eq!(kept(&f), None);
 }

@@ -5,7 +5,7 @@ use coldplate_ipc::octo::EditReview;
 use coldplate_ipc::pumps::{Marks, Toggle, affected_pump};
 use coldplate_ipc::{Deed, Event, FanOverride, Request, SettingChange, WebPage, is_pump};
 use coldplate_proto::octo::{
-    Fan, FanMode, NameSlot, Override, Setting, Settings, alarms_raised_at_once,
+    Fan, FanMode, NameSlot, Override, Setting, Settings, SoftwareSensor, alarms_raised_at_once,
 };
 use serde::Deserialize;
 
@@ -16,6 +16,7 @@ use crate::{curve, fans};
 
 const MOST_PROFILE_NAME: usize = 40;
 const OVERRIDE: &str = "override";
+const SOURCE: &str = "source";
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(
@@ -518,6 +519,7 @@ impl Session {
             Ask::SoftwareSource { sensor, source } => plain(Request::SetSoftwareSensor {
                 sensor,
                 source: source.filter(|source| !source.is_empty()),
+                confirmed: false,
             }),
             Ask::SoftwareScale {
                 sensor,
@@ -619,11 +621,52 @@ impl Session {
         }
     }
 
-    fn slowed_pump(&self, request: &Request) -> Option<Fan> {
-        let Request::SetOverride { fan, settings, .. } = request else {
-            return None;
+    fn pump_question(&self, request: &Request) -> Option<(&'static str, Vec<String>)> {
+        match request {
+            Request::SetOverride { fan, settings, .. } => {
+                let fan = Fan::from_number(usize::from(*fan))?;
+                let pump = self.slowed_by_override(fan, settings)?;
+                Some((OVERRIDE, vec![affected_pump(pump)]))
+            }
+            Request::SetSoftwareSensor { sensor, source, .. } => {
+                let lines = self.slowed_by_source(*sensor, source.as_deref());
+                (!lines.is_empty()).then_some((SOURCE, lines))
+            }
+            _ => None,
+        }
+    }
+
+    fn slowed_by_source(&self, sensor: u8, next: Option<&str>) -> Vec<String> {
+        let sensor = SoftwareSensor::from_number(usize::from(sensor));
+        let (Some(device), Some(sensor)) = (self.device.as_ref(), sensor) else {
+            return Vec::new();
         };
-        self.slowed_by_override(Fan::from_number(usize::from(*fan))?, settings)
+        let now = self.config.software_sensors[sensor.index()].as_deref();
+        let marks = self.pump_mark_list();
+        Marks::new(&device.settings, &device.names, &marks).slowed_by_source(
+            sensor,
+            now,
+            next,
+            &self.host_sensors,
+        )
+    }
+
+    pub(super) fn unconfirmed_source(
+        &self,
+        sensor: u8,
+        next: &Option<String>,
+        confirmed: bool,
+    ) -> Option<Outcome> {
+        if self.device.is_none() {
+            let now = self
+                .config
+                .software_sensors
+                .get(usize::from(sensor).checked_sub(1)?)?;
+            return (now.is_some() && now != next)
+                .then(|| Outcome::failed(tr("No OCTO is connected.")));
+        }
+        let lines = self.slowed_by_source(sensor, next.as_deref());
+        (!confirmed && !lines.is_empty()).then(|| Self::needs_confirmation(&lines.join(" ")))
     }
 
     pub(super) fn slowed_by_override(&self, fan: Fan, next: &FanOverride) -> Option<Fan> {
@@ -752,19 +795,21 @@ impl Session {
             Ok(found) => found,
             Err(asked) => return (*asked, None),
         };
-        let shown = ask.pump_edit.as_deref() == Some(OVERRIDE);
-        if !shown
-            && let Some(pump) = requests
-                .iter()
-                .find_map(|request| self.slowed_pump(request))
+        let shown = ask.pump_edit.as_deref();
+        if let Some((kind, question)) = requests
+            .iter()
+            .filter_map(|request| self.pump_question(request))
+            .find(|(kind, _)| shown != Some(*kind))
         {
             let asked = Asked {
-                question: vec![affected_pump(pump)],
-                pump_edit: Some(OVERRIDE.into()),
+                question,
+                pump_edit: Some(kind.into()),
                 ..Asked::default()
             };
             return (asked, None);
         }
+        let shown = shown.map(str::to_owned);
+        let answered = |kind| shown.as_deref() == Some(kind);
         let back = requests
             .iter()
             .map(|request| self.way_back(request))
@@ -785,7 +830,12 @@ impl Session {
                 Request::SetOverride { fan, settings, .. } => Request::SetOverride {
                     fan,
                     settings,
-                    confirmed: shown,
+                    confirmed: answered(OVERRIDE),
+                },
+                Request::SetSoftwareSensor { sensor, source, .. } => Request::SetSoftwareSensor {
+                    sensor,
+                    source,
+                    confirmed: answered(SOURCE),
                 },
                 other => other,
             };

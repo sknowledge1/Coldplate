@@ -525,6 +525,7 @@ fn import(f: &Fixture, settings: &Settings, names: Option<&Names>) -> Request {
             settings: hex::encode(settings.as_report()),
             names: names.map(|n| hex::encode(n.as_report())),
             lower: false,
+            floors: Vec::new(),
             alarms: Vec::new(),
         },
     )
@@ -615,6 +616,7 @@ fn feed(f: &mut Fixture, sensor: u8, source: &str) -> Outcome {
     let request = Request::SetSoftwareSensor {
         sensor,
         source: Some(source.into()),
+        confirmed: false,
     };
     f.session.handle(request, Some(&mut f.port), f.start)
 }

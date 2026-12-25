@@ -19,7 +19,7 @@ use coldplate_proto::quadro::{
 use coldplate_proto::versions::{self, Look};
 
 use crate::readings::{FanPart, Slot, Source, SpeedInput, serial_id};
-use crate::reviews::Reviews;
+use crate::reviews::{NOBODY, Reviews};
 
 const STALE: Duration = Duration::from_secs(10);
 
@@ -544,14 +544,8 @@ impl Watch {
     }
 
     pub fn left(&mut self, client: u64) {
-        for (serial, job) in &mut self.jobs {
-            if job.clients.remove(&client).is_some()
-                && job.writing
-                && let Some(reader) = self.readers.get_mut(serial)
-                && job.connection.ptr_eq(&reader.reviews.connection())
-            {
-                reader.reviews = Reviews::default();
-            }
+        for job in self.jobs.values_mut() {
+            job.clients.remove(&client);
             job.waiting.remove(&client);
         }
         for reader in self.readers.values_mut() {
@@ -596,6 +590,10 @@ impl Watch {
                 .ok()
                 .and_then(|(_, p)| p.as_ref())
                 .map(|p| hex::encode(p.bytes()));
+            if job.writing && job.clients.is_empty() {
+                let answer = job.kind.reply(&serial, 0, report.clone(), None);
+                answers.push((NOBODY, answer));
+            }
             for (client, query) in job.clients {
                 if let (Some(reader), Ok((data, kept))) = (&mut reader, &result) {
                     reader
@@ -710,5 +708,68 @@ mod tests {
         drop(job);
         drop(Quadro::open_read_write(&path).unwrap());
         fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn a_closed_window_leaves_the_quadro_write_running_until_it_is_unplugged_or_the_computer_sleeps()
+     {
+        for end in ["finished", "unplugged", "asleep"] {
+            let folder = tempfile::tempdir().unwrap();
+            let path = folder.path().join("hidraw");
+            File::create(&path).unwrap();
+            let serial = "00001-00002";
+            let nodes = [Found {
+                product_id: USB_PRODUCT_ID,
+                name: String::new(),
+                serial: serial.to_owned(),
+                driver: String::new(),
+                node: Some(path),
+                hid: PathBuf::new(),
+                usb_interface: String::new(),
+            }];
+            let mut watch = Watch::default();
+            watch.look(&nodes, true);
+            let reader = watch.readers.get_mut(serial).unwrap();
+            reader.last = Instant::now();
+            let connection = reader.reviews.connection();
+            let target = Target::from_status(&Status::default());
+            let (finish, finished) = std::sync::mpsc::channel();
+            let job = Job {
+                connection: connection.clone(),
+                writing: true,
+                kind: Kind::Settings,
+                worker: crate::threads::spawn("coldplate-test", move || {
+                    finished.recv().unwrap();
+                    Err("failed".to_owned())
+                })
+                .unwrap(),
+                waiting: BTreeMap::new(),
+                clients: BTreeMap::from([(1, 7)]),
+                undo: (folder.path().into(), target),
+            };
+            watch.jobs.insert(serial.to_owned(), job);
+            watch.left(1);
+            assert_eq!(connection.strong_count(), 1);
+            let expected = match end {
+                "unplugged" => {
+                    watch.look(&[], true);
+                    write::uncertain()
+                }
+                "asleep" => {
+                    watch.invalidate();
+                    write::uncertain()
+                }
+                _ => "failed".to_owned(),
+            };
+            assert_eq!(connection.strong_count(), usize::from(end == "finished"));
+            finish.send(()).unwrap();
+            while !watch.jobs[serial].worker.is_finished() {
+                std::thread::yield_now();
+            }
+            let answers = watch.settings_answers();
+            assert_eq!(answers.len(), 1);
+            assert_eq!(answers[0].0, NOBODY);
+            assert_eq!(crate::reviews::failure(&answers[0].1), Some(&*expected));
+        }
     }
 }

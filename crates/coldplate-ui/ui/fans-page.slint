@@ -6,7 +6,7 @@ import { SpeedScaleRow } from "speed-scale.slint";
 import { FanHistory, ModeTiles } from "fan-parts.slint";
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
-import { DialogKeys, HelpButton, IconButton, Expander, Panel, FanTile, ValueBar, NumberField, Numbers, TextField, Toggle, Graduations, Slider, UnitSlider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, SelectableText } from "widgets.slint";
+import { DialogKeys, FieldExit, HelpButton, IconButton, Expander, Panel, FanTile, ValueBar, NumberField, Numbers, TextField, Toggle, Graduations, Slider, UnitSlider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, SelectableText } from "widgets.slint";
 import { Octo, FanConfig, FanLive } from "state.slint";
 import { PropLine } from "props.slint";
 import { ValueTree } from "value-tree.slint";
@@ -777,18 +777,27 @@ export component FansPage inherits Rectangle {
                         }
 
                         curve-touch := TouchArea {
+                            exit := FieldExit {
+                                left => {
+                                    Octo.curve-chosen();
+                                    if !curve-touch.pressed {
+                                        Octo.curve-released();
+                                    }
+                                }
+                            }
                             pointer-event(event) => {
                                 if event.button == PointerEventButton.left {
                                     if event.kind == PointerEventKind.down {
                                         Octo.curve-pressed(self.mouse-x / self.width, self.mouse-y / self.height);
+                                        exit.leave();
                                     }
-                                    if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                                    if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) && !exit.leaving {
                                         Octo.curve-released();
                                     }
                                 }
                             }
                             moved => {
-                                if self.pressed {
+                                if self.pressed && !exit.leaving {
                                     Octo.curve-dragged(self.mouse-x / self.width, self.mouse-y / self.height);
                                 }
                             }
@@ -1028,6 +1037,7 @@ export component FansPage inherits Rectangle {
                                 alignment: end;
                                 point-back := Button {
                                     width: 21px;
+                                    takes-focus: true;
                                     height: 25px;
                                     text: "<";
                                     icon: Icons.chevron-left;
@@ -1086,6 +1096,7 @@ export component FansPage inherits Rectangle {
                                     }
                                     point-forward := Button {
                                         width: 21px;
+                                        takes-focus: true;
                                         height: 25px;
                                         text: ">";
                                         icon: Icons.chevron-right;
