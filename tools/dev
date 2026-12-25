@@ -98,11 +98,11 @@ cargo_command() {
     done
 }
 
-own_folder='\ (--release|-r|--profile|--target-dir)[\ =]'
+own_folder='\ (--release|-[qv]*r[[:alnum:]]*|--profile|--target-dir)[\ =]'
 line=" $* "
 line="${line%% -- *} "
 if [[ -z ${COLDPLATE_CARGO_LIVE:-} && -z ${CARGO_TARGET_DIR:-}${CARGO_BUILD_TARGET_DIR:-} &&
-      $line =~ \ (-p|--package)[\ =]?coldplate-(ui|views)\  && ! $line =~ $own_folder &&
+      $line =~ \ (-p|--package)[\ =]?coldplate-(ui|views)\  && ! $line =~ $own_folder && ! $line =~ \ --config[\ =] &&
       $(cargo_command "$@") =~ ^(build|check|clippy|run|test)$ ]]; then
     COLDPLATE_CARGO_LIVE=1
     echo "tools/dev: live preview build in target/live/debug. COLDPLATE_CARGO_LIVE=0 makes the normal build" >&2

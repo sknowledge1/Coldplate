@@ -198,7 +198,7 @@ def wrapper_test(temporary):
     ]:
         if live(line).stdout.strip() != expected:
             raise SystemExit(f"wrong live preview command for {line}: {live(line)}")
-    for line, extra in [("cargo build --release", {}), ("cargo build -r", {}), ("cargo build --profile bench", {}),
+    for line, extra in [("cargo build --release", {}), ("cargo build -r", {}), ("cargo build -rq", {}), ("cargo build --profile bench", {}),
                         ("cargo build --target-dir elsewhere", {}), ("cargo build", {"CARGO_TARGET_DIR": "elsewhere"})]:
         if live(line, **extra).returncode != 2:
             raise SystemExit(f"accepted live preview for {line} with {extra}")
@@ -209,6 +209,11 @@ def wrapper_test(temporary):
         ("cargo build -p coldplate-ui", {"COLDPLATE_CARGO_LIVE": "0"}, False),
         ("cargo build -p coldplate-ui", {"CARGO_TARGET_DIR": "elsewhere"}, False),
         ("cargo build --release -p coldplate-ui", {}, False),
+        ("cargo build -rq -p coldplate-ui", {}, False),
+        ("cargo build -qr -p coldplate-ui", {}, False),
+        ("cargo build -q -p coldplate-ui", {}, True),
+        ("cargo build -p coldplate-ui --config build.target-dir='elsewhere'", {}, False),
+        ("cargo --config=build.target-dir='elsewhere' build -p coldplate-ui", {}, False),
         ("cargo build --workspace", {}, False),
         ("cargo test --workspace --exclude coldplate-ui", {}, False),
         ("cargo clippy -p coldplate-engine -- -p coldplate-ui", {}, False),
