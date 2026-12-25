@@ -851,9 +851,11 @@ impl Saved {
 }
 
 pub(crate) fn open(address: &str) -> bool {
-    #[cfg(feature = "desktop")]
+    #[cfg(test)]
+    return tests::server::open(address);
+    #[cfg(all(feature = "desktop", not(test)))]
     return webbrowser::open(address).is_ok();
-    #[cfg(not(feature = "desktop"))]
+    #[cfg(not(any(feature = "desktop", test)))]
     {
         let _ = address;
         false
