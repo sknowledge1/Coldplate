@@ -75,7 +75,7 @@ pub enum Command {
         fan: Fan,
         #[arg(long, value_parser = curve_temperature, allow_negative_numbers = true, help = "Temperature of point 1 in °C (-20 to 109)")]
         from: i32,
-        #[arg(long, value_parser = curve_temperature, allow_negative_numbers = true, help = "Temperature near point 16 in °C, at least 1 above --from. The 15 steps are rounded to 0.1 K, so point 16 lands within 0.8 of this, and no higher than 110")]
+        #[arg(long, value_parser = curve_temperature, allow_negative_numbers = true, help = "Temperature near point 16 in °C, at least 1 above --from. The 15 steps are rounded, so point 16 lands within 0.8 of this, and no higher than 110")]
         to: i32,
         #[arg(long, value_parser = curve_power, help = "Power at point 1 in % (0 to 100)")]
         low: i32,

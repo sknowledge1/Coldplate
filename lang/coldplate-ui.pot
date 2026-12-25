@@ -12560,10 +12560,6 @@ msgstr ""
 msgid "Rounded corners"
 msgstr ""
 
-#: crates/coldplate-ipc/src/curve.rs
-msgid "Rounding the step puts the last curve point above 110 °C. Lower the maximum temperature."
-msgstr ""
-
 #. the input of a table's row; {0} is the row's number. The row's output follows it under "output"
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Row {0} input"

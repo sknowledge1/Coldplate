@@ -8,6 +8,7 @@ use slint::{ComponentHandle, Model, SharedString};
 
 use super::super::{Awaiting, Controller, name_error};
 use super::page::Group;
+use super::reviews;
 use crate::{App, D5Name, D5Names, D5PageChange, DeviceView};
 
 #[derive(Default)]
@@ -262,7 +263,7 @@ impl Controller {
             "original" => propose(&names, &snapshot.original),
             _ => (),
         }
-        self.show_d5_names(&window.global::<App>(), names, action == "review");
+        self.show_d5_names(&window.global::<App>(), names, reviews(action));
     }
 
     fn show_d5_names(&mut self, app: &App, mut names: D5Names, review: bool) {

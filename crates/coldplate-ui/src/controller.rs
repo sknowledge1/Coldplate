@@ -1026,6 +1026,7 @@ impl Controller {
             .apply_setup(allow_low, None));
         app.on_setup_chart(quadro::plot);
         app.on_nearest_setup_point(quadro::nearest);
+        app.on_setup_point_with(quadro::point_with);
         connect!(c, app, on_open_screenshots, |this| this
             .open_folder_of("screenshots"));
         connect!(c, play, on_set_service_setting, |this, key, value| this
