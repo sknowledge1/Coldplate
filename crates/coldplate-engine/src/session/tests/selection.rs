@@ -711,7 +711,7 @@ fn a_separate_service_cannot_take_over_recovery_or_a_parked_save() {
     let mut second = fixture();
     let device = second.session.device.as_mut().unwrap();
     device.save_marker = super::super::saves::Marker::new(&folders, &serial);
-    device.stage_save().unwrap();
+    device.stage_save(None).unwrap();
     assert!(f.session.separate_recovery(&serial));
     pending.clear(&f.session.events);
     assert!(!f.session.separate_recovery(&serial));

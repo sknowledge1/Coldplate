@@ -13,7 +13,7 @@ use crate::{App, D5Name, D5Names, D5PageChange, DeviceView};
 
 #[derive(Default)]
 pub(super) struct State {
-    query: u32,
+    pub(super) query: u32,
     snapshot: Option<Box<Snapshot>>,
     held: Option<Settings>,
 }
@@ -244,11 +244,7 @@ impl Controller {
     }
 
     pub(super) fn lost_d5_names(&self, app: &App) -> Option<String> {
-        let names = app.get_d5_names();
-        if names.saving {
-            return Some(unconfirmed());
-        }
-        (names.changes.row_count() > 0).then(|| {
+        (app.get_d5_names().changes.row_count() > 0).then(|| {
             tr("Lost the connection to the Coldplate service. The unsaved D5 NEXT names were discarded.")
         })
     }
@@ -334,6 +330,8 @@ impl Controller {
             saving: true,
             ..names
         });
+        let expected = snapshot.renamed(&edit.names).ok();
+        self.d5.saves.start_names(query, &serial, expected);
         self.send(
             Request::SetD5NextNames {
                 serial,
@@ -345,7 +343,10 @@ impl Controller {
     }
 
     pub(in crate::controller) fn d5_names_failure(&mut self, query: u32, message: String) {
-        if self.d5.serial.is_none() || self.d5.names.query != query {
+        if self.late_d5_names_failure(query, &message)
+            || self.d5.serial.is_none()
+            || self.d5.names.query != query
+        {
             return;
         }
         self.release_d5_settings();
@@ -369,6 +370,9 @@ impl Controller {
         let Some(window) = self.window.upgrade() else {
             return;
         };
+        if self.late_d5_names_answer(serial, query, &result) {
+            return;
+        }
         let app = window.global::<App>();
         let shown = app.get_d5_names();
         if self.d5.serial.as_deref() != Some(serial)
@@ -405,6 +409,7 @@ impl Controller {
         if shown.saving && expected.as_ref() != Some(&current) {
             return self.d5_names_failure(query, unconfirmed());
         }
+        self.d5.saves.end_names(query);
         self.release_d5_settings();
         app.set_d5_names(D5Names {
             session: query as i32,
@@ -487,7 +492,7 @@ impl Controller {
     }
 }
 
-fn unconfirmed() -> String {
+pub(super) fn unconfirmed() -> String {
     tr(
         "The D5 NEXT names are unconfirmed. They may persist after a restart, and so may an earlier unconfirmed pump change. Check cooling and read the pump again before making another change.",
     )

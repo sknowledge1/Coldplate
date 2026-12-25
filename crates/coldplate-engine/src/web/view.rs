@@ -388,10 +388,7 @@ impl Seen {
             .map(|(_, host)| values::held_unit(host.unit));
         match (value, unit) {
             (Some(value), Some(Unit::Celsius)) => Self::temperature_text(Some(i32::from(value.0))),
-            (Some(value), Some(unit)) if values::fed_in_hundredths(unit) => {
-                host_text(Some(i64::from(value.0)), unit)
-            }
-            (Some(value), Some(unit)) => host_text(Some(i64::from(value.0) * 100), unit),
+            (Some(value), Some(unit)) => values::fed_text(value.0, unit),
             (Some(value), None) => format!("{:.1}", value.celsius()),
             (None, _) => NO_VALUE.to_string(),
         }
