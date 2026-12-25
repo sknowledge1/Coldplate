@@ -12610,6 +12610,7 @@ msgstr ""
 msgid "Save or discard the changes to {} first."
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-fans.slint
 #: crates/coldplate-ui/ui/quadro-names.slint
 msgid "Save or discard the name before you change settings."
 msgstr ""

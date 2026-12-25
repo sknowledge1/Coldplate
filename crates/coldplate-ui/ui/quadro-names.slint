@@ -55,17 +55,26 @@ export component ChannelField inherits VerticalLayout {
             }
             Rectangle { horizontal-stretch: 1; }
         }
-        if row.key == root.key: Label {
-            color: Theme.text-dim;
-            text: root.enabled && root.blocked ? @tr("Save or discard the other changes first.")
+        if row.key == root.key: HorizontalLayout {
+            spacing: 15px;
+            Label {
+                min-width: self.preferred-width;
+                color: Theme.text-dim;
                 // i18n: below the name of a fan or sensor; {} is what it is called without a name, such as "Fan 1"
-                : @tr("Default label: {}", row.label);
+                text: @tr("Default label: {}", row.label);
+            }
+            if App.naming || (root.enabled && root.blocked): Label {
+                horizontal-stretch: 1;
+                color: Theme.text-dim;
+                text: App.naming ? @tr("Save or discard the name before you change settings.") : @tr("Save or discard the other changes first.");
+            }
         }
-        if row.key == root.key && row.can-restore && root.open && !App.naming: HorizontalLayout {
+        if row.key == root.key && row.can-restore: HorizontalLayout {
             alignment: start;
             padding-top: 5px;
             Button {
                 text: @tr("Restore Previous");
+                enabled: root.open && !App.naming;
                 clicked => { App.edit-channel(index, row.previous); }
             }
         }
@@ -73,10 +82,6 @@ export component ChannelField inherits VerticalLayout {
             color: Theme.warning;
             text: row.problem;
         }
-    }
-    if App.naming: Label {
-        color: Theme.text-dim;
-        text: @tr("Save or discard the name before you change settings.");
     }
 }
 
