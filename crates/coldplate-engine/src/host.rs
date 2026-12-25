@@ -15,6 +15,10 @@ use crate::audio::{Levels, Part};
 use crate::nvidia;
 use crate::readings::SpeedInput;
 
+mod round;
+
+use round::Round;
+
 pub const HWMON_ROOT: &str = "/sys/class/hwmon";
 const GIGABYTE: f64 = 1024.0 * 1024.0 * 1024.0;
 
@@ -407,7 +411,9 @@ pub fn discover_with(monitor: Monitor, listing: Option<nvidia::Listing>) -> Vec<
         sensors.extend(memory_sensors());
     }
     sensors.retain(|sensor| match &sensor.source {
-        Source::ProcessorLoad { .. } | Source::BusiestCore { .. } => processor_times().is_ok(),
+        Source::ProcessorLoad { .. } | Source::BusiestCore { .. } => {
+            Round::system().processor_times(&[]).is_ok()
+        }
         Source::Energy { counter, .. } => fs::read_to_string(counter).is_ok(),
         _ => sensor.read().is_ok(),
     });
@@ -1656,36 +1662,6 @@ fn not_a_number(what: impl std::fmt::Display) -> io::Error {
     )
 }
 
-fn processor_times_in(stat: &str, cpu: Option<usize>) -> Option<(u64, u64)> {
-    let wanted = cpu.map_or_else(|| "cpu".to_string(), |cpu| format!("cpu{cpu}"));
-    let mut fields = stat
-        .lines()
-        .map(str::split_ascii_whitespace)
-        .find_map(|mut fields| (fields.next()? == wanted).then_some(fields))?;
-    let times: Vec<u64> = fields
-        .by_ref()
-        .map_while(|field| field.parse().ok())
-        .collect();
-    let total: u64 = times.iter().take(8).sum();
-    let idle = times.get(3)? + times.get(4).copied().unwrap_or(0);
-    Some((total - idle, total))
-}
-
-fn times_of(stat: &str, cpus: &[usize]) -> Option<(u64, u64)> {
-    if cpus.is_empty() {
-        return processor_times_in(stat, None);
-    }
-    cpus.iter().try_fold((0, 0), |(busy, total), &cpu| {
-        let (more_busy, more_total) = processor_times_in(stat, Some(cpu))?;
-        Some((busy + more_busy, total + more_total))
-    })
-}
-
-fn processor_times() -> io::Result<(u64, u64)> {
-    processor_times_in(&fs::read_to_string("/proc/stat")?, None)
-        .ok_or_else(|| not_a_number("/proc/stat"))
-}
-
 fn busy_share(before: (u64, u64), now: (u64, u64)) -> Option<u64> {
     let busy = now.0.saturating_sub(before.0);
     let total = now.1.saturating_sub(before.1);
@@ -1726,16 +1702,12 @@ fn memory_in(meminfo: &str, part: MemoryPart) -> Option<f64> {
     })
 }
 
-fn processor_frequency(files: &[PathBuf]) -> io::Result<f64> {
+fn processor_frequency<'a>(files: &'a [PathBuf], round: &Round<'a>) -> io::Result<f64> {
     let mut sum = 0.0;
     let mut count = 0u32;
-    for file in files {
-        if let Ok(text) = fs::read_to_string(file)
-            && let Ok(kilohertz) = text.trim().parse::<f64>()
-        {
-            sum += kilohertz / 1000.0;
-            count += 1;
-        }
+    for kilohertz in files.iter().filter_map(|file| round.kilohertz(file)) {
+        sum += kilohertz / 1000.0;
+        count += 1;
     }
     if count == 0 {
         return Err(io::Error::other("no processor reports its frequency"));
@@ -1975,14 +1947,17 @@ impl HostSensor {
     }
 
     pub fn read(&self) -> io::Result<i64> {
+        self.read_in(&Round::system())
+    }
+
+    fn read_in<'a>(&'a self, round: &Round<'a>) -> io::Result<i64> {
         let hundredths = match &self.source {
             Source::Hwmon { input: file, .. } | Source::Energy { counter: file, .. } => {
                 return self.read_text(&fs::read_to_string(file)?, Instant::now());
             }
             Source::Nvidia(index, reading) => i64::from(nvidia::read_one(*index, *reading)?),
             Source::ProcessorLoad { cpus, previous } => {
-                let stat = fs::read_to_string("/proc/stat")?;
-                let now = times_of(&stat, cpus).ok_or_else(|| not_a_number("/proc/stat"))?;
+                let now = round.processor_times(cpus)?;
                 let Some(before) = previous.replace(Some(now)) else {
                     return Err(io::Error::other(
                         "the load is known from the second reading on",
@@ -1993,11 +1968,10 @@ impl HostSensor {
                     as i64
             }
             Source::BusiestCore { cores, previous } => {
-                let stat = fs::read_to_string("/proc/stat")?;
                 let mut previous = previous.borrow_mut();
                 let mut busiest = None;
                 for (cpus, before) in cores.iter().zip(previous.iter_mut()) {
-                    let now = times_of(&stat, cpus).ok_or_else(|| not_a_number("/proc/stat"))?;
+                    let now = round.processor_times(cpus)?;
                     if let Some(share) = before
                         .replace(now)
                         .and_then(|before| busy_share(before, now))
@@ -2010,12 +1984,12 @@ impl HostSensor {
                 })? as i64
             }
             Source::Memory(part) => {
-                let value = memory_in(&fs::read_to_string("/proc/meminfo")?, *part)
+                let value = memory_in(round.meminfo()?, *part)
                     .ok_or_else(|| not_a_number("/proc/meminfo"))?;
                 (value * 100.0).round() as i64
             }
             Source::ProcessorFrequency(files) => {
-                (processor_frequency(files)? * 100.0).round() as i64
+                (processor_frequency(files, round)? * 100.0).round() as i64
             }
             Source::Space(targets, part) => (space(targets, *part)? * 100.0).round() as i64,
             Source::Clock(part) => 100 * clock_part(*part)?,
@@ -2358,6 +2332,7 @@ impl Reader {
                 .map(|(card, seconds)| (Stalled::Gpu(card), seconds)),
         );
         let now = Instant::now();
+        let host = Round::system();
         let fresh = |at: &Instant| now.saturating_duration_since(*at) <= STALE;
         let values = sensors
             .iter()
@@ -2371,7 +2346,7 @@ impl Reader {
                         .map(|(value, _)| i64::from(value));
                 }
                 let Some(slot) = slot.filter(|_| threaded) else {
-                    return sensor.read().ok();
+                    return sensor.read_in(&host).ok();
                 };
                 let Some((text, at)) = texts[slot].as_ref().filter(|(_, at)| fresh(at)) else {
                     *last = (None, None);
