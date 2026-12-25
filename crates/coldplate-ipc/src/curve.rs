@@ -14,7 +14,12 @@ pub fn automatic(
     high: i32,
     shape: i32,
 ) -> ([(i32, i32); POINTS], i32) {
-    spaced(from, step(from, to), low, high, shape)
+    let step = if from == to {
+        ((HIGHEST - from) / (POINTS - 1) as i32).clamp(0, 10)
+    } else {
+        step(from, to)
+    };
+    spaced(from, step, low, high, shape)
 }
 
 fn step(from: i32, to: i32) -> i32 {
@@ -151,5 +156,17 @@ mod tests {
                 "{from}"
             );
         }
+    }
+
+    #[test]
+    fn a_curve_whose_ends_meet_keeps_a_tenth_of_a_degree_between_its_points() {
+        let (curve, startup) = automatic(4000, 4000, 0, 10_000, 0);
+        let expected: Vec<i32> = (0..16).map(|point| 4000 + 10 * point).collect();
+        assert_eq!(temperatures(&curve), expected);
+        assert_eq!(startup, 4015);
+        let (apart, _) = automatic(4000, 4050, 0, 10_000, 0);
+        assert!(apart.iter().all(|point| point.0 == 4000));
+        let (highest, _) = automatic(HIGHEST, HIGHEST, 0, 10_000, 0);
+        assert!(highest.iter().all(|point| point.0 == HIGHEST));
     }
 }

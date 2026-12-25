@@ -134,6 +134,7 @@ component SensorNumber inherits HorizontalLayout {
     in property <int> value;
     in property <int> limit;
     in property <int> divisions;
+    in property <int> step: 10;
     in property <bool> enabled;
     callback edited(int);
     height: 25px;
@@ -149,7 +150,7 @@ component SensorNumber inherits HorizontalLayout {
         maximum: root.limit;
         scale: 100;
         decimals: 2;
-        step: 10;
+        step: root.step;
         refuse-outside: true;
         enabled: root.enabled;
         edited(value) => { root.edited(value); }
@@ -271,6 +272,7 @@ export component PumpSensors inherits VerticalLayout {
                 value: root.setup.sensors.offset;
                 limit: 1500;
                 divisions: 30;
+                step: 50;
                 enabled: root.resting;
                 edited(value) => { App.edit-d5-page("offset", value); }
                 Button {
