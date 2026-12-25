@@ -887,7 +887,18 @@ impl Session {
     ) -> ControlFlow<Outcome, Request> {
         Break(match request {
             Request::SetGlobalProfiles { profiles } => self.set_global_profiles(profiles),
-            Request::SwitchGlobalProfile { profile, again } => {
+            Request::SwitchGlobalProfile {
+                profile,
+                again,
+                ask,
+            } => {
+                let risks = ask.then(|| self.slowed_by_global(profile, again));
+                if let Some(risks) = risks.filter(|risks| !risks.is_empty()) {
+                    return Break(Outcome {
+                        reply: vec![Event::ProfileAlarms { profile, risks }, Event::Done],
+                        ..Outcome::default()
+                    });
+                }
                 let chosen = if again { Chosen::Again } else { Chosen::Hand };
                 match self.switch_global(profile, chosen, port, now) {
                     Ok(events) => Outcome::done(events),

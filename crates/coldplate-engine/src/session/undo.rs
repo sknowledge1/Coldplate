@@ -154,6 +154,7 @@ impl Session {
                     left.push(Request::SwitchGlobalProfile {
                         profile: self.active_profile,
                         again: false,
+                        ask: false,
                     });
                     left.push(Request::SetGlobalProfiles {
                         profiles: self.config.play.profiles.clone(),
@@ -219,6 +220,7 @@ impl Session {
                     Request::SwitchGlobalProfile {
                         profile: before,
                         again: false,
+                        ask: true,
                     },
                 )
             }
@@ -240,7 +242,7 @@ impl Session {
         })
     }
 
-    fn loaded_by(&self, device: &Device, global: u8) -> Option<u8> {
+    pub(super) fn loaded_by(&self, device: &Device, global: u8) -> Option<u8> {
         let index = usize::from(global).checked_sub(1)?;
         let profile = self.config.play.profiles.profiles.get(index)?;
         profile.actions.iter().find_map(|deed| match deed {

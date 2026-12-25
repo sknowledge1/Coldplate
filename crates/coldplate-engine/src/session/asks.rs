@@ -597,6 +597,7 @@ impl Session {
             Ask::SwitchGlobal { profile } => plain(Request::SwitchGlobalProfile {
                 profile,
                 again: profile == self.active_profile,
+                ask: true,
             }),
             Ask::EditGlobal {
                 profile,
@@ -847,6 +848,14 @@ impl Session {
                     alarm_now: alarm_now || answered(PROFILE),
                     put_back,
                 },
+                Request::SwitchGlobalProfile { profile, again, .. } => {
+                    let ask = !answered(PROFILE);
+                    Request::SwitchGlobalProfile {
+                        profile,
+                        again,
+                        ask,
+                    }
+                }
                 other => other,
             };
             let mut outcome = self.handle(request, super::lend(&mut port), now);

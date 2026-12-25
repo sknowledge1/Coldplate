@@ -239,7 +239,8 @@ versions take no reservation.
   Taking the source away names the fallback power, unless it is 100 %.
   Imports and restores keep their own checks.
   A device profile loaded by hand asks when it lets a marked pump run
-  slower. Loaded by itself, it notes the pump in the event log.
+  slower, and so does a global profile that loads one, if the request
+  sets `ask`. Loaded by itself, it notes the pump in the event log.
 - [Before each OCTO write](../crates/coldplate-engine/src/session/writes.rs)
   of settings or names, the service copies the old report under
   `before-write` (since protocol 62). Its view can be 5 s old,

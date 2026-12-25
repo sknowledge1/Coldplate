@@ -415,6 +415,7 @@ pub fn profile(number: Option<u8>) -> CommandResult {
         service.ask(&Request::SwitchGlobalProfile {
             profile,
             again: false,
+            ask: false,
         })?;
         // i18n: printed by coldplatectl profile; {0} is the number of a global profile
         let line = trf("Global profile {0} is the active one now.", &[&profile]);

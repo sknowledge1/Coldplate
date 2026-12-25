@@ -313,6 +313,20 @@ impl Session {
         floors
     }
 
+    pub(super) fn slowed_by_global(&self, global: u8, again: bool) -> Vec<String> {
+        let loads = self.running().profiles
+            && !self.config.play.profiles.automatic
+            && (again || self.active_profile != global);
+        let slowed = |device: &Device| {
+            let profile = self.loaded_by(device, global)?;
+            let held = device.settings.get(Setting::ActiveProfile) == i32::from(profile);
+            let next = Self::stored_profile(device, profile).ok()?;
+            (!held).then(|| guard::lowered_power(&self.pumps_slowed(device, &next), &device.names))
+        };
+        let device = self.device.as_ref().filter(|_| loads);
+        device.and_then(slowed).unwrap_or_default()
+    }
+
     pub(super) fn note_pumps_slowed(&self, profile: u8, slowed: &[PumpFloor]) {
         for floor in slowed {
             // i18n: a line of the event log; {0} is the number of a device profile, {1} the number of a pump output, {2} and {3} are powers in percent
