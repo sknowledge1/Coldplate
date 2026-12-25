@@ -743,7 +743,10 @@ component Address inherits Panel {
             first := Radio {
                 text: root.choice(28);
                 selected: App.quadro-address.to == 28;
-                clicked => { App.edit-quadro-address(28); }
+                clicked => {
+                    self.focus();
+                    App.edit-quadro-address(28);
+                }
                 step(by) => {
                     if by > 0 { second.choose-by-keys(); }
                 }
@@ -754,7 +757,10 @@ component Address inherits Panel {
             second := Radio {
                 text: root.choice(29);
                 selected: App.quadro-address.to == 29;
-                clicked => { App.edit-quadro-address(29); }
+                clicked => {
+                    self.focus();
+                    App.edit-quadro-address(29);
+                }
                 step(by) => {
                     if by < 0 { first.choose-by-keys(); }
                 }

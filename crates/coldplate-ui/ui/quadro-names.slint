@@ -60,12 +60,12 @@ export component ChannelField inherits VerticalLayout {
                     clicked => { App.edit-channel(index, row.previous); }
                 }
             }
-            Label {
-                horizontal-stretch: 1;
-                color: Theme.text-dim;
-                // i18n: beside the name of a fan or sensor; {} is what it is called without a name, such as "Fan 1"
-                text: root.enabled && root.blocked ? @tr("Save or discard the other changes first.") : @tr("Default label: {}", row.label);
-            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        if row.key == root.key: Label {
+            color: Theme.text-dim;
+            // i18n: below the name of a fan or sensor; {} is what it is called without a name, such as "Fan 1"
+            text: root.enabled && root.blocked ? @tr("Save or discard the other changes first.") : @tr("Default label: {}", row.label);
         }
         if row.key == root.key && row.problem != "": Label {
             color: Theme.warning;
