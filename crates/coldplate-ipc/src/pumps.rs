@@ -1,9 +1,9 @@
-use coldplate_proto::octo::{Fan, NameSlot, Names, Settings, SoftwareSensor};
+use coldplate_proto::octo::{Fan, FanMode, NameSlot, Names, Setting, Settings, SoftwareSensor};
 
 use crate::graph::{Graph, Input, Kind};
 use crate::i18n::trf;
-use crate::values::Source;
-use crate::{FanOverride, Request, is_pump};
+use crate::values::{self, Source};
+use crate::{FanOverride, HostSensorInfo, Request, SensorScaling, is_pump};
 
 pub fn loses_protection(before: Option<bool>, after: Option<bool>, name: &str) -> bool {
     is_pump(before, name) && !is_pump(after, name)
@@ -178,6 +178,9 @@ pub fn poweradjust_links(
     links
 }
 
+const SOFTWARE_SOURCE_FIRST: usize = 5;
+const FULL_POWER: i32 = 10_000;
+
 pub fn could_lower(now: &FanOverride, next: &FanOverride) -> bool {
     let parts = |one: &FanOverride| {
         [
@@ -199,6 +202,14 @@ pub fn could_lower(now: &FanOverride, next: &FanOverride) -> bool {
             .iter()
             .zip(&next)
             .any(|((old, old_source), (new, new_source))| old_source != new_source || new < old)
+}
+
+pub fn confirm_feed(request: &mut Request, shown: bool) {
+    if let Request::SetSoftwareSensor { confirmed, .. }
+    | Request::SetSoftwareSensorScale { confirmed, .. } = request
+    {
+        *confirmed = shown;
+    }
 }
 
 pub fn affected_pump(pump: Fan) -> String {
@@ -329,6 +340,63 @@ impl<'a> Marks<'a> {
         let own = pumps.contains(&fan).then_some(fan);
         own.or_else(|| self.leader_of(&pumps, fan))
             .filter(|_| could_lower(now, next))
+    }
+
+    pub fn slowed_by_feed(
+        &self,
+        request: &Request,
+        sources: &[Option<String>],
+        scaling: &[SensorScaling],
+        host: &[HostSensorInfo],
+    ) -> Vec<String> {
+        let (number, source, scaled) = match request {
+            Request::SetSoftwareSensor { sensor, source, .. } => (*sensor, source.as_deref(), None),
+            Request::SetSoftwareSensorScale {
+                sensor,
+                scale,
+                offset,
+                ..
+            } => (*sensor, None, Some((*scale, *offset))),
+            _ => return Vec::new(),
+        };
+        let Some(sensor) = SoftwareSensor::from_number(usize::from(number)) else {
+            return Vec::new();
+        };
+        let now = sources.get(sensor.index()).and_then(Option::as_deref);
+        let old = scaling.get(sensor.index()).copied().unwrap_or_default();
+        let rescaled = now.is_some() && scaled.is_some_and(|next| next != (old.scale, old.offset));
+        if !rescaled && (scaled.is_some() || now == source) {
+            return Vec::new();
+        }
+        let feeds = rescaled
+            || source.is_some_and(|id| {
+                let found = host.iter().find(|one| one.id == id);
+                values::can_feed_device(id)
+                    && found.is_some_and(|one| values::fed_in_hundredths(one.unit))
+            });
+        let source = i32::try_from(SOFTWARE_SOURCE_FIRST + sensor.index()).ok();
+        let question = |pump: Fan| {
+            let leader = *chain(self.settings, pump).last()?;
+            let reads = matches!(
+                self.settings.mode(leader),
+                FanMode::Curve | FanMode::TargetTemperature
+            );
+            if !reads || Some(self.settings.get(Setting::Source(leader))) != source {
+                return None;
+            }
+            if feeds {
+                return Some(affected_pump(pump));
+            }
+            let fallback = self.settings.get(Setting::FallbackPower(leader));
+            (fallback < FULL_POWER).then(|| {
+                // i18n: {0} is the number of an OCTO output marked as a pump, {1} its fallback power in percent
+                trf(
+                    "Pump output {0} would lose this source. About 15 s later it runs at its fallback power of {1} %, even if its minimum is higher.",
+                    &[&pump.number(), &crate::percent(fallback)],
+                )
+            })
+        };
+        self.pumps(None).into_iter().filter_map(question).collect()
     }
 
     pub fn lost(&self, fan: Fan, after: Option<bool>) -> Lost {

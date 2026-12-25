@@ -662,6 +662,9 @@ startup = lowest + 1.5 × step
 ```
 
 Truncate powers to 0.01%, replacing anything below 1% with zero.
+With lowest = highest the step is 0.1 K: 40..40 °C gave endpoint 41.5 °C
+and startup 40.15 °C. Coldplate shortens this step above 108.5 °C so that
+no point passes 110 °C.
 27..40 °C gave step 0.9 K and endpoint 40.5 °C. Shapes 0, ±10, 24
 and ±30 matched throughout. Coldplate keeps exact hundredths and sorts
 edited temperature/power pairs together, allowing equal temperatures.

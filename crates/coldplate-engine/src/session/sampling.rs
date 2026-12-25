@@ -282,6 +282,7 @@ impl Session {
         if std::mem::take(&mut self.woke) {
             self.alerts_from = Some(time + u64::from(self.config.service.wake_hold));
             self.awake_from = Some(time);
+            self.runtime.sensors_slept(&self.config.play);
         }
         last
     }
@@ -365,7 +366,8 @@ impl Session {
         running: Modules,
     ) -> bool {
         let mut stored_changed = false;
-        for (index, sensor) in self.config.play.sensors.iter().enumerate() {
+        for index in reached.order(&self.config.play.sensors) {
+            let sensor = &self.config.play.sensors[index];
             let slot = first_virtual + index;
             if !running.virtual_sensors {
                 continue;

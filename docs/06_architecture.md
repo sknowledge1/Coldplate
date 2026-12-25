@@ -202,7 +202,9 @@ versions take no reservation.
   If the mark cannot be kept, the rename is refused.
   CLI protection extends to the fan a pump follows unless forced.
 - Initialise all four profiles from the first settings read. Confirmed edits
-  and imports update the active profile. Selecting it normally writes nothing.
+  and imports update the active profile. The record made before the write names
+  that profile, so **Retry Save** updates it after a lost answer. It needs
+  the same settings and an unchanged profile. Selecting it normally writes nothing.
   While a restart question waits, selecting it restores the whole profile.
 - [Import](../crates/coldplate-engine/src/session/apply.rs) waits for edits.
   Reject wrong formats, missing required data and bad checksums.
@@ -233,7 +235,13 @@ versions take no reservation.
   Older clients can still send edits that need neither answer.
   An override that could slow a pump, or a fan it follows, also needs
   `confirmed`. The service refuses it without.
-  Imports, restores and profile switches keep their own checks.
+  The same holds for a new data source, multiplier or offset of a
+  software sensor they read.
+  Taking the source away names the fallback power, unless it is 100 %.
+  Imports and restores keep their own checks.
+  A device profile loaded by hand asks when it lets a marked pump run
+  slower, and so does a global profile that loads one, if the request
+  sets `ask`. Loaded by itself, it notes the pump in the event log.
 - [Before each OCTO write](../crates/coldplate-engine/src/session/writes.rs)
   of settings or names, the service copies the old report under
   `before-write` (since protocol 62). Its view can be 5 s old,
@@ -301,6 +309,9 @@ Settings workers check identity and the reviewed report under the device
 lock. A review belongs to one client. Discard stale replies and invalidate
 reviews on sleep or connection loss. Never replay a write on reconnect.
 Keep the original bytes before writing. Verify the result before saving.
+A write goes on to its save after its window closes. Log a failure that
+leaves no window to answer. A D5 NEXT or aquaero write not yet sent
+stops instead.
 Check the relevant [protocol version](../crates/coldplate-ipc/src/lib.rs)
 for edits, imports and undo.
 
@@ -515,7 +526,7 @@ The collector reads USB directly without starting the service. Its requests
 share the 200 ms spacing with other programs.
 
 One [table](../collect_devices/source/families.rs) says what each model's reports hold.
-Fixed [rules](../collect_devices/source/mask.rs) replace serial numbers and names.
+Fixed [rules](../collect_devices/source/mask.rs) replace serial numbers and the names a device stores.
 The [writer](../collect_devices/source/folder.rs) then rebuilds every report from
 its files. It stops if an unexpected byte differs.
 On Windows, the collector [asks the USB hub](../collect_devices/source/Windows/usb.rs)
@@ -622,6 +633,14 @@ Once no client is connected and nothing [only it remembers](../crates/coldplate-
 is active, a replaced service [switches](../crates/coldplate-engine/src/update/switch.rs)
 to the new version. First the new program must report its version.
 The AppImage runs the new file in the same process, so systemd sees no stop.
+An update leaves the old AppImage beside the new one as `.<name>.previous`.
+While that file exists, the [new version](../crates/coldplate-engine/src/update/trial.rs)
+first runs its service as a child. The child must answer within 8 s, keep the
+connection for 5 s and answer once more. Then the parent names it to systemd,
+deletes the old file and ends. If the child fails, the parent puts back the
+settings it held in memory and the old AppImage, and becomes the old version.
+`.<name>.refused` keeps the new one from being installed by itself again. A stop
+during the trial changes nothing. The next start tries it again.
 The Flatpak starts the new version and waits up to 8 s for its first answer.
 A start waits up to 10 s for the NVIDIA driver. After 4 s it answers that it
 waits, so the old version does not take a slow driver for a failure.

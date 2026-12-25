@@ -7,7 +7,8 @@ use coldplate_ipc::aquaero::{
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Event, Request};
 use coldplate_proto::aquaero::{
-    AQUABUS_FAN_COUNT, CONTROLLER_PRESET, OUTPUT_COUNT, TemperatureSource, is_preset,
+    AQUABUS_FAN_COUNT, CONTROLLER_PRESET, OUTPUT_COUNT, TARGET_MAX, TARGET_MIN, TemperatureSource,
+    is_preset,
 };
 use serde_json::{Value, json};
 
@@ -543,7 +544,10 @@ impl Held {
         });
         match control {
             Control::Preset { hundredths, .. } => view["power"] = json!(hundredths),
-            Control::Pid { target, .. } => view["target"] = json!(target),
+            Control::Pid { target, .. } => {
+                view["target"] = json!(target);
+                view["target_range"] = json!([TARGET_MIN, TARGET_MAX]);
+            }
             Control::Curve { number, start, .. } => {
                 let curve = bank.and_then(|bank| {
                     let points = bank.curves.get(usize::from(number).checked_sub(1)?)?.points;
@@ -556,6 +560,20 @@ impl Held {
                     view["mode"] = Value::Null;
                 }
                 view["curve"] = json!(curve);
+                let shared = snapshot.curve_output(number).is_err();
+                view["ranges"] = (1..=16)
+                    .map(|point| {
+                        let warmth = if shared {
+                            snapshot.shared_point_temperature_range(number, point)
+                        } else {
+                            snapshot.point_temperature_range(number, point)
+                        };
+                        json!([
+                            warmth.ok(),
+                            snapshot.point_power_range(number, point, shared).ok()
+                        ])
+                    })
+                    .collect();
                 view["startup"] = json!(start);
             }
             _ => {}

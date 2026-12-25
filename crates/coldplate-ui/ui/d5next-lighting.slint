@@ -215,6 +215,7 @@ component NameEntry inherits Rectangle {
                                     label: @tr("Name");
                                     value: root.draft;
                                     select-on-focus: true;
+                                    max-length: 23;
                                     live: true;
                                     changed refused => { self.focus(); }
                                     edited(text) => {

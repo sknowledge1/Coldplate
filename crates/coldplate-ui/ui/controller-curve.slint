@@ -1,5 +1,5 @@
 import { App, ChartData, FanInput, FanSetup } from "state.slint";
-import { AreaChart, Button, Expander, FieldExit, NumberField, Slider, Units } from "widgets.slint";
+import { AreaChart, Button, Expander, FieldExit, NumberField, Numbers, Slider, Units } from "widgets.slint";
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
 import { ControllerInput, ControllerSpecs } from "controller-controls.slint";
@@ -208,14 +208,15 @@ export component CurveChart inherits Rectangle {
     function drag(x: length, y: length) {
         let temperature = Math.round(root.temperature-at(x));
         if root.grabbed == 16 {
-            root.edited("startup-temperature", temperature);
+            root.edited("startup-temperature", Math.clamp(temperature, -2000, 11000));
         } else {
-            let low = root.grabbed == 0 ? -5000 : root.setup.temperatures[root.grabbed - 1] + 1;
-            let high = root.grabbed == 15 ? 15000 : root.setup.temperatures[root.grabbed + 1] - 1;
+            let point = Math.max(0, root.selected);
+            let low = point == 0 ? -5000 : root.setup.temperatures[point - 1] + 1;
+            let high = point == 15 ? 15000 : root.setup.temperatures[point + 1] - 1;
             if low <= high {
-                root.edited("curve\{root.grabbed + 1}.temperature", Math.clamp(temperature, low, high));
+                root.edited("curve\{point + 1}.temperature", Math.clamp(temperature, low, high));
             }
-            root.edited("curve\{root.grabbed + 1}.power", Math.clamp(Math.round(root.power-at(y)), 0, 10000));
+            root.edited("curve\{point + 1}.power", Math.clamp(Math.round(root.power-at(y)), 0, 10000));
         }
     }
 
@@ -373,11 +374,13 @@ component CurveField inherits VerticalLayout {
     in property <string> key;
     in property <int> value;
     in property <bool> temperature;
+    in property <int> lowest: -5000;
+    in property <int> highest: 15000;
     in property <bool> enabled: true;
     callback edited(string, int);
     property <InputSpec> spec: root.temperature ? {
         key: root.key, unit: Units.temperature-unit,
-        low: Units.temperature(-5000), high: Units.temperature(15000),
+        low: Units.temperature(root.lowest), high: Units.temperature(root.highest),
         decimals: 2, scale: 100, step: 100,
     } : ControllerSpecs.power(root.key);
 
@@ -431,6 +434,7 @@ component ManualCurve inherits HorizontalLayout {
     in property <int> point;
     in property <bool> enabled: true;
     callback picked(int);
+    callback moved(from: int, to: int);
     callback edited(string, int);
 
     alignment: start;
@@ -448,7 +452,13 @@ component ManualCurve inherits HorizontalLayout {
         key: "curve\{root.point + 1}.temperature";
         value: root.setup.temperatures[root.point];
         temperature: true;
-        edited(field, value) => { root.edited(field, value); }
+        edited(field, value) => {
+            let from = root.point;
+            let power = root.setup.powers[from];
+            root.edited(field, value);
+            let to = App.setup-point-with(root.setup.temperatures, root.setup.powers, from, value, power);
+            if to >= 0 { root.moved(from, to); }
+        }
     }
     CurveField {
         enabled: root.enabled;
@@ -474,6 +484,8 @@ component ManualCurve inherits HorizontalLayout {
         key: "startup-temperature";
         value: root.setup.fan.startup;
         temperature: true;
+        lowest: -2000;
+        highest: 11000;
         edited(field, value) => { root.edited(field, value); }
     }
     VerticalLayout {
@@ -497,6 +509,7 @@ export component AutoCurve inherits VerticalLayout {
     property <int> low: 2000;
     property <int> high: 10000;
     property <int> shape;
+    property <int> end: root.setup.temperatures[root.setup.temperatures.length - 1];
     init => { root.read-curve(); }
     function read-curve() {
         let last = root.setup.temperatures.length - 1;
@@ -504,7 +517,7 @@ export component AutoCurve inherits VerticalLayout {
         root.to = Math.clamp(root.setup.temperatures[last], root.from + 100, 11000);
         root.low = Math.clamp(root.setup.powers[0], 0, 10000);
         root.high = Math.clamp(root.setup.powers[last], 0, 10000);
-        root.shape = 0;
+        root.shape = Numbers.curve-shape(root.setup.temperatures, root.setup.powers);
     }
     function changed-curve() {
         root.make(root.from, root.to, root.low, root.high, root.shape);
@@ -584,6 +597,11 @@ export component AutoCurve inherits VerticalLayout {
         }
         Note { text: Units.temperature-unit; }
     }
+    if root.end != root.to: Note {
+        // i18n: below the temperatures of an automatic fan curve; {} is a temperature such as "40.50 °C"
+        text: @tr("The points are evenly spaced, so the last one is at {}.", "\{(Units.temperature(root.end) / 100).to-fixed(2)} \{Units.temperature-unit}");
+        color: Theme.text-dim;
+    }
     HorizontalLayout {
         alignment: start;
         spacing: 10px;
@@ -649,6 +667,16 @@ export component CurveEditor inherits VerticalLayout {
     function pick(point: int) {
         root.point = point;
         root.request(CurveAction.point);
+    }
+    function follow(from: int, to: int) {
+        if root.point == from {
+            root.point = to;
+        } else if from < root.point && root.point <= to {
+            root.point -= 1;
+        } else if to <= root.point && root.point < from {
+            root.point += 1;
+        }
+        root.selected = to;
     }
     function toggle(action: CurveAction) {
         if !setups.by-key { setups.focus(); }
@@ -733,6 +761,7 @@ export component CurveEditor inherits VerticalLayout {
                 setup: root.setup;
                 point: Math.max(0, root.selected);
                 picked(point) => { root.pick(point); }
+                moved(from, to) => { root.follow(from, to); }
                 edited(field, value) => { root.edited(field, value); }
             }
         }

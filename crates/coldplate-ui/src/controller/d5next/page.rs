@@ -11,7 +11,7 @@ use coldplate_proto::octo::{Coolant, FlowSensorChoice, FlowSensorType};
 use slint::ComponentHandle;
 
 use super::super::Controller;
-use super::{display, update_for_pages};
+use super::{display, reviews, update_for_pages};
 use crate::{App, D5Alarms, D5PageChange, D5Sensors, D5Setup, DeviceView};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -487,7 +487,7 @@ impl Controller {
         });
         setup.saved = false;
         setup.warning = checked.err().unwrap_or_default().into();
-        setup.review = field == "review" && setup.warning.is_empty() && *draft != before;
+        setup.review = reviews(field) && setup.warning.is_empty() && *draft != before;
         group.show(&mut setup, &before, draft);
         group.offer(&mut setup, snapshot, draft);
         if refused {
