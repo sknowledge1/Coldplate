@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::RwLockReadGuard;
 use std::time::Duration;
 
 use coldplate_device::octo::SAVE_DELAY;
@@ -383,9 +384,11 @@ struct Fixture {
     _dir: tempfile::TempDir,
     config_path: PathBuf,
     done: Rc<RefCell<Vec<String>>>,
+    _no_program_starts: RwLockReadGuard<'static, ()>,
 }
 
 fn fixture() -> Fixture {
+    let no_program_starts = crate::PROGRAM_STARTS.read().unwrap();
     let dir = tempfile::tempdir().unwrap();
     let config_path = dir.path().join("config/engine.toml");
     let host_sensors = vec![
@@ -443,6 +446,7 @@ fn fixture() -> Fixture {
         _dir: dir,
         config_path,
         done,
+        _no_program_starts: no_program_starts,
     }
 }
 

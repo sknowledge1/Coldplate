@@ -277,6 +277,7 @@ mod tests {
 
     #[test]
     fn a_monitored_meter_refuses_direct_writes_until_monitoring_stops() {
+        let _no_program_starts = crate::PROGRAM_STARTS.read().unwrap();
         let (path, found) = stand_in("monitored-meter");
         let nodes = [found];
         let mut watch = Watch::<coldplate_proto::highflow::Status>::default();
@@ -291,6 +292,7 @@ mod tests {
 
     #[test]
     fn a_meter_held_by_a_direct_writer_is_not_monitored() {
+        let _no_program_starts = crate::PROGRAM_STARTS.read().unwrap();
         let (path, found) = stand_in("meter-held-directly");
         let nodes = [found];
         let held = HighFlow::open_read_write(&path).unwrap();
