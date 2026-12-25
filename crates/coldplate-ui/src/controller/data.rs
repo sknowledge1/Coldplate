@@ -837,16 +837,13 @@ impl Controller {
         let Some(index) = self.selected_log() else {
             return;
         };
-        let state = &self.data.logs[index];
-        if state.since.is_none() {
-            return self.drop_log(index);
-        }
+        let log = &self.data.logs[index].log;
         // i18n: asked before deleting; {0} is the name of a data log
         let question = trf(
             "The log {0} and all its readings are deleted for good. Delete them?",
-            &[&state.log.name],
+            &[&log.name],
         );
-        self.ask_to_delete(Deletion::Log(state.log.id.clone()), &question);
+        self.ask_to_delete(Deletion::Log(log.id.clone()), &question);
     }
 
     fn drop_log(&mut self, index: usize) {
