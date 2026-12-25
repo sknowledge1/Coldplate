@@ -3,7 +3,7 @@ use coldplate_proto::octo::{Fan, NameSlot, Names, Settings, SoftwareSensor};
 use crate::graph::{Graph, Input, Kind};
 use crate::i18n::trf;
 use crate::values::Source;
-use crate::{Request, is_pump};
+use crate::{FanOverride, Request, is_pump};
 
 pub fn loses_protection(before: Option<bool>, after: Option<bool>, name: &str) -> bool {
     is_pump(before, name) && !is_pump(after, name)
@@ -59,10 +59,7 @@ fn wired_sources(graph: &Graph) -> Vec<&str> {
     sources
 }
 
-fn override_inputs(
-    overrides: &[crate::FanOverride],
-    fan: Fan,
-) -> impl Iterator<Item = (usize, &str)> {
+fn override_inputs(overrides: &[FanOverride], fan: Fan) -> impl Iterator<Item = (usize, &str)> {
     overrides
         .get(fan.index())
         .filter(|link| link.linked)
@@ -90,7 +87,7 @@ pub struct PoweradjustControl {
 
 pub fn poweradjust_controls(
     settings: Option<&Settings>,
-    overrides: &[crate::FanOverride],
+    overrides: &[FanOverride],
     feeds: &[Option<String>],
     sensors: &[crate::VirtualSensor],
 ) -> Vec<PoweradjustControl> {
@@ -154,7 +151,7 @@ pub fn poweradjust_links(
     settings: &Settings,
     names: &Names,
     marks: &[Option<bool>],
-    overrides: &[crate::FanOverride],
+    overrides: &[FanOverride],
     feeds: &[Option<String>],
     sensors: &[crate::VirtualSensor],
 ) -> Vec<PoweradjustLink> {
@@ -179,6 +176,34 @@ pub fn poweradjust_links(
         }
     }
     links
+}
+
+fn could_lower(now: &FanOverride, next: &FanOverride) -> bool {
+    let parts = |one: &FanOverride| {
+        [
+            (one.input_offset, 0.0, &one.input_source),
+            (one.output_offset, 0.0, &one.output_source),
+            (one.output_scale, 1.0, &one.scale_source),
+        ]
+        .map(
+            |(typed, neutral, source)| match (one.linked, source.as_str()) {
+                (false, _) => (typed, String::new()),
+                (true, source) => (neutral, source.to_owned()),
+            },
+        )
+    };
+    parts(now)
+        .into_iter()
+        .zip(parts(next))
+        .any(|((old, old_source), (new, new_source))| old_source != new_source || new < old)
+}
+
+pub fn affected_pump(pump: Fan) -> String {
+    // i18n: {0} is the number of an OCTO output marked as a pump
+    trf(
+        "This change affects pump output {0}. Check that the pump will keep running.",
+        &[&pump.number()],
+    )
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -289,6 +314,18 @@ impl<'a> Marks<'a> {
             .iter()
             .copied()
             .find(|&pump| pump != fan && chain(self.settings, pump).contains(&fan))
+    }
+
+    pub fn slowed_by_override(
+        &self,
+        fan: Fan,
+        now: &FanOverride,
+        next: &FanOverride,
+    ) -> Option<Fan> {
+        let pumps = self.pumps(None);
+        let own = pumps.contains(&fan).then_some(fan);
+        own.or_else(|| self.leader_of(&pumps, fan))
+            .filter(|_| could_lower(now, next))
     }
 
     pub fn lost(&self, fan: Fan, after: Option<bool>) -> Lost {

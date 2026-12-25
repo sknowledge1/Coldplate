@@ -229,6 +229,8 @@ versions take no reservation.
   Since protocol 63 it checks each required answer against the device,
   settings before and after, names, pump marks and current risks.
   Older clients can still send edits that need neither answer.
+  An override that could slow a pump, or a fan it follows, also needs
+  `confirmed`. The service refuses it without.
   Imports, restores and profile switches keep their own checks.
 - [Before each OCTO write](../crates/coldplate-engine/src/session/writes.rs)
   of settings or names, the service copies the old report under

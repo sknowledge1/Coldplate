@@ -1,4 +1,5 @@
 use coldplate_ipc::i18n::{tr, tr_static, trf};
+use coldplate_ipc::pumps::affected_pump;
 use coldplate_ipc::values::{self, Source};
 use coldplate_ipc::{Event, FanOverride, InputControl, InputValue, Unit};
 use coldplate_proto::octo::{
@@ -278,7 +279,23 @@ impl Session {
         })
     }
 
-    pub(super) fn set_override(&mut self, fan: u8, settings: FanOverride) -> Outcome {
+    fn unconfirmed(&self, fan: Fan, next: &FanOverride, confirmed: bool) -> Option<Outcome> {
+        let pump = self.slowed_by_override(fan, next).filter(|_| !confirmed)?;
+        Some(Outcome::failed(format!(
+            "{} {}",
+            affected_pump(pump),
+            tr(
+                "This change needs confirmation for a pump or the signal output. Update and restart the window or coldplatectl, then review the change again."
+            )
+        )))
+    }
+
+    pub(super) fn set_override(
+        &mut self,
+        fan: u8,
+        settings: FanOverride,
+        confirmed: bool,
+    ) -> Outcome {
         let Some(fan) = Fan::from_number(usize::from(fan)) else {
             return Outcome::failed(trf("There is no fan {0}.", &[&fan]));
         };
@@ -295,6 +312,9 @@ impl Session {
                 "An input offset is up to 100 K either way, an output offset up to 100 % either \
                  way, and an output scale between 0 and 10.",
             ));
+        }
+        if let Some(refused) = self.unconfirmed(fan, &settings, confirmed) {
+            return refused;
         }
         self.put_override(fan.index(), settings)
     }
@@ -371,13 +391,20 @@ impl Session {
         }
     }
 
-    pub(super) fn link_override(&mut self, fan: u8, parts: [bool; 3]) -> Outcome {
+    pub(super) fn link_override(&mut self, fan: u8, parts: [bool; 3], confirmed: bool) -> Outcome {
         let Some(fan) = Fan::from_number(usize::from(fan)) else {
             return Outcome::failed(trf("There is no fan {0}.", &[&fan]));
         };
         if parts.contains(&true)
             && let Some(refused) = self.overrides_refused()
         {
+            return refused;
+        }
+        let number = fan.number() as u8;
+        let overrides = &self.config.play.overrides;
+        let current = overrides.get(fan.index()).cloned().unwrap_or_default();
+        let linked = current.linked_to_inputs(number, parts);
+        if let Some(refused) = self.unconfirmed(fan, &linked, confirmed) {
             return refused;
         }
         let fan_name = self
@@ -388,43 +415,19 @@ impl Session {
             // i18n: what a fan output is called while it has no name
             .unwrap_or_else(|| trf("Fan {0}", &[&fan.number()]));
         let kinds = [
-            (
-                "input-offset",
-                tr_static("Input offset"),
-                Unit::Number,
-                0,
-                100.0,
-                0.0,
-            ),
-            (
-                "output-offset",
-                tr_static("Output offset"),
-                Unit::Percent,
-                0,
-                100.0,
-                0.0,
-            ),
-            (
-                "output-scale",
-                tr_static("Output scale"),
-                Unit::Number,
-                2,
-                2.0,
-                1.0,
-            ),
+            (tr_static("Input offset"), Unit::Number, 0, 100.0, 0.0),
+            (tr_static("Output offset"), Unit::Percent, 0, 100.0, 0.0),
+            (tr_static("Output scale"), Unit::Number, 2, 2.0, 1.0),
         ];
         let mut inputs = self.config.play.inputs.clone();
-        let mut sources = [String::new(), String::new(), String::new()];
-        for (((id, title, unit, decimals, maximum, startup), wanted), source) in
-            kinds.into_iter().zip(parts).zip(&mut sources)
-        {
-            if !wanted {
+        for (part, (title, unit, decimals, maximum, startup)) in kinds.into_iter().enumerate() {
+            if !parts[part] {
                 continue;
             }
-            let id = format!("fan{}-{id}", fan.number());
+            let id = FanOverride::input_id(number, part);
             if !inputs.iter().any(|input| input.id == id) {
                 inputs.push(InputValue {
-                    id: id.clone(),
+                    id,
                     name: format!("OCTO.{fan_name}.{title}"),
                     active: true,
                     unit,
@@ -440,34 +443,12 @@ impl Session {
                     icon: String::new(),
                 });
             }
-            *source = format!("host/input/{id}");
         }
         let made = self.set_inputs(inputs);
         if made.reply != [Event::Done] {
             return made;
         }
-        let mut current = self
-            .config
-            .play
-            .overrides
-            .get(fan.index())
-            .cloned()
-            .unwrap_or_default();
-        let was_linked = current.linked;
-        current.linked = true;
-        let [input, output, scale] = sources;
-        for (target, new) in [
-            (&mut current.input_source, input),
-            (&mut current.output_source, output),
-            (&mut current.scale_source, scale),
-        ] {
-            if !new.is_empty() {
-                *target = new;
-            } else if !was_linked {
-                target.clear();
-            }
-        }
-        let mut outcome = self.set_override(fan.number() as u8, current);
+        let mut outcome = self.set_override(number, linked, confirmed);
         let mut broadcast = made.broadcast;
         broadcast.append(&mut outcome.broadcast);
         outcome.broadcast = broadcast;

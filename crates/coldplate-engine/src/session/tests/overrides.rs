@@ -53,6 +53,7 @@ fn a_refused_override_is_never_sent_even_after_a_restart() {
                     input_offset: 1.5,
                     ..FanOverride::default()
                 },
+                confirmed: false,
             },
         );
         assert!(matches!(&reply.reply[..], [Event::Failed { .. }]));
@@ -100,7 +101,14 @@ fn an_override_is_sent_when_the_device_holds_something_else() {
         output_scale: 1.2,
         ..FanOverride::default()
     };
-    handle(&mut f, Request::SetOverride { fan: 8, settings });
+    handle(
+        &mut f,
+        Request::SetOverride {
+            fan: 8,
+            settings,
+            confirmed: false,
+        },
+    );
     f.session.device.as_mut().unwrap().info.firmware = 1016;
     sample(&mut f, 2, &neutral);
     assert!(f.port.overrides.is_empty());
@@ -123,6 +131,7 @@ fn an_override_is_sent_when_the_device_holds_something_else() {
         Request::SetOverride {
             fan: 8,
             settings: FanOverride::default(),
+            confirmed: false,
         },
     );
     sample(&mut f, 6, &wanted);
@@ -158,7 +167,14 @@ fn an_override_is_sent_when_the_device_holds_something_else() {
             ..FanOverride::default()
         },
     ] {
-        let refused = handle(&mut f, Request::SetOverride { fan: 8, settings });
+        let refused = handle(
+            &mut f,
+            Request::SetOverride {
+                fan: 8,
+                settings,
+                confirmed: false,
+            },
+        );
         assert!(matches!(&refused.reply[..], [Event::Failed { .. }]));
     }
 }
@@ -188,7 +204,14 @@ fn an_override_from_a_percentage_scales_by_its_share() {
         scale_source: "host/input/inv".into(),
         ..FanOverride::default()
     };
-    handle(&mut f, Request::SetOverride { fan: 8, settings });
+    handle(
+        &mut f,
+        Request::SetOverride {
+            fan: 8,
+            settings,
+            confirmed: false,
+        },
+    );
     let strip = FanOverride {
         linked: true,
         scale_source: "host/input/inv".into(),
@@ -254,6 +277,7 @@ fn raw_outputs_cannot_change_an_octo_override() {
             Request::SetOverride {
                 fan: 8,
                 settings: settings.clone(),
+                confirmed: false,
             },
             Request::SetStripOverride {
                 strip: 1,
@@ -287,7 +311,14 @@ fn a_linked_override_is_held_to_the_typed_ranges() {
         scale_source: "host/input/big".into(),
         ..FanOverride::default()
     };
-    handle(&mut f, Request::SetOverride { fan: 8, settings });
+    handle(
+        &mut f,
+        Request::SetOverride {
+            fan: 8,
+            settings,
+            confirmed: false,
+        },
+    );
     let strip = FanOverride {
         linked: true,
         scale_source: "host/input/big".into(),
@@ -357,7 +388,14 @@ fn an_override_linked_to_an_input_follows_it_while_inputs_are_off() {
         input_source: "host/input/level".into(),
         ..FanOverride::default()
     };
-    handle(&mut f, Request::SetOverride { fan: 8, settings });
+    handle(
+        &mut f,
+        Request::SetOverride {
+            fan: 8,
+            settings,
+            confirmed: false,
+        },
+    );
     f.session.config.service.modules.inputs = false;
     let neutral = [Override::NONE; OVERRIDE_CHANNELS];
     f.session
@@ -396,7 +434,15 @@ fn an_override_linked_to_a_virtual_sensor_gets_its_neutral_number_while_virtual_
         ..FanOverride::default()
     };
     assert_eq!(
-        handle(&mut f, Request::SetOverride { fan: 8, settings }).reply,
+        handle(
+            &mut f,
+            Request::SetOverride {
+                fan: 8,
+                settings,
+                confirmed: false
+            }
+        )
+        .reply,
         [Event::Done]
     );
     let sample = |f: &mut Fixture, time: u64, held: &[Override; OVERRIDE_CHANNELS]| {
@@ -545,4 +591,73 @@ fn a_stop_sends_no_override_when_nothing_lowers_a_fan() {
     f.port.overrides.clear();
     f.session.finish(Some(&mut f.port));
     assert!(f.port.overrides.is_empty());
+}
+
+#[test]
+fn an_override_that_could_slow_a_pump_needs_a_confirmation_from_every_client() {
+    let mut f = fixture();
+    let marked = handle(
+        &mut f,
+        Request::MarkPump {
+            fan: 7,
+            pump: Some(true),
+        },
+    );
+    assert_eq!(marked.reply.last(), Some(&Event::Done));
+    let set = |f: &mut Fixture, fan, settings: &FanOverride, confirmed| {
+        let settings = settings.clone();
+        handle(
+            f,
+            Request::SetOverride {
+                fan,
+                settings,
+                confirmed,
+            },
+        )
+        .reply
+    };
+    let held = |f: &Fixture| f.session.config.play.overrides.get(6).cloned();
+    let stopped = FanOverride {
+        output_scale: 0.0,
+        ..FanOverride::default()
+    };
+    let faster = FanOverride {
+        output_offset: 20.0,
+        ..FanOverride::default()
+    };
+    let linked = FanOverride {
+        linked: true,
+        output_source: "host/cpu/load".into(),
+        ..FanOverride::default()
+    };
+    let older = r#"{"type":"set-override","fan":7,"settings":{"output-scale":0.0}}"#;
+    let older: Request = serde_json::from_str(older).unwrap();
+    let refused = handle(&mut f, older).reply;
+    assert!(
+        matches!(&refused[..], [Event::Failed { message }] if message.contains("pump output 7")),
+        "{refused:?}"
+    );
+    assert_eq!(held(&f), None);
+    assert_eq!(set(&mut f, 1, &stopped, false), [Event::Done]);
+    assert_eq!(set(&mut f, 7, &faster, false), [Event::Done]);
+    for next in [&stopped, &linked, &FanOverride::default()] {
+        let refused = set(&mut f, 7, next, false);
+        assert!(matches!(&refused[..], [Event::Failed { .. }]), "{next:?}");
+        assert_eq!(held(&f), Some(faster.clone()));
+    }
+    let link = |confirmed| Request::LinkOverride {
+        fan: 7,
+        input_offset: false,
+        output_offset: true,
+        output_scale: false,
+        confirmed,
+    };
+    let refused = handle(&mut f, link(false)).reply;
+    assert!(matches!(&refused[..], [Event::Failed { .. }]));
+    assert!(f.session.config.play.inputs.is_empty());
+    assert_eq!(held(&f), Some(faster));
+    assert_eq!(handle(&mut f, link(true)).reply, [Event::Done]);
+    assert_eq!(handle(&mut f, link(false)).reply, [Event::Done]);
+    assert_eq!(set(&mut f, 7, &stopped, true), [Event::Done]);
+    assert_eq!(held(&f), Some(stopped));
 }

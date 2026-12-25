@@ -65,12 +65,16 @@ enum Request {
     SetOverride {
         fan: u8,
         settings: FanOverride,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        confirmed: bool,
     },
     LinkOverride {
         fan: u8,
         input_offset: bool,
         output_offset: bool,
         output_scale: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        confirmed: bool,
     },
     SetStripOverride {
         strip: u8,

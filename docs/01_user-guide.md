@@ -218,6 +218,7 @@ You can share a virtual copy of your devices for our tests in two ways.
   the startup temperature. An output can draw up to 25 W.
 - Under **Controller override**, choose the gear to check offsets and
   scales. Choose **Apply the Override** after editing or resetting them.
+  Coldplate asks first if that could slow a marked pump.
   Close the dialog to discard the edits. The sliders link inputs. On a
   power preset the input offset also changes the output. Reset offsets
   to 0 and scales to 1 to remove their effect.
