@@ -131,6 +131,7 @@ export global App {
     callback restore-setup(undo: bool);
     callback apply-setup(allow-low: bool);
     pure callback nearest-setup-point([PlotPoint], float, float) -> int;
+    pure callback setup-point-with(temperatures: [int], powers: [int], temperature: int, power: int) -> int;
     pure callback setup-chart([PlotPoint], float, float) -> ChartData;
     in property <[DeviceReading]> other-readings;
     in property <[DeviceReading]> aquaero-aux;

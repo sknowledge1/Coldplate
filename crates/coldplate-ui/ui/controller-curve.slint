@@ -455,8 +455,7 @@ component ManualCurve inherits HorizontalLayout {
             let power = root.setup.powers[from];
             root.edited(field, value);
             if root.setup.temperatures[from] != before {
-                root.moved(from, App.nearest-setup-point(root.setup.points,
-                    (value - root.setup.low) / Math.max(1, root.setup.high - root.setup.low), 1 - power / 10000));
+                root.moved(from, App.setup-point-with(root.setup.temperatures, root.setup.powers, value, power));
             }
         }
     }

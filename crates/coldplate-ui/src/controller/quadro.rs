@@ -1269,6 +1269,19 @@ pub(super) fn plot(points: ModelRc<PlotPoint>, width: f32, height: f32) -> Chart
     }
 }
 
+pub(super) fn point_with(
+    temperatures: ModelRc<i32>,
+    powers: ModelRc<i32>,
+    temperature: i32,
+    power: i32,
+) -> i32 {
+    temperatures
+        .iter()
+        .zip(powers.iter())
+        .position(|point| point == (temperature, power))
+        .unwrap_or_default() as i32
+}
+
 pub(super) fn nearest(points: ModelRc<PlotPoint>, x: f32, y: f32) -> i32 {
     let distance = |point: &PlotPoint| (point.x - x).powi(2) + (point.y - y).powi(2);
     points
