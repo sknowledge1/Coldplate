@@ -55,6 +55,19 @@ reading a missing virtual sensor applies its own fallback policy.
 | Output action | No run, even for an alert. |
 | Profile comparison | The condition fails. |
 
+### Highest and lowest values
+
+To keep a highest value, wire the reading and a **Lasting memory** block to
+**Maximum**. Wire **Maximum** to A of the block, set its S to 1 and wire the
+block to the output. **Minimum** keeps a lowest value. The record survives a
+restart. With **No value**, the sensor has no value while a source is
+missing, then goes on with its record.
+
+A fallback counts as a reading. The usual 100 stays as the highest value for
+good if a reading is missing longer than the fallback time or arrives after
+the service starts. A USB device such as the D5 NEXT can be that late at every
+start. Choose **No value** for its source.
+
 ### Testing a data source
 
 **Tests are live.** Every downstream action and controller sees the test

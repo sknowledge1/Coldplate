@@ -237,7 +237,9 @@ versions take no reservation.
   `confirmed`. The service refuses it without.
   The same holds for a new data source of a software sensor they read.
   Taking the source away names the fallback power, unless it is 100 %.
-  Imports, restores and profile switches keep their own checks.
+  Imports and restores keep their own checks.
+  A device profile loaded by hand asks when it lets a marked pump run
+  slower. Loaded by itself, it notes the pump in the event log.
 - [Before each OCTO write](../crates/coldplate-engine/src/session/writes.rs)
   of settings or names, the service copies the old report under
   `before-write` (since protocol 62). Its view can be 5 s old,

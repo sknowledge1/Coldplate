@@ -236,8 +236,10 @@ You can share a virtual copy of your devices for our tests in two ways.
   with a Table and a °C output.
 - **Profiles** holds four sets of device settings, including calibration,
   alarms and signal output. Names stay separate. Edits update the
-  active profile while the device holds it. Check for lower power
-  before copying fan settings between profiles. The speed alarm switch
+  active profile while the device holds it. If a profile lets a marked
+  pump run slower, Coldplate asks before you load it. A profile loaded by
+  a global profile, rule or hotkey is only noted in the event log. Check
+  for lower power before copying fan settings between profiles. The speed alarm switch
   stays separate. Use the gear beside a profile to rename it.
   Clear the name to show its number again.
 - On **RGBpx**, open a strip, choose a controller bar, then the gear.
@@ -393,8 +395,8 @@ It changes these settings:
 The page asks before the first change to a device other than the OCTO,
 because these writes have not been tested on real hardware. It asks every
 time you change a pump so that it could slow down, on the OCTO too. As in
-the window, it does not ask when a profile or an input value slows a
-pump. Until you reload the page it remembers your answers about fans.
+the window, it does not ask when a global profile or an input value slows
+a pump. Until you reload the page it remembers your answers about fans.
 Charts of these devices begin when the page opens.
 If several OCTOs are connected, the page controls the one that is open
 and names the others under **Sensors**.
