@@ -10198,6 +10198,11 @@ msgstr ""
 msgid "Opens a report that you check and post on GitHub yourself."
 msgstr ""
 
+#. read out for an LED strip that is folded to a summary
+#: crates/coldplate-ui/ui/rgbpx-page.slint
+msgid "Opens the strip to choose or add a controller."
+msgstr ""
+
 #: collect_devices/source/collector.slint
 msgid "Optional questions about displays, lights, sensors and cables"
 msgstr ""
