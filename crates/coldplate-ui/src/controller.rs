@@ -1019,6 +1019,7 @@ impl Controller {
             .apply_setup(allow_low, None));
         app.on_setup_chart(quadro::plot);
         app.on_nearest_setup_point(quadro::nearest);
+        app.on_setup_point_with(quadro::point_with);
         connect!(c, app, on_open_screenshots, |this| this
             .open_folder_of("screenshots"));
         connect!(c, play, on_set_service_setting, |this, key, value| this
@@ -1306,7 +1307,7 @@ impl Controller {
         self.clear_quadro();
         self.disconnect_aquaero();
         self.disconnect_d5();
-        self.clear_xt();
+        self.disconnect_xt();
         self.disconnect_farbwerk();
         self.disconnect_flow();
         self.octo_connection = None;
@@ -2353,11 +2354,7 @@ impl Controller {
             return;
         };
         let source = (!id.is_empty()).then(|| id.to_string());
-        self.names_in_flight += 1;
-        self.send(
-            Request::SetSoftwareSensor { sensor, source },
-            Awaiting::Name,
-        );
+        self.send_host_source(sensor, source, false);
     }
 
     fn set_software_scale(&mut self, sensor: i32, scale: i32, offset: i32) {
@@ -2520,10 +2517,7 @@ impl Controller {
             (Some(value), Some(Unit::Celsius)) => {
                 self.device_temperature_text(Some(i32::from(value.0)))
             }
-            (Some(value), Some(unit)) if values::fed_in_hundredths(unit) => {
-                host_text(Some(i64::from(value.0)), unit)
-            }
-            (Some(value), Some(unit)) => host_text(Some(i64::from(value.0) * 100), unit),
+            (Some(value), Some(unit)) => values::fed_text(value.0, unit),
             (Some(value), None) => format!("{:.1}", value.celsius()),
             (None, _) => NO_VALUE.to_string(),
         }

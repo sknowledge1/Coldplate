@@ -71,6 +71,14 @@ Settings use structure 3 and CRC-16/USB.
 | `fan{}.curve{}.temperature` | 75 | 85 | i16be | -5000…15000 | 2 | °C |
 | `fan{}.curve{}.power` | 107 | 85 | u16be | 0…10000 | 2 | % |
 
+These number editors override the defaults. Limits and increments use raw values.
+
+| Key | Limits | Increment | Display places |
+|---|---|---:|---:|
+| `fan{}.factor-p` | 0…30000 | 1 | 0 |
+| `fan{}.factor-i` | 0…30000 | 1 | 0 |
+| `fan{}.factor-d` | 0…30000 | 1 | 0 |
+
 ## OCTO
 
 8 fans, 4 temperature inputs and 16 software sensors.

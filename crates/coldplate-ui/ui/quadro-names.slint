@@ -40,6 +40,7 @@ export component ChannelField inherits VerticalLayout {
                     scope: App.setup-session;
                     label: @tr("Name");
                     live: true;
+                    max-length: 23;
                     enabled: root.open;
                     value: row.value;
                     edited(text) => { App.edit-channel(index, text); }
@@ -245,7 +246,7 @@ export component ChannelEditor inherits Panel {
                     scope: root.meter ? App.flow-setup.session : App.setup-session;
                     label: row.label;
                     live: true;
-                    max-length: 24;
+                    max-length: 23;
                     value: row.value;
                     edited(text) => {
                         if root.meter { App.edit-flow(row.key, text); }

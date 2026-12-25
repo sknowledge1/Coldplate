@@ -33,6 +33,10 @@ pub enum AlarmWait {
         over: coldplate_ipc::FanOverride,
         links: Option<[bool; 3]>,
     },
+    Source {
+        sensor: u8,
+        source: Option<String>,
+    },
 }
 
 pub fn risk_lines(risks: &[AlarmRisk]) -> String {
@@ -183,7 +187,8 @@ impl Controller {
                 question: EditQuestion::Pump,
                 ..
             }
-            | AlarmWait::Override { .. } => 9,
+            | AlarmWait::Override { .. }
+            | AlarmWait::Source { .. } => 9,
             AlarmWait::Change { .. } => 0,
             AlarmWait::Profile(..) => 1,
             AlarmWait::Forget(_) => 2,
@@ -241,6 +246,9 @@ impl Controller {
             }
             Some(AlarmWait::Override { fan, over, links }) => {
                 self.send_override(fan, over, links, true);
+            }
+            Some(AlarmWait::Source { sensor, source }) => {
+                self.send_host_source(sensor, source, true);
             }
             None => {}
         }

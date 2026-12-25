@@ -5,6 +5,7 @@ mod readback;
 mod renew;
 
 mod interruption;
+mod kept;
 
 #[test]
 fn the_window_sees_the_pending_save_until_the_octo_is_saved() {

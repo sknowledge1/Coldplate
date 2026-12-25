@@ -796,6 +796,7 @@ fn a_queued_edit_cannot_use_the_old_reports_after_a_clock_refusal() {
             Request::SetSoftwareSensor {
                 sensor: 1,
                 source: Some("hwmon/cpu/temp1".into()),
+                confirmed: false,
             },
             Request::ForgetAlarms {
                 alarms: FAN8_ALARM,
