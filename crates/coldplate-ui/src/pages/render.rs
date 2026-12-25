@@ -80,6 +80,9 @@ fn rectangle(x: f32, y: f32, w: f32, h: f32, colour: Colour) -> Prim {
     }
 }
 
+pub const FAN_MARGINS: (f32, f32) = (150.0, 54.0);
+const FAN_PLOT_TOP: f32 = 30.0;
+
 pub fn fan_words(
     (w, h): (f32, f32),
     title: &str,
@@ -117,11 +120,16 @@ pub fn fan_words(
             Align::Start,
         ),
     ];
-    for step in 0..5u8 {
-        let step = f32::from(step);
+    for sixths in 1..6u8 {
+        let part = f32::from(sixths) / 6.0;
         prims.push(words(
-            &format!("{:.0}-", scale * (5.0 - step) / 6.0),
-            (0.0, 34.0 + step * (h - 62.0) / 5.0, 44.0, 12.0),
+            &format!("{:.0}-", scale * part),
+            (
+                0.0,
+                FAN_PLOT_TOP + (1.0 - part) * (h - FAN_MARGINS.1) - 6.0,
+                44.0,
+                12.0,
+            ),
             9.0,
             INK,
             Align::End,

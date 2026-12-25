@@ -118,6 +118,7 @@ enum Awaiting {
     HomeAssistant,
     Pairing,
     Lighting,
+    Exports,
     Other,
 }
 
@@ -173,6 +174,7 @@ pub struct Controller {
     device: Option<DeviceInfo>,
     octo_connection: Option<u64>,
     got_device_event: bool,
+    settings_arrived: bool,
     octo_view: u64,
     confirmed: Option<Settings>,
     shown: Option<Settings>,
@@ -373,6 +375,7 @@ impl Controller {
             device: None,
             octo_connection: None,
             got_device_event: false,
+            settings_arrived: false,
             octo_view: 0,
             confirmed: None,
             shown: None,
@@ -879,12 +882,11 @@ impl Controller {
         connect!(c, app, on_review_xt_fan, |this, kind| this
             .review_xt_fan(kind));
         connect!(c, app, on_save_xt_fan, |this| this.save_xt_fan());
-        connect!(c, app, on_draft_d5, |this, value| this.draft_d5(value));
-        connect!(c, app, on_review_d5, |this, review| this.review_d5(review));
-        connect!(c, app, on_save_d5, |this| this.save_d5());
         connect!(c, app, on_edit_d5_page, |this, field, value| this
             .edit_d5_page(&field, &value));
         connect!(c, app, on_save_d5_page, |this| this.save_d5_control(None));
+        connect!(c, app, on_save_d5_sensors, |this, confirmed| this
+            .save_d5_control(Some(confirmed)));
         connect!(c, app, on_choose_d5_profile, |this, number| this
             .choose_d5_profile(number));
         connect!(c, app, on_switch_d5_profile, |this, pump, fan| this
@@ -1090,6 +1092,9 @@ impl Controller {
             ));
             return;
         }
+        if self.held_back(&request, &kind) {
+            return;
+        }
         if let Some(backend) = &self.backend {
             backend.send(request);
             self.awaiting.push_back(kind);
@@ -1134,6 +1139,7 @@ impl Controller {
                     backend.connected(socket);
                 }
                 self.service_reached();
+                self.set_settings_arrived(false);
                 self.set_service_connected(true);
             }
             Incoming::Disconnected => {
@@ -1146,6 +1152,7 @@ impl Controller {
                 self.forget_requests();
                 self.forget_device();
                 self.history.clear();
+                self.set_settings_arrived(false);
                 self.set_service_connected(false);
                 self.refresh_static();
                 self.refresh_live();
@@ -1249,6 +1256,7 @@ impl Controller {
             window.global::<App>().set_aquaero_followed("".into());
             window.global::<App>().set_can_read_d5(false);
             window.global::<App>().set_can_calibrate_d5(false);
+            window.global::<App>().set_can_edit_d5_flow(false);
             window.global::<App>().set_can_edit_d5_pages(false);
             window.global::<App>().set_can_limit_d5(false);
             window.global::<App>().set_can_keep_d5_profiles(false);
@@ -1640,6 +1648,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_calibrate_d5(protocol >= coldplate_ipc::D5_NEXT_CALIBRATION_SINCE);
+                    window
+                        .global::<App>()
+                        .set_can_edit_d5_flow(protocol >= coldplate_ipc::D5_NEXT_SENSORS_SINCE);
                     window
                         .global::<App>()
                         .set_can_edit_d5_pages(protocol >= coldplate_ipc::D5_NEXT_PAGES_SINCE);
@@ -2183,6 +2194,11 @@ impl Controller {
             }
             Some(Awaiting::Pairing) => self.pairing_settled(),
             Some(Awaiting::OctoChoice) => self.octo_choice_answered(),
+            Some(Awaiting::Exports) => {
+                if failure.is_some() {
+                    self.exports_refused();
+                }
+            }
             Some(Awaiting::Lighting) => {
                 if failure.is_some() {
                     self.refresh_led_settings();

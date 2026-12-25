@@ -496,10 +496,12 @@ async fn save_chart_picture(
 }
 
 async fn choose_export_folder(controller: Weak<RefCell<Controller>>) {
-    let Some(name) = controller
-        .upgrade()
-        .map(|controller| controller.borrow().export_file_name_kept())
-    else {
+    let Some(name) = controller.upgrade().map(|controller| {
+        let controller = controller.borrow();
+        controller
+            .export_file_name_kept()
+            .unwrap_or_else(|| controller.export_file_name())
+    }) else {
         return;
     };
     // i18n: the title of a folder dialog: where an automatic export writes its file
@@ -519,9 +521,8 @@ async fn choose_export_file(controller: Weak<RefCell<Controller>>) {
     }
     let name = controller
         .upgrade()
-        .map_or("coldplate-values.json", |controller| {
-            controller.borrow().export_file_name()
-        });
+        .map(|controller| controller.borrow().export_file_name())
+        .unwrap_or_default();
     let mut dialog = rfd::AsyncFileDialog::new()
         // i18n: the title of a file dialog: where an automatic export writes its file
         .set_title(tr("Export File"))

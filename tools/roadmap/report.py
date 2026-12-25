@@ -117,7 +117,8 @@ def nightly(folder, date):
     if not path:
         return "No overnight run recorded."
     row = read(path)
-    problems = [f"{name} {step['status']}" for name, step in row.get("steps", {}).items() if step["status"] != "passed"]
+    problems = [f"{name} {step['status']}" + (f" ({step['reason']})" if step.get("reason") else "")
+                for name, step in row.get("steps", {}).items() if step["status"] != "passed"]
     fields = (path.stem, row.get("status", "Unknown"), duration(row.get("seconds")),
               (row.get("head") or "")[:12], row.get("reason"), *problems)
     return " · ".join(str(value) for value in fields if value)

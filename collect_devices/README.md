@@ -1,19 +1,19 @@
 # Coldplate Device Collector
 
-The collector makes a virtual copy of every Aqua Computer device you own.
-With the copies, we can build and test Coldplate without having your
-hardware. Nothing is changed or sent without your yes.
+There are two ways to share a virtual copy of your devices for Coldplate tests.
+
+- **[Without a Windows VM](../CONTRIBUTING.md#without-a-windows-vm)** — use this collector on Linux or Windows. Follow the four steps with pictures.
+- **[With a Windows VM](../CONTRIBUTING.md#with-a-windows-vm)** — use the Linux recorder to see what each control in the Windows software changes.
+
+## Start the collector without a Windows VM
+
+The collector asks before it changes settings or sends your copy.
 
 | You have | Start it |
 |---|---|
-| Nothing installed | Use the standalone download, in [four steps with pictures](../CONTRIBUTING.md#help-with-a-device) |
+| Nothing installed | [Download the collector for Linux or Windows](../CONTRIBUTING.md#without-a-windows-vm) |
 | Coldplate 0.8.0 or newer | Choose **Help → Create Device Report**. Older versions make only a text report, so use the standalone download |
-| Coldplate as a Flatpak | Use the standalone download. A Flatpak cannot run the tests |
-
-Happy to run Windows in a virtual machine? Take
-[the recorder](https://github.com/sknowledge1/virtual_devices/blob/main/docs/recording.md)
-first, as it also records every page of the Windows software. Everyone else
-takes the collector.
+| Coldplate as a Flatpak | You can make a copy from **Help**. For the optional tests, use the standalone AppImage |
 
 ## The run
 
@@ -72,7 +72,8 @@ What can go wrong, and what happens then:
 
 | If | Then |
 |---|---|
-| Water, processor or graphics card gets too warm, the flow halves, a pump loses its speed signal or an alarm goes off | The tests stop. Pumps run at 100 % first, then your settings return |
+| The flow stops at a lower pump power | The pumps of that device run at 100 %. Once the water flows again, the test starts over and they keep at least the lowest power that had flow |
+| Water, processor or graphics card gets too warm, the flow halves for another reason or does not come back, a pump loses its speed signal or an alarm goes off | The tests stop. Pumps run at 100 % first, then your settings return |
 | You stop the tests or close the window | Your settings return first |
 | The collector crashes | A second process puts your settings back |
 | The computer hangs or restarts | Your settings return at your next login. Until then, an OCTO or QUADRO raises slowed outputs to 100 % by itself. A D5 NEXT does so when its water gets warmer. No other device ran below 60 % |
@@ -138,7 +139,10 @@ have not sent. Delete one there if you do not want to send it.
 
 ## Pages of the Windows software
 
-They show us how your device should look in Coldplate.
+They show us how your device should look in Coldplate. If virtual_devices has
+none of your model yet, the collector asks you for them, on Linux too.
+Take part only if the Windows software already opens the pages for you. Don’t
+buy, register or unlock anything for it.
 
 1. Open the Windows software as usual, not as administrator. Close its dialogs.
 2. On **Check Your Devices**, choose **Read the Pages**.
@@ -148,8 +152,11 @@ They show us how your device should look in Coldplate.
 The collector records only the pages of the devices you ticked. To find
 them, it briefly opens two pages of every device. It chooses entries in
 lists but never uses a control. It compares your settings after each page
-and leaves the pages out if one changed. Only pages the Windows software
-shows you can be read.
+and leaves the pages of that device out if one changed. Only pages the
+Windows software shows you can be read.
+
+If the pages of a device are missing at the end, choose **Read the Missing
+Pages**. Pages that were already read stay in your copy.
 
 ## If a device is missing
 

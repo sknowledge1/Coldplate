@@ -99,7 +99,7 @@ These examples are untested on fans and pumps.
 
 A virtual sensor that keeps its value shows it only until the first
 calculation, even if that gives a fallback. Averages start afresh.
-The service saves a changed value after 3.8 s and on stop.
+The service saves a changed value after 5 s and on stop.
 
 ### Virtual sensor files
 
@@ -338,3 +338,5 @@ for another location. Settings shows the host path.
   disabling. A crash can lose queued work. Full queues skip writes.
   Check the export list for failures and the event log for recovery
   and missed writes. Avoid sharing a path with historical exports.
+- Each active export needs its own file. If saved settings give two the
+  same one, only the last in the list writes. A note on each says so.

@@ -1,29 +1,31 @@
 # Device definitions
 
-Run `python3 tools/device-definitions.py` to rebuild this page.
+Run `python3 tools/regenerate.py` to rebuild this page.
 The source is in [definitions](../../crates/coldplate-proto/definitions).
 A dash means the definition has no entry. It grants no write access.
+[Recording coverage](https://github.com/sknowledge1/virtual_devices/blob/main/docs/coverage.md)
+lists the firmware of each recorded model.
 
-| Device | USB product | Tested | Reported | Status | Settings | Names | Save |
-|---|---|---|---|---|---|---|---|
-| aquaero | `f001` | 2009 | 2104 | 1 · (min 871) | 11 · 2707 | — | — |
-| aquaduct mark IV / V | `f002` | — | — | — | — | — | — |
-| high flow USB / MPS | `f003` | — | 1012 | 2 · 50/118 | — | — | — |
-| farbwerk | `f00a` | — | 1009 | 1 · 139/140 | — | — | — |
-| aquastream ULTIMATE | `f00b` | — | 1011 | 1 · 104 | — | — | — |
-| VISION | `f00c` | — | — | — | — | — | — |
-| QUADRO | `f00d` | — | 1028, 1032, 1033, 1034 | 1 · (min 161) | 3 · 961 | 8 · 1013 | feature-02 |
-| D5 NEXT | `f00e` | — | 1019 | 1 · (min 118) | 3 · 809 | — | feature-02 |
-| farbwerk 360 | `f010` | — | 1022, 1025 | 1 · 182 (min 90) | 3 · 1666 | — | output-02 |
-| OCTO | `f011` | 1021 | 1019, 1020 | 1 · 327 | 3 · 1631 | 8 · 1013 | output-02 |
-| high flow NEXT | `f012` | — | 1017 | 1 · 164 (min 117) | 3 · 682 | 8 · 773 | output-02 |
-| LEAKSHIELD | `f014` | — | — | 1 · (min 315) | — | — | — |
-| AMPINEL | `f015` | — | — | 1 · 544 | — | — | — |
-| aquaero 4 | `f0b0` | — | — | — | — | — | — |
-| tubemeter | `f0b1` | — | — | — | — | — | — |
-| aquastream XT | `f0b6` | — | 1017 | 4 · 66 | 6 · 51/52/66 | — | feature-02-05 |
-| aquaduct mark II / III | `f0b8` | — | — | — | — | — | — |
-| poweradjust 3 | `f0bd` | — | 1010 | 3 · 49/50 | — | — | — |
+| Device | USB product | Status | Settings | Names | Save |
+|---|---|---|---|---|---|
+| aquaero | `f001` | 1 · (min 871) | 11 · 2707 | — | — |
+| aquaduct mark IV / V | `f002` | — | — | — | — |
+| high flow USB / MPS | `f003` | 2 · 50/118 | — | — | — |
+| farbwerk | `f00a` | 1 · 139/140 | — | — | — |
+| aquastream ULTIMATE | `f00b` | 1 · 104 | — | — | — |
+| VISION | `f00c` | — | — | — | — |
+| QUADRO | `f00d` | 1 · (min 161) | 3 · 961 | 8 · 1013 | feature-02 |
+| D5 NEXT | `f00e` | 1 · (min 118) | 3 · 809 | — | feature-02 |
+| farbwerk 360 | `f010` | 1 · 182 (min 90) | 3 · 1666 | — | output-02 |
+| OCTO | `f011` | 1 · 327 | 3 · 1631 | 8 · 1013 | output-02 |
+| high flow NEXT | `f012` | 1 · 164 (min 117) | 3 · 682 | 8 · 773 | output-02 |
+| LEAKSHIELD | `f014` | 1 · (min 315) | — | — | — |
+| AMPINEL | `f015` | 1 · 544 | — | — | — |
+| aquaero 4 | `f0b0` | — | — | — | — |
+| tubemeter | `f0b1` | — | — | — | — |
+| aquastream XT | `f0b6` | 4 · 66 | 6 · 51/52/66 | — | feature-02-05 |
+| aquaduct mark II / III | `f0b8` | — | — | — | — |
+| poweradjust 3 | `f0bd` | 3 · 49/50 | — | — | — |
 
 Report cells give the decimal ID and byte count, including the ID.
 Use `--check` to detect overlapping fields and stale generated files.

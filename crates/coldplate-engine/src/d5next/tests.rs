@@ -135,6 +135,54 @@ fn undo_only_offers_the_offset_from_a_matching_pair_of_reports() {
 }
 
 #[test]
+fn a_flow_sensor_undo_returns_an_unknown_count_and_keeps_an_offset_saved_before() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("demo");
+    fs::create_dir(&dir).unwrap();
+    let mut bytes = [0; SETTINGS_REPORT_LEN];
+    bytes[0] = SETTINGS_REPORT_ID;
+    bytes[0x29..0x2f].copy_from_slice(&[0x01, 0x4d, 0, 0, 0xff, 0xe7]);
+    seal_report(&mut bytes);
+    let original = Settings::from_report(&bytes).unwrap();
+    let calibrated = original.with_offset(50).unwrap();
+    let recalled = |current: &Settings| {
+        let mut snapshot = Snapshot::new(&Status::default(), current);
+        snapshot.firmware = 1027;
+        snapshot.alarms = Some(0);
+        snapshot.coolant = Some(3200);
+        recall(&dir, current, &mut snapshot);
+        snapshot
+    };
+    fs::write(dir.join("original.bin"), original.as_report()).unwrap();
+    let last = dir.join("last.bin");
+    let pair = |from: &Settings, to: &Settings| [from.as_report(), to.as_report()].concat();
+    fs::write(&last, pair(&original, &calibrated)).unwrap();
+    let offset = recalled(&calibrated);
+    assert_eq!((offset.previous, offset.original), (Some(-25), Some(-25)));
+    assert_eq!(
+        offset.sensors(&offset.previous_sensors),
+        Ok(original.clone())
+    );
+
+    let metered = calibrated
+        .with_sensor(SensorField::FlowPulses, 147)
+        .and_then(|next| next.with_sensor(SensorField::FlowCorrection, 498))
+        .unwrap();
+    fs::write(&last, pair(&calibrated, &metered)).unwrap();
+    let flow = recalled(&metered);
+    assert_eq!((flow.previous, flow.original), (None, Some(-25)));
+    assert_eq!(flow.sensors(&flow.previous_sensors), Ok(calibrated));
+    assert_eq!(flow.sensors(&flow.original_sensors), Ok(original));
+
+    let mut fan = metered.clone();
+    fan.set_fan(FanField::Power, 5150).unwrap();
+    fs::write(dir.join("fan.bin"), pair(&metered, &fan)).unwrap();
+    let virtual_flow = fan.with_sensor(SensorField::FlowPulses, 0).unwrap();
+    assert!(!recalled(&virtual_flow).previous_fan.is_empty());
+    assert!(recalled(&virtual_flow).previous_sensors.is_empty());
+}
+
+#[test]
 fn a_new_recovery_choice_invalidates_only_its_own_output_review() {
     let mut bytes = [0; SETTINGS_REPORT_LEN];
     bytes[0] = SETTINGS_REPORT_ID;

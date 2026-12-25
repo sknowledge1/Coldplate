@@ -107,6 +107,7 @@ class Checks(Files):
                          [{"offset": 1, "from": 98, "to": 99}, {"offset": 2, "from": None, "to": 120}])
 
     def test_budgets(self):
+        self.assertLessEqual(max(time for tier, time in fuzz.BUDGET.items() if tier != "manual"), 240)
         self.assertEqual(fuzz.affected(["docs/example.md"]), (set(), set()))
         self.assertEqual(fuzz.affected(["crates/coldplate-ui/src/pages/model.rs"]), ({"page"}, {"page"}))
         self.assertIn("request", fuzz.affected(["crates/coldplate-ipc/src/messages/service.rs"])[1])

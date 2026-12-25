@@ -384,15 +384,15 @@ def bindings(controllers):
 
 
 def reference(devices):
-    lines = ["# Device definitions", "", "Run `python3 tools/device-definitions.py` to rebuild this page.",
+    lines = ["# Device definitions", "", "Run `python3 tools/regenerate.py` to rebuild this page.",
              "The source is in [definitions](../../crates/coldplate-proto/definitions).",
-             "A dash means the definition has no entry. It grants no write access.", "",
-             "| Device | USB product | Tested | Reported | Status | Settings | Names | Save |",
-             "|---|---|---|---|---|---|---|---|"]
+             "A dash means the definition has no entry. It grants no write access.",
+             "[Recording coverage](https://github.com/sknowledge1/virtual_devices/blob/main/docs/coverage.md)",
+             "lists the firmware of each recorded model.", "",
+             "| Device | USB product | Status | Settings | Names | Save |",
+             "|---|---|---|---|---|---|"]
     for d in devices:
         values = [d["name"], f'`{d["product_id"]:04x}`']
-        for key in ("tested", "reported"):
-            values.append(", ".join(map(str, d.get(key, []))) or "—")
         for key in ("status", "settings", "names"):
             if key not in d:
                 values.append("—")
@@ -530,7 +530,7 @@ def main():
         if path.is_file() and path.read_text() == content:
             continue
         if args.check:
-            print(f"{path.relative_to(ROOT)} is stale. Run python3 tools/device-definitions.py", file=sys.stderr)
+            print(f"{path.relative_to(ROOT)} is stale. Run python3 tools/regenerate.py", file=sys.stderr)
             failed = True
         else:
             path.parent.mkdir(parents=True, exist_ok=True)

@@ -79,6 +79,10 @@ const CONTROL_FLOW: usize = 0x55;
 const CONTROL_LEN: usize = 0x55;
 
 const FLOW_SENSOR_OFFSET: usize = 0x29;
+const FLOW_CORRECTION_OFFSET: usize = 0x2B;
+
+pub const FLOW_PULSES: [u16; 8] = [0, 147, 144, 148, 173, 159, 256, 509];
+pub const FLOW_CORRECTION_LIMIT: i16 = 2500;
 
 pub const FLOW_TARGETS: std::ops::RangeInclusive<i32> = 500..=3000;
 
@@ -413,6 +417,40 @@ fn checked_offset(raw: i32) -> Result<i16, String> {
         .ok_or_else(|| tr("Choose a coolant offset from −15.00 to 15.00 °C."))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SensorField {
+    Offset,
+    FlowPulses,
+    FlowCorrection,
+}
+
+impl SensorField {
+    pub const ALL: [Self; 3] = [Self::Offset, Self::FlowPulses, Self::FlowCorrection];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Offset => "offset",
+            Self::FlowPulses => "flow-pulses",
+            Self::FlowCorrection => "flow-correction",
+        }
+    }
+
+    pub fn named(name: &str) -> Result<Self, String> {
+        Self::ALL
+            .into_iter()
+            .find(|field| field.name() == name)
+            .ok_or_else(|| trf("Unknown D5 NEXT sensor setting “{0}”.", &[&name]))
+    }
+
+    pub fn get(self, settings: &Settings) -> i32 {
+        match self {
+            Self::Offset => settings.coolant_correction_centidegrees().into(),
+            Self::FlowPulses => settings.flow_pulses().into(),
+            Self::FlowCorrection => i16_at(&settings.report, FLOW_CORRECTION_OFFSET).into(),
+        }
+    }
+}
+
 pub fn parse_alarm_limit(text: &str) -> Result<i16, String> {
     let raw = crate::octo::parse_decimal(text, 2).map_err(|e| e.to_string())?;
     new_alarm_limit(raw)
@@ -455,6 +493,54 @@ impl Settings {
         let mut next = self.clone();
         next.report[COOLANT_CORRECTION_OFFSET..COOLANT_CORRECTION_OFFSET + 2]
             .copy_from_slice(&value.to_be_bytes());
+        seal_report(&mut next.report);
+        Ok(next)
+    }
+
+    pub fn flow_pulses(&self) -> u16 {
+        u16_at(&self.report, FLOW_SENSOR_OFFSET)
+    }
+
+    pub fn with_sensor(&self, field: SensorField, value: i32) -> Result<Self, String> {
+        match field {
+            SensorField::Offset => {}
+            SensorField::FlowPulses => {
+                if !FLOW_PULSES.iter().any(|&known| i32::from(known) == value) {
+                    return Err(tr(
+                        "Coldplate does not know this pulse rate. Choose a flow sensor from the list.",
+                    ));
+                }
+            }
+            SensorField::FlowCorrection => {
+                let limit = i32::from(FLOW_CORRECTION_LIMIT);
+                if !(-limit..=limit).contains(&value) {
+                    return Err(tr("Choose a flow correction from −25.00 to 25.00 %."));
+                }
+            }
+        }
+        self.restoring_sensor(field, value)
+    }
+
+    pub fn restoring_sensor(&self, field: SensorField, value: i32) -> Result<Self, String> {
+        let invalid = || {
+            trf(
+                "The D5 NEXT sensor setting “{0}” is outside the known range.",
+                &[&field.name()],
+            )
+        };
+        let (at, bytes) = match field {
+            SensorField::Offset => return self.with_offset(checked_offset(value)?),
+            SensorField::FlowPulses => (
+                FLOW_SENSOR_OFFSET,
+                u16::try_from(value).map_err(|_| invalid())?.to_be_bytes(),
+            ),
+            SensorField::FlowCorrection => (
+                FLOW_CORRECTION_OFFSET,
+                i16::try_from(value).map_err(|_| invalid())?.to_be_bytes(),
+            ),
+        };
+        let mut next = self.clone();
+        next.report[at..at + 2].copy_from_slice(&bytes);
         seal_report(&mut next.report);
         Ok(next)
     }
@@ -539,12 +625,14 @@ impl Settings {
     }
 
     pub fn measures_flow_without_a_sensor(&self) -> bool {
-        u16_at(&self.report, FLOW_SENSOR_OFFSET) == 0
+        self.flow_pulses() == 0
     }
 
     pub fn unexplained_differences(&self, other: &Self) -> Vec<usize> {
         let mut known = vec![0u8; SETTINGS_REPORT_LEN];
         let mut spans = vec![
+            (FLOW_SENSOR_OFFSET, 2),
+            (FLOW_CORRECTION_OFFSET, 2),
             (COOLANT_CORRECTION_OFFSET, 2),
             (ALARM_COOLANT_LIMIT_OFFSET, 2),
             alarms::FLOW_LIMIT_SPAN,
@@ -614,6 +702,56 @@ mod tests {
             );
         }
         assert_eq!(SAVE_REPORT, [2, 0, 0, 0, 2, 0, 0, 0, 0, 0x34, 0xc6]);
+    }
+
+    #[test]
+    fn each_sensor_edit_writes_only_its_recorded_word_and_the_checksum() {
+        use SensorField::*;
+        let mut report = [0xab; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[0x29..0x2f].copy_from_slice(&[0x01, 0x4d, 0xff, 0xf9, 0xff, 0xe7]);
+        seal_report(&mut report);
+        let original = Settings::from_report(&report).unwrap();
+        assert_eq!(SensorField::ALL.map(|f| f.get(&original)), [-25, 333, -7]);
+        for (field, at, value, bytes) in [
+            (FlowPulses, 0x29, 0, [0, 0]),
+            (FlowPulses, 0x29, 147, [0, 0x93]),
+            (FlowPulses, 0x29, 144, [0, 0x90]),
+            (FlowPulses, 0x29, 148, [0, 0x94]),
+            (FlowPulses, 0x29, 173, [0, 0xad]),
+            (FlowPulses, 0x29, 159, [0, 0x9f]),
+            (FlowPulses, 0x29, 256, [1, 0]),
+            (FlowPulses, 0x29, 509, [0x01, 0xfd]),
+            (FlowCorrection, 0x2b, -2500, [0xf6, 0x3c]),
+            (FlowCorrection, 0x2b, 2500, [0x09, 0xc4]),
+            (FlowCorrection, 0x2b, 498, [0x01, 0xf2]),
+            (Offset, 0x2d, 302, [0x01, 0x2e]),
+        ] {
+            let changed = original.with_sensor(field, value).unwrap();
+            let mut expected = report;
+            expected[at..at + 2].copy_from_slice(&bytes);
+            seal_report(&mut expected);
+            assert_eq!(changed.as_report(), expected, "{} {value}", field.name());
+            assert_eq!(field.get(&changed), value);
+            assert_eq!(SensorField::named(field.name()), Ok(field));
+            assert_eq!(
+                changed
+                    .restoring_sensor(field, field.get(&original))
+                    .unwrap(),
+                original
+            );
+        }
+        for (field, value) in [
+            (FlowPulses, 333),
+            (FlowPulses, 151),
+            (FlowPulses, -1),
+            (FlowCorrection, 2501),
+            (FlowCorrection, -2501),
+            (Offset, 1501),
+        ] {
+            assert!(original.with_sensor(field, value).is_err());
+        }
+        assert!(original.restoring_sensor(FlowPulses, 65_536).is_err());
     }
 
     #[test]

@@ -2705,6 +2705,7 @@ impl Device {
         for (shown, fed) in software_sensors.iter_mut().zip(&fed) {
             *shown = fed.map(|value| Temperature(value.held()));
         }
+        let software_units = fed.map(|value| value.map_or(0, SoftwareSensorValue::unit));
         self.uptime = self.uptime.saturating_add(10);
         Status {
             serial: self.serial,
@@ -2725,6 +2726,7 @@ impl Device {
                 None,
             ],
             software_sensors,
+            software_units,
             fans,
             strips: self.hardware.strip_scales.map(|output_scale| StripStatus {
                 output_scale,

@@ -7,8 +7,8 @@ use coldplate_ipc::SettingChange;
 use coldplate_ipc::graph::{Block, Graph, Input, Kind, Missing};
 use coldplate_ipc::octo::{Change, Review};
 use coldplate_ipc::{
-    Category, ChangedNotice, FanOverride, InputControl, MailAccount, MqttAccount, OutputAction,
-    Request, RestartChoice, SensorScaling, SoundSource,
+    Category, ChangedNotice, ExportFormat, FanOverride, InputControl, MailAccount, MqttAccount,
+    OutputAction, Request, RestartChoice, SensorScaling, SoundSource,
 };
 use coldplate_proto::checksum::seal_report;
 use coldplate_proto::octo::{
@@ -34,6 +34,7 @@ mod copies;
 mod feeds;
 mod firmware;
 mod holds;
+mod loops;
 mod overrides;
 mod poweradjust;
 mod quieter;

@@ -4,24 +4,33 @@ Issues and pull requests are welcome, for devices and everything else.
 
 ## Help with a device
 
-One run makes a virtual copy of all your devices, and we test Coldplate with
-it. No installation needed. If you have Coldplate 0.8.0 or newer, choose
-**Help → Create Device Report** and skip to step 2. As a Flatpak, Coldplate
-cannot run the tests, so take the download for them.
+Choose **one** way to make a virtual copy of your devices for our tests.
 
-1. **Download the collector** for [Windows](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/coldplate-collect.exe)
-   or [Linux](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/Coldplate-Collect.AppImage).
-   On Linux, allow it to run in file properties. Open outside Flatpak.
-2. **Start the run** and answer a few questions. It reads your
-   devices for two minutes. On Linux it can then
-   [test them](collect_devices/README.md#tests). Tests change settings and
-   put them back. Each device needs your yes.
-3. **Check the files.** Serial numbers and names are
-   [replaced](collect_devices/README.md#what-becomes-public). Untick a device
-   to leave it out.
-4. **Send them.** One yes opens a public pull request in
-   [virtual_devices](https://github.com/sknowledge1/virtual_devices) from
-   [your GitHub login](collect_devices/README.md#sending). Or only save them.
+- [Without a Windows VM](#without-a-windows-vm) — use the collector on Linux or Windows. Reading takes two minutes.
+- [With a Windows VM](#with-a-windows-vm) — let the Linux recorder set up a Windows virtual machine and try the controls on a copy. Allow one to three hours.
+
+### Without a Windows VM
+
+1. **Open the collector.** In Coldplate 0.8.0 or newer, choose **Help → Create Device Report**.
+   You can also download it directly. No installation needed.
+
+   | Download | How to open it |
+   |---|---|
+   | [Linux AppImage](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/Coldplate-Collect.AppImage) | In the file’s properties, allow it to run as a program. Open it outside Flatpak. |
+   | [Windows EXE](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/coldplate-collect.exe) | Double-click the file. |
+
+2. **Choose Create Copy** and answer the questions about your setup.
+   On Linux, [optional tests](collect_devices/README.md#tests) change settings
+   and put them back. Each device needs your permission.
+   Choose **Continue Without Tests** to skip them. Flatpak users can
+   run the tests with the standalone AppImage above.
+3. **Check your devices.** Untick any you want to leave out. On Windows,
+   you can also [read the pages](collect_devices/README.md#pages-of-the-windows-software).
+   Review [what becomes public](collect_devices/README.md#what-becomes-public), including your answers.
+4. **Share or save.** Choose **Sign In with GitHub**, check the files and
+   choose **Send Now** to open a [public pull request](collect_devices/README.md#sending)
+   in [virtual_devices](https://github.com/sknowledge1/virtual_devices).
+   Choose **Save Only…** to keep the copy on your computer.
 
 <p>
 <a href="docs/screenshots/collector/start-light.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/collector/start-dark.png"><img src="docs/screenshots/collector/start-light.png" alt="Step 2: the collector's first page" width="260"></picture></a>
@@ -30,11 +39,28 @@ cannot run the tests, so take the download for them.
 </p>
 
 <sub>Pictures from <code>--demo</code> with made-up devices, where nothing is sent.
-Device missing? See the <a href="collect_devices/README.md">collector's page</a>.</sub>
+Device missing? See the <a href="collect_devices/README.md#if-a-device-is-missing">collector's page</a>.</sub>
 
-Happy to run Windows in a virtual machine? Take
-[the recorder](https://github.com/sknowledge1/virtual_devices/blob/main/docs/recording.md)
-first. It also records the pages of the Windows software.
+### With a Windows VM
+
+The recorder sets up a Windows virtual machine (VM) on your Linux PC.
+It opens the pages of the Windows software and tries each control.
+Changes stay in the virtual copy.
+
+1. [Check the requirements](https://github.com/sknowledge1/virtual_devices/blob/main/docs/recording.md#what-it-needs).
+   The Windows software registers your device online with the manufacturer.
+2. [Check your cooling](https://github.com/sknowledge1/virtual_devices/blob/main/docs/recording.md#your-device-is-only-read).
+   Linux temporarily loses access to the device. Fans and pumps using
+   software sensors may switch to fallback power.
+3. [Follow the recorder guide](https://github.com/sknowledge1/virtual_devices/blob/main/docs/recording.md#what-it-does)
+   on Linux. Use `python3 -m recorder` for the Windows VM.
+   Let the recorder handle USB. Never attach the real device to Windows yourself.
+4. [Review the files](https://github.com/sknowledge1/virtual_devices/blob/main/docs/recording.md#what-becomes-public)
+   and [choose what to send](https://github.com/sknowledge1/virtual_devices/blob/main/docs/recording.md#choose-what-to-send)
+   in a public pull request to [virtual_devices](https://github.com/sknowledge1/virtual_devices).
+   Keep the raw recording in `local/` private.
+
+### Request a feature or report a problem
 
 A [description on #68](https://github.com/sknowledge1/Coldplate/issues/68)
 also helps. Name the model, connections and missing feature.
@@ -53,8 +79,8 @@ Share a cropped, redacted picture only through an agreed private channel.
 ## Using other projects' work
 
 If another project says a feature works, you can build it untested. Name
-the project in [`CREDITS.md`](CREDITS.md), and update the device's row in
-[`TESTED.md`](TESTED.md) once it is tried on real hardware.
+the project in [`CREDITS.md`](CREDITS.md), and update its
+[device evidence](docs/devices/support) once it is tried on real hardware.
 
 ### Licences
 
@@ -65,7 +91,7 @@ with the collector.
 
 | | Licences |
 |---|---|
-| ✅ **Fine** | MIT, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Apache-2.0, MPL-2.0, LGPL-2.1, LGPL-3.0, GPL-2.0-or-later, GPL-3.0, Unlicense, CC0-1.0, public domain. For pictures and texts also CC-BY-4.0 and CC-BY-SA-4.0. |
+| ✅ **Fine** | MIT, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Apache-2.0, MPL-2.0, LGPL-2.1, LGPL-3.0, GPL-2.0-or-later, GPL-3.0, Unlicense, CC0-1.0, public domain. For pictures and texts also CC-BY-4.0 and CC-BY-SA-4.0. For fonts also OFL-1.1. For crates, whatever `deny.toml` allows. |
 | ❌ **Not allowed** | No licence at all (that means all rights reserved, even on GitHub), GPL-2.0-only, non-commercial or no-derivatives (CC-BY-NC, CC-BY-ND), source-available (BUSL, SSPL), proprietary. |
 | ❓ **Not sure?** | Ask in the issue or pull request before you build on it. |
 
@@ -91,8 +117,9 @@ words and say where from.
 ## Nothing from Aqua Computer
 
 No code, firmware, pictures, icons, sounds, fonts, texts or translations
-from Aqua Computer's software or website. Nothing worked out by
-decompiling or disassembling their software.
+from Aqua Computer's software or website. Use any lawful method to
+study behaviour. Record the source, keep private material private and
+implement the behaviour independently.
 
 ## Never in the repository
 
@@ -105,10 +132,15 @@ decompiling or disassembling their software.
 
 Coldplate controls cooling hardware, and a wrong setting can stop a pump.
 
-- Save the device's settings first (`coldplatectl dump <folder>` for the
-  OCTO), and restore them when you are done.
-- Try things on an output nothing depends on.
-- Read back what you wrote and compare.
+- With the device owner's consent, test readings and writes, including
+  on active outputs. Agree on the device, test and intended final state.
+  Follow the [firmware and reset rules](AGENTS.md#devices).
+- Save a private baseline first (`coldplatectl dump <folder>` for OCTO).
+  Read back changes. After temporary tests, restore and compare the
+  original bytes. Report any settings you could not verify.
+- For pump changes, check for one clear confirmation per reviewed change.
+  Name outputs that could slow down, including followers. Check fallback,
+  import, profile switches, restore and restart. Keep alarm consent separate.
 - Update the [device evidence](docs/devices/support). Run `python3 tools/regenerate.py` before integration.
 
 ## Before you open a pull request
@@ -120,11 +152,12 @@ inputs, features, flags and toolchains.
 ```sh
 tools/setup-dev-container.sh        # once
 tools/check-changed.py
-python3 -B tools/verify/fuzz.py pr
+python3 -B tools/verify/fuzz.py pr --storage ~/.cache/coldplate-fuzz
 ```
 
 See [local verification](tools/verify/README.md) for fresh checks,
-fuzz budgets, demo snapshots and paired simulations.
+fuzz budgets and demo snapshots. `--storage` names a private folder outside
+the checkout for the fuzzer's inputs.
 Integrate base changes before final checks. For packages, releases or
 uncertain coverage, run `tools/check-changed.py --full`.
 Use `--list` to preview the selection. `tools/dev --help` explains shared
@@ -141,8 +174,9 @@ checks, lints or runs it in seconds with little RAM. It shows saved
 - **One problem** per pull request. Related features for one device area
   can share a pull request. Keep unrelated cleanup separate.
 - **Agree on large changes** in an issue or the approved roadmap.
-- **Breaking changes** are allowed during the beta. Say in the pull
-  request what breaks and what users must do.
+- **Breaking changes** are allowed within the agreed scope, including
+  automated roadmap work. Describe the break, migration and recovery
+  in the pull request.
 - **Left out on purpose:** firmware updates and factory reset. A pull
   request that adds either will not be merged.
 - **The window first:** build every feature in the window.
@@ -170,13 +204,15 @@ checks, lints or runs it in seconds with little RAM. It shows saved
   tool once. Check it against the final diff and with
   `python3 tools/lint-pr.py < description.md`. A small change needs only
   three sections. The template says when.
-- **[Review the interface](docs/interface-review.md)** when the window
+- **[Review the interface](docs/12_interface-review.md)** when the window
   changes. A maintainer can check a reference you cannot access.
   Everyone follows the same review process.
-- **Screenshots are optional.** Use `--demo` and keep them out of commits.
+- **Keep screenshots private** during review. Leave them out of pull
+  request descriptions and comments. Only reviewed demo pictures for
+  documentation belong in commits.
 - **Docs** need short sentences, accurate facts and working local links.
   State each thing once. When something changes, rewrite its text.
-  Word budgets are advisory. Check facts against the implementation.
+  Sentence length and word budgets are advisory. Check facts against the implementation.
 - **Leave `CHANGELOG.md` alone.** It is written at
   [release time](docs/08_releasing.md).
 
@@ -188,12 +224,12 @@ Ship working features. What a person would not do is not taken care of.
   use. A restart, sleep or an unplugged cable counts. Leave out
   split-second timing, several rare faults together and anything only a
   script could cause. Fuzz targets may also check that parsers never panic.
-- **A finding blocks** only if a person would meet it in ordinary use.
-  It must also be worse than `main`, or able to stop cooling or lose
-  settings. Run the same steps on `main` to compare.
+- **Compare with main.** Repeat the same steps. Block unintended
+  regressions in ordinary use. Report existing faults separately.
+- **Cooling and settings take priority.** Keep credible risks of lost
+  cooling or settings in the affected workflow open until checked.
+  Block a confirmed risk in ordinary use even if main has it too.
 - **Drop what a person would not meet.** Add no test, fix or issue for it.
-- **A fault people meet** that `main` already has does not block. Report
-  it separately.
 - **One review** lists every blocker. One recheck covers those fixes.
   Of any new findings, fix only what a user is
   [likely to encounter](AGENTS.md#code).
@@ -201,44 +237,11 @@ Ship working features. What a person would not do is not taken care of.
 
 ## How checks reach GitHub
 
-Verification runs locally. A maintainer checks the proposed merge
-against the current base and records an independent review. The local
-publisher sends the **Check** result to GitHub for that revision.
-A missing result holds the merge. Review and verification cover the same
-revision. A change to the base or head requires a fresh comparison.
-
-One exception saves rounds when several changes are ready together. A
-change may be verified and reviewed on top of the one ahead of it before
-that one merges. Up to three such changes can follow one that was verified
-normally. Each keeps both results if:
-
-- It merges without a conflict, and the real merge has the same files and
-  diff as the tested one.
-- Only the squashes of the changes ahead reached `main`, each exactly as
-  reviewed.
-- The checking tools, build environment, tested binaries, title and
-  description are unchanged.
-- The evidence is less than 24 hours old.
-- The changes ahead that merged since then leave `Cargo.lock`,
-  `rust-toolchain.toml`, `tools/dev`, `.cargo/` and the AppImage container
-  file alone.
-
-Otherwise verify and review it again.
-
-Rust changes also need a workspace build with the minimum version in
-`Cargo.toml` and the dependency policy check. Test the bench commands
-separately. Check package metadata and shell scripts when their inputs
-change. Review dependencies weekly. Dependabot opens one pull request
-for the crates and one for the GitHub actions each month.
-
-GitHub Actions runs three workflows in the background. No merge waits
-for them. Each can also be started by hand from the Actions tab.
-
-| Workflow | What it does |
-|---|---|
-| CodeQL | Looks for security problems once a day, in the workflows, Python and Rust. GitHub's default setup must stay off in the settings. |
-| Clean build | Runs Clippy and the tests on `main` once a week, on a fresh machine without a cache. |
-| Reproduce | [Builds a release's AppImage again](docs/08_releasing.md#how-the-packages-are-built) when the release is published. |
+A contributor may push an assigned branch for review. Maintainers who
+prepare changes locally obtain independent approval before opening a PR.
+A maintainer verifies and reviews the proposed merge, then publishes the
+**Check** result. A missing result holds the merge. See
+[the procedure](tools/verify/README.md#how-checks-reach-github).
 
 ## Looks, words and keys
 
@@ -254,8 +257,8 @@ identical. They need not match pixel for pixel.
 Differ from the Windows software only to protect a pump or an alarm, to
 work on Linux or to add what it lacks. Some features are
 [left out on purpose](#before-you-open-a-pull-request).
-[Compare each page](docs/interface-review.md) and name every difference
-in the pull request. The [design rules](docs/interface-design.md) cover
+[Compare each page](docs/12_interface-review.md) and name every difference
+in the pull request. The [design rules](docs/11_interface-design.md) cover
 texts and whatever the Windows software and KDE leave open.
 
 | Topic | Rule |

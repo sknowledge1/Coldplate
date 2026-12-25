@@ -44,7 +44,7 @@ pub(super) fn label(field: DisplayField) -> String {
         DisplayField::Rotate => tr("Rotate 180°"),
         DisplayField::Invert => tr("Invert colours"),
         DisplayField::AutoInvert => tr("Alternate normal and inverted colours"),
-        DisplayField::Keys => tr("Enable device keys"),
+        DisplayField::Keys => tr("Disable device keys"),
         DisplayField::Touch => tr("Use the touch controls"),
         DisplayField::Page(number) => page_label(number),
         DisplayField::ChartSource(chart) => trf("Chart {0} source", &[&chart]),
@@ -76,6 +76,8 @@ fn source(code: i32) -> Option<String> {
 
 pub(super) fn value(field: DisplayField, raw: i32) -> String {
     let known = match (field, raw) {
+        (DisplayField::Keys, 0) => Some(tr("On")),
+        (DisplayField::Keys, 1) => Some(tr("Off")),
         (DisplayField::TemperatureUnit, 0) => Some("°C".into()),
         (DisplayField::TemperatureUnit, 1) => Some("°F".into()),
         (DisplayField::FlowUnit, 0) => Some(tr("Litres")),
@@ -118,7 +120,8 @@ fn row(settings: &Settings, field: DisplayField) -> PropRow {
     let raw = field.get(settings);
     let name = label(field);
     if field.switch() {
-        return switch_row(&field.name(), &name, raw != 0);
+        let on = (raw != 0) != (field == DisplayField::Keys);
+        return switch_row(&field.name(), &name, on);
     }
     let codes = options(field);
     let Some(index) = codes.iter().position(|code| *code == raw) else {
@@ -135,15 +138,17 @@ pub(super) fn change(draft: &Settings, key: &str, entered: &str) -> Result<Setti
         .map_err(|_| tr("Read the D5 NEXT settings again."))?;
     if key == CYCLE {
         let seconds = if number == 0 {
-            PAGE_TIME_OFF
-        } else {
             *PAGE_TIMES.end()
+        } else {
+            PAGE_TIME_OFF
         };
         return draft.with_display(DisplayField::PageTime, seconds);
     }
     let field = DisplayField::named(key)?;
     let codes = options(field);
-    let raw = if codes.is_empty() {
+    let raw = if field == DisplayField::Keys {
+        i32::from(number == 0)
+    } else if codes.is_empty() {
         number
     } else {
         let chosen = usize::try_from(number)
@@ -193,8 +198,8 @@ pub(super) fn rows(settings: &Settings) -> D5Display {
         page_time,
         cycle: switch_row(
             CYCLE,
-            &tr("Change pages automatically"),
-            seconds != PAGE_TIME_OFF,
+            &tr("Disable automatic page change"),
+            seconds == PAGE_TIME_OFF,
         ),
         switches: rows(&[
             DisplayField::Rotate,

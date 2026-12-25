@@ -31,10 +31,25 @@ fn page(view: DeviceView) -> Option<Page> {
 
 fn preview(file: &Backup, snapshot: &Snapshot, area: Page) -> Result<Option<Change>, String> {
     let mut change = file.preview(snapshot, area)?;
-    if let (Page::Rgbpx, Some(change), Some(before)) = (area, &mut change, snapshot.current()) {
-        change.count = lighting_rows(&before, &change.settings).len();
+    if let (Some(change), Some(before)) = (&mut change, snapshot.current()) {
+        match area {
+            Page::Rgbpx => change.count = lighting_rows(&before, &change.settings).len(),
+            Page::Sensors => {
+                change.count = Group::Sensors.differences(&before, &change.settings).len();
+            }
+            _ => {}
+        }
     }
     Ok(change)
+}
+
+fn kept_sensor(file: &Backup, snapshot: &Snapshot) -> Option<String> {
+    let pulses = file.unsupported_pulses(&snapshot.current()?)?;
+    // i18n: {0} is a number of impulses per liter that belongs to no flow sensor Coldplate knows
+    Some(trf(
+        "The flow sensor in this backup has {0} impulses per liter, which Coldplate does not know. The sensor type on the D5 NEXT stays.",
+        &[&pulses],
+    ))
 }
 
 fn needs_update(
@@ -48,6 +63,7 @@ fn needs_update(
         return true;
     };
     let group = match area {
+        Page::Sensors => Group::Sensors,
         Page::Alarms => Group::Alarms,
         Page::Display => Group::Display,
         Page::Pump => {
@@ -61,7 +77,6 @@ fn needs_update(
         Page::Rgbpx => {
             return protocol < D5_NEXT_EFFECTS_SINCE && Lighting::needs_record(&before, after);
         }
-        _ => return false,
     };
     !group.editable(app) || group.needs_update(app, &before, after)
 }
@@ -168,12 +183,15 @@ impl Controller {
             .filter(|file| file.data.device == target)
         {
             setup.backup.name = file.name.as_str().into();
-            setup.backup.note = snapshot
+            let unknown = snapshot
                 .current()
                 .filter(|current| file.data.keeps_unknown(current))
-                .map(|_| tr("Unknown settings differ. Coldplate leaves them unchanged."))
-                .unwrap_or_default()
-                .into();
+                .map(|_| tr("Unknown settings differ. Coldplate leaves them unchanged."));
+            let notes: Vec<_> = unknown
+                .into_iter()
+                .chain(kept_sensor(&file.data, snapshot))
+                .collect();
+            setup.backup.note = notes.join("\n").into();
             let pages = [
                 (DeviceView::Pump, tr("Pump")),
                 (DeviceView::Fans, tr("Fan")),
@@ -238,8 +256,21 @@ impl Controller {
         app.set_other_view(view);
         match area {
             Page::Sensors => {
-                self.draft_d5(change.settings.coolant_correction_centidegrees().into());
-                self.review_d5(true);
+                let kept = kept_sensor(&file.data, snapshot);
+                let before = snapshot.current();
+                let flow = before.is_some_and(|before| {
+                    before.coolant_correction_centidegrees()
+                        == change.settings.coolant_correction_centidegrees()
+                });
+                app.set_d5_sensor(i32::from(flow));
+                self.d5.draft = Some(change.settings);
+                self.edit_d5_page("review", "");
+                if let Some(kept) = kept {
+                    let mut setup = app.get_d5_setup();
+                    let caution = [setup.page_caution.as_str(), &kept].join(" ");
+                    setup.page_caution = caution.trim_start().into();
+                    app.set_d5_setup(setup);
+                }
             }
             Page::Alarms | Page::Display => {
                 self.d5.draft = Some(change.settings);
