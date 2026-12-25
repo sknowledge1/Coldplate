@@ -5,7 +5,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use coldplate_device::hidraw::{self, Found};
-use coldplate_proto::devices::AQUAERO_4;
+use coldplate_proto::aquaero4::{self, USB_PRODUCT_ID as AQUAERO_4};
 use coldplate_proto::octo::{STATUS_REPORT_ID, USB_PRODUCT_ID};
 
 use crate::programs::other_programs;
@@ -145,10 +145,14 @@ fn status_serial_offset(product_id: u16) -> Option<usize> {
 }
 
 pub(crate) fn serial_is_blanked(product_id: u16, serial: Option<[u8; 4]>) -> bool {
-    serial.is_some() || status_serial_offset(product_id).is_some()
+    product_id == AQUAERO_4 || serial.is_some() || status_serial_offset(product_id).is_some()
 }
 
 pub(crate) fn blank_status_serial(report: &mut [u8], product_id: u16, serial: Option<[u8; 4]>) {
+    if product_id == AQUAERO_4 {
+        aquaero4::blank_private(report);
+        return;
+    }
     without_serial(report, false, serial);
     let legacy = LEGACY.iter().find(|legacy| legacy.product_id == product_id);
     if let (Some(_), Some([a, b, c, d])) = (legacy, serial) {
@@ -463,7 +467,9 @@ fn usb_devices(report: &mut String, found: &io::Result<Vec<coldplate_device::usb
                 "  Device family: {} ({}), {}",
                 model.name,
                 model.kind,
-                if devices::lookup(device.product_id).is_some() {
+                if device.product_id == AQUAERO_4 {
+                    "read-only, not tested with a real device"
+                } else if devices::lookup(device.product_id).is_some() {
                     "identification only"
                 } else {
                     "recognised by name only"
@@ -829,6 +835,25 @@ mod tests {
                 power: None,
             };
             describe_device(&mut report, &node, probed, 3, false, None);
+        }
+        let mut names = aquaero4::made_up(12345 << 16 | 42).to_vec();
+        names.truncate(0x20A);
+        let whole = aquaero4::made_up(12345 << 16 | 42).to_vec();
+        for heard in [names, whole] {
+            let probed = Probed {
+                descriptor: Ok(Vec::new()),
+                heard: Ok(vec![(heard, 1)]),
+                asked: None,
+                power: None,
+            };
+            let mut own = String::new();
+            describe_device(&mut own, &device(AQUAERO_4, ""), probed, 3, false, None);
+            assert!(own.contains("Input report 0x00"), "{own}");
+            assert!(
+                !own.contains("3039002a") && !own.contains("526164"),
+                "{own}"
+            );
+            report.push_str(&own);
         }
         let mut legacy = vec![0u8; 118];
         legacy[0] = 0x02;

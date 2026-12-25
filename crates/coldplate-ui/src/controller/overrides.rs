@@ -1,4 +1,5 @@
 use coldplate_ipc::i18n::{tr, tr_later, tr_static, trf};
+use coldplate_ipc::pumps::UnprovenOutput;
 use coldplate_ipc::values::{self, Source};
 use coldplate_ipc::{FanOverride, Request};
 use coldplate_proto::octo::NameSlot;
@@ -57,6 +58,7 @@ impl Controller {
         };
         let mut pumps = Vec::new();
         let mut routes = Vec::new();
+        let mut why = Vec::new();
         for link in links {
             if link.sensor.is_none() && !settings.mode(link.fan).controls_itself() {
                 continue;
@@ -91,12 +93,23 @@ impl Controller {
             if !routes.contains(&route) {
                 routes.push(route);
             }
+            if !why.contains(&link.output) {
+                why.push(link.output);
+            }
         }
         if !pumps.is_empty() {
-            pumps.insert(0, tr(
-                "The unverified poweradjust 3 output reading can affect pump speed. \
-                 Before removing a link, check that the underlying controller can run the pump safely without it.",
-            ));
+            for output in why {
+                pumps.insert(0, tr(match output {
+                    UnprovenOutput::Poweradjust3 => tr_later(
+                        "The unverified poweradjust 3 output reading can affect pump speed. \
+                         Before removing a link, check that the underlying controller can run the pump safely without it.",
+                    ),
+                    UnprovenOutput::Aquaero4SetPower => tr_later(
+                        "“Set power” of an aquaero 4, a stored setting, can affect pump speed. \
+                         Before removing a link, check that the underlying controller can run the pump safely without it.",
+                    ),
+                }));
+            }
             pumps.extend(routes);
         }
         octo.set_poweradjust_warning(pumps.join("\n").into());

@@ -708,3 +708,43 @@ fn saving_never_touches_an_existing_folder() {
     assert_eq!(fs::read(second.join("setups/x.json")).unwrap(), b"{}");
     fs::remove_dir_all(parent).unwrap();
 }
+
+#[test]
+fn the_serial_and_names_an_aquaero_4_reports_never_reach_the_copy() {
+    let reports = [12345 << 16 | 42, 12345 << 16 | 42].map(aquaero4::made_up);
+    let recording = Recording {
+        place: 1,
+        product: AQUAERO_4,
+        product_name: "aquaero 4".into(),
+        stream: (0..).zip(reports.map(|r| r.to_vec())).collect(),
+        ..Recording::default()
+    };
+    for unexplained in [false, true] {
+        let options = Publish {
+            unexplained,
+            ..options()
+        };
+        let package = public(
+            std::slice::from_ref(&recording),
+            &Answers::default(),
+            &options,
+        )
+        .unwrap();
+        assert!(package.changes.iter().any(|line| line.contains("names")));
+        for (name, data) in &package.files {
+            let text = String::from_utf8_lossy(data);
+            for private in [
+                "3039002a",
+                "526164",
+                "Radiator",
+                "Water",
+                "12345-00042",
+                ",82]",
+            ] {
+                assert!(!text.contains(private), "{name}: {text}");
+            }
+        }
+        let status = file(&package, "fixtures/aquaero4-0/status.jsonl");
+        assert_eq!(!status.is_empty(), unexplained);
+    }
+}

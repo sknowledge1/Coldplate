@@ -48,7 +48,7 @@ after the advertised status length when `0x0C` is 1038 bytes.
 | 2007–2099 | 871 bytes per pyquaero, seen #13 |
 | ≥2100 | 903 per pyquaero. On 2104 offsets look plausible and tail is zero except 1 at `0x380` (hwmon captures, #144). |
 | Structure 1013 | Fan block one byte later, settings 2428 bytes on 1027–1030 (pyquaero, aerotools). Flow calibration `0x1A0`. aerotools also found a 5 descriptor with 2247 bytes after ID for `0x0B`. Status 661 bytes on 1028–1030, later 709 (1036 tested, pyquaero). |
-| aquaero 4 | Independent `0c70:f0b0`, one interface, 552-byte status, unsupported |
+| aquaero 4 | Independent `0c70:f0b0`, see [aquaero 4](#aquaero-4) |
 
 ### Identity and time
 
@@ -309,3 +309,41 @@ The aquaero listed QUADRO 1 at 50..53.
 | Flow 1 → 3 (`0xFD`) | Both zero |
 | Fans 1–4 → 5–8 | Same rpm, output and voltage. Current and power within 3 mA and 0.04 W. Slots 5–7 held `0059`, 8 held `0041`, 9–12 held `FFFF`. |
 | Fans 1–4 → 5–8, #68 | Same rpm in all 10 concurrent samples over about 10 s, two fans turning. The QUADRO reported address 28. |
+
+## aquaero 4
+
+Everything here is **reported**. No real aquaero 4 was read.
+[aerotools](https://github.com/lynix/aerotools/tree/7109ba7a67416bb6f532cc42ccbeea260c622569)
+and [aquaero-info](https://github.com/arne-fuchs/Aquaero-Commandline-Tool/tree/8d77b83071420469670fa7851676e7e841d5b19a)
+describe the same places, but both follow the manufacturer's old layout.
+Their agreement confirms how to read it, not the device.
+
+`0c70:f0b0` has one interface and no USB serial number. Its input is exactly
+552 bytes without a report ID, so offsets start at 0. Words are big-endian.
+Coldplate opens the device for reading and never sends the 376-byte output.
+
+| Offset | Field |
+|---|---|
+| `0x000`, `0x02C`, `0x037` | Names of fans 1–4, flow and sensors 1–6, 11 bytes each. The device name at `0x079` has 9. They end at the first zero. `E1` ä, `E2` ß, `E4` µ, `EF` ö, `F5` ü. |
+| `0x082` | Active profile, 0 or 1 |
+| `0x0C6` | Set power of fans 1–4, one byte each, 255 is 100 %. A setting, not a measured output. Whether it follows automatic control is **open**. |
+| `0x0D2` | Flow mode. Bit 0 shows l/min, bit 1 uses fan input 4 as a second flow sensor. |
+| `0x171..174` | Hour, minute, second, weekday from Sunday as 0 |
+| `0x1BA` | Speeds of fans 1–4 in rpm. No missing code is known, so 0 can also mean an empty output. |
+| `0x1C2` | Flow in 0.01. 20000 means missing in aerotools, 0 in aquaero-info. Coldplate hides 20000 and shows 0. The unit with mode bit 0 set is **open**. |
+| `0x1CC` | Temperatures 1–6 in 0.1 °C, unsigned. 20000 means not connected. Values below 0 °C are **open**. |
+| `0x1F9` | Firmware name, 6 bytes |
+| `0x200`, `0x202`, `0x206` | System, firmware and hardware version, each divided by 100 |
+| `0x208` | Serial number, two words |
+
+[The parser](../../crates/coldplate-proto/src/aquaero4.rs) also holds the
+places of stored settings, alarms and display options. No page shows them yet.
+The two projects disagree on the scale of the flow alarm limits at `0x0D4`.
+
+The report has no checksum. Coldplate drops any other length, a clock out of
+range and an unprintable firmware name. It accepts a unit after two reports in
+a row that agree. Serial number and firmware name must match and the profile be valid.
+Temperatures above 150 °C show no reading. That limit is Coldplate's own.
+
+Still needed is a read-only report beside the display of a real unit, with one
+unconnected sensor, flow at rest and running, and a fan in each mode.

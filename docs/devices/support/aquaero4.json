@@ -1,6 +1,12 @@
 {
   "device": "aquaero 4.00",
   "order": 80,
-  "coverage": "No",
-  "hardware": []
+  "coverage": "In progress",
+  "hardware": [],
+  "checks": [
+    {
+      "part": "aquaero 4.00",
+      "result": "Simulated only, with the [report layout](docs/devices/aquaero-protocol.md#aquaero-4) from other projects. No real aquaero 4 was tested. Its readings, flow unit, stored set power and the time between reports remain unverified."
+    }
+  ]
 }

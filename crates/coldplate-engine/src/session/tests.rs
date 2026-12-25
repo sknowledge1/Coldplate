@@ -508,6 +508,7 @@ fn seen_device(product: u16, serial: &str, name: &str) -> SeenDevice {
         aquaero: None,
         quadro_target: None,
         leak_feed: None,
+        aquaero4: None,
     }
 }
 

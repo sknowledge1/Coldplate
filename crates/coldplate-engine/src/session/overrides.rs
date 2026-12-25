@@ -1,4 +1,5 @@
 use coldplate_ipc::i18n::{tr, tr_static, trf};
+use coldplate_ipc::pumps::UnprovenOutput;
 use coldplate_ipc::values::{self, Source};
 use coldplate_ipc::{Event, FanOverride, InputControl, InputValue, Unit};
 use coldplate_proto::octo::{
@@ -28,10 +29,15 @@ impl Session {
                 )
             };
             let old = controls(&self.config);
-            if controls(config).iter().any(|link| !old.contains(link)) {
-                return Err(tr(
-                    "Reconnect the OCTO to check which outputs drive pumps before linking the unverified poweradjust 3 output reading.",
-                ));
+            if let Some(link) = controls(config).iter().find(|link| !old.contains(link)) {
+                return Err(match link.output {
+                    UnprovenOutput::Poweradjust3 => tr(
+                        "Reconnect the OCTO to check which outputs drive pumps before linking the unverified poweradjust 3 output reading.",
+                    ),
+                    UnprovenOutput::Aquaero4SetPower => tr(
+                        "Reconnect the OCTO to check which outputs drive pumps before linking “Set power” of an aquaero 4.",
+                    ),
+                });
             }
             return Ok(());
         };
@@ -50,11 +56,19 @@ impl Session {
         if !next.is_empty() {
             let old = links(&self.config, &device.settings);
             if let Some(link) = next.iter().find(|link| !old.contains(link)) {
-                // i18n: {0} is the output number of the affected pump
-                return Err(trf(
-                    "The poweradjust 3 output reading is unverified. Choose another source for the pump on output {0} or the fan it follows.",
-                    &[&link.pump.number()],
-                ));
+                let pump = link.pump.number();
+                return Err(match link.output {
+                    // i18n: {0} is the output number of the affected pump
+                    UnprovenOutput::Poweradjust3 => trf(
+                        "The poweradjust 3 output reading is unverified. Choose another source for the pump on output {0} or the fan it follows.",
+                        &[&pump],
+                    ),
+                    // i18n: {0} is the output number of the affected pump
+                    UnprovenOutput::Aquaero4SetPower => trf(
+                        "“Set power” of an aquaero 4 is a stored setting, not a measured output. Choose another source for the pump on output {0} or the fan it follows.",
+                        &[&pump],
+                    ),
+                });
             }
         }
         Ok(())

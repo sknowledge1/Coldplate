@@ -422,6 +422,7 @@ pub fn measured_decimals(id: &str, unit: Unit) -> usize {
     if id.starts_with("quadro/")
         || id.starts_with("aquaero/")
         || id.starts_with("aquaero-usb/")
+        || id.starts_with("aquaero4/")
         || id.starts_with("leakshield/")
     {
         return match unit {

@@ -201,3 +201,22 @@ fn a_spare_poweradjust_block_only_counts_when_wired_to_the_output() {
     );
     refused(handle(&mut f, graph(3)));
 }
+
+#[test]
+fn set_power_of_an_aquaero_4_cannot_drive_a_pump() {
+    let power = "host/aquaero4/0123456789abcdef/set-power/fan1";
+    let mut f = with_pump();
+    assert_eq!(handle(&mut f, scale(6, power)).reply, [Event::Done]);
+    for fan in [7, 8] {
+        let answer = handle(&mut f, scale(fan, power));
+        assert!(
+            matches!(&answer.reply[..], [Event::Failed { message }] if message.contains("Set power")),
+            "{:?}",
+            answer.reply
+        );
+    }
+    assert_eq!(handle(&mut f, mirror(power)).reply, [Event::Done]);
+    let answer = handle(&mut f, scale(7, "host/virtual/mirror"));
+    assert!(matches!(&answer.reply[..], [Event::Failed { .. }]));
+    assert!(f.session.config.play.overrides[6].is_none());
+}

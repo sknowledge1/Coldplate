@@ -740,6 +740,40 @@ pub struct AquaeroStatus {
     pub hardware: u16,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", default)]
+pub struct Aquaero4Status {
+    pub firmware: String,
+    pub hardware: String,
+    pub connected: Vec<u8>,
+    pub sensors: Vec<String>,
+    pub flow: String,
+    pub fans: Vec<String>,
+    pub flow_unit_unconfirmed: bool,
+    pub fan_4_measures_flow: bool,
+}
+
+impl From<&coldplate_proto::aquaero4::Status> for Aquaero4Status {
+    fn from(status: &coldplate_proto::aquaero4::Status) -> Self {
+        use coldplate_proto::aquaero4::{Temperature, revision};
+
+        Self {
+            firmware: revision(status.firmware),
+            hardware: revision(status.hardware),
+            connected: (1..)
+                .zip(&status.sensors)
+                .filter(|(_, sensor)| sensor.temperature != Temperature::NotConnected)
+                .map(|(number, _)| number)
+                .collect(),
+            sensors: status.sensors.iter().map(|s| s.name.clone()).collect(),
+            flow: status.flow_name.clone(),
+            fans: status.fans.iter().map(|fan| fan.name.clone()).collect(),
+            flow_unit_unconfirmed: status.flow_unit_unconfirmed(),
+            fan_4_measures_flow: status.fan_4_measures_flow(),
+        }
+    }
+}
+
 impl From<coldplate_proto::aquaero::Status> for AquaeroStatus {
     fn from(status: coldplate_proto::aquaero::Status) -> Self {
         Self {
@@ -786,6 +820,8 @@ pub struct SeenDevice {
     pub quadro_target: Option<quadro::Target>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leak_feed: Option<leakshield::Feed>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aquaero4: Option<Aquaero4Status>,
 }
 
 impl SeenDevice {
@@ -818,6 +854,7 @@ impl SeenDevice {
             software_sent: Vec::new(),
             quadro_target: None,
             leak_feed: None,
+            aquaero4: None,
         })
     }
 }
