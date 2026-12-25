@@ -228,9 +228,9 @@ You can share a virtual copy of your devices for our tests in two ways.
 - On **Sensors**, assign a computer temperature to a software sensor.
   If the OCTO cannot save the name, the source stays unchanged.
   Check the name and any pending save before choosing the source again.
-  Temperatures and percentages keep two decimals. Other values are sent
-  as whole numbers. A software sensor cannot receive its own value back
-  through virtual sensors or another controller.
+  Temperatures and percentages keep two decimals, a flow keeps one.
+  Other values are sent as whole numbers. A software sensor cannot
+  receive its own value back through virtual sensors or another controller.
   Select that sensor on Fans. To map another unit, use a
   [virtual sensor](02_automation-behaviour.md#choosing-a-fallback-value)
   with a Table and a °C output.
@@ -478,7 +478,7 @@ waits for its OCTO holds it back too. Restarting the computer uses the new versi
 | Global profile and input values | They stay, also when rules chose the profile. Its actions do not run again. |
 | Web page | It forgets its **Undo** steps and which curve a fan set by hand had before. |
 | A Flatpak service that does not answer | The old one returns after about 20 seconds and keeps running until the computer restarts. |
-| An AppImage service that does not start | The old file is gone. systemd tries the new one again. Without systemd, open Coldplate. |
+| An AppImage service that does not start, or stops answering within its first seconds | The old AppImage and its settings return, usually within 15 seconds. The event log and a notification name the version. It is not installed by itself again. To try it once more, install it by hand. |
 | Safe mode | The service waits until you restart it. |
 
 The event log names each installed version and each restart.
