@@ -35,6 +35,10 @@ pub(super) struct State {
     saves: saves::Saves,
 }
 
+fn reviews(field: &str) -> bool {
+    matches!(field, "review" | "previous" | "original")
+}
+
 fn update_for_pages() -> String {
     tr("Update the Coldplate service to change these D5 NEXT settings.")
 }
@@ -408,7 +412,7 @@ impl Controller {
         setup.lights = lights(draft, protocol);
         setup.light_changes = profile::effect_rows(&before, draft).as_slice().into();
         setup.warning = result.err().unwrap_or_default().into();
-        setup.review = field == "review" && setup.lights_changed && setup.warning.is_empty();
+        setup.review = reviews(field) && setup.lights_changed && setup.warning.is_empty();
         app.set_d5_setup(setup);
     }
 

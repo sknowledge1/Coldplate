@@ -212,7 +212,8 @@ export component Collector inherits Window {
                 Card {
                     Label { text: @tr("We’ll read your connected Aqua Computer devices for about {} seconds.", root.longer || root.copy ? 120 : root.seconds); }
                     if !root.copy: Label { text: @tr("The report includes models, firmware, sensor readings and selected settings. You choose which devices to include."); muted: true; }
-                    Label { text: @tr("No serial numbers or custom names. Nothing is changed or sent without your yes."); strong: true; }
+                    if !root.copy: Label { text: @tr("No serial numbers or custom names. Nothing is changed or sent without your yes."); strong: true; }
+                    if root.copy: Label { text: @tr("No serial numbers. Names you typed can remain. Nothing is changed or sent without your yes."); strong: true; }
                 }
                 if root.can-copy: Card {
                     CheckBox {

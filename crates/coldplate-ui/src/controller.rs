@@ -1026,6 +1026,7 @@ impl Controller {
             .apply_setup(allow_low, None));
         app.on_setup_chart(quadro::plot);
         app.on_nearest_setup_point(quadro::nearest);
+        app.on_setup_point_with(quadro::point_with);
         connect!(c, app, on_open_screenshots, |this| this
             .open_folder_of("screenshots"));
         connect!(c, play, on_set_service_setting, |this, key, value| this
@@ -1370,6 +1371,7 @@ impl Controller {
         self.profiles_saved.clear();
         self.profile_names.clear();
         self.profile_matches = true;
+        self.refresh_service_settings();
         self.refresh_profiles();
         self.description.clear();
         self.flow_small_fittings = false;
@@ -1941,7 +1943,11 @@ impl Controller {
             } => {
                 self.profiles_saved = saved;
                 self.profile_names = names;
+                let changed = self.profile_matches != device_matches_active;
                 self.profile_matches = device_matches_active;
+                if changed {
+                    self.refresh_service_settings();
+                }
                 self.refresh_profiles();
                 self.refresh_profiles_page();
             }
@@ -2364,21 +2370,23 @@ impl Controller {
             return;
         };
         let source = (!id.is_empty()).then(|| id.to_string());
-        self.send_host_source(sensor, source, false);
+        self.ask_before_feed(Request::SetSoftwareSensor {
+            sensor,
+            source,
+            confirmed: false,
+        });
     }
 
     fn set_software_scale(&mut self, sensor: i32, scale: i32, offset: i32) {
         let Ok(sensor) = u8::try_from(sensor) else {
             return;
         };
-        self.send(
-            Request::SetSoftwareSensorScale {
-                sensor,
-                scale: f64::from(scale) / 1000.0,
-                offset: f64::from(offset) / 1000.0,
-            },
-            Awaiting::Other,
-        );
+        self.ask_before_feed(Request::SetSoftwareSensorScale {
+            sensor,
+            scale: f64::from(scale) / 1000.0,
+            offset: f64::from(offset) / 1000.0,
+            confirmed: false,
+        });
     }
 
     fn set_flow_sensor(&mut self, sensor: i32, coolant: i32, fittings: i32) {

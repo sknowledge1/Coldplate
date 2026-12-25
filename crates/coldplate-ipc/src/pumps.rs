@@ -3,7 +3,7 @@ use coldplate_proto::octo::{Fan, FanMode, NameSlot, Names, Setting, Settings, So
 use crate::graph::{Graph, Input, Kind};
 use crate::i18n::trf;
 use crate::values::{self, Source};
-use crate::{FanOverride, HostSensorInfo, Request, is_pump};
+use crate::{FanOverride, HostSensorInfo, Request, SensorScaling, is_pump};
 
 pub fn loses_protection(before: Option<bool>, after: Option<bool>, name: &str) -> bool {
     is_pump(before, name) && !is_pump(after, name)
@@ -266,6 +266,14 @@ pub fn could_lower(now: &FanOverride, next: &FanOverride) -> bool {
             .any(|((old, old_source), (new, new_source))| old_source != new_source || new < old)
 }
 
+pub fn confirm_feed(request: &mut Request, shown: bool) {
+    if let Request::SetSoftwareSensor { confirmed, .. }
+    | Request::SetSoftwareSensorScale { confirmed, .. } = request
+    {
+        *confirmed = shown;
+    }
+}
+
 pub fn affected_pump(pump: Fan) -> String {
     // i18n: {0} is the number of an OCTO output marked as a pump
     trf(
@@ -396,21 +404,38 @@ impl<'a> Marks<'a> {
             .filter(|_| could_lower(now, next))
     }
 
-    pub fn slowed_by_source(
+    pub fn slowed_by_feed(
         &self,
-        sensor: SoftwareSensor,
-        now: Option<&str>,
-        next: Option<&str>,
+        request: &Request,
+        sources: &[Option<String>],
+        scaling: &[SensorScaling],
         host: &[HostSensorInfo],
     ) -> Vec<String> {
-        if now == next {
+        let (number, source, scaled) = match request {
+            Request::SetSoftwareSensor { sensor, source, .. } => (*sensor, source.as_deref(), None),
+            Request::SetSoftwareSensorScale {
+                sensor,
+                scale,
+                offset,
+                ..
+            } => (*sensor, None, Some((*scale, *offset))),
+            _ => return Vec::new(),
+        };
+        let Some(sensor) = SoftwareSensor::from_number(usize::from(number)) else {
+            return Vec::new();
+        };
+        let now = sources.get(sensor.index()).and_then(Option::as_deref);
+        let old = scaling.get(sensor.index()).copied().unwrap_or_default();
+        let rescaled = now.is_some() && scaled.is_some_and(|next| next != (old.scale, old.offset));
+        if !rescaled && (scaled.is_some() || now == source) {
             return Vec::new();
         }
-        let feeds = next.is_some_and(|id| {
-            let found = host.iter().find(|one| one.id == id);
-            values::can_feed_device(id)
-                && found.is_some_and(|one| values::fed_in_hundredths(one.unit))
-        });
+        let feeds = rescaled
+            || source.is_some_and(|id| {
+                let found = host.iter().find(|one| one.id == id);
+                values::can_feed_device(id)
+                    && found.is_some_and(|one| values::fed_in_hundredths(one.unit))
+            });
         let source = i32::try_from(SOFTWARE_SOURCE_FIRST + sensor.index()).ok();
         let question = |pump: Fan| {
             let leader = *chain(self.settings, pump).last()?;

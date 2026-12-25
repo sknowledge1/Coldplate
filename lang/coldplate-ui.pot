@@ -9424,6 +9424,10 @@ msgstr ""
 msgid "No serial numbers or custom names. Nothing is changed or sent without your yes."
 msgstr ""
 
+#: collect_devices/source/collector.slint
+msgid "No serial numbers. Names you typed can remain. Nothing is changed or sent without your yes."
+msgstr ""
+
 #. the first choice of the sound an output action plays
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "No sound"
@@ -10220,6 +10224,10 @@ msgstr ""
 
 #: collect_devices/source/send.slint
 msgid "Open Page"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/settings/service.rs
+msgid "Open Profiles"
 msgstr ""
 
 #. opens Coldplate's page on GitHub in the web browser
@@ -12582,10 +12590,6 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Rounded corners"
-msgstr ""
-
-#: crates/coldplate-ipc/src/curve.rs
-msgid "Rounding the step puts the last curve point above 110 °C. Lower the maximum temperature."
 msgstr ""
 
 #. the input of a table's row; {0} is the row's number. The row's output follows it under "output"
@@ -15046,6 +15050,10 @@ msgstr ""
 #. the title of a notification
 #: crates/coldplate-engine/src/session/scales.rs
 msgid "The OCTO's flow reading was corrected"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/settings/service.rs
+msgid "The OCTO's settings differ from the active profile now. Coldplate can replace them at the OCTO's next start. To keep them, press “Save Device Settings Into This Profile” at the active profile."
 msgstr ""
 
 #. a line of the event log; the System page is a page of the window
@@ -17791,6 +17799,11 @@ msgstr ""
 #. shown under a hotkey from an old settings file that loads one of the device's own profiles itself
 #: crates/coldplate-ui/src/controller/settings/hotkeys.rs
 msgid "This hotkey comes from an old settings file. Pressing it still loads a device profile. To edit the hotkey, remove the device profile action first. You cannot add it back. You can use a global profile to load a device profile instead."
+msgstr ""
+
+#. {0} is the number of a profile, 1 to 4
+#: crates/coldplate-ui/ui/workflow-backups.slint
+msgid "This import switches to profile {0} but is not stored in it. To store it, press “Save Device Settings Into This Profile” for profile {0} on the Profiles page afterwards."
 msgstr ""
 
 #: collect_devices/source/trial/keep.rs
@@ -22576,4 +22589,9 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session/overrides.rs
 msgid "“Set power” of an aquaero 4 is a stored setting, not a measured output, so it cannot trigger an output action that sets an input or loads a profile."
+msgstr ""
+
+#. a note under "When no rule holds"; {0} is the name of the default global profile
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
+msgid "“{0}” loads no device profile on this OCTO. When no rule holds, the OCTO keeps the settings it has, even if the water gets warmer. To change that, choose “{0}” above and add an action that loads the device profile with your usual settings. It runs the next time “{0}” is loaded. To change the fans now, choose a profile on the OCTO's Profiles page."
 msgstr ""

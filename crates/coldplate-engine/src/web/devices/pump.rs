@@ -148,12 +148,8 @@ impl D5Next {
                 high,
                 shape,
             } => {
-                let limits = curve::LOWEST..=curve::HIGHEST;
-                if !limits.contains(from) || !limits.contains(to) || to - from < 100 {
-                    return Err(tr("The curve ends below where it begins."));
-                }
                 let powers = [*low, *high].map(|power| power.clamp(0, 10_000));
-                let (points, startup) = curve::automatic(*from, *to, powers[0], powers[1], *shape);
+                let (points, startup) = curve::made(*from, *to, powers[0], powers[1], *shape)?;
                 let now = curve_of(&settings, channel_of(*fan)?);
                 let mut changes = curve_changes(&now, &points);
                 changes.push(change((FanField::Startup, startup)));

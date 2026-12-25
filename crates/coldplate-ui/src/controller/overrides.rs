@@ -1,8 +1,10 @@
 use coldplate_ipc::i18n::{tr, tr_later, tr_static, trf};
-use coldplate_ipc::pumps::{Marks, affected_pump, follows_set_power, reads_set_power};
+use coldplate_ipc::pumps::{
+    Marks, affected_pump, confirm_feed, follows_set_power, reads_set_power,
+};
 use coldplate_ipc::values::{self, Source};
 use coldplate_ipc::{FanOverride, Request};
-use coldplate_proto::octo::{Fan, NameSlot, SoftwareSensor};
+use coldplate_proto::octo::{Fan, NameSlot};
 use slint::ComponentHandle;
 
 use super::alarms::AlarmWait;
@@ -341,47 +343,44 @@ impl Controller {
         Marks::new(settings, names, &self.pump_marks).slowed_by_override(output, &now, &next)
     }
 
-    pub(super) fn send_host_source(&mut self, sensor: u8, source: Option<String>, confirmed: bool) {
-        let lines = if confirmed {
-            Vec::new()
+    pub(super) fn ask_before_feed(&mut self, request: Request) {
+        let lines = self.slowed_by_feed(&request);
+        if lines.is_empty() {
+            self.send_feed(request, false);
         } else {
-            self.slowed_by_source(sensor, source.as_deref())
-        };
-        if !lines.is_empty() {
-            self.ask_about_alarms(AlarmWait::Source { sensor, source }, &lines.join("\n"));
-            return;
+            self.ask_about_alarms(AlarmWait::Feed(request), &lines.join("\n"));
         }
-        self.names_in_flight += 1;
-        self.send(
-            Request::SetSoftwareSensor {
-                sensor,
-                source,
-                confirmed,
-            },
-            Awaiting::Name,
-        );
     }
 
-    fn slowed_by_source(&self, sensor: u8, next: Option<&str>) -> Vec<String> {
-        let (Some(settings), Some(names), Some(sensor)) = (
-            self.confirmed.as_ref(),
-            self.names_confirmed.as_ref(),
-            SoftwareSensor::from_number(usize::from(sensor)),
-        ) else {
+    pub(super) fn send_feed(&mut self, mut request: Request, shown: bool) {
+        confirm_feed(&mut request, shown);
+        let awaiting = if matches!(request, Request::SetSoftwareSensor { .. }) {
+            self.names_in_flight += 1;
+            Awaiting::Name
+        } else {
+            Awaiting::Other
+        };
+        self.send(request, awaiting);
+    }
+
+    fn slowed_by_feed(&self, request: &Request) -> Vec<String> {
+        let (Some(settings), Some(names)) =
+            (self.confirmed.as_ref(), self.names_confirmed.as_ref())
+        else {
             return Vec::new();
         };
         let (feeds, sensors) = (&self.host_sources, self.play.confirmed_sensors());
-        if next.is_some_and(|id| reads_set_power(&format!("host/{id}"), feeds, sensors)) {
+        if let Request::SetSoftwareSensor {
+            source: Some(id), ..
+        } = request
+            && reads_set_power(&format!("host/{id}"), feeds, sensors)
+        {
             return Vec::new();
         }
-        let now = self
-            .host_sources
-            .get(sensor.index())
-            .and_then(Option::as_deref);
-        Marks::new(settings, names, &self.pump_marks).slowed_by_source(
-            sensor,
-            now,
-            next,
+        Marks::new(settings, names, &self.pump_marks).slowed_by_feed(
+            request,
+            &self.host_sources,
+            &self.host_scaling,
             &self.host_sensors,
         )
     }
