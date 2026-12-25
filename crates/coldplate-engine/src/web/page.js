@@ -577,6 +577,7 @@ async function change(body, text, wants = {}, words) {
     want(key, value, { body });
   }
   refresh();
+  const problem = S.problem;
   S.running = ask(body, words);
   const answer = await S.running;
   const ok = Boolean(answer && answer.ok);
@@ -596,7 +597,9 @@ async function change(body, text, wants = {}, words) {
     } else if (body.do !== "undo") {
       S.undo = [];
     }
-    tell(text);
+    if (S.problem === problem) {
+      tell(text);
+    }
   }
   refresh();
   return answer;
