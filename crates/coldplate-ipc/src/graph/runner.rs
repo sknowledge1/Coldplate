@@ -18,6 +18,7 @@ struct Memory {
     past: VecDeque<f64>,
     phase: f64,
     held: Option<f64>,
+    stood_in: bool,
     was_high: bool,
     seconds: f64,
     started: bool,
@@ -292,6 +293,29 @@ impl Runner {
             };
             let record = self.records[index];
             let beside = |position: &usize| record.is_none() || self.records[*position] != record;
+            let outside: Vec<usize> = (0..graph.blocks.len())
+                .filter(|&member| record.is_some() && self.records[member] == record)
+                .flat_map(|member| {
+                    let block = &graph.blocks[member];
+                    (0..block.kind.ports().len()).filter_map(move |port| source(block, port))
+                })
+                .filter(beside)
+                .collect();
+            let stands_in = outside.iter().any(|&from| {
+                matches!(graph.blocks[from].kind, Kind::Source { .. })
+                    && !self.missing[from]
+                    && self.memories[from].held.is_none()
+            });
+            if let Some(holder) = record
+                && !stands_in
+                && std::mem::take(&mut self.memories[holder].stood_in)
+            {
+                for (output, member) in self.outputs.iter_mut().zip(&self.records) {
+                    if *member == record {
+                        *output = f64::NAN;
+                    }
+                }
+            }
             let gone: Vec<bool> = (0..ports.len())
                 .map(|port| {
                     wired(port)
@@ -318,13 +342,7 @@ impl Runner {
             let input = |port: usize| taken.get(port).copied().unwrap_or(f64::NAN);
             let lost = |port: usize| gone.get(port).copied().unwrap_or(false);
             let mut marked = match block.kind {
-                _ if record.is_some() => (0..graph.blocks.len()).any(|member| {
-                    let block = &graph.blocks[member];
-                    self.records[member] == record
-                        && (0..block.kind.ports().len())
-                            .filter_map(|port| source(block, port))
-                            .any(|from| beside(&from) && self.missing[from])
-                }),
+                _ if record.is_some() => outside.iter().any(|&from| self.missing[from]),
                 Kind::Switch if !lost(2) => lost(if high(input(2)) { 1 } else { 0 }),
                 _ => gone.contains(&true),
             };
@@ -499,6 +517,14 @@ impl Runner {
                         b
                     } else {
                         a
+                    }
+                }
+                Kind::Memory | Kind::Storage if stands_in => {
+                    memory.stood_in = true;
+                    if a.is_finite() && high(b) {
+                        a
+                    } else {
+                        memory.held.unwrap_or(nothing)
                     }
                 }
                 Kind::Memory => {

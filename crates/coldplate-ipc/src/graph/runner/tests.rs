@@ -119,3 +119,24 @@ fn a_loop_that_limits_or_sets_its_memory_is_no_record() {
         assert_eq!(records(&graph), [None; 5]);
     }
 }
+
+#[test]
+fn a_fallback_before_the_first_reading_is_shown_but_not_stored() {
+    for (stored, best) in [(None, 35.0), (Some(90.0), 90.0)] {
+        for ids in ORDERS {
+            let graph = record(ids, Kind::Larger, Missing::Fallback);
+            let mut world = Reading(
+                None,
+                stored.map(|value| (ids[0], value)).into_iter().collect(),
+            );
+            let seen = run(
+                &graph,
+                &mut world,
+                &[(6, None), (1, Some(35.0)), (6, Some(30.0))],
+            );
+            assert_eq!(seen[3..6], [Some(100.0); 3], "{ids:?} {seen:?}");
+            assert_eq!(seen[10..], [Some(best); 3], "{ids:?} {seen:?}");
+            assert_eq!(world.1[&ids[0]], best);
+        }
+    }
+}

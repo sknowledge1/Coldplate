@@ -70,10 +70,14 @@ block to the output. **Minimum** keeps a lowest value. The record survives a
 restart. With **No value**, the sensor has no value while a source is
 missing, then goes on with its record.
 
-A fallback counts as a reading. The usual 100 stays as the highest value for
-good if a reading is missing longer than the fallback time or arrives after
-the service starts. A USB device such as the D5 NEXT can be that late at every
-start. Choose **No value** for its source.
+Before the first reading of a source, its fallback is shown but not kept.
+Later a fallback counts as a reading. The usual 100 stays as the highest
+value for good if a reading is missing longer than the fallback time. Choose
+**No value** to avoid that.
+
+To start a record again, for example after an old 100, wire the reading to
+both inputs of **Maximum** or **Minimum**. After ten seconds wire the block
+back.
 
 ### Testing a data source
 
