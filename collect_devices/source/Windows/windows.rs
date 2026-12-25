@@ -6,7 +6,6 @@ use coldplate_i18n::tr_later;
 
 use crate::collect::{ReadPages, Reader, Target};
 use crate::copy::Source;
-use crate::families;
 use crate::folder::EVERY;
 use crate::rebuild::{configuration, descriptor_set, lengths, platform, report_descriptor};
 use crate::record::{Fault, Kind, Missing, Recording};
@@ -244,22 +243,4 @@ impl Reader for Vendor {
     fn feature(&self, id: u8, _: usize) -> Result<Vec<u8>, Fault> {
         self.report(id)
     }
-}
-
-fn compared(recording: &Recording) -> Vec<u8> {
-    let family = families::of(recording);
-    let listed = recording.reports.get(&recording.interface);
-    let reports = listed
-        .into_iter()
-        .flatten()
-        .map(|report| (report.0, report.1));
-    reports
-        .filter(|&(kind, id)| {
-            kind == Kind::Feature
-                && family.reads(id)
-                && family.status != Some((kind, id))
-                && !family.withheld.iter().any(|w| (w.kind, w.id) == (kind, id))
-        })
-        .map(|(_, id)| id)
-        .collect()
 }

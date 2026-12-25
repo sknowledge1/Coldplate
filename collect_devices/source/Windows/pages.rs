@@ -40,6 +40,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use super::Vendor;
+use crate::copy::compared;
 use crate::outline::{Area, Row, Sheet, View, below, chosen, label, outline};
 use crate::record::{Missing, Recording};
 
@@ -79,9 +80,20 @@ impl Halt {
                 &[device],
             ),
             Self::Changed(device) => trf(
-                "A setting of {0} changed while its pages were read, so they are left out. Check the settings in the Windows software.",
+                "A setting of {0} changed while its pages were read, so this reading is not used. Check the settings in the Windows software.",
                 &[device],
             ),
+        }
+    }
+
+    fn why(&self) -> &'static str {
+        match self {
+            Self::Stopped => tr_later("reading them was stopped"),
+            Self::NotOpen => tr_later("the software was not open"),
+            Self::Covered => tr_later("something lay over the software"),
+            Self::Closed => tr_later("the software was closed"),
+            Self::Silent(_) => tr_later("the device did not answer"),
+            Self::Changed(_) => tr_later("a setting changed while they were read"),
         }
     }
 }
@@ -802,7 +814,7 @@ impl Kept {
     fn of(recording: &Recording) -> Option<Self> {
         let device = super::vendor(&recording.key)?;
         let read = |id: u8| device.report(id).ok();
-        let reports: Vec<_> = super::compared(recording)
+        let reports: Vec<_> = compared(recording)
             .into_iter()
             .filter_map(|id| Some((id, read(id)?)))
             .filter(|(id, report)| read(*id).as_ref() == Some(report))
@@ -834,26 +846,21 @@ pub(super) fn read(
     stop: &AtomicBool,
     tell: &mut (dyn FnMut(String) + Send),
 ) -> Result<(), String> {
-    for recording in &mut *recordings {
-        recording.pages = None;
+    for recording in recordings.iter_mut().filter(|r| r.pages.is_none()) {
         recording
             .missing
             .retain(|missing| !missing.what.starts_with(FILE));
     }
+    let mut problems = vec![];
     let done = std::thread::scope(|scope| {
         scope
-            .spawn(|| run(recordings, stop, tell))
+            .spawn(|| run(recordings, stop, tell, &mut problems))
             .join()
             .unwrap_or(Err(Halt::Closed))
     });
     let why = match &done {
         Ok(()) => tr_later("the software did not show this device"),
-        Err(Halt::Stopped) => tr_later("reading them was stopped"),
-        Err(Halt::NotOpen) => tr_later("the software was not open"),
-        Err(Halt::Covered) => tr_later("something lay over the software"),
-        Err(Halt::Closed) => tr_later("the software was closed"),
-        Err(Halt::Silent(_)) => tr_later("the device did not answer"),
-        Err(Halt::Changed(_)) => tr_later("a setting changed while they were read"),
+        Err(halt) => halt.why(),
     };
     for recording in recordings {
         if recording.pages.is_none() && recording.missing.iter().all(|m| m.what != FILE) {
@@ -863,13 +870,19 @@ pub(super) fn read(
             });
         }
     }
-    done.map_err(|halt| halt.text())
+    problems.extend(done.err().map(|halt| halt.text()));
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(problems.join("\n"))
+    }
 }
 
 fn run(
     recordings: &mut [Recording],
     stop: &AtomicBool,
     tell: &mut dyn FnMut(String),
+    problems: &mut Vec<String>,
 ) -> Result<(), Halt> {
     let _com = Com::start().ok_or(Halt::NotOpen)?;
     // SAFETY: a plain value goes in. It holds for this thread only.
@@ -886,6 +899,9 @@ fn run(
         .to_owned();
     let count = software.devices()?.len();
     for n in 0..count {
+        if recordings.iter().all(|recording| recording.pages.is_some()) {
+            break;
+        }
         let mut entry = software.devices()?.into_iter().nth(n).ok_or(Halt::Closed)?;
         if entry.pages.is_empty() {
             software.click(&entry.text)?;
@@ -916,38 +932,56 @@ fn run(
             continue;
         };
         recording.software.clone_from(&version);
-        let Some(kept) = Kept::of(recording) else {
-            recording.missing.push(Missing {
-                what: FILE.into(),
-                why: tr_later("no steady report shows whether reading them changes a setting")
-                    .into(),
-            });
-            continue;
-        };
-        let mut pages = vec![];
-        let mut missing = vec![Missing {
-            what: "pages.jsonl: dialogs, menus and choices".into(),
-            why: tr_later("opening them could change a setting").into(),
-        }];
-        for page in &entry.pages {
-            tell(trf(
-                "Reading the page {0} of {1}…",
-                &[&page.name, &entry.name],
-            ));
-            if software.visit(&page.text)? || entry.pages.len() == 1 {
-                pages.extend(software.page(&page.name, &mut missing)?);
-            } else {
-                missing.push(Missing {
-                    what: format!("pages.jsonl: {}", page.name),
-                    why: tr_later("the software did not open it").into(),
+        match device(&software, &entry, recording, tell) {
+            Err(halt @ (Halt::Silent(_) | Halt::Changed(_))) => {
+                recording.missing.push(Missing {
+                    what: FILE.into(),
+                    why: halt.why().into(),
                 });
+                problems.push(halt.text());
             }
-            kept.check(&entry.name)?;
+            done => done?,
         }
-        software.wait(SETTLED)?;
-        kept.check(&entry.name)?;
-        recording.missing.append(&mut missing);
-        recording.pages = Some(pages);
     }
+    Ok(())
+}
+
+fn device(
+    software: &Software,
+    entry: &Entry,
+    recording: &mut Recording,
+    tell: &mut dyn FnMut(String),
+) -> Result<(), Halt> {
+    let Some(kept) = Kept::of(recording) else {
+        recording.missing.push(Missing {
+            what: FILE.into(),
+            why: tr_later("no steady report shows whether reading them changes a setting").into(),
+        });
+        return Ok(());
+    };
+    let mut pages = vec![];
+    let mut missing = vec![Missing {
+        what: "pages.jsonl: dialogs, menus and choices".into(),
+        why: tr_later("opening them could change a setting").into(),
+    }];
+    for page in &entry.pages {
+        tell(trf(
+            "Reading the page {0} of {1}…",
+            &[&page.name, &entry.name],
+        ));
+        if software.visit(&page.text)? || entry.pages.len() == 1 {
+            pages.extend(software.page(&page.name, &mut missing)?);
+        } else {
+            missing.push(Missing {
+                what: format!("pages.jsonl: {}", page.name),
+                why: tr_later("the software did not open it").into(),
+            });
+        }
+        kept.check(&entry.name)?;
+    }
+    software.wait(SETTLED)?;
+    kept.check(&entry.name)?;
+    recording.missing.append(&mut missing);
+    recording.pages = Some(pages);
     Ok(())
 }
