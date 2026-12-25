@@ -32,6 +32,7 @@ pub mod leakshield;
 mod logread;
 mod logwrite;
 mod mail;
+pub mod motion;
 mod mqtt;
 mod net;
 pub mod notify;

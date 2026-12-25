@@ -15,6 +15,7 @@ mod firmware;
 mod icon;
 mod instance;
 mod logchart;
+mod motion;
 mod pages;
 mod placement;
 mod screenshot;
@@ -1395,6 +1396,7 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
     window_controls(&window);
+    motion::install(&window);
     window.window().on_close_requested({
         let window = window.as_weak();
         move || {

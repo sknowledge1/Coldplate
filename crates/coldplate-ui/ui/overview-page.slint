@@ -255,6 +255,7 @@ export component OverviewPage inherits Rectangle {
                 data: element;
                 index: index;
                 live: !Pages.editing;
+                seen: element-box.x + canvas.content-x < canvas.width && element-box.x + element-box.width + canvas.content-x > 0px && element-box.y + canvas.content-y < canvas.height && element-box.y + element-box.height + canvas.content-y > 0px;
                 pan: root.bench == 4 ? root.swing * element.pan-max : element.pan-max;
                 fraction: root.bench == 4 ? clamp(element.fraction + 0.25 * Math.sin(root.phase * 360deg + index * 40deg), 0, 1) : element.fraction;
             }

@@ -54,6 +54,10 @@ export global Pages {
     callback set-page-setting(key: string, value: string);
     in property <length> grid: 5px;
     callback control-used(index: int, hundredths: int);
+    in property <int> blink-beats;
+    in property <int> turn-beats;
+    pure callback blink-opacity(beats: int) -> float;
+    pure callback turn-degrees(beats: int) -> float;
 }
 
 export global Data {
