@@ -10976,6 +10976,11 @@ msgstr ""
 msgid "Power held for a while"
 msgstr ""
 
+#. stands beside the chart of a fan's power over the last minutes, from 0 to 100
+#: crates/coldplate-ui/ui/fan-parts.slint
+msgid "Power in %"
+msgstr ""
+
 #: collect_devices/source/Linux/testing.rs
 msgid "Power in jumps"
 msgstr ""
@@ -10992,6 +10997,11 @@ msgstr ""
 #: crates/coldplate-engine/src/web/view.rs
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "Power of all fans"
+msgstr ""
+
+#. a screen reader's name for the chart of a fan's power over the last minutes; {0} is the fan, {1} its power, such as 45 %
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Power of {0} over time, now {1}"
 msgstr ""
 
 #. {0} is the number of a power output on an aquaero
