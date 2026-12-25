@@ -535,17 +535,20 @@ impl Session {
         self.check_loops(config)?;
         let old = self.access_in(&self.config).cloned().unwrap_or_default();
         let mut access = self.access_in(config).cloned().unwrap_or_default();
-        if config.play.profiles.profiles != self.config.play.profiles.profiles {
-            access.profiles.retain(|&key| {
-                let i = usize::from(key).wrapping_sub(1);
-                config
-                    .play
-                    .profiles
-                    .profiles
-                    .get(i)
-                    .is_some_and(|p| Some(p) == self.config.play.profiles.profiles.get(i))
-            });
+        let mut before = self.config.play.clone();
+        let now = &config.play.profiles.profiles;
+        if now.len() == before.profiles.profiles.len() {
+            for (before, now) in before.profiles.profiles.iter_mut().zip(now) {
+                if before.actions == now.actions {
+                    before.clone_from(now);
+                }
+            }
         }
+        access.profiles.retain(|&key| {
+            let i = usize::from(key).wrapping_sub(1);
+            now.get(i)
+                .is_some_and(|now| Some(now) == before.profiles.profiles.get(i))
+        });
         access.inputs.retain(|id| {
             config
                 .play
@@ -559,8 +562,8 @@ impl Session {
             entry.access = access.clone();
         }
         let new_profile = access.profiles.difference(&old.profiles).next().is_some();
-        let wiring = config.play != self.config.play
-            || config.software_sensors != self.config.software_sensors;
+        let wiring =
+            config.play != before || config.software_sensors != self.config.software_sensors;
         let mut reached = self.sources(config);
         if new_profile || wiring && !access.profiles.is_empty() {
             for &key in &access.profiles {
