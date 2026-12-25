@@ -1106,6 +1106,9 @@ impl Service {
     }
 
     fn serve(&mut self, commands: &Inbox, earlier: Vec<Command>, begin: &dyn Fn(Instant)) -> bool {
+        if self.stopping() {
+            return true;
+        }
         self.session.started();
         let delay = self.session.start_delay();
         self.work_from = Instant::now() + Duration::from_secs(u64::from(delay));
