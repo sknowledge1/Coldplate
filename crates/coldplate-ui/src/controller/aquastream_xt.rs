@@ -1,5 +1,8 @@
 mod backup;
 
+use std::collections::HashMap;
+
+use coldplate_engine::readings::Source;
 use coldplate_ipc::aquastream_xt::Edit;
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Request, hex};
@@ -32,6 +35,7 @@ pub(super) struct State {
     saved: bool,
     pending_file: Option<backup::FanPower>,
     file_saved: String,
+    saves: HashMap<u32, String>,
 }
 
 fn power(byte: u8) -> String {
@@ -43,6 +47,12 @@ fn power(byte: u8) -> String {
     }
 }
 
+fn unconfirmed() -> String {
+    tr(
+        "The aquastream XT fan power change is unconfirmed. Read the settings again and check the fan before another change.",
+    )
+}
+
 impl Controller {
     pub(super) fn clear_xt(&mut self) {
         self.xt.read = None;
@@ -51,6 +61,14 @@ impl Controller {
             && let Some(window) = self.window.upgrade()
         {
             window.global::<App>().set_xt_setup(XtSetup::default());
+        }
+    }
+
+    pub(super) fn disconnect_xt(&mut self) {
+        self.clear_xt();
+        if !self.xt.saves.is_empty() {
+            self.xt.saves.clear();
+            self.problem(&unconfirmed());
         }
     }
 
@@ -102,10 +120,15 @@ impl Controller {
         self.xt.pending_file = file;
         self.xt.query = self.xt.query.wrapping_add(1);
         let query = self.xt.query;
+        let saving = self.xt.saves.values().any(|saved| *saved == serial);
         window.global::<App>().set_xt_setup(XtSetup {
-            reading: true,
+            reading: !saving,
+            saving,
             ..Default::default()
         });
+        if saving {
+            return;
+        }
         self.send(
             Request::AquastreamXtSettings {
                 serial,
@@ -183,6 +206,7 @@ impl Controller {
         self.xt.query = self.xt.query.wrapping_add(1);
         let query = self.xt.query;
         self.xt.saving = true;
+        self.xt.saves.insert(query, serial.clone());
         self.show_xt();
         self.send(
             Request::AquastreamXtSettings {
@@ -202,6 +226,14 @@ impl Controller {
         (undo, original): (Option<u8>, Option<u8>),
     ) {
         if self.xt.serial.as_deref() != Some(serial) || self.xt.query != query {
+            if self
+                .xt
+                .saves
+                .get(&query)
+                .is_some_and(|saved| saved == serial)
+            {
+                self.end_late_xt_save(query, report.err());
+            }
             return;
         }
         let saving = self.xt.saving;
@@ -211,6 +243,7 @@ impl Controller {
         });
         match settings {
             Ok(settings) => {
+                self.xt.saves.remove(&query);
                 let file = self.xt.pending_file.take();
                 self.xt.read = Some(settings);
                 self.forget_xt_change();
@@ -229,7 +262,25 @@ impl Controller {
         }
     }
 
+    fn end_late_xt_save(&mut self, query: u32, problem: Option<String>) {
+        let Some(serial) = self.xt.saves.remove(&query) else {
+            return;
+        };
+        if let Some(message) = problem {
+            let name = Source::aquastream_xt(&serial).name;
+            self.problem(&trf("{0}: {1}", &[&name, &message]));
+        }
+        if self.xt.serial.as_ref() == Some(&serial) {
+            let file = self.xt.pending_file.take();
+            self.read_xt_for(file);
+        }
+    }
+
     pub(super) fn xt_failure(&mut self, query: u32, message: String) {
+        if self.xt.query != query || self.xt.serial.is_none() {
+            return self.end_late_xt_save(query, Some(message));
+        }
+        self.xt.saves.remove(&query);
         if self.xt.serial.is_some()
             && self.xt.query == query
             && let Some(window) = self.window.upgrade()

@@ -3600,6 +3600,11 @@ msgstr ""
 msgid "Coldplate {0} Is Out"
 msgstr ""
 
+#. a line of the event log and the text of a notification; {0} and {1} are version numbers
+#: crates/coldplate-engine/src/main.rs
+msgid "Coldplate {0} did not start properly, so Coldplate {1} runs again. The newer version is not installed by itself again."
+msgstr ""
+
 #. {0} is a version number
 #: crates/coldplate-ui/src/update.rs
 msgid "Coldplate {0} is available."
@@ -14608,7 +14613,7 @@ msgid "The Coldplate service {0} of the Flatpak is running."
 msgstr ""
 
 #: crates/coldplate-engine/src/d5next.rs
-#: crates/coldplate-ui/src/controller/d5next.rs
+#: crates/coldplate-ui/src/controller/d5next/saves.rs
 msgid "The D5 NEXT alarm change is unconfirmed. The new settings may be active and may persist after a restart. Check cooling and read the pump again before making another change."
 msgstr ""
 
@@ -14706,7 +14711,7 @@ msgid "The D5 NEXT reports no flow, so the flow alarm would go off at once."
 msgstr ""
 
 #: crates/coldplate-engine/src/d5next.rs
-#: crates/coldplate-ui/src/controller/d5next.rs
+#: crates/coldplate-ui/src/controller/d5next/saves.rs
 msgid "The D5 NEXT save is unconfirmed. Check cooling and read the pump again before making another change."
 msgstr ""
 
@@ -14803,6 +14808,7 @@ msgstr ""
 msgid "The OCTO firmware changed while opening the device."
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "The OCTO gets the value times the multiplier, plus the offset. It keeps two decimals of a temperature or percentage, one of a flow and none of other values."
 msgstr ""
@@ -15210,6 +15216,7 @@ msgid "The aquastream XT fan mode is not manual ({0}). Coldplate changes the man
 msgstr ""
 
 #: crates/coldplate-device/src/aquastream_xt.rs
+#: crates/coldplate-ui/src/controller/aquastream_xt.rs
 msgid "The aquastream XT fan power change is unconfirmed. Read the settings again and check the fan before another change."
 msgstr ""
 
@@ -15528,10 +15535,6 @@ msgstr ""
 #: collect_devices/source/Linux/claim.rs
 #: collect_devices/source/Linux/testing.rs
 msgid "The device is not connected."
-msgstr ""
-
-#: crates/coldplate-engine/src/web/page.js
-msgid "The device is sent the value times the multiplier, plus the offset. Temperatures and percentages keep two decimals; other values are sent as whole numbers."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
@@ -17042,6 +17045,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/overrides.rs
 msgid "The unverified poweradjust 3 output reading can affect pump speed. Before removing a link, check that the underlying controller can run the pump safely without it."
+msgstr ""
+
+#. the title of a notification
+#: crates/coldplate-engine/src/main.rs
+msgid "The update did not work"
 msgstr ""
 
 #. {0} and {1} are version numbers
@@ -22182,6 +22190,11 @@ msgstr ""
 msgid "{0}: cannot keep 200 ms between Coldplate programs, so this program keeps its own 200 ms only: {1}"
 msgstr ""
 
+#. shown when somebody typed a number that a setting does not take; {0} is the setting's name, {1} the smallest and {2} the largest value with its unit
+#: crates/coldplate-engine/src/web/page.js
+msgid "{0}: enter a value from {1} to {2}."
+msgstr ""
+
 #. {0} is a device, {1} what was left out, such as settings, {2} the reason
 #: collect_devices/source/folder.rs
 msgid "{0}: left out {1}, {2}."
@@ -22283,9 +22296,11 @@ msgstr ""
 #: crates/coldplate-engine/src/web/view.rs
 #: crates/coldplate-ipc/src/values.rs
 #: crates/coldplate-ui/src/controller.rs
+#: crates/coldplate-ui/src/controller/aquastream_xt.rs
 #: crates/coldplate-ui/src/controller/d5next/display.rs
 #: crates/coldplate-ui/src/controller/d5next/names.rs
 #: crates/coldplate-ui/src/controller/d5next/profile.rs
+#: crates/coldplate-ui/src/controller/d5next/saves.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/highflow/names.rs
