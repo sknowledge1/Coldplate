@@ -170,6 +170,21 @@ export component KeyFocus inherits FocusScope {
     }
 }
 
+export component FieldExit inherits FocusScope {
+    callback left();
+    property <int> asked;
+    property <int> due;
+    out property <bool> leaving: self.asked != self.due;
+    focus-on-click: false;
+    focus-on-tab-navigation: false;
+    public function leave() {
+        self.focus();
+        self.asked += 1;
+    }
+    changed asked => { self.due = self.asked; }
+    changed due => { root.left(); }
+}
+
 export component ListKeys inherits FocusScope {
     in property <int> count;
     in property <int> selected: -1;
@@ -532,6 +547,12 @@ export component NavHeader inherits Rectangle {
 
     touch := TouchArea {
         clicked => {
+            exit.leave();
+        }
+    }
+
+    exit := FieldExit {
+        left => {
             root.clicked();
         }
     }
@@ -644,6 +665,12 @@ export component NavItem inherits Rectangle {
 
     touch := TouchArea {
         clicked => {
+            exit.leave();
+        }
+    }
+
+    exit := FieldExit {
+        left => {
             root.clicked();
         }
     }
@@ -857,6 +884,12 @@ export component FanTile inherits Rectangle {
 
     touch := TouchArea {
         clicked => {
+            exit.leave();
+        }
+    }
+
+    exit := FieldExit {
+        left => {
             root.clicked();
         }
     }
@@ -1071,6 +1104,12 @@ export component Expander inherits Rectangle {
     TouchArea {
         enabled: root.enabled;
         clicked => {
+            exit.leave();
+        }
+    }
+
+    exit := FieldExit {
+        left => {
             root.clicked();
         }
     }
