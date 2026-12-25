@@ -156,6 +156,42 @@ fn a_restart_puts_no_profile_back_when_the_choice_is_nothing() {
     assert_eq!(f.port.settings, older);
 }
 
+#[test]
+fn the_next_start_replaces_kept_settings_unless_they_are_saved_into_the_profile() {
+    for saved in [false, true] {
+        let mut f = fixture();
+        let stored = f.port.settings.clone();
+        handle(&mut f, Request::SaveProfile { profile: 1 });
+        sample_report(&mut f, 1, &before_restart());
+        let mut kept = stored.clone();
+        kept.set(Setting::PowerPreset(pump()), 4100).unwrap();
+        f.port.settings = kept.clone();
+        let events = sample_change(&mut f, 2, &after_restart());
+        let shown = Some(coldplate_ipc::ShownNotice {
+            serial: octo().serial,
+            notice: notice_in(&events).flatten().expect("the user is asked"),
+        });
+        let mut service = f.session.config.service.clone();
+        service.restart = RestartChoice::PutBack;
+        let mut answers = vec![
+            Request::KeepDeviceSettings { shown },
+            Request::SetService { settings: service },
+        ];
+        if saved {
+            answers.push(Request::SaveProfile { profile: 1 });
+        }
+        for answer in answers {
+            assert_eq!(handle(&mut f, answer).reply, [Event::Done]);
+            assert_eq!(f.port.settings, kept, "nothing is written yet");
+        }
+        let mut again = after_restart();
+        again[0x1b] += 1;
+        sample_change(&mut f, 5, &again);
+        let expected = if saved { &kept } else { &stored };
+        assert_eq!(&f.port.settings, expected, "saved {saved}");
+    }
+}
+
 fn stored(f: &Fixture, profile: u8) -> Settings {
     let device = f.session.device.as_ref().unwrap();
     Settings::from_report(&device.profiles.load(profile).unwrap().unwrap()).unwrap()
@@ -220,6 +256,25 @@ fn an_import_goes_into_the_active_profile_and_a_forgotten_alarm_stays_on_in_it()
     handle(&mut f, set("fan8.power", 900));
     assert_eq!(alarm_flags(&f.port), [0x00, 0x80]);
     assert_eq!(stored(&f, 1), f.port.settings);
+}
+
+#[test]
+fn an_import_for_another_profile_is_stored_in_it_only_by_the_save_button() {
+    let mut f = fixture();
+    let first = f.port.settings.clone();
+    handle(&mut f, Request::SaveProfile { profile: 2 });
+    let in_2 = stored(&f, 2);
+    let (mut settings, _) = backup(&f);
+    assert_eq!(crate::profiles::moves_to(&first, &settings), None);
+    settings.set(Setting::ActiveProfile, 2).unwrap();
+    assert_eq!(crate::profiles::moves_to(&first, &settings), Some(2));
+
+    let request = import(&f, &settings, None);
+    assert_eq!(handle(&mut f, request).reply, [Event::Done]);
+    assert_eq!(f.port.settings, settings);
+    assert_eq!(stored(&f, 2), in_2);
+    handle(&mut f, Request::SaveProfile { profile: 2 });
+    assert_eq!(stored(&f, 2), settings);
 }
 
 #[test]
@@ -796,6 +851,7 @@ fn a_queued_edit_cannot_use_the_old_reports_after_a_clock_refusal() {
             Request::SetSoftwareSensor {
                 sensor: 1,
                 source: Some("hwmon/cpu/temp1".into()),
+                confirmed: false,
             },
             Request::ForgetAlarms {
                 alarms: FAN8_ALARM,

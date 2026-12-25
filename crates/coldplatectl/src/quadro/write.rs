@@ -319,7 +319,7 @@ fn curve_notes(
     if last != made.to {
         writeln!(
             text,
-            "Point 16 lands at {} for a requested {}. Each of the 15 steps is rounded to 0.1 K.",
+            "Point 16 lands at {} for a requested {}. Each of the 15 steps is rounded.",
             shown(point, last),
             shown(point, made.to)
         )?;

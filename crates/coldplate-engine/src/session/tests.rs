@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::RwLockReadGuard;
 use std::time::Duration;
 
 use coldplate_device::octo::SAVE_DELAY;
@@ -383,9 +384,11 @@ struct Fixture {
     _dir: tempfile::TempDir,
     config_path: PathBuf,
     done: Rc<RefCell<Vec<String>>>,
+    _no_program_starts: RwLockReadGuard<'static, ()>,
 }
 
 fn fixture() -> Fixture {
+    let no_program_starts = crate::PROGRAM_STARTS.read().unwrap();
     let dir = tempfile::tempdir().unwrap();
     let config_path = dir.path().join("config/engine.toml");
     let host_sensors = vec![
@@ -443,6 +446,7 @@ fn fixture() -> Fixture {
         _dir: dir,
         config_path,
         done,
+        _no_program_starts: no_program_starts,
     }
 }
 
@@ -525,6 +529,7 @@ fn import(f: &Fixture, settings: &Settings, names: Option<&Names>) -> Request {
             settings: hex::encode(settings.as_report()),
             names: names.map(|n| hex::encode(n.as_report())),
             lower: false,
+            floors: Vec::new(),
             alarms: Vec::new(),
         },
     )
@@ -615,6 +620,7 @@ fn feed(f: &mut Fixture, sensor: u8, source: &str) -> Outcome {
     let request = Request::SetSoftwareSensor {
         sensor,
         source: Some(source.into()),
+        confirmed: false,
     };
     f.session.handle(request, Some(&mut f.port), f.start)
 }
@@ -756,6 +762,7 @@ fn load_waiting_behind_the_restart_question(f: &mut Fixture, found: Settings) ->
     let chosen = Request::SwitchGlobalProfile {
         profile: 2,
         again: false,
+        ask: false,
     };
     assert_eq!(f.session.handle(chosen, None, f.start).reply, [Event::Done]);
     let profile_1 = std::mem::replace(&mut f.port.settings, found);

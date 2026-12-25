@@ -592,7 +592,7 @@ pub(super) fn change(
     before: &Settings,
     change: FanChange,
     dir: &Path,
-    check: impl Fn(Option<usize>) -> Result<(), String>,
+    check: impl Fn(Option<usize>, bool) -> Result<(), String>,
 ) -> Result<Settings, String> {
     #[expect(
         clippy::disallowed_methods,

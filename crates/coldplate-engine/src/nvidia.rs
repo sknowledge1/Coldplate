@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeMap;
 use std::ffi::{CStr, c_char, c_int, c_uint, c_void};
 use std::io;
@@ -33,7 +33,7 @@ const CLOCK_MEMORY: c_int = 2;
 const MEGABYTE: u64 = 1024 * 1024;
 
 #[repr(C)]
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 struct Memory {
     total: u64,
     free: u64,
@@ -435,10 +435,11 @@ fn list_cards(nvml: &Nvml) -> Option<Vec<Card>> {
         };
         if probe {
             let started = Instant::now();
+            let memory = OnceCell::new();
             let found: Vec<Reading> = READINGS
                 .into_iter()
                 .filter(|reading| !readings.contains(reading))
-                .filter(|reading| nvml.read(handle, *reading).is_ok())
+                .filter(|reading| nvml.read(handle, *reading, &memory).is_ok())
                 .collect();
             let took = started.elapsed();
             let mut shared = lock();
@@ -493,9 +494,10 @@ fn read_round(nvml: &Nvml, cards: &[Card]) {
             wanted
         };
         let started = Instant::now();
+        let memory = OnceCell::new();
         let read: Vec<(Reading, io::Result<i32>)> = wanted
             .into_iter()
-            .map(|reading| (reading, nvml.read(card.handle, reading)))
+            .map(|reading| (reading, nvml.read(card.handle, reading, &memory)))
             .collect();
         let took = started.elapsed();
         let mut shared = lock();
@@ -610,7 +612,12 @@ impl Nvml {
         Some(cards)
     }
 
-    fn read(&self, handle: Handle, reading: Reading) -> io::Result<i32> {
+    fn read(
+        &self,
+        handle: Handle,
+        reading: Reading,
+        memory: &OnceCell<(c_int, Memory)>,
+    ) -> io::Result<i32> {
         let missing = || io::Error::other("this NVIDIA library cannot report that");
         let mut number: c_uint = 0;
         // SAFETY: the handle came from this library instance, which `self`
@@ -650,8 +657,10 @@ impl Nvml {
                 }
                 Reading::MemoryUsed | Reading::MemoryTotal => {
                     let function = self.get_memory.ok_or_else(missing)?;
-                    let mut memory = Memory::default();
-                    let result = function(handle, &mut memory);
+                    let (result, memory) = *memory.get_or_init(|| {
+                        let mut memory = Memory::default();
+                        (function(handle, &mut memory), memory)
+                    });
                     let bytes = if reading == Reading::MemoryUsed {
                         memory.used
                     } else {
@@ -682,6 +691,7 @@ impl Drop for Nvml {
 #[cfg(test)]
 mod tests {
     use std::sync::Barrier;
+    use std::sync::atomic::{AtomicU32, Ordering};
 
     use super::*;
 
@@ -720,5 +730,54 @@ mod tests {
             step.wait();
             step.wait();
         });
+    }
+
+    #[test]
+    fn one_round_asks_for_a_cards_memory_once() {
+        static ASKED: AtomicU32 = AtomicU32::new(0);
+        extern "C" fn nothing() -> c_int {
+            SUCCESS
+        }
+        extern "C" fn count(_: *mut c_uint) -> c_int {
+            1
+        }
+        extern "C" fn handle(_: c_uint, _: *mut Handle) -> c_int {
+            1
+        }
+        extern "C" fn name(_: Handle, _: *mut c_char, _: c_uint) -> c_int {
+            1
+        }
+        extern "C" fn temperature(_: Handle, _: c_int, _: *mut c_uint) -> c_int {
+            1
+        }
+        unsafe extern "C" fn memory(_: Handle, memory: *mut Memory) -> c_int {
+            ASKED.fetch_add(1, Ordering::Relaxed);
+            // SAFETY: `Nvml::read` passes a pointer to a live `Memory`.
+            unsafe {
+                (*memory).total = 32 * 1024 * MEGABYTE;
+                (*memory).used = 3 * MEGABYTE / 2;
+            }
+            SUCCESS
+        }
+        let nvml = Nvml {
+            shutdown: nothing,
+            get_count: count,
+            get_handle: handle,
+            get_name: name,
+            get_temperature: temperature,
+            get_utilization: None,
+            get_fan_speed: None,
+            get_power_usage: None,
+            get_clock: None,
+            get_memory: Some(memory),
+            _library: libloading::os::unix::Library::this().into(),
+        };
+        for round in 1..=2 {
+            let answer = OnceCell::new();
+            let read = |reading| nvml.read(std::ptr::null_mut(), reading, &answer).unwrap();
+            assert_eq!(read(Reading::MemoryUsed), 150);
+            assert_eq!(read(Reading::MemoryTotal), 3_276_800);
+            assert_eq!(ASKED.load(Ordering::Relaxed), round);
+        }
     }
 }

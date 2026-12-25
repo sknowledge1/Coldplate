@@ -14,9 +14,26 @@ pub fn automatic(
     high: i32,
     shape: i32,
 ) -> ([(i32, i32); POINTS], i32) {
+    let step = if from == to {
+        ((HIGHEST - from) / (POINTS - 1) as i32).clamp(0, 10)
+    } else {
+        step(from, to)
+    };
+    spaced(from, step, low, high, shape)
+}
+
+fn step(from: i32, to: i32) -> i32 {
     let last = (POINTS - 1) as i32;
     let span = (to - from).max(0) / 10;
-    let step = ((span + last / 2) / last) * 10;
+    ((span + last / 2) / last) * 10
+}
+
+fn step_below_highest(from: i32, to: i32) -> i32 {
+    step(from, to).min((HIGHEST - from) / (POINTS - 1) as i32)
+}
+
+fn spaced(from: i32, step: i32, low: i32, high: i32, shape: i32) -> ([(i32, i32); POINTS], i32) {
+    let last = (POINTS - 1) as i32;
     let shape = shape.clamp(*SHAPES.start(), *SHAPES.end());
     let exponent = 1.0 + 0.07 * f64::from(shape.abs());
     let mut points = [(0, 0); POINTS];
@@ -57,13 +74,20 @@ pub fn made(
     if !SHAPES.contains(&shape) {
         return Err(tr("Choose a curve shape from −30 to 30."));
     }
-    let made = automatic(from, to, low, high, shape);
-    if made.0[POINTS - 1].0 > HIGHEST {
-        return Err(tr(
-            "Rounding the step puts the last curve point above 110 °C. Lower the maximum temperature.",
-        ));
-    }
-    Ok(made)
+    Ok(spaced(from, step_below_highest(from, to), low, high, shape))
+}
+
+pub fn shape(curve: &[(i32, i32)]) -> i32 {
+    let (Some(first), Some(last)) = (curve.first(), curve.last()) else {
+        return 0;
+    };
+    let step = (last.0 - first.0) / (POINTS - 1) as i32;
+    let mut shapes: Vec<i32> = SHAPES.collect();
+    shapes.sort_by_key(|shape| shape.abs());
+    shapes
+        .into_iter()
+        .find(|&shape| spaced(first.0, step, first.1, last.1, shape).0 == curve)
+        .unwrap_or(0)
 }
 
 pub fn with_point(curve: &[(i32, i32)], index: usize, point: (i32, i32)) -> Vec<(i32, i32)> {
@@ -150,6 +174,24 @@ mod tests {
     }
 
     #[test]
+    fn a_made_curve_tells_its_shape_and_an_edited_one_is_straight() {
+        for made in SHAPES {
+            let (mut curve, _) = automatic(2700, 4000, 2000, 10_000, made);
+            assert_eq!(shape(&curve), made);
+            curve[7].1 += 300;
+            assert_eq!(shape(&curve), 0);
+        }
+        assert_eq!(shape(&automatic(2700, 4000, 5000, 5000, 20).0), 0);
+        assert_eq!(shape(&[]), 0);
+        assert_eq!(
+            shape(&super::made(2500, HIGHEST, 2000, 10_000, 20).unwrap().0),
+            20
+        );
+        assert_eq!(shape(&automatic(4000, 4000, 2000, 10_000, 20).0), 20);
+        assert_eq!(shape(&automatic(4000, 4050, 2000, 10_000, 20).0), 20);
+    }
+
+    #[test]
     fn shapes_above_zero_rise_late_and_powers_below_one_percent_are_zero() {
         let (curve, _) = automatic(2000, 5000, 0, 10_000, 24);
         assert_eq!(
@@ -158,5 +200,29 @@ mod tests {
                 0, 0, 0, 133, 289, 526, 858, 1296, 1855, 2543, 3373, 4355, 5498, 6814, 8311, 10_000
             ]
         );
+    }
+
+    #[test]
+    fn the_highest_maximum_works_with_every_minimum() {
+        for from in LOWEST..=HIGHEST - 100 {
+            let (curve, _) = made(from, HIGHEST, 0, 10_000, 0).unwrap();
+            assert!(curve.windows(2).all(|pair| pair[0].0 < pair[1].0), "{from}");
+            assert!(
+                (HIGHEST - 80..=HIGHEST).contains(&curve[POINTS - 1].0),
+                "{from}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_curve_whose_ends_meet_keeps_a_tenth_of_a_degree_between_its_points() {
+        let (curve, startup) = automatic(4000, 4000, 0, 10_000, 0);
+        let expected: Vec<i32> = (0..16).map(|point| 4000 + 10 * point).collect();
+        assert_eq!(temperatures(&curve), expected);
+        assert_eq!(startup, 4015);
+        let (apart, _) = automatic(4000, 4050, 0, 10_000, 0);
+        assert!(apart.iter().all(|point| point.0 == 4000));
+        let (highest, _) = automatic(HIGHEST, HIGHEST, 0, 10_000, 0);
+        assert!(highest.iter().all(|point| point.0 == HIGHEST));
     }
 }

@@ -57,7 +57,7 @@
     },
     {
       "part": "aquaero software sensors",
-      "result": "Simulated only. No report has been sent to a real aquaero. Its timeout, fallback and handling of missing values need a hardware test."
+      "result": "In [#192](https://github.com/sknowledge1/Coldplate/issues/192) an owner fed software sensor 8 of a 6 PRO (2104) from a processor temperature with Coldplate 0.8.0. The sensor followed, the other seven stayed at their fallback and every output kept its percentage in the readings taken. After sending stopped it still showed the last value at 135 s and its 50 °C fallback at 302 s, with a 300 s timeout. The exact moment was not measured. No controller read the sensor. A sensor that drives fans, missing values and other firmware need a hardware test."
     },
     {
       "part": "aquaero timeout and fallback",
