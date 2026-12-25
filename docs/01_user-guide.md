@@ -477,7 +477,7 @@ waits for its OCTO holds it back too. Restarting the computer uses the new versi
 | Global profile and input values | They stay, also when rules chose the profile. Its actions do not run again. |
 | Web page | It forgets its **Undo** steps and which curve a fan set by hand had before. |
 | A Flatpak service that does not answer | The old one returns after about 20 seconds and keeps running until the computer restarts. |
-| An AppImage service that does not start | The old file is gone. systemd tries the new one again. Without systemd, open Coldplate. |
+| An AppImage service that does not start, or stops answering within its first seconds | The old AppImage and its settings return, usually within 15 seconds. The event log and a notification name the version. It is not installed by itself again. To try it once more, install it by hand. |
 | Safe mode | The service waits until you restart it. |
 
 The event log names each installed version and each restart.
