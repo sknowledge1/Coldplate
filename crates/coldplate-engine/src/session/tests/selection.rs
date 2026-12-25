@@ -264,7 +264,15 @@ fn second_octo_with_fan1_sent() -> Fixture {
         ..FanOverride::default()
     };
     assert_eq!(
-        handle(&mut f, Request::SetOverride { fan: 1, settings }).reply,
+        handle(
+            &mut f,
+            Request::SetOverride {
+                fan: 1,
+                settings,
+                confirmed: false
+            }
+        )
+        .reply,
         [Event::Done]
     );
     let none = holding(&f, &NEUTRAL, 100).to_report();
@@ -703,7 +711,7 @@ fn a_separate_service_cannot_take_over_recovery_or_a_parked_save() {
     let mut second = fixture();
     let device = second.session.device.as_mut().unwrap();
     device.save_marker = super::super::saves::Marker::new(&folders, &serial);
-    device.stage_save().unwrap();
+    device.stage_save(None).unwrap();
     assert!(f.session.separate_recovery(&serial));
     pending.clear(&f.session.events);
     assert!(!f.session.separate_recovery(&serial));

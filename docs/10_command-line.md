@@ -77,7 +77,7 @@ Where offered, `--no-keep` skips that protection.
 | Task | Protection |
 |---|---|
 | `status`, `get`, `diff`, `dump` | Follow the open OCTO by serial. If the service has none open, these commands can read a single connected OCTO directly. |
-| `set`, `name` | Need a service from protocol 62. Pump and immediate alarm confirmations for `set` need protocol 63 at both ends. `name` saves at once. `set` saves about 4 s later. |
+| `set`, `name` | Need a service from protocol 62. Pump and immediate alarm confirmations for `set` need protocol 63 at both ends. A sensor offset that reaches a pump needs 73. `name` saves at once. `set` saves about 4 s later. |
 | `restore` | Takes a settings copy only. For `feature-08` names copies, use [Review Saved Names](01_user-guide.md#backups-and-undo) in the window. It uses the service when it runs, including previews, and then refuses `--no-save`. Otherwise it writes directly. Outside speed signal mode, immediate signal action needs `--alarm-now`. |
 | `retry-save` | A delayed save rereads the reports first. If the OCTO changed, the service holds the save. Put the profile back when asked, or check settings and names and use `retry-save` or **Retry Save**. If another program changed the names, Coldplate puts the profile back but does not save it. A confirmed OCTO restart ends the hold. A service restart keeps it. Finish recovery before downgrading. Older versions ignore the pending save file. |
 | Profiles | `set profile=2` changes only the number. Use **Profiles** to load stored settings. `profile` selects a global profile. Like `input` and `hotkey`, it needs the service and bypasses pump marks. |
@@ -98,7 +98,7 @@ protect pumps and fans whose settings they use.
 |---|---|
 | A name contains “pump” | The service marks an unmarked output. If it cannot save the marks, a warning lists the outputs. Their names still protect them. Check the event log, fix the settings file error and let the service retry on the next connection. |
 | A rename drops “pump” | The service marks the output first or refuses the rename. Before `name` removes the word, each settings file the CLI finds needs an explicit mark for that output. |
-| Several installations | The service and CLI can use different settings folders. `set` checks the service's marks and the files the CLI finds. Mark the pump in each installation on **Fans** or with `pump-mark`. |
+| Several installations | The service and CLI can use different settings folders. `set` and `restore --apply` check the service's marks and the files the CLI finds. Mark the pump in each installation on **Fans** or with `pump-mark`. |
 | `pump-mark` | Shows each fan's protection. It marks fans of the OCTO the service has open, never on the device: `pump`, `not-pump`, or `automatic`, which removes the mark. Only `not-pump` takes a fan named “pump” out. Taking protection away needs `--confirm`. |
 | Names were lost | Verify the marks. |
 

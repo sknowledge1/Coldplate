@@ -242,7 +242,7 @@ mod tests {
                 mode: a::OutputMode::Pwm,
             };
             let error = aquaero
-                .change_fan(status, &before, change, |_| Ok(()), |_| Ok(()))
+                .change_fan(status, &before, change, |_| Ok(()), |_, _| Ok(()))
                 .unwrap_err();
             assert!(!error.starts_with(&aquaero::change_unconfirmed()));
         });

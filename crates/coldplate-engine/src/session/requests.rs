@@ -23,6 +23,7 @@ use super::{
 };
 use crate::datalog::LogFiles;
 use crate::effects::{Errand, Mail, Message};
+use crate::guard;
 use crate::logread::Read;
 
 impl Session {
@@ -720,6 +721,9 @@ impl Session {
         port: Option<&mut dyn Port>,
         now: Instant,
     ) -> ControlFlow<Outcome, Request> {
+        if let Some(refused) = self.unconfirmed_feed(&request) {
+            return Break(refused);
+        }
         Break(match request {
             Request::SetAquaeroFeeds {
                 serial,
@@ -731,13 +735,14 @@ impl Session {
                 before,
                 after,
             } => self.set_quadro_feeds(target, before, after),
-            Request::SetSoftwareSensor { sensor, source } => {
+            Request::SetSoftwareSensor { sensor, source, .. } => {
                 self.set_software_sensor(sensor, source, port, now)
             }
             Request::SetSoftwareSensorScale {
                 sensor,
                 scale,
                 offset,
+                ..
             } => self.set_software_scaling(sensor, SensorScaling { scale, offset }),
             request => return Continue(request),
         })
@@ -818,6 +823,10 @@ impl Session {
             Request::SetActions { actions } => self.set_actions(actions),
             Request::PlaySound { sound } => {
                 if crate::sounds::NAMES.contains(&crate::sounds::current(&sound)) {
+                    let action = Action::Sound {
+                        sound: sound.clone(),
+                    };
+                    self.doer.tell_failures_again(&action, "");
                     self.doer.sound(&sound);
                     Outcome::done(Vec::new())
                 } else {
@@ -836,6 +845,8 @@ impl Session {
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |since| since.as_secs());
                 self.runtime.ran(index, time);
+                let action = &self.config.play.actions[index];
+                self.doer.tell_failures_again(&action.action, &action.name);
                 let (mut events, refused) = self.run_action(index, 1.0, time, port, now);
                 events.push(self.actions_event());
                 match refused {
@@ -873,7 +884,18 @@ impl Session {
     ) -> ControlFlow<Outcome, Request> {
         Break(match request {
             Request::SetGlobalProfiles { profiles } => self.set_global_profiles(profiles),
-            Request::SwitchGlobalProfile { profile, again } => {
+            Request::SwitchGlobalProfile {
+                profile,
+                again,
+                ask,
+            } => {
+                let risks = ask.then(|| self.slowed_by_global(profile, again));
+                if let Some(risks) = risks.filter(|risks| !risks.is_empty()) {
+                    return Break(Outcome {
+                        reply: vec![Event::ProfileAlarms { profile, risks }, Event::Done],
+                        ..Outcome::default()
+                    });
+                }
                 let chosen = if again { Chosen::Again } else { Chosen::Hand };
                 match self.switch_global(profile, chosen, port, now) {
                     Ok(events) => Outcome::done(events),
@@ -896,7 +918,11 @@ impl Session {
 
     fn answer_overrides(&mut self, request: Request) -> ControlFlow<Outcome, Request> {
         Break(match request {
-            Request::SetOverride { fan, settings } => self.set_override(fan, settings),
+            Request::SetOverride {
+                fan,
+                settings,
+                confirmed,
+            } => self.set_override(fan, settings, confirmed),
             Request::SetStripOverride { strip, settings } => {
                 self.set_strip_override(strip, settings)
             }
@@ -906,7 +932,8 @@ impl Session {
                 input_offset,
                 output_offset,
                 output_scale,
-            } => self.link_override(fan, [input_offset, output_offset, output_scale]),
+                confirmed,
+            } => self.link_override(fan, [input_offset, output_offset, output_scale], confirmed),
             request => return Continue(request),
         })
     }
@@ -1134,15 +1161,22 @@ impl Session {
             };
             if let Some(next) = &next {
                 let risks = alarms_raised_at_once(&before, next, self.reading.0.as_ref());
+                let slowed = self.pumps_slowed(device, next);
                 if restoring || alarm_now {
                     warned = Some((profile, risks));
-                } else if !risks.is_empty() {
+                } else if !(risks.is_empty() && slowed.is_empty()) {
+                    let mut lines = guard::lowered_power(&slowed, &device.names);
+                    if !risks.is_empty() {
+                        // i18n: a line of the question before a device profile is loaded; the alarms follow
+                        lines.push(tr("This profile would act on the signal output at once."));
+                        lines.extend(risks.iter().map(ToString::to_string));
+                    }
                     return Outcome {
                         broadcast: back,
                         reply: vec![
                             Event::ProfileAlarms {
                                 profile,
-                                risks: risks.iter().map(ToString::to_string).collect(),
+                                risks: lines,
                             },
                             Event::Done,
                         ],

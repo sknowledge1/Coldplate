@@ -23,11 +23,18 @@ pub enum AlarmWait {
         flow_before: Option<(bool, bool)>,
     },
     Profile(u8, Option<(String, coldplate_ipc::ChangedNotice)>),
+    Global(u8, bool),
     Forget(u16),
     Resolve(coldplate_ipc::AlarmRecovery, bool),
     State(coldplate_ipc::state::Recovery),
     CopyFan(u8),
     PumpMark(coldplate_ipc::pumps::Question),
+    Override {
+        fan: usize,
+        over: coldplate_ipc::FanOverride,
+        links: Option<[bool; 3]>,
+    },
+    Feed(Request),
 }
 
 pub fn risk_lines(risks: &[AlarmRisk]) -> String {
@@ -120,7 +127,7 @@ impl Controller {
             self.queue_settings(after, edits);
             return;
         }
-        if self.protocol < coldplate_ipc::OCTO_EDIT_REVIEW_SINCE {
+        if self.protocol < review.since(before, &after) {
             self.refuse_edit(flow_before, &tr("Update and restart the Coldplate service so it can check this pump or alarm change."));
             return;
         }
@@ -177,9 +184,11 @@ impl Controller {
             AlarmWait::Change {
                 question: EditQuestion::Pump,
                 ..
-            } => 9,
+            }
+            | AlarmWait::Override { .. }
+            | AlarmWait::Feed(_) => 9,
             AlarmWait::Change { .. } => 0,
-            AlarmWait::Profile(..) => 1,
+            AlarmWait::Profile(..) | AlarmWait::Global(..) => 1,
             AlarmWait::Forget(_) => 2,
             AlarmWait::CopyFan(_) => 3,
             AlarmWait::Resolve(_, true) => 4,
@@ -189,6 +198,7 @@ impl Controller {
             AlarmWait::PumpMark(_) => 8,
         });
         octo.set_alarm_question(lines.into());
+        self.let_go_of_curve();
         self.alarm_wait = Some(wait);
     }
 
@@ -217,6 +227,17 @@ impl Controller {
                 self.send_pending();
                 self.send(request, Awaiting::Other);
             }
+            Some(AlarmWait::Global(profile, again)) => {
+                let ask = false;
+                self.send(
+                    Request::SwitchGlobalProfile {
+                        profile,
+                        again,
+                        ask,
+                    },
+                    Awaiting::Other,
+                );
+            }
             Some(AlarmWait::Forget(alarms)) => self.forget_alarms(alarms, true),
             Some(AlarmWait::State(recovery)) => {
                 self.send(Request::ConfirmState { recovery }, Awaiting::Other)
@@ -232,6 +253,10 @@ impl Controller {
             Some(AlarmWait::PumpMark(question)) => {
                 self.send(question.confirm(), Awaiting::Other);
             }
+            Some(AlarmWait::Override { fan, over, links }) => {
+                self.send_override(fan, over, links, true);
+            }
+            Some(AlarmWait::Feed(request)) => self.send_feed(request, true),
             None => {}
         }
     }

@@ -12,7 +12,11 @@ For OCTO curves and targets, use **Never go below the minimum**.
 Presets and fallback ignore that minimum. At 0 % some pumps stop
 and others run at full speed.
 
-On the OCTO, confirm edits to a marked pump or a fan it follows.
+On the OCTO, confirm edits to a marked pump or a fan it follows. The
+offset of the temperature sensor they use counts too.
+So do the multiplier and offset of the software sensor they use,
+and its data source, unless it is taken away and the fallback power
+is 100 %.
 An immediate risk at the signal output needs a separate answer.
 If either question needs a newer version, [update](#updates), then close
 every Coldplate window or command. Reload any open web page.
@@ -218,23 +222,27 @@ You can share a virtual copy of your devices for our tests in two ways.
   the startup temperature. An output can draw up to 25 W.
 - Under **Controller override**, choose the gear to check offsets and
   scales. Choose **Apply the Override** after editing or resetting them.
+  Coldplate asks first if that could slow a marked pump.
   Close the dialog to discard the edits. The sliders link inputs. On a
   power preset the input offset also changes the output. Reset offsets
   to 0 and scales to 1 to remove their effect.
 - On **Sensors**, assign a computer temperature to a software sensor.
   If the OCTO cannot save the name, the source stays unchanged.
   Check the name and any pending save before choosing the source again.
-  Temperatures and percentages keep two decimals. Other values are sent
-  as whole numbers. A software sensor cannot receive its own value back
-  through virtual sensors or another controller.
+  Temperatures and percentages keep two decimals, a flow keeps one.
+  Other values are sent as whole numbers. A software sensor cannot
+  receive its own value back through virtual sensors or another controller.
   Select that sensor on Fans. To map another unit, use a
   [virtual sensor](02_automation-behaviour.md#choosing-a-fallback-value)
   with a Table and a °C output.
 - **Profiles** holds four sets of device settings, including calibration,
   alarms and signal output. Names stay separate. Edits update the
-  active profile while the device holds it. Check for lower power
-  before copying fan settings between profiles. The speed alarm switch
-  stays separate. Use the gear beside a profile to rename it.
+  active profile while the device holds it. If a profile lets a marked
+  pump run slower, Coldplate asks before you load it, also through a
+  global profile. The tray, a rule or a hotkey loads it without asking.
+  The event log then names the pump. Check for lower power before
+  copying fan settings between profiles. The speed alarm switch stays
+  separate. Use the gear beside a profile to rename it.
   Clear the name to show its number again.
 - On **RGBpx**, open a strip, choose a controller bar, then the gear.
   Choose an effect and check the preview. **Apply** changes the
@@ -388,8 +396,8 @@ It changes these settings:
 The page asks before the first change to a device other than the OCTO,
 because these writes have not been tested on real hardware. It asks every
 time you change a pump so that it could slow down, on the OCTO too. As in
-the window, it does not ask when a profile or an input value slows a
-pump. Until you reload the page it remembers your answers about fans.
+the window, it does not ask when a rule, a hotkey or an input value slows
+a pump. Until you reload the page it remembers your answers about fans.
 Charts of these devices begin when the page opens.
 If several OCTOs are connected, the page controls the one that is open
 and names the others under **Sensors**.
@@ -472,7 +480,7 @@ waits for its OCTO holds it back too. Restarting the computer uses the new versi
 | Global profile and input values | They stay, also when rules chose the profile. Its actions do not run again. |
 | Web page | It forgets its **Undo** steps and which curve a fan set by hand had before. |
 | A Flatpak service that does not answer | The old one returns after about 20 seconds and keeps running until the computer restarts. |
-| An AppImage service that does not start | The old file is gone. systemd tries the new one again. Without systemd, open Coldplate. |
+| An AppImage service that does not start, or stops answering within its first seconds | The old AppImage and its settings return, usually within 15 seconds. The event log and a notification name the version. It is not installed by itself again. To try it once more, install it by hand. |
 | Safe mode | The service waits until you restart it. |
 
 The event log names each installed version and each restart.

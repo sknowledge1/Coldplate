@@ -37,6 +37,13 @@ ID, its name reappears. A listed source can still lack a reading.
 disappears it holds the last reading for the fallback time, normally 10 s.
 A time of 0 always gives the fallback, even with live readings.
 
+After waking, a data source of a virtual sensor holds its last reading for
+about 3 more seconds. A shorter fallback time stays as it is. Then it gives
+the fallback until a new reading arrives. Two kinds of source keep the full
+fallback time: those of output actions, and those whose value reaches a
+**Memory** or **Lasting memory**, also through another virtual sensor. A
+device that returns before that time runs out leaves no fallback in a record.
+
 Choose the fallback for the whole calculation. A high temperature can
 demand more cooling, but subtracting it can have the opposite effect.
 For a maximum, a low fallback can hide a missing source. Give at least one
@@ -54,6 +61,23 @@ reading a missing virtual sensor applies its own fallback policy.
 | OCTO override source | Its offset returns to 0 or its scale to 1 while the service runs. |
 | Output action | No run, even for an alert. |
 | Profile comparison | The condition fails. |
+
+### Highest and lowest values
+
+To keep a highest value, wire the reading and a **Lasting memory** block to
+**Maximum**. Wire **Maximum** to A of the block, set its S to 1 and wire the
+block to the output. **Minimum** keeps a lowest value. The record survives a
+restart. With **No value**, the sensor has no value while a source is
+missing, then goes on with its record.
+
+Until a source has its first reading after a start, its fallback counts for
+the shown value but not for the record. Later a fallback counts as a reading.
+The usual 100 stays as the highest value for good if a reading is missing
+longer than the fallback time. Choose **No value** to avoid that.
+
+To start a record again, for example after an old 100, wait until the source
+shows a real reading and S is 1. Wire the source to both inputs of
+**Maximum** or **Minimum**. After ten seconds wire the block back.
 
 ### Testing a data source
 
@@ -137,7 +161,11 @@ refusals such as an empty command, a missing account or a profile
 switch blocked by rules. The time shown records the attempt, even if
 it failed. It counts towards the limit above. Commands, power requests
 and network deliveries can still fail later. Check the output action log
-for delivery errors.
+for errors.
+
+A failing command, a sound no player could play or a notification no
+desktop showed is logged once an hour while it keeps failing. A run by
+hand logs a failure every time.
 
 ### After a service start or waking
 

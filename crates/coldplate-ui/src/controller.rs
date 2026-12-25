@@ -4,6 +4,7 @@ mod aquastream_xt;
 mod audio;
 mod backup;
 mod channel_history;
+mod curve_drag;
 mod d5next;
 mod data;
 mod design;
@@ -106,6 +107,7 @@ enum Awaiting {
     Volume(u32),
     OctoQuestion,
     PutBack(String, ChangedNotice),
+    GlobalProfile(bool),
     OctoBinding(u64),
     OctoChoice,
     Import,
@@ -318,6 +320,12 @@ impl Controller {
                 }
             },
         );
+
+        let numbers = window.global::<crate::Numbers>();
+        numbers.on_curve_shape(|temperatures, powers| {
+            let curve: Vec<(i32, i32)> = temperatures.iter().zip(powers.iter()).collect();
+            coldplate_ipc::curve::shape(&curve)
+        });
 
         let models = Models {
             fans: Rc::default(),
@@ -639,9 +647,7 @@ impl Controller {
         });
         connect!(c, octo, on_fan_selected, |this| {
             this.override_draft = None;
-            this.drag = None;
-            this.dragged = None;
-            this.held_axis = None;
+            this.let_go_of_curve();
             if let Some(window) = this.window.upgrade() {
                 window.global::<Octo>().set_curve_selected(-1);
             }
@@ -658,6 +664,7 @@ impl Controller {
         });
         connect!(c, octo, on_curve_pressed, |this, x, y| this
             .curve_pressed(x, y));
+        connect!(c, octo, on_curve_chosen, |this| this.choose_held_point());
         connect!(c, octo, on_curve_dragged, |this, x, y| this
             .curve_dragged(x, y));
         connect!(c, octo, on_curve_released, |this| this.curve_released());
@@ -1306,7 +1313,7 @@ impl Controller {
         self.clear_quadro();
         self.disconnect_aquaero();
         self.disconnect_d5();
-        self.clear_xt();
+        self.disconnect_xt();
         self.disconnect_farbwerk();
         self.disconnect_flow();
         self.octo_connection = None;
@@ -1343,6 +1350,7 @@ impl Controller {
                     | Awaiting::Lighting
                     | Awaiting::OctoQuestion
                     | Awaiting::PutBack(..)
+                    | Awaiting::GlobalProfile(_)
             ) {
                 *awaiting = Awaiting::Other;
             }
@@ -1997,19 +2005,21 @@ impl Controller {
             | Event::ForgetAlarmRisks { .. }
                 if !matches!(
                     self.awaiting.front(),
-                    Some(Awaiting::OctoQuestion | Awaiting::PutBack(..))
+                    Some(
+                        Awaiting::OctoQuestion | Awaiting::PutBack(..) | Awaiting::GlobalProfile(_)
+                    )
                 ) => {}
             Event::ProfileAlarms { profile, risks } => {
-                let put_back = match self.awaiting.front() {
+                let wait = match self.awaiting.front() {
                     Some(Awaiting::PutBack(serial, notice)) => {
-                        Some((serial.clone(), notice.clone()))
+                        alarms::AlarmWait::Profile(profile, Some((serial.clone(), notice.clone())))
                     }
-                    _ => None,
+                    Some(Awaiting::GlobalProfile(again)) => {
+                        alarms::AlarmWait::Global(profile, *again)
+                    }
+                    _ => alarms::AlarmWait::Profile(profile, None),
                 };
-                self.ask_about_alarms(
-                    alarms::AlarmWait::Profile(profile, put_back),
-                    &risks.join("\n"),
-                );
+                self.ask_about_alarms(wait, &risks.join("\n"));
             }
             Event::FanCopy {
                 fan,
@@ -2235,6 +2245,7 @@ impl Controller {
                 Awaiting::OctoBinding(_)
                 | Awaiting::OctoQuestion
                 | Awaiting::PutBack(..)
+                | Awaiting::GlobalProfile(_)
                 | Awaiting::Other,
             )
             | None => {}
@@ -2306,6 +2317,7 @@ impl Controller {
                 let power = curve[point.index()].1;
                 let (moved, at) = curve::with_point_at(&curve, point.index(), (value, power));
                 let changes = Self::curve_changes(fan, &curve, &moved);
+                self.keep_held_point(point.index(), at);
                 self.change_settings(&changes);
                 self.choose_curve_point(at);
             }
@@ -2352,25 +2364,23 @@ impl Controller {
             return;
         };
         let source = (!id.is_empty()).then(|| id.to_string());
-        self.names_in_flight += 1;
-        self.send(
-            Request::SetSoftwareSensor { sensor, source },
-            Awaiting::Name,
-        );
+        self.ask_before_feed(Request::SetSoftwareSensor {
+            sensor,
+            source,
+            confirmed: false,
+        });
     }
 
     fn set_software_scale(&mut self, sensor: i32, scale: i32, offset: i32) {
         let Ok(sensor) = u8::try_from(sensor) else {
             return;
         };
-        self.send(
-            Request::SetSoftwareSensorScale {
-                sensor,
-                scale: f64::from(scale) / 1000.0,
-                offset: f64::from(offset) / 1000.0,
-            },
-            Awaiting::Other,
-        );
+        self.ask_before_feed(Request::SetSoftwareSensorScale {
+            sensor,
+            scale: f64::from(scale) / 1000.0,
+            offset: f64::from(offset) / 1000.0,
+            confirmed: false,
+        });
     }
 
     fn set_flow_sensor(&mut self, sensor: i32, coolant: i32, fittings: i32) {
@@ -2446,72 +2456,6 @@ impl Controller {
         (low, high.max(low + 2.0))
     }
 
-    fn curve_pressed(&mut self, x: f32, y: f32) {
-        let (Some(fan), Some(settings)) = (self.selected_fan(), &self.shown) else {
-            return;
-        };
-        let (low, high) = self.curve_axis(settings, fan);
-        let (width, height) = self.curve_plot;
-        let to_x = |temperature: i32| (temperature as f32 / 100.0 - low) / (high - low) * width;
-        let to_y = |power: i32| (1.0 - power as f32 / 100.0 / CURVE_TOP) * height;
-        let (pointer_x, pointer_y) = (x * width, y * height);
-
-        let nearest = Self::curve_of(settings, fan)
-            .into_iter()
-            .enumerate()
-            .map(|(index, (temperature, power))| {
-                let distance = (to_x(temperature) - pointer_x).hypot(to_y(power) - pointer_y);
-                (index, distance)
-            })
-            .min_by(|a, b| a.1.total_cmp(&b.1));
-        let startup = to_x(settings.get(Setting::StartupTemperature(fan)));
-        self.drag = match nearest {
-            Some((index, distance)) if distance <= 16.0 => Some(Drag::Point(index)),
-            _ if (startup - pointer_x).abs() <= 8.0 => Some(Drag::Start),
-            _ => None,
-        };
-        if let Some(Drag::Point(index)) = self.drag {
-            self.choose_curve_point(index);
-        }
-        self.dragged = None;
-        self.held_axis = self.drag.map(|_| (low, high));
-    }
-
-    fn curve_dragged(&mut self, x: f32, y: f32) {
-        let (Some(_), Some(fan), Some(settings)) = (self.drag, self.selected_fan(), &self.shown)
-        else {
-            return;
-        };
-        let (low, high) = self.curve_axis(settings, fan);
-        let temperature = ((low + x.clamp(0.0, 1.0) * (high - low)) * 100.0).round() as i32;
-        let power = ((1.0 - y.clamp(0.0, 1.0)) * CURVE_TOP * 100.0).round() as i32;
-        self.dragged = Some((
-            temperature.clamp(curve::LOWEST, curve::HIGHEST),
-            power.clamp(0, 10_000),
-        ));
-        self.refresh_curve();
-    }
-
-    fn curve_released(&mut self) {
-        let (drag, dragged) = (self.drag.take(), self.dragged.take());
-        self.held_axis = None;
-        if let (Some(drag), Some((temperature, power)), Some(fan), Some(settings)) =
-            (drag, dragged, self.selected_fan(), &self.shown)
-        {
-            let changes = match drag {
-                Drag::Start => vec![(Setting::StartupTemperature(fan), temperature)],
-                Drag::Point(index) => {
-                    let curve = Self::curve_of(settings, fan);
-                    let (moved, at) = curve::with_point_at(&curve, index, (temperature, power));
-                    self.choose_curve_point(at);
-                    Self::curve_changes(fan, &curve, &moved)
-                }
-            };
-            self.change_settings(&changes);
-        }
-        self.refresh_curve();
-    }
-
     fn choose_curve_point(&self, index: usize) {
         if let Some(window) = self.window.upgrade() {
             let index = index.min(curve::POINTS - 1) as i32;
@@ -2585,10 +2529,7 @@ impl Controller {
             (Some(value), Some(Unit::Celsius)) => {
                 self.device_temperature_text(Some(i32::from(value.0)))
             }
-            (Some(value), Some(unit)) if values::fed_in_hundredths(unit) => {
-                host_text(Some(i64::from(value.0)), unit)
-            }
-            (Some(value), Some(unit)) => host_text(Some(i64::from(value.0) * 100), unit),
+            (Some(value), Some(unit)) => values::fed_text(value.0, unit),
             (Some(value), None) => format!("{:.1}", value.celsius()),
             (None, _) => NO_VALUE.to_string(),
         }
@@ -3077,24 +3018,17 @@ impl Controller {
         }
         let scale = window.global::<Octo>().get_speed_scale().top;
         self.history_drawn_for = Some((fan, scale));
-        let measured = |pick: fn(&coldplate_proto::octo::FanStatus) -> u16| {
-            self.history
-                .iter()
-                .map(|moment| {
-                    moment
-                        .status
-                        .as_ref()
-                        .map(|status| f32::from(pick(&status.fans[fan.index()])))
-                })
-                .collect()
-        };
+        let measured = self.history.iter().rev().map(|moment| {
+            let fan = moment.status.as_ref().map(|now| &now.fans[fan.index()]);
+            let speed = fan.map(|fan| f32::from(fan.rpm));
+            let current = fan.map(|fan| f32::from(fan.current_milliamps));
+            (moment.time, [speed, current])
+        });
         let chart = channel_history::fan_chart(
             &self.models.fan_history_ticks,
             self.history_plot,
-            [
-                (measured(|fan| fan.rpm), scale.max(1) as f32),
-                (measured(|fan| fan.current_milliamps), CURRENT_TOP),
-            ],
+            measured,
+            [scale.max(1) as f32, CURRENT_TOP],
         );
         window.global::<Octo>().set_fan_history(chart);
     }

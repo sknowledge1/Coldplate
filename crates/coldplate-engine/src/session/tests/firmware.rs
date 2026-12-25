@@ -12,7 +12,14 @@ fn fed_and_overridden(f: &mut Fixture) {
         input_offset: 1.5,
         ..FanOverride::default()
     };
-    handle(f, Request::SetOverride { fan: 8, settings });
+    handle(
+        f,
+        Request::SetOverride {
+            fan: 8,
+            settings,
+            confirmed: false,
+        },
+    );
     f.port.log.clear();
     f.port.sent.clear();
     f.port.overrides.clear();
@@ -121,11 +128,13 @@ fn after_one_odd_status_report_no_request_reaches_the_device() {
         Request::SetSoftwareSensor {
             sensor: 1,
             source: Some("hwmon/cpu/temp1".into()),
+            confirmed: false,
         },
         Request::RunAction { index: 0 },
         Request::SwitchGlobalProfile {
             profile: 2,
             again: false,
+            ask: false,
         },
         Request::PressHotkey {
             hotkey: "test".into(),

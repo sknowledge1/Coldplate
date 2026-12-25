@@ -2,7 +2,7 @@ use std::time::Instant;
 
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::octo::EditReview;
-use coldplate_ipc::pumps::{Marks, Toggle};
+use coldplate_ipc::pumps::{Marks, Toggle, affected_pump, confirm_feed};
 use coldplate_ipc::{Deed, Event, FanOverride, Request, SettingChange, WebPage, is_pump};
 use coldplate_proto::octo::{
     Fan, FanMode, NameSlot, Override, Setting, Settings, alarms_raised_at_once,
@@ -16,6 +16,8 @@ use crate::{curve, fans};
 
 const MOST_PROFILE_NAME: usize = 40;
 const OVERRIDE: &str = "override";
+const SOURCE: &str = "source";
+const PROFILE: &str = "profile";
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(
@@ -185,14 +187,6 @@ fn only_raises(before: &Settings, changes: &[SettingChange]) -> bool {
     })
 }
 
-fn pump_question(pump: usize) -> String {
-    // i18n: {0} is the number of an OCTO output marked as a pump
-    trf(
-        "This change affects pump output {0}. Check that the pump will keep running.",
-        &[&pump],
-    )
-}
-
 pub(super) fn changes_of(changes: &[(Setting, i32)]) -> Request {
     Request::SetSettings {
         changes: changes
@@ -352,7 +346,9 @@ impl Session {
                 question: review
                     .pumps
                     .iter()
-                    .map(|&pump| pump_question(pump))
+                    .copied()
+                    .filter_map(Fan::from_number)
+                    .map(affected_pump)
                     .collect(),
                 pump_edit: Some(pumps),
                 ..Asked::default()
@@ -524,6 +520,7 @@ impl Session {
             Ask::SoftwareSource { sensor, source } => plain(Request::SetSoftwareSensor {
                 sensor,
                 source: source.filter(|source| !source.is_empty()),
+                confirmed: false,
             }),
             Ask::SoftwareScale {
                 sensor,
@@ -533,6 +530,7 @@ impl Session {
                 sensor,
                 scale,
                 offset,
+                confirmed: false,
             }),
             Ask::Pump { fan, on, unmark } => {
                 let (fan, device) = match (Self::fan_asked(fan), self.device.as_ref()) {
@@ -578,10 +576,12 @@ impl Session {
                     output_scale,
                     ..FanOverride::default()
                 },
+                confirmed: false,
             }),
             Ask::ResetOverride { fan } => plain(Request::SetOverride {
                 fan,
                 settings: FanOverride::default(),
+                confirmed: false,
             }),
             Ask::Input { id, value } => plain(Request::SetInput { id, value }),
             Ask::Press { input, control } => plain(Request::PressControl { input, control }),
@@ -598,6 +598,7 @@ impl Session {
             Ask::SwitchGlobal { profile } => plain(Request::SwitchGlobalProfile {
                 profile,
                 again: profile == self.active_profile,
+                ask: true,
             }),
             Ask::EditGlobal {
                 profile,
@@ -623,22 +624,69 @@ impl Session {
         }
     }
 
-    fn slowed_pump(&self, request: &Request) -> Option<Fan> {
-        let (Request::SetOverride { fan, settings }, Some(device)) = (request, &self.device) else {
-            return None;
+    fn pump_question(&self, request: &Request) -> Option<(&'static str, Vec<String>)> {
+        match request {
+            Request::SetOverride { fan, settings, .. } => {
+                let fan = Fan::from_number(usize::from(*fan))?;
+                let pump = self.slowed_by_override(fan, settings)?;
+                Some((OVERRIDE, vec![affected_pump(pump)]))
+            }
+            Request::SetSoftwareSensor { .. } | Request::SetSoftwareSensorScale { .. } => {
+                let lines = self.slowed_by_feed(request);
+                (!lines.is_empty()).then_some((SOURCE, lines))
+            }
+            _ => None,
+        }
+    }
+
+    fn slowed_by_feed(&self, request: &Request) -> Vec<String> {
+        let Some(device) = self.device.as_ref() else {
+            return Vec::new();
         };
-        let fan = Fan::from_number(usize::from(*fan))?;
+        let marks = self.pump_mark_list();
+        Marks::new(&device.settings, &device.names, &marks).slowed_by_feed(
+            request,
+            &self.config.software_sensors,
+            &self.config.software_scaling,
+            &self.host_sensors,
+        )
+    }
+
+    pub(super) fn unconfirmed_feed(&self, request: &Request) -> Option<Outcome> {
+        let at = |sensor: &u8| usize::from(*sensor).checked_sub(1);
+        let sources = &self.config.software_sensors;
+        let (index, same, confirmed) = match request {
+            Request::SetSoftwareSensor {
+                sensor,
+                source,
+                confirmed,
+            } => (at(sensor)?, sources.get(at(sensor)?)? == source, confirmed),
+            Request::SetSoftwareSensorScale {
+                sensor,
+                scale,
+                offset,
+                confirmed,
+            } => {
+                let old = self.config.software_scaling.get(at(sensor)?)?;
+                let same = (old.scale, old.offset) == (*scale, *offset);
+                (at(sensor)?, same, confirmed)
+            }
+            _ => return None,
+        };
+        if self.device.is_none() {
+            return (sources[index].is_some() && !same)
+                .then(|| Outcome::failed(tr("No OCTO is connected.")));
+        }
+        let lines = self.slowed_by_feed(request);
+        (!confirmed && !lines.is_empty()).then(|| Self::needs_confirmation(&lines.join(" ")))
+    }
+
+    pub(super) fn slowed_by_override(&self, fan: Fan, next: &FanOverride) -> Option<Fan> {
+        let device = self.device.as_ref()?;
         let overrides = &self.config.play.overrides;
         let now = overrides.get(fan.index()).cloned().unwrap_or_default();
-        let lower = settings.input_offset < now.input_offset
-            || settings.output_offset < now.output_offset
-            || settings.output_scale < now.output_scale;
         let marks = self.pump_mark_list();
-        let marks = Marks::new(&device.settings, &device.names, &marks);
-        let pumps = marks.pumps(None);
-        let own = pumps.contains(&fan).then_some(fan);
-        own.or_else(|| marks.leader_of(&pumps, fan))
-            .filter(|_| lower)
+        Marks::new(&device.settings, &device.names, &marks).slowed_by_override(fan, &now, next)
     }
 
     pub(super) fn trim(&self) -> f64 {
@@ -759,18 +807,21 @@ impl Session {
             Ok(found) => found,
             Err(asked) => return (*asked, None),
         };
-        if ask.pump_edit.as_deref() != Some(OVERRIDE)
-            && let Some(pump) = requests
-                .iter()
-                .find_map(|request| self.slowed_pump(request))
+        let shown = ask.pump_edit.as_deref();
+        if let Some((kind, question)) = requests
+            .iter()
+            .filter_map(|request| self.pump_question(request))
+            .find(|(kind, _)| shown != Some(*kind))
         {
             let asked = Asked {
-                question: vec![pump_question(pump.number())],
-                pump_edit: Some(OVERRIDE.into()),
+                question,
+                pump_edit: Some(kind.into()),
                 ..Asked::default()
             };
             return (asked, None);
         }
+        let shown = shown.map(str::to_owned);
+        let answered = |kind| shown.as_deref() == Some(kind);
         let back = requests
             .iter()
             .map(|request| self.way_back(request))
@@ -780,12 +831,35 @@ impl Session {
             outcome: Outcome::done(Vec::new()),
             ..Asked::default()
         };
-        for request in requests {
+        for mut request in requests {
+            confirm_feed(&mut request, answered(SOURCE));
             let request = match request {
                 Request::SetSettings { changes } => {
                     match self.web_edit(changes, ask.pump_edit.clone(), ask.alarm_edit.clone()) {
                         Ok(edit) => edit,
                         Err(asked) => return (*asked, None),
+                    }
+                }
+                Request::SetOverride { fan, settings, .. } => Request::SetOverride {
+                    fan,
+                    settings,
+                    confirmed: answered(OVERRIDE),
+                },
+                Request::SwitchProfile {
+                    profile,
+                    alarm_now,
+                    put_back,
+                } => Request::SwitchProfile {
+                    profile,
+                    alarm_now: alarm_now || answered(PROFILE),
+                    put_back,
+                },
+                Request::SwitchGlobalProfile { profile, again, .. } => {
+                    let ask = !answered(PROFILE);
+                    Request::SwitchGlobalProfile {
+                        profile,
+                        again,
+                        ask,
                     }
                 }
                 other => other,

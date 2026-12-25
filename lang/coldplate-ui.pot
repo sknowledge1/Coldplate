@@ -1039,6 +1039,11 @@ msgstr ""
 msgid "All presets are in use, so no preset and no fan is tested."
 msgstr ""
 
+#. asked before deleting; {0} is the name of a data log
+#: crates/coldplate-ui/src/controller/data.rs
+msgid "All readings of the log {0} are deleted for good. Delete them?"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "All supported settings already match. Nothing will be written."
 msgstr ""
@@ -1964,6 +1969,7 @@ msgstr ""
 #: crates/coldplate-ui/ui/aquaero-follow.slint
 #: crates/coldplate-ui/ui/controller-source.slint
 #: crates/coldplate-ui/ui/d5next-lighting.slint
+#: crates/coldplate-ui/ui/delete-question.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 #: crates/coldplate-ui/ui/system-page.slint
@@ -2182,12 +2188,12 @@ msgid "Cannot write to the OCTO: {0}"
 msgstr ""
 
 #. a line of the event log; {0} is the line that was to go into the system's log
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Cannot write to the system's log: this Flatpak finds no journal and may not start programs outside its sandbox. The line was: {0}"
 msgstr ""
 
 #. a line of the event log; {0} is the line that was to go into the system's log
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Cannot write to the system's log: {0}"
 msgstr ""
 
@@ -2547,6 +2553,12 @@ msgstr ""
 #. {0} lists the numbers of OCTO outputs that will receive fan overrides
 #: crates/coldplate-ipc/src/choice.rs
 msgid "Check the wiring on outputs {0}. This computer will override their fan settings."
+msgstr ""
+
+#. the heading of a question before a device profile is switched; the reasons follow
+#: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/app.slint
+msgid "Check this profile before you load it."
 msgstr ""
 
 #. printed by coldplatectl octo remember, before the OCTO is chosen
@@ -3598,6 +3610,11 @@ msgstr ""
 #. a button in the navigation; {0} is a version number
 #: crates/coldplate-ui/src/update.rs
 msgid "Coldplate {0} Is Out"
+msgstr ""
+
+#. a line of the event log and the text of a notification; {0} and {1} are version numbers
+#: crates/coldplate-engine/src/main.rs
+msgid "Coldplate {0} did not start properly, so Coldplate {1} runs again. The newer version is not installed by itself again."
 msgstr ""
 
 #. {0} is a version number
@@ -4659,6 +4676,7 @@ msgstr ""
 msgid "Delay in seconds"
 msgstr ""
 
+#: crates/coldplate-ui/ui/delete-question.slint
 #: crates/coldplate-ui/ui/log-pages.slint
 #: crates/coldplate-ui/ui/overview-page.slint
 #: crates/coldplate-ui/ui/play-pages.slint
@@ -5253,6 +5271,11 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/aquaero.rs
 msgid "Enter a target from 33.8 to 176 °F with at most two decimal places."
+msgstr ""
+
+#. beside a number field after typing a number it does not take; {0} is the smallest and {1} the largest, such as "0" and "100 %"
+#: crates/coldplate-ui/ui/widgets.slint
+msgid "Enter a value from {0} to {1}."
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
@@ -9089,7 +9112,6 @@ msgstr ""
 #: collect_devices/source/folder/same.rs
 #: collect_devices/source/terminal.rs
 #: crates/coldplate-ui/src/controller/highflow.rs
-#: crates/coldplate-ui/ui/log-pages.slint
 msgid "No"
 msgstr ""
 
@@ -9120,6 +9142,7 @@ msgstr ""
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-engine/src/session/alarms.rs
 #: crates/coldplate-engine/src/session/asks.rs
+#: crates/coldplate-engine/src/session/overrides.rs
 #: crates/coldplate-engine/src/session/profiles.rs
 #: crates/coldplate-engine/src/session/requests.rs
 #: crates/coldplate-engine/src/session/scheduling.rs
@@ -9368,6 +9391,10 @@ msgstr ""
 
 #: collect_devices/source/collector.slint
 msgid "No serial numbers or custom names. Nothing is changed or sent without your yes."
+msgstr ""
+
+#: collect_devices/source/collector.slint
+msgid "No serial numbers. Names you typed can remain. Nothing is changed or sent without your yes."
 msgstr ""
 
 #. the first choice of the sound an output action plays
@@ -10357,7 +10384,7 @@ msgid "Output action {0} asks the computer to suspend"
 msgstr ""
 
 #. a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Output action {0} could not hibernate the computer: {1}"
 msgstr ""
 
@@ -10367,7 +10394,7 @@ msgid "Output action {0} could not publish its message: {1}"
 msgstr ""
 
 #. a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Output action {0} could not restart the computer: {1}"
 msgstr ""
 
@@ -10377,12 +10404,12 @@ msgid "Output action {0} could not send its e-mail: {1}"
 msgstr ""
 
 #. a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Output action {0} could not shut the computer down: {1}"
 msgstr ""
 
 #. a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Output action {0} could not suspend the computer: {1}"
 msgstr ""
 
@@ -11271,6 +11298,11 @@ msgstr ""
 msgid "Profile {0} has no stored copy and is left as it is."
 msgstr ""
 
+#. a line of the event log; {0} is the number of a device profile, {1} the number of a pump output, {2} and {3} are powers in percent
+#: crates/coldplate-engine/src/session/writes.rs
+msgid "Profile {0} was loaded. Pump output {1} can now go down to {2} %, before it was {3} %."
+msgstr ""
+
 #. a line of the event log and a notification; {0} is the number of a device profile
 #: crates/coldplate-engine/src/session/profiles.rs
 msgid "Profile {0} was put back on the OCTO."
@@ -11449,6 +11481,11 @@ msgstr ""
 #. {0} is a pump output number, {1} its name and {2} and {3} the lowest configured powers before and after a change
 #: crates/coldplate-ui/src/controller/alarms.rs
 msgid "Pump output {0} ({1}) could run as low as {3} % instead of {2} %."
+msgstr ""
+
+#. {0} is the number of an OCTO output marked as a pump, {1} its fallback power in percent
+#: crates/coldplate-ipc/src/pumps.rs
+msgid "Pump output {0} would lose this source. About 15 s later it runs at its fallback power of {1} %, even if its minimum is higher."
 msgstr ""
 
 #: crates/coldplate-engine/src/aquastream.rs
@@ -14597,7 +14634,7 @@ msgid "The Coldplate service {0} of the Flatpak is running."
 msgstr ""
 
 #: crates/coldplate-engine/src/d5next.rs
-#: crates/coldplate-ui/src/controller/d5next.rs
+#: crates/coldplate-ui/src/controller/d5next/saves.rs
 msgid "The D5 NEXT alarm change is unconfirmed. The new settings may be active and may persist after a restart. Check cooling and read the pump again before making another change."
 msgstr ""
 
@@ -14695,7 +14732,7 @@ msgid "The D5 NEXT reports no flow, so the flow alarm would go off at once."
 msgstr ""
 
 #: crates/coldplate-engine/src/d5next.rs
-#: crates/coldplate-ui/src/controller/d5next.rs
+#: crates/coldplate-ui/src/controller/d5next/saves.rs
 msgid "The D5 NEXT save is unconfirmed. Check cooling and read the pump again before making another change."
 msgstr ""
 
@@ -14792,6 +14829,7 @@ msgstr ""
 msgid "The OCTO firmware changed while opening the device."
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "The OCTO gets the value times the multiplier, plus the offset. It keeps two decimals of a temperature or percentage, one of a flow and none of other values."
 msgstr ""
@@ -15199,6 +15237,7 @@ msgid "The aquastream XT fan mode is not manual ({0}). Coldplate changes the man
 msgstr ""
 
 #: crates/coldplate-device/src/aquastream_xt.rs
+#: crates/coldplate-ui/src/controller/aquastream_xt.rs
 msgid "The aquastream XT fan power change is unconfirmed. Read the settings again and check the fan before another change."
 msgstr ""
 
@@ -15306,8 +15345,13 @@ msgstr ""
 msgid "The colours shift with the sound of the computer."
 msgstr ""
 
+#. a line of the event log; {0} is the name of an output action
+#: crates/coldplate-engine/src/session/actions.rs
+msgid "The command of output action {0} ended with an error."
+msgstr ""
+
 #. a line of the event log; {0} is a command line
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "The command {0} ended with an error. This Flatpak may not run commands outside its sandbox, only programs inside it."
 msgstr ""
 
@@ -15512,10 +15556,6 @@ msgstr ""
 #: collect_devices/source/Linux/claim.rs
 #: collect_devices/source/Linux/testing.rs
 msgid "The device is not connected."
-msgstr ""
-
-#: crates/coldplate-engine/src/web/page.js
-msgid "The device is sent the value times the multiplier, plus the offset. Temperatures and percentages keep two decimals; other values are sent as whole numbers."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
@@ -15999,6 +16039,11 @@ msgstr ""
 msgid "The log {0}"
 msgstr ""
 
+#. asked before deleting; {0} is the name of a data log
+#: crates/coldplate-ui/src/controller/data.rs
+msgid "The log {0} and all its readings are deleted for good. Delete them?"
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph/kind.rs
 msgid "The logarithm of A to the base B; 0 where there is none."
 msgstr ""
@@ -16148,6 +16193,11 @@ msgstr ""
 msgid "The notification is taken away after the display time; with 0 it is left until it is dismissed. An Error is critical for the desktop, the other categories are normal."
 msgstr ""
 
+#. a line of the event log; {0} is the title of a notification
+#: crates/coldplate-engine/src/session/actions.rs
+msgid "The notification {0} could not be shown. No notification service answered."
+msgstr ""
+
 #: crates/coldplate-engine/src/session/selection.rs
 msgid "The open OCTO has a save that did not finish, so the service keeps it. Retry the save on the System page, or disconnect that OCTO and choose again."
 msgstr ""
@@ -16215,6 +16265,12 @@ msgstr ""
 #: crates/coldplate-ui/src/controller.rs
 #: crates/coldplate-ui/src/controller/web.rs
 msgid "The password prompt was closed, or the password was refused. Nothing was changed."
+msgstr ""
+
+#. below the temperatures of an automatic fan curve; {} is a temperature such as "40.50 °C"
+#: crates/coldplate-ui/ui/controller-curve.slint
+#: crates/coldplate-ui/ui/fans-page.slint
+msgid "The points are evenly spaced, so the last one is at {}."
 msgstr ""
 
 #. {0} is what the system said went wrong
@@ -16868,6 +16924,11 @@ msgstr ""
 msgid "The sine of A; A is an angle in radians."
 msgstr ""
 
+#. a line of the event log; {0} is the name of a sound, the others are names of programs
+#: crates/coldplate-engine/src/session/actions.rs
+msgid "The sound {0} could not be played. Coldplate plays sounds with pw-play, paplay or aplay."
+msgstr ""
+
 #. shown while the source of this output's controller, or of the fan it follows, has no value; {0} is the fallback power in percent, to one decimal place
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
@@ -16946,12 +17007,12 @@ msgid "The sum in the brackets counts for at most 100 % before the scale."
 msgstr ""
 
 #. a line of the event log; {0} is the name of a unit of systemd
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "The systemd unit {0} did not start."
 msgstr ""
 
 #. a line of the event log; {0} is the name of a unit of systemd
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "The systemd unit {0} did not start: this Flatpak may not start programs outside its sandbox."
 msgstr ""
 
@@ -17010,6 +17071,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/overrides.rs
 msgid "The unverified poweradjust 3 output reading can affect pump speed. Before removing a link, check that the underlying controller can run the pump safely without it."
+msgstr ""
+
+#. the title of a notification
+#: crates/coldplate-engine/src/main.rs
+msgid "The update did not work"
 msgstr ""
 
 #. {0} and {1} are version numbers
@@ -17079,6 +17145,11 @@ msgstr ""
 #. a line of the event log
 #: crates/coldplate-engine/src/session/asks.rs
 msgid "The web page no longer changes the output of all fans."
+msgstr ""
+
+#. a line of the event log; someone closed the window right after they saved a change; {0} is a device, D5 NEXT or aquaero
+#: crates/coldplate-engine/src/reviews.rs
+msgid "The window was closed before a change to the {0} was written. Nothing was changed."
 msgstr ""
 
 #: crates/coldplate-device/src/ampinel.rs
@@ -17335,7 +17406,7 @@ msgstr ""
 msgid "This Flatpak may not look outside its sandbox, so the rule sees only Coldplate's own programs."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "This Flatpak may not look outside its sandbox: checks for a running program see only Coldplate's own programs."
 msgstr ""
 
@@ -17486,7 +17557,7 @@ msgid "This can slow the pump or fan and change when alarms sound. Check cooling
 msgstr ""
 
 #. {0} is the number of an OCTO output marked as a pump
-#: crates/coldplate-engine/src/session/asks.rs
+#: crates/coldplate-ipc/src/pumps.rs
 msgid "This change affects pump output {0}. Check that the pump will keep running."
 msgstr ""
 
@@ -17501,6 +17572,7 @@ msgstr ""
 msgid "This change can no longer be undone."
 msgstr ""
 
+#: crates/coldplate-engine/src/session/overrides.rs
 #: crates/coldplate-engine/src/session/writes.rs
 msgid "This change needs confirmation for a pump or the signal output. Update and restart the window or coldplatectl, then review the change again."
 msgstr ""
@@ -17829,9 +17901,8 @@ msgstr ""
 msgid "This profile holds no settings. Save the device settings into it first."
 msgstr ""
 
-#. the heading of a question before a device profile is switched; the reasons follow
-#: crates/coldplate-engine/src/web/page.js
-#: crates/coldplate-ui/ui/app.slint
+#. a line of the question before a device profile is loaded; the alarms follow
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "This profile would act on the signal output at once."
 msgstr ""
 
@@ -19756,7 +19827,6 @@ msgstr ""
 #: collect_devices/source/ask.rs
 #: collect_devices/source/terminal.rs
 #: crates/coldplate-ui/src/controller/highflow.rs
-#: crates/coldplate-ui/ui/log-pages.slint
 msgid "Yes"
 msgstr ""
 
@@ -22144,6 +22214,11 @@ msgstr ""
 msgid "{0}: cannot keep 200 ms between Coldplate programs, so this program keeps its own 200 ms only: {1}"
 msgstr ""
 
+#. shown when somebody typed a number that a setting does not take; {0} is the setting's name, {1} the smallest and {2} the largest value with its unit
+#: crates/coldplate-engine/src/web/page.js
+msgid "{0}: enter a value from {1} to {2}."
+msgstr ""
+
 #. {0} is a device, {1} what was left out, such as settings, {2} the reason
 #: collect_devices/source/folder.rs
 msgid "{0}: left out {1}, {2}."
@@ -22245,9 +22320,11 @@ msgstr ""
 #: crates/coldplate-engine/src/web/view.rs
 #: crates/coldplate-ipc/src/values.rs
 #: crates/coldplate-ui/src/controller.rs
+#: crates/coldplate-ui/src/controller/aquastream_xt.rs
 #: crates/coldplate-ui/src/controller/d5next/display.rs
 #: crates/coldplate-ui/src/controller/d5next/names.rs
 #: crates/coldplate-ui/src/controller/d5next/profile.rs
+#: crates/coldplate-ui/src/controller/d5next/saves.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/highflow/names.rs

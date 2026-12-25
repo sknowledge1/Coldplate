@@ -1,9 +1,9 @@
-use coldplate_proto::octo::{Fan, NameSlot, Names, Settings, SoftwareSensor};
+use coldplate_proto::octo::{Fan, FanMode, NameSlot, Names, Setting, Settings, SoftwareSensor};
 
 use crate::graph::{Graph, Input, Kind};
 use crate::i18n::trf;
-use crate::values::Source;
-use crate::{Request, is_pump};
+use crate::values::{self, Source};
+use crate::{FanOverride, HostSensorInfo, Request, SensorScaling, is_pump};
 
 pub fn loses_protection(before: Option<bool>, after: Option<bool>, name: &str) -> bool {
     is_pump(before, name) && !is_pump(after, name)
@@ -59,10 +59,7 @@ fn wired_sources(graph: &Graph) -> Vec<&str> {
     sources
 }
 
-fn override_inputs(
-    overrides: &[crate::FanOverride],
-    fan: Fan,
-) -> impl Iterator<Item = (usize, &str)> {
+fn override_inputs(overrides: &[FanOverride], fan: Fan) -> impl Iterator<Item = (usize, &str)> {
     overrides
         .get(fan.index())
         .filter(|link| link.linked)
@@ -90,7 +87,7 @@ pub struct PoweradjustControl {
 
 pub fn poweradjust_controls(
     settings: Option<&Settings>,
-    overrides: &[crate::FanOverride],
+    overrides: &[FanOverride],
     feeds: &[Option<String>],
     sensors: &[crate::VirtualSensor],
 ) -> Vec<PoweradjustControl> {
@@ -154,7 +151,7 @@ pub fn poweradjust_links(
     settings: &Settings,
     names: &Names,
     marks: &[Option<bool>],
-    overrides: &[crate::FanOverride],
+    overrides: &[FanOverride],
     feeds: &[Option<String>],
     sensors: &[crate::VirtualSensor],
 ) -> Vec<PoweradjustLink> {
@@ -179,6 +176,48 @@ pub fn poweradjust_links(
         }
     }
     links
+}
+
+const SOFTWARE_SOURCE_FIRST: usize = 5;
+const FULL_POWER: i32 = 10_000;
+
+pub fn could_lower(now: &FanOverride, next: &FanOverride) -> bool {
+    let parts = |one: &FanOverride| {
+        [
+            (one.input_offset, 0.0, &one.input_source),
+            (one.output_offset, 0.0, &one.output_source),
+            (one.output_scale, 1.0, &one.scale_source),
+        ]
+        .map(|(typed, neutral, source)| {
+            if one.linked {
+                (neutral, source.clone())
+            } else {
+                (typed, String::new())
+            }
+        })
+    };
+    let (now, next) = (parts(now), parts(next));
+    now[0] != next[0]
+        || now
+            .iter()
+            .zip(&next)
+            .any(|((old, old_source), (new, new_source))| old_source != new_source || new < old)
+}
+
+pub fn confirm_feed(request: &mut Request, shown: bool) {
+    if let Request::SetSoftwareSensor { confirmed, .. }
+    | Request::SetSoftwareSensorScale { confirmed, .. } = request
+    {
+        *confirmed = shown;
+    }
+}
+
+pub fn affected_pump(pump: Fan) -> String {
+    // i18n: {0} is the number of an OCTO output marked as a pump
+    trf(
+        "This change affects pump output {0}. Check that the pump will keep running.",
+        &[&pump.number()],
+    )
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -289,6 +328,75 @@ impl<'a> Marks<'a> {
             .iter()
             .copied()
             .find(|&pump| pump != fan && chain(self.settings, pump).contains(&fan))
+    }
+
+    pub fn slowed_by_override(
+        &self,
+        fan: Fan,
+        now: &FanOverride,
+        next: &FanOverride,
+    ) -> Option<Fan> {
+        let pumps = self.pumps(None);
+        let own = pumps.contains(&fan).then_some(fan);
+        own.or_else(|| self.leader_of(&pumps, fan))
+            .filter(|_| could_lower(now, next))
+    }
+
+    pub fn slowed_by_feed(
+        &self,
+        request: &Request,
+        sources: &[Option<String>],
+        scaling: &[SensorScaling],
+        host: &[HostSensorInfo],
+    ) -> Vec<String> {
+        let (number, source, scaled) = match request {
+            Request::SetSoftwareSensor { sensor, source, .. } => (*sensor, source.as_deref(), None),
+            Request::SetSoftwareSensorScale {
+                sensor,
+                scale,
+                offset,
+                ..
+            } => (*sensor, None, Some((*scale, *offset))),
+            _ => return Vec::new(),
+        };
+        let Some(sensor) = SoftwareSensor::from_number(usize::from(number)) else {
+            return Vec::new();
+        };
+        let now = sources.get(sensor.index()).and_then(Option::as_deref);
+        let old = scaling.get(sensor.index()).copied().unwrap_or_default();
+        let rescaled = now.is_some() && scaled.is_some_and(|next| next != (old.scale, old.offset));
+        if !rescaled && (scaled.is_some() || now == source) {
+            return Vec::new();
+        }
+        let feeds = rescaled
+            || source.is_some_and(|id| {
+                let found = host.iter().find(|one| one.id == id);
+                values::can_feed_device(id)
+                    && found.is_some_and(|one| values::fed_in_hundredths(one.unit))
+            });
+        let source = i32::try_from(SOFTWARE_SOURCE_FIRST + sensor.index()).ok();
+        let question = |pump: Fan| {
+            let leader = *chain(self.settings, pump).last()?;
+            let reads = matches!(
+                self.settings.mode(leader),
+                FanMode::Curve | FanMode::TargetTemperature
+            );
+            if !reads || Some(self.settings.get(Setting::Source(leader))) != source {
+                return None;
+            }
+            if feeds {
+                return Some(affected_pump(pump));
+            }
+            let fallback = self.settings.get(Setting::FallbackPower(leader));
+            (fallback < FULL_POWER).then(|| {
+                // i18n: {0} is the number of an OCTO output marked as a pump, {1} its fallback power in percent
+                trf(
+                    "Pump output {0} would lose this source. About 15 s later it runs at its fallback power of {1} %, even if its minimum is higher.",
+                    &[&pump.number(), &crate::percent(fallback)],
+                )
+            })
+        };
+        self.pumps(None).into_iter().filter_map(question).collect()
     }
 
     pub fn lost(&self, fan: Fan, after: Option<bool>) -> Lost {
