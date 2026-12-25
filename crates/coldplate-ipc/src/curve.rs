@@ -81,11 +81,12 @@ pub fn shape(curve: &[(i32, i32)]) -> i32 {
     let (Some(first), Some(last)) = (curve.first(), curve.last()) else {
         return 0;
     };
+    let step = (last.0 - first.0) / (POINTS - 1) as i32;
     let mut shapes: Vec<i32> = SHAPES.collect();
     shapes.sort_by_key(|shape| shape.abs());
     shapes
         .into_iter()
-        .find(|&shape| automatic(first.0, last.0, first.1, last.1, shape).0 == curve)
+        .find(|&shape| spaced(first.0, step, first.1, last.1, shape).0 == curve)
         .unwrap_or(0)
 }
 
@@ -182,6 +183,12 @@ mod tests {
         }
         assert_eq!(shape(&automatic(2700, 4000, 5000, 5000, 20).0), 0);
         assert_eq!(shape(&[]), 0);
+        assert_eq!(
+            shape(&super::made(2500, HIGHEST, 2000, 10_000, 20).unwrap().0),
+            20
+        );
+        assert_eq!(shape(&automatic(4000, 4000, 2000, 10_000, 20).0), 20);
+        assert_eq!(shape(&automatic(4000, 4050, 2000, 10_000, 20).0), 20);
     }
 
     #[test]
