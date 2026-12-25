@@ -1089,6 +1089,22 @@ impl Reached {
         self.reads(id)
     }
 
+    pub(super) fn order(&self, sensors: &[VirtualSensor]) -> Vec<usize> {
+        let ids: Vec<String> = sensors.iter().map(VirtualSensor::host_id).collect();
+        let (mut waiting, mut order): (Vec<usize>, Vec<usize>) =
+            (0..sensors.len()).partition(|&index| self.hosts.contains(&ids[index]));
+        while let Some(next) = waiting.iter().position(|&index| {
+            sensors[index].graph.sources().all(|id| {
+                id.strip_prefix("host/")
+                    .is_none_or(|id| waiting.iter().all(|&other| ids[other] != id))
+            })
+        }) {
+            order.push(waiting.remove(next));
+        }
+        order.extend(waiting);
+        order
+    }
+
     pub(super) fn missing(
         &self,
         sensor: &VirtualSensor,

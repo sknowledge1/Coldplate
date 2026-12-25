@@ -365,7 +365,8 @@ impl Session {
         running: Modules,
     ) -> bool {
         let mut stored_changed = false;
-        for (index, sensor) in self.config.play.sensors.iter().enumerate() {
+        for index in reached.order(&self.config.play.sensors) {
+            let sensor = &self.config.play.sensors[index];
             let slot = first_virtual + index;
             if !running.virtual_sensors {
                 continue;
