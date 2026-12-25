@@ -328,7 +328,7 @@ pub(super) fn readme(
         format!(
             "| `pages.jsonl` | Pages of the Windows software {}. A line `{{\"page\": …}}` starts a page, \
              `of` is the entry chosen in its list. Then one line per thing: kind, text, x, y, width, height, state. \
-             Texts a person typed are `Text1` and so on |\n",
+             Some texts are replaced by `Text1`, `Text2` and so on |\n",
             recording.software
         )
     } else {
@@ -361,7 +361,7 @@ A name shown on a page of the Windows software can remain.
 |---|---|
 | `device.json` | Model, firmware, report sizes, and what was replaced or left out |
 | `usb-descriptors.bin`, `hid-report-descriptor-*.bin`, `string*.bin`, `bos.bin`, `msos20.bin` | What the device told the USB host |
-| `feature-*.bin` | Its settings, names and other reports, as read |
+| `feature-*.bin` | Its settings, names and other reports, with the replacements listed below |
 | `status.jsonl` | {statuses} reports in {seconds} seconds: the first whole, then the bytes that changed |
 {reactions}{pages}
 Replaced or blanked: {changed}.
