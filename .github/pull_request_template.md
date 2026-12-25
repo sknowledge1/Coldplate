@@ -14,16 +14,11 @@
 <!-- Explain any non-obvious choice. Which alternative did you rule out, and why? -->
 <!-- Link prerequisites in merge order and any work left for another issue or pull request. -->
 
-## Interface parity
+<!-- If the window is unaffected, replace the three lines with "No window change." -->
+<!-- Otherwise compare the steps and what someone sees, and say when a setting takes effect. See docs/12_interface-review.md. -->
 
-<!-- If the window is unaffected, replace this list with "No window change." -->
-<!-- See docs/12_interface-review.md. Describe the reference in your own words. -->
-
-- Workflow:
 - Reference:
-- Behaviour:
 - Remaining differences:
-- Verification:
 - Missing evidence:
 
 ## Risks and compatibility

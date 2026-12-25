@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 import argparse
-import os
 import re
 import sys
 from pathlib import Path
@@ -26,8 +25,7 @@ def visible_lines(text):
             yield raw
 
 
-INTERFACE = "Interface parity"
-FIELDS = ("Workflow", "Reference", "Behaviour", "Remaining differences", "Verification", "Missing evidence")
+FIELDS = ("Reference", "Remaining differences", "Missing evidence")
 PLACEHOLDERS = {"", "todo", "tbd", "...", "…", "-", "?"}
 
 
@@ -42,19 +40,15 @@ def is_small(lines):
 
 def interface(lines):
     lines = list(lines)
-    section = False
     found = {"unaffected": True} if is_small(lines) else {}
     for raw in lines:
         line = raw.strip()
-        if raw.startswith("## "):
-            section = raw[3:].strip() == INTERFACE
-        elif section:
-            if line.casefold().rstrip(".") == "no window change":
-                found["unaffected"] = True
-            elif line.startswith("- "):
-                label, _, value = line[2:].partition(":")
-                if label in FIELDS and value.strip().casefold() not in PLACEHOLDERS:
-                    found[label] = value.strip()
+        if line.casefold().rstrip(".") == "no window change":
+            found["unaffected"] = True
+        elif line.startswith("- "):
+            label, _, value = line[2:].partition(":")
+            if label in FIELDS and value.strip().casefold() not in PLACEHOLDERS:
+                found[label] = value.strip()
     return found
 
 
@@ -71,16 +65,16 @@ def warnings(body):
     fields = interface(lines)
     if "unaffected" in fields:
         if len(fields) > 1:
-            yield "Choose either No window change or a workflow comparison."
+            yield "Choose either No window change or the comparison with the Windows software."
     else:
         gaps = [label for label in FIELDS if label not in fields]
         if gaps:
-            yield "Complete Interface parity or write No window change. Missing " + ", ".join(gaps) + "."
+            yield "Compare the changed page with the Windows software or write No window change. Missing " + ", ".join(gaps) + "."
     for index, raw in enumerate(lines):
         line = raw.strip()
         if line.startswith("## "):
             section = line[3:].strip()
-        elif line in prompts and section != INTERFACE:
+        elif line in prompts and line[2:].rstrip(":") not in FIELDS:
             if index + 1 == len(lines) or not lines[index + 1][0].isspace():
                 unfinished = True
         elif FOOTER.match(line):
@@ -103,14 +97,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(
         usage="python3 tools/lint-pr.py < description.md",
         description="Checks a pull request description, read from standard input, against the template.",
-        epilog="GitHub Actions gets warnings. Locally, any warning gives exit status 1.",
+        epilog="Any warning gives exit status 1.",
     )
     parser.parse_args()
     problems = list(warnings(sys.stdin.read()))
-    if os.environ.get("GITHUB_ACTIONS") == "true":
-        for problem in problems:
-            print(f"::warning title=Pull request description::{problem}")
-    else:
-        for problem in problems:
-            print(problem)
-        sys.exit(bool(problems))
+    for problem in problems:
+        print(problem)
+    sys.exit(bool(problems))
