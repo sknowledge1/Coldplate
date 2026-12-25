@@ -1,9 +1,13 @@
 use coldplate_proto::octo::{
-    AlarmRisk, Fan, Names, Setting, Settings, Status, alarms_raised_at_once,
+    AlarmRisk, Fan, FanMode, Names, Setting, Settings, Status, TemperatureSensor,
+    alarms_raised_at_once,
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{CHANGED_NOTICE_SINCE, ChangedNotice, DeviceInfo, Request, ShownNotice, hex};
+use crate::{
+    CHANGED_NOTICE_SINCE, ChangedNotice, DeviceInfo, OCTO_EDIT_REVIEW_SINCE,
+    OCTO_OFFSET_REVIEW_SINCE, Request, ShownNotice, hex,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Review {
@@ -121,6 +125,21 @@ impl EditReview {
     pub fn needed(&self) -> bool {
         !self.pumps.is_empty() || !self.alarms.is_empty()
     }
+
+    pub fn since(&self, before: &Settings, after: &Settings) -> u32 {
+        let edited = edited(before, after);
+        let by_an_edit = |pump: Fan| {
+            crate::pumps::chain(before, pump)
+                .iter()
+                .any(|fan| edited.contains(fan))
+        };
+        let mut pumps = self.pumps.iter().copied().filter_map(Fan::from_number);
+        if pumps.all(by_an_edit) {
+            OCTO_EDIT_REVIEW_SINCE
+        } else {
+            OCTO_OFFSET_REVIEW_SINCE
+        }
+    }
 }
 
 fn fan_of(setting: Setting) -> Option<Fan> {
@@ -148,13 +167,37 @@ fn fan_of(setting: Setting) -> Option<Fan> {
     }
 }
 
-pub fn touched(before: &Settings, after: &Settings) -> Vec<Fan> {
+fn steered_by_offsets(before: &Settings, after: &Settings) -> Vec<Fan> {
+    let moved = |fan: Fan| {
+        let sensor = usize::try_from(after.get(Setting::Source(fan)))
+            .ok()
+            .and_then(TemperatureSensor::new);
+        matches!(after.mode(fan), FanMode::TargetTemperature | FanMode::Curve)
+            && sensor.is_some_and(|sensor| {
+                let offset = Setting::TemperatureOffset(sensor);
+                before.get(offset) != after.get(offset)
+            })
+    };
+    Fan::all().filter(|&fan| moved(fan)).collect()
+}
+
+fn edited(before: &Settings, after: &Settings) -> Vec<Fan> {
     let mut fans: Vec<Fan> = before
         .differences(after)
         .iter()
         .filter_map(|difference| fan_of(difference.setting))
         .collect();
     fans.dedup();
+    fans
+}
+
+pub fn touched(before: &Settings, after: &Settings) -> Vec<Fan> {
+    let mut fans = edited(before, after);
+    for fan in steered_by_offsets(before, after) {
+        if !fans.contains(&fan) {
+            fans.push(fan);
+        }
+    }
     fans
 }
 

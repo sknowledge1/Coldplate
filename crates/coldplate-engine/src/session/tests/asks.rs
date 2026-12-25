@@ -750,7 +750,14 @@ fn one_packet_ends_quieter_and_the_linked_parts_that_lower_a_fan() {
         output_source: "host/input/level".into(),
         ..FanOverride::default()
     };
-    handle(&mut f, Request::SetOverride { fan: 2, settings });
+    handle(
+        &mut f,
+        Request::SetOverride {
+            fan: 2,
+            settings,
+            confirmed: false,
+        },
+    );
     ask(&mut f, Ask::Trim { offset: -20.0 });
     let neutral = super::overrides::status_holding(&[Override::NONE; OVERRIDE_CHANNELS]);
     sample_report(&mut f, 1, &neutral);
