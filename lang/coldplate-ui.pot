@@ -3600,6 +3600,11 @@ msgstr ""
 msgid "Coldplate {0} Is Out"
 msgstr ""
 
+#. a line of the event log and the text of a notification; {0} and {1} are version numbers
+#: crates/coldplate-engine/src/main.rs
+msgid "Coldplate {0} did not start properly, so Coldplate {1} runs again. The newer version is not installed by itself again."
+msgstr ""
+
 #. {0} is a version number
 #: crates/coldplate-ui/src/update.rs
 msgid "Coldplate {0} is available."
@@ -17029,6 +17034,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/overrides.rs
 msgid "The unverified poweradjust 3 output reading can affect pump speed. Before removing a link, check that the underlying controller can run the pump safely without it."
+msgstr ""
+
+#. the title of a notification
+#: crates/coldplate-engine/src/main.rs
+msgid "The update did not work"
 msgstr ""
 
 #. {0} and {1} are version numbers
