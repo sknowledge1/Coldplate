@@ -777,11 +777,9 @@ export component FansPage inherits Rectangle {
                         }
 
                         curve-touch := TouchArea {
-                            property <float> down-x;
-                            property <float> down-y;
                             exit := FieldExit {
                                 left => {
-                                    Octo.curve-pressed(curve-touch.down-x, curve-touch.down-y);
+                                    Octo.curve-chosen();
                                     if !curve-touch.pressed {
                                         Octo.curve-released();
                                     }
@@ -790,17 +788,16 @@ export component FansPage inherits Rectangle {
                             pointer-event(event) => {
                                 if event.button == PointerEventButton.left {
                                     if event.kind == PointerEventKind.down {
-                                        self.down-x = self.mouse-x / self.width;
-                                        self.down-y = self.mouse-y / self.height;
+                                        Octo.curve-pressed(self.mouse-x / self.width, self.mouse-y / self.height);
                                         exit.leave();
                                     }
-                                    if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                                    if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) && !exit.leaving {
                                         Octo.curve-released();
                                     }
                                 }
                             }
                             moved => {
-                                if self.pressed {
+                                if self.pressed && !exit.leaving {
                                     Octo.curve-dragged(self.mouse-x / self.width, self.mouse-y / self.height);
                                 }
                             }
