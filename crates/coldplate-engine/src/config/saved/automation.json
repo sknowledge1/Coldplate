@@ -1,0 +1,157 @@
+{
+  "version": 11,
+  "inputs": [
+    {
+      "id": "room",
+      "name": "Room",
+      "active": true,
+      "unit": "celsius",
+      "decimals": 1,
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "startup": 22.0,
+      "restore": true,
+      "controls": [
+        {
+          "id": "slider",
+          "kind": "slider",
+          "name": "Slider"
+        }
+      ]
+    }
+  ],
+  "sensors": [
+    {
+      "id": "warmest",
+      "name": "Warmest water",
+      "active": true,
+      "unit": "celsius",
+      "keep": false,
+      "graph": {
+        "blocks": [
+          {
+            "id": 1,
+            "kind": "out",
+            "x": 760.0,
+            "y": 60.0,
+            "inputs": [
+              {
+                "from": 4
+              }
+            ]
+          },
+          {
+            "id": 2,
+            "kind": "source",
+            "value": "octo/sensor1",
+            "fallback_seconds": 10,
+            "fallback": 100.0,
+            "x": 40.0,
+            "y": 40.0
+          },
+          {
+            "id": 3,
+            "kind": "source",
+            "value": "octo/sensor2",
+            "fallback_seconds": 10,
+            "fallback": 100.0,
+            "x": 40.0,
+            "y": 120.0
+          },
+          {
+            "id": 4,
+            "kind": "larger",
+            "x": 280.0,
+            "y": 60.0,
+            "inputs": [
+              {
+                "from": 2
+              },
+              {
+                "from": 3
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "actions": [
+    {
+      "name": "Warm water",
+      "active": true,
+      "graph": {
+        "blocks": [
+          {
+            "id": 1,
+            "kind": "out",
+            "x": 520.0,
+            "y": 60.0,
+            "inputs": [
+              {
+                "from": 3
+              }
+            ]
+          },
+          {
+            "id": 2,
+            "kind": "source",
+            "value": "octo/sensor1",
+            "fallback_seconds": 10,
+            "fallback": 100.0,
+            "x": 40.0,
+            "y": 60.0
+          },
+          {
+            "id": 3,
+            "kind": "greater",
+            "x": 280.0,
+            "y": 60.0,
+            "inputs": [
+              {
+                "from": 2
+              },
+              40.0
+            ]
+          }
+        ]
+      },
+      "action": {
+        "type": "popup",
+        "title": "Coldplate",
+        "text": "The water is warmer than 40 °C.",
+        "seconds": 0
+      },
+      "delay": 10
+    }
+  ],
+  "profiles": {
+    "automatic": true,
+    "default-profile": 1,
+    "restore": false,
+    "tray": true,
+    "profiles": [
+      {
+        "name": "Day"
+      },
+      {
+        "name": "Night"
+      }
+    ],
+    "rules": [
+      {
+        "profile": 2,
+        "conditions": [
+          {
+            "when": "time",
+            "from": 79200,
+            "to": 25200,
+            "days": 127
+          }
+        ]
+      }
+    ]
+  },
+  "hotkeys": [],
+  "overrides": []
+}

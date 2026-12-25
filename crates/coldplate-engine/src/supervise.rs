@@ -1,15 +1,19 @@
 use std::os::linux::net::SocketAddrExt as _;
 use std::os::unix::net::{SocketAddr, UnixDatagram};
 use std::process::{Child, Command, ExitStatus};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{env, io, thread};
 
 use coldplate_ipc::package::Kind;
+use rustix::process::{Pid, Signal, kill_process};
 
 const SILENCE: Duration = Duration::from_secs(90);
 const PAUSE: Duration = Duration::from_secs(5);
 const SPAN: Duration = Duration::from_secs(300);
 const STARTS: usize = 5;
+const LEAVES: Duration = Duration::from_secs(10);
 
 pub fn wanted(safe_mode: bool) -> bool {
     let started_here = env::var_os("NOTIFY_SOCKET")
@@ -18,6 +22,14 @@ pub fn wanted(safe_mode: bool) -> bool {
 }
 
 pub fn run() -> io::Result<()> {
+    let asked = Arc::new(AtomicBool::new(false));
+    for signal in [
+        signal_hook::consts::SIGTERM,
+        signal_hook::consts::SIGINT,
+        signal_hook::consts::SIGHUP,
+    ] {
+        signal_hook::flag::register(signal, Arc::clone(&asked))?;
+    }
     let program = env::current_exe()?;
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -32,20 +44,31 @@ pub fn run() -> io::Result<()> {
             .env("WATCHDOG_USEC", SILENCE.as_micros().to_string())
             .spawn()
     };
-    keep(start, &heard, SILENCE, PAUSE)
+    let limits = Limits {
+        silence: SILENCE,
+        pause: PAUSE,
+        leaves: LEAVES,
+    };
+    keep(start, &heard, &asked, &limits)
+}
+
+struct Limits {
+    silence: Duration,
+    pause: Duration,
+    leaves: Duration,
 }
 
 fn keep(
     start: impl Fn() -> io::Result<Child>,
     heard: &UnixDatagram,
-    silence: Duration,
-    pause: Duration,
+    asked: &AtomicBool,
+    limits: &Limits,
 ) -> io::Result<()> {
     let mut starts = Vec::new();
     loop {
         starts.push(Instant::now());
-        let status = follow(&mut start()?, heard, silence)?;
-        if status.success() {
+        let status = follow(&mut start()?, heard, asked, limits)?;
+        if status.success() || asked.load(Ordering::Relaxed) {
             return Ok(());
         }
         starts.retain(|start| start.elapsed() < SPAN);
@@ -55,20 +78,43 @@ fn keep(
             )));
         }
         eprintln!("coldplated: the service ended ({status}), starting it again");
-        thread::sleep(pause);
+        let ended = Instant::now();
+        while ended.elapsed() < limits.pause {
+            if asked.load(Ordering::Relaxed) {
+                return Ok(());
+            }
+            thread::sleep(Duration::from_millis(100).min(limits.pause));
+        }
     }
 }
 
-fn follow(child: &mut Child, heard: &UnixDatagram, silence: Duration) -> io::Result<ExitStatus> {
+fn follow(
+    child: &mut Child,
+    heard: &UnixDatagram,
+    asked: &AtomicBool,
+    limits: &Limits,
+) -> io::Result<ExitStatus> {
     let mut last = Instant::now();
+    let mut leaving = false;
+    let mut asked_at = None;
     loop {
-        if heard.recv(&mut [0; 64]).is_ok() {
+        let mut said = [0; 64];
+        if let Ok(length) = heard.recv(&mut said) {
             last = Instant::now();
+            leaving |= &said[..length] == b"STOPPING=1";
         }
         if let Some(status) = child.try_wait()? {
             return Ok(status);
         }
-        if last.elapsed() >= silence {
+        let mut hangs = last.elapsed() >= limits.silence;
+        if asked.load(Ordering::Relaxed) {
+            let since = *asked_at.get_or_insert_with(|| {
+                let _ = kill_process(Pid::from_child(child), Signal::TERM);
+                Instant::now()
+            });
+            hangs |= !leaving && since.elapsed() >= limits.leaves;
+        }
+        if hangs {
             eprintln!("coldplated: the service does not answer, ending it");
             child.kill()?;
             last = Instant::now();
@@ -84,33 +130,50 @@ mod tests {
 
     const UNIT: &str = include_str!("../../../packaging/systemd/coldplated.service");
 
-    fn kept(scripts: &[&str], silence: Duration) -> (usize, io::Result<()>) {
+    fn kept(scripts: &[&str], silence: Duration, stopped: bool) -> (usize, io::Result<()>) {
         let (heard, _service) = UnixDatagram::pair().unwrap();
         heard
             .set_read_timeout(Some(Duration::from_millis(10)))
             .unwrap();
         let started = Cell::new(0);
+        let asked = AtomicBool::new(false);
         let start = || {
             let script = scripts[started.get().min(scripts.len() - 1)];
             started.set(started.get() + 1);
-            Command::new("sh").args(["-c", script]).spawn()
+            let child = Command::new("sh").args(["-c", script]).spawn();
+            asked.store(stopped, Ordering::Relaxed);
+            child
         };
-        let result = keep(start, &heard, silence, Duration::ZERO);
+        let limits = Limits {
+            silence,
+            pause: Duration::ZERO,
+            leaves: Duration::from_millis(500),
+        };
+        let result = keep(start, &heard, &asked, &limits);
         (started.get(), result)
     }
 
     #[test]
     fn five_failures_stay_off() {
-        let (started, result) = kept(&["kill -KILL $$"], SILENCE);
+        let (started, result) = kept(&["kill -KILL $$"], SILENCE, false);
         assert!(result.is_err());
         assert_eq!(started, STARTS);
     }
 
     #[test]
     fn a_silent_service_is_replaced() {
-        let (started, result) = kept(&["exec sleep 60", "exit 0"], Duration::from_secs(2));
+        let (started, result) = kept(&["exec sleep 60", "exit 0"], Duration::from_secs(2), false);
         assert!(result.is_ok());
         assert_eq!(started, 2);
+    }
+
+    #[test]
+    fn a_service_that_does_not_stop_is_ended_and_stays_off() {
+        let began = Instant::now();
+        let (started, result) = kept(&["trap '' TERM; exec sleep 60"], SILENCE, true);
+        assert!(result.is_ok());
+        assert_eq!(started, 1);
+        assert!(began.elapsed() < Duration::from_secs(30));
     }
 
     #[test]
