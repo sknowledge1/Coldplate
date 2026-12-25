@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 
 use super::kind::TIME;
-use super::{Graph, Input, Kind, Missing, Rounding};
+use super::{Block, Graph, Input, Kind, Missing, Rounding};
 
 pub trait World {
     fn value(&self, id: &str) -> Option<f64>;
@@ -33,6 +33,7 @@ pub struct Runner {
     memories: Vec<Memory>,
     outputs: Vec<f64>,
     missing: Vec<bool>,
+    records: Vec<Option<usize>>,
     inputs: Vec<Vec<f64>>,
 }
 
@@ -145,11 +146,37 @@ fn slope(values: &VecDeque<f64>) -> f64 {
     above / below
 }
 
+fn records(graph: &Graph) -> Vec<Option<usize>> {
+    let mut records = vec![None; graph.blocks.len()];
+    let kind = |at: usize| &graph.blocks[at].kind;
+    let holds = |at: &usize| matches!(kind(*at), Kind::Memory | Kind::Storage);
+    let compares = |at: &usize| matches!(kind(*at), Kind::Larger | Kind::Smaller);
+    for holder in (0..records.len()).filter(holds) {
+        let feeds = graph.feeding(Some(holder));
+        let mut members: Vec<usize> = (0..records.len())
+            .filter(|&at| at != holder && feeds[at] && graph.feeding(Some(at))[holder])
+            .collect();
+        let known = |at: &usize| compares(at) || matches!(kind(*at), Kind::Round { .. });
+        if members.iter().any(&compares) && members.iter().all(known) {
+            members.push(holder);
+            for member in members {
+                records[member] = Some(holder);
+            }
+        }
+    }
+    records
+}
+
 impl Runner {
     pub fn new(graph: &Graph) -> Self {
         Self {
             order: graph.order(),
-            feeds_out: graph.feeding_out(),
+            feeds_out: graph.feeding(
+                graph
+                    .blocks
+                    .iter()
+                    .position(|block| block.kind == Kind::Out),
+            ),
             unread: None,
             memories: graph
                 .blocks
@@ -162,6 +189,7 @@ impl Runner {
                 .collect(),
             outputs: vec![f64::NAN; graph.blocks.len()],
             missing: vec![false; graph.blocks.len()],
+            records: records(graph),
             inputs: graph
                 .blocks
                 .iter()
@@ -219,39 +247,66 @@ impl Runner {
     pub fn step(&mut self, graph: &Graph, world: &mut dyn World) -> Option<f64> {
         let mut result = f64::NAN;
         let mut unread = None;
+        for (block, memory) in graph.blocks.iter().zip(&mut self.memories) {
+            if block.kind == Kind::Storage && memory.held.is_none() {
+                memory.held = world.stored(block.id);
+            }
+        }
         for &index in &self.order {
             let Some(block) = graph.blocks.get(index) else {
                 continue;
             };
             let ports = block.kind.ports();
-            let wired = |port: usize| match block.input(port) {
+            let source = |block: &Block, port: usize| match block.input(port) {
                 Input::Fixed(_) => None,
                 Input::From { from } => graph.blocks.iter().position(|other| other.id == from),
             };
+            let wired = |port: usize| source(block, port);
             let read = |port: usize, outputs: &[f64]| match block.input(port) {
                 Input::Fixed(number) => number,
                 Input::From { .. } => wired(port).map_or(f64::NAN, |position| outputs[position]),
             };
+            let record = self.records[index];
+            let beside = |position: &usize| record.is_none() || self.records[*position] != record;
             let gone: Vec<bool> = (0..ports.len())
-                .map(|port| wired(port).is_some_and(|position| self.missing[position]))
+                .map(|port| {
+                    wired(port)
+                        .filter(beside)
+                        .is_some_and(|position| self.missing[position])
+                })
                 .collect();
             let taken: Vec<f64> = (0..ports.len())
                 .map(|port| {
                     if gone[port] {
-                        f64::NAN
-                    } else {
-                        read(port, &self.outputs)
+                        return f64::NAN;
+                    }
+                    let value = read(port, &self.outputs);
+                    match record {
+                        Some(holder)
+                            if value.is_nan() && !wired(port).is_some_and(|at| beside(&at)) =>
+                        {
+                            self.memories[holder].held.unwrap_or(f64::NAN)
+                        }
+                        _ => value,
                     }
                 })
                 .collect();
             let input = |port: usize| taken.get(port).copied().unwrap_or(f64::NAN);
             let lost = |port: usize| gone.get(port).copied().unwrap_or(false);
             let mut marked = match block.kind {
+                _ if record.is_some() => (0..graph.blocks.len()).any(|member| {
+                    let block = &graph.blocks[member];
+                    self.records[member] == record
+                        && (0..block.kind.ports().len())
+                            .filter_map(|port| source(block, port))
+                            .any(|from| beside(&from) && self.missing[from])
+                }),
                 Kind::Switch if !lost(2) => lost(if high(input(2)) { 1 } else { 0 }),
                 _ => gone.contains(&true),
             };
             let memory = &mut self.memories[index];
             let (a, b) = (input(0), input(1));
+            let nothing = if record.is_some() { f64::NAN } else { 0.0 };
 
             let output = match &block.kind {
                 Kind::Source {
@@ -426,17 +481,14 @@ impl Runner {
                     if a.is_finite() && (high(b) || memory.held.is_none()) {
                         memory.held = Some(a);
                     }
-                    memory.held.unwrap_or(0.0)
+                    memory.held.unwrap_or(nothing)
                 }
                 Kind::Storage => {
-                    if memory.held.is_none() {
-                        memory.held = world.stored(block.id);
-                    }
                     if high(input(1)) && a.is_finite() && memory.held != Some(a) {
                         memory.held = Some(a);
                         world.store(block.id, a);
                     }
-                    memory.held.unwrap_or(0.0)
+                    memory.held.unwrap_or(nothing)
                 }
                 Kind::Trigger => {
                     let now = high(a);
@@ -473,16 +525,19 @@ impl Runner {
                 }
             };
             memory.started = true;
-            let output = if output.is_finite() || !block.kind.has_output() {
+            let output = if output.is_finite() || !block.kind.has_output() || record.is_some() {
                 output
             } else {
                 0.0
             };
             self.inputs[index] = taken;
             self.outputs[index] = output;
-            self.missing[index] = marked;
+            self.missing[index] = marked || output.is_nan() && record.is_some();
         }
         self.unread = unread;
         result.is_finite().then_some(result)
     }
 }
+
+#[cfg(test)]
+mod tests;
