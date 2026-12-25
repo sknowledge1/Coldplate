@@ -69,7 +69,10 @@ Every use renews a token. It expires after 30 unused minutes. Check it
 during long jobs. Also check before edits, device access and publication.
 `begin` and `status` show `live` on a task whose worker still has a valid
 token. Leave that task and its checkout to them. `lend` refuses a second
-one.
+one. A first review beside the checks reads the commit, not the checkout,
+and needs no token. That reviewer stops when `status` is not `running`,
+`nightly` is true or the `epoch` has changed. They also stop when the
+task's `checkout.head` differs from the commit under review.
 
 Dispatch bundles build tasks. An approved build task joins a selected one
 of the same stream, product and area when their paths overlap. A member
