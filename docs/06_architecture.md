@@ -235,7 +235,8 @@ versions take no reservation.
   Older clients can still send edits that need neither answer.
   An override that could slow a pump, or a fan it follows, also needs
   `confirmed`. The service refuses it without.
-  The same holds for a new data source of a software sensor they read.
+  The same holds for a new data source, multiplier or offset of a
+  software sensor they read.
   Taking the source away names the fallback power, unless it is 100 %.
   Imports and restores keep their own checks.
   A device profile loaded by hand asks when it lets a marked pump run

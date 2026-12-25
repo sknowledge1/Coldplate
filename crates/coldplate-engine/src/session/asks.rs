@@ -2,10 +2,10 @@ use std::time::Instant;
 
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::octo::EditReview;
-use coldplate_ipc::pumps::{Marks, Toggle, affected_pump};
+use coldplate_ipc::pumps::{Marks, Toggle, affected_pump, confirm_feed};
 use coldplate_ipc::{Deed, Event, FanOverride, Request, SettingChange, WebPage, is_pump};
 use coldplate_proto::octo::{
-    Fan, FanMode, NameSlot, Override, Setting, Settings, SoftwareSensor, alarms_raised_at_once,
+    Fan, FanMode, NameSlot, Override, Setting, Settings, alarms_raised_at_once,
 };
 use serde::Deserialize;
 
@@ -530,6 +530,7 @@ impl Session {
                 sensor,
                 scale,
                 offset,
+                confirmed: false,
             }),
             Ask::Pump { fan, on, unmark } => {
                 let (fan, device) = match (Self::fan_asked(fan), self.device.as_ref()) {
@@ -630,44 +631,48 @@ impl Session {
                 let pump = self.slowed_by_override(fan, settings)?;
                 Some((OVERRIDE, vec![affected_pump(pump)]))
             }
-            Request::SetSoftwareSensor { sensor, source, .. } => {
-                let lines = self.slowed_by_source(*sensor, source.as_deref());
+            Request::SetSoftwareSensor { .. } | Request::SetSoftwareSensorScale { .. } => {
+                let lines = self.slowed_by_feed(request);
                 (!lines.is_empty()).then_some((SOURCE, lines))
             }
             _ => None,
         }
     }
 
-    fn slowed_by_source(&self, sensor: u8, next: Option<&str>) -> Vec<String> {
-        let sensor = SoftwareSensor::from_number(usize::from(sensor));
-        let (Some(device), Some(sensor)) = (self.device.as_ref(), sensor) else {
+    fn slowed_by_feed(&self, request: &Request) -> Vec<String> {
+        let Some(device) = self.device.as_ref() else {
             return Vec::new();
         };
-        let now = self.config.software_sensors[sensor.index()].as_deref();
         let marks = self.pump_mark_list();
-        Marks::new(&device.settings, &device.names, &marks).slowed_by_source(
-            sensor,
-            now,
-            next,
+        Marks::new(&device.settings, &device.names, &marks).slowed_by_feed(
+            request,
+            &self.config.software_sensors,
+            &self.config.software_scaling,
             &self.host_sensors,
         )
     }
 
-    pub(super) fn unconfirmed_source(
-        &self,
-        sensor: u8,
-        next: &Option<String>,
-        confirmed: bool,
-    ) -> Option<Outcome> {
+    pub(super) fn unconfirmed_feed(&self, request: &Request) -> Option<Outcome> {
+        let (sensor, source, confirmed) = match request {
+            Request::SetSoftwareSensor {
+                sensor,
+                source,
+                confirmed,
+            } => (*sensor, Some(source), *confirmed),
+            Request::SetSoftwareSensorScale {
+                sensor, confirmed, ..
+            } => (*sensor, None, *confirmed),
+            _ => return None,
+        };
         if self.device.is_none() {
             let now = self
                 .config
                 .software_sensors
                 .get(usize::from(sensor).checked_sub(1)?)?;
-            return (now.is_some() && now != next)
+            return (now.is_some() && Some(now) != source)
                 .then(|| Outcome::failed(tr("No OCTO is connected.")));
         }
-        let lines = self.slowed_by_source(sensor, next.as_deref());
+        let lines = self.slowed_by_feed(request);
         (!confirmed && !lines.is_empty()).then(|| Self::needs_confirmation(&lines.join(" ")))
     }
 
@@ -821,7 +826,8 @@ impl Session {
             outcome: Outcome::done(Vec::new()),
             ..Asked::default()
         };
-        for request in requests {
+        for mut request in requests {
+            confirm_feed(&mut request, answered(SOURCE));
             let request = match request {
                 Request::SetSettings { changes } => {
                     match self.web_edit(changes, ask.pump_edit.clone(), ask.alarm_edit.clone()) {
@@ -833,11 +839,6 @@ impl Session {
                     fan,
                     settings,
                     confirmed: answered(OVERRIDE),
-                },
-                Request::SetSoftwareSensor { sensor, source, .. } => Request::SetSoftwareSensor {
-                    sensor,
-                    source,
-                    confirmed: answered(SOURCE),
                 },
                 Request::SwitchProfile {
                     profile,
