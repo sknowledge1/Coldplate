@@ -216,6 +216,28 @@ pull request use the normal build. `COLDPLATE_CARGO_LIVE=0` makes one too.
 - **Leave `CHANGELOG.md` alone.** It is written at
   [release time](docs/08_releasing.md).
 
+## What gets fixed
+
+Fix what people meet. Reading code always turns up something that could
+go wrong.
+
+- **Proof first.** A fix starts from a user's report, or from ordinary
+  steps in the window that you carried out and saw fail. Put in no fault
+  by hand. A review finding needs the same proof.
+- **A second fault.** A risk to cooling that needs a second fault is
+  parked, not fixed.
+- **Parked** means one line for the maintainers: what could happen and
+  what it would take. Add no fix, test or issue. The project owner may
+  revive it.
+- **Keep a fix small.** A fault a user reported has no limit. Any other
+  fix stops at about 150 changed lines, or when it needs a new lock or
+  recovery file. Cut it to the smallest fix for the case you saw. If it
+  is still larger, two independent reviewers decide. Park it unless both
+  say it should go on.
+- **Hardware someone has.** Two devices of one model get no new work
+  until [an owner reports them](https://github.com/sknowledge1/Coldplate/issues/224).
+  What works today stays.
+
 ## What blocks a merge
 
 Ship working features. What a person would not do is not taken care of.
@@ -229,10 +251,10 @@ Ship working features. What a person would not do is not taken care of.
 - **Cooling and settings take priority.** Keep credible risks of lost
   cooling or settings in the affected workflow open until checked.
   Block a confirmed risk in ordinary use even if main has it too.
-- **Drop what a person would not meet.** Add no test, fix or issue for it.
+- **[Park](#what-gets-fixed) what a person would not meet.**
 - **One review** lists every blocker. One recheck covers those fixes.
-  Of any new findings, fix only what a user is
-  [likely to encounter](AGENTS.md#code).
+  Of any new findings, fix only what
+  [the reviewer's count](AGENTS.md#code) keeps.
 - **Security** reports follow [SECURITY.md](SECURITY.md).
 
 ## How checks reach GitHub

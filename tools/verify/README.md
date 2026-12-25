@@ -184,10 +184,10 @@ record. Use the normal build for verification: `COLDPLATE_CARGO_LIVE=0`.
 Verification runs locally. A maintainer checks the proposed merge
 against the current base and records an independent review. The local
 publisher sends the **Check** result to GitHub for that revision.
-A missing result holds the merge. The review may start beside the checks.
-The reviewer approves only after reading their results. The review and the
-checks cover the same revision. A change to the base or head requires a
-fresh comparison.
+A missing result holds the merge. A first review of the source comes
+before the checks. The reviewer approves only after reading their
+results. The review and the checks cover the same revision. A change to
+the base or head requires a fresh comparison.
 
 One exception saves rounds when several changes are ready together. A
 change may be verified and reviewed on top of the one ahead of it before
