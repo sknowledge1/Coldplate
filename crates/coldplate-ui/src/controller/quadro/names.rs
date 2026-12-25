@@ -128,8 +128,10 @@ impl Controller {
     ) {
         let pending = self.quadro.pending.get(&query);
         let expected = match pending {
-            Some((target, Pending::Names(_))) => Some(target),
-            None if self.quadro.query == query && self.quadro.names.is_none() => {
+            Some((target, Pending::Names(..))) => Some(target),
+            None if self.quadro.query == query
+                && (self.quadro.names.is_none() || self.quadro.names_stale) =>
+            {
                 self.quadro.target.as_ref()
             }
             _ => None,
@@ -146,14 +148,15 @@ impl Controller {
             Ok(names) => names,
             Err(error) => return self.name_request_failed(query, error),
         };
-        if matches!(pending, Some((_, Pending::Names(e))) if e.after != names) {
+        if matches!(pending, Some((_, Pending::Names(e, _))) if e.after != names) {
             return self.name_request_failed(
                 query,
                 tr("The QUADRO names differ from the ones you approved. Read the names again."),
             );
         }
-        let written = pending.is_some();
-        if let Some((device, Pending::Names(edit))) = self.quadro.pending.remove(&query) {
+        let mut written_on = None;
+        if let Some((device, Pending::Names(edit, view))) = self.quadro.pending.remove(&query) {
+            written_on = Some(view);
             self.quadro.previous_names.insert(device, edit);
         } else if let Some(before) = previous
             .and_then(|text| hex::decode(&text))
@@ -166,7 +169,7 @@ impl Controller {
         }
         if self.quadro.target.as_ref() != Some(&target)
             || self.quadro.query != query
-            || (written && self.quadro.view != Some(DeviceView::Names))
+            || (written_on.is_some() && self.quadro.view != written_on)
         {
             if self
                 .quadro
@@ -178,7 +181,13 @@ impl Controller {
             }
             return;
         }
+        if written_on.is_some_and(|view| view != DeviceView::Names) {
+            self.read_quadro();
+            self.quadro.renamed = true;
+            return;
+        }
         self.quadro.names = Some(names);
+        self.quadro.names_stale = false;
         let Some(window) = self.window.upgrade() else {
             return;
         };
@@ -190,7 +199,12 @@ impl Controller {
             app.set_reading_setup(false);
             app.set_saving_setup(false);
             self.restore_names(false);
-            app.set_saved_setup(written);
+            app.set_saved_setup(written_on.is_some());
+        } else if matches!(
+            self.quadro.view,
+            Some(DeviceView::Fans | DeviceView::Sensors)
+        ) {
+            self.restore_names(false);
         }
         self.refresh_other_readings();
     }
@@ -230,11 +244,20 @@ impl Controller {
                     saved: before.get(slot).into(),
                     value: draft.get(slot).into(),
                     problem: SharedString::default(),
+                    previous: previous
+                        .map(|edit| edit.before.get(slot).into())
+                        .unwrap_or_default(),
+                    can_restore: previous
+                        .is_some_and(|edit| edit.before.get(slot) != before.get(slot)),
                 }
             })
             .collect();
         app.set_channel_names(ModelRc::new(slint::VecModel::from(rows)));
-        app.set_can_restore_setup(previous.is_some());
+        if self.quadro.view == Some(DeviceView::Names) {
+            app.set_can_restore_setup(previous.is_some());
+        } else if !app.get_naming() {
+            return;
+        }
         self.review_names(&app);
     }
 
@@ -243,10 +266,20 @@ impl Controller {
             return;
         };
         let app = window.global::<App>();
-        if self.quadro.view != Some(DeviceView::Names)
-            || app.get_saving_setup()
-            || !app.get_can_name_quadro()
-        {
+        let free = match self.quadro.view {
+            Some(DeviceView::Names) => true,
+            Some(DeviceView::Fans | DeviceView::Sensors) => {
+                app.get_naming()
+                    || (self
+                        .quadro
+                        .edit
+                        .as_ref()
+                        .is_some_and(|edit| edit.before == edit.after)
+                        && !app.get_quadro_feed().dirty)
+            }
+            _ => false,
+        };
+        if !free || app.get_saving_setup() || !app.get_can_name_quadro() {
             return;
         }
         let rows = app.get_channel_names();
@@ -287,6 +320,11 @@ impl Controller {
                 before: quoted(&row.saved),
                 after: quoted(&row.value),
             });
+        }
+        if self.quadro.view != Some(DeviceView::Names) {
+            app.set_naming(!changes.is_empty());
+            app.set_only_lighting(false);
+            app.set_review_outputs(ModelRc::default());
         }
         show_review(app, &[], &changes);
         app.set_setup_error(problem.into());
@@ -331,6 +369,8 @@ impl Controller {
             before: before.clone(),
             after,
         };
-        self.queue_setup(query, target.clone(), Pending::Names(edit), request, &app);
+        let Some(view) = self.quadro.view else { return };
+        let pending = Pending::Names(edit, view);
+        self.queue_setup(query, target.clone(), pending, request, &app);
     }
 }
