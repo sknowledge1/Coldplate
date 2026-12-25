@@ -2182,12 +2182,12 @@ msgid "Cannot write to the OCTO: {0}"
 msgstr ""
 
 #. a line of the event log; {0} is the line that was to go into the system's log
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Cannot write to the system's log: this Flatpak finds no journal and may not start programs outside its sandbox. The line was: {0}"
 msgstr ""
 
 #. a line of the event log; {0} is the line that was to go into the system's log
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Cannot write to the system's log: {0}"
 msgstr ""
 
@@ -10357,7 +10357,7 @@ msgid "Output action {0} asks the computer to suspend"
 msgstr ""
 
 #. a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Output action {0} could not hibernate the computer: {1}"
 msgstr ""
 
@@ -10367,7 +10367,7 @@ msgid "Output action {0} could not publish its message: {1}"
 msgstr ""
 
 #. a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Output action {0} could not restart the computer: {1}"
 msgstr ""
 
@@ -10377,12 +10377,12 @@ msgid "Output action {0} could not send its e-mail: {1}"
 msgstr ""
 
 #. a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Output action {0} could not shut the computer down: {1}"
 msgstr ""
 
 #. a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Output action {0} could not suspend the computer: {1}"
 msgstr ""
 
@@ -15307,12 +15307,12 @@ msgid "The colours shift with the sound of the computer."
 msgstr ""
 
 #. a line of the event log; {0} is the name of an output action
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "The command of output action {0} ended with an error."
 msgstr ""
 
 #. a line of the event log; {0} is a command line
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "The command {0} ended with an error. This Flatpak may not run commands outside its sandbox, only programs inside it."
 msgstr ""
 
@@ -16154,7 +16154,7 @@ msgid "The notification is taken away after the display time; with 0 it is left 
 msgstr ""
 
 #. a line of the event log; {0} is the title of a notification
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "The notification {0} could not be shown. No notification service answered."
 msgstr ""
 
@@ -16879,7 +16879,7 @@ msgid "The sine of A; A is an angle in radians."
 msgstr ""
 
 #. a line of the event log; {0} is the name of a sound, the others are names of programs
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "The sound {0} could not be played. Coldplate plays sounds with pw-play, paplay or aplay."
 msgstr ""
 
@@ -16961,12 +16961,12 @@ msgid "The sum in the brackets counts for at most 100 % before the scale."
 msgstr ""
 
 #. a line of the event log; {0} is the name of a unit of systemd
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "The systemd unit {0} did not start."
 msgstr ""
 
 #. a line of the event log; {0} is the name of a unit of systemd
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "The systemd unit {0} did not start: this Flatpak may not start programs outside its sandbox."
 msgstr ""
 
@@ -17350,7 +17350,7 @@ msgstr ""
 msgid "This Flatpak may not look outside its sandbox, so the rule sees only Coldplate's own programs."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "This Flatpak may not look outside its sandbox: checks for a running program see only Coldplate's own programs."
 msgstr ""
 

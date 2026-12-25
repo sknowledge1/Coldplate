@@ -139,9 +139,9 @@ it failed. It counts towards the limit above. Commands, power requests
 and network deliveries can still fail later. Check the output action log
 for errors.
 
-A command that ends with an error, a sound no player could play and a
-notification no desktop showed are logged once an hour while they keep
-failing. A run by hand logs a failure every time.
+A failing command, a sound no player could play or a notification no
+desktop showed is logged once an hour while it keeps failing. A run by
+hand logs a failure every time.
 
 ### After a service start or waking
 
