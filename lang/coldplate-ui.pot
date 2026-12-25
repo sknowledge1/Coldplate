@@ -1031,6 +1031,10 @@ msgstr ""
 msgid "All files"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "All in use"
+msgstr ""
+
 #: crates/coldplate-ipc/src/play.rs
 msgid "All of them run"
 msgstr ""
@@ -3220,6 +3224,10 @@ msgstr ""
 msgid "Coldplate cannot tell whether the flow is measured or calculated."
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero-parts.slint
+msgid "Coldplate cannot tell which controller this is."
+msgstr ""
+
 #: crates/coldplate-ipc/src/highflow/lighting.rs
 msgid "Coldplate cannot undo this copy exactly. Leave the controller unchanged."
 msgstr ""
@@ -3972,6 +3980,7 @@ msgid "Control the speed by the data source"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/aquaero-parts.slint
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Controller"
 msgstr ""
@@ -4006,6 +4015,7 @@ msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/quadro.rs
+#: crates/coldplate-ui/ui/aquaero-parts.slint
 #: crates/coldplate-ui/ui/aquaero.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -9212,6 +9222,10 @@ msgstr ""
 msgid "No controller ({})"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "No controller drives a fan."
+msgstr ""
+
 #: crates/coldplate-ui/ui/farbwerk.slint
 msgid "No controllers on this output."
 msgstr ""
@@ -9357,6 +9371,7 @@ msgstr ""
 msgid "No readable names copies for this OCTO. Check access to Coldplate's data folder on Service."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/aquaero/in_use.rs
 #: crates/coldplate-ui/src/controller/aquaero/moves.rs
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/standby.rs
@@ -9373,6 +9388,7 @@ msgid "No readings yet. Check the USB connection and wait a few seconds."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings/other_readings.rs
+#: crates/coldplate-ui/ui/aquaero-parts.slint
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "No recent fan readings."
 msgstr ""
@@ -10540,6 +10556,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/aquaero-feeds.slint
+#: crates/coldplate-ui/ui/aquaero-parts.slint
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Outputs"
 msgstr ""
@@ -10937,6 +10954,7 @@ msgid "Power"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/aquaero-parts.slint
 #: crates/coldplate-ui/ui/aquaero.slint
 msgctxt "fan"
 msgid "Power"
@@ -13776,6 +13794,7 @@ msgstr ""
 
 #. marks the startup temperature on the curve
 #: collect_devices/source/collector.slint
+#: crates/coldplate-ui/ui/aquaero-parts.slint
 #: crates/coldplate-ui/ui/controller-curve.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Start"
@@ -14297,6 +14316,7 @@ msgid "Tangent"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/aquaero-parts.slint
 #: crates/coldplate-ui/ui/aquaero.slint
 #: crates/coldplate-ui/ui/leakshield.slint
 msgid "Target"
