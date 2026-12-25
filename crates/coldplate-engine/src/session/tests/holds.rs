@@ -274,7 +274,15 @@ fn a_pump_can_leave_a_remote_feed_but_cannot_take_it_back() {
         .unwrap();
     f.session.device.as_mut().unwrap().settings = f.port.settings.clone();
     assert!(f.session.remote_settings(None, None).is_err());
-    let outcome = feed(&mut f, 1, "hwmon/cpu/temp1");
+    let confirmed_feed = |f: &mut Fixture, source: &str| {
+        let request = Request::SetSoftwareSensor {
+            sensor: 1,
+            source: Some(source.into()),
+            confirmed: true,
+        };
+        handle(f, request)
+    };
+    let outcome = confirmed_feed(&mut f, "hwmon/cpu/temp1");
     assert_eq!(outcome.reply, [Event::Done]);
     assert_source(&f, Some("hwmon/cpu/temp1"));
     assert_eq!(f.port.names.get("soft1".parse().unwrap()), "cpu Tctl");
@@ -286,7 +294,7 @@ fn a_pump_can_leave_a_remote_feed_but_cannot_take_it_back() {
         folder: Vec::new(),
     });
     f.port.log.clear();
-    let refused = feed(&mut f, 1, "remote/room");
+    let refused = confirmed_feed(&mut f, "remote/room");
     assert!(matches!(refused.reply.as_slice(), [Event::Failed { .. }]));
     assert!(f.port.log.is_empty());
     assert_source(&f, Some("hwmon/cpu/temp1"));
