@@ -1,7 +1,8 @@
 use coldplate_ipc::i18n::{tr, tr_static, trf};
 use coldplate_ipc::play::{Action, AutoRule, OutputAction, RuleCondition};
 use coldplate_ipc::pumps::{
-    UnprovenOutput, affected_pump, could_lower, reads_set_power, triggered_by_set_power,
+    PoweradjustLink, UnprovenOutput, affected_pump, could_lower, poweradjust_links,
+    reads_set_power, remove_links, triggered_by_set_power,
 };
 use coldplate_ipc::quadro::Feed;
 use coldplate_ipc::values::{self, Source};
@@ -13,7 +14,7 @@ use coldplate_proto::octo::{
 use coldplate_proto::versions::OCTO_OVERRIDE_FROM;
 
 use super::profiles::fan_settings;
-use super::{Config, Outcome, Port, Session};
+use super::{Config, Device, Outcome, Port, Session};
 use crate::fans;
 
 #[derive(PartialEq)]
@@ -21,6 +22,7 @@ enum SetPowerUse<'a> {
     Action(&'a OutputAction),
     Rule(&'a AutoRule),
     Feed(&'a str, &'a Feed),
+    Source(usize, &'a str),
 }
 
 fn set_power_uses(config: &Config) -> Vec<SetPowerUse<'_>> {
@@ -51,10 +53,15 @@ fn set_power_uses(config: &Config) -> Vec<SetPowerUse<'_>> {
             .filter(|slot| reads(&format!("host/{}", slot.source)))
             .map(move |slot| SetPowerUse::Feed(serial, slot))
     });
+    let sources = feeds.iter().enumerate().filter_map(|(slot, source)| {
+        let source = source.as_deref()?;
+        reads(&format!("host/{source}")).then_some(SetPowerUse::Source(slot, source))
+    });
     actions
         .map(SetPowerUse::Action)
         .chain(rules.map(SetPowerUse::Rule))
         .chain(slots)
+        .chain(sources)
         .collect()
 }
 
@@ -69,8 +76,8 @@ impl Session {
             Some(SetPowerUse::Rule(_)) => Err(tr(
                 "“Set power” of an aquaero 4 is a stored setting, not a measured output, so it cannot choose a global profile.",
             )),
-            Some(SetPowerUse::Feed(..)) => Err(tr(
-                "“Set power” of an aquaero 4 is a stored setting, not a measured output, so it cannot feed a software sensor of an aquaero or QUADRO.",
+            Some(SetPowerUse::Feed(..) | SetPowerUse::Source(..)) => Err(tr(
+                "“Set power” of an aquaero 4 is a stored setting, not a measured output, so it cannot feed a software sensor.",
             )),
         }
     }
@@ -105,19 +112,10 @@ impl Session {
             return Ok(());
         };
         let marks = self.pump_mark_list();
-        let links = |config: &Config, settings: &Settings| {
-            coldplate_ipc::pumps::poweradjust_links(
-                settings,
-                names.unwrap_or(&device.names),
-                &marks,
-                &config.play.overrides,
-                &config.software_sensors,
-                &config.play.sensors,
-            )
-        };
-        let next = links(config, settings.unwrap_or(&device.settings));
+        let (now, named) = (&device.settings, names.unwrap_or(&device.names));
+        let next = self.pump_links(config, settings.unwrap_or(now), named, &marks);
         if !next.is_empty() {
-            let old = links(&self.config, &device.settings);
+            let old = self.pump_links(&self.config, now, named, &marks);
             if let Some(link) = next.iter().find(|link| !old.contains(link)) {
                 let pump = link.pump.number();
                 return Err(match link.output {
@@ -135,6 +133,85 @@ impl Session {
             }
         }
         Ok(())
+    }
+
+    pub(super) fn pump_links(
+        &self,
+        config: &Config,
+        settings: &Settings,
+        names: &Names,
+        marks: &[Option<bool>],
+    ) -> Vec<PoweradjustLink> {
+        let (play, feeds) = (&config.play, &config.software_sensors);
+        poweradjust_links(
+            settings,
+            names,
+            marks,
+            &play.overrides,
+            feeds,
+            &play.sensors,
+        )
+    }
+
+    pub(super) fn check_pump_name(&self, device: &Device, names: &Names) -> Result<(), String> {
+        let links = self.pump_links(
+            &self.config,
+            &device.settings,
+            names,
+            &self.pump_mark_list(),
+        );
+        let renamed = |link: &&PoweradjustLink| {
+            let slot = NameSlot::Fan(link.pump);
+            link.is_set_power() && names.get(slot) != device.names.get(slot)
+        };
+        links.iter().find(renamed).map_or(Ok(()), |link| {
+            // i18n: {0} is the number of an output being renamed to a name with “pump” in it; “This output drives a pump” is a switch in the window
+            Err(trf(
+                "“Set power” of an aquaero 4 is a stored setting, not a measured output, and must not drive a pump. Open Fans → output {0} and switch on “This output drives a pump” first. That removes the link. Then change the name.",
+                &[&link.pump.number()],
+            ))
+        })
+    }
+
+    pub(super) fn note_unlinked(
+        &self,
+        links: &[PoweradjustLink],
+        problem: Option<String>,
+    ) -> String {
+        let line = |link: &PoweradjustLink| {
+            // i18n: a line of the event log and a notification; {0} is the number of a fan output, {1} the number of the output that drives a pump, sometimes the same
+            trf(
+                "“Set power” of an aquaero 4 no longer changes output {0}, because the pump on output {1} depends on it. The speed may change. Check that the pump runs.",
+                &[&link.fan.number(), &link.pump.number()],
+            )
+        };
+        let mut lines: Vec<String> = links.iter().map(line).collect();
+        lines.dedup();
+        lines.extend(problem);
+        let text = lines.join("\n");
+        self.events
+            .note_as(coldplate_ipc::Category::Warning.name(), &text);
+        text
+    }
+
+    pub(super) fn drop_set_power_links(&mut self) -> Vec<Event> {
+        let awaiting = self.awaiting_octo_reports();
+        let Some(device) = self.device.as_ref().filter(|_| !awaiting) else {
+            return Vec::new();
+        };
+        let marks = self.pump_mark_list();
+        let mut links = self.pump_links(&self.config, &device.settings, &device.names, &marks);
+        links.retain(PoweradjustLink::is_set_power);
+        if links.is_empty() {
+            return Vec::new();
+        }
+        let mut changed = self.config.clone();
+        remove_links(&mut changed.play.overrides, &links);
+        let problem = self.commit(changed).err();
+        remove_links(&mut self.config.play.overrides, &links);
+        let text = self.note_unlinked(&links, problem);
+        self.warn_pump_protection("set-power", &text);
+        vec![self.overrides_event()]
     }
 
     pub(super) fn read_last(&self, id: &str) -> Option<f64> {

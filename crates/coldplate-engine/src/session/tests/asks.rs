@@ -931,3 +931,40 @@ fn a_marked_pump_loses_or_changes_its_software_sensor_only_after_a_confirmation(
     assert_eq!(direct(&mut f, &None, false), [Event::Done]);
     assert_eq!(kept(&f), None);
 }
+
+#[test]
+fn the_web_page_names_the_set_power_link_that_marking_a_pump_removes() {
+    let mut f = fixture();
+    let fan = Fan::from_number(8).unwrap();
+    f.port.names.set(NameSlot::Fan(fan), "Radiator").unwrap();
+    f.port
+        .settings
+        .set_mode(Fan::from_number(7).unwrap(), FanMode::Follows(fan))
+        .unwrap();
+    connect_again(&mut f);
+    f.session.config.play.overrides = vec![FanOverride::default(); Fan::COUNT];
+    f.session.config.play.overrides[7] = FanOverride {
+        linked: true,
+        scale_source: "host/aquaero4/0123456789abcdef/set-power/fan1".into(),
+        ..FanOverride::default()
+    };
+    for (number, says) in [
+        (7, "follows Radiator, which follows Set power"),
+        (8, "This output follows Set power"),
+    ] {
+        let asked = ask(&mut f, mark(number, true));
+        assert_eq!(asked.question.len(), 1);
+        assert!(asked.question[0].contains(says), "{:?}", asked.question);
+        assert_eq!(f.session.pump_mark_list()[usize::from(number) - 1], None);
+        let sure = Ask::Pump {
+            fan: number,
+            on: true,
+            unmark: asked.unmark,
+        };
+        if number == 8 {
+            assert!(ask(&mut f, sure).outcome.reply.contains(&Event::Done));
+        }
+    }
+    assert!(f.session.config.play.overrides[7].scale_source.is_empty());
+    assert_eq!(f.session.pump_mark_list()[7], Some(true));
+}

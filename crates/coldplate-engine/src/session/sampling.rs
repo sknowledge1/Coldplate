@@ -155,6 +155,7 @@ impl Session {
             unsafe_link,
             now,
         )?;
+        let unlinked = self.drop_set_power_links();
         self.send_overrides(
             &mut port,
             &status,
@@ -169,6 +170,7 @@ impl Session {
 
         self.reading = (status.clone(), host.clone());
         let mut events = watched;
+        events.extend(unlinked);
         events.extend(self.tell_reset_preview());
         events.extend(self.retry_octo(now));
         events.extend(self.deliveries());
@@ -446,7 +448,7 @@ impl Session {
         Ok(watched)
     }
 
-    fn awaiting_octo_reports(&self) -> bool {
+    pub(super) fn awaiting_octo_reports(&self) -> bool {
         self.listening.pending() || self.restart_pending.is_some_and(|held| !held.settled())
     }
 

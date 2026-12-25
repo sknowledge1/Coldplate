@@ -2038,7 +2038,7 @@ impl Controller {
         let (Some(fan), Some(names), Some(settings)) = (fan_at(fan), &self.names, settings) else {
             return;
         };
-        match coldplate_ipc::pumps::Marks::new(settings, names, &self.pump_marks).toggle(fan, on) {
+        match self.pump_toggled(settings, names, fan, on) {
             coldplate_ipc::pumps::Toggle::Send(request) => self.send(request, Awaiting::Other),
             coldplate_ipc::pumps::Toggle::Ask(question) => self.ask_about_pump(question),
         }

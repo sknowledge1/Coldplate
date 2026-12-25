@@ -538,14 +538,16 @@ impl Session {
                     (_, None) => return refused(tr("No OCTO is connected.")),
                 };
                 let marks = self.pump_mark_list();
-                match Marks::new(&device.settings, &device.names, &marks).toggle(fan, on) {
+                let (settings, names) = (&device.settings, &device.names);
+                let links = |marks: &[_]| self.pump_links(&self.config, settings, names, marks);
+                match Marks::new(settings, names, &marks).toggle(fan, on, links) {
                     Toggle::Send(request) => plain(request),
-                    Toggle::Ask(question) if unmark.as_ref() == Some(&question.lost().key()) => {
+                    Toggle::Ask(question) if unmark.as_ref() == Some(&question.key()) => {
                         plain(question.confirm())
                     }
                     Toggle::Ask(question) => Err(Box::new(Asked {
-                        question: question.lost().lines(&device.names),
-                        unmark: Some(question.lost().key()),
+                        question: question.lines(&device.names),
+                        unmark: Some(question.key()),
                         ..Asked::default()
                     })),
                 }

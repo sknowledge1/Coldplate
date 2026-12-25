@@ -176,6 +176,7 @@ impl Session {
                 for (slot, name) in changes {
                     rename(&mut names, &slot, &name)?;
                 }
+                self.check_pump_name(device, &names)?;
             }
             Change::RetrySave => {}
         }

@@ -7,6 +7,7 @@ pub use coldplate_device::octo::Error as DeviceError;
 use coldplate_ipc::folders::Folders;
 use coldplate_ipc::i18n::{tr, trf, trn};
 use coldplate_ipc::play::is_id;
+use coldplate_ipc::pumps::{PoweradjustLink, remove_links};
 use coldplate_ipc::values::{self, STATE_PREFIX, Source};
 use coldplate_ipc::{
     AccountKind, Action, Deed, DeviceInfo, Event, ExportSet, GlobalProfileStatus, GlobalProfiles,
@@ -1773,20 +1774,25 @@ impl Session {
                     named.len(),
                     &[&suffix, &outputs],
                 );
-                let category = coldplate_ipc::Category::Warning;
-                self.events
-                    .note_as(category.name(), &format!("{text} {message}"));
-                self.doer.notify(&Note {
-                    source: "pump-marks",
-                    title: &tr("Check pump protection"),
-                    text: &text,
-                    category,
-                    marked: false,
-                    shown: Shown::Stays,
-                });
+                self.events.note_as(
+                    coldplate_ipc::Category::Warning.name(),
+                    &format!("{text} {message}"),
+                );
+                self.warn_pump_protection("pump-marks", &text);
                 Vec::new()
             }
         }
+    }
+
+    fn warn_pump_protection(&mut self, source: &str, text: &str) {
+        self.doer.notify(&Note {
+            source,
+            title: &tr("Check pump protection"),
+            text,
+            category: coldplate_ipc::Category::Warning,
+            marked: false,
+            shown: Shown::Stays,
+        });
     }
 
     fn mark_pump(&mut self, fan: u8, pump: Option<bool>) -> Outcome {
@@ -1811,11 +1817,21 @@ impl Session {
         {
             return Outcome::failed(message);
         }
+        let mut marks = self.pump_mark_list();
+        marks[usize::from(fan) - 1] = pump;
+        let mut links = self.pump_links(&changed, &device.settings, &device.names, &marks);
+        links.retain(PoweradjustLink::is_set_power);
+        remove_links(&mut changed.play.overrides, &links);
         if let Err(message) = self.commit(changed) {
             return Outcome::failed(message);
         }
         self.mark_named_pumps();
-        Outcome::done(vec![self.pump_marks_event()])
+        let mut events = vec![self.pump_marks_event()];
+        if !links.is_empty() {
+            self.note_unlinked(&links, None);
+            events.push(self.overrides_event());
+        }
+        Outcome::done(events)
     }
 
     fn save_config(&self, config: &Config) -> Result<(), String> {

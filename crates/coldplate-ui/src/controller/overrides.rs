@@ -1,8 +1,8 @@
 use coldplate_ipc::i18n::{tr, tr_later, tr_static, trf};
-use coldplate_ipc::pumps::{Marks, UnprovenOutput, affected_pump};
+use coldplate_ipc::pumps::{Marks, Toggle, UnprovenOutput, affected_pump, poweradjust_links};
 use coldplate_ipc::values::{self, Source};
 use coldplate_ipc::{FanOverride, Request};
-use coldplate_proto::octo::{Fan, NameSlot, SoftwareSensor};
+use coldplate_proto::octo::{Fan, NameSlot, Names, Settings, SoftwareSensor};
 use slint::ComponentHandle;
 
 use super::alarms::AlarmWait;
@@ -40,7 +40,7 @@ impl Controller {
             octo.set_poweradjust_warning("".into());
             return;
         };
-        let links = coldplate_ipc::pumps::poweradjust_links(
+        let links = poweradjust_links(
             settings,
             names,
             &self.pump_marks,
@@ -59,8 +59,10 @@ impl Controller {
         };
         let mut pumps = Vec::new();
         let mut routes = Vec::new();
-        let mut why = Vec::new();
         for link in links {
+            if link.output != UnprovenOutput::Poweradjust3 {
+                continue;
+            }
             if link.sensor.is_none() && !settings.mode(link.fan).controls_itself() {
                 continue;
             }
@@ -94,26 +96,22 @@ impl Controller {
             if !routes.contains(&route) {
                 routes.push(route);
             }
-            if !why.contains(&link.output) {
-                why.push(link.output);
-            }
         }
         if !pumps.is_empty() {
-            for output in why {
-                pumps.insert(0, tr(match output {
-                    UnprovenOutput::Poweradjust3 => tr_later(
-                        "The unverified poweradjust 3 output reading can affect pump speed. \
-                         Before removing a link, check that the underlying controller can run the pump safely without it.",
-                    ),
-                    UnprovenOutput::Aquaero4SetPower => tr_later(
-                        "“Set power” of an aquaero 4, a stored setting, can affect pump speed. \
-                         Before removing a link, check that the underlying controller can run the pump safely without it.",
-                    ),
-                }));
-            }
+            pumps.insert(0, tr(
+                "The unverified poweradjust 3 output reading can affect pump speed. \
+                 Before removing a link, check that the underlying controller can run the pump safely without it.",
+            ));
             pumps.extend(routes);
         }
         octo.set_poweradjust_warning(pumps.join("\n").into());
+    }
+
+    pub(super) fn pump_toggled(&self, s: &Settings, n: &Names, fan: Fan, on: bool) -> Toggle {
+        let (overrides, feeds) = (&self.confirmed_overrides, &self.host_sources);
+        let sensors = self.play.confirmed_sensors();
+        let links = |marks: &[_]| poweradjust_links(s, n, marks, overrides, feeds, sensors);
+        Marks::new(s, n, &self.pump_marks).toggle(fan, on, links)
     }
 
     fn selected_override(&self) -> Option<(usize, FanOverride)> {
