@@ -1020,6 +1020,11 @@ msgstr "Alle laufen"
 msgid "All presets are in use, so no preset and no fan is tested."
 msgstr "Alle Leistungsvorgaben werden verwendet, daher wird weder eine Leistungsvorgabe noch ein Lüfter getestet."
 
+#. asked before deleting; {0} is the name of a data log
+#: crates/coldplate-ui/src/controller/data.rs
+msgid "All readings of the log {0} are deleted for good. Delete them?"
+msgstr "Alle Messwerte der Aufzeichnung {0} werden endgültig gelöscht. Löschen?"
+
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "All supported settings already match. Nothing will be written."
 msgstr "Alle unterstützten Einstellungen stimmen bereits überein. Es wird nichts geschrieben."
@@ -15784,6 +15789,11 @@ msgstr "Die Aufzeichnung, aus der dieses Diagramm erstellt wurde, ist nicht mehr
 #: crates/coldplate-engine/src/session.rs
 msgid "The log {0}"
 msgstr "Die Aufzeichnung {0}"
+
+#. asked before deleting; {0} is the name of a data log
+#: crates/coldplate-ui/src/controller/data.rs
+msgid "The log {0} and all its readings are deleted for good. Delete them?"
+msgstr "Die Aufzeichnung {0} und alle ihre Messwerte werden endgültig gelöscht. Löschen?"
 
 #: crates/coldplate-ipc/src/graph/kind.rs
 msgid "The logarithm of A to the base B; 0 where there is none."
