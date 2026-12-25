@@ -223,11 +223,6 @@ impl Watch {
     }
 }
 
-fn closed() -> String {
-    // i18n: a line of the event log; someone closed the window right after they saved a change
-    tr("The window was closed before the D5 NEXT change was written. Nothing was changed.")
-}
-
 fn changed() -> String {
     tr("The D5 NEXT changed or disconnected. Read its settings again.")
 }
@@ -312,7 +307,7 @@ impl Connection {
             return Err(changed());
         }
         if !sent && !self.active() {
-            return Err(closed());
+            return Err(crate::reviews::closed("D5 NEXT"));
         }
         Ok(())
     }

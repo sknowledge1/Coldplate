@@ -792,7 +792,10 @@ fn a_closed_window_blocks_transfer_even_with_unread_commands() {
     assert_eq!(connection.check(&awake, false), Ok(()));
     window.shutdown(Shutdown::Write).unwrap();
     assert!(!connection.active());
-    assert_eq!(connection.check(&awake, false), Err(closed()));
+    assert_eq!(
+        connection.check(&awake, false),
+        Err(crate::reviews::closed("D5 NEXT"))
+    );
     assert_eq!(connection.check(&awake, true), Ok(()));
     drop(plugged);
     assert_eq!(connection.check(&awake, false), Err(changed()));

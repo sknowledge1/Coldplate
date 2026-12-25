@@ -40,6 +40,8 @@ use crate::web::{Asking, Web};
 
 mod instances;
 mod routing;
+#[cfg(test)]
+mod tests;
 
 const COMMAND_BUDGET: Duration = Duration::from_millis(100);
 const COMMAND_QUEUE: usize = 128;
@@ -516,6 +518,11 @@ impl Hub {
         if stalled {
             self.leave(client);
         }
+    }
+
+    fn write_answered<'a>(&mut self, client: u64, event: &'a Event) -> Option<&'a str> {
+        self.reply(client, std::slice::from_ref(event));
+        failure(event).filter(|_| client == NOBODY)
     }
 
     fn settle(&self, quitting: bool) {
@@ -1233,9 +1240,7 @@ impl Service {
     }
 
     fn write_answered(&mut self, client: u64, event: Event) {
-        if client != NOBODY {
-            self.hub.reply(client, &[event]);
-        } else if let Some(message) = failure(&event) {
+        if let Some(message) = self.hub.write_answered(client, &event) {
             self.session.warn(message);
         }
     }

@@ -5,10 +5,19 @@ use std::thread::JoinHandle;
 
 use coldplate_device::hidraw::Found;
 use coldplate_ipc::Event;
+use coldplate_ipc::i18n::trf;
 
 use crate::usb_readings::Report;
 
 pub(crate) const NOBODY: u64 = u64::MAX - 1;
+
+pub(crate) fn closed(device: &str) -> String {
+    // i18n: a line of the event log; someone closed the window right after they saved a change; {0} is a device, D5 NEXT or aquaero
+    trf(
+        "The window was closed before a change to the {0} was written. Nothing was changed.",
+        &[&device],
+    )
+}
 
 pub(crate) fn failure(event: &Event) -> Option<&str> {
     match event {

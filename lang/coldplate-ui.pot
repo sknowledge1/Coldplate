@@ -17081,9 +17081,9 @@ msgstr ""
 msgid "The web page no longer changes the output of all fans."
 msgstr ""
 
-#. a line of the event log; someone closed the window right after they saved a change
-#: crates/coldplate-engine/src/d5next.rs
-msgid "The window was closed before the D5 NEXT change was written. Nothing was changed."
+#. a line of the event log; someone closed the window right after they saved a change; {0} is a device, D5 NEXT or aquaero
+#: crates/coldplate-engine/src/reviews.rs
+msgid "The window was closed before a change to the {0} was written. Nothing was changed."
 msgstr ""
 
 #: crates/coldplate-device/src/ampinel.rs
