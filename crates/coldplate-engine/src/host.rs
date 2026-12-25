@@ -410,9 +410,10 @@ pub fn discover_with(monitor: Monitor, listing: Option<nvidia::Listing>) -> Vec<
     if monitor.memory {
         sensors.extend(memory_sensors());
     }
+    let host = Round::system();
     sensors.retain(|sensor| match &sensor.source {
         Source::ProcessorLoad { .. } | Source::BusiestCore { .. } => {
-            Round::system().processor_times(&[]).is_ok()
+            host.processor_times(&[]).is_ok()
         }
         Source::Energy { counter, .. } => fs::read_to_string(counter).is_ok(),
         _ => sensor.read().is_ok(),

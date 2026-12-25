@@ -96,22 +96,20 @@ fn times_in(stat: &str) -> ProcessorTimes {
 mod tests {
     use std::path::PathBuf;
 
-    use super::super::{HostSensor, memory_sensors, processor_sensors};
+    use super::super::{HostSensor, Reader, memory_sensors, processor_sensors};
     use super::*;
 
     const MEMINFO: &str =
         "MemTotal: 1000 kB\nMemAvailable: 250 kB\nSwapTotal: 1000 kB\nSwapFree: 1000 kB\n";
 
     fn stat(cpus: std::ops::Range<u64>, seconds: u64) -> String {
-        let line =
-            |name: String, busy: u64, idle: u64| format!("{name} {busy} 0 0 {idle} 0 0 0 0 7 7\n");
-        let mut text = line("cpu ".to_string(), 25 * seconds, 75 * seconds);
+        let line = |name: String, busy: u64| {
+            let (busy, idle, waiting) = (busy * seconds, (90 - busy) * seconds, 10 * seconds);
+            format!("{name} {busy} 0 0 {idle} {waiting} 0 0 0 7 7\n")
+        };
+        let mut text = line("cpu ".to_string(), 25);
         for cpu in cpus {
-            text += &line(
-                format!("cpu{cpu}"),
-                (cpu + 1) * seconds,
-                (99 - cpu) * seconds,
-            );
+            text += &line(format!("cpu{cpu}"), cpu + 1);
         }
         text + "intr 5 0 0\nctxt 9\n"
     }
@@ -122,7 +120,7 @@ mod tests {
             let topology = root.path().join(format!("cpu{cpu}/topology"));
             fs::create_dir_all(&topology).unwrap();
             fs::write(topology.join("physical_package_id"), "0").unwrap();
-            fs::write(topology.join("core_id"), cpu.to_string()).unwrap();
+            fs::write(topology.join("core_id"), (cpu / 2).to_string()).unwrap();
         }
         let mut sensors = processor_sensors(root.path(), &[]);
         sensors.retain(|sensor| !sensor.id.ends_with("power"));
@@ -137,8 +135,9 @@ mod tests {
             match path.to_str() {
                 Some("/proc/stat") => Ok(stat.to_string()),
                 Some("/proc/meminfo") => Ok(MEMINFO.to_string()),
-                Some(clock) if clock.contains("/cpu3/") => Err(io::ErrorKind::NotFound.into()),
-                _ => Ok("2000000\n".to_string()),
+                Some(clock) if clock.contains("/cpu0/") => Ok("2000000\n".to_string()),
+                Some(clock) if clock.contains("/cpu1/") => Ok("3000000\n".to_string()),
+                _ => Err(io::ErrorKind::NotFound.into()),
             }
         };
         let host = Round::new(&file);
@@ -163,25 +162,50 @@ mod tests {
         assert!(!first.contains_key("system/cpu-load"), "{first:?}");
         assert!(!first.contains_key("system/cpu-core-max"), "{first:?}");
         assert!(!first.contains_key("system/cpu-core1/load"), "{first:?}");
-        assert_eq!(first["system/cpu-frequency"], 200_000);
-        assert!(!first.contains_key("system/cpu-core4/clock"));
+        assert_eq!(first["system/cpu-frequency"], 250_000);
+        assert_eq!(first["system/cpu-core1/clock"], 250_000);
+        assert!(!first.contains_key("system/cpu-core2/clock"));
 
         let second = values(&sensors, "second", &stat(0..4, 2));
         assert_eq!(second["system/cpu-load"], 2500);
-        assert_eq!(second["system/cpu-core-max"], 400);
-        assert_eq!(second["system/cpu-core1/load"], 100);
-        assert_eq!(second["system/cpu-core4/load"], 400);
+        assert_eq!(second["system/cpu-core-max"], 350);
+        assert_eq!(second["system/cpu-core1/load"], 150);
+        assert_eq!(second["system/cpu-core2/load"], 350);
         assert_eq!(second["system/memory"], 7500);
         assert_eq!(second["system/virtual-memory"], 3750);
 
         let offline = values(&sensors, "offline", &stat(0..3, 3));
-        assert_eq!(offline["system/cpu-core1/load"], 100);
-        assert!(!offline.contains_key("system/cpu-core4/load"));
+        assert_eq!(offline["system/cpu-core1/load"], 150);
+        assert!(!offline.contains_key("system/cpu-core2/load"));
         assert!(!offline.contains_key("system/cpu-core-max"));
 
         let back = values(&sensors, "back", &stat(0..4, 4));
-        assert_eq!(back["system/cpu-core4/load"], 400);
-        assert_eq!(back["system/cpu-core-max"], 400);
+        assert_eq!(back["system/cpu-core2/load"], 350);
+        assert_eq!(back["system/cpu-core-max"], 350);
+    }
+
+    #[test]
+    fn the_service_reads_the_processor_and_memory_files_once_a_round() {
+        let bytes_read = || {
+            let counters = fs::read_to_string("/proc/thread-self/io").unwrap();
+            let read = counters
+                .lines()
+                .find_map(|line| line.strip_prefix("rchar: "));
+            read.unwrap().parse::<usize>().unwrap()
+        };
+        let (_root, sensors) = sensors(4);
+        let mut reader = Reader::default();
+        reader.set(&sensors);
+        let stat = fs::read_to_string("/proc/stat").unwrap().len();
+        let meminfo = fs::read_to_string("/proc/meminfo").unwrap().len();
+        let before = bytes_read();
+        reader.read(&sensors);
+        let read = bytes_read() - before;
+        assert!(read >= meminfo, "{read} of {stat} and {meminfo}");
+        assert!(
+            read < stat + meminfo + stat.min(meminfo),
+            "{read} of {stat} and {meminfo}"
+        );
     }
 
     #[test]
