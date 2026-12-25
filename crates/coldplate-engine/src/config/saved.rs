@@ -1,0 +1,27 @@
+use std::fs;
+
+use super::*;
+
+const ENGINE: &str = include_str!("saved/engine.toml");
+const AUTOMATION: &str = include_str!("saved/automation.json");
+
+#[test]
+fn settings_saved_by_released_versions_still_open() {
+    for release in [6, 10, 11] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("engine.toml");
+        fs::write(&path, ENGINE).unwrap();
+        let saved = AUTOMATION.replace(": 11,\n", &format!(": {release},\n"));
+        fs::write(Config::automation_path(&path), saved).unwrap();
+        let config = Config::load_or_default(&path).unwrap();
+        assert_eq!(config.software_sensors.iter().flatten().count(), 2);
+        let marks = [(2, false), (7, true)].into();
+        assert_eq!(config.pump_marks["10000-00001"], marks);
+        let play = &config.play;
+        let names = [&config.logs[0].name, &play.inputs[0].name];
+        assert_eq!(names, ["Cooling", "Room"]);
+        let names = [&play.sensors[0].name, &play.actions[0].name];
+        assert_eq!(names, ["Warmest water", "Warm water"]);
+        assert_eq!(play.profiles.rules[0].profile, 2);
+    }
+}
