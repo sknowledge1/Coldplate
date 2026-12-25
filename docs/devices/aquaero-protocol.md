@@ -228,8 +228,10 @@ temperature. A setpoint of 16.39 showed as about 16.4 °C.
 Coldplate can send this report. In #192 Coldplate 0.8.0 fed software sensor 8
 on firmware 2104 from a processor temperature. Status `0x85` followed, and
 sensors 1 to 7 stayed at 50 °C. After sending stopped, sensor 8 kept its last
-value at 135 s and read 50 °C at 302 s. No controller read sensor 8, and no
-output changed. A sensor that a controller reads has not been tried.
+value at 135 s and read 50 °C at 302 s, with a 300 s timeout. The exact moment
+was not measured. No controller read sensor 8, and every output kept its
+percentage in the readings taken. A sensor that a controller reads has not
+been tried.
 
 | Step | Rule |
 |---|---|
