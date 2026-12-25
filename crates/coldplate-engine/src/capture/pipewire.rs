@@ -26,6 +26,7 @@ const CHUNK_CORRUPTED: i32 = 1;
 const ENOUGH_TO_HOLD_ONE: usize = 3;
 
 const POD_ID: u32 = 3;
+const POD_INT: u32 = 4;
 const POD_RECTANGLE: u32 = 10;
 const POD_FRACTION: u32 = 11;
 const POD_OBJECT: u32 = 15;
@@ -35,6 +36,9 @@ const CHOICE_ENUM: u32 = 3;
 const OBJECT_FORMAT: u32 = 0x4_0003;
 const PARAM_ENUM_FORMAT: u32 = 3;
 const PARAM_FORMAT: u32 = 4;
+const OBJECT_BUFFERS: u32 = 0x4_0004;
+const PARAM_BUFFERS: u32 = 5;
+const BUFFERS_COUNT: u32 = 1;
 const FORMAT_MEDIA_TYPE: u32 = 1;
 const FORMAT_MEDIA_SUBTYPE: u32 = 2;
 const FORMAT_VIDEO_FORMAT: u32 = 0x2_0001;
@@ -79,6 +83,7 @@ type StreamNew = unsafe extern "C" fn(Pointer, *const c_char, Pointer) -> Pointe
 type AddListener = unsafe extern "C" fn(Pointer, *mut Hook, *const Events, Pointer);
 type StreamConnect =
     unsafe extern "C" fn(Pointer, c_int, u32, c_int, *const *const c_void, u32) -> c_int;
+type UpdateParams = unsafe extern "C" fn(Pointer, *const *const c_void, u32) -> c_int;
 type Dequeue = unsafe extern "C" fn(Pointer) -> *mut Buffer;
 type Queue = unsafe extern "C" fn(Pointer, *mut Buffer) -> c_int;
 
@@ -98,6 +103,7 @@ pub(super) struct Api {
     stream_new: StreamNew,
     add_listener: AddListener,
     stream_connect: StreamConnect,
+    update_params: UpdateParams,
     stream_destroy: LoopCall,
     dequeue: Dequeue,
     queue: Queue,
@@ -143,6 +149,7 @@ impl Api {
                 stream_new: *library.get(b"pw_stream_new\0")?,
                 add_listener: *library.get(b"pw_stream_add_listener\0")?,
                 stream_connect: *library.get(b"pw_stream_connect\0")?,
+                update_params: *library.get(b"pw_stream_update_params\0")?,
                 stream_destroy: *library.get(b"pw_stream_destroy\0")?,
                 dequeue: *library.get(b"pw_stream_dequeue_buffer\0")?,
                 queue: *library.get(b"pw_stream_queue_buffer\0")?,
@@ -508,12 +515,25 @@ unsafe extern "C" fn param_changed(data: Pointer, id: u32, param: *const c_void)
         None => Ok(None),
     };
     match usable {
-        Ok(format) => shared.slot().format = format,
+        Ok(format) => {
+            shared.slot().format = format;
+            if format.is_some() {
+                ask_for_buffers(shared);
+            }
+        }
         Err(problem) => {
             shared.slot().format = None;
             shared.end(problem);
         }
     }
+}
+
+fn ask_for_buffers(shared: &Shared) {
+    let offers = [at_least(ENOUGH_TO_HOLD_ONE + 1), at_least(1)];
+    let pods = offers.each_ref().map(|pod| pod.as_ptr().cast::<c_void>());
+    // SAFETY: the stream is valid while its callbacks run, and PipeWire
+    // copies the two PODs during the call.
+    unsafe { (shared.api.update_params)(shared.stream, pods.as_ptr(), pods.len() as u32) };
 }
 
 unsafe extern "C" fn add_buffer(data: Pointer, _buffer: *mut Buffer) {
@@ -711,6 +731,11 @@ impl Pod {
             self.0.push(0);
         }
     }
+
+    fn finish(mut self) -> Vec<u32> {
+        self.0[0] = 4 * (self.0.len() as u32 - 2);
+        self.0
+    }
 }
 
 fn id(value: u32) -> [u32; 3] {
@@ -748,6 +773,13 @@ fn enum_format() -> Vec<u32> {
         FORMAT_VIDEO_FRAMERATE,
         &choice(CHOICE_RANGE, POD_FRACTION, 8, &[30, 1, 0, 1, 1000, 1]),
     );
-    pod.0[0] = 4 * (pod.0.len() as u32 - 2);
-    pod.0
+    pod.finish()
+}
+
+fn at_least(buffers: usize) -> Vec<u32> {
+    const DESKTOP_DECIDES: u32 = 0;
+    let range = [DESKTOP_DECIDES, buffers as u32, i32::MAX as u32];
+    let mut pod = Pod(vec![0, POD_OBJECT, OBJECT_BUFFERS, PARAM_BUFFERS]);
+    pod.property(BUFFERS_COUNT, &choice(CHOICE_RANGE, POD_INT, 4, &range));
+    pod.finish()
 }

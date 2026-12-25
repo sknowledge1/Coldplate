@@ -9,6 +9,18 @@ const BYTES: usize = SIZE.0 * SIZE.1 * 4;
 struct Desktop {
     waiting: VecDeque<*mut Buffer>,
     returned: Vec<*mut Buffer>,
+    locked: bool,
+    unlocked_returns: usize,
+}
+
+unsafe extern "C" fn lock(looper: Pointer) {
+    // SAFETY: the test passes its own `Desktop` as the loop.
+    unsafe { (*looper.cast::<Desktop>()).locked = true };
+}
+
+unsafe extern "C" fn unlock(looper: Pointer) {
+    // SAFETY: the test passes its own `Desktop` as the loop.
+    unsafe { (*looper.cast::<Desktop>()).locked = false };
 }
 
 unsafe extern "C" fn dequeue(stream: Pointer) -> *mut Buffer {
@@ -21,6 +33,7 @@ unsafe extern "C" fn queue(stream: Pointer, buffer: *mut Buffer) -> c_int {
     // SAFETY: the test passes its own `Desktop` as the stream.
     let desktop = unsafe { &mut *stream.cast::<Desktop>() };
     desktop.returned.push(buffer);
+    desktop.unlocked_returns += usize::from(!desktop.locked);
     0
 }
 
@@ -67,14 +80,18 @@ unsafe extern "C" fn no_connection(
     0
 }
 
+unsafe extern "C" fn no_params(_: Pointer, _: *const *const c_void, _: u32) -> c_int {
+    0
+}
+
 fn api() -> &'static Api {
     Box::leak(Box::new(Api {
         loop_new: no_loop,
         loop_get: no_pointer,
         loop_start: no_result,
         loop_stop: nothing,
-        loop_lock: nothing,
-        loop_unlock: nothing,
+        loop_lock: lock,
+        loop_unlock: unlock,
         loop_destroy: nothing,
         context_new: no_context,
         context_destroy: nothing,
@@ -84,6 +101,7 @@ fn api() -> &'static Api {
         stream_new: no_stream,
         add_listener: no_listener,
         stream_connect: no_connection,
+        update_params: no_params,
         stream_destroy: nothing,
         dequeue,
         queue,
@@ -101,11 +119,13 @@ impl Share {
         let desktop = Box::into_raw(Box::new(Desktop {
             waiting: VecDeque::new(),
             returned: Vec::new(),
+            locked: false,
+            unlocked_returns: 0,
         }));
         let api = api();
         let stream = Stream {
             api,
-            looper: std::ptr::null_mut(),
+            looper: desktop.cast(),
             context: std::ptr::null_mut(),
             core: std::ptr::null_mut(),
             stream: desktop.cast(),
@@ -135,7 +155,9 @@ impl Share {
         // long as the stream.
         unsafe {
             (*self.desktop).waiting.push_back(buffer);
+            lock(self.desktop.cast());
             process(self.stream.shared.cast());
+            unlock(self.desktop.cast());
         }
     }
 
@@ -178,6 +200,18 @@ fn buffer(pixels: &mut [u8], size: u32) -> *mut Buffer {
         datas: data,
     }));
     Box::leak(Box::new(Buffer { buffer: spa }))
+}
+
+fn placed(pixels: &'static mut [u8], offset: u32, stride: i32) -> *mut Buffer {
+    let size = pixels.len() as u32 - offset;
+    let buffer = buffer(pixels, size);
+    // SAFETY: `buffer` has just made each part, and nothing else uses them.
+    unsafe {
+        let chunk = (*(*(*buffer).buffer).datas).chunk;
+        (*chunk).offset = offset;
+        (*chunk).stride = stride;
+    }
+    buffer
 }
 
 fn frame(seed: u32) -> (*mut Buffer, Picture) {
@@ -241,4 +275,42 @@ fn a_removed_buffer_leaves_its_picture_before_the_share_ends() {
     assert_eq!(share.returned(), [late]);
     assert_eq!(share.next(), Ok(Some(picture)));
     assert_eq!(share.next(), Err("ended".to_owned()));
+}
+
+#[test]
+fn an_offset_padded_rows_and_a_negative_stride_find_the_picture() {
+    let share = Share::new(3);
+    let row = SIZE.0 * 4;
+    for (offset, stride, step) in [
+        (64, row as i32, row),
+        (0, row as i32 + 32, row + 32),
+        (64, row as i32 + 32, row + 32),
+        (0, -(row as i32), row),
+    ] {
+        let pixels = noise(offset + step * SIZE.1, 7);
+        let picture = Picture::read(&pixels[offset..], SIZE, step, FORMATS[0].1);
+        share.deliver(placed(pixels.leak(), offset as u32, stride));
+        assert_eq!(share.next(), Ok(Some(picture)), "{offset} {stride}");
+    }
+}
+
+#[test]
+fn a_desktop_that_drops_to_two_buffers_gets_each_one_back_at_once() {
+    let share = Share::new(3);
+    share.remove(std::ptr::null_mut());
+    let (only, _) = frame(1);
+    share.deliver(only);
+    assert_eq!(share.returned(), [only]);
+}
+
+#[test]
+fn the_reader_returns_a_kept_buffer_only_while_the_loop_is_locked() {
+    let share = Share::new(3);
+    let (kept, _) = frame(1);
+    share.deliver(kept);
+    assert!(matches!(share.next(), Ok(Some(_))));
+    assert_eq!(share.returned(), [kept]);
+    // SAFETY: only this thread uses the stand-in.
+    let desktop = unsafe { &*share.desktop };
+    assert_eq!((desktop.unlocked_returns, desktop.locked), (0, false));
 }
