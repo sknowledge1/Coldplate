@@ -8,7 +8,7 @@ use coldplate_ipc::graph::{Block, Graph, Input, Kind, Missing};
 use coldplate_ipc::octo::{Change, Review};
 use coldplate_ipc::{
     Category, ChangedNotice, ExportFormat, FanOverride, InputControl, MailAccount, MqttAccount,
-    OutputAction, Request, RestartChoice, SensorScaling, SoundSource,
+    OutputAction, Power, Request, RestartChoice, SensorScaling, SoundSource,
 };
 use coldplate_proto::checksum::seal_report;
 use coldplate_proto::octo::{
@@ -525,6 +525,7 @@ fn import(f: &Fixture, settings: &Settings, names: Option<&Names>) -> Request {
             settings: hex::encode(settings.as_report()),
             names: names.map(|n| hex::encode(n.as_report())),
             lower: false,
+            floors: Vec::new(),
             alarms: Vec::new(),
         },
     )
@@ -615,6 +616,7 @@ fn feed(f: &mut Fixture, sensor: u8, source: &str) -> Outcome {
     let request = Request::SetSoftwareSensor {
         sensor,
         source: Some(source.into()),
+        confirmed: false,
     };
     f.session.handle(request, Some(&mut f.port), f.start)
 }
@@ -838,7 +840,15 @@ fn link_fan1_to_boost(f: &mut Fixture) {
         ..FanOverride::default()
     };
     assert_eq!(
-        handle(f, Request::SetOverride { fan: 1, settings }).reply,
+        handle(
+            f,
+            Request::SetOverride {
+                fan: 1,
+                settings,
+                confirmed: false
+            }
+        )
+        .reply,
         [Event::Done]
     );
 }

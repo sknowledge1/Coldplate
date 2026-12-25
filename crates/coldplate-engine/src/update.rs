@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 
 mod bundle;
 mod switch;
+pub mod trial;
 
 use switch::Started;
 pub use switch::switch;
@@ -178,6 +179,7 @@ pub enum Told {
     Installed(Version),
     Refused(Version),
     Switch(Version),
+    WentBack(String),
 }
 
 pub fn start_in_service(
@@ -200,6 +202,9 @@ pub fn start_in_service(
         .spawn(move || {
             let mut next = Instant::now() + SERVICE_SETTLES;
             let mut settled = false;
+            if let Ok(version) = std::env::var(trial::WENT_BACK) {
+                tell(Told::WentBack(version));
+            }
             while !stop.load(Ordering::Relaxed) {
                 thread::sleep(SERVICE_LOOKS);
                 if Instant::now() >= next && (worker.automatic)() {
@@ -534,17 +539,18 @@ impl Worker {
             return false;
         };
         if Version::parse(&installed.to).is_ok_and(|to| to > self.own) {
-            self.fail(
-                Stage::Install,
-                // i18n: {0} and {1} are version numbers
-                trf(
-                    "The update to Coldplate {0} did not take effect: this is still {1}.",
-                    &[&installed.to, &self.own],
-                ),
-            );
+            self.fail(Stage::Install, self.without_effect(&installed.to));
             return true;
         }
         false
+    }
+
+    fn without_effect(&self, version: &str) -> String {
+        // i18n: {0} and {1} are version numbers
+        trf(
+            "The update to Coldplate {0} did not take effect: this is still {1}.",
+            &[&version, &self.own],
+        )
     }
 
     fn look(&self) -> Result<Option<Found>, String> {
@@ -575,7 +581,9 @@ impl Worker {
                 let can_install = found.package.is_some()
                     && found.sums.is_some()
                     && self.kind.download_path().is_some();
-                let automatic = can_install && (self.automatic)();
+                let automatic = can_install
+                    && (self.automatic)()
+                    && !trial::refused(&self.kind, &found.version);
                 self.set(
                     if automatic {
                         Phase::Downloading
@@ -737,7 +745,10 @@ impl Worker {
         let Kind::AppImage(image) = &self.kind else {
             return bundle::install(part);
         };
-        fs::rename(part, image).map_err(|error| {
+        if switch::version_of(part.as_os_str(), &["coldplated"]).as_ref() != Some(version) {
+            return Err(self.without_effect(&version.to_string()));
+        }
+        trial::replace(image, part).map_err(|error| {
             // i18n: {0} is a file, {1} what the system said went wrong
             trf("Cannot replace {0}: {1}", &[&image.display(), &error])
         })?;
@@ -787,4 +798,21 @@ fn relaunch(image: &Path) -> io::Result<()> {
         .process_group(0);
     switch::outside(&mut command);
     command.spawn().map(|_| ())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_release_signed_with_the_key_for_its_own_version_is_installed() {
+        const SUMS: &[u8] = include_bytes!("update/signed/Coldplate-0.8.0-SHA256SUMS");
+        const SIGNATURE: &str = include_str!("update/signed/Coldplate-0.8.0-SHA256SUMS.minisig");
+        let released = Version::new(0, 8, 0);
+        assert_eq!(signed_for(SUMS, SIGNATURE, &released), Ok(()));
+        assert!(signed_for(SUMS, SIGNATURE, &Version::new(0, 9, 0)).is_err());
+        let mut forged = SUMS.to_vec();
+        forged[0] ^= 1;
+        assert!(signed_for(&forged, SIGNATURE, &released).is_err());
+    }
 }

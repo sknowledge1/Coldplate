@@ -2182,12 +2182,12 @@ msgid "Cannot write to the OCTO: {0}"
 msgstr ""
 
 #. a line of the event log; {0} is the line that was to go into the system's log
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Cannot write to the system's log: this Flatpak finds no journal and may not start programs outside its sandbox. The line was: {0}"
 msgstr ""
 
 #. a line of the event log; {0} is the line that was to go into the system's log
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Cannot write to the system's log: {0}"
 msgstr ""
 
@@ -3598,6 +3598,11 @@ msgstr ""
 #. a button in the navigation; {0} is a version number
 #: crates/coldplate-ui/src/update.rs
 msgid "Coldplate {0} Is Out"
+msgstr ""
+
+#. a line of the event log and the text of a notification; {0} and {1} are version numbers
+#: crates/coldplate-engine/src/main.rs
+msgid "Coldplate {0} did not start properly, so Coldplate {1} runs again. The newer version is not installed by itself again."
 msgstr ""
 
 #. {0} is a version number
@@ -9120,6 +9125,7 @@ msgstr ""
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-engine/src/session/alarms.rs
 #: crates/coldplate-engine/src/session/asks.rs
+#: crates/coldplate-engine/src/session/overrides.rs
 #: crates/coldplate-engine/src/session/profiles.rs
 #: crates/coldplate-engine/src/session/requests.rs
 #: crates/coldplate-engine/src/session/scheduling.rs
@@ -10357,7 +10363,7 @@ msgid "Output action {0} asks the computer to suspend"
 msgstr ""
 
 #. a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Output action {0} could not hibernate the computer: {1}"
 msgstr ""
 
@@ -10367,7 +10373,7 @@ msgid "Output action {0} could not publish its message: {1}"
 msgstr ""
 
 #. a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Output action {0} could not restart the computer: {1}"
 msgstr ""
 
@@ -10377,12 +10383,12 @@ msgid "Output action {0} could not send its e-mail: {1}"
 msgstr ""
 
 #. a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Output action {0} could not shut the computer down: {1}"
 msgstr ""
 
 #. a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Output action {0} could not suspend the computer: {1}"
 msgstr ""
 
@@ -11449,6 +11455,11 @@ msgstr ""
 #. {0} is a pump output number, {1} its name and {2} and {3} the lowest configured powers before and after a change
 #: crates/coldplate-ui/src/controller/alarms.rs
 msgid "Pump output {0} ({1}) could run as low as {3} % instead of {2} %."
+msgstr ""
+
+#. {0} is the number of an OCTO output marked as a pump, {1} its fallback power in percent
+#: crates/coldplate-ipc/src/pumps.rs
+msgid "Pump output {0} would lose this source. About 15 s later it runs at its fallback power of {1} %, even if its minimum is higher."
 msgstr ""
 
 #: crates/coldplate-engine/src/aquastream.rs
@@ -15302,8 +15313,13 @@ msgstr ""
 msgid "The colours shift with the sound of the computer."
 msgstr ""
 
+#. a line of the event log; {0} is the name of an output action
+#: crates/coldplate-engine/src/session/actions.rs
+msgid "The command of output action {0} ended with an error."
+msgstr ""
+
 #. a line of the event log; {0} is a command line
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "The command {0} ended with an error. This Flatpak may not run commands outside its sandbox, only programs inside it."
 msgstr ""
 
@@ -16144,6 +16160,11 @@ msgstr ""
 msgid "The notification is taken away after the display time; with 0 it is left until it is dismissed. An Error is critical for the desktop, the other categories are normal."
 msgstr ""
 
+#. a line of the event log; {0} is the title of a notification
+#: crates/coldplate-engine/src/session/actions.rs
+msgid "The notification {0} could not be shown. No notification service answered."
+msgstr ""
+
 #: crates/coldplate-engine/src/session/selection.rs
 msgid "The open OCTO has a save that did not finish, so the service keeps it. Retry the save on the System page, or disconnect that OCTO and choose again."
 msgstr ""
@@ -16864,6 +16885,11 @@ msgstr ""
 msgid "The sine of A; A is an angle in radians."
 msgstr ""
 
+#. a line of the event log; {0} is the name of a sound, the others are names of programs
+#: crates/coldplate-engine/src/session/actions.rs
+msgid "The sound {0} could not be played. Coldplate plays sounds with pw-play, paplay or aplay."
+msgstr ""
+
 #. shown while the source of this output's controller, or of the fan it follows, has no value; {0} is the fallback power in percent, to one decimal place
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
@@ -16942,12 +16968,12 @@ msgid "The sum in the brackets counts for at most 100 % before the scale."
 msgstr ""
 
 #. a line of the event log; {0} is the name of a unit of systemd
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "The systemd unit {0} did not start."
 msgstr ""
 
 #. a line of the event log; {0} is the name of a unit of systemd
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "The systemd unit {0} did not start: this Flatpak may not start programs outside its sandbox."
 msgstr ""
 
@@ -17006,6 +17032,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/overrides.rs
 msgid "The unverified poweradjust 3 output reading can affect pump speed. Before removing a link, check that the underlying controller can run the pump safely without it."
+msgstr ""
+
+#. the title of a notification
+#: crates/coldplate-engine/src/main.rs
+msgid "The update did not work"
 msgstr ""
 
 #. {0} and {1} are version numbers
@@ -17075,6 +17106,11 @@ msgstr ""
 #. a line of the event log
 #: crates/coldplate-engine/src/session/asks.rs
 msgid "The web page no longer changes the output of all fans."
+msgstr ""
+
+#. a line of the event log; someone closed the window right after they saved a change; {0} is a device, D5 NEXT or aquaero
+#: crates/coldplate-engine/src/reviews.rs
+msgid "The window was closed before a change to the {0} was written. Nothing was changed."
 msgstr ""
 
 #: crates/coldplate-device/src/ampinel.rs
@@ -17331,7 +17367,7 @@ msgstr ""
 msgid "This Flatpak may not look outside its sandbox, so the rule sees only Coldplate's own programs."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "This Flatpak may not look outside its sandbox: checks for a running program see only Coldplate's own programs."
 msgstr ""
 
@@ -17482,7 +17518,7 @@ msgid "This can slow the pump or fan and change when alarms sound. Check cooling
 msgstr ""
 
 #. {0} is the number of an OCTO output marked as a pump
-#: crates/coldplate-engine/src/session/asks.rs
+#: crates/coldplate-ipc/src/pumps.rs
 msgid "This change affects pump output {0}. Check that the pump will keep running."
 msgstr ""
 
@@ -17497,6 +17533,7 @@ msgstr ""
 msgid "This change can no longer be undone."
 msgstr ""
 
+#: crates/coldplate-engine/src/session/overrides.rs
 #: crates/coldplate-engine/src/session/writes.rs
 msgid "This change needs confirmation for a pump or the signal output. Update and restart the window or coldplatectl, then review the change again."
 msgstr ""
@@ -21199,6 +21236,11 @@ msgstr ""
 #. after "The desktop cannot be asked for hotkeys:"
 #: crates/coldplate-engine/src/hotkeys.rs
 msgid "the service is stopping"
+msgstr ""
+
+#. why the OCTO cannot be used, after "No OCTO can be used right now:"
+#: crates/coldplate-engine/src/main.rs
+msgid "the service waits for the graphics driver"
 msgstr ""
 
 #. why the OCTO cannot be used, after "No OCTO can be used right now:"; {0} is a folder

@@ -10,8 +10,8 @@ use coldplate_ipc::play::is_id;
 use coldplate_ipc::values::{self, STATE_PREFIX, Source};
 use coldplate_ipc::{
     AccountKind, Action, Deed, DeviceInfo, Event, ExportSet, GlobalProfileStatus, GlobalProfiles,
-    HostSensorInfo, Hotkey, InputValue, LOG_INTERVAL, LOG_KEEP, LogSet, PageValues, Power,
-    ProblemKind, PumpFloor, Sample, SeenDevice, ServiceSettings, Unit, VirtualSensor, hex, taking,
+    HostSensorInfo, Hotkey, InputValue, LOG_INTERVAL, LOG_KEEP, LogSet, PageValues, ProblemKind,
+    PumpFloor, Sample, SeenDevice, ServiceSettings, Unit, VirtualSensor, hex, taking,
 };
 use coldplate_proto::octo::{
     FIRST_STRIP_CHANNEL, Fan, LedController, NameSlot, Names, OVERRIDE_CHANNELS, Override, Setting,
@@ -22,7 +22,7 @@ use coldplate_proto::versions::NotRunning;
 use self::connection::OctoChecks;
 use crate::config::Config;
 use crate::desktop::Stop;
-use crate::effects::{Doer, Errand, Failure, Note, Shown};
+use crate::effects::{Doer, Errand, Note, Shown};
 use crate::events::{Category, EventLog};
 use crate::guard;
 use crate::logread::{LogReads, Read};
@@ -1163,80 +1163,6 @@ impl Session {
         Ok(previous)
     }
 
-    fn note_failures(&mut self) {
-        let shut_in = coldplate_ipc::sandbox::host_closed();
-        for failure in self.doer.failures() {
-            let category = match failure {
-                Failure::Programs => coldplate_ipc::Category::Warning,
-                _ => coldplate_ipc::Category::Error,
-            };
-            let line = match failure {
-                Failure::Unit(unit) if shut_in => {
-                    // i18n: a line of the event log; {0} is the name of a unit of systemd
-                    trf(
-                        "The systemd unit {0} did not start: this Flatpak may not start programs outside \
-                         its sandbox.",
-                        &[&in_quotes(&unit)],
-                    )
-                }
-                Failure::Journal(text) if shut_in => {
-                    // i18n: a line of the event log; {0} is the line that was to go into the system's log
-                    trf(
-                        "Cannot write to the system's log: this Flatpak finds no journal and may not start \
-                         programs outside its sandbox. The line was: {0}",
-                        &[&text],
-                    )
-                }
-                Failure::Command(command) => {
-                    // i18n: a line of the event log; {0} is a command line
-                    trf(
-                        "The command {0} ended with an error. This Flatpak may not run commands outside its \
-                         sandbox, only programs inside it.",
-                        &[&in_quotes(&command)],
-                    )
-                }
-                Failure::Programs => tr(
-                    "This Flatpak may not look outside its sandbox: checks for a running program see only \
-                     Coldplate's own programs.",
-                ),
-                Failure::Unit(unit) => {
-                    // i18n: a line of the event log; {0} is the name of a unit of systemd
-                    trf("The systemd unit {0} did not start.", &[&in_quotes(&unit)])
-                }
-                Failure::Journal(text) => {
-                    // i18n: a line of the event log; {0} is the line that was to go into the system's log
-                    trf("Cannot write to the system's log: {0}", &[&text])
-                }
-                Failure::Power(name, what, problem) => {
-                    let name = in_quotes(&name);
-                    match what {
-                        // i18n: a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
-                        Power::ShutDown => trf(
-                            "Output action {0} could not shut the computer down: {1}",
-                            &[&name, &problem],
-                        ),
-                        // i18n: a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
-                        Power::Restart => trf(
-                            "Output action {0} could not restart the computer: {1}",
-                            &[&name, &problem],
-                        ),
-                        // i18n: a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
-                        Power::Suspend => trf(
-                            "Output action {0} could not suspend the computer: {1}",
-                            &[&name, &problem],
-                        ),
-                        // i18n: a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
-                        Power::Hibernate => trf(
-                            "Output action {0} could not hibernate the computer: {1}",
-                            &[&name, &problem],
-                        ),
-                    }
-                }
-            };
-            self.outputs.note_as(category.name(), &line);
-        }
-    }
-
     fn deliveries(&mut self) -> Vec<Event> {
         let mut events = Vec::new();
         for delivery in self.doer.delivered() {
@@ -1439,6 +1365,7 @@ impl Session {
             return Outcome::failed(message);
         }
         self.input_values = values;
+        self.keep_input_values();
         let listed_now: Vec<(String, String, Unit)> = self
             .config
             .play
@@ -1566,6 +1493,7 @@ impl Session {
             return Outcome::failed(message);
         }
         self.virtual_last = last;
+        self.forget_other_sensors(&listed_before);
         let mut events = if listed(&self.config.play.sensors) == listed_before {
             Vec::new()
         } else {

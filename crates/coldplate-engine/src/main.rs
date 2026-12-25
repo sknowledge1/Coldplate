@@ -10,7 +10,7 @@ use std::process::ExitCode;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use clap::{Parser, Subcommand};
 use coldplate_engine::config::Config;
@@ -27,8 +27,12 @@ use coldplate_ipc::folders::{self, Folders, Held, Machine, Place};
 use coldplate_ipc::taking;
 use coldplate_ipc::{Finish, i18n, package};
 
+#[cfg(test)]
+mod commands_run;
 mod supervise;
 mod telemetry;
+
+const QUIET_START: Duration = Duration::from_secs(4);
 
 #[derive(Parser)]
 #[command(name = "coldplated", version, about = "Coldplate background service")]
@@ -87,10 +91,15 @@ fn main() -> ExitCode {
                 supervise::run().map_err(Into::into)
             } else {
                 package::leave_mount();
-                match run(config, socket, safe_mode, octo) {
-                    Ok(Some(socket)) => update::switch(&socket).map_err(Into::into),
-                    Ok(None) => Ok(()),
-                    Err(error) => Err(error),
+                let tried = !safe_mode
+                    && update::trial::run(socket.as_deref()).unwrap_or_else(|error| {
+                        eprintln!("coldplated: cannot try this version first: {error}");
+                        false
+                    });
+                match (!tried).then(|| run(config, socket, safe_mode, octo)) {
+                    Some(Ok(Some(socket))) => update::switch(&socket).map_err(Into::into),
+                    Some(Err(error)) => Err(error),
+                    Some(Ok(None)) | None => Ok(()),
                 }
             }
         }
@@ -424,13 +433,6 @@ fn run(
             }
         }
     }
-    let Waits {
-        notify,
-        mut watch,
-        earlier,
-        ..
-    } = waits;
-
     let config_path = match (
         followed(config_path.as_deref(), own.as_ref(), &folders),
         config_path,
@@ -460,7 +462,25 @@ fn run(
         config.save(&config_path)?;
     }
 
-    let mut sensors = host::discover_all_at_start(config.service.monitor);
+    let monitor = config.service.monitor;
+    let graphics = host::ask_graphics(monitor);
+    if let Some(listing) = &graphics
+        && !listing.answers_within(QUIET_START)
+        && !waits.wait(
+            // i18n: why the OCTO cannot be used, after "No OCTO can be used right now:"
+            &i18n::tr("the service waits for the graphics driver"),
+            || !listing.answers_within(Duration::ZERO),
+        )
+    {
+        return Ok(None);
+    }
+    let Waits {
+        notify,
+        mut watch,
+        earlier,
+        ..
+    } = waits;
+    let mut sensors = host::discover_with(monitor, graphics);
     coldplate_engine::session::offered(&mut sensors, &config, &[]);
     for (index, source) in config.software_sensors.iter().enumerate() {
         let Some(id) = source else {
@@ -547,6 +567,16 @@ fn run(
                         "Coldplate {0} is installed, but its service did not start. This one goes on until the computer restarts.",
                         &[&version],
                     ),
+                    Told::WentBack(version) => {
+                        // i18n: a line of the event log and the text of a notification; {0} and {1} are version numbers
+                        let text = i18n::trf(
+                            "Coldplate {0} did not start properly, so Coldplate {1} runs again. The newer version is not installed by itself again.",
+                            &[&version, &env!("CARGO_PKG_VERSION")],
+                        );
+                        // i18n: the title of a notification
+                        tell(&i18n::tr("The update did not work"), &text);
+                        text
+                    }
                     Told::Switch(version) => {
                         *due.lock().unwrap_or_else(PoisonError::into_inner) =
                             Some(version.to_string());
