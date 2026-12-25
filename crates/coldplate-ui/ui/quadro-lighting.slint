@@ -1,20 +1,236 @@
-import { App } from "state.slint";
-import { LightingEditor } from "workflow-lighting.slint";
+import { App, QuadroLight } from "state.slint";
+import { Brightness, BrightnessMode, EffectPicker, PageArea, Strip, StripBar, StripRuler, Swatches } from "workflow-lighting.slint";
+import { Button, KeyFocus, Panel, SelectableText, Toggle } from "widgets.slint";
+import { PropList } from "props.slint";
+import { Theme } from "theme.slint";
 
-export component Lighting inherits LightingEditor {
-    lights: App.light-rows;
-    index: App.light-index;
-    session: App.setup-session;
-    capacity: App.quadro-led-capacity;
-    strip-locked: App.changing-quadro-slot;
-    on: App.strip-on;
-    brightness: App.strip-brightness;
-    strip-title: App.strip-name;
-    enable-label: @tr("Enable strip");
-    off-note: @tr("The strip is off or its brightness is zero. The colours below are the saved or proposed settings.");
-    strip-capacity: 90;
-    fields: App.light-controls;
-    select(i) => { App.edit-light(i, "select", ""); }
-    edit(key, value) => { App.edit-light(root.index, key, value); }
-    placed(first, count) => { App.place-light(root.session, root.index, first, count); }
+component Label inherits SelectableText {
+    font-size: 12px;
+    vertical-alignment: center;
+    wrap: word-wrap;
+}
+
+component SpareSlot inherits Rectangle {
+    in property <QuadroLight> light;
+    in property <bool> selected;
+    callback select();
+    height: 38px;
+    border-radius: 3px;
+    border-width: root.selected ? 2px : 1px;
+    border-color: root.selected ? Theme.bright : Theme.field-border;
+    background: touch.has-hover ? Theme.tile-hover : transparent;
+    accessible-role: list-item;
+    accessible-label: root.light.name;
+    accessible-description: root.light.effect;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { root.select(); }
+    for line[i] in [root.light.name, root.light.effect]: Text {
+        x: 8px;
+        y: 4px + i * 15px;
+        width: parent.width - 16px;
+        height: 15px;
+        text: line;
+        color: i == 0 ? Theme.text : Theme.text-dim;
+        font-size: 11px;
+        vertical-alignment: center;
+        overflow: elide;
+        accessible-role: none;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.select(); }
+    }
+    KeyFocus {
+        enabled: root.visible;
+        activate => { root.select(); }
+    }
+}
+
+export component Lighting inherits VerticalLayout {
+    in property <PageArea> page;
+    in property <length> room;
+    in property <bool> editing;
+    property <int> index: App.light-index;
+    property <QuadroLight> current: App.light-rows[root.index];
+    property <int> target: App.light-rows[max(0, root.index)].add;
+    property <QuadroLight> last: App.light-rows[App.light-rows.length - 1];
+    property <int> used: root.last.lane + (root.last.used ? 1 : 0);
+    property <int> spare: App.light-rows.length - root.used;
+    property <int> held: -1;
+    property <int> held-first;
+    property <int> held-last;
+    property <int> columns: max(1, floor((root.room - 24px) / 236px));
+    spacing: Theme.panel-gap;
+
+    function select(index: int) {
+        if index != App.light-index { App.edit-light(index, "select", ""); }
+    }
+    function follow(index: int, held: bool, first: int, last: int) {
+        if held {
+            root.held = index;
+            root.held-first = first;
+            root.held-last = last;
+        } else if root.held == index {
+            root.held = -1;
+        }
+    }
+    function place(index: int, first: int, count: int) {
+        root.select(index);
+        App.place-light(App.setup-session, index, first, count);
+    }
+    function add() {
+        let index = root.target;
+        root.select(index);
+        if root.current.effects.names.length > 0 {
+            effects.open();
+        } else {
+            App.edit-light(index, "add", "");
+        }
+    }
+
+    Rectangle {
+        background: Theme.panel;
+        border-radius: Theme.radius;
+        VerticalLayout {
+            padding: 15px;
+            spacing: 10px;
+            ruler := StripRuler {
+                lanes: root.used;
+                for light[i] in App.light-rows: StripBar {
+                    visible: light.used;
+                    y: 2px + light.lane * 22px;
+                    bar: {
+                        controller: i,
+                        first: light.first,
+                        count: light.count,
+                        name: light.name,
+                        colour: light.colours.length == 0 ? Theme.control : light.colour,
+                    };
+                    track: ruler.track;
+                    selected: i == root.index;
+                    movable: root.editing && light.movable;
+                    removing: light.removing;
+                    takes-focus: true;
+                    live: true;
+                    changed held => { root.follow(i, self.held, self.first-led, self.last-led); }
+                    changed first-led => { root.follow(i, self.held, self.first-led, self.last-led); }
+                    changed last-led => { root.follow(i, self.held, self.first-led, self.last-led); }
+                    // i18n: read out for an LED controller on the strip while its removal waits to be saved
+                    about: light.removing ? @tr("Removed when you save.") :
+                        !self.movable ? light.effect :
+                        "\{light.effect}. " + @tr("Left and right arrow move it, with Shift they change its length.");
+                    select => { root.select(i); }
+                    move(first) => { root.place(i, first, light.count); }
+                    resize(first, count) => { root.place(i, first, count); }
+                }
+            }
+            HorizontalLayout {
+                alignment: start;
+                spacing: 10px;
+                height: 23px;
+                Button {
+                    text: @tr("Add a Controller");
+                    enabled: root.editing && root.target >= 0;
+                    action-key: "\{App.setup-session}:\{root.target}";
+                    takes-focus: true;
+                    clicked => { root.add(); }
+                }
+                Button {
+                    text: @tr("Remove the Controller");
+                    enabled: root.editing && root.current.remove != "";
+                    action-key: "\{root.index}:\{root.current.remove}";
+                    takes-focus: true;
+                    clicked => { App.edit-light(root.index, root.current.remove, ""); }
+                }
+                Button {
+                    text: @tr("Duplicate the Controller");
+                    enabled: root.editing && root.current.duplicate != "";
+                    action-key: root.current.duplicate;
+                    takes-focus: true;
+                    clicked => { App.edit-light(root.index, root.current.duplicate, ""); }
+                }
+                effects := EffectPicker {
+                    page: root.page;
+                    enabled: root.editing && root.current.effects.names.length > 0;
+                    scope: App.setup-session * 10 + root.index;
+                    effects: root.current.effects.names;
+                    current: root.current.effects.current;
+                    description(index) => { root.current.effects.descriptions[index] }
+                    sample(index) => { root.current.effects.samples[index] }
+                    chosen(index) => { App.edit-light(root.index, root.current.effects.key, "\{index}"); }
+                }
+            }
+            if root.spare > 0: Rectangle {
+                height: ceil(root.spare / root.columns) * 44px - 6px;
+                accessible-role: AccessibleRole.list;
+                // i18n: a screen reader's name for the LED controllers that have no place on the strip
+                accessible-label: @tr("Unused LED controllers");
+                for light[i] in App.light-rows: SpareSlot {
+                    property <int> place: i - light.lane;
+                    visible: !light.used;
+                    x: mod(self.place, root.columns) * 236px;
+                    y: floor(self.place / root.columns) * 44px;
+                    width: min(230px, parent.width);
+                    light: light;
+                    selected: i == root.index;
+                    select => { root.select(i); }
+                }
+            }
+        }
+    }
+    Panel {
+        title: App.strip-name;
+        if root.index < 0: Label {
+            font-size: 14px;
+            text: @tr("Choose a controller to edit its effect or add a controller.");
+        }
+        if root.index >= 0: HorizontalLayout {
+            alignment: start;
+            spacing: 10px;
+            Label { text: root.current.name; font-weight: 600; }
+            Label { text: root.current.effect; color: Theme.text-dim; }
+            if root.current.used: Label {
+                text: root.held == root.index ? Strip.span(root.held-first, root.held-last) :
+                    Strip.span(root.current.first + 1, root.current.first + root.current.count);
+            }
+        }
+        if root.current.colours.length > 1: Swatches { colours: root.current.colours; }
+        if App.light-controls.length > 0: PropList {
+            scope: App.setup-session * 10 + root.index;
+            height: self.needed;
+            label-width: 172px;
+            enabled: root.editing;
+            settings: App.light-controls;
+            lights: true;
+            set(key, value) => { App.edit-light(root.index, key, value); }
+        }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 10px;
+            height: 21px;
+            Label {
+                width: 80px;
+                // i18n: the LED strips, beside a switch that turns them on and off
+                text: @tr("Strips");
+            }
+            Toggle {
+                accessible-label: @tr("Strips");
+                enabled: root.editing && !App.changing-quadro-slot;
+                on: App.strip-on;
+                toggled(on) => { App.edit-light(root.index, "strips", on ? "1" : "0"); }
+            }
+        }
+        Brightness {
+            height: 20px;
+            mode: BrightnessMode.bytes;
+            value: App.strip-brightness;
+            enabled: root.editing && !App.changing-quadro-slot;
+            edited(value) => { App.edit-light(root.index, "brightness", "\{value}"); }
+        }
+        if !App.strip-on || App.strip-brightness == 0: Label {
+            text: @tr("The strip is off or its brightness is zero. The colours above are the saved or proposed settings.");
+            color: Theme.text-dim;
+        }
+    }
 }

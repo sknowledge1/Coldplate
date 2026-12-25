@@ -1,10 +1,9 @@
+mod slots;
+
 use std::rc::Rc;
 
-use coldplate_ipc::SettingChange;
 use coldplate_ipc::i18n::{tr, trc, trf};
-use coldplate_ipc::quadro::{
-    EffectCopy, EffectSlot, Placed, SlotChange, SlotRestore, check_led, overlaps,
-};
+use coldplate_ipc::quadro::{EffectCopy, EffectSlot, Placed, SlotChange, check_led, overlaps};
 use coldplate_proto::octo::{Hsv, LedRecord, STRIP_LEDS};
 use coldplate_proto::quadro::{
     LedColour, LedController, LedField, LedThreshold, Lighting, Setting, Settings, SingleColour,
@@ -12,10 +11,14 @@ use coldplate_proto::quadro::{
 };
 use slint::{Color, ComponentHandle, Model, ModelRc, VecModel};
 
+pub(super) use self::slots::slot_changes;
+use self::slots::{
+    add_target, copy_key, copy_rows, duplicate_key, free_slot, new_colour, remove_key, slot_hurdle,
+    slot_keys, with_template,
+};
 use super::{Controller, Edit};
 use crate::controller::props::{
-    button_row, colour_row, note_row, number_row, picker_row, refusing, slider_row, switch_row,
-    sync_props,
+    colour_row, note_row, number_row, picker_row, refusing, slider_row, switch_row, sync_props,
 };
 use crate::controller::rgbpx::{effect_description, preview, shown_colour};
 use crate::pages::palette::Colour;
@@ -29,7 +32,7 @@ pub(super) struct Lights {
 
 impl Lights {
     pub(super) fn attach(&self, app: &App) {
-        app.set_light_index(0);
+        app.set_light_index(-1);
         app.set_light_rows(ModelRc::from(self.rows.clone()));
         app.set_light_controls(ModelRc::from(self.controls.clone()));
     }
@@ -113,47 +116,6 @@ fn can_place(app: &App, edit: &Edit, led: LedController, restoring: bool) -> boo
         }
     }
     can_edit(app, effect) && check_led(&edit.after, led).is_ok()
-}
-
-fn free_slot(settings: &Settings) -> Option<LedController> {
-    LedController::all().find(|&led| settings.led(led) == SingleColour::empty_slot())
-}
-
-fn duplicate_key(session: i32, from: LedController, to: LedController) -> String {
-    format!("duplicate-{session}-{}-{}", from.number(), to.number())
-}
-
-fn copy_key(session: i32, from: LedController, to: LedController) -> String {
-    format!("copy-{session}-{}-{}", from.number(), to.number())
-}
-
-fn remove_key(session: i32, led: LedController) -> String {
-    format!("remove-effect-{session}-{}", led.number())
-}
-
-pub(super) fn slot_changes(
-    app: &App,
-    before: &Settings,
-    after: &Settings,
-    kept: Option<&Settings>,
-) -> Option<Vec<SettingChange>> {
-    if !app.get_can_change_quadro_slot() {
-        return None;
-    }
-    if let Some(slot) = SlotChange::between(before, after) {
-        return Some(slot.changes());
-    }
-    if let Some(copy) =
-        EffectCopy::between(before, after).filter(|_| app.get_can_copy_quadro_effects())
-    {
-        return Some(copy.changes());
-    }
-    if !app.get_can_set_quadro_effects() {
-        return None;
-    }
-    EffectSlot::between(before, after)
-        .map(EffectSlot::changes)
-        .or_else(|| SlotRestore::between(before, after, kept).map(SlotRestore::changes))
 }
 
 fn template_names() -> Vec<String> {
@@ -273,99 +235,6 @@ pub(super) fn kept_line(led: LedController, device: &LedRecord, backup: &LedReco
     }
 }
 
-fn copy_rows(app: &App, edit: &Edit, led: LedController) -> Vec<PropRow> {
-    if !app.get_can_copy_quadro_effects() {
-        return vec![note_row(&tr(
-            "Update the Coldplate service to duplicate or remove this effect.",
-        ))];
-    }
-    if edit.before != edit.after {
-        return vec![note_row(&tr(
-            "Save or discard your edits before duplicating or removing an effect.",
-        ))];
-    }
-    let settings = &edit.before;
-    let mut rows = vec![match free_slot(settings) {
-        Some(target) if EffectCopy::duplicate(settings, led, target).is_ok() => button_row(
-            &copy_key(app.get_setup_session(), led, target),
-            &trf("Duplicate to Controller {0}", &[&target.number()]),
-        ),
-        Some(_) => note_row(&tr(
-            "Check the range, thresholds and colours before duplicating this effect.",
-        )),
-        None => note_row(&tr("No empty slot is available for a copy.")),
-    }];
-    let removable = if app.get_can_set_quadro_effects() {
-        (EffectSlot { led, effect: None }).apply(settings).is_ok()
-    } else {
-        (EffectCopy { led, of: None }).apply(settings).is_ok()
-    };
-    if let Some(twin) = settings.twin(led)
-        && removable
-    {
-        rows.push(note_row(&trf(
-            "LED controller {0} holds the same effect, so either can be removed.",
-            &[&twin.number()],
-        )));
-    }
-    if removable {
-        rows.push(button_row(
-            &remove_key(app.get_setup_session(), led),
-            &tr("Remove Effect"),
-        ));
-    }
-    if !app.get_can_set_quadro_effects() {
-        rows.push(note_row(&tr(
-            "Update the Coldplate service to choose another effect or remove a unique one.",
-        )));
-    }
-    rows
-}
-
-fn new_colour(settings: &Settings) -> SingleColour {
-    let first_led = (0..90)
-        .find(|&n| {
-            LedController::all().all(|index| {
-                let r = settings.led(index);
-                r.strip != 0 || !r.present() || n < r.first_led || n - r.first_led >= r.led_count
-            })
-        })
-        .unwrap_or(0);
-    SingleColour {
-        first_led,
-        led_count: 1,
-        colour: Hsv::from_rgb(32, 185, 209),
-    }
-}
-
-fn with_template(
-    before: &Settings,
-    led: LedController,
-    template: Template,
-) -> Result<Settings, String> {
-    if before.led(led) != SingleColour::empty_slot() {
-        return EffectSlot::replaced(before, led, template).apply(before);
-    }
-    let single = new_colour(before);
-    if template == Template::Single {
-        return SlotChange {
-            led,
-            single: Some(single),
-        }
-        .apply(before);
-    }
-    let room = u8::try_from(STRIP_LEDS).unwrap_or(u8::MAX) - single.first_led;
-    EffectSlot {
-        led,
-        effect: Some(Placed {
-            template,
-            first_led: single.first_led,
-            led_count: template.record().led_count.min(room),
-        }),
-    }
-    .apply(before)
-}
-
 fn editor(
     app: &App,
     edit: &Edit,
@@ -402,19 +271,6 @@ fn editor(
         }
     }
     let clean = edit.before == edit.after;
-    let slot_action = |key, label: String| {
-        if !app.get_can_change_quadro_slot() {
-            note_row(&tr(
-                "Update the Coldplate service to add, duplicate or remove a single colour.",
-            ))
-        } else if clean {
-            button_row(key, &label)
-        } else {
-            note_row(&tr(
-                "Save or discard your edits before adding, duplicating or removing a single colour.",
-            ))
-        }
-    };
     if !record.present() {
         if *record == SingleColour::empty_slot() {
             let mut rows = if app.get_can_set_quadro_effects() && clean {
@@ -422,12 +278,10 @@ fn editor(
                     "Choose an effect. Place it and check its colours before saving.",
                 ))]
             } else {
-                let mut rows = vec![
-                    note_row(&tr(
-                        "Start with one LED. Choose the range and colour before saving.",
-                    )),
-                    slot_action("add", tr("Add Single Colour")),
-                ];
+                let mut rows = vec![note_row(&tr(
+                    "Start with one LED. Choose the range and colour before saving.",
+                ))];
+                rows.extend(slot_hurdle(app, clean));
                 if clean && app.get_can_change_quadro_slot() {
                     rows.push(note_row(&tr(
                         "Update the Coldplate service to add other effects.",
@@ -436,9 +290,8 @@ fn editor(
                 rows
             };
             if clean && app.get_can_copy_quadro_effects() && free_slot(settings) == Some(led) {
-                rows.push(note_row(&trf(
-                    "To copy an effect here, select its controller and choose Duplicate to Controller {0}.",
-                    &[&led.number()],
+                rows.push(note_row(&tr(
+                    "To copy an effect here, select its controller and choose Duplicate the Controller.",
                 )));
             }
             return rows;
@@ -547,24 +400,14 @@ fn editor(
     }
     if effect == Lighting::Single && pending.is_none() {
         if SingleColour::from_record(record).is_some() {
-            if clean && app.get_can_change_quadro_slot() {
-                rows.push(match free_slot(settings) {
-                    Some(target) => button_row(
-                        &duplicate_key(app.get_setup_session(), led, target),
-                        &trf("Duplicate to Controller {0}", &[&target.number()]),
-                    ),
-                    None => note_row(&tr("No empty slot is available for a copy.")),
-                });
+            if clean && app.get_can_change_quadro_slot() && free_slot(settings).is_none() {
+                rows.push(note_row(&tr("No empty slot is available for a copy.")));
             }
-            rows.push(slot_action("remove", tr("Remove Single Colour")));
+            rows.extend(slot_hurdle(app, clean));
         } else if clean && checked && app.get_can_set_quadro_effects() {
             rows.push(note_row(&tr(
                 "Other settings in this slot prevent duplication.",
             )));
-            rows.push(button_row(
-                &remove_key(app.get_setup_session(), led),
-                &tr("Remove Effect"),
-            ));
         } else {
             rows.push(note_row(&tr(
                 "Other settings in this slot prevent duplication and removal.",
@@ -684,8 +527,29 @@ impl Controller {
         app.set_changing_quadro_slot(changed_slot(edit).is_some());
         let restoring = changed_slot(edit).is_some() && self.kept_quadro() == Some(&edit.after);
         let lights = &self.quadro.lights;
+        let clean = edit.before == edit.after;
+        let mut selected = LedController::new(app.get_light_index() as usize);
+        if clean
+            && selected.is_some_and(|led| {
+                let shown = lights.rows.row_data(led.index());
+                !settings.led(led).present() && shown.is_some_and(|row| row.used)
+            })
+        {
+            app.set_light_index(-1);
+            selected = None;
+        }
+        if selected.is_none() {
+            sync_props(
+                &lights.controls,
+                slot_hurdle(app, clean).into_iter().collect(),
+            );
+        }
+        let mut lane = 0;
         for led in LedController::all() {
             let record = settings.led(led);
+            let saved = edit.before.led(led);
+            let removing = !record.present() && saved.present();
+            let placed = if removing { &saved } else { &record };
             let name = self.channel_label(
                 &format!("led{}", led.number()),
                 &trf("LED controller {0}", &[&led.number()]),
@@ -712,30 +576,37 @@ impl Controller {
                     Color::from_rgb_u8(red, green, blue)
                 })
                 .collect();
+            let bright = record.colours.iter().take(count).find(|c| c.value >= 64);
+            let colour = shown_colour(*bright.unwrap_or(&record.colours[0]));
+            let keys = slot_keys(app, edit, led);
+            let movable = can_place(app, edit, led, restoring);
             let row = QuadroLight {
                 name: name.into(),
                 effect: effect.into(),
-                first: record.first_led.into(),
-                count: if record.effect == 0 {
-                    0
-                } else {
-                    record.led_count.into()
-                },
+                first: placed.first_led.into(),
+                count: placed.led_count.into(),
                 colours: colours.as_slice().into(),
-                effects: if led.index() == app.get_light_index() as usize {
+                effects: if selected == Some(led) {
                     effect_choices(app, edit, led)
                 } else {
                     EffectChoices::default()
                 },
+                colour: Color::from_rgb_u8(colour.red(), colour.green(), colour.blue()),
+                lane,
+                used: placed.present(),
+                removing,
+                movable,
+                add: add_target(app, edit, led).map_or(-1, |to| to.index() as i32),
+                duplicate: keys.duplicate.into(),
+                remove: keys.remove.into(),
             };
+            lane += i32::from(row.used);
             if lights.rows.row_count() <= led.index() {
                 lights.rows.push(row);
             } else {
                 lights.rows.set_row_data(led.index(), row);
             }
-            if led.index() == app.get_light_index() as usize {
-                let movable = can_place(app, edit, led, restoring);
-                app.set_quadro_led_capacity(if movable { STRIP_LEDS } else { 0 });
+            if selected == Some(led) {
                 let mut rows = editor(app, edit, led, &record, restoring);
                 if changed_slot(edit).is_none() || movable {
                     rows.extend(overlaps(settings, [led]).iter().map(|line| note_row(line)));
@@ -795,13 +666,14 @@ impl Controller {
             return;
         };
         let app = window.global::<App>();
-        let Some(led) = LedController::new(index as usize) else {
-            return;
-        };
+        let led = LedController::new(index as usize);
         if self.quadro.view != Some(DeviceView::Rgbpx) || app.get_saving_setup() {
             return;
         }
         if field == "select" {
+            if led.is_none() {
+                return;
+            }
             app.set_light_index(index);
             self.show_lighting(&app);
             return;
@@ -816,6 +688,22 @@ impl Controller {
             changed_slot(edit).is_some() && self.kept_quadro() == Some(&edit.after)
         });
         let Some(edit) = &mut self.quadro.edit else {
+            return;
+        };
+        let whole_strip = match field {
+            "strips" => Some(Setting::LedStripsEnabled),
+            "brightness" => Some(Setting::LedBrightness),
+            _ => None,
+        };
+        if let Some(setting) = whole_strip {
+            if changed_slot(edit).is_none()
+                && let Ok(value) = text.parse()
+            {
+                self.set_setup(&app, setting, value);
+            }
+            return;
+        }
+        let Some(led) = led else {
             return;
         };
         if field == "effect" {
@@ -907,7 +795,6 @@ impl Controller {
             && (led != pending
                 || restoring
                 || edit.before.led(led).present()
-                || matches!(field, "strips" | "brightness")
                 || !edit.after.led(led).present()
                 || (!matches!(field, "first-led" | "led-count")
                     && Lighting::of(&edit.after.led(led)) != Some(Lighting::Single)))
@@ -916,9 +803,7 @@ impl Controller {
         }
         let record = edit.after.led(led);
         let lighting = Lighting::of(&record);
-        if !matches!(field, "strips" | "brightness")
-            && lighting.is_none_or(|effect| !can_edit(&app, effect))
-        {
+        if lighting.is_none_or(|effect| !can_edit(&app, effect)) {
             return;
         }
         if let Some(c) = field
@@ -955,20 +840,12 @@ impl Controller {
         let Ok(mut value) = text.parse::<i32>() else {
             return;
         };
-        let setting = match field {
-            "strips" => Setting::LedStripsEnabled,
-            "brightness" => Setting::LedBrightness,
-            _ => {
-                let Ok(key) = format!("rgbpx.led{}.{field}", led.number()).parse::<Setting>()
-                else {
-                    return;
-                };
-                if let Setting::Led(_, LedField::FirstLed) = key {
-                    value = value.saturating_sub(1);
-                }
-                key
-            }
+        let Ok(setting) = format!("rgbpx.led{}.{field}", led.number()).parse::<Setting>() else {
+            return;
         };
+        if let Setting::Led(_, LedField::FirstLed) = setting {
+            value = value.saturating_sub(1);
+        }
         if lighting.is_some_and(Lighting::animated)
             || (changed_slot(edit).is_some() && lighting != Some(Lighting::Single))
         {
