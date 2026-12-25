@@ -171,13 +171,18 @@ fn the_next_start_replaces_kept_settings_unless_they_are_saved_into_the_profile(
             serial: octo().serial,
             notice: notice_in(&events).flatten().expect("the user is asked"),
         });
-        handle(&mut f, Request::KeepDeviceSettings { shown });
         let mut service = f.session.config.service.clone();
         service.restart = RestartChoice::PutBack;
-        handle(&mut f, Request::SetService { settings: service });
-        assert_eq!(f.port.settings, kept, "the choice alone writes nothing");
+        let mut answers = vec![
+            Request::KeepDeviceSettings { shown },
+            Request::SetService { settings: service },
+        ];
         if saved {
-            handle(&mut f, Request::SaveProfile { profile: 1 });
+            answers.push(Request::SaveProfile { profile: 1 });
+        }
+        for answer in answers {
+            assert_eq!(handle(&mut f, answer).reply, [Event::Done]);
+            assert_eq!(f.port.settings, kept, "nothing is written yet");
         }
         let mut again = after_restart();
         again[0x1b] += 1;

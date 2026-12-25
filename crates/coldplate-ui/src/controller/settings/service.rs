@@ -118,8 +118,8 @@ impl Controller {
                 1..1,
                 [
                     note_row(&tr(
-                        "The OCTO's settings differ from the active profile now. Its next start replaces them. \
-                         To keep them, press “Save Device Settings Into This Profile” at the active profile.",
+                        "The OCTO's settings differ from the active profile now. Coldplate can replace them at the \
+                         OCTO's next start. To keep them, press “Save Device Settings Into This Profile” at the active profile.",
                     )),
                     button_row("open-profiles", &tr("Open Profiles")),
                 ],

@@ -14771,8 +14771,8 @@ msgid "The OCTO's flow reading was corrected"
 msgstr "Der Durchfluss-Messwert des OCTO wurde korrigiert"
 
 #: crates/coldplate-ui/src/controller/settings/service.rs
-msgid "The OCTO's settings differ from the active profile now. Its next start replaces them. To keep them, press “Save Device Settings Into This Profile” at the active profile."
-msgstr "Die Einstellungen des OCTO weichen derzeit vom aktiven Profil ab. Beim nächsten Start des OCTO werden sie ersetzt. Um sie zu behalten, drücken Sie beim aktiven Profil auf „Geräteeinstellungen in diesem Profil speichern“."
+msgid "The OCTO's settings differ from the active profile now. Coldplate can replace them at the OCTO's next start. To keep them, press “Save Device Settings Into This Profile” at the active profile."
+msgstr "Die Einstellungen des OCTO weichen derzeit vom aktiven Profil ab. Coldplate kann sie beim nächsten Start des OCTO ersetzen. Um sie zu behalten, drücken Sie beim aktiven Profil auf „Geräteeinstellungen in diesem Profil speichern“."
 
 #. a line of the event log; the System page is a page of the window
 #: crates/coldplate-engine/src/session/saves.rs
