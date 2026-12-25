@@ -653,23 +653,28 @@ impl Session {
     }
 
     pub(super) fn unconfirmed_feed(&self, request: &Request) -> Option<Outcome> {
-        let (sensor, source, confirmed) = match request {
+        let at = |sensor: &u8| usize::from(*sensor).checked_sub(1);
+        let sources = &self.config.software_sensors;
+        let (index, same, confirmed) = match request {
             Request::SetSoftwareSensor {
                 sensor,
                 source,
                 confirmed,
-            } => (*sensor, Some(source), *confirmed),
+            } => (at(sensor)?, sources.get(at(sensor)?)? == source, confirmed),
             Request::SetSoftwareSensorScale {
-                sensor, confirmed, ..
-            } => (*sensor, None, *confirmed),
+                sensor,
+                scale,
+                offset,
+                confirmed,
+            } => {
+                let old = self.config.software_scaling.get(at(sensor)?)?;
+                let same = (old.scale, old.offset) == (*scale, *offset);
+                (at(sensor)?, same, confirmed)
+            }
             _ => return None,
         };
         if self.device.is_none() {
-            let now = self
-                .config
-                .software_sensors
-                .get(usize::from(sensor).checked_sub(1)?)?;
-            return (now.is_some() && Some(now) != source)
+            return (sources[index].is_some() && !same)
                 .then(|| Outcome::failed(tr("No OCTO is connected.")));
         }
         let lines = self.slowed_by_feed(request);

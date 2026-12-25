@@ -353,10 +353,10 @@ impl<'a> Marks<'a> {
             Request::SetSoftwareSensor { sensor, source, .. } => (*sensor, source.as_deref(), None),
             Request::SetSoftwareSensorScale {
                 sensor,
-                scale: &scale,
-                offset: &offset,
+                scale,
+                offset,
                 ..
-            } => (*sensor, None, Some(SensorScaling { scale, offset })),
+            } => (*sensor, None, Some((*scale, *offset))),
             _ => return Vec::new(),
         };
         let Some(sensor) = SoftwareSensor::from_number(usize::from(number)) else {
@@ -364,7 +364,7 @@ impl<'a> Marks<'a> {
         };
         let now = sources.get(sensor.index()).and_then(Option::as_deref);
         let old = scaling.get(sensor.index()).copied().unwrap_or_default();
-        let rescaled = now.is_some() && scaled.is_some_and(|next| next != old);
+        let rescaled = now.is_some() && scaled.is_some_and(|next| next != (old.scale, old.offset));
         if !rescaled && (scaled.is_some() || now == source) {
             return Vec::new();
         }

@@ -645,4 +645,9 @@ fn a_marked_pump_keeps_the_multiplier_and_offset_it_reads_until_a_confirmation()
         f.session.asked(confirmed, Some(&mut f.port), f.start);
         assert_eq!(kept(&f), (scale, offset));
     }
+
+    f.session.disconnected();
+    let done = |f: &mut Fixture, asks| ask(f, asks).outcome.reply == [Event::Done];
+    assert!(done(&mut f, edit(0.5, -10.0)) && !done(&mut f, edit(1.5, -10.0)));
+    assert_eq!(kept(&f), (0.5, -10.0));
 }
