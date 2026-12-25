@@ -31,17 +31,19 @@ export component ChannelField inherits VerticalLayout {
     }
     for row[index] in root.listed ? App.channel-names : []: VerticalLayout {
         if row.key == root.key: HorizontalLayout {
-            alignment: start;
             spacing: 15px;
-            height: 25px;
+            min-height: 25px;
             Label { width: root.label-width; text: @tr("Name"); }
-            TextField {
-                scope: App.setup-session;
-                label: @tr("Name");
-                live: true;
-                enabled: root.open;
-                value: row.value;
-                edited(text) => { App.edit-channel(index, text); }
+            VerticalLayout {
+                alignment: center;
+                TextField {
+                    scope: App.setup-session;
+                    label: @tr("Name");
+                    live: true;
+                    enabled: root.open;
+                    value: row.value;
+                    edited(text) => { App.edit-channel(index, text); }
+                }
             }
             VerticalLayout {
                 alignment: center;
@@ -51,16 +53,15 @@ export component ChannelField inherits VerticalLayout {
                     clicked => { App.edit-channel(index, row.saved); }
                 }
             }
-            if row.can-restore && !App.naming: VerticalLayout {
+            if row.can-restore && root.open && !App.naming: VerticalLayout {
                 alignment: center;
                 Button {
-                    // i18n: {} is the value the button brings back, such as "0.50 K"
-                    text: @tr("Restore Previous ({})", row.previous == "" ? row.label : row.previous);
-                    enabled: root.open;
+                    text: @tr("Restore Previous");
                     clicked => { App.edit-channel(index, row.previous); }
                 }
             }
             Label {
+                horizontal-stretch: 1;
                 color: Theme.text-dim;
                 // i18n: beside the name of a fan or sensor; {} is what it is called without a name, such as "Fan 1"
                 text: root.enabled && root.blocked ? @tr("Save or discard the other changes first.") : @tr("Default label: {}", row.label);
