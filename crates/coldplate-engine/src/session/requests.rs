@@ -818,6 +818,10 @@ impl Session {
             Request::SetActions { actions } => self.set_actions(actions),
             Request::PlaySound { sound } => {
                 if crate::sounds::NAMES.contains(&crate::sounds::current(&sound)) {
+                    let action = Action::Sound {
+                        sound: sound.clone(),
+                    };
+                    self.doer.tell_failures_again(&action, "");
                     self.doer.sound(&sound);
                     Outcome::done(Vec::new())
                 } else {
@@ -836,6 +840,8 @@ impl Session {
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |since| since.as_secs());
                 self.runtime.ran(index, time);
+                let action = &self.config.play.actions[index];
+                self.doer.tell_failures_again(&action.action, &action.name);
                 let (mut events, refused) = self.run_action(index, 1.0, time, port, now);
                 events.push(self.actions_event());
                 match refused {
