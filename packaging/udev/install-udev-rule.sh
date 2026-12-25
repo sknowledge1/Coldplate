@@ -3,6 +3,10 @@ set -eu
 
 rule_dst=/etc/udev/rules.d/70-coldplate.rules
 
+if [ "$#" -ne 1 ]; then
+    echo "usage: install-udev-rule.sh 70-coldplate.rules" >&2
+    exit 2
+fi
 if [ "$(id -u)" -ne 0 ]; then
     echo "This script must run as root, for example: sudo $0" >&2
     exit 1
@@ -10,7 +14,7 @@ fi
 
 rule_tmp="$(mktemp)"
 trap 'rm -f "$rule_tmp"' EXIT
-cat "$1" >"$rule_tmp"
+cat <"$1" >"$rule_tmp"
 
 install -o root -g root -m 0644 "$rule_tmp" "$rule_dst"
 if command -v restorecon >/dev/null 2>&1; then
