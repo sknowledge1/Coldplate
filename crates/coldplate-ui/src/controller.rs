@@ -11,7 +11,6 @@ mod design;
 mod fan_controls;
 mod farbwerk;
 mod highflow;
-mod history;
 mod home_assistant;
 mod keys;
 mod language;
@@ -51,7 +50,6 @@ use coldplate_proto::octo::{
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
-use self::history::{HISTORY_LEN, Moment, moment};
 use self::props::sync_props;
 pub use self::settings::{Design, login_choices, login_folder, own_login_files};
 
@@ -62,10 +60,17 @@ use crate::{
     Pages, Play, PlotPoint, ProfileInfo, SensorInfo, SourceChoice,
 };
 
+const HISTORY_LEN: usize = 900;
 pub const VISIBLE_SAMPLES: usize = 600;
 const SOURCE_NONE: i32 = 0xFFFF;
 const CURVE_TOP: f32 = 105.0;
 const CURRENT_TOP: f32 = 2000.0;
+
+struct Moment {
+    time: u64,
+    status: Option<Status>,
+    host: Vec<Option<i64>>,
+}
 
 pub fn host_folder(key: &str, fallback: &str) -> Option<PathBuf> {
     if std::env::var_os("FLATPAK_ID").is_some() {
@@ -1573,7 +1578,7 @@ impl Controller {
                         .global::<Octo>()
                         .set_save_pending(sample.octo_save_pending);
                 }
-                self.remember(moment(sample));
+                self.history.push_back(moment(sample));
                 self.flow_reading = self.latest().map(|status| status.flow_decilitres_per_hour);
                 self.check_device_pages();
                 while self.history.len() > HISTORY_LEN {
@@ -1868,10 +1873,7 @@ impl Controller {
                 let _ = slint::quit_event_loop();
             }
             Event::History { samples } => {
-                self.history.clear();
-                for sample in samples {
-                    self.remember(moment(sample));
-                }
+                self.history = samples.into_iter().map(moment).collect();
                 if self
                     .window
                     .upgrade()
@@ -3081,24 +3083,17 @@ impl Controller {
         }
         let scale = window.global::<Octo>().get_speed_scale().top;
         self.history_drawn_for = Some((fan, scale));
-        let measured = |pick: fn(&coldplate_proto::octo::FanStatus) -> u16| {
-            self.history
-                .iter()
-                .map(|moment| {
-                    moment
-                        .status
-                        .as_ref()
-                        .map(|status| f32::from(pick(&status.fans[fan.index()])))
-                })
-                .collect()
-        };
+        let measured = self.history.iter().rev().map(|moment| {
+            let fan = moment.status.as_ref().map(|now| &now.fans[fan.index()]);
+            let speed = fan.map(|fan| f32::from(fan.rpm));
+            let current = fan.map(|fan| f32::from(fan.current_milliamps));
+            (moment.time, [speed, current])
+        });
         let chart = channel_history::fan_chart(
             &self.models.fan_history_ticks,
             self.history_plot,
-            [
-                (measured(|fan| fan.rpm), scale.max(1) as f32),
-                (measured(|fan| fan.current_milliamps), CURRENT_TOP),
-            ],
+            measured,
+            [scale.max(1) as f32, CURRENT_TOP],
         );
         window.global::<Octo>().set_fan_history(chart);
     }
@@ -3371,6 +3366,16 @@ fn name_error(error: NameError) -> String {
 
 fn fan_at(index: i32) -> Option<Fan> {
     Fan::new(usize::try_from(index).ok()?)
+}
+
+fn moment(sample: coldplate_ipc::Sample) -> Moment {
+    Moment {
+        time: sample.time,
+        status: sample
+            .report
+            .and_then(|report| Status::parse(&hex::decode(&report)?).ok()),
+        host: sample.host,
+    }
 }
 
 fn thousandths(value: f64) -> i32 {
