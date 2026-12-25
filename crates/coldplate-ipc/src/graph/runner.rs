@@ -18,7 +18,8 @@ struct Memory {
     past: VecDeque<f64>,
     phase: f64,
     held: Option<f64>,
-    stood_in: bool,
+    provisional: Option<Option<f64>>,
+    stands_in: bool,
     was_high: bool,
     seconds: f64,
     started: bool,
@@ -301,14 +302,10 @@ impl Runner {
                 })
                 .filter(beside)
                 .collect();
-            let stands_in = outside.iter().any(|&from| {
-                matches!(graph.blocks[from].kind, Kind::Source { .. })
-                    && !self.missing[from]
-                    && self.memories[from].held.is_none()
-            });
+            let stands_in = outside.iter().any(|&from| self.memories[from].stands_in);
             if let Some(holder) = record
                 && !stands_in
-                && std::mem::take(&mut self.memories[holder].stood_in)
+                && self.memories[holder].provisional.take().is_some()
             {
                 for (output, member) in self.outputs.iter_mut().zip(&self.records) {
                     if *member == record {
@@ -373,6 +370,7 @@ impl Runner {
                         }
                         None => memory.seconds += 1.0,
                     }
+                    memory.stands_in = false;
                     if let Some((test, left)) = memory.test {
                         memory.test = (left > 1).then_some((test, left - 1));
                         test
@@ -383,7 +381,10 @@ impl Runner {
                                 marked = true;
                                 held.unwrap_or(0.0)
                             }
-                            _ => *fallback,
+                            held => {
+                                memory.stands_in = held.is_none();
+                                *fallback
+                            }
                         }
                     }
                 }
@@ -520,12 +521,12 @@ impl Runner {
                     }
                 }
                 Kind::Memory | Kind::Storage if stands_in => {
-                    memory.stood_in = true;
-                    if a.is_finite() && high(b) {
-                        a
-                    } else {
-                        memory.held.unwrap_or(nothing)
+                    let shown = memory.provisional.get_or_insert(memory.held);
+                    let first = block.kind == Kind::Memory && shown.is_none();
+                    if a.is_finite() && (high(b) || first) {
+                        *shown = Some(a);
                     }
+                    shown.unwrap_or(nothing)
                 }
                 Kind::Memory => {
                     if a.is_finite() && (high(b) || memory.held.is_none()) {
