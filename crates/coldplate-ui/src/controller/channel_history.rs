@@ -1,6 +1,6 @@
 use slint::{ComponentHandle, Model, SharedString, VecModel};
 
-use super::{Controller, VISIBLE_SAMPLES, history_step, history_ticks, sync};
+use super::{Controller, HISTORY_LEN, VISIBLE_SAMPLES, history_step, history_ticks, sync};
 use crate::{App, AxisTick, ChartData, DeviceView, chart};
 
 const POWER_SECONDS: usize = 5 * 60;
@@ -10,20 +10,20 @@ type Readings = Vec<Option<f32>>;
 pub(super) fn fan_chart(
     ticks: &VecModel<AxisTick>,
     (width, height): (f32, f32),
-    lines: [(Readings, f32); 2],
+    newest_first: impl Iterator<Item = (u64, [Option<f32>; 2])>,
+    maximums: [f32; 2],
 ) -> ChartData {
-    let [(speed, _), (current, _)] = &lines;
-    let first = speed
-        .iter()
-        .zip(current)
-        .position(|(speed, current)| speed.or(*current).is_some())
-        .unwrap_or(speed.len());
-    let visible = (speed.len() - first).min(VISIBLE_SAMPLES);
+    let read = newest_first.map(|(time, read)| {
+        let either = read.iter().any(Option::is_some);
+        (time, either.then_some(read))
+    });
+    let seconds = last_seconds(HISTORY_LEN - 1, read);
+    let visible = seconds.len().min(VISIBLE_SAMPLES);
     let span = visible.saturating_sub(1);
     sync(ticks, history_ticks(span, history_step(span)));
-    let [speed, current] = lines.map(|(readings, maximum)| {
-        let read = readings.into_iter().skip(first);
-        chart::history(read, maximum, width, height, visible)
+    let [speed, current] = [0, 1].map(|line| {
+        let read = seconds.iter().map(|read| read.and_then(|read| read[line]));
+        chart::history(read, maximums[line], width, height, visible)
     });
     ChartData {
         area: speed.area.into(),
@@ -56,8 +56,11 @@ fn power_chart(
     }
 }
 
-fn last_seconds(newest_first: impl Iterator<Item = (u64, Option<f32>)>) -> Readings {
-    let mut seconds = vec![None; POWER_SECONDS + 1];
+fn last_seconds<T: Copy>(
+    longest: usize,
+    newest_first: impl Iterator<Item = (u64, Option<T>)>,
+) -> Vec<Option<T>> {
+    let mut seconds = vec![None; longest + 1];
     let mut span = None;
     let mut ago = 0;
     let mut newer = None;
@@ -80,7 +83,7 @@ fn last_seconds(newest_first: impl Iterator<Item = (u64, Option<f32>)>) -> Readi
             *second = reading;
         }
         if reading.is_some() {
-            span = Some(ago.min(POWER_SECONDS));
+            span = Some(ago.min(longest));
         }
     }
     seconds.truncate(span.map_or(0, |span| span + 1));
@@ -104,7 +107,7 @@ impl Controller {
             .find(|(slot, _)| output.as_deref() == Some(*slot));
         let times = self.history.iter().map(|moment| moment.time);
         Some(shown.map_or_else(Vec::new, |(_, info)| {
-            last_seconds(times.zip(self.readings(&info.id)).rev())
+            last_seconds(POWER_SECONDS, times.zip(self.readings(&info.id)).rev())
         }))
     }
 
@@ -132,13 +135,16 @@ impl Controller {
             return;
         };
         let read = |part: &str| self.readings(&format!("host/{channel}/{part}"));
+        let lines = read("speed").into_iter().zip(read("current"));
+        let times = self.history.iter().map(|moment| moment.time);
         app.set_channel_history(fan_chart(
             &self.models.history_ticks,
             self.channel_plot,
-            [
-                (read("speed"), speed_top.max(1) as f32),
-                (read("current"), current_top),
-            ],
+            times
+                .zip(lines)
+                .map(|(time, (speed, current))| (time, [speed, current]))
+                .rev(),
+            [speed_top.max(1) as f32, current_top],
         ));
     }
 }
