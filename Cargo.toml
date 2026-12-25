@@ -39,5 +39,8 @@ overflow-checks = true
 [profile.release.package."*"]
 overflow-checks = false
 
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.dev.package.coldplate-views]
 debug = false
