@@ -551,11 +551,7 @@ export component NavHeader inherits Rectangle {
         }
     }
 
-    exit := FieldExit {
-        left => {
-            root.clicked();
-        }
-    }
+    exit := FieldExit { left => { root.clicked(); } }
 
     KeyFocus {
         enabled: root.clickable;
@@ -669,11 +665,7 @@ export component NavItem inherits Rectangle {
         }
     }
 
-    exit := FieldExit {
-        left => {
-            root.clicked();
-        }
-    }
+    exit := FieldExit { left => { root.clicked(); } }
 
     KeyFocus {
         ring-gap: -3px;
@@ -888,11 +880,7 @@ export component FanTile inherits Rectangle {
         }
     }
 
-    exit := FieldExit {
-        left => {
-            root.clicked();
-        }
-    }
+    exit := FieldExit { left => { root.clicked(); } }
 
     KeyFocus {
         ring-gap: -3px;
@@ -1108,11 +1096,7 @@ export component Expander inherits Rectangle {
         }
     }
 
-    exit := FieldExit {
-        left => {
-            root.clicked();
-        }
-    }
+    exit := FieldExit { left => { root.clicked(); } }
 
     KeyFocus {
         enabled: root.enabled;
