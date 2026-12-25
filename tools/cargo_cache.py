@@ -2,10 +2,12 @@ import fcntl
 import hashlib
 import subprocess
 import tomllib
+from contextlib import ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 SLOT = "current-line-tables-only"
+MARK = ".coldplate-debug"
 
 
 def key(root):
@@ -23,6 +25,9 @@ def copy(paths, destination):
 
 def publish(root, cache):
     debug = root / "target/debug"
+    if not (debug / MARK).is_file() or (debug / MARK).read_text() != "line-tables-only":
+        raise ValueError("target/debug may hold builds with other debug information, dependencies not saved. "
+                         "Remove target/ and build again to save them")
     packages = tomllib.loads((root / "Cargo.lock").read_text())["package"]
     registry = {p["name"] for p in packages if p.get("source", "").startswith("registry+")}
     registry -= {p["name"] for p in packages if "source" not in p}
@@ -49,21 +54,27 @@ def publish(root, cache):
 
 def seed(root, cache, live=False):
     debug = root / ("target/live/debug" if live else "target/debug")
-    if debug.exists() or not (cache / "lock").exists():
+    if debug.exists():
         return False
-    with (cache / "lock").open("r") as gate:
-        fcntl.flock(gate, fcntl.LOCK_SH)
-        current = cache / SLOT
-        if not (current / "key").is_file() or (current / "key").read_text() != key(root):
-            return False
+    with ExitStack() as stack:
+        found = False
+        if (cache / "lock").exists():
+            gate = stack.enter_context((cache / "lock").open("r"))
+            fcntl.flock(gate, fcntl.LOCK_SH)
+            current = cache / SLOT
+            found = (current / "key").is_file() and (current / "key").read_text() == key(root)
         with TemporaryDirectory(dir=root) as temporary:
             stage = Path(temporary) / "debug"
-            copy([current / "build"], stage)
+            if found:
+                copy([current / "build"], stage)
+            else:
+                stage.mkdir()
+            (stage / MARK).write_text("line-tables-only")
             debug.parent.mkdir(parents=True, exist_ok=True)
             if debug.exists():
                 return False
             stage.rename(debug)
-    return True
+    return found
 
 
 def wrapper_test(temporary):
@@ -139,7 +150,11 @@ def wrapper_test(temporary):
     for line, refused in [
         ("cargo test -p coldplate-ui", True),
         ("cargo test --locked --package=coldplate-ui -- --nocapture", True),
+        ("cargo t -pcoldplate-ui", True),
         ("cargo test -p coldplate-ui -p coldplate-engine", False),
+        ("cargo test -p coldplate-ui -pcoldplate-engine", False),
+        ("cargo test -p coldplate-ui --bin coldplate --no-run", False),
+        ("cargo test -p coldplate-ui --help", False),
         ("cargo test --workspace --exclude coldplate-ui", False),
     ]:
         if (dev(line).returncode == 2) != refused:
@@ -156,6 +171,9 @@ def wrapper_test(temporary):
         ("work", "cargo build", {}, "--seed\n||||cargo build"),
         ("work", "cargo build", {"CARGO_PROFILE_DEV_DEBUG": "2"}, "||2||cargo build"),
         ("work", "cargo build", {"COLDPLATE_CARGO_LEAN": "1"}, "||0||cargo build"),
+        ("work", "cargo test", {"CARGO_PROFILE_TEST_DEBUG": "0"}, "||||cargo test"),
+        ("work", "cargo build --config profile.dev.debug=2", {}, "||||cargo build --config profile.dev.debug=2"),
+        ("work", "cargo +1.95 build", {}, "||||cargo +1.95 build"),
         ("work", "cargo build --release", {}, "||||cargo build --release"),
         ("work", "cargo build", {"CARGO_TARGET_DIR": "other"}, "|other|||cargo build"),
         ("roadmap/phase", "cargo build", {}, "--seed\n|||0|cargo build"),
@@ -164,6 +182,13 @@ def wrapper_test(temporary):
         shown = dev(line, COLDPLATE_CARGO_LOCKS=str(temporary / "locks"), **extra).stdout.strip()
         if shown != expected:
             raise SystemExit(f"wrong build on {branch} for {line} with {extra}: {shown!r}")
+    mark = root / "target/debug" / MARK
+    mark.parent.mkdir(parents=True)
+    mark.write_text("line-tables-only")
+    for debug, expected in [("line-tables-only", "line-tables-only"), ("2", "mixed\n")]:
+        dev("cargo build", COLDPLATE_CARGO_LOCKS=str(temporary / "locks"), CARGO_PROFILE_DEV_DEBUG=debug)
+        if mark.read_text() != expected:
+            raise SystemExit(f"wrong mark after a build with {debug}: {mark.read_text()!r}")
 
 
 def self_test():
@@ -182,7 +207,18 @@ def self_test():
             folder = debug / "build" / name
             folder.mkdir(parents=True)
             (folder / "artifact").write_text(name)
-        with (debug / ".cargo-build-lock").open("w") as lock:
+        (debug / ".cargo-build-lock").touch()
+        for mark in (None, "mixed"):
+            if mark:
+                (debug / MARK).write_text(mark)
+            try:
+                publish(source, cache)
+            except ValueError:
+                pass
+            else:
+                raise SystemExit(f"published a tree marked {mark}")
+        (debug / MARK).write_text("line-tables-only")
+        with (debug / ".cargo-build-lock").open("r") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             try:
                 publish(source, cache)
@@ -201,8 +237,11 @@ def self_test():
             publish(source, cache)
             publish(source, cache)
             (other / "rust-toolchain.toml").write_text("changed")
-            if seed(other, cache):
+            if seed(other, cache) or (other / "target/debug/build").exists():
                 raise SystemExit("seeded a different toolchain")
+            if (other / "target/debug" / MARK).read_text() != "line-tables-only":
+                raise SystemExit("a new tree cannot save its dependencies")
+            shutil.rmtree(other / "target")
             (other / "rust-toolchain.toml").write_text("test")
             if not seed(other, cache) or seed(other, cache):
                 raise SystemExit("failed to seed a new tree exactly once")

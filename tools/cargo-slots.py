@@ -286,10 +286,15 @@ def self_test():
     if samples != 1.5:
         raise SystemExit("idle CPU calculation failed")
     for ram, idle, cpus, cost, held, used, expected in [
-        (14, 16, 16, 8, [], 0, True),
         (13, 16, 16, 8, [], 0, False),
+        (14, 16, 16, 8, [], 0, True),
+        (10, 16, 16, 4, [], 0, True),
         (20, 16, 16, 8, [8], 0, False),
+        (22, 16, 16, 8, [8], 0, True),
+        (14, 16, 16, 8, [8], 8, True),
         (14, 16, 16, 8, [8], 11, True),
+        (14, 16, 16, 4, [8, 4], 8, True),
+        (13, 16, 16, 4, [8, 4], 8, False),
         (32, 1, 16, 4, [], 0, False),
         (32, 0.9, 1, 4, [], 0, True),
     ]:
@@ -305,6 +310,8 @@ def self_test():
     ]:
         if compiles_window(line.split()) != expected:
             raise SystemExit(f"wrong cost for {line}")
+    if compiles_window(["cargo", "build", "-p", "coldplate-ui"], live=True):
+        raise SystemExit("counted a live preview build as a build of the window")
     if fresh_check(["cargo", "build"]) != [*ASIDE, "cargo", "build", "--frozen"]:
         raise SystemExit("wrong check for a finished build")
     for line in ("cargo clippy --fix", "cargo build --target-dir=/tmp/other", "cargo build --manifest-path ../other/Cargo.toml",
@@ -313,13 +320,19 @@ def self_test():
             raise SystemExit(f"checks for a finished build of {line}, which can write elsewhere")
     window, small = (8, 6, 16), (4, 6, 16)
     for room, cost, held, ahead, expected in [
+        (10, 4, [8], [], True),
         (10, 4, [8], [window], True),
         (13, 4, [4], [window], False),
         (13, 4, [], [window], True),
+        (14, 4, [8], [window], False),
         (20, 4, [8], [window], False),
+        (13, 4, [8, 4], [window], False),
         (10, 4, [8], [window, small], False),
+        (9, 2, [4], [small], True),
         (10, 4, [4], [(8, 6, 1)], True),
+        (14, 8, [], [(8, 12, 16)], True),
         (14, 4, [8], [(8, 12, 16)], False),
+        (16, 4, [12], [(8, 12, 16)], True),
     ]:
         if delays_nobody(room, 6, cost, held, ahead) != expected:
             raise SystemExit(f"wrong turn for {cost} GiB with {room} GiB, {held} held, {ahead} ahead")

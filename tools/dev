@@ -87,8 +87,9 @@ esac
 own_folder='\ (--release|-[qv]*r[[:alnum:]]*|--profile|--target-dir)[\ =]'
 line=" $* "
 line="${line%% -- *} "
-if [[ $command == test && $line =~ \ (-p|--package)[\ =]?coldplate-ui\  &&
-      ! ${line/${BASH_REMATCH[0]}/ } =~ \ (-p|--package|--workspace|--all)[\ =] ]]; then
+other_test='\ (-p|--(package|workspace|all|bin|bins|no-run|help)[ =]|-h )'
+if [[ $command =~ ^(t|test)$ && $line =~ \ (-p|--package)[\ =]?coldplate-ui\  &&
+      ! ${line/"${BASH_REMATCH[0]}"/ } =~ $other_test ]]; then
     echo "tools/dev: the window has no tests, so this would pass without looking at it. Run cargo clippy -p coldplate-ui and look at the page" >&2
     exit 2
 fi
@@ -137,11 +138,15 @@ if [[ "$1" == --save-deps || $needs_slot == 1 ]]; then
     if branch=$(git -C "$root" symbolic-ref --quiet --short HEAD 2>/dev/null) && [[ $branch == roadmap/* ]]; then
         export CARGO_INCREMENTAL=${CARGO_INCREMENTAL:-0}
     fi
-    if [[ -f "$cache/lock" && ${COLDPLATE_CARGO_SEED:-1} == 1 &&
-          ${CARGO_PROFILE_DEV_DEBUG:-line-tables-only} == line-tables-only ]]; then
+    debug=${CARGO_PROFILE_DEV_DEBUG:-line-tables-only}
+    if [[ $debug != line-tables-only || ${CARGO_PROFILE_TEST_DEBUG:-$debug} != "$debug" ||
+          $line == *" --config"[\ =]* || $line == *" CARGO_PROFILE_"* ]]; then
+        mark="$root/target/debug/.coldplate-debug"
+        if [[ -e "$mark" ]]; then echo mixed > "$mark"; fi
+    elif [[ -n "$locks" && ${COLDPLATE_CARGO_SEED:-1} == 1 ]]; then
         if [[ $live == 1 ]]; then
             if [[ ! -e "$root/target/live/debug" ]]; then "${slots[@]}" --seed-live "$root" "$cache"; fi
-        elif [[ ! -e "$root/target/debug" && -z ${CARGO_TARGET_DIR:-} && "$1" == cargo &&
+        elif [[ ! -e "$root/target/debug" && -z ${CARGO_TARGET_DIR:-} && "$1 ${2:-}" == "cargo $command" &&
                 $command =~ ^(build|test|clippy|check|run)$ && ! $line =~ $own_folder ]]; then
             "${slots[@]}" --seed "$root" "$cache"
         fi
