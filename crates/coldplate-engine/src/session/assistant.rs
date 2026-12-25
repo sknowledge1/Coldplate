@@ -538,12 +538,13 @@ impl Session {
         if config.play.profiles.profiles != self.config.play.profiles.profiles {
             access.profiles.retain(|&key| {
                 let i = usize::from(key).wrapping_sub(1);
+                let before = self.config.play.profiles.profiles.get(i);
                 config
                     .play
                     .profiles
                     .profiles
                     .get(i)
-                    .is_some_and(|p| Some(p) == self.config.play.profiles.profiles.get(i))
+                    .is_some_and(|now| before.is_some_and(|before| now.actions == before.actions))
             });
         }
         access.inputs.retain(|id| {
