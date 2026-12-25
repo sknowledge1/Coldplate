@@ -178,24 +178,27 @@ pub fn poweradjust_links(
     links
 }
 
-fn could_lower(now: &FanOverride, next: &FanOverride) -> bool {
+pub fn could_lower(now: &FanOverride, next: &FanOverride) -> bool {
     let parts = |one: &FanOverride| {
         [
             (one.input_offset, 0.0, &one.input_source),
             (one.output_offset, 0.0, &one.output_source),
             (one.output_scale, 1.0, &one.scale_source),
         ]
-        .map(
-            |(typed, neutral, source)| match (one.linked, source.as_str()) {
-                (false, _) => (typed, String::new()),
-                (true, source) => (neutral, source.to_owned()),
-            },
-        )
+        .map(|(typed, neutral, source)| {
+            if one.linked {
+                (neutral, source.clone())
+            } else {
+                (typed, String::new())
+            }
+        })
     };
-    parts(now)
-        .into_iter()
-        .zip(parts(next))
-        .any(|((old, old_source), (new, new_source))| old_source != new_source || new < old)
+    let (now, next) = (parts(now), parts(next));
+    now[0] != next[0]
+        || now
+            .iter()
+            .zip(&next)
+            .any(|((old, old_source), (new, new_source))| old_source != new_source || new < old)
 }
 
 pub fn affected_pump(pump: Fan) -> String {

@@ -9120,6 +9120,7 @@ msgstr ""
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-engine/src/session/alarms.rs
 #: crates/coldplate-engine/src/session/asks.rs
+#: crates/coldplate-engine/src/session/overrides.rs
 #: crates/coldplate-engine/src/session/profiles.rs
 #: crates/coldplate-engine/src/session/requests.rs
 #: crates/coldplate-engine/src/session/scheduling.rs

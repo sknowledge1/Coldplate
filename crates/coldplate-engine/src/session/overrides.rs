@@ -1,5 +1,5 @@
 use coldplate_ipc::i18n::{tr, tr_static, trf};
-use coldplate_ipc::pumps::affected_pump;
+use coldplate_ipc::pumps::{affected_pump, could_lower};
 use coldplate_ipc::values::{self, Source};
 use coldplate_ipc::{Event, FanOverride, InputControl, InputValue, Unit};
 use coldplate_proto::octo::{
@@ -280,6 +280,11 @@ impl Session {
     }
 
     fn unconfirmed(&self, fan: Fan, next: &FanOverride, confirmed: bool) -> Option<Outcome> {
+        if self.device.is_none() {
+            let now = self.config.play.overrides.get(fan.index()).cloned();
+            return could_lower(&now.unwrap_or_default(), next)
+                .then(|| Outcome::failed(tr("No OCTO is connected.")));
+        }
         let pump = self.slowed_by_override(fan, next).filter(|_| !confirmed)?;
         Some(Outcome::failed(format!(
             "{} {}",
