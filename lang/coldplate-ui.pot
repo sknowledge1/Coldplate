@@ -14597,7 +14597,7 @@ msgid "The Coldplate service {0} of the Flatpak is running."
 msgstr ""
 
 #: crates/coldplate-engine/src/d5next.rs
-#: crates/coldplate-ui/src/controller/d5next.rs
+#: crates/coldplate-ui/src/controller/d5next/saves.rs
 msgid "The D5 NEXT alarm change is unconfirmed. The new settings may be active and may persist after a restart. Check cooling and read the pump again before making another change."
 msgstr ""
 
@@ -14695,7 +14695,7 @@ msgid "The D5 NEXT reports no flow, so the flow alarm would go off at once."
 msgstr ""
 
 #: crates/coldplate-engine/src/d5next.rs
-#: crates/coldplate-ui/src/controller/d5next.rs
+#: crates/coldplate-ui/src/controller/d5next/saves.rs
 msgid "The D5 NEXT save is unconfirmed. Check cooling and read the pump again before making another change."
 msgstr ""
 
@@ -15199,6 +15199,7 @@ msgid "The aquastream XT fan mode is not manual ({0}). Coldplate changes the man
 msgstr ""
 
 #: crates/coldplate-device/src/aquastream_xt.rs
+#: crates/coldplate-ui/src/controller/aquastream_xt.rs
 msgid "The aquastream XT fan power change is unconfirmed. Read the settings again and check the fan before another change."
 msgstr ""
 
@@ -22240,9 +22241,11 @@ msgstr ""
 #: crates/coldplate-engine/src/web/view.rs
 #: crates/coldplate-ipc/src/values.rs
 #: crates/coldplate-ui/src/controller.rs
+#: crates/coldplate-ui/src/controller/aquastream_xt.rs
 #: crates/coldplate-ui/src/controller/d5next/display.rs
 #: crates/coldplate-ui/src/controller/d5next/names.rs
 #: crates/coldplate-ui/src/controller/d5next/profile.rs
+#: crates/coldplate-ui/src/controller/d5next/saves.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/highflow/names.rs

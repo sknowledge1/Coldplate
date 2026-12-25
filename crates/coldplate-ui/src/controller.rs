@@ -1306,7 +1306,7 @@ impl Controller {
         self.clear_quadro();
         self.disconnect_aquaero();
         self.disconnect_d5();
-        self.clear_xt();
+        self.disconnect_xt();
         self.disconnect_farbwerk();
         self.disconnect_flow();
         self.octo_connection = None;
