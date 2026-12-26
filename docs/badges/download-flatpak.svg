@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="244" height="52" viewBox="0 0 244 52">
+  <linearGradient id="surface" x2="0" y2="1">
+    <stop stop-color="#233343"/>
+    <stop offset="1" stop-color="#172431"/>
+  </linearGradient>
+  <rect x=".5" y=".5" width="243" height="51" rx="9" fill="url(#surface)" stroke="#435668"/>
+  <g stroke="#80bfff" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="m29 12 12 7v14l-12 7-12-7V19Zm-12 7 12 7 12-7M29 26v14M23 15.5l12 7V28"/>
+  </g>
+  <g font-family="Arial,Helvetica,sans-serif">
+    <text x="56" y="19" font-size="11" font-weight="bold" letter-spacing="1.25" fill="#80bfff">DOWNLOAD</text>
+    <text x="55" y="39" font-size="19" font-weight="bold" fill="#f7fafc">Flatpak</text>
+  </g>
+  <path d="M192 12v28" stroke="#45586b"/>
+  <path d="M218 16v14m-6-6 6 6 6-6m-15 7v3a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3" fill="none" stroke="#e5eef6" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>
