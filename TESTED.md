@@ -66,7 +66,7 @@ OCTO page lists under [Measured behaviour](docs/devices/octo-protocol.md#measure
 | aquastream XT fan power | Simulated only: power changes, undo after a restart, **Restore Original** and refusals. Only byte `0x1B` changed. No write has reached a real pump. |
 | aquastream ULTIMATE | Simulated only: 15 fields, missing values and Linux fallback. The [firmware 1011 sample](docs/devices/aquastream-protocol.md) came from another project. Serial numbers, timing, pressure, flow and the units of fan torque and output need a hardware check. |
 | D5 NEXT controller speed | Simulated only. The pump's presets and typed fields match a recording of the Windows software. For the fan only the two fastest were recorded. No real pump tested. |
-| D5 NEXT alarms and display | Simulated only. The places match a recording of the Windows software, except the inverted display, which is assumed from the high flow NEXT. No real pump tested. |
+| D5 NEXT alarms and display | Simulated only. The coolant alarm limit goes up to 100 °C, as recorded, while the pump is rated for 50 °C. The places match a recording of the Windows software, except the inverted display, which is assumed from the high flow NEXT. No real pump tested. |
 | D5 NEXT names | Simulated only: all 14 names, refused characters, undo after a restart, a lost reply, a failed save, a backup, a profile switch and an older service. The places match a recording of the Windows software. No real pump tested. |
 | farbwerk | Simulated only, with a [firmware 1009 sample](docs/devices/farbwerk-usb-protocol.md) from another project. Input modes and colours need physical checks. |
 | farbwerk 360 USB readings | Simulated only: four temperatures, 16 software sensors and firmware. The slot layout needs a hardware check. |

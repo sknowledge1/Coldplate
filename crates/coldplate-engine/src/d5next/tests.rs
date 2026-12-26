@@ -37,10 +37,10 @@ fn alarm_undo_keeps_the_latest_matching_pair_across_failed_writes() {
         }]
     };
     fs::write(&saved, pair(4000)).unwrap();
-    fs::write(&pending, pair(5000)).unwrap();
+    fs::write(&pending, pair(6000)).unwrap();
     let snapshot = recalled();
-    assert_eq!(snapshot.previous_alarms, limit(5000));
-    assert_eq!(snapshot.previous_alarm_limit, Some(5000));
+    assert_eq!(snapshot.previous_alarms, limit(6000));
+    assert_eq!(snapshot.previous_alarm_limit, Some(6000));
     let next = current.with_alarm_limit(4700).unwrap();
     keep(
         root.path(),
@@ -53,9 +53,9 @@ fn alarm_undo_keeps_the_latest_matching_pair_across_failed_writes() {
     .unwrap();
     assert_eq!(fs::read(&saved).unwrap(), pair(4000));
     let interrupted = pending.with_extension("interrupted");
-    assert_eq!(fs::read(&interrupted).unwrap(), pair(5000));
-    assert_eq!(recalled().previous_alarms, limit(5000));
-    snapshot.alarms(&limit(5000)).unwrap();
+    assert_eq!(fs::read(&interrupted).unwrap(), pair(6000));
+    assert_eq!(recalled().previous_alarms, limit(6000));
+    snapshot.alarms(&limit(6000)).unwrap();
     fs::remove_file(interrupted).unwrap();
     assert_eq!(recalled().previous_alarms, limit(4000));
     assert_eq!(recalled().original_alarm_limit, Some(4500));
