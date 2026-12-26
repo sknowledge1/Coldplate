@@ -5,7 +5,7 @@ use super::{ALARM_LIMIT_MARGIN, Snapshot, no_alarm_state};
 use crate::hex;
 use crate::i18n::tr;
 
-pub const PROFILE_NAME_LEN: usize = 60;
+pub const PROFILE_NAME_LEN: usize = 64;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Profile {

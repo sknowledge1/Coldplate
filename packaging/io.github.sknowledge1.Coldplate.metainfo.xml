@@ -89,22 +89,27 @@
   <screenshots>
     <screenshot type="default">
       <caption>Overview page with the device's readings and charts</caption>
+      <caption xml:lang="de">Übersichtsseite mit den Messwerten und Diagrammen des Geräts</caption>
       <image type="source" width="1584" height="1029">https://raw.githubusercontent.com/sknowledge1/Coldplate/c0602fa11e0f835b4d384f728ccfa2f34d0233e2/docs/screenshots/flathub/overview.png</image>
     </screenshot>
     <screenshot>
       <caption>Data log of the water temperature and pump speed</caption>
+      <caption xml:lang="de">Aufzeichnung der Wassertemperatur und der Pumpendrehzahl</caption>
       <image type="source" width="1584" height="1029">https://raw.githubusercontent.com/sknowledge1/Coldplate/c0602fa11e0f835b4d384f728ccfa2f34d0233e2/docs/screenshots/flathub/data-log.png</image>
     </screenshot>
     <screenshot>
       <caption>Virtual sensor that takes the hottest of two readings</caption>
+      <caption xml:lang="de">Virtueller Sensor, der den heißeren von zwei Messwerten nimmt</caption>
       <image type="source" width="1584" height="1029">https://raw.githubusercontent.com/sknowledge1/Coldplate/c0602fa11e0f835b4d384f728ccfa2f34d0233e2/docs/screenshots/flathub/virtual-sensors.png</image>
     </screenshot>
     <screenshot>
       <caption>Output action that warns when the water gets warm</caption>
+      <caption xml:lang="de">Ausgabeaktion, die warnt, wenn das Wasser warm wird</caption>
       <image type="source" width="1584" height="1029">https://raw.githubusercontent.com/sknowledge1/Coldplate/c0602fa11e0f835b4d384f728ccfa2f34d0233e2/docs/screenshots/flathub/output-actions.png</image>
     </screenshot>
     <screenshot>
       <caption>Global profiles, each with its own colour</caption>
+      <caption xml:lang="de">Globale Profile, jedes mit eigener Farbe</caption>
       <image type="source" width="1584" height="1029">https://raw.githubusercontent.com/sknowledge1/Coldplate/c0602fa11e0f835b4d384f728ccfa2f34d0233e2/docs/screenshots/flathub/global-profiles.png</image>
     </screenshot>
   </screenshots>
@@ -124,6 +129,20 @@
     <lang percentage="100">de</lang>
   </languages>
   <releases>
+    <release version="0.9.0" date="2026-12-26" type="development">
+      <description>
+        <p>Before a change to the OCTO could slow a fan output that you marked as a pump, the window now asks. This covers overrides, sensor offsets, data sources, imports and profiles you load by hand in the window or on the web page. Profiles loaded by a rule, a hotkey, an output action, the tray or a terminal command still load without a question. A number outside the limits is refused with the reason instead of being changed. A fan that follows another fan says what it reacts to.</p>
+        <p xml:lang="de">Bevor eine Änderung am OCTO einen als Pumpe markierten Ausgang verlangsamen könnte, fragt das Fenster jetzt nach. Das gilt für Übersteuerungen, Sensorkorrekturen, Datenquellen, Importe und Profile, die Sie von Hand im Fenster oder auf der Webseite laden. Profile, die eine Regel, eine Tastenkombination, eine Ausgabeaktion, das Tray-Symbol oder ein Terminalbefehl lädt, werden weiter ohne Rückfrage geladen. Eine Zahl außerhalb der Grenzen wird mit Begründung abgelehnt, statt geändert zu werden. Ein Lüfter, der einem anderen folgt, zeigt, worauf er reagiert.</p>
+        <p>The D5 NEXT keeps names for its outputs and sensors. This is untested on a real pump. An aquaero 4 shows its temperatures, flow and fan speeds, untested on real hardware. The page for an aquaero 5 or 6 lists every controller in use. Two switches on the D5 NEXT's Display page now read the other way round, as in the Windows software. Your settings stay as they are.</p>
+        <p xml:lang="de">Die D5 NEXT speichert Namen für ihre Ausgänge und Sensoren. Dies ist noch nicht an einer echten Pumpe getestet. Ein aquaero 4 zeigt Temperaturen, Durchfluss und Lüfterdrehzahlen, noch nicht an echter Hardware getestet. Die Seite eines aquaero 5 oder 6 führt alle verwendeten Regler auf. Zwei Schalter auf der Anzeigeseite der D5 NEXT sind jetzt umgekehrt beschriftet, wie in der Windows-Software. Ihre Einstellungen bleiben, wie sie sind.</p>
+        <p>From the next update on, the AppImage returns to its last version if a new one fails at its start. Coldplate also uses less processor time, and the AppImage is a little smaller.</p>
+        <p xml:lang="de">Ab der nächsten Aktualisierung kehrt das AppImage zur letzten Version zurück, wenn eine neue beim Start scheitert. Außerdem braucht Coldplate weniger Rechenzeit, und das AppImage ist etwas kleiner.</p>
+        <p>Two security problems are fixed. If you change the server or user name of a mail or MQTT account, Coldplate forgets the saved password and asks for it again. The AppImage no longer passes its own library setting on to programs it opens.</p>
+        <p xml:lang="de">Zwei Sicherheitsprobleme sind behoben. Wenn Sie den Server oder Benutzernamen eines Mail- oder MQTT-Kontos ändern, vergisst Coldplate das gespeicherte Passwort und fragt erneut danach. Das AppImage gibt seine eigene Bibliothekseinstellung nicht mehr an Programme weiter, die es öffnet.</p>
+        <p>A later version removes the terminal commands that change QUADRO, high flow NEXT and farbwerk 360 settings. If a script of yours uses them, change these settings in the window instead.</p>
+        <p xml:lang="de">Eine spätere Version entfernt die Terminalbefehle, die Einstellungen von QUADRO, high flow NEXT und farbwerk 360 ändern. Falls ein Skript von Ihnen sie nutzt, ändern Sie diese Einstellungen stattdessen im Fenster.</p>
+      </description>
+    </release>
     <release version="0.8.0" date="2026-12-24" type="development">
       <description>
         <p>The window now changes the D5 NEXT's alarms and display, lets its pump hold a target flow and switches between four profiles. You can also choose how fast its pump and fan follow a target temperature. These changes are untested on a real pump. The QUADRO, D5 NEXT and aquaero show their fans in the OCTO's layout. Coldplate can send computer readings to an aquaero's software sensors. This is untested on real hardware. Lighting effects on the OCTO, QUADRO and farbwerk 360 show a preview before you apply them, and a colour wheel sets LED colours. Review Changes now includes the number you typed last.</p>

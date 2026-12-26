@@ -32,7 +32,7 @@ export component KeyFocus inherits FocusScope {
     in property <bool> on-card;
     in property <length> ring-radius: 3px;
     in property <length> ring-gap: 2px;
-    property <bool> by-keys;
+    in-out property <bool> by-keys;
     out property <bool> keyboard: self.has-focus && self.by-keys;
     callback activate();
     callback shift(dx: int, dy: int);
@@ -681,7 +681,7 @@ export component NavItem inherits Rectangle {
 
         IconButton {
             width: 20px;
-            icon: Icons.lock;
+            icon: root.unlocked ? Icons.lock-open : Icons.lock;
             // i18n: a switch beside an overview page in the navigation: unlocks the page to arrange it, or locks it again
             label: @tr("Unlock to Arrange");
             tip: root.unlocked ? @tr("Lock Page") : @tr("Unlock to Arrange");

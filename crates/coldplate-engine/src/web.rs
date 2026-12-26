@@ -10,7 +10,7 @@ use std::io::{self, BufRead, BufReader, Read as _, Write};
 use std::net::{IpAddr, Ipv4Addr, Shutdown, TcpListener, TcpStream, UdpSocket};
 use std::os::fd::AsRawFd;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::mpsc::{self, RecvTimeoutError, Sender, SyncSender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -18,6 +18,8 @@ use std::time::{Duration, Instant};
 use aws_lc_rs::{digest, hmac};
 use coldplate_ipc::i18n::{self, tr, trc};
 use coldplate_ipc::{Event, WebPage};
+use flate2::Compression;
+use flate2::write::GzEncoder;
 use serde_json::{Value, json};
 
 use crate::session::{Ask, Asked, SLEEP_GAP};
@@ -47,6 +49,7 @@ const VIEWER_QUEUE: usize = 256;
 const IDLE: Duration = Duration::from_secs(20);
 const WRITE_WAIT: Duration = Duration::from_secs(10);
 const KEEP_ALIVE: Duration = Duration::from_secs(15);
+const PACKING: Compression = Compression::new(3);
 const ANSWER_WAIT: Duration = Duration::from_secs(10);
 const DEVICE_WAIT: Duration = Duration::from_secs(120);
 #[cfg(not(test))]
@@ -563,6 +566,35 @@ struct Request {
     close: bool,
     query: Option<String>,
     origin: bool,
+    gzip: bool,
+}
+
+fn takes_gzip(offered: &str) -> bool {
+    offered.split(',').any(|coding| {
+        let mut parts = coding.split(';').map(str::trim);
+        parts
+            .next()
+            .is_some_and(|name| name.eq_ignore_ascii_case("gzip"))
+            && parts.all(|part| {
+                part.to_ascii_lowercase()
+                    .strip_prefix("q=")
+                    .is_none_or(|weight| weight.parse::<f32>().is_ok_and(|weight| weight > 0.0))
+            })
+    })
+}
+
+fn follow<W: Write>(stream: &mut W, first: String, frames: &Receiver<Arc<str>>) -> io::Result<()> {
+    stream.write_all(first.as_bytes())?;
+    drop(first);
+    stream.flush()?;
+    loop {
+        match frames.recv_timeout(KEEP_ALIVE) {
+            Ok(frame) => stream.write_all(frame.as_bytes())?,
+            Err(RecvTimeoutError::Timeout) => stream.write_all(b": still here\n\n")?,
+            Err(RecvTimeoutError::Disconnected) => return Ok(()),
+        }
+        stream.flush()?;
+    }
 }
 
 fn read_request<R: BufRead>(reader: &mut R) -> io::Result<Option<Request>> {
@@ -592,6 +624,7 @@ fn read_request<R: BufRead>(reader: &mut R) -> io::Result<Option<Request>> {
         close: version != "HTTP/1.1",
         query: target.split_once('?').map(|(_, query)| query.to_string()),
         origin: false,
+        gzip: false,
     };
     let mut length = 0usize;
     loop {
@@ -616,6 +649,7 @@ fn read_request<R: BufRead>(reader: &mut R) -> io::Result<Option<Request>> {
             }
             "connection" => request.close |= value.eq_ignore_ascii_case("close"),
             "origin" => request.origin = true,
+            "accept-encoding" => request.gzip |= takes_gzip(value),
             "transfer-encoding" => return Err(too_long()),
             _ => {}
         }
@@ -810,7 +844,7 @@ impl Server {
                     }
                 }
                 match (request.method.as_str(), request.path.as_str()) {
-                    ("GET", "/events") => self.events(stream).map(|()| true),
+                    ("GET", "/events") => self.events(stream, request.gzip).map(|()| true),
                     ("POST", "/ask") => self.ask(stream, &request.body, queued).map(|()| false),
                     _ => {
                         respond_json(stream, "405 Method Not Allowed", &refusal("")).map(|()| false)
@@ -828,22 +862,29 @@ impl Server {
         }
     }
 
-    fn events<W: Write>(&self, stream: &mut W) -> io::Result<()> {
+    fn events<W: Write>(&self, stream: &mut W, gzip: bool) -> io::Result<()> {
         let (viewer, frames) = mpsc::sync_channel(VIEWER_QUEUE);
-        let first = self.board.join(viewer);
+        let mut first = self.board.join(viewer);
+        let coding = if gzip {
+            "Content-Encoding: gzip\r\n"
+        } else {
+            ""
+        };
         let head = format!(
-            "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nConnection: close\r\n{SECURITY}\r\n"
+            "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nX-Accel-Buffering: no\r\n{coding}Connection: close\r\n{SECURITY}\r\n"
         );
-        stream.write_all((head + &first).as_bytes())?;
-        stream.flush()?;
-        loop {
-            match frames.recv_timeout(KEEP_ALIVE) {
-                Ok(frame) => stream.write_all(frame.as_bytes())?,
-                Err(RecvTimeoutError::Timeout) => stream.write_all(b": still here\n\n")?,
-                Err(RecvTimeoutError::Disconnected) => return Ok(()),
-            }
-            stream.flush()?;
+        if !gzip {
+            first.insert_str(0, &head);
+            return follow(stream, first, &frames);
         }
+        stream.write_all(head.as_bytes())?;
+        let mut nowhere = io::sink();
+        let mut packed = GzEncoder::new(stream as &mut dyn Write, PACKING);
+        let told = follow(&mut packed, first, &frames);
+        if told.is_err() {
+            *packed.get_mut() = &mut nowhere;
+        }
+        told
     }
 
     fn ask<W: Write>(&self, stream: &mut W, body: &[u8], queued: Instant) -> io::Result<()> {
@@ -1243,6 +1284,127 @@ mod tests {
                     .contains("Cache-Control: max-age=31536000, immutable\r\n")
             );
             assert!(get(path, Some("another")).contains("Cache-Control: no-cache\r\n"));
+        }
+    }
+
+    struct Sent(Vec<u8>, Sender<Vec<u8>>);
+
+    impl Write for Sent {
+        fn write(&mut self, part: &[u8]) -> io::Result<usize> {
+            self.0.extend_from_slice(part);
+            Ok(part.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            let gone = |_| io::Error::from(io::ErrorKind::BrokenPipe);
+            self.1.send(std::mem::take(&mut self.0)).map_err(gone)
+        }
+    }
+
+    #[test]
+    fn a_packed_stream_tells_the_same_and_every_frame_leaves_at_once() {
+        let stream = |gzip: bool| {
+            let (server, password, _) = server(true, &Arc::default());
+            let (server, (out, sent)) = (&server, mpsc::channel());
+            server.board.begin(&[]);
+            let session = server.board.open().unwrap();
+            let key = hmac::Key::new(hmac::HMAC_SHA256, password.as_bytes());
+            let message = format!("{session}\n1\nGET\n/events\n");
+            let signature = hex(hmac::sign(&key, message.as_bytes()).as_ref());
+            let request = Request {
+                method: "GET".into(),
+                path: "/events".into(),
+                authorization: Some(format!("{SIGNED}{session}.1.{signature}")),
+                gzip,
+                ..Request::default()
+            };
+            thread::scope(move |scope| {
+                scope.spawn(move || {
+                    let mut link = api::Link::new(IpAddr::V4(Ipv4Addr::LOCALHOST));
+                    server.route(&mut Sent(Vec::new(), out), &request, &mut link)
+                });
+                let next = || sent.recv_timeout(ANSWER_WAIT).unwrap();
+                let mut parts = vec![next()];
+                for version in ["1.2.3", "1.2.4"] {
+                    server.board.tell(&[Event::Hello {
+                        protocol: coldplate_ipc::PROTOCOL,
+                        version: version.into(),
+                        newer_settings: None,
+                    }]);
+                    parts.push(next());
+                }
+                server.board.end();
+                parts
+            })
+        };
+        let (plain, packed) = (stream(false), stream(true));
+        let split = |part: &[u8]| {
+            let end = part.windows(4).position(|end| end == b"\r\n\r\n").unwrap() + 4;
+            let head = String::from_utf8(part[..end].to_vec()).unwrap();
+            (head, part[end..].to_vec())
+        };
+        let (plain_head, plain_first) = split(&plain[0]);
+        let (packed_head, packed_first) = split(&packed[0]);
+        assert!(!plain_head.contains("Content-Encoding"));
+        assert!(plain_head.contains("\r\nX-Accel-Buffering: no\r\n"));
+        assert_eq!(
+            packed_head.replace("Content-Encoding: gzip\r\n", ""),
+            plain_head
+        );
+        assert_ne!(packed_head, plain_head);
+        let mut reader = flate2::write::GzDecoder::new(Vec::new());
+        for (plain, packed) in [
+            (&plain_first, &packed_first),
+            (&plain[1], &packed[1]),
+            (&plain[2], &packed[2]),
+        ] {
+            reader.write_all(packed).unwrap();
+            reader.flush().unwrap();
+            assert_eq!(&std::mem::take(reader.get_mut()), plain);
+        }
+    }
+
+    struct Stuck(usize);
+
+    impl Write for Stuck {
+        fn write(&mut self, part: &[u8]) -> io::Result<usize> {
+            self.0 += 1;
+            if self.0 == 1 {
+                Ok(part.len())
+            } else {
+                Err(io::ErrorKind::WouldBlock.into())
+            }
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_stuck_viewer_is_given_up_after_one_write_that_fails() {
+        let (server, ..) = server(true, &Arc::default());
+        server.board.begin(&[]);
+        let mut stuck = Stuck(0);
+        assert!(server.events(&mut stuck, true).is_err());
+        assert_eq!(stuck.0, 2);
+    }
+
+    #[test]
+    fn only_a_client_that_takes_gzip_is_offered_it() {
+        for (offered, taken) in [
+            ("Accept-Encoding: gzip, deflate, br, zstd\r\n", true),
+            ("accept-encoding: br;q=1.0, GZIP; q=0.5\r\n", true),
+            ("Accept-Encoding: gzip;q=0\r\n", false),
+            ("Accept-Encoding: gzip; q=0.000, deflate\r\n", false),
+            ("Accept-Encoding: gzip;q=much\r\n", false),
+            ("Accept-Encoding: identity, x-gzip\r\n", false),
+            ("Accept-Encoding:\r\n", false),
+            ("", false),
+        ] {
+            let text = format!("GET /events HTTP/1.1\r\nHost: x\r\n{offered}\r\n");
+            let request = read_request(&mut text.as_bytes()).unwrap().unwrap();
+            assert_eq!(request.gzip, taken, "{offered}");
         }
     }
 

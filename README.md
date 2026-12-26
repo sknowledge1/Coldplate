@@ -11,14 +11,14 @@
 ![Status: beta](https://img.shields.io/badge/status-beta-orange)
 ![Tested on: OCTO](https://img.shields.io/badge/tested%20on-OCTO-success)
 
-[![Download the AppImage](https://img.shields.io/badge/Download-AppImage-2ea44f?style=for-the-badge&logo=linux&logoColor=white)](https://github.com/sknowledge1/Coldplate/releases/download/v0.8.0/Coldplate-0.8.0-x86_64.AppImage)
-[![Download the Flatpak](https://img.shields.io/badge/Download-Flatpak-4a90d9?style=for-the-badge&logo=flatpak&logoColor=white)](https://github.com/sknowledge1/Coldplate/releases/download/v0.8.0/Coldplate-0.8.0.flatpak)
+[![Download the AppImage](https://img.shields.io/badge/Download-AppImage-2ea44f?style=for-the-badge&logo=linux&logoColor=white)](https://github.com/sknowledge1/Coldplate/releases/download/v0.9.0/Coldplate-0.9.0-x86_64.AppImage)
+[![Download the Flatpak](https://img.shields.io/badge/Download-Flatpak-4a90d9?style=for-the-badge&logo=flatpak&logoColor=white)](https://github.com/sknowledge1/Coldplate/releases/download/v0.9.0/Coldplate-0.9.0.flatpak)
 
 [Install](#install) ·
 [User guide](docs/01_user-guide.md) ·
 [Privacy](docs/05_telemetry.md#how-to-turn-it-off) ·
 [Devices](#supported-devices) ·
-[How it works](#how-it-works) ·
+[Remote](#remote) ·
 [Help out](#help-out) ·
 [Independent](#independent)
 
@@ -96,19 +96,19 @@ does not recognise yet. Not built yet:
 
 ## Install
 
-Download the 0.8.0 beta above or from the
+Download the 0.9.0 beta above or from the
 [Releases page](https://github.com/sknowledge1/Coldplate/releases).
 
 ```sh
-chmod +x Coldplate-0.8.0-x86_64.AppImage && ./Coldplate-0.8.0-x86_64.AppImage
+chmod +x Coldplate-0.9.0-x86_64.AppImage && ./Coldplate-0.9.0-x86_64.AppImage
 # or
-flatpak install --user Coldplate-0.8.0.flatpak
+flatpak install --user Coldplate-0.9.0.flatpak
 ```
 
 Allow access to the device once (asks for your password):
 
 ```sh
-./Coldplate-0.8.0-x86_64.AppImage --install-udev-rule
+./Coldplate-0.9.0-x86_64.AppImage --install-udev-rule
 ```
 
 <details>
@@ -132,31 +132,15 @@ at their first readings.
 From 0.8.0 on, the AppImage and per-user GitHub Flatpak
 [update automatically](docs/01_user-guide.md#updates).
 
-## How it works
+## Remote
 
-```mermaid
-flowchart LR
-    cli["⌨️ coldplatectl<br/>command line"]
-    device["🔧 Your device<br/>runs the fan curves"]
-    service["⚙️ coldplated<br/>background service"]
-    window["🖥️ coldplate<br/>the window"]
-    pc["💻 Your PC's sensors"]
+On a trusted network, open **Remote** in Coldplate to turn on either option.
+Both are off by default.
 
-    cli <-- USB --> device
-    cli <-- "local socket" --> service
-    device <-- USB --> service
-    pc --> service
-    service <-- "local socket" --> window
-```
-
-The **device** runs the fan curves, even with Coldplate closed. Each
-second the **service** samples the device and PC sensors. It feeds in
-temperatures, runs automations and writes logs. The **window** uses the
-service. The collector uses USB directly.
-
-Native Rust, drawn on the GPU with [Slint](https://slint.dev). Nothing is
-drawn while nothing changes (frame times:
-[architecture](docs/06_architecture.md#the-window-shows-changes-before-they-are-confirmed)).
+| [Web interface](docs/01_user-guide.md#web-page) | [Home Assistant integration](https://github.com/sknowledge1/Coldplate_HA) |
+|:---:|:---:|
+| <a href="docs/screenshots/web-interface.png"><img src="docs/screenshots/web-interface.png" alt="Fan speeds and the top radiator fan curve in a browser" width="420"></a><br>On a laptop | <a href="docs/screenshots/home-assistant-integration.png"><img src="docs/screenshots/home-assistant-integration.png" alt="The Coldplate integration showing the Desk hub, Fan 1 and OCTO" width="420"></a><br>In Home Assistant |
+| <a href="docs/screenshots/web-phone.png"><img src="docs/screenshots/web-phone.png" alt="Fan speeds, a fan curve and global profiles in the mobile browser" width="420"></a><br>On a phone | <a href="docs/screenshots/home-assistant.png"><img src="docs/screenshots/home-assistant.png" alt="Home Assistant permissions for the Normal and Quiet profiles" width="420"></a><br>In Coldplate |
 
 ## Help out
 

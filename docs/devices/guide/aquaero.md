@@ -53,9 +53,10 @@ these settings has only been tried on simulated controllers.
 
 ## Sending values to an aquaero
 
-One owner has tried this on a 6 PRO with firmware 2104, with a sensor
-that no controller reads. A sensor that drives fans has not been tried.
-Start with a sensor that no pump depends on.
+Start with a sensor that no pump depends on. On one 6 PRO with firmware
+2104, [three fans](../aquaero-protocol.md#report-0x07-software-sensors)
+followed a calculated value at idle and under CPU load. Both pumps ran
+at a fixed 100%. After an aquaero restart, check that the fans turn.
 
 1. Close other programs that send software sensor values to the aquaero.
 2. Open **Controllers → Show → Software sensors** and choose a sensor.
