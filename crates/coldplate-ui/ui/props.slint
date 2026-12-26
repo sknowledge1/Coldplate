@@ -80,6 +80,7 @@ export component Picker inherits Rectangle {
     in property <int> choice;
     in property <string> label;
     in property <bool> enabled: true;
+    in property <length> list-width: 160px;
     callback chosen(index: int);
     property <string> chosen-detail: root.choice >= 0 && root.choice < root.details.length ? root.details[root.choice] : "";
     property <int> cursor;
@@ -178,7 +179,7 @@ export component Picker inherits Rectangle {
     list := PopupWindow {
         x: 0px;
         y: root.height + 2px;
-        width: Math.max(root.width, 160px);
+        width: Math.max(root.width, root.list-width);
         height: Math.min(330px, entries.preferred-height + 2px);
         forward-focus: list-keys;
 

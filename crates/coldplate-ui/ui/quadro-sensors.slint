@@ -3,7 +3,7 @@ import { BackupActions } from "device-backups.slint";
 import { ConfirmationActions, DeviceStatus } from "workflow-actions.slint";
 import { FlowSensorPickers, SensorTile } from "sensors-page.slint";
 import { App, SensorSetup, SourceChoice, SensorFeed } from "state.slint";
-import { Button, HelpButton, Panel, SelectableText, NumberField, Slider, Toggle } from "widgets.slint";
+import { Button, HelpButton, Panel, SelectableText, NumberField, Slider, Toggle, UnitSlider } from "widgets.slint";
 import { Picker } from "props.slint";
 import { Theme } from "theme.slint";
 import { FeedFields, FeedRow as Row, FeedText as Label } from "feed-fields.slint";
@@ -94,14 +94,16 @@ component Offset inherits HorizontalLayout {
         edited(value) => { App.calibrate-setup(root.index, value); }
     }
     Label { text: "K"; }
-    Slider {
+    UnitSlider {
         enabled: root.enabled;
         label: @tr("Offset");
+        unit: "K";
         value: root.value;
-        value-text: "\{(root.value / 100).to-fixed(2)} K";
         minimum: -1500;
         maximum: 1500;
         step: 10;
+        from-value: true;
+        divisions: 30;
         edited(value) => { App.calibrate-setup(root.index, value); }
     }
     Button {

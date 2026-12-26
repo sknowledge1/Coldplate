@@ -53,7 +53,8 @@ fn quoted(name: &str) -> SharedString {
     if name.is_empty() {
         tr("default label").into()
     } else {
-        format!("“{name}”").into()
+        // i18n: {0} is a name the user gave, in the quotation marks of the language
+        trf("“{0}”", &[&name]).into()
     }
 }
 
@@ -115,7 +116,9 @@ impl Controller {
             && self.quadro.target.is_some()
             && let Some(window) = self.window.upgrade()
         {
-            window.global::<App>().set_channel_error(message.into());
+            let app = window.global::<App>();
+            app.set_setup_written(false);
+            app.set_channel_error(message.into());
         }
     }
 
@@ -194,6 +197,7 @@ impl Controller {
         let app = window.global::<App>();
         self.show_quadro_sources(&format!("host/{}", Source::quadro(serial).prefix));
         self.show_lighting(&app);
+        app.set_setup_written(false);
         app.set_channel_error("".into());
         if self.quadro.view == Some(DeviceView::Names) {
             app.set_reading_setup(false);
