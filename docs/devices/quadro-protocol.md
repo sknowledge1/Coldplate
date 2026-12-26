@@ -50,8 +50,7 @@ Factory values below come from leoratte.
 | `0x18A/18B` | Brightness byte 0..255 (factory 255), flags word `0x0002` off (aquacontrol visual check) |
 | `0x3BD/3BF` | Profile byte, checksum word |
 
-`get` marks `flow.sensor` matches from the [OCTO table](octo-protocol.md#flow-calibration) as unverified on QUADRO.
-`set` warns but writes unlisted rates within limits.
+`set` warns about rates missing from the [OCTO table](octo-protocol.md#flow-calibration) but writes them within limits. The table is unverified on QUADRO.
 [Issue #225](https://github.com/sknowledge1/Coldplate/issues/225) tracks aquabus slots and whether stored pulses match the sensor selected in the Windows software.
 
 ### Per-fan setup
