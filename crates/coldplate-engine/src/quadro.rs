@@ -3,6 +3,7 @@ pub(crate) mod write;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -338,6 +339,7 @@ impl Reader {
 struct Job {
     connection: Weak<()>,
     writing: bool,
+    written: Arc<AtomicBool>,
     kind: Kind,
     worker: JoinHandle<Result<Answer, String>>,
     waiting: BTreeMap<u64, u32>,
@@ -507,6 +509,7 @@ impl Watch {
             return Ok(());
         }
         let undo = (folder.to_owned(), Target::from_status(status));
+        let written = Arc::<AtomicBool>::default();
         let worker = if let Some(read) = read {
             let (_, (before, previous)) = reader
                 .reviews
@@ -517,10 +520,11 @@ impl Watch {
             let expected = status.clone();
             let connection = connection.clone();
             let folder = folder.to_owned();
+            let written = Arc::clone(&written);
             reader.reviews.clear();
             crate::threads::spawn("QUADRO write", move || {
                 let previous = before.clone();
-                write::run(found, expected, connection, folder, before, after)
+                write::run(found, expected, connection, folder, written, before, after)
                     .map(|after| (after, Some(previous)))
             })
             .map_err(|error| crate::threads::problem(&error))?
@@ -533,6 +537,7 @@ impl Watch {
             Job {
                 connection,
                 writing,
+                written,
                 kind,
                 waiting: BTreeMap::new(),
                 worker,
@@ -565,6 +570,18 @@ impl Watch {
     pub fn settings_answers(&mut self) -> Vec<(u64, Event)> {
         let mut answers = Vec::new();
         let mut queued = Vec::new();
+        for (serial, job) in &self.jobs {
+            if job.kind != Kind::Settings
+                || job.connection.strong_count() == 0
+                || !job.written.swap(false, Ordering::Relaxed)
+            {
+                continue;
+            }
+            answers.extend(job.clients.iter().map(|(&client, &query)| {
+                let serial = serial.clone();
+                (client, Event::QuadroWritten { serial, query })
+            }));
+        }
         for (serial, job) in self.jobs.extract_if(.., |_, job| job.worker.is_finished()) {
             let failed = || {
                 if job.writing {
@@ -625,6 +642,7 @@ impl Watch {
                         kind,
                         worker,
                         writing: false,
+                        written: Arc::default(),
                         clients: job.waiting,
                         waiting: BTreeMap::new(),
                         undo: job.undo,
@@ -738,6 +756,7 @@ mod tests {
             let job = Job {
                 connection: connection.clone(),
                 writing: true,
+                written: Arc::default(),
                 kind: Kind::Settings,
                 worker: crate::threads::spawn("coldplate-test", move || {
                     finished.recv().unwrap();
@@ -771,6 +790,75 @@ mod tests {
             assert_eq!(answers.len(), 1);
             assert_eq!(answers[0].0, NOBODY);
             assert_eq!(crate::reviews::failure(&answers[0].1), Some(&*expected));
+        }
+    }
+
+    #[test]
+    fn a_checked_write_is_told_once_and_keeps_the_quadro_busy_until_the_save_is_answered() {
+        for unplugged in [false, true] {
+            let folder = tempfile::tempdir().unwrap();
+            let path = folder.path().join("hidraw");
+            File::create(&path).unwrap();
+            let serial = "00001-00002";
+            let nodes = [Found {
+                product_id: USB_PRODUCT_ID,
+                name: String::new(),
+                serial: serial.to_owned(),
+                driver: String::new(),
+                node: Some(path),
+                hid: PathBuf::new(),
+                usb_interface: String::new(),
+            }];
+            let mut watch = Watch::default();
+            watch.look(&nodes, true);
+            let reader = watch.readers.get_mut(serial).unwrap();
+            reader.status = Some(Status::default());
+            reader.last = Instant::now();
+            let written = Arc::<AtomicBool>::default();
+            let (finish, finished) = std::sync::mpsc::channel();
+            let job = Job {
+                connection: reader.reviews.connection(),
+                writing: true,
+                written: Arc::clone(&written),
+                kind: Kind::Settings,
+                worker: crate::threads::spawn("coldplate-test", move || {
+                    finished.recv().unwrap();
+                    Err("failed".to_owned())
+                })
+                .unwrap(),
+                waiting: BTreeMap::new(),
+                clients: BTreeMap::from([(1, 7)]),
+                undo: (
+                    folder.path().into(),
+                    Target::from_status(&Status::default()),
+                ),
+            };
+            watch.jobs.insert(serial.to_owned(), job);
+            assert!(watch.settings_answers().is_empty());
+            written.store(true, Ordering::Relaxed);
+            if unplugged {
+                watch.look(&[], true);
+                assert!(watch.settings_answers().is_empty());
+            } else {
+                let told = Event::QuadroWritten {
+                    serial: serial.to_owned(),
+                    query: 7,
+                };
+                assert_eq!(watch.settings_answers(), [(1, told)]);
+                assert!(watch.settings_answers().is_empty());
+                let read = Request::ReadQuadroSettings {
+                    serial: serial.to_owned(),
+                    query: 8,
+                };
+                assert!(watch.settings(&read, 1, folder.path()).is_err());
+            }
+            finish.send(()).unwrap();
+            while !watch.jobs[serial].worker.is_finished() {
+                std::thread::yield_now();
+            }
+            let answers = watch.settings_answers();
+            assert_eq!(answers.len(), 1);
+            assert!(crate::reviews::failure(&answers[0].1).is_some());
         }
     }
 }

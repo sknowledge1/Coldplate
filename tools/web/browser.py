@@ -89,8 +89,8 @@ class Browser:
             raise RuntimeError(f"{method}: {result['error']['message']}")
         return result["result"]
 
-    def page(self, size="phone", theme="dark", still=False):
-        return Page(self, size, theme, still)
+    def page(self, size="phone", theme="dark"):
+        return Page(self, size, theme)
 
     def close(self):
         try:
@@ -108,7 +108,7 @@ class Browser:
 
 
 class Page:
-    def __init__(self, browser, size, theme, still):
+    def __init__(self, browser, size, theme):
         self.browser = browser
         context = browser.call("Target.createBrowserContext")["browserContextId"]
         self.context = context
@@ -123,7 +123,7 @@ class Page:
         self.resize(self.width, self.height, self.scale, self.touch)
         self.call("Emulation.setEmulatedMedia", {"features": [
             {"name": "prefers-color-scheme", "value": theme},
-            {"name": "prefers-reduced-motion", "value": "reduce" if still else "no-preference"}]})
+            {"name": "prefers-reduced-motion", "value": "no-preference"}]})
 
     def resize(self, width, height, scale, touch):
         self.call("Emulation.setDeviceMetricsOverride",
@@ -197,7 +197,7 @@ class Page:
         x, y, width, height = self.box(selector)
         self.press(x + width / 2, y + height / 2)
 
-    def drag(self, start, end, steps=8, hold=None):
+    def drag(self, start, end, steps=8):
         def send(kind, x, y):
             if self.touch:
                 points = [] if kind == "touchEnd" else [{"x": x, "y": y}]
@@ -209,8 +209,6 @@ class Page:
         send("touchStart", *start)
         for step in range(1, steps + 1):
             send("touchMove", start[0] + (end[0] - start[0]) * step / steps, start[1] + (end[1] - start[1]) * step / steps)
-        if hold:
-            hold()
         send("touchEnd", *end)
         time.sleep(0.35 if self.touch else 0)
 
@@ -220,12 +218,8 @@ class Page:
                                                  "windowsVirtualKeyCode": {"Enter": 13, "Escape": 27, "Tab": 9, "ArrowUp": 38, "ArrowDown": 40,
                                                                           "ArrowLeft": 37, "ArrowRight": 39, "PageDown": 34, "End": 35}.get(key, 0)})
 
-    def shot(self, path, whole=False):
-        params = {"format": "png", "captureBeyondViewport": whole}
-        if whole:
-            size = self.call("Page.getLayoutMetrics")["cssContentSize"]
-            params["clip"] = {"x": 0, "y": 0, "width": size["width"], "height": size["height"], "scale": 1}
-        Path(path).write_bytes(base64.b64decode(self.call("Page.captureScreenshot", params)["data"]))
+    def shot(self, path):
+        Path(path).write_bytes(base64.b64decode(self.call("Page.captureScreenshot", {"format": "png"})["data"]))
 
     def close(self):
         self.browser.events.pop(self.session, None)

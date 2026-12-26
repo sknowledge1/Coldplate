@@ -397,6 +397,8 @@ direct USB readings separate. [Value IDs](../crates/coldplate-ipc/src/values.rs)
 bind pages, logs, exports and automation to the same readings.
 Prefer a unique device identity. A matching name alone cannot identify
 a chip. Drive monitoring can keep disks awake.
+The kernel driver reads temperatures below 0 °C unsigned, so 650.36 °C is
+−5 °C ([issue 116](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/116)). Coldplate corrects its chips.
 
 [USB listeners](../crates/coldplate-engine/src/usb_readings.rs) require a
 matching serial. Invalid reports, wake or over ten seconds of silence clear

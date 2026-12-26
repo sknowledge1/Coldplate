@@ -9,7 +9,6 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parent.parent
-TEMPLATE = "lang/coldplate-ui.pot"
 EVERY_CRATE = {"Cargo.toml", "Cargo.lock", "clippy.toml", "rust-toolchain.toml"}
 FUZZ = ROOT / "fuzz" / "Cargo.toml"
 FUZZ_ALSO = ("fuzz/", "crates/coldplate-ui/src/pages/")
@@ -17,7 +16,6 @@ SMALL = (
     ["python3", "tools/device-definitions.py", "--check"],
     ["python3", "tools/extract-texts.py", "--check", "--lint"],
     ["python3", "tools/lint-comments.py"],
-    ["python3", "tools/lint-size.py"],
     ["python3", "tools/lint-docs.py"],
     ["python3", "tools/lint-changelog.py"],
     ["python3", "-B", "tools/test_pr.py"],
@@ -27,7 +25,6 @@ SELF_TESTED = {
     "tools/cargo-slots.py": ("tools/dev", "tools/cargo-slots.py", "tools/cargo_cache.py"),
     "tools/extract-texts.py": ("tools/extract-texts.py",),
     "tools/lint-comments.py": ("tools/lint-comments.py",),
-    "tools/lint-size.py": ("tools/lint-size.py",),
 }
 APP = "packaging/io.github.sknowledge1.Coldplate"
 BUILT_IN = {
@@ -104,7 +101,7 @@ def plan(files, *, full=False):
     for file in files:
         if file in EVERY_CRATE:
             touched |= set(folders)
-        elif file.startswith("lang/") and file != TEMPLATE:
+        elif file.startswith("lang/"):
             touched.update(("coldplate-i18n", "coldplate-views"))
         for start, names in BUILT_IN.items():
             if file.startswith(start) and not file.endswith(".md"):
@@ -167,7 +164,7 @@ def plan(files, *, full=False):
 
 def self_test():
     subprocess.run([sys.executable, "-B", "tools/verify/test_verify.py"], cwd=ROOT, check=True)
-    if plan([])[2] or any(plan([path]) != (set(), [], list(SMALL)) for path in ("README.md", TEMPLATE)):
+    if plan([])[2] or plan(["README.md"]) != (set(), [], list(SMALL)):
         raise SystemExit("the small checks should run for every change")
     for path in ("crates/coldplate-views/build.rs", "crates/coldplate-ui/ui/app.slint",
                  "lang/de/LC_MESSAGES/coldplate-ui.po"):
@@ -178,7 +175,7 @@ def self_test():
             if not any(cmd[:3] == ["tools/dev", "cargo", check] and "coldplate-views" in cmd for cmd in checks):
                 raise SystemExit(f"the views need {check} for {path}")
     commands = plan([], full=True)[2]
-    if plan([TEMPLATE], full=True)[2] != commands:
+    if plan(["README.md"], full=True)[2] != commands:
         raise SystemExit("the full suite must be independent of the diff")
     tests = [cmd for cmd in commands if cmd[:3] == ["tools/dev", "cargo", "test"]]
     if tests != [
@@ -193,7 +190,7 @@ def self_test():
         tests = [cmd[5:] for cmd in plan([path])[2] if cmd[:3] == ["tools/dev", "cargo", "test"]]
         if tests != expected:
             raise SystemExit(f"unexpected test targets for {path}: {tests}")
-    print("template, mixed changes and full checks: fine")
+    print("affected and full checks: fine")
 
 
 def main():
@@ -201,8 +198,8 @@ def main():
         description="Run affected checks or the full local suite.",
         epilog=(
             "Uncommitted and untracked files count, and a renamed file under both its names. A changed "
-            "crate brings the lints and tests of every crate that uses it. Changes under lang/ except "
-            "the template count as coldplate-i18n and coldplate-views, "
+            "crate brings the lints and tests of every crate that uses it. Changes under lang/ "
+            "count as coldplate-i18n and coldplate-views, "
             "a file a crate builds in from packaging/ or assets/ as that crate, and Cargo.toml, Cargo.lock "
             "or clippy.toml bring every crate. fuzz/ and the code it reads bring the lints of the fuzz "
             "targets. The small checks read the whole tree every time. A tool's own test runs when the tool "

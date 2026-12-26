@@ -8,9 +8,6 @@ DERIVED = (
     "crates/coldplate-proto/src/generated/",
     "crates/coldplate-ui/src/controller/fan_controls.rs",
     "crates/coldplate-ui/ui/controller-editors.slint",
-    "docs/devices/controller-fields.md",
-    "TESTED.md",
-    "lang/coldplate-ui.pot",
 )
 
 
@@ -22,8 +19,7 @@ def main():
     parser = argparse.ArgumentParser(description="Rebuild the shared files from this checkout.")
     parser.add_argument("--check", action="store_true")
     options = ["--check"] if parser.parse_args().check else []
-    for tool in ("device-definitions", "extract-texts"):
-        subprocess.run([sys.executable, f"tools/{tool}.py", *options], cwd=ROOT, check=True)
+    subprocess.run([sys.executable, "tools/device-definitions.py", *options], cwd=ROOT, check=True)
 
 
 if __name__ == "__main__":

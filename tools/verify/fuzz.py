@@ -13,6 +13,7 @@ import proof
 ROOT = proof.ROOT
 BUDGET = {"edit": 15, "pr": 60, "parser": 240, "manual": 1800}
 TARGETS = [row["name"] for row in tomllib.loads((ROOT / "fuzz/Cargo.toml").read_text())["bin"]]
+SHARED = ("crates/coldplate-proto/", "crates/coldplate-ipc/", "crates/coldplate-i18n/")
 
 
 def affected(files):
@@ -23,13 +24,16 @@ def affected(files):
             selected.add(Path(path).stem)
         elif path.startswith("crates/coldplate-ui/src/pages/"):
             critical.add("page")
-        elif path.startswith("crates/coldplate-ipc/"):
-            critical.update(("request", "page", "setting_text"))
-        elif path.startswith(("crates/coldplate-proto/", "crates/coldplate-i18n/")):
-            critical.update(TARGETS)
+        elif path.startswith(SHARED):
+            selected.update(TARGETS)
+            critical.update(name for name in TARGETS if name != "page")
         elif path.startswith("fuzz/") or path in ("Cargo.lock", "Cargo.toml", "rust-toolchain.toml"):
             selected.update(TARGETS)
     return selected | critical, critical
+
+
+def budget(tier, target, critical):
+    return BUDGET["parser" if tier == "pr" and target in critical else tier]
 
 
 def campaign(target, seconds, directory, machine, fresh, thorough=False):
@@ -86,7 +90,7 @@ def main():
     tasks = set(args.target or (TARGETS if long_run else selected))
     direct = {Path(p).stem for p in files if p.startswith("fuzz/fuzz_targets/")}
     order = sorted(tasks, key=lambda name: (name not in direct, name not in critical, name))
-    plan = [(target, args.seconds or BUDGET["parser" if args.tier == "pr" and target in critical else args.tier]) for target in order]
+    plan = [(target, args.seconds or budget(args.tier, target, critical)) for target in order]
     for target, seconds in plan:
         print(target, seconds, "seconds", flush=True)
     if not plan or args.list:

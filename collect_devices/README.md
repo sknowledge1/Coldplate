@@ -1,9 +1,6 @@
 # Coldplate Device Collector
 
-There are two ways to share a virtual copy of your devices for Coldplate tests.
-
-- **[Without a Windows VM](../CONTRIBUTING.md#without-a-windows-vm)** — use this collector on Linux or Windows. Follow the four steps with pictures.
-- **[With a Windows VM](../CONTRIBUTING.md#with-a-windows-vm)** — use the Linux recorder to see what each control in the Windows software changes.
+Share a virtual copy of your devices [without a Windows VM](../CONTRIBUTING.md#without-a-windows-vm) or [with one](../CONTRIBUTING.md#with-a-windows-vm).
 
 ## Start the collector without a Windows VM
 
