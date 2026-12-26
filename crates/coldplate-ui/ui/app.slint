@@ -362,7 +362,7 @@ export component AppWindow inherits Window {
             if App.other-view == DeviceView.missing {
                 return device.pages[App.other-missing].name;
             }
-            if device.readable { return @tr("Settings"); }
+            if device.readable { return device.aquaero ? @tr("System") : @tr("Settings"); }
             return device.name;
         }
         return @tr("Help");
