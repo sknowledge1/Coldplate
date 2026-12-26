@@ -1,5 +1,6 @@
 <!-- One problem per pull request. The title names the area and the result in at most 72 characters. -->
 <!-- Update this description during review. Check it against the final diff before merging. -->
+<!-- Write each paragraph and list item on one line. GitHub shows every line break. -->
 <!-- Small change? Up to 30 changed lines that leave the window, device writes and compatibility alone. -->
 <!-- Then write "Small change." here and keep only Why, What this changes and How it was checked. -->
 <!-- In the short form include any AI or source credits under How it was checked. -->
@@ -14,16 +15,11 @@
 <!-- Explain any non-obvious choice. Which alternative did you rule out, and why? -->
 <!-- Link prerequisites in merge order and any work left for another issue or pull request. -->
 
-## Interface parity
+<!-- If the window is unaffected, replace the three lines with "No window change." -->
+<!-- Otherwise compare the steps and what someone sees, and say when a setting takes effect. See docs/12_interface-review.md. -->
 
-<!-- If the window is unaffected, replace this list with "No window change." -->
-<!-- See docs/12_interface-review.md. Describe the reference in your own words. -->
-
-- Workflow:
 - Reference:
-- Behaviour:
 - Remaining differences:
-- Verification:
 - Missing evidence:
 
 ## Risks and compatibility
