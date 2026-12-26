@@ -10,25 +10,15 @@ use coldplate_proto::leakshield::Status;
 use crate::readings::print_table;
 use crate::{CommandResult, STATUS_TIMEOUT};
 
-#[cfg(feature = "bench")]
-pub mod feed;
-
 #[derive(Subcommand)]
 pub enum Command {
     #[command(about = "Print the current readings of the connected LEAKSHIELD. Only reads")]
     Status,
-    #[cfg(feature = "bench")]
-    #[command(
-        about = "Tell the LEAKSHIELD the pump's real speed and flow, which it uses to judge the pressure. It keeps a value for about 5 minutes"
-    )]
-    Feed(feed::Options),
 }
 
 pub fn run(serial: Option<&str>, command: Command) -> CommandResult {
     match command {
         Command::Status => status(serial),
-        #[cfg(feature = "bench")]
-        Command::Feed(options) => feed::feed(serial, options),
     }
 }
 
