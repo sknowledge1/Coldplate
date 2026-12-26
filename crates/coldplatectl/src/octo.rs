@@ -177,23 +177,32 @@ impl OctoGuard {
         Ok(status)
     }
 
-    fn before_write(&mut self, device: &mut Octo) -> CommandResult {
+    fn skip_waiting(&mut self, device: &mut Octo) -> Result<(), OctoError> {
         let until = Instant::now() + STATUS_TIMEOUT;
         loop {
             match self.read(device, Duration::ZERO) {
-                Err(OctoError::NoStatus) => break,
-                Err(error) => return Err(error.into()),
-                Ok(_) if Instant::now() >= until => return Err(OctoError::NoStatus.into()),
+                Err(OctoError::NoStatus) => return Ok(()),
+                Err(error) => return Err(error),
+                Ok(_) if Instant::now() >= until => return Err(OctoError::NoStatus),
                 Ok(_) => {}
             }
         }
+    }
+
+    pub(crate) fn fresh(&mut self, device: &mut Octo) -> Result<Status, OctoError> {
+        self.skip_waiting(device)?;
+        self.read(device, STATUS_TIMEOUT)
+    }
+
+    pub(crate) fn before_write(&mut self, device: &mut Octo) -> CommandResult {
+        self.skip_waiting(device)?;
         self.target.recheck()?;
         self.target.pin();
         Ok(())
     }
 }
 
-pub(crate) fn same_run(last: &Status, now: &Status) -> bool {
+fn same_run(last: &Status, now: &Status) -> bool {
     last.serial == now.serial
         && last.hardware == now.hardware
         && last.firmware == now.firmware
@@ -947,6 +956,32 @@ mod tests {
     use crate::through::recent_octo as recent;
 
     mod restores;
+
+    #[test]
+    fn a_restarted_or_other_octo_is_not_the_same_run() {
+        let last = Status {
+            serial: (12345, 42),
+            hardware: 1,
+            firmware: 1021,
+            starts: 5,
+            uptime_deciseconds: 1234,
+            ..Status::default()
+        };
+        let mut later = last.clone();
+        later.uptime_deciseconds += 1;
+        assert!(same_run(&last, &last) && same_run(&last, &later));
+        for change in [
+            |status: &mut Status| status.serial.1 = 43,
+            |status: &mut Status| status.hardware = 2,
+            |status: &mut Status| status.firmware = 1022,
+            |status: &mut Status| status.starts = 6,
+            |status: &mut Status| status.uptime_deciseconds = 1233,
+        ] {
+            let mut now = last.clone();
+            change(&mut now);
+            assert!(!same_run(&last, &now), "{now:?}");
+        }
+    }
 
     #[test]
     fn a_busy_octo_stays_closed_without_guessing_which_program_holds_it() {

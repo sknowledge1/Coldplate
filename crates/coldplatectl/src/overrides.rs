@@ -1,23 +1,14 @@
 use std::error::Error;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
 
-use coldplate_device::octo::{Error as DeviceError, Octo, OctoBulk};
 use coldplate_i18n::trf;
-use coldplate_proto::octo::{
-    FIRST_STRIP_CHANNEL, Fan, Names, OVERRIDE_CHANNELS, Override, Settings, Status,
-};
+use coldplate_proto::octo::{FIRST_STRIP_CHANNEL, Fan, OVERRIDE_CHANNELS, Override, Status};
 use coldplate_proto::versions::OCTO_OVERRIDE_FROM;
 
 use crate::{
-    Access, CommandResult, OctoGuard, Pumps, STATUS_TIMEOUT, engine_files, print,
-    warn_octo_if_aquaero_present,
+    Access, CommandResult, OctoGuard, Pumps, engine_files, print, warn_octo_if_aquaero_present,
 };
 
-type Channels = [Override; OVERRIDE_CHANNELS];
-
-pub(crate) const OPEN: Access = Access::ReadWrite;
+const NEUTRAL: [Override; OVERRIDE_CHANNELS] = [Override::NONE; OVERRIDE_CHANNELS];
 
 #[derive(clap::Args)]
 pub struct Options {
@@ -34,230 +25,76 @@ pub struct Options {
     force: bool,
 }
 
-trait Port {
-    fn read(&mut self, timeout: Duration) -> Result<Status, DeviceError>;
-    fn settings_and_names(&self) -> Result<(Settings, Names), DeviceError>;
-    fn send(&mut self, values: &Channels) -> CommandResult;
-}
-
-struct Direct {
-    guard: OctoGuard,
-    device: Octo,
-    bulk: OctoBulk,
-}
-
-impl Port for Direct {
-    fn read(&mut self, timeout: Duration) -> Result<Status, DeviceError> {
-        self.guard.read(&mut self.device, timeout)
-    }
-
-    fn settings_and_names(&self) -> Result<(Settings, Names), DeviceError> {
-        Ok((self.device.read_settings()?, self.device.read_names()?))
-    }
-
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the CLI's one way to send OCTO overrides"
-    )]
-    fn send(&mut self, values: &Channels) -> CommandResult {
-        self.guard.target.recheck()?;
-        self.guard.target.pin();
-        Ok(self.bulk.send_overrides(values)?)
-    }
-}
-
-struct Checked {
-    last: Status,
-    before: Channels,
-    wanted: Channels,
-}
-
-fn fresh(port: &mut impl Port) -> Result<Status, DeviceError> {
-    let until = Instant::now() + STATUS_TIMEOUT;
-    loop {
-        match port.read(Duration::ZERO) {
-            Err(DeviceError::NoStatus) => {
-                return port.read(until.saturating_duration_since(Instant::now()));
-            }
-            Err(error) => return Err(error),
-            Ok(_) if Instant::now() >= until => return Err(DeviceError::NoStatus),
-            Ok(_) => {}
-        }
-    }
-}
-
-fn same_run(last: &Status, now: &Status) -> CommandResult {
-    if !crate::same_run(last, now) {
-        return Err(
-            "the OCTO changed or restarted. No further packet was sent. Its overrides are unknown"
-                .into(),
-        );
-    }
-    Ok(())
-}
-
 impl Options {
     pub fn run(self) -> CommandResult {
-        if self.idle() {
-            return Ok(());
-        }
-        let ((device, guard), pumps) =
-            Pumps::read_holding(|| OctoGuard::open(OPEN), self.force, engine_files)?;
+        let ((mut device, mut guard), pumps) = Pumps::read_holding(
+            || OctoGuard::open(Access::ReadWrite),
+            self.force,
+            engine_files,
+        )?;
         warn_octo_if_aquaero_present()?;
         let (bulk, _) = guard.bulk(&device)?;
-        let stop = Arc::new(AtomicBool::new(false));
-        for signal in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
-            signal_hook::flag::register(signal, Arc::clone(&stop))?;
-        }
-        self.apply(
-            &mut Direct {
-                guard,
-                device,
-                bulk,
-            },
-            pumps.as_ref(),
-            &stop,
-            print,
-        )
-    }
-
-    fn idle(&self) -> bool {
-        false
-    }
-
-    fn wanted(&self, held: Channels) -> Channels {
-        let _ = held;
-        [Override::NONE; OVERRIDE_CHANNELS]
-    }
-
-    fn apply(
-        &self,
-        port: &mut impl Port,
-        pumps: Option<&Pumps>,
-        stop: &AtomicBool,
-        show: impl FnMut(&str) -> CommandResult,
-    ) -> CommandResult {
-        let start = fresh(port)?;
-        if start.firmware < OCTO_OVERRIDE_FROM {
-            // i18n: printed by coldplatectl; {0} is the firmware version the OCTO reports, {1} a version number such as 1017
-            return Err(trf(
-                "the OCTO reports firmware {0}; Coldplate sends override packets only from firmware {1} on, so nothing was sent",
-                &[&start.firmware, &OCTO_OVERRIDE_FROM],
-            ).into());
-        }
-        if matches!(start.serial, (0, 0) | (u16::MAX, u16::MAX)) {
-            return Err("the OCTO could not be identified, so nothing was sent".into());
-        }
-        let before = start.overrides();
-        let wanted = self.wanted(before);
-        if wanted == before || self.idle() || stop.load(Ordering::Relaxed) {
+        let status = guard.fresh(&mut device)?;
+        let Some(changed) = held_fans(&status)? else {
             return Ok(());
-        }
-        let changed: Vec<_> = Fan::all()
-            .filter(|fan| before[fan.index()] != wanted[fan.index()])
-            .collect();
+        };
         if let Some(pumps) = pumps
             && !changed.is_empty()
         {
-            let (settings, names) = port.settings_and_names()?;
-            pumps.check(&start.serial_text(), &settings, &names, &changed)?;
+            let settings = device.read_settings()?;
+            pumps.check_on(&device, guard.target.serial(), &settings, &changed)?;
         }
-        let last = fresh(port)?;
-        same_run(&start, &last)?;
-        if last.overrides() != before {
-            return Err(
-                "the starting overrides changed while checking them, so nothing was sent".into(),
-            );
-        }
-        let checked = Checked {
-            last,
-            before,
-            wanted,
-        };
-        clear(port, checked, stop, show)
-    }
-}
-
-fn clear(
-    port: &mut impl Port,
-    mut checked: Checked,
-    stop: &AtomicBool,
-    mut show: impl FnMut(&str) -> CommandResult,
-) -> CommandResult {
-    if stop.load(Ordering::Relaxed) {
-        return Ok(());
-    }
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "all OCTO overrides reset, sent after the pump check unless --force"
-    )]
-    let sent = send_and_confirm(port, &mut checked, true)?;
-    let result =
-        sent.and_then(|()| show("All eight fan overrides and both strip scales are neutral.\n"));
-    result.map_err(|why| format!("{why}. {}", remaining(&checked.before, &checked.last)).into())
-}
-
-fn send_and_confirm(
-    port: &mut impl Port,
-    checked: &mut Checked,
-    send: bool,
-) -> Result<CommandResult, Box<dyn Error>> {
-    let mut result = Ok(());
-    if send {
+        guard.before_write(&mut device)?;
         #[expect(
             clippy::disallowed_methods,
-            reason = "the requested OCTO overrides, sent after the pump check unless --force"
+            reason = "all OCTO overrides reset, sent after the pump check unless --force"
         )]
-        let sent = port.send(&checked.wanted);
-        result = sent;
+        let sent = bulk.send_overrides(&NEUTRAL);
+        let now = guard.fresh(&mut device).map_err(|error| {
+            format!("{error}. The overrides are unknown. No further packet was sent")
+        })?;
+        confirmed(sent, &now)?;
+        print("All eight fan overrides and both strip scales are neutral.\n")
     }
-    let now = match fresh(port) {
-        Ok(now) => now,
-        Err(error @ DeviceError::NoStatus) => {
-            result = Err(error.into());
-            fresh(port).map_err(|why| {
-                format!("{why}. The overrides are unknown. No further packet was sent")
-            })?
-        }
-        Err(error) => {
-            return Err(
-                format!("{error}. The overrides are unknown. No further packet was sent").into(),
-            );
-        }
-    };
-    same_run(&checked.last, &now)?;
-    checked.last = now;
-    if checked.last.overrides() != checked.wanted {
-        return Err(format!(
-            "the OCTO did not confirm the override. {}",
-            remaining(&checked.before, &checked.last)
-        )
-        .into());
+}
+
+fn held_fans(status: &Status) -> Result<Option<Vec<Fan>>, Box<dyn Error>> {
+    if status.firmware < OCTO_OVERRIDE_FROM {
+        // i18n: printed by coldplatectl; {0} is the firmware version the OCTO reports, {1} a version number such as 1017
+        return Err(trf(
+            "the OCTO reports firmware {0}; Coldplate sends override packets only from firmware {1} on, so nothing was sent",
+            &[&status.firmware, &OCTO_OVERRIDE_FROM],
+        ).into());
     }
-    Ok(result)
+    if matches!(status.serial, (0, 0) | (u16::MAX, u16::MAX)) {
+        return Err("the OCTO could not be identified, so nothing was sent".into());
+    }
+    let held = status.overrides();
+    Ok((held != NEUTRAL).then(|| {
+        Fan::all()
+            .filter(|fan| held[fan.index()] != Override::NONE)
+            .collect()
+    }))
+}
+
+fn confirmed(sent: Result<(), impl Error + 'static>, now: &Status) -> CommandResult {
+    if let Some(held) = active(now) {
+        let why = sent.err().map_or_else(
+            || "the OCTO did not confirm the override".into(),
+            |error| error.to_string(),
+        );
+        return Err(format!("{why}. The OCTO still holds {held}").into());
+    }
+    Ok(sent?)
 }
 
 pub(super) fn active(status: &Status) -> Option<String> {
     if status.firmware < OCTO_OVERRIDE_FROM {
         return None;
     }
-    let held = differences(&[Override::NONE; OVERRIDE_CHANNELS], status);
-    (!held.is_empty()).then_some(held)
-}
-
-fn remaining(before: &Channels, now: &Status) -> String {
-    let changes = differences(before, now);
-    if changes.is_empty() {
-        "The starting values are in place".into()
-    } else {
-        format!("The OCTO still holds {changes}")
-    }
-}
-
-fn differences(before: &Channels, now: &Status) -> String {
     let mut changes = Vec::new();
-    for (index, (old, held)) in before.iter().zip(now.overrides()).enumerate() {
-        if *old == held {
+    for (index, held) in status.overrides().into_iter().enumerate() {
+        if held == Override::NONE {
             continue;
         }
         if index < FIRST_STRIP_CHANNEL {
@@ -276,190 +113,104 @@ fn differences(before: &Channels, now: &Status) -> String {
             ));
         }
     }
-    changes.join(", ")
+    (!changes.is_empty()).then(|| changes.join(", "))
 }
 
 #[cfg(test)]
 mod tests {
-    use coldplate_proto::octo::{FanMode, NameSlot, override_packet};
+    use coldplate_proto::octo::{FanMode, NameSlot};
 
     use super::*;
     use crate::pumps::tests::{blank_names, blank_settings, pumps_from};
-    use crate::{Cli, Command, Parser};
 
-    #[test]
-    fn clearing_overrides_and_a_direct_restore_exclude_each_other() {
-        let path = std::env::temp_dir().join(format!("coldplate-clear-{}", std::process::id()));
-        std::fs::File::create(&path).unwrap();
-        let open = |access| crate::octo::open_octo_at(&path, access);
-        let clearing = open(OPEN).unwrap();
-        let refused = open(Access::ReadWrite).err().unwrap().to_string();
-        assert!(refused.contains("coldplatectl"), "{refused}");
-        drop(clearing);
-        let restoring = open(Access::ReadWrite).unwrap();
-        assert!(open(OPEN).is_err());
-        drop(restoring);
-        std::fs::remove_file(&path).unwrap();
-    }
-
-    struct StandIn {
-        status: Status,
-        queued: Option<Status>,
-        sent: Vec<[u8; 63]>,
-        reads: usize,
-        change_at: usize,
-        change: fn(&mut StandIn),
-        missing: usize,
-        lost_reply: Option<usize>,
-        refused: Option<usize>,
-    }
-
-    impl StandIn {
-        fn new() -> Self {
-            let mut status = Status {
-                serial: (12345, 42),
-                firmware: 1017,
-                starts: 5,
-                uptime_deciseconds: 1234,
-                ..Status::default()
-            };
-            for (i, fan) in status.fans.iter_mut().enumerate() {
-                fan.input_offset = i as i16 + 1;
-                fan.output_offset = -12345;
-                fan.output_scale = 1500;
-            }
-            status.strips[0].output_scale = 1235;
-            status.strips[1].output_scale = 0xf123;
-            Self {
-                status,
-                queued: Some(Status::default()),
-                sent: Vec::new(),
-                reads: 0,
-                change_at: 0,
-                change: |_| {},
-                missing: 0,
-                lost_reply: None,
-                refused: None,
-            }
+    fn holding() -> Status {
+        let mut status = Status {
+            serial: (12345, 42),
+            firmware: 1017,
+            ..Status::default()
+        };
+        for (i, fan) in status.fans.iter_mut().enumerate() {
+            fan.input_offset = i as i16 + 1;
+            fan.output_offset = -12345;
+            fan.output_scale = 1500;
         }
-
-        fn run(&mut self, args: &str) -> CommandResult {
-            self.watch(args, &AtomicBool::new(false), |_| Ok(()))
-        }
-
-        fn watch(
-            &mut self,
-            args: &str,
-            stop: &AtomicBool,
-            show: impl FnMut(&str) -> CommandResult,
-        ) -> CommandResult {
-            let cli = Cli::try_parse_from(
-                ["coldplatectl", "override"]
-                    .into_iter()
-                    .chain(args.split_whitespace()),
-            )?;
-            let Command::Override(options) = cli.command else {
-                unreachable!()
-            };
-            let pumps = pumps_from(&["[pump_outputs.\"12345-00042\"]\nfan4 = true\n"]);
-            options.apply(self, (!options.force).then_some(&pumps), stop, show)
-        }
-    }
-
-    impl Port for StandIn {
-        fn read(&mut self, timeout: Duration) -> Result<Status, DeviceError> {
-            if timeout.is_zero() {
-                return self.queued.take().ok_or(DeviceError::NoStatus);
-            }
-            self.reads += 1;
-            if self.reads == self.change_at {
-                (self.change)(self);
-            }
-            if self.missing > 0 {
-                self.missing -= 1;
-                return Err(DeviceError::NoStatus);
-            }
-            Status::parse(&self.status.to_report()).map_err(DeviceError::Status)
-        }
-
-        fn settings_and_names(&self) -> Result<(Settings, Names), DeviceError> {
-            let fan = |n| Fan::from_number(n).unwrap();
-            let mut settings = blank_settings();
-            settings.set_mode(fan(3), FanMode::Follows(fan(2))).unwrap();
-            settings.set_mode(fan(2), FanMode::Follows(fan(1))).unwrap();
-            let mut names = blank_names();
-            names.set(NameSlot::Fan(fan(3)), "Pump").unwrap();
-            Ok((settings, names))
-        }
-
-        fn send(&mut self, values: &Channels) -> CommandResult {
-            self.sent.push(override_packet(values));
-            if self.refused == Some(self.sent.len()) {
-                return Err("packet refused".into());
-            }
-            for (fan, held) in self.status.fans.iter_mut().zip(values) {
-                fan.input_offset = held.input_offset;
-                fan.output_offset = held.output_offset;
-                fan.output_scale = held.output_scale as u16;
-            }
-            for (strip, held) in self
-                .status
-                .strips
-                .iter_mut()
-                .zip(&values[FIRST_STRIP_CHANNEL..])
-            {
-                strip.output_scale = held.output_scale as u16;
-            }
-            if self.lost_reply == Some(self.sent.len()) {
-                return Err("no reply".into());
-            }
-            Ok(())
-        }
+        status.strips[0].output_scale = 1235;
+        status.strips[1].output_scale = 0xf123;
+        status
     }
 
     #[test]
-    fn clearing_all_leaves_a_pump_and_its_leaders_alone_without_force() {
-        let mut port = StandIn::new();
-        let reason = port.run("--clear-all").unwrap_err().to_string();
-        assert!(reason.contains("pump"), "{reason}");
-        assert!(port.sent.is_empty());
-        port.run("--clear-all --force").unwrap();
+    fn clearing_all_leaves_a_pump_and_its_leaders_alone() {
+        let fan = |n| Fan::from_number(n).unwrap();
+        let mut settings = blank_settings();
+        settings.set_mode(fan(3), FanMode::Follows(fan(2))).unwrap();
+        settings.set_mode(fan(2), FanMode::Follows(fan(1))).unwrap();
+        let mut names = blank_names();
+        names.set(NameSlot::Fan(fan(3)), "Pump").unwrap();
+        let pumps = pumps_from(&["[pump_outputs.\"12345-00042\"]\nfan4 = true\n"]);
+        for (held, protected) in [(1, true), (2, true), (3, true), (4, true), (8, false)] {
+            let mut status = holding();
+            for (i, one) in status.fans.iter_mut().enumerate() {
+                if i + 1 != held {
+                    (one.input_offset, one.output_offset, one.output_scale) = (0, 0, 1000);
+                }
+            }
+            let changed = held_fans(&status).unwrap().unwrap();
+            assert_eq!(changed, [fan(held)]);
+            let refused = pumps.check(&status.serial_text(), &settings, &names, &changed);
+            assert_eq!(refused.is_err(), protected, "fan{held}");
+        }
+        let all = held_fans(&holding()).unwrap().unwrap();
+        assert_eq!(all, Fan::all().collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn held_strips_alone_touch_no_fan_and_neutral_values_need_no_packet() {
+        let mut status = holding();
+        for fan in &mut status.fans {
+            (fan.input_offset, fan.output_offset, fan.output_scale) = (0, 0, 1000);
+        }
+        assert_eq!(held_fans(&status).unwrap(), Some(vec![]));
         assert_eq!(
-            port.sent,
-            [override_packet(&[Override::NONE; OVERRIDE_CHANNELS])]
+            active(&status).unwrap(),
+            "strip1 scale=1.235, strip2 scale=61.731"
         );
+        for strip in &mut status.strips {
+            strip.output_scale = 1000;
+        }
+        assert_eq!(held_fans(&status).unwrap(), None);
+        assert_eq!(active(&status), None);
     }
 
     #[test]
-    fn clearing_only_the_strips_leaves_a_neutral_pump_alone() {
-        let mut port = StandIn::new();
-        for fan in &mut port.status.fans {
-            fan.input_offset = 0;
-            fan.output_offset = 0;
+    fn success_needs_both_an_accepted_packet_and_neutral_values() {
+        let refused = || Err(std::io::Error::other("refused"));
+        let still = confirmed(refused(), &holding()).unwrap_err().to_string();
+        assert!(still.starts_with("refused. The OCTO still holds fan1 input=0.01"));
+        let ignored = confirmed(Ok::<(), std::io::Error>(()), &holding()).unwrap_err();
+        assert!(ignored.to_string().contains("did not confirm"));
+        let mut neutral = Status {
+            firmware: 1017,
+            ..Status::default()
+        };
+        for fan in &mut neutral.fans {
             fan.output_scale = 1000;
         }
-        port.run("--clear-all").unwrap();
-        port.run("--clear-all").unwrap();
-        assert_eq!(
-            port.sent,
-            [override_packet(&[Override::NONE; OVERRIDE_CHANNELS])]
-        );
+        assert_eq!(neutral.overrides(), NEUTRAL);
+        assert!(confirmed(refused(), &neutral).is_err());
+        assert!(confirmed(Ok::<(), std::io::Error>(()), &neutral).is_ok());
     }
 
     #[test]
-    fn no_packet_until_the_firmware_identity_and_held_values_are_known() {
-        let refused = |read, change| {
-            let mut port = StandIn::new();
-            port.change_at = read;
-            port.change = change;
-            assert!(port.run("--clear-all --force").is_err());
-            assert_eq!(port.reads, read);
-            assert!(port.sent.is_empty());
-        };
-        refused(1, |p| p.missing = 1);
-        refused(1, |p| p.status.firmware = 1016);
-        refused(1, |p| p.status.serial = (0, 0));
-        refused(2, |p| p.status.starts += 1);
-        refused(2, |p| p.status.fans[0].input_offset += 1);
+    fn no_packet_goes_to_old_firmware_or_an_unidentified_octo() {
+        for change in [
+            |status: &mut Status| status.firmware = 1016,
+            |status: &mut Status| status.serial = (0, 0),
+            |status: &mut Status| status.serial = (u16::MAX, u16::MAX),
+        ] {
+            let mut status = holding();
+            change(&mut status);
+            assert!(held_fans(&status).is_err());
+        }
     }
 }

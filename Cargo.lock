@@ -997,7 +997,6 @@ dependencies = [
  "coldplate-proto",
  "serde",
  "serde_json",
- "signal-hook",
  "toml",
 ]
 
