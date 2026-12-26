@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
-import { App, AxisTick, ChartData, FollowChoice, PumpChannel } from "state.slint";
+import { App, AxisTick, ChartData, FanConfig, FanInput, FollowChoice, PumpChannel } from "state.slint";
 import { AreaChart, ModeTile, SelectableText, ValueBar } from "widgets.slint";
 
 export component ModeTiles inherits HorizontalLayout {
@@ -353,4 +353,36 @@ export component OutputHistory inherits Rectangle {
         label: root.label;
         resized(width, height) => { App.channel-history-resized(width, height); }
     }
+}
+
+export component FollowLine inherits SelectableText {
+    in property <string> leader;
+    in property <FanConfig> config;
+    in property <string> next;
+    in property <string> now;
+    in property <string> sensor: root.config.source == 65535 ? "" : root.config.source-name;
+    property <string> source: root.config.mode >= 3 ? root.next : root.config.mode == 0 ? "" : root.sensor;
+    text: root.config.mode < 3 && root.source != "" && root.now != ""
+        // i18n: why a fan output runs at its speed; {0} is the fan it follows, {1} the sensor or fan that one follows, {2} the sensor's value now with its unit
+        ? @tr("Follows {0}, which follows {1}, now {2}.", root.leader, root.source, root.now)
+        : root.source != ""
+        // i18n: why a fan output runs at its speed; {0} is the fan it follows, {1} the sensor or fan that one follows
+        ? @tr("Follows {0}, which follows {1}.", root.leader, root.source)
+        : root.config.mode == 0
+        // i18n: why a fan output runs at its speed; {0} is the fan it follows, {1} that fan's fixed power in percent
+        ? @tr("Follows {0}, which has a power preset of {1} %.", root.leader, (root.config.power / 100).to-fixed(1))
+        : @tr("Follows {0}", root.leader);
+    font-size: 13px;
+    color: Theme.text;
+    wrap: word-wrap;
+}
+
+export component QuadroFollowLine inherits FollowLine {
+    in property <int> followed;
+    property <FanInput> input: App.fan-inputs[root.followed];
+    leader: App.other-fans[root.followed].name;
+    config: App.fan-setups[root.followed].fan;
+    next: App.other-fans[root.config.mode - 3].name;
+    sensor: root.input.source >= 0 ? App.quadro-sources[root.input.source].name : "";
+    now: root.input.present ? App.quadro-sources[root.input.source].value : "";
 }

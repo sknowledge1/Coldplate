@@ -35,8 +35,9 @@ not match pixel for pixel.
 
 1. The first entry of `git worktree list` is the main checkout. Read its
    `internal_use/memory/README.md`. If missing, carry on.
-2. Read [Before you open a pull request](CONTRIBUTING.md#before-you-open-a-pull-request)
-   and [What blocks a merge](CONTRIBUTING.md#what-blocks-a-merge).
+2. Read [Before you open a pull request](CONTRIBUTING.md#before-you-open-a-pull-request),
+   [What gets fixed](CONTRIBUTING.md#what-gets-fixed) and
+   [What blocks a merge](CONTRIBUTING.md#what-blocks-a-merge).
 3. Read only the guides your task needs.
 
 | Before work on | Read |
@@ -57,7 +58,6 @@ not match pixel for pixel.
 | User instructions | [User guide](docs/01_user-guide.md) |
 | `coldplatectl` | [The command line](docs/10_command-line.md) |
 | A dependency or borrowed work | [Licences](CONTRIBUTING.md#using-other-projects-work) |
-| An autonomous batch | [Campaign controls](tools/roadmap/README.md) |
 | A release | [Release steps](docs/08_releasing.md) |
 
 ## The whole change
@@ -83,9 +83,9 @@ permissions or shared state, check the whole table. Explain any gap once.
 
 - A new `coldplatectl` command, option or device write needs the owner's
   word.
-- If a recheck finds new issues, ask an independent reviewer which ones
-  users are likely to encounter. Apply the
-  [merge rules](CONTRIBUTING.md#what-blocks-a-merge) to their answers.
+- If a recheck finds new issues, ask an independent reviewer how many of
+  ten users would meet each one in a month. Fix from one up, under the
+  [merge rules](CONTRIBUTING.md#what-blocks-a-merge).
 - Try the change as a user would. For a setting, check that window, service
   and device agree. Undo it, then check after a restart.
 - Reproduce a bug, fix it, then repeat the steps.

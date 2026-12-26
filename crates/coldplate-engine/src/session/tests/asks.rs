@@ -255,10 +255,9 @@ fn a_profile_switch_checks_the_speed_alarm_at_the_end_of_a_follower_chain() {
     assert_eq!(f.port.writes.len(), writes);
     assert_eq!(question.switches, Some(2));
     let first = Fan::from_number(1).unwrap();
-    assert_eq!(
-        question.question,
-        [coldplate_proto::octo::AlarmRisk::FanStill(first).to_string()]
-    );
+    let risk = coldplate_proto::octo::AlarmRisk::FanStill(first).to_string();
+    let acts = "This profile would act on the signal output at once.";
+    assert_eq!(question.question, [acts.to_string(), risk]);
     assert_eq!(f.port.settings, before);
     ask(&mut f, switch(true));
     target.set(Setting::ActiveProfile, 2).unwrap();
@@ -311,6 +310,118 @@ fn a_faster_pump_asks_nothing_and_a_slower_one_does() {
     let id = slower.undo.unwrap();
     assert_eq!(ask(&mut f, Ask::Undo { id }).pump_edit, None);
     assert_eq!(power(&f), 6000);
+}
+
+impl Fixture {
+    pub(super) fn confirmed(&mut self, ask: Ask) -> Asked {
+        let mut ask = crate::web::PageAsk::from(ask);
+        ask.pump_edit = Some("profile".into());
+        self.session.asked(ask, Some(&mut self.port), self.start)
+    }
+}
+
+fn pump_profiles(name: &str) -> (Fixture, Setting) {
+    let mut f = fixture();
+    let fan = Fan::from_number(1).unwrap();
+    f.port.names.set(NameSlot::Fan(fan), name).unwrap();
+    f.port.settings.set_mode(fan, FanMode::PowerPreset).unwrap();
+    let power = Setting::PowerPreset(fan);
+    f.port.settings.set(power, 8000).unwrap();
+    connect_again(&mut f);
+    let mut slower = f.port.settings.clone();
+    let device = f.session.device.as_ref().unwrap();
+    device.profiles.save(1, slower.as_report()).unwrap();
+    slower.set(power, 4000).unwrap();
+    device.profiles.save(2, slower.as_report()).unwrap();
+    (f, power)
+}
+
+#[test]
+fn a_profile_that_slows_a_pump_asks_and_undo_asks_once_too() {
+    let switch = |profile| Ask::SwitchProfile {
+        profile,
+        alarm_now: false,
+    };
+    let (mut f, power) = pump_profiles("Rear");
+    assert_eq!(ask(&mut f, switch(2)).switches, None);
+    assert_eq!(f.port.settings.get(power), 4000);
+
+    let (mut f, power) = pump_profiles("Pump");
+    let asked = ask(&mut f, switch(2));
+    assert_eq!(
+        (asked.switches, f.port.settings.get(power)),
+        (Some(2), 8000)
+    );
+    let line = "Pump: can go down to 40 % (now at least 80 %)";
+    assert_eq!(asked.question, [line]);
+    f.confirmed(switch(2));
+    assert_eq!(f.port.settings.get(power), 4000);
+    let id = ask(&mut f, switch(1)).undo.unwrap();
+    assert_eq!(f.port.settings.get(power), 8000);
+    assert_eq!(ask(&mut f, Ask::Undo { id }).switches, Some(2));
+    assert_eq!(f.port.settings.get(power), 8000);
+    let undone = f.confirmed(Ask::Undo { id });
+    assert_eq!((undone.undo, f.port.settings.get(power)), (None, 4000));
+    let again = ask(&mut f, Ask::Undo { id }).outcome.reply;
+    assert!(matches!(again[..], [Event::Failed { .. }]));
+}
+
+#[test]
+fn a_global_profile_asks_by_hand_and_otherwise_names_the_slower_pump_in_the_log() {
+    for by_hand in [true, false] {
+        let (mut f, power) = pump_profiles("Pump");
+        sample_report(&mut f, 1, &status_report());
+        sample_report(&mut f, 2, &status_report());
+        let profiles = &mut f.session.config.play.profiles;
+        profiles.profiles[0].actions = vec![device_profile(1)];
+        profiles.profiles[2].actions = vec![device_profile(2)];
+        profiles.profiles[3].actions = vec![device_profile(1), device_profile(2)];
+        let switch = |profile| Ask::SwitchGlobal { profile };
+        if by_hand {
+            for global in [3, 4] {
+                let asked = ask(&mut f, switch(global));
+                assert_eq!((asked.switches, asked.question.len()), (Some(global), 1));
+            }
+            assert_eq!(
+                (f.session.active_profile, f.port.settings.get(power)),
+                (1, 8000)
+            );
+            f.confirmed(switch(3));
+            let id = ask(&mut f, switch(1)).undo.unwrap();
+            assert_eq!(f.port.settings.get(power), 8000);
+            assert_eq!(ask(&mut f, Ask::Undo { id }).switches, Some(3));
+            f.confirmed(Ask::Undo { id });
+        } else {
+            let (profile, again, ask) = (3, false, false);
+            let request = Request::SwitchGlobalProfile {
+                profile,
+                again,
+                ask,
+            };
+            assert_eq!(handle(&mut f, request).reply, [Event::Done]);
+        }
+        assert_eq!(
+            (f.session.active_profile, f.port.settings.get(power)),
+            (3, 4000)
+        );
+        let line = "Pump output 1 can now go down to 40 %, before it was 80 %.";
+        assert!(super::copies::logged(&f).contains(line));
+    }
+}
+
+#[test]
+fn a_global_profile_that_comes_back_to_the_loaded_one_asks_too() {
+    let (mut f, power) = pump_profiles("Pump");
+    let mut stored = f.port.settings.clone();
+    let device = f.session.device.as_ref().unwrap();
+    device.profiles.save(2, stored.as_report()).unwrap();
+    stored.set(power, 4000).unwrap();
+    device.profiles.save(1, stored.as_report()).unwrap();
+    let chosen = &mut f.session.config.play.profiles.profiles[2];
+    chosen.actions = vec![device_profile(2), device_profile(1)];
+    let asked = ask(&mut f, Ask::SwitchGlobal { profile: 3 });
+    assert_eq!((asked.switches, asked.question.len()), (Some(3), 1));
+    assert_eq!(f.port.settings.get(power), 8000);
 }
 
 #[test]

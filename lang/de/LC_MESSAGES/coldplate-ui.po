@@ -1020,6 +1020,11 @@ msgstr "Alle laufen"
 msgid "All presets are in use, so no preset and no fan is tested."
 msgstr "Alle Leistungsvorgaben werden verwendet, daher wird weder eine Leistungsvorgabe noch ein Lüfter getestet."
 
+#. asked before deleting; {0} is the name of a data log
+#: crates/coldplate-ui/src/controller/data.rs
+msgid "All readings of the log {0} are deleted for good. Delete them?"
+msgstr "Alle Messwerte der Aufzeichnung {0} werden endgültig gelöscht. Löschen?"
+
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "All supported settings already match. Nothing will be written."
 msgstr "Alle unterstützten Einstellungen stimmen bereits überein. Es wird nichts geschrieben."
@@ -2534,6 +2539,12 @@ msgstr "Prüfen Sie die ID, den Namen und die Grenzen des Werts. Verwenden Sie f
 #: crates/coldplate-ipc/src/choice.rs
 msgid "Check the wiring on outputs {0}. This computer will override their fan settings."
 msgstr "Prüfen Sie die Verkabelung an den Ausgängen {0}. Dieser Computer übersteuert ihre Lüftereinstellungen."
+
+#. the heading of a question before a device profile is switched; the reasons follow
+#: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/app.slint
+msgid "Check this profile before you load it."
+msgstr "Prüfen Sie dieses Profil, bevor Sie es laden."
 
 #. printed by coldplatectl octo remember, before the OCTO is chosen
 #: crates/coldplatectl/src/choose.rs
@@ -6276,6 +6287,21 @@ msgstr "Folgt dem Eingang, steigt aber pro Sekunde höchstens um den Anstieg und
 msgid "Follows {0}"
 msgstr "Folgt {0}"
 
+#. why a fan output runs at its speed; {0} is the fan it follows, {1} the sensor or fan that one follows, {2} the sensor's value now with its unit
+#: crates/coldplate-ui/ui/fan-parts.slint
+msgid "Follows {0}, which follows {1}, now {2}."
+msgstr "Folgt {0} und damit {1}, jetzt {2}."
+
+#. why a fan output runs at its speed; {0} is the fan it follows, {1} the sensor or fan that one follows
+#: crates/coldplate-ui/ui/fan-parts.slint
+msgid "Follows {0}, which follows {1}."
+msgstr "Folgt {0} und damit {1}."
+
+#. why a fan output runs at its speed; {0} is the fan it follows, {1} that fan's fixed power in percent
+#: crates/coldplate-ui/ui/fan-parts.slint
+msgid "Follows {0}, which has a power preset of {1} %."
+msgstr "Folgt {0} mit einer Leistungsvorgabe von {1} %."
+
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 msgid "Font size"
@@ -6793,7 +6819,7 @@ msgstr "Höhen"
 
 #: crates/coldplate-ui/ui/speed-scale.slint
 msgid "Highest sustained: {} rpm"
-msgstr "Höchste anhaltende Drehzahl: {} rpm"
+msgstr "Spitzenwert: {} rpm"
 
 #: crates/coldplate-ui/src/controller/home_assistant.rs
 msgid "Highest value"
@@ -9223,7 +9249,7 @@ msgstr "An keinem Ausgang des aquaero dreht sich ein Lüfter mit einer Maximalle
 
 #: crates/coldplate-ui/ui/speed-scale.slint
 msgid "No peak recorded"
-msgstr "Kein Spitzenwert aufgezeichnet"
+msgstr "Kein Spitzenwert"
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
 msgid "No point output can change while keeping the curve rising and each edited output above zero."
@@ -10061,6 +10087,10 @@ msgstr "GitHub öffnen"
 #: collect_devices/source/send.slint
 msgid "Open Page"
 msgstr "Seite öffnen"
+
+#: crates/coldplate-ui/src/controller/settings/service.rs
+msgid "Open Profiles"
+msgstr "Profile öffnen"
 
 #. opens Coldplate's page on GitHub in the web browser
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -11145,6 +11175,11 @@ msgstr "Profil {0} konnte nicht auf das OCTO zurückgeschrieben werden."
 msgid "Profile {0} has no stored copy and is left as it is."
 msgstr "Profil {0} hat keine gespeicherte Kopie und bleibt, wie es ist."
 
+#. a line of the event log; {0} is the number of a device profile, {1} the number of a pump output, {2} and {3} are powers in percent
+#: crates/coldplate-engine/src/session/writes.rs
+msgid "Profile {0} was loaded. Pump output {1} can now go down to {2} %, before it was {3} %."
+msgstr "Profil {0} wurde geladen. Pumpenausgang {1} kann jetzt bis auf {2} % heruntergehen, vorher waren es {3} %."
+
 #. a line of the event log and a notification; {0} is the number of a device profile
 #: crates/coldplate-engine/src/session/profiles.rs
 msgid "Profile {0} was put back on the OCTO."
@@ -12118,7 +12153,7 @@ msgstr "Zähler zurücksetzen…"
 
 #: crates/coldplate-ui/ui/speed-scale.slint
 msgid "Reset Peak"
-msgstr "Spitzenwert zurücksetzen"
+msgstr "Zurücksetzen"
 
 #: crates/coldplate-ui/ui/app.slint
 msgid "Reset Service State"
@@ -14766,6 +14801,10 @@ msgstr "Die Firmware des OCTO hat sich von {0} auf {1} geändert."
 msgid "The OCTO's flow reading was corrected"
 msgstr "Der Durchfluss-Messwert des OCTO wurde korrigiert"
 
+#: crates/coldplate-ui/src/controller/settings/service.rs
+msgid "The OCTO's settings differ from the active profile now. Coldplate can replace them at the OCTO's next start. To keep them, press “Save Device Settings Into This Profile” at the active profile."
+msgstr "Die Einstellungen des OCTO weichen derzeit vom aktiven Profil ab. Coldplate kann sie beim nächsten Start des OCTO ersetzen. Um sie zu behalten, drücken Sie beim aktiven Profil auf „Geräteeinstellungen in diesem Profil speichern“."
+
 #. a line of the event log; the System page is a page of the window
 #: crates/coldplate-engine/src/session/saves.rs
 msgid "The OCTO's settings or names changed before Coldplate could save them. Check both, then choose Retry Save on the System page or run coldplatectl retry-save."
@@ -15124,6 +15163,12 @@ msgstr "Der Computer ist aufgewacht. Ausgabeaktionen, die warnen, warten {0} s."
 #: collect_devices/source/trial/words.rs
 msgid "The connected devices do not show both a flow and the speed of a pump on its own output, so nothing is sent."
 msgstr "Den angeschlossenen Geräten fehlt ein Durchfluss oder die Drehzahl einer Pumpe an einem eigenen Ausgang, daher wird nichts gesendet."
+
+#. below the target temperature of a fan's or pump's controller; people take the target for an upper limit
+#: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/controller-output.slint
+msgid "The controller aims for this temperature, but it can still get warmer."
+msgstr "Der Regler strebt diese Temperatur an, es kann aber trotzdem wärmer werden."
 
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 #: crates/coldplatectl/src/farbwerk360.rs
@@ -15773,6 +15818,11 @@ msgstr "Die Aufzeichnung, aus der dieses Diagramm erstellt wurde, ist nicht mehr
 #: crates/coldplate-engine/src/session.rs
 msgid "The log {0}"
 msgstr "Die Aufzeichnung {0}"
+
+#. asked before deleting; {0} is the name of a data log
+#: crates/coldplate-ui/src/controller/data.rs
+msgid "The log {0} and all its readings are deleted for good. Delete them?"
+msgstr "Die Aufzeichnung {0} und alle ihre Messwerte werden endgültig gelöscht. Löschen?"
 
 #: crates/coldplate-ipc/src/graph/kind.rs
 msgid "The logarithm of A to the base B; 0 where there is none."
@@ -17439,6 +17489,11 @@ msgstr "Diese Einstellung des high flow NEXT lässt sich hier nicht ändern."
 msgid "This hotkey comes from an old settings file. Pressing it still loads a device profile. To edit the hotkey, remove the device profile action first. You cannot add it back. You can use a global profile to load a device profile instead."
 msgstr "Dieses Tastenkürzel stammt aus einer alten Einstellungsdatei. Ein Druck darauf lädt weiterhin ein Geräteprofil. Um das Tastenkürzel zu bearbeiten, entfernen Sie zuerst die Geräteprofil-Aktion. Sie lässt sich nicht wieder hinzufügen. Stattdessen können Sie ein Geräteprofil über ein globales Profil laden."
 
+#. {0} is the number of a profile, 1 to 4
+#: crates/coldplate-ui/ui/workflow-backups.slint
+msgid "This import switches to profile {0} but is not stored in it. To store it, press “Save Device Settings Into This Profile” for profile {0} on the Profiles page afterwards."
+msgstr "Dieser Import wechselt zu Profil {0}, wird aber nicht darin gespeichert. Um ihn dort zu speichern, drücken Sie danach auf der Seite „Profile“ bei Profil {0} auf „Geräteeinstellungen in diesem Profil speichern“."
+
 #: collect_devices/source/trial/keep.rs
 msgid "This is another device or another firmware. Nothing was changed."
 msgstr "Dies ist ein anderes Gerät oder eine andere Firmware. Nichts wurde geändert."
@@ -17596,9 +17651,8 @@ msgstr "Dieses Profil könnte den Kühlmittelalarm der D5 NEXT auslösen. Prüfe
 msgid "This profile holds no settings. Save the device settings into it first."
 msgstr "Dieses Profil enthält keine Einstellungen. Speichern Sie zuerst die Geräteeinstellungen darin."
 
-#. the heading of a question before a device profile is switched; the reasons follow
-#: crates/coldplate-engine/src/web/page.js
-#: crates/coldplate-ui/ui/app.slint
+#. a line of the question before a device profile is loaded; the alarms follow
+#: crates/coldplate-engine/src/session/requests.rs
 msgid "This profile would act on the signal output at once."
 msgstr "Dieses Profil würde sofort auf den Signalausgang wirken."
 
@@ -19023,7 +19077,7 @@ msgstr "Warten auf USB-Messwerte. Prüfen Sie die Verbindung und aktualisieren S
 
 #: crates/coldplate-ui/ui/speed-scale.slint
 msgid "Waiting for a sustained speed"
-msgstr "Warten auf eine anhaltende Drehzahl"
+msgstr "Noch kein Spitzenwert"
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Waiting for live readings from this QUADRO."
@@ -21736,7 +21790,9 @@ msgstr "{0}, Firmware {1}, Strukturversion {2}"
 msgid "{0}, from {1}"
 msgstr "{0}, von {1}"
 
+#. the sensor a controller follows and its value now with its unit
 #: crates/coldplate-ui/ui/aquaero.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 msgid "{0}, now {1}"
 msgstr "{0}, jetzt {1}"
 
@@ -21862,6 +21918,11 @@ msgstr "{0}: kann bis auf {1} sinken (derzeit mindestens {2})"
 #: crates/coldplate-device/src/hidraw/clock.rs
 msgid "{0}: cannot keep 200 ms between Coldplate programs, so this program keeps its own 200 ms only: {1}"
 msgstr "{0}: zwischen Coldplate-Programmen lassen sich keine 200 ms Abstand einhalten, daher hält dieses Programm nur seine eigenen 200 ms ein: {1}"
+
+#. shown when somebody typed a number that a setting does not take; {0} is the setting's name, {1} the smallest and {2} the largest value with its unit
+#: crates/coldplate-engine/src/web/page.js
+msgid "{0}: enter a value from {1} to {2}."
+msgstr "{0}: Geben Sie einen Wert von {1} bis {2} ein."
 
 #. {0} is a device, {1} what was left out, such as settings, {2} the reason
 #: collect_devices/source/folder.rs
@@ -22120,3 +22181,8 @@ msgstr "ø {0}"
 #: crates/coldplate-ui/src/controller/highflow.rs
 msgid "“Allow standby without aquabus” is on. Check the Standby page before changing the address."
 msgstr "„Bereitschaftsbetrieb ohne aquabus erlauben“ ist eingeschaltet. Prüfen Sie die Seite „Bereitschaftsbetrieb“, bevor Sie die Adresse ändern."
+
+#. a note under "When no rule holds"; {0} is the name of the default global profile
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
+msgid "“{0}” loads no device profile on this OCTO. When no rule holds, the OCTO keeps the settings it has, even if the water gets warmer. To change that, choose “{0}” above and add an action that loads the device profile with your usual settings. It runs the next time “{0}” is loaded. To change the fans now, choose a profile on the OCTO's Profiles page."
+msgstr "„{0}“ lädt kein Geräteprofil auf diesem OCTO. Trifft keine Regel zu, behält das OCTO seine Einstellungen, auch wenn das Wasser wärmer wird. Um das zu ändern, wählen Sie oben „{0}“ und fügen Sie eine Aktion hinzu, die das Geräteprofil mit Ihren üblichen Einstellungen lädt. Sie wird ausgeführt, wenn „{0}“ das nächste Mal geladen wird. Um die Lüfter sofort umzustellen, wählen Sie auf der Seite „Profile“ des OCTO ein Profil."

@@ -99,8 +99,7 @@ with the collector.
 |---|---|
 | The check | `tools/dev cargo deny check advisories bans licenses sources` reads `deny.toml`. |
 | Its licence | Every licence `deny.toml` allows can be combined with [Coldplate's own](#licence). |
-| `about.toml` | The licences cargo-about may pick, for `tools/third-party-notices.sh`, where a crate offers a choice. Keep the list in step with `deny.toml`. Its `clarify` blocks name the one `LICENSE` of aws-lc-rs and aws-lc-sys by checksum. The script stops when one is stale. |
-| The order in `about.toml` | Of the licences a crate offers, cargo-about takes the first listed. So MPL-2.0, the LGPL versions and GPL-2.0-or-later stay last. |
+| `about.toml` | The licences cargo-about may pick for `tools/third-party-notices.sh`. Keep the list in step with `deny.toml`. It takes the first one listed that a crate offers, so MPL-2.0, the LGPL versions and GPL-2.0-or-later stay last. |
 | After dependencies change | Run `tools/third-party-notices.sh`. It writes `THIRD-PARTY-NOTICES.md`: every crate the packages are built from, with the text of its licence. |
 | The advisory `deny.toml` ignores | `RUSTSEC-2026-0543`: chrono is flagged as unmaintained, with no fixed version. Slint depends on it as well. |
 
@@ -145,9 +144,8 @@ Coldplate controls cooling hardware, and a wrong setting can stop a pump.
 
 ## Before you open a pull request
 
-[Test parallel branches together](tools/streams/README.md). Run affected
-checks during development and before pushing. Reuse passes for unchanged
-inputs, features, flags and toolchains.
+Run affected checks during development and before pushing. Reuse passes
+for unchanged inputs, features, flags and toolchains.
 
 ```sh
 tools/setup-dev-container.sh        # once
@@ -161,11 +159,7 @@ the checkout for the fuzzer's inputs.
 Integrate base changes before final checks. For packages, releases or
 uncertain coverage, run `tools/check-changed.py --full`.
 Use `--list` to preview the selection. `tools/dev --help` explains shared
-build slots and saved dependencies. Waiting builds start in order of
-arrival. One passes another if that delays nobody. It may also pass if no
-build runs and the other lacks memory, or while the other has reached its
-own limit of builds. A `cargo build`, `check` or `clippy` with nothing to
-compile needs no slot. Use no lock of your own around them.
+build slots and saved dependencies. Use no lock of your own around them.
 
 While working on the window, name it: `tools/dev cargo … -p coldplate-ui`
 checks, lints or runs it in seconds with little RAM. The program in
@@ -207,7 +201,6 @@ pull request use the normal build. `COLDPLATE_CARGO_LIVE=0` makes one too.
   three sections. The template says when.
 - **[Review the interface](docs/12_interface-review.md)** when the window
   changes. A maintainer can check a reference you cannot access.
-  Everyone follows the same review process.
 - **Keep screenshots private** during review. Leave them out of pull
   request descriptions and comments. Only reviewed demo pictures for
   documentation belong in commits.
@@ -216,6 +209,28 @@ pull request use the normal build. `COLDPLATE_CARGO_LIVE=0` makes one too.
   Sentence length and word budgets are advisory. Check facts against the implementation.
 - **Leave `CHANGELOG.md` alone.** It is written at
   [release time](docs/08_releasing.md).
+
+## What gets fixed
+
+Fix what people meet. Reading code always turns up something that could
+go wrong.
+
+- **Proof first.** A fix starts from a user's report, or from ordinary
+  steps in the window that you carried out and saw fail. Put in no fault
+  by hand. A review finding needs the same proof.
+- **A second fault.** A risk to cooling that needs a second fault is
+  parked, not fixed.
+- **Parked** means one line for the maintainers: what could happen and
+  what it would take. Add no fix, test or issue. The project owner may
+  revive it.
+- **Keep a fix small.** A fault a user reported has no limit. Any other
+  fix stops at about 150 changed lines, or when it needs a new lock or
+  recovery file. Cut it to the smallest fix for the case you saw. If it
+  is still larger, two independent reviewers decide. Park it unless both
+  say it should go on.
+- **Hardware someone has.** Two devices of one model get no new work
+  until [an owner reports them](https://github.com/sknowledge1/Coldplate/issues/224).
+  What works today stays.
 
 ## What blocks a merge
 
@@ -230,10 +245,10 @@ Ship working features. What a person would not do is not taken care of.
 - **Cooling and settings take priority.** Keep credible risks of lost
   cooling or settings in the affected workflow open until checked.
   Block a confirmed risk in ordinary use even if main has it too.
-- **Drop what a person would not meet.** Add no test, fix or issue for it.
+- **[Park](#what-gets-fixed) what a person would not meet.**
 - **One review** lists every blocker. One recheck covers those fixes.
-  Of any new findings, fix only what a user is
-  [likely to encounter](AGENTS.md#code).
+  Of any new findings, fix only what
+  [the reviewer's count](AGENTS.md#code) keeps.
 - **Security** reports follow [SECURITY.md](SECURITY.md).
 
 ## How checks reach GitHub

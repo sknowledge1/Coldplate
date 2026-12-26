@@ -142,7 +142,6 @@ It prints a fresh private results folder. Keep the pictures and logs there.
 ```sh
 COLDPLATE_CARGO_LIVE=0 tools/dev cargo build --locked --offline -p coldplate-ui -p coldplate-engine
 python3 -B tools/verify/demo.py --curve --theme dark --language de
-python3 -B tools/verify/demo.py --round-trip
 ```
 
 The curve walk selects Sensor 2 on OCTO fan 8, cancels the picker, checks
@@ -150,17 +149,10 @@ the selection, chooses Water Temperature and reopens it. Each decision
 has a picture and a list of controls under `window/`. Try both themes and
 both languages. A demo run cannot approve a picture or prove a device write.
 
-The round trip opens the real service on two simulated farbwerk 360s.
-It changes the second controller's brightness, restarts, restores the
-previous value and restarts again. Read the three sets of pictures under
-`save/`, `undo/` and `verify/`. The service trace in `sim/timeline.jsonl`
-shows which controller received each write. Both reports must match the
-original bytes at the end. This tests service recovery in simulation.
-Actual LED output and persistence across power loss need hardware.
-
 For interactive use, run `python3 -B tools/verify/demo.py --page fans --fan 8`
 and enter one line at a time. `--size 1600x2200` shows a long page whole.
-Use `--service` alone to explore the simulated lighting controllers. Input
+Use `--service` alone to explore two simulated farbwerk 360s with the real
+service. `sim/timeline.jsonl` shows which controller received each write. Input
 ends on `quit`, end of file or a ten-minute timeout.
 
 ```text
@@ -184,28 +176,14 @@ record. Use the normal build for verification: `COLDPLATE_CARGO_LIVE=0`.
 Verification runs locally. A maintainer checks the proposed merge
 against the current base and records an independent review. The local
 publisher sends the **Check** result to GitHub for that revision.
-A missing result holds the merge. The review may start beside the checks.
-The reviewer approves only after reading their results. The review and the
-checks cover the same revision. A change to the base or head requires a
-fresh comparison.
+A missing result holds the merge. A first review of the source comes
+before the checks. The reviewer approves only after reading their
+results. The review and the checks cover the same revision. A change to
+the base or head requires a fresh comparison.
 
-One exception saves rounds when several changes are ready together. A
-change may be verified and reviewed on top of the one ahead of it before
-that one merges. Up to three such changes can follow one that was verified
-normally. Each keeps both results if:
-
-- It merges without a conflict, and the real merge has the same files and
-  diff as the tested one.
-- Only the squashes of the changes ahead reached `main`, each exactly as
-  reviewed.
-- The checking tools, build environment, tested binaries, title and
-  description are unchanged.
-- The evidence is less than 24 hours old.
-- The changes ahead that merged since then leave `rust-toolchain.toml`,
-  `tools/dev`, `.cargo/` and the AppImage container file alone. A new
-  `Cargo.lock` is part of the files and binaries compared above.
-
-Otherwise verify and review it again.
+A change tested on top of the ones ahead of it keeps both results for up to
+24 hours if the real merge has the same files and diff. The Check summary
+then names the tested revision.
 
 Rust changes also need a workspace build with the minimum version in
 `Cargo.toml` and the dependency policy check. Test the bench commands
