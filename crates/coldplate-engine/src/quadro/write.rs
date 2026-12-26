@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
-use std::sync::Weak;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Weak};
 use std::thread;
 
 use coldplate_device::hidraw::{self, Found};
@@ -22,6 +23,7 @@ trait Port {
     fn read(&self, like: &Report) -> Result<Report, String>;
     fn keep(&mut self, before: &Report, after: &Report) -> Result<(), String>;
     fn write_and_check(&mut self, settings: &Report) -> Result<(), String>;
+    fn written(&self);
     fn wait(&self);
     fn save(&mut self) -> Result<(), String>;
 }
@@ -41,6 +43,7 @@ fn apply(port: &mut impl Port, before: &Report, after: Report) -> Result<Report,
         reason = "a QUADRO write, once the original is kept and unchanged"
     )]
     port.write_and_check(&after)?;
+    port.written();
     port.wait();
     port.check().map_err(|_| uncertain())?;
     if port.read(&after).map_err(|_| uncertain())? != after {
@@ -64,6 +67,7 @@ struct Hardware {
     connection: Weak<()>,
     folder: PathBuf,
     device: Quadro,
+    written: Arc<AtomicBool>,
 }
 
 impl Hardware {
@@ -152,6 +156,10 @@ impl Port for Hardware {
         .map_err(|e| format!("{} {e}", uncertain()))
     }
 
+    fn written(&self) {
+        self.written.store(true, Ordering::Relaxed);
+    }
+
     fn wait(&self) {
         thread::sleep(SAVE_DELAY);
     }
@@ -178,6 +186,7 @@ pub(super) fn run(
     expected: Status,
     connection: Weak<()>,
     folder: PathBuf,
+    written: Arc<AtomicBool>,
     before: Report,
     after: Report,
 ) -> Result<Report, String> {
@@ -189,12 +198,15 @@ pub(super) fn run(
         connection,
         folder,
         device,
+        written,
     };
     apply(&mut port, &before, after)
 }
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use super::*;
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::quadro::{
@@ -218,6 +230,7 @@ mod tests {
         kept: Option<Report>,
         writes: usize,
         saves: usize,
+        reported: Cell<bool>,
         failure: Failure,
     }
 
@@ -232,6 +245,7 @@ mod tests {
                 kept: None,
                 writes: 0,
                 saves: 0,
+                reported: Cell::new(false),
                 failure,
             }
         }
@@ -268,7 +282,13 @@ mod tests {
             }
             Ok(())
         }
-        fn wait(&self) {}
+        fn written(&self) {
+            assert_eq!(self.writes, self.saves + 1);
+            self.reported.set(true);
+        }
+        fn wait(&self) {
+            assert!(self.reported.get());
+        }
         fn save(&mut self) -> Result<(), String> {
             self.saves += 1;
             if self.failure == Failure::Save {
@@ -319,6 +339,7 @@ mod tests {
                 (port.writes, port.saves, result.is_ok()),
                 (1, saves, success)
             );
+            assert_eq!(port.reported.get(), failure != Failure::ReadBack);
         }
         bytes[3] = 28;
         bytes[0x3bd] = 2;
@@ -327,6 +348,7 @@ mod tests {
         port.live = Report::Settings(Settings::from_report(&bytes).unwrap());
         assert!(apply(&mut port, &before, after).is_err());
         assert_eq!((port.writes, port.saves), (0, 0));
+        assert!(!port.reported.get());
     }
 
     #[test]
