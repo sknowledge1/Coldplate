@@ -98,15 +98,6 @@ impl Access<'_> {
         Ok(found)
     }
 
-    fn check(self, found: &Found) -> CommandResult {
-        if self.select(&hidraw::nodes(USB_VENDOR_ID)?).ok() != Some(found) {
-            return Err(
-                tr("The selected aquaero changed. Check the System page and try again.").into(),
-            );
-        }
-        Ok(())
-    }
-
     fn check_firmware(self, status: Option<&[u8]>) -> CommandResult {
         const HEARD: listen::Heard = listen::Heard {
             name: "aquaero",
@@ -140,7 +131,6 @@ impl Access<'_> {
         let device = Aquaero::open_read_only(node).map_err(|error| {
             hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install)
         })?;
-        self.check(found)?;
         Ok((device, found.clone()))
     }
 }
@@ -160,7 +150,6 @@ fn open(access: Access<'_>) -> Result<Reports, Box<dyn Error>> {
         Err(error) => return Err(error.into()),
     };
     access.check_firmware(status.as_deref())?;
-    access.check(&found)?;
     let settings = device.read_settings_report().map_err(|error| {
         // i18n: {0} is a device file such as /dev/hidraw3, {1} the reason
         trf(
@@ -168,7 +157,6 @@ fn open(access: Access<'_>) -> Result<Reports, Box<dyn Error>> {
             &[&device.path().display(), &error],
         )
     })?;
-    access.check(&found)?;
     Ok(Reports {
         device,
         found,
@@ -473,7 +461,7 @@ type TemperatureLine = fn(usize, &str) -> String;
 
 fn status(serial: Option<&str>) -> CommandResult {
     let access = Access(serial);
-    let (mut device, found) = access.connect()?;
+    let (mut device, _) = access.connect()?;
     let report = device.read_status_report(STATUS_TIMEOUT).map_err(|error| {
         // i18n: {0} is a device file such as /dev/hidraw3, {1} the reason
         trf(
@@ -481,7 +469,6 @@ fn status(serial: Option<&str>) -> CommandResult {
             &[&device.path().display(), &error],
         )
     })?;
-    access.check(&found)?;
     let readings = Readings::from_report(&report)?;
     let centi = |raw: f64| format!("{:.2}", raw / 100.0);
 
