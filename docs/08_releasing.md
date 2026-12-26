@@ -15,8 +15,8 @@ The updater checks signatures against
 4. Update `CHANGELOG.md` in [Common Changelog](https://common-changelog.org)
    form: one short imperative line per change, with its pull request or commit.
    Check it with `python3 tools/lint-changelog.py`. Check
-   [every page](../tools/verify/README.md#review-the-window) in light and
-   dark mode. Update the release in
+   every page in light and dark mode, drawn by
+   [this script](../tools/page-pictures.sh). Update the release in
    `packaging/*.metainfo.xml`. Update the version and file names in
    `README.md`, [05_telemetry.md](05_telemetry.md), the [user guide](01_user-guide.md)
    and [the command line](10_command-line.md).
