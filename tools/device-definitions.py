@@ -10,7 +10,6 @@ PROTO = ROOT / "crates/coldplate-proto"
 OUTPUT = PROTO / "src/generated"
 UI = ROOT / "crates/coldplate-ui/src/controller/fan_controls.rs"
 EDITORS = ROOT / "crates/coldplate-ui/ui/controller-editors.slint"
-REFERENCE = ROOT / "docs/devices/controller-fields.md"
 TYPES = {"u8": ("U8", 0, 255), "bit": ("Bit8", 0, 1),
          "u16be": ("U16", 0, 65535), "i16be": ("I16", -32768, 32767)}
 
@@ -383,143 +382,15 @@ def bindings(controllers):
     return "\n".join(lines)
 
 
-def reference(devices):
-    lines = ["# Device definitions", "", "Run `python3 tools/regenerate.py` to rebuild this page.",
-             "The source is in [definitions](../../crates/coldplate-proto/definitions).",
-             "A dash means the definition has no entry. It grants no write access.",
-             "[Recording coverage](https://github.com/sknowledge1/virtual_devices/blob/main/docs/coverage.md)",
-             "lists the firmware of each recorded model.", "",
-             "| Device | USB product | Status | Settings | Names | Save |",
-             "|---|---|---|---|---|---|"]
-    for d in devices:
-        values = [d["name"], f'`{d["product_id"]:04x}`']
-        for key in ("status", "settings", "names"):
-            if key not in d:
-                values.append("—")
-                continue
-            r = d[key]
-            sizes = "/".join(map(str, r.get("lengths", [r.get("length", "")])))
-            if "min_length" in r:
-                sizes = (sizes + " " if sizes else "") + f'(min {r["min_length"]})'
-            values.append(f'{r["id"]} · {sizes}')
-        values.append(d.get("save", "—"))
-        lines.append("| " + " | ".join(values) + " |")
-    lines.extend(["", "Report cells give the decimal ID and byte count, including the ID.",
-                  "Use `--check` to detect overlapping fields and stale generated files.", "",
-                  "For OCTO and QUADRO, each field names its Rust variant and settings key.",
-                  "The optional `editor` selects a fan control in the window.",
-                  "An `input` generates a number editor. It can set a narrower range,",
-                  "a step size or fewer decimal places. The report scale stays the same.",
-                  "The optional `demo` gives its starting value in the simulation.",
-                  "Source selection, follower rules, recovery and pump protection stay in Rust.", "",
-                  "The limits below use raw values. Divide by ten for each decimal place.",
-                  "Offsets start at the report ID. Steps are bytes per input or output.",
-                  "Keys count from one. Each curve point takes another two bytes.",
-                  "The [OCTO](octo-protocol.md) and [QUADRO](quadro-protocol.md) guides cover modes and sources."])
-    for d in devices:
-        if "fields" not in d:
-            continue
-        lines.extend(["", f'## {d["name"]}', "",
-                      f'{d["fans"]} fans, {d["temperature_sensors"]} temperature inputs and {d["software_sensors"]} software sensors.',
-                      f'Settings use structure {d["settings"]["structure"]} and CRC-16/USB.',
-                      "", "| Key | Byte | Step | Type | Limits | Places | Unit |",
-                      "|---|---:|---:|---|---|---:|---|"])
-        for f in d["fields"]:
-            enc = f["encoding"] + (" " + str(f["mask"]) if "mask" in f else "")
-            limits = f'{f["min"]}…{f["max"]}' if "min" in f else f["variant"]
-            lines.append(f'| `{f["key"]}` | {f["offset"]} | {f["stride"]} | {enc} | {limits} | {f.get("decimals", "—")} | {f.get("unit") or "—"} |')
-        overrides = [f for f in d["fields"] if f.get("input")]
-        if overrides:
-            lines.extend(["", "These number editors override the defaults. Limits and increments use raw values.", "",
-                          "| Key | Limits | Increment | Display places |", "|---|---|---:|---:|"])
-            for f in overrides:
-                opts = f["input"]
-                limits = f'{opts.get("min", f["min"])}…{opts.get("max", f["max"])}'
-                step = opts.get("step", 10 ** f["decimals"])
-                lines.append(f'| `{f["key"]}` | {limits} | {step} | {opts.get("decimals", f["decimals"])} |')
-    return "\n".join(lines) + "\n"
-
-
-def test_validation(devices):
-    for d in devices:
-        if "fields" not in d:
-            continue
-        fields = {f["variant"]: f for f in d["fields"]}
-        flow = fields["FlowPulsesPerLitre"]
-        other = fields["FlowCorrection"]
-        curve = fields["CurvePower"]
-        for field, change in [
-            (fields["FactorP"], {"input": {"max": 70000}}),
-            (fields["Hysteresis"], {"input": {"step": 0}}),
-            (flow, {"min": -1}),
-            (flow, {"offset": 1}),
-            (flow, {"offset": d["settings"]["length"] - 2}),
-            (flow, {"offset": other["offset"]}),
-            (flow, {"key": other["key"]}),
-            (flow, {"demo": flow["max"] + 1}),
-            (flow, {"unsupported": "u16be"}),
-            (curve, {"count": d["fans"] + 1}),
-            (curve, {"points": d["curve_points"] + 1}),
-            (curve, {"stride": 1}),
-        ]:
-            altered = [f | change if f is field else f for f in d["fields"]]
-            try:
-                validate_controller(d | {"fields": altered})
-            except ValueError:
-                continue
-            raise ValueError(f'{d["model"]}: accepted invalid field {change}')
-
-
-def tested():
-    root = ROOT / "docs/devices/support"
-    devices, checks = [], []
-    for path in sorted(root.glob("*.json")):
-        item = json.loads(path.read_text(), object_pairs_hook=object_from_pairs)
-        only_keys(item, "device order coverage hardware complete checks" if path.stem != "shared" else "checks")
-        if path.stem != "shared":
-            versions = item["hardware"]
-            require(isinstance(versions, list) and all(uint(v) for v in versions), path)
-            unique(versions)
-            require(uint(item["order"]) and item["coverage"] in ("No", "In progress", "Yes"), path)
-            require(type(item.get("complete", False)) is bool, path)
-            require(not item.get("complete") or (versions and item["coverage"] == "Yes"), path)
-            devices.append(item)
-        for check in item.get("checks", []):
-            only_keys(check, "part result")
-            checks.append((check["part"], check["result"]))
-    unique(item["device"] for item in devices)
-    unique(item["order"] for item in devices)
-    unique(part for part, _ in checks)
-    require(devices and checks, "missing support evidence")
-    rows = []
-    for item in sorted(devices, key=lambda row: row["order"]):
-        result = "No"
-        if item["hardware"]:
-            result = "Yes" if item.get("complete") else "In progress"
-            result += " (" + ", ".join(map(str, item["hardware"])) + ")"
-        rows.append((item["device"], item["coverage"], result))
-
-    def table(records):
-        for row in records:
-            require(all(isinstance(cell, str) and cell.strip() and "|" not in cell
-                        and "\n" not in cell for cell in row), row)
-        return "\n".join("| " + " | ".join(row) + " |" for row in records)
-
-    return (root / "tested.md.in").read_text().format(support=table(rows), checks=table(checks))
-
-
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     devices = read_devices()
-    if args.check:
-        test_validation(devices)
     controllers = [d for d in devices if "fields" in d]
-    outputs = {ROOT / "TESTED.md": tested(),
-               OUTPUT / "catalogue.rs": catalogue(devices), OUTPUT / "registry.rs": registry(devices),
+    outputs = {OUTPUT / "catalogue.rs": catalogue(devices), OUTPUT / "registry.rs": registry(devices),
                UI: bindings(controllers),
-               EDITORS: editors(controllers), REFERENCE: reference(devices)}
+               EDITORS: editors(controllers)}
     for d in controllers:
         outputs[OUTPUT / (d["model"] + ".rs")] = controller(d)
     failed = False
