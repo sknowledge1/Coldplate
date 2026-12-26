@@ -16667,6 +16667,10 @@ msgstr "Der gespeicherte Endwert von Drehzahlbalken und Diagramm. Er gilt, solan
 msgid "The saved maximum of the speed bar and chart. With Automatic on, it applies until a peak is recorded. Then both end just above the peak. It does not limit the fan."
 msgstr "Der gespeicherte Endwert von Drehzahlbalken und Diagramm. Ist „Automatisch“ eingeschaltet, gilt er, bis ein Spitzenwert aufgezeichnet ist. Danach enden beide knapp über dem Spitzenwert. Er begrenzt den Lüfter nicht."
 
+#: crates/coldplate-ui/src/controller/settings/accounts.rs
+msgid "The saved password was removed because the server or the user name changed. Enter it again. Until then, messages through this account can fail."
+msgstr "Das gespeicherte Passwort wurde entfernt, weil sich der Server oder der Benutzername geändert hat. Geben Sie es erneut ein. Bis dahin können Nachrichten über dieses Konto fehlschlagen."
+
 #: crates/coldplate-ui/src/controller/quadro/feeds.rs
 msgid "The saved source has no usable temperature."
 msgstr "Die gespeicherte Quelle hat keine verwendbare Temperatur."

@@ -1,3 +1,5 @@
+use coldplate_ipc::{AccountKind, Accounts};
+
 use super::*;
 
 #[test]
@@ -589,6 +591,165 @@ fn starting_a_pump_through_its_leader_needs_both_answers_for_the_same_edit() {
     assert_eq!(handle(&mut f, confirmed).reply, [Event::Done]);
     assert_eq!(fan8_power(&f.port), 5000);
     assert_eq!(f.port.log, ["write settings"]);
+}
+
+fn two_accounts_with_an_alarm_each() -> Fixture {
+    let mut f = fixture();
+    let accounts = Accounts {
+        mail: vec![MailAccount {
+            name: "mail".into(),
+            server: "mail.example.org".into(),
+            password: "correct horse".into(),
+            ..MailAccount::default()
+        }],
+        mqtt: vec![MqttAccount {
+            name: "mqtt".into(),
+            server: "broker.example.org".into(),
+            password: "battery staple".into(),
+            ..MqttAccount::default()
+        }],
+        ..Accounts::default()
+    };
+    accounts_shown(&mut f, accounts);
+    let never = graph_of(vec![Block::new(2, Kind::Constant { value: 0.0 }, 0.0, 0.0)]);
+    let mail = OutputAction {
+        action: Action::Email {
+            account: "mail".into(),
+            to: "me@example.org".into(),
+            to_name: String::new(),
+            subject: "Water too warm".into(),
+            text: String::new(),
+            data: Vec::new(),
+        },
+        ..shutting_down("Mail me", never)
+    };
+    let mqtt = OutputAction {
+        name: "Publish".into(),
+        action: Action::Mqtt {
+            account: "mqtt".into(),
+            topic: "alarm".into(),
+            payload: "Water too warm".into(),
+            retain: false,
+            form: Default::default(),
+            data: Vec::new(),
+        },
+        ..mail.clone()
+    };
+    let actions = vec![mail, mqtt];
+    let reply = handle(&mut f, Request::SetActions { actions }).reply;
+    assert_eq!(reply, [Event::Done]);
+    f
+}
+
+fn accounts_shown(f: &mut Fixture, accounts: Accounts) -> Vec<Event> {
+    let outcome = handle(f, Request::SetAccounts { accounts });
+    assert_eq!(outcome.reply, [Event::Done]);
+    outcome.broadcast
+}
+
+fn sent_by_hand(f: &mut Fixture) -> Vec<String> {
+    f.done.borrow_mut().clear();
+    for index in [0, 1] {
+        handle(f, Request::RunAction { index });
+    }
+    f.done.borrow().clone()
+}
+
+#[test]
+fn a_renamed_account_keeps_its_password_and_its_alarm_messages() {
+    let mut f = two_accounts_with_an_alarm_each();
+    let sent = [
+        "mail via mail.example.org: Water too warm",
+        "mqtt via broker.example.org alarm",
+    ];
+    assert_eq!(sent_by_hand(&mut f), sent);
+
+    let mut seen = f.session.config.accounts.without_passwords();
+    seen.mail[0].name = "Home mail".into();
+    let events = accounts_shown(&mut f, seen.clone());
+    assert!(matches!(
+        events.as_slice(),
+        [Event::Accounts { .. }, Event::Actions { .. }]
+    ));
+    seen.mqtt[0].name = "Home broker".into();
+    accounts_shown(&mut f, seen);
+
+    let stored = Config::load(&f.config_path).unwrap().accounts;
+    assert_eq!(stored.mail[0].name, "Home mail");
+    assert_eq!(stored.mail[0].password, "correct horse");
+    assert_eq!(stored.mqtt[0].name, "Home broker");
+    assert_eq!(stored.mqtt[0].password, "battery staple");
+    assert_eq!(sent_by_hand(&mut f), sent);
+}
+
+#[test]
+fn a_changed_server_or_user_name_forgets_the_password_until_it_is_entered_again() {
+    let mut f = two_accounts_with_an_alarm_each();
+    let mut seen = f.session.config.accounts.without_passwords();
+    seen.mail[0].user = "me".into();
+    seen.mqtt[0].user = "me".into();
+    accounts_shown(&mut f, seen.clone());
+    let stored = |f: &Fixture| Config::load(&f.config_path).unwrap().accounts;
+    assert_eq!(stored(&f).mail[0].password, "correct horse");
+
+    seen.mail[0].server = "mail.example.com".into();
+    seen.mqtt[0].user = "you".into();
+    let events = accounts_shown(&mut f, seen.clone());
+    let [Event::Accounts { accounts: shown }] = events.as_slice() else {
+        panic!("{events:?}");
+    };
+    assert!(shown.mail[0].password_forgotten && shown.mqtt[0].password_forgotten);
+    seen.mail[0].name = "Work".into();
+    accounts_shown(&mut f, seen.clone());
+    seen.mail[0].server = "mail.example.org".into();
+    accounts_shown(&mut f, seen.clone());
+    for (password, forgotten) in [
+        (
+            &stored(&f).mail[0].password,
+            stored(&f).mail[0].password_forgotten,
+        ),
+        (
+            &stored(&f).mqtt[0].password,
+            stored(&f).mqtt[0].password_forgotten,
+        ),
+    ] {
+        assert_eq!((password.as_str(), forgotten), ("", true));
+    }
+
+    seen.mail[0].password = "new horse".into();
+    accounts_shown(&mut f, seen);
+    let mail = &stored(&f).mail[0];
+    assert_eq!(
+        (mail.password.as_str(), mail.password_forgotten),
+        ("new horse", false)
+    );
+}
+
+#[test]
+fn a_new_account_never_gets_a_name_an_action_still_uses() {
+    let f = two_accounts_with_an_alarm_each();
+    let actions = &f.session.config.play.actions;
+    let mut accounts = Accounts::default();
+    for kind in [AccountKind::Mail, AccountKind::Mqtt] {
+        let stem = accounts.unused_name(kind, &[]);
+        assert_eq!(accounts.unused_name(kind, actions), format!("{stem}-2"));
+    }
+    accounts.mail.push(MailAccount {
+        name: "mail-2".into(),
+        ..MailAccount::default()
+    });
+    assert_eq!(accounts.unused_name(AccountKind::Mail, actions), "mail-3");
+}
+
+#[test]
+fn another_account_in_the_place_of_a_removed_one_gets_no_password() {
+    let mut f = two_accounts_with_an_alarm_each();
+    let mut seen = f.session.config.accounts.without_passwords();
+    seen.mail[0].name = "Work".into();
+    seen.mail[0].server = "mail.example.com".into();
+    accounts_shown(&mut f, seen);
+    assert!(f.session.config.accounts.mail[0].password.is_empty());
+    assert_eq!(sent_by_hand(&mut f), ["mqtt via broker.example.org alarm"]);
 }
 
 #[test]
