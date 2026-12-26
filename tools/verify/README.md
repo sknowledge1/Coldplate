@@ -3,7 +3,7 @@
 Run these tools from a linked checkout with Python 3.11 or later.
 Keep reports, inputs and screenshots private.
 
-`visual.py --capture`, `demo.py` and `lab.py run` need the maintainer's
+`visual.py --capture` and `demo.py` need the maintainer's
 private test harness. Everyone else can use `coldplate --demo --snapshot FILE`.
 
 ## Reuse a result
@@ -72,66 +72,9 @@ read times and QUADRO's time-dependent readings. Without it, check these
 by hand. Set `COLDPLATE_FAKETIME_LIB` to its shared library if needed.
 The tool marks changed regions and writes `review.json`.
 A nonzero exit needs investigation. Compare equivalent displays and renderers.
-Review new pages and every release manually. Use `--release` for the full set.
+Review new pages and every release manually.
 
-An approved `.expect.json` beside a picture can name `scroll_to` targets
-for a capture after scrolling. Each target must fit in the frame.
-For a planned text change, supply a `labels` entry with `text`, `box`,
-`measured_width` and `measured_height` in pixels.
-Only matching accessible text inside a large enough rectangle gets an exemption.
-
-Reviews try the GPU. Large reviews start on the CPU during GPU setup.
 Keep the executable name `coldplate` for AT-SPI.
-
-## Restore a build artifact from VRAM
-
-Snapshot one trusted regular file up to 2 GiB.
-Use new paths on a filesystem with hard links.
-
-```sh
-python3 -B tools/verify/vram.py target/debug/coldplate --to "$first/coldplate" --to "$second/coldplate"
-```
-
-Each copy preserves permissions and modification time after SHA-256 verification.
-`--stdin` accepts paths until EOF or 60 idle seconds.
-
-## Choose a processor
-
-Both tools take `--backend auto`, `gpu` or `cpu`.
-GPU mode requires OpenCL, `nvidia-smi` and one NVIDIA GPU below 95 °C with 4 GiB free.
-Several checks can share it.
-Auto falls back to Pillow or the unchanged source.
-Set `COLDPLATE_GPU=0` to disable acceleration.
-
-```sh
-COLDPLATE_TEST_GPU=1 python3 -B tools/verify/test_verify.py
-```
-
-## Inspect simulated devices
-
-```sh
-python3 -B tools/verify/lab.py catalogue
-python3 -B tools/verify/lab.py diff "$before" "$after"
-python3 -B tools/verify/lab.py run quadro "$steps"
-```
-
-The catalogue reads request and event definitions from the IPC crate.
-The diff shows byte offsets in two binary reports.
-Service runs need the local paired simulator, Bubblewrap and debug service and CLI binaries.
-Choose `quadro`, `aquaero`, `d5next` or `highflow`.
-A steps file contains a JSON array.
-
-```json
-[
-  {"send":{"type":"read-quadro-settings","query":1},"device":"target","until":"quadro-settings"},
-  "restore"
-]
-```
-
-Use `peer` for the second simulated device.
-QUADRO also supports separate `["faults"]` and `["patterns"]` runs.
-The runner checks both original reports and prints the result path.
-Use `--fresh` to repeat a matching scenario.
 
 ## Drive one window
 
