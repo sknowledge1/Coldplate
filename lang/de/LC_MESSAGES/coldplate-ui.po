@@ -7761,8 +7761,8 @@ msgstr "LED-Steuerung {0} ist kein leerer Platz. Wählen Sie einen Platz ohne ge
 
 #. error printed by coldplatectl; {0} is a controller number from 1 to 20
 #: crates/coldplate-proto/src/farbwerk360/settings.rs
-msgid "LED controller {0} is not in use. To add one, duplicate a controller that is in use."
-msgstr "LED-Steuerung {0} ist nicht in Betrieb. Um eine hinzuzufügen, duplizieren Sie eine LED-Steuerung, die in Betrieb ist."
+msgid "LED controller {0} is not in use. To add one, duplicate a controller that is in use. The copy goes into the next empty slot."
+msgstr "LED-Steuerung {0} ist nicht in Betrieb. Um eine hinzuzufügen, duplizieren Sie eine LED-Steuerung, die in Betrieb ist. Die Kopie belegt den nächsten freien Platz."
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "LED controller {0} keeps the same effect. This slot used LEDs {1}–{2}."

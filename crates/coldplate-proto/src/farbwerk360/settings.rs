@@ -435,7 +435,7 @@ impl fmt::Display for SetError {
             }
             // i18n: error printed by coldplatectl; {0} is a controller number from 1 to 20
             Self::NotInUse(controller) => f.write_str(&trf(
-                "LED controller {0} is not in use. To add one, duplicate a controller that is in use.",
+                "LED controller {0} is not in use. To add one, duplicate a controller that is in use. The copy goes into the next empty slot.",
                 &[&controller.number()],
             )),
             Self::NotBlank(controller) => write!(
