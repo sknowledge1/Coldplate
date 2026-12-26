@@ -6287,6 +6287,21 @@ msgstr "Folgt dem Eingang, steigt aber pro Sekunde höchstens um den Anstieg und
 msgid "Follows {0}"
 msgstr "Folgt {0}"
 
+#. why a fan output runs at its speed; {0} is the fan it follows, {1} the sensor or fan that one follows, {2} the sensor's value now with its unit
+#: crates/coldplate-ui/ui/fan-parts.slint
+msgid "Follows {0}, which follows {1}, now {2}."
+msgstr "Folgt {0} und damit {1}, jetzt {2}."
+
+#. why a fan output runs at its speed; {0} is the fan it follows, {1} the sensor or fan that one follows
+#: crates/coldplate-ui/ui/fan-parts.slint
+msgid "Follows {0}, which follows {1}."
+msgstr "Folgt {0} und damit {1}."
+
+#. why a fan output runs at its speed; {0} is the fan it follows, {1} that fan's fixed power in percent
+#: crates/coldplate-ui/ui/fan-parts.slint
+msgid "Follows {0}, which has a power preset of {1} %."
+msgstr "Folgt {0} mit einer Leistungsvorgabe von {1} %."
+
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 msgid "Font size"
@@ -15149,6 +15164,12 @@ msgstr "Der Computer ist aufgewacht. Ausgabeaktionen, die warnen, warten {0} s."
 msgid "The connected devices do not show both a flow and the speed of a pump on its own output, so nothing is sent."
 msgstr "Den angeschlossenen Geräten fehlt ein Durchfluss oder die Drehzahl einer Pumpe an einem eigenen Ausgang, daher wird nichts gesendet."
 
+#. below the target temperature of a fan's or pump's controller; people take the target for an upper limit
+#: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/controller-output.slint
+msgid "The controller aims for this temperature, but it can still get warmer."
+msgstr "Der Regler strebt diese Temperatur an, es kann aber trotzdem wärmer werden."
+
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 #: crates/coldplatectl/src/farbwerk360.rs
 msgid "The controller comes back with every setting the backup holds for it, including hidden ones."
@@ -21769,7 +21790,9 @@ msgstr "{0}, Firmware {1}, Strukturversion {2}"
 msgid "{0}, from {1}"
 msgstr "{0}, von {1}"
 
+#. the sensor a controller follows and its value now with its unit
 #: crates/coldplate-ui/ui/aquaero.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 msgid "{0}, now {1}"
 msgstr "{0}, jetzt {1}"
 
