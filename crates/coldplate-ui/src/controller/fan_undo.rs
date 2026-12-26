@@ -1,6 +1,7 @@
 use std::time::Instant;
 
 use coldplate_engine::fan_undo::FanUndo;
+use coldplate_ipc::Request;
 use coldplate_proto::octo::Settings;
 
 use super::Controller;
@@ -12,6 +13,23 @@ impl Controller {
             self.fan_undo = FanUndo::after(last, before, &after, Instant::now());
         }
         self.shown = Some(after);
+    }
+
+    pub(super) fn end_fan_undo(&mut self, request: &Request) {
+        let newer = matches!(
+            request,
+            Request::SetName { .. }
+                | Request::MarkPump { .. }
+                | Request::SetOverride { .. }
+                | Request::LinkOverride { .. }
+                | Request::SetSpeedScale { .. }
+                | Request::CopyFanToProfiles { .. }
+                | Request::SwitchProfile { .. }
+                | Request::KeepDeviceSettings { .. }
+        );
+        if newer && self.fan_undo.take().is_some() {
+            self.refresh_static();
+        }
     }
 
     pub(super) fn undo_fan(&mut self) {

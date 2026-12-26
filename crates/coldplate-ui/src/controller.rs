@@ -606,9 +606,7 @@ impl Controller {
             if let (Some(device), Some(notice)) = (&this.device, &this.changed_notice) {
                 let request =
                     coldplate_ipc::octo::keep_settings(this.protocol, &device.serial, notice);
-                this.fan_undo = None;
                 this.send(request, Awaiting::Other);
-                this.refresh_static();
             }
         });
         connect!(c, octo, on_save_profile, |this, profile| this
@@ -1116,6 +1114,7 @@ impl Controller {
         if self.held_back(&request, &kind) {
             return;
         }
+        self.end_fan_undo(&request);
         if let Some(backend) = &self.backend {
             backend.send(request);
             self.awaiting.push_back(kind);
@@ -2420,10 +2419,8 @@ impl Controller {
         let request =
             coldplate_ipc::octo::put_profile_back(self.protocol, &device.serial, notice, false);
         let sent = Awaiting::PutBack(device.serial.clone(), notice.clone());
-        self.fan_undo = None;
         self.send_pending();
         self.send(request, sent);
-        self.refresh_static();
     }
 
     fn profile_request(&mut self, profile: i32, switch: bool) {

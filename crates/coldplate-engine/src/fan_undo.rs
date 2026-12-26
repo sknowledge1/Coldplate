@@ -3,6 +3,8 @@ use std::time::{Duration, Instant};
 use coldplate_ipc::octo::fan_of;
 use coldplate_proto::octo::{Difference, Fan, Setting, Settings};
 
+use crate::fans::follows_itself;
+
 const ONE_CHANGE: Duration = Duration::from_secs(3);
 
 pub struct FanUndo {
@@ -60,7 +62,12 @@ impl FanUndo {
     }
 
     pub fn back(&self, settings: &Settings) -> Option<Vec<(Setting, i32)>> {
-        self.holds(settings).then(|| self.first())
+        let mut after = settings.clone();
+        for (setting, value) in self.first() {
+            after.set(setting, value).ok()?;
+        }
+        let ring = Fan::all().any(|fan| follows_itself(&after, fan, after.get(Setting::Mode(fan))));
+        (self.holds(settings) && !ring).then(|| self.first())
     }
 
     fn first(&self) -> Vec<(Setting, i32)> {
@@ -74,7 +81,7 @@ impl FanUndo {
         self.changes
             .iter()
             .any(|change| fan_of(change.setting) == Some(fan))
-            && self.holds(settings)
+            && self.back(settings).is_some()
     }
 }
 
@@ -82,7 +89,7 @@ impl FanUndo {
 mod tests {
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::octo::{
-        CurvePoint, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STRUCTURE_VERSION,
+        CurvePoint, FanMode, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STRUCTURE_VERSION,
     };
 
     use super::*;
@@ -125,6 +132,19 @@ mod tests {
         let step = FanUndo::after(Some(step), &more, &most, later).unwrap();
         assert_eq!(step.first(), [(power, 6200)]);
         assert!(FanUndo::after(Some(step), &most, &more, later + ONE_CHANGE).is_none());
+    }
+
+    #[test]
+    fn a_fan_is_not_put_back_into_a_ring() {
+        let [one, three] = [1, 3].map(|number| Fan::from_number(number).unwrap());
+        let follow = |fan: Fan| i32::from(FanMode::Follows(fan));
+        let start = with(&blank(), &[(Setting::Mode(one), follow(three))]);
+        let preset = with(&start, &[(Setting::Mode(one), 0)]);
+        let step = FanUndo::after(None, &start, &preset, Instant::now()).unwrap();
+        assert!(step.offered(&preset, one));
+        let taken = with(&preset, &[(Setting::Mode(three), follow(one))]);
+        assert!(!step.offered(&taken, one));
+        assert!(step.back(&taken).is_none());
     }
 
     #[test]
