@@ -6170,6 +6170,11 @@ msgstr "Filter"
 msgid "Find My Pull Request"
 msgstr "Pull Request suchen"
 
+#. a hint inside the empty search field above the list of values; it finds values and folders by name
+#: crates/coldplate-ui/ui/value-tree.slint
+msgid "Find a value or folder"
+msgstr "Wert oder Ordner suchen"
+
 #: crates/coldplate-engine/src/server.rs
 msgid "Finish any pending save or alarm recovery and stop the separate service for this OCTO before switching to it."
 msgstr "Schließen Sie ein ausstehendes Speichern oder Wiedereinschalten von Alarmen ab und beenden Sie den separaten Dienst für dieses OCTO, bevor Sie zu ihm wechseln."
@@ -9731,6 +9736,11 @@ msgstr "Sonst weicht nichts ab. Nichts geschrieben."
 msgid "Nothing feeds this software sensor."
 msgstr "Nichts speist diesen Softwaresensor."
 
+#. shown while a log that holds no readings is switched off
+#: crates/coldplate-ui/src/controller/data.rs
+msgid "Nothing has been logged yet. Logging is off."
+msgstr "Es wurde noch nichts aufgezeichnet. Die Aufzeichnung ist ausgeschaltet."
+
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Nothing has been logged yet. The service writes the log, also while this window is closed."
 msgstr "Es wurde noch nichts aufgezeichnet. Der Dienst schreibt die Aufzeichnung, auch während dieses Fenster geschlossen ist."
@@ -10018,7 +10028,7 @@ msgstr "Offsets und Hysterese bleiben in Kelvin. Exporte behalten die gemessene 
 
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "Older"
-msgstr "Älter"
+msgstr "Ältere"
 
 #. the label of the days of the week a condition holds on: "On: Mon Tue Wed"
 #: crates/coldplate-ui/src/controller/aquaero.rs
@@ -12807,6 +12817,7 @@ msgstr "Gerätesicherung des farbwerk 360 speichern"
 msgid "Save high flow NEXT Backup"
 msgstr "Gerätesicherung des high flow NEXT speichern"
 
+#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/device-backups.slint
 msgid "Save one page at a time, then return to System for the next."
 msgstr "Speichern Sie jeweils eine Seite und kehren Sie dann für die nächste zu „System“ zurück."
@@ -12909,6 +12920,7 @@ msgstr "Die Einstellungen werden gespeichert …"
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/farbwerk.slint
 #: crates/coldplate-ui/ui/highflow.slint
+#: crates/coldplate-ui/ui/quadro-fans.slint
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "Saving…"
 msgstr "Wird gespeichert …"
@@ -16309,6 +16321,11 @@ msgstr "Die neue Kalibrierung könnte einen Alarm auslösen, oder der Messwert f
 msgid "The new power comes from the file."
 msgstr "Die neue Leistung stammt aus der Datei."
 
+#. after a failed save; the person had already prepared another change on the same page
+#: crates/coldplate-ui/src/controller/quadro.rs
+msgid "The next change you prepared was not sent."
+msgstr "Ihre nächste, bereits vorbereitete Änderung wurde nicht gesendet."
+
 #: collect_devices/source/collector.slint
 msgid "The next step installs Coldplate’s udev rule. Your system asks for the administrator password once."
 msgstr "Der nächste Schritt installiert die udev-Regel von Coldplate. Ihr System fragt einmal nach dem Administratorpasswort."
@@ -17934,6 +17951,11 @@ msgstr "Dies ist noch nicht an echter Hardware getestet. Beenden Sie andere Prog
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "This limit exceeds the rated maximum coolant temperature of {0}."
 msgstr "Dieser Grenzwert liegt über der zulässigen Höchsttemperatur des Kühlmittels von {0}."
+
+#. {0} is a date with the time of day; shown while the log is switched off
+#: crates/coldplate-ui/src/controller/data.rs
+msgid "This log begins {0}. Logging is off."
+msgstr "Diese Aufzeichnung beginnt am {0}. Sie ist ausgeschaltet."
 
 #. {0} is a date with the time of day
 #: crates/coldplate-ui/src/controller/data.rs
@@ -22688,6 +22710,13 @@ msgstr "„Eingestellte Leistung“ eines aquaero 4 ist eine gespeicherte Einste
 #: crates/coldplate-engine/src/session/overrides.rs
 msgid "“Set power” of an aquaero 4 is a stored setting, not a measured output, so it cannot trigger an output action that sets an input or loads a profile."
 msgstr "„Eingestellte Leistung“ eines aquaero 4 ist eine gespeicherte Einstellung, keine gemessene Leistung. Sie kann daher keine Ausgabeaktion auslösen, die einen Eingabewert setzt oder ein Profil lädt."
+
+#. {0} is a name the user gave, in the quotation marks of the language
+#: crates/coldplate-ui/src/controller/d5next/names.rs
+#: crates/coldplate-ui/src/controller/name_copies.rs
+#: crates/coldplate-ui/src/controller/quadro/names.rs
+msgid "“{0}”"
+msgstr "„{0}“"
 
 #. a note under "When no rule holds"; {0} is the name of the default global profile
 #: crates/coldplate-ui/src/controller/settings/profiles.rs
