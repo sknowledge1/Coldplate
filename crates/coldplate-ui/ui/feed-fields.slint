@@ -37,7 +37,9 @@ export component FeedFields inherits VerticalLayout {
     FeedRow {
         label: @tr("Data source");
         Picker {
-            width: 330px;
+            min-width: 130px;
+            preferred-width: 330px;
+            list-width: 330px;
             label: @tr("Data source");
             choices: root.sources;
             choice: root.feed.source;
