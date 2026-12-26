@@ -598,6 +598,8 @@ content. An open page reloads itself when that hash or the language
 changes. The service prepares updates only while a page is open.
 A page in the background closes its stream after ten seconds and
 reconnects as soon as it is shown.
+The stream is sent as gzip to a client that accepts it, and every update
+leaves at once.
 
 The web password stays in the URL fragment. Requests use HMAC-SHA256
 over session, count, method, path and body. Accept each count once

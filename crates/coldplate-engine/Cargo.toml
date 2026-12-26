@@ -24,6 +24,7 @@ coldplate-device.workspace = true
 coldplate-ipc.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 clap = { version = "4.6", features = ["derive"] }
+flate2 = "1.1"
 libc = "0.2"
 ksni = { version = "0.3.7", default-features = false, features = ["async-io", "blocking"] }
 libloading = "0.9"
