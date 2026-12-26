@@ -1,5 +1,6 @@
 <!-- One problem per pull request. The title names the area and the result in at most 72 characters. -->
 <!-- Update this description during review. Check it against the final diff before merging. -->
+<!-- Write each paragraph and list item on one line. GitHub shows every line break. -->
 <!-- Small change? Up to 30 changed lines that leave the window, device writes and compatibility alone. -->
 <!-- Then write "Small change." here and keep only Why, What this changes and How it was checked. -->
 <!-- In the short form include any AI or source credits under How it was checked. -->
