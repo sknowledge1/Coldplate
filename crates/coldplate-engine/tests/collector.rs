@@ -221,6 +221,41 @@ fn every_package_offers_the_same_collector() {
 }
 
 #[test]
+fn the_collector_starts_without_the_appimages_own_libraries() {
+    const INSIDE: &str = "COLDPLATE_TEST_LIBRARIES";
+    let own = std::env::current_exe().unwrap();
+    let folder = own.parent().unwrap();
+    if std::env::var_os(INSIDE).is_none() {
+        let libraries = std::env::join_paths([&folder.join("lib"), Path::new("/opt/own")]).unwrap();
+        let told = std::process::Command::new(&own)
+            .args([
+                "--exact",
+                "the_collector_starts_without_the_appimages_own_libraries",
+            ])
+            .env_remove("FLATPAK_ID")
+            .env(INSIDE, "1")
+            .env("APPIMAGE", &own)
+            .env("APPDIR", folder)
+            .env("LD_LIBRARY_PATH", libraries)
+            .output()
+            .unwrap();
+        assert!(told.status.success(), "{told:?}");
+        return;
+    }
+    let command = Program::named("/bin/true".into()).command().unwrap();
+    let set = |name: &str| {
+        command
+            .get_envs()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| value.map(|value| value.to_owned()))
+    };
+    assert_eq!(set("LD_LIBRARY_PATH"), Some(Some("/opt/own".into())));
+    for name in ["APPDIR", "APPIMAGE", "ARGV0", "OWD"] {
+        assert_eq!(set(name), Some(None), "{name}");
+    }
+}
+
+#[test]
 fn in_a_flatpak_each_start_the_window_waits_for_has_its_own_folder() {
     const INSIDE: &str = "COLDPLATE_TEST_OWN_FOLDER";
     let own = std::env::current_exe().unwrap();
