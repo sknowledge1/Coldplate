@@ -1,7 +1,7 @@
 use std::env;
 use std::fs::{self, File};
 use std::io::{self, Read as _};
-use std::os::unix::fs::MetadataExt as _;
+use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -215,6 +215,28 @@ impl Shelf {
 }
 
 #[derive(Debug)]
+pub struct OwnFolder(PathBuf);
+
+impl OwnFolder {
+    fn new() -> io::Result<Self> {
+        let mut number = 0_u32;
+        loop {
+            let folder = env::temp_dir().join(format!("coldplate-collector-{number}"));
+            match fs::DirBuilder::new().mode(0o700).create(&folder) {
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => number += 1,
+                made => return made.map(|()| Self(folder)),
+            }
+        }
+    }
+}
+
+impl Drop for OwnFolder {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[derive(Debug)]
 pub struct Program {
     path: PathBuf,
     held: Option<File>,
@@ -239,11 +261,24 @@ impl Program {
             fcntl_setfd(held, FdFlags::empty())?;
         }
         let mut command = Command::new(&self.path);
-        if Kind::own() == Some(Kind::Flatpak) && self.is_appimage() {
+        if self.unpacks() {
             command.arg("--appimage-extract-and-run");
         }
         package::outside(&mut command);
         Ok(command)
+    }
+
+    pub fn command_apart(&self) -> io::Result<(Command, Option<OwnFolder>)> {
+        let mut command = self.command()?;
+        let folder = self.unpacks().then(OwnFolder::new).transpose()?;
+        if let Some(OwnFolder(path)) = &folder {
+            command.env("TMPDIR", path);
+        }
+        Ok((command, folder))
+    }
+
+    fn unpacks(&self) -> bool {
+        Kind::own() == Some(Kind::Flatpak) && self.is_appimage()
     }
 
     fn is_appimage(&self) -> bool {
@@ -254,9 +289,8 @@ impl Program {
     }
 
     pub fn unfinished(&self) -> Option<bool> {
-        let mut child = self
-            .command()
-            .ok()?
+        let (mut command, _folder) = self.command_apart().ok()?;
+        let mut child = command
             .arg("--status")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())

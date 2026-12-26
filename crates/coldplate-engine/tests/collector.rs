@@ -1,6 +1,7 @@
 use std::fs;
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::net::{TcpListener, TcpStream};
+use std::os::unix::fs::FileExt as _;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -10,7 +11,7 @@ use aws_lc_rs::digest::{SHA256, digest};
 use coldplate_engine::collector::{Collector, Offer, Ready, Step, offer, remove, unfinished};
 use coldplate_engine::update::from_store;
 use coldplate_ipc::APP_ID;
-use coldplate_ipc::collector::{Shelf, hexadecimal, program_name, sums_name};
+use coldplate_ipc::collector::{Program, Shelf, hexadecimal, program_name, sums_name};
 use coldplate_ipc::package::Kind;
 use semver::Version;
 use serde_json::json;
@@ -217,6 +218,58 @@ fn every_package_offers_the_same_collector() {
             .unwrap();
         assert!(told.status.success(), "{package}: {told:?}");
     }
+}
+
+#[test]
+fn in_a_flatpak_each_start_the_window_waits_for_has_its_own_folder() {
+    const INSIDE: &str = "COLDPLATE_TEST_OWN_FOLDER";
+    let own = std::env::current_exe().unwrap();
+    let Some(base) = std::env::var_os(INSIDE) else {
+        for flatpak in [true, false] {
+            let base = tempfile::tempdir().unwrap();
+            let mut here = std::process::Command::new(&own);
+            here.args([
+                "--exact",
+                "in_a_flatpak_each_start_the_window_waits_for_has_its_own_folder",
+            ]);
+            here.env_remove("FLATPAK_ID")
+                .env("TMPDIR", base.path())
+                .env(INSIDE, base.path());
+            if flatpak {
+                here.env("FLATPAK_ID", APP_ID);
+            }
+            let told = here.output().unwrap();
+            assert!(told.status.success(), "{flatpak}: {told:?}");
+        }
+        return;
+    };
+    let base = Path::new(&base);
+    let image = base.join("collector.AppImage");
+    fs::copy(&own, &image).unwrap();
+    let file = fs::File::options().write(true).open(&image).unwrap();
+    file.write_all_at(b"AI\x02", 8).unwrap();
+    drop(file);
+    let folders = || fs::read_dir(base).unwrap().count() - 1;
+    let program = Program::named(image);
+    let start = || {
+        let (command, folder) = program.command_apart().unwrap();
+        let set = command.get_envs().find(|(name, _)| *name == "TMPDIR");
+        (set.map(|(_, path)| path.unwrap().to_owned()), folder)
+    };
+    let (first, second) = (start(), start());
+    if std::env::var_os("FLATPAK_ID").is_none() {
+        assert!(first.0.is_none() && second.0.is_none() && folders() == 0);
+        return;
+    }
+    let (one, two) = (first.0.unwrap(), second.0.unwrap());
+    fs::write(Path::new(&one).join("unpacked"), "").unwrap();
+    fs::write(Path::new(&two).join("unpacked"), "").unwrap();
+    assert_eq!(program.unfinished(), None);
+    assert_eq!(folders(), 2);
+    drop(first.1);
+    assert!(!Path::new(&one).exists() && Path::new(&two).join("unpacked").exists());
+    drop(second.1);
+    assert_eq!(folders(), 0);
 }
 
 #[test]

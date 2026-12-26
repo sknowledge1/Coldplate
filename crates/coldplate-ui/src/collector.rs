@@ -251,9 +251,9 @@ fn start(window: &AppWindow, ready: Result<Ready, String>) {
     let started = ready.and_then(|ready| {
         let dark = window.global::<crate::Theme>().get_dark();
         let wanted = SEEN.with_borrow(|seen| seen.wanted.clone());
-        let mut command = ready
+        let (mut command, folder) = ready
             .program
-            .command()
+            .command_apart()
             .map_err(|error| not_opened(&error))?;
         words(
             &mut command,
@@ -265,9 +265,9 @@ fn start(window: &AppWindow, ready: Result<Ready, String>) {
             .stdin(Stdio::null())
             .spawn()
             .map_err(|error| not_opened(&error))?;
-        Ok((child, ready.version, ready.problem))
+        Ok((child, folder, ready.version, ready.problem))
     });
-    let (mut child, version, problem) = match started {
+    let (mut child, folder, version, problem) = match started {
         Ok(started) => started,
         Err(problem) => {
             change(window, |seen| {
@@ -291,6 +291,7 @@ fn start(window: &AppWindow, ready: Result<Ready, String>) {
     let weak = window.as_weak();
     thread::spawn(move || {
         let ended = child.wait();
+        drop(folder);
         let _ = weak.upgrade_in_event_loop(move |window| {
             change(&window, |seen| {
                 seen.open = seen.open.saturating_sub(1);
