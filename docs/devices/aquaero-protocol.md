@@ -25,6 +25,11 @@ Numbered records below use n starting at 1.
 | 2, “aquaero Device” | Only this interface carries these reports and needs hidraw (pyquaero `usb.py`, pyaquaero). Kernel identification uses HID collections. [Descriptors in #144](https://github.com/sknowledge1/Coldplate/issues/144#issuecomment-7486164520) show only interrupt IN `0x83`. |
 | Other two | Keyboard/mouse and system control. `coldplatectl probe` lists all three. |
 
+Since Linux 7.3.5 (`b7743c6dbe3a`) the driver turns down the sensor
+interface of some units. `0fa2474dd3d0` takes it back from 7.4-rc5.
+See external issues [114](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/114) and [115](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/115). Secure Boot refuses the external
+driver until its key is enrolled ([issue 111](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/111)).
+
 | Reports seen in #13 and #144 | ID (bytes including ID) |
 |---|---|
 | Input | `0x01` (871 on 2009, 903 on 2104), `0x03` (8), `0x0C` (1038) |

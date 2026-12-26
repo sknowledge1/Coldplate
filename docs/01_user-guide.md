@@ -200,14 +200,8 @@ After a crash, the event log of the next start shows the service's last
 message, if it left one. It leaves out your home folder and long numbers. Check it before
 sharing.
 
-You can share a virtual copy of your devices for our tests in two ways.
-
-- [Without a Windows VM](../CONTRIBUTING.md#without-a-windows-vm), choose **Help → Create Device Report**.
-  The collector asks before it tests or sends anything. While it tests a device,
-  Coldplate cannot see it. If you use Flatpak, run the optional tests
-  with the standalone AppImage.
-- [With a Windows VM](../CONTRIBUTING.md#with-a-windows-vm), use the Linux recorder.
-  It also records what the controls in the Windows software change.
+To share a virtual copy of your devices for our tests, choose **Help → Create Device Report**.
+See the steps [without](../CONTRIBUTING.md#without-a-windows-vm) or [with a Windows VM](../CONTRIBUTING.md#with-a-windows-vm).
 
 ### OCTO
 
