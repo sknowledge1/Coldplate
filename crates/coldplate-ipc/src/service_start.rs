@@ -122,7 +122,7 @@ fn program() -> Option<Vec<OsString>> {
         Some(package::Kind::Flatpak) => None,
         Some(package::Kind::AppImage) => {
             let image = PathBuf::from(std::env::var_os("APPIMAGE")?);
-            (image.is_file() && mounted(Path::new(&std::env::var_os("APPDIR")?)))
+            (image.is_file() && mounted(&package::mount()?))
                 .then(|| vec![image.into(), "coldplated".into()])
         }
         None => Some(vec![beside().into()]),

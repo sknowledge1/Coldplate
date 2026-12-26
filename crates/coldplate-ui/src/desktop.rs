@@ -161,7 +161,7 @@ impl OnDesktop {
 
     pub fn show(&mut self, page: &str) -> std::io::Result<()> {
         self.clear();
-        let child = Command::new(std::env::current_exe()?)
+        let child = coldplate_ipc::package::own_program(std::env::current_exe()?)
             .arg("--desktop")
             .arg(page)
             .stdin(Stdio::null())
