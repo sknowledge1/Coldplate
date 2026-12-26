@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.9.0] - 2026-12-26
+
+_A later version removes the `coldplatectl` commands that change QUADRO, high flow NEXT and farbwerk 360 settings._
+
+### Changed
+
+- Ask before an OCTO change or a profile loaded by hand slows a marked pump ([#651](https://github.com/sknowledge1/Coldplate/pull/651), [#655](https://github.com/sknowledge1/Coldplate/pull/655), [#663](https://github.com/sknowledge1/Coldplate/pull/663), [#664](https://github.com/sknowledge1/Coldplate/pull/664), [#666](https://github.com/sknowledge1/Coldplate/pull/666))
+- Refuse numbers outside the limits instead of changing them, in the window and web page ([#646](https://github.com/sknowledge1/Coldplate/pull/646), [#661](https://github.com/sknowledge1/Coldplate/pull/661), [#674](https://github.com/sknowledge1/Coldplate/pull/674))
+- Turn two D5 NEXT Display switches round to match the Windows software; settings stay ([#612](https://github.com/sknowledge1/Coldplate/pull/612))
+- Draw D5 NEXT curves wide; pick its flow sensor, set offsets by slider, untested on a pump ([#605](https://github.com/sknowledge1/Coldplate/pull/605), [#628](https://github.com/sknowledge1/Coldplate/pull/628))
+- Open OCTO targets and RGBpx colours in side panels, with one strip open at a time ([#606](https://github.com/sknowledge1/Coldplate/pull/606), [#620](https://github.com/sknowledge1/Coldplate/pull/620), [#638](https://github.com/sknowledge1/Coldplate/pull/638))
+- Edit QUADRO names, limits and power in place, untested on hardware; pick LEDs on a strip ([#639](https://github.com/sknowledge1/Coldplate/pull/639), [#642](https://github.com/sknowledge1/Coldplate/pull/642), [#706](https://github.com/sknowledge1/Coldplate/pull/706), [#711](https://github.com/sknowledge1/Coldplate/pull/711), [#717](https://github.com/sknowledge1/Coldplate/pull/717))
+- Open lists at the chosen entry, value lists unfiltered and new page elements in view ([#714](https://github.com/sknowledge1/Coldplate/pull/714), [#715](https://github.com/sknowledge1/Coldplate/pull/715), [#716](https://github.com/sknowledge1/Coldplate/pull/716))
+- Name an Out block's sensor or action; pick a source with a plus on an empty QUADRO sensor ([#719](https://github.com/sknowledge1/Coldplate/pull/719), [#720](https://github.com/sknowledge1/Coldplate/pull/720))
+- Download less for updates and for the live readings of the web page ([#692](https://github.com/sknowledge1/Coldplate/pull/692), [#713](https://github.com/sknowledge1/Coldplate/pull/713))
+- Use less processor time for alarms, gauges, charts, Home Assistant and screen sharing ([#678](https://github.com/sknowledge1/Coldplate/pull/678), [#679](https://github.com/sknowledge1/Coldplate/pull/679), [#680](https://github.com/sknowledge1/Coldplate/pull/680), [#681](https://github.com/sknowledge1/Coldplate/pull/681), [#683](https://github.com/sknowledge1/Coldplate/pull/683), [#687](https://github.com/sknowledge1/Coldplate/pull/687))
+
+### Added
+
+- Say what a following fan reacts to; sort a typed QUADRO curve point in ([#684](https://github.com/sknowledge1/Coldplate/pull/684))
+- Return to the last AppImage if a new one fails at its start, from the next update on ([#659](https://github.com/sknowledge1/Coldplate/pull/659))
+- Read an aquaero 4's temperatures, flow and fan speeds, untested on hardware ([#682](https://github.com/sknowledge1/Coldplate/pull/682))
+- Show all aquaero controllers in use on one page; chart a fan's power over five minutes ([#644](https://github.com/sknowledge1/Coldplate/pull/644), [#685](https://github.com/sknowledge1/Coldplate/pull/685))
+- Edit the timeout and fallback of an aquaero's software sensors, untested on hardware ([#611](https://github.com/sknowledge1/Coldplate/pull/611))
+- Name a D5 NEXT's outputs and sensors, untested on a pump; allow longer profile names ([#643](https://github.com/sknowledge1/Coldplate/pull/643), [#704](https://github.com/sknowledge1/Coldplate/pull/704))
+
+### Fixed
+
+- Forget a mail or MQTT password if its server or user name changes; keep it on a rename ([`a1a6004`](https://github.com/sknowledge1/Coldplate/commit/a1a60047efdd8d1e997167e523a613170fe38d9d))
+- Keep the AppImage's own library setting from the programs it opens ([`523a5b8`](https://github.com/sknowledge1/Coldplate/commit/523a5b884408603146c9b2243a9af04c71a8e19f))
+- Accept Keep or Put Back after an OCTO fan change; store Retry Save in the profile ([#648](https://github.com/sknowledge1/Coldplate/pull/648), [#660](https://github.com/sknowledge1/Coldplate/pull/660))
+- Keep more typed values and changes when you click elsewhere or close; show failed saves ([#637](https://github.com/sknowledge1/Coldplate/pull/637), [#652](https://github.com/sknowledge1/Coldplate/pull/652), [#654](https://github.com/sknowledge1/Coldplate/pull/654), [#661](https://github.com/sknowledge1/Coldplate/pull/661), [#665](https://github.com/sknowledge1/Coldplate/pull/665))
+- Name the profile an OCTO import belongs to; keep Home Assistant's access after a rename ([#672](https://github.com/sknowledge1/Coldplate/pull/672), [#673](https://github.com/sknowledge1/Coldplate/pull/673))
+- Keep stored values and records over a restart; drop old readings seconds after waking ([#653](https://github.com/sknowledge1/Coldplate/pull/653), [#662](https://github.com/sknowledge1/Coldplate/pull/662), [#667](https://github.com/sknowledge1/Coldplate/pull/667), [#668](https://github.com/sknowledge1/Coldplate/pull/668))
+- Open the window without libxkbcommon-x11, with a slow graphics driver, and sooner ([#649](https://github.com/sknowledge1/Coldplate/pull/649), [#690](https://github.com/sknowledge1/Coldplate/pull/690), [#712](https://github.com/sknowledge1/Coldplate/pull/712))
+- Refuse a software sensor fed by itself; a saved one with no other source gets no value ([#634](https://github.com/sknowledge1/Coldplate/pull/634))
+- Log failed alarm actions and shut down without `gdbus`; give each export its own file ([#632](https://github.com/sknowledge1/Coldplate/pull/632), [#650](https://github.com/sknowledge1/Coldplate/pull/650))
+- Fit long texts; correct chart labels and gradients; make unused modes readable in dark ([#607](https://github.com/sknowledge1/Coldplate/pull/607), [#608](https://github.com/sknowledge1/Coldplate/pull/608), [#618](https://github.com/sknowledge1/Coldplate/pull/618), [#624](https://github.com/sknowledge1/Coldplate/pull/624), [#686](https://github.com/sknowledge1/Coldplate/pull/686), [#707](https://github.com/sknowledge1/Coldplate/pull/707), [#709](https://github.com/sknowledge1/Coldplate/pull/709))
+- Print OCTO software sensors in their own unit in `coldplatectl status` ([#636](https://github.com/sknowledge1/Coldplate/pull/636))
+- Go on with a device report after trouble with a slow pump or one of the devices ([#623](https://github.com/sknowledge1/Coldplate/pull/623), [#635](https://github.com/sknowledge1/Coldplate/pull/635), [#656](https://github.com/sknowledge1/Coldplate/pull/656))
+
 ## [0.8.0] - 2026-12-24
 
 _Coldplate now installs new releases by itself unless switched off, and the OCTO's flow on firmware 1020 reads a tenth of its earlier value._
@@ -301,6 +342,7 @@ _Settings move to `Coldplate` in the documents folder at the first start, and a 
 
 _First release._
 
+[0.9.0]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.9.0
 [0.8.0]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.8.0
 [0.7.0]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.7.0
 [0.6.1]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.6.1

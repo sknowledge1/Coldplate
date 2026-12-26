@@ -9,7 +9,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use coldplate_ipc::{Event, MOST_EVENT_LINE, Request, read_message, service_start, write_message};
+use coldplate_ipc::{
+    Event, MOST_EVENT_LINE, Request, package, read_message, service_start, write_message,
+};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Incoming {
@@ -305,7 +307,7 @@ pub fn launch_service(safe_mode: bool) -> Launch {
         command.args(["coldplated", "run"]);
         command
     } else {
-        let mut command = Command::new(service_start::beside());
+        let mut command = package::own_program(service_start::beside());
         command.arg("run");
         command
     };
