@@ -32,11 +32,20 @@ impl Controller {
                 &tr("0 uses the usual port."),
             )
         };
-        let password_row = |key: &str| {
-            with_help(
-                text_row(key, &tr("New password"), ""),
-                &tr("Leave empty to keep the saved password."),
-            )
+        let password_rows = |rows: &mut Vec<PropRow>, key: &str, user: &str, forgotten: bool| {
+            let row = text_row(key, &tr("New password"), "");
+            if forgotten && !user.is_empty() {
+                rows.push(row);
+                rows.push(note_row(&tr(
+                    "The saved password was removed because the server or the user name changed. Enter it again. \
+                     Until then, messages through this account can fail.",
+                )));
+            } else {
+                rows.push(with_help(
+                    row,
+                    &tr("Leave empty to keep the saved password."),
+                ));
+            }
         };
         for (index, account) in accounts.mail.iter().enumerate() {
             let key = |what: &str| format!("mail{index}-{what}");
@@ -68,7 +77,12 @@ impl Controller {
                 )));
             }
             rows.push(text_row(&key("user"), &tr("User name"), &account.user));
-            rows.push(password_row(&key("password")));
+            password_rows(
+                &mut rows,
+                &key("password"),
+                &account.user,
+                account.password_forgotten,
+            );
             rows.push(text_row(
                 &key("sender-name"),
                 // i18n: the name e-mails are sent under, beside the sender address
@@ -102,7 +116,12 @@ impl Controller {
                 account.tls,
             ));
             rows.push(text_row(&key("user"), &tr("User name"), &account.user));
-            rows.push(password_row(&key("password")));
+            password_rows(
+                &mut rows,
+                &key("password"),
+                &account.user,
+                account.password_forgotten,
+            );
             // i18n: a button; {0} is the topic the test message is published under
             let test = trf(
                 "Send a Test Message to \u{201c}{0}\u{201d}",
@@ -186,12 +205,7 @@ impl Controller {
             (!name.is_empty() && !taken.contains(&name.as_str())).then_some(name)
         };
         if key == "mail-add" {
-            let taken: Vec<&str> = accounts
-                .mail
-                .iter()
-                .map(|account| account.name.as_str())
-                .collect();
-            let name = super::super::data::free_id("mail", &taken);
+            let name = accounts.unused_name(AccountKind::Mail, &self.play.actions);
             accounts.mail.push(MailAccount {
                 name,
                 port: MAIL_PORT,
@@ -199,12 +213,7 @@ impl Controller {
                 ..MailAccount::default()
             });
         } else if key == "mqtt-add" {
-            let taken: Vec<&str> = accounts
-                .mqtt
-                .iter()
-                .map(|account| account.name.as_str())
-                .collect();
-            let name = super::super::data::free_id("mqtt", &taken);
+            let name = accounts.unused_name(AccountKind::Mqtt, &self.play.actions);
             accounts.mqtt.push(MqttAccount {
                 name,
                 port: MQTT_PORT,
