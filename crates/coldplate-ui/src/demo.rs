@@ -56,6 +56,7 @@ use crate::client::{Backend, Deliver, Incoming};
 use crate::firmware::{Firmware, SoftwareSensors};
 
 const HISTORY: u64 = 900;
+const SAVE_DELAY: Duration = Duration::from_millis(3800);
 const DEMO_PORT: u16 = 3194;
 const FULL_SPEED: [f32; 8] = [
     1680.0, 1450.0, 1380.0, 1335.0, 1465.0, 1360.0, 2780.0, 1500.0,
@@ -160,6 +161,19 @@ fn pass(web: &Web, deliver: &Deliver, events: Vec<Event>) {
     }
 }
 
+fn waits(request: &Request, answer: &[Event]) -> bool {
+    let (Request::ReadQuadroSettings { serial, .. }
+    | Request::ApplyQuadroSettings { serial, .. }
+    | Request::ReadQuadroNames { serial, .. }
+    | Request::ApplyQuadroNames { serial, .. }) = request
+    else {
+        return false;
+    };
+    answer.iter().any(
+        |event| matches!(event, Event::QuadroSettings { serial: saving, .. } if saving == serial),
+    )
+}
+
 fn follow_web(web: &mut Web, device: &mut Device, deliver: &Deliver, running: bool) {
     let (mut wanted, password) = device.session.web_wanted();
     wanted.on &= running;
@@ -208,7 +222,14 @@ fn run(
     };
     connect(&mut device);
     let mut running = true;
+    let mut saving: Vec<(Instant, Vec<Event>)> = Vec::new();
     loop {
+        while saving
+            .first()
+            .is_some_and(|(due, _)| Instant::now() >= *due)
+        {
+            pass(&web, deliver, saving.remove(0).1);
+        }
         follow_web(&mut web, &mut device, deliver, running);
         let updates = device.storage_updates();
         if running && !updates.is_empty() {
@@ -218,7 +239,8 @@ fn run(
             let events = device.handle(request);
             pass(&web, deliver, web.answered(&events, Instant::now()));
         }
-        let mut wait = next.saturating_duration_since(Instant::now());
+        let due = saving.first().map_or(next, |(due, _)| next.min(*due));
+        let mut wait = due.saturating_duration_since(Instant::now());
         if device.session.reads_logs() {
             wait = wait.min(Duration::from_millis(20));
         }
@@ -230,7 +252,20 @@ fn run(
         };
         match incoming {
             Ok(Asked::Request(request)) if running => {
-                let events = device.handle(request);
+                let mut events = if saving.iter().any(|(_, answer)| waits(&request, answer)) {
+                    vec![Event::Failed {
+                        message: tr(
+                            "This QUADRO is busy. Wait for it to finish and read it again.",
+                        ),
+                    }]
+                } else {
+                    device.handle(request)
+                };
+                let written = |event: &Event| matches!(event, Event::QuadroWritten { .. });
+                if live && let Some(at) = events.iter().position(written) {
+                    let answer = events.split_off(at + 1);
+                    saving.push((Instant::now() + SAVE_DELAY, answer));
+                }
                 pass(&web, deliver, events);
             }
             Ok(Asked::Web(asking)) if running => {
@@ -248,6 +283,7 @@ fn run(
             }
             Ok(Asked::Request(_) | Asked::Web(_)) => {}
             Ok(Asked::Stop) => {
+                saving.clear();
                 if std::mem::take(&mut running) {
                     deliver(Incoming::Disconnected);
                 }
@@ -2503,27 +2539,34 @@ impl Device {
             if self.session.monitor().quadro
                 && let Some(device) = self.quadros.iter_mut().find(|d| d.serial == *serial)
             {
-                return vec![
-                    Event::Done,
-                    if matches!(
-                        request,
-                        Request::ReadQuadroNames { .. } | Request::ApplyQuadroNames { .. }
-                    ) {
-                        Event::QuadroNames {
+                let (serial, query) = (serial.clone(), *query);
+                let mut events = vec![Event::Done];
+                if matches!(
+                    request,
+                    Request::ReadQuadroNames { .. } | Request::ApplyQuadroNames { .. }
+                ) {
+                    events.push(Event::QuadroNames {
+                        serial,
+                        query,
+                        report: device.answer_names(query, &request),
+                        previous: device.previous_names(),
+                    });
+                } else {
+                    let report = device.answer(query, &request);
+                    if report.is_ok() && matches!(request, Request::ApplyQuadroSettings { .. }) {
+                        events.push(Event::QuadroWritten {
                             serial: serial.clone(),
-                            query: *query,
-                            report: device.answer_names(*query, &request),
-                            previous: device.previous_names(),
-                        }
-                    } else {
-                        Event::QuadroSettings {
-                            serial: serial.clone(),
-                            query: *query,
-                            report: device.answer(*query, &request),
-                            previous: device.previous(),
-                        }
-                    },
-                ];
+                            query,
+                        });
+                    }
+                    events.push(Event::QuadroSettings {
+                        serial,
+                        query,
+                        report,
+                        previous: device.previous(),
+                    });
+                }
+                return events;
             }
             return vec![Event::Failed {
                 message: tr("No QUADRO is available."),

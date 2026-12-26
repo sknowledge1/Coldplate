@@ -259,6 +259,7 @@ impl Controller {
             app.set_setup_error("".into());
             app.set_saved_setup(false);
             app.set_saving_setup(false);
+            app.set_setup_written(false);
             app.set_can_restore_setup(false);
             app.set_setup_problem("".into());
             app.set_reading_setup(false);
@@ -397,7 +398,13 @@ impl Controller {
         }
     }
 
-    pub(super) fn quadro_failed(&mut self, query: u32, message: String) {
+    pub(super) fn quadro_failed(&mut self, query: u32, mut message: String) {
+        let unsent = |edit: &Edit| edit.before != edit.after;
+        if self.quadro.query == query && self.quadro.edit.as_ref().is_some_and(unsent) {
+            message.push(' ');
+            // i18n: after a failed save; the person had already prepared another change on the same page
+            message.push_str(&tr("The next change you prepared was not sent."));
+        }
         let mut naming = self.quadro.view == Some(DeviceView::Names);
         if let Some((target, pending)) = self.quadro.pending.remove(&query) {
             naming |= matches!(pending, Pending::Names(..));
@@ -426,9 +433,40 @@ impl Controller {
             }
             app.set_reading_setup(false);
             app.set_saving_setup(false);
+            app.set_setup_written(false);
+            show_review(&app, &[], &[]);
+            app.set_setup_error("".into());
+            app.set_low_setup(false);
             app.set_fan_setups(ModelRc::default());
             app.set_fan_inputs(ModelRc::default());
             app.set_setup_problem(message.into());
+        }
+    }
+
+    pub(super) fn quadro_written(&mut self, serial: &str, query: u32) {
+        let Some((target, Pending::Settings(edit, DeviceView::Fans))) =
+            self.quadro.pending.get(&query)
+        else {
+            return;
+        };
+        if target.serial != serial
+            || self.quadro.target.as_ref() != Some(target)
+            || self.quadro.view != Some(DeviceView::Fans)
+            || self.quadro.query != query
+            || self.quadro.edit.is_some()
+        {
+            return;
+        }
+        let settings = edit.after.clone();
+        self.quadro.edit = Some(Edit {
+            before: settings.clone(),
+            after: settings,
+        });
+        if let Some(window) = self.window.upgrade() {
+            let app = window.global::<App>();
+            app.set_setup_session(query as i32);
+            app.set_setup_written(true);
+            self.show_setup(&app);
         }
     }
 
@@ -513,10 +551,16 @@ impl Controller {
             self.read_quadro();
             return;
         }
-        self.quadro.edit = Some(Edit {
+        let prepared = self
+            .quadro
+            .edit
+            .take()
+            .filter(|edit| edit.before == settings && edit.after != settings);
+        let drafting = prepared.is_some();
+        self.quadro.edit = Some(prepared.unwrap_or_else(|| Edit {
             before: settings.clone(),
             after: settings,
-        });
+        }));
         self.quadro.flow_small_fittings = false;
         self.quadro.flow_other = false;
         if let Some(window) = self.window.upgrade() {
@@ -528,7 +572,7 @@ impl Controller {
             self.show_quadro_comparison();
             let renamed = std::mem::take(&mut self.quadro.renamed);
             app.set_saved_name(renamed);
-            app.set_saved_setup(written_on.is_some() || renamed);
+            app.set_saved_setup((written_on.is_some() || renamed) && !drafting);
             if app.get_can_name_quadro()
                 && matches!(written_on, Some(DeviceView::Fans | DeviceView::Sensors))
             {
@@ -539,6 +583,8 @@ impl Controller {
                     Request::ReadQuadroNames { serial, query },
                     Awaiting::QuadroNames(query),
                 );
+            } else {
+                app.set_setup_written(false);
             }
         }
     }
@@ -1052,6 +1098,9 @@ impl Controller {
         if self.quadro.view == Some(DeviceView::Names) || app.get_naming() {
             return self.restore_names(undo);
         }
+        if undo && (app.get_saving_setup() || app.get_setup_written()) {
+            return;
+        }
         if self.quadro.comparison.is_some() {
             if !undo {
                 self.quadro.comparison = None;
@@ -1135,6 +1184,8 @@ impl Controller {
             || app.get_other_view() != view
             || !app.get_can_edit_setup()
             || !app.get_service_connected()
+            || app.get_saving_setup()
+            || app.get_setup_written()
             || changes.is_empty()
             || !app.get_setup_error().is_empty()
             || (app.get_low_setup() && !allow_low)
