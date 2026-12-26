@@ -3,6 +3,7 @@
 
 pub mod ampinel;
 pub mod aquaero;
+pub mod aquaero4;
 pub mod aquastream;
 pub mod aquastream_xt;
 #[rustfmt::skip]

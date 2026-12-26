@@ -11,6 +11,7 @@ use coldplate_ipc::{
 use coldplate_proto::octo::{Effect, LedController, STRIP_LEDS, screen_packet};
 
 use super::{Outcome, Port, Session};
+use crate::capture::Picture;
 
 const PERIOD: Duration = Duration::from_millis(32);
 type Rgb = [u8; 3];
@@ -23,33 +24,19 @@ struct Grid {
 }
 
 impl Grid {
-    fn reduce(width: usize, height: usize, rgb: &[u8]) -> Option<Self> {
-        if !(8..=16384).contains(&width)
-            || !(8..=16384).contains(&height)
-            || width * height * 3 != rgb.len()
-        {
+    fn new(picture: Picture) -> Option<Self> {
+        let Picture {
+            columns,
+            rows,
+            blocks,
+        } = picture;
+        if blocks.is_empty() {
             return None;
-        }
-        let (columns, rows) = (width / 8, height / 8);
-        let mut pixels = Vec::with_capacity(columns * rows);
-        let mut sums = vec![[0u16; 3]; columns];
-        for band in rgb.chunks_exact(width * 24) {
-            sums.fill([0; 3]);
-            for line in band.chunks_exact(width * 3) {
-                for (block, sum) in line.as_chunks::<24>().0.iter().zip(&mut sums) {
-                    for p in block.as_chunks::<3>().0 {
-                        sum[0] += u16::from(p[0]);
-                        sum[1] += u16::from(p[1]);
-                        sum[2] += u16::from(p[2]);
-                    }
-                }
-            }
-            pixels.extend(sums.iter().map(|c| c.map(|v| (v / 64) as u8)));
         }
         let mut grid = Self {
             rows,
             columns,
-            pixels,
+            pixels: blocks,
             crop: [0; 2],
         };
         grid.crop = [grid.bar(true, columns / 3), grid.bar(false, rows / 5)];
@@ -199,8 +186,8 @@ impl Screen {
         let worker = Arc::new(Capture::default());
         let input = Arc::clone(&worker);
         crate::threads::spawn("coldplate-screen", move || {
-            let result = crate::capture::run(&input.stop, |w, h, rgb| {
-                let Some(grid) = Grid::reduce(w, h, rgb) else {
+            let result = crate::capture::run(&input.stop, |picture| {
+                let Some(grid) = Grid::new(picture) else {
                     *input.error.lock().unwrap_or_else(PoisonError::into_inner) =
                         Some(tr("Coldplate could not read the shared screen image."));
                     input.stop.store(true, Ordering::Release);
@@ -426,6 +413,7 @@ impl Session {
 impl Screen {
     pub(super) fn frame(&mut self, width: usize, height: usize, rgb: &[u8]) {
         let input = self.worker.get_or_insert_with(Default::default);
-        *input.latest.lock().unwrap() = Some(Arc::new(Grid::reduce(width, height, rgb).unwrap()));
+        let picture = Picture::from_rgb(width, height, rgb);
+        *input.latest.lock().unwrap() = Some(Arc::new(Grid::new(picture).unwrap()));
     }
 }

@@ -680,6 +680,7 @@ mod tests {
 
     #[test]
     fn a_quadro_the_service_can_feed_refuses_direct_writes_until_monitoring_stops() {
+        let _no_program_starts = crate::PROGRAM_STARTS.read().unwrap();
         let path =
             std::env::temp_dir().join(format!("coldplate-fed-quadro-{}", std::process::id()));
         File::create(&path).unwrap();

@@ -123,12 +123,30 @@ impl Controller {
                 ],
                 usize::from(profiles.when_none == WhenNone::Keep),
             ),
+        ];
+        let octo = self
+            .device
+            .as_ref()
+            .map(|device| device.serial.as_str())
+            .filter(|serial| !serial.is_empty());
+        if profiles.default_leaves_settings(octo) {
+            let name = &names[usize::from(profiles.default_or_first()) - 1];
+            // i18n: a note under "When no rule holds"; {0} is the name of the default global profile
+            rules.push(note_row(&trf(
+                "“{0}” loads no device profile on this OCTO. When no rule holds, the OCTO keeps the settings it \
+                 has, even if the water gets warmer. To change that, choose “{0}” above and add an action that \
+                 loads the device profile with your usual settings. It runs the next time “{0}” is loaded. To \
+                 change the fans now, choose a profile on the OCTO's Profiles page.",
+                &[name],
+            )));
+        }
+        rules.extend([
             note_row(&tr(
                 "The first rule in the list whose conditions all hold decides which profile is loaded; when none \
                  does, the choice above decides. A green dot marks a rule that holds now, a red one a rule that \
                  does not, and no dot a rule that was not looked at.",
             )),
-        ];
+        ]);
         for (index, rule) in profiles.rules.iter().enumerate() {
             let title = trf("Rule {0}", &[&(index + 1)]);
             rules.push(match self.play.rules_met.get(index).copied().flatten() {

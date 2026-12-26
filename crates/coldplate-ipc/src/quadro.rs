@@ -506,6 +506,34 @@ pub fn made_curve(
     Ok(made)
 }
 
+pub fn with_curve_temperature(
+    settings: &Settings,
+    fan: Fan,
+    point: CurvePoint,
+    temperature: i32,
+) -> Result<Settings, String> {
+    let points: Vec<_> = CurvePoint::all()
+        .map(|p| {
+            (
+                settings.get(Setting::CurveTemperature(fan, p)),
+                settings.get(Setting::CurvePower(fan, p)),
+            )
+        })
+        .collect();
+    let at = point.index();
+    let moved = curve::with_point(&points, at, (temperature, points[at].1));
+    let mut after = settings.clone();
+    for (p, (temperature, power)) in CurvePoint::all().zip(moved) {
+        for (setting, value) in [
+            (Setting::CurveTemperature(fan, p), temperature),
+            (Setting::CurvePower(fan, p), power),
+        ] {
+            after.set(setting, value).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(after)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1350,6 +1378,53 @@ mod tests {
         ] {
             assert!(checked(&before, &changes, true).is_err());
         }
+    }
+
+    #[test]
+    fn a_curve_temperature_past_its_neighbours_moves_the_point_there() {
+        let mut before = settings();
+        let fan = Fan::from_number(2).unwrap();
+        let point = |number| CurvePoint::from_number(number).unwrap();
+        for p in CurvePoint::all() {
+            let at = p.index() as i32;
+            for (setting, value) in [
+                (Setting::CurveTemperature(fan, p), 2000 + 100 * at),
+                (Setting::CurvePower(fan, p), 1000 + 500 * at),
+            ] {
+                before.set(setting, value).unwrap();
+            }
+        }
+        let after = with_curve_temperature(&before, fan, point(3), 2450).unwrap();
+        let shown: Vec<_> = (2..=6)
+            .map(|n| {
+                (
+                    after.get(Setting::CurveTemperature(fan, point(n))),
+                    after.get(Setting::CurvePower(fan, point(n))),
+                )
+            })
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                (2100, 1500),
+                (2300, 2500),
+                (2400, 3000),
+                (2450, 2000),
+                (2500, 3500)
+            ]
+        );
+        let equal = with_curve_temperature(&before, fan, point(3), 2300).unwrap();
+        assert_eq!(
+            [3, 4].map(|n| (
+                equal.get(Setting::CurveTemperature(fan, point(n))),
+                equal.get(Setting::CurvePower(fan, point(n))),
+            )),
+            [(2300, 2000), (2300, 2500)]
+        );
+        assert_eq!(
+            with_curve_temperature(&before, fan, point(3), 2200).unwrap(),
+            before
+        );
     }
 
     #[test]

@@ -127,6 +127,7 @@ export component RgbpxPage inherits Rectangle {
     property <bool> wheel: Octo.led-settings[6].kind == 4 && Octo.led-settings[6].on;
     property <string> open-colour;
     property <int> colour-row;
+    property <int> removals;
     property <PageArea> area: {
         left: root.absolute-position.x,
         right: root.absolute-position.x + root.width,
@@ -165,6 +166,8 @@ export component RgbpxPage inherits Rectangle {
                             }
 
                             if strip == root.expanded: Button {
+                                property <int> removals: root.removals;
+                                changed removals => { self.show-focus(); }
                                 x: 90px;
                                 text: @tr("Add a Controller");
                                 enabled: room;
@@ -203,6 +206,8 @@ export component RgbpxPage inherits Rectangle {
                     remove-button := Button {
                         text: @tr("Remove the Controller");
                         clicked => {
+                            root.strip = root.expanded;
+                            if self.keyboard { root.removals += 1; }
                             Octo.remove-led(Octo.led-selected);
                         }
                     }

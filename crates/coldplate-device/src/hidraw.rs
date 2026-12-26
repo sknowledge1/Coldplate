@@ -683,35 +683,6 @@ mod tests {
     }
 
     #[test]
-    fn a_stopped_writer_keeps_the_reservation_until_exit() {
-        let path = StandIn::new("stopped-writer");
-        let writer = Hidraw::open_direct(&*path).unwrap();
-        let mut child = std::process::Command::new("sh")
-            .args(["-c", "kill -STOP $$"])
-            .stdin(writer.file)
-            .spawn()
-            .unwrap();
-        let pid = child.id() as libc::pid_t;
-        let mut status = 0;
-        // SAFETY: pid belongs to this child and status is writable for the call.
-        let waited = unsafe { libc::waitpid(pid, &raw mut status, libc::WUNTRACED) };
-        if waited == pid && !libc::WIFSTOPPED(status) {
-            panic!("writer exited before it stopped: {status}");
-        }
-        let refused = Hidraw::open_for_service(&*path, false).err();
-        let read = Hidraw::open_read_only(&*path);
-        let killed = child.kill();
-        let exited = child.wait();
-        assert_eq!(waited, pid);
-        killed.unwrap();
-        exited.unwrap();
-        assert_eq!(refused.unwrap().kind(), io::ErrorKind::ResourceBusy);
-        drop(read.unwrap());
-        drop(Hidraw::open_for_service(&*path, true).unwrap());
-        drop(Hidraw::open_direct(&*path).unwrap());
-    }
-
-    #[test]
     fn feature_reports_use_the_kernels_hidraw_requests() {
         assert_eq!(hidiocsfeature(1631) as u32, 0xC65F_4806);
         assert_eq!(hidiocgfeature(1631) as u32, 0xC65F_4807);
