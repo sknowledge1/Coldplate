@@ -462,8 +462,7 @@ pub(crate) static FAMILIES: &[Family] = &[
                     field(0x12, 2),
                     field(0x18, 1),
                     each(0x19, 4, 4, 4),
-                    field(0x29, 2),
-                    field(0x2D, 2),
+                    field(0x29, 6),
                     each(0x2F, 9, 9, 2),
                     each(0x41, 85, 85, 2),
                     field(0xEB, 2),
@@ -958,8 +957,8 @@ mod tests {
             });
             assert!(explained[at] || !known, "{at:#x}");
         }
-        assert!(explained[0x29] && explained[0x2A]);
-        for open in [0x03..0x06, 0x08..0x09, 0x0E..0x12, 0x14..0x18, 0x2B..0x2D] {
+        assert!((0x29..0x2F).all(|at| explained[at]));
+        for open in [0x03..0x06, 0x08..0x09, 0x0E..0x12, 0x14..0x18] {
             assert!(open.clone().all(|at| !explained[at]), "{open:#x?}");
         }
     }
