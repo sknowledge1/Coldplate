@@ -88,7 +88,7 @@ def key(command, folders, uses, machine, extra=()):
     return digest([command, files, machine])
 
 
-def cached(folder, command, identify, action, fresh=False, valid=None):
+def cached(folder, command, identify, action, fresh=False):
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     token = identify()
     with (folder / (token + ".lock")).open("a") as lock:
@@ -101,7 +101,7 @@ def cached(folder, command, identify, action, fresh=False, valid=None):
             database.execute("CREATE INDEX IF NOT EXISTS by_input ON runs(key)")
             database.execute("CREATE TABLE IF NOT EXISTS hits (key TEXT, at REAL, seconds REAL)")
             prior = database.execute("SELECT code, seconds FROM runs WHERE key=? ORDER BY rowid DESC LIMIT 1", (token,)).fetchone()
-            if prior and prior[0] == 0 and not fresh and (valid is None or valid(token)):
+            if prior and prior[0] == 0 and not fresh:
                 with database:
                     database.execute("INSERT INTO hits VALUES(?,?,?)", (token, time.time(), prior[1]))
                 print("Reused verified inputs", token[:12], flush=True)
