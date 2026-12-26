@@ -1,10 +1,11 @@
-import { App, AquaeroController, AquaeroCurve, ChartData } from "state.slint";
+import { App, AquaeroController, AquaeroCurve, AquaeroInUse, ChartData, FanReadings } from "state.slint";
 import { AreaChart, KeyFocus, SelectableText } from "widgets.slint";
 import { Theme } from "theme.slint";
 
 export global AquaeroDraft {
     in-out property <bool> changed;
     in-out property <bool> feed-review;
+    out property <int> all-in-use: 6;
 }
 
 export component Label inherits SelectableText {
@@ -90,6 +91,174 @@ export component ControllerRow inherits Rectangle {
         clicked => { root.choose(); }
     }
     KeyFocus {
+        activate => { root.choose(); }
+    }
+}
+
+export component ControllerList inherits VerticalLayout {
+    in property <[AquaeroController]> rows;
+    in property <[string]> headings;
+    in property <[float]> shares;
+    in property <string> name: @tr("Controller");
+    in property <bool> selectable;
+    in property <bool> unused;
+    in property <int> selected;
+    in property <int> opened;
+    callback chosen(number: int);
+    Cells {
+        heading: true;
+        name: root.name;
+        values: root.headings;
+        shares: root.shares;
+    }
+    for row[i] in root.rows: VerticalLayout {
+        if row.unused == root.unused && root.selectable: ControllerRow {
+            controller: row;
+            shares: root.shares;
+            selected: root.selected == i + 1;
+            choose => { root.chosen(i + 1); }
+        }
+        if row.unused == root.unused && !root.unused && root.selectable && !row.editable && row.note != "" && root.selected != i + 1: Label {
+            color: Theme.text-dim;
+            text: row.note;
+        }
+        if row.unused == root.unused && !root.selectable: Rectangle {
+            Rectangle {
+                x: -8px;
+                width: parent.width + 16px;
+                border-radius: 3px;
+                background: root.opened == i + 1 ? Theme.tile : transparent;
+            }
+            Cells {
+                name: row.name;
+                values: row.values;
+                shares: root.shares;
+            }
+        }
+    }
+}
+
+component Fact inherits VerticalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <string> reading;
+    min-width: 0px;
+    preferred-width: 0px;
+    alignment: start;
+    spacing: 2px;
+    Text {
+        text: root.label;
+        font-size: 12px;
+        color: Theme.text-dim;
+    }
+    Text {
+        text: root.value;
+        wrap: word-wrap;
+        font-size: 12px;
+        color: Theme.text;
+    }
+    if root.reading != "": Text {
+        text: root.reading;
+        wrap: word-wrap;
+        font-size: 12px;
+        color: Theme.text;
+    }
+}
+
+component Figure inherits Text {
+    in property <int> place;
+    in property <int> per-row;
+    x: mod(root.place, root.per-row) * 72px;
+    y: floor(root.place / root.per-row) * 17px;
+    font-size: 12px;
+    color: Theme.text;
+}
+
+component FanLine inherits VerticalLayout {
+    in property <string> name;
+    in property <FanReadings> fan;
+    property <bool> silent: root.fan.speed-fraction < 0 && root.fan.output-fraction < 0 && root.fan.volts < 0;
+    Text {
+        text: root.name;
+        wrap: word-wrap;
+        font-size: 12px;
+        color: Theme.text;
+    }
+    if root.silent: Text {
+        text: @tr("No recent fan readings.");
+        wrap: word-wrap;
+        font-size: 12px;
+        color: Theme.text-dim;
+    }
+    if !root.silent: Rectangle {
+        property <int> per-row: clamp(floor((self.width + 8px) / 72px), 1, 3);
+        height: ceil(3 / self.per-row) * 17px;
+        Figure { place: 0; per-row: parent.per-row; text: root.fan.speed; }
+        Figure { place: 1; per-row: parent.per-row; text: root.fan.voltage; }
+        Figure { place: 2; per-row: parent.per-row; text: root.fan.output; }
+    }
+}
+
+export component InUseCard inherits Rectangle {
+    in property <AquaeroInUse> controller;
+    in property <string> reading;
+    callback choose();
+    property <bool> known: root.controller.group >= 0;
+    border-radius: 5px;
+    background: root.known && touch.has-hover ? Theme.tile-hover : Theme.tile;
+    accessible-role: button;
+    accessible-label: root.controller.name;
+    accessible-description: root.reading == "" ? root.controller.source : "\{root.controller.source}, \{root.reading}";
+    accessible-enabled: root.known;
+    accessible-action-default => { if root.known { root.choose(); } }
+
+    VerticalLayout {
+        padding: 8px;
+        spacing: 4px;
+        Text {
+            text: root.controller.name;
+            font-size: 14px;
+            font-weight: 600;
+            color: Theme.text;
+        }
+        HorizontalLayout {
+            spacing: 16px;
+            Fact {
+                horizontal-stretch: 0.28;
+                label: !root.known ? @tr("Controller") : root.controller.source == "" ? "" : @tr("Controller source");
+                value: root.known ? root.controller.source : @tr("Coldplate cannot tell which controller this is.");
+                reading: root.reading;
+            }
+            Fact {
+                horizontal-stretch: 0.16;
+                label: root.controller.group == 0 ? @tr("Start") : root.controller.group == 1 ? @tr("Target")
+                    : root.controller.group == 3 ? @tr("fan" => "Power") : "";
+                value: root.controller.setting;
+            }
+            VerticalLayout {
+                horizontal-stretch: 0.56;
+                min-width: 0px;
+                preferred-width: 0px;
+                alignment: start;
+                spacing: 2px;
+                Text {
+                    text: @tr("Outputs");
+                    font-size: 12px;
+                    color: Theme.text-dim;
+                }
+                for slot[i] in root.controller.slots: FanLine {
+                    name: root.controller.fans[i];
+                    fan: App.other-fans[slot - 1];
+                }
+            }
+        }
+    }
+    touch := TouchArea {
+        enabled: root.known;
+        mouse-cursor: self.enabled ? pointer : default;
+        clicked => { root.choose(); }
+    }
+    if root.known: KeyFocus {
         activate => { root.choose(); }
     }
 }

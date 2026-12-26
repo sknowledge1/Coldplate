@@ -139,7 +139,8 @@ export global App {
     in property <AquaeroSetup> aquaero-setup;
     in property <[string]> aquaero-feedback;
     in property <string> aquaero-live-input;
-    in-out property <int> aquaero-group;
+    in-out property <int> aquaero-group: 6;
+    in property <[string]> aquaero-source-readings;
     callback read-aquaero();
     in-out property <int> aquaero-preset;
     in-out property <int> aquaero-target;
