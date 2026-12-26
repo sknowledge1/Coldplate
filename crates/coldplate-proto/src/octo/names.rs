@@ -267,5 +267,7 @@ mod tests {
         }
         seal_report(&mut expected);
         assert_eq!(names.as_report(), expected);
+        assert!(names.set(NameSlot::Flow, "Lüfter").is_err());
+        assert_eq!(names.as_report(), expected);
     }
 }

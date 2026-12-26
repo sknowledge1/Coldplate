@@ -80,7 +80,7 @@ Share a cropped, redacted picture only through an agreed private channel.
 
 If another project says a feature works, you can build it untested. Name
 the project in [`CREDITS.md`](CREDITS.md), and update its
-[device evidence](docs/devices/support) once it is tried on real hardware.
+[device evidence](TESTED.md) once it is tried on real hardware.
 
 ### Licences
 
@@ -140,7 +140,7 @@ Coldplate controls cooling hardware, and a wrong setting can stop a pump.
 - For pump changes, check for one clear confirmation per reviewed change.
   Name outputs that could slow down, including followers. Check fallback,
   import, profile switches, restore and restart. Keep alarm consent separate.
-- Update the [device evidence](docs/devices/support). Run `python3 tools/regenerate.py` before integration.
+- Update the [device evidence](TESTED.md).
 
 ## Before you open a pull request
 

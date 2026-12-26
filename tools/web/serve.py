@@ -2,13 +2,10 @@ import argparse
 import json
 import re
 import shutil
-import sys
 import threading
 from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bench
 
 SOURCE = bench.ROOT / "crates/coldplate-engine/src/web"

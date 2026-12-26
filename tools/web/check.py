@@ -7,7 +7,6 @@ import traceback
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bench
 import browser
 import serve
@@ -26,9 +25,9 @@ OCTO = "S.topics.fans.fans"
 
 
 class Visit:
-    def __init__(self, chrome, live, size, theme="dark"):
+    def __init__(self, chrome, live, size):
         self.live, self.size, self.found = live, size, []
-        self.page = chrome.page(size, theme)
+        self.page = chrome.page(size)
         self.open()
 
     def open(self, password=None):
@@ -93,12 +92,12 @@ class Visit:
         x, y, width, height = self.page.box(selector)
         return x + width * part, y + height / 2
 
-    def pull(self, selector, by, hold=None):
+    def pull(self, selector, by):
         width = self.page.box(selector)[2]
         far = abs(by) * width
         steps = max(2, min(8, int(far / 14)))
         x, y = self.spot(selector, 0.5 - by / 2)
-        self.page.drag((x, y), (x + by * width * steps / (steps - 1), y), steps, hold)
+        self.page.drag((x, y), (x + by * width * steps / (steps - 1), y), steps)
 
     def lift(self, up, across=0):
         x, y = self.spot("[data-dot]")
