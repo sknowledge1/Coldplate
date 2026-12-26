@@ -10,7 +10,7 @@ Coldplate has no hardware test. A wrong write can stop coolant flow.
 | Kernel `aquacomputer_d5next` and [out-of-tree driver](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon) `9ae7fd5`, `re-docs/PROTOCOLS.md` | Coolant offset and range, fan power, curves, status length and supplies. Flow in `264d57c`. [PR 76](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/76) `8522b60` reports alarms. Its author tested only `0x324`. |
 | [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) `9e2d677` (`D5Next.cs`), [liquidctl](https://github.com/liquidctl/liquidctl) `292dc56` (`aquacomputer.py`) | Status length, voltages, flow |
 | [daisyloop](https://github.com/AAPPHH/daisyloop) `b7c4072849`, `snapshot/d5-control.md` | Writes confirmed the targets `0x46` (fan) and `0x9B` (pump). The pump ran at 4786–4821 rpm at 100%, 2570 rpm at 19.8% and near 1835 rpm at about 15%. 0% was not measured |
-| [Recording](https://github.com/sknowledge1/virtual_devices/pull/15) `83679d2`, `fixtures/d5next-1027` | An owner used every page of the Windows software. It read a real D5 NEXT on firmware 1027, but its writes went to a copy. It shows which bytes a setting changes, and nothing about how the pump reacts |
+| [Recording](https://github.com/sknowledge1/virtual_devices/tree/main/fixtures/d5next-1027), `fixtures/d5next-1027` | An owner used every page of the Windows software. It read a real D5 NEXT on firmware 1027, but its writes went to a copy. It shows which bytes a setting changes, and nothing about how the pump reacts |
 | [aquapx](https://github.com/hirparak/aquapx) `5810f1e`, `re/PROTOCOL.md` and [driver](https://github.com/hirparak/aquapx/blob/5810f1e/internal/aqua/d5next.go) | Lighting and effects |
 
 open-aqua's section 7.1 still gives the obsolete controller bases `0x36`
@@ -51,7 +51,7 @@ Shared HID feature, 809 bytes.
 
 | Base | Fields |
 |---|---|
-| `0x01` | Word `0x0003`, structure version **assumed**, in a [recording](https://github.com/sknowledge1/virtual_devices/pull/15) of firmware 1027. The device collector tests no pump with another one |
+| `0x01` | Word `0x0003`, structure version **assumed**, in a [recording](https://github.com/sknowledge1/virtual_devices/tree/main/fixtures/d5next-1027) of firmware 1027. The device collector tests no pump with another one |
 | `0x06`, `0x07` | Display units. Temperature 0 °C, 1 °F. Flow 0 litres, 4 imperial gallons, 2 US gallons (recording) |
 | `0x09`, `0x0A` | Seconds per page 3..29, 30 changes pages by hand. Four bytes of pages: bits 0..14 device information, pump speed/flow, pump power, pump speed/coolant, fan power/speed, fan voltage/power, fan speed/coolant, pump/fan speed, pump/fan power, pump/fan output, coolant/flow, charts 1..4. Bit 30 fan summary, 31 pump summary (recording) |
 | `0x12`, `0x13`, `0x18` | Brightness 0 high, 1 medium, 2 low. Idle brightness, also 3 off. Flags 0 rotate, 1 touch, 3 auto invert off, 4 keys off (recording). Flag 2 invert **assumed** from the high flow NEXT, greyed out in the recording |
@@ -199,7 +199,7 @@ the settings report.
 | 22 | LED strip |
 | 24..31 | Software sensors 1..8 |
 
-The slots come from the [recording](https://github.com/sknowledge1/virtual_devices/pull/15)
+The slots come from the [recording](https://github.com/sknowledge1/virtual_devices/tree/main/fixtures/d5next-1027)
 of firmware 1027. The Windows software took up to 23 characters for the
 fan, pump, coolant, strip and controller 1. For the other slots that
 limit is **assumed**. The remaining slots, the character set and the two
