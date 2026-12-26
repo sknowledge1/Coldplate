@@ -44,8 +44,6 @@ pub mod poweradjust3;
 pub mod profiles;
 pub mod quadro;
 pub mod readings;
-#[cfg(clippy)]
-mod refused_writes;
 mod reviews;
 pub mod server;
 pub mod session;

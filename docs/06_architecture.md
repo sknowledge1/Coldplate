@@ -147,8 +147,9 @@ second check follows the save. On the OCTO that check reads the status
 only. The service reads both OCTO reports and holds the save.
 
 In the service and `coldplatectl`, Clippy refuses each write in
-`clippy.toml` outside places marked `#[expect]`. A `refused!` reference
-names each listed write once; `tools/lint-writes.py` keeps the two in step.
+`clippy.toml` outside places marked `#[expect]`. A listed name that fits no
+write leaves a mark without a match, and Clippy refuses that too. Raw
+report and packet writes are private to `coldplate-device`.
 
 ### Who may write when
 
