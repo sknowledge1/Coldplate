@@ -45,7 +45,8 @@ use coldplate_device::hidraw::Found;
 use coldplate_i18n::tr;
 use coldplate_i18n::trf;
 use coldplate_ipc::folders::Folders;
-use coldplate_ipc::package;
+use coldplate_ipc::{APP_ID, package};
+use coldplate_proto::aquaero::USB_PRODUCT_ID as AQUAERO;
 use coldplate_proto::octo::STATUS_FIRMWARE_OFFSET;
 use coldplate_proto::versions;
 
@@ -72,8 +73,6 @@ use crate::through::{Service, refusal, service, written_by_service};
 
 const STATUS_TIMEOUT: Duration = Duration::from_secs(3);
 const SERVICE_TIMEOUT: Duration = Duration::from_secs(10);
-const AQUAERO: u16 = 0xf001;
-const APP_ID: &str = "io.github.sknowledge1.Coldplate";
 
 #[derive(Parser)]
 #[command(

@@ -139,12 +139,10 @@ pub(crate) fn other_programs(found: &[Found]) -> String {
 pub(crate) enum DriverPwm {
     Apart,
     Outputs,
-    Presets,
 }
 
 pub(crate) fn before_write_notice(node: &Path, driver: DriverPwm) -> CommandResult {
     let mut text = String::new();
-    let mut driver_writers = false;
     if let Some(seen) = look_around(&watched_nodes([node.to_path_buf()])) {
         if !seen.running.is_empty() {
             let running: Vec<String> = seen
@@ -173,20 +171,11 @@ pub(crate) fn before_write_notice(node: &Path, driver: DriverPwm) -> CommandResu
                 "Through the kernel driver they can set this device too. Let one program own it.",
             );
             writeln!(text, "{line}")?;
-            driver_writers = true;
         }
     }
     if in_flatpak() {
         // i18n: coldplatectl run from the Flatpak, before it writes to a device
         let line = tr("From inside the Flatpak, fan programs outside it cannot be seen.");
-        writeln!(text, "{line}")?;
-        driver_writers = true;
-    }
-    if driver == DriverPwm::Presets && driver_writers {
-        // i18n: coldplatectl, before it writes to an aquaero; pwm is the name of the kernel driver's files
-        let line = tr(
-            "On an aquaero, the driver's source shows that a write to its pwm files changes a controller preset, which may drive several outputs.",
-        );
         writeln!(text, "{line}")?;
     }
     print(&text)
