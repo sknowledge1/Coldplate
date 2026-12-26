@@ -955,9 +955,10 @@ export component AquaeroPages inherits VerticalLayout {
         page-height: root.page-height;
     }
     if root.controllers && root.settings && App.aquaero-setup.curves.length == 4: Rectangle {
+        height: body.preferred-height;
         background: Theme.panel;
         border-radius: Theme.radius;
-        VerticalLayout {
+        body := VerticalLayout {
             padding: 15px;
             StoredControllers {
                 device: root.device;
