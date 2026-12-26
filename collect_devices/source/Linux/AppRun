@@ -2,6 +2,10 @@
 here="$(dirname "$(readlink -f "$0")")"
 
 known="$( (ldconfig -p || /sbin/ldconfig -p || /usr/sbin/ldconfig -p) 2>/dev/null )"
+case "$known" in
+    *"libxkbcommon-x11.so.0 (libc6,x86-64)"*) ;;
+    *) known="$(printf '%s\n' "$known" | grep -v 'libxkbcommon\.so\.0 ')" ;;
+esac
 for folder in "$here"/usr/lib/fallback/*; do
     [ -d "$folder" ] || continue
     case "$known" in

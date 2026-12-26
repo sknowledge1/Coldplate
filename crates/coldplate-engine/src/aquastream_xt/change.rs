@@ -43,6 +43,13 @@ pub(super) fn write(
     })
 }
 
+#[cfg(clippy)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "names the raw write once, so its entry in clippy.toml has to fit; only apply may call it"
+)]
+const _: fn(&mut (dyn Port + 'static), &[u8]) -> Result<(), String> = <dyn Port>::send;
+
 fn change(
     port: &mut dyn Port,
     dir: &Path,
