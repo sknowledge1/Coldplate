@@ -214,6 +214,8 @@ To share a virtual copy of your devices for our tests, choose **Help → Create 
   Check the whole chain.
   After the OCTO starts, a curve counts as 0 % until its source reaches
   the startup temperature. An output can draw up to 25 W.
+  **Undo** in the window's Status panel takes back the last change made
+  there to this fan. It asks again if that could slow a marked pump.
 - Under **Controller override**, choose the gear to check offsets and
   scales. Choose **Apply the Override** after editing or resetting them.
   Coldplate asks first if that could slow a marked pump.
