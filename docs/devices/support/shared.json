@@ -6,11 +6,11 @@
     },
     {
       "part": "[Collector tests](collect_devices/README.md#tests)",
-      "result": "On a real OCTO 1021 with six fans and a D5 pump, all tests but the pump test ran beside the service. The pump stayed at 20 % or more. Settings and names were equal afterwards. The pump test, other models, power loss and killed runs were simulated only. On the D5 NEXT and QUADRO nothing went below 60 %."
+      "result": "On a real OCTO 1021 with six fans and a D5 pump, all tests ran beside the service. In the pump test, the pump had no signal for ten seconds and kept running at full speed, so a pump that stops was only simulated. Otherwise it stayed at 20 % or more. Settings and names were equal afterwards. An owner ran tests on a real OCTO 1020 and high flow NEXT 1017. The OCTO's ended early at 45 % pump power, for a reason not confirmed. Other models, power loss and killed runs were simulated only. On the D5 NEXT and QUADRO nothing went below 60 %."
     },
     {
       "part": "[Collector sending](collect_devices/README.md#sending)",
-      "result": "A stand-in for GitHub checked every step. Reading the public file list worked on GitHub itself. No real sign-in or upload yet."
+      "result": "A stand-in for GitHub checked every step. Two owners sent four pull requests from the collector with their own GitHub login. The upload in the browser was not tried on GitHub."
     },
     {
       "part": "Crash message",

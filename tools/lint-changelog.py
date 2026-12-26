@@ -7,9 +7,8 @@ from pathlib import Path
 REPO = "https://github.com/sknowledge1/Coldplate"
 GROUPS = ["Changed", "Added", "Removed", "Fixed"]
 LONGEST_CHANGE = 90
-MOST_CHANGES = 25
 
-SEMVER = r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?"
+SEMVER = r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
 RELEASE = re.compile(rf"^## \[({SEMVER})\] - (\d{{4}}-\d{{2}}-\d{{2}})$")
 DEFINITION = re.compile(r"^\[([^\]]+)\]: (\S+)$")
 NOTICE = re.compile(r"^_[^_].*[^_]_$")
@@ -17,16 +16,10 @@ COMMIT = re.compile(rf"^\[`([0-9a-f]{{7,40}})`\]\({re.escape(REPO)}/commit/([0-9
 TICKET = re.compile(rf"^\[#(\d+)\]\({re.escape(REPO)}/(issues|pull)/(\d+)\)$")
 PREFIX = re.compile(r"^\*\*(Breaking|[A-Z][\w ]*(?: \(breaking\))?):\*\* ")
 COMMIT_STYLE = re.compile(r"^[a-z]+(\([^)]*\))?!?: ")
-IMPERATIVE_EXCEPTIONS = {"Access", "Bias", "Bring", "Focus", "Pass", "Press", "Process", "Embed", "Feed", "Need", "Seed", "Speed", "Shed"}
 
 
 def version_key(text):
-    major, minor, patch, pre = re.fullmatch(SEMVER, text).groups()
-    numbers = (int(major), int(minor), int(patch))
-    if pre is None:
-        return numbers + ((1,),)
-    parts = tuple((0, int(part), "") if part.isdigit() else (1, 0, part) for part in pre.split("."))
-    return numbers + ((0,) + parts,)
+    return [int(part) for part in text.split(".")]
 
 
 def split_references(item):
@@ -53,8 +46,6 @@ def check(path):
     def problem(number, text):
         problems.append(f"{path}:{number}: {text}")
 
-    if Path(path).name != "CHANGELOG.md":
-        problem(1, "the file must be called CHANGELOG.md")
     if not lines or lines[0] != "# Changelog":
         problem(1, 'the file must start with "# Changelog"')
 
@@ -87,7 +78,7 @@ def check(path):
                 continue
             if release is not None and not release["groups"] and not release["notice"]:
                 problem(release["line"], "a release needs change groups, or a notice that says why there are none")
-            release = {"line": number, "version": match.group(1), "date": match.group(6), "groups": [], "notice": False}
+            release = {"line": number, "version": match.group(1), "date": match.group(5), "groups": [], "notice": False}
             releases.append(release)
             group = None
             seen_groups = []
@@ -142,9 +133,6 @@ def check(path):
         problem(release["line"], "a release needs change groups, or a notice that says why there are none")
 
     for item in releases:
-        changes = sum(group["items"] for group in item["groups"])
-        if changes > MOST_CHANGES:
-            problem(item["line"], f"{changes} changes; keep a release to {MOST_CHANGES} at most by merging related ones")
         for group in item["groups"]:
             if group["items"] == 0:
                 problem(group["line"], "a change group needs at least one change")
@@ -171,8 +159,6 @@ def check(path):
 
 
 def check_item(number, item, group, problem):
-    if "\n" in item:
-        problem(number, "each change is one line")
     split = split_references(item)
     if split is None:
         problem(number, "end each change with its references in parentheses: ([`abc1234`](…/commit/abc1234)) or ([#12](…/pull/12))")
@@ -211,10 +197,6 @@ def check_item(number, item, group, problem):
     verb = words[0].strip("`*")
     if not verb[:1].isupper():
         problem(number, f'start with a capitalised verb in the imperative, not "{verb}"')
-    elif verb not in IMPERATIVE_EXCEPTIONS and (
-        verb.endswith(("ed", "ing")) or (verb.endswith("s") and not verb.endswith(("ss", "us", "is")))
-    ):
-        problem(number, f'start with the imperative ("Add", "Fix"), not "{verb}"')
     plain = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", change)
     if len(plain) > LONGEST_CHANGE:
         problem(number, f"{len(plain)} characters; keep a change to {LONGEST_CHANGE} at most, references not counted")

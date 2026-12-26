@@ -387,7 +387,7 @@ impl Hidraw {
         })
     }
 
-    pub fn set_feature_report(&self, report: &[u8]) -> io::Result<()> {
+    pub(crate) fn set_feature_report(&self, report: &[u8]) -> io::Result<()> {
         self.set_feature_report_with(report, write_refused, None)
     }
 
@@ -453,7 +453,7 @@ impl Hidraw {
         Ok(())
     }
 
-    pub fn write_output_report(&mut self, report: &[u8]) -> io::Result<()> {
+    pub(crate) fn write_output_report(&mut self, report: &[u8]) -> io::Result<()> {
         let sent = self.pacing.run(
             |_| false,
             |go| {
