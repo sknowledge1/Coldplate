@@ -425,6 +425,16 @@ impl Controller {
         }
     }
 
+    fn graph_name(&self) -> &str {
+        if self.editing_actions() {
+            self.selected_action()
+                .map_or("", |index| &self.play.actions[index].name)
+        } else {
+            self.selected_sensor()
+                .map_or("", |index| &self.play.sensors[index].name)
+        }
+    }
+
     fn graph_mut(&mut self) -> Option<&mut Graph> {
         if self.editing_actions() {
             let index = self.selected_action()?;
@@ -1463,7 +1473,7 @@ impl Controller {
                 .collect();
             let name = match &block.kind {
                 Kind::Source { value, .. } => self.block_source_name(value),
-                Kind::Out => String::new(),
+                Kind::Out => self.graph_name().to_string(),
                 _ => block.name.clone(),
             };
             let output = values.get(position).copied().flatten();
