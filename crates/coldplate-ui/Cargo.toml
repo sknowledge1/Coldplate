@@ -17,15 +17,6 @@ path = "src/main.rs"
 test = false
 bench = false
 
-[features]
-all-renderers = [
-    "slint/renderer-skia",
-    "slint/renderer-skia-opengl",
-    "slint/renderer-skia-vulkan",
-    "slint/renderer-femtovg-wgpu",
-    "slint/renderer-software",
-]
-
 [dependencies]
 coldplate-collect = { workspace = true, features = ["desktop"] }
 coldplate-engine.workspace = true
