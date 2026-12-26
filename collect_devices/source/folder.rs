@@ -3,6 +3,7 @@ use std::ops::Range;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use coldplate_i18n::{tr, tr_later, trf};
+use coldplate_proto::aquaero4::{self, USB_PRODUCT_ID as AQUAERO_4};
 use serde_json::Value;
 
 use crate::ask::{self, Answers};
@@ -503,9 +504,26 @@ fn left_out(name: &str, family: &Family, missing: &Missing) -> String {
     )
 }
 
+fn without_stored_names(recording: &Recording) -> Recording {
+    let mut own = recording.clone();
+    if own.product == AQUAERO_4 {
+        for (_, report) in &mut own.stream {
+            aquaero4::blank_private(report);
+        }
+    }
+    own
+}
+
 fn changes(recording: &Recording, name: &str, packed: &Packed, unexplained: bool) -> Vec<String> {
     let has = |why: Why| packed.changed.iter().filter(|c| c.4 == why).count();
     let mut found = Vec::new();
+    if recording.product == AQUAERO_4 {
+        // i18n: {0} is a device
+        found.push(trf(
+            "{0}: the serial number and the names stored on it are zero.",
+            &[&name],
+        ));
+    }
     if has(Why::Serial) > 0 || packed.files.keys().any(|name| name.starts_with("string")) {
         // i18n: {0} is a device
         found.push(trf(
@@ -555,6 +573,13 @@ pub(crate) fn public(
     answers: &Answers,
     options: &Publish,
 ) -> Result<Package, String> {
+    let blanked: Vec<Recording>;
+    let recordings = if recordings.iter().any(|r| r.product == AQUAERO_4) {
+        blanked = recordings.iter().map(without_stored_names).collect();
+        &blanked
+    } else {
+        recordings
+    };
     let mask = Mask::new(
         recordings
             .iter()
@@ -723,7 +748,7 @@ pub(crate) fn public(
     package.branch = format!("devices/{}", folders(&included).join("-"));
     package.body = format!(
         "{}Read on {} with Coldplate's device collector {VERSION}. {}\n\n{}\n\n\
-         Serial numbers and names are replaced. {}\n\n`setups/{name}.json` starts all devices together.\n",
+         Serial numbers and names read from the devices are replaced. {}\n\n`setups/{name}.json` starts all devices together.\n",
         if options.example {
             "These devices are made up. Do not publish this.\n\n"
         } else {

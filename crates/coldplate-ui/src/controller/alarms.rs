@@ -23,6 +23,7 @@ pub enum AlarmWait {
         flow_before: Option<(bool, bool)>,
     },
     Profile(u8, Option<(String, coldplate_ipc::ChangedNotice)>),
+    Global(u8, bool),
     Forget(u16),
     Resolve(coldplate_ipc::AlarmRecovery, bool),
     State(coldplate_ipc::state::Recovery),
@@ -33,6 +34,7 @@ pub enum AlarmWait {
         over: coldplate_ipc::FanOverride,
         links: Option<[bool; 3]>,
     },
+    Feed(Request),
 }
 
 pub fn risk_lines(risks: &[AlarmRisk]) -> String {
@@ -183,9 +185,10 @@ impl Controller {
                 question: EditQuestion::Pump,
                 ..
             }
-            | AlarmWait::Override { .. } => 9,
+            | AlarmWait::Override { .. }
+            | AlarmWait::Feed(_) => 9,
             AlarmWait::Change { .. } => 0,
-            AlarmWait::Profile(..) => 1,
+            AlarmWait::Profile(..) | AlarmWait::Global(..) => 1,
             AlarmWait::Forget(_) => 2,
             AlarmWait::CopyFan(_) => 3,
             AlarmWait::Resolve(_, true) => 4,
@@ -224,6 +227,17 @@ impl Controller {
                 self.send_pending();
                 self.send(request, Awaiting::Other);
             }
+            Some(AlarmWait::Global(profile, again)) => {
+                let ask = false;
+                self.send(
+                    Request::SwitchGlobalProfile {
+                        profile,
+                        again,
+                        ask,
+                    },
+                    Awaiting::Other,
+                );
+            }
             Some(AlarmWait::Forget(alarms)) => self.forget_alarms(alarms, true),
             Some(AlarmWait::State(recovery)) => {
                 self.send(Request::ConfirmState { recovery }, Awaiting::Other)
@@ -242,6 +256,7 @@ impl Controller {
             Some(AlarmWait::Override { fan, over, links }) => {
                 self.send_override(fan, over, links, true);
             }
+            Some(AlarmWait::Feed(request)) => self.send_feed(request, true),
             None => {}
         }
     }

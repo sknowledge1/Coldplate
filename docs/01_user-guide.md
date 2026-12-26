@@ -14,6 +14,9 @@ and others run at full speed.
 
 On the OCTO, confirm edits to a marked pump or a fan it follows. The
 offset of the temperature sensor they use counts too.
+So do the multiplier and offset of the software sensor they use,
+and its data source, unless it is taken away and the fallback power
+is 100 %.
 An immediate risk at the signal output needs a separate answer.
 If either question needs a newer version, [update](#updates), then close
 every Coldplate window or command. Reload any open web page.
@@ -226,17 +229,20 @@ You can share a virtual copy of your devices for our tests in two ways.
 - On **Sensors**, assign a computer temperature to a software sensor.
   If the OCTO cannot save the name, the source stays unchanged.
   Check the name and any pending save before choosing the source again.
-  Temperatures and percentages keep two decimals. Other values are sent
-  as whole numbers. A software sensor cannot receive its own value back
-  through virtual sensors or another controller.
+  Temperatures and percentages keep two decimals, a flow keeps one.
+  Other values are sent as whole numbers. A software sensor cannot
+  receive its own value back through virtual sensors or another controller.
   Select that sensor on Fans. To map another unit, use a
   [virtual sensor](02_automation-behaviour.md#choosing-a-fallback-value)
   with a Table and a °C output.
 - **Profiles** holds four sets of device settings, including calibration,
   alarms and signal output. Names stay separate. Edits update the
-  active profile while the device holds it. Check for lower power
-  before copying fan settings between profiles. The speed alarm switch
-  stays separate. Use the gear beside a profile to rename it.
+  active profile while the device holds it. If a profile lets a marked
+  pump run slower, Coldplate asks before you load it, also through a
+  global profile. The tray, a rule or a hotkey loads it without asking.
+  The event log then names the pump. Check for lower power before
+  copying fan settings between profiles. The speed alarm switch stays
+  separate. Use the gear beside a profile to rename it.
   Clear the name to show its number again.
 - On **RGBpx**, open a strip, choose a controller bar, then the gear.
   Choose an effect and check the preview. **Apply** changes the
@@ -272,7 +278,7 @@ profile changes and leave device settings alone.
 | Device | Before applying a change |
 |---|---|
 | [QUADRO](devices/guide/quadro.md) | Pump limits, names, effects and software sensors |
-| [aquaero 5 and 6](devices/guide/aquaero.md) | Output wiring, shared controllers, assignments and software sensors |
+| [aquaero 4, 5 and 6](devices/guide/aquaero.md) | Output wiring, shared controllers, assignments and software sensors |
 | [aquastream XT](devices/guide/aquastream-xt.md) | Manual fan power |
 | [D5 NEXT](devices/guide/d5next.md) | Calibration, alarms, flow mode, pump and fan control |
 | [high flow NEXT](devices/guide/highflow.md) | Signal cable, alarms, standby, USB current and counters |
@@ -306,6 +312,7 @@ Open one and choose **Ask for This Page**. The device report then names it.
 | OCTO | Only the OCTO imports backups from the Windows software. The Windows software cannot read Coldplate's device backups. |
 | QUADRO | No profile switching, effects beyond the six recorded, or non-temperature feeds. |
 | aquaero 5 and 6 | No general restore, aquabus setup, alarm edits or PID tuning. Fans cannot move to a two-point controller. |
+| aquaero 4 | Readings only, never tried on a real unit. **Set power** is a stored setting, not a measured output. It is for display, logs and notices and controls nothing in Coldplate. See [aquaero 4](devices/guide/aquaero.md#aquaero-4). |
 | D5 NEXT | No changes to temperature sources. No flow calibration. No software feeds. Lighting covers only the pump's own LEDs, with 14 effects. The other seven controllers and the LED ranges cannot be changed. |
 | high flow NEXT and farbwerk 360 | No device profiles or software feeds. |
 | AMPINEL | Readings only. The six channel numbers follow report order. Their physical positions are unknown. No alarm or protection settings. |
@@ -313,7 +320,7 @@ Open one and choose **Ask for This Page**. The device report then names it.
 | high flow USB and mps flow | Readings only. Direct USB needs a named meter and unique serial. For generic MPS use Linux readings. |
 | aquastream ULTIMATE and XT, poweradjust 3 | Readings only, except the XT's manual fan power. The XT shows its other saved settings read-only, with the pump mode as a raw byte. ULTIMATE flow can be calculated. XT readings depend on edition. |
 | LEAKSHIELD | No mode, alarm or other settings changes. |
-| aquaero 4, aquaduct, tubemeter and multiswitch | USB details only. VISION is recognised only. |
+| aquaduct, tubemeter and multiswitch | USB details only. VISION is recognised only. |
 | Not recognised yet | [What has been tested](../TESTED.md) lists every device. |
 
 Coldplate leaves out firmware updates and factory reset.
@@ -390,8 +397,8 @@ It changes these settings:
 The page asks before the first change to a device other than the OCTO,
 because these writes have not been tested on real hardware. It asks every
 time you change a pump so that it could slow down, on the OCTO too. As in
-the window, it does not ask when a profile or an input value slows a
-pump. Until you reload the page it remembers your answers about fans.
+the window, it does not ask when a rule, a hotkey or an input value slows
+a pump. Until you reload the page it remembers your answers about fans.
 Charts of these devices begin when the page opens.
 If several OCTOs are connected, the page controls the one that is open
 and names the others under **Sensors**.
@@ -474,7 +481,7 @@ waits for its OCTO holds it back too. Restarting the computer uses the new versi
 | Global profile and input values | They stay, also when rules chose the profile. Its actions do not run again. |
 | Web page | It forgets its **Undo** steps and which curve a fan set by hand had before. |
 | A Flatpak service that does not answer | The old one returns after about 20 seconds and keeps running until the computer restarts. |
-| An AppImage service that does not start | The old file is gone. systemd tries the new one again. Without systemd, open Coldplate. |
+| An AppImage service that does not start, or stops answering within its first seconds | The old AppImage and its settings return, usually within 15 seconds. The event log and a notification name the version. It is not installed by itself again. To try it once more, install it by hand. |
 | Safe mode | The service waits until you restart it. |
 
 The event log names each installed version and each restart.

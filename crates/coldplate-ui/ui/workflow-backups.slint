@@ -262,6 +262,13 @@ export component SettingsTransfer inherits Panel {
                 wrap: word-wrap;
             }
 
+            if root.import-offer.moves-to != 0: Label {
+                color: Theme.warning;
+                // i18n: {0} is the number of a profile, 1 to 4
+                text: @tr("This import switches to profile {0} but is not stored in it. To store it, press “Save Device Settings Into This Profile” for profile {0} on the Profiles page afterwards.", root.import-offer.moves-to);
+                wrap: word-wrap;
+            }
+
             if root.import-asking && root.import-offer.unexplained != "": ImportWarning {
                 // i18n: {} is the serial number of the OCTO that would receive the backup
                 heading: @tr("Coldplate cannot explain these changes on OCTO {}. Each line shows the byte offset, current value and backup value.", root.import-offer.target);

@@ -229,6 +229,7 @@ fn other_note(device: &coldplate_ipc::SeenDevice, seen: &[coldplate_ipc::SeenDev
                 "If aquabus connects your QUADRO to this aquaero, the aquaero controls its outputs. Changes made over USB have no effect on them.",
             )
         }
+        devices::AQUAERO_4 => String::new(),
         devices::TUBEMETER => tr("Coldplate cannot yet read the coolant level."),
         _ if !device.kind.is_empty() && devices::legacy(device.product, &device.name).is_some() => {
             tr(
@@ -389,7 +390,12 @@ impl Controller {
             .iter()
             .filter(|seen| !seen.supported)
             .map(|seen| {
-                let source = coldplate_engine::readings::Source::of(seen.product, &seen.serial);
+                let aquaero4 = seen.aquaero4.as_ref();
+                let source = if aquaero4.is_some() && !seen.serial.is_empty() {
+                    Some(coldplate_engine::readings::Source::aquaero4(&seen.serial))
+                } else {
+                    coldplate_engine::readings::Source::of(seen.product, &seen.serial)
+                };
                 let copies = self
                     .seen
                     .iter()
@@ -466,6 +472,7 @@ impl Controller {
                 }
                 let usb_id = format!("0c70:{:04x}", seen.product);
                 let readable = seen.hwmon.is_some()
+                    || aquaero4.is_some()
                     || !prefix.is_empty()
                     || matches!(
                         seen.product,
@@ -492,14 +499,17 @@ impl Controller {
                             .any(|page| page.view == crate::DeviceView::Missing),
                     pages: pages.as_slice().into(),
                     aquaero,
+                    aquaero4: aquaero4.is_some(),
                     aquaero_monitor: seen.aquaero_monitor.is_some(),
                     aquaero_read_only: seen.aquaero_monitor.is_some() && seen.aquaero_read_only,
                     firmware: status
                         .map(|s| s.firmware.to_string())
+                        .or_else(|| aquaero4.map(|s| s.firmware.clone()))
                         .unwrap_or_default()
                         .into(),
                     hardware: status
                         .map(|s| s.hardware.to_string())
+                        .or_else(|| aquaero4.map(|s| s.hardware.clone()))
                         .unwrap_or_default()
                         .into(),
                     expanded: previous
@@ -650,7 +660,7 @@ impl Controller {
                     } else {
                         crate::DeviceView::Details
                     }
-                } else if device.hwmon
+                } else if (device.hwmon || device.aquaero4)
                     && matches!(view, crate::DeviceView::Fans | crate::DeviceView::Sensors)
                 {
                     crate::DeviceView::Sensors

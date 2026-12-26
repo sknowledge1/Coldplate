@@ -21,7 +21,7 @@ what is not built yet: [the user guide](docs/01_user-guide.md#not-there-yet).
 | high flow NEXT | In progress | No |
 | farbwerk 360 | In progress | No |
 | LEAKSHIELD | In progress | No |
-| aquaero 4.00 | No | No |
+| aquaero 4.00 | In progress | No |
 | aquastream ULTIMATE | In progress | No |
 | aquastream XT | In progress | No |
 | high flow USB and mps flow | In progress | No |
@@ -60,10 +60,11 @@ count as part of their device.
 | aquaero PID targets | Simulated only: all eight targets, shared groups, aquabus slot 8 and undo after a restart. Firmware limits, fan response and persistence need hardware tests. |
 | aquaero fan assignments | Simulated only: moves between presets, curves and PID controllers, refusals and exact undo. Firmware acceptance, fan response and persistence need hardware tests. |
 | aquaero fan presets | Simulated only: all 32 presets, shared groups, aquabus slot 9 and undo after a restart. No hardware test. |
-| aquaero software sensors | Simulated only. No report has been sent to a real aquaero. Its timeout, fallback and handling of missing values need a hardware test. |
+| aquaero software sensors | In [#192](https://github.com/sknowledge1/Coldplate/issues/192) an owner fed software sensor 8 of a 6 PRO (2104) from a processor temperature with Coldplate 0.8.0. The sensor followed, the other seven stayed at their fallback and every output kept its percentage in the readings taken. After sending stopped it still showed the last value at 135 s and its 50 °C fallback at 302 s, with a 300 s timeout. The exact moment was not measured. No controller read the sensor. A sensor that drives fans, missing values and other firmware need a hardware test. |
 | aquaero timeout and fallback | Simulated only: timeout and fallback changed alone and together on an aquaero 5 and 6, with exact undo after a restart. A changed report blocked the write. The limits of 30 to 3600 s and 0 to 100 °C are Coldplate's own. No hardware test. |
 | aquaero controllers | Three [settings reports](docs/devices/aquaero-protocol.md#controllers-and-presets) supplied curves, PID controllers and their fans. The curve display and the tracing of software sensors need live checks. |
 | aquaero virtual sensors | In [#144](docs/devices/aquaero-protocol.md#virtual-sensors-as-pid-sources) an owner changed PID sources on the front panel of a 6 PRO (2104). Coldplate 0.7.0 showed both temperature differences, and two fans responded. Tried at idle and light use only. No Coldplate writes or check after power removal. |
+| aquaero 4.00 | Simulated only, with the [report layout](docs/devices/aquaero-protocol.md#aquaero-4) from other projects. No real aquaero 4 was tested. Its readings, flow unit, stored set power and the time between reports remain unverified. Set power is for display, logs and notices. Coldplate lets it control no fan output and no LED strip. |
 | aquastream XT | Simulated only, with the [firmware 1017 layout](docs/devices/aquastream-xt-protocol.md) from another project. USB serial formats and the three editions need hardware tests. |
 | aquastream XT settings | Simulated only: replies of 51, 52 and 66 bytes and refusal of other lengths. The [layout](docs/devices/aquastream-xt-protocol.md#settings-feature-report-0x06), the real reply length and the pump mode bits need a hardware check. |
 | aquastream XT fan power | Simulated only: power changes, undo after a restart, **Restore Original** and refusals. Only byte `0x1B` changed. No write has reached a real pump. |

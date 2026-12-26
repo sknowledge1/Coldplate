@@ -302,6 +302,7 @@ fn a_queued_sensor_feed_cannot_follow_a_disconnect() {
     let feed = Request::SetSoftwareSensor {
         sensor: 1,
         source: Some("hwmon/cpu/temp1".into()),
+        confirmed: false,
     };
     f.session.disconnected();
     let refused = f

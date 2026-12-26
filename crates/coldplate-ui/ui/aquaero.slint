@@ -5,7 +5,7 @@ import { Button, Expander, FanTile, NumberField, Panel, Toggle, Units, WrappingT
 import { Picker } from "props.slint";
 import { Theme } from "theme.slint";
 import { ReadingGrid } from "device-readings.slint";
-import { AquaeroDraft, Label, Warning, Line, Cells, ControllerRow, CurveCard, CurveChart } from "aquaero-parts.slint";
+import { AquaeroDraft, Label, Warning, Line, Cells, ControllerList, CurveCard, CurveChart, InUseCard } from "aquaero-parts.slint";
 import { AquaeroFeed } from "aquaero-feeds.slint";
 
 component ChangeReview inherits VerticalLayout {
@@ -431,40 +431,6 @@ component ControllerEditor inherits Draft {
     }
 }
 
-component ControllerList inherits VerticalLayout {
-    in property <[AquaeroController]> rows;
-    in property <[string]> headings;
-    in property <[float]> shares;
-    in property <string> name: @tr("Controller");
-    in property <bool> selectable;
-    in property <bool> unused;
-    in property <int> selected;
-    callback chosen(number: int);
-    Cells {
-        heading: true;
-        name: root.name;
-        values: root.headings;
-        shares: root.shares;
-    }
-    for row[i] in root.rows: VerticalLayout {
-        if row.unused == root.unused && root.selectable: ControllerRow {
-            controller: row;
-            shares: root.shares;
-            selected: root.selected == i + 1;
-            choose => { root.chosen(i + 1); }
-        }
-        if row.unused == root.unused && !root.unused && root.selectable && !row.editable && row.note != "" && root.selected != i + 1: Label {
-            color: Theme.text-dim;
-            text: row.note;
-        }
-        if row.unused == root.unused && !root.selectable: Cells {
-            name: row.name;
-            values: row.values;
-            shares: root.shares;
-        }
-    }
-}
-
 component StoredControllers inherits VerticalLayout {
     in property <OtherDevice> device;
     property <int> group <=> App.aquaero-group;
@@ -474,6 +440,11 @@ component StoredControllers inherits VerticalLayout {
         && (root.group == 1 ? App.can-edit-aquaero-target : root.group == 3 && App.can-edit-aquaero-preset);
     in-out property <int> chosen;
     in-out property <int> point;
+    in-out property <int> opened;
+    property <int> landing;
+    property <int> landed;
+    property <bool> everything: root.group == AquaeroDraft.all-in-use;
+    property <bool> listing: root.group != 0 && !root.everything;
     property <int> review-curve: App.aquaero-setup.review-curve;
     changed review-curve => { if root.review-curve > 0 { root.chosen = root.review-curve - 1; } }
     property <int> current: root.chosen < 0 ? App.aquaero-setup.first-curve : root.chosen;
@@ -494,13 +465,37 @@ component StoredControllers inherits VerticalLayout {
         : root.headings.length == 3 ? [0.22, 0.3, 0.2, 0.28] : [0.3, 0.35, 0.35];
     property <string> list-name: root.group == 4 ? @tr("Sensor") : root.group == 5 ? @tr("Fan Slot") : @tr("Controller");
     property <int> none: root.bank.unused;
-    property <bool> bus: root.group == 0 ? App.aquaero-setup.curves[root.current].bus : root.bank.bus;
+    property <bool> bus: root.group == 0 ? App.aquaero-setup.curves[root.current].bus
+        : root.everything ? root.none < root.rows.length : root.bank.bus;
 
     function choose(number: int) {
         if root.group == 1 { App.aquaero-target = number; }
         else if root.group == 4 { App.edit-aquaero-feed("slot", number - 1); }
         else { App.aquaero-preset = number; }
     }
+    function show(group: int) {
+        if root.reviewing { App.review-aquaero(0); }
+        AquaeroDraft.changed = false;
+        AquaeroDraft.feed-review = false;
+        App.edit-aquaero-feed("discard", 0);
+        root.opened = 0;
+        root.group = group;
+    }
+    function open-controller(group: int, number: int) {
+        root.show(group);
+        root.opened = number;
+        if group == 0 {
+            if root.current != number - 1 { root.point = 0; }
+            root.chosen = number - 1;
+        } else if group == 1 {
+            App.aquaero-target = number;
+        } else if group == 3 {
+            App.aquaero-preset = number;
+        }
+        root.landing += 1;
+    }
+    changed landing => { root.landed = root.landing; }
+    changed landed => { shown.focus(); }
     init => { AquaeroDraft.changed = false; }
 
     spacing: 12px;
@@ -508,20 +503,24 @@ component StoredControllers inherits VerticalLayout {
         spacing: 10px;
         alignment: start;
         Label { text: @tr("Show"); }
-        Picker {
+        shown := Picker {
             width: 245px;
             label: @tr("Show");
-            choices: [@tr("Curves"), @tr("PID controllers"), @tr("Two-point controllers"), @tr("Presets"), @tr("Software sensors"), @tr("aquabus fan slots")];
-            choice: root.group;
+            choices: [@tr("All in use"), @tr("Curves"), @tr("PID controllers"), @tr("Two-point controllers"), @tr("Presets"), @tr("Software sensors"), @tr("aquabus fan slots")];
+            choice: root.everything ? 0 : root.group + 1;
             chosen(index) => {
-                if index == root.group { return; }
-                if root.reviewing { App.review-aquaero(0); }
-                AquaeroDraft.changed = false;
-                AquaeroDraft.feed-review = false;
-                App.edit-aquaero-feed("discard", 0);
-                root.group = index;
+                if index == self.choice { return; }
+                root.show(index == 0 ? AquaeroDraft.all-in-use : index - 1);
             }
         }
+    }
+    for controller[i] in root.everything ? App.aquaero-setup.in-use : []: InUseCard {
+        controller: controller;
+        reading: App.aquaero-source-readings[i];
+        choose => { root.open-controller(controller.group, controller.number); }
+    }
+    if root.everything && App.aquaero-setup.in-use.length == 0: Label {
+        text: @tr("No controller drives a fan.");
     }
     if root.group == 0: HorizontalLayout {
         spacing: 8px;
@@ -549,13 +548,14 @@ component StoredControllers inherits VerticalLayout {
         color: Theme.text-dim;
         text: @tr("Update the Coldplate service to change an aquaero PID target.");
     }
-    if root.group != 0 && root.rows.length > root.none: ControllerList {
+    if root.listing && root.rows.length > root.none: ControllerList {
         name: root.list-name;
         rows: root.rows;
         headings: root.headings;
         shares: root.shares;
         selectable: root.selectable;
         selected: root.selected;
+        opened: root.reviewing ? 0 : root.opened;
         chosen(number) => { root.choose(number); }
     }
     if root.feeding && root.selected > 0: AquaeroFeed {
@@ -571,8 +571,8 @@ component StoredControllers inherits VerticalLayout {
         number: root.selected;
         controller: root.rows[root.selected - 1];
     }
-    if root.reviewing && root.group != 0 && root.group != 4: ChangeReview { device: root.device; }
-    if root.group != 0 && root.none > 0: HorizontalLayout {
+    if root.reviewing && root.listing && root.group != 4: ChangeReview { device: root.device; }
+    if root.listing && root.none > 0: HorizontalLayout {
         alignment: start;
         Expander {
             height: 22px;
@@ -581,7 +581,7 @@ component StoredControllers inherits VerticalLayout {
             clicked => { root.open = !root.open; }
         }
     }
-    if root.group != 0 && root.none > 0 && root.open: ControllerList {
+    if root.listing && root.none > 0 && root.open: ControllerList {
         name: root.list-name;
         rows: root.rows;
         headings: root.headings;
@@ -612,7 +612,7 @@ component StoredControllers inherits VerticalLayout {
         text: root.group == 5 ? @tr("Update the Coldplate service to see assignments to aquabus fan slots.")
             : @tr("Only outputs 1–4 are listed. A controller with no local outputs may still drive an expansion device.");
     }
-    if Units.fahrenheit && (root.group == 0 || root.group == 1 || root.group == 4 || (root.group == 5 && root.with-bus)): Label {
+    if Units.fahrenheit && (root.everything || root.group == 0 || root.group == 1 || root.group == 4 || (root.group == 5 && root.with-bus)): Label {
         color: Theme.text-dim;
         text: @tr("Only temperature inputs and expansion sensors use °F. Other sources can represent temperature differences.");
     }
@@ -865,10 +865,12 @@ export component AquaeroPages inherits VerticalLayout {
     property <bool> unused-open;
     property <int> curve: -1;
     property <int> point;
+    property <int> opened;
     property <string> identity: root.device.identity;
     changed identity => {
         root.curve = -1;
         root.point = 0;
+        root.opened = 0;
     }
     property <string> state: root.live-only ? ""
         : root.old-service ? @tr("Update the Coldplate service to read the aquaero settings.")
@@ -932,14 +934,17 @@ export component AquaeroPages inherits VerticalLayout {
         min-height: 23px;
         restore => { App.review-aquaero-software(0, 0, 0); }
     }
-    if root.settings && root.idle && root.controllers && App.aquaero-group == 0 && App.aquaero-setup.undo-curve > 0: DeviceStatus {
+    if root.settings && root.idle && root.controllers && (App.aquaero-group == 0 || App.aquaero-group == AquaeroDraft.all-in-use) && App.aquaero-setup.undo-curve > 0: DeviceStatus {
         property <AquaeroCurve> curve: App.aquaero-setup.curves[App.aquaero-setup.undo-curve - 1];
         property <bool> temperature: self.curve.temperature-points.undo-point > 0;
         text: self.temperature
             ? @tr("Curve {0}, point {1} can return to its previous temperature.", App.aquaero-setup.undo-curve, self.curve.temperature-points.undo-point)
             : @tr("Curve {0}, point {1} can return to its previous output.", App.aquaero-setup.undo-curve, self.curve.output-points.undo-point);
         previous: true;
-        restore => { App.review-aquaero-point(App.aquaero-setup.undo-curve, 0, self.temperature, ""); }
+        restore => {
+            App.aquaero-group = 0;
+            App.review-aquaero-point(App.aquaero-setup.undo-curve, 0, self.temperature, "");
+        }
     }
     if !root.controllers: Outputs {
         device: root.device;
@@ -957,6 +962,7 @@ export component AquaeroPages inherits VerticalLayout {
                 open <=> root.unused-open;
                 chosen <=> root.curve;
                 point <=> root.point;
+                opened <=> root.opened;
             }
         }
     }

@@ -4,6 +4,7 @@ mod display;
 mod names;
 mod page;
 mod profile;
+mod saves;
 mod source;
 
 use coldplate_engine::fans::factors_choice;
@@ -31,6 +32,11 @@ pub(super) struct State {
     snapshot: Option<Box<Snapshot>>,
     backup: Option<backup::Preview>,
     names: names::State,
+    saves: saves::Saves,
+}
+
+fn reviews(field: &str) -> bool {
+    matches!(field, "review" | "previous" | "original")
 }
 
 fn update_for_pages() -> String {
@@ -230,10 +236,10 @@ impl Controller {
     }
 
     pub(super) fn disconnect_d5(&mut self) {
-        let lost = self
-            .window
-            .upgrade()
-            .and_then(|window| self.lost_d5_names(&window.global::<App>()));
+        let lost = self.lost_d5_saves().or_else(|| {
+            let window = self.window.upgrade()?;
+            self.lost_d5_names(&window.global::<App>())
+        });
         if let Some(message) = lost {
             self.problem(&message);
         }
@@ -298,14 +304,18 @@ impl Controller {
             self.drop_d5_names(true);
             self.d5.query = self.d5.query.wrapping_add(1);
             let query = self.d5.query;
+            let saving = self.d5.saves.running(&serial);
             window.global::<App>().set_d5_setup(D5Setup {
                 reading: true,
+                saving,
                 ..Default::default()
             });
-            self.send(
-                Request::ReadD5NextSettings { serial, query },
-                Awaiting::D5Settings(query),
-            );
+            if !saving {
+                self.send(
+                    Request::ReadD5NextSettings { serial, query },
+                    Awaiting::D5Settings(query),
+                );
+            }
         }
     }
 
@@ -402,7 +412,7 @@ impl Controller {
         setup.lights = lights(draft, protocol);
         setup.light_changes = profile::effect_rows(&before, draft).as_slice().into();
         setup.warning = result.err().unwrap_or_default().into();
-        setup.review = field == "review" && setup.lights_changed && setup.warning.is_empty();
+        setup.review = reviews(field) && setup.lights_changed && setup.warning.is_empty();
         app.set_d5_setup(setup);
     }
 
@@ -480,10 +490,13 @@ impl Controller {
             saving: true,
             ..setup
         });
-        self.send(request, Awaiting::D5Settings(query));
+        self.send_d5_save(request, query);
     }
 
     pub(super) fn d5_failure(&mut self, query: u32, message: String) {
+        if self.late_d5_failure(query, &message) {
+            return;
+        }
         if self.d5.serial.is_some()
             && self.d5.query == query
             && let Some(window) = self.window.upgrade()
@@ -501,29 +514,34 @@ impl Controller {
         &mut self,
         serial: &str,
         query: u32,
-        result: Result<Box<Snapshot>, String>,
+        mut result: Result<Box<Snapshot>, String>,
     ) {
         let Some(window) = self.window.upgrade() else {
             return;
         };
         let app = window.global::<App>();
+        if let Ok(snapshot) = &mut result {
+            snapshot.retain_verified_controls();
+            if !app.get_can_edit_d5_pages() {
+                snapshot.use_alarm_limits_only();
+            }
+            if !app.get_can_edit_d5_flow() {
+                snapshot.use_offsets_only();
+            }
+        }
+        if self.late_d5_answer(serial, query, &result) {
+            return;
+        }
         if self.d5.serial.as_deref() != Some(serial)
             || self.d5.query != query
             || !app.get_d5_setup().reading
         {
             return;
         }
-        let mut snapshot = match result {
+        let snapshot = match result {
             Err(message) => return self.d5_failure(query, message),
             Ok(value) => value,
         };
-        snapshot.retain_verified_controls();
-        if !app.get_can_edit_d5_pages() {
-            snapshot.use_alarm_limits_only();
-        }
-        if !app.get_can_edit_d5_flow() {
-            snapshot.use_offsets_only();
-        }
         let Some(settings) = snapshot.current() else {
             return self.d5_failure(
                 query,
@@ -538,17 +556,10 @@ impl Controller {
                     && self.d5.draft.as_ref() == Some(&settings)
             })
         {
-            let message = if self.d5.view == Some(DeviceView::Alarms) {
-                tr(
-                    "The D5 NEXT alarm change is unconfirmed. The new settings may be active and may persist after a restart. Check cooling and read the pump again before making another change.",
-                )
-            } else {
-                tr(
-                    "The D5 NEXT save is unconfirmed. Check cooling and read the pump again before making another change.",
-                )
-            };
-            return self.d5_failure(query, message);
+            let alarms = self.d5.view == Some(DeviceView::Alarms);
+            return self.d5_failure(query, saves::unconfirmed(alarms));
         }
+        self.d5.saves.end(query);
         let fan_page = self.d5.view == Some(DeviceView::Fans) && app.get_can_edit_d5_fan();
         let pump_page = self.d5.view == Some(DeviceView::Pump) && app.get_can_edit_d5_pump();
         let light_page = matches!(self.d5.view, Some(DeviceView::Rgbpx | DeviceView::Details));

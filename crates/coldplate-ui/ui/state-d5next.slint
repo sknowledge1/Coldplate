@@ -1,4 +1,4 @@
-import { ProfileInfo, PropRow, BackupSetup, DeviceReading, FanSetup, PumpChannel } from "state-shared.slint";
+import { ProfileInfo, PropRow, BackupSetup, DeviceReading, FanInput, FanSetup, PumpChannel } from "state-shared.slint";
 import { MeterChart } from "state-highflow.slint";
 
 export struct D5FanChange {
@@ -179,6 +179,8 @@ export struct D5Readings {
     possible: string,
     pump-source: string,
     fan-source: string,
+    pump-input: FanInput,
+    fan-input: FanInput,
     flow-alarm: bool,
     coolant-alarm: bool,
     fan-alarm: bool,

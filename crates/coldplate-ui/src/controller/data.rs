@@ -160,6 +160,17 @@ impl SavedChart {
     }
 }
 
+enum Deletion {
+    Stretch {
+        log: String,
+        value: String,
+        from: u64,
+        to: u64,
+    },
+    Readings(String),
+    Log(String),
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Chart {
     series: Vec<Series>,
@@ -182,7 +193,7 @@ pub(super) struct DataState {
 
     chart: Chart,
     read: Vec<Option<LogSeries>>,
-    asked: HashMap<u32, usize>,
+    asked: HashMap<usize, (u32, usize)>,
     view: View,
     canvas: (f32, f32),
     pointer: Option<f64>,
@@ -190,7 +201,7 @@ pub(super) struct DataState {
     source_query: Query,
     held: Option<(Option<u64>, Option<u64>, u64)>,
     held_query: u32,
-    deleting: Option<(String, String, u64, u64)>,
+    deleting: Option<Deletion>,
     query: u32,
     demo_chart: bool,
     named: bool,
@@ -198,7 +209,7 @@ pub(super) struct DataState {
     charts: Vec<SavedChart>,
     charts_path: Option<PathBuf>,
     page_data: HashMap<String, PageData>,
-    page_queries: HashMap<u32, (String, usize)>,
+    page_queries: HashMap<u32, (String, Vec<usize>)>,
     next_page_query: u32,
 
     rows: Rc<VecModel<ValueRow>>,
@@ -815,10 +826,27 @@ impl Controller {
         self.send_logs();
     }
 
+    fn ask_to_delete(&mut self, deletion: Deletion, question: &str) {
+        self.data.deleting = Some(deletion);
+        if let Some(window) = self.window.upgrade() {
+            window.global::<Data>().set_question(question.into());
+        }
+    }
+
     pub(super) fn delete_log(&mut self) {
         let Some(index) = self.selected_log() else {
             return;
         };
+        let log = &self.data.logs[index].log;
+        // i18n: asked before deleting; {0} is the name of a data log
+        let question = trf(
+            "The log {0} and all its readings are deleted for good. Delete them?",
+            &[&log.name],
+        );
+        self.ask_to_delete(Deletion::Log(log.id.clone()), &question);
+    }
+
+    fn drop_log(&mut self, index: usize) {
         self.data.logs.remove(index);
         if let Some(window) = self.data_global() {
             let last = self.data.logs.len().saturating_sub(1);
@@ -833,10 +861,13 @@ impl Controller {
         let Some(index) = self.selected_log() else {
             return;
         };
-        let log = self.data.logs[index].log.id.clone();
-        self.send(Request::ClearLog { log }, Awaiting::Other);
-        self.query_log();
-        self.source_selected();
+        let log = &self.data.logs[index].log;
+        // i18n: asked before deleting; {0} is the name of a data log
+        let question = trf(
+            "All readings of the log {0} are deleted for good. Delete them?",
+            &[&log.name],
+        );
+        self.ask_to_delete(Deletion::Readings(log.id.clone()), &question);
     }
 
     pub(super) fn set_log_setting(&mut self, key: &str, text: &str) {
@@ -1181,10 +1212,14 @@ impl Controller {
                         &time_label(to, true),
                     ],
                 );
-                self.data.deleting = Some((self.data.logs[log].log.id.clone(), value, from, to));
-                if let Some(window) = self.window.upgrade() {
-                    window.global::<Data>().set_question(question.into());
-                }
+                let log = self.data.logs[log].log.id.clone();
+                let stretch = Deletion::Stretch {
+                    log,
+                    value,
+                    from,
+                    to,
+                };
+                self.ask_to_delete(stretch, &question);
                 return;
             }
             _ => {}
@@ -1251,12 +1286,27 @@ impl Controller {
         if let Some(window) = self.window.upgrade() {
             window.global::<Data>().set_question(SharedString::new());
         }
-        let Some((log, value, from, to)) = self.data.deleting.take() else {
-            return;
+        let (log, value, from, to) = match self.data.deleting.take().filter(|_| yes) {
+            None => return,
+            Some(Deletion::Log(id)) => {
+                if let Some(index) = self.data.logs.iter().position(|state| state.log.id == id) {
+                    self.drop_log(index);
+                }
+                return;
+            }
+            Some(Deletion::Readings(log)) => {
+                self.send(Request::ClearLog { log }, Awaiting::Other);
+                self.query_log();
+                self.source_selected();
+                return;
+            }
+            Some(Deletion::Stretch {
+                log,
+                value,
+                from,
+                to,
+            }) => (log, value, from, to),
         };
-        if !yes {
-            return;
-        }
         self.send(
             Request::DeleteLogData {
                 log: log.clone(),
@@ -1273,9 +1323,7 @@ impl Controller {
                 series.log == log && series.value == value
             })
             .collect();
-        for index in again {
-            self.query_series(index);
-        }
+        self.query_lines(again);
     }
 
     pub(super) fn add_series(&mut self, log: &str, value: &str, query: Query) {
@@ -1291,41 +1339,70 @@ impl Controller {
         if let Some(window) = self.window.upgrade() {
             window.global::<Data>().set_selected_line(index as i32);
         }
-        self.query_series(index);
+        self.query_lines([index]);
         self.refresh_lines();
     }
 
-    fn query_series(&mut self, index: usize) {
-        let Some(series) = self.data.chart.series.get(index) else {
-            return;
-        };
-        let Some(state) = self.log_named(&series.log) else {
-            return;
-        };
-        let (from, to) = series.query.stretch(now(), state.since);
-        let interval = u64::from(state.log.interval.max(1));
-        let written = u32::try_from((to - from) / interval).unwrap_or(u32::MAX);
-        let points = (self.data.canvas.0 as u32)
-            .clamp(200, 2000)
-            .min(written.max(2));
-        let replaces = self
-            .data
-            .asked
-            .iter()
-            .find_map(|(query, asked)| (*asked == index).then_some(*query));
-        self.data.query = (self.data.query + 1) % PAGE_QUERIES;
-        self.data.asked.retain(|_, asked| *asked != index);
-        self.data.asked.insert(self.data.query, index);
-        let request = Request::QueryLog {
-            query: self.data.query,
-            log: series.log.clone(),
-            values: vec![series.value.clone()],
-            from,
-            to,
-            points,
-            replaces,
-        };
-        self.send(request, Awaiting::Query(self.data.query));
+    fn same_stretch(
+        &self,
+        series: &[Series],
+        lines: impl IntoIterator<Item = usize>,
+        now: u64,
+    ) -> BTreeMap<(String, u64, u64), Vec<usize>> {
+        let mut groups: BTreeMap<_, Vec<usize>> = BTreeMap::new();
+        for line in lines {
+            let Some(series) = series.get(line) else {
+                continue;
+            };
+            let Some(state) = self.log_named(&series.log) else {
+                continue;
+            };
+            let (from, to) = series.query.stretch(now, state.since);
+            groups
+                .entry((series.log.clone(), from, to))
+                .or_default()
+                .push(line);
+        }
+        groups
+    }
+
+    fn query_lines(&mut self, lines: impl IntoIterator<Item = usize>) {
+        let groups = self.same_stretch(&self.data.chart.series, lines, now());
+        for ((log, from, to), lines) in groups {
+            let interval = self
+                .log_named(&log)
+                .map_or(1, |state| u64::from(state.log.interval.max(1)));
+            let written = u32::try_from((to - from) / interval).unwrap_or(u32::MAX);
+            let points = (self.data.canvas.0 as u32)
+                .clamp(200, 2000)
+                .min(written.max(2));
+            let values = lines
+                .iter()
+                .map(|&line| self.data.chart.series[line].value.clone())
+                .collect();
+            self.data.query = (self.data.query + 1) % PAGE_QUERIES;
+            let query = self.data.query;
+            let asked = &mut self.data.asked;
+            let before: Vec<u32> = lines
+                .into_iter()
+                .enumerate()
+                .filter_map(|(place, line)| asked.insert(line, (query, place)))
+                .map(|(before, _)| before)
+                .collect();
+            let replaces = before
+                .into_iter()
+                .find(|before| asked.values().all(|(asked, _)| asked != before));
+            let request = Request::QueryLog {
+                query,
+                log,
+                values,
+                from,
+                to,
+                points,
+                replaces,
+            };
+            self.send(request, Awaiting::Query(query));
+        }
     }
 
     pub(super) fn forget_queries(&mut self) {
@@ -1335,13 +1412,11 @@ impl Controller {
 
     pub(super) fn query_refused(&mut self, query: u32) {
         self.data.page_queries.remove(&query);
-        self.data.asked.remove(&query);
+        self.data.asked.retain(|_, (asked, _)| *asked != query);
     }
 
     pub(super) fn query_log(&mut self) {
-        for index in 0..self.data.chart.series.len() {
-            self.query_series(index);
-        }
+        self.query_lines(0..self.data.chart.series.len());
     }
 
     pub(super) fn units_changed(&mut self) {
@@ -1359,18 +1434,31 @@ impl Controller {
                 }
             }
         }
-        let first = series.into_iter().next();
-        if let Some((chart, index)) = self.data.page_queries.remove(&query) {
-            if let Some((_, read)) = self.data.page_data.get_mut(&chart)
-                && let Some(slot) = read.get_mut(index)
-            {
-                *slot = first;
+        if let Some((chart, lines)) = self.data.page_queries.remove(&query) {
+            if let Some((_, read)) = self.data.page_data.get_mut(&chart) {
+                let mut series = series.into_iter();
+                for line in lines {
+                    let one = series.next();
+                    if let Some(slot) = read.get_mut(line) {
+                        *slot = one;
+                    }
+                }
             }
             self.refresh_elements();
-        } else if let Some(index) = self.data.asked.remove(&query) {
-            if let Some(slot) = self.data.read.get_mut(index) {
-                *slot = first;
+            return;
+        }
+        let data = &mut self.data;
+        let waiting = data.asked.len();
+        data.asked.retain(|&line, &mut (asked, place)| {
+            if asked != query {
+                return true;
             }
+            if let Some(slot) = data.read.get_mut(line) {
+                *slot = series.get(place).cloned();
+            }
+            false
+        });
+        if data.asked.len() < waiting {
             self.refresh_lines();
         }
     }
@@ -1835,7 +1923,7 @@ impl Controller {
                 series.gaps = if text == "1" { Gaps::Hide } else { Gaps::Fill };
             }
             "reload" => {
-                self.query_series(index);
+                self.query_lines([index]);
                 return;
             }
             _ => {}
@@ -1854,8 +1942,8 @@ impl Controller {
         self.data.read.remove(index);
         self.data.asked = std::mem::take(&mut self.data.asked)
             .into_iter()
-            .filter(|(_, asked)| *asked != index)
-            .map(|(query, asked)| (query, if asked > index { asked - 1 } else { asked }))
+            .filter(|(line, _)| *line != index)
+            .map(|(line, asked)| (if line > index { line - 1 } else { line }, asked))
             .collect();
         self.refresh_lines();
     }
@@ -2195,21 +2283,21 @@ impl Controller {
             let series = saved.series_with(&self.data.logs, |value| self.known_title(value));
             let end = now();
             let mut requests = Vec::new();
-            for (index, series) in series.iter().enumerate() {
-                let Some(state) = self.log_named(&series.log) else {
-                    continue;
-                };
-                let (from, to) = series.query.stretch(end, state.since);
+            for ((log, from, to), lines) in self.same_stretch(&series, 0..series.len(), end) {
                 let query = self.data.next_page_query;
                 self.data.next_page_query =
                     PAGE_QUERIES + (query - PAGE_QUERIES + 1) % PAGE_QUERIES;
-                self.data.page_queries.insert(query, (name.clone(), index));
+                let values = lines
+                    .iter()
+                    .map(|&line| series[line].value.clone())
+                    .collect();
+                self.data.page_queries.insert(query, (name.clone(), lines));
                 requests.push((
                     query,
                     Request::QueryLog {
                         query,
-                        log: series.log.clone(),
-                        values: vec![series.value.clone()],
+                        log,
+                        values,
                         from,
                         to,
                         points: 400,

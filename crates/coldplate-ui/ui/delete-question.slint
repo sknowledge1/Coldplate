@@ -1,0 +1,62 @@
+import { Button, DialogKeys, SelectableText } from "widgets.slint";
+import { Theme } from "theme.slint";
+
+export component DeleteQuestion inherits DialogKeys {
+    in property <string> text;
+    callback answer(yes: bool);
+
+    cancel => { root.answer(false); }
+
+    Rectangle { background: Theme.shadow; }
+    TouchArea { }
+    FocusScope {
+        width: Math.min(460px, parent.width - 40px);
+        height: question.preferred-height + 80px;
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if event.text != Key.Tab && event.text != Key.Backtab {
+                return reject;
+            }
+            if keep.keyboard {
+                delete.show-focus();
+            } else {
+                keep.show-focus();
+            }
+            accept
+        }
+        Rectangle {
+            background: Theme.popup;
+            border-radius: Theme.radius;
+            border-width: 1px;
+            border-color: Theme.frame;
+            accessible-role: groupbox;
+            accessible-label: root.text;
+            question := SelectableText {
+                x: 20px;
+                y: 20px;
+                width: parent.width - 40px;
+                height: self.preferred-height;
+                text: root.text;
+                font-size: 13px;
+                color: Theme.text;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                x: parent.width - self.preferred-width - 20px;
+                y: parent.height - 40px;
+                height: 23px;
+                spacing: 8px;
+                keep := Button {
+                    text: @tr("Cancel");
+                    init => { self.show-focus(); }
+                    clicked => { root.answer(false); }
+                }
+                delete := Button {
+                    text: @tr("Delete");
+                    clicked => { root.answer(true); }
+                }
+            }
+        }
+    }
+}

@@ -242,6 +242,7 @@ struct Unit {
     serial: String,
     name: String,
     full: String,
+    fan_names: Vec<String>,
     problem: String,
     linux: bool,
     aquabus: bool,
@@ -271,6 +272,7 @@ impl Unit {
             product: seen.product,
             serial: seen.serial.clone(),
             name: seen.name.clone(),
+            fan_names: Vec::new(),
             problem: String::new(),
             linux: false,
             aquabus: false,
@@ -311,6 +313,9 @@ impl Unit {
             self.profile = profile;
         }
         self.problem = problem;
+        if let Some(status) = seen.aquaero4.as_ref().filter(|s| !s.fans.is_empty()) {
+            self.fan_names.clone_from(&status.fans);
+        }
         self.linux = seen.hwmon.is_some();
         self.name.clone_from(&seen.name);
     }
@@ -578,7 +583,7 @@ impl Unit {
             .iter()
             .filter_map(|sensor| sensor.id.strip_prefix(&self.id)?.strip_suffix("/speed"))
             .filter(|read| !known.iter().any(|known| known == read))
-            .filter_map(only_read);
+            .filter_map(|read| only_read(read, &self.fan_names));
         let others: Vec<Value> = others.collect();
         if let Some(fans) = view["fans"].as_array_mut() {
             fans.extend(others);
@@ -624,9 +629,14 @@ fn output_name(read: &str) -> Option<String> {
     }
 }
 
-fn only_read(read: &str) -> Option<Value> {
+fn only_read(read: &str, fan_names: &[String]) -> Option<Value> {
+    let stored = || {
+        let number: usize = read.strip_prefix("fan")?.parse().ok()?;
+        let name = fan_names.get(number.checked_sub(1)?)?;
+        Some(name.clone()).filter(|name| !name.is_empty())
+    };
     Some(json!({
-        "name": output_name(read)?,
+        "name": stored().or_else(|| output_name(read))?,
         "read": read,
         "pump": read.starts_with("pump"),
         "mode": null,
@@ -696,6 +706,7 @@ impl Devices {
                     .hwmon
                     .as_ref()
                     .map(|linux| linux.usb_problem.clone())
+                    .or_else(|| seen.aquaero4.is_some().then(|| seen.reading.clone()))
                     .filter(|problem| !problem.is_empty())
                     .unwrap_or_else(|| tr("Coldplate cannot read this device."));
                 self.unread.push((seen.name.clone(), why));

@@ -2,6 +2,7 @@ import { App, ChannelName, FollowChoice } from "state.slint";
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
 import { Button, ModeTile, Panel, SelectableText, TextField } from "widgets.slint";
+import { Review } from "workflow-actions.slint";
 
 component Label inherits SelectableText {
     font-size: 12px;
@@ -40,6 +41,7 @@ export component ChannelField inherits VerticalLayout {
                     scope: App.setup-session;
                     label: @tr("Name");
                     live: true;
+                    max-length: 23;
                     enabled: root.open;
                     value: row.value;
                     edited(text) => { App.edit-channel(index, text); }
@@ -76,7 +78,10 @@ export component ChannelField inherits VerticalLayout {
             Button {
                 text: @tr("Restore Previous");
                 enabled: root.open && !App.naming;
-                clicked => { App.edit-channel(index, row.previous); }
+                clicked => {
+                    App.edit-channel(index, row.previous);
+                    if App.setup-error == "" { Review.asked += 1; }
+                }
             }
         }
         if row.key == root.key && row.problem != "": Label {
@@ -245,7 +250,7 @@ export component ChannelEditor inherits Panel {
                     scope: root.meter ? App.flow-setup.session : App.setup-session;
                     label: row.label;
                     live: true;
-                    max-length: 24;
+                    max-length: 23;
                     value: row.value;
                     edited(text) => {
                         if root.meter { App.edit-flow(row.key, text); }

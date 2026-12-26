@@ -301,7 +301,9 @@ pub fn can_feed_device(id: &str) -> bool {
 }
 
 pub fn offered_to_software_sensors(sensor: &HostSensorInfo) -> bool {
-    can_feed_device(&sensor.id) && software_sensor_unit(sensor.unit)
+    can_feed_device(&sensor.id)
+        && software_sensor_unit(sensor.unit)
+        && !crate::pumps::is_set_power(&sensor.id)
 }
 
 pub fn software_sensor_unit(unit: Unit) -> bool {
@@ -422,6 +424,7 @@ pub fn measured_decimals(id: &str, unit: Unit) -> usize {
     if id.starts_with("quadro/")
         || id.starts_with("aquaero/")
         || id.starts_with("aquaero-usb/")
+        || id.starts_with("aquaero4/")
         || id.starts_with("leakshield/")
     {
         return match unit {
@@ -447,6 +450,11 @@ pub fn host_text(hundredths: Option<i64>, unit: Unit) -> String {
         None => NO_VALUE.to_string(),
     };
     format!("{number} {}", unit.symbol()).trim_end().to_string()
+}
+
+pub fn fed_text(raw: i16, unit: Unit) -> String {
+    let places = u32::from(places_sent(unit));
+    host_text(Some(i64::from(raw) * 10_i64.pow(2 - places)), unit)
 }
 
 pub fn measured_symbol(id: &str, unit: Unit) -> &'static str {
@@ -638,4 +646,23 @@ pub fn catalogue(
         });
     }
     values
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_value_sent_to_the_octo_reads_as_it_was_fed() {
+        for (fed, unit) in [
+            (4250.0, Unit::Rpm),
+            (42.25, Unit::Percent),
+            (150.5, Unit::LitrePerHour),
+        ] {
+            let raw = (fed * 10_f64.powi(places_sent(unit).into())) as i16;
+            let hundredths = (fed * 100.0) as i64;
+            assert_eq!(fed_text(raw, unit), host_text(Some(hundredths), unit));
+        }
+        assert_eq!(fed_text(1505, Unit::LitrePerHour), "150.5 l/h");
+    }
 }

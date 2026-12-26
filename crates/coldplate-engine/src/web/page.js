@@ -562,8 +562,8 @@ async function ask(body, words) {
       tell(tr("Reload the web page and review the change again."), true);
       return answer;
     }
-    const confirmed = await question([tr("This profile would act on the signal output at once."), ...answer.question], tr("Switch Anyway"));
-    return confirmed ? ask({ do: "switch-profile", profile: answer.switches, "alarm-now": true }) : answer;
+    const confirmed = await question([tr("Check this profile before you load it."), ...answer.question], tr("Switch Anyway"));
+    return confirmed ? ask({ ...body, pump_edit: "profile" }) : { ...answer, ok: false };
   }
   if (!answer.ok) {
     tell(answer.error || tr("Coldplate's service did not answer."), true);
@@ -577,6 +577,7 @@ async function change(body, text, wants = {}, words) {
     want(key, value, { body });
   }
   refresh();
+  const problem = S.problem;
   S.running = ask(body, words);
   const answer = await S.running;
   const ok = Boolean(answer && answer.ok);
@@ -596,7 +597,9 @@ async function change(body, text, wants = {}, words) {
     } else if (body.do !== "undo") {
       S.undo = [];
     }
-    tell(text);
+    if (S.problem === problem) {
+      tell(text);
+    }
   }
   refresh();
   return answer;
@@ -970,8 +973,18 @@ function number({ key, label, value, scale = 1, decimals = 0, unit = "", step = 
     const input = event.currentTarget;
     const wanted = parse(input.value);
     input.typed = false;
+    const raw = Number((wanted * scale).toFixed(6));
     if (wanted !== null && input.value !== written) {
-      offer(key, clamp(Math.round(wanted * scale), low, high), send);
+      if (raw >= low && raw <= high) {
+        offer(key, Math.round(raw), send);
+      } else {
+        const limit = (value) => {
+          const exact = String(Number((value / scale).toFixed(6)));
+          return Number(exact).toFixed(Math.max(decimals, exact.split(".")[1]?.length ?? 0)).replace("-", "−") + (unit ? " " + unit : "");
+        };
+        // i18n: shown when somebody typed a number that a setting does not take; {0} is the setting's name, {1} the smallest and {2} the largest value with its unit
+        tell(trf("{0}: enter a value from {1} to {2}.", label, limit(low), limit(high)), true);
+      }
     }
     refresh();
   };
@@ -1270,14 +1283,13 @@ function bent(curve, temperature, power) {
   return next.map(([warmth, was]) => [warmth, Math.round(was / 10) * 10]);
 }
 
-function reachOf(at, curve, point, typed) {
+function reachOf(at, curve, point) {
   const upright = at.fan.control !== undefined;
-  const fixed = upright && !typed;
   const [below, above] = [curve[point - 1], curve[point + 1]];
   const apart = at.unit.id ? 10 : 0;
   return {
-    cold: fixed ? curve[point][0] : below ? below[0] + apart : -2000,
-    hot: fixed ? curve[point][0] : above ? above[0] - apart : 11000,
+    cold: upright ? curve[point][0] : below ? below[0] + apart : -2000,
+    hot: upright ? curve[point][0] : above ? above[0] - apart : 11000,
     least: upright ? Math.max(100, below ? below[1] : 0) : 0,
     most: upright && above ? above[1] : 10000,
   };
@@ -1460,7 +1472,8 @@ function curvePart(at, height) {
   if (chosen === null) {
     return picture;
   }
-  const reach = reachOf(at, curve, chosen, true);
+  const reach = reachOf(at, curve, chosen);
+  const [warmths, powers] = fan.ranges ? fan.ranges[chosen] : [[reach.cold, reach.hot], [reach.least, reach.most]];
   const warmTo = (raw) => sendPoint(at, got(own, fan.curve).map((point, which) => (which === chosen ? [raw, point[1]] : point)), chosen);
   const step = (by) => {
     choosePoint(at, (chosen + by + last + 1) % (last + 1));
@@ -1478,8 +1491,12 @@ function curvePart(at, height) {
         label,
         h("span", { class: "pnav" }, near(tr("Previous Point"), "rev", -1), near(tr("Next Point"), "", 1), h("button", { type: "button", "aria-label": tr("Close"), onclick: () => choosePoint(at, null) }, icon("close"))),
       ),
-      numberLine({ key: `${own}/${chosen}/t`, label: tr("Temperature"), value: curve[chosen][0], scale: 100, decimals: 1, unit: "°C", step: 50, low: reach.cold, high: reach.hot, send: warmTo }),
-      numberLine({ key: `${own}/${chosen}/p`, label: trc("fan", "Power"), value: curve[chosen][1], scale: 100, unit: "%", step: 100, low: reach.least, high: reach.most, send: (raw) => sendPoint(at, got(own, fan.curve).map((point, which) => (which === chosen ? [point[0], raw] : point)), chosen) }),
+      warmths
+        ? numberLine({ key: `${own}/${chosen}/t`, label: tr("Temperature"), value: curve[chosen][0], scale: 100, decimals: 1, unit: "°C", step: 50, low: warmths[0], high: warmths[1], send: warmTo })
+        : fact(tr("Temperature"), (curve[chosen][0] / 100).toFixed(1) + " °C"),
+      powers
+        ? numberLine({ key: `${own}/${chosen}/p`, label: trc("fan", "Power"), value: curve[chosen][1], scale: 100, unit: "%", step: 100, low: Math.max(reach.least, powers[0]), high: powers[1], send: (raw) => sendPoint(at, got(own, fan.curve).map((point, which) => (which === chosen ? [point[0], raw] : point)), chosen) })
+        : fact(trc("fan", "Power"), Math.round(curve[chosen][1] / 100) + " %"),
     ),
   ];
 }
@@ -1866,13 +1883,14 @@ function fanPart(at, height) {
         numberLine({
           key: key + "/target",
           label: tr("Target temperature"),
+          hint: tr("The controller aims for this temperature, but it can still get warmer."),
           value: fan.target,
           scale: 100,
           decimals: 1,
           unit: "°C",
           step: 50,
-          low: -4000,
-          high: 12000,
+          low: fan.target_range?.[0] ?? -4000,
+          high: fan.target_range?.[1] ?? 12000,
           send: (raw) => setFan(at, "target-temperature", "target", raw, tr("Target temperature") + " " + (raw / 100).toFixed(1) + " °C"),
         }),
         fact(fan.source_name, now.source),
@@ -1880,7 +1898,7 @@ function fanPart(at, height) {
     );
   } else {
     const power = Math.round(unit.id ? fan.power / 100 : outputOf(at, now));
-    parts.push(numberLine({ key: unit.id ? key + "/power" : key, label: trc("fan", "Power"), value: power, unit: "%", low: 0, high: 100, send: (percent) => setPower(at, percent) }));
+    parts.push(numberLine({ key: unit.id ? key + "/power" : key, label: trc("fan", "Power"), value: power, unit: "%", low: fan.control === undefined ? 0 : 1, high: 100, send: (percent) => setPower(at, percent) }));
   }
   parts.push(speedPart(at, height ? 90 : 56));
   // i18n: a heading that opens the rarely changed settings of a fan
@@ -2005,7 +2023,7 @@ function softwarePart(sensor) {
             ...far,
             key: sensor.key + "/scale",
             label: tr("Multiplier"),
-            hint: tr("The device is sent the value times the multiplier, plus the offset. Temperatures and percentages keep two decimals; other values are sent as whole numbers."),
+            hint: tr("The OCTO gets the value times the multiplier, plus the offset. It keeps two decimals of a temperature or percentage, one of a flow and none of other values."),
             value: Math.round(sensor.scale * 1000),
             decimals: 3,
             step: 100,
