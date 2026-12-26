@@ -6,6 +6,7 @@ mod chart;
 mod choice;
 mod client;
 mod clipboard;
+mod collector;
 mod controller;
 mod demo;
 mod desktop;
@@ -56,8 +57,8 @@ struct Cli {
     octo_instance: Option<String>,
     #[arg(
         long,
-        conflicts_with_all = ["service", "login", "hotkey", "switch_profile", "bench", "desktop", "import_page", "import_sensor", "import_backup", "page"],
-        help = "Open the device collector"
+        conflicts_with_all = ["service", "login", "hotkey", "switch_profile", "bench", "desktop", "import_page", "import_sensor", "import_backup", "page", "snapshot"],
+        help = "Open the device collector. Downloads it from GitHub first if needed"
     )]
     collect: bool,
     #[arg(long, hide = true, requires = "collect")]
@@ -291,6 +292,7 @@ enum StartPage {
     Hotkeys,
     Settings,
     Service,
+    Collector,
     Remote,
     AudioVideo,
     Accounts,
@@ -398,6 +400,21 @@ fn start_updates(
         }
     });
     updater
+}
+
+fn collect(cli: &Cli) -> ! {
+    i18n::set_language(i18n::language_for(
+        cli.language.as_deref().unwrap_or_default(),
+    ));
+    collector::Alone {
+        demo: cli.demo,
+        design: cli.design.map(|scheme| match scheme {
+            FixedDesign::Light => "light",
+            FixedDesign::Dark => "dark",
+        }),
+        wanted: cli.wanted.clone(),
+    }
+    .run()
 }
 
 fn hear(heard: shortcuts::Heard) {
@@ -782,6 +799,10 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     }
 
+    if cli.collect && coldplate_ipc::collector::puts_settings_back() {
+        collect(&cli);
+    }
+
     if let Some(code) = &cli.language
         && !i18n::languages()
             .iter()
@@ -799,19 +820,7 @@ fn main() -> Result<(), slint::PlatformError> {
     }
 
     if cli.collect {
-        i18n::set_language(i18n::language_for(
-            cli.language.as_deref().unwrap_or_default(),
-        ));
-        let design = cli.design.map(|scheme| match scheme {
-            FixedDesign::Light => "light".to_owned(),
-            FixedDesign::Dark => "dark".to_owned(),
-        });
-        return coldplate_collect::window(
-            coldplate_collect::Options::new(cli.demo).wanting(cli.wanted),
-            cli.snapshot,
-            None,
-            design,
-        );
+        collect(&cli);
     }
 
     let demo = cli.demo || cli.bench.is_some();
@@ -1107,6 +1116,7 @@ fn main() -> Result<(), slint::PlatformError> {
         Some(StartPage::Hotkeys) => window.set_page(Page::Hotkeys),
         Some(StartPage::Settings) => window.set_page(Page::Settings),
         Some(StartPage::Service) => window.set_page(Page::Service),
+        Some(StartPage::Collector) => window.set_page(Page::Collector),
         Some(StartPage::Remote) => window.set_page(Page::Remote),
         Some(StartPage::AudioVideo) => window.set_page(Page::AudioVideo),
         Some(StartPage::Accounts) => window.set_page(Page::Accounts),

@@ -19,7 +19,7 @@ starting the service or opening Coldplate.
 | Flatpak | `flatpak run --command=coldplatectl io.github.sknowledge1.Coldplate telemetry off` |
 | Native | `coldplatectl telemetry off` |
 
-Use `status` to check or `on` to resume. The demo and standalone collector
+Use `status` to check or `on` to resume. The demo and the collector
 never report. Builds without a server remember your choice and collect nothing.
 
 ### Before upgrading from 0.6.1 or earlier

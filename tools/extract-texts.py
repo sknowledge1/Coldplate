@@ -226,15 +226,11 @@ def read_script(where, source, texts):
 def collect():
     texts = Texts()
     read_script(SCRIPT, (ROOT / SCRIPT).read_text("utf-8"), texts)
-    collector = ROOT / "collect_devices/source"
     windows = (ROOT / "crates/coldplate-ui/ui").glob("*.slint")
-    for path in sorted([*windows, *collector.glob("*.slint")]):
+    for path in sorted(windows):
         read_slint(path.relative_to(ROOT).as_posix(), path.read_text("utf-8"), texts)
     sources = (ROOT / "crates").glob("*/src/**/*.rs")
-    read = {
-        path: path.read_text("utf-8")
-        for path in sorted([*sources, *collector.glob("*.rs"), *collector.glob("*/*.rs")])
-    }
+    read = {path: path.read_text("utf-8") for path in sorted(sources)}
     tests = set()
     for path, source in read.items():
         folder = path.parent if path.name in ("lib.rs", "main.rs", "mod.rs") else path.with_suffix("")
@@ -715,8 +711,7 @@ def main():
         epilog=(
             "Reads every @tr(...) in crates/coldplate-ui/ui/*.slint and every call of tr, trf, trn, trc, "
             "tr_static, trc_static and tr_later with the text written out as its first argument in "
-            "crates/*/src/**/*.rs. Also reads Slint and Rust files in collect_devices/source. "
-            "Tests are left out. The web page's script is read for tr, trf and trc "
+            "crates/*/src/**/*.rs. Tests are left out. The web page's script is read for tr, trf and trc "
             "with a text in double quotes. Writes lang/LINGUAS, the list of languages; "
             "with --sync also the catalogues, where a "
             "reworded text keeps its old translation as a guess. docs/07_translating.md has the rest."

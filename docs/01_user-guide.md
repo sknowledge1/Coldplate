@@ -201,7 +201,8 @@ message, if it left one. It leaves out your home folder and long numbers. Check 
 sharing.
 
 To share a virtual copy of your devices for our tests, choose **Help → Create Device Report** and follow
-[the steps](../CONTRIBUTING.md#without-a-windows-vm). With a Windows VM, use [the recorder](../CONTRIBUTING.md#with-a-windows-vm) instead.
+[the steps](../CONTRIBUTING.md#without-a-windows-vm). It opens the [Collector page](#the-device-collector).
+With a Windows VM, use [the recorder](../CONTRIBUTING.md#with-a-windows-vm) instead.
 
 ### OCTO
 
@@ -295,6 +296,29 @@ The pump speed unit needs confirmation.
 The service never switches between USB and Linux sources.
 **Stop Sending**, sleep, restart, missing readings or failed checks end
 the feed. Values can remain for about five minutes. Restart by hand.
+
+### The device collector
+
+**Coldplate → Collector** opens the collector. It makes a virtual copy of
+your devices for our tests and asks before it tests or sends anything.
+While it tests a device, Coldplate cannot see it.
+
+Coldplate downloads it from GitHub when you choose **Download and Open
+Collector**, or run `coldplate --collect`. Later starts look for a newer
+version first. Without an answer from GitHub, the copy you have opens.
+Coldplate checks the release signature and the checksum, and sends nothing
+about your devices.
+
+**Help → Create Device Report** and **Ask for This Page** open the same page.
+They start a collector you already have. Without one, nothing is downloaded
+until you choose it.
+
+If a test did not finish, the page says so. Open the collector to put your
+settings back. **Remove the Download** stays off until then.
+
+Computers without an x86-64 processor get no download. The page says where
+to find the collector. In a Flatpak, use the collector's own AppImage for
+the optional tests.
 
 ### Not there yet
 
@@ -421,8 +445,8 @@ Without `--talk-name=org.freedesktop.Flatpak`, **Allow Access** shows
 host commands. Commands run inside the sandbox, user units cannot start
 and process rules see only Coldplate programs. Restoring this permission
 allows commands to run on the host. Audio analysis can record playback.
-Network access covers actions, update checks, telemetry and any enabled
-remote services. The sandbox also allows shutdown through login1.
+Network access covers actions, update checks, the collector's download,
+telemetry and any enabled remote services. The sandbox also allows shutdown through login1.
 
 Login startup uses the desktop portal. If refused, the switch turns
 back off. Check old Coldplate entries under `~/.config/autostart` if
@@ -505,7 +529,7 @@ the other set under `kept`.
 **Screen readers are unsupported.** Orca can miss fan and pump values
 with units and announce disabled buttons as usable. Charts and editors
 can lack names or structure. Never rely on spoken readings for cooling.
-The [device collector](../collect_devices/README.md#terminal) also runs in a terminal.
+The [device collector](https://github.com/sknowledge1/Coldplate_collector#terminal) also runs in a terminal.
 
 Tab reaches controls. Use Space or Return to activate, arrows to adjust
 and Esc to dismiss. Zoom with Ctrl+mouse wheel and reset with Ctrl+0.
