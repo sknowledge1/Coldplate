@@ -5,6 +5,8 @@ use coldplate_ipc::i18n::{tr, trf};
 
 mod pipewire;
 mod portal;
+#[cfg(test)]
+mod tests;
 mod x11;
 
 const LONGEST_SIDE: usize = 16_384;
@@ -21,16 +23,75 @@ struct Layout {
     blue: usize,
 }
 
-struct Picture {
-    width: usize,
-    height: usize,
-    rgb: Vec<u8>,
+const BLOCK: usize = 8;
+const RGB: Layout = Layout {
+    bytes: 3,
+    red: 0,
+    green: 1,
+    blue: 2,
+};
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Picture {
+    pub(crate) columns: usize,
+    pub(crate) rows: usize,
+    pub(crate) blocks: Vec<[u8; 3]>,
 }
 
-pub(crate) fn run(
-    stop: &AtomicBool,
-    mut publish: impl FnMut(usize, usize, &[u8]),
-) -> Result<(), String> {
+impl Picture {
+    fn empty((width, height): (usize, usize)) -> Self {
+        let (columns, rows) = (width / BLOCK, height / BLOCK);
+        Self {
+            columns,
+            rows,
+            blocks: Vec::with_capacity(columns * rows),
+        }
+    }
+
+    fn read(source: &[u8], size: (usize, usize), stride: usize, layout: Layout) -> Self {
+        let mut picture = Self::empty(size);
+        picture.add(source, stride, layout);
+        picture
+    }
+
+    fn add(&mut self, source: &[u8], stride: usize, layout: Layout) {
+        if layout.bytes == 3 {
+            self.average::<3>(source, stride, layout);
+        } else {
+            self.average::<4>(source, stride, layout);
+        }
+    }
+
+    fn average<const BYTES: usize>(&mut self, source: &[u8], stride: usize, layout: Layout) {
+        let used = self.columns * BLOCK * BYTES;
+        let mut sums = vec![0u16; used];
+        for band in source.chunks(stride * BLOCK).take(self.rows) {
+            let lines: [_; BLOCK] = std::array::from_fn(|line| &band[line * stride..][..used]);
+            for (at, sum) in sums.iter_mut().enumerate() {
+                *sum = lines
+                    .iter()
+                    .fold(0, |sum, line| sum.wrapping_add(u16::from(line[at])));
+            }
+            let blocks = sums.as_chunks::<BYTES>().0.as_chunks::<BLOCK>().0;
+            self.blocks.extend(blocks.iter().map(|block| {
+                let mut total = [0u16; BYTES];
+                for pixel in block {
+                    for (total, sum) in total.iter_mut().zip(pixel) {
+                        *total = total.wrapping_add(*sum);
+                    }
+                }
+                [layout.red, layout.green, layout.blue].map(|channel| (total[channel] / 64) as u8)
+            }));
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn from_rgb(width: usize, height: usize, rgb: &[u8]) -> Self {
+        Self::read(rgb, (width, height), width * 3, RGB)
+    }
+}
+
+pub(crate) fn run(stop: &AtomicBool, mut publish: impl FnMut(Picture)) -> Result<(), String> {
     if stop.load(Ordering::Relaxed) {
         return Ok(());
     }
@@ -47,7 +108,7 @@ fn x11_session() -> bool {
     !wayland && !set("WAYLAND_DISPLAY") && set("DISPLAY")
 }
 
-fn shared(stop: &AtomicBool, publish: &mut impl FnMut(usize, usize, &[u8])) -> Result<(), String> {
+fn shared(stop: &AtomicBool, publish: &mut impl FnMut(Picture)) -> Result<(), String> {
     let api = pipewire::Api::load()?;
     let Some((mut cast, node, remote)) = portal::Cast::open(stop)? else {
         return Ok(());
@@ -59,20 +120,19 @@ fn shared(stop: &AtomicBool, publish: &mut impl FnMut(usize, usize, &[u8])) -> R
         if cast.ended() {
             return Err(ended());
         }
-        match stream.next(TICK)? {
-            Some(_) if stop.load(Ordering::Relaxed) => break,
-            Some(picture) => {
-                let start = Instant::now();
-                seen = true;
-                publish(picture.width, picture.height, &picture.rgb);
-                stream.give_back(picture);
-                std::thread::sleep(PACE.saturating_sub(start.elapsed()));
+        if stream.ready(TICK)? {
+            if stop.load(Ordering::Relaxed) {
+                break;
             }
-            None if !seen && started.elapsed() > FIRST_PICTURE => {
-                // i18n: why the screen cannot be captured
-                return Err(tr("the desktop sent no picture of the screen"));
+            let start = Instant::now();
+            seen = true;
+            if let Some(picture) = stream.take() {
+                publish(picture);
             }
-            None => {}
+            std::thread::sleep(PACE.saturating_sub(start.elapsed()));
+        } else if !seen && started.elapsed() > FIRST_PICTURE {
+            // i18n: why the screen cannot be captured
+            return Err(tr("the desktop sent no picture of the screen"));
         }
     }
     Ok(())
@@ -96,28 +156,4 @@ fn check_size(width: usize, height: usize) -> Result<(), String> {
         ));
     }
     Ok(())
-}
-
-fn pack(
-    source: &[u8],
-    (width, height): (usize, usize),
-    stride: usize,
-    layout: Layout,
-    rgb: &mut Vec<u8>,
-) {
-    rgb.clear();
-    rgb.resize(width * height * 3, 0);
-    for (target, row) in rgb
-        .chunks_exact_mut(width * 3)
-        .zip(source.chunks(stride.max(1)))
-    {
-        for (to, from) in target
-            .as_chunks_mut::<3>()
-            .0
-            .iter_mut()
-            .zip(row.chunks_exact(layout.bytes))
-        {
-            *to = [from[layout.red], from[layout.green], from[layout.blue]];
-        }
-    }
 }
