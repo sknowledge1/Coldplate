@@ -6,13 +6,13 @@
 
 **Independent Linux fan and pump control for compatible Aqua Computer hardware.**
 
+[![Download AppImage](docs/badges/download-appimage.svg)](https://github.com/sknowledge1/Coldplate/releases/download/v0.9.0/Coldplate-0.9.0-x86_64.AppImage)
+[![Download Flatpak](docs/badges/download-flatpak.svg)](https://github.com/sknowledge1/Coldplate/releases/download/v0.9.0/Coldplate-0.9.0.flatpak)
+
 [![Licence: GPL-3.0-or-later](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
 ![Platform: Linux](https://img.shields.io/badge/platform-Linux-informational)
 ![Status: beta](https://img.shields.io/badge/status-beta-orange)
 ![Tested on: OCTO](https://img.shields.io/badge/tested%20on-OCTO-success)
-
-[![Download the AppImage](https://img.shields.io/badge/Download-AppImage-2ea44f?style=for-the-badge&logo=linux&logoColor=white)](https://github.com/sknowledge1/Coldplate/releases/download/v0.9.0/Coldplate-0.9.0-x86_64.AppImage)
-[![Download the Flatpak](https://img.shields.io/badge/Download-Flatpak-4a90d9?style=for-the-badge&logo=flatpak&logoColor=white)](https://github.com/sknowledge1/Coldplate/releases/download/v0.9.0/Coldplate-0.9.0.flatpak)
 
 [Install](#install) ·
 [User guide](docs/01_user-guide.md) ·
@@ -26,10 +26,10 @@
 [Without a Windows VM](CONTRIBUTING.md#without-a-windows-vm) ·
 [With a Windows VM](CONTRIBUTING.md#with-a-windows-vm)
 
-<a href="docs/screenshots/main-window.png"><img src="docs/screenshots/main-window.png" alt="Coldplate's main window with an overview page" width="800"></a>
+<a href="docs/screenshots/main-window.png"><img src="docs/screenshots/main-window.png" alt="OCTO overview with water temperature and fan speeds" width="800"></a>
 
 <a href="docs/screenshots/fans.png"><img src="docs/screenshots/fans.png" alt="A fan and its curve" title="Fans and curves" width="160"></a>
-<a href="docs/screenshots/overview-page.png"><img src="docs/screenshots/overview-page.png" alt="The overview page of a high flow NEXT" title="Overview pages" width="160"></a>
+<a href="docs/screenshots/rgbpx.png"><img src="docs/screenshots/rgbpx.png" alt="OCTO lighting controls and colour wheel" title="RGBpx lighting" width="160"></a>
 <a href="docs/screenshots/automation.png"><img src="docs/screenshots/automation.png" alt="The automation block editor" title="Automation" width="160"></a>
 <a href="docs/screenshots/data-log.png"><img src="docs/screenshots/data-log.png" alt="The data log chart" title="Data log" width="160"></a>
 
@@ -86,14 +86,6 @@ or in **Settings → Privacy**.
 | AMPINEL, aquaero 4, aquastream ULTIMATE, farbwerk USB, high flow USB, mps flow, poweradjust 3 | Readings only | ![Not yet](docs/badges/not-yet.svg) |
 | VISION, aquaduct mark II to V, tubemeter, multiswitch | Detection only | ![Not yet](docs/badges/not-yet.svg) |
 
-Choose **Sensors** to see available readings from USB or the Linux driver.
-Add readings to pages or logs.
-The goal is what the Windows software does, in a window that looks and
-works the same. How far each device is, and what was tested on real
-hardware: [TESTED.md](TESTED.md). It also names the devices Coldplate
-does not recognise yet. Not built yet:
-[the user guide](docs/01_user-guide.md#not-there-yet).
-
 ## Install
 
 Download the 0.9.0 beta above or from the
@@ -129,8 +121,7 @@ Then open Coldplate from the application menu. Select your device on the
 left. Most devices get a [starting page](docs/03_page-editing.md#the-devices-starting-page)
 at their first readings.
 
-From 0.8.0 on, the AppImage and per-user GitHub Flatpak
-[update automatically](docs/01_user-guide.md#updates).
+Coldplate [updates automatically](docs/01_user-guide.md#updates).
 
 ## Remote
 
