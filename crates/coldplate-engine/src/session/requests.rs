@@ -341,9 +341,30 @@ impl Session {
             return Outcome::failed(tr("The accounts are not set up sensibly."));
         }
         let mut changed = self.config.clone();
+        let renamed = accounts.renamed_since(&self.config.accounts);
         changed.accounts = accounts.keeping_passwords_of(&self.config.accounts);
-        match self.commit(changed) {
-            Ok(_) => Outcome::done(vec![self.accounts_event()]),
+        for action in &mut changed.play.actions {
+            let (kind, used) = match &mut action.action {
+                Action::Email { account, .. } => (AccountKind::Mail, account),
+                Action::Mqtt { account, .. } => (AccountKind::Mqtt, account),
+                _ => continue,
+            };
+            if let Some((_, _, after)) = renamed
+                .iter()
+                .find(|(of, before, _)| *of == kind && before == used)
+            {
+                used.clone_from(after);
+            }
+        }
+        let followed = changed.play.actions != self.config.play.actions;
+        match self.commit_play(changed) {
+            Ok(()) => {
+                let mut events = vec![self.accounts_event()];
+                if followed {
+                    events.push(self.actions_event());
+                }
+                Outcome::done(events)
+            }
             Err(message) => Outcome::failed(message),
         }
     }

@@ -1,8 +1,10 @@
 use std::env;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -22,7 +24,7 @@ impl Kind {
         if env::var_os("FLATPAK_ID").is_some() {
             return Some(Self::Flatpak);
         }
-        let mounted = env::var_os("APPDIR")?;
+        let mounted = mount()?;
         env::var_os("APPIMAGE")?;
         (off_mount() || env::current_exe().ok()?.starts_with(mounted)).then_some(Self::AppImage)
     }
@@ -50,20 +52,62 @@ impl Kind {
 }
 
 const OFF_MOUNT: &str = "COLDPLATE_OFF_MOUNT";
+const FOLDER: &str = "APPDIR";
+const LIBRARIES: &str = "LD_LIBRARY_PATH";
+
+struct Mount {
+    folder: OsString,
+    libraries: Option<OsString>,
+}
+
+static MOUNT: OnceLock<Mount> = OnceLock::new();
+
+pub fn mount() -> Option<PathBuf> {
+    MOUNT
+        .get()
+        .map(|mount| mount.folder.clone())
+        .or_else(|| env::var_os(FOLDER))
+        .map(PathBuf::from)
+}
+
+pub fn environment_for_others() -> Vec<(&'static str, Option<OsString>)> {
+    let Some(folder) = env::var_os(FOLDER).filter(|folder| !folder.is_empty()) else {
+        return Vec::new();
+    };
+    let real = fs::canonicalize(&folder).unwrap_or_else(|_| PathBuf::from(&folder));
+    if !off_mount() && !env::current_exe().is_ok_and(|program| program.starts_with(&real)) {
+        return Vec::new();
+    }
+    let libraries = env::var_os(LIBRARIES);
+    let others = env::split_paths(libraries.as_deref().unwrap_or_default()).filter(|path| {
+        !path.as_os_str().is_empty() && !path.starts_with(&real) && !path.starts_with(&folder)
+    });
+    let others = env::join_paths(others)
+        .ok()
+        .filter(|others| !others.is_empty());
+    let _ = MOUNT.set(Mount { folder, libraries });
+    vec![(FOLDER, None), (LIBRARIES, others)]
+}
+
+pub fn own_program(program: impl AsRef<OsStr>) -> Command {
+    let mut command = Command::new(program);
+    if let Some(mount) = MOUNT.get() {
+        command.env(FOLDER, &mount.folder);
+        if let Some(libraries) = &mount.libraries {
+            command.env(LIBRARIES, libraries);
+        }
+    }
+    command
+}
 
 pub fn outside(command: &mut Command) -> &mut Command {
-    if let Some(mounted) = env::var_os("APPDIR") {
-        let mounted = PathBuf::from(mounted);
-        let paths = env::var_os("LD_LIBRARY_PATH").unwrap_or_default();
-        let kept: Vec<PathBuf> = env::split_paths(&paths)
-            .filter(|path| !path.as_os_str().is_empty() && !path.starts_with(&mounted))
-            .collect();
-        match env::join_paths(kept) {
-            Ok(paths) if !paths.is_empty() => command.env("LD_LIBRARY_PATH", paths),
-            _ => command.env_remove("LD_LIBRARY_PATH"),
+    for (name, value) in environment_for_others() {
+        match value {
+            Some(value) => command.env(name, value),
+            None => command.env_remove(name),
         };
     }
-    for name in ["APPDIR", "APPIMAGE", "ARGV0", "OWD", OFF_MOUNT] {
+    for name in ["APPIMAGE", "ARGV0", "OWD", OFF_MOUNT] {
         command.env_remove(name);
     }
     command
@@ -80,7 +124,7 @@ fn forget(copy: &Path) {
     }
 }
 
-pub fn leave_mount() {
+pub fn leave_mount(let_go: impl FnOnce()) {
     use std::os::unix::process::CommandExt as _;
 
     if off_mount() {
@@ -102,11 +146,16 @@ pub fn leave_mount() {
         fs::create_dir_all(&folder)?;
         let copy = folder.join("coldplated");
         let error = match fs::copy(env::current_exe()?, &copy) {
-            Ok(_) => std::process::Command::new(&copy)
-                .arg0(&name)
-                .args(words)
-                .env(OFF_MOUNT, pid.to_string())
-                .exec(),
+            Ok(_) => {
+                let mut command = Command::new(&copy);
+                command
+                    .arg0(&name)
+                    .args(words)
+                    .envs(mount().map(|folder| (FOLDER, folder)))
+                    .env(OFF_MOUNT, pid.to_string());
+                let_go();
+                command.exec()
+            }
             Err(error) => error,
         };
         forget(&copy);

@@ -22,7 +22,7 @@ pub mod trial;
 
 use release::{GitHub, RELEASE_KEY, Refused, Release, signed};
 use switch::Started;
-pub use switch::switch;
+pub use switch::{keep_files_here, keep_mount_to_itself, switch};
 
 const RELEASES: &str = "https://api.github.com/repos/sknowledge1/Coldplate/releases?per_page=20";
 const CHECK_EVERY: Duration = Duration::from_secs(4 * 60 * 60);

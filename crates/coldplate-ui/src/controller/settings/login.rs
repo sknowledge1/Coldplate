@@ -9,7 +9,7 @@ use super::{APP_ID, UiSettings};
 use crate::{Play, background};
 
 pub(super) fn packaging() -> (bool, Option<String>) {
-    let inside_image = match (std::env::var_os("APPDIR"), std::env::current_exe()) {
+    let inside_image = match (coldplate_ipc::package::mount(), std::env::current_exe()) {
         (Some(mounted), Ok(exe)) => exe.starts_with(mounted),
         _ => false,
     };

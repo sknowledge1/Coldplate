@@ -320,8 +320,11 @@ combination. If all ten combinations are taken, choose your own keys.
 
 ## E-mail and MQTT
 
-Configure **Accounts** before creating actions. Tests send real mail to
-the sender or publish to `coldplate/test` without retention. Passwords
+Configure **Accounts** before creating actions. A renamed account keeps
+its password and the actions that use it. Changing the server or the
+user name removes the saved password, and Accounts asks for it again.
+Until then, messages through the account can fail. Tests send real mail
+to the sender or publish to `coldplate/test` without retention. Passwords
 remain in clear text in the owner's `accounts.json`. Protect backups and
 synced copies too.
 

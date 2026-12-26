@@ -13,19 +13,30 @@ import { PageChanges, PumpProfiles } from "d5next-profiles.slint";
 import { Note, PumpChannelPanel } from "device-readings.slint";
 import { FlowSensorPickers, SensorTile } from "sensors-page.slint";
 
-export component PumpBackups inherits DeviceBackups {
+export component PumpBackups inherits VerticalLayout {
     property <D5Setup> setup: App.d5-setup;
-    backup: root.setup.backup;
-    available: App.can-light-d5;
-    busy: root.setup.reading || App.d5-names.reading;
-    message: !root.available ? @tr("Update the Coldplate service to back up this D5 NEXT.") :
-        root.setup.reading ? @tr("Reading the D5 NEXT settings…") :
-        root.setup.problem;
-    save-backup => { App.save-setup-file(); }
-    open-backup => { App.open-setup-file(); }
-    read-again => { App.read-d5(); }
-    close-backup => { App.close-d5-backup(); }
-    preview(view) => { App.preview-d5-page(view); }
+    property <bool> folded;
+    property <string> problem: !App.can-light-d5 ? @tr("Update the Coldplate service to back up this D5 NEXT.") :
+        root.setup.reading ? "" : root.setup.problem;
+    spacing: Theme.panel-gap;
+    DeviceBackups {
+        foldable: true;
+        folded <=> root.folded;
+        backup: root.setup.backup;
+        available: App.can-light-d5;
+        busy: root.setup.reading || App.d5-names.reading;
+        message: root.problem == "" && root.setup.reading ? @tr("Reading the D5 NEXT settings…") : root.problem;
+        save-backup => { App.save-setup-file(); }
+        open-backup => { App.open-setup-file(); }
+        read-again => { App.read-d5(); }
+        close-backup => { App.close-d5-backup(); }
+        preview(view) => { App.preview-d5-page(view); }
+    }
+    if root.folded && root.problem != "": Notice { warning: true; text: root.problem; }
+    if root.folded && root.setup.backup.note != "": Notice { text: root.setup.backup.note; }
+    if root.folded && root.setup.backup.pages.length > 0: Notice {
+        text: root.setup.backup.name + "\n" + @tr("Save one page at a time, then return to System for the next.");
+    }
 }
 
 component FirmwareNotice inherits Notice {
