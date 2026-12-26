@@ -183,7 +183,19 @@ export component Picker inherits Rectangle {
         height: Math.min(330px, entries.preferred-height + 2px);
         forward-focus: list-keys;
 
-        Rectangle {
+        frame := Rectangle {
+            property <length> cursor-top;
+            property <length> cursor-height;
+            function reveal() {
+                if self.cursor-top + list-flick.content-y < 0 {
+                    list-flick.content-y = -self.cursor-top;
+                } else if self.cursor-top + self.cursor-height + list-flick.content-y > list-flick.height {
+                    list-flick.content-y = Math.min(0px, list-flick.height - self.cursor-top - self.cursor-height);
+                }
+            }
+            init => { self.reveal(); }
+            changed cursor-top => { self.reveal(); }
+
             background: Theme.popup;
             border-width: 1px;
             border-color: Theme.field-border;
@@ -201,7 +213,16 @@ export component Picker inherits Rectangle {
                     height: self.preferred-height;
                     for text[index] in root.choices: picker-choice := Rectangle {
                         property <string> detail: index < root.details.length ? root.details[index] : "";
-                        property <bool> lit: choice-touch.has-hover || index == root.cursor;
+                        property <bool> lit: choice-touch.has-hover || self.at-cursor;
+                        property <bool> at-cursor: index == root.cursor;
+                        function mark() {
+                            if self.at-cursor {
+                                frame.cursor-top = self.y;
+                                frame.cursor-height = self.height;
+                            }
+                        }
+                        init => { self.mark(); }
+                        changed at-cursor => { self.mark(); }
                         height: self.detail == "" ? 22px : 36px;
                         background: self.lit ? Theme.selection : transparent;
                         accessible-role: list-item;
@@ -255,7 +276,10 @@ export component Picker inherits Rectangle {
                 escapes: true;
                 row-height: root.details.length > 0 ? 36px : 22px;
                 view-height: list-flick.height;
-                viewport-y <=> list-flick.content-y;
+                capture-key-pressed => {
+                    frame.reveal();
+                    reject
+                }
                 chosen(index) => {
                     root.chosen(index);
                     list.close();
