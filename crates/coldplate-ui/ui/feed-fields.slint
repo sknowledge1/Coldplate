@@ -1,6 +1,7 @@
 import { SensorFeed } from "state.slint";
 import { Button, HelpButton, NumberField, SelectableText } from "widgets.slint";
 import { Picker } from "props.slint";
+import { SensorPicker } from "controller-source.slint";
 import { Theme } from "theme.slint";
 
 export component FeedText inherits SelectableText {
@@ -30,13 +31,51 @@ export component FeedFields inherits VerticalLayout {
     in property <bool> stoppable;
     in property <string> help;
     in property <string> missing;
+    in property <bool> plus;
     callback edit(field: string, value: int);
     property <bool> fed: root.feed.source > 0;
+    property <bool> vacant: root.plus && root.editable && !root.fed;
+    property <bool> handed;
+    property <bool> by-keys;
+
+    function choose(index: int, by-keys: bool) {
+        if index != root.feed.source {
+            let vacant = root.vacant;
+            root.edit("source", index);
+            root.handed = root.vacant != vacant;
+            root.by-keys = by-keys;
+        }
+    }
 
     spacing: 12px;
     FeedRow {
         label: @tr("Data source");
-        Picker {
+        if root.vacant: SensorPicker {
+            init => {
+                if root.handed {
+                    root.handed = false;
+                    self.focus();
+                    self.by-keys = root.by-keys;
+                }
+            }
+            label: @tr("Data source");
+            compact: true;
+            vacant: true;
+            name: root.sources[0];
+            count: root.sources.length;
+            name-at(index) => { return root.sources[index]; }
+            value-at(index) => { return ""; }
+            selected-at(index) => { return index == root.feed.source; }
+            chosen(index) => { root.choose(index, self.by-keys); }
+        }
+        if !root.vacant: Picker {
+            init => {
+                if root.handed {
+                    root.handed = false;
+                    self.focus();
+                    self.by-keys = root.by-keys;
+                }
+            }
             min-width: 130px;
             preferred-width: 330px;
             list-width: 330px;
@@ -44,7 +83,7 @@ export component FeedFields inherits VerticalLayout {
             choices: root.sources;
             choice: root.feed.source;
             enabled: root.editable;
-            chosen(index) => { root.edit("source", index); }
+            chosen(index) => { root.choose(index, self.by-keys); }
         }
         if root.fed: FeedText { text: root.feed.input; }
         VerticalLayout {
@@ -58,7 +97,7 @@ export component FeedFields inherits VerticalLayout {
             text: @tr("Turn Off");
             enabled: root.stoppable;
             takes-focus: true;
-            clicked => { root.edit("source", 0); }
+            clicked => { root.choose(0, false); }
         }
     }
     if root.fed: FeedRow {

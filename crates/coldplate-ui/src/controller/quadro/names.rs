@@ -5,6 +5,7 @@ use coldplate_ipc::quadro::{NameChange, name_changes, renamed};
 use coldplate_ipc::{
     Request, hex,
     i18n::{tr, trf},
+    values::{NO_VALUE, ValueInfo},
 };
 use coldplate_proto::quadro::{NameSlot, Names, SoftwareSensor, TemperatureSensor};
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
@@ -78,13 +79,20 @@ impl Controller {
     }
 
     pub(in crate::controller) fn show_quadro_sources(&self, prefix: &str) {
+        let sensors = self
+            .window
+            .upgrade()
+            .is_some_and(|window| window.global::<App>().get_other_view() == DeviceView::Sensors);
+        let text = |info: &ValueInfo, slot: &str| match self.reading(&info.id) {
+            None if sensors && slot.starts_with("soft") => NO_VALUE.to_owned(),
+            value => self.value_text(info, value),
+        };
         let mut readings: HashMap<_, _> = self
             .catalogue
             .iter()
             .filter_map(|info| {
                 let slot = info.id.strip_prefix(prefix)?;
-                (!slot.starts_with("fan"))
-                    .then(|| (slot, self.value_text(info, self.reading(&info.id))))
+                (!slot.starts_with("fan")).then(|| (slot, text(info, slot)))
             })
             .collect();
         let names = self.quadro.names.as_ref();

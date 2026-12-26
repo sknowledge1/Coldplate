@@ -3,7 +3,7 @@ import { BackupActions } from "device-backups.slint";
 import { ConfirmationActions, DeviceStatus } from "workflow-actions.slint";
 import { FlowSensorPickers, SensorTile } from "sensors-page.slint";
 import { App, SensorSetup, SourceChoice, SensorFeed } from "state.slint";
-import { Button, HelpButton, Panel, SelectableText, NumberField, Slider, Toggle, UnitSlider } from "widgets.slint";
+import { Button, HelpButton, Panel, SelectableText, NumberField, Toggle, UnitSlider } from "widgets.slint";
 import { Picker } from "props.slint";
 import { Theme } from "theme.slint";
 import { FeedFields, FeedRow as Row, FeedText as Label } from "feed-fields.slint";
@@ -164,14 +164,16 @@ component Flow inherits VerticalLayout {
             edited(value) => { App.calibrate-setup(5, value); }
         }
         Label { text: "%"; }
-        Slider {
+        UnitSlider {
             enabled: root.enabled;
             label: @tr("Correction");
+            unit: "%";
             value: root.setup.correction;
-            value-text: "\{(root.setup.correction / 100).to-fixed(2)} %";
             minimum: -1000;
             maximum: 1000;
             step: 10;
+            from-value: true;
+            divisions: 20;
             edited(value) => { App.calibrate-setup(5, value); }
         }
     }
@@ -214,6 +216,7 @@ component SoftwareSensor inherits VerticalLayout {
         session: App.feed-session;
         editable: root.editing;
         stoppable: root.enabled;
+        plus: true;
         help: @tr("The Coldplate service sends this temperature to the QUADRO, also while this window is closed.");
         missing: @tr("The input is missing or outside the range. The QUADRO will have no value for this sensor.");
         edit(field, value) => { App.edit-quadro-feed(field, value); }
@@ -377,27 +380,42 @@ export component Sensors inherits VerticalLayout {
     }
 }
 
-export component Backups inherits Panel {
+component BackupNote inherits Label {
+    color: Theme.text-dim;
+    text: @tr("The file contains the serial number and works only with this device and firmware. Restoring it keeps the names and the aquabus address. A Windows XML backup can only be compared.");
+}
+
+export component Backups inherits VerticalLayout {
     in property <bool> dirty;
-    title: @tr("Device Settings");
-    if !App.saving-setup: BackupActions {
-        ready: !root.dirty;
-        save-backup => { App.save-setup-file(); }
-        open-backup => { App.open-setup-file(); }
-        if App.can-edit-setup && App.has-setup-copy: Button {
-            text: @tr("Preview Last Service Copy");
-            enabled: !root.dirty;
-            clicked => { App.open-setup-copy(); }
+    in-out property <bool> folded;
+    property <string> file: App.saving-setup ? "" : App.setup-file;
+    spacing: Theme.panel-gap;
+
+    Panel {
+        foldable: true;
+        folded <=> root.folded;
+        title: @tr("Device Settings");
+        if !App.saving-setup: BackupActions {
+            ready: !root.dirty;
+            save-backup => { App.save-setup-file(); }
+            open-backup => { App.open-setup-file(); }
+            if App.can-edit-setup && App.has-setup-copy: Button {
+                text: @tr("Preview Last Service Copy");
+                enabled: !root.dirty;
+                clicked => { App.open-setup-copy(); }
+            }
+            Button {
+                text: @tr("Read Again");
+                enabled: !root.dirty;
+                clicked => { App.read-setup(); }
+            }
         }
-        Button {
-            text: @tr("Read Again");
-            enabled: !root.dirty;
-            clicked => { App.read-setup(); }
-        }
+        if root.file != "": Label { text: root.file; }
+        BackupNote { }
     }
-    if !App.saving-setup && App.setup-file != "": Label { text: App.setup-file; }
-    Label {
-        color: Theme.text-dim;
-        text: @tr("The file contains the serial number and works only with this device and firmware. Restoring it keeps the names and the aquabus address. A Windows XML backup can only be compared.");
+    if root.folded && root.file != "": VerticalLayout {
+        spacing: 10px;
+        Label { text: root.file; }
+        BackupNote { }
     }
 }

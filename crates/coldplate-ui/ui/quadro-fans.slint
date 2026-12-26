@@ -841,6 +841,7 @@ export component QuadroSetup inherits ReviewWorkflow {
     property <bool> details: App.other-view == DeviceView.details;
     property <int> name-group;
     property <bool> setup-folded;
+    property <bool> backups-folded;
     property <bool> address-folded;
     property <FanConfig> output: App.fan-setups[App.other-fan].fan;
     property <string> limits-warning: root.ready && root.output.min-power > root.output.max-power ? @tr("The minimum is above the maximum.") : "";
@@ -938,7 +939,10 @@ export component QuadroSetup inherits ReviewWorkflow {
         page: root.page;
         editing: root.editing && App.can-light-quadro;
     }
-    if root.details && root.ready && !root.reviewing && App.setup-comparison == "": Backups { dirty: root.dirty; }
+    if root.details && root.ready && !root.reviewing && App.setup-comparison == "": Backups {
+        folded <=> root.backups-folded;
+        dirty: root.dirty;
+    }
     if root.details && root.ready && !root.reviewing && App.setup-comparison == "": Address {
         folded <=> root.address-folded;
         editing: root.editing;
