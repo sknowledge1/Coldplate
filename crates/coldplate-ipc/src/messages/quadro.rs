@@ -41,6 +41,10 @@ enum Request {
 }
 
 enum Event {
+    QuadroWritten {
+        serial: String,
+        query: u32,
+    },
     QuadroSettings {
         serial: String,
         query: u32,

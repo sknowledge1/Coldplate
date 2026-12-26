@@ -818,8 +818,9 @@ export component QuadroSetup inherits ReviewWorkflow {
         if root.feeding { App.edit-quadro-feed("discard", 0); }
         else { App.restore-setup(false); }
     }
+    property <bool> writing: App.saving-setup && !App.setup-written;
     property <bool> nameable: App.can-name-quadro && !root.reviewing && !App.saving-setup;
-    property <bool> editing: App.can-edit-setup && !root.reviewing && !App.saving-setup && !App.naming;
+    property <bool> editing: App.can-edit-setup && !root.reviewing && !root.writing && !App.naming;
     property <bool> ready: App.fan-setups.length > 0;
     property <bool> waiting: App.can-read-setup && !App.saving-setup && (root.names ? App.channel-names.length == 0 : !root.ready) && App.setup-problem == "";
     property <string> hurdle: !App.can-read-setup ? @tr("Update the Coldplate service to read QUADRO settings.") :
@@ -827,7 +828,7 @@ export component QuadroSetup inherits ReviewWorkflow {
         root.waiting || App.saving-setup ? "" :
         root.lighting && !App.can-light-quadro ? @tr("Update the Coldplate service to change QUADRO lighting.") :
         !App.can-edit-setup ? @tr("Update the Coldplate service to edit settings.") : "";
-    property <bool> previous: App.can-restore-setup && App.setup-comparison == "" && !root.dirty && !App.saving-setup && !(App.saved-setup && App.saved-name);
+    property <bool> previous: App.can-restore-setup && App.setup-comparison == "" && !root.dirty && !App.saving-setup && !App.setup-written && !(App.saved-setup && App.saved-name);
 
     function go(view: DeviceView) {
         App.other-view = view;
@@ -840,7 +841,8 @@ export component QuadroSetup inherits ReviewWorkflow {
 
     spacing: Theme.panel-gap;
     if root.hurdle != "" || App.saving-setup || App.saved-setup || root.previous: DeviceStatus {
-        text: App.saving-setup ? @tr("Checking the QUADRO, writing and saving…") :
+        text: App.saving-setup && App.setup-written ? @tr("Saving…") :
+            App.saving-setup ? @tr("Checking the QUADRO, writing and saving…") :
             root.hurdle != "" ? root.hurdle :
             App.saved-setup && root.details ? @tr("Changes applied. Check the cooling controls and live outputs.") :
             App.saved-setup && (root.names || App.saved-name) ? @tr("Changes applied.") :
@@ -879,20 +881,20 @@ export component QuadroSetup inherits ReviewWorkflow {
         text: !App.reading-setup ? @tr("Waiting for live readings from this QUADRO.") :
             root.names ? @tr("Reading the QUADRO names…") : @tr("Reading the QUADRO settings…");
     }
-    if root.fans && root.ready && !root.reviewing && !App.saving-setup: Mode {
+    if root.fans && root.ready && !root.reviewing && !root.writing: Mode {
         setup: App.fan-setups[App.other-fan];
         editing: App.can-edit-setup;
         open-sensor(source) => { root.open-sensor(source); }
     }
     if App.setup-error != "" && !root.dirty: Label { color: Theme.warning; text: App.setup-error; }
-    if root.fans && root.ready && !root.reviewing && !App.saving-setup: Setup {
+    if root.fans && root.ready && !root.reviewing && !root.writing: Setup {
         folded <=> root.setup-folded;
         setup: App.fan-setups[App.other-fan];
         limits-warning: root.limits-warning;
         editing: root.editing;
         nameable: root.nameable;
     }
-    if root.fans && root.ready && !root.reviewing && !App.saving-setup && root.setup-folded && root.limits-warning != "": Label {
+    if root.fans && root.ready && !root.reviewing && !root.writing && root.setup-folded && root.limits-warning != "": Label {
         color: Theme.warning;
         text: root.limits-warning;
     }
