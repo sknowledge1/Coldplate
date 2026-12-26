@@ -3,6 +3,7 @@ import { Icon, Icons } from "icons.slint";
 import { Button, FocusRing, KeyFocus, SelectableText, TextField } from "widgets.slint";
 import { PropList } from "props.slint";
 import { PageElement, Pages, Data } from "state.slint";
+import { PageView } from "state-desktop.slint";
 import { ValueTree } from "value-tree.slint";
 import { ElementView } from "elements.slint";
 
@@ -131,28 +132,20 @@ export component OverviewPage inherits Rectangle {
     }
     property <length> bar-height: 16px;
     property <length> editing-width: 3400px;
-    property <{ x: length, y: length, width: length, height: length, page-width: length, page-height: length }> view: {
+    property <PageView> view: {
         x: -canvas.content-x,
         y: -canvas.content-y,
         width: canvas.width,
         height: root.height - root.bar-height,
+        locked-width: root.width,
         page-width: Math.max(canvas.content-width, root.editing-width),
         page-height: canvas.content-height,
     };
     changed view => {
-        root.tell-view();
+        Pages.view = root.view;
     }
     init => {
-        root.tell-view();
-    }
-
-    function tell-view() {
-        Pages.view-x = root.view.x;
-        Pages.view-y = root.view.y;
-        Pages.view-width = root.view.width;
-        Pages.view-height = root.view.height;
-        Pages.page-width = root.view.page-width;
-        Pages.page-height = root.view.page-height;
+        Pages.view = root.view;
     }
 
     function scroll-to(x: length, y: length) {

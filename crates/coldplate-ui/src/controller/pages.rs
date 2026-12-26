@@ -1536,6 +1536,7 @@ fn set_property(element: &mut Element, key: &str, text: &str) -> bool {
     *element != before
 }
 
+#[derive(Clone, Copy)]
 struct Area {
     left: f32,
     top: f32,
@@ -1547,6 +1548,7 @@ fn free_place(
     elements: &[Element],
     (w, h): (f32, f32),
     view: Area,
+    locked_width: f32,
     (page_width, page_height): (f32, f32),
 ) -> (f32, f32) {
     const GAP: f32 = 10.0;
@@ -1559,10 +1561,16 @@ fn free_place(
                 || other.y + other.h + GAP <= y
         })
     };
-    let below = Area {
-        right: view.right.max(view.left + TILE + w),
-        bottom: page_height,
+    let right = elements.iter().map(|e| e.x + e.w).fold(0.0, f32::max);
+    let left = view.left.min((right - locked_width).max(0.0));
+    let locked = Area {
+        left,
+        right: left + locked_width,
         ..view
+    };
+    let beside = Area {
+        right: page_width,
+        ..locked
     };
     let page = Area {
         left: 0.0,
@@ -1570,23 +1578,35 @@ fn free_place(
         right: page_width,
         bottom: page_height,
     };
-    for area in [view, below, page] {
-        for step in [TILE, GAP] {
-            let places = |from: f32, size: f32, to: f32| {
-                let first = ((from - GAP) / step).ceil().max(0.0);
-                (0..)
-                    .map(move |place: u32| GAP + step * (first + place as f32))
-                    .take_while(move |place| place + size <= to)
-            };
-            let found = places(area.top, h, area.bottom)
-                .flat_map(|y| places(area.left, w, area.right).map(move |x| (x, y)))
-                .find(|&(x, y)| free(x, y));
-            if let Some(place) = found {
-                return place;
-            }
+    for (area, step, by_column) in [
+        (view, TILE, false),
+        (view, GAP, false),
+        (locked, TILE, false),
+        (locked, GAP, false),
+        (beside, GAP, true),
+        (page, TILE, false),
+        (page, GAP, false),
+    ] {
+        let places = |from: f32, size: f32, to: f32| {
+            let first = ((from - GAP) / step).ceil().max(0.0);
+            (0..)
+                .map(move |place: u32| GAP + step * (first + place as f32))
+                .take_while(move |place| place + size <= to)
+        };
+        let across = places(area.left, w, area.right);
+        let down = places(area.top, h, area.bottom);
+        let found = if by_column {
+            across
+                .flat_map(|x| down.clone().map(move |y| (x, y)))
+                .find(|&(x, y)| free(x, y))
+        } else {
+            down.flat_map(|y| across.clone().map(move |x| (x, y)))
+                .find(|&(x, y)| free(x, y))
+        };
+        if let Some(place) = found {
+            return place;
         }
     }
-    let right = elements.iter().map(|e| e.x + e.w).fold(0.0, f32::max);
     (right + GAP, GAP)
 }
 
@@ -2581,16 +2601,18 @@ impl Controller {
             return;
         };
         let pages = window.global::<Pages>();
+        let view = pages.get_view();
         (element.x, element.y) = free_place(
             elements,
             (element.w, element.h),
             Area {
-                left: pages.get_view_x(),
-                top: pages.get_view_y(),
-                right: pages.get_view_x() + pages.get_view_width(),
-                bottom: pages.get_view_y() + pages.get_view_height(),
+                left: view.x,
+                top: view.y,
+                right: view.x + view.width,
+                bottom: view.y + view.height,
             },
-            (pages.get_page_width(), pages.get_page_height()),
+            view.locked_width,
+            (view.page_width, view.page_height),
         );
         element.grid = self.pages.pages[current].grid;
         self.pages.pages[current].elements.push(element);
