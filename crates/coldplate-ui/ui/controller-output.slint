@@ -1,4 +1,4 @@
-import { FanConfig, FanSetup } from "state.slint";
+import { FanConfig, FanInput, FanSetup } from "state.slint";
 import { Theme } from "theme.slint";
 import { Notice, Panel, SelectableText, Units, ValueBar } from "widgets.slint";
 import { Picker } from "props.slint";
@@ -23,9 +23,13 @@ export component ChangeRow inherits HorizontalLayout {
 
 component ControllerSource inherits ValueBar {
     in property <string> name;
+    in property <FanInput> input;
     label: @tr("Controller source (unconfirmed)");
     label-width: self.label-needs + 12px;
-    value: root.name;
+    value: root.input.present
+        // i18n: the sensor a controller follows and its value now with its unit
+        ? @tr("{0}, now {1}", root.name, "\{(Units.temperature(root.input.value) / 100).to-fixed(1)} \{Units.temperature-unit}")
+        : root.name;
 }
 
 export global TargetControl {
@@ -34,6 +38,12 @@ export global TargetControl {
     public pure function overflows(fan: FanConfig) -> bool {
         return fan.mode == 1 && fan.p > 3650;
     }
+}
+
+export component TargetNote inherits Note {
+    // i18n: below the target temperature of a fan's or pump's controller; people take the target for an upper limit
+    text: @tr("The controller aims for this temperature, but it can still get warmer.");
+    color: Theme.text-dim;
 }
 
 component Label inherits SelectableText {
@@ -145,6 +155,7 @@ export component OverflowWarning inherits Notice {
 
 export component OutputMode inherits Panel {
     in property <FanSetup> setup;
+    in property <FanInput> input;
     in property <int> session;
     in property <string> source-warning;
     in property <string> speed-problem;
@@ -174,7 +185,7 @@ export component OutputMode inherits Panel {
         value: root.fan.power;
         edited(field, value) => { root.edited(field, value); }
     }
-    if root.fan.mode == 1 || root.fan.mode == 2: ControllerSource { name: root.fan.source-name; }
+    if root.fan.mode == 1 || root.fan.mode == 2: ControllerSource { name: root.fan.source-name; input: root.input; }
     if root.source-warning != "": Notice { warning: true; text: root.source-warning; }
     if root.has-flow && root.fan.mode == 3: HorizontalLayout {
         alignment: start;
@@ -206,6 +217,7 @@ export component OutputMode inherits Panel {
         temperature: true;
         changed-value(field, value) => { root.edited(field, value); }
     }
+    if root.fan.mode == 1: TargetNote { }
     if root.fan.mode == 1: ControllerSpeed {
         enabled: root.enabled;
         scope: root.session;
@@ -221,6 +233,7 @@ export component OutputMode inherits Panel {
     if root.fan.mode == 2: CurveEditor {
         enabled: root.enabled;
         setup: root.setup;
+        input: root.input;
         session: root.session;
         pending: root.pending;
         make(from, to, low, high, shape) => { root.make-curve(from, to, low, high, shape); }
@@ -230,6 +243,7 @@ export component OutputMode inherits Panel {
 
 export component SavedOutput inherits Panel {
     in property <FanSetup> setup;
+    in property <FanInput> input;
     in property <string> source-warning;
     in property <bool> has-flow;
     in property <string> measured-flow;
@@ -251,7 +265,7 @@ export component SavedOutput inherits Panel {
         label: @tr("Output power");
         value: "\{(root.fan.power / 100).to-fixed(2)} %";
     }
-    if root.fan.mode == 1 || root.fan.mode == 2: ControllerSource { name: root.fan.source-name; }
+    if root.fan.mode == 1 || root.fan.mode == 2: ControllerSource { name: root.fan.source-name; input: root.input; }
     if root.source-warning != "": Notice { warning: true; text: root.source-warning; }
     if root.has-flow && root.fan.mode == 3: ValueBar {
         label-width: root.names;
@@ -272,7 +286,7 @@ export component SavedOutput inherits Panel {
         warning: true;
         text: @tr("This curve is not valid. Its temperatures must rise and its powers must not exceed 100 %.");
     }
-    if root.fan.mode == 2 && root.setup.points.length > 0: CurveChart { setup: root.setup; }
+    if root.fan.mode == 2 && root.setup.points.length > 0: CurveChart { setup: root.setup; input: root.input; }
     if root.fan.mode == 2: CurveList { setup: root.setup; }
     if root.fan.mode == 2: ValueBar {
         label-width: root.names;

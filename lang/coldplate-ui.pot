@@ -6416,7 +6416,23 @@ msgid "Follows the input, but each second rises at most by the rise and falls at
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/fan-parts.slint
 msgid "Follows {0}"
+msgstr ""
+
+#. why a fan output runs at its speed; {0} is the fan it follows, {1} the sensor or fan that one follows, {2} the sensor's value now with its unit
+#: crates/coldplate-ui/ui/fan-parts.slint
+msgid "Follows {0}, which follows {1}, now {2}."
+msgstr ""
+
+#. why a fan output runs at its speed; {0} is the fan it follows, {1} the sensor or fan that one follows
+#: crates/coldplate-ui/ui/fan-parts.slint
+msgid "Follows {0}, which follows {1}."
+msgstr ""
+
+#. why a fan output runs at its speed; {0} is the fan it follows, {1} that fan's fixed power in percent
+#: crates/coldplate-ui/ui/fan-parts.slint
+msgid "Follows {0}, which has a power preset of {1} %."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -9131,11 +9147,11 @@ msgstr ""
 msgid "Newer"
 msgstr ""
 
+#. a screen reader's names for the buttons ">" and "<" that show the next and the previous curve point
 #. a screen reader's name for the button ">" that shows the next curve point
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/controller-curve.slint
 #: crates/coldplate-ui/ui/fans-page.slint
-#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Next Point"
 msgstr ""
 
@@ -10925,7 +10941,6 @@ msgstr ""
 #. {0} is the number of the curve point shown, {1} how many there are
 #: crates/coldplate-ui/ui/controller-curve.slint
 #: crates/coldplate-ui/ui/fans-page.slint
-#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Point {0} of {1}"
 msgstr ""
 
@@ -11265,11 +11280,11 @@ msgstr ""
 msgid "Preview only. Add --apply to write and save."
 msgstr ""
 
+#. a screen reader's names for the buttons ">" and "<" that show the next and the previous curve point
 #. a screen reader's name for the button "<" that shows the curve point before
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/controller-curve.slint
 #: crates/coldplate-ui/ui/fans-page.slint
-#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Previous Point"
 msgstr ""
 
@@ -15417,6 +15432,12 @@ msgstr ""
 msgid "The connected devices do not show both a flow and the speed of a pump on its own output, so nothing is sent."
 msgstr ""
 
+#. below the target temperature of a fan's or pump's controller; people take the target for an upper limit
+#: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/controller-output.slint
+msgid "The controller aims for this temperature, but it can still get warmer."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 #: crates/coldplatectl/src/farbwerk360.rs
 msgid "The controller comes back with every setting the backup holds for it, including hidden ones."
@@ -17890,11 +17911,6 @@ msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 msgid "This output can get 0 %. At 0 % some fans and pumps stop and others run at full power."
-msgstr ""
-
-#. {} is the name of a fan
-#: crates/coldplate-ui/ui/quadro-fans.slint
-msgid "This output does what {} does: it follows that fan's controller."
 msgstr ""
 
 #. a switch on the page of a fan output; an output whose name says "pump" counts as one until it is switched off
@@ -22169,7 +22185,9 @@ msgstr ""
 msgid "{0}, from {1}"
 msgstr ""
 
+#. the sensor a controller follows and its value now with its unit
 #: crates/coldplate-ui/ui/aquaero.slint
+#: crates/coldplate-ui/ui/controller-output.slint
 msgid "{0}, now {1}"
 msgstr ""
 
