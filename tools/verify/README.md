@@ -26,18 +26,22 @@ Each target gets its own budget.
 | Tier | Time | Selection |
 |---|---|---|
 | edit | 15 seconds | Affected targets |
-| pr | 60 seconds | Affected targets, with 240 seconds for changed parsers |
+| pr | 60 or 240 seconds | Affected targets |
 | parser | 240 seconds | Affected targets |
 | manual | 30 minutes, or `--seconds` | All |
+
+In the `pr` tier, a change to `coldplate-proto`, `coldplate-ipc` or
+`coldplate-i18n` gives `reports` and `backup` 240 seconds each and `page` 60.
+A change to the page code gives `page` 240.
 
 Start a manual run only when the maintainer asks for one. Pull requests,
 nightly checks and releases never need it. For an hour on one target:
 
 ```sh
-python3 -B tools/verify/fuzz.py manual --target request --seconds 3600
+python3 -B tools/verify/fuzz.py manual --target backup --seconds 3600
 ```
 
-Use `--target request` to select one target. Repeat the option for more.
+Use `--target backup` to select one target. Repeat the option for more.
 Use `--jobs 2` to bound concurrency. Cargo slots still apply.
 Use `--storage` with a private directory outside the checkout for a standalone clone.
 Each run replays saved failures first. Corpora persist across branches.

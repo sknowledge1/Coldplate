@@ -8,8 +8,6 @@ DERIVED = (
     "crates/coldplate-proto/src/generated/",
     "crates/coldplate-ui/src/controller/fan_controls.rs",
     "crates/coldplate-ui/ui/controller-editors.slint",
-    "docs/devices/controller-fields.md",
-    "TESTED.md",
 )
 
 

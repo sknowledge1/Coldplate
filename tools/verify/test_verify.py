@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import runpy
 import subprocess
 import tempfile
 import unittest
@@ -75,18 +76,33 @@ class Checks(Files):
 
     def test_affected_parsers(self):
         self.assertEqual(fuzz.affected(["docs/example.md"]), (set(), set()))
-        self.assertEqual(fuzz.affected(["crates/coldplate-ui/src/pages/model.rs"]), ({"page"}, {"page"}))
-        self.assertIn("request", fuzz.affected(["crates/coldplate-ipc/src/messages/service.rs"])[1])
-        self.assertEqual(set(fuzz.TARGETS), fuzz.affected(["crates/coldplate-proto/src/octo.rs"])[1])
+
+        def seconds(*files):
+            selected, critical = fuzz.affected(files)
+            return {target: fuzz.budget("pr", target, critical) for target in selected}
+
+        shared = {"reports": 240, "backup": 240, "page": 60}
+        drawing = "crates/coldplate-ui/src/pages/model.rs"
+        self.assertEqual(seconds(drawing), {"page": 240})
+        self.assertEqual(seconds("fuzz/fuzz_targets/backup.rs"), {"backup": 60})
+        for path in ("fuzz/Cargo.lock", "Cargo.lock", "Cargo.toml", "rust-toolchain.toml"):
+            self.assertEqual(seconds(path), dict.fromkeys(shared, 60), path)
+        changed = runpy.run_path(str(fuzz.ROOT / "tools/check-changed.py"))
+        folders, uses = changed["crates"]()
+        covered = {folders[name] for name in changed["fuzz_reaches"](uses)}
+        self.assertLessEqual({f"crates/coldplate-{name}" for name in ("proto", "ipc", "i18n")}, covered)
+        for folder in sorted(covered):
+            self.assertEqual(seconds(f"{folder}/src/lib.rs"), shared, folder)
+            self.assertEqual(seconds(f"{folder}/src/lib.rs", drawing), {**shared, "page": 240}, folder)
 
     def test_saved_failures_run_first(self):
-        saved = self.root / "fuzz/request/failures/crash"
+        saved = self.root / "fuzz/backup/failures/crash"
         saved.parent.mkdir(parents=True)
         saved.write_bytes(b"trigger")
         with patch.object(proof, "key", return_value="stable"), patch.object(
             subprocess, "run", return_value=Mock(returncode=0)
         ) as run:
-            self.assertEqual(fuzz.campaign("request", 15, self.root, "machine", False), 0)
+            self.assertEqual(fuzz.campaign("backup", 15, self.root, "machine", False), 0)
         first, last = (call.args[0] for call in run.call_args_list)
         self.assertEqual(first[-3:], [str(saved), "--", "-runs=1"])
         self.assertEqual(last[-1], "-max_total_time=15")

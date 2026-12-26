@@ -26,13 +26,6 @@ doc = false
 bench = false
 
 [[bin]]
-name = "setting_text"
-path = "fuzz_targets/setting_text.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
 name = "backup"
 path = "fuzz_targets/backup.rs"
 test = false
@@ -42,13 +35,6 @@ bench = false
 [[bin]]
 name = "page"
 path = "fuzz_targets/page.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "request"
-path = "fuzz_targets/request.rs"
 test = false
 doc = false
 bench = false

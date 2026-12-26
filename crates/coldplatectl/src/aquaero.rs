@@ -201,19 +201,13 @@ fn get(serial: Option<&str>) -> CommandResult {
     // i18n: printed by coldplatectl; {0} is a device file such as /dev/hidraw3
     let mut text = trf("aquaero on {0}", &[&device.path().display()]);
     text.push('\n');
-    let mut not_writable: Option<String> = None;
     match status
         .as_deref()
         .ok_or(DeviceError::NoStatus)
         .and_then(|report| Status::from_report(report).map_err(DeviceError::from))
     {
-        Ok(status) => {
-            writeln!(text, "{}", model_line(&status))?;
-            if let Err(error) = status.writable_model() {
-                not_writable = Some(error.to_string());
-            }
-        }
-        Err(error) => not_writable = Some(error.to_string()),
+        Ok(status) => writeln!(text, "{}", model_line(&status))?,
+        Err(error) => writeln!(text, "{}", status_unread(&error))?,
     }
     let controls = settings.controls().map(|bank| bank.outputs);
     for index in 0..OUTPUT_COUNT {
@@ -271,19 +265,12 @@ fn get(serial: Option<&str>) -> CommandResult {
         &[&open.join(" ")],
     );
     writeln!(text, "{line}")?;
-    let descriptor = device.report_descriptor().unwrap_or_default();
-    if let Err(error) = aquaero::check_writable(&descriptor) {
-        not_writable.get_or_insert(error.to_string());
-    }
-    if let Some(reason) = not_writable {
-        // i18n: printed by coldplatectl; {0} is the reason, which starts with a small letter
-        let line = trf(
-            "Not writable: {0}. `coldplatectl aquaero set` refuses to write to it.",
-            &[&reason],
-        );
-        writeln!(text, "{line}")?;
-    }
     print(&text)
+}
+
+fn status_unread(error: &DeviceError) -> String {
+    // i18n: printed by coldplatectl; {0} is the reason
+    trf("Status report 0x01: cannot be read ({0})", &[error])
 }
 
 fn assigned_outputs(bank: &aquaero::Controls, follows: impl Fn(Controller) -> bool) -> String {
@@ -737,11 +724,7 @@ fn dump(serial: Option<&str>) -> CommandResult {
             writeln!(text, "{line}")?;
             text.push_str(&numbered_hex(&status));
         }
-        Err(error) => {
-            // i18n: printed by coldplatectl; {0} is the reason
-            let line = trf("Status report 0x01: cannot be read ({0})", &[&error]);
-            writeln!(text, "{line}")?;
-        }
+        Err(error) => writeln!(text, "{}", status_unread(&error))?,
     }
     crate::without_serial(&mut settings, false, Some(serial));
     // i18n: printed by coldplatectl
