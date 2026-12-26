@@ -6,6 +6,14 @@ export global AquaeroDraft {
     in-out property <bool> changed;
     in-out property <bool> feed-review;
     out property <int> all-in-use: 6;
+    property <bool> stopped;
+    out property <bool> first: root.changed && root.stopped;
+    changed changed => { root.stopped = false; }
+    public function free() -> bool {
+        root.stopped = root.changed;
+        if root.changed && App.aquaero-setup.review-title != "" { App.review-aquaero(0); }
+        return !root.changed;
+    }
 }
 
 export component Label inherits SelectableText {

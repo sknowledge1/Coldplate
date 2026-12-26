@@ -1197,6 +1197,20 @@ export global Units {
     }
 }
 
+export global Press {
+    out property <int> count;
+    out property <length> x;
+    out property <length> y;
+    public function at(x: length, y: length) {
+        root.x = x;
+        root.y = y;
+        root.count += 1;
+    }
+    public pure function outside(place: Point, width: length, height: length) -> bool {
+        return root.x < place.x || root.y < place.y || root.x > place.x + width || root.y > place.y + height;
+    }
+}
+
 export component NumberField inherits Rectangle {
     in property <int> value;
     in property <int> scale: 1;
@@ -1213,6 +1227,7 @@ export component NumberField inherits Rectangle {
     callback edited(value: int);
     property <bool> typing;
     property <int> drafted;
+    property <int> replaced;
     property <string> refusal;
     property <int> ticket;
 
@@ -1294,6 +1309,17 @@ export component NumberField inherits Rectangle {
             input.text = root.shown(root.value);
         }
     }
+    private property <int> pressed: Press.count;
+    changed pressed => {
+        if input.has-focus && root.typing && Press.outside(root.absolute-position, root.width, root.height) {
+            if root.value == root.replaced {
+                root.commit();
+            } else {
+                root.typing = false;
+                input.text = root.shown(root.value);
+            }
+        }
+    }
     changed scope => {
         root.typing = false;
         root.clear-refusal();
@@ -1321,6 +1347,9 @@ export component NumberField inherits Rectangle {
             selection-foreground-color: root.on-card ? Card.selection-text : Theme.selection-text;
             accessible-role: none;
             edited => {
+                if !root.typing {
+                    root.replaced = root.value;
+                }
                 root.typing = true;
                 root.drafted = root.scope;
                 root.clear-refusal();
@@ -1447,6 +1476,12 @@ export component TextField inherits Rectangle {
     changed value => {
         if !input.has-focus || !root.typing {
             input.text = root.value;
+        }
+    }
+    private property <int> pressed: Press.count;
+    changed pressed => {
+        if input.has-focus && root.typing && Press.outside(root.absolute-position, root.width, root.height) {
+            root.commit();
         }
     }
     changed scope => {
