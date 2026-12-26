@@ -11,7 +11,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 LANG = ROOT / "lang"
 DOMAIN = "coldplate-ui"
-TEMPLATE = LANG / f"{DOMAIN}.pot"
 LANGUAGES = LANG / "LINGUAS"
 
 PLAIN = {"tr", "trf", "tr_static", "tr_later"}
@@ -388,7 +387,7 @@ def guess(text, source, gone):
     return {**near, "flags": flags, "previous": [f"#| {line}" for line in was]}
 
 
-def render(found, catalogue, template):
+def render(found, catalogue):
     lines = list(catalogue.preamble)
     lines.append('msgid ""')
     lines.append('msgstr ""')
@@ -422,28 +421,9 @@ def render(found, catalogue, template):
         else:
             write_text(lines, "msgid_plural", source["many"])
             forms = old["forms"] if old else {}
-            for form in range(2 if template else max(count, len(forms))):
+            for form in range(max(count, len(forms))):
                 write_text(lines, f"msgstr[{form}]", forms.get(form, ""))
     return "\n".join(lines) + "\n"
-
-
-def template_catalogue():
-    catalogue = Catalogue()
-    catalogue.preamble = [
-        "# The texts Coldplate shows, to be translated.",
-        "#",
-        "# Written by tools/extract-texts.py; changes made here are lost. A language",
-        f"# has its own file, lang/<code>/LC_MESSAGES/{DOMAIN}.po. See docs/07_translating.md.",
-        "#",
-    ]
-    catalogue.header = [
-        ("Project-Id-Version", "coldplate"),
-        ("MIME-Version", "1.0"),
-        ("Content-Type", "text/plain; charset=UTF-8"),
-        ("Content-Transfer-Encoding", "8bit"),
-        ("Plural-Forms", TWO_FORMS),
-    ]
-    return catalogue
 
 
 def catalogue_files():
@@ -551,7 +531,7 @@ def new_language(code, name):
         ("Plural-Forms", forms),
     ]
     path.parent.mkdir(parents=True)
-    path.write_text(render(collect(), catalogue, False), "utf-8")
+    path.write_text(render(collect(), catalogue), "utf-8")
     LANGUAGES.write_text(language_list(), "utf-8")
     print(f"wrote {path.relative_to(ROOT)} and {LANGUAGES.relative_to(ROOT)}")
     print(
@@ -692,7 +672,7 @@ def self_test():
     catalogue = Catalogue.read("sample.po", PO_SAMPLE)
     assert catalogue.forms() == 3
     assert catalogue.entries[("fan", "Off")]["forms"][0] == 'Steht "still"\nund ändert nichts'
-    written = render(texts.found, catalogue, False)
+    written = render(texts.found, catalogue)
     for kept in (
         "# Kept: what stands above the header.\nmsgid \"\"",
         '# Kept: what a translator noted.\n#. shown when nothing is picked\n#: sample.slint\n#, fuzzy\nmsgid "Pick a value"\nmsgstr "Wert wählen"',
@@ -703,7 +683,7 @@ def self_test():
         assert kept in written, f"{kept}\n---\n{written}"
     for gone in ("No longer used", "Obsolete", "Dropped", "some/old/place.rs"):
         assert gone not in written, gone
-    again = render(texts.found, Catalogue.read("sample.po", written), False)
+    again = render(texts.found, Catalogue.read("sample.po", written))
     assert again == written, again
     assert translated(texts.found, Catalogue.read("sample.po", written)) == 2
     changed = written.replace("#, fuzzy\n#| msgid", "#| msgid")
@@ -731,13 +711,13 @@ def self_test():
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Collects the texts Coldplate shows and keeps the catalogues in step.",
+        description="Collects the texts Coldplate shows and checks the catalogues against them.",
         epilog=(
             "Reads every @tr(...) in crates/coldplate-ui/ui/*.slint and every call of tr, trf, trn, trc, "
             "tr_static, trc_static and tr_later with the text written out as its first argument in "
             "crates/*/src/**/*.rs. Also reads Slint and Rust files in collect_devices/source. "
             "Tests are left out. The web page's script is read for tr, trf and trc "
-            "with a text in double quotes. Writes the template and lang/LINGUAS, the list of languages; "
+            "with a text in double quotes. Writes lang/LINGUAS, the list of languages; "
             "with --sync also the catalogues, where a "
             "reworded text keeps its old translation as a guess. docs/07_translating.md has the rest."
         ),
@@ -745,13 +725,17 @@ def main():
     parser.add_argument(
         "--check",
         action="store_true",
-        help="change nothing; exit with 1 if the template, lang/LINGUAS, or with --sync a catalogue, "
-        "is out of date",
+        help="change nothing; exit with 1 if lang/LINGUAS, or with --sync a catalogue, is out of date",
     )
     parser.add_argument(
         "--sync",
         action="store_true",
-        help="bring every catalogue in step with the template, as the translation pass does",
+        help="bring every catalogue in step with the texts, as the translation pass does",
+    )
+    parser.add_argument(
+        "--template",
+        action="store_true",
+        help="print a template with every text and no translation, for a translation program",
     )
     parser.add_argument(
         "--lint",
@@ -789,10 +773,12 @@ def main():
             new_language(*arguments.new)
             return 0
         found = collect()
-        wanted = {
-            TEMPLATE: render(found, template_catalogue(), True),
-            LANGUAGES: language_list(),
-        }
+        if arguments.template:
+            catalogue = Catalogue()
+            catalogue.header = [("Content-Type", "text/plain; charset=UTF-8"), ("Plural-Forms", TWO_FORMS)]
+            print(render(found, catalogue), end="")
+            return 0
+        wanted = {LANGUAGES: language_list()}
         report = []
         missing = []
         problems = []
@@ -804,7 +790,7 @@ def main():
                 catalogue.set_default("Content-Type", "text/plain; charset=UTF-8")
                 catalogue.set_default("Language", code)
                 catalogue.set_default("X-Language-Name", code)
-                wanted[path] = render(found, catalogue, False)
+                wanted[path] = render(found, catalogue)
                 catalogue = Catalogue.read(path.relative_to(ROOT).as_posix(), wanted[path])
             done = translated(found, catalogue)
             guesses = sum("fuzzy" in entry["flags"] for entry in catalogue.entries.values())
