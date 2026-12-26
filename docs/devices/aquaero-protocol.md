@@ -25,6 +25,11 @@ Numbered records below use n starting at 1.
 | 2, “aquaero Device” | Only this interface carries these reports and needs hidraw (pyquaero `usb.py`, pyaquaero). Kernel identification uses HID collections. [Descriptors in #144](https://github.com/sknowledge1/Coldplate/issues/144#issuecomment-7486164520) show only interrupt IN `0x83`. |
 | Other two | Keyboard/mouse and system control. `coldplatectl probe` lists all three. |
 
+Since Linux 7.3.5 (`b7743c6dbe3a`) the driver turns down the sensor
+interface of some units. `0fa2474dd3d0` takes it back from 7.4-rc5.
+See external issues [114](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/114) and [115](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/115). Secure Boot refuses the external
+driver until its key is enrolled ([issue 111](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/111)).
+
 | Reports seen in #13 and #144 | ID (bytes including ID) |
 |---|---|
 | Input | `0x01` (871 on 2009, 903 on 2104), `0x03` (8), `0x0C` (1038) |
@@ -167,6 +172,7 @@ ID n uses block n. [Issue #144](#compared-with-the-manufacturers-software-issue-
 |---|---|
 | Kernel `pwmN` | Reads preset N. In #13 outputs 3 and 4 shared `0x5E` and `pwm4` tracked preset 4 driving the poweradjust fan. Source `aqc_write` changes the preset for all followers, assigns output N and resets its limits to 0–100%. |
 | [External driver](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/blob/9ae7fd514d635f2d8bc5cdfefbbeecd4198641e9/aquacomputer_d5next.c#L1711) `pwmN_enable` 1 | Changes only the controller word to preset N. Other assignments by preset ID are inferred. |
+| External driver `pwmN_mode` | Sets output N to DC or PWM and clears speed regulation. It reads DC with speed regulation (`0x01`) as 1, which hwmon calls PWM. |
 
 ### Virtual sensors as PID sources
 

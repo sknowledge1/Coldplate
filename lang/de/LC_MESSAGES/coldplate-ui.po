@@ -21,7 +21,7 @@ msgstr "  Regler {0} %"
 #. coldplatectl status, after a number from the device; {0} is the code of a unit Coldplate does not know
 #: crates/coldplatectl/src/software_values.rs
 msgid " (unknown unit {0})"
-msgstr ""
+msgstr " (unbekannte Einheit {0})"
 
 #. printed by coldplatectl after a device's firmware version; {0} and {1} list version numbers such as "1020, 1021"
 #: crates/coldplate-proto/src/versions.rs
@@ -220,7 +220,7 @@ msgstr "Eine Pumpeneinstellung der D5 NEXT kommt doppelt vor."
 
 #: crates/coldplate-ipc/src/d5next/edit.rs
 msgid "A D5 NEXT sensor setting appears twice."
-msgstr ""
+msgstr "Eine Sensoreinstellung der D5 NEXT kommt doppelt vor."
 
 #: crates/coldplate-ipc/src/values.rs
 msgid "A LEAKSHIELD pressure diagnostic cannot feed a software sensor."
@@ -309,7 +309,7 @@ msgstr "Auch über 0 % kann ein Lüfter stehen bleiben. Prüfen Sie die Verkabel
 
 #: crates/coldplate-ui/ui/aquaero-feeds.slint
 msgid "A fan or pump could slow down or stop. A low fallback or a long timeout may delay cooling. A short timeout may switch to the fallback sooner. Outputs already on the fallback may change at once."
-msgstr ""
+msgstr "Ein Lüfter oder eine Pumpe könnte langsamer werden oder stehen bleiben. Ein niedriger Ersatzwert oder eine lange Wartezeit kann die Kühlung verzögern. Bei einer kurzen Wartezeit gilt der Ersatzwert womöglich früher. Ausgänge, die dem Ersatzwert bereits folgen, können sich sofort ändern."
 
 #: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "A fan that uses a sensor you switch off here goes to its fallback."
@@ -338,7 +338,7 @@ msgstr "Eine Meldung kann sich auf einen früheren Alarm beziehen."
 
 #: crates/coldplate-ui/src/controller/d5next/page.rs
 msgid "A flow sensor uses the fan connector in place of a fan. Do not save fan settings while it is connected."
-msgstr ""
+msgstr "Ein Durchflusssensor belegt den Lüfteranschluss anstelle eines Lüfters. Speichern Sie keine Lüftereinstellungen, solange er angeschlossen ist."
 
 #: crates/coldplate-engine/src/session/profiles.rs
 msgid "A global profile is taken away on its own, not with others."
@@ -411,11 +411,11 @@ msgstr "Eine neue Adresse kann die Kühlungssteuerung durch einen aquaero unterb
 
 #: crates/coldplate-ui/src/controller/d5next/names.rs
 msgid "A new backup leaves out the names, because Coldplate could not read them. {0}"
-msgstr ""
+msgstr "Eine neue Gerätesicherung enthält die Namen nicht, weil Coldplate sie nicht lesen konnte. {0}"
 
 #: crates/coldplate-ui/src/controller/d5next/names.rs
 msgid "A new backup leaves out the names. Update the Coldplate service to include them."
-msgstr ""
+msgstr "Eine neue Gerätesicherung enthält die Namen nicht. Aktualisieren Sie den Coldplate-Dienst, um sie mitzusichern."
 
 #: crates/coldplate-ipc/src/graph/kind.rs
 msgid "A new number each second, somewhere between the two limits, with three decimals."
@@ -952,7 +952,7 @@ msgstr "Alle Dateien"
 
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "All in use"
-msgstr ""
+msgstr "Alle verwendeten"
 
 #: crates/coldplate-ipc/src/play.rs
 msgid "All of them run"
@@ -1177,7 +1177,7 @@ msgstr "Coldplate in diesem Netzwerk ankündigen"
 
 #: crates/coldplate-engine/src/aquaero4.rs
 msgid "Another aquaero 4 is answering on this USB port. Coldplate waits for two matching reports."
-msgstr ""
+msgstr "An diesem USB-Anschluss antwortet ein anderer aquaero 4. Coldplate wartet auf zwei übereinstimmende Reports."
 
 #: crates/coldplate-engine/src/session/selection.rs
 msgid "Another aquaero was chosen in the meantime. Check the System page and try again."
@@ -2229,7 +2229,7 @@ msgstr "Das Ändern der Lüfterleistung ist noch nicht an echter Hardware getest
 
 #: crates/coldplate-ui/ui/aquaero-feeds.slint
 msgid "Changing these settings is untested on real hardware. The change may stay after a restart."
-msgstr ""
+msgstr "Das Ändern dieser Einstellungen ist noch nicht an echter Hardware getestet. Die Änderung bleibt womöglich nach einem Neustart erhalten."
 
 #: crates/coldplate-ui/ui/ampinel.slint
 msgid "Channel Currents"
@@ -2460,10 +2460,8 @@ msgid "Choose a Coldplate high flow NEXT backup with valid settings and names ch
 msgstr "Wählen Sie eine Coldplate-Gerätesicherung des high flow NEXT mit gültigen Prüfsummen für Einstellungen und Namen."
 
 #: crates/coldplate-ui/ui/workflow-lighting.slint
-#, fuzzy
-#| msgid "Choose Folder…"
 msgid "Choose a Colour"
-msgstr "Ordner wählen…"
+msgstr "Farbe wählen"
 
 #. a screen reader's name for the button that opens the colours to choose from; {} is the setting
 #: crates/coldplate-ui/ui/props.slint
@@ -2562,7 +2560,7 @@ msgstr "Wählen Sie einen Durchfluss-Alarmgrenzwert von 0 bis 300 l/h."
 
 #: crates/coldplate-proto/src/d5next.rs
 msgid "Choose a flow correction from −25.00 to 25.00 %."
-msgstr ""
+msgstr "Wählen Sie eine Durchflusskorrektur von −25.00 bis 25.00 %."
 
 #: crates/coldplate-engine/src/session/assistant.rs
 msgid "Choose a global profile with at most one OCTO profile and no button or profile actions."
@@ -2595,7 +2593,7 @@ msgstr "Wählen Sie eine lokale Temperatur in °C, die nicht von Home Assistant 
 
 #: crates/coldplate-ipc/src/d5next/names.rs
 msgid "Choose a name the D5 NEXT can change."
-msgstr ""
+msgstr "Wählen Sie einen Namen, den die D5 NEXT ändern kann."
 
 #: crates/coldplate-ipc/src/highflow/names.rs
 msgid "Choose a name the high flow NEXT can change."
@@ -2636,10 +2634,8 @@ msgid "Choose a small high flow NEXT backup file."
 msgstr "Wählen Sie eine kleine Datei mit einer Gerätesicherung des high flow NEXT."
 
 #: crates/coldplate-proto/src/aquaero.rs
-#, fuzzy
-#| msgid "A software sensor goes silent"
 msgid "Choose a software sensor from 1 to 8."
-msgstr "Ein Softwaresensor verstummt"
+msgstr "Wählen Sie einen Softwaresensor von 1 bis 8."
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Choose a source before applying changes."
@@ -2725,7 +2721,7 @@ msgstr "Wählen Sie Kurventemperaturen von −20 bis 110 °C."
 
 #: crates/coldplate-ipc/src/d5next/names.rs
 msgid "Choose each D5 NEXT name only once."
-msgstr ""
+msgstr "Wählen Sie jeden Namen der D5 NEXT nur einmal."
 
 #: crates/coldplate-ipc/src/highflow/names.rs
 msgid "Choose each high flow NEXT name only once."
@@ -3039,7 +3035,7 @@ msgstr "Coldplate kann die Aktualisierung nicht in {0} speichern: {1}"
 
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Coldplate cannot send readings to the software sensors of the D5 NEXT yet."
-msgstr ""
+msgstr "Coldplate kann noch keine Messwerte an die Softwaresensoren der D5 NEXT senden."
 
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Coldplate cannot tell what an aquabus slot drives."
@@ -3062,11 +3058,11 @@ msgstr "Coldplate kann nicht erkennen, ob der Durchfluss gemessen oder berechnet
 
 #: crates/coldplate-engine/src/aquaero4.rs
 msgid "Coldplate cannot tell which USB port this aquaero 4 uses, so it shows no values."
-msgstr ""
+msgstr "Coldplate kann nicht erkennen, welchen USB-Anschluss dieser aquaero 4 verwendet, und zeigt daher keine Werte."
 
 #: crates/coldplate-ui/ui/aquaero-parts.slint
 msgid "Coldplate cannot tell which controller this is."
-msgstr ""
+msgstr "Coldplate kann nicht erkennen, welcher Regler das ist."
 
 #: crates/coldplate-ipc/src/highflow/lighting.rs
 msgid "Coldplate cannot undo this copy exactly. Leave the controller unchanged."
@@ -3103,7 +3099,7 @@ msgstr "Coldplate kann den Füllstand des Kühlmittels noch nicht lesen."
 
 #: crates/coldplate-proto/src/aquaero.rs
 msgid "Coldplate changes only a timeout between 30 and 3600 s and a fallback between 0 °C and 100 °C."
-msgstr ""
+msgstr "Coldplate ändert nur eine Wartezeit zwischen 30 und 3600 s und einen Ersatzwert zwischen 0 °C und 100 °C."
 
 #: crates/coldplate-device/src/aquastream_xt.rs
 msgid "Coldplate changes only the manual fan power of an aquastream XT. Nothing was written."
@@ -3196,7 +3192,7 @@ msgstr "Coldplate kennt Firmware {} nicht. Prüfen Sie die Pumpe nach jeder Änd
 
 #: crates/coldplate-ui/src/controller/d5next/page.rs
 msgid "Coldplate does not know the pulse rate for this combination of sensor, coolant and fittings. Your previous choice stays."
-msgstr ""
+msgstr "Coldplate kennt die Impulszahl für diese Kombination aus Sensor, Kühlmittel und Anschlüssen nicht. Ihre bisherige Auswahl bleibt."
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Coldplate does not know this effect. It stays on the device as it is."
@@ -3208,7 +3204,7 @@ msgstr "Coldplate kennt diese Firmware nicht."
 
 #: crates/coldplate-proto/src/d5next.rs
 msgid "Coldplate does not know this pulse rate. Choose a flow sensor from the list."
-msgstr ""
+msgstr "Coldplate kennt diese Impulszahl nicht. Wählen Sie einen Durchflusssensor aus der Liste."
 
 #: crates/coldplate-ipc/src/aquaero.rs
 msgid "Coldplate does not recognise all four aquaero output modes."
@@ -3229,11 +3225,11 @@ msgstr "Coldplate erkennt diesen Aufbau der LED-Steuerungen nicht. Hier lässt s
 
 #: crates/coldplate-proto/src/aquaero.rs
 msgid "Coldplate does not recognise this sensor's state, so its timeout and fallback stay read-only."
-msgstr ""
+msgstr "Coldplate erkennt den Zustand dieses Sensors nicht. Wartezeit und Ersatzwert bleiben daher schreibgeschützt."
 
 #: crates/coldplate-engine/src/aquaero4.rs
 msgid "Coldplate does not understand the status reports of this aquaero 4."
-msgstr ""
+msgstr "Coldplate versteht die Statusreports dieses aquaero 4 nicht."
 
 #. coldplatectl dump, after the line naming a saved report file; {0} is the reason, which starts with a small letter
 #: crates/coldplatectl/src/octo.rs
@@ -3451,11 +3447,11 @@ msgstr "Coldplate wartet auf Ihre Antwort"
 
 #: crates/coldplate-ui/ui/device-page.slint
 msgid "Coldplate was not tested with a real aquaero 4. Compare these readings with its display."
-msgstr ""
+msgstr "Coldplate wurde nicht mit einem echten aquaero 4 getestet. Vergleichen Sie diese Messwerte mit seiner Anzeige."
 
 #: crates/coldplate-ui/src/controller/settings/other_readings.rs
 msgid "Coldplate was not tested with any aquaero 4 or its firmware."
-msgstr ""
+msgstr "Coldplate wurde mit keinem aquaero 4 und nicht mit dessen Firmware getestet."
 
 #. under the device's firmware version, shown only for a version Coldplate does not know; {0} lists version numbers such as "1021"
 #: crates/coldplate-ui/src/controller/settings/other_readings.rs
@@ -3476,7 +3472,7 @@ msgstr "Coldplate {0} ist da"
 #. a line of the event log and the text of a notification; {0} and {1} are version numbers
 #: crates/coldplate-engine/src/main.rs
 msgid "Coldplate {0} did not start properly, so Coldplate {1} runs again. The newer version is not installed by itself again."
-msgstr ""
+msgstr "Coldplate {0} ist nicht richtig gestartet, deshalb läuft wieder Coldplate {1}. Die neuere Version wird nicht noch einmal von selbst installiert."
 
 #. {0} is a version number
 #: crates/coldplate-ui/src/update.rs
@@ -3500,10 +3496,8 @@ msgstr "Coldplate {0} ist installiert, aber dessen Dienst ist nicht gestartet. D
 
 #. {0} is a version number
 #: crates/coldplate-ui/src/update.rs
-#, fuzzy
-#| msgid "Coldplate {0} is installed. It will start next time you open Coldplate."
 msgid "Coldplate {0} is installed. It takes effect once every Coldplate window is closed."
-msgstr "Coldplate {0} ist installiert. Diese Version startet, wenn Sie Coldplate das nächste Mal öffnen."
+msgstr "Coldplate {0} ist installiert. Diese Version wird verwendet, sobald alle Coldplate-Fenster geschlossen sind."
 
 #. a line of the event log; {0} is a version number
 #: crates/coldplate-engine/src/main.rs
@@ -3764,7 +3758,7 @@ msgstr "Bestätigen Sie, dass diese Leistungsvorgabe nur diesen Lüfter steuert 
 
 #: crates/coldplate-ipc/src/aquaero/software.rs
 msgid "Confirm that you have checked every output this sensor can affect."
-msgstr ""
+msgstr "Bestätigen Sie, dass Sie jeden Ausgang geprüft haben, auf den sich dieser Sensor auswirken kann."
 
 #: crates/coldplate-ipc/src/d5next/edit.rs
 msgid "Confirm the pump change and the lowest output it allows."
@@ -4106,7 +4100,7 @@ msgstr "GitHub konnte nicht nach dem Gerätesammler gefragt werden: {0}"
 
 #: crates/coldplate-engine/src/d5next/names.rs
 msgid "Could not back up the D5 NEXT names. Nothing was written. {0}"
-msgstr ""
+msgstr "Die Namen der D5 NEXT konnten nicht gesichert werden. Nichts wurde geschrieben. {0}"
 
 #: crates/coldplate-engine/src/d5next.rs
 msgid "Could not back up the D5 NEXT settings. Nothing was written. {0}"
@@ -4474,7 +4468,7 @@ msgstr "Standard"
 #: crates/coldplate-ui/ui/d5next-pump.slint
 #: crates/coldplate-ui/ui/quadro-names.slint
 msgid "Default label: {}"
-msgstr ""
+msgstr "Standardbezeichnung: {}"
 
 #: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Default profile"
@@ -4633,11 +4627,11 @@ msgstr "Richtung"
 
 #: crates/coldplate-ui/src/controller/d5next/display.rs
 msgid "Disable automatic page change"
-msgstr ""
+msgstr "Automatischen Seitenwechsel deaktivieren"
 
 #: crates/coldplate-ui/src/controller/d5next/display.rs
 msgid "Disable device keys"
-msgstr ""
+msgstr "Gerätetasten deaktivieren"
 
 #: crates/coldplate-ui/ui/workflow-actions.slint
 msgid "Discard"
@@ -4868,7 +4862,7 @@ msgstr "Im Bereitschaftsbetrieb"
 
 #: crates/coldplate-ui/src/controller/d5next/page.rs
 msgid "During a flow alarm the pump runs at 100 %."
-msgstr ""
+msgstr "Während eines Durchflussalarms läuft die Pumpe mit 100 %."
 
 #. {0} is the name the user gave the account
 #: crates/coldplate-ui/src/controller/settings/accounts.rs
@@ -5071,7 +5065,7 @@ msgstr "Geben Sie einen Sollwert von 33.8 bis 176 °F mit höchstens zwei Nachko
 #. beside a number field after typing a number it does not take; {0} is the smallest and {1} the largest, such as "0" and "100 %"
 #: crates/coldplate-ui/ui/widgets.slint
 msgid "Enter a value from {0} to {1}."
-msgstr ""
+msgstr "Geben Sie einen Wert von {0} bis {1} ein."
 
 #: crates/coldplate-ipc/src/quadro.rs
 msgid "Enter increasing thresholds from {0} to {1} on LED controller {2}."
@@ -5238,7 +5232,7 @@ msgstr "Export {0}"
 #. {0} and {1} are the names of automatic exports
 #: crates/coldplate-engine/src/session/exports.rs
 msgid "Export {0} and export {1} cannot write to the same file. Choose another file for one of them."
-msgstr ""
+msgstr "Export {0} und Export {1} können nicht in dieselbe Datei schreiben. Wählen Sie für einen davon eine andere Datei."
 
 #. {0} is the name of an automatic export, {1} what went wrong
 #: crates/coldplate-engine/src/session/exports.rs
@@ -5265,7 +5259,7 @@ msgstr "Export {0} wird wieder geschrieben."
 #. {0} is the name of another automatic export
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Export “{0}” uses the same file. Only the last of them in the list writes to it. Choose another file for one of them."
-msgstr ""
+msgstr "Export „{0}“ verwendet dieselbe Datei. Nur der letzte dieser Exporte in der Liste schreibt hinein. Wählen Sie für einen davon eine andere Datei."
 
 #: crates/coldplate-ui/src/pages/sensor_import.rs
 msgid "Exported. In the Windows software, choose the value of {n} data source again."
@@ -5390,7 +5384,7 @@ msgstr "Ersatzleistung: {} %"
 #: crates/coldplate-ui/src/controller/aquaero/software.rs
 #: crates/coldplate-ui/ui/aquaero-feeds.slint
 msgid "Fallback temperature"
-msgstr ""
+msgstr "Ersatztemperatur"
 
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Fallback time in s"
@@ -7328,10 +7322,8 @@ msgid "Keep at least one page or chart on. The meter shows them in this order, c
 msgstr "Lassen Sie mindestens eine Seite oder ein Diagramm eingeschaltet. Der Durchflusssensor zeigt sie in dieser Reihenfolge, Diagramme zuletzt."
 
 #: crates/coldplate-ui/ui/workflow-lighting.slint
-#, fuzzy
-#| msgid "Remove Single Colour"
 msgid "Keep the Colour"
-msgstr "Einzelfarbe entfernen"
+msgstr "Farbe übernehmen"
 
 #. a button: go on with the settings as they are
 #: crates/coldplate-ui/src/choice.rs
@@ -7467,6 +7459,11 @@ msgstr "LED-Steuerung {0} hat denselben Effekt, daher kann eine der beiden entfe
 #: crates/coldplate-ipc/src/quadro/lighting.rs
 msgid "LED controller {0} is not an empty slot. Choose a slot without stored settings."
 msgstr "LED-Steuerung {0} ist kein leerer Platz. Wählen Sie einen Platz ohne gespeicherte Einstellungen."
+
+#. error printed by coldplatectl; {0} is a controller number from 1 to 20
+#: crates/coldplate-proto/src/farbwerk360/settings.rs
+msgid "LED controller {0} is not in use. To add one, duplicate a controller that is in use. The copy goes into the next empty slot."
+msgstr "LED-Steuerung {0} ist nicht in Betrieb. Um eine hinzuzufügen, duplizieren Sie eine LED-Steuerung, die in Betrieb ist. Die Kopie belegt den nächsten freien Platz."
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "LED controller {0} keeps the same effect. This slot used LEDs {1}–{2}."
@@ -7784,7 +7781,7 @@ msgstr "Linux kann USB in den Energiesparzustand versetzen, während der Compute
 
 #: crates/coldplate-engine/src/aquaero4.rs
 msgid "Linux gives Coldplate no access to this aquaero 4. Another program or a virtual machine may be using it."
-msgstr ""
+msgstr "Linux gibt Coldplate keinen Zugriff auf diesen aquaero 4. Womöglich verwendet ihn ein anderes Programm oder eine virtuelle Maschine."
 
 #: crates/coldplate-ui/ui/device-page.slint
 msgid "Linux gives Coldplate no access to this device. The user guide explains what to check."
@@ -7997,7 +7994,7 @@ msgstr "Verbindung zum OCTO verloren: {0}"
 
 #: crates/coldplate-ui/src/controller/d5next/names.rs
 msgid "Lost the connection to the Coldplate service. The unsaved D5 NEXT names were discarded."
-msgstr ""
+msgstr "Die Verbindung zum Coldplate-Dienst ist verloren. Die nicht gespeicherten Namen der D5 NEXT wurden verworfen."
 
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "Lost the connection while saving changes to {0}. Read the controller again and check the live outputs."
@@ -8445,7 +8442,7 @@ msgstr "Mehr als 500 mA können den USB-Anschluss des Mainboards beschädigen. C
 #. {0} is a serial number
 #: crates/coldplate-engine/src/aquaero4.rs
 msgid "More than one aquaero 4 reports the serial number {0}. Coldplate cannot tell them apart, so it shows no values."
-msgstr ""
+msgstr "Mehrere aquaero 4 melden die Seriennummer {0}. Coldplate kann sie nicht unterscheiden und zeigt daher keine Werte."
 
 #. the tools of the log chart: zoom into a frame, move what is shown, put a line across or down, put a note, remove a line or note
 #: crates/coldplate-ui/ui/log-pages.slint
@@ -8565,14 +8562,12 @@ msgid "Names restored."
 msgstr "Namen wiederhergestellt."
 
 #: crates/coldplate-ui/ui/d5next.slint
-#, fuzzy
-#| msgid "Offset saved. Check cooling."
 msgid "Names saved. Check cooling."
-msgstr "Offset gespeichert. Prüfen Sie die Kühlung."
+msgstr "Namen gespeichert. Prüfen Sie die Kühlung."
 
 #: crates/coldplate-ui/src/controller/d5next/names.rs
 msgid "Names with characters Coldplate could not put back exactly stay as they are on the D5 NEXT."
-msgstr ""
+msgstr "Namen mit Zeichen, die Coldplate nicht genau so zurückschreiben könnte, bleiben auf der D5 NEXT unverändert."
 
 #. a screen reader's name for the strip at the left edge that shows or hides the navigation
 #. a heading in the settings, above the buttons for the menu at the left
@@ -8771,7 +8766,7 @@ msgstr "Kein Regler ({})"
 
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "No controller drives a fan."
-msgstr ""
+msgstr "Kein Regler steuert einen Lüfter."
 
 #: crates/coldplate-ui/ui/farbwerk.slint
 msgid "No controllers on this output."
@@ -9093,11 +9088,6 @@ msgstr "Nicht gesendet: {0}"
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Not tested on a device: 10 l/h should count as 1 °C."
 msgstr "Nicht an einem Gerät getestet: 10 l/h sollten als 1 °C zählen."
-
-#. printed by coldplatectl; {0} is the reason, which starts with a small letter
-#: crates/coldplatectl/src/aquaero.rs
-msgid "Not writable: {0}. `coldplatectl aquaero set` refuses to write to it."
-msgstr "Nicht beschreibbar: {0}. `coldplatectl aquaero set` schreibt nicht darauf."
 
 #. printed by coldplatectl before it writes; aquacomputer_d5next is the name of a Linux driver
 #: crates/coldplatectl/src/leakshield/feed.rs
@@ -9735,7 +9725,7 @@ msgstr "Öffnet einen Bericht, den Sie prüfen und selbst auf GitHub veröffentl
 #. read out for an LED strip that is folded to a summary
 #: crates/coldplate-ui/ui/rgbpx-page.slint
 msgid "Opens the strip to choose or add a controller."
-msgstr ""
+msgstr "Öffnet den Streifen, um eine LED-Steuerung zu wählen oder hinzuzufügen."
 
 #. a kind of block: the logical or
 #: crates/coldplate-ipc/src/graph/kind.rs
@@ -10421,10 +10411,8 @@ msgstr "Leistungsaufnahme"
 
 #. stands beside the chart of a fan's power over the last minutes, from 0 to 100
 #: crates/coldplate-ui/ui/fan-parts.slint
-#, fuzzy
-#| msgid "Power in jumps"
 msgid "Power in %"
-msgstr "Leistung in Sprüngen"
+msgstr "Leistung in %"
 
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Power limits"
@@ -10439,7 +10427,7 @@ msgstr "Leistungsaufnahme aller Lüfter"
 #. a screen reader's name for the chart of a fan's power over the last minutes; {0} is the fan, {1} its power, such as 45 %
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Power of {0} over time, now {1}"
-msgstr ""
+msgstr "Leistung von {0} im Zeitverlauf, jetzt {1}"
 
 #. {0} is the number of a power output on an aquaero
 #: crates/coldplate-engine/src/readings.rs
@@ -11000,7 +10988,7 @@ msgstr "QUADRO-Einstellungen"
 #. {0} is 1 or 2 and tells two QUADROs on one aquabus apart; {1} is the address that goes with it, 28 or 29
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "QUADRO {0}, bus address {1}"
-msgstr ""
+msgstr "QUADRO {0}, Busadresse {1}"
 
 #. the name of a sound of the desktop's sound theme
 #: crates/coldplate-ui/src/controller/play.rs
@@ -11185,7 +11173,7 @@ msgstr "Schreibgeschützt. Ändern können Sie den aquaero mit der niedrigsten S
 #: crates/coldplate-ui/src/controller/d5next/names.rs
 #: crates/coldplate-ui/src/demo/d5next.rs
 msgid "Read the D5 NEXT names again."
-msgstr ""
+msgstr "Lesen Sie die Namen der D5 NEXT erneut."
 
 #: crates/coldplate-engine/src/web/devices/pump.rs
 #: crates/coldplate-ipc/src/d5next.rs
@@ -11523,7 +11511,7 @@ msgstr "Filter {0} entfernt"
 #. read out for an LED controller on the strip while its removal waits to be saved
 #: crates/coldplate-ui/ui/quadro-lighting.slint
 msgid "Removed when you save."
-msgstr ""
+msgstr "Wird beim Speichern entfernt."
 
 #: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/workflow-profiles.slint
@@ -11662,7 +11650,7 @@ msgstr "Ursprünglichen Stand wiederherstellen ({})"
 
 #: crates/coldplate-ui/ui/d5next-pump.slint
 msgid "Restore Original Names"
-msgstr ""
+msgstr "Ursprüngliche Namen wiederherstellen"
 
 #. {} is the value the button brings back, such as "0.50 K"
 #: crates/coldplate-ui/ui/quadro-names.slint
@@ -11677,7 +11665,7 @@ msgstr "Vorherigen Stand wiederherstellen ({})"
 
 #: crates/coldplate-ui/ui/d5next-pump.slint
 msgid "Restore Previous Names"
-msgstr ""
+msgstr "Vorherige Namen wiederherstellen"
 
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 msgid "Restore Previous brings it back until the next change."
@@ -12007,7 +11995,7 @@ msgstr "Speichern oder verwerfen Sie zuerst die Änderungen an {}."
 #: crates/coldplate-ui/ui/quadro-fans.slint
 #: crates/coldplate-ui/ui/quadro-names.slint
 msgid "Save or discard the name before you change settings."
-msgstr ""
+msgstr "Speichern oder verwerfen Sie den Namen, bevor Sie Einstellungen ändern."
 
 #: crates/coldplate-ui/ui/d5next-pump.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -12016,10 +12004,8 @@ msgid "Save or discard the other changes first."
 msgstr "Speichern oder verwerfen Sie zuerst die anderen Änderungen."
 
 #: crates/coldplate-ui/src/controller/quadro/lighting/slots.rs
-#, fuzzy
-#| msgid "Save or discard your edits before adding, duplicating or removing a single colour."
 msgid "Save or discard your edits before adding, duplicating or removing a controller."
-msgstr "Speichern oder verwerfen Sie Ihre Änderungen, bevor Sie eine Einzelfarbe hinzufügen, duplizieren oder entfernen."
+msgstr "Speichern oder verwerfen Sie Ihre Änderungen, bevor Sie eine LED-Steuerung hinzufügen, duplizieren oder entfernen."
 
 #: crates/coldplate-ui/src/controller/quadro/lighting/slots.rs
 msgid "Save or discard your edits before duplicating or removing an effect."
@@ -12067,17 +12053,15 @@ msgstr "Beim Speichern der Beleuchtung kann auch eine frühere, unbestätigte Ä
 
 #: crates/coldplate-ui/ui/d5next-pump.slint
 msgid "Saving names may also save an earlier unconfirmed pump change. Check the pump settings first and cooling after saving."
-msgstr ""
+msgstr "Beim Speichern der Namen kann auch eine frühere, unbestätigte Änderung an der Pumpe gespeichert werden. Prüfen Sie zuerst die Pumpeneinstellungen und nach dem Speichern die Kühlung."
 
 #: crates/coldplate-ui/ui/aquastream-xt.slint
 msgid "Saving the fan power…"
 msgstr "Die Lüfterleistung wird gespeichert …"
 
 #: crates/coldplate-ui/ui/d5next.slint
-#, fuzzy
-#| msgid "Reading the Pages…"
 msgid "Saving the names…"
-msgstr "Die Seiten werden gelesen…"
+msgstr "Die Namen werden gespeichert …"
 
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Saving the settings…"
@@ -12455,7 +12439,7 @@ msgstr "Eingabewert setzen oder verstellen"
 #. a value stored on an aquaero 4 for one fan, in percent; the fan's real output is not known
 #: crates/coldplate-ui/src/controller/settings/other_readings.rs
 msgid "Set power (stored setting)"
-msgstr ""
+msgstr "Eingestellte Leistung (gespeichert)"
 
 #. what an output action does to an input value; "it" is the input value
 #: crates/coldplate-ui/src/controller/play.rs
@@ -12490,7 +12474,7 @@ msgstr "Einstellungen und Namen in {0} gespeichert."
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Settings appear here once the service has read them."
-msgstr ""
+msgstr "Die Einstellungen erscheinen hier, sobald der Dienst sie gelesen hat."
 
 #. printed by coldplatectl; {0} is four bytes in hexadecimal such as "00 00 1a 2b"
 #: crates/coldplatectl/src/aquaero.rs
@@ -12817,22 +12801,22 @@ msgstr "Softwaresensor {0} (Nummerierung unbestätigt) hat keinen Messwert, und 
 #. a line of the event log; {0} is the number of a software sensor, {1} the model of its controller, such as OCTO
 #: crates/coldplate-engine/src/session/loops.rs
 msgid "Software sensor {0} of the {1} gets no value: only its own value comes back to it. Choose another source."
-msgstr ""
+msgstr "Softwaresensor {0} von {1} erhält keinen Wert: Nur sein eigener Wert kommt zu ihm zurück. Wählen Sie eine andere Quelle."
 
 #. a line of the event log; {0} is the number of a software sensor, {1} the model of its controller, such as OCTO
 #: crates/coldplate-engine/src/session/loops.rs
 msgid "Software sensor {0} of the {1} no longer depends on its own value alone."
-msgstr ""
+msgstr "Softwaresensor {0} von {1} hängt nicht mehr allein von seinem eigenen Wert ab."
 
 #. {0} is a software sensor's number, {1} a time such as "300 s", {2} a temperature, {3} lists fans
 #: crates/coldplate-ui/src/controller/aquaero/software.rs
 msgid "Software sensor {0} reads back with a timeout of {1} and a fallback of {2}. Check {3} under Outputs. The settings may change after a restart."
-msgstr ""
+msgstr "Zurückgelesen: Softwaresensor {0} hat eine Wartezeit von {1} und einen Ersatzwert von {2}. Prüfen Sie {3} unter „Ausgänge“. Die Einstellungen können sich nach einem Neustart ändern."
 
 #. {0} is a software sensor's number, {1} a time such as "300 s", {2} a temperature
 #: crates/coldplate-ui/src/controller/aquaero/software.rs
 msgid "Software sensor {0} reads back with a timeout of {1} and a fallback of {2}. The settings may change after a restart."
-msgstr ""
+msgstr "Zurückgelesen: Softwaresensor {0} hat eine Wartezeit von {1} und einen Ersatzwert von {2}. Die Einstellungen können sich nach einem Neustart ändern."
 
 #. printed by coldplatectl aquaero status; a software sensor holds a value the computer sends; {0} is its number, {1} a temperature such as 50.00
 #: crates/coldplatectl/src/aquaero.rs
@@ -12841,7 +12825,7 @@ msgstr "Softwaresensor {0}: {1} °C"
 
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Software sensor {} can return to its previous timeout and fallback."
-msgstr ""
+msgstr "Softwaresensor {} kann zu seiner vorherigen Wartezeit und seinem vorherigen Ersatzwert zurückkehren."
 
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Software sensors"
@@ -13268,7 +13252,7 @@ msgstr "Gerade"
 #. opens and heads a dialog with the name of the RGBpx strip connected to a pump
 #: crates/coldplate-ui/ui/d5next-lighting.slint
 msgid "Strip Name"
-msgstr ""
+msgstr "Name des Streifens"
 
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "Strip brightness"
@@ -13776,7 +13760,7 @@ msgstr "Die D5 NEXT hat diese Beleuchtungseinstellungen bereits."
 
 #: crates/coldplate-ipc/src/d5next/edit.rs
 msgid "The D5 NEXT already has these sensor settings."
-msgstr ""
+msgstr "Die D5 NEXT hat diese Sensoreinstellungen bereits."
 
 #: crates/coldplate-ipc/src/d5next/edit.rs
 msgid "The D5 NEXT already has this offset."
@@ -13829,11 +13813,11 @@ msgstr "Für die D5 NEXT gibt es keine hidraw-Gerätedatei."
 #: crates/coldplate-engine/src/d5next/names.rs
 #: crates/coldplate-ui/src/controller/d5next/names.rs
 msgid "The D5 NEXT names are unconfirmed. They may persist after a restart, and so may an earlier unconfirmed pump change. Check cooling and read the pump again before making another change."
-msgstr ""
+msgstr "Die Namen der D5 NEXT sind nicht bestätigt. Sie bleiben womöglich nach einem Neustart erhalten, ebenso eine frühere, unbestätigte Änderung an der Pumpe. Prüfen Sie die Kühlung und lesen Sie die Pumpe erneut aus, bevor Sie etwas anderes ändern."
 
 #: crates/coldplate-device/src/d5next.rs
 msgid "The D5 NEXT names read back differ from the write."
-msgstr ""
+msgstr "Die Namen der D5 NEXT weichen beim Zurücklesen von den geschriebenen ab."
 
 #: crates/coldplate-ipc/src/d5next.rs
 msgid "The D5 NEXT pump already has these settings."
@@ -13858,7 +13842,7 @@ msgstr "Das Speichern auf der D5 NEXT ist nicht bestätigt. Prüfen Sie die Küh
 
 #: crates/coldplate-proto/src/d5next.rs
 msgid "The D5 NEXT sensor setting “{0}” is outside the known range."
-msgstr ""
+msgstr "Die Sensoreinstellung „{0}“ der D5 NEXT liegt außerhalb des bekannten Bereichs."
 
 #: crates/coldplate-device/src/d5next.rs
 msgid "The D5 NEXT settings read back differ from the write."
@@ -14670,7 +14654,7 @@ msgstr "Das Laufwerk {0} hat länger als eine halbe Sekunde gebraucht, um seinen
 #. on the page for a pump's own lighting, below the name of LED controller 1 of the strip connected to it
 #: crates/coldplate-ui/ui/d5next-lighting.slint
 msgid "The effect on this page belongs to the pump’s own LEDs, not to LED controller 1."
-msgstr ""
+msgstr "Der Effekt auf dieser Seite gehört zu den eigenen LEDs der Pumpe, nicht zu LED-Steuerung 1."
 
 #. about the saved maximum of the speed bar and the chart on a pump's or fan's page
 #: crates/coldplate-ui/ui/d5next-pump.slint
@@ -14870,7 +14854,7 @@ msgstr "Der Durchflussalarm ist eingeschaltet. Coldplate kann weder den Durchflu
 
 #: crates/coldplate-ui/src/controller/d5next/page.rs
 msgid "The flow alarm uses this reading. A wrong sensor or correction can delay the alarm or set it off."
-msgstr ""
+msgstr "Der Durchflussalarm verwendet diesen Messwert. Ein falscher Sensor oder eine falsche Korrektur kann den Alarm verzögern oder auslösen."
 
 #. why forgetting an alarm is asked about first
 #: crates/coldplate-engine/src/session/alarms.rs
@@ -14884,7 +14868,7 @@ msgstr "Der Durchfluss liegt unter diesem Grenzwert, daher würde der Alarm sofo
 #. {0} is a number of impulses per liter that belongs to no flow sensor Coldplate knows
 #: crates/coldplate-ui/src/controller/d5next/backup.rs
 msgid "The flow sensor in this backup has {0} impulses per liter, which Coldplate does not know. The sensor type on the D5 NEXT stays."
-msgstr ""
+msgstr "Der Durchflusssensor in dieser Gerätesicherung hat {0} Impulse pro Liter, die Coldplate nicht kennt. Der Sensortyp auf der D5 NEXT bleibt unverändert."
 
 #. {0} and {1} are flow rates in litres per hour
 #: crates/coldplate-proto/src/octo/alarm.rs
@@ -15270,7 +15254,7 @@ msgstr "Die Passwortabfrage wurde geschlossen, oder das Passwort wurde abgelehnt
 #: crates/coldplate-ui/ui/controller-curve.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "The points are evenly spaced, so the last one is at {}."
-msgstr ""
+msgstr "Die Punkte haben gleiche Abstände, daher liegt der letzte bei {}."
 
 #. {0} is what the system said went wrong
 #: crates/coldplate-ui/src/controller/web.rs
@@ -15333,7 +15317,7 @@ msgstr "Die Pumpe hat ihren Alarmzustand nicht gemeldet."
 
 #: crates/coldplate-ui/src/controller/d5next/page.rs
 msgid "The pump follows this flow. A wrong sensor or correction changes its speed."
-msgstr ""
+msgstr "Die Pumpe folgt diesem Durchfluss. Ein falscher Sensor oder eine falsche Korrektur ändert ihre Drehzahl."
 
 #. {0} identifies a pump output and {1} the fan it follows
 #: crates/coldplate-ui/src/controller/overrides.rs
@@ -15575,7 +15559,7 @@ msgstr "Der Server speichert die Nachricht"
 
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "The service cannot be reached. Start it, then try again."
-msgstr ""
+msgstr "Der Dienst ist nicht erreichbar. Starten Sie ihn und versuchen Sie es dann erneut."
 
 #. a backup page cannot be restored and undone exactly
 #: crates/coldplatectl/src/highflow/shared.rs
@@ -15918,7 +15902,7 @@ msgstr "Die gespeicherte Korrektur liegt außerhalb von ±10 %. Geben Sie einen 
 #: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/d5next-pump.slint
 msgid "The stored name has characters Coldplate could not put back exactly. It stays unchanged."
-msgstr ""
+msgstr "Der gespeicherte Name enthält Zeichen, die Coldplate nicht genau so zurückschreiben könnte. Er bleibt unverändert."
 
 #. {0} and {1} are raw byte values from the QUADRO settings, not profile numbers
 #: crates/coldplate-ipc/src/quadro/windows.rs
@@ -15935,10 +15919,8 @@ msgid "The stored profile is damaged: {0}"
 msgstr "Das gespeicherte Profil ist beschädigt: {0}"
 
 #: crates/coldplate-ui/ui/quadro-lighting.slint
-#, fuzzy
-#| msgid "The strip is off or its brightness is zero. The colours below are the saved or proposed settings."
 msgid "The strip is off or its brightness is zero. The colours above are the saved or proposed settings."
-msgstr "Der Streifen ist aus oder seine Helligkeit ist null. Die Farben unten sind die gespeicherten oder vorgeschlagenen Einstellungen."
+msgstr "Der Streifen ist aus oder seine Helligkeit ist null. Die Farben oben sind die gespeicherten oder vorgeschlagenen Einstellungen."
 
 #: crates/coldplate-ui/src/controller/overrides.rs
 msgid "The sum in the brackets counts for at most 100 % before the scale."
@@ -15996,10 +15978,8 @@ msgstr "Der nicht bestätigte Messwert des Ausgangs des poweradjust 3 kann die P
 
 #. the title of a notification
 #: crates/coldplate-engine/src/main.rs
-#, fuzzy
-#| msgid "the device did not answer"
 msgid "The update did not work"
-msgstr "das Gerät hat nicht geantwortet"
+msgstr "Die Aktualisierung hat nicht funktioniert"
 
 #. {0} and {1} are version numbers
 #: crates/coldplate-engine/src/update.rs
@@ -16012,7 +15992,7 @@ msgstr "Der Wert in der Mitte zwischen A und B."
 
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "The virtual flow sensor needs DP Ultra, a pump speed of at least 3000 rpm, a flow above 80 l/h and no second pump. Coldplate cannot calibrate it. For other sensors, only combinations with a known pulse rate can be chosen."
-msgstr ""
+msgstr "Der virtuelle Durchflusssensor braucht DP Ultra, eine Pumpendrehzahl von mindestens 3000 rpm, einen Durchfluss über 80 l/h und keine zweite Pumpe. Coldplate kann ihn nicht kalibrieren. Bei anderen Sensoren lassen sich nur Kombinationen mit bekannter Impulszahl wählen."
 
 #: crates/coldplate-ui/ui/app.slint
 msgid "The virtual sensors are switched off."
@@ -16399,11 +16379,11 @@ msgstr "Diese Alarmeinstellung hat einen unbekannten Wert. Coldplate lässt sie 
 
 #: crates/coldplate-ui/src/controller/settings/other_readings.rs
 msgid "This aquaero 4 is set to litres per minute. The unit of its reading is unconfirmed, so Coldplate shows no number."
-msgstr ""
+msgstr "Dieser aquaero 4 ist auf Liter pro Minute eingestellt. Die Einheit seines Messwerts ist nicht bestätigt, daher zeigt Coldplate keine Zahl."
 
 #: crates/coldplate-engine/src/aquaero4.rs
 msgid "This aquaero 4 reports the serial number 0. Coldplate cannot tell it apart from another one, so it shows no values."
-msgstr ""
+msgstr "Dieser aquaero 4 meldet die Seriennummer 0. Coldplate kann ihn nicht von einem anderen unterscheiden und zeigt daher keine Werte."
 
 #: crates/coldplate-engine/src/aquaero/settings.rs
 #: crates/coldplate-engine/src/server.rs
@@ -16438,7 +16418,7 @@ msgstr "Diese Gerätesicherung gehört zu einem anderen high flow NEXT. Wählen 
 
 #: crates/coldplate-ui/src/controller/d5next/names.rs
 msgid "This backup has no names. The names on the D5 NEXT stay."
-msgstr ""
+msgstr "Diese Gerätesicherung enthält keine Namen. Die Namen auf der D5 NEXT bleiben unverändert."
 
 #. {0} is the profile in the backup and {1} the active profile reported by the QUADRO
 #: crates/coldplate-ui/src/controller/quadro.rs
@@ -16584,7 +16564,7 @@ msgstr "Diese Anzeigeeinstellung hat einen unbekannten Wert. Coldplate lässt si
 
 #: crates/coldplate-ui/src/controller/settings/other_readings.rs
 msgid "This fan input is used as a flow sensor."
-msgstr ""
+msgstr "Dieser Lüftereingang dient als Durchflusssensor."
 
 #: crates/coldplate-ui/src/controller/aquastream_xt/backup.rs
 msgid "This fan power file belongs to another aquastream XT."
@@ -16797,7 +16777,7 @@ msgstr "Dies schränkt die Bedienung am Durchflusssensor ein. Hier können Sie �
 
 #: crates/coldplate-proto/src/aquaero.rs
 msgid "This sensor has no stored fallback, so its timeout and fallback stay read-only."
-msgstr ""
+msgstr "Für diesen Sensor ist kein Ersatzwert gespeichert. Wartezeit und Ersatzwert bleiben daher schreibgeschützt."
 
 #: crates/coldplate-ui/src/controller/backup.rs
 msgid "This service cannot check settings and names together. Update and restart the Coldplate service before importing."
@@ -16824,7 +16804,7 @@ msgstr "Dieser Dienst hat gewartet, bis der Ordner der Einstellungen {0} wieder 
 
 #: crates/coldplate-proto/src/aquaero.rs
 msgid "This software sensor already has that timeout and fallback."
-msgstr ""
+msgstr "Dieser Softwaresensor hat diese Wartezeit und diesen Ersatzwert bereits."
 
 #: crates/coldplate-engine/src/session/sound.rs
 msgid "This sound effect has no such input."
@@ -16871,7 +16851,7 @@ msgstr "Dadurch würde Pumpenausgang {0} geändert. Prüfen Sie die Datei, bevor
 #. {0} is the number of a software sensor, {1} the model of its controller, such as OCTO
 #: crates/coldplate-engine/src/session/loops.rs
 msgid "This would give software sensor {0} of the {1} its own value back, and a fan could follow an old reading. Choose another source."
-msgstr ""
+msgstr "Damit erhielte Softwaresensor {0} von {1} seinen eigenen Wert zurück, und ein Lüfter könnte einem alten Messwert folgen. Wählen Sie eine andere Quelle."
 
 #. {0} is this kind of installation, {1} the other one: "AppImage" or "Flatpak"
 #: crates/coldplate-ui/src/choice.rs
@@ -16961,7 +16941,7 @@ msgstr "Wartezeit"
 #. how long an aquaero waits for a new value before it uses the fallback, in seconds
 #: crates/coldplate-ui/ui/aquaero-feeds.slint
 msgid "Timeout in s"
-msgstr ""
+msgstr "Wartezeit in s"
 
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Timeout {0} s"
@@ -17017,10 +16997,8 @@ msgid "To choose this OCTO, start the service without --octo."
 msgstr "Um dieses OCTO zu wählen, starten Sie den Dienst ohne --octo."
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
-#, fuzzy
-#| msgid "To copy an effect here, select its controller and choose Duplicate to Controller {0}."
 msgid "To copy an effect here, select its controller and choose Duplicate the Controller."
-msgstr "Um einen Effekt hierher zu kopieren, wählen Sie seine Steuerung und dann „Als LED-Steuerung {0} duplizieren“."
+msgstr "Um einen Effekt hierher zu kopieren, wählen Sie seine Steuerung und dann „LED-Steuerung duplizieren“."
 
 #: crates/coldplate-engine/src/aquaero/settings.rs
 msgid "To edit this aquaero, choose it on its System page."
@@ -17426,7 +17404,7 @@ msgstr "Unbekannt"
 #. a flow sensor Coldplate does not know; {0} is its number of impulses per liter
 #: crates/coldplate-ui/src/controller/d5next/page.rs
 msgid "Unknown ({0} impulses per liter)"
-msgstr ""
+msgstr "Unbekannt ({0} Impulse pro Liter)"
 
 #. a value of a device setting that has no known meaning; {0} is a byte such as 0x40
 #: crates/coldplate-proto/src/aquastream_xt/settings.rs
@@ -17453,7 +17431,7 @@ msgstr "Unbekannte Pumpeneinstellung „{0}“ der D5 NEXT."
 
 #: crates/coldplate-proto/src/d5next.rs
 msgid "Unknown D5 NEXT sensor setting “{0}”."
-msgstr ""
+msgstr "Unbekannte Sensoreinstellung „{0}“ der D5 NEXT."
 
 #. {0} is a hexadecimal mask of unknown alarm bits.
 #: crates/coldplate-proto/src/d5next.rs
@@ -17526,7 +17504,7 @@ msgstr "Ungenutzt"
 #. a screen reader's name for the LED controllers that have no place on the strip
 #: crates/coldplate-ui/ui/quadro-lighting.slint
 msgid "Unused LED controllers"
-msgstr ""
+msgstr "Ungenutzte LED-Steuerungen"
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "Unused, with stored settings"
@@ -17578,7 +17556,7 @@ msgstr "Aktualisieren Sie den Coldplate-Dienst und starten Sie ihn neu, um den A
 
 #: crates/coldplate-ui/ui/device-page.slint
 msgid "Update and restart the Coldplate service to read this aquaero 4."
-msgstr ""
+msgstr "Aktualisieren Sie den Coldplate-Dienst und starten Sie ihn neu, um diesen aquaero 4 auszulesen."
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 #: crates/coldplatectl/src/through.rs
@@ -17691,7 +17669,7 @@ msgstr "Aktualisieren Sie den Coldplate-Dienst, um die Temperatur an Punkt 16 zu
 
 #: crates/coldplate-ui/ui/aquaero-feeds.slint
 msgid "Update the Coldplate service to change the timeout and fallback."
-msgstr ""
+msgstr "Aktualisieren Sie den Coldplate-Dienst, um Wartezeit und Ersatzwert zu ändern."
 
 #: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/ui/d5next-lighting.slint
@@ -17751,7 +17729,7 @@ msgstr "Aktualisieren Sie den Coldplate-Dienst, um die Einstellungen des QUADRO 
 #: crates/coldplate-ui/src/controller/d5next/names.rs
 #: crates/coldplate-ui/ui/d5next-pump.slint
 msgid "Update the Coldplate service to read and change D5 NEXT names."
-msgstr ""
+msgstr "Aktualisieren Sie den Coldplate-Dienst, um Namen der D5 NEXT zu lesen und zu ändern."
 
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/quadro-names.slint
@@ -18025,7 +18003,7 @@ msgstr "Virtuelle Sensoren"
 #. a pump works out this flow itself, no flow sensor is connected
 #: crates/coldplate-ui/src/controller/d5next/page.rs
 msgid "Virtual flow sensor"
-msgstr ""
+msgstr "Virtueller Durchflusssensor"
 
 #. a kind of file in a file dialog
 #: crates/coldplate-ui/src/files.rs
@@ -18160,7 +18138,7 @@ msgstr "Warten Sie, bis die aquastream ULTIMATE fertig gestartet ist."
 
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Wait for the service to read its settings, then try again."
-msgstr ""
+msgstr "Warten Sie, bis der Dienst seine Einstellungen gelesen hat, und versuchen Sie es dann erneut."
 
 #: crates/coldplate-ui/src/controller.rs
 msgid "Wait for the service to report the connected devices, then try again."
@@ -19573,7 +19551,7 @@ msgstr "das Zeichen {0} kann noch nicht gespeichert werden"
 
 #: crates/coldplate-proto/src/aquaero4.rs
 msgid "the clock in the status report is out of range"
-msgstr ""
+msgstr "die Uhrzeit im Statusreport liegt außerhalb des gültigen Bereichs"
 
 #. the outcome of the test of an account in the demo, which has no network
 #: crates/coldplate-ui/src/demo.rs
@@ -19649,7 +19627,7 @@ msgstr "das Gerät war belegt"
 
 #: crates/coldplate-proto/src/aquaero4.rs
 msgid "the firmware name in the status report cannot be read"
-msgstr ""
+msgstr "der Firmware-Name im Statusreport kann nicht gelesen werden"
 
 #. why a file could not be written, said after a sentence that ends in a colon
 #: crates/coldplate-ui/src/icon.rs
@@ -19768,7 +19746,7 @@ msgstr "der Dienst wird beendet"
 #. why the OCTO cannot be used, after "No OCTO can be used right now:"
 #: crates/coldplate-engine/src/main.rs
 msgid "the service waits for the graphics driver"
-msgstr ""
+msgstr "der Dienst wartet auf den Grafiktreiber"
 
 #. why the OCTO cannot be used, after "No OCTO can be used right now:"; {0} is a folder
 #: crates/coldplate-ipc/src/package.rs
@@ -20407,7 +20385,7 @@ msgstr "Vor {0} s"
 #. a value a controller measures; {0} is the name of a fan
 #: crates/coldplate-engine/src/aquaero4.rs
 msgid "{0} speed"
-msgstr ""
+msgstr "{0} Drehzahl"
 
 #. a range of two temperatures, such as 24.00 °C to 41.00 °C
 #: crates/coldplate-engine/src/web/page.js
@@ -20610,7 +20588,7 @@ msgstr "{0}: LEDs {1} bis {2}"
 #. a setting stored on an aquaero 4, in percent; {0} is the name of a fan
 #: crates/coldplate-engine/src/aquaero4.rs
 msgid "{0}: Set power (stored)"
-msgstr ""
+msgstr "{0}: Eingestellte Leistung (gespeichert)"
 
 #. a line of coldplatectl pump-mark; {0} is a fan such as fan7 ("Pump")
 #: crates/coldplatectl/src/pump_marks.rs
@@ -20860,23 +20838,23 @@ msgstr "„Bereitschaftsbetrieb ohne aquabus erlauben“ ist eingeschaltet. Prü
 
 #: crates/coldplate-ui/ui/device-page.slint
 msgid "“Set power” is what the aquaero 4 has stored for a fan. It is not a measured output and does not show that the fan turns."
-msgstr ""
+msgstr "„Eingestellte Leistung“ ist der Wert, den der aquaero 4 für einen Lüfter gespeichert hat. Sie ist keine gemessene Leistung und zeigt nicht, dass sich der Lüfter dreht."
 
 #: crates/coldplate-engine/src/session/overrides.rs
 msgid "“Set power” of an aquaero 4 is a stored setting, not a measured output, so it cannot change the speed of a fan or pump or the brightness of a strip."
-msgstr ""
+msgstr "„Eingestellte Leistung“ eines aquaero 4 ist eine gespeicherte Einstellung, keine gemessene Leistung. Sie kann daher weder die Drehzahl eines Lüfters oder einer Pumpe noch die Helligkeit eines Streifens ändern."
 
 #: crates/coldplate-engine/src/session/overrides.rs
 msgid "“Set power” of an aquaero 4 is a stored setting, not a measured output, so it cannot choose a global profile."
-msgstr ""
+msgstr "„Eingestellte Leistung“ eines aquaero 4 ist eine gespeicherte Einstellung, keine gemessene Leistung. Sie kann daher kein globales Profil wählen."
 
 #: crates/coldplate-engine/src/session/overrides.rs
 msgid "“Set power” of an aquaero 4 is a stored setting, not a measured output, so it cannot feed a software sensor."
-msgstr ""
+msgstr "„Eingestellte Leistung“ eines aquaero 4 ist eine gespeicherte Einstellung, keine gemessene Leistung. Sie kann daher keinen Softwaresensor speisen."
 
 #: crates/coldplate-engine/src/session/overrides.rs
 msgid "“Set power” of an aquaero 4 is a stored setting, not a measured output, so it cannot trigger an output action that sets an input or loads a profile."
-msgstr ""
+msgstr "„Eingestellte Leistung“ eines aquaero 4 ist eine gespeicherte Einstellung, keine gemessene Leistung. Sie kann daher keine Ausgabeaktion auslösen, die einen Eingabewert setzt oder ein Profil lädt."
 
 #. a note under "When no rule holds"; {0} is the name of the default global profile
 #: crates/coldplate-ui/src/controller/settings/profiles.rs

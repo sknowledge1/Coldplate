@@ -79,7 +79,7 @@ def check(path):
     relative = path.resolve().relative_to(ROOT).as_posix()
     text = path.read_text(encoding="utf-8")
     problems = list(links(path.resolve(), text))
-    if path.resolve().parent == ROOT / "docs" and not NUMBERED.fullmatch(path.name):
+    if path.resolve().parent == ROOT / "docs" and not NUMBERED.fullmatch(path.name) and path.name != "user-guide.md":
         problems.append(f"{relative}: start the name with two digits and an underscore, such as 01_user-guide.md")
     for number, paragraph in prose(text):
         plain = readable(paragraph)

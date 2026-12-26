@@ -425,7 +425,7 @@ enum Command {
     D5Next {
         #[arg(
             long,
-            help = "USB serial number from the System page. Required to change settings or select one of several D5 NEXT pumps"
+            help = "USB serial number from the System page. Required with several D5 NEXT pumps"
         )]
         serial: Option<String>,
         #[command(subcommand)]
