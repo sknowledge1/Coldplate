@@ -2,9 +2,13 @@ use std::ffi::{OsStr, OsString};
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use crate::package;
 
+pub const RETRY: Duration = Duration::from_millis(700);
+const RETRY_STARTING: Duration = Duration::from_millis(50);
+const STARTING: Duration = Duration::from_secs(3);
 const UNIT: &str = "coldplated-app.service";
 const UNITS: [&str; 2] = ["coldplated-app*.service", "coldplated.service"];
 const PACKAGED: &str = include_str!("../../../packaging/systemd/coldplated.service");
@@ -51,6 +55,14 @@ enum Unit {
     Stopping,
     Starting,
     Running,
+}
+
+pub fn pause(started: Option<Instant>, now: Instant) -> Duration {
+    if started.is_some_and(|at| now.saturating_duration_since(at) < STARTING) {
+        RETRY_STARTING
+    } else {
+        RETRY
+    }
 }
 
 pub fn beside() -> PathBuf {
@@ -241,5 +253,13 @@ mod tests {
         assert_eq!(unit_in("deactivating\n\ninactive\n"), Unit::Stopping);
         assert_eq!(unit_in("activating\n\ninactive\n"), Unit::Starting);
         assert_eq!(unit_in("deactivating\n\nactive\n"), Unit::Running);
+    }
+
+    #[test]
+    fn the_window_asks_more_often_only_right_after_it_started_the_service() {
+        let now = Instant::now();
+        assert_eq!(pause(None, now), RETRY);
+        assert_eq!(pause(Some(now), now), RETRY_STARTING);
+        assert_eq!(pause(Some(now), now + STARTING), RETRY);
     }
 }
