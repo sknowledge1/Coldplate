@@ -706,6 +706,7 @@ impl Controller {
             .start_service(safe_mode));
 
         let data = window.global::<Data>();
+        connect!(c, data, on_open_values, |this| this.open_values());
         connect!(c, data, on_search, |this, text| this.search(&text));
         connect!(c, data, on_toggle_folder, |this, path| this
             .toggle_folder(&path));
