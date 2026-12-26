@@ -305,6 +305,9 @@ component Banner inherits Rectangle {
 
 export component ServicePage inherits Rectangle {
     clip: true;
+    private property <bool> changing-boot;
+    private property <bool> keep-linger;
+    private property <bool> boot-installed: Play.boot-state == "on" || Play.boot-state == "partial";
     in-out property <bool> asking-safe;
     callback quick-view();
 
@@ -446,11 +449,70 @@ export component ServicePage inherits Rectangle {
                 autostart-toggle := Toggle {
                     text: @tr("Start the service when I log in");
                     on: Play.autostart;
-                    enabled: Play.autostart-possible;
+                    enabled: Play.autostart-possible && !Play.boot-busy && !root.changing-boot && (!root.boot-installed || Play.autostart);
                     toggled(on) => {
                         Play.set-autostart(on);
                     }
                 }
+            }
+
+            if !App.separate-octo && Play.boot-state != "manual": HorizontalLayout {
+                alignment: start;
+                Toggle {
+                    text: @tr("Start the service before login");
+                    on: root.boot-installed;
+                    enabled: !Play.boot-busy && !root.changing-boot && (root.boot-installed || (Play.boot-state == "off" && !Play.autostart));
+                    toggled(on) => {
+                        root.changing-boot = true;
+                        root.keep-linger = false;
+                    }
+                }
+                HelpButton {
+                    label: @tr("Start the service before login");
+                    text: @tr("Turn off login start first. Your home folder must be available at startup. The service keeps running after logout.");
+                }
+            }
+            if !App.separate-octo && Play.boot-state == "manual": Label {
+                text: @tr("Before login is managed outside Coldplate. Check the systemd service and device permissions.");
+            }
+            if root.changing-boot: VerticalLayout {
+                spacing: 6px;
+                Notice {
+                    warning: true;
+                    text: root.boot-installed
+                        ? @tr("After restart, software sensors may be unavailable until you open Coldplate. Check fallback power for fans and pumps.")
+                        : @tr("Allow this account to control devices before login and after logout? Other user services can also run. Check fallback power in case readings are missing at startup.");
+                }
+                if root.boot-installed: HorizontalLayout {
+                    alignment: start;
+                    Toggle {
+                        text: @tr("Keep other user services running after logout");
+                        on: root.keep-linger;
+                        toggled(on) => { root.keep-linger = on; }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 8px;
+                    Button {
+                        text: root.boot-installed ? @tr("Remove Startup") : @tr("Allow Startup");
+                        clicked => {
+                            root.changing-boot = false;
+                            Play.set-boot(!root.boot-installed, root.keep-linger);
+                        }
+                    }
+                    Button {
+                        text: @tr("Cancel");
+                        clicked => { root.changing-boot = false; }
+                    }
+                }
+            }
+            if !App.separate-octo && Play.boot-state == "partial": Notice {
+                warning: true;
+                text: @tr("Startup setup is incomplete. Turn it off and try again.");
+            }
+            if !App.separate-octo && (Play.boot-busy || Play.boot-note != ""): Label {
+                text: Play.boot-busy ? @tr("Checking startup settings…") : Play.boot-note;
             }
 
             if !App.separate-octo && !Play.autostart-possible: Label {

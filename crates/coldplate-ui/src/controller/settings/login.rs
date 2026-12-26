@@ -350,3 +350,66 @@ impl Controller {
         }
     }
 }
+
+impl Controller {
+    pub(in crate::controller) fn boot(&mut self, change: Option<(bool, bool)>) {
+        use coldplate_ipc::boot::{Action, run};
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let app = window.global::<crate::App>();
+        let play = window.global::<Play>();
+        if app.get_separate_octo()
+            || play.get_boot_busy()
+            || (matches!(change, Some((true, _))) && self.starts_at_login(false))
+        {
+            return;
+        }
+        if app.get_demo() {
+            play.set_boot_state(
+                if matches!(change, Some((true, _))) {
+                    "on"
+                } else {
+                    "off"
+                }
+                .into(),
+            );
+            if change.is_some() {
+                play.set_boot_note(
+                    tr("Demo only. Startup settings on this computer have not changed.").into(),
+                );
+            }
+            return;
+        }
+        play.set_boot_busy(true);
+        let weak = window.as_weak();
+        std::thread::spawn(move || {
+            let changed = change.map(|(enable, keep_linger)| {
+                run(if enable {
+                    Action::Enable
+                } else {
+                    Action::Disable { keep_linger }
+                })
+            });
+            let status = run(Action::Check);
+            let _ = weak.upgrade_in_event_loop(move |window| {
+                let play = window.global::<Play>();
+                let state = status.as_deref().unwrap_or_default();
+                let note = match (&status, &changed) {
+                    (Err(error), _) | (_, Some(Err(error))) if !error.is_empty() => {
+                        // i18n: {0} is the reason given by the system
+                        trf("Could not verify startup settings. Check the user guide. {0}", &[error])
+                    }
+                    (Err(_), _) | (_, Some(Err(_))) => tr("Could not finish startup setup. Check the user guide under Before login."),
+                    (_, Some(Ok(_))) if change.is_some_and(|(enable, _)| state == if enable { "on" } else { "off" }) =>
+                        tr("Restart the computer to apply the change. The running service is unaffected."),
+                    (_, Some(Ok(_))) => tr("Could not verify the change. Check startup settings before restarting."),
+                    (_, None) => String::new(),
+                };
+                play.set_boot_state(state.into());
+                play.set_boot_note(note.into());
+                play.set_boot_busy(false);
+            });
+        });
+    }
+}

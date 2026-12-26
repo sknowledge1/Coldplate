@@ -1046,6 +1046,8 @@ impl Controller {
             .show_event_log(index));
         connect!(c, play, on_open_event_log, |this, index| this
             .open_event_log(index));
+        connect!(c, play, on_set_boot, |this, enabled, keep| this
+            .boot(Some((enabled, keep))));
         connect!(c, play, on_set_autostart, |this, enabled| this
             .set_autostart(enabled));
         connect!(c, play, on_new_web_password, |this| this.new_web_password());
