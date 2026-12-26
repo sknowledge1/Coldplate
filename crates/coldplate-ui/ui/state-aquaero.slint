@@ -19,6 +19,16 @@ export struct AquaeroController {
     celsius: bool,
 }
 
+export struct AquaeroInUse {
+    name: string,
+    group: int,
+    number: int,
+    source: string,
+    setting: string,
+    slots: [int],
+    fans: [string],
+}
+
 export struct AquaeroBank {
     rows: [AquaeroController],
     unused: int,
@@ -84,6 +94,7 @@ export struct AquaeroSetup {
     undo-curve: int,
     first-curve: int,
     curves: [AquaeroCurve],
+    in-use: [AquaeroInUse],
     targets: AquaeroBank,
     two-point: AquaeroBank,
     presets: AquaeroBank,

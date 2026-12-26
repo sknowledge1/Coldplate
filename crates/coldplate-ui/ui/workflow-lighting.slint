@@ -1,5 +1,5 @@
 import { LedBar, PropRow, QuadroLight } from "state.slint";
-import { Button, DialogKeys, FocusRing, IconButton, KeyFocus, ListKeys, NumberField, Numbers, Panel, SelectableText, Slider, TextField, Toggle } from "widgets.slint";
+import { Button, DialogKeys, FieldExit, FocusRing, IconButton, KeyFocus, ListKeys, NumberField, Numbers, Panel, SelectableText, Slider, TextField, Toggle } from "widgets.slint";
 import { Icons } from "icons.slint";
 import { ColourEditor } from "colour-editor.slint";
 import { Picker, PropList } from "props.slint";
@@ -60,9 +60,11 @@ export component StripBar inherits Rectangle {
     accessible-action-default => {
         root.select();
     }
-    function take-focus() {
-        if root.takes-focus { keys.focus(); }
+    public function take-focus() {
+        if root.takes-focus { keys.focus(); } else { exit.focus(); }
     }
+
+    exit := FieldExit { }
 
     Rectangle {
         x: 3px;

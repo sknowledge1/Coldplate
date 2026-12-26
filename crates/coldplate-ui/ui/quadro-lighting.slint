@@ -53,6 +53,7 @@ export component Lighting inherits VerticalLayout {
     in property <bool> editing;
     property <int> index: App.light-index;
     property <QuadroLight> current: App.light-rows[root.index];
+    property <int> removals;
     property <int> target: App.light-rows[max(0, root.index)].add;
     property <QuadroLight> last: App.light-rows[App.light-rows.length - 1];
     property <int> used: root.last.lane + (root.last.used ? 1 : 0);
@@ -113,6 +114,8 @@ export component Lighting inherits VerticalLayout {
                     removing: light.removing;
                     takes-focus: true;
                     live: true;
+                    property <int> removals: root.removals;
+                    changed removals => { if self.selected { self.take-focus(); } }
                     changed held => { root.follow(i, self.held, self.first-led, self.last-led); }
                     changed first-led => { root.follow(i, self.held, self.first-led, self.last-led); }
                     changed last-led => { root.follow(i, self.held, self.first-led, self.last-led); }
@@ -141,7 +144,10 @@ export component Lighting inherits VerticalLayout {
                     enabled: root.editing && root.current.remove != "";
                     action-key: "\{root.index}:\{root.current.remove}";
                     takes-focus: true;
-                    clicked => { App.edit-light(root.index, root.current.remove, ""); }
+                    clicked => {
+                        if self.keyboard { root.removals += 1; }
+                        App.edit-light(root.index, root.current.remove, "");
+                    }
                 }
                 Button {
                     text: @tr("Duplicate the Controller");

@@ -39,6 +39,7 @@ export component Curve inherits HorizontalLayout {
     in property <bool> listed: true;
     callback edited(string, int);
     in-out property <int> selected;
+    in-out property <int> target;
     property <int> left-edge;
     property <int> right-edge;
     height: 190px;
@@ -100,14 +101,13 @@ export component Curve inherits HorizontalLayout {
                 border-radius: self.width / 2;
                 background: self.chosen ? Theme.line2 : Theme.accent-line;
             }
-            if root.editing: touch := TouchArea {
-                property <int> target;
-                exit := FieldExit { left => { root.selected = touch.target; } }
+            if root.editing: TouchArea {
+                exit := FieldExit { left => { root.selected = root.target; } }
                 pointer-event(event) => {
                     if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
                         root.left-edge = root.setup.low;
                         root.right-edge = root.setup.high;
-                        self.target = App.nearest-setup-point(root.setup.points, self.mouse-x / self.width, self.mouse-y / self.height);
+                        root.target = App.nearest-setup-point(root.setup.points, self.mouse-x / self.width, self.mouse-y / self.height);
                         exit.leave();
                     }
                 }
@@ -150,6 +150,7 @@ export component Curve inherits HorizontalLayout {
 
 export component CurveChart inherits Rectangle {
     in property <FanSetup> setup;
+    in property <FanInput> input;
     in property <bool> editing;
     in property <int> selected: -1;
     callback pressed;
@@ -208,14 +209,15 @@ export component CurveChart inherits Rectangle {
     function drag(x: length, y: length) {
         let temperature = Math.round(root.temperature-at(x));
         if root.grabbed == 16 {
-            root.edited("startup-temperature", temperature);
+            root.edited("startup-temperature", Math.clamp(temperature, -2000, 11000));
         } else {
-            let low = root.grabbed == 0 ? -5000 : root.setup.temperatures[root.grabbed - 1] + 1;
-            let high = root.grabbed == 15 ? 15000 : root.setup.temperatures[root.grabbed + 1] - 1;
+            let point = Math.max(0, root.selected);
+            let low = point == 0 ? -5000 : root.setup.temperatures[point - 1] + 1;
+            let high = point == 15 ? 15000 : root.setup.temperatures[point + 1] - 1;
             if low <= high {
-                root.edited("curve\{root.grabbed + 1}.temperature", Math.clamp(temperature, low, high));
+                root.edited("curve\{point + 1}.temperature", Math.clamp(temperature, low, high));
             }
-            root.edited("curve\{root.grabbed + 1}.power", Math.clamp(Math.round(root.power-at(y)), 0, 10000));
+            root.edited("curve\{point + 1}.power", Math.clamp(Math.round(root.power-at(y)), 0, 10000));
         }
     }
 
@@ -259,6 +261,11 @@ export component CurveChart inherits Rectangle {
             made-height: self.data.height;
             area-colour: Theme.accent;
             line-colour: Theme.line2;
+        }
+        if root.input.present && root.along(root.input.value) >= 0 && root.along(root.input.value) <= 1: Rectangle {
+            x: root.along(root.input.value) * parent.width;
+            width: 1px;
+            background: Theme.warning;
         }
         Rectangle {
             x: root.along(root.startup) * parent.width - 1px;
@@ -373,11 +380,13 @@ component CurveField inherits VerticalLayout {
     in property <string> key;
     in property <int> value;
     in property <bool> temperature;
+    in property <int> lowest: -5000;
+    in property <int> highest: 15000;
     in property <bool> enabled: true;
     callback edited(string, int);
     property <InputSpec> spec: root.temperature ? {
         key: root.key, unit: Units.temperature-unit,
-        low: Units.temperature(-5000), high: Units.temperature(15000),
+        low: Units.temperature(root.lowest), high: Units.temperature(root.highest),
         decimals: 2, scale: 100, step: 100,
     } : ControllerSpecs.power(root.key);
 
@@ -414,6 +423,7 @@ component PointButton inherits VerticalLayout {
         height: 25px;
         text: root.forward ? ">" : "<";
         icon: root.forward ? Icons.chevron-right : Icons.chevron-left;
+        // i18n: a screen reader's names for the buttons ">" and "<" that show the next and the previous curve point
         accessible-label: root.forward ? @tr("Next Point") : @tr("Previous Point");
         // i18n: {0} is the number of the curve point shown, {1} how many there are
         accessible-description: @tr("Point {0} of {1}", root.point + 1, root.points);
@@ -425,12 +435,21 @@ component PointButton inherits VerticalLayout {
     }
 }
 
-component ManualCurve inherits HorizontalLayout {
+export global CurvePoints {
+    public pure function after-move(point: int, from: int, to: int) -> int {
+        return point == from ? to : from < point && point <= to ? point - 1 : to <= point && point < from ? point + 1 : point;
+    }
+}
+
+export component ManualCurve inherits HorizontalLayout {
     in property <int> session;
     in property <FanSetup> setup;
     in property <int> point;
     in property <bool> enabled: true;
+    in property <int> lowest: -2000;
+    in property <int> highest: 11000;
     callback picked(int);
+    callback moved(from: int, to: int);
     callback edited(string, int);
 
     alignment: start;
@@ -448,7 +467,13 @@ component ManualCurve inherits HorizontalLayout {
         key: "curve\{root.point + 1}.temperature";
         value: root.setup.temperatures[root.point];
         temperature: true;
-        edited(field, value) => { root.edited(field, value); }
+        edited(field, value) => {
+            let from = root.point;
+            let power = root.setup.powers[from];
+            root.edited(field, value);
+            let to = App.setup-point-with(root.setup.temperatures, root.setup.powers, from, value, power);
+            if to >= 0 { root.moved(from, to); }
+        }
     }
     CurveField {
         enabled: root.enabled;
@@ -474,6 +499,8 @@ component ManualCurve inherits HorizontalLayout {
         key: "startup-temperature";
         value: root.setup.fan.startup;
         temperature: true;
+        lowest: root.lowest;
+        highest: root.highest;
         edited(field, value) => { root.edited(field, value); }
     }
     VerticalLayout {
@@ -634,6 +661,7 @@ enum CurveAction { automatic, manual, point }
 
 export component CurveEditor inherits VerticalLayout {
     in property <FanSetup> setup;
+    in property <FanInput> input;
     in property <int> session;
     in property <bool> pending;
     in property <bool> enabled: true;
@@ -655,6 +683,10 @@ export component CurveEditor inherits VerticalLayout {
     function pick(point: int) {
         root.point = point;
         root.request(CurveAction.point);
+    }
+    function follow(from: int, to: int) {
+        root.point = CurvePoints.after-move(root.point, from, to);
+        root.selected = to;
     }
     function toggle(action: CurveAction) {
         if !setups.by-key { setups.focus(); }
@@ -684,6 +716,7 @@ export component CurveEditor inherits VerticalLayout {
     spacing: 12px;
     if root.setup.points.length > 0: CurveChart {
         setup: root.setup;
+        input: root.input;
         editing: root.enabled && !root.automatic;
         selected: root.automatic ? -1 : root.manual ? Math.max(0, root.selected) : root.selected;
         pressed => { setups.focus(); }
@@ -739,6 +772,7 @@ export component CurveEditor inherits VerticalLayout {
                 setup: root.setup;
                 point: Math.max(0, root.selected);
                 picked(point) => { root.pick(point); }
+                moved(from, to) => { root.follow(from, to); }
                 edited(field, value) => { root.edited(field, value); }
             }
         }
