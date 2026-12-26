@@ -200,8 +200,8 @@ After a crash, the event log of the next start shows the service's last
 message, if it left one. It leaves out your home folder and long numbers. Check it before
 sharing.
 
-To share a virtual copy of your devices for our tests, choose **Help → Create Device Report**.
-See the steps [without](../CONTRIBUTING.md#without-a-windows-vm) or [with a Windows VM](../CONTRIBUTING.md#with-a-windows-vm).
+To share a virtual copy of your devices for our tests, choose **Help → Create Device Report** and follow
+[the steps](../CONTRIBUTING.md#without-a-windows-vm). With a Windows VM, use [the recorder](../CONTRIBUTING.md#with-a-windows-vm) instead.
 
 ### OCTO
 

@@ -702,9 +702,10 @@ After uncertain writes, reread both reports before saving.
 
 | What | Effect |
 |---|---|
-| Reading `pwmN`, `tempN_offset` or `fanN_pulses` | Fetches the whole settings report. The external driver also does so for `pwmN_enable`, the curve files and an aquaero's `fanN_min` and `fanN_max`. It spaces these only from its own reports, 200 ms on aquaero, D5 NEXT, OCTO and QUADRO. Readings (`*_input`) and labels never fetch it. |
+| Reading `pwmN`, `tempN_offset` or `fanN_pulses` | Fetches the whole settings report. The external driver also does so for `pwmN_enable`, `pwmN_mode`, `pwmN_auto_channels_temp`, the curve files and an aquaero's `fanN_min` and `fanN_max`. It spaces these only from its own reports, 200 ms on aquaero, D5 NEXT, OCTO and QUADRO. Readings (`*_input`) and labels never fetch it. |
+| Writing `pwmN` | Sets output N's power preset on OCTO, QUADRO and D5 NEXT, where `pwm1` is the pump. It acts only in power preset mode, and each write saves the whole settings. The external driver's `pwmN_enable` sets the mode. [aquaero](aquaero-protocol.md#controllers-and-presets) differs. |
 | “Virtual sensor N” in `sensors` | A software sensor, shown as 0.01 °C whatever its unit |
-| Every control report refused | An OCTO set about 18 times a second needed its power off and on ([issue 82](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/82)). Whether unplugging USB is enough is unknown. |
+| Every control report refused | An OCTO that a program read and wrote about 18 times a second needed its power off and on ([issue 82](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/82#issuecomment-5598747631)). Whether unplugging USB is enough is unknown. |
 
 ## Where other projects disagree
 

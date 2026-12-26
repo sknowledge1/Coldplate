@@ -172,6 +172,7 @@ ID n uses block n. [Issue #144](#compared-with-the-manufacturers-software-issue-
 |---|---|
 | Kernel `pwmN` | Reads preset N. In #13 outputs 3 and 4 shared `0x5E` and `pwm4` tracked preset 4 driving the poweradjust fan. Source `aqc_write` changes the preset for all followers, assigns output N and resets its limits to 0–100%. |
 | [External driver](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/blob/9ae7fd514d635f2d8bc5cdfefbbeecd4198641e9/aquacomputer_d5next.c#L1711) `pwmN_enable` 1 | Changes only the controller word to preset N. Other assignments by preset ID are inferred. |
+| External driver `pwmN_mode` | Sets output N to DC or PWM and clears speed regulation. It reads DC with speed regulation (`0x01`) as 1, which hwmon calls PWM. |
 
 ### Virtual sensors as PID sources
 
