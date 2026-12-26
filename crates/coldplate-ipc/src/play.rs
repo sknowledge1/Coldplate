@@ -1334,4 +1334,34 @@ mod tests {
         profiles.when_none = WhenNone::Keep;
         assert!(!profiles.default_leaves_settings(Some("12345-00002")));
     }
+
+    #[test]
+    fn a_typed_time_becomes_seconds_or_is_refused() {
+        for (text, seconds) in [
+            ("90", 90),
+            ("1h 30m", 5400),
+            (" 1H30M ", 5400),
+            ("1,5h", 5400),
+            ("0.5 min", 30),
+            ("1d 1h 1m 1s", 90_061),
+        ] {
+            assert_eq!(duration_of(text), Some(seconds), "{text:?}");
+        }
+        for seconds in [0, 59, 5400, 90_061] {
+            assert_eq!(duration_of(&duration_text(seconds)), Some(seconds));
+        }
+        for text in [
+            "",
+            "soon",
+            "h",
+            "5x",
+            "1h 30",
+            "-5m",
+            "1.2.3h",
+            "99999999999999999999",
+            "999999999999999d",
+        ] {
+            assert_eq!(duration_of(text), None, "{text:?}");
+        }
+    }
 }
