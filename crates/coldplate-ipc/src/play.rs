@@ -1017,6 +1017,24 @@ impl GlobalProfiles {
         }
     }
 
+    pub fn default_leaves_settings(&self, octo: Option<&str>) -> bool {
+        let loads = |profile: u8| {
+            let place = usize::from(profile).checked_sub(1);
+            let profile = place.and_then(|place| self.profiles.get(place));
+            profile.is_some_and(|profile| {
+                profile.actions.iter().any(|deed| match deed {
+                    Deed::DeviceProfile { serial, .. } => {
+                        serial.is_empty() || octo.is_none_or(|octo| octo == serial)
+                    }
+                    _ => false,
+                })
+            })
+        };
+        self.when_none == WhenNone::Default
+            && !loads(self.default_or_first())
+            && self.rules.iter().any(|rule| loads(rule.profile))
+    }
+
     pub fn renumbered(profile: u8, removed: u8) -> Option<u8> {
         match profile.cmp(&removed) {
             std::cmp::Ordering::Less => Some(profile),
@@ -1289,5 +1307,31 @@ mod tests {
             assert!((input - 5.0).abs() < 1e-9, "{value} {unit:?} gave {input}");
         }
         assert_eq!(now(None, Unit::Percent), (0.0, 0.0, 1.0));
+    }
+
+    #[test]
+    fn the_note_about_left_settings_goes_by_the_connected_octo() {
+        let on = |serial: &str| Deed::DeviceProfile {
+            profile: 1,
+            serial: serial.into(),
+        };
+        let mut profiles = GlobalProfiles {
+            rules: vec![AutoRule {
+                profile: 2,
+                ..AutoRule::default()
+            }],
+            ..GlobalProfiles::default()
+        };
+        assert!(!profiles.default_leaves_settings(None));
+        profiles.profiles[0].actions = vec![on("12345-00001")];
+        profiles.profiles[1].actions = vec![on("12345-00002")];
+        assert!(!profiles.default_leaves_settings(Some("12345-00001")));
+        assert!(profiles.default_leaves_settings(Some("12345-00002")));
+        assert!(!profiles.default_leaves_settings(None));
+        profiles.profiles[0].actions.clear();
+        assert!(!profiles.default_leaves_settings(Some("12345-00001")));
+        assert!(profiles.default_leaves_settings(None));
+        profiles.when_none = WhenNone::Keep;
+        assert!(!profiles.default_leaves_settings(Some("12345-00002")));
     }
 }

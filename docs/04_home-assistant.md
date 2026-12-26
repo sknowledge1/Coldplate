@@ -13,7 +13,7 @@ Turn off the main switch to stop the API and discovery.
 |---|---|
 | Pairing | `coldplate:1:<address>:<port>:<32 hex key>` in lowercase. Choose a private, non-link-local address. Show or copy it on **Remote** privately. **New Key** ends sessions and requires pairing again. |
 | Access | Off by default. Local protocol 3 enables reading, 7 adds optional controls. Safe mode blocks commands without granting permissions on exit. |
-| Changes | Enable **Allow changes to selected profiles and inputs** and mark each allowed item. Removing access leaves input values in place. Reset them on Remote. |
+| Changes | Enable **Allow changes to selected profiles and inputs** and mark each allowed item. A profile with changed actions has to be marked again. A new name, colour or icon keeps the mark. Removing access leaves input values in place. Reset them on Remote. |
 | Readings | Enable **Accept readings from Home Assistant**. Add a reading, then bind its source in Home Assistant. Check fallback power first. |
 | Identity | `accounts.json` stores a separate entry per computer mark. Without one the API stays off. Each entry keeps a stable 12-hex instance and assigns `d-` plus eight hex digits per device serial. |
 | Privacy | The window shows the last verified contact time and address. The event log records switch and key changes. Name is optional, at most 60 characters without control characters. |

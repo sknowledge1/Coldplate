@@ -6,6 +6,7 @@ use coldplate_device::hidraw::{self, Found, Hidraw};
 use coldplate_ipc::i18n::trf;
 
 pub(crate) const STALE: Duration = Duration::from_secs(10);
+pub(crate) const REPORTS_AT_ONCE: usize = 64;
 const FEED_AGE: Duration = Duration::from_secs(3);
 
 pub(crate) trait Report: Sized {
@@ -106,36 +107,47 @@ impl<R: Report> Reader<R> {
     }
 }
 
+pub(crate) fn open_read_only(found: &Found, name: &str) -> Result<Hidraw, String> {
+    let node = found
+        .node
+        .as_deref()
+        .ok_or_else(|| trf("{0} has no hidraw device file.", &[&name]))?;
+    Hidraw::open_read_only_nonblocking(node)
+        .and_then(|hid| hid.reserve().map(|()| hid))
+        .map_err(|e| hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly))
+}
+
+pub(crate) fn next_report(
+    input: &mut Option<Hidraw>,
+    name: &str,
+) -> Result<Option<Vec<u8>>, String> {
+    let Some(hid) = input else {
+        return Ok(None);
+    };
+    match hid.read_input_report(Duration::ZERO) {
+        Ok(Some(report)) if !report.is_empty() => Ok(Some(report)),
+        Ok(Some(_)) => {
+            *input = None;
+            Err(trf("{0} disconnected.", &[&name]))
+        }
+        Ok(None) => Ok(None),
+        Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(None),
+        Err(error) => {
+            *input = None;
+            Err(trf("Cannot read {0}. {1}", &[&name, &error]))
+        }
+    }
+}
+
 impl<R: InputReport> Input<R> for Hidraw {
     fn open(found: &Found) -> Result<Self, String> {
-        let node = found
-            .node
-            .as_deref()
-            .ok_or_else(|| trf("{0} has no hidraw device file.", &[&R::NAME]))?;
-        Hidraw::open_read_only_nonblocking(node)
-            .and_then(|hid| hid.reserve().map(|()| hid))
-            .map_err(|e| {
-                hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly)
-            })
+        open_read_only(found, R::NAME)
     }
 
     fn read(reader: &mut Reader<R>, now: Instant) -> Result<(), String> {
-        for _ in 0..64 {
-            let Some(hid) = reader.input.as_ref() else {
+        for _ in 0..REPORTS_AT_ONCE {
+            let Some(report) = next_report(&mut reader.input, R::NAME)? else {
                 break;
-            };
-            let report = match hid.read_input_report(Duration::ZERO) {
-                Ok(Some(report)) if !report.is_empty() => report,
-                Ok(Some(_)) => {
-                    reader.input = None;
-                    return Err(trf("{0} disconnected.", &[&R::NAME]));
-                }
-                Ok(None) => break,
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
-                Err(error) => {
-                    reader.input = None;
-                    return Err(trf("Cannot read {0}. {1}", &[&R::NAME, &error]));
-                }
             };
             if report.first() != Some(&R::ID) {
                 continue;
@@ -265,6 +277,7 @@ mod tests {
 
     #[test]
     fn a_monitored_meter_refuses_direct_writes_until_monitoring_stops() {
+        let _no_program_starts = crate::PROGRAM_STARTS.read().unwrap();
         let (path, found) = stand_in("monitored-meter");
         let nodes = [found];
         let mut watch = Watch::<coldplate_proto::highflow::Status>::default();
@@ -279,6 +292,7 @@ mod tests {
 
     #[test]
     fn a_meter_held_by_a_direct_writer_is_not_monitored() {
+        let _no_program_starts = crate::PROGRAM_STARTS.read().unwrap();
         let (path, found) = stand_in("meter-held-directly");
         let nodes = [found];
         let held = HighFlow::open_read_write(&path).unwrap();

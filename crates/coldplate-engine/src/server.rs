@@ -844,6 +844,7 @@ pub struct Service {
     xt_pumps: crate::aquastream_xt::Watch,
     xt_settings: crate::aquastream_xt::SettingsReads,
     poweradjusts: crate::poweradjust3::Watch,
+    aquaero4s: crate::aquaero4::Watch,
     flow_meters: crate::highflow_usb::Watch,
     ampinel: crate::ampinel::Watch,
     farbwerk_usb: crate::farbwerk_usb::Watch,
@@ -1025,6 +1026,7 @@ impl Service {
             xt_pumps: crate::aquastream_xt::Watch::default(),
             xt_settings: crate::aquastream_xt::SettingsReads::default(),
             poweradjusts: crate::poweradjust3::Watch::default(),
+            aquaero4s: crate::aquaero4::Watch::default(),
             flow_meters: crate::highflow_usb::Watch::default(),
             ampinel: crate::ampinel::Watch::default(),
             farbwerk_usb: crate::farbwerk_usb::Watch::default(),
@@ -1856,6 +1858,7 @@ impl Service {
         self.farbwerk_usb.sample(&mut values);
         self.highflow_next.sample(&mut values);
         self.farbwerk360.sample(&mut values);
+        self.aquaero4s.sample(&mut values);
         self.session.speed_inputs(speeds);
         values
     }
@@ -1874,6 +1877,7 @@ impl Service {
         sensors.extend(self.farbwerk_usb.sensors());
         sensors.extend(self.highflow_next.sensors());
         sensors.extend(self.farbwerk360.sensors());
+        sensors.extend(self.aquaero4s.sensors());
         sensors
     }
 
@@ -1951,6 +1955,7 @@ impl Service {
         let farbwerk_usb_changed = self.farbwerk_usb.look(&nodes, &devices, monitor.boards);
         let highflow_next_changed = self.highflow_next.look(&nodes, &devices, monitor.boards);
         let farbwerk360_changed = self.farbwerk360.look(&nodes, &devices, monitor.boards);
+        let aquaero4s_changed = self.aquaero4s.look(&nodes, monitor.boards);
         if self.quadros.look(&nodes, monitor.quadro)
             || shields_changed
             || pumps_changed
@@ -1962,6 +1967,7 @@ impl Service {
             || farbwerk_usb_changed
             || highflow_next_changed
             || farbwerk360_changed
+            || aquaero4s_changed
         {
             self.tell_hardware();
         }
@@ -1987,7 +1993,11 @@ impl Service {
         }
         self.aquaero_shown = shown;
         let legacy = if self.instances.own.is_none() {
-            legacy_devices(&nodes, &self.host)
+            let mut listed = legacy_devices(&nodes, &self.host);
+            for seen in &mut listed {
+                self.aquaero4s.describe(seen, monitor.boards);
+            }
+            listed
         } else {
             Vec::new()
         };
@@ -2106,6 +2116,7 @@ impl Service {
                     hwmon,
                     unreachable: found.node.is_none(),
                     reading,
+                    aquaero4: None,
                 }
             })
             .collect();
@@ -2319,6 +2330,7 @@ impl Service {
                 self.farbwerk_usb.invalidate();
                 self.highflow_next.invalidate();
                 self.farbwerk360.invalidate();
+                self.aquaero4s.invalidate();
                 self.pump_settings.invalidate();
                 self.highflow.invalidate();
                 self.farbwerk.invalidate();
@@ -2347,6 +2359,7 @@ impl Service {
                 self.farbwerk_usb.invalidate();
                 self.highflow_next.invalidate();
                 self.farbwerk360.invalidate();
+                self.aquaero4s.invalidate();
                 self.pump_settings.invalidate();
                 self.highflow.invalidate();
                 self.farbwerk.invalidate();
@@ -2455,6 +2468,7 @@ impl Service {
         let farbwerk_usb_changed = self.farbwerk_usb.poll(now);
         let highflow_next_changed = self.highflow_next.poll(now);
         let farbwerk360_changed = self.farbwerk360.poll(now);
+        let aquaero4s_changed = self.aquaero4s.poll(now);
         if self.quadros.check(now)
             || shields_changed
             || pumps_changed
@@ -2466,6 +2480,7 @@ impl Service {
             || farbwerk_usb_changed
             || highflow_next_changed
             || farbwerk360_changed
+            || aquaero4s_changed
             || self.aquaero.key(self.session.monitor().aquaero) != self.aquaero_shown
         {
             self.tell_seen();
