@@ -681,7 +681,7 @@ export component NavItem inherits Rectangle {
 
         IconButton {
             width: 20px;
-            icon: Icons.lock;
+            icon: root.unlocked ? Icons.lock-open : Icons.lock;
             // i18n: a switch beside an overview page in the navigation: unlocks the page to arrange it, or locks it again
             label: @tr("Unlock to Arrange");
             tip: root.unlocked ? @tr("Lock Page") : @tr("Unlock to Arrange");

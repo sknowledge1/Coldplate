@@ -1,5 +1,15 @@
 import { AxisTick, ChartData, Prim, PageElement, Swatch, PropRow, LevelRow, PageInfo, ValueRow, ItemRow, LogLine, ChartMark, BlockRow, WireRow, BlockKindRow, EventLogRow, ProfileRow, SpeedDisplay } from "state-shared.slint";
 
+export struct PageView {
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+    locked-width: length,
+    page-width: length,
+    page-height: length,
+}
+
 export global Pages {
     in property <[PageInfo]> pages;
     in-out property <int> current;
@@ -7,6 +17,8 @@ export global Pages {
     callback toggle-desktop(index: int);
     in property <[PageElement]> elements;
     in property <length> right-edge;
+    in-out property <PageView> view;
+    in property <int> added;
     in-out property <bool> editing;
     in property <int> selected: -1;
     in property <int> selected-count;

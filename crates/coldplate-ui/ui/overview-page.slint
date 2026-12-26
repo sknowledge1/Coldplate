@@ -3,6 +3,7 @@ import { Icon, Icons } from "icons.slint";
 import { Button, FocusRing, KeyFocus, SelectableText, TextField } from "widgets.slint";
 import { PropList } from "props.slint";
 import { PageElement, Pages, Data } from "state.slint";
+import { PageView } from "state-desktop.slint";
 import { ValueTree } from "value-tree.slint";
 import { ElementView } from "elements.slint";
 
@@ -125,6 +126,36 @@ export component OverviewPage inherits Rectangle {
     changed arranging => {
         root.menu-open = false;
     }
+    property <int> added: Pages.added;
+    changed added => {
+        root.reveal(Pages.elements[Pages.selected]);
+    }
+    property <length> bar-height: 16px;
+    property <length> editing-width: 3400px;
+    property <PageView> view: {
+        x: -canvas.content-x,
+        y: -canvas.content-y,
+        width: canvas.width,
+        height: root.height - root.bar-height,
+        locked-width: root.width,
+        page-width: Math.max(canvas.content-width, root.editing-width),
+        page-height: canvas.content-height,
+    };
+    changed view => {
+        Pages.view = root.view;
+    }
+    init => {
+        Pages.view = root.view;
+    }
+
+    function scroll-to(x: length, y: length) {
+        canvas.content-x = -clamp(x, 0px, Math.max(0px, canvas.content-width - canvas.width));
+        canvas.content-y = -clamp(y, 0px, Math.max(0px, canvas.content-height - canvas.height));
+    }
+
+    function reveal(element: PageElement) {
+        root.scroll-to(Math.min(element.x, Math.max(-canvas.content-x, element.x + element.w - canvas.width)), Math.min(element.y, Math.max(-canvas.content-y, element.y + element.h - canvas.height)));
+    }
 
     function open-menu(x: length, y: length, on-element: bool, by-keys: bool) {
         root.menu-by-keys = by-keys;
@@ -198,10 +229,10 @@ export component OverviewPage inherits Rectangle {
         x: 0px;
         y: 0px;
         width: parent.width - root.panel-width;
-        height: parent.height - (root.show-scrollbar ? 16px : 0px);
+        height: parent.height - (root.show-scrollbar ? root.bar-height : 0px);
         visible: !root.shown-on-desktop;
         interactive: false;
-        content-width: Math.max(self.width, Pages.right-edge, root.arranging ? 3400px : 0px);
+        content-width: Math.max(self.width, Pages.right-edge, root.arranging && Pages.elements.length > 0 ? root.editing-width : 0px);
         content-height: Math.max(self.height, 2200px);
 
         page-touch := TouchArea {
