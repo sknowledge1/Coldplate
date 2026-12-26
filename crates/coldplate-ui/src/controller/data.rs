@@ -478,12 +478,21 @@ impl Controller {
             .filter(|index| *index < self.data.exports.len())
     }
 
+    pub(super) fn open_values(&mut self) {
+        self.data.search.clear();
+        self.data.toggled.clear();
+        self.refresh_rows();
+    }
+
     pub(super) fn search(&mut self, text: &str) {
         self.data.search = text.trim().to_lowercase();
         self.refresh_rows();
     }
 
     pub(super) fn toggle_folder(&mut self, key: &str) {
+        if !self.data.search.is_empty() {
+            return;
+        }
         if !self.data.toggled.remove(key) {
             self.data.toggled.insert(key.to_string());
         }
@@ -513,6 +522,7 @@ impl Controller {
         ordered.sort_by_key(|info| {
             (0..info.path.len())
                 .map(|depth| first[&info.path[..=depth].join(PATH_SEPARATOR)])
+                .chain((info.path.len() == 1).then_some(usize::MAX))
                 .collect::<Vec<_>>()
         });
         for info in ordered {
@@ -531,7 +541,7 @@ impl Controller {
             let mut visible = true;
             for (depth, folder) in info.path.iter().enumerate() {
                 let key = info.path[..=depth].join(PATH_SEPARATOR);
-                let open = !search.is_empty() || (depth < 2) != self.data.toggled.contains(&key);
+                let open = !search.is_empty() || (depth == 0) != self.data.toggled.contains(&key);
                 if current.get(depth) != Some(&folder.as_str()) {
                     current.truncate(depth);
                     current.push(folder);
@@ -771,6 +781,13 @@ impl Controller {
                 ));
             }
             settings.push(note_row(&match state.since {
+                // i18n: {0} is a date with the time of day; shown while the log is switched off
+                Some(since) if !log.active => trf(
+                    "This log begins {0}. Logging is off.",
+                    &[&time_label(since, true)],
+                ),
+                // i18n: shown while a log that holds no readings is switched off
+                None if !log.active => tr("Nothing has been logged yet. Logging is off."),
                 // i18n: {0} is a date with the time of day
                 Some(since) => trf(
                     "This log begins {0}. The service writes it, also while this window is closed.",
