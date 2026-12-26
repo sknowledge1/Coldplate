@@ -257,6 +257,11 @@ pub(super) fn limit_caution(before: &Settings, after: &Settings) -> String {
     if after.alarm_coolant_limit_centidegrees() <= before.alarm_coolant_limit_centidegrees() {
         return String::new();
     }
+    if !after.alarm_on(AlarmField::Coolant) {
+        return tr(
+            "The coolant alarm is off, so the pump gives no coolant warning. Check cooling after saving.",
+        );
+    }
     tr(
         "The pump will warn later. The coolant can get hotter before the alarm goes off. Check cooling after saving.",
     )
