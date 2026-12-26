@@ -934,6 +934,7 @@ dependencies = [
  "coldplate-device",
  "coldplate-ipc",
  "coldplate-proto",
+ "flate2",
  "ksni",
  "libc",
  "libloading 0.9.1",
