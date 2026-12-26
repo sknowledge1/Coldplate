@@ -7759,6 +7759,11 @@ msgstr "LED-Steuerung {0} hat denselben Effekt, daher kann eine der beiden entfe
 msgid "LED controller {0} is not an empty slot. Choose a slot without stored settings."
 msgstr "LED-Steuerung {0} ist kein leerer Platz. Wählen Sie einen Platz ohne gespeicherte Einstellungen."
 
+#. error printed by coldplatectl; {0} is a controller number from 1 to 20
+#: crates/coldplate-proto/src/farbwerk360/settings.rs
+msgid "LED controller {0} is not in use. To add one, duplicate a controller that is in use. The copy goes into the next empty slot."
+msgstr "LED-Steuerung {0} ist nicht in Betrieb. Um eine hinzuzufügen, duplizieren Sie eine LED-Steuerung, die in Betrieb ist. Die Kopie belegt den nächsten freien Platz."
+
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "LED controller {0} keeps the same effect. This slot used LEDs {1}–{2}."
 msgstr "LED-Steuerung {0} behält denselben Effekt. Dieser Platz nutzte die LEDs {1}–{2}."
@@ -9461,11 +9466,6 @@ msgstr "Nicht sicher"
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Not tested on a device: 10 l/h should count as 1 °C."
 msgstr "Nicht an einem Gerät getestet: 10 l/h sollten als 1 °C zählen."
-
-#. printed by coldplatectl; {0} is the reason, which starts with a small letter
-#: crates/coldplatectl/src/aquaero.rs
-msgid "Not writable: {0}. `coldplatectl aquaero set` refuses to write to it."
-msgstr "Nicht beschreibbar: {0}. `coldplatectl aquaero set` schreibt nicht darauf."
 
 #. printed by coldplatectl before it writes; aquacomputer_d5next is the name of a Linux driver
 #: crates/coldplatectl/src/leakshield/feed.rs
