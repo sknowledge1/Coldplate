@@ -154,7 +154,8 @@ impl Controller {
                 lines = vec![trf("Cannot restore {0}. {1}", &[&label(slot), &error])];
                 break;
             }
-            lines.push(format!("{}   “{}” → “{}”", label(slot), current, next));
+            let [from, to] = [&current, &next].map(|name| trf("“{0}”", &[name]));
+            lines.push(format!("{}   {from} → {to}", label(slot)));
             offer.changes.push((slot.to_string(), next));
         }
         if lines.is_empty() {

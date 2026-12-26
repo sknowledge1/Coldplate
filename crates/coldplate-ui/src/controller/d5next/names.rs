@@ -97,7 +97,8 @@ fn quoted(name: &str) -> SharedString {
     if name.is_empty() {
         tr("default label").into()
     } else {
-        format!("“{name}”").into()
+        // i18n: {0} is a name the user gave, in the quotation marks of the language
+        trf("“{0}”", &[&name]).into()
     }
 }
 
