@@ -128,6 +128,8 @@ is meant.
 | maximum power | die Maximalleistung | |
 | fallback power | die Ersatzleistung | what an output gets while its source has no value |
 | fallback value, fallback time | der Ersatzwert, die Wartezeit bis zum Ersatzwert | the same idea for a data source block. The wait runs while the value is missing |
+| timeout, fallback temperature (of a software sensor) | die Wartezeit, die Ersatztemperatur | „Wartezeit in s“. The device takes the fallback once no value has come for that long |
+| set power (of the aquaero 4) | die eingestellte Leistung | a stored setting, never a measured output: „Eingestellte Leistung (gespeichert)“ |
 | override (offsets and scale on a controller) | die Übersteuerung | „Reglerübersteuerung“, „Übersteuerung zurücksetzen“ |
 | input offset, output offset | der Eingangs-Offset, der Ausgangs-Offset | |
 | output scale, output scale factor | der Ausgangsfaktor | both English wordings |
@@ -351,8 +353,10 @@ Decided while translating; they hold like the tables above.
 | Font, Font weight: Light, Normal, Semibold, Bold | Schriftart, Schriftstärke: Leicht, Normal, Halbfett, Fett | |
 | Value axis, Time axis, Text of the axes | Werteachse, Zeitachse, Achsenbeschriftung | |
 | Label, Uses, Kind, Icon, Shows | Beschriftung, Verwendet, Art, Symbol, Zeigt | |
+| Default label (of an output or sensor without its own name) | die Standardbezeichnung | „Standardbezeichnung: Pumpe“ |
 | link (an override part to an input value) | verknüpfen | „verbinden“ stays for wiring blocks |
 | In use, Active | In Betrieb, Aktiv | |
+| All in use (choice in a list of controllers) | Alle verwendeten | those an output uses, whether or not it runs |
 | Precision, Startup value | Nachkommastellen, Startwert | “Precision” chooses 0 to 3 decimal places |
 | Does, Set it to | Wirkung, Setzen auf | the choices are infinitives: „Auf eine Zahl setzen“ |
 | Message (e-mail, MQTT, notification, event log: one entry) | Nachricht | |
