@@ -18,7 +18,7 @@
 [User guide](docs/01_user-guide.md) ·
 [Privacy](docs/05_telemetry.md#how-to-turn-it-off) ·
 [Devices](#supported-devices) ·
-[How it works](#how-it-works) ·
+[Remote](#remote) ·
 [Help out](#help-out) ·
 [Independent](#independent)
 
@@ -132,31 +132,15 @@ at their first readings.
 From 0.8.0 on, the AppImage and per-user GitHub Flatpak
 [update automatically](docs/01_user-guide.md#updates).
 
-## How it works
+## Remote
 
-```mermaid
-flowchart LR
-    cli["⌨️ coldplatectl<br/>command line"]
-    device["🔧 Your device<br/>runs the fan curves"]
-    service["⚙️ coldplated<br/>background service"]
-    window["🖥️ coldplate<br/>the window"]
-    pc["💻 Your PC's sensors"]
+On a trusted network, open **Remote** in Coldplate to turn on either option.
+Both are off by default.
 
-    cli <-- USB --> device
-    cli <-- "local socket" --> service
-    device <-- USB --> service
-    pc --> service
-    service <-- "local socket" --> window
-```
-
-The **device** runs the fan curves, even with Coldplate closed. Each
-second the **service** samples the device and PC sensors. It feeds in
-temperatures, runs automations and writes logs. The **window** uses the
-service. The collector uses USB directly.
-
-Native Rust, drawn on the GPU with [Slint](https://slint.dev). Nothing is
-drawn while nothing changes (frame times:
-[architecture](docs/06_architecture.md#the-window-shows-changes-before-they-are-confirmed)).
+| [Web interface](docs/01_user-guide.md#web-page) | [Home Assistant integration](https://github.com/sknowledge1/Coldplate_HA) |
+|:---:|:---:|
+| <a href="docs/screenshots/web-interface.png"><img src="docs/screenshots/web-interface.png" alt="Fan speeds and the top radiator fan curve in a browser" width="420"></a><br>On a laptop | <a href="docs/screenshots/home-assistant-integration.png"><img src="docs/screenshots/home-assistant-integration.png" alt="The Coldplate integration showing the Desk hub, Fan 1 and OCTO" width="420"></a><br>In Home Assistant |
+| <a href="docs/screenshots/web-phone.png"><img src="docs/screenshots/web-phone.png" alt="Fan speeds, a fan curve and global profiles in the mobile browser" width="420"></a><br>On a phone | <a href="docs/screenshots/home-assistant.png"><img src="docs/screenshots/home-assistant.png" alt="Home Assistant permissions for the Normal and Quiet profiles" width="420"></a><br>In Coldplate |
 
 ## Help out
 
