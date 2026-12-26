@@ -161,19 +161,6 @@ fn pass(web: &Web, deliver: &Deliver, events: Vec<Event>) {
     }
 }
 
-fn waits(request: &Request, answer: &[Event]) -> bool {
-    let (Request::ReadQuadroSettings { serial, .. }
-    | Request::ApplyQuadroSettings { serial, .. }
-    | Request::ReadQuadroNames { serial, .. }
-    | Request::ApplyQuadroNames { serial, .. }) = request
-    else {
-        return false;
-    };
-    answer.iter().any(
-        |event| matches!(event, Event::QuadroSettings { serial: saving, .. } if saving == serial),
-    )
-}
-
 fn follow_web(web: &mut Web, device: &mut Device, deliver: &Deliver, running: bool) {
     let (mut wanted, password) = device.session.web_wanted();
     wanted.on &= running;
@@ -252,19 +239,22 @@ fn run(
         };
         match incoming {
             Ok(Asked::Request(request)) if running => {
-                let mut events = if saving.iter().any(|(_, answer)| waits(&request, answer)) {
-                    vec![Event::Failed {
-                        message: tr(
-                            "This QUADRO is busy. Wait for it to finish and read it again.",
-                        ),
-                    }]
-                } else {
-                    device.handle(request)
+                let written = match &request {
+                    Request::ApplyQuadroSettings { serial, query, .. } if live => {
+                        Some(Event::QuadroWritten {
+                            serial: serial.clone(),
+                            query: *query,
+                        })
+                    }
+                    _ => None,
                 };
-                let written = |event: &Event| matches!(event, Event::QuadroWritten { .. });
-                if live && let Some(at) = events.iter().position(written) {
-                    let answer = events.split_off(at + 1);
+                let mut events = device.handle(request);
+                if let Some(written) = written
+                    && let [_, Event::QuadroSettings { report: Ok(_), .. }] = events.as_slice()
+                {
+                    let answer = events.split_off(1);
                     saving.push((Instant::now() + SAVE_DELAY, answer));
+                    events.push(written);
                 }
                 pass(&web, deliver, events);
             }
@@ -2539,34 +2529,27 @@ impl Device {
             if self.session.monitor().quadro
                 && let Some(device) = self.quadros.iter_mut().find(|d| d.serial == *serial)
             {
-                let (serial, query) = (serial.clone(), *query);
-                let mut events = vec![Event::Done];
-                if matches!(
-                    request,
-                    Request::ReadQuadroNames { .. } | Request::ApplyQuadroNames { .. }
-                ) {
-                    events.push(Event::QuadroNames {
-                        serial,
-                        query,
-                        report: device.answer_names(query, &request),
-                        previous: device.previous_names(),
-                    });
-                } else {
-                    let report = device.answer(query, &request);
-                    if report.is_ok() && matches!(request, Request::ApplyQuadroSettings { .. }) {
-                        events.push(Event::QuadroWritten {
+                return vec![
+                    Event::Done,
+                    if matches!(
+                        request,
+                        Request::ReadQuadroNames { .. } | Request::ApplyQuadroNames { .. }
+                    ) {
+                        Event::QuadroNames {
                             serial: serial.clone(),
-                            query,
-                        });
-                    }
-                    events.push(Event::QuadroSettings {
-                        serial,
-                        query,
-                        report,
-                        previous: device.previous(),
-                    });
-                }
-                return events;
+                            query: *query,
+                            report: device.answer_names(*query, &request),
+                            previous: device.previous_names(),
+                        }
+                    } else {
+                        Event::QuadroSettings {
+                            serial: serial.clone(),
+                            query: *query,
+                            report: device.answer(*query, &request),
+                            previous: device.previous(),
+                        }
+                    },
+                ];
             }
             return vec![Event::Failed {
                 message: tr("No QUADRO is available."),

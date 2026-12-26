@@ -1098,9 +1098,6 @@ impl Controller {
         if self.quadro.view == Some(DeviceView::Names) || app.get_naming() {
             return self.restore_names(undo);
         }
-        if undo && (app.get_saving_setup() || app.get_setup_written()) {
-            return;
-        }
         if self.quadro.comparison.is_some() {
             if !undo {
                 self.quadro.comparison = None;
@@ -1184,7 +1181,6 @@ impl Controller {
             || app.get_other_view() != view
             || !app.get_can_edit_setup()
             || !app.get_service_connected()
-            || app.get_saving_setup()
             || app.get_setup_written()
             || changes.is_empty()
             || !app.get_setup_error().is_empty()

@@ -215,7 +215,7 @@ See [selection and service use](../10_command-line.md#before-any-change).
 | Either restore | Reject out-of-range pulses, corrections and offsets unless already present. |
 | Write | Window, `set` and `name` preserve unedited bytes except checksum. Compare every byte on read-back. |
 | Save | After 3.8 s send feature `02 00 00 00 02 00 00 00 00 34 C6`, the form open-aqua and aquacontrol send, unless `restore --no-save`. Always save names. The service and `restore` compare the device, profile and written report before and after. Persistence remains unproven. After preset changes `set` watches 4 s and warns on unchanged fan power. |
-| Answer | After the read-back of a settings write the service sends `quadro-written`, then waits and saves. **Fans** shows the new values, a disk marks the QUADRO, and the next change can be prepared. The service takes no other request for this QUADRO, and the window offers no **Review Changes**, until the final answer and the names have arrived. A failed save drops a prepared change. |
+| Answer | After the read-back of a settings write the service sends `quadro-written`, then waits and saves. **Fans** shows the new values, a disk marks the QUADRO, and the next change can be prepared. The service takes no other request for this QUADRO, and the window keeps **Review Changes** grey, until the final answer and the names have arrived. A failed save drops a prepared change. |
 
 | Firmware | Persistence evidence |
 |---|---|

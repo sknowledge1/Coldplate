@@ -127,7 +127,7 @@ export component OtherDevicePage inherits Rectangle {
         || (root.device.farbwerk-usb && App.farbwerk-usb-readings.ready) || (root.device.flow-meter && App.flow-meter-readings.ready)
         || (root.device.ampinel && App.ampinel-readings.ready) || (root.device.poweradjust && App.poweradjust-readings.ready)
         || (root.device.leakshield && App.leak-readings.ready) || (root.device.aquaero4 && root.showing);
-    property <string> pending: root.device.quadro ? (App.saving-setup || App.setup-written ? "" : App.setup-review != "" ? App.setup-review : App.quadro-feed.dirty ? "feed" : "")
+    property <string> pending: root.device.quadro ? (App.saving-setup && !App.setup-written ? "" : App.setup-review != "" ? App.setup-review : App.quadro-feed.dirty ? "feed" : "")
         : root.device.farbwerk ? (App.farbwerk.saving ? "" : App.farbwerk.changes)
         : root.device.highflow ? (App.flow-setup.saving ? "" : App.flow-setup.changes) : "";
     property <bool> d5-resting: root.device.d5next && App.d5-setup.firmware > 0 && !App.d5-setup.reading && !App.d5-setup.review;
@@ -424,6 +424,7 @@ export component OtherDevicePage inherits Rectangle {
         text: root.xt-fan ? @tr("Changes not saved") : @tr("Changes not saved. Leaving this page discards them.");
         problem: root.aquaero-draft ? "" : root.device.quadro ? (App.quadro-feed.dirty && App.quadro-feed.source > 0 && App.quadro-feed.paused ? @tr("Sending is paused.") : App.setup-error) : root.device.farbwerk ? App.farbwerk.problem
             : root.device.highflow ? App.flow-setup.problem : root.d5-names ? App.d5-names.warning : root.device.d5next ? App.d5-setup.warning : "";
+        allowed: self.problem == "" && !(root.device.quadro && App.setup-written);
         action-key: root.device.quadro ? "\{App.setup-session}:\{App.feed-session}" : root.device.farbwerk ? "\{App.farbwerk.session}"
             : root.device.highflow ? "\{App.flow-setup.session}" : "\{App.d5-setup.session}:\{App.d5-names.session}";
         discard => {
