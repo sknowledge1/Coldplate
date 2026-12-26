@@ -342,7 +342,13 @@ impl Controller {
                         }
                         "controller" => row.controller = value,
                         "output" => {
-                            row.output = value;
+                            row.output = if device.quadro {
+                                let mut whole = info.clone();
+                                whole.decimals = 0;
+                                self.value_text(&whole, reading.map(f64::round)).into()
+                            } else {
+                                value
+                            };
                             row.output_fraction = self
                                 .reading_raw(&info.id)
                                 .map_or(-1.0, |percent| (percent / 100.0) as f32);

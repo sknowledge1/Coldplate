@@ -1,6 +1,6 @@
 import { ConfirmationActions, DeviceStatus, ReviewWorkflow } from "workflow-actions.slint";
 import { AutoCurve, Curve, CurvePoints, ManualCurve } from "controller-curve.slint";
-import { ControllerInput, PowerSlider } from "controller-controls.slint";
+import { ControllerInput, FinePowerSlider } from "controller-controls.slint";
 import { OverflowWarning, TargetControl, TargetNote } from "controller-output.slint";
 import { SensorPicker } from "controller-source.slint";
 import { Editors, InputSpec } from "controller-editors.slint";
@@ -12,7 +12,7 @@ import { Lighting } from "quadro-lighting.slint";
 import { PageArea } from "workflow-lighting.slint";
 import { Backups, FeedReview, Sensors } from "quadro-sensors.slint";
 import { SpeedPeak } from "speed-scale.slint";
-import { Button, Expander, FanTile, HelpButton, Panel, Radio, SelectableText, Units, NumberField, Toggle, Slider } from "widgets.slint";
+import { Button, Expander, FanTile, HelpButton, Panel, Radio, SelectableText, Units, NumberField, Numbers, Toggle, Slider } from "widgets.slint";
 import { Icons } from "icons.slint";
 import { Theme } from "theme.slint";
 
@@ -419,11 +419,20 @@ component Mode inherits Panel {
     if root.fan.mode == 0 && root.editing: HorizontalLayout {
         spacing: 15px;
         height: 25px;
-        Label { text: @tr("Output power"); }
-        Field { label: @tr("Output power"); spec: Editors.quadro-power; value: root.fan.power; }
-        PowerSlider {
+        Label { text: @tr("Output power"); wrap: no-wrap; horizontal-stretch: 0; }
+        Field { label: @tr("Output power"); spec: Editors.quadro-power; value: root.fan.power; horizontal-stretch: 0; }
+        FinePowerSlider {
             enabled: !App.naming;
             spec: Editors.quadro-power;
+            accessible-value: (self.value / self.spec.scale).to-fixed(self.spec.decimals);
+            accessible-description: self.spec.unit;
+            accessible-value-minimum: self.minimum / self.spec.scale;
+            accessible-value-maximum: self.maximum / self.spec.scale;
+            accessible-value-step: self.step / self.spec.scale;
+            accessible-action-set-value(text) => {
+                let typed = Numbers.typed(text, self.spec.scale, self.spec.decimals, self.minimum, self.maximum, true);
+                if self.enabled && typed.taken { self.edited(typed.raw); }
+            }
             value: root.fan.power;
             edited(value) => { App.edit-setup(App.other-fan, self.spec.key, value); }
         }
@@ -719,61 +728,13 @@ component Setup inherits Panel {
     }
 }
 
-component Address inherits Panel {
-    in property <bool> editing;
-    property <bool> known: App.quadro-address.from == 28 || App.quadro-address.from == 29;
-    property <bool> blocked: App.setup-review != "" && App.quadro-address.from == App.quadro-address.to;
-    property <bool> choosable: App.can-edit-quadro-aquabus && root.editing && !root.blocked;
-    title: @tr("Aquabus Address");
-
-    pure function choice(address: int) -> string {
-        // i18n: {0} is 1 or 2 and tells two QUADROs on one aquabus apart; {1} is the address that goes with it, 28 or 29
-        return @tr("QUADRO {0}, bus address {1}", address - 27, address);
-    }
-
-    if !root.known: Label {
+component AddressWarnings inherits VerticalLayout {
+    spacing: 10px;
+    if App.quadro-address.from != 28 && App.quadro-address.from != 29: Label {
         color: Theme.warning;
         text: @tr("Unknown aquabus address {}. Coldplate will leave it unchanged.", App.quadro-address.from);
     }
-    if root.known && root.choosable: HorizontalLayout {
-        alignment: start;
-        spacing: 15px;
-        height: 25px;
-        VerticalLayout {
-            alignment: center;
-            first := Radio {
-                text: root.choice(28);
-                selected: App.quadro-address.to == 28;
-                clicked => {
-                    self.focus();
-                    App.edit-quadro-address(28);
-                }
-                step(by) => {
-                    if by > 0 { second.choose-by-keys(); }
-                }
-            }
-        }
-        VerticalLayout {
-            alignment: center;
-            second := Radio {
-                text: root.choice(29);
-                selected: App.quadro-address.to == 29;
-                clicked => {
-                    self.focus();
-                    App.edit-quadro-address(29);
-                }
-                step(by) => {
-                    if by < 0 { first.choose-by-keys(); }
-                }
-            }
-        }
-        if App.quadro-address.from != App.quadro-address.to: Label {
-            text: @tr("Saved: {}", App.quadro-address.from);
-            color: Theme.text-dim;
-        }
-    }
-    if root.known && !root.choosable: Label { text: root.choice(App.quadro-address.from); }
-    if root.blocked && App.can-edit-quadro-aquabus: Label { text: @tr("Save or discard the other changes first."); }
+    @children
     if !App.can-edit-quadro-aquabus: Label {
         color: Theme.warning;
         text: @tr("Update the Coldplate service to change the aquabus address.");
@@ -790,9 +751,81 @@ component Address inherits Panel {
         color: Theme.text-dim;
         text: @tr("If aquabus connects this QUADRO to an aquaero, the aquaero controls the outputs.");
     }
-    Label {
-        color: Theme.text-dim;
-        text: @tr("Each QUADRO on the same bus needs a different address. USB cannot tell which addresses are free.");
+}
+
+component SavedAddress inherits Label {
+    text: @tr("Saved: {}", App.quadro-address.from);
+    color: Theme.text-dim;
+}
+
+component Address inherits VerticalLayout {
+    in property <bool> editing;
+    in-out property <bool> folded;
+    property <bool> known: App.quadro-address.from == 28 || App.quadro-address.from == 29;
+    property <bool> changed: App.quadro-address.from != App.quadro-address.to;
+    property <bool> blocked: App.setup-review != "" && !root.changed;
+    property <bool> choosable: App.can-edit-quadro-aquabus && root.editing && !root.blocked;
+    spacing: Theme.panel-gap;
+
+    pure function choice(address: int) -> string {
+        // i18n: {0} is 1 or 2 and tells two QUADROs on one aquabus apart; {1} is the address that goes with it, 28 or 29
+        return @tr("QUADRO {0}, bus address {1}", address - 27, address);
+    }
+
+    Panel {
+        foldable: true;
+        folded <=> root.folded;
+        title: @tr("Aquabus Address");
+        AddressWarnings {
+            if root.known && root.choosable: HorizontalLayout {
+                alignment: start;
+                spacing: 15px;
+                height: 25px;
+                VerticalLayout {
+                    alignment: center;
+                    first := Radio {
+                        text: root.choice(28);
+                        selected: App.quadro-address.to == 28;
+                        clicked => {
+                            self.focus();
+                            App.edit-quadro-address(28);
+                        }
+                        step(by) => {
+                            if by > 0 { second.choose-by-keys(); }
+                        }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    second := Radio {
+                        text: root.choice(29);
+                        selected: App.quadro-address.to == 29;
+                        clicked => {
+                            self.focus();
+                            App.edit-quadro-address(29);
+                        }
+                        step(by) => {
+                            if by < 0 { first.choose-by-keys(); }
+                        }
+                    }
+                }
+                if root.changed: SavedAddress { }
+            }
+            if root.known && !root.choosable: Label { text: root.choice(App.quadro-address.from); }
+            if root.blocked && App.can-edit-quadro-aquabus: Label { text: @tr("Save or discard the other changes first."); }
+        }
+        Label {
+            color: Theme.text-dim;
+            text: @tr("Each QUADRO on the same bus needs a different address. USB cannot tell which addresses are free.");
+        }
+    }
+    if root.folded: AddressWarnings {
+        if root.changed: HorizontalLayout {
+            alignment: start;
+            spacing: 15px;
+            Label { text: root.choice(App.quadro-address.to); }
+            SavedAddress { }
+        }
     }
 }
 
@@ -808,6 +841,7 @@ export component QuadroSetup inherits ReviewWorkflow {
     property <bool> details: App.other-view == DeviceView.details;
     property <int> name-group;
     property <bool> setup-folded;
+    property <bool> address-folded;
     property <FanConfig> output: App.fan-setups[App.other-fan].fan;
     property <string> limits-warning: root.ready && root.output.min-power > root.output.max-power ? @tr("The minimum is above the maximum.") : "";
     property <int> sensor;
@@ -905,7 +939,10 @@ export component QuadroSetup inherits ReviewWorkflow {
         editing: root.editing && App.can-light-quadro;
     }
     if root.details && root.ready && !root.reviewing && App.setup-comparison == "": Backups { dirty: root.dirty; }
-    if root.details && root.ready && !root.reviewing && App.setup-comparison == "": Address { editing: root.editing; }
+    if root.details && root.ready && !root.reviewing && App.setup-comparison == "": Address {
+        folded <=> root.address-folded;
+        editing: root.editing;
+    }
     if root.details && App.setup-comparison != "": Panel {
         title: @tr("Windows Backup Comparison");
         HorizontalLayout {
