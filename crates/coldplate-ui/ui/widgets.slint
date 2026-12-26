@@ -1354,7 +1354,7 @@ export component NumberField inherits Rectangle {
             }
             accepted => {
                 root.commit();
-                self.clear-focus();
+                self.select-all();
             }
             changed has-focus => {
                 if !self.has-focus {
@@ -1423,6 +1423,7 @@ export component TextField inherits Rectangle {
 
     function commit() {
         if root.live {
+            root.typing = false;
             return;
         }
         if root.typing && root.drafted == root.scope && input.text != root.value {
@@ -1485,7 +1486,7 @@ export component TextField inherits Rectangle {
         }
         accepted => {
             root.commit();
-            self.clear-focus();
+            self.select-all();
             root.accepted();
         }
         changed has-focus => {

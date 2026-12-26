@@ -1,4 +1,4 @@
-# aquaero 5 and 6
+# aquaero
 
 [Back to the user guide](../../01_user-guide.md#other-devices)
 
@@ -10,6 +10,17 @@
 | [Preset and PID target files](../../01_user-guide.md#backups-and-undo) | Use the same aquaero, firmware, controller, fan and mode. A PID target also needs the same temperature source and a live reading. Demo files stay in the demo. Only the preset power or target changes. Check the current limits. Undo works while the settings still match. |
 | aquaero Flow 2 | Under **Sensors**, Flow 2 also reads zero while its input is switched off. Coldplate cannot tell the two apart. A note under a zero reading says so. Check the input setting on the aquaero and whether coolant flows. |
 | Shared controllers | Check both preset groups and powers before joining or splitting. A preset, PID target or curve point can affect four local fans and aquabus fan slots 5 to 12. Higher temperatures can delay cooling. Below Start, the controller may keep point 1's output. Even positive power can stall fans. Controller edits need known assignments and local DC or PWM fans. With aquabus slots on the controller, a second switch names each slot. Coldplate cannot tell what a slot drives. Curves and targets need a live reading from their temperature source. |
+
+## Controllers
+
+**Controllers** opens with **All in use**. It lists each controller that drives
+a fan, with its source and the speed, voltage and output of its fans. Choose
+one to open it in its group. **Show → All in use** goes back.
+
+- A curve shows its start temperature, a PID controller its target and a preset
+  its power. Coldplate can read only the source of a two-point controller.
+- Controllers without a fan are listed in their group under **No fan assigned**.
+- The aquaero does not report a controller's own output.
 
 ## Timeout and fallback of a software sensor
 
@@ -81,3 +92,38 @@ Start with a sensor that no pump depends on.
   **Stop Sending**. If the aquaero is unplugged or its page cannot be
   read, turn off its readings under **Service** if needed. Then remove the
   source under **Unavailable Controllers**.
+
+## aquaero 4
+
+Coldplate only reads an aquaero 4 and sends nothing to it. The layout comes
+from other projects. No real aquaero 4 was tested, so compare every value
+with the display first.
+
+Open the aquaero 4 in the menu and choose **Sensors**. Names come from the
+device. A sensor or fan without a stored name shows its number.
+
+| Shown | Meaning |
+|---|---|
+| Temperatures | Unconnected sensors are left out. **No reading** marks a value that cannot be a temperature. |
+| Flow | Zero is shown as zero. If the device is set to l/min, Coldplate shows no number because the unit is unconfirmed. |
+| Fan 4 without a speed | The device uses this input as a flow sensor. |
+| **Set power** | The setting stored for the fan. It is not a measured output and does not show that a fan or pump turns. |
+
+**Set power** is for display. It can appear on overview pages and in logs, and
+may trigger notices, log lines, messages and commands. It controls no fan
+output and no LED strip. Coldplate refuses it, also through a virtual sensor:
+
+- as a source for the override of an OCTO fan output or LED strip
+- as a software sensor of an OCTO, aquaero 5 or 6 or QUADRO
+- in an output action that sets an input or loads a profile
+- in a rule that chooses the global profile
+
+If no values appear, the page says why:
+
+- Coldplate waits for two matching reports after a start or a replug.
+- Values disappear after 10 s without a readable report.
+- Two units with the same serial number, or one with serial number 0, show
+  no values because Coldplate cannot tell them apart.
+- Another program or a virtual machine may hold the device. Close it and
+  plug the device in again.
+- **Mainboard and other sensor chips** must be on under **Service**.

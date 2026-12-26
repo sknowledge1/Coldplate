@@ -301,7 +301,9 @@ pub fn can_feed_device(id: &str) -> bool {
 }
 
 pub fn offered_to_software_sensors(sensor: &HostSensorInfo) -> bool {
-    can_feed_device(&sensor.id) && software_sensor_unit(sensor.unit)
+    can_feed_device(&sensor.id)
+        && software_sensor_unit(sensor.unit)
+        && !crate::pumps::is_set_power(&sensor.id)
 }
 
 pub fn software_sensor_unit(unit: Unit) -> bool {
@@ -422,6 +424,7 @@ pub fn measured_decimals(id: &str, unit: Unit) -> usize {
     if id.starts_with("quadro/")
         || id.starts_with("aquaero/")
         || id.starts_with("aquaero-usb/")
+        || id.starts_with("aquaero4/")
         || id.starts_with("leakshield/")
     {
         return match unit {

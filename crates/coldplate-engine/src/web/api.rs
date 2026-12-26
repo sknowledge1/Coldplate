@@ -1333,6 +1333,8 @@ mod tests {
     use std::net::Ipv4Addr;
     use std::sync::atomic::{AtomicBool, AtomicUsize};
 
+    use coldplate_ipc::{Event, HostSensorInfo, Sample};
+
     use super::*;
 
     const KEY: [u8; 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
@@ -1511,6 +1513,69 @@ mod tests {
         api.entries.get_mut(&new).unwrap().sent.push_back((1, now));
         api.end_all(false);
         assert!(api.fresh(&new, 1, now).is_none());
+    }
+
+    #[test]
+    fn an_empty_broadcast_builds_nothing_and_a_change_still_reaches_every_client() {
+        let server = server(false, &wanted());
+        let board = &server.board;
+        let sample = |time, value| {
+            Event::Sample(Sample {
+                octo_save_pending: false,
+                time,
+                report: None,
+                host: vec![Some(value)],
+            })
+        };
+        let water = HostSensorInfo {
+            id: "input/water".into(),
+            name: "Water".into(),
+            unit: Unit::Celsius,
+            folder: Vec::new(),
+        };
+        let join = || {
+            let name = board.api_begin().unwrap();
+            signer(board.api_check(&info(&name, NUMBER, 1), Instant::now(), HERE));
+            (board.api_join(&name).unwrap(), name)
+        };
+        let water_in = |reading: &Reading| {
+            let text: Value = serde_json::from_str(&reading.text).unwrap();
+            text["values"]["host/input/water"].as_f64()
+        };
+        let told = |joined: &Joined| match joined.frames.try_recv() {
+            Ok(Push::State(reading)) => water_in(&reading),
+            _ => None,
+        };
+        let sensors = vec![water];
+        board.begin(&[Event::HostSensors { sensors }, sample(1, 3000)]);
+
+        let (first, name) = join();
+        assert_eq!(water_in(&first.reading), Some(30.0));
+        board.tell(&[]);
+        assert!(board.lock().api.last.is_none());
+        assert!(first.frames.try_recv().is_err());
+
+        board.tell(&[sample(2, 3100)]);
+        assert_eq!(told(&first), Some(31.0));
+        board.tell(&[]);
+        let (second, _) = join();
+        assert_eq!(water_in(&second.reading), Some(31.0));
+        board.tell(&[]);
+        assert!(second.frames.try_recv().is_err());
+        board.tell(&[sample(3, 3200)]);
+        assert_eq!([told(&first), told(&second)], [Some(32.0); 2]);
+
+        board.lock().api.closed(&name, first.id);
+        board.tell(&[]);
+        let (again, _) = join();
+        assert_eq!(water_in(&again.reading), Some(32.0));
+        board.tell(&[sample(4, 3300)]);
+        assert_eq!([told(&second), told(&again)], [Some(33.0); 2]);
+
+        board.set_switches(false, &ApiWanted::default(), Instant::now());
+        for joined in [&second, &again] {
+            assert!(matches!(joined.frames.try_recv(), Ok(Push::Bye)));
+        }
     }
 
     #[test]

@@ -1,5 +1,9 @@
 use coldplate_ipc::i18n::{tr, tr_static, trf};
-use coldplate_ipc::pumps::{affected_pump, could_lower};
+use coldplate_ipc::play::{Action, AutoRule, OutputAction, RuleCondition};
+use coldplate_ipc::pumps::{
+    affected_pump, could_lower, follows_set_power, reads_set_power, triggered_by_set_power,
+};
+use coldplate_ipc::quadro::Feed;
 use coldplate_ipc::values::{self, Source};
 use coldplate_ipc::{Event, FanOverride, InputControl, InputValue, Unit};
 use coldplate_proto::octo::{
@@ -12,13 +16,87 @@ use super::profiles::fan_settings;
 use super::{Config, Outcome, Port, Session};
 use crate::fans;
 
+#[derive(PartialEq)]
+enum SetPowerUse<'a> {
+    Action(&'a OutputAction),
+    Rule(&'a AutoRule),
+    Feed(&'a str, &'a Feed),
+    Source(usize, &'a str),
+    Override(usize, &'a FanOverride),
+}
+
+fn set_power_uses(config: &Config) -> Vec<SetPowerUse<'_>> {
+    let (feeds, sensors) = (&config.software_sensors, &config.play.sensors);
+    let reads = |id: &str| reads_set_power(id, feeds, sensors);
+    let actions = config.play.actions.iter().filter(|action| {
+        matches!(
+            action.action,
+            Action::SetInput { .. } | Action::SwitchProfile { .. }
+        ) && triggered_by_set_power(&action.graph, feeds, sensors)
+    });
+    let rules = config.play.profiles.rules.iter().filter(|rule| {
+        rule.conditions.iter().any(
+            |condition| matches!(condition, RuleCondition::Compare { value, .. } if reads(value)),
+        )
+    });
+    let quadro = config
+        .quadro_feeds
+        .iter()
+        .map(|set| (&set.target.serial, &set.slots));
+    let aquaero = config
+        .aquaero_feeds
+        .iter()
+        .map(|set| (&set.serial, &set.slots));
+    let slots = quadro.chain(aquaero).flat_map(|(serial, slots)| {
+        slots
+            .iter()
+            .filter(|slot| reads(&format!("host/{}", slot.source)))
+            .map(move |slot| SetPowerUse::Feed(serial, slot))
+    });
+    let sources = feeds.iter().enumerate().filter_map(|(slot, source)| {
+        let source = source.as_deref()?;
+        reads(&format!("host/{source}")).then_some(SetPowerUse::Source(slot, source))
+    });
+    let overrides = config.play.overrides.iter().enumerate();
+    let overrides = overrides
+        .filter(|(_, over)| follows_set_power(over, feeds, sensors))
+        .map(|(channel, over)| SetPowerUse::Override(channel, over));
+    actions
+        .map(SetPowerUse::Action)
+        .chain(rules.map(SetPowerUse::Rule))
+        .chain(slots)
+        .chain(sources)
+        .chain(overrides)
+        .collect()
+}
+
 impl Session {
+    fn check_set_power(&self, config: &Config) -> Result<(), String> {
+        let old = set_power_uses(&self.config);
+        match set_power_uses(config).iter().find(|new| !old.contains(new)) {
+            None => Ok(()),
+            Some(SetPowerUse::Action(_)) => Err(tr(
+                "“Set power” of an aquaero 4 is a stored setting, not a measured output, so it cannot trigger an output action that sets an input or loads a profile.",
+            )),
+            Some(SetPowerUse::Rule(_)) => Err(tr(
+                "“Set power” of an aquaero 4 is a stored setting, not a measured output, so it cannot choose a global profile.",
+            )),
+            Some(SetPowerUse::Feed(..) | SetPowerUse::Source(..)) => Err(tr(
+                "“Set power” of an aquaero 4 is a stored setting, not a measured output, so it cannot feed a software sensor.",
+            )),
+            Some(SetPowerUse::Override(..)) => Err(tr(
+                "“Set power” of an aquaero 4 is a stored setting, not a measured output, so it cannot change the speed of a fan or pump or the brightness of a strip.",
+            )),
+        }
+    }
+
     pub(super) fn check_poweradjust(
         &self,
         config: &Config,
         settings: Option<&Settings>,
         names: Option<&Names>,
     ) -> Result<(), String> {
+        self.check_set_power(config)?;
         let Some(device) = &self.device else {
             let controls = |c: &Config| {
                 coldplate_ipc::pumps::poweradjust_controls(

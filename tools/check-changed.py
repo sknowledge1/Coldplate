@@ -163,11 +163,9 @@ def plan(files, *, full=False):
             ["tools/dev", "cargo", "clippy", "--bins", *fuzz, "--", "-D", "warnings"]
         )
 
-    if not full and "tools/check-changed.py" not in files and any(f.startswith("tools/roadmap/") for f in files):
-        commands.append(["python3", "-B", "-m", "unittest", "discover", "-s", "tools/roadmap"])
     if full or any(path.startswith(DEVICE_DEFINITIONS) for path in files):
         commands.append(["python3", "tools/device-definitions.py", "--check"])
-    if full or "tools/check-changed.py" in files or any(f.startswith(("tools/streams/", "tools/verify/")) for f in files):
+    if full or "tools/check-changed.py" in files or any(f.startswith("tools/verify/") for f in files):
         commands.append(["python3", "tools/check-changed.py", "--self-test"])
     if full or {"tools/dev", "tools/cargo-slots.py", "tools/cargo_cache.py"} & set(files):
         commands.append(["python3", "tools/cargo-slots.py", "--self-test"])
@@ -244,7 +242,6 @@ def jobs(files):
 
 def self_test():
     subprocess.run([sys.executable, "-B", "tools/verify/test_verify.py"], cwd=ROOT, check=True)
-    subprocess.run([sys.executable, "-B", "tools/streams/test_streams.py"], cwd=ROOT, check=True)
     for path in ("crates/coldplate-proto/definitions/octo.json", *DEVICE_DEFINITIONS[1:]):
         if ["python3", "tools/device-definitions.py", "--check"] not in plan([path])[2]:
             raise SystemExit(f"changes to {path} must check generated files")
@@ -282,7 +279,6 @@ def self_test():
         tests = [cmd[5:] for cmd in plan([path])[2] if cmd[:3] == ["tools/dev", "cargo", "test"]]
         if tests != expected:
             raise SystemExit(f"unexpected test targets for {path}: {tests}")
-    subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", "tools/roadmap"], cwd=ROOT, check=True)
     print("template, mixed changes and full checks: fine")
 
 

@@ -1,9 +1,9 @@
 import { ControllerInput, PowerSlider } from "controller-controls.slint";
 import { SensorPicker } from "controller-source.slint";
 import { Editors } from "controller-editors.slint";
-import { ControllerSpeed, OverflowWarning, TargetControl } from "controller-output.slint";
+import { ControllerSpeed, OverflowWarning, TargetControl, TargetNote } from "controller-output.slint";
 import { SpeedScaleRow } from "speed-scale.slint";
-import { FanHistory, ModeTiles } from "fan-parts.slint";
+import { FanHistory, FollowLine, ModeTiles } from "fan-parts.slint";
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
 import { DialogKeys, FieldExit, HelpButton, IconButton, Expander, Panel, FanTile, ValueBar, NumberField, Numbers, TextField, Toggle, Graduations, Slider, TipLayer, UnitSlider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, SelectableText } from "widgets.slint";
@@ -524,11 +524,21 @@ export component FansPage inherits Rectangle {
             foldable: true;
             // i18n: how a fan output is driven
             title: @tr("Mode");
-            ModeTiles {
-                mode: root.fan.mode;
-                follow: Octo.follow-choices;
-                chosen(mode) => {
-                    if Octo.alarm-question == "" { Octo.set-fan(root.index, "mode", mode); }
+            VerticalLayout {
+                spacing: 4px;
+                ModeTiles {
+                    mode: root.fan.mode;
+                    follow: Octo.follow-choices;
+                    chosen(mode) => {
+                        if Octo.alarm-question == "" { Octo.set-fan(root.index, "mode", mode); }
+                    }
+                }
+                if root.fan.mode >= 3: FollowLine {
+                    property <int> followed: root.fan.mode - 3;
+                    leader: Octo.fans[self.followed].name;
+                    config: Octo.fans[self.followed];
+                    next: Octo.fans[self.config.mode - 3].name;
+                    now: root.live.on-fallback || self.config.source-unfed ? "" : Octo.fans-live[self.followed].source-value;
                 }
             }
 
@@ -637,6 +647,8 @@ export component FansPage inherits Rectangle {
                         text: Units.temperature-unit;
                     }
                 }
+
+                TargetNote { }
 
                 ControllerSpeed {
                     scope: root.index;

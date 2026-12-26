@@ -708,3 +708,66 @@ fn saving_never_touches_an_existing_folder() {
     assert_eq!(fs::read(second.join("setups/x.json")).unwrap(), b"{}");
     fs::remove_dir_all(parent).unwrap();
 }
+
+#[test]
+fn the_serial_and_names_an_aquaero_4_reports_never_reach_the_copy() {
+    let reports = [12345 << 16 | 42, 12345 << 16 | 42].map(aquaero4::made_up);
+    let recording = Recording {
+        place: 1,
+        product: AQUAERO_4,
+        product_name: "aquaero 4".into(),
+        stream: (0..).zip(reports.map(|r| r.to_vec())).collect(),
+        ..Recording::default()
+    };
+    for unexplained in [false, true] {
+        let options = Publish {
+            unexplained,
+            ..options()
+        };
+        let package = public(
+            std::slice::from_ref(&recording),
+            &Answers::default(),
+            &options,
+        )
+        .unwrap();
+        assert!(package.changes.iter().any(|line| line.contains("names")));
+        for (name, data) in &package.files {
+            let text = String::from_utf8_lossy(data);
+            for private in [
+                "3039002a",
+                "526164",
+                "Radiator",
+                "Water",
+                "12345-00042",
+                ",82]",
+            ] {
+                assert!(!text.contains(private), "{name}: {text}");
+            }
+        }
+        let mut files = package.files.iter();
+        let (_, status) = files
+            .find(|(name, _)| name.ends_with("/status.jsonl"))
+            .unwrap();
+        assert_eq!(!status.is_empty(), unexplained);
+    }
+}
+
+#[test]
+fn every_private_byte_of_an_aquaero_4_is_zero_with_and_without_a_leading_report_id() {
+    let private: Vec<usize> = (0x000..0x082).chain(0x208..0x20C).collect();
+    for leading in [0, 1] {
+        let mut report = vec![0; leading];
+        report.extend([0xAA; aquaero4::STATUS_REPORT_LEN]);
+        let recording = Recording {
+            place: 1,
+            product: AQUAERO_4,
+            stream: vec![(0, report.clone())],
+            ..Recording::default()
+        };
+        let blanked = &without_stored_names(&recording).stream[0].1;
+        for (at, byte) in blanked.iter().enumerate().skip(leading) {
+            let hidden = private.contains(&(at - leading));
+            assert_eq!(*byte == 0, hidden, "{at:#x} with {leading} before");
+        }
+    }
+}

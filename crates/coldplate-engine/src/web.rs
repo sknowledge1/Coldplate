@@ -410,6 +410,9 @@ impl Board {
     }
 
     fn tell(&self, events: &[Event]) {
+        if events.is_empty() {
+            return;
+        }
         let mut shown = self.lock();
         if !shown.live {
             return;

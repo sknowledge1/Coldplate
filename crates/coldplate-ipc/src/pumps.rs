@@ -59,6 +59,68 @@ fn wired_sources(graph: &Graph) -> Vec<&str> {
     sources
 }
 
+pub fn is_set_power(host_id: &str) -> bool {
+    host_id.starts_with("aquaero4/") && host_id.contains("/set-power/")
+}
+
+const FIRST_KERNEL_SLOT: usize = 5;
+
+pub fn reads_set_power(
+    id: &str,
+    feeds: &[Option<String>],
+    sensors: &[crate::VirtualSensor],
+) -> bool {
+    let mut pending = vec![id.to_owned()];
+    let mut seen = std::collections::HashSet::new();
+    while let Some(id) = pending.pop() {
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        let slot = if let Some(host) = id.strip_prefix("host/") {
+            if is_set_power(host) {
+                return true;
+            }
+            if let Some(key) = host.strip_prefix("virtual/")
+                && let Some(sensor) = sensors.iter().find(|s| s.active && s.id == key)
+            {
+                pending.extend(wired_sources(&sensor.graph).into_iter().map(str::to_owned));
+            }
+            host.strip_prefix("hwmon/octo")
+                .and_then(|rest| rest.rsplit_once("/temp")?.1.parse::<usize>().ok())
+                .and_then(|number| number.checked_sub(FIRST_KERNEL_SLOT))
+        } else if let Some(Source::Software(slot, _)) = Source::parse(&id, &[], &[]) {
+            Some(slot.index())
+        } else {
+            None
+        };
+        if let Some(Some(fed_by)) = slot.and_then(|slot| feeds.get(slot)) {
+            pending.push(format!("host/{fed_by}"));
+        }
+    }
+    false
+}
+
+pub fn triggered_by_set_power(
+    graph: &Graph,
+    feeds: &[Option<String>],
+    sensors: &[crate::VirtualSensor],
+) -> bool {
+    wired_sources(graph)
+        .into_iter()
+        .any(|id| reads_set_power(id, feeds, sensors))
+}
+
+pub fn follows_set_power(
+    over: &FanOverride,
+    feeds: &[Option<String>],
+    sensors: &[crate::VirtualSensor],
+) -> bool {
+    over.linked
+        && [&over.input_source, &over.output_source, &over.scale_source]
+            .iter()
+            .any(|id| reads_set_power(id, feeds, sensors))
+}
+
 fn override_inputs(overrides: &[FanOverride], fan: Fan) -> impl Iterator<Item = (usize, &str)> {
     overrides
         .get(fan.index())

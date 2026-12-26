@@ -10,8 +10,8 @@ use coldplate_ipc::i18n::{self, tr, tr_later, tr_static, trc_static, trf};
 use coldplate_ipc::values::{FanValue, Source, ValueInfo};
 use coldplate_ipc::{ControlKind, InputControl, PageValues, Request, SeenDevice, Unit};
 use coldplate_proto::{
-    ampinel, aquaero, aquastream, aquastream_xt, d5next, farbwerk_usb, farbwerk360, highflow,
-    highflow_usb, leakshield, octo::Setting, poweradjust3, quadro,
+    ampinel, aquaero, aquaero4, aquastream, aquastream_xt, d5next, farbwerk_usb, farbwerk360,
+    highflow, highflow_usb, leakshield, octo::Setting, poweradjust3, quadro,
 };
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -29,9 +29,9 @@ use crate::pages::drawing::{
 use crate::pages::model::{
     AQUAERO_ROWS, ChartRange, ControlFace, DIAL_SWEEP, Element, Exchange, Handle, Look, NameLook,
     NumberLook, PageDef, PagesFile, RingLook, StatisticsPlace, Style, ValueLook, starter_ampinel,
-    starter_aquaero, starter_farbwerk_usb, starter_farbwerk360, starter_flow_meter,
-    starter_high_flow_next, starter_high_flow_next_usb, starter_leakshield, starter_octo,
-    starter_poweradjust3, starter_pump, starter_quadro, whole_degrees,
+    starter_aquaero, starter_aquaero4, starter_farbwerk_usb, starter_farbwerk360,
+    starter_flow_meter, starter_high_flow_next, starter_high_flow_next_usb, starter_leakshield,
+    starter_octo, starter_poweradjust3, starter_pump, starter_quadro, whole_degrees,
 };
 use crate::pages::palette::Colour;
 use crate::pages::render::{self, FAN_MARGINS, Shown};
@@ -57,6 +57,7 @@ enum DeviceKind {
     Aquastream,
     AquastreamXt,
     Poweradjust3,
+    Aquaero4,
     FlowMeter,
     FarbwerkUsb,
     HighFlowNextUsb,
@@ -128,6 +129,9 @@ impl Starter {
                 keys.iter().all(|key| has(key, false))
             }
             DeviceKind::Poweradjust3 => has("fan/speed", true) && has("flow", false),
+            DeviceKind::Aquaero4 => {
+                (1..=4).all(|n| has(&format!("fan{n}/speed"), false)) && has("flow", false)
+            }
             DeviceKind::Leakshield => ["pressure", "target", "level", "filled"]
                 .iter()
                 .all(|key| has(key, false)),
@@ -173,6 +177,7 @@ fn device_value(value: &str) -> Option<(&str, &str, &str)> {
             | "aquastreamultimate"
             | "aquastreamxt"
             | "poweradjust3"
+            | "aquaero4"
             | "farbwerk-usb"
             | "farbwerk360"
             | "highflow-usb"
@@ -203,7 +208,7 @@ fn device_speed(value: &str) -> Option<String> {
                 _ => None,
             }
         }
-        ("quadro", _) => {
+        ("quadro" | "aquaero4", _) => {
             let number = key.strip_prefix("fan")?.strip_suffix("/speed")?;
             if number.len() != 1 {
                 return None;
@@ -1919,6 +1924,9 @@ impl Controller {
             highflow_usb::USB_PRODUCT_ID if highflow_usb::is_flow_meter(&device.name) => {
                 (DeviceSource::highflow_usb(serial), DeviceKind::FlowMeter)
             }
+            aquaero4::USB_PRODUCT_ID if device.aquaero4.is_some() => {
+                (DeviceSource::aquaero4(serial), DeviceKind::Aquaero4)
+            }
             poweradjust3::USB_PRODUCT_ID => {
                 (DeviceSource::poweradjust3(serial), DeviceKind::Poweradjust3)
             }
@@ -2009,6 +2017,7 @@ impl Controller {
             | DeviceKind::HighFlowNextUsb
             | DeviceKind::Poweradjust3
             | DeviceKind::AquastreamXt => raw("firmware").is_some_and(|v| v > 0.0),
+            DeviceKind::Aquaero4 => raw("set-power/fan1").is_some(),
             DeviceKind::Farbwerk360Linux => (1..=4).any(|n| raw(&format!("temp{n}")).is_some()),
             DeviceKind::HighFlowNextLinux(ref values) => ["flow1", "temp1", "temp2"]
                 .iter()
@@ -2053,6 +2062,13 @@ impl Controller {
             DeviceKind::FarbwerkUsb => starter_farbwerk_usb(&prefix),
             DeviceKind::FlowMeter => starter_flow_meter(&prefix, false),
             DeviceKind::Poweradjust3 => starter_poweradjust3(&prefix),
+            DeviceKind::Aquaero4 => {
+                let connected: Vec<_> = (1..=6)
+                    .map(|n| format!("temp{n}"))
+                    .filter(|key| self.info(&format!("{prefix}{key}")).is_some())
+                    .collect();
+                starter_aquaero4(&prefix, &connected)
+            }
             DeviceKind::Leakshield => starter_leakshield(&prefix),
             DeviceKind::Ampinel => starter_ampinel(&prefix),
         };

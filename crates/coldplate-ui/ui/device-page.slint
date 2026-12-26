@@ -126,7 +126,7 @@ export component OtherDevicePage inherits Rectangle {
         || (root.device.d5next && App.d5-readings.ready) || (root.device.aquastream && App.aquastream-readings.ready)
         || (root.device.farbwerk-usb && App.farbwerk-usb-readings.ready) || (root.device.flow-meter && App.flow-meter-readings.ready)
         || (root.device.ampinel && App.ampinel-readings.ready) || (root.device.poweradjust && App.poweradjust-readings.ready)
-        || (root.device.leakshield && App.leak-readings.ready);
+        || (root.device.leakshield && App.leak-readings.ready) || (root.device.aquaero4 && root.showing);
     property <string> pending: root.device.quadro ? (App.saving-setup ? "" : App.setup-review != "" ? App.setup-review : App.quadro-feed.dirty ? "feed" : "")
         : root.device.farbwerk ? (App.farbwerk.saving ? "" : App.farbwerk.changes)
         : root.device.highflow ? (App.flow-setup.saving ? "" : App.flow-setup.changes) : "";
@@ -190,9 +190,10 @@ export component OtherDevicePage inherits Rectangle {
         if root.farbwerk-sensors: FarbwerkUsbSensors { }
         if root.rgb: RgbOutputs { problem: root.device.usb-problem; }
 
-        if App.other-view == DeviceView.sensors && !root.device.quadro && root.showing && !root.usb-readings: Panel {
-            title: root.device.hwmon || root.device.aquaero ? @tr("Live Readings") : @tr("Readings");
-            if root.device.hwmon || root.device.aquaero: VerticalLayout {
+        if App.other-view == DeviceView.sensors && !root.device.quadro && root.showing && !root.usb-readings: readings := Panel {
+            property <bool> live: root.device.hwmon || root.device.aquaero || root.device.aquaero4;
+            title: self.live ? @tr("Live Readings") : @tr("Readings");
+            if readings.live: VerticalLayout {
                 spacing: 2px;
                 for row in App.other-readings: VerticalLayout {
                     if row.heading != "": Label {
@@ -225,7 +226,7 @@ export component OtherDevicePage inherits Rectangle {
                     }
                 }
             }
-            if !root.device.hwmon && !root.device.aquaero: VerticalLayout {
+            if !readings.live: VerticalLayout {
                 spacing: 4px;
                 for row in App.other-readings: Fact {
                     name: row.name;
@@ -236,6 +237,14 @@ export component OtherDevicePage inherits Rectangle {
             if root.device.aquaero: Label {
                 color: Theme.text-dim;
                 text: @tr("A software sensor can show its fallback when updates stop.");
+            }
+            if root.device.aquaero4: Label {
+                color: Theme.text-dim;
+                text: @tr("“Set power” is what the aquaero 4 has stored for a fan. It is not a measured output and does not show that the fan turns.");
+            }
+            if root.device.aquaero4: Label {
+                color: Theme.text-dim;
+                text: @tr("Coldplate was not tested with a real aquaero 4. Compare these readings with its display.");
             }
             if root.device.ampinel: Label {
                 text: @tr("Channel positions on the connector are unknown.");
@@ -269,7 +278,7 @@ export component OtherDevicePage inherits Rectangle {
 
         if App.other-view == DeviceView.details: information := Panel {
             property <string> origin: root.device.usb-port != "" ? @tr("USB port") : "";
-            property <string> hardware: root.device.aquaero && root.device.hardware != "" ? @tr("Hardware")
+            property <string> hardware: (root.device.aquaero || root.device.aquaero4) && root.device.hardware != "" ? @tr("Hardware")
                 : App.other-profile != "" ? @tr("Active profile") : "";
             property <length> value-width: clamp(root.width - 2 * Theme.page-margin - 430px, 80px, 300px);
             title: @tr("Device Information");
@@ -286,7 +295,7 @@ export component OtherDevicePage inherits Rectangle {
                 name: App.other-firmware == "" ? "" : @tr("Firmware");
                 value: App.other-firmware;
                 second-name: information.hardware;
-                second-value: root.device.aquaero ? root.device.hardware : App.other-profile;
+                second-value: root.device.aquaero || root.device.aquaero4 ? root.device.hardware : App.other-profile;
             }
             if App.other-supply != "": FactPair {
                 value-width: information.value-width;
@@ -333,6 +342,7 @@ export component OtherDevicePage inherits Rectangle {
             if !root.device.readable && !root.device.kernel-driver && !(root.device.ampinel && root.device.kind == ""): Label {
                 text: root.device.unreachable && root.device.usb-family == "" ? @tr("Linux gives Coldplate no access to this device. To check why, run {}. Keep the output private.", App.probe-command)
                     : root.device.unreachable ? @tr("Linux gives Coldplate no access to this device. The user guide explains what to check.")
+                    : root.device.usb-id == "0c70:f0b0" ? @tr("Update and restart the Coldplate service to read this aquaero 4.")
                     : @tr("Coldplate cannot read this device yet.");
             }
             if root.device.readable && (!App.service-connected || root.device.reading != "" || (root.device.quadro && !root.showing)): Label {
