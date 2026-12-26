@@ -72,10 +72,3 @@ Compare both `--demo --cli` reports with their output in a pipe. Walk through
 the whole run in both windows with `--demo`, up to the made-up pull request.
 The three pictures in [CONTRIBUTING](../CONTRIBUTING.md#without-a-windows-vm)
 show those windows. Renew them when a page changes.
-
-## A defect found on the day
-
-Give time estimates before the owner chooses to fix, list or defer each defect.
-Start approved fixes together on separate branches from `main`. Open each
-pull request as soon as it is ready. Update write checks alongside the code.
-They must reject unknown formats immediately.

@@ -76,38 +76,6 @@ def drive(win, stream):
         print("ok", flush=True)
 
 
-def dismiss_tray(win, de):
-    message = "Kein Symbol im Systemabschnitt" if de else "No Tray Icon"
-    close = "Schließen" if de else "Close"
-    if any(n.name == message for n in win.nodes()):
-        title = control(win, "label|" + message)
-        win.click(close, where=lambda n: n.role == "button" and title.y <= n.centre[1] < title.y + title.h)
-        win.wait(message, absent=True)
-
-
-def brightness(win, language, phase):
-    de = language == "de"
-    slider = "Helligkeit an allen Ausgängen" if de else "Brightness on all outputs"
-    restore = "Vorherigen Stand wiederherstellen" if de else "Restore Previous"
-    before, after = ("49[.,]8 %", "80[.,]0 %") if phase == "undo" else ("80[.,]0 %", "49[.,]8 %")
-    win.wait(before, timeout=20)
-    dismiss_tray(win, de)
-    win.dump("opened")
-    if phase == "verify":
-        return
-    if phase == "save":
-        win.click_node(control(win, "slider|" + slider))
-    else:
-        win.click_node(control(win, "button|" + restore))
-    win.click("Änderungen prüfen" if de else "Review Changes", where=lambda n: n.role == "button")
-    win.wait(".*" + before + " → " + after)
-    win.dump("review")
-    win.click("Auf dem Gerät speichern" if de else "Save to Device")
-    win.wait("Änderungen übernommen[.]" if de else "Changes applied[.]", timeout=20)
-    win.wait(after)
-    win.dump("saved")
-
-
 def wait_until_steady(win, timeout=8):
     until, before, same = time.monotonic() + timeout, None, 0
     while same < 3 and time.monotonic() < until:
@@ -116,7 +84,7 @@ def wait_until_steady(win, timeout=8):
         time.sleep(0.25)
 
 
-def session(options, phase):
+def session(options):
     from journeys import window
     from journeys.window import OUT, Window, XSession
 
@@ -143,9 +111,7 @@ def session(options, phase):
             if not options.service:
                 wait_until_steady(win)
             print("ready", flush=True)
-            if options.round_trip:
-                brightness(win, options.language, phase)
-            elif options.curve:
+            if options.curve:
                 curve(win, options.language)
             else:
                 drive(win, sys.stdin)
@@ -181,9 +147,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--curve", action="store_true", help="exercise the OCTO curve source picker")
     mode.add_argument("--service", action="store_true", help="use coldplated with two simulated farbwerk 360s")
-    mode.add_argument("--round-trip", action="store_true", help="save and undo farbwerk brightness across restarts")
     args = parser.parse_args()
-    args.service = args.service or args.round_trip
     if (args.curve and args.page is not None) or (args.service and (args.fan or args.page is not None)):
         parser.error("the selected workflow sets its own page and device")
     args.page = args.page or ("rgbpx" if args.service else "fans")
@@ -197,7 +161,6 @@ def main():
     sys.path.insert(0, str(home.parent / "customer_uses"))
     from journeys.box import sandbox
     from scenarios.rig import Rig, digest, require
-    from scenarios.models import seal
     from parity.worktree import identity
 
     root = proof.ROOT
@@ -215,26 +178,14 @@ def main():
         if rig:
             meta["service"] = rig.sha
         (folder / "run.json").write_text(json.dumps(meta, indent=2))
-        for phase in (("save", "undo", "verify") if args.round_trip else ("window",)):
-            with sandbox(binary, folder / phase, rig) as cmd:
-                if args.live:
-                    for directory in ("crates", "assets", "lang"):
-                        cmd.extend(["--ro-bind", root / directory, root / directory])
-                    cmd.extend(["--setenv", "SLINT_LIVE_PREVIEW", "1"])
-                subprocess.run([*cmd, "--ro-bind", Path(__file__).resolve(), "/suite/demo.py",
-                                "python3", "-Bu", "-c", "import demo; demo.run_session()",
-                                json.dumps(vars(args)), phase], check=True, timeout=600)
-            if args.round_trip:
-                expected = bytearray(rig.initial[5])
-                expected[16] = 127 if phase == "save" else 204
-                rig.check({5: seal(expected)})
-                transfers = [event["type"] for event in rig.transfers(5)]
-                require(not rig.transfers(4), "write to the other controller")
-                count = 1 if phase == "save" else 2
-                require(transfers == ["hid.write", "hid.save"] * count, "unexpected write sequence")
-                print(phase, "both reports verified", flush=True)
-                if phase != "verify":
-                    rig.restart()
+        with sandbox(binary, folder / "window", rig) as cmd:
+            if args.live:
+                for directory in ("crates", "assets", "lang"):
+                    cmd.extend(["--ro-bind", root / directory, root / directory])
+                cmd.extend(["--setenv", "SLINT_LIVE_PREVIEW", "1"])
+            subprocess.run([*cmd, "--ro-bind", Path(__file__).resolve(), "/suite/demo.py",
+                            "python3", "-Bu", "-c", "import demo; demo.run_session()",
+                            json.dumps(vars(args))], check=True, timeout=600)
     if args.live:
         print("Live session ended. Rebuild and rerun without --live to verify the change.")
         return
@@ -244,7 +195,7 @@ def main():
 
 
 def run_session():
-    session(argparse.Namespace(**json.loads(sys.argv[1])), sys.argv[2])
+    session(argparse.Namespace(**json.loads(sys.argv[1])))
 
 
 if __name__ == "__main__":

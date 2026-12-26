@@ -11,7 +11,6 @@ Check each device that shares the changed control.
 Use the page, a recording you may view or the relevant manual.
 If the reference is missing, ask a maintainer for a description.
 Say which steps you could not check. Leave unknown details open.
-Keep recordings, personal information and real device data private.
 Draw your own icons and write your own text.
 
 ## Walk through the task
@@ -56,16 +55,12 @@ For a change that leaves the window alone, replace the list with
 
 ## Independent review
 
-Check the final diff and repeat the task. Check new and changed parts
-against the [design rules](11_interface-design.md). A maintainer checks any
-reference unavailable to the contributor. Review the actual page even
-when the author reports no window change but the diff suggests one.
+Repeat the task on the final diff and check new and changed parts against
+the [design rules](11_interface-design.md). Look at the actual page even
+when the author reports no window change.
 
-Record a match, a justified difference or a gap already present on main.
-Name the safeguard, Linux requirement or added feature behind an exception.
-Keep an existing gap open. Return a new unexplained difference for correction.
-If evidence is missing, name the observation needed. A contributor can
-hand this to a maintainer. Resolve the comparison before merging.
-Keep screenshots private and describe the result in words.
+Name the Linux requirement, safeguard or added feature behind each
+difference. Keep a gap already on main open. Send back a new unexplained
+one. Settle missing evidence before merging, with a maintainer's help if
+needed. Record simulation and physical results separately.
 Apply the [merge rules](../CONTRIBUTING.md#what-blocks-a-merge) to faults.
-Record simulation and physical results separately.
