@@ -35,7 +35,7 @@ Only real hardware can establish physical behaviour.
 Add the USB identity, kind, report sizes and firmware to
 [definitions](../../crates/coldplate-proto/definitions).
 Run `python3 tools/regenerate.py` to update the registry, report capabilities,
-[reference](controller-fields.md), support table and translation template.
+[reference](controller-fields.md) and support table.
 Compare with a capture.
 
 In a definition, `tested` lists firmware Coldplate itself was tried on.
@@ -56,10 +56,10 @@ Both change what the window and the collector say or read.
    Check the meter's product name too.
 4. Plan writable support in an issue using the
    [service design](https://github.com/sknowledge1/Coldplate/issues/224).
-   Test writes against a `Port` stand-in. List new write functions in
-   `clippy.toml`. Name each once with `refused!` in the `refused_writes.rs`
-   of a crate that calls it; `tools/lint-writes.py` checks this. Stay
-   read-only until limits are known or working code demonstrates the write.
+   Test writes against a `Port` stand-in. List each new write function in
+   `clippy.toml` and mark its call with `#[expect]`. Remove the mark once:
+   Clippy must refuse the call. Stay read-only until limits are known or
+   working code demonstrates the write.
 5. Register [value IDs](../../crates/coldplate-ipc/src/values.rs) for
    pages, logs and automation. Build its pages
    [like the Windows software's](../../CONTRIBUTING.md#looks-words-and-keys).

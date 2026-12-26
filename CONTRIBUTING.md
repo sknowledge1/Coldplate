@@ -184,9 +184,6 @@ pull request use the normal build. `COLDPLATE_CARGO_LIVE=0` makes one too.
 - **No comments,** except `// i18n:` notes for translators and
   `// SAFETY:` notes. Command help is written as clap attributes.
   `tools/lint-comments.py` refuses the rest.
-- **Long files** get module suggestions. Split them or use
-  `tools/lint-size.py --write` and explain the exception in the PR.
-  Generated device files are exempt.
 - **Trying the window:** `target/release/coldplate --demo` uses a made-up
   device. Without `--demo` the window uses the real one, and an active
   Flatpak service can leave two services running. Add
@@ -206,7 +203,7 @@ pull request use the normal build. `COLDPLATE_CARGO_LIVE=0` makes one too.
   documentation belong in commits.
 - **Docs** need short sentences, accurate facts and working local links.
   State each thing once. When something changes, rewrite its text.
-  Sentence length and word budgets are advisory. Check facts against the implementation.
+  Sentence length is advisory. Check facts against the implementation.
 - **Leave `CHANGELOG.md` alone.** It is written at
   [release time](docs/08_releasing.md).
 
