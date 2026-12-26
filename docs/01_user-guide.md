@@ -215,7 +215,7 @@ To share a virtual copy of your devices for our tests, choose **Help → Create 
   After the OCTO starts, a curve counts as 0 % until its source reaches
   the startup temperature. An output can draw up to 25 W.
   **Undo** in the window's Status panel takes back the last setting changed
-  there on this fan. It asks again if that could slow a marked pump.
+  on this fan's page. It asks again if that could slow a marked pump.
   Any later change on the fan pages ends it, also one to another fan.
 - Under **Controller override**, choose the gear to check offsets and
   scales. Choose **Apply the Override** after editing or resetting them.
