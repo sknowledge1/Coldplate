@@ -1,8 +1,8 @@
 # Translating Coldplate
 
-Write new interface text in English. A feature changes only
-[the template](../lang/coldplate-ui.pot) under `lang/`. Update translations
-in [one pass before release](#the-translation-pass).
+Write new interface text in English and [mark it](#marking-texts). A feature
+changes nothing under `lang/`. Update translations in
+[one pass before release](#the-translation-pass).
 
 ## Correcting a translation
 
@@ -43,11 +43,12 @@ Use `{n}` for the count. Keep the decimal point in all languages.
 | [Device collector](https://github.com/sknowledge1/Coldplate_collector) | It has its own catalogues. Coldplate passes its language with `--language`. |
 | Untranslated | IDs, keys, file formats, user and device names, units, API fields, machine-readable output, command help, fixed text the service prints to its journal, probe diagnostics, device reports and test data. |
 
-## Keeping the template in step
+## Checking texts
 
-Run `tools/extract-texts.py` after a text change. Resolve template
-conflicts by keeping both sets of entries and regenerating. Verify with
-`tools/extract-texts.py --check --lint`.
+`tools/extract-texts.py --check --lint` reads every marked text and compares
+the translations with it. The usual checks run it. For a translation program
+that needs a template, run `tools/extract-texts.py --template > coldplate-ui.pot`.
+Leave that file out of commits.
 
 ## The translation pass
 
@@ -56,10 +57,10 @@ Use an AI assistant for all languages before release.
 1. Run `tools/extract-texts.py --sync`. Follow each glossary.
    Fill empty entries and review fuzzy guesses. Preserve other translations,
    including speakers' corrections, except where one breaks the glossary.
-2. Run `tools/extract-texts.py --sync --lint` and `tools/extract-texts.py --long all`.
+2. Run `tools/extract-texts.py --sync --lint` and `tools/extract-texts.py --long`.
    Check long labels on their pages and shorten clipped text.
 3. Update the translations in `packaging/*.desktop` and `packaging/*.metainfo.xml` by hand.
-4. Finish with `tools/extract-texts.py --check --sync --lint --complete all`.
+4. Finish with `tools/extract-texts.py --check --sync --lint --complete`.
 
 ## Adding a language
 

@@ -1883,6 +1883,7 @@ function fanPart(at, height) {
         numberLine({
           key: key + "/target",
           label: tr("Target temperature"),
+          hint: tr("The controller aims for this temperature, but it can still get warmer."),
           value: fan.target,
           scale: 100,
           decimals: 1,

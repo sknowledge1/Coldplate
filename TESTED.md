@@ -21,7 +21,7 @@ what is not built yet: [the user guide](docs/01_user-guide.md#not-there-yet).
 | high flow NEXT | In progress | No |
 | farbwerk 360 | In progress | No |
 | LEAKSHIELD | In progress | No |
-| aquaero 4.00 | No | No |
+| aquaero 4.00 | In progress | No |
 | aquastream ULTIMATE | In progress | No |
 | aquastream XT | In progress | No |
 | high flow USB and mps flow | In progress | No |
@@ -64,6 +64,7 @@ count as part of their device.
 | aquaero timeout and fallback | Simulated only: timeout and fallback changed alone and together on an aquaero 5 and 6, with exact undo after a restart. A changed report blocked the write. The limits of 30 to 3600 s and 0 to 100 °C are Coldplate's own. No hardware test. |
 | aquaero controllers | Three [settings reports](docs/devices/aquaero-protocol.md#controllers-and-presets) supplied curves, PID controllers and their fans. The curve display and the tracing of software sensors need live checks. |
 | aquaero virtual sensors | In [#144](docs/devices/aquaero-protocol.md#virtual-sensors-as-pid-sources) an owner changed PID sources on the front panel of a 6 PRO (2104). Coldplate 0.7.0 showed both temperature differences, and two fans responded. Tried at idle and light use only. No Coldplate writes or check after power removal. |
+| aquaero 4.00 | Simulated only, with the [report layout](docs/devices/aquaero-protocol.md#aquaero-4) from other projects. No real aquaero 4 was tested. Its readings, flow unit, stored set power and the time between reports remain unverified. Set power is for display, logs and notices. Coldplate lets it control no fan output and no LED strip. |
 | aquastream XT | Simulated only, with the [firmware 1017 layout](docs/devices/aquastream-xt-protocol.md) from another project. USB serial formats and the three editions need hardware tests. |
 | aquastream XT settings | Simulated only: replies of 51, 52 and 66 bytes and refusal of other lengths. The [layout](docs/devices/aquastream-xt-protocol.md#settings-feature-report-0x06), the real reply length and the pump mode bits need a hardware check. |
 | aquastream XT fan power | Simulated only: power changes, undo after a restart, **Restore Original** and refusals. Only byte `0x1B` changed. No write has reached a real pump. |
@@ -129,8 +130,8 @@ count as part of their device.
 | QUADRO aquabus | Recorded readings from #68 and #144 linked QUADRO fans 1–4 to aquaero fans 5–8. Address changes were simulated only. No hardware write or live check of a connected aquaero yet. |
 | QUADRO calibration and backups | Simulated only: a restore on the right unit and a refusal on the other. All 16 flow rates come from the OCTO and are unverified here. No hardware test yet. |
 | [Device collector](https://github.com/sknowledge1/Coldplate_collector) | The AppImage read a real aquaero and QUADRO and copied a real OCTO 1021 on Linux. On Windows it copied only simulated devices. The Flatpak's sharing button was tried with made-up devices on X11 and Plasma Wayland. GNOME and a real browser are untested. |
-| [Collector tests](https://github.com/sknowledge1/Coldplate_collector#tests) | On a real OCTO 1021 with six fans and a D5 pump, all tests but the pump test ran beside the service. The pump stayed at 20 % or more. Settings and names were equal afterwards. The pump test, other models, power loss and killed runs were simulated only. On the D5 NEXT and QUADRO nothing went below 60 %. |
-| [Collector sending](https://github.com/sknowledge1/Coldplate_collector#sending) | A stand-in for GitHub checked every step. Reading the public file list worked on GitHub itself. No real sign-in or upload yet. |
+| [Collector tests](https://github.com/sknowledge1/Coldplate_collector#tests) | On a real OCTO 1021 with six fans and a D5 pump, all tests ran beside the service. In the pump test, the pump had no signal for ten seconds and kept running at full speed, so a pump that stops was only simulated. Otherwise it stayed at 20 % or more. Settings and names were equal afterwards. An owner ran tests on a real OCTO 1020 and high flow NEXT 1017. The OCTO's ended early at 45 % pump power, for a reason not confirmed. Other models, power loss and killed runs were simulated only. On the D5 NEXT and QUADRO nothing went below 60 %. |
+| [Collector sending](https://github.com/sknowledge1/Coldplate_collector#sending) | A stand-in for GitHub checked every step. Two owners sent four pull requests from the collector with their own GitHub login. The upload in the browser was not tried on GitHub. |
 | Crash message | Tried in a container without a device. **Report a Bug** passed the filled-in address to the browser. The form itself was not opened on GitHub. |
 | Direct writes beside the service | Tried with stand-ins. That `override`, `feed` and `restore` use the shared check was only read in the code. On a real device file only the locks were checked, and no request was sent. |
 | Spacing between programs | Tried with stand-ins, including stuck, killed and refused programs. On the OCTO's device file only locks and time stamps were checked, and no request was sent. |

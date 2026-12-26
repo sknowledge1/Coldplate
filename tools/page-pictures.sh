@@ -64,6 +64,9 @@ if [[ "$pages" == *other-device* ]]; then
     if [[ "$help" == *"13 aquaero 4"* ]]; then
         pages+=" aquaero4 aquaduct-iii aquaduct-iv tubemeter multiswitch"
     fi
+    if [[ "$help" == *"poweradjust 3, aquaero 4, high flow USB"* ]]; then
+        pages+=" aquaero4-sensors aquaero4-details aquaero4-overview"
+    fi
     if [[ "$help" == *"12 farbwerk"* ]]; then
         pages+=" farbwerk-usb-sensors farbwerk-usb-details farbwerk-usb-overview"
     fi
@@ -147,6 +150,9 @@ for page in $pages; do
         service) args+=(--size 1500x3900 --zoom 90) ;;
         names) args+=(--other 3 --demo-quadros 2) ;;
         aquaero4) args=(--page other-device --other 13 --size 1350x880) ;;
+        aquaero4-sensors) args=(--page sensors --other 13 --size 1350x1080) ;;
+        aquaero4-details) args=(--page system --other 13 --size 1350x850) ;;
+        aquaero4-overview) args=(--page overview --other 13 --size 1350x910) ;;
         aquaduct-iii) args=(--page other-device --other 14 --size 1350x880) ;;
         aquaduct-iv) args=(--page other-device --other 15 --size 1350x880) ;;
         tubemeter) args=(--page other-device --other 16 --size 1350x880) ;;

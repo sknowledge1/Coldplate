@@ -201,7 +201,7 @@ impl Interface {
         })
     }
 
-    pub fn bulk_out(&self, endpoint: u8, data: &[u8], timeout: Duration) -> io::Result<()> {
+    pub(crate) fn bulk_out(&self, endpoint: u8, data: &[u8], timeout: Duration) -> io::Result<()> {
         let sent = self.transfer(
             endpoint & 0x7F,
             data.as_ptr().cast_mut(),

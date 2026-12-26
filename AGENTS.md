@@ -58,7 +58,6 @@ not match pixel for pixel.
 | User instructions | [User guide](docs/01_user-guide.md) |
 | `coldplatectl` | [The command line](docs/10_command-line.md) |
 | A dependency or borrowed work | [Licences](CONTRIBUTING.md#using-other-projects-work) |
-| An autonomous batch | [Campaign controls](tools/roadmap/README.md) |
 | A release | [Release steps](docs/08_releasing.md) |
 
 ## The whole change
@@ -77,7 +76,7 @@ permissions or shared state, check the whole table. Explain any gap once.
 | The demo device | Does `--demo` answer it as the device would? |
 | The way back | Can what is switched on be seen and switched off? |
 | The Flatpak | Does it work in the sandbox, or say what to do instead? |
-| Texts | Are they marked, and is `lang/coldplate-ui.pot` in step? |
+| Texts | Are they marked? |
 | `TESTED.md` and the docs | Are they still true? |
 
 ## Code

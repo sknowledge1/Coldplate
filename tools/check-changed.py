@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import argparse
-import importlib.util
 import os
+import re
 import subprocess
 import sys
 import tomllib
@@ -9,22 +9,24 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parent.parent
-TEMPLATE = "lang/coldplate-ui.pot"
-EVERY_CRATE = {"Cargo.toml", "Cargo.lock", "clippy.toml", "rust-toolchain.toml", "rust-toolchain"}
+EVERY_CRATE = {"Cargo.toml", "Cargo.lock", "clippy.toml", "rust-toolchain.toml"}
 FUZZ = ROOT / "fuzz" / "Cargo.toml"
 FUZZ_ALSO = ("fuzz/", "crates/coldplate-ui/src/pages/")
-EVERY_JOB = {".github/workflows/ci.yml", "tools/check-changed.py"}
-NO_RUST = ("docs/", ".github/", "packaging/", "tools/")
-DEVICE_DEFINITIONS = (
-    "crates/coldplate-proto/",
-    "docs/devices/support/",
-    "TESTED.md",
-    "tools/regenerate.py",
-    "tools/device-definitions.py",
-    "crates/coldplate-ui/src/controller/fan_controls.rs",
-    "crates/coldplate-ui/ui/controller-editors.slint",
-    "docs/devices/controller-fields.md",
+SMALL = (
+    ["python3", "tools/device-definitions.py", "--check"],
+    ["python3", "tools/extract-texts.py", "--check", "--lint"],
+    ["python3", "tools/lint-comments.py"],
+    ["python3", "tools/lint-docs.py"],
+    ["python3", "tools/lint-changelog.py"],
+    ["python3", "-B", "tools/test_pr.py"],
 )
+SELF_TESTED = {
+    "tools/check-changed.py": ("tools/check-changed.py", "tools/verify/"),
+    "tools/cargo-slots.py": ("tools/dev", "tools/cargo-slots.py", "tools/cargo_cache.py"),
+    "tools/extract-texts.py": ("tools/extract-texts.py",),
+    "tools/lint-comments.py": ("tools/lint-comments.py",),
+}
+APP = "packaging/io.github.sknowledge1.Coldplate"
 BUILT_IN = {
     "crates/coldplate-ui/ui/": ("coldplate-views",),
     "packaging/udev/": ("coldplate-ipc", "coldplate-ui"),
@@ -87,32 +89,9 @@ def with_users(touched, uses):
     return result
 
 
-def tool(name):
-    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), ROOT / "tools" / f"{name}.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def commented(files):
-    lint = tool("lint-comments")
-    found = []
-    for file in files:
-        path = ROOT / file
-        if not path.is_file() or path.is_symlink():
-            continue
-        first = ""
-        if Path(file).suffix not in lint.SUFFIXES:
-            with path.open("rb") as opened:
-                first = opened.readline(200).decode("utf-8", "replace")
-        if lint.kind_of(file, first):
-            found.append(file)
-    return found
-
-
-def sized(files):
-    lint = tool("lint-size")
-    return [file for file in files if file in lint.BUDGETS or lint.counted(ROOT, file)]
+def shell_scripts():
+    names = git("ls-files", "--cached", "--others", "--exclude-standard").splitlines()
+    return [name for name in names if (ROOT / name).is_file() and re.match(rb"#!.*sh\b", (ROOT / name).read_bytes()[:200])]
 
 
 def plan(files, *, full=False):
@@ -121,7 +100,7 @@ def plan(files, *, full=False):
     for file in files:
         if file in EVERY_CRATE:
             touched |= set(folders)
-        elif file.startswith("lang/") and file != TEMPLATE:
+        elif file.startswith("lang/"):
             touched.update(("coldplate-i18n", "coldplate-views"))
         for start, names in BUILT_IN.items():
             if file.startswith(start) and not file.endswith(".md"):
@@ -162,101 +141,30 @@ def plan(files, *, full=False):
             ["tools/dev", "cargo", "clippy", "--bins", *fuzz, "--", "-D", "warnings"]
         )
 
-    if not full and "tools/check-changed.py" not in files and any(f.startswith("tools/roadmap/") for f in files):
-        commands.append(["python3", "-B", "-m", "unittest", "discover", "-s", "tools/roadmap"])
-    if full or any(path.startswith(DEVICE_DEFINITIONS) for path in files):
-        commands.append(["python3", "tools/device-definitions.py", "--check"])
-    if full or "tools/check-changed.py" in files or any(f.startswith(("tools/streams/", "tools/verify/")) for f in files):
-        commands.append(["python3", "tools/check-changed.py", "--self-test"])
-    if full or {"tools/dev", "tools/cargo-slots.py", "tools/cargo_cache.py"} & set(files):
-        commands.append(["python3", "tools/cargo-slots.py", "--self-test"])
-    if full or "tools/extract-texts.py" in files:
-        commands.append(["python3", "tools/extract-texts.py", "--self-test"])
-    if full or any(
-        file.startswith(("crates/", "lang/")) and file.endswith((".rs", ".slint", ".po", ".pot"))
-        for file in files
-    ) or "tools/extract-texts.py" in files:
-        commands.append(["python3", "tools/extract-texts.py", "--check", "--lint"])
-
-    if full or "tools/lint-comments.py" in files:
-        commands.append(["python3", "tools/lint-comments.py", "--self-test"])
-        commands.append(["python3", "tools/lint-comments.py"])
-    elif checked := commented(files):
-        commands.append(["python3", "tools/lint-comments.py", *checked])
-
-    if full or "tools/lint-writes.py" in files:
-        commands.append(["python3", "tools/lint-writes.py", "--self-test"])
-    if full or any(
-        Path(file).name in {"clippy.toml", ".clippy.toml", "Cargo.toml"}
-        or file.endswith(".rs")
-        or file.startswith((".github/", ".cargo/", "tools/"))
-        for file in files
-    ):
-        commands.append(["python3", "tools/lint-writes.py"])
-
-    if full or "tools/lint-size.py" in files:
-        commands.append(["python3", "tools/lint-size.py", "--self-test"])
-        commands.append(["python3", "tools/lint-size.py"])
-    elif measured := sized(files):
-        commands.append(["python3", "tools/lint-size.py", *measured])
-
-    if full or "tools/lint-docs.py" in files:
-        commands.append(["python3", "tools/lint-docs.py"])
-    else:
-        markdown = [
-            file for file in files
-            if file.endswith(".md")
-            and file not in {"CHANGELOG.md", "THIRD-PARTY-NOTICES.md"}
-            and (ROOT / file).exists()
-        ]
-        if markdown:
-            commands.append(["python3", "tools/lint-docs.py", *markdown])
-    if full or "CHANGELOG.md" in files or "tools/lint-changelog.py" in files:
-        commands.append(["python3", "tools/lint-changelog.py"])
+    for name, parts in SELF_TESTED.items():
+        if full or any(file.startswith(parts) for file in files):
+            commands.append(["python3", name, "--self-test"])
+    if full or files:
+        commands.extend(SMALL)
+    if full or {"Cargo.toml", "Cargo.lock", "deny.toml"} & set(files):
+        commands.append(["tools/dev", "cargo", "deny", "check", "advisories", "bans", "licenses", "sources"])
+    if full or any(file.startswith(APP) for file in files):
+        commands.append(["tools/dev", "appstreamcli", "validate", "--no-net", f"{APP}.metainfo.xml"])
+        commands.append(["tools/dev", "desktop-file-validate", f"{APP}.desktop"])
+    if scripts := [name for name in shell_scripts() if full or name in files]:
+        commands.append(["tools/dev", "shellcheck", "--", *scripts])
     if full or any(file.startswith(".github/") for file in files) or "tools/zizmor.sh" in files:
         commands.append(["tools/dev", "tools/zizmor.sh"])
+    if full:
+        oldest = tomllib.loads((ROOT / "Cargo.toml").read_text("utf-8"))["workspace"]["package"]["rust-version"]
+        commands.append(["tools/dev", "cargo", f"+{oldest}", "check", "--workspace", "--all-targets", "--locked"])
     return touched, affected, commands
-
-
-def jobs(files):
-    everything = bool(EVERY_JOB & set(files))
-    rust = any(
-        file != TEMPLATE and not file.endswith(".md")
-        and (file.startswith(tuple(BUILT_IN)) or not file.startswith(NO_RUST))
-        for file in files
-    )
-    return {
-        "rust": everything or rust,
-        "texts": everything or rust or TEMPLATE in files or "tools/extract-texts.py" in files,
-        "docs": everything
-        or any(file.endswith(".md") for file in files)
-        or bool({"tools/lint-docs.py", "tools/lint-changelog.py"} & set(files)),
-        "sizes": everything or "tools/lint-size.py" in files or bool(sized(files)),
-        "packaging": everything
-        or "rust-toolchain.toml" in files
-        or any(file.startswith(("packaging/", "tools/")) for file in files),
-        "workflows": everything
-        or "tools/zizmor.sh" in files
-        or any(file.startswith(".github/") for file in files),
-    }
 
 
 def self_test():
     subprocess.run([sys.executable, "-B", "tools/verify/test_verify.py"], cwd=ROOT, check=True)
-    subprocess.run([sys.executable, "-B", "tools/streams/test_streams.py"], cwd=ROOT, check=True)
-    for path in ("crates/coldplate-proto/definitions/octo.json", *DEVICE_DEFINITIONS[1:]):
-        if ["python3", "tools/device-definitions.py", "--check"] not in plan([path])[2]:
-            raise SystemExit(f"changes to {path} must check generated files")
-    texts = ["python3", "tools/extract-texts.py", "--check", "--lint"]
-    if plan([TEMPLATE]) != (set(), [], [texts]):
-        raise SystemExit("template changes should select only the text check")
-    selected = jobs([TEMPLATE])
-    if selected["rust"] or not selected["texts"]:
-        raise SystemExit("template changes should select the CI text job without Rust")
-    for path in ["crates/coldplate-ui/ui/app.slint", "lang/de/LC_MESSAGES/coldplate-ui.po"]:
-        files = [path, TEMPLATE]
-        if not jobs(files)["rust"] or not plan(files)[1] or plan(files) != plan([path]):
-            raise SystemExit(f"the template must preserve the checks for {path}")
+    if plan([])[2] or plan(["README.md"]) != (set(), [], list(SMALL)):
+        raise SystemExit("the small checks should run for every change")
     for path in ("crates/coldplate-views/build.rs", "crates/coldplate-ui/ui/app.slint",
                  "lang/de/LC_MESSAGES/coldplate-ui.po"):
         touched, affected, checks = plan([path])
@@ -266,14 +174,14 @@ def self_test():
             if not any(cmd[:3] == ["tools/dev", "cargo", check] and "coldplate-views" in cmd for cmd in checks):
                 raise SystemExit(f"the views need {check} for {path}")
     commands = plan([], full=True)[2]
-    if plan([TEMPLATE], full=True)[2] != commands:
+    if plan(["README.md"], full=True)[2] != commands:
         raise SystemExit("the full suite must be independent of the diff")
     tests = [cmd for cmd in commands if cmd[:3] == ["tools/dev", "cargo", "test"]]
     if tests != [
         ["tools/dev", "cargo", "test", "--locked", "--no-fail-fast", "--workspace", "--exclude", "coldplate-ui"],
         ["tools/dev", "cargo", "test", "--locked", "--no-fail-fast", "-p", "coldplatectl", "--features", "bench"],
-    ] or commands.count(texts) != 1:
-        raise SystemExit("full checks should run workspace, bench and text checks once each")
+    ] or any(commands.count(small) != 1 for small in SMALL):
+        raise SystemExit("full checks should run workspace, bench and small checks once each")
     for path, expected in [
         ("crates/coldplate-ui/ui/app.slint", []),
         ("crates/coldplate-engine/src/lib.rs", [["-p", "coldplate-engine"]]),
@@ -281,8 +189,7 @@ def self_test():
         tests = [cmd[5:] for cmd in plan([path])[2] if cmd[:3] == ["tools/dev", "cargo", "test"]]
         if tests != expected:
             raise SystemExit(f"unexpected test targets for {path}: {tests}")
-    subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", "tools/roadmap"], cwd=ROOT, check=True)
-    print("template, mixed changes and full checks: fine")
+    print("affected and full checks: fine")
 
 
 def main():
@@ -290,14 +197,13 @@ def main():
         description="Run affected checks or the full local suite.",
         epilog=(
             "Uncommitted and untracked files count, and a renamed file under both its names. A changed "
-            "crate brings the lints and tests of every crate that uses it. Changes under lang/ except "
-            "the template count as coldplate-i18n and coldplate-views, "
+            "crate brings the lints and tests of every crate that uses it. Changes under lang/ "
+            "count as coldplate-i18n and coldplate-views, "
             "a file a crate builds in from packaging/ or assets/ as that crate, and Cargo.toml, Cargo.lock "
             "or clippy.toml bring every crate. fuzz/ and the code it reads bring the lints of the fuzz "
-            "targets. A changed file that tools/lint-comments.py or tools/lint-size.py reads brings that "
-            "lint. A Rust file, a Cargo.toml, a clippy.toml, or a file in .github/, .cargo/ or tools/ "
-            "brings tools/lint-writes.py. Cargo runs in the coldplate-dev container (tools/dev). Needs "
-            "Python 3.11 and git."
+            "targets. The small checks read the whole tree every time. A tool's own test runs when the tool "
+            "changes. The full suite also builds with the oldest supported Rust version. Cargo runs in the "
+            "coldplate-dev container (tools/dev). Needs Python 3.11 and git."
         ),
     )
     parser.add_argument("ref", nargs="?", help="compare with the merge base with this; origin/main if left out")
@@ -305,7 +211,6 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--full", action="store_true", help="run the full suite instead of the affected subset")
     mode.add_argument("--self-test", action="store_true", help="check the selection rules and exit")
-    mode.add_argument("--jobs", action="store_true", help="print the CI jobs the change needs and run nothing")
     parser.add_argument("--fresh", action="store_true", help="repeat checks even with matching local evidence")
     arguments = parser.parse_args()
     if arguments.full and arguments.ref is not None:
@@ -319,10 +224,6 @@ def main():
     except subprocess.CalledProcessError as error:
         print(f"check-changed: git failed: {error.stderr.strip()}", file=sys.stderr)
         return 2
-    if arguments.jobs:
-        for name, needed in jobs(files).items():
-            print(f"{name}={'true' if needed else 'false'}")
-        return 0
     touched, affected, commands = plan(files, full=arguments.full)
     if arguments.full:
         print("Full local suite")

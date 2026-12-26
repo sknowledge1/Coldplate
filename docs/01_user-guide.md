@@ -276,7 +276,7 @@ profile changes and leave device settings alone.
 | Device | Before applying a change |
 |---|---|
 | [QUADRO](devices/guide/quadro.md) | Pump limits, names, effects and software sensors |
-| [aquaero 5 and 6](devices/guide/aquaero.md) | Output wiring, shared controllers, assignments and software sensors |
+| [aquaero 4, 5 and 6](devices/guide/aquaero.md) | Output wiring, shared controllers, assignments and software sensors |
 | [aquastream XT](devices/guide/aquastream-xt.md) | Manual fan power |
 | [D5 NEXT](devices/guide/d5next.md) | Calibration, alarms, flow mode, pump and fan control |
 | [high flow NEXT](devices/guide/highflow.md) | Signal cable, alarms, standby, USB current and counters |
@@ -333,6 +333,7 @@ Open one and choose **Ask for This Page**. The device report then names it.
 | OCTO | Only the OCTO imports backups from the Windows software. The Windows software cannot read Coldplate's device backups. |
 | QUADRO | No profile switching, effects beyond the six recorded, or non-temperature feeds. |
 | aquaero 5 and 6 | No general restore, aquabus setup, alarm edits or PID tuning. Fans cannot move to a two-point controller. |
+| aquaero 4 | Readings only, never tried on a real unit. **Set power** is a stored setting, not a measured output. It is for display, logs and notices and controls nothing in Coldplate. See [aquaero 4](devices/guide/aquaero.md#aquaero-4). |
 | D5 NEXT | No changes to temperature sources. No flow calibration. No software feeds. Lighting covers only the pump's own LEDs, with 14 effects. The other seven controllers and the LED ranges cannot be changed. |
 | high flow NEXT and farbwerk 360 | No device profiles or software feeds. |
 | AMPINEL | Readings only. The six channel numbers follow report order. Their physical positions are unknown. No alarm or protection settings. |
@@ -340,7 +341,7 @@ Open one and choose **Ask for This Page**. The device report then names it.
 | high flow USB and mps flow | Readings only. Direct USB needs a named meter and unique serial. For generic MPS use Linux readings. |
 | aquastream ULTIMATE and XT, poweradjust 3 | Readings only, except the XT's manual fan power. The XT shows its other saved settings read-only, with the pump mode as a raw byte. ULTIMATE flow can be calculated. XT readings depend on edition. |
 | LEAKSHIELD | No mode, alarm or other settings changes. |
-| aquaero 4, aquaduct, tubemeter and multiswitch | USB details only. VISION is recognised only. |
+| aquaduct, tubemeter and multiswitch | USB details only. VISION is recognised only. |
 | Not recognised yet | [What has been tested](../TESTED.md) lists every device. |
 
 Coldplate leaves out firmware updates and factory reset.

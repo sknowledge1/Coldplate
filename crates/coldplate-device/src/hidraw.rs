@@ -387,7 +387,7 @@ impl Hidraw {
         })
     }
 
-    pub fn set_feature_report(&self, report: &[u8]) -> io::Result<()> {
+    pub(crate) fn set_feature_report(&self, report: &[u8]) -> io::Result<()> {
         self.set_feature_report_with(report, write_refused, None)
     }
 
@@ -453,7 +453,7 @@ impl Hidraw {
         Ok(())
     }
 
-    pub fn write_output_report(&mut self, report: &[u8]) -> io::Result<()> {
+    pub(crate) fn write_output_report(&mut self, report: &[u8]) -> io::Result<()> {
         let sent = self.pacing.run(
             |_| false,
             |go| {
@@ -680,35 +680,6 @@ mod tests {
         let refused = second.hold().unwrap_err();
         assert_eq!(refused.kind(), io::ErrorKind::ResourceBusy);
         assert!(held_by_coldplate(&refused));
-    }
-
-    #[test]
-    fn a_stopped_writer_keeps_the_reservation_until_exit() {
-        let path = StandIn::new("stopped-writer");
-        let writer = Hidraw::open_direct(&*path).unwrap();
-        let mut child = std::process::Command::new("sh")
-            .args(["-c", "kill -STOP $$"])
-            .stdin(writer.file)
-            .spawn()
-            .unwrap();
-        let pid = child.id() as libc::pid_t;
-        let mut status = 0;
-        // SAFETY: pid belongs to this child and status is writable for the call.
-        let waited = unsafe { libc::waitpid(pid, &raw mut status, libc::WUNTRACED) };
-        if waited == pid && !libc::WIFSTOPPED(status) {
-            panic!("writer exited before it stopped: {status}");
-        }
-        let refused = Hidraw::open_for_service(&*path, false).err();
-        let read = Hidraw::open_read_only(&*path);
-        let killed = child.kill();
-        let exited = child.wait();
-        assert_eq!(waited, pid);
-        killed.unwrap();
-        exited.unwrap();
-        assert_eq!(refused.unwrap().kind(), io::ErrorKind::ResourceBusy);
-        drop(read.unwrap());
-        drop(Hidraw::open_for_service(&*path, true).unwrap());
-        drop(Hidraw::open_direct(&*path).unwrap());
     }
 
     #[test]

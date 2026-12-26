@@ -65,10 +65,3 @@ is the newest. 0.6.1 comes from `maintenance/0.6`, a branch from `v0.6.0`.
 
 The device collector is released from [its own repository](https://github.com/sknowledge1/Coldplate_collector), signed with
 the same key.
-
-## A defect found on the day
-
-Give time estimates before the owner chooses to fix, list or defer each defect.
-Start approved fixes together on separate branches from `main`. Open each
-pull request as soon as it is ready. Update write checks alongside the code.
-They must reject unknown formats immediately.
