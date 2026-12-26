@@ -538,6 +538,7 @@ export component PumpOutput inherits VerticalLayout {
         folded <=> root.mode-folded;
         session: root.setup.session * 20;
         setup: root.output;
+        input: root.pump ? App.d5-readings.pump-input : App.d5-readings.fan-input;
         source-warning: root.missing;
         speed-problem: root.setup.speed-problem;
         has-flow: root.pump && App.can-edit-d5-pages;
@@ -552,6 +553,7 @@ export component PumpOutput inherits VerticalLayout {
         foldable: true;
         folded <=> root.mode-folded;
         setup: root.output;
+        input: root.pump ? App.d5-readings.pump-input : App.d5-readings.fan-input;
         source-warning: root.missing;
         has-flow: root.pump;
         measured-flow: App.d5-readings.flow;

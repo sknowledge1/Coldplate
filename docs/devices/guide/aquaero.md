@@ -11,6 +11,17 @@
 | aquaero Flow 2 | Under **Sensors**, Flow 2 also reads zero while its input is switched off. Coldplate cannot tell the two apart. A note under a zero reading says so. Check the input setting on the aquaero and whether coolant flows. |
 | Shared controllers | Check both preset groups and powers before joining or splitting. A preset, PID target or curve point can affect four local fans and aquabus fan slots 5 to 12. Higher temperatures can delay cooling. Below Start, the controller may keep point 1's output. Even positive power can stall fans. Controller edits need known assignments and local DC or PWM fans. With aquabus slots on the controller, a second switch names each slot. Coldplate cannot tell what a slot drives. Curves and targets need a live reading from their temperature source. |
 
+## Controllers
+
+**Controllers** opens with **All in use**. It lists each controller that drives
+a fan, with its source and the speed, voltage and output of its fans. Choose
+one to open it in its group. **Show → All in use** goes back.
+
+- A curve shows its start temperature, a PID controller its target and a preset
+  its power. Coldplate can read only the source of a two-point controller.
+- Controllers without a fan are listed in their group under **No fan assigned**.
+- The aquaero does not report a controller's own output.
+
 ## Timeout and fallback of a software sensor
 
 When no new value arrives within the timeout, the aquaero uses the

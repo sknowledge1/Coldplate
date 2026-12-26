@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use coldplate_ipc::aquaero::{
     AssignmentChange, AssignmentEdit, Control, ControllerEdit, Mode, ModeChange, ModeEdit, Output,
     PointChange, PointEdit, PointField, PresetEdit, SharedAssignmentEdit, SharedPointChange,
@@ -10,7 +12,7 @@ use coldplate_ipc::{AquaeroStatus, Request};
 use coldplate_proto::aquaero::{
     FLAG_FUSE, FLAG_HOLD_MINIMUM_POWER, FLAG_START_BOOST, TemperatureSource, USB_PRODUCT_ID,
 };
-use slint::{ComponentHandle, Model, ModelRc, SharedString};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use super::{Awaiting, Controller};
 
@@ -19,6 +21,7 @@ mod backup;
 mod changes;
 mod feeds;
 mod follow;
+mod in_use;
 mod moves;
 mod software;
 use crate::{
@@ -50,6 +53,7 @@ pub(super) struct State {
     confirmed: Option<Edit>,
     pub(super) feeds: Vec<coldplate_ipc::aquaero::Feeds>,
     feed_draft: Option<coldplate_ipc::quadro::Feed>,
+    source_readings: Rc<VecModel<SharedString>>,
 }
 
 pub(super) fn slot(id: &str) -> Option<&str> {
@@ -831,6 +835,7 @@ fn stored_controllers(
         undo_curve: undo.map_or(0, |i| i as i32 + 1),
         first_curve: first as i32,
         curves: curves.as_slice().into(),
+        in_use: in_use::rows(snapshot, fahrenheit).as_slice().into(),
         targets: bank_of(&targets),
         two_point: bank_of(&two_point),
         presets: bank_of(&presets),
@@ -1238,6 +1243,7 @@ impl Controller {
             let app = window.global::<App>();
             app.set_aquaero_setup(AquaeroSetup::default());
             app.set_aquaero_feed(SensorFeed::default());
+            self.show_aquaero_sources(&app);
         }
     }
 
@@ -1287,21 +1293,27 @@ impl Controller {
         } else if let Some(source) = self.aquaero.review.and_then(Edit::live_source) {
             app.set_aquaero_live_input(self.live_aquaero_input(source).unwrap_or_default().into());
         }
+        self.show_aquaero_sources(app);
     }
 
-    fn live_aquaero_input(&self, source: u16) -> Option<String> {
+    fn aquaero_source_value(&self, source: u16) -> Option<f64> {
         let serial = &self.aquaero.selected.as_ref()?.serial;
         let device = coldplate_engine::readings::Source::aquaero_usb(serial, "aquaero");
         let slot = match TemperatureSource::from_raw(source)? {
             TemperatureSource::Software(n) => format!("soft{n}"),
             TemperatureSource::Input(n) | TemperatureSource::Expansion(n) => format!("temp{n}"),
-            TemperatureSource::Virtual(_) => return None,
+            TemperatureSource::Virtual(n) => format!("virtual{n}"),
         };
-        let value = self.reading_raw(&format!("host/{}{slot}", device.prefix))?;
-        let raw = i16::try_from((value * 100.0).round() as i64).ok()?;
-        if raw == i16::MAX {
+        self.reading_raw(&format!("host/{}{slot}", device.prefix))
+            .filter(|value| (value * 100.0).round() != f64::from(i16::MAX))
+    }
+
+    fn live_aquaero_input(&self, source: u16) -> Option<String> {
+        if let TemperatureSource::Virtual(_) = TemperatureSource::from_raw(source)? {
             return None;
         }
+        let value = self.aquaero_source_value(source)?;
+        let raw = i16::try_from((value * 100.0).round() as i64).ok()?;
         let fahrenheit = self.play.ui.temperature == super::settings::TemperatureUnit::Fahrenheit;
         Some(degrees(source, raw, fahrenheit))
     }
@@ -2364,5 +2376,6 @@ impl Controller {
             fans: fan_rows(snapshot, fahrenheit).as_slice().into(),
             ..setup
         });
+        self.show_aquaero_sources(&app);
     }
 }
