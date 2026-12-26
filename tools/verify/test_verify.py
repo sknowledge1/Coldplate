@@ -6,8 +6,17 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
 
+import demo
 import fuzz
 import proof
+
+
+class Demo(unittest.TestCase):
+    def test_cancel_must_preserve_the_selection(self):
+        win = Mock()
+        win.wait.return_value.states = []
+        with self.assertRaisesRegex(AssertionError, "Sensor 2"):
+            demo.curve(win, "en")
 
 
 class Files(unittest.TestCase):
