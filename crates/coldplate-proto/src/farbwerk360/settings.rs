@@ -2,6 +2,8 @@ use std::cmp::Reverse;
 use std::fmt;
 use std::str::FromStr;
 
+use coldplate_i18n::trf;
+
 use super::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, TemperatureSensor};
 use crate::checksum::{report_checksum_is_valid, seal_report};
 use crate::octo::{self, Effect, brightness_byte, format_decimal, parse_decimal};
@@ -431,11 +433,11 @@ impl fmt::Display for SetError {
             Self::OutOfRange { setting, value } => {
                 write!(f, "{setting} cannot be set to {value}")
             }
-            Self::NotInUse(controller) => write!(
-                f,
-                "LED controller {} is not in use; adding controllers is not built yet",
-                controller.number()
-            ),
+            // i18n: error printed by coldplatectl; {0} is a controller number from 1 to 20
+            Self::NotInUse(controller) => f.write_str(&trf(
+                "LED controller {0} is not in use. To add one, duplicate a controller that is in use. The copy goes into the next empty slot.",
+                &[&controller.number()],
+            )),
             Self::NotBlank(controller) => write!(
                 f,
                 "LED controller {} is not empty, so nothing is copied into it",
