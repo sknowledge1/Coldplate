@@ -25,7 +25,7 @@ def visible_lines(text):
             yield raw
 
 
-BLOCK = re.compile(r"\s*(?:[-*+]\s|\d+[.)]\s|[#>|<]|`{3}|~{3}|\[[^\]]+\]:)")
+BLOCK = re.compile(r"\s*(?:[-*+]\s|\d+[.)]\s|#{1,6}\s|[>|<]|`{3}|~{3}|\[[^\]]+\]:)")
 
 
 def wrapped(text):
@@ -34,7 +34,7 @@ def wrapped(text):
     lines = text.splitlines()
     return any(
         above.strip() and below.strip()
-        and not re.match(r"\s*[#|<]", above) and not BLOCK.match(below)
+        and not re.match(r"\s*(?:#{1,6}\s|[|<])", above) and not BLOCK.match(below)
         and not above.endswith(("  ", "\\"))
         for above, below in zip(lines, lines[1:])
     )
