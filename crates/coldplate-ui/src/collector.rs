@@ -80,10 +80,6 @@ fn show_seen(window: &AppWindow, seen: &Seen) {
         Offer::Download => tr(
             "Coldplate downloads the collector from GitHub and looks for a newer version each time you open it. Nothing about your devices is sent for this.",
         ),
-        // i18n: keep "x86_64.AppImage" as it is, it is the end of a file's name
-        Offer::Store => tr(
-            "This package cannot download the collector. Download the file ending in x86_64.AppImage from the collector's page.",
-        ),
         Offer::NoProgram => tr(
             "There is no collector download for this processor. The collector's page has its source.",
         ),
@@ -203,11 +199,6 @@ fn get(demo: bool, step: impl FnMut(Step)) -> Result<Ready, String> {
     }
     match engine::offer() {
         Offer::Download => engine::Collector::own()?.get(step),
-        // i18n: {0} is the address of a page on GitHub
-        Offer::Store => Err(trf(
-            "This package cannot download the collector. Get it from {0}",
-            &[&NEWEST],
-        )),
         // i18n: {0} is the address of a page on GitHub
         Offer::NoProgram => Err(trf(
             "There is no collector download for this processor. Its source is at {0}",
@@ -358,7 +349,7 @@ pub fn connect(window: &AppWindow) {
 pub fn page_address() -> &'static str {
     match engine::offer() {
         Offer::NoProgram => REPOSITORY,
-        Offer::Download | Offer::Store => NEWEST,
+        Offer::Download => NEWEST,
     }
 }
 

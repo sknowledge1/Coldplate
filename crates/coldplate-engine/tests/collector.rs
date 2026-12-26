@@ -7,8 +7,11 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 use aws_lc_rs::digest::{SHA256, digest};
-use coldplate_engine::collector::{Collector, Ready, Step, remove, unfinished};
+use coldplate_engine::collector::{Collector, Offer, Ready, Step, offer, remove, unfinished};
+use coldplate_engine::update::from_store;
+use coldplate_ipc::APP_ID;
 use coldplate_ipc::collector::{Shelf, hexadecimal, program_name, sums_name};
+use coldplate_ipc::package::Kind;
 use semver::Version;
 use serde_json::json;
 
@@ -178,6 +181,41 @@ impl Bench {
     fn versions(&self) -> Vec<String> {
         let versions = self.shelf.versions();
         versions.iter().map(ToString::to_string).collect()
+    }
+}
+
+#[test]
+fn every_package_offers_the_same_collector() {
+    const PACKAGE: &str = "COLDPLATE_TEST_PACKAGE";
+    if let Ok(package) = std::env::var(PACKAGE) {
+        assert_eq!(from_store(), package == "Flatpak");
+        let kind = Kind::own().map_or("none", Kind::name);
+        assert_eq!(kind, package);
+        let known = std::env::consts::ARCH == "x86_64";
+        assert_eq!(offer() == Offer::Download, known, "{package}");
+        return;
+    }
+    let own = std::env::current_exe().unwrap();
+    let packages: [(&str, &[(&str, &Path)]); 3] = [
+        ("none", &[]),
+        (
+            "AppImage",
+            &[("APPIMAGE", &own), ("APPDIR", own.parent().unwrap())],
+        ),
+        ("Flatpak", &[("FLATPAK_ID", Path::new(APP_ID))]),
+    ];
+    for (package, set) in packages {
+        let mut here = std::process::Command::new(&own);
+        for name in ["APPIMAGE", "APPDIR", "FLATPAK_ID"] {
+            here.env_remove(name);
+        }
+        let told = here
+            .args(["--exact", "every_package_offers_the_same_collector"])
+            .env(PACKAGE, package)
+            .envs(set.iter().copied())
+            .output()
+            .unwrap();
+        assert!(told.status.success(), "{package}: {told:?}");
     }
 }
 

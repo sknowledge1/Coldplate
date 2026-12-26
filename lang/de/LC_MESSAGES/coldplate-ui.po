@@ -16707,16 +16707,6 @@ msgstr "Dieser Ausgang treibt eine Pumpe an"
 msgid "This override follows values of the automation. Change it in the Coldplate window."
 msgstr "Diese Übersteuerung folgt Werten der Automatisierung. Ändern Sie sie im Coldplate-Fenster."
 
-#. keep "x86_64.AppImage" as it is, it is the end of a file's name
-#: crates/coldplate-ui/src/collector.rs
-msgid "This package cannot download the collector. Download the file ending in x86_64.AppImage from the collector's page."
-msgstr "Dieses Paket kann den Gerätesammler nicht herunterladen. Laden Sie auf der Seite des Sammlers die Datei herunter, die auf x86_64.AppImage endet."
-
-#. {0} is the address of a page on GitHub
-#: crates/coldplate-ui/src/collector.rs
-msgid "This package cannot download the collector. Get it from {0}"
-msgstr "Dieses Paket kann den Gerätesammler nicht herunterladen. Sie finden ihn unter {0}"
-
 #. beside another OCTO in a list on the web page
 #: crates/coldplate-engine/src/web/devices.rs
 msgid "This page controls one OCTO. Open this one separately in the Coldplate window to give it its own web page."

@@ -6,7 +6,6 @@ use coldplate_ipc::folders::write_synced;
 use coldplate_ipc::i18n::{tr, trf};
 use semver::Version;
 
-use crate::update::from_store;
 use crate::update::release::{Asset, GitHub, RELEASE_KEY, Refused, Release, signed};
 
 const RELEASES: &str =
@@ -15,17 +14,14 @@ const RELEASES: &str =
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Offer {
     Download,
-    Store,
     NoProgram,
 }
 
 pub fn offer() -> Offer {
-    if env::consts::ARCH != "x86_64" {
-        Offer::NoProgram
-    } else if from_store() {
-        Offer::Store
-    } else {
+    if env::consts::ARCH == "x86_64" {
         Offer::Download
+    } else {
+        Offer::NoProgram
     }
 }
 

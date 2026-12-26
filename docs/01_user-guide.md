@@ -316,9 +316,9 @@ until you choose it.
 If a test did not finish, the page says so. Open the collector to put your
 settings back. **Remove the Download** stays off until then.
 
-A Flatpak from a store and computers without an x86-64 processor get no
-download. The page says where to find the collector. In any Flatpak, use
-the collector's own AppImage for the optional tests.
+Computers without an x86-64 processor get no download. The page says where
+to find the collector. In a Flatpak, use the collector's own AppImage for
+the optional tests.
 
 ### Not there yet
 

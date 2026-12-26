@@ -537,6 +537,7 @@ It runs only after a press in the window or with `coldplate --collect`:
 | [Folder](../crates/coldplate-ipc/src/collector.rs) | `collector/` in Coldplate's data folder. A lock lets one download run at a time across windows |
 | Start | With the window's language, design, demo setting and the name of a page the user asks for. Coldplate's own AppImage variables are left out |
 | Without GitHub | The copy on disk starts, and the page says why it is not newer |
+| In a Flatpak | It unpacks and runs inside the sandbox. Nothing is asked of the host, so it is the same in the bundle and in a store's build |
 
 A test's login start names the file it came from. So older files stay until
 the newest collector says with `--status` that no test is unfinished. A file
