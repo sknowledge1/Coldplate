@@ -82,6 +82,7 @@ export component Picker inherits Rectangle {
     in property <bool> enabled: true;
     in property <length> list-width: 160px;
     callback chosen(index: int);
+    in-out property <bool> by-keys <=> keys.by-keys;
     property <string> chosen-detail: root.choice >= 0 && root.choice < root.details.length ? root.details[root.choice] : "";
     property <int> cursor;
 

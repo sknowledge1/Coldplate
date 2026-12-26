@@ -32,7 +32,7 @@ export component KeyFocus inherits FocusScope {
     in property <bool> on-card;
     in property <length> ring-radius: 3px;
     in property <length> ring-gap: 2px;
-    property <bool> by-keys;
+    in-out property <bool> by-keys;
     out property <bool> keyboard: self.has-focus && self.by-keys;
     callback activate();
     callback shift(dx: int, dy: int);

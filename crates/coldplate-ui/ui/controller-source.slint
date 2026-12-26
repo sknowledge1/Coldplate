@@ -20,6 +20,7 @@ export component SensorPicker inherits Rectangle {
     pure callback value-at(int) -> string;
     pure callback selected-at(int) -> bool;
     callback chosen(int);
+    in-out property <bool> by-keys <=> keys.by-keys;
     property <int> cursor: -1;
 
     height: root.compact ? 25px : 33px;
