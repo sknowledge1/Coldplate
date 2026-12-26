@@ -37,90 +37,29 @@ mkdir -p "$out"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-help=$("$bin" --help)
-pages="${PAGES:-$(awk '
-    /^ +--page / { on = 1; next }
-    on && /^ +--/ { exit }
-    on && $1 == "-" { sub(/:$/, "", $2); print $2 }' <<< "$help")}"
-[ -n "$pages" ] || { echo "page-pictures: $bin --help names no pages" >&2; exit 1; }
-
-if [[ "$pages" == *other-device* ]]; then
-    pages+=" aquaero"
-    if [[ "$help" == *"read-only aquaero 5 at --other 3"* ]]; then
-        pages+=" aquaero-pair-overview aquaero-pair-outputs aquaero-pair-controllers"
-    fi
-    if [[ "$help" == *"--demo-aquaero shared-preset"* ]]; then
-        pages+=" aquaero-shared-preset aquaero-shared-assignment"
-    fi
-    if [[ "$help" == *"--demo-aquaero shared-target"* ]]; then
-        pages+=" aquaero-shared-target"
-    fi
-    if [[ "$help" == *"--demo-aquaero shared-curve"* ]]; then
-        pages+=" aquaero-shared-curve"
-    fi
-    if [[ "$help" == *"overview can show an aquaero"* ]]; then
-        pages+=" aquaero-overview"
-    fi
-    if [[ "$help" == *"13 aquaero 4"* ]]; then
-        pages+=" aquaero4 aquaduct-iii aquaduct-iv tubemeter multiswitch"
-    fi
-    if [[ "$help" == *"poweradjust 3, aquaero 4, high flow USB"* ]]; then
-        pages+=" aquaero4-sensors aquaero4-details aquaero4-overview"
-    fi
-    if [[ "$help" == *"12 farbwerk"* ]]; then
-        pages+=" farbwerk-usb-sensors farbwerk-usb-details farbwerk-usb-overview"
-    fi
-    if [[ "$help" == *"10 high flow USB"* ]]; then
-        pages+=" highflow-usb-sensors highflow-usb-details highflow-usb-overview mps-sensors mps-details"
-    fi
-    if [[ "$help" == *"18 AMPINEL"* ]]; then
-        pages+=" ampinel-sensors ampinel-details ampinel-overview"
-    fi
-    if [[ "$help" == *"9 poweradjust 3"* ]]; then
-        pages+=" poweradjust3-sensors poweradjust3-details poweradjust3-overview"
-    fi
-    if [[ "$help" == *"8 aquastream XT"* ]]; then
-        pages+=" aquastream-xt-sensors aquastream-xt-details aquastream-xt-overview"
-    fi
-    if [[ "$help" == *"7 aquastream ULTIMATE"* ]]; then
-        pages+=" aquastream-sensors aquastream-details aquastream-overview"
-    fi
-    if [[ "$help" == *"high flow NEXT or farbwerk 360"* ]]; then
-        pages+=" highflow-overview farbwerk360-overview"
-    fi
-    if [[ "$help" == *"6 farbwerk 360"* ]]; then
-        pages+=" farbwerk360-sensors farbwerk360-rgbpx farbwerk360-backup"
-    fi
-    if [[ "$help" == *"5 high flow NEXT"* ]]; then
-        pages+=" highflow-sensors highflow-alarms highflow-rgbpx highflow-names highflow-backup"
-        if [[ "$pages" != *usb-current* ]]; then
-            pages+=" usb-current"
-        fi
-        if [[ "$pages" != *aquabus* ]]; then
-            pages+=" aquabus"
-        fi
-        if [[ "$pages" != *standby* ]]; then
-            pages+=" standby"
-        fi
-        if [[ "$pages" != *display* ]]; then
-            pages+=" display"
-        fi
-    fi
-    if [[ "$help" == *--demo-quadros* ]]; then
-        pages+=" quadro leakshield-sensors d5next-sensors d5next-fan d5next-alarms d5next-rgbpx d5next-backup"
-        if [[ "$pages" != *pump* ]]; then
-            pages+=" pump"
-        fi
-        if [[ "$help" == *"other-device, overview,"* ]]; then
-            pages+=" quadro-overview leakshield-details aquaero-sensors aquaero-details"
-        fi
-        if [[ "$help" == *"The overview can show"* ]]; then
-            pages+=" d5next-overview leakshield-overview"
-        fi
-        if [[ "$help" == *"1 to 4 for QUADRO"* ]]; then
-            pages+=" quadro-curve quadro-sensors quadro-details quadro-rgbpx quadro-aquabus"
-        fi
-    fi
+pages="${PAGES:-}"
+if [ -z "$pages" ]; then
+    pages=$("$bin" --help | awk '
+        /^ +--page / { on = 1; next }
+        on && /^ +--/ { exit }
+        on && $1 == "-" { sub(/:$/, "", $2); print $2 }')
+    [ -n "$pages" ] || { echo "page-pictures: $bin --help names no pages" >&2; exit 1; }
+    pages+=" aquaero aquaero-overview aquaero-sensors aquaero-details
+        aquaero-pair-overview aquaero-pair-outputs aquaero-pair-controllers
+        aquaero-shared-preset aquaero-shared-assignment aquaero-shared-target aquaero-shared-curve
+        aquaero4 aquaero4-sensors aquaero4-details aquaero4-overview
+        aquaduct-iii aquaduct-iv tubemeter multiswitch
+        farbwerk-usb-sensors farbwerk-usb-details farbwerk-usb-overview
+        highflow-usb-sensors highflow-usb-details highflow-usb-overview mps-sensors mps-details
+        ampinel-sensors ampinel-details ampinel-overview
+        poweradjust3-sensors poweradjust3-details poweradjust3-overview
+        aquastream-xt-sensors aquastream-xt-details aquastream-xt-overview
+        aquastream-sensors aquastream-details aquastream-overview
+        farbwerk360-overview farbwerk360-sensors farbwerk360-rgbpx farbwerk360-backup
+        highflow-overview highflow-sensors highflow-alarms highflow-rgbpx highflow-names highflow-backup
+        d5next-overview d5next-sensors d5next-fan d5next-alarms d5next-rgbpx d5next-backup
+        leakshield-overview leakshield-sensors leakshield-details
+        quadro quadro-overview quadro-curve quadro-sensors quadro-details quadro-rgbpx quadro-aquabus"
 fi
 
 draw() {
@@ -195,20 +134,10 @@ for page in $pages; do
         aquastream-overview) args=(--page overview --other 7 --size 1350x910) ;;
         d5next-sensors) args=(--page sensors --other 4 --size 1350x1030) ;;
         d5next-backup) args=(--page system --other 4 --size 1350x1310) ;;
-        d5next-rgbpx)
-            view=system
-            if [[ "$help" == *"D5 NEXT lighting"* ]]; then view=rgbpx; fi
-            args=(--page "$view" --other 4 --size 1350x1240)
-            ;;
-        pump|d5next-fan|d5next-alarms)
-            if [[ "$page" == pump ]]; then page=d5next-pump; fi
-            view=sensors
-            if [[ "$help" == *"pump, fans"* ]]; then
-                view="${page#d5next-}"
-                if [[ "$view" == fan ]]; then view=fans; fi
-            fi
-            args=(--page "$view" --other 4 --size 1350x1030)
-            ;;
+        d5next-rgbpx) args=(--page rgbpx --other 4 --size 1350x1240) ;;
+        pump) page=d5next-pump; args=(--page pump --other 4 --size 1350x1030) ;;
+        d5next-fan) args=(--page fans --other 4 --size 1350x1030) ;;
+        d5next-alarms) args=(--page alarms --other 4 --size 1350x1030) ;;
         leakshield-sensors) args=(--page sensors --other 1 --size 1350x1250) ;;
         quadro) args=(--page other-device --other 3 --demo-quadros 2) ;;
         d5next-overview) args=(--page overview --other 4 --size 1350x910) ;;
@@ -224,52 +153,16 @@ for page in $pages; do
         farbwerk360-rgbpx) args=(--page rgbpx --other 6 --size 1350x1280) ;;
         highflow-sensors) args=(--page sensors --other 5 --size 1350x1560) ;;
         highflow-backup) args=(--page system --other 5 --size 1350x1370) ;;
-        highflow-names)
-            view=system
-            if [[ "$help" == *"Edit the channel names of a high flow NEXT"* ]]; then view=names; fi
-            args=(--page "$view" --other 5 --size 1350x1150)
-            ;;
-        highflow-rgbpx)
-            view=system
-            if [[ "$help" == *"Set RGBpx on a high flow NEXT"* ]]; then view=rgbpx; fi
-            args=(--page "$view" --other 5 --size 1350x1430)
-            ;;
-        highflow-alarms)
-            view=system
-            if [[ "$help" == *"display, alarms or system"* ]]; then view=alarms; fi
-            args=(--page "$view" --other 5 --size 1350x1430)
-            ;;
-        usb-current)
-            view=system
-            if [[ "$help" == *"Set the USB current limit of a high flow NEXT"* ]]; then view=usb-current; fi
-            args=(--page "$view" --other 5 --size 1350x930)
-            ;;
-        aquabus)
-            view=system
-            if [[ "$help" == *"Set the aquabus address of a high flow NEXT"* ]]; then view=aquabus; fi
-            args=(--page "$view" --other 5 --size 1350x930)
-            ;;
-        standby)
-            view=system
-            if [[ "$help" == *"Set standby on a high flow NEXT"* ]]; then view=standby; fi
-            args=(--page "$view" --other 5 --size 1350x930)
-            ;;
-        display)
-            view=system
-            if [[ "$help" == *"Set the display of a high flow NEXT"* ]]; then view=display; fi
-            args=(--page "$view" --other 5 --size 1350x1570)
-            ;;
-        quadro-aquabus)
-            view=system
-            if [[ "$help" == *"Set the aquabus address of a high flow NEXT or QUADRO"* ]]; then view=aquabus; fi
-            args=(--page "$view" --other 3 --demo-quadros 2 --size 1350x930)
-            ;;
+        highflow-names) args=(--page names --other 5 --size 1350x1150) ;;
+        highflow-rgbpx) args=(--page rgbpx --other 5 --size 1350x1430) ;;
+        highflow-alarms) args=(--page alarms --other 5 --size 1350x1430) ;;
+        usb-current) args=(--page usb-current --other 5 --size 1350x930) ;;
+        aquabus) args=(--page aquabus --other 5 --size 1350x930) ;;
+        standby) args=(--page standby --other 5 --size 1350x930) ;;
+        display) args=(--page display --other 5 --size 1350x1570) ;;
+        quadro-aquabus) args=(--page system --other 3 --demo-quadros 2 --size 1350x930) ;;
         quadro-details) args=(--page system --other 3 --demo-quadros 2) ;;
-        quadro-rgbpx)
-            view=system
-            if [[ "$help" == *"names, rgbpx"* ]]; then view=rgbpx; fi
-            args=(--page "$view" --other 3 --demo-quadros 2 --size 1350x1020)
-            ;;
+        quadro-rgbpx) args=(--page rgbpx --other 3 --demo-quadros 2 --size 1350x1020) ;;
     esac
     if [ -z "${named[$page]:-}" ]; then
         named[$page]=1

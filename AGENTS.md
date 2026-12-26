@@ -76,7 +76,7 @@ permissions or shared state, check the whole table. Explain any gap once.
 | The demo device | Does `--demo` answer it as the device would? |
 | The way back | Can what is switched on be seen and switched off? |
 | The Flatpak | Does it work in the sandbox, or say what to do instead? |
-| Texts | Are they marked, and is `lang/coldplate-ui.pot` in step? |
+| Texts | Are they marked? |
 | `TESTED.md` and the docs | Are they still true? |
 
 ## Code

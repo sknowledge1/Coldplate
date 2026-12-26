@@ -37,20 +37,17 @@ Would someone recognise the page and use the same steps?
 
 ## In the pull request
 
-Keep the six lines under **Interface parity** in the
-[template](../.github/pull_request_template.md). Answer each on its line.
-Here is an example for a change under review.
+Say under **What this changes** which steps you compared, what someone
+now sees and when a setting takes effect. Then answer the three lines
+below it in the [template](../.github/pull_request_template.md):
 
-- Workflow: OCTO Fans, choosing a curve source.
-- Reference: Observed the source picker on a virtual OCTO.
-- Behaviour: The right panel shows a tile per sensor and marks an empty source.
-- Remaining differences: The icons and theme colours follow KDE.
-- Verification: Tried selection and cancellation in both demo themes.
-- Missing evidence: The manual does not show what happens after a disconnect.
+- **Reference:** what you compared with, such as a page on a virtual OCTO.
+- **Remaining differences:** what still differs, and why.
+- **Missing evidence:** what nobody could see in the Windows software.
 
 Use “None” where appropriate. If you cannot see the reference, say so
 under **Reference** and name the comparison a maintainer needs to make.
-For a change that leaves the window alone, replace the list with
+For a change that leaves the window alone, replace the lines with
 “No window change.” Run the [description check](../CONTRIBUTING.md#before-you-open-a-pull-request).
 
 ## Independent review

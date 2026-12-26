@@ -1,5 +1,5 @@
 use coldplate_proto::checksum::seal_report;
-use coldplate_proto::{octo, quadro};
+use coldplate_proto::{d5next, farbwerk360, highflow, octo, quadro};
 
 fn report(length: usize, structure: u16) -> Vec<u8> {
     let mut bytes = vec![0; length];
@@ -77,6 +77,99 @@ macro_rules! controller {
 
 controller!(octo, 1631, 2, 8);
 controller!(quadro, 961, 3, 4);
+
+macro_rules! typed {
+    ($model:ident, $key:literal) => {
+        |text| {
+            let setting: $model::Setting = $key.parse().unwrap();
+            setting.parse(text).ok()
+        }
+    };
+}
+
+#[test]
+fn a_typed_number_keeps_its_value_or_is_refused() {
+    type Read = fn(&str) -> Option<i32>;
+    let readers: [(&str, Read, i32); 6] = [
+        ("OCTO", typed!(octo, "fan1.power"), 1000),
+        ("QUADRO", typed!(quadro, "fan1.power"), 1000),
+        (
+            "high flow NEXT",
+            typed!(highflow, "flow.point1.correction"),
+            1000,
+        ),
+        ("farbwerk 360", typed!(farbwerk360, "sensor1.offset"), 1000),
+        (
+            "farbwerk 360 lights",
+            typed!(farbwerk360, "rgbpx.led1.flags"),
+            10,
+        ),
+        (
+            "D5 NEXT",
+            |text| d5next::FanField::Power.parse(text).ok(),
+            1000,
+        ),
+    ];
+    for (device, read, ten) in readers {
+        assert_eq!(read("10"), Some(ten), "{device}");
+        for text in [
+            "42949697.96",
+            "4294967306",
+            "18446744073709551626",
+            "10.001",
+            "1e1",
+            "\u{FF11}0",
+            "NaN",
+            "+",
+            "",
+        ] {
+            assert_eq!(read(text), None, "{device} {text:?}");
+        }
+    }
+}
+
+#[track_caller]
+fn octo_takes(key: &str, accepted: &[(&str, i32)], refused: &[&str]) {
+    let setting: octo::Setting = key.parse().unwrap();
+    for &(text, raw) in accepted {
+        assert_eq!(setting.parse(text), Ok(raw), "{key} {text:?}");
+        assert_eq!(setting.format(raw), text.trim(), "{key}");
+    }
+    for text in refused {
+        assert!(setting.parse(text).is_err(), "{key} {text:?}");
+    }
+}
+
+#[test]
+fn an_octo_takes_modes_sources_and_switches_by_name() {
+    octo_takes(
+        "fan1.mode",
+        &[
+            ("power-preset", 0),
+            ("target-temperature", 1),
+            ("curve", 2),
+            (" fan8 ", 10),
+        ],
+        &["fan0", "fan9", "fan18446744073709551617", "flow", "2", ""],
+    );
+    octo_takes(
+        "fan1.source",
+        &[
+            ("sensor1", 0),
+            ("sensor4", 3),
+            ("flow", 4),
+            ("soft1", 5),
+            ("soft16", 20),
+            ("none", 0xFFFF),
+        ],
+        &["sensor5", "soft17", "fan1", "4", ""],
+    );
+    octo_takes("fan1.start-boost", &[("on", 1), ("off", 0)], &["2", "ON"]);
+    octo_takes("alarm.signal-output", &[("power-switch", 1)], &["1", ""]);
+    octo_takes("rgbpx.brightness", &[("100", 255)], &["101", "-1"]);
+    octo_takes("rgbpx.led1.effect", &[("wave", 10)], &["10", "waves"]);
+    octo_takes("rgbpx.led1.source", &[("fan1-speed", 21)], &["21"]);
+}
 
 #[test]
 fn controller_backups_keep_their_device_type_and_layout() {
