@@ -247,13 +247,32 @@ fn alarm_row(field: AlarmField, from: i32, to: i32) -> D5PageChange {
 }
 
 fn weaker_alarms(before: &Settings, after: &Settings) -> bool {
-    AlarmField::ALL.into_iter().any(|field| {
-        let (was, is) = (field.get(before), field.get(after));
-        match field {
-            AlarmField::CoolantLimit => is > was,
-            _ => is < was,
+    AlarmField::ALL
+        .into_iter()
+        .filter(|field| *field != AlarmField::CoolantLimit)
+        .any(|field| field.get(after) < field.get(before))
+}
+
+pub(super) fn limit_caution(before: &Settings, after: &Settings) -> String {
+    if after.alarm_coolant_limit_centidegrees() <= before.alarm_coolant_limit_centidegrees() {
+        return String::new();
+    }
+    tr(
+        "The pump will warn later. The coolant can get hotter before the alarm goes off. Check cooling after saving.",
+    )
+}
+
+fn alarm_caution(before: &Settings, after: &Settings) -> String {
+    let mut caution = limit_caution(before, after);
+    if weaker_alarms(before, after) {
+        if !caution.is_empty() {
+            caution.push(' ');
         }
-    })
+        caution.push_str(&tr(
+            "This can delay an alarm or silence it. Check cooling after saving.",
+        ));
+    }
+    caution
 }
 
 impl Group {
@@ -395,10 +414,7 @@ impl Group {
     fn caution(self, before: &Settings, after: &Settings) -> String {
         match self {
             Self::Sensors => sensor_caution(before, after),
-            Self::Alarms if weaker_alarms(before, after) => {
-                tr("This can delay an alarm or silence it. Check cooling after saving.")
-            }
-            Self::Alarms => String::new(),
+            Self::Alarms => alarm_caution(before, after),
             Self::Display => display::caution(before, after),
         }
     }
