@@ -281,18 +281,44 @@ export component OtherDevicePage inherits Rectangle {
             property <string> hardware: (root.device.aquaero || root.device.aquaero4) && root.device.hardware != "" ? @tr("Hardware")
                 : App.other-profile != "" ? @tr("Active profile") : "";
             property <length> value-width: clamp(root.width - 2 * Theme.page-margin - 430px, 80px, 300px);
+            property <bool> firmware-first: root.device.d5next || root.device.quadro;
+            property <bool> firmware-known: App.other-firmware != "";
+            // i18n: said of a serial number
+            property <string> serial: root.device.serial == "" ? @tr("not given") : root.device.serial;
             title: @tr("Device Information");
-            FactPair {
+            if information.firmware-first && information.firmware-known: FactPair {
+                value-width: information.value-width;
+                name: @tr("Firmware");
+                value: App.other-firmware;
+                second-name: @tr("Serial number");
+                second-value: information.serial;
+            }
+            if information.firmware-first && App.other-firmware-note != "": Label {
+                color: Theme.warning;
+                text: App.other-firmware-note;
+            }
+            if information.firmware-first: FactPair {
+                value-width: information.value-width;
+                name: @tr("Device");
+                value: root.device.name;
+                second-name: information.firmware-known ? information.hardware : @tr("Serial number");
+                second-value: information.firmware-known ? App.other-profile : information.serial;
+            }
+            if information.firmware-first && !information.firmware-known && App.other-profile != "": FactPair {
+                value-width: information.value-width;
+                name: information.hardware;
+                value: App.other-profile;
+            }
+            if !information.firmware-first: FactPair {
                 value-width: information.value-width;
                 name: @tr("Device");
                 value: root.device.name;
                 second-name: @tr("Serial number");
-                // i18n: said of a serial number
-                second-value: root.device.serial == "" ? @tr("not given") : root.device.serial;
+                second-value: information.serial;
             }
-            if App.other-firmware != "" || information.hardware != "": FactPair {
+            if !information.firmware-first && (information.firmware-known || information.hardware != ""): FactPair {
                 value-width: information.value-width;
-                name: App.other-firmware == "" ? "" : @tr("Firmware");
+                name: information.firmware-known ? @tr("Firmware") : "";
                 value: App.other-firmware;
                 second-name: information.hardware;
                 second-value: root.device.aquaero || root.device.aquaero4 ? root.device.hardware : App.other-profile;
@@ -302,7 +328,7 @@ export component OtherDevicePage inherits Rectangle {
                 name: @tr("Supply voltage");
                 value: App.other-supply;
             }
-            if App.other-firmware-note != "": Label {
+            if !information.firmware-first && App.other-firmware-note != "": Label {
                 color: Theme.warning;
                 text: App.other-firmware-note;
             }
