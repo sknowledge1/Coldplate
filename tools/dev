@@ -8,6 +8,8 @@ usage() {
 usage: tools/dev <command> [arguments...]
 
 Runs a command in the coldplate-dev container, from the repository root.
+A folder the container keeps for itself, such as /var/tmp, is reached
+through /run/host.
 tools/setup-dev-container.sh makes the container.
 With internal_use/locks in the main checkout, Cargo slots follow available
 RAM and idle CPUs. COLDPLATE_CARGO_LOCKS can name another directory.
@@ -24,18 +26,15 @@ more slowly. COLDPLATE_CARGO_LIVE=0 makes the normal build, in
 target/debug. A merge, page pictures and measurements need that one or a
 release build. COLDPLATE_CARGO_LIVE=1 also takes commands without -p.
 
-COLDPLATE_CARGO_LOW_PRIORITY_AFTER allows one low priority build after
-the given seconds without idle CPUs, if memory permits (0 disables it).
+Development builds keep line tables as the only debug information.
+CARGO_PROFILE_DEV_DEBUG=2 restores all of it, COLDPLATE_CARGO_LEAN=1 omits
+it. Release builds stay as they are. On a roadmap/ branch, Cargo builds
+without incremental compilation unless CARGO_INCREMENTAL=1 is set.
 With shared slots, COLDPLATE_CARGO_TIMING=1 reports queue and command time
-separately (GNU time). Use --save-deps after a trusted debug build on a
-reflink filesystem. Fresh worktrees reuse those dependencies automatically.
-Set COLDPLATE_CARGO_SEED=0 to skip. COLDPLATE_CARGO_LEAN=1 omits debug
-info in development builds and tests. It leaves release builds alone.
-On a roadmap/ branch, Cargo builds without incremental compilation and
-keeps line tables as the only debug info. Set CARGO_INCREMENTAL=1 or
-CARGO_PROFILE_DEV_DEBUG=2 to switch either back. Dependencies are saved
-and reused per debug setting. A checkout built with more than one
-setting cannot save them.
+separately (GNU time). Use --save-deps after a trusted debug build into an
+empty target/ on a reflink filesystem. Fresh worktrees reuse those
+dependencies automatically, unless a build asks for other debug information.
+Set COLDPLATE_CARGO_SEED=0 to skip.
 
   tools/dev cargo clippy -p coldplate-ui
   tools/dev cargo run -p coldplate-ui -- --demo
@@ -63,33 +62,19 @@ if ! command -v distrobox >/dev/null; then
     exit 1
 fi
 
-needs_cargo_slot() {
-    while [[ $# -gt 0 ]]; do
-        case "$1" in
-            cargo)
-                case "${2:-}" in
-                    --version|-V|--help|-h|help|fmt) return 1 ;;
-                    metadata)
-                        if [[ " $* " == *" --no-deps "* ]]; then return 1; fi
-                        return 0
-                        ;;
-                    *) return 0 ;;
-                esac
-                ;;
-            env|*=*|timeout|--*|[0-9]*) shift ;;
-            *) return 1 ;;
-        esac
-    done
-    return 1
-}
-
 cargo_command() {
     while [[ $# -gt 0 ]]; do
         case "$1" in
             cargo)
                 shift
                 if [[ ${1:-} == +* ]]; then shift; fi
-                echo "${1:-}"
+                case "${1:-}" in
+                    b) echo build ;;
+                    c) echo check ;;
+                    r) echo run ;;
+                    t) echo test ;;
+                    *) echo "${1:-}" ;;
+                esac
                 return
                 ;;
             env|*=*|timeout|--*|[0-9]*) shift ;;
@@ -98,17 +83,30 @@ cargo_command() {
     done
 }
 
+command=$(cargo_command "$@")
+needs_slot=1
+case "$command" in
+    "" | --version | -V | --help | -h | help | fmt) needs_slot=0 ;;
+    metadata) if [[ " $* " == *" --no-deps "* ]]; then needs_slot=0; fi ;;
+esac
+
 own_folder='\ (--release|-[qv]*r[[:alnum:]]*|--profile|--target-dir)[\ =]'
 line=" $* "
 line="${line%% -- *} "
+other_test='\ (-p|--(package|workspace|all|bin|bins|no-run|help)[ =]|-h )'
+if [[ $command == test && $line =~ \ (-p|--package)[\ =]?coldplate-ui\  &&
+      ! ${line/"${BASH_REMATCH[0]}"/ } =~ $other_test ]]; then
+    echo "tools/dev: the window has no tests, so this would pass without looking at it. Run cargo clippy -p coldplate-ui and look at the page" >&2
+    exit 2
+fi
 if [[ -z ${COLDPLATE_CARGO_LIVE:-} && -z ${CARGO_TARGET_DIR:-}${CARGO_BUILD_TARGET_DIR:-} &&
       $line =~ \ (-p|--package)[\ =]?coldplate-(ui|views)\  && ! $line =~ $own_folder && ! $line =~ \ --config[\ =] &&
-      $(cargo_command "$@") =~ ^(build|check|clippy|run|test)$ ]]; then
+      $command =~ ^(build|check|clippy|run|test)$ ]]; then
     COLDPLATE_CARGO_LIVE=1
     echo "tools/dev: live preview build in target/live/debug. COLDPLATE_CARGO_LIVE=0 makes the normal build" >&2
 fi
 live=0
-if [[ ${COLDPLATE_CARGO_LIVE:-0} == 1 && $(cargo_command "$@") =~ ^(build|check|clippy|run|test)$ ]] &&
+if [[ ${COLDPLATE_CARGO_LIVE:-0} == 1 && $command =~ ^(build|check|clippy|run|test)$ ]] &&
     python3 -B "$root/tools/cargo-slots.py" --window "$@"; then
     if [[ -n ${CARGO_TARGET_DIR:-} || " $* " =~ $own_folder ]]; then
         echo "tools/dev: live preview has its own target folder and no release build. Unset COLDPLATE_CARGO_LIVE" >&2
@@ -125,7 +123,7 @@ fi
 export COLDPLATE_CARGO_LIVE=$live
 
 take_cargo_slot=()
-if [[ "$1" == --save-deps ]] || needs_cargo_slot "$@"; then
+if [[ "$1" == --save-deps || $needs_slot == 1 ]]; then
     locks=${COLDPLATE_CARGO_LOCKS:-}
     if [[ -z "$locks" ]] && common=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
         directory="$(dirname "$common")/internal_use/locks"
@@ -145,31 +143,24 @@ if [[ "$1" == --save-deps ]] || needs_cargo_slot "$@"; then
     fi
     if branch=$(git -C "$root" symbolic-ref --quiet --short HEAD 2>/dev/null) && [[ $branch == roadmap/* ]]; then
         export CARGO_INCREMENTAL=${CARGO_INCREMENTAL:-0}
-        export CARGO_PROFILE_DEV_DEBUG=${CARGO_PROFILE_DEV_DEBUG:-line-tables-only}
     fi
-    build=${CARGO_BUILD_BUILD_DIR:-}
-    if [[ -z "$build" && " $* " != *" --target-dir"* ]]; then
-        build=${CARGO_TARGET_DIR:-${CARGO_BUILD_TARGET_DIR:-target}}
+    ordinary=0
+    folder=${CARGO_BUILD_BUILD_DIR:-${CARGO_TARGET_DIR:-${CARGO_BUILD_TARGET_DIR:-target}}}
+    if [[ $live == 0 && $(realpath -m "$root/target") == $(cd "$root" && realpath -m "$folder") &&
+          $command =~ ^(build|test|clippy|check|run)$ && ! $line =~ $own_folder ]]; then
+        ordinary=1
     fi
-    if [[ -n "$build" && "$build" != /* ]]; then build=$root/$build; fi
-    command=$(cargo_command "$@")
-    first=later
-    if [[ $command =~ ^(build|test|clippy|check|run)$ && " $* " != *" --release "* &&
-          " $* " != *" --profile"* ]]; then
-        first=first
-    fi
-    if [[ $live == 1 ]]; then
-        if [[ -n "$locks" && ! -e "$root/target/live/debug" && ${COLDPLATE_CARGO_SEED:-1} == 1 ]]; then
-            "${slots[@]}" --seed-live "$root" "$cache"
+    debug=${CARGO_PROFILE_DEV_DEBUG:-line-tables-only}
+    if [[ $debug != line-tables-only || ${CARGO_PROFILE_TEST_DEBUG:-$debug} != "$debug" ||
+          $line == *" cargo +"* || $line == *" --config"[\ =]* || $line == *" CARGO_PROFILE_"* ]]; then
+        mark="$root/target/debug/.coldplate-debug"
+        if [[ $ordinary == 1 && -e "$mark" ]]; then echo mixed > "$mark"; fi
+    elif [[ -n "$locks" && ${COLDPLATE_CARGO_SEED:-1} == 1 ]]; then
+        if [[ $live == 1 ]]; then
+            if [[ ! -e "$root/target/live/debug" ]]; then "${slots[@]}" --seed-live "$root" "$cache"; fi
+        elif [[ $ordinary == 1 && ! -e "$root/target/debug" && $1 == cargo ]]; then
+            "${slots[@]}" --seed "$root" "$cache"
         fi
-    elif [[ -n "$locks" && ! -e "$root/target/debug" && ( -f "$cache/lock" || -n ${CARGO_PROFILE_DEV_DEBUG:-} ) &&
-          ${COLDPLATE_CARGO_SEED:-1} == 1 && -z ${CARGO_TARGET_DIR:-} &&
-          "$1" == cargo && ${2:-} =~ ^(build|test|clippy|check|run)$ && " $* " != *" --release "* &&
-          " $* " != *" --target-dir"* && " $* " != *" --profile"* ]]; then
-        "${slots[@]}" --seed "$root" "$cache"
-    elif [[ "${build%/}" == "$root/target" && $command != metadata && " $* " != *" --release "* &&
-            ( -n ${CARGO_PROFILE_DEV_DEBUG:-} || -e "$root/target/debug/.coldplate-debug" ) ]]; then
-        "${slots[@]}" --note "$root" "$first" || true
     fi
     if [[ -n "$locks" ]]; then
         take_cargo_slot=("${slots[@]}" "$locks")
@@ -177,8 +168,9 @@ if [[ "$1" == --save-deps ]] || needs_cargo_slot "$@"; then
 fi
 
 if [[ $live == 1 ]]; then
-    export SLINT_LIVE_PREVIEW=1 CARGO_TARGET_DIR=$root/target/live
+    export SLINT_LIVE_PREVIEW=1 CARGO_TARGET_DIR=target/live
 fi
 
 exec "${take_cargo_slot[@]}" distrobox enter coldplate-dev -- bash -c \
-    "source \"\$HOME/.cargo/env\" && cd \"\$1\" && shift && exec \"\$@\"" _ "$root" "$@"
+    "source \"\$HOME/.cargo/env\" && { [ -e \"\$1\" ] || set -- \"/run/host\$1\" \"\${@:2}\"; } &&
+     cd \"\$1\" && shift && exec \"\$@\"" _ "$root" "$@"
