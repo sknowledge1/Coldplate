@@ -110,6 +110,9 @@ impl Controller {
     }
 
     pub(in crate::controller) fn reading_raw(&self, id: &str) -> Option<f64> {
+        if let Some(value) = self.accepted.get(id) {
+            return Some(value);
+        }
         let moment = self.history.back()?;
         Source::parse(id, &self.host_sensors, &self.host_sources)?
             .read(moment.status.as_ref(), &moment.host)

@@ -607,32 +607,38 @@ impl Controller {
         self.refresh_led_settings();
     }
 
-    pub(super) fn refresh_play(&mut self) {
-        let value_of = |id: &str| -> SharedString {
-            match self.info(id) {
-                Some(info) => self.value_text(info, self.reading(id)).into(),
-                None => SharedString::new(),
-            }
-        };
+    fn value_of(&self, id: &str) -> SharedString {
+        match self.info(id) {
+            Some(info) => self.value_text(info, self.reading(id)).into(),
+            None => SharedString::new(),
+        }
+    }
+
+    fn refresh_inputs(&mut self) {
         let inputs = self
             .play
             .inputs
             .iter()
             .map(|input| ItemRow {
                 name: input.name.as_str().into(),
-                detail: value_of(&format!("host/{}", input.host_id())),
+                detail: self.value_of(&format!("host/{}", input.host_id())),
                 active: input.active,
                 icon: outline(&input.icon).into(),
             })
             .collect();
         sync(&self.play.input_rows, inputs);
+        self.refresh_input();
+    }
+
+    pub(super) fn refresh_play(&mut self) {
+        self.refresh_inputs();
         let sensors = self
             .play
             .sensors
             .iter()
             .map(|sensor| ItemRow {
                 name: sensor.name.as_str().into(),
-                detail: value_of(&format!("host/{}", sensor.host_id())),
+                detail: self.value_of(&format!("host/{}", sensor.host_id())),
                 active: sensor.active,
                 icon: SharedString::new(),
             })
@@ -656,7 +662,6 @@ impl Controller {
             })
             .collect();
         sync(&self.play.action_rows, actions);
-        self.refresh_input();
         self.refresh_blocks();
     }
 
@@ -970,7 +975,7 @@ impl Controller {
         };
         let input = &self.play.inputs[index];
         let (id, value) = (input.id.clone(), f64::from(steps) * input.step());
-        self.send(Request::SetInput { id, value }, Awaiting::Other);
+        self.send_input(id, value);
     }
 
     pub(super) fn input_range(&self, id: &str) -> (f64, f64, f64) {
@@ -985,13 +990,19 @@ impl Controller {
 
     pub(super) fn set_input_value(&mut self, id: &str, value: f64) {
         if let Some(input) = id.strip_prefix("host/input/") {
-            self.send(
-                Request::SetInput {
-                    id: input.to_string(),
-                    value,
-                },
-                Awaiting::Other,
-            );
+            self.send_input(input.to_string(), value);
+        }
+    }
+
+    fn send_input(&mut self, id: String, value: f64) {
+        let kind = Awaiting::Input(id.clone(), value);
+        self.send(Request::SetInput { id, value }, kind);
+    }
+
+    pub(super) fn input_accepted(&mut self, id: &str, value: f64) {
+        if self.accepted.set(&self.play.inputs, id, value) {
+            self.refresh_inputs();
+            self.refresh_elements_of(&format!("host/input/{id}"));
         }
     }
 

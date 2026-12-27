@@ -719,3 +719,48 @@ fn a_new_virtual_sensor_does_not_start_with_the_memory_of_a_deleted_one() {
     }
     assert_eq!(f.session.virtual_last, [Some(9000), Some(3000)]);
 }
+
+#[test]
+fn an_accepted_input_value_is_the_one_its_next_sample_brings() {
+    use coldplate_ipc::values::Source;
+
+    let mut f = fixture();
+    let mut fine = boost();
+    fine.decimals = 2;
+    let mut off = boost();
+    off.active = false;
+    for (input, asked, expected) in [
+        (boost(), 70.4, Some(70.0)),
+        (boost(), 130.0, Some(100.0)),
+        (boost(), -5.0, Some(0.0)),
+        (fine, 33.337, Some(33.34)),
+        (off, 70.0, None),
+    ] {
+        let inputs = vec![input];
+        let set = Request::SetInputs {
+            inputs: inputs.clone(),
+        };
+        assert_eq!(handle(&mut f, set).reply.last(), Some(&Event::Done));
+        let set = Request::SetInput {
+            id: "boost".into(),
+            value: asked,
+        };
+        let answer = handle(&mut f, set);
+        assert_eq!(answer.reply, [Event::Done]);
+        assert!(answer.broadcast.is_empty());
+        let mut accepted = crate::inputs::Accepted::default();
+        accepted.set(&inputs, "boost", asked);
+        let events = f
+            .session
+            .sample(1, Some(&status_report()), vec![None; 4], Some(&mut f.port))
+            .unwrap();
+        let Some(Event::Sample(sample)) = events.first() else {
+            panic!("no sample");
+        };
+        let sampled = Source::parse("host/input/boost", &f.session.host_sensors, &[])
+            .unwrap()
+            .read(None, &sample.host);
+        assert_eq!(sampled, expected, "{asked}");
+        assert_eq!(accepted.get("host/input/boost"), sampled, "{asked}");
+    }
+}
