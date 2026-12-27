@@ -1,0 +1,134 @@
+import { App, Aquaero4Name, Aquaero4Names } from "state.slint";
+import { Theme } from "theme.slint";
+import { Button, Notice, Panel, TextField } from "widgets.slint";
+import { ConfirmationActions } from "workflow-actions.slint";
+import { PageChanges } from "d5next-profiles.slint";
+import { Note } from "device-readings.slint";
+
+export component Aquaero4Review inherits Panel {
+    in property <string> serial;
+    property <Aquaero4Names> names: App.aquaero4-names;
+    title: @tr("Confirm Changes");
+    Note {
+        // i18n: at the top of a review; {} is the serial number of the aquaero 4 that will change
+        text: @tr("This changes the aquaero 4 with the serial number {}.", root.serial);
+    }
+    if root.names.changes.length > 0: PageChanges { changes: root.names.changes; }
+    if root.names.changes.length == 0: Note { text: @tr("This saves the names as they are now on the aquaero."); }
+    Notice {
+        warning: true;
+        text: @tr("Saving stores every setting now on the aquaero, also other changes that are not saved yet.");
+    }
+    Note { text: @tr("Keep the computer and the aquaero powered while saving."); }
+    Note { text: @tr("Coldplate was not tested with a real aquaero 4. Nobody has checked that a name survives a power cut."); }
+    ConfirmationActions {
+        focus-back: true;
+        action-key: "\{root.names.session}";
+        allowed: root.names.warning == "";
+        back => { App.change-aquaero4-names("back"); }
+        confirm => { App.change-aquaero4-names("confirm"); }
+    }
+}
+
+export global Aquaero4Outcome {
+    property <Aquaero4Names> names: App.aquaero4-names;
+    out property <string> text: root.names.saving ? @tr("Changing the names on the aquaero…")
+        : root.names.note != "" ? root.names.note
+        : root.names.saved ? @tr("Names changed and save sent. Check them after the next power cut.")
+        : root.names.lost != "" ? root.names.lost
+        : root.names.unsaved ? @tr("The last change is active on the aquaero but not saved, and may be lost without power.")
+        : root.names.save-unsure ? @tr("The aquaero did not confirm the last save. The new names may be lost without power. Check them after the next power cut.") : "";
+    out property <bool> doubtful: !root.names.saving && (root.names.note != "" || root.names.lost != "" || root.names.unsaved || root.names.save-unsure);
+    out property <bool> shown: App.can-name-aquaero4 && root.names.review == "" && (root.text != "" || root.names.previous);
+}
+
+export component Aquaero4OutcomePanel inherits Panel {
+    property <Aquaero4Names> names: App.aquaero4-names;
+    property <bool> open: root.names.ready && !root.names.reading && !root.names.saving && root.names.changes.length == 0;
+    property <bool> unread: !root.names.ready && !root.names.reading && !root.names.saving;
+    title: @tr("Names on the aquaero");
+    if Aquaero4Outcome.text != "": Note {
+        text: Aquaero4Outcome.text;
+        color: Aquaero4Outcome.doubtful ? Theme.warning : Theme.text;
+        accessible-role: text;
+        accessible-label: Aquaero4Outcome.text;
+        accessible-live-region: polite;
+    }
+    if root.unread || root.names.previous || root.names.unsaved: HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+        if root.names.unsaved: Button {
+            text: @tr("Save to Device");
+            takes-focus: true;
+            enabled: root.open;
+            action-key: "\{root.names.session}";
+            clicked => { App.change-aquaero4-names("save"); }
+        }
+        if root.names.previous: Button {
+            text: @tr("Restore Previous");
+            takes-focus: true;
+            enabled: root.open;
+            action-key: "\{root.names.session}";
+            clicked => { App.change-aquaero4-names("restore"); }
+        }
+        if root.unread: Button {
+            text: @tr("Read Again");
+            takes-focus: true;
+            clicked => { App.change-aquaero4-names("read"); }
+        }
+    }
+}
+
+export component Aquaero4NamesPanel inherits Panel {
+    in property <bool> narrow;
+    callback returned();
+    property <Aquaero4Names> names: App.aquaero4-names;
+    property <bool> resting: root.names.ready && !root.names.reading && !root.names.saving && root.names.review == "";
+    title: @tr("Sensor Names");
+    if !App.can-name-aquaero4: Note {
+        color: Theme.text-dim;
+        text: @tr("Update the Coldplate service to change the names on this aquaero 4.");
+    }
+    if App.can-name-aquaero4: Note {
+        color: Theme.text-dim;
+        text: root.names.reading && root.names.rows.length == 0 ? @tr("Reading the names…")
+            : @tr("Up to 11 characters. The aquaero knows plain letters, digits, ä, ö, ü, ß and µ. Leave a name empty to use the default label.");
+    }
+    if App.can-name-aquaero4: VerticalLayout {
+        for row[index] in root.names.rows: VerticalLayout {
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                padding-bottom: 7px;
+                Note { width: root.narrow ? 90px : 155px; text: row.label; }
+                TextField {
+                    width: root.narrow ? 160px : 250px;
+                    scope: root.names.session;
+                    label: row.label;
+                    live: true;
+                    max-length: 11;
+                    enabled: root.resting;
+                    value: row.value;
+                    property <bool> reviewed: root.names.review == "rename" && root.names.changes[0].label == row.label;
+                    changed reviewed => {
+                        if !self.reviewed && root.resting && root.names.changes.length > 0 {
+                            root.returned();
+                            self.focus();
+                        }
+                    }
+                    edited(text) => { App.edit-aquaero4-name(index, text); }
+                }
+                Button {
+                    text: @tr("Reset");
+                    takes-focus: true;
+                    enabled: root.resting && row.saved != row.value;
+                    clicked => { App.edit-aquaero4-name(index, row.saved); }
+                }
+            }
+            if row.problem != "": Note {
+                color: Theme.warning;
+                text: row.problem;
+            }
+        }
+    }
+}

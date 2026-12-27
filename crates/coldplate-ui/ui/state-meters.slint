@@ -1,4 +1,29 @@
 import { PumpChannel } from "state-shared.slint";
+import { D5PageChange } from "state-d5next.slint";
+
+export struct Aquaero4Name {
+    label: string,
+    saved: string,
+    value: string,
+    problem: string,
+}
+
+export struct Aquaero4Names {
+    session: int,
+    ready: bool,
+    reading: bool,
+    saving: bool,
+    saved: bool,
+    review: string,
+    note: string,
+    warning: string,
+    lost: string,
+    previous: bool,
+    unsaved: bool,
+    save-unsure: bool,
+    rows: [Aquaero4Name],
+    changes: [D5PageChange],
+}
 
 export struct AmpinelChannel {
     current: string,
