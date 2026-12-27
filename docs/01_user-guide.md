@@ -69,6 +69,12 @@ writes. Flatpak can miss host programs.
 
 ## The service
 
+The service opens devices and starts automation without a delay by default.
+Upgrading or restoring settings from 0.10.0 or earlier resets even a
+custom start delay to zero.
+To bring it back, set **Service → Start delay in seconds** again.
+The new delay applies the next time the service starts.
+
 Opening the window starts `coldplated`. Closing it leaves the service,
 feeds and automation running. **Quit Coldplate** in the tray stops both.
 Without a tray, use **Service → Stop**. Enable login startup under
