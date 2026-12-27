@@ -176,6 +176,22 @@ pub struct Led {
     pub sensor: u8,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Aquastream {
+    pub milliamps: u16,
+    pub tenths_volt: u16,
+    pub tenths_watt: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Aquabus {
+    pub pumps: [Option<Aquastream>; 2],
+    pub level_mm: Option<u8>,
+    pub multiswitches: [bool; 2],
+    pub unknown: bool,
+    pub transmission_error: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Status {
     pub device_name: String,
@@ -192,7 +208,7 @@ pub struct Status {
     pub switch_times: [SwitchTime; 4],
     pub clock: Clock,
     pub relay: u8,
-    pub connected_devices: u16,
+    pub aquabus: Aquabus,
     pub profile: u8,
     pub firmware_name: String,
     pub system_version: u16,
@@ -215,6 +231,24 @@ impl Bytes<'_> {
 
     fn long(&self, at: usize) -> u32 {
         u32::from_be_bytes(self.some(at))
+    }
+
+    fn aquabus(&self) -> Aquabus {
+        let connected = self.word(0x178);
+        Aquabus {
+            pumps: std::array::from_fn(|n| {
+                let at = 0x195 + n * 24;
+                (connected & (1 << n) != 0).then(|| Aquastream {
+                    milliamps: self.word(at),
+                    tenths_volt: self.word(at + 2),
+                    tenths_watt: self.long(at + 4),
+                })
+            }),
+            level_mm: (connected & 0x08 != 0).then_some(self.0[0x183]),
+            multiswitches: [connected & 0x10 != 0, connected & 0x20 != 0],
+            unknown: connected & !0x3B != 0,
+            transmission_error: self.0[0x177] & 1 != 0,
+        }
     }
 
     fn name(&self, at: usize, len: usize) -> String {
@@ -333,7 +367,7 @@ impl Status {
                 weekday,
             },
             relay: whole[0x12E],
-            connected_devices: bytes.word(0x178),
+            aquabus: bytes.aquabus(),
             profile: whole[0x082],
             firmware_name,
             system_version: bytes.word(0x200),

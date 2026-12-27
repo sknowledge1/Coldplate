@@ -388,6 +388,9 @@ pub fn unlisted_software_sensors(
 }
 
 pub fn measured_decimals(id: &str, unit: Unit) -> usize {
+    if id.starts_with("aquaero4/") && matches!(unit, Unit::Volt | Unit::Watt) {
+        return 1;
+    }
     if id.starts_with("ampinel/") {
         return match unit {
             Unit::Millivolt | Unit::Milliampere => 0,
@@ -458,6 +461,9 @@ pub fn fed_text(raw: i16, unit: Unit) -> String {
 }
 
 pub fn measured_symbol(id: &str, unit: Unit) -> &'static str {
+    if unit == Unit::Number && id.starts_with("aquaero4/") && id.ends_with("/tubemeter/level") {
+        return "mm";
+    }
     match leakshield_key(id) {
         Some("filled" | "capacity") => return "ml",
         Some("volume-change") => return "ml/h",

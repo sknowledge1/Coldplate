@@ -742,10 +742,22 @@ pub struct AquaeroStatus {
     pub hardware: u16,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct Aquaero4Aquabus {
+    pub pumps: [bool; 2],
+    pub tubemeter: bool,
+    pub multiswitches: [bool; 2],
+    pub unknown: bool,
+    pub transmission_error: bool,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", default)]
 pub struct Aquaero4Status {
     pub settings_mark: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aquabus: Option<Aquaero4Aquabus>,
     pub firmware: String,
     pub hardware: String,
     pub connected: Vec<u8>,
@@ -818,6 +830,13 @@ impl From<&coldplate_proto::aquaero4::Status> for Aquaero4Status {
 
         Self {
             settings_mark: status.settings_mark,
+            aquabus: Some(Aquaero4Aquabus {
+                pumps: status.aquabus.pumps.map(|pump| pump.is_some()),
+                tubemeter: status.aquabus.level_mm.is_some(),
+                multiswitches: status.aquabus.multiswitches,
+                unknown: status.aquabus.unknown,
+                transmission_error: false,
+            }),
             firmware: revision(status.firmware),
             hardware: revision(status.hardware),
             connected: (1..)
@@ -1279,6 +1298,14 @@ mod aquaero4_tests {
         let mut report = made_up(12345 << 16 | 1);
         change(&mut report);
         (&Status::parse(&report).unwrap()).into()
+    }
+
+    #[test]
+    fn an_older_service_cannot_report_an_empty_aquabus() {
+        let mut sent = serde_json::to_value(status(|_| {})).unwrap();
+        assert!(sent.as_object_mut().unwrap().remove("aquabus").is_some());
+        let received: Aquaero4Status = serde_json::from_value(sent).unwrap();
+        assert!(received.aquabus.is_none());
     }
 
     #[test]
