@@ -1,4 +1,5 @@
 pub use crate::catalogue::aquaero_4::USB_PRODUCT_ID;
+pub mod alarms;
 pub mod controllers;
 
 use std::fmt;
@@ -164,7 +165,11 @@ pub struct Display {
 pub struct Alarms {
     pub now: u16,
     pub switches: u16,
+    pub flow_limits: [u16; 2],
+    pub level_limit: u8,
+    pub wave_limit: u8,
     pub shutdown_delay: u8,
+    pub relay_seconds: u8,
     pub latest: u8,
     pub stored: [[u8; 6]; 5],
 }
@@ -312,7 +317,11 @@ impl Status {
             alarms: Alarms {
                 now: bytes.word(0x1D8),
                 switches: bytes.word(0x114),
+                flow_limits: [bytes.word(0x0D4), bytes.word(0x0D6)],
+                level_limit: whole[0x0B7],
+                wave_limit: whole[0x0B8],
                 shutdown_delay: whole[0x116],
+                relay_seconds: whole[0x12D],
                 latest: whole[0x1DA],
                 stored: std::array::from_fn(|n| bytes.some(0x1DB + 6 * n)),
             },
