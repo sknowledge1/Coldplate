@@ -159,6 +159,7 @@ impl Controller {
             self.clear_quadro();
             self.clear_aquaero();
             self.clear_d5();
+            self.clear_aquaero4();
             self.clear_xt();
             self.clear_farbwerk();
             self.clear_flow();
@@ -255,6 +256,7 @@ impl Controller {
         );
         self.show_leak_feed(&app, selected.as_ref());
         self.follow_d5(&app, selected.as_ref());
+        self.follow_aquaero4(&app, selected.as_ref(), aquaero4.as_ref());
         self.follow_xt(&app, selected.as_ref());
         self.follow_farbwerk(&app, selected.as_ref());
         self.follow_flow(&app, selected.as_ref());

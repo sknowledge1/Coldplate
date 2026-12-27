@@ -38,6 +38,10 @@ fn may_be_lost(reason: &str) -> String {
     )
 }
 
+fn nothing_sent(reason: &str) -> String {
+    trf("Nothing was sent. {0}", &[&reason])
+}
+
 fn unsure() -> String {
     tr(
         "The aquaero did not confirm the change. Compare the names on its display before you change anything else.",
@@ -316,6 +320,10 @@ impl Failure {
         }
     }
 
+    pub fn unread(note: String) -> Self {
+        Self::new(Aquaero4Outcome::NotChanged, note)
+    }
+
     pub fn event(self, serial: String, query: u32) -> Event {
         Event::Aquaero4Names {
             serial,
@@ -355,7 +363,7 @@ fn new_names(
         }
     }
     if names.is_empty() {
-        return Err(tr("The aquaero already has these names. Nothing was sent."));
+        return Err(tr("The aquaero already has these names."));
     }
     Ok(names)
 }
@@ -454,9 +462,18 @@ pub fn change(
     use Aquaero4Outcome::{Changed, NotChanged, SaveSent, Unconfirmed};
 
     let records = Records::new(folder, serial);
-    let unread = |note| Failure::new(NotChanged, note);
     let refused =
         |fresh: &Fresh, note| Ok(Answer::new(&fresh.report, &records, Some(NotChanged), note));
+    let unsent = |fresh: &Fresh, reason: String| {
+        let still_unsaved =
+            *change == Aquaero4Change::Save && records.describe(&fresh.report.settings()).unsaved;
+        let (outcome, note) = if still_unsaved {
+            (Changed, may_be_lost(&reason))
+        } else {
+            (NotChanged, nothing_sent(&reason))
+        };
+        Ok(Answer::new(&fresh.report, &records, Some(outcome), note))
+    };
     let mut sender = Sender {
         port,
         review: &review.report,
@@ -464,23 +481,23 @@ pub fn change(
         begun: false,
         connected,
     };
-    let first = sender.look().map_err(unread)?;
+    let first = sender.look().map_err(Failure::unread)?;
     if let Err(reason) = sender.may_send(&first) {
-        return refused(&first, reason);
+        return unsent(&first, reason);
     }
     let now = first.report.settings();
     if records.describe(&now) != review.names {
-        return refused(&first, changed());
+        return unsent(&first, changed());
     }
     let standing = records.standing(&now);
     let names = match (change, &standing) {
         (Aquaero4Change::Rename(renames), _) => match new_names(renames, &now) {
             Ok(names) => names,
-            Err(reason) => return refused(&first, reason),
+            Err(reason) => return unsent(&first, reason),
         },
         (Aquaero4Change::Restore, Some(record)) => record.old_names(),
         (Aquaero4Change::Save, Some(record)) if !record.save_sent => Vec::new(),
-        _ => return refused(&first, changed()),
+        _ => return unsent(&first, changed()),
     };
 
     let (active, record) = if let (Aquaero4Change::Save, Some(record)) = (change, standing) {
@@ -490,18 +507,15 @@ pub fn change(
         let record = match records.stage(&first.report, &after) {
             Ok(record) => record,
             Err(error) => {
-                return refused(
+                return unsent(
                     &first,
-                    trf(
-                        "Coldplate could not keep the old name. Nothing was sent. {0}",
-                        &[&error],
-                    ),
+                    trf("Coldplate could not keep the old name. {0}", &[&error]),
                 );
             }
         };
         let before = sender.look().map_err(|reason| {
             records.withdraw();
-            unread(reason)
+            Failure::unread(reason)
         })?;
         let sent = if before.report.settings().holds(&record.before) {
             sender.send(Command::Use, &before, &names)
@@ -513,7 +527,7 @@ pub fn change(
             && hidraw::sent_nothing(error)
         {
             records.withdraw();
-            return refused(&before, error.to_string());
+            return unsent(&before, error.to_string());
         }
         sender.begun = true;
         match sender.arrived(&record.after) {
@@ -909,6 +923,7 @@ mod tests {
                 };
                 let answer = folder.reviewed(&mut unit, &review, &rename("New"), &slow);
                 assert_eq!(answer.outcome, Some(Aquaero4Outcome::NotChanged));
+                assert!(answer.note.starts_with("Nothing was sent. "));
                 assert!(answer.note.contains(reason), "{}", answer.note);
                 assert!(unit.sent.is_empty());
                 assert!(answer.names.lost.is_empty() && answer.names.previous.is_empty());
@@ -962,6 +977,10 @@ mod tests {
         assert_eq!(answer.outcome, Some(Aquaero4Outcome::Changed));
         assert!(answer.note.contains("may be lost without power"));
         assert!(answer.names.unsaved && !answer.names.previous.is_empty());
+        let answer = folder.job(&mut unit, &Aquaero4Change::Save);
+        assert_eq!(answer.outcome, Some(Aquaero4Outcome::Changed));
+        assert!(answer.note.contains("may be lost without power"));
+        assert!(answer.note.contains("menu"));
         assert_eq!(unit.commands(), [103]);
         unit.ram[0x176] = 1;
         let review = folder.read(&mut unit);

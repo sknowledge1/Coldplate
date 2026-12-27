@@ -96,9 +96,9 @@ at a fixed 100%. After an aquaero restart, check that the fans turn.
 
 ## aquaero 4
 
-Coldplate only reads an aquaero 4 and sends nothing to it. The layout comes
-from other projects. No real aquaero 4 was tested, so compare every value
-with the display first.
+Coldplate reads an aquaero 4 and can change the names of its sensors. The
+layout comes from other projects. No real aquaero 4 was tested, so compare
+every value with the display first.
 
 Open the aquaero 4 in the menu and choose **Sensors**. Names come from the
 device. A sensor or fan without a stored name shows its number.
@@ -118,6 +118,37 @@ output and no LED strip. Coldplate refuses it, also through a virtual sensor:
 - as a software sensor of an OCTO, aquaero 5 or 6 or QUADRO
 - in an output action that sets an input or loads a profile
 - in a rule that chooses the global profile
+
+### Rename a sensor
+
+1. Open **Sensors** and type a name under **Sensor Names**. It can have 11
+   characters: plain letters, digits, ä, ö, ü, ß and µ.
+2. Choose **Review Changes** and check the serial number and the names.
+3. Choose **Save to Device**. Keep the computer and the aquaero powered.
+
+- Saving stores every setting now on the aquaero, also changes made on the
+  device or by another program that were not saved yet.
+- **Restore Previous** brings the old names back, also after a restart of the
+  service. It is offered only while the aquaero still holds the saved result.
+- Whether a real aquaero 4 keeps the name without power is untested. If it
+  has the old name again, the page says so.
+- If the page says that a change is active but not saved, choose **Save to
+  Device** there once the cause it names is gone.
+
+Coldplate sends nothing and says why if:
+
+- a menu is open on the aquaero or a program uses its display. Press
+  set/mode on the device.
+- a switching time of the relay is close or cannot be read
+- the aquaero reports an alarm, or one ended a short time ago. The wait is
+  the relay time set on the device plus one minute.
+- an aquastream pump command, a fan test or a device command is reported
+- the profile or the device changed, or a second aquaero 4 cannot be told
+  apart
+
+After a start, a replug or sleep, Coldplate waits for the relay time, 8
+seconds by default. An alarm may have ended unseen, and sending an old
+state could hold the relay.
 
 If no values appear, the page says why:
 
