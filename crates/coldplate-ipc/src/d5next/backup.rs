@@ -247,7 +247,7 @@ impl Backup {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::d5next::{Edit, PumpEdit, pump_changes};
+    use crate::d5next::{Edit, PumpEdit, needs_newer_limit, pump_changes};
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::d5next::{
         NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Status,
@@ -680,10 +680,20 @@ mod tests {
             let settings = current.restoring_alarm_limit(limit).unwrap();
             target.open(&target.backup(&settings).unwrap()).unwrap()
         };
+        let high = saved(6000).preview(&state, Page::Alarms).unwrap().unwrap();
+        assert_eq!(high.settings, current.with_alarm_limit(6000).unwrap());
+        assert!(needs_newer_limit(73, &current, &high.settings));
+        assert!(!needs_newer_limit(74, &current, &high.settings));
+        assert!(!needs_newer_limit(73, &high.settings, &high.settings));
+        state.coolant = Some(4801);
+        state.settings = hex::encode(current.with_alarm_limit(4900).unwrap().as_report());
         assert!(saved(6000).preview(&state, Page::Alarms).is_err());
+        state.settings = hex::encode(current.as_report());
+        state.coolant = Some(3800);
         assert!(saved(3900).preview(&state, Page::Alarms).is_err());
         let file = saved(4000);
         let change = file.preview(&state, Page::Alarms).unwrap().unwrap();
+        assert!(!needs_newer_limit(73, &current, &change.settings));
         assert_eq!(change.count, 1);
         state.alarms = Some(0x200);
         assert!(file.preview(&state, Page::Alarms).is_err());

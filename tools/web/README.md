@@ -27,3 +27,19 @@ After a change, run `look.py --sizes phone,small,bars,side,tablet,laptop,desk`,
 once more with `--devices all,quadros,aquaero,pumps,readings,none`,
 and `check.py`. Look at the pictures too. The tools drive Chrome only.
 Try Firefox and a phone by hand.
+
+## Fonts
+
+The page's two fonts are the window's Noto Sans, cut down to Latin
+letters. Make them again when the files in `crates/coldplate-ui/ui/fonts`
+change. This needs fonttools and brotli. Letters left out are drawn in the
+browser's own font.
+
+```sh
+for weight in Regular SemiBold; do
+  pyftsubset "crates/coldplate-ui/ui/fonts/NotoSans-$weight.ttf" \
+    --unicodes=20-7E,A0-17F,218-21B,2010-2015,2018-201E,2020-2022,2026,2030,2032-2033,2039-203A,20AC,2190-2193,2212,2248,2260,2264-2265 \
+    --layout-features='*' --no-hinting --flavor=woff2 \
+    --output-file="crates/coldplate-engine/src/web/NotoSans-$weight.woff2"
+done
+```

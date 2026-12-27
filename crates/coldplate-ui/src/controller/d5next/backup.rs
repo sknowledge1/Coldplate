@@ -2,7 +2,7 @@ use std::path::Path;
 
 use coldplate_ipc::D5_NEXT_EFFECTS_SINCE;
 use coldplate_ipc::d5next::backup::{Backup, Page, Preview as Change, Target};
-use coldplate_ipc::d5next::{Lighting, Snapshot, needs_newer};
+use coldplate_ipc::d5next::{Lighting, Snapshot, needs_newer, needs_newer_limit};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::d5next::{Channel, FanField, Mode, Settings};
 use slint::{ComponentHandle, Model};
@@ -64,6 +64,7 @@ fn needs_update(
     };
     let group = match area {
         Page::Sensors => Group::Sensors,
+        Page::Alarms if needs_newer_limit(protocol, &before, after) => return true,
         Page::Alarms => Group::Alarms,
         Page::Display => Group::Display,
         Page::Pump => {
