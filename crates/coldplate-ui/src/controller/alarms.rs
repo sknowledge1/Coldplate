@@ -1,3 +1,4 @@
+use coldplate_engine::fans;
 use coldplate_engine::guard::least_output;
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::octo::EditReview;
@@ -8,7 +9,9 @@ use coldplate_proto::octo::{
 use slint::ComponentHandle;
 
 use super::{Awaiting, Controller};
-use crate::Octo;
+use crate::{Octo, Press};
+
+type Asked = (Vec<(Setting, i32)>, Option<(bool, bool)>);
 
 pub enum EditQuestion {
     Pump,
@@ -84,13 +87,16 @@ impl Controller {
         flow_before: Option<(bool, bool)>,
         answer: Option<(Box<EditReview>, EditQuestion)>,
     ) {
+        let Some((changes, flow_before)) = self.with_asked(changes, flow_before) else {
+            return;
+        };
         let (Some(device), Some(before), Some(names)) = (&self.device, &self.shown, &self.names)
         else {
             return;
         };
         let mut after = before.clone();
         let mut edits = Vec::new();
-        for &(setting, value) in changes {
+        for &(setting, value) in &changes {
             if after.get(setting) == value {
                 continue;
             }
@@ -120,6 +126,16 @@ impl Controller {
             );
             return;
         }
+        if self.alarm_wait.is_some() {
+            let crossed = |fan| fans::limits_cross(&after, fan) && !fans::limits_cross(before, fan);
+            if Fan::all().any(crossed) {
+                return;
+            }
+            if !review.needed() {
+                self.alarm_wait = None;
+                self.close_alarm_question();
+            }
+        }
         if edits.is_empty() {
             return;
         }
@@ -144,7 +160,7 @@ impl Controller {
                 EditQuestion::Alarm => risk_lines(&self.alarm_risks(before, &after)),
             };
             let wait = AlarmWait::Change {
-                changes: changes.to_vec(),
+                changes,
                 review: Box::new(review),
                 question,
                 flow_before,
@@ -164,6 +180,27 @@ impl Controller {
             Awaiting::Settings,
         );
         self.refresh_static();
+    }
+
+    fn with_asked(
+        &self,
+        changes: &[(Setting, i32)],
+        flow_before: Option<(bool, bool)>,
+    ) -> Option<Asked> {
+        match &self.alarm_wait {
+            None => Some((changes.to_vec(), flow_before)),
+            Some(AlarmWait::Change {
+                changes: asked,
+                flow_before: first,
+                ..
+            }) => {
+                let both = fans::joined(asked, changes);
+                let same = both.len() < asked.len() + changes.len();
+                let typed = self.window.upgrade()?.global::<Press>().get_held();
+                (!(typed && same)).then_some((both, first.or(flow_before)))
+            }
+            Some(_) => None,
+        }
     }
 
     fn refuse_edit(&mut self, flow_before: Option<(bool, bool)>, message: &str) {

@@ -75,6 +75,15 @@ pub fn follow_changes(
     changes
 }
 
+pub fn joined(asked: &[(Setting, i32)], later: &[(Setting, i32)]) -> Vec<(Setting, i32)> {
+    let kept = |&&(setting, _): &&(Setting, i32)| later.iter().all(|&(new, _)| new != setting);
+    asked.iter().filter(kept).chain(later).copied().collect()
+}
+
+pub fn limits_cross(settings: &Settings, fan: Fan) -> bool {
+    settings.get(Setting::MinimumPower(fan)) > settings.get(Setting::MaximumPower(fan))
+}
+
 pub fn follows_itself(settings: &Settings, fan: Fan, mode: i32) -> bool {
     let mut next = settings.clone();
     let _ = next.set(Setting::Mode(fan), mode);
@@ -322,6 +331,20 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_later_change_joins_the_one_already_asked_about() {
+        let fan = Fan::from_number(5).unwrap();
+        let (low, hold) = (Setting::MinimumPower(fan), Setting::HoldMinimumPower(fan));
+        let both = joined(&[(low, 3000)], &[(hold, 1)]);
+        assert_eq!(both, [(low, 3000), (hold, 1)]);
+        assert_eq!(joined(&both, &[(low, 4000)]), [(hold, 1), (low, 4000)]);
+        let mut settings = settings_with(2, 0, 3000, 3000);
+        let first = Fan::from_number(1).unwrap();
+        assert!(!limits_cross(&settings, first));
+        settings.set(Setting::MaximumPower(first), 2900).unwrap();
+        assert!(limits_cross(&settings, first));
     }
 
     #[test]
