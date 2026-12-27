@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
-import { IconButton, KeyFocus, ListKeys } from "widgets.slint";
+import { IconButton, KeyFocus, ListKeys, PressArea } from "widgets.slint";
 
 export component SensorPicker inherits Rectangle {
     in property <string> label;
@@ -103,8 +103,8 @@ export component SensorPicker inherits Rectangle {
         }
     }
 
-    touch := TouchArea {
-        clicked => { popup.show(); }
+    touch := PressArea {
+        landed => { popup.show(); }
     }
     keys := KeyFocus {
         ring-radius: root.border-radius;
