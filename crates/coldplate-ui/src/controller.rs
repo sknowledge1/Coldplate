@@ -217,6 +217,7 @@ pub struct Controller {
     screen_problem: Option<String>,
     can_send_sound: bool,
     alarm_wait: Option<alarms::AlarmWait>,
+    asked_again: Option<std::time::Instant>,
     fan_undo: Option<coldplate_engine::fan_undo::FanUndo>,
     history: VecDeque<Moment>,
     accepted: coldplate_engine::inputs::Accepted,
@@ -427,6 +428,7 @@ impl Controller {
             screen_problem: None,
             can_send_sound: false,
             alarm_wait: None,
+            asked_again: None,
             fan_undo: None,
             history: VecDeque::new(),
             accepted: Default::default(),
@@ -1065,6 +1067,8 @@ impl Controller {
             .show_event_log(index));
         connect!(c, play, on_open_event_log, |this, index| this
             .open_event_log(index));
+        connect!(c, play, on_set_boot, |this, enabled, keep| this
+            .boot(Some((enabled, keep))));
         connect!(c, play, on_set_autostart, |this, enabled| this
             .set_autostart(enabled));
         connect!(c, play, on_new_web_password, |this| this.new_web_password());

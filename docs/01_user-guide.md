@@ -113,6 +113,39 @@ from the application menu. **Open Coldplate** in the tray does nothing there.
 
 ### Before login
 
+On **Service**, turn off **Start the service when I log in**. Turn on
+**Start the service before login**, choose **Allow Startup** and approve
+the administrator prompt. Restart the computer. Check the event log for
+a device connection before you logged in.
+
+This works with the AppImage, Flatpak and a native installation with
+`coldplated` beside the window program. Keep the AppImage in place.
+Keep `=` out of the program path. Coldplate checks the service file
+with `systemd-analyze` before asking for administrator access.
+Your home folder and settings must be available at startup.
+Use one account. The service runs as you and keeps running after logout.
+Other services in your account can also run while you are logged out.
+Set up [hotkeys by hand](#the-systemd-unit). With the Flatpak, open
+Coldplate from the application menu. **Open Coldplate** in the tray
+does nothing. The service starts without the desktop session’s
+environment variables. Opening programs and sharing the screen on X11
+may fail.
+
+Check fallback power for each fan and pump first. A virtual sensor still
+needs its inputs. Readings that depend on a desktop program can stay
+unavailable until login.
+
+Turn the switch off and choose **Remove Startup** before changing
+packages or moving the AppImage. Keep other services running if they
+now depend on this. Coldplate preserves a previous linger setting.
+It removes your membership from the `coldplate-boot` group and its own
+device rule. Restart to finish. Turn login start back on if wanted.
+
+If setup was interrupted, turn it off and try again. For a service
+you installed by hand, use the instructions below instead.
+
+#### Manual setup
+
 Allow access to the device and set up the [unit](#the-systemd-unit).
 At the login screen only a group can reach the device:
 
@@ -132,15 +165,20 @@ device. The service also keeps running after logout.
 Your home folder must be readable before you log in. A disk unlocked while
 the computer starts is fine.
 
-To undo it, run this line and restart. With the Flatpak, choose
-**Quit Coldplate** first.
+To undo the manual setup, choose **Quit Coldplate** first with the Flatpak.
+Remove the unit you copied so the switch can appear on **Service**.
+Keep a copy if you changed it. Leave out `loginctl disable-linger` if
+another program needs it, such as a container. Run these commands and restart.
 
 ```sh
-systemctl --user disable --now coldplated; loginctl disable-linger; sudo rm /etc/udev/rules.d/71-coldplate-group.rules
+systemctl --user disable --now coldplated
+rm "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/coldplated.service"
+systemctl --user daemon-reload
+loginctl disable-linger
+sudo rm /etc/udev/rules.d/71-coldplate-group.rules
 ```
 
-Then switch login start on again if you want it. Leave out
-`loginctl disable-linger` if another program needs it, such as a container.
+Then switch login start on again if you want it.
 
 ### Steam's Gaming Mode
 
@@ -466,6 +504,7 @@ through the file dialog.
 ## The AppImage and the Flatpak together
 
 Choose one installation to run the service. The other allows reads only.
+Turn off [startup before login](#before-login) before switching.
 Choose **Use This AppImage Instead** or **Use This Flatpak Instead** to
 switch. The old service saves and stops.
 A service waiting for the other installation to release the OCTO pauses
@@ -528,7 +567,7 @@ AppImageUpdate skips Coldplate’s signature check and writes a new file.
 After that, or after downloading an AppImage by hand, switch **Start the
 service when I log in** off and on again in the new version. Otherwise
 the old file still starts at login. Do the same for **Open the window
-when I log in** if you use it.
+when I log in** or **Start the service before login** if you use them.
 
 Older versions keep only settings they understand. Check `newer-settings`
 for the saved copy. The newer version offers restoration once and keeps
