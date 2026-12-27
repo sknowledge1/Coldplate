@@ -133,10 +133,10 @@ A change tested on top of the ones ahead of it keeps both results for up to
 then names the tested revision.
 
 Rust changes also need a workspace build with the minimum version in
-`Cargo.toml` and the dependency policy check. Test the bench commands
-separately. Check package metadata and shell scripts when their inputs
-change. Review dependencies weekly. Dependabot opens one pull request
-for the crates and one for the GitHub actions each month.
+`Cargo.toml` and the dependency policy check. Check package metadata
+and shell scripts when their inputs change. Review dependencies weekly.
+Dependabot opens one pull request for the crates and one for the GitHub
+actions each month.
 
 GitHub Actions runs three workflows in the background. No merge waits
 for them. Each can also be started by hand from the Actions tab.

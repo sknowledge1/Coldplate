@@ -1,6 +1,4 @@
 mod backup;
-#[cfg(feature = "bench")]
-mod feed;
 mod service;
 pub(crate) mod write;
 
@@ -32,33 +30,6 @@ const UNTESTED: &str = "Note: Coldplate has read a real QUADRO, but has not yet 
 
 #[derive(Subcommand)]
 pub enum Command {
-    #[cfg(feature = "bench")]
-    #[command(
-        about = "Show saved software sensors or preview soft1=ID from coldplatectl values, or soft1=off"
-    )]
-    Feed {
-        #[arg(help = "soft1 to soft16, an equals sign, then a local temperature ID or off")]
-        assignment: Option<String>,
-        #[arg(
-            long,
-            default_value_t = 1.0,
-            help = "Multiply the input by this factor (0.001 to 10)"
-        )]
-        scale: f64,
-        #[arg(
-            long,
-            default_value_t = 0.0,
-            allow_negative_numbers = true,
-            help = "Add this many degrees after multiplying (-327.66 to 327.66)"
-        )]
-        offset: f64,
-        #[arg(
-            long,
-            requires = "assignment",
-            help = "Save the change and let the service replace all 16 readings. Check pump and fallback power first"
-        )]
-        apply: bool,
-    },
     #[command(about = "Print the current readings of the connected QUADRO")]
     Status,
     #[command(about = "Print the settings and names stored on the QUADRO")]
@@ -150,8 +121,6 @@ pub enum Command {
 impl Command {
     pub(super) fn writes(&self) -> bool {
         match self {
-            #[cfg(feature = "bench")]
-            Self::Feed { apply, .. } => *apply,
             Self::Set { .. } | Self::Name { .. } => true,
             Self::Curve { apply, .. } | Self::Restore { apply, .. } => *apply,
             Self::Status | Self::Get { .. } | Self::Dump { .. } => false,
@@ -172,13 +141,6 @@ struct RestoreFlags {
 pub fn run(command: Command, serial: Option<&str>) -> CommandResult {
     match command {
         Command::Status => status(serial),
-        #[cfg(feature = "bench")]
-        Command::Feed {
-            assignment,
-            scale,
-            offset,
-            apply,
-        } => feed::feed(serial, assignment.as_deref(), scale, offset, apply),
         Command::Get { filter } => get(serial, filter.as_deref()),
         Command::Curve {
             fan,

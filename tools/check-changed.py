@@ -129,13 +129,6 @@ def plan(files, *, full=False):
                 if full else [part for name in tested for part in ("-p", name)]
             )
             commands.append(["tools/dev", "cargo", "test", "--locked", "--no-fail-fast", *targets])
-        if "coldplatectl" in affected:
-            bench = ["-p", "coldplatectl", "--features", "bench"]
-            commands.append(
-                ["tools/dev", "cargo", "clippy", "--locked", "--all-targets", *bench,
-                 "--", "-D", "warnings"]
-            )
-            commands.append(["tools/dev", "cargo", "test", "--locked", "--no-fail-fast", *bench])
     if full or any(file.startswith(FUZZ_ALSO) for file in files) or touched & fuzz_reaches(uses):
         fuzz = ["--manifest-path", "fuzz/Cargo.toml"]
         commands.append(["tools/dev", "cargo", "fmt", "--check", *fuzz])
@@ -181,9 +174,8 @@ def self_test():
     tests = [cmd for cmd in commands if cmd[:3] == ["tools/dev", "cargo", "test"]]
     if tests != [
         ["tools/dev", "cargo", "test", "--locked", "--no-fail-fast", "--workspace", "--exclude", "coldplate-ui"],
-        ["tools/dev", "cargo", "test", "--locked", "--no-fail-fast", "-p", "coldplatectl", "--features", "bench"],
     ] or any(commands.count(small) != 1 for small in SMALL):
-        raise SystemExit("full checks should run workspace, bench and small checks once each")
+        raise SystemExit("full checks should run workspace and small checks once each")
     for path, expected in [
         ("crates/coldplate-ui/ui/app.slint", []),
         ("crates/coldplate-engine/src/lib.rs", [["-p", "coldplate-engine"]]),

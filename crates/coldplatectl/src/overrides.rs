@@ -15,29 +15,16 @@ use crate::{
     warn_octo_if_aquaero_present,
 };
 
-#[cfg(feature = "bench")]
-mod timed;
-
 type Channels = [Override; OVERRIDE_CHANNELS];
 
 pub(crate) const OPEN: Access = Access::ReadWrite;
 
 #[derive(clap::Args)]
 pub struct Options {
-    #[cfg(feature = "bench")]
-    #[command(flatten)]
-    timed: timed::Timed,
-    #[cfg_attr(
-        feature = "bench",
-        arg(long, conflicts_with_all = ["values", "seconds", "once", "keep"], help = "Reset all eight fan overrides and both strip brightness scales once. They stay neutral until changed again")
-    )]
-    #[cfg_attr(
-        not(feature = "bench"),
-        arg(
-            long,
-            required = true,
-            help = "Reset all eight fan overrides and both strip brightness scales once. They stay neutral until changed again"
-        )
+    #[arg(
+        long,
+        required = true,
+        help = "Reset all eight fan overrides and both strip brightness scales once. They stay neutral until changed again"
     )]
     clear_all: bool,
     #[arg(
@@ -135,18 +122,10 @@ impl Options {
     }
 
     fn idle(&self) -> bool {
-        #[cfg(feature = "bench")]
-        if !self.clear_all {
-            return self.timed.seconds == 0;
-        }
         false
     }
 
     fn wanted(&self, held: Channels) -> Channels {
-        #[cfg(feature = "bench")]
-        if !self.clear_all {
-            return self.timed.wanted(held);
-        }
         let _ = held;
         [Override::NONE; OVERRIDE_CHANNELS]
     }
@@ -195,10 +174,6 @@ impl Options {
             before,
             wanted,
         };
-        #[cfg(feature = "bench")]
-        if !self.clear_all {
-            return self.timed.hold(port, checked, &changed, stop, show);
-        }
         clear(port, checked, stop, show)
     }
 }
@@ -306,8 +281,6 @@ fn differences(before: &Channels, now: &Status) -> String {
 
 #[cfg(test)]
 mod tests {
-    #[cfg(feature = "bench")]
-    use coldplate_proto::checksum::seal_report;
     use coldplate_proto::octo::{FanMode, NameSlot, override_packet};
 
     use super::*;
@@ -444,74 +417,6 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "bench")]
-    fn starting_packet() -> [u8; 63] {
-        let mut packet = [0; 63];
-        packet[0] = 0x0c;
-        for n in 0..8 {
-            packet[2 + 2 * n] = n as u8 + 1;
-            packet[21 + 2 * n..23 + 2 * n].copy_from_slice(&(-12345i16).to_be_bytes());
-            packet[41 + 2 * n..43 + 2 * n].copy_from_slice(&1500u16.to_be_bytes());
-        }
-        packet[57..61].copy_from_slice(&[0x04, 0xd3, 0xf1, 0x23]);
-        seal_report(&mut packet);
-        packet
-    }
-
-    #[cfg(feature = "bench")]
-    #[test]
-    fn one_field_keeps_every_other_word_and_restores_the_starting_packet() {
-        let before = starting_packet();
-        let mut wanted = before;
-        wanted[15..17].copy_from_slice(&200i16.to_be_bytes());
-        seal_report(&mut wanted);
-        for (args, expected) in [
-            ("--seconds 2", vec![wanted, wanted, before]),
-            ("--seconds 2 --once", vec![wanted, before]),
-            ("--seconds 2 --keep", vec![wanted, wanted]),
-            ("--seconds 2 --once --keep", vec![wanted]),
-            ("--seconds 0", vec![]),
-        ] {
-            let mut port = StandIn::new();
-            port.run(&format!("fan8.input=2 {args}")).unwrap();
-            assert_eq!(port.sent, expected, "{args}");
-        }
-    }
-
-    #[cfg(feature = "bench")]
-    #[test]
-    fn resetting_a_pump_or_its_leaders_blocks_the_whole_packet() {
-        for change in [
-            "fan3.scale=1",
-            "fan4.input=0",
-            "fan2.output=0",
-            "fan1.scale=1",
-            "--clear-all",
-        ] {
-            let mut port = StandIn::new();
-            let reason = port.run(change).unwrap_err().to_string();
-            assert!(reason.contains("pump"), "{reason}");
-            assert!(port.sent.is_empty());
-        }
-        let mut port = StandIn::new();
-        port.run("fan3.scale=1.5 --keep").unwrap();
-        assert!(port.sent.is_empty());
-        assert!(port.run("fan8.scale=1 fan3.scale=1").is_err());
-        assert!(port.sent.is_empty());
-        port.run("fan3.scale=1 --force --seconds 1 --keep").unwrap();
-        let mut changed = starting_packet();
-        changed[45..47].copy_from_slice(&1000u16.to_be_bytes());
-        seal_report(&mut changed);
-        port.run("--clear-all --force").unwrap();
-        assert_eq!(
-            port.sent,
-            [
-                changed,
-                override_packet(&[Override::NONE; OVERRIDE_CHANNELS])
-            ]
-        );
-    }
-
     #[test]
     fn clearing_all_leaves_a_pump_and_its_leaders_alone_without_force() {
         let mut port = StandIn::new();
@@ -541,141 +446,20 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "bench")]
-    #[test]
-    fn force_cannot_send_an_invalid_or_ambiguous_override() {
-        for args in [
-            "",
-            "fan1.scale=-0.0001",
-            "fan1.scale=10.0001",
-            "fan2.input=-100.001",
-            "fan8.output=100.001",
-            "fan3.input=NaN",
-            "fan2.scale=inf",
-            "fan7.output=-inf",
-            "--clear-all fan3.input=1",
-            "--clear-all --seconds 1",
-            "--clear-all --keep",
-            "--clear-all --once",
-        ] {
-            let mut port = StandIn::new();
-            assert!(port.run(&format!("--force {args}")).is_err(), "{args}");
-            assert!(port.sent.is_empty());
-        }
-        let mut port = StandIn::new();
-        port.run("fan8.input=-100 fan8.output=100 fan8.scale=10 fan7.scale=0 --keep --seconds 1")
-            .unwrap();
-        let mut expected = starting_packet();
-        expected[15..17].copy_from_slice(&(-10000i16).to_be_bytes());
-        expected[35..37].copy_from_slice(&10000i16.to_be_bytes());
-        expected[53..57].copy_from_slice(&[0, 0, 0x27, 0x10]);
-        seal_report(&mut expected);
-        assert_eq!(port.sent, [expected]);
-    }
-
     #[test]
     fn no_packet_until_the_firmware_identity_and_held_values_are_known() {
-        let mut lines = vec!["--clear-all --force"];
-        if cfg!(feature = "bench") {
-            lines.push("fan8.input=2 --force");
-        }
-        for line in lines {
-            let refused = |read, change| {
-                let mut port = StandIn::new();
-                port.change_at = read;
-                port.change = change;
-                assert!(port.run(line).is_err(), "{line}");
-                assert_eq!(port.reads, read, "{line}");
-                assert!(port.sent.is_empty(), "{line}");
-            };
-            refused(1, |p| p.missing = 1);
-            refused(1, |p| p.status.firmware = 1016);
-            refused(1, |p| p.status.serial = (0, 0));
-            refused(2, |p| p.status.starts += 1);
-            refused(2, |p| p.status.fans[0].input_offset += 1);
-        }
-    }
-
-    #[cfg(feature = "bench")]
-    #[test]
-    fn interruption_or_failed_watch_restores_only_after_a_send() {
-        let mut port = StandIn::new();
-        port.watch("fan8.input=2", &AtomicBool::new(true), |_| Ok(()))
-            .unwrap();
-        assert!(port.sent.is_empty());
-
-        let stop = AtomicBool::new(false);
-        port.watch("fan8.input=2", &stop, |_| {
-            stop.store(true, Ordering::Relaxed);
-            Ok(())
-        })
-        .unwrap();
-        assert_eq!(port.sent.len(), 2);
-        assert_eq!(port.sent[1], starting_packet());
-
-        let mut port = StandIn::new();
-        assert!(
-            port.watch("fan8.input=2", &AtomicBool::new(false), |_| Err(
-                "output closed".into()
-            ))
-            .is_err()
-        );
-        assert_eq!(port.sent.len(), 2);
-        assert_eq!(port.sent[1], starting_packet());
-    }
-
-    #[cfg(feature = "bench")]
-    #[test]
-    fn an_uncertain_transfer_is_read_back_before_restoring() {
-        let mut port = StandIn::new();
-        port.lost_reply = Some(1);
-        assert!(port.run("fan8.input=2").is_err());
-        assert_eq!(port.sent.len(), 2);
-        assert_eq!(port.sent[1], starting_packet());
-
-        let mut port = StandIn::new();
-        port.refused = Some(1);
-        assert!(port.run("fan8.input=2").is_err());
-        assert_eq!(port.sent.len(), 1);
-
-        let mut port = StandIn::new();
-        port.refused = Some(2);
-        let reason = port
-            .run("fan8.input=2 --seconds 1")
-            .unwrap_err()
-            .to_string();
-        assert!(reason.contains("fan8 input=2.00"), "{reason}");
-        assert_eq!(port.sent.len(), 2);
-
-        let mut port = StandIn::new();
-        port.change_at = 3;
-        port.change = |p| p.missing = 1;
-        assert!(port.run("fan8.input=2").is_err());
-        assert_eq!(port.sent.len(), 2);
-        assert_eq!(port.sent[1], starting_packet());
-    }
-
-    #[cfg(feature = "bench")]
-    #[test]
-    fn a_restart_replacement_or_lost_status_prevents_repeat_and_restore() {
-        let stopped = |change| {
+        let refused = |read, change| {
             let mut port = StandIn::new();
-            port.change_at = 3;
+            port.change_at = read;
             port.change = change;
-            assert!(port.run("fan8.input=2").is_err());
-            assert_eq!(port.sent.len(), 1);
+            assert!(port.run("--clear-all --force").is_err());
+            assert_eq!(port.reads, read);
+            assert!(port.sent.is_empty());
         };
-        stopped(|p| p.status.starts += 1);
-        stopped(|p| p.status.serial.1 += 1);
-        stopped(|p| p.status.firmware += 1);
-        stopped(|p| p.status.hardware += 1);
-        stopped(|p| p.status.uptime_deciseconds = 0);
-        stopped(|p| p.missing = 2);
-        stopped(|p| p.status.strips[0].output_scale = 1000);
-        stopped(|p| {
-            let mut queued = p.status.clone();
-            queued.starts += 1;
-            p.queued = Some(queued);
-        });
+        refused(1, |p| p.missing = 1);
+        refused(1, |p| p.status.firmware = 1016);
+        refused(1, |p| p.status.serial = (0, 0));
+        refused(2, |p| p.status.starts += 1);
+        refused(2, |p| p.status.fans[0].input_offset += 1);
     }
 }
