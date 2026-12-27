@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
-import { Button, FocusRing, HelpButton, KeyFocus, ListKeys, NumberField, SelectableText, Slider, TextField, Toggle } from "widgets.slint";
+import { Button, FocusRing, HelpButton, KeyFocus, ListKeys, NumberField, PressArea, SelectableText, Slider, TextField, Toggle } from "widgets.slint";
 import { ColourEditor, Swatches } from "colour-editor.slint";
 import { PropRow, Pages } from "state.slint";
 
@@ -153,9 +153,9 @@ export component Picker inherits Rectangle {
             colour: Theme.text-dim;
         }
 
-        touch := TouchArea {
+        touch := PressArea {
             enabled: root.enabled;
-            clicked => {
+            landed => {
                 root.open-list();
             }
         }
