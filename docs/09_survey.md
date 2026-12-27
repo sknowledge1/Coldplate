@@ -1,9 +1,9 @@
 # Which Linux setups run Coldplate?
 
-**7 anonymous reports** · 14 December 2026 to 24 December 2026 (UTC).
+**13 anonymous reports** · 14 December 2026 to 27 December 2026 (UTC).
 The current week is incomplete.
 
-Each bar shows the share of reports.
+Each bar shows the share of reports. The chart shows up to eight entries per category.
 The table below includes desktop versions.
 One report can list several USB models, each counted once.
 The same computer can report again in another week.
@@ -17,67 +17,72 @@ The same computer can report again in another week.
 
 | Linux distributions | Reports | Share |
 |---|---:|---:|
-| CachyOS | 2 | 28.6% |
-| Debian 13 | 2 | 28.6% |
-| Archcraft | 1 | 14.3% |
-| Bazzite 45 | 1 | 14.3% |
-| Fedora 45 | 1 | 14.3% |
+| CachyOS | 5 | 38.5% |
+| Bazzite 45 | 3 | 23.1% |
+| Debian 13 | 2 | 15.4% |
+| Fedora 45 | 2 | 15.4% |
+| Archcraft | 1 | 7.7% |
 
 ### Desktop environments
 
 | Desktop environments | Reports | Share |
 |---|---:|---:|
-| KDE Plasma 6.8.4 | 3 | 42.9% |
-| Unknown | 2 | 28.6% |
-| KDE Plasma 6 | 1 | 14.3% |
-| KDE Plasma 6.8.3 | 1 | 14.3% |
+| KDE Plasma 6.8.4 | 7 | 53.8% |
+| KDE Plasma 6 | 3 | 23.1% |
+| Unknown | 2 | 15.4% |
+| KDE Plasma 6.8.3 | 1 | 7.7% |
 
 ### Linux kernels
 
 | Linux kernels | Reports | Share |
 |---|---:|---:|
-| 7.3.9 | 2 | 28.6% |
-| 6.18.65 | 1 | 14.3% |
-| 7.0.0 | 1 | 14.3% |
-| 7.3.4 | 1 | 14.3% |
-| 7.3.7 | 1 | 14.3% |
-| 7.3.8 | 1 | 14.3% |
+| 7.3.9 | 5 | 38.5% |
+| 7.3.8 | 2 | 15.4% |
+| 6.18.65 | 1 | 7.7% |
+| 7.0.0 | 1 | 7.7% |
+| 7.3.11 | 1 | 7.7% |
+| 7.3.4 | 1 | 7.7% |
+| 7.3.7 | 1 | 7.7% |
+| 7.4.0 | 1 | 7.7% |
 
 ### Display sessions
 
 | Display sessions | Reports | Share |
 |---|---:|---:|
-| Wayland | 5 | 71.4% |
-| Unknown | 1 | 14.3% |
-| X11 | 1 | 14.3% |
+| Wayland | 11 | 84.6% |
+| Unknown | 1 | 7.7% |
+| X11 | 1 | 7.7% |
 
 ### Packages
 
 | Packages | Reports | Share |
 |---|---:|---:|
-| AppImage | 5 | 71.4% |
-| Flatpak | 1 | 14.3% |
-| Other | 1 | 14.3% |
+| AppImage | 9 | 69.2% |
+| Flatpak | 2 | 15.4% |
+| Other | 2 | 15.4% |
 
 ### Coldplate versions
 
 | Coldplate versions | Reports | Share |
 |---|---:|---:|
-| 0.7.0 | 6 | 85.7% |
-| 0.6.0 | 1 | 14.3% |
+| 0.7.0 | 7 | 53.8% |
+| 0.9.0 | 3 | 23.1% |
+| 0.8.0 | 2 | 15.4% |
+| 0.6.0 | 1 | 7.7% |
 
 ### USB hardware
 
 | USB hardware | Reports | Share |
 |---|---:|---:|
-| aquaero | 2 | 28.6% |
-| high flow NEXT | 2 | 28.6% |
-| OCTO | 2 | 28.6% |
-| QUADRO | 2 | 28.6% |
-| D5 NEXT | 1 | 14.3% |
-| LEAKSHIELD | 1 | 14.3% |
-| No device found | 1 | 14.3% |
-| VISION | 1 | 14.3% |
+| aquaero | 5 | 38.5% |
+| QUADRO | 5 | 38.5% |
+| OCTO | 4 | 30.8% |
+| high flow NEXT | 2 | 15.4% |
+| D5 NEXT | 1 | 7.7% |
+| LEAKSHIELD | 1 | 7.7% |
+| No device found | 1 | 7.7% |
+| poweradjust 3 | 1 | 7.7% |
+| VISION | 1 | 7.7% |
 
 </details>
 
