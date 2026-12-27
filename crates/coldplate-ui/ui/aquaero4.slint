@@ -11,6 +11,7 @@ component Note inherits Label {
 
 component Entry inherits VerticalLayout {
     in property <bool> narrow;
+    in property <bool> stacked;
     in property <[float]> shares;
     in property <[string]> headings;
     in property <string> name;
@@ -28,10 +29,14 @@ component Entry inherits VerticalLayout {
             text: root.name;
             font-weight: 600;
         }
-        for value[i] in root.values: Cells {
-            shares: [0.4, 0.6];
-            name: root.headings[i];
-            values: [value];
+        for value[i] in root.values: VerticalLayout {
+            if !root.stacked: Cells {
+                shares: [0.4, 0.6];
+                name: root.headings[i];
+                values: [value];
+            }
+            if root.stacked: Note { text: root.headings[i]; }
+            if root.stacked: Label { text: value; }
         }
     }
     if root.note != "": Note { text: root.note; }
@@ -41,6 +46,7 @@ export component Aquaero4Controllers inherits VerticalLayout {
     in property <OtherDevice> device;
     in property <length> room;
     property <bool> narrow: root.room < 540px;
+    property <bool> stacked: root.room < 240px;
     property <Aquaero4Page> page: root.device.aquaero4-page;
     property <[float]> fan-shares: [0.18, 0.14, 0.32, 0.36];
     property <[float]> sensor-shares: [0.16, 0.17, 0.11, 0.13, 0.11, 0.13, 0.19];
@@ -78,6 +84,7 @@ export component Aquaero4Controllers inherits VerticalLayout {
             }
             for fan in root.page.fans: Entry {
                 narrow: root.narrow;
+                stacked: root.stacked;
                 shares: root.fan-shares;
                 headings: root.fan-headings;
                 name: fan.name;
@@ -93,7 +100,7 @@ export component Aquaero4Controllers inherits VerticalLayout {
         }
     }
     if root.page.ready: Panel {
-        title: @tr("Temperature Control");
+        title: @tr("Temperatures");
         if root.page.sensors.length > 0: VerticalLayout {
             if !root.narrow: Cells {
                 heading: true;
@@ -103,6 +110,7 @@ export component Aquaero4Controllers inherits VerticalLayout {
             }
             for sensor in root.page.sensors: Entry {
                 narrow: root.narrow;
+                stacked: root.stacked;
                 shares: root.sensor-shares;
                 headings: root.sensor-headings;
                 name: sensor.name;
