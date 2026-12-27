@@ -764,3 +764,57 @@ fn an_accepted_input_value_is_the_one_its_next_sample_brings() {
         assert_eq!(accepted.get("host/input/boost"), sampled, "{asked}");
     }
 }
+
+#[test]
+fn a_refused_input_value_changes_nothing_and_the_last_client_to_set_one_wins() {
+    let mut f = fixture();
+    let set = Request::SetInputs {
+        inputs: vec![boost()],
+    };
+    assert_eq!(handle(&mut f, set).reply.last(), Some(&Event::Done));
+    let ask = |f: &mut Fixture, client: u64, id: &str, value: f64| {
+        let request = Request::SetInput {
+            id: id.into(),
+            value,
+        };
+        let start = f.start;
+        f.session
+            .handle_queued(client, request, &mut None::<FakePort>, start, start)
+            .reply
+    };
+    let sampled = |f: &mut Fixture, time: u64| {
+        let events = f
+            .session
+            .sample(
+                time,
+                Some(&status_report()),
+                vec![None; 4],
+                Some(&mut f.port),
+            )
+            .unwrap();
+        let Some(Event::Sample(sample)) = events.first() else {
+            panic!("no sample");
+        };
+        sample.host.clone()
+    };
+    let at = f
+        .session
+        .host_sensors
+        .iter()
+        .position(|sensor| sensor.id == "input/boost")
+        .unwrap();
+    assert_eq!(ask(&mut f, 1, "boost", 70.0), [Event::Done]);
+    for (id, value) in [("removed", 20.0), ("boost", f64::NAN)] {
+        let reply = ask(&mut f, 1, id, value);
+        assert!(matches!(reply.as_slice(), [Event::Failed { .. }]), "{id}");
+    }
+    assert_eq!(sampled(&mut f, 1)[at], Some(7000));
+    assert_eq!(ask(&mut f, 1, "boost", 40.0), [Event::Done]);
+    assert_eq!(ask(&mut f, 2, "boost", 30.0), [Event::Done]);
+    assert_eq!(sampled(&mut f, 2)[at], Some(3000));
+    f.session.config.service.modules.inputs = false;
+    let reply = ask(&mut f, 1, "boost", 90.0);
+    assert!(matches!(reply.as_slice(), [Event::Failed { .. }]));
+    f.session.config.service.modules.inputs = true;
+    assert_eq!(sampled(&mut f, 3)[at], Some(3000));
+}
