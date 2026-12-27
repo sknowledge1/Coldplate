@@ -1,9 +1,7 @@
 mod backup;
-mod service;
 pub(crate) mod write;
 
 use backup::{dump, restore};
-use write::{curve, name, set};
 
 use std::error::Error;
 use std::fmt::Write as _;
@@ -15,9 +13,7 @@ use coldplate_device::quadro::Quadro;
 use coldplate_i18n::{tr, trf};
 use coldplate_ipc::quadro;
 use coldplate_proto::octo::LedRecord;
-use coldplate_proto::quadro::{
-    Fan, FlowSensorChoice, LedController, Lighting, NameSlot, Setting, Status,
-};
+use coldplate_proto::quadro::{LedController, Lighting, NameSlot, Setting, Status};
 use coldplate_proto::versions;
 
 use crate::before_write::{Monitoring, open_refused};
@@ -36,46 +32,6 @@ pub enum Command {
     Get {
         #[arg(help = "Only print entries whose name contains this text")]
         filter: Option<String>,
-    },
-    #[command(
-        about = "Preview replacing a fan's 16 curve points and startup temperature with ones made from two temperatures and two powers, as Automatic Setup does in the window"
-    )]
-    Curve {
-        #[arg(value_parser = fan_output, help = "Fan output (1 to 4)")]
-        fan: Fan,
-        #[arg(long, value_parser = curve_temperature, allow_negative_numbers = true, help = "Temperature of point 1 in °C (-20 to 109)")]
-        from: i32,
-        #[arg(long, value_parser = curve_temperature, allow_negative_numbers = true, help = "Temperature near point 16 in °C, at least 1 above --from. The 15 steps are rounded, so point 16 lands within 0.8 of this, and no higher than 110")]
-        to: i32,
-        #[arg(long, value_parser = curve_power, help = "Power at point 1 in % (0 to 100)")]
-        low: i32,
-        #[arg(long, value_parser = curve_power, help = "Power at point 16 in % (0 to 100)")]
-        high: i32,
-        #[arg(long, default_value_t = 0, allow_negative_numbers = true, value_parser = clap::value_parser!(i32).range(-30..=30), help = "0 is a straight line. Above 0 the curve rises late, below 0 early (-30 to 30)")]
-        shape: i32,
-        #[arg(
-            long,
-            help = "Write and save the curve through the service after the same checks as set. The mode stays as it is"
-        )]
-        apply: bool,
-        #[arg(long, help = "Allow points that could run a pump below 20 %")]
-        force: bool,
-    },
-    #[command(
-        about = "Change settings through the service, for example: fan4.mode=power-preset fan4.power=25 Change aquabus.address to 28 or 29 separately, after checking the bus and dependent outputs"
-    )]
-    Set {
-        #[arg(required = true, value_name = "NAME=VALUE")]
-        changes: Vec<String>,
-        #[arg(long, help = "Allow values that could run a pump below 20 %")]
-        force: bool,
-    },
-    #[command(
-        about = "Change stored names through the service, for example: fan1=\"Rear fan\". Names are always saved"
-    )]
-    Name {
-        #[arg(required = true, value_name = "SLOT=TEXT")]
-        names: Vec<String>,
     },
     #[command(about = "Save the raw reports and a Coldplate settings backup to a folder")]
     Dump {
@@ -121,8 +77,7 @@ pub enum Command {
 impl Command {
     pub(super) fn writes(&self) -> bool {
         match self {
-            Self::Set { .. } | Self::Name { .. } => true,
-            Self::Curve { apply, .. } | Self::Restore { apply, .. } => *apply,
+            Self::Restore { apply, .. } => *apply,
             Self::Status | Self::Get { .. } | Self::Dump { .. } => false,
         }
     }
@@ -142,25 +97,6 @@ pub fn run(command: Command, serial: Option<&str>) -> CommandResult {
     match command {
         Command::Status => status(serial),
         Command::Get { filter } => get(serial, filter.as_deref()),
-        Command::Curve {
-            fan,
-            from,
-            to,
-            low,
-            high,
-            shape,
-            apply,
-            force,
-        } => curve(
-            serial,
-            fan,
-            to,
-            &quadro::made_curve(fan, from, to, low, high, shape)?,
-            apply,
-            force,
-        ),
-        Command::Set { changes, force } => set(serial, &changes, force, None),
-        Command::Name { names } => name(serial, &names),
         Command::Dump { dir } => dump(serial, &dir),
         Command::Restore {
             file,
@@ -338,12 +274,6 @@ fn shown(setting: Setting, raw: i32) -> String {
     }
 }
 
-fn known_flow_sensor(pulses: i32) -> Option<FlowSensorChoice> {
-    u16::try_from(pulses)
-        .ok()
-        .and_then(|pulses| FlowSensorChoice::from_pulses(pulses, false))
-}
-
 fn overlap_notes(notes: Vec<String>) -> String {
     let mut text = String::new();
     for line in notes {
@@ -429,24 +359,4 @@ fn get(serial: Option<&str>, filter: Option<&str>) -> CommandResult {
         }
     }
     print(&text)
-}
-
-fn fan_output(text: &str) -> Result<Fan, &'static str> {
-    text.parse()
-        .ok()
-        .and_then(Fan::from_number)
-        .ok_or("choose a fan from 1 to 4")
-}
-
-fn curve_temperature(text: &str) -> Result<i32, String> {
-    exact(text, Setting::StartupTemperature)
-}
-
-fn curve_power(text: &str) -> Result<i32, String> {
-    exact(text, Setting::PowerPreset)
-}
-
-fn exact(text: &str, setting: fn(Fan) -> Setting) -> Result<i32, String> {
-    let fan = Fan::new(0).ok_or("the QUADRO has no fan 1")?;
-    setting(fan).parse(text).map_err(|error| error.to_string())
 }
