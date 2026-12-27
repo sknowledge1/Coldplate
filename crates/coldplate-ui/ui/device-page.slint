@@ -448,9 +448,10 @@ export component OtherDevicePage inherits Rectangle {
         init => { root.bar = self.height; }
         changed height => { root.bar = self.height; }
         text: root.xt-fan ? @tr("Changes not saved") : @tr("Changes not saved. Leaving this page discards them.");
-        problem: root.aquaero-draft ? "" : root.device.quadro ? (App.quadro-feed.dirty && App.quadro-feed.source > 0 && App.quadro-feed.paused ? @tr("Sending is paused.") : App.setup-error) : root.device.farbwerk ? App.farbwerk.problem
+        // i18n: a click on another row, curve point or output while a change waits; the buttons "Discard" and "Review Changes" are beside it
+        problem: root.aquaero-draft ? (AquaeroDraft.first ? @tr("Review or discard this change before you choose something else.") : "") : root.device.quadro ? (App.quadro-feed.dirty && App.quadro-feed.source > 0 && App.quadro-feed.paused ? @tr("Sending is paused.") : App.setup-error) : root.device.farbwerk ? App.farbwerk.problem
             : root.device.highflow ? App.flow-setup.problem : root.d5-names ? App.d5-names.warning : root.device.d5next ? App.d5-setup.warning : "";
-        allowed: self.problem == "" && !(root.device.quadro && App.setup-written);
+        allowed: (self.problem == "" || root.aquaero-draft) && !(root.device.quadro && App.setup-written);
         action-key: root.device.quadro ? "\{App.setup-session}:\{App.feed-session}" : root.device.farbwerk ? "\{App.farbwerk.session}"
             : root.device.highflow ? "\{App.flow-setup.session}" : "\{App.d5-setup.session}:\{App.d5-names.session}";
         discard => {

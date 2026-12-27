@@ -238,10 +238,11 @@ With a Windows VM, use [the recorder](../CONTRIBUTING.md#with-a-windows-vm) inst
   active profile while the device holds it. If a profile lets a marked
   pump run slower, Coldplate asks before you load it, also through a
   global profile. The tray, a rule or a hotkey loads it without asking.
-  The event log then names the pump. Check for lower power before
-  copying fan settings between profiles. The speed alarm switch stays
-  separate. Use the gear beside a profile to rename it.
-  Clear the name to show its number again.
+  The event log then names the pump. **Put Profile N Back** does not ask
+  either, and the event log does not say that a pump can run slower.
+  Check for lower power before copying fan settings between profiles.
+  The speed alarm switch stays separate. Use the gear beside a profile
+  to rename it. Clear the name to show its number again.
 - On **RGBpx**, open a strip, choose a controller bar, then the gear.
   Choose an effect and check the preview. **Apply** changes the
   controller. The back arrow discards the choice.
