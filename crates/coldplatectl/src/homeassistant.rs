@@ -13,15 +13,6 @@ use crate::{CommandResult, SERVICE_TIMEOUT, Service, print, refusal, through};
 pub enum Command {
     #[command(about = "Put an input back at its startup value")]
     ResetInput { id: String },
-    #[cfg(feature = "bench")]
-    #[command(about = "Supply one reading locally with the same limits and expiry")]
-    Feed {
-        id: String,
-        #[arg(allow_hyphen_values = true)]
-        value: f64,
-        #[arg(long, default_value = "celsius")]
-        unit: String,
-    },
     #[command(
         about = "Print the switches, the port, the addresses, when the key was made and when Home Assistant was last heard. Prints no key. Exit status 2: the service does not run"
     )]
@@ -49,17 +40,6 @@ pub fn run(command: Command) -> CommandResult {
             Err(tr("Update and restart the Coldplate service to use these controls.").into())
         }
         Command::ResetInput { id } => service.ask(&Request::ResetHomeAssistantInput { id }),
-        #[cfg(feature = "bench")]
-        Command::Feed { id, value, unit } => {
-            if !value.is_finite() {
-                return Err(tr("The reading must be a number.").into());
-            }
-            let unit = serde_json::from_value(serde_json::Value::String(unit))?;
-            service.ask(&Request::SupplyHomeAssistantValue {
-                id,
-                reading: coldplate_ipc::assistant::Reading { value, unit },
-            })
-        }
     }
 }
 
