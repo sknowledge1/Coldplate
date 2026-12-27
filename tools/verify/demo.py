@@ -63,9 +63,12 @@ def questions(win):
         win.x("key", "ctrl+a", "type", number)
         win.click_node(switch)
         for step, button in enumerate(answers):
-            win.wait(r"Pump output 7 [\s\S]*" + (r" 0\.00 %[\s\S]*" if step == 0 else rf" {number}\.00 %[\s\S]*"))
+            win.wait(r"[\s\S]*Pump output 7 [\s\S]*" + (r" 0\.00 %[\s\S]*" if step == 0 else rf" {number}\.00 %[\s\S]*"))
             win.dump(f"w-{number}-{step}")
+            time.sleep(0.8)
             win.click(button)
+            if step < len(answers) - 1:
+                win.x("click", 1)
         win.wait(yes, absent=True)
         switch = win.wait("Never go below the minimum", where=lambda n: n.role == "toggle button")
         if bool({"pressed", "checked"} & set(switch.states)) != switched:

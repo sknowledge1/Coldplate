@@ -1,3 +1,5 @@
+use std::time::{Duration, Instant};
+
 use coldplate_engine::fans::{self, Turn};
 use coldplate_engine::guard::least_output;
 use coldplate_ipc::i18n::{tr, trf};
@@ -10,6 +12,8 @@ use slint::ComponentHandle;
 
 use super::{Awaiting, Controller};
 use crate::{Octo, Press};
+
+const READING_PAUSE: Duration = Duration::from_millis(700);
 
 pub enum EditQuestion {
     Pump,
@@ -243,6 +247,12 @@ impl Controller {
     }
 
     pub(super) fn confirm_alarm_change(&mut self) {
+        if let Some(last) = &mut self.asked_again
+            && last.elapsed() < READING_PAUSE
+        {
+            *last = Instant::now();
+            return;
+        }
         self.close_alarm_question();
         match self.alarm_wait.take() {
             Some(AlarmWait::Change {
@@ -254,8 +264,11 @@ impl Controller {
             }) => {
                 let sent = self.settings_in_flight;
                 self.edit_settings(&changes, flow_before, Some((review, question)));
-                if self.alarm_wait.is_some() || self.settings_in_flight > sent {
+                if self.alarm_wait.is_some() {
                     self.follow_with(later);
+                } else if self.settings_in_flight > sent {
+                    self.change_settings(&later);
+                    self.introduce_next_question();
                 }
             }
             Some(AlarmWait::Profile(profile, put_back)) => {
@@ -303,6 +316,18 @@ impl Controller {
             }
             Some(AlarmWait::Feed(request)) => self.send_feed(request, true),
             None => {}
+        }
+        self.asked_again = self.alarm_wait.is_some().then(Instant::now);
+    }
+
+    fn introduce_next_question(&self) {
+        if self.alarm_wait.is_some()
+            && let Some(window) = self.window.upgrade()
+        {
+            let octo = window.global::<Octo>();
+            // i18n: comes first in the question about a second change, after the question about a typed number was confirmed
+            let first = tr("The number you typed is confirmed. Now confirm what you changed next.");
+            octo.set_alarm_question(format!("{first}\n{}", octo.get_alarm_question()).into());
         }
     }
 
