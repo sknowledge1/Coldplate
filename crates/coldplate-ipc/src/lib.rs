@@ -6,6 +6,7 @@ pub mod aquaero;
 pub mod aquastream_xt;
 pub mod assistant;
 mod audio;
+pub mod boot;
 mod choice;
 pub mod collector;
 pub mod curve;

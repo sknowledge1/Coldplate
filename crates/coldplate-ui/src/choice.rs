@@ -201,6 +201,28 @@ fn choose(shared: &Shared, pick: fn(Kind) -> Kind) {
             return;
         };
         let picked = pick(look.own);
+        let refusal = match coldplate_ipc::boot::run(coldplate_ipc::boot::Action::Package) {
+            Ok(startup)
+                if matches!(startup.as_str(), "appimage" | "flatpak")
+                    && startup != picked.slug() =>
+            {
+                // i18n: {0} is AppImage or Flatpak
+                Some(trf(
+                    "Keep the {0} for now. Open Service in that copy and turn off startup before login. Then switch packages and turn it back on.",
+                    &[&picked.other().name()],
+                ))
+            }
+            Ok(_) => None,
+            Err(_) => Some(tr(
+                "Coldplate could not check which copy starts before login. Try choosing the package from the AppImage or restore the Flatpak’s host access.",
+            )),
+        };
+        if let Some(reason) = refusal {
+            if let Some(window) = shared.0.upgrade() {
+                window.global::<Choice>().set_text(reason.into());
+            }
+            return;
+        }
         let own = picked == look.own;
         let failed = look.choose(picked).err();
         state.watch.changed();
