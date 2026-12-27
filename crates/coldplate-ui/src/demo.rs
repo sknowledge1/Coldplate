@@ -250,6 +250,12 @@ fn run(
                         serial,
                         query,
                         edit: Some(_),
+                    }
+                    | Request::HighFlowSettings {
+                        serial,
+                        query,
+                        edit: Some(_),
+                        ..
                     } if live => Some(Event::SettingsWritten {
                         serial: serial.clone(),
                         query: *query,
@@ -261,7 +267,8 @@ fn run(
                     && let [
                         _,
                         Event::QuadroSettings { report: Ok(_), .. }
-                        | Event::Farbwerk360Settings { result: Ok(_), .. },
+                        | Event::Farbwerk360Settings { result: Ok(_), .. }
+                        | Event::HighFlowSettings { result: Ok(_), .. },
                     ] = events.as_slice()
                 {
                     let answer = events.split_off(1);

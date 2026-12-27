@@ -1,9 +1,19 @@
+use std::rc::Rc;
+
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::highflow::{Chart, Kind, NameSlot, Names, Page, Setting, Settings};
-use slint::ModelRc;
+use slint::{ModelRc, VecModel};
 
-use super::super::props::{choice_row, note_row, number_row, refusing, switch_row};
+use super::super::props::{
+    choice_row, note_row, number_row, refusing, same, splice_props, switch_row, sync_rows,
+};
 use crate::{FlowSetup, MeterChart, PropRow};
+
+#[derive(Default)]
+pub(super) struct Lists {
+    fields: Rc<VecModel<PropRow>>,
+    charts: Rc<VecModel<MeterChart>>,
+}
 
 fn page_label(page: Page, names: Option<&Names>) -> String {
     let name = match page.number() {
@@ -114,6 +124,7 @@ pub(super) fn edit(key: &str, choice: i32) -> Option<(Setting, i32)> {
 
 pub(super) fn show(
     setup: &mut FlowSetup,
+    lists: &Lists,
     before: &Settings,
     settings: &Settings,
     names: Option<&Names>,
@@ -169,9 +180,13 @@ pub(super) fn show(
             interval: field(settings, Setting::ChartInterval(chart), names),
         })
         .collect();
-    setup.fields = ModelRc::from(fields.as_slice());
+    splice_props(&lists.fields, fields);
+    sync_rows(&lists.charts, charts, |a, b| {
+        same(&a.page, &b.page) && same(&a.source, &b.source) && same(&a.interval, &b.interval)
+    });
+    setup.fields = lists.fields.clone().into();
     setup.pages = ModelRc::from(pages.as_slice());
-    setup.charts = ModelRc::from(charts.as_slice());
+    setup.charts = lists.charts.clone().into();
     setup.lock_change = (before.get(Setting::DeviceKeys) != 0
         && settings.get(Setting::DeviceKeys) == 0)
         || (before.get(Setting::MenuLock) == 0 && settings.get(Setting::MenuLock) != 0);

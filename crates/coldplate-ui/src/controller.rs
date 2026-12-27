@@ -1514,7 +1514,10 @@ impl Controller {
                 self.volume_answer(&serial, query, result);
             }
             Event::QuadroWritten { serial, query } => self.quadro_written(&serial, query),
-            Event::SettingsWritten { serial, query } => self.farbwerk_written(&serial, query),
+            Event::SettingsWritten { serial, query } => {
+                self.farbwerk_written(&serial, query);
+                self.flow_written(&serial, query);
+            }
             Event::QuadroNames {
                 serial,
                 query,

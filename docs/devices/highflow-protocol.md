@@ -104,6 +104,11 @@ told to skip saving. It always saves names because of
 [OCTO power-loss evidence](octo-protocol.md#names-and-power-loss). No immediate effect was observed.
 Persistence and the need to save names remain **assumptions**.
 
+After the read-back the service sends `settings-written`, then waits and
+saves. **Display**, **RGBpx** and **Names** then show the new values and
+take the next change, with **Review Changes** grey until the final answer.
+A failed save drops a prepared change. All other pages stay locked.
+
 The service keeps the previous report until it verifies the save.
 If the live report matches an unconfirmed alarm or monitoring change,
 the service refuses unrelated writes, including names. A reviewed
