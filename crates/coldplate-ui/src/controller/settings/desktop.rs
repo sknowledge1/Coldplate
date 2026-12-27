@@ -154,7 +154,7 @@ impl Controller {
             return;
         };
         let result = std::env::current_exe().and_then(|path| {
-            let mut command = std::process::Command::new(path);
+            let mut command = coldplate_ipc::package::own_program(path);
             let dark = window.global::<crate::Theme>().get_dark();
             command.args([
                 "--collect",

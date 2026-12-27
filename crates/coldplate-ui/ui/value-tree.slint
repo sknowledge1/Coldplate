@@ -67,7 +67,12 @@ component Check inherits Rectangle {
 
 export component ValueTree inherits Rectangle {
     in property <int> mode;
+    property <bool> searching;
     min-height: 100px;
+
+    init => {
+        Data.open-values();
+    }
 
     function act(index: int) {
         let row = Data.rows[index];
@@ -112,7 +117,20 @@ export component ValueTree inherits Rectangle {
                 label: @tr("Search");
                 live: true;
                 edited(text) => {
+                    root.searching = text != "";
                     Data.search(text);
+                }
+                if !root.searching: Text {
+                    x: 6px;
+                    width: parent.width - 12px;
+                    height: parent.height;
+                    // i18n: a hint inside the empty search field above the list of values; it finds values and folders by name
+                    text: @tr("Find a value or folder");
+                    font-size: 12px;
+                    color: Theme.text-dim;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    accessible-role: none;
                 }
             }
 
@@ -195,7 +213,7 @@ export component ValueTree inherits Rectangle {
                     }
                     Text {
                         x: 22px + row.depth * 14px;
-                        width: parent.width - self.x - (root.mode == 3 ? 130px : 110px);
+                        width: parent.width - self.x - (row.folder ? 10px : root.mode == 3 ? 130px : 110px);
                         height: parent.height;
                         text: row.name;
                         font-size: 12px;

@@ -42,19 +42,7 @@ fn place(image: &Path) -> Option<(u64, u64)> {
 }
 
 pub(super) fn outside(command: &mut Command) -> &mut Command {
-    if let Some(mounted) = env::var_os("APPDIR") {
-        let mounted = PathBuf::from(mounted);
-        let paths = env::var_os("LD_LIBRARY_PATH").unwrap_or_default();
-        let kept: Vec<PathBuf> = env::split_paths(&paths)
-            .filter(|path| !path.as_os_str().is_empty() && !path.starts_with(&mounted))
-            .collect();
-        match env::join_paths(kept) {
-            Ok(paths) if !paths.is_empty() => command.env("LD_LIBRARY_PATH", paths),
-            _ => command.env_remove("LD_LIBRARY_PATH"),
-        };
-    }
     for name in [
-        "APPDIR",
         "APPIMAGE",
         "ARGV0",
         "OWD",
@@ -77,7 +65,19 @@ pub(super) fn refused(version: &Version) -> bool {
         .is_some_and(|text| text == version.to_string())
 }
 
-pub(super) fn keep_files_here() {
+pub fn keep_mount_to_itself() {
+    for (name, value) in coldplate_ipc::package::environment_for_others() {
+        // SAFETY: called at the start of main, before any other thread starts.
+        unsafe {
+            match value {
+                Some(value) => env::set_var(name, value),
+                None => env::remove_var(name),
+            }
+        }
+    }
+}
+
+pub fn keep_files_here() {
     // SAFETY: the call takes no pointers and only marks open descriptors to close at exec.
     unsafe { libc::close_range(3, libc::c_uint::MAX, libc::CLOSE_RANGE_CLOEXEC as i32) };
 }
@@ -160,4 +160,97 @@ pub(super) fn told(command: &mut Command) -> Option<Version> {
     let told = command.output().ok()?;
     let told = std::str::from_utf8(&told.stdout).ok()?;
     Version::parse(told.split_whitespace().last()?).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use coldplate_ipc::package;
+
+    use super::*;
+
+    fn told(who: &str, mut command: Command) {
+        let words = "echo \"$0: mount [$APPDIR], libraries [$LD_LIBRARY_PATH]\"";
+        assert!(command.args(["-c", words, who]).status().unwrap().success());
+    }
+
+    #[test]
+    #[ignore = "a program on a mount, started by the tests below"]
+    fn program_on_a_mount() {
+        let Some(copy) = env::var_os("COPY") else {
+            return;
+        };
+        keep_mount_to_itself();
+        package::leave_mount(|| {
+            keep_files_here();
+            if copy == "fails" {
+                let runtime = env::var_os("XDG_RUNTIME_DIR").unwrap();
+                fs::remove_dir_all(Path::new(&runtime).join("coldplate")).unwrap();
+            }
+        });
+        println!(
+            "holds the mount: {}, AppImage: {}",
+            Path::new("/proc/self/fd/9").exists(),
+            package::Kind::own() == Some(package::Kind::AppImage)
+        );
+        told("other", Command::new("sh"));
+        told("own", package::own_program("sh"));
+    }
+
+    fn runtime() -> tempfile::TempDir {
+        tempfile::tempdir_in(env::current_exe().unwrap().parent().unwrap()).unwrap()
+    }
+
+    fn on_a_mount(copy: &str, runtime: &Path) -> (String, String) {
+        let program = env::current_exe().unwrap();
+        let mounted = program.parent().unwrap();
+        let libraries = format!("{}/usr/lib:/kept", mounted.display());
+        let output = Command::new("sh")
+            .args(["-c", "exec 9< /dev/null; exec \"$0\" \"$@\""])
+            .arg(&program)
+            .args(["--exact", "update::switch::tests::program_on_a_mount"])
+            .args(["--ignored", "--nocapture"])
+            .env_remove("FLATPAK_ID")
+            .env("COPY", copy)
+            .env("APPDIR", mounted)
+            .env("APPIMAGE", "/image")
+            .env("LD_LIBRARY_PATH", &libraries)
+            .env("XDG_RUNTIME_DIR", runtime)
+            .output()
+            .unwrap();
+        let own = format!(
+            "own: mount [{}], libraries [{libraries}]\n",
+            mounted.display()
+        );
+        (String::from_utf8_lossy(&output.stdout).into_owned(), own)
+    }
+
+    const OTHER: &str = "other: mount [], libraries [/kept]\n";
+
+    #[test]
+    fn a_service_that_left_the_mount_holds_nothing_of_it() {
+        let runtime = runtime();
+        let (said, _) = on_a_mount("starts", runtime.path());
+        assert!(
+            said.contains("holds the mount: false, AppImage: true\n"),
+            "{said}"
+        );
+        assert!(said.contains(OTHER), "{said}");
+    }
+
+    #[test]
+    fn a_program_that_stays_on_the_mount_keeps_it_to_itself() {
+        let runtime = runtime();
+        for (copy, runtime) in [
+            ("fails", runtime.path()),
+            ("impossible", Path::new("/dev/null")),
+        ] {
+            let (said, own) = on_a_mount(copy, runtime);
+            assert!(
+                said.contains("holds the mount: true, AppImage: true\n"),
+                "{copy}: {said}"
+            );
+            assert!(said.contains(OTHER), "{copy}: {said}");
+            assert!(said.contains(&own), "{copy}: {said}");
+        }
+    }
 }

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="244" height="52" viewBox="0 0 244 52">
+  <linearGradient id="surface" x2="0" y2="1">
+    <stop stop-color="#233343"/>
+    <stop offset="1" stop-color="#172431"/>
+  </linearGradient>
+  <rect x=".5" y=".5" width="243" height="51" rx="9" fill="url(#surface)" stroke="#435668"/>
+  <g stroke="#61e0c7" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M21 13h12l7 7v16a3 3 0 0 1-3 3H21a3 3 0 0 1-3-3V16a3 3 0 0 1 3-3ZM32 13v8h8"/>
+    <path d="m26 24 7 4.5-7 4.5Z" fill="#61e0c7" stroke-width="1.4"/>
+  </g>
+  <g font-family="Arial,Helvetica,sans-serif">
+    <text x="56" y="19" font-size="11" font-weight="bold" letter-spacing="1.25" fill="#61e0c7">DOWNLOAD</text>
+    <text x="55" y="39" font-size="19" font-weight="bold" fill="#f7fafc">AppImage</text>
+  </g>
+  <path d="M192 12v28" stroke="#45586b"/>
+  <path d="M218 16v14m-6-6 6 6 6-6m-15 7v3a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3" fill="none" stroke="#e5eef6" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

@@ -169,7 +169,9 @@ def main():
         parser.error(f"build the window first{how}, expected {binary}")
     if args.service and not (root / "target/debug/coldplated").is_file():
         parser.error("build coldplate-engine first")
-    folder = Path(tempfile.mkdtemp(dir=home.parent, prefix="demo-"))
+    runs = home.parent / "demo"
+    runs.mkdir(exist_ok=True)
+    folder = Path(tempfile.mkdtemp(dir=runs, prefix="demo-"))
     print(folder, flush=True)
     meta = dict(source=identity(root), window=digest(binary), options=vars(args))
     start = time.monotonic()

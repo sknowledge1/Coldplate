@@ -5,7 +5,7 @@ use super::{ALARM_LIMIT_MARGIN, Snapshot, no_alarm_state};
 use crate::hex;
 use crate::i18n::tr;
 
-pub const PROFILE_NAME_LEN: usize = 60;
+pub const PROFILE_NAME_LEN: usize = 64;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Profile {
@@ -74,9 +74,17 @@ impl Snapshot {
         let limit = after.alarm_coolant_limit_centidegrees();
         let room = i32::from(limit) - next;
         let less_room = !before.alarm_on(AlarmField::Coolant) || room < i32::from(stored) - now;
-        let new_limit_fails = limit != stored
-            && Self::check_alarm_margin(i16::try_from(next).unwrap_or(i16::MAX), stored, limit)
-                .is_err();
+        let predicted = i16::try_from(next).unwrap_or(i16::MAX);
+        if limit != stored {
+            after.restoring_alarm_limit(limit)?;
+            if Self::too_warm_to_raise(predicted, stored, limit) {
+                return Err(tr(
+                    "This profile raises the coolant alarm limit above 50 °C (122 °F). Wait until the coolant is at or below 48 °C (118.4 °F) with the profile’s offset.",
+                ));
+            }
+        }
+        let new_limit_fails =
+            limit != stored && Self::check_alarm_margin(predicted, stored, limit).is_err();
         if new_limit_fails
             || (after.alarm_on(AlarmField::Coolant)
                 && (room <= 0 || (less_room && room < i32::from(ALARM_LIMIT_MARGIN))))
@@ -222,6 +230,44 @@ mod tests {
         let mut alarmed = state(&[&base, &set(0, 4000)]);
         alarmed.alarms = Some(1 << 8);
         assert!(alarmed.switched(2).is_err());
+    }
+
+    #[test]
+    fn a_switch_that_raises_the_limit_above_50_waits_for_cooler_coolant() {
+        let set = |offset: i16, limit: i16| {
+            report(|bytes| {
+                bytes[0x2d..0x2f].copy_from_slice(&offset.to_be_bytes());
+                bytes[0x324..0x326].copy_from_slice(&limit.to_be_bytes());
+            })
+        };
+        let base = set(0, 4900);
+        let too_warm = "This profile raises the coolant alarm limit above 50 °C (122 °F). Wait until the coolant is at or below 48 °C (118.4 °F) with the profile’s offset.";
+        for (offset, warmest) in [(0, 4800), (200, 4600), (-50, 4850)] {
+            let kept = set(offset, 6000);
+            let mut state = state(&[&base, &kept]);
+            state.settings = hex::encode(base.as_report());
+            state.coolant = Some(warmest);
+            let after = state.switched(2).unwrap();
+            assert_eq!(Some(&after), kept.with_profile(2).as_ref());
+            state.coolant = Some(warmest + 1);
+            assert_eq!(state.switched(2), Err(too_warm.to_owned()));
+            state.settings = hex::encode(after.as_report());
+            state.coolant = Some(4801);
+            assert!(state.check_written_alarms(&base, &after, 0, true).is_err());
+            state.coolant = Some(4800);
+            assert!(state.check_written_alarms(&base, &after, 0, true).is_ok());
+        }
+        for (limit, allowed) in [(10_000, true), (10_001, false), (i16::MAX, false)] {
+            assert_eq!(
+                state(&[&base, &set(0, limit)]).switched(2).is_ok(),
+                allowed,
+                "{limit}"
+            );
+        }
+        let mut high = state(&[&set(0, 6000), &set(100, 6000)]);
+        high.settings = hex::encode(set(0, 6000).as_report());
+        high.coolant = Some(4900);
+        assert!(high.switched(2).is_ok());
     }
 
     #[test]

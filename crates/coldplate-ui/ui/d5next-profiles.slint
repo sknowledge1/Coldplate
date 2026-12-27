@@ -23,6 +23,13 @@ export component PageChanges inherits VerticalLayout {
     }
 }
 
+export component RatedLimitNotice inherits Notice {
+    property <string> rated: "\{(Units.temperature(5000) / 100).to-fixed(2)} \{Units.temperature-unit}";
+    warning: true;
+    // i18n: {0} is a temperature with its unit, the top of the coolant's rated range
+    text: @tr("This limit exceeds the rated maximum coolant temperature of {0}.", root.rated);
+}
+
 component ProfileReview inherits Panel {
     in property <string> serial;
     property <D5Setup> setup: App.d5-setup;
@@ -35,6 +42,7 @@ component ProfileReview inherits Panel {
     LowestOutput { review: true; }
     if root.setup.page-changes.length == 0: Note { text: @tr("Only the profile number changes."); }
     PageChanges { changes: root.setup.page-changes; }
+    if root.setup.alarms.coolant-limit > 5000: RatedLimitNotice { }
     if root.setup.page-caution != "": Notice { warning: true; text: root.setup.page-caution; }
     if root.setup.pump.fan.mode != 0 && App.d5-readings.pump-source != "": Notice { warning: true; text: App.d5-readings.pump-source; }
     if root.setup.fan-unsure && App.d5-readings.fan-source != "": Notice { warning: true; text: App.d5-readings.fan-source; }
@@ -86,7 +94,6 @@ export component PumpProfiles inherits VerticalLayout {
         profiles: root.setup.profiles;
         active-profile: root.setup.profile;
         profile-modified: root.setup.profile-modified;
-        name-limit: 60;
         page-width: root.page-width;
         page-height: root.page-height;
         choose(number) => { App.choose-d5-profile(number); }

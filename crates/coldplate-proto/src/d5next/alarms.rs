@@ -149,6 +149,8 @@ mod tests {
             (Buzzer, 0x320, 1, [0xbf, 0xf0]),
             (FlowLimit, 0x322, 600, [0x02, 0x58]),
             (CoolantLimit, 0x324, 4500, [0x11, 0x94]),
+            (CoolantLimit, 0x324, 500, [0x01, 0xf4]),
+            (CoolantLimit, 0x324, 10_000, [0x27, 0x10]),
         ] {
             let changed = original.with_alarm(field, value).unwrap();
             let mut expected = report;
@@ -168,7 +170,7 @@ mod tests {
             (FlowLimit, -1),
             (FlowLimit, 3001),
             (CoolantLimit, 499),
-            (CoolantLimit, 5001),
+            (CoolantLimit, 10_001),
         ] {
             assert!(original.with_alarm(field, value).is_err());
         }

@@ -23,7 +23,7 @@ mod switch;
 pub mod trial;
 
 use switch::Started;
-pub use switch::switch;
+pub use switch::{keep_files_here, keep_mount_to_itself, switch};
 
 const RELEASES: &str = "https://api.github.com/repos/sknowledge1/Coldplate/releases?per_page=20";
 const RELEASE_KEY: &str = include_str!("../../../packaging/release-key.pub");
