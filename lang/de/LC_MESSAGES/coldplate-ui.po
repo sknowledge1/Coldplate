@@ -15169,6 +15169,11 @@ msgstr "Die Benachrichtigung verschwindet nach der Anzeigedauer. Bei 0 bleibt si
 msgid "The notification {0} could not be shown. No notification service answered."
 msgstr "Die Benachrichtigung {0} konnte nicht angezeigt werden. Kein Benachrichtigungsdienst hat geantwortet."
 
+#. comes first in the question about a second change, after the question about a typed number was confirmed
+#: crates/coldplate-ui/src/controller/alarms.rs
+msgid "The number you typed is confirmed. Now confirm what you changed next."
+msgstr "Die eingegebene Zahl ist bestätigt. Bestätigen Sie nun Ihre nächste Änderung."
+
 #: crates/coldplate-engine/src/session/selection.rs
 msgid "The open OCTO has a save that did not finish, so the service keeps it. Retry the save on the System page, or disconnect that OCTO and choose again."
 msgstr "Das geöffnete OCTO hat einen nicht abgeschlossenen Speichervorgang, daher behält der Dienst es. Versuchen Sie das Speichern auf der Seite „System“ erneut, oder trennen Sie dieses OCTO und wählen Sie erneut."
