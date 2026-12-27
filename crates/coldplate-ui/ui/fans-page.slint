@@ -194,7 +194,7 @@ export component RangeSlider inherits Rectangle {
         }
     }
     pure function spoken(value: int) -> string {
-        return root.step < 100 ? "\{(value / 100).to-fixed(1)} %" : "\{Math.round(value / 100)} %";
+        return (value / 100).to-fixed(root.step < 100 ? 1 : 0);
     }
     function set-low(value: int) {
         if root.enabled { root.low-edited(Math.min(Math.clamp(value, 0, root.maximum), root.high)); }
@@ -235,9 +235,10 @@ export component RangeSlider inherits Rectangle {
         accessible-label: @tr("Minimum power in %");
         accessible-enabled: root.enabled;
         accessible-value: root.spoken(root.low);
+        accessible-description: "%";
         accessible-value-minimum: 0;
-        accessible-value-maximum: root.maximum;
-        accessible-value-step: root.step;
+        accessible-value-maximum: root.maximum / 100;
+        accessible-value-step: root.step / 100;
         accessible-action-increment => {
             root.set-low(root.low + root.step);
         }
@@ -273,9 +274,10 @@ export component RangeSlider inherits Rectangle {
         accessible-label: @tr("Maximum power");
         accessible-enabled: root.enabled;
         accessible-value: root.spoken(root.high);
+        accessible-description: "%";
         accessible-value-minimum: 0;
-        accessible-value-maximum: root.maximum;
-        accessible-value-step: root.step;
+        accessible-value-maximum: root.maximum / 100;
+        accessible-value-step: root.step / 100;
         accessible-action-increment => {
             root.set-high(root.high + root.step);
         }
@@ -569,18 +571,7 @@ export component FansPage inherits Rectangle {
 
                 power-slider := PowerSlider {
                     spec: Editors.octo-power;
-                    accessible-value: (self.value / self.spec.scale).to-fixed(self.spec.decimals);
-                    accessible-description: self.spec.unit;
                     divisions: 20;
-                    accessible-value-minimum: self.minimum / self.spec.scale;
-                    accessible-value-maximum: self.maximum / self.spec.scale;
-                    accessible-value-step: self.step / self.spec.scale;
-                    accessible-action-set-value(text) => {
-                        let typed = Numbers.typed(text, self.spec.scale, self.spec.decimals, self.minimum, self.maximum, true);
-                        if self.enabled && typed.taken {
-                            self.edited(typed.raw);
-                        }
-                    }
                     value: root.fan.power;
                     edited(value) => { Octo.set-fan(root.index, self.spec.key, value); }
                 }
@@ -1249,6 +1240,7 @@ export component FansPage inherits Rectangle {
             }
 
             if root.controlled: Label {
+                wrap: word-wrap;
                 text: @tr("The controller's 0 to 100 % is spread over the range between the minimum and the maximum power.");
             }
 
@@ -1323,10 +1315,11 @@ export component FansPage inherits Rectangle {
                     text: @tr("Controller output");
                 }
 
-                simulation-slider := Slider {
+                simulation-slider := UnitSlider {
                     width: 200px;
                     label: @tr("Controller output");
-                    value-text: "\{Math.round(root.simulated / 100)} %";
+                    unit: "%";
+                    decimals: 0;
                     value: root.simulated;
                     maximum: 10000;
                     step: 100;
@@ -1369,6 +1362,7 @@ export component FansPage inherits Rectangle {
             }
 
             if root.controlled: Label {
+                wrap: word-wrap;
                 text: @tr("Output power while the source has no value: a sensor has failed, or Coldplate's service is not sending a software sensor.");
             }
             if root.controlled && root.fan.source >= 5 && root.fan.source <= 20: Notice {

@@ -1151,17 +1151,10 @@ export component OverviewPage inherits Rectangle {
                     }
                 }
 
-                front-button := Button {
-                    text: @tr("To Front");
+                copy-button := Button {
+                    text: @tr("Copy");
                     clicked => {
-                        Pages.raise-selected();
-                    }
-                }
-
-                back-button := Button {
-                    text: @tr("To Back");
-                    clicked => {
-                        Pages.lower-selected();
+                        Pages.copy-selected();
                     }
                 }
 
@@ -1176,13 +1169,24 @@ export component OverviewPage inherits Rectangle {
             HorizontalLayout {
                 alignment: start;
                 spacing: 6px;
-                copy-button := Button {
-                    text: @tr("Copy");
+                front-button := Button {
+                    text: @tr("To Front");
                     clicked => {
-                        Pages.copy-selected();
+                        Pages.raise-selected();
                     }
                 }
 
+                back-button := Button {
+                    text: @tr("To Back");
+                    clicked => {
+                        Pages.lower-selected();
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                spacing: 6px;
                 layer-up-button := Button {
                     text: @tr("Up One Layer");
                     clicked => {

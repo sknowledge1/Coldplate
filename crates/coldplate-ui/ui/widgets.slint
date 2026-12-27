@@ -1720,7 +1720,7 @@ export component Slider inherits Rectangle {
     in property <int> divisions;
     in property <bool> from-value;
     in property <string> label;
-    in property <string> value-text: root.value;
+    in property <string> value-text;
     callback edited(value: int);
 
     property <float> fraction: Math.clamp((root.value - root.minimum) / Math.max(1, root.maximum - root.minimum), 0, 1);
@@ -1743,7 +1743,8 @@ export component Slider inherits Rectangle {
     accessible-role: slider;
     accessible-label: root.label;
     accessible-enabled: root.enabled;
-    accessible-value: root.value-text;
+    accessible-value: root.value;
+    accessible-description: root.value-text;
     accessible-value-minimum: root.minimum;
     accessible-value-maximum: root.maximum;
     accessible-value-step: root.step;
