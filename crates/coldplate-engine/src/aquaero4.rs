@@ -492,6 +492,50 @@ mod tests {
     }
 
     #[test]
+    fn a_name_waits_for_the_relay_after_every_new_look_at_the_aquaero_and_after_an_alarm() {
+        let mut watch = watch(&["1-2"]);
+        let calm = made_up(FIRST);
+        let mut alarm = calm;
+        alarm[0x1D9] = 1;
+        let waits = |watch: &Watch, seconds: u64| {
+            let (_, quiet) = watch.unit("12345-00001").unwrap();
+            let then = |seconds| Instant::now() + Duration::from_secs(seconds);
+            assert!(quiet.check(then(seconds - 2)).is_err());
+            assert!(quiet.check(then(seconds)).is_ok());
+        };
+        hear(&mut watch, "1-2", &alarm);
+        hear(&mut watch, "1-2", &calm);
+        waits(&watch, 68);
+        watch.invalidate();
+        assert!(watch.unit("12345-00001").is_err());
+        accept(&mut watch, "1-2", &calm);
+        waits(&watch, 68);
+        silent(&mut watch, "1-2");
+        accept(&mut watch, "1-2", &calm);
+        waits(&watch, 68);
+        let reader = watch.readers.get_mut("1-2").unwrap();
+        reader.quiet = Some(Quiet::known());
+        hear(&mut watch, "1-2", &alarm);
+        hear(&mut watch, "1-2", &calm);
+        waits(&watch, 68);
+    }
+
+    #[test]
+    fn a_changed_setting_is_told_and_a_new_reading_alone_is_not() {
+        let mut watch = watch(&["1-2"]);
+        let mut report = made_up(FIRST);
+        accept(&mut watch, "1-2", &report);
+        let before = watch.state();
+        report[0x1CC] = 1;
+        report[0x173] = 1;
+        hear(&mut watch, "1-2", &report);
+        assert!(before == watch.state());
+        report[0x082] = 1;
+        hear(&mut watch, "1-2", &report);
+        assert!(before != watch.state());
+    }
+
+    #[test]
     fn a_bad_report_never_replaces_good_values() {
         let mut watch = watch(&["1-2"]);
         let good = made_up(FIRST);

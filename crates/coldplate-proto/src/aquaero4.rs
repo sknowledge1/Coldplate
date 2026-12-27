@@ -1,5 +1,6 @@
 pub use crate::catalogue::aquaero_4::USB_PRODUCT_ID;
 use std::fmt;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::RangeInclusive;
 use std::time::Duration;
 
@@ -196,6 +197,7 @@ pub struct Status {
     pub firmware: u16,
     pub hardware: u16,
     pub serial: u32,
+    pub settings_mark: u64,
 }
 
 struct Bytes<'a>(&'a [u8; STATUS_REPORT_LEN]);
@@ -336,6 +338,7 @@ impl Status {
             firmware: bytes.word(0x202),
             hardware: bytes.word(0x206),
             serial: bytes.long(SERIAL.start),
+            settings_mark: Settings(bytes.some(0)).mark(),
         })
     }
 
@@ -494,7 +497,7 @@ impl Output {
     pub fn new(
         command: Command,
         fresh: &StatusReport,
-        names: &[(usize, StoredName)],
+        names: &[(NamedSensor, StoredName)],
     ) -> Result<Self, Refusal> {
         fresh.may_send()?;
         let settings = fresh.settings().renamed(names);
@@ -542,6 +545,28 @@ impl std::error::Error for NameError {}
 
 pub type StoredName = [u8; NAME_LEN];
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NamedSensor(usize);
+
+impl NamedSensor {
+    pub fn new(number: usize) -> Option<Self> {
+        (number < TEMPERATURES).then_some(Self(number))
+    }
+
+    pub fn all() -> impl Iterator<Item = Self> {
+        (0..TEMPERATURES).map(Self)
+    }
+
+    pub fn number(self) -> usize {
+        self.0
+    }
+
+    fn name(self) -> std::ops::Range<usize> {
+        let at = SENSOR_NAMES + NAME_LEN * self.0;
+        at..at + NAME_LEN
+    }
+}
+
 pub fn stored_name(name: &str) -> Result<StoredName, NameError> {
     let name = name.trim();
     let mut stored = [0; NAME_LEN];
@@ -584,25 +609,29 @@ impl Settings {
         self.0[0x082]
     }
 
-    pub fn stored_name(&self, sensor: usize) -> StoredName {
-        std::array::from_fn(|n| self.0[SENSOR_NAMES + NAME_LEN * sensor + n])
+    pub fn stored_name(&self, sensor: NamedSensor) -> StoredName {
+        let at = sensor.name().start;
+        std::array::from_fn(|n| self.0[at + n])
     }
 
-    fn put_name(&mut self, sensor: usize, name: StoredName) {
-        let at = SENSOR_NAMES + NAME_LEN * sensor;
-        self.0[at..at + NAME_LEN].copy_from_slice(&name);
-    }
-
-    pub fn name(&self, sensor: usize) -> String {
+    pub fn name(&self, sensor: NamedSensor) -> String {
         decoded(&self.stored_name(sensor))
     }
 
-    pub fn renamed(&self, names: &[(usize, StoredName)]) -> Self {
+    pub fn renamed(&self, names: &[(NamedSensor, StoredName)]) -> Self {
         let mut after = self.clone();
-        for &(sensor, name) in names {
-            after.put_name(sensor, name);
+        for (sensor, name) in names {
+            after.0[sensor.name()].copy_from_slice(name);
         }
         after
+    }
+
+    pub fn mark(&self) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        for at in (0..SETTINGS_LEN).filter(|&at| !self.live(at)) {
+            (at, self.0[at]).hash(&mut hasher);
+        }
+        hasher.finish()
     }
 
     fn live(&self, at: usize) -> bool {
@@ -752,15 +781,12 @@ impl StatusReport {
         self.status.alarms.now & ALARMS != 0
     }
 
-    pub fn relay_time(&self) -> Duration {
-        match self.bytes[RELAY_TIME] {
-            PERMANENT => Duration::ZERO,
-            seconds => Duration::from_secs(seconds.into()),
-        }
-    }
-
     pub fn alarm_wait(&self) -> Duration {
-        self.relay_time() + Duration::from_secs(MARGIN.unsigned_abs())
+        let relay = match self.bytes[RELAY_TIME] {
+            PERMANENT => 0,
+            seconds => u64::from(seconds),
+        };
+        Duration::from_secs(relay + MARGIN.unsigned_abs())
     }
 
     pub fn may_send(&self) -> Result<(), Refusal> {
@@ -914,9 +940,11 @@ mod tests {
             report[0x02C..0x030].copy_from_slice(&[0xFF, 0x80, 0, 7]);
         });
         let name = stored_name(" Kühler Süd ").unwrap();
-        let sent = Output::new(Command::Use, &before, &[(1, name)]).unwrap();
+        let second = NamedSensor::new(1).unwrap();
+        assert_eq!(NamedSensor::new(TEMPERATURES), None);
+        let sent = Output::new(Command::Use, &before, &[(second, name)]).unwrap();
         assert_eq!(sent.as_report()[0], 103);
-        assert_eq!(sent.settings().name(1), "Kühler Süd");
+        assert_eq!(sent.settings().name(second), "Kühler Süd");
         for (n, (new, old)) in sent.as_report()[1..]
             .iter()
             .zip(before.as_report())
@@ -1021,10 +1049,14 @@ mod tests {
     fn a_check_after_sending_overlooks_what_the_aquaero_changes_itself() {
         let before = fresh(|_| ()).settings();
         for at in [0x0C6, 0x0D8, 0x12E, 0x139, 0x170, 0x171, 0x176] {
-            assert!(fresh(|r| r[at] = 3).settings().holds(&before), "{at:#x}");
+            let after = fresh(|r| r[at] = 3).settings();
+            assert!(after.holds(&before), "{at:#x}");
+            assert_eq!(after.mark(), before.mark(), "{at:#x}");
         }
         for at in [0x037, 0x082, 0x0CB, 0x0DA, 0x12D, 0x12F, 0x138, 0x175] {
-            assert!(!fresh(|r| r[at] ^= 1).settings().holds(&before), "{at:#x}");
+            let after = fresh(|r| r[at] ^= 1).settings();
+            assert!(!after.holds(&before), "{at:#x}");
+            assert_ne!(after.mark(), before.mark(), "{at:#x}");
         }
         let fixed = |r: &mut [u8]| {
             r[0x0CB] = 3;

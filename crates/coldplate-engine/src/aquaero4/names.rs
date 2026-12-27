@@ -12,8 +12,8 @@ use coldplate_ipc::{
     Aquaero4Change, Aquaero4Names, Aquaero4Outcome, Aquaero4Rename, Event, Request,
 };
 use coldplate_proto::aquaero4::{
-    Command, Output, SETTINGS_LEN, Settings, StatusReport, StoredName, TEMPERATURES,
-    USB_PRODUCT_ID, stored_name,
+    Command, NamedSensor, Output, SETTINGS_LEN, Settings, StatusReport, StoredName, USB_PRODUCT_ID,
+    stored_name,
 };
 
 use super::NAME;
@@ -48,30 +48,49 @@ fn unsure() -> String {
     )
 }
 
-fn save_unsure() -> String {
-    tr("The aquaero did not confirm the save. The change is active and may be lost without power.")
+fn save_unsure(active: bool) -> String {
+    if active {
+        tr(
+            "The aquaero did not confirm the save. The change is active now and may be lost without power.",
+        )
+    } else {
+        tr("The aquaero did not confirm the save. Compare the names on its display.")
+    }
+}
+
+fn save_not_sent(reason: &str) -> String {
+    trf("The save was not sent. {0}", &[&reason])
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct Quiet(Instant);
+pub struct Quiet {
+    until: Instant,
+    alarm: bool,
+}
 
 impl Quiet {
     pub fn known() -> Self {
-        Self(Instant::now())
-    }
-
-    pub(super) fn first(report: &StatusReport, now: Instant) -> Self {
-        Self(now + report.relay_time())
-    }
-
-    pub fn note(&mut self, report: &StatusReport, now: Instant) {
-        if report.alarm() {
-            self.0 = self.0.max(now + report.alarm_wait());
+        Self {
+            until: Instant::now(),
+            alarm: false,
         }
     }
 
-    fn check(self, now: Instant) -> Result<(), String> {
-        let left = self.0.saturating_duration_since(now);
+    pub fn first(report: &StatusReport, now: Instant) -> Self {
+        Self {
+            until: now + report.alarm_wait(),
+            alarm: report.alarm(),
+        }
+    }
+
+    pub fn note(&mut self, report: &StatusReport, now: Instant) {
+        if std::mem::replace(&mut self.alarm, report.alarm()) && !self.alarm {
+            self.until = self.until.max(now + report.alarm_wait());
+        }
+    }
+
+    pub(super) fn check(self, now: Instant) -> Result<(), String> {
+        let left = self.until.saturating_duration_since(now);
         if left.is_zero() {
             return Ok(());
         }
@@ -136,8 +155,16 @@ impl Port for Aquaero4 {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Stage {
+    Planned = 0,
+    SaveSent = 1,
+    Active = 2,
+    SaveUnsure = 3,
+}
+
 struct Record {
-    save_sent: bool,
+    stage: Stage,
     before: Settings,
     after: Settings,
 }
@@ -145,12 +172,14 @@ struct Record {
 impl Record {
     fn read(path: &Path) -> Option<Self> {
         let bytes = fs::read(path).ok()?;
-        let (&state, blocks) = bytes.split_first()?;
+        let (&stage, blocks) = bytes.split_first()?;
         let (before, after) = blocks.split_at_checked(SETTINGS_LEN)?;
         Some(Self {
-            save_sent: match state {
-                0 => false,
-                1 => true,
+            stage: match stage {
+                0 => Stage::Planned,
+                1 => Stage::SaveSent,
+                2 => Stage::Active,
+                3 => Stage::SaveUnsure,
                 _ => return None,
             },
             before: Settings::from_bytes(before)?,
@@ -159,36 +188,45 @@ impl Record {
     }
 
     fn write(&self, path: &Path) -> io::Result<()> {
-        let mut bytes = vec![u8::from(self.save_sent)];
+        let mut bytes = vec![self.stage as u8];
         bytes.extend_from_slice(self.before.as_bytes());
         bytes.extend_from_slice(self.after.as_bytes());
         crate::profiles::write_whole(path, &bytes)?;
         fs::File::open(path)?.sync_all()?;
-        fs::File::open(path.parent().ok_or(io::ErrorKind::InvalidInput)?)?.sync_all()
+        sync_parent(path)
     }
 
-    fn sensors(&self) -> impl Iterator<Item = usize> + '_ {
-        (0..TEMPERATURES).filter(|&n| self.before.stored_name(n) != self.after.stored_name(n))
+    fn not_saved(&self) -> bool {
+        matches!(self.stage, Stage::Planned | Stage::Active)
     }
 
-    fn old_names(&self) -> Vec<(usize, StoredName)> {
+    fn sensors(&self) -> impl Iterator<Item = NamedSensor> + '_ {
+        NamedSensor::all().filter(|&n| self.before.stored_name(n) != self.after.stored_name(n))
+    }
+
+    fn old_names(&self) -> Vec<(NamedSensor, StoredName)> {
         self.sensors()
             .map(|n| (n, self.before.stored_name(n)))
             .collect()
     }
 
     fn lost_in(&self, now: &Settings) -> bool {
-        !now.holds(&self.after)
+        self.stage != Stage::Planned
+            && !now.holds(&self.after)
             && self
                 .sensors()
                 .all(|n| now.stored_name(n) == self.before.stored_name(n))
     }
 }
 
-fn shown(settings: &Settings, sensors: impl Iterator<Item = usize>) -> Vec<Aquaero4Rename> {
+fn sync_parent(path: &Path) -> io::Result<()> {
+    fs::File::open(path.parent().ok_or(io::ErrorKind::InvalidInput)?)?.sync_all()
+}
+
+fn shown(settings: &Settings, sensors: impl Iterator<Item = NamedSensor>) -> Vec<Aquaero4Rename> {
     sensors
         .map(|sensor| Aquaero4Rename {
-            sensor,
+            sensor: sensor.number(),
             name: settings.name(sensor),
         })
         .collect()
@@ -223,7 +261,7 @@ impl Records {
         let standing = self.standing(now);
         let lost = self.both().next().filter(|record| record.lost_in(now));
         Aquaero4Names {
-            sensors: (0..TEMPERATURES).map(|n| now.name(n)).collect(),
+            sensors: NamedSensor::all().map(|n| now.name(n)).collect(),
             previous: standing
                 .as_ref()
                 .map(|record| shown(&record.before, record.sensors()))
@@ -231,12 +269,17 @@ impl Records {
             lost: lost
                 .map(|record| shown(&record.after, record.sensors()))
                 .unwrap_or_default(),
-            unsaved: standing.is_some_and(|record| !record.save_sent),
+            unsaved: standing.as_ref().is_some_and(Record::not_saved),
+            save_unsure: standing.is_some_and(|record| record.stage == Stage::SaveUnsure),
+            settings_mark: now.mark(),
         }
     }
 
     fn stage(&self, report: &StatusReport, after: &Settings) -> io::Result<Record> {
-        fs::create_dir_all(&self.0)?;
+        if !self.0.try_exists()? {
+            fs::create_dir_all(&self.0)?;
+            sync_parent(&self.0)?;
+        }
         let original = self.0.join("original.bin");
         if !original.try_exists()? {
             crate::profiles::write_whole(&original, report.as_report())?;
@@ -247,7 +290,7 @@ impl Records {
             fs::rename(self.pending(), self.done())?;
         }
         let record = Record {
-            save_sent: false,
+            stage: Stage::Planned,
             before,
             after: after.clone(),
         };
@@ -256,19 +299,19 @@ impl Records {
     }
 
     fn withdraw(&self) {
-        let _ = fs::remove_file(self.pending());
+        let pending = self.pending();
+        let _ = fs::remove_file(&pending).and_then(|()| sync_parent(&pending));
     }
 
-    fn save_sent(&self, record: Record) -> io::Result<()> {
-        Record {
-            save_sent: true,
-            ..record
-        }
-        .write(&self.done())?;
-        match fs::remove_file(self.pending()) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-            _ => Ok(()),
-        }
+    fn reached(&self, record: &mut Record, stage: Stage) -> io::Result<()> {
+        record.stage = stage;
+        record.write(&self.pending())
+    }
+
+    fn save_sent(&self, record: &mut Record) -> io::Result<()> {
+        self.reached(record, Stage::SaveSent)?;
+        fs::rename(self.pending(), self.done())?;
+        sync_parent(&self.done())
     }
 }
 
@@ -351,15 +394,15 @@ pub fn read(port: &mut impl Port, serial: &str, folder: &Path) -> Result<Answer,
 fn new_names(
     renames: &[Aquaero4Rename],
     now: &Settings,
-) -> Result<Vec<(usize, StoredName)>, String> {
-    let mut names: Vec<(usize, StoredName)> = Vec::new();
+) -> Result<Vec<(NamedSensor, StoredName)>, String> {
+    let mut names: Vec<(NamedSensor, StoredName)> = Vec::new();
     for rename in renames {
-        if rename.sensor >= TEMPERATURES || names.iter().any(|(n, _)| *n == rename.sensor) {
-            return Err(changed());
-        }
+        let sensor = NamedSensor::new(rename.sensor)
+            .filter(|sensor| names.iter().all(|(n, _)| n != sensor))
+            .ok_or_else(changed)?;
         let name = stored_name(&rename.name).map_err(|error| error.to_string())?;
-        if now.name(rename.sensor) != rename.name.trim() {
-            names.push((rename.sensor, name));
+        if now.name(sensor) != rename.name.trim() {
+            names.push((sensor, name));
         }
     }
     if names.is_empty() {
@@ -398,7 +441,7 @@ impl<P: Port> Sender<'_, P> {
         &mut self,
         command: Command,
         fresh: &Fresh,
-        names: &[(usize, StoredName)],
+        names: &[(NamedSensor, StoredName)],
     ) -> io::Result<()> {
         let unsent = |reason: String| io::Error::other(Unsent(reason));
         self.may_send(fresh).map_err(unsent)?;
@@ -440,13 +483,14 @@ impl<P: Port> Sender<'_, P> {
 
     fn settled(&mut self) -> Result<Fresh, String> {
         self.look()?;
-        for _ in 0..LOOKS {
-            let fresh = self.look()?;
+        let mut fresh = self.look()?;
+        for _ in 1..LOOKS {
             if !fresh.report.saving() {
-                return Ok(fresh);
+                break;
             }
+            fresh = self.look()?;
         }
-        Err(save_unsure())
+        Ok(fresh)
     }
 }
 
@@ -486,7 +530,11 @@ pub fn change(
         return unsent(&first, reason);
     }
     let now = first.report.settings();
-    if records.describe(&now) != review.names {
+    let asked = Aquaero4Names {
+        settings_mark: now.mark(),
+        ..review.names.clone()
+    };
+    if records.describe(&now) != asked {
         return unsent(&first, changed());
     }
     let standing = records.standing(&now);
@@ -496,11 +544,11 @@ pub fn change(
             Err(reason) => return unsent(&first, reason),
         },
         (Aquaero4Change::Restore, Some(record)) => record.old_names(),
-        (Aquaero4Change::Save, Some(record)) if !record.save_sent => Vec::new(),
+        (Aquaero4Change::Save, Some(record)) if record.not_saved() => Vec::new(),
         _ => return unsent(&first, changed()),
     };
 
-    let (active, record) = if let (Aquaero4Change::Save, Some(record)) = (change, standing) {
+    let (active, mut record) = if let (Aquaero4Change::Save, Some(record)) = (change, standing) {
         (first, record)
     } else {
         let after = now.renamed(&names);
@@ -540,31 +588,66 @@ pub fn change(
                 );
             }
             (_, Some(fresh)) => {
+                let note = match sender.may_send(&fresh) {
+                    Err(reason) => format!("{reason} {}", unsure()),
+                    Ok(()) => unsure(),
+                };
                 return Ok(Answer::new(
                     &fresh.report,
                     &records,
                     Some(Unconfirmed),
-                    unsure(),
+                    note,
                 ));
             }
             (_, None) => return Err(Failure::new(Unconfirmed, unsure())),
         }
     };
 
-    let sent = sender.send(Command::Save, &active, &[]);
+    if let Err(reason) = sender.may_send(&active) {
+        let _ = records.reached(&mut record, Stage::Active);
+        let note = may_be_lost(&reason);
+        return Ok(Answer::new(&active.report, &records, Some(Changed), note));
+    }
+    if let Err(error) = records.reached(&mut record, Stage::SaveUnsure) {
+        let _ = records.reached(&mut record, Stage::Active);
+        let note = may_be_lost(&trf(
+            "Coldplate could not note the save, so it did not send it. {0}",
+            &[&error],
+        ));
+        return Ok(Answer::new(&active.report, &records, Some(Changed), note));
+    }
+    let fresh = match sender.look() {
+        Ok(fresh) => fresh,
+        Err(reason) => {
+            let _ = records.reached(&mut record, Stage::Active);
+            return Err(Failure::new(Unconfirmed, save_not_sent(&reason)));
+        }
+    };
+    let active = fresh.report.settings().holds(&record.after);
+    let sent = if active {
+        sender.send(Command::Save, &fresh, &[])
+    } else {
+        let reason = sender.may_send(&fresh).err().unwrap_or_else(changed);
+        Err(io::Error::other(Unsent(reason)))
+    };
     if let Err(error) = &sent
         && hidraw::sent_nothing(error)
     {
-        let note = may_be_lost(&error.to_string());
-        return Ok(Answer::new(&active.report, &records, Some(Changed), note));
+        let _ = records.reached(&mut record, Stage::Active);
+        let (outcome, note) = if active {
+            (Changed, may_be_lost(&error.to_string()))
+        } else {
+            (Unconfirmed, save_not_sent(&error.to_string()))
+        };
+        return Ok(Answer::new(&fresh.report, &records, Some(outcome), note));
     }
     let fresh = sender
         .settled()
-        .map_err(|_| Failure::new(Unconfirmed, save_unsure()))?;
-    let held = fresh.report.settings().holds(&record.after);
-    let (outcome, note) = if sent.is_err() || !held {
-        (Unconfirmed, save_unsure())
-    } else if let Err(error) = records.save_sent(record) {
+        .map_err(|_| Failure::new(Unconfirmed, save_unsure(false)))?;
+    let active = fresh.report.settings().holds(&record.after);
+    let (outcome, note) = if sent.is_err() || !active || fresh.report.saving() {
+        (Unconfirmed, save_unsure(active))
+    } else if let Err(error) = records.save_sent(&mut record) {
         let note = trf(
             "The save was sent, but Coldplate could not note it down. {0}",
             &[&error],
@@ -732,7 +815,8 @@ mod tests {
         sent: Vec<[u8; OUTPUT_REPORT_LEN]>,
         drops_saves: bool,
         ignores: bool,
-        loses_replies: bool,
+        loses_reply_to: Vec<u8>,
+        looks: usize,
         before_look: VecDeque<Option<Event>>,
     }
 
@@ -745,7 +829,8 @@ mod tests {
                 sent: Vec::new(),
                 drops_saves: false,
                 ignores: false,
-                loses_replies: false,
+                loses_reply_to: Vec::new(),
+                looks: 0,
                 before_look: VecDeque::new(),
             }
         }
@@ -770,6 +855,7 @@ mod tests {
 
     impl Port for Unit {
         fn next(&mut self) -> Result<Fresh, String> {
+            self.looks += 1;
             if let Some(event) = self.before_look.pop_front().flatten() {
                 event(&mut self.ram);
             }
@@ -792,7 +878,7 @@ mod tests {
                 102 if !self.drops_saves => self.stored.copy_from_slice(&report[1..]),
                 _ => {}
             }
-            if self.loses_replies {
+            if self.loses_reply_to.contains(&report[0]) {
                 return Err(io::ErrorKind::TimedOut.into());
             }
             Ok(())
@@ -891,37 +977,40 @@ mod tests {
         assert!(names.previous.is_empty() && !names.unsaved);
     }
 
+    type Edit = fn(&mut [u8; 552]);
+    const REFUSED: [(&str, Edit); 10] = [
+        ("device command", |r| r[0x175] = 2),
+        ("pump", |r| r[0x12C] = 41),
+        ("Fan 2", |r| r[0x0CD] = 8),
+        ("menu", |r| r[0x176] = 0),
+        ("display", |r| r[0x176] = 255),
+        ("relay switches", |r| {
+            r[0x117..0x11C].copy_from_slice(&[12, 35, 0, 3, 10]);
+        }),
+        ("cannot read", |r| r[0x11A] = 11),
+        ("alarm: Temperature", |r| r[0x1D9] = 1 << 4),
+        ("profile", |r| r[0x082] = 1),
+        ("names again", |r| r[0x037] = b'X'),
+    ];
+
+    fn late(begun_only: bool) -> impl Fn(bool) -> Result<(), String> {
+        move |begun| {
+            if begun || !begun_only {
+                std::thread::sleep(OLDEST_STATUS + Duration::from_millis(5));
+            }
+            Ok(())
+        }
+    }
+
     #[test]
     fn a_refused_change_sends_nothing_and_says_why() {
-        type Edit = fn(&mut [u8; 552]);
-        let edits: [(&str, Edit); 11] = [
-            ("device command", |r| r[0x175] = 2),
-            ("pump", |r| r[0x12C] = 41),
-            ("Fan 2", |r| r[0x0CD] = 8),
-            ("menu", |r| r[0x176] = 0),
-            ("display", |r| r[0x176] = 255),
-            ("relay switches", |r| {
-                r[0x117..0x11C].copy_from_slice(&[12, 35, 0, 3, 10]);
-            }),
-            ("cannot read", |r| r[0x11A] = 11),
-            ("alarm: Temperature", |r| r[0x1D9] = 1 << 4),
-            ("profile", |r| r[0x082] = 1),
-            ("names again", |r| r[0x037] = b'X'),
-            ("too old", |_| ()),
-        ];
         for look in [1, 2] {
-            for (reason, edit) in edits {
+            for (reason, edit) in REFUSED {
                 let folder = Folder::new();
                 let mut unit = Unit::new();
                 let review = folder.read(&mut unit);
                 unit.at_look(look, edit);
-                let slow = |_: bool| {
-                    if reason == "too old" {
-                        std::thread::sleep(OLDEST_STATUS + Duration::from_millis(5));
-                    }
-                    Ok(())
-                };
-                let answer = folder.reviewed(&mut unit, &review, &rename("New"), &slow);
+                let answer = folder.reviewed(&mut unit, &review, &rename("New"), &|_| Ok(()));
                 assert_eq!(answer.outcome, Some(Aquaero4Outcome::NotChanged));
                 assert!(answer.note.starts_with("Nothing was sent. "));
                 assert!(answer.note.contains(reason), "{}", answer.note);
@@ -929,6 +1018,49 @@ mod tests {
                 assert!(answer.names.lost.is_empty() && answer.names.previous.is_empty());
             }
         }
+        let folder = Folder::new();
+        let mut unit = Unit::new();
+        let review = folder.read(&mut unit);
+        let answer = folder.reviewed(&mut unit, &review, &rename("New"), &late(false));
+        assert!(answer.note.contains("too old"), "{}", answer.note);
+        assert!(unit.sent.is_empty());
+    }
+
+    #[test]
+    fn after_the_change_the_same_states_hold_back_the_save_and_are_named() {
+        for look in [3, 4] {
+            for (reason, edit) in REFUSED {
+                let folder = Folder::new();
+                let mut unit = Unit::new();
+                let review = folder.read(&mut unit);
+                unit.at_look(look, edit);
+                let answer = folder.reviewed(&mut unit, &review, &rename("New"), &|_| Ok(()));
+                assert_eq!(unit.commands(), [103], "{reason}");
+                let active = matches!(reason, "menu" | "display" | "alarm: Temperature");
+                let outcome = if active {
+                    Aquaero4Outcome::Changed
+                } else {
+                    Aquaero4Outcome::Unconfirmed
+                };
+                assert_eq!(answer.outcome, Some(outcome), "{reason}");
+                assert_eq!(answer.note.contains("is active"), active, "{reason}");
+                assert_eq!(answer.names.unsaved, active, "{reason}");
+                assert!(!answer.names.save_unsure, "{reason}");
+                if (look, reason) != (3, "names again") {
+                    assert!(answer.note.contains(reason), "{}", answer.note);
+                }
+            }
+        }
+        let folder = Folder::new();
+        let mut unit = Unit::new();
+        let review = folder.read(&mut unit);
+        let answer = folder.reviewed(&mut unit, &review, &rename("New"), &late(true));
+        assert!(answer.note.contains("too old"), "{}", answer.note);
+        assert_eq!(unit.commands(), [103]);
+    }
+
+    #[test]
+    fn a_review_belongs_to_one_unit() {
         let folder = Folder::new();
         let mut unit = Unit::new();
         let review = folder.read(&mut unit);
@@ -950,7 +1082,7 @@ mod tests {
     }
 
     #[test]
-    fn after_an_alarm_nothing_is_sent_until_the_relay_time_and_a_minute_are_over() {
+    fn after_a_start_or_an_alarm_nothing_is_sent_for_the_relay_time_and_a_minute() {
         let mut report = made_up(1);
         report[0x12D] = 20;
         let calm = StatusReport::parse(&report).unwrap();
@@ -958,13 +1090,74 @@ mod tests {
         let alarm = StatusReport::parse(&report).unwrap();
         let now = Instant::now();
         let after = |seconds| now + Duration::from_secs(seconds);
-        let started = Quiet::first(&calm, now);
-        assert!(started.check(after(19)).is_err() && started.check(after(20)).is_ok());
-        let mut quiet = started;
-        quiet.note(&alarm, now);
-        quiet.note(&calm, after(1));
+        let mut quiet = Quiet::first(&calm, now);
         assert!(quiet.check(after(79)).unwrap_err().contains("2 s"));
         assert!(quiet.check(after(80)).is_ok());
+        quiet.note(&alarm, after(100));
+        quiet.note(&alarm, after(200));
+        quiet.note(&calm, after(210));
+        quiet.note(&calm, after(230));
+        assert!(quiet.check(after(289)).is_err() && quiet.check(after(290)).is_ok());
+
+        let folder = Folder::new();
+        let mut unit = Unit::new();
+        let review = folder.read(&mut unit);
+        let ago = |seconds| Instant::now() - Duration::from_secs(seconds);
+        let mut try_with = |quiet| {
+            let what = rename("New");
+            let answer = change(&mut unit, SERIAL, &review, &what, &folder.0, quiet, &|_| {
+                Ok(())
+            })
+            .unwrap();
+            (answer, unit.commands())
+        };
+        let (answer, sent) = try_with(Quiet::first(&review.report, ago(66)));
+        assert_eq!(answer.outcome, Some(Aquaero4Outcome::NotChanged));
+        assert!(answer.note.contains("alarm may have just ended"));
+        assert!(sent.is_empty());
+        let mut heard = Quiet::first(&review.report, ago(500));
+        heard.note(&alarm, ago(100));
+        let (answer, sent) = try_with(heard);
+        assert!(
+            answer.note.contains("Try again in 68 s."),
+            "{}",
+            answer.note
+        );
+        assert!(sent.is_empty());
+        let (_, sent) = try_with(Quiet::first(&review.report, ago(69)));
+        assert_eq!(sent, [103, 102]);
+    }
+
+    #[test]
+    fn what_the_aquaero_changed_since_the_review_goes_back_as_it_is_now() {
+        let folder = Folder::new();
+        let mut unit = Unit::new();
+        let review = folder.read(&mut unit);
+        unit.at_look(2, |r| {
+            r[0x12E] = 7;
+            r[0x140] = 8;
+            r[0x173] = 57;
+        });
+        unit.at_look(2, |r| r[0x140] = 9);
+        folder.reviewed(&mut unit, &review, &rename("New"), &|_| Ok(()));
+        let sent = |n: usize, at: usize| unit.sent[n][1 + at];
+        assert_eq!([sent(0, 0x12E), sent(0, 0x140), sent(0, 0x173)], [7, 8, 57]);
+        assert_eq!([sent(1, 0x12E), sent(1, 0x140), sent(1, 0x173)], [7, 9, 57]);
+    }
+
+    #[test]
+    fn a_window_closed_after_the_change_does_not_stop_its_save() {
+        let folder = Folder::new();
+        let mut unit = Unit::new();
+        let review = folder.read(&mut unit);
+        let open = std::cell::Cell::new(true);
+        let closes = |begun: bool| match open.replace(false) || begun {
+            true => Ok(()),
+            false => Err("closed".into()),
+        };
+        let answer = folder.reviewed(&mut unit, &review, &rename("New"), &closes);
+        assert_eq!(answer.outcome, Some(Aquaero4Outcome::SaveSent));
+        assert_eq!(unit.commands(), [103, 102]);
     }
 
     #[test]
@@ -999,20 +1192,98 @@ mod tests {
     fn a_lost_reply_is_read_again_and_never_sent_again() {
         let folder = Folder::new();
         let mut unit = Unit::new();
-        unit.loses_replies = true;
+        unit.loses_reply_to = vec![103];
         let answer = folder.job(&mut unit, &rename("New"));
-        assert_eq!(answer.outcome, Some(Aquaero4Outcome::Unconfirmed));
+        assert_eq!(answer.outcome, Some(Aquaero4Outcome::SaveSent));
         assert_eq!(unit.commands(), [103, 102]);
-        assert!(answer.names.unsaved);
 
         let folder = Folder::new();
         let mut unit = Unit::new();
-        unit.loses_replies = true;
+        unit.loses_reply_to = vec![102];
+        unit.at_look(7, |r| r[0x037] = b'X');
+        let answer = folder.job(&mut unit, &rename("New"));
+        assert_eq!(unit.looks, 7);
+        assert_eq!(answer.outcome, Some(Aquaero4Outcome::Unconfirmed));
+        assert!(!answer.note.contains("is active"), "{}", answer.note);
+        assert_eq!(answer.names.sensors[0], "Xew");
+        assert_eq!(unit.commands(), [103, 102]);
+
+        let folder = Folder::new();
+        let mut unit = Unit::new();
+        unit.loses_reply_to = vec![103];
         unit.ignores = true;
         let answer = folder.job(&mut unit, &rename("New"));
         assert_eq!(answer.outcome, Some(Aquaero4Outcome::NotChanged));
         assert_eq!(unit.commands(), [103]);
         assert!(answer.names.previous.is_empty() && answer.names.lost.is_empty());
+    }
+
+    #[test]
+    fn an_unconfirmed_save_stays_unconfirmed_when_the_names_are_read_again() {
+        let folder = Folder::new();
+        let mut unit = Unit::new();
+        unit.loses_reply_to = vec![102];
+        let answer = folder.job(&mut unit, &rename("New"));
+        assert_eq!(answer.outcome, Some(Aquaero4Outcome::Unconfirmed));
+        assert!(answer.note.contains("is active now"));
+        for _ in 0..2 {
+            let names = folder.read(&mut unit).names;
+            assert!(names.save_unsure && !names.unsaved);
+            assert_eq!(names.previous[0].name, "Water cold");
+        }
+        let again = folder.job(&mut unit, &Aquaero4Change::Save);
+        assert_eq!(again.outcome, Some(Aquaero4Outcome::NotChanged));
+        assert_eq!(unit.commands(), [103, 102]);
+        unit.stored[0x037..0x042].copy_from_slice(b"Water cold\0");
+        unit.lose_power();
+        let names = folder.read(&mut unit).names;
+        assert!(names.lost[0].name == "New" && !names.save_unsure);
+    }
+
+    #[test]
+    fn a_save_counts_only_once_the_memory_is_no_longer_busy() {
+        for (free, outcome) in [
+            (9, Aquaero4Outcome::SaveSent),
+            (99, Aquaero4Outcome::Unconfirmed),
+        ] {
+            let folder = Folder::new();
+            let mut unit = Unit::new();
+            unit.at_look(6, |r| r[0x177] = 1 << 5);
+            unit.at_look(free - 6, |r| r[0x177] = 0);
+            let answer = folder.job(&mut unit, &rename("New"));
+            assert_eq!(answer.outcome, Some(outcome));
+            assert_eq!(unit.looks, free.min(14));
+            let unsure = outcome == Aquaero4Outcome::Unconfirmed;
+            assert_eq!(folder.read(&mut unit).names.save_unsure, unsure);
+        }
+    }
+
+    #[test]
+    fn a_save_that_cannot_be_noted_first_is_not_sent() {
+        let folder = Folder::new();
+        let mut unit = Unit::new();
+        let gone = folder.0.clone();
+        unit.at_look(4, move |_| fs::remove_dir_all(gone).unwrap());
+        let answer = folder.job(&mut unit, &rename("New"));
+        assert_eq!(answer.outcome, Some(Aquaero4Outcome::Changed));
+        assert!(answer.note.contains("could not note the save"));
+        assert_eq!(unit.commands(), [103]);
+    }
+
+    #[test]
+    fn a_change_planned_before_a_crash_was_not_lost() {
+        let folder = Folder::new();
+        let mut unit = Unit::new();
+        let report = folder.read(&mut unit).report;
+        let name = stored_name("New").unwrap();
+        let after = report
+            .settings()
+            .renamed(&[(NamedSensor::new(0).unwrap(), name)]);
+        Records::new(&folder.0, SERIAL)
+            .stage(&report, &after)
+            .unwrap();
+        let names = folder.read(&mut unit).names;
+        assert!(names.lost.is_empty() && names.previous.is_empty() && !names.unsaved);
     }
 
     #[test]

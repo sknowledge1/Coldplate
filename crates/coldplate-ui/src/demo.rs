@@ -292,6 +292,9 @@ fn run(
             Err(RecvTimeoutError::Timeout) if Instant::now() < next => {}
             Err(RecvTimeoutError::Timeout) => {
                 next += Duration::from_secs(1);
+                if running {
+                    pass(&web, deliver, device.follow_aquaero4_profile());
+                }
                 if live && running {
                     let events = device.sample(now());
                     pass(&web, deliver, events);

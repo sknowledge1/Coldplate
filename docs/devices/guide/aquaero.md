@@ -144,18 +144,20 @@ If no values appear, the page says why:
   has the old name again, the page says so.
 - If the page says that a change is active but not saved, choose **Save to
   Device** there once the cause it names is gone.
+- If the page says that the aquaero did not confirm the save, Coldplate does
+  not know whether it worked. Check the name after the next power cut.
 
 Coldplate sends nothing and says why if:
 
 - a menu is open on the aquaero or a program uses its display. Press
   set/mode on the device.
 - a switching time of the relay is close or cannot be read
-- the aquaero reports an alarm, or one ended a short time ago. The wait is
-  the relay time set on the device plus one minute.
+- the aquaero reports an alarm, or one ended a short time ago
 - an aquastream pump command, a fan test or a device command is reported
 - the profile or the device changed, or a second aquaero 4 cannot be told
   apart
 
-After a start, a replug or sleep, Coldplate waits for the relay time, 8
-seconds by default. An alarm may have ended unseen, and sending an old
-state could hold the relay.
+After an alarm, Coldplate waits for the relay time set on the device plus one
+minute. It waits as long after a start of the service, a replug or sleep. An
+alarm may have ended unseen, and sending an old state could hold the relay.
+The page shows the seconds left.

@@ -35,12 +35,13 @@ export component Aquaero4NamesPanel inherits Panel {
     property <Aquaero4Names> names: App.aquaero4-names;
     property <bool> resting: root.names.ready && !root.names.reading && !root.names.saving && root.names.review == "";
     property <bool> open: root.resting && root.names.changes.length == 0;
-    property <bool> failed: root.names.note != "";
+    property <bool> doubtful: root.names.note != "" || root.names.lost != "" || ((root.names.unsaved || root.names.save-unsure) && !root.names.saving);
     property <string> state: root.names.saving ? @tr("Changing the names on the aquaero…")
         : root.names.note != "" ? root.names.note
         : root.names.saved ? @tr("Names changed and save sent. Check them after the next power cut.")
         : root.names.lost != "" ? root.names.lost
         : root.names.unsaved ? @tr("The last change is active on the aquaero but not saved, and may be lost without power.")
+        : root.names.save-unsure ? @tr("The aquaero did not confirm the last save. The new names may be lost without power. Check them after the next power cut.")
         : root.names.reading && !root.names.ready ? @tr("Reading the names…") : "";
     title: @tr("Sensor Names");
     if !App.can-name-aquaero4: Note {
@@ -53,7 +54,7 @@ export component Aquaero4NamesPanel inherits Panel {
     }
     if App.can-name-aquaero4 && root.state != "": Note {
         text: root.state;
-        color: root.failed || root.names.lost != "" || (root.names.unsaved && !root.names.saving) ? Theme.warning : Theme.text;
+        color: root.doubtful ? Theme.warning : Theme.text;
         accessible-role: text;
         accessible-label: root.state;
     }

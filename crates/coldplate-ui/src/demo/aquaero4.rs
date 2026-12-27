@@ -1,6 +1,6 @@
 use std::io;
 use std::path::PathBuf;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use coldplate_engine::aquaero4::names::{self, Answer, Failure, Fresh, Port, Quiet};
 use coldplate_ipc::i18n::tr;
@@ -11,16 +11,21 @@ use coldplate_proto::aquaero4::{
 
 use super::Device;
 
+const PROFILE: usize = 0x082;
 const SCREEN: usize = 0x176;
 const ALARM_NOW: usize = 0x1D9;
+const PROFILE_SWITCH: Duration = Duration::from_secs(8);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Trial {
     None,
     PowerCut,
     SaveLost,
+    SaveUnsure,
     MenuOpened,
+    ProfileSwitched,
     Alarm,
+    Wait,
 }
 
 impl Trial {
@@ -28,8 +33,11 @@ impl Trial {
         match std::env::var("COLDPLATE_DEMO_AQUAERO4").as_deref() {
             Ok("power-cut") => Self::PowerCut,
             Ok("save-lost") => Self::SaveLost,
+            Ok("save-unsure") => Self::SaveUnsure,
             Ok("menu") => Self::MenuOpened,
+            Ok("profile") => Self::ProfileSwitched,
             Ok("alarm") => Self::Alarm,
+            Ok("wait") => Self::Wait,
             _ => Self::None,
         }
     }
@@ -41,6 +49,8 @@ pub(super) struct Unit {
     trial: Trial,
     folder: PathBuf,
     read: Option<(u32, Answer)>,
+    quiet: Quiet,
+    profile_switch: Option<Instant>,
 }
 
 impl Unit {
@@ -49,13 +59,36 @@ impl Unit {
         if trial == Trial::Alarm {
             report[ALARM_NOW] = 1 << 4;
         }
-        Self {
+        let mut unit = Self {
             working: report,
             stored: std::array::from_fn(|n| report[n]),
             trial,
             folder,
             read: None,
+            quiet: Quiet::known(),
+            profile_switch: None,
+        };
+        unit.wait_after_start();
+        unit
+    }
+
+    fn wait_after_start(&mut self) {
+        if self.trial == Trial::Wait
+            && let Ok(report) = StatusReport::parse(&self.working)
+        {
+            self.quiet = Quiet::first(&report, Instant::now());
         }
+    }
+
+    fn switches_profile(&mut self) -> bool {
+        let due = self
+            .profile_switch
+            .take_if(|due| Instant::now() >= *due)
+            .is_some();
+        if due {
+            self.working[PROFILE] ^= 1;
+        }
+        due
     }
 
     pub fn status(&self) -> Status {
@@ -64,6 +97,7 @@ impl Unit {
 
     pub fn service_restarted(&mut self) {
         self.read = None;
+        self.wait_after_start();
         if matches!(self.trial, Trial::PowerCut | Trial::SaveLost) {
             self.working[..SETTINGS_LEN].copy_from_slice(&self.stored);
         }
@@ -86,7 +120,7 @@ impl Unit {
                     self.working[SCREEN] = 1;
                     self.trial = Trial::None;
                 }
-                let quiet = Quiet::known();
+                let quiet = self.quiet;
                 names::change(self, serial, &review, &edit.change, &folder, quiet, &|_| {
                     Ok(())
                 })
@@ -120,13 +154,31 @@ impl Port for Unit {
                 }
             }
             Command::Save if self.trial == Trial::SaveLost => {}
-            Command::Save => self.stored = *settings.as_bytes(),
+            Command::Save => {
+                self.stored = *settings.as_bytes();
+                match self.trial {
+                    Trial::SaveUnsure => return Err(io::ErrorKind::TimedOut.into()),
+                    Trial::ProfileSwitched => {
+                        self.profile_switch = Some(Instant::now() + PROFILE_SWITCH);
+                    }
+                    _ => {}
+                }
+            }
         }
         Ok(())
     }
 }
 
 impl Device {
+    pub(super) fn follow_aquaero4_profile(&mut self) -> Vec<Event> {
+        if !self.aquaero4.switches_profile() {
+            return Vec::new();
+        }
+        let mut events = self.refresh_hardware(false);
+        events.extend(self.session.set_seen(self.seen()));
+        events
+    }
+
     pub(super) fn answer_aquaero4(&mut self, request: &Request) -> Option<Vec<Event>> {
         let (Request::ReadAquaero4Names { serial, query }
         | Request::SetAquaero4Names { serial, query, .. }) = request

@@ -50,7 +50,7 @@ fn numbered(output: &Output) -> io::Result<[u8; 1 + OUTPUT_REPORT_LEN]> {
 mod tests {
     use std::fs;
 
-    use coldplate_proto::aquaero4::{StatusReport, made_up, stored_name};
+    use coldplate_proto::aquaero4::{NamedSensor, StatusReport, made_up, stored_name};
 
     use super::*;
 
@@ -60,7 +60,8 @@ mod tests {
         fs::write(&path, []).unwrap();
         let status = StatusReport::parse(&made_up(12345 << 16 | 1)).unwrap();
         let name = stored_name("Case").unwrap();
-        let output = Output::new(Command::Use, &status, &[(0, name)]).unwrap();
+        let sensor = NamedSensor::new(0).unwrap();
+        let output = Output::new(Command::Use, &status, &[(sensor, name)]).unwrap();
         let mut device = Aquaero4::open_for_service(&path, true).unwrap();
         let refused = device.send(&output, &mut || Err(io::Error::other("asleep")));
         assert_eq!(refused.unwrap_err().to_string(), "asleep");

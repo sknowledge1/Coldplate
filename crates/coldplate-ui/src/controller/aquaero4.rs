@@ -14,7 +14,9 @@ pub(super) struct State {
     serial: Option<String>,
     query: u32,
     stored: Option<Stored>,
-    live: Vec<String>,
+    live: u64,
+    moved: bool,
+    interrupted: bool,
 }
 
 fn label(sensor: usize) -> String {
@@ -95,7 +97,7 @@ impl Controller {
             return;
         }
         self.aquaero4.stored = None;
-        self.aquaero4.live.clear();
+        self.aquaero4.interrupted = false;
         let Some(window) = self.window.upgrade() else {
             return;
         };
@@ -137,16 +139,23 @@ impl Controller {
         if self.aquaero4.serial.as_deref() != Some(device.serial.as_str()) {
             self.clear_aquaero4();
             self.aquaero4.serial = Some(device.serial.to_string());
-            self.aquaero4.live.clone_from(&status.sensors);
+            self.aquaero4.live = status.settings_mark;
             return self.read_aquaero4_names();
         }
-        if self.aquaero4.live != status.sensors {
-            self.aquaero4.live.clone_from(&status.sensors);
+        if self.aquaero4.live != status.settings_mark {
+            self.aquaero4.live = status.settings_mark;
             let shown = app.get_aquaero4_names();
-            let known = self.aquaero4.stored.as_ref().map(|names| &names.sensors);
-            if known != Some(&status.sensors) && !shown.reading && !shown.saving {
-                self.read_aquaero4_names();
+            self.aquaero4.moved = shown.reading || shown.saving;
+            if !self.aquaero4.moved {
+                self.renew_aquaero4_names();
             }
+        }
+    }
+
+    fn renew_aquaero4_names(&mut self) {
+        let known = self.aquaero4.stored.as_ref().map(|n| n.settings_mark);
+        if known != Some(self.aquaero4.live) {
+            self.read_aquaero4_names();
         }
     }
 
@@ -157,9 +166,14 @@ impl Controller {
         };
         let query = self.aquaero4.query.wrapping_add(1);
         self.aquaero4.query = query;
-        window.global::<App>().set_aquaero4_names(Aquaero4Names {
+        self.aquaero4.moved = false;
+        let app = window.global::<App>();
+        let shown = app.get_aquaero4_names();
+        self.aquaero4.interrupted |= !shown.review.is_empty();
+        app.set_aquaero4_names(Aquaero4Names {
             session: query as i32,
             reading: true,
+            rows: shown.rows,
             ..Default::default()
         });
         self.send(
@@ -257,6 +271,7 @@ impl Controller {
         let read = self.aquaero4.query;
         let query = read.wrapping_add(1);
         self.aquaero4.query = query;
+        self.aquaero4.moved = false;
         names.review = SharedString::default();
         names.changes = Default::default();
         names.note = SharedString::default();
@@ -278,6 +293,7 @@ impl Controller {
             return self.problem(message);
         }
         self.aquaero4.stored = None;
+        self.aquaero4.interrupted = false;
         if let Some(window) = self.window.upgrade() {
             window.global::<App>().set_aquaero4_names(Aquaero4Names {
                 session: query as i32,
@@ -309,7 +325,13 @@ impl Controller {
         };
         let app = window.global::<App>();
         let draft = app.get_aquaero4_names().rows;
-        let kept = outcome == Some(Aquaero4Outcome::NotChanged);
+        let kept = matches!(outcome, None | Some(Aquaero4Outcome::NotChanged));
+        let interrupted = std::mem::take(&mut self.aquaero4.interrupted);
+        let note = if interrupted && note.is_empty() {
+            tr("A setting changed on the aquaero. Its names were read again.")
+        } else {
+            note
+        };
         let rows: Vec<_> = stored
             .sensors
             .iter()
@@ -340,9 +362,13 @@ impl Controller {
             lost: lost(&stored),
             previous: !stored.previous.is_empty(),
             unsaved: stored.unsaved,
+            save_unsure: stored.save_unsure,
             ..Default::default()
         };
         self.aquaero4.stored = Some(stored);
         Self::show_aquaero4_draft(&app, shown);
+        if std::mem::take(&mut self.aquaero4.moved) {
+            self.renew_aquaero4_names();
+        }
     }
 }

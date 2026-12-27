@@ -379,7 +379,7 @@ report ID and no checksum. Byte 0 is a command. The other 375 bytes repeat
 
 | Command | Meaning | Coldplate |
 |---|---|---|
-| 103 | Use these settings, lost without power | Sends it |
+| 103 | Use these settings. Whether they are lost without power is **open**. | Sends it |
 | 102 | Save them in the device | Sends it |
 | 100, 200 | Flash or erase the firmware | Never |
 | 101 | Load the defaults | Never |
@@ -402,9 +402,10 @@ status, so an old one could undo what the device did since.
 | `0x176` | 0, a menu may be open, or 255, USB display mode |
 | `0x1D8` | bits 0–14 report an alarm. After it clears, wait the relay time `0x12D` (255 is permanent and counts as 0) plus one minute. |
 
-The minute is Coldplate's own margin. After a start, a reconnect or sleep the
-service waits the relay time alone. An alarm may have ended unseen just
-before, and the relay may still have to switch back.
+The minute is Coldplate's own margin. The wait counts from the first report
+without an alarm. It also starts anew whenever the service begins to read the
+aquaero: after its start, a reconnect, sleep or silence. An alarm may have
+ended unseen just before, and the relay may still have to switch back.
 
 [The sequence](../../crates/coldplate-engine/src/aquaero4/names.rs):
 
@@ -413,14 +414,24 @@ before, and the relay may still have to switch back.
 2. Read a new status. Check serial number, firmware name, profile, the old
    settings and the table above. No other aquaero 4 may be unidentified.
    Send 103 at most 2 s after that status.
-3. Read up to 8 reports until one holds the result. Repeat the checks. Send
-   102 with the settings of that report.
-4. Skip one report. Wait until bit 5 of `0x177` (memory busy) is clear and
+3. Read up to 8 reports until one holds the result. If none does, stop and
+   name the state that changed.
+4. Note in `names.pending` that a save may have gone out. Without that note
+   nothing is saved. Read a new status, repeat the checks and send 102 with
+   the settings of that status. If it was not sent, the note is taken back.
+5. Skip one report. Wait until bit 5 of `0x177` (memory busy) is clear and
    compare again. Then the pair moves to `names.bin`.
+
+The first byte of a pair is 0 for planned, 1 for save sent, 2 for active and
+certainly not saved, and 3 for a save that may have gone out. After 3 the
+page keeps saying that the save was not confirmed, also after a restart. A
+planned change never counts as lost.
 
 Neither command is ever repeated by itself. After a lost reply the next
 reports decide. Comparisons leave out what the device changes itself, and
-undo needs the same match:
+undo needs the same match. The device list carries a mark of the compared
+settings. When it changes, an open page reads the names again and withdraws an
+undo that does not match.
 
 - relay state `0x12E`, buffers and clock `0x139..0x174`, screen `0x176`
 - the power `0x0C6 + n` of a fan without fixed power (mode bits 0 and 1)

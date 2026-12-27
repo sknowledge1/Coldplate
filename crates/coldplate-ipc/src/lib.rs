@@ -744,6 +744,7 @@ pub struct AquaeroStatus {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", default)]
 pub struct Aquaero4Status {
+    pub settings_mark: u64,
     pub firmware: String,
     pub hardware: String,
     pub connected: Vec<u8>,
@@ -759,6 +760,7 @@ impl From<&coldplate_proto::aquaero4::Status> for Aquaero4Status {
         use coldplate_proto::aquaero4::{Temperature, revision};
 
         Self {
+            settings_mark: status.settings_mark,
             firmware: revision(status.firmware),
             hardware: revision(status.hardware),
             connected: (1..)
@@ -813,6 +815,8 @@ pub struct Aquaero4Names {
     pub previous: Vec<Aquaero4Rename>,
     pub lost: Vec<Aquaero4Rename>,
     pub unsaved: bool,
+    pub save_unsure: bool,
+    pub settings_mark: u64,
 }
 
 impl From<coldplate_proto::aquaero::Status> for AquaeroStatus {
