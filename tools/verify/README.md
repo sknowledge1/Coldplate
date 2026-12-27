@@ -143,6 +143,6 @@ for them. Each can also be started by hand from the Actions tab.
 
 | Workflow | What it does |
 |---|---|
-| CodeQL | Looks for security problems once a day, in the workflows, Python, Rust and the web page's script. GitHub's default setup must stay off in the settings. |
+| CodeQL | Looks for security problems once a day, in the workflows, Python, Rust and JavaScript. GitHub's default setup must stay off in the settings. |
 | Clean build | Runs Clippy and the tests on `main` once a week, on a fresh machine without a cache. |
 | Reproduce | [Builds a release's AppImage again](../../docs/08_releasing.md#how-the-packages-are-built) when the release is published. |

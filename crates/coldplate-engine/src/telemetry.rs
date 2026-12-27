@@ -330,7 +330,8 @@ mod tests {
         };
         let sent: BTreeSet<_> = (0..=u16::MAX).map(model).collect();
         assert!(sent.len() > 10);
-        assert_eq!(sent.difference(&taken("models")).count(), 0, "{sent:?}");
+        let missing: Vec<_> = sent.difference(&taken("models")).copied().collect();
+        assert!(missing.is_empty(), "{missing:?}");
         for distro in DISTROS {
             assert!(taken("distros").contains(distro), "{distro}");
         }
