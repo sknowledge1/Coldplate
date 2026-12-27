@@ -52,7 +52,7 @@ use crate::before_write::{
     serial_key, warn_octo_if_aquaero_present,
 };
 use crate::octo::{
-    OctoGuard, diff, dump, get, info, name, restore, retry_save, same_run, save_after, set, status,
+    OctoGuard, diff, dump, get, info, name, restore, retry_save, save_after, set, status,
     unknown_setup_bits, warn_flow_source,
 };
 use crate::probe::{blank_status_serial, probe, serial_is_blanked};
