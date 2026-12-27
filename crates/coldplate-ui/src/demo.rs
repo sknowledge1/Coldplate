@@ -1,3 +1,4 @@
+mod aquaero4_controllers;
 mod aquaero_feed;
 mod aquaero_move;
 mod aquaero_software;
@@ -1075,7 +1076,9 @@ fn demo_flow_meter() -> coldplate_proto::highflow_usb::Status {
 
 fn demo_aquaero4() -> coldplate_proto::aquaero4::Status {
     use coldplate_proto::aquaero4::{Status, made_up};
-    Status::parse(&made_up(19)).expect("the made-up report is valid")
+    let mut report = made_up(19);
+    aquaero4_controllers::fill(&mut report);
+    Status::parse(&report).expect("the made-up report is valid")
 }
 
 fn demo_poweradjust3() -> coldplate_proto::poweradjust3::Status {
