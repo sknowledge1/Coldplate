@@ -476,7 +476,7 @@ impl Controller {
         };
         let app = window.global::<App>();
         let mut setup = app.get_d5_setup();
-        if setup.reading
+        if (setup.reading && (!setup.written || reviews(field)))
             || !group.editable(&app)
             || self.d5.view != Some(app.get_other_view())
             || (setup.review && field != "back")
