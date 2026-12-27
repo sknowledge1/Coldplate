@@ -41,10 +41,10 @@ The tables below name what differs.
 
 | Rule | What it means |
 |---|---|
-| Changes go through the service | `set`, `name` and the commands that change effects or curves need a running service that is new enough. Without one they write nothing and say why. The service keeps a copy, writes, reads back and saves. |
+| Changes go through the service | Only the OCTO has `set` and `name`. They need a running service that is new enough. Without one they write nothing and say why. The service keeps a copy, writes, reads back and saves. Change the other devices in the window. The web page covers a QUADRO's fans, curves, offsets, flow and names. |
 | A raw restore writes directly | So does a QUADRO JSON restore. On the OCTO a restore goes through the service when one runs. Elsewhere it needs the device free: switch it off on the Service page, or stop the service. The window cannot undo a direct write. A kept raw settings file can be restored. |
-| The same refusals | On high flow NEXT and farbwerk 360, what the service refuses, a command refuses too: an unknown setting value or table, unsupported LED controller settings, a page that already breaks a rule or a name Coldplate cannot rebuild exactly. Only a raw restore writes such settings, with its own checks. A service error is never retried directly. |
-| Undo | Choose **Read Again** in the window, then **Restore Previous**, even after a service restart. For the OCTO use its [backups](01_user-guide.md#backups-and-undo). |
+| The same refusals | On high flow NEXT and farbwerk 360, what the service refuses, a JSON restore refuses too: an unknown setting value or table, unsupported LED controller settings, a page that already breaks a rule or a name Coldplate cannot rebuild exactly. Only a raw restore writes such settings, with its own checks. A service error is never retried directly. |
+| Undo | After a change through the service, choose **Read Again** in the window, then **Restore Previous**, even after a service restart. After a direct write, restore the kept copy. For the OCTO use its [backups](01_user-guide.md#backups-and-undo). |
 | Unknown bytes | Unexplained raw changes need `--unknown-bytes` unless the dump matches. Keep `input-01.bin` beside the settings file. Both status reports must be readable, equally long and have the same nonblank serial. |
 | Old or missing status | Missing or short status reports and firmware below 1000 normally block writes. An unknown firmware can still allow reads. |
 
@@ -104,41 +104,27 @@ protect pumps and fans whose settings they use.
 
 ## QUADRO
 
-`set`, `name` and `curve --apply` need the service with **QUADRO over USB** on.
-
 | Task | What differs |
 |---|---|
-| Low power | Unless forced, settings and restores refuse power below 20 % for limits, fallback, preset or curve points and refuse turning off hold minimum. Changing a curve or its startup checks all 16 powers, including unchanged ones. Calibration checks affected outputs and followers. |
-| `curve` | Preview `quadro --serial NUMBER curve 2 --from 25 --to 40 --low 20 --high 100`. `--shape` runs from −30 to 30. Check the listed changes, mode and affected outputs before adding `--apply`. The mode stays. Point 16 can differ from `--to` by up to 0.8 K. `--apply` needs a service with protocol 9 or later. |
-| RGBpx | Run `quadro get rgbpx` to see which fields the current effects have. For example, `rgbpx.led4.speed` sets the speed on controller 4. On Scanner and Blinking, `colour1` is the background and `colour2` is the first foreground. Update an older service before editing these effects. |
+| Low power | Unless forced, restores refuse power below 20 % for limits, fallback, preset or curve points and refuse turning off hold minimum. Changing a curve or its startup checks all 16 powers, including unchanged ones. Calibration checks affected outputs and followers. |
+| RGBpx | Run `quadro get rgbpx` to see which fields the current effects have. On Scanner and Blinking, `colour1` is the background and `colour2` is the first foreground. |
 | `restore --apply` | JSON and raw files both write directly. Switch **QUADRO over USB** off first. The window cannot undo it. Keep the copy made before the write. |
-| Raw restore | `--file-address` requires all other settings to match. Change addresses separately. |
+| Raw restore | `--file-address` requires all other settings to match. Restore those first. |
 | XML | Compare with `quadro --serial NUMBER restore backup.xml`. Omit all write options. |
 
 ## high flow NEXT
 
-One `set` changes one page.
-
 | Task | What differs |
 |---|---|
-| `set` | Needs `--force` for alarms, signal changes, standby triggers and monitoring, and exceeding 500 mA. Blocks missing required readings and immediate alarms. |
-| `copy-effect` | `highflow copy-effect 2 7` previews controller 2’s effect and data source on controller 7. Check the changes and add `--apply`. `rgbpx.led1.source` accepts `none`, `flow`, `internal-temperature`, `external-temperature`, `conductivity`, `water-quality` or `power`. |
-| `reset-volume` | Needs `--yes` and a new enough service. **It cannot be undone.** Its preview reads the meter directly. |
 | JSON restore | `restore FILE.json --page PAGE --apply` goes through a new enough service, otherwise directly. Blocks missing required readings and immediate alarms. |
 | Raw restore | Needs `--force` for signal changes, standby triggers and monitoring, more than 500 mA, alarm changes in signal modes 3–5, a flow alarm switched on while standby does not cover it, alarms that would be raised at once and alarms whose reading is missing. Two flow readings that disagree about the alarm need it too. **It writes other alarm changes without `--force`.** It can change the address. |
 | `--no-save`, `--no-keep` | Go directly to the meter. With `--no-save`, the CLI writes the settings and reads them back but skips the save command. Do not rely on a power cycle to undo the change. |
-| Names | Undo a service write with **Restore Previous**. After a direct write set the names again with `highflow name`. |
+| Names | Undo a service write with **Restore Previous**. After a direct write set the names again in the window. |
 
 ## farbwerk 360
-
-Change offsets and lighting with separate `set` commands. The service also
-refuses a field the effect hides and flag bits outside its switches.
 
 | Task | What differs |
 |---|---|
 | Numbering | The `first-led` setting starts at 0 here, on QUADRO and on high flow NEXT. The window starts at 1. Outputs here also start at 0. |
-| `copy-effect` | Takes source then destination controller, 1–20. Preview before applying. |
-| `duplicate-controller 2`, `remove-controller 7` | Preview a copy or removal. Add `--apply` to save. To undo, preview `restore FILE` with the copy kept before it. |
-| `move-controller` | `farbwerk360 --serial NUMBER move-controller 2 --strip 2 --first-led 9` previews controller 2 on RGBpx 3 at LEDs 10–24. Check overlaps. Add `--apply` to write and save. Keep the backup for recovery. |
 | JSON restore | One page uses a compatible service when one runs, otherwise it goes directly. `restore FILE --page rgbpx` puts back the next controller a JSON backup of this unit holds. |
 | Raw restore | A file that undoes exactly one duplication, removal or put-back and changes nothing else needs no `--unknown-bytes`, wherever it lies. To undo a put-back, what the file holds for that controller must also equal what removing it leaves. To undo a duplication, what the file holds for the unused controller is written too. The preview lists it. |

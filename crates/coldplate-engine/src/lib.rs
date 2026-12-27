@@ -31,6 +31,7 @@ pub mod highflow_usb;
 pub mod host;
 pub mod hotkeys;
 pub mod icons;
+pub mod inputs;
 pub mod leakshield;
 mod logread;
 mod logwrite;

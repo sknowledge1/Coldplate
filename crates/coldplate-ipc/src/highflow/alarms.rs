@@ -121,7 +121,7 @@ pub fn check_flow_calibration(before: &Settings, after: &Settings) -> Result<(),
         })
     {
         if before.get(alarm) != after.get(alarm) {
-            // i18n: coldplatectl highflow set or a raw restore changes the flow alarm switch and the calibration together
+            // i18n: a raw restore with coldplatectl highflow changes the flow alarm switch and the calibration together
             return Err(tr(
                 "Change the flow alarm separately. It must be off before and after calibrating the flow.",
             ));

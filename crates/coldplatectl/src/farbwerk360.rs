@@ -12,12 +12,11 @@ use coldplate_i18n::{tr, trf};
 use coldplate_ipc::farbwerk::backup::{self, Target};
 use coldplate_ipc::farbwerk::{self, Slot};
 use coldplate_ipc::{
-    Event, FARBWERK_360_OFFSETS_SINCE, FARBWERK_360_RETURN_SINCE, FARBWERK_360_SINCE,
-    FARBWERK_360_SLOTS_SINCE, Request, write_message,
+    Event, FARBWERK_360_OFFSETS_SINCE, FARBWERK_360_RETURN_SINCE, FARBWERK_360_SINCE, Request,
+    write_message,
 };
 use coldplate_proto::farbwerk360::{
-    CONTROLLER_COUNT, CONTROLLER_LEDS, Controller, Difference, LedField, Setting, Settings, Status,
-    TemperatureSensor,
+    CONTROLLER_LEDS, Controller, Difference, Setting, Settings, Status, TemperatureSensor,
 };
 use coldplate_proto::versions;
 
@@ -48,54 +47,6 @@ pub enum Command {
     Get {
         #[arg(help = "Only print entries whose name contains this text")]
         filter: Option<String>,
-    },
-    #[command(
-        about = "Change temperature offsets or lighting on existing LED controllers through the service. Examples include sensor1.offset=-0.25 and rgbpx.led3.effect=wave"
-    )]
-    Set {
-        #[arg(required = true, value_name = "NAME=VALUE")]
-        changes: Vec<String>,
-    },
-    #[command(about = "Copy the visible effect settings between two existing LED controllers")]
-    CopyEffect {
-        #[arg(value_parser = controller, help = "Source LED controller number (1 to 20)")]
-        from: Controller,
-        #[arg(value_parser = controller, help = "Destination LED controller number (1 to 20)")]
-        to: Controller,
-        #[arg(
-            long,
-            help = "Write the changes through the service. Without this option, only list them"
-        )]
-        apply: bool,
-    },
-    #[command(about = "Preview moving an existing LED controller to another position or output")]
-    MoveController {
-        #[arg(value_parser = controller, help = "LED controller number (1 to 20)")]
-        controller: Controller,
-        #[arg(long, value_parser = clap::value_parser!(u8).range(0..=3), help = "Destination output (0 to 3 for RGBpx 1 to 4)")]
-        strip: u8,
-        #[arg(long, value_parser = clap::value_parser!(u8).range(0..=75), help = "Start position (0 to 75 for LED 1 to 76)")]
-        first_led: u8,
-        #[arg(long, help = "Write and save the move")]
-        apply: bool,
-    },
-    #[command(
-        about = "Preview a copy of an LED controller at the same position in the next free slot"
-    )]
-    DuplicateController {
-        #[arg(value_parser = controller, help = "Source LED controller number (1 to 20)")]
-        controller: Controller,
-        #[arg(long, help = "Write and save the copy")]
-        apply: bool,
-    },
-    #[command(
-        about = "Preview removing the last LED controller. Without an identical copy, only an undo or a backup brings it back"
-    )]
-    RemoveController {
-        #[arg(value_parser = controller, help = "LED controller number (1 to 20)")]
-        controller: Controller,
-        #[arg(long, help = "Write and save the removal")]
-        apply: bool,
     },
     #[command(about = "Save the raw reports and a Coldplate backup to a folder")]
     Dump {
@@ -141,20 +92,6 @@ pub fn run(serial: Option<&str>, command: Command) -> CommandResult {
     match command {
         Command::Status => status(serial),
         Command::Get { filter } => get(serial, filter.as_deref()),
-        Command::Set { changes } => set(serial, &changes),
-        Command::CopyEffect { from, to, apply } => copy_effect(serial, from, to, apply),
-        Command::MoveController {
-            controller,
-            strip,
-            first_led,
-            apply,
-        } => move_controller(serial, controller, strip, first_led, apply),
-        Command::DuplicateController { controller, apply } => {
-            change_slot(serial, controller, false, apply)
-        }
-        Command::RemoveController { controller, apply } => {
-            change_slot(serial, controller, true, apply)
-        }
         Command::Dump { dir } => dump(serial, &dir),
         Command::Restore {
             file,
@@ -593,175 +530,6 @@ fn written_through(
     crate::written_by_service()
 }
 
-fn older(since: u32) -> String {
-    // i18n: error printed by coldplatectl when the running service is too old for a farbwerk 360 change; {0} is a protocol number
-    trf(
-        "Update and restart the Coldplate service. This farbwerk 360 change needs service protocol {0} or later. Nothing written.",
-        &[&since],
-    )
-}
-
-fn current(serial: Option<&str>) -> Result<(Connection, Settings), Box<dyn Error>> {
-    let connection = connect(Farbwerk360::selected(serial)?, Access::ReadOnly, true)?;
-    let before = connection.device.read_settings()?;
-    Ok((connection, before))
-}
-
-fn refused(reason: &str) -> String {
-    // i18n: coldplatectl farbwerk360, when the service refuses a change; {0} is the service's reason. farbwerk360 restore stays as it is
-    trf(
-        "The service refuses this change: {0} Nothing written. The window cannot make it either. Only farbwerk360 restore with a raw settings file writes such values, with its own checks.",
-        &[&reason],
-    )
-}
-
-fn slot_since(before: &Settings, led: Controller, remove: bool) -> u32 {
-    if remove && !farbwerk::has_copy(before, led) {
-        FARBWERK_360_RETURN_SINCE
-    } else {
-        FARBWERK_360_SLOTS_SINCE
-    }
-}
-
-fn route(before: &Settings, after: &Settings) -> Result<u32, String> {
-    check_offsets(before, after).map_err(|error| error.to_string())?;
-    let differences = before.differences(after);
-    let offsets = differences
-        .iter()
-        .filter(|d| matches!(d.setting, Setting::TemperatureOffset(_)))
-        .count();
-    if offsets > 0 && offsets < differences.len() {
-        // i18n: coldplatectl farbwerk360 set refuses a change of offsets and lighting together. set stays as it is
-        return Err(tr(
-            "Change the temperature offsets and the lighting with two set commands. Nothing written.",
-        ));
-    }
-    if let Err(reason) = farbwerk::apply(before, &farbwerk::changes(before, after)) {
-        return Err(refused(&reason));
-    }
-    Ok(if offsets > 0 {
-        FARBWERK_360_OFFSETS_SINCE
-    } else {
-        FARBWERK_360_SINCE
-    })
-}
-
-fn write_change(
-    connection: Connection,
-    before: &Settings,
-    after: &Settings,
-    slot: Option<(Slot, u32)>,
-) -> CommandResult {
-    let since = match slot {
-        Some((_, since)) => since,
-        None => route(before, after)?,
-    };
-    let Connection {
-        found, firmware, ..
-    } = connection;
-    std::thread::sleep(hidraw::CONTROL_SPACING);
-    let change = Planned {
-        firmware,
-        before,
-        after,
-        slot: slot.map(|(slot, _)| slot),
-        since,
-    };
-    through_service(
-        crate::through::needed().and_then(patient),
-        &found,
-        &change,
-        || prepare_write(&found, before, Keep::Copy),
-    )
-}
-
-struct Planned<'a> {
-    firmware: Option<u16>,
-    before: &'a Settings,
-    after: &'a Settings,
-    slot: Option<Slot>,
-    since: u32,
-}
-
-fn through_service<R: BufRead, W: Write>(
-    service: Result<crate::Service<R, W>, Box<dyn Error>>,
-    found: &hidraw::Found,
-    change: &Planned<'_>,
-    ready: impl FnOnce() -> CommandResult,
-) -> CommandResult {
-    let mut service = service?;
-    let since = change.since;
-    let (firmware, before, _) =
-        reviewed(&mut service, &found.serial, since)?.ok_or_else(|| older(since))?;
-    if Some(firmware) != change.firmware || before != *change.before {
-        return Err("the farbwerk 360 or its settings changed. Check the device again".into());
-    }
-    let edit = farbwerk::edit(change.before, change.after, None, REVIEW, change.slot)?;
-    ready()?;
-    let expected = farbwerk::Snapshot::new(firmware, change.after, Some(change.before));
-    written_through(&mut service, &found.serial, edit, &expected)
-}
-
-fn set(serial: Option<&str>, changes: &[String]) -> CommandResult {
-    let mut wanted = Vec::new();
-    for change in changes {
-        let (key, value) = change
-            .split_once('=')
-            .ok_or_else(|| format!("{change:?} is not of the form NAME=VALUE"))?;
-        let setting: Setting = key.parse()?;
-        let raw = setting
-            .parse(value)
-            .map_err(|error| format!("{setting} cannot be set to {value:?}: {error}"))?;
-        wanted.push((setting, raw));
-    }
-
-    let (connection, before) = current(serial)?;
-    let mut after = before.clone();
-    for &(setting, raw) in &wanted {
-        after.set(setting, raw)?;
-    }
-    let differences = before.differences(&after);
-    if differences.is_empty() {
-        return print("The device already holds these values. Nothing written.\n");
-    }
-    print(&list_differences(&differences))?;
-    write_change(connection, &before, &after, None)
-}
-
-fn controller(text: &str) -> Result<Controller, String> {
-    text.parse()
-        .ok()
-        .and_then(Controller::from_number)
-        .ok_or_else(|| format!("expected an LED controller number from 1 to {CONTROLLER_COUNT}"))
-}
-
-fn copy_effect(
-    serial: Option<&str>,
-    from: Controller,
-    to: Controller,
-    apply: bool,
-) -> CommandResult {
-    let (connection, before) = current(serial)?;
-    let after = farbwerk::copy_effect(&before, from, to)?;
-    let label = |led: Controller| -> Result<String, &'static str> {
-        let strip = before
-            .get(Setting::Led(led, LedField::Strip))
-            .ok_or("LED controller is not in use")?;
-        Ok(format!("rgbpx.led{} (RGBpx {})", led.number(), strip + 1))
-    };
-    print(&format!("{} -> {}\n", label(from)?, label(to)?))?;
-    if before == after {
-        let message = tr("The device already holds these values. Nothing written.");
-        return print(&format!("{message}\n"));
-    }
-    print(&list_differences(&before.differences(&after)))?;
-    if !apply {
-        let message = tr("Preview only. Add --apply to copy the effect.");
-        return print(&format!("{message}\n"));
-    }
-    write_change(connection, &before, &after, None)
-}
-
 fn range(settings: &Settings, led: Controller) -> Result<String, &'static str> {
     let route = settings
         .placements()
@@ -793,119 +561,6 @@ fn changed_controller(before: &Settings, after: &Settings) -> Result<Controller,
         Some([led]) => Ok(*led),
         _ => Err("cannot identify the changed LED controller"),
     }
-}
-
-fn change_slot(serial: Option<&str>, led: Controller, remove: bool, apply: bool) -> CommandResult {
-    let (connection, before) = current(serial)?;
-    let since = slot_since(&before, led, remove);
-    let number = led.number() as u8;
-    let (after, slot) = if remove {
-        (
-            farbwerk::remove(&before, led)?,
-            Slot::Remove { led: number },
-        )
-    } else {
-        (
-            farbwerk::duplicate(&before, led)?,
-            Slot::Duplicate { from: number },
-        )
-    };
-    let mut text = format!("farbwerk 360 {}\n", connection.found.serial);
-    if remove {
-        writeln!(
-            text,
-            "{}",
-            // i18n: coldplatectl preview. {0} is a controller number, {1} its LEDs. Keep rgbpx.led unchanged.
-            trf(
-                "Remove rgbpx.led{0} ({1})",
-                &[&led.number(), &range(&before, led)?]
-            )
-        )?;
-        overlaps(&mut text, &before, led)?;
-        if !farbwerk::has_copy(&before, led) {
-            writeln!(
-                text,
-                "{}",
-                // i18n: coldplatectl preview. Keep the command name restore unchanged.
-                tr(
-                    "No other controller holds these settings, and Coldplate cannot create them from defaults. Only restore with the kept copy or a backup of this farbwerk 360 brings it back."
-                )
-            )?;
-        }
-    } else {
-        let added = changed_controller(&before, &after)?;
-        writeln!(
-            text,
-            "{}",
-            // i18n: coldplatectl preview. {0} is the source, {1} the copy, {2} its LEDs. Keep rgbpx.led unchanged.
-            trf(
-                "Duplicate rgbpx.led{0} as rgbpx.led{1} ({2})",
-                &[&led.number(), &added.number(), &range(&after, added)?]
-            )
-        )?;
-        writeln!(
-            text,
-            "{}",
-            tr(
-                "The copy keeps all settings, including hidden ones. Overlapping effects may change the colours. Apply before moving the copy."
-            )
-        )?;
-        overlaps(&mut text, &after, added)?;
-    }
-    writeln!(
-        text,
-        "{}",
-        // i18n: coldplatectl. Keep the command name restore unchanged.
-        tr("To undo this change, preview restore with the copy kept before writing.")
-    )?;
-    if !apply {
-        writeln!(
-            text,
-            "{}",
-            // i18n: coldplatectl. Keep --apply unchanged.
-            tr("Preview only. Add --apply to write and save.")
-        )?;
-        return print(&text);
-    }
-    print(&text)?;
-    write_change(connection, &before, &after, Some((slot, since)))
-}
-
-fn move_controller(
-    serial: Option<&str>,
-    led: Controller,
-    strip: u8,
-    first_led: u8,
-    apply: bool,
-) -> CommandResult {
-    let (connection, before) = current(serial)?;
-    let after = farbwerk::move_controller(&before, led, strip, first_led)?;
-    let mut text = format!(
-        "rgbpx.led{}: {} -> {}\n",
-        led.number(),
-        range(&before, led)?,
-        range(&after, led)?
-    );
-    overlaps(&mut text, &after, led)?;
-    if before == after {
-        writeln!(
-            text,
-            "{}",
-            tr("The device already holds these values. Nothing written.")
-        )?;
-        return print(&text);
-    }
-    text.push_str(&list_differences(&before.differences(&after)));
-    if !apply {
-        writeln!(
-            text,
-            "{}",
-            tr("Preview only. Add --apply to move the controller.")
-        )?;
-        return print(&text);
-    }
-    print(&text)?;
-    write_change(connection, &before, &after, None)
 }
 
 fn describe_differences(from: &Settings, to: &Settings) -> (usize, usize, String) {

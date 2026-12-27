@@ -126,6 +126,7 @@ enum Awaiting {
     Pairing,
     Lighting,
     Exports,
+    Input(String, f64),
     Other,
 }
 
@@ -218,6 +219,7 @@ pub struct Controller {
     alarm_wait: Option<alarms::AlarmWait>,
     fan_undo: Option<coldplate_engine::fan_undo::FanUndo>,
     history: VecDeque<Moment>,
+    accepted: coldplate_engine::inputs::Accepted,
 
     awaiting: VecDeque<Awaiting>,
     pending: Vec<SettingChange>,
@@ -427,6 +429,7 @@ impl Controller {
             alarm_wait: None,
             fan_undo: None,
             history: VecDeque::new(),
+            accepted: Default::default(),
             awaiting: VecDeque::new(),
             pending: Vec::new(),
             settings_in_flight: 0,
@@ -1250,6 +1253,7 @@ impl Controller {
 
     fn forget_requests(&mut self) {
         self.awaiting.clear();
+        self.accepted.clear();
         self.speed_scales.clear();
         if let Some(window) = self.window.upgrade() {
             window.global::<App>().set_can_read_setup(false);
@@ -1613,6 +1617,7 @@ impl Controller {
                         .set_save_pending(sample.octo_save_pending);
                 }
                 self.history.push_back(moment(sample));
+                self.accepted.clear();
                 self.flow_reading = self.latest().map(|status| status.flow_decilitres_per_hour);
                 self.check_device_pages();
                 while self.history.len() > HISTORY_LEN {
@@ -1914,6 +1919,7 @@ impl Controller {
             }
             Event::History { samples } => {
                 self.history = samples.into_iter().map(moment).collect();
+                self.accepted.clear();
                 if self
                     .window
                     .upgrade()
@@ -2282,6 +2288,11 @@ impl Controller {
             Some(Awaiting::Exports) => {
                 if failure.is_some() {
                     self.exports_refused();
+                }
+            }
+            Some(Awaiting::Input(id, value)) => {
+                if failure.is_none() {
+                    self.input_accepted(&id, value);
                 }
             }
             Some(Awaiting::Lighting) => {

@@ -115,10 +115,9 @@ limits are checked again on fresh readings. A monitoring change checks
 all enabled alarms and both flows. A volume reset is sent once, without
 a save. JSON restores skip the aquabus address and USB current.
 
-The window and `coldplatectl` send the same service requests for one-page
-`set` changes, RGBpx copies, names, volume resets and JSON page restores.
-The service answers them during its start delay. Only restores write
-directly, under the device lock.
+The window and `coldplatectl` send the same service requests for JSON
+page restores. The service answers them during its start delay. Only
+restores write directly, under the device lock.
 
 ### Display
 
@@ -147,7 +146,7 @@ Read fields below are bytes except the page mask and chart words.
 | `0x297/298` | HighFlowNext standby automatic power offset compensation byte bit 0, damping word 0..10000 (comment says mW). Reports 0 and 616, aqdctl 150. |
 
 `restore` names differences at `0x290`, `0x297` and `0x298`.
-`get` and `set` omit them.
+`get` omits them.
 
 ### RGBpx
 
@@ -167,7 +166,7 @@ The window preserves other sources and sound and screen effects.
 | Offset | Read settings and restrictions |
 |---|---|
 | `0x027/028` | Permission byte 1 allows over 500 mA. LED limit word in mA, factory 500, maximum 2000 in the Windows software, aqdctl steps 100. Check both on either change. Above 500 needs permission and CLI `--force`. **Risk of mainboard USB header damage.** |
-| `0x02A` | aquabus byte 58..61, factory 58. Both addresses must fit. Window changes separately. `set` and raw restore warn. |
+| `0x02A` | aquabus byte 58..61, factory 58. Both addresses must fit. Window changes separately. Raw restore warns. |
 | `0x28D` | Standby byte, factory `0xF3`. Hex triggers 01 disconnected USB, 02 USB suspend, 04 no aquabus. 08 unknown, preserve in window and JSON restore. |
 | Mask `0x17` | Triggers and 10 (suspend alarms). Standby page and JSON restore require signal review, known mode and enabled limits, checks of all enabled alarms. CLI requires `--force`. |
 | Mask `0xE0` | 20 display off, 40 LEDs off, 80 pause volume counting without reset. Monitoring unchanged. |
@@ -184,8 +183,8 @@ The window preserves other sources and sound and screen effects.
 
 An existing condition triggers immediately on enabling.
 This happened without an external sensor. The [window](../01_user-guide.md#the-window) and JSON
-restore refuse missing or unsafe readings. So does `set`. Only raw
-restore accepts them with `--force`. Check both flow words because selection is unknown.
+restore refuse missing or unsafe readings. Only raw restore accepts them
+with `--force`. Check both flow words because selection is unknown.
 
 | Mode | Output |
 |---|---|
@@ -199,8 +198,8 @@ restore accepts them with `--force`. Check both flow words because selection is 
 **Modes 3–5 can shut down or cut power.** Leaving 5 for 3 or 4
 can cut power immediately outside alarms. Response to pulses in 0–2
 is unknown. The meter cannot detect wiring.
-`set` requires `--force` for every alarm or mode change and standby
-mask `0x17`. Raw restore requires it for every mode change, alarm
+JSON restore requires `--force` for every alarm or mode change and
+standby mask `0x17`. Raw restore requires it for every mode change, alarm
 changes in 3–5 and standby mask `0x17`. USB current over 500 mA and
 alarms that would be raised at once or lack a reading need it too. So do
 two flow readings that disagree about the alarm, and a flow alarm
@@ -235,7 +234,7 @@ Recorded commands have CRC over bytes 1..8.
 | Save | `02 00 00 00 02 00 00 00 00 34 C6` |
 | Reset volume | `02 00 00 00 64 00 00 00 00 3C CE` |
 
-Reset is irreversible. Confirm in Sensors or use `reset-volume --yes`.
+Reset is irreversible. Confirm in Sensors.
 After 0.26 s status showed 0 l, 10 impulses and 1 s.
 
 ## Display picture: report `0x0C`
