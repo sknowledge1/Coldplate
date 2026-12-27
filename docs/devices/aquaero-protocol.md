@@ -365,9 +365,26 @@ For its 376-byte output see [changing an aquaero 4](#changing-an-aquaero-4).
 | `0x200`, `0x202`, `0x206` | System, firmware and hardware version, each divided by 100 |
 | `0x208` | Serial number, two words |
 
-[The parser](../../crates/coldplate-proto/src/aquaero4.rs) also holds the
-places of alarms and display options. No page shows them yet.
-The two projects disagree on the scale of the flow alarm limits at `0x0D4`.
+### aquaero 4 alarms
+
+[The parser](../../crates/coldplate-proto/src/aquaero4.rs) reads these
+fields from the same report. The [manual](https://aquacomputer.de/handbuecher.html?file=tl_files/aquacomputer/downloads/manuals/aquaero_400_english_20090626.pdf)
+lists the sources in this order in section 12.3. Only aquaero-info gives
+the bits. No real alarm was observed.
+
+| Offset | Field |
+|---|---|
+| `0x0A1` | Six temperature limits in 0.1 °C. 20000 means none. |
+| `0x0B7`, `0x0B8` | Fill level and wave limits, one byte each |
+| `0x0D4`, `0x0D6` | Flow limits 1 and 2. Published scales disagree. Whether zero disables an alarm is **open**. |
+| `0x114` | Alarm switches. Bits 0–3 fans, 4 all temperatures, 5–6 flow, 7 fill level, 8 wave, 9–10 pumps, 15 master switch. |
+| `0x116` | Wait before shutdown, 0–180 s |
+| `0x12D` | Relay time in seconds, 255 for permanent. The wiring and the use of the relay at `0x12E` are **open**. |
+| `0x1D8` | Reported alarms. **Alarm word** keeps bits 0–14, including unknown sources. How the flags clear is **open**. |
+| `0x1DB` | Five entries of six bytes each. Source word, sensor number, hour, minute and weekday from Sunday as 0. Bits 0–14 all clear means empty. The order from the pointer at `0x1DA` and sensor numbering are **open**. |
+
+The service sends alarm settings, flags and history in an optional field.
+An older service omits it. A missing report gives no alarm word.
 
 ### aquaero 4 fan modes
 

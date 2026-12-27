@@ -76,3 +76,27 @@ export struct Aquaero4Page {
     uses-start: bool,
     unclear: bool,
 }
+
+export struct Aquaero4AlarmRow {
+    name: string,
+    reading: string,
+    trigger: string,
+    limit: string,
+    reported: bool,
+}
+
+export struct Aquaero4StoredAlarm {
+    sources: string,
+    time: string,
+}
+
+export struct Aquaero4Alarms {
+    ready: bool,
+    summary: string,
+    off: bool,
+    raised: bool,
+    rows: [Aquaero4AlarmRow],
+    wait: string,
+    relay: string,
+    history: [Aquaero4StoredAlarm],
+}

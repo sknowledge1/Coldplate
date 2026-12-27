@@ -1,5 +1,6 @@
 mod accounts;
 mod app;
+mod aquaero4_alarms;
 mod aquaero4_controllers;
 mod deeds;
 mod desktop;
