@@ -32,7 +32,7 @@ fn input<R: InputReport>(node: &Path, _: bool) -> Result<Job, String> {
     boxed(<Hidraw as Input<R>>::open(&found(node)))
 }
 
-fn jobs() -> [(&'static str, &'static [bool], Opener); 8] {
+fn jobs() -> [(&'static str, &'static [bool], Opener); 9] {
     [
         ("OCTO port", &[true], |node, _| {
             boxed(crate::server::open_octo(node))
@@ -61,6 +61,9 @@ fn jobs() -> [(&'static str, &'static [bool], Opener); 8] {
         }),
         ("aquaero", &[false, true], |node, writing| {
             boxed(crate::aquaero::open(node, writing))
+        }),
+        ("aquaero 4", &[false, true], |node, writing| {
+            boxed(crate::aquaero4::names::open(node, writing))
         }),
     ]
 }

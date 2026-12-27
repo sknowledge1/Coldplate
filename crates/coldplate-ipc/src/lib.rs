@@ -54,7 +54,7 @@ pub use play::{
 
 include!(concat!(env!("OUT_DIR"), "/messages.rs"));
 
-pub const PROTOCOL: u32 = 74;
+pub const PROTOCOL: u32 = 75;
 pub const CHANGED_NOTICE_SINCE: u32 = 54;
 pub const SPEED_SCALES_SINCE: u32 = 16;
 pub const HOME_CONTROL_SINCE: u32 = 7;
@@ -773,6 +773,46 @@ impl From<&coldplate_proto::aquaero4::Status> for Aquaero4Status {
             fan_4_measures_flow: status.fan_4_measures_flow(),
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Aquaero4Rename {
+    pub sensor: usize,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Aquaero4Change {
+    Rename(Vec<Aquaero4Rename>),
+    Restore,
+    Save,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Aquaero4Edit {
+    pub read: u32,
+    pub change: Aquaero4Change,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Aquaero4Outcome {
+    SaveSent,
+    Changed,
+    NotChanged,
+    Unconfirmed,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", default)]
+pub struct Aquaero4Names {
+    pub sensors: Vec<String>,
+    pub previous: Vec<Aquaero4Rename>,
+    pub lost: Vec<Aquaero4Rename>,
+    pub unsaved: bool,
 }
 
 impl From<coldplate_proto::aquaero::Status> for AquaeroStatus {
