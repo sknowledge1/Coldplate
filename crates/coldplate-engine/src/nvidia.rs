@@ -16,6 +16,8 @@ const SUCCESS: c_int = 0;
 const TEMPERATURE_GPU: c_int = 0;
 const NAME_BUFFER_LEN: usize = 96;
 pub const LIST_WAIT: Duration = Duration::from_millis(500);
+const SHORT_REST: Duration = Duration::from_secs(1);
+const QUIET: Duration = Duration::from_secs(60);
 
 type Handle = *mut c_void;
 type Init = unsafe extern "C" fn() -> c_int;
@@ -103,6 +105,42 @@ struct Busy {
     rested: bool,
 }
 
+#[derive(Clone, Copy)]
+struct Rest {
+    until: Instant,
+    full: Instant,
+    timeouts: u32,
+}
+
+impl Rest {
+    fn after(last: Option<Self>, asked: Instant, now: Instant, short: bool) -> Self {
+        if let Some(last) = last.filter(|last| asked < last.full) {
+            return Self {
+                until: last.full,
+                ..last
+            };
+        }
+        let timeouts = last.map_or(0, |last| last.timeouts) + 1;
+        let full = now + rest_for(timeouts);
+        let quiet = last.is_none_or(|last| last.timeouts == 0 && asked >= last.full + QUIET);
+        Self {
+            until: if short && quiet {
+                now + SHORT_REST
+            } else {
+                full
+            },
+            full,
+            timeouts,
+        }
+    }
+
+    fn in_time(&mut self, asked: Instant) {
+        if asked >= self.full {
+            self.timeouts = 0;
+        }
+    }
+}
+
 struct Shared {
     lists_asked: u64,
     lists_done: u64,
@@ -115,7 +153,7 @@ struct Shared {
     done: u64,
     values: BTreeMap<(u32, Reading), (i32, Instant)>,
     reading: Option<Busy>,
-    resting: BTreeMap<u32, (Instant, u32)>,
+    resting: BTreeMap<u32, Rest>,
     stalled: Vec<(String, u64)>,
 }
 
@@ -310,10 +348,10 @@ pub fn take(asked: Option<u64>, until: Instant) -> Values {
     let late = shared.reading.as_mut().and_then(|busy| {
         let late = !busy.rested && now.saturating_duration_since(busy.since) > READ_DEADLINE;
         busy.rested |= late;
-        late.then(|| (busy.index, busy.name.clone()))
+        late.then(|| (busy.index, busy.name.clone(), busy.since))
     });
-    if let Some((index, name)) = late {
-        rest(&mut shared, index, name, now);
+    if let Some((index, name, asked)) = late {
+        rest(&mut shared, index, name, asked, now, false);
     }
     Values {
         values: shared.values.clone(),
@@ -332,16 +370,19 @@ pub fn read_one(index: u32, reading: Reading) -> io::Result<i32> {
         .ok_or_else(|| io::Error::other("the graphics card gave no value in time"))
 }
 
-fn rest(shared: &mut Shared, index: u32, name: String, now: Instant) {
-    let timeouts = shared
-        .resting
-        .get(&index)
-        .map_or(0, |(_, timeouts)| *timeouts)
-        + 1;
-    let pause = rest_for(timeouts);
-    shared.resting.insert(index, (now + pause, timeouts));
+fn rest(
+    shared: &mut Shared,
+    index: u32,
+    name: String,
+    asked: Instant,
+    now: Instant,
+    short: bool,
+) {
+    let rest = Rest::after(shared.resting.get(&index).copied(), asked, now, short);
+    let pause = rest.until.saturating_duration_since(now);
+    shared.resting.insert(index, rest);
     shared.values.retain(|(card, _), _| *card != index);
-    shared.stalled.push((name, pause.as_secs()));
+    shared.stalled.push((name, pause.as_secs().max(1)));
 }
 
 fn serve() {
@@ -408,8 +449,10 @@ fn serve() {
 
 fn list_cards(nvml: &Nvml) -> Option<Vec<Card>> {
     let mut cards = Vec::new();
-    for (index, handle, name) in nvml.cards()? {
-        let (mut readings, probe) = {
+    let present = nvml.cards()?;
+    let alone = present.len() == 1;
+    for (index, handle, name) in present {
+        let (mut readings, probe, started) = {
             let mut shared = lock();
             let now = Instant::now();
             let known = shared
@@ -421,7 +464,7 @@ fn list_cards(nvml: &Nvml) -> Option<Vec<Card>> {
             let resting = shared
                 .resting
                 .get(&index)
-                .is_some_and(|(until, _)| *until > now);
+                .is_some_and(|rest| rest.full > now);
             let probe = !resting && known.len() < READINGS.len();
             if probe {
                 shared.reading = Some(Busy {
@@ -431,10 +474,9 @@ fn list_cards(nvml: &Nvml) -> Option<Vec<Card>> {
                     rested: false,
                 });
             }
-            (known, probe)
+            (known, probe, now)
         };
         if probe {
-            let started = Instant::now();
             let memory = OnceCell::new();
             let found: Vec<Reading> = READINGS
                 .into_iter()
@@ -445,7 +487,14 @@ fn list_cards(nvml: &Nvml) -> Option<Vec<Card>> {
             let mut shared = lock();
             let rested = shared.reading.take().is_some_and(|busy| busy.rested);
             if !rested && took > READ_DEADLINE {
-                rest(&mut shared, index, name.clone(), Instant::now());
+                rest(
+                    &mut shared,
+                    index,
+                    name.clone(),
+                    started,
+                    Instant::now(),
+                    alone,
+                );
             }
             readings.extend(found);
             readings.sort_unstable();
@@ -465,13 +514,13 @@ fn list_cards(nvml: &Nvml) -> Option<Vec<Card>> {
 fn read_round(nvml: &Nvml, cards: &[Card]) {
     for card in cards {
         let index = card.gpu.index;
-        let wanted: Vec<Reading> = {
+        let (wanted, started) = {
             let mut shared = lock();
             let now = Instant::now();
             if shared
                 .resting
                 .get(&index)
-                .is_some_and(|(until, _)| *until > now)
+                .is_some_and(|rest| rest.until > now)
             {
                 shared.values.retain(|(card, _), _| *card != index);
                 continue;
@@ -491,9 +540,8 @@ fn read_round(nvml: &Nvml, cards: &[Card]) {
                 since: now,
                 rested: false,
             });
-            wanted
+            (wanted, now)
         };
-        let started = Instant::now();
         let memory = OnceCell::new();
         let read: Vec<(Reading, io::Result<i32>)> = wanted
             .into_iter()
@@ -506,10 +554,13 @@ fn read_round(nvml: &Nvml, cards: &[Card]) {
         }
         let at = Instant::now();
         if took > READ_DEADLINE {
-            rest(&mut shared, index, card.gpu.name.clone(), at);
+            let name = card.gpu.name.clone();
+            rest(&mut shared, index, name, started, at, cards.len() == 1);
             continue;
         }
-        shared.resting.remove(&index);
+        if let Some(rest) = shared.resting.get_mut(&index) {
+            rest.in_time(started);
+        }
         for (reading, value) in read {
             match value {
                 Ok(value) => {
@@ -730,6 +781,77 @@ mod tests {
             step.wait();
             step.wait();
         });
+    }
+
+    const SECOND: Duration = Duration::from_secs(1);
+    const SLOW: Duration = Duration::from_millis(700);
+
+    #[test]
+    fn a_card_slow_once_a_minute_at_most_rests_shortly() {
+        let start = Instant::now();
+        let first = Rest::after(None, start, start + SLOW, true);
+        assert_eq!(first.until, start + SLOW + SHORT_REST);
+        assert_eq!(first.full, start + SLOW + rest_for(1));
+        let silent = Rest::after(None, start, start + SECOND, false);
+        assert_eq!(silent.until, start + SECOND + rest_for(1));
+
+        let mut rest = first;
+        for (asked, short) in [(60, false), (130, false), (201, true)] {
+            let asked = start + Duration::from_secs(asked);
+            rest.in_time(asked - SECOND);
+            rest = Rest::after(Some(rest), asked, asked + SLOW, true);
+            assert_eq!(rest.timeouts, 1);
+            assert_eq!(rest.until < rest.full, short);
+        }
+
+        let mut worse = Rest::after(Some(rest), rest.until, rest.until + SLOW, true);
+        assert_eq!((worse.until, worse.full), (rest.full, rest.full));
+        for timeouts in 2..=4 {
+            let asked = worse.full + QUIET;
+            worse = Rest::after(Some(worse), asked, asked + SLOW, true);
+            assert_eq!(worse.timeouts, timeouts);
+            assert_eq!(worse.until, asked + SLOW + rest_for(timeouts));
+        }
+    }
+
+    #[test]
+    fn the_short_rest_loses_no_reading_and_costs_one_slow_answer_at_most() {
+        let start = Instant::now();
+        let watch = |slow: u32, short: bool| {
+            let (mut rest, mut held, mut late): (Option<Rest>, _, _) = (None, false, 0);
+            let shown: Vec<bool> = (0..60)
+                .map(|second| {
+                    let now = start + SECOND * second;
+                    if rest.is_some_and(|rest| rest.until > now) {
+                        held = false;
+                    } else if second < 14 && (slow >> second) & 1 == 1 {
+                        rest = Some(Rest::after(rest, now, now + SLOW, short));
+                        late += 1;
+                        return std::mem::take(&mut held);
+                    } else {
+                        if let Some(rest) = &mut rest {
+                            rest.in_time(now);
+                        }
+                        held = true;
+                    }
+                    held
+                })
+                .collect();
+            (shown, late)
+        };
+        for slow in 0..1 << 14 {
+            let ((before, late_before), (after, late_after)) =
+                (watch(slow, false), watch(slow, true));
+            assert!(
+                before
+                    .iter()
+                    .zip(&after)
+                    .all(|(before, after)| !before || *after)
+            );
+            assert!(late_after <= late_before + 1);
+        }
+        let missing = |short| watch(2, short).0.iter().filter(|shown| !**shown).count();
+        assert_eq!((missing(false), missing(true)), (10, 1));
     }
 
     #[test]
