@@ -1,3 +1,4 @@
+mod aquaero4;
 mod aquaero4_controllers;
 mod aquaero_feed;
 mod aquaero_move;
@@ -292,6 +293,9 @@ fn run(
             Err(RecvTimeoutError::Timeout) if Instant::now() < next => {}
             Err(RecvTimeoutError::Timeout) => {
                 next += Duration::from_secs(1);
+                if running {
+                    pass(&web, deliver, device.follow_aquaero4_profile());
+                }
                 if live && running {
                     let events = device.sample(now());
                     pass(&web, deliver, events);
@@ -531,6 +535,7 @@ pub struct Device {
     uptime: u32,
     clock: Vec<HostSensor>,
     speed_slots: Vec<(usize, String)>,
+    aquaero4: aquaero4::Unit,
     aquaero_noise: Noise,
     aquaero_drift: f32,
     aquaero_fed: aquaero_feed::Fed,
@@ -1074,11 +1079,10 @@ fn demo_flow_meter() -> coldplate_proto::highflow_usb::Status {
     }
 }
 
-fn demo_aquaero4() -> coldplate_proto::aquaero4::Status {
-    use coldplate_proto::aquaero4::{Status, made_up};
-    let mut report = made_up(19);
+fn demo_aquaero4_report() -> [u8; coldplate_proto::aquaero4::STATUS_REPORT_LEN] {
+    let mut report = coldplate_proto::aquaero4::made_up(19);
     aquaero4_controllers::fill(&mut report);
-    Status::parse(&report).expect("the made-up report is valid")
+    report
 }
 
 fn demo_poweradjust3() -> coldplate_proto::poweradjust3::Status {
@@ -1412,6 +1416,7 @@ fn host_sensors(
     monitor: coldplate_ipc::Monitor,
     followed: Option<&str>,
     fed: &aquaero_feed::Fed,
+    aquaero4: &coldplate_proto::aquaero4::Status,
 ) -> Vec<HostSensorInfo> {
     let boards = monitor.boards;
     let mut usb = Vec::new();
@@ -1426,7 +1431,7 @@ fn host_sensors(
         usb.extend(coldplate_engine::highflow_next::sensors(LINUX_DEVICES[2].1));
         usb.extend(coldplate_engine::farbwerk360::sensors(LINUX_DEVICES[3].1));
         usb.extend(coldplate_engine::ampinel::sensors(AMPINEL_SERIAL));
-        usb.extend(coldplate_engine::aquaero4::sensors(&demo_aquaero4()));
+        usb.extend(coldplate_engine::aquaero4::sensors(aquaero4));
     }
     let quadros = if monitor.quadro {
         controllers.quadros
@@ -1525,6 +1530,7 @@ fn other_devices(
     aquaero: &State,
     controllers: Controllers,
     monitor: coldplate_ipc::Monitor,
+    aquaero4: &coldplate_proto::aquaero4::Status,
 ) -> Vec<SeenDevice> {
     use coldplate_proto::devices;
     const DEMO_MULTISWITCH_ID: u16 = 0xffff;
@@ -1625,7 +1631,7 @@ fn other_devices(
         devices.extend(SeenDevice::legacy(product, name, port));
     }
     if let Some(seen) = devices.iter_mut().find(|d| d.product == devices::AQUAERO_4) {
-        coldplate_engine::aquaero4::describe(seen, &demo_aquaero4(), monitor.boards);
+        coldplate_engine::aquaero4::describe(seen, aquaero4, monitor.boards);
     }
     devices.push(SeenDevice {
         kernel_driver: false,
@@ -1944,12 +1950,14 @@ impl Device {
         let clock = host::time_sensors();
         let monitor = config.service.monitor;
         let aquaero = aquaero_state(monitor.aquaero, controllers.aquaero);
+        let aquaero4 = aquaero4::Unit::new(demo_aquaero4_report(), folder.join("before-write"));
         let sensors = host_sensors(
             &clock,
             controllers,
             monitor,
             config.service.aquaero.as_deref(),
             &Default::default(),
+            &aquaero4.status(),
         );
         let speed_slots = speed_slots(&sensors);
         let mut session = Session::new(
@@ -1985,7 +1993,7 @@ impl Device {
                 )
                 .expect("the made-up device answers");
         }
-        let mut devices = other_devices(&aquaero, controllers, monitor);
+        let mut devices = other_devices(&aquaero, controllers, monitor, &aquaero4.status());
         follow::mark(&mut devices, session.followed_aquaero());
         session.set_seen(devices);
         if aquaero == State::Reading {
@@ -2013,6 +2021,7 @@ impl Device {
             uptime: 0,
             clock,
             speed_slots,
+            aquaero4,
             aquaero_noise: Noise(0x5A17_C0DE),
             aquaero_drift: 0.0,
             aquaero_fed: Default::default(),
@@ -2069,6 +2078,7 @@ impl Device {
             &self.aquaero_state(),
             self.controllers,
             self.session.monitor(),
+            &self.aquaero4.status(),
         );
         devices[0].leak_feed = self.leak_feed.state();
         self.aquaero_fed.mark(&mut devices);
@@ -2086,6 +2096,8 @@ impl Device {
         for device in &mut self.quadros {
             device.restart();
         }
+        self.aquaero4.service_restarted();
+        self.refresh_hardware(false);
         self.session.set_seen(self.seen());
     }
 
@@ -2402,6 +2414,9 @@ impl Device {
                     result: result.map(Box::new),
                 },
             ];
+        }
+        if let Some(events) = self.answer_aquaero4(&request) {
+            return events;
         }
         let request = match d5next::asked(request) {
             Ok(asked) => return self.answer_pump(asked),
@@ -2854,6 +2869,7 @@ impl Device {
             self.session.monitor(),
             self.session.followed_aquaero(),
             &self.aquaero_fed,
+            &self.aquaero4.status(),
         );
         self.speed_slots = speed_slots(&sensors);
         self.session.replace_hardware(sensors, reset_aquaero)
@@ -2929,7 +2945,7 @@ impl Device {
                 &self.farbwerk.status(),
             )));
             host.extend(coldplate_engine::ampinel::values(Some(&demo_ampinel())));
-            host.extend(coldplate_engine::aquaero4::values(&demo_aquaero4()));
+            host.extend(coldplate_engine::aquaero4::values(&self.aquaero4.status()));
         }
         host.extend(clock);
         let followed = follow::selected(self.session.followed_aquaero());

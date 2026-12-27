@@ -308,8 +308,8 @@ lock. A review belongs to one client. Discard stale replies and invalidate
 reviews on sleep or connection loss. Never replay a write on reconnect.
 Keep the original bytes before writing. Verify the result before saving.
 A write goes on to its save after its window closes. Log a failure that
-leaves no window to answer. A D5 NEXT or aquaero write not yet sent
-stops instead.
+leaves no window to answer. A D5 NEXT, aquaero or aquaero 4 write not yet
+sent stops instead.
 Check the relevant [protocol version](../crates/coldplate-ipc/src/lib.rs)
 for edits, imports and undo.
 
@@ -317,6 +317,7 @@ for edits, imports and undo.
 |---|---|
 | QUADRO | [Review, undo and save](devices/quadro-protocol.md#saving) |
 | aquaero | [Service and window writes](devices/aquaero-protocol.md#service-and-window-writes) |
+| aquaero 4 | [Checks, save and undo](devices/aquaero-protocol.md#changing-an-aquaero-4). Names only, in the window only. |
 | D5 NEXT | [Review, save and undo](devices/d5next-protocol.md#review-save-and-undo) |
 | farbwerk 360 | [Review and undo](devices/farbwerk360-protocol.md#review-and-undo) |
 | high flow NEXT | [Saving](devices/highflow-protocol.md#saving) |
