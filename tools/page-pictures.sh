@@ -47,7 +47,7 @@ if [ -z "$pages" ]; then
     pages+=" aquaero aquaero-overview aquaero-sensors aquaero-details
         aquaero-pair-overview aquaero-pair-outputs aquaero-pair-controllers
         aquaero-shared-preset aquaero-shared-assignment aquaero-shared-target aquaero-shared-curve
-        aquaero4 aquaero4-sensors aquaero4-controllers aquaero4-details aquaero4-overview
+        aquaero4 aquaero4-sensors aquaero4-controllers aquaero4-alarms aquaero4-details aquaero4-overview
         aquaduct-iii aquaduct-iv tubemeter multiswitch
         farbwerk-usb-sensors farbwerk-usb-details farbwerk-usb-overview
         highflow-usb-sensors highflow-usb-details highflow-usb-overview mps-sensors mps-details
@@ -91,6 +91,7 @@ for page in $pages; do
         aquaero4) args=(--page other-device --other 13 --size 1350x880) ;;
         aquaero4-sensors) args=(--page sensors --other 13 --size 1350x1080) ;;
         aquaero4-controllers) args=(--page controllers --other 13 --size 1350x880) ;;
+        aquaero4-alarms) args=(--page alarms --other 13 --size 1350x1080) ;;
         aquaero4-details) args=(--page system --other 13 --size 1350x850) ;;
         aquaero4-overview) args=(--page overview --other 13 --size 1350x910) ;;
         aquaduct-iii) args=(--page other-device --other 14 --size 1350x880) ;;
