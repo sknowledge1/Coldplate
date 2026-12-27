@@ -4,7 +4,7 @@
 
 use std::cell::Cell;
 use std::error::Error;
-use std::io::{self, Write as _};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::rc::Rc;
@@ -63,8 +63,6 @@ enum Command {
         #[arg(long, value_name = "SERIAL", value_parser = coldplate_device::octo::parse_serial, help = "Use only the OCTO with this USB serial number for this service run")]
         octo: Option<String>,
     },
-    #[command(about = "List what this computer can measure")]
-    Sensors,
 }
 
 fn main() -> ExitCode {
@@ -104,7 +102,6 @@ fn main() -> ExitCode {
                 }
             }
         }
-        Command::Sensors => sensors(),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -112,27 +109,6 @@ fn main() -> ExitCode {
             eprintln!("coldplated: {error}");
             ExitCode::FAILURE
         }
-    }
-}
-
-fn sensors() -> Result<(), Box<dyn Error>> {
-    let mut text = String::new();
-    for sensor in host::discover_all_at_start(coldplate_ipc::Monitor::default()) {
-        let reading = match sensor.read() {
-            Ok(hundredths) => format!("{:.2} {}", hundredths as f64 / 100.0, sensor.unit.symbol()),
-            Err(error) => format!("unreadable ({error})"),
-        };
-        text.push_str(&format!(
-            "{:<44} {:<24} {reading}\n",
-            sensor.id, sensor.name
-        ));
-    }
-    if text.is_empty() {
-        text.push_str("No sensors found.\n");
-    }
-    match io::stdout().lock().write_all(text.as_bytes()) {
-        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
-        result => Ok(result?),
     }
 }
 
@@ -484,15 +460,13 @@ fn run(
     let mut sensors = host::discover_with(monitor, graphics);
     coldplate_engine::session::offered(&mut sensors, &config, &[]);
     for (index, source) in config.software_sensors.iter().enumerate() {
-        let Some(id) = source else {
-            continue;
-        };
-        match sensors.iter().find(|sensor| &sensor.id == id) {
-            Some(sensor) => eprintln!("soft{} <- {} ({id})", index + 1, sensor.name),
-            None => eprintln!(
+        if let Some(id) = source
+            && !sensors.iter().any(|sensor| &sensor.id == id)
+        {
+            eprintln!(
                 "soft{}: this machine has no sensor {id:?}; it stays without a value",
                 index + 1
-            ),
+            );
         }
     }
 
