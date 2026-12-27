@@ -845,6 +845,7 @@ pub struct Service {
     xt_settings: crate::aquastream_xt::SettingsReads,
     poweradjusts: crate::poweradjust3::Watch,
     aquaero4s: crate::aquaero4::Watch,
+    aquaero4_names: crate::aquaero4::names::Worker,
     flow_meters: crate::highflow_usb::Watch,
     ampinel: crate::ampinel::Watch,
     farbwerk_usb: crate::farbwerk_usb::Watch,
@@ -1027,6 +1028,7 @@ impl Service {
             xt_settings: crate::aquastream_xt::SettingsReads::default(),
             poweradjusts: crate::poweradjust3::Watch::default(),
             aquaero4s: crate::aquaero4::Watch::default(),
+            aquaero4_names: crate::aquaero4::names::Worker::default(),
             flow_meters: crate::highflow_usb::Watch::default(),
             ampinel: crate::ampinel::Watch::default(),
             farbwerk_usb: crate::farbwerk_usb::Watch::default(),
@@ -1103,6 +1105,7 @@ impl Service {
         self.highflow.finish();
         self.farbwerk.finish();
         self.pump_settings.finish();
+        self.aquaero4_names.finish();
         self.xt_settings.finish(&mut self.xt_pumps);
         if handing_over {
             self.session.carry_over();
@@ -1934,6 +1937,7 @@ impl Service {
             self.hub.broadcast(&[event]);
         }
         self.pump_settings.look(&nodes);
+        self.aquaero4_names.look(&nodes);
         self.highflow.look(&nodes);
         self.farbwerk.look(&nodes);
         self.xt_settings.look(&nodes);
@@ -2150,6 +2154,7 @@ impl Service {
                 self.highflow.left(client);
                 self.farbwerk.left(client);
                 self.pump_settings.left(client);
+                self.aquaero4_names.left(client);
                 self.xt_settings.left(client);
             }
             Command::Request {
@@ -2332,6 +2337,7 @@ impl Service {
                 self.farbwerk360.invalidate();
                 self.aquaero4s.invalidate();
                 self.pump_settings.invalidate();
+                self.aquaero4_names.invalidate();
                 self.highflow.invalidate();
                 self.farbwerk.invalidate();
                 self.hub.web.sleeping();
@@ -2361,6 +2367,7 @@ impl Service {
                 self.farbwerk360.invalidate();
                 self.aquaero4s.invalidate();
                 self.pump_settings.invalidate();
+                self.aquaero4_names.invalidate();
                 self.highflow.invalidate();
                 self.farbwerk.invalidate();
                 self.next_look = Instant::now();
@@ -2500,6 +2507,7 @@ impl Service {
             .into_iter()
             .chain(self.farbwerk.answers())
             .chain(self.pump_settings.answers())
+            .chain(self.aquaero4_names.answers())
             .chain(self.aquaero.answers(self.session.monitor().aquaero))
             .chain(self.xt_settings.answers(now))
         {

@@ -6,43 +6,9 @@ pub const FLOW_LIMIT_HIGHEST: i32 = 3000;
 
 pub const SWITCHABLE_ALARMS: u32 = 0x700;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum AlarmField {
-    Buzzer,
-    Blink,
-    Flow,
-    FlowLimit,
-    FullPump,
-    Coolant,
-    CoolantLimit,
-    Fan,
-}
+include!("../generated/d5_next_alarms.rs");
 
 impl AlarmField {
-    pub const ALL: [Self; 8] = [
-        Self::Buzzer,
-        Self::Blink,
-        Self::Flow,
-        Self::FlowLimit,
-        Self::FullPump,
-        Self::Coolant,
-        Self::CoolantLimit,
-        Self::Fan,
-    ];
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Buzzer => "buzzer",
-            Self::Blink => "blink",
-            Self::Flow => "flow",
-            Self::FlowLimit => "flow-limit",
-            Self::FullPump => "full-pump",
-            Self::Coolant => "coolant",
-            Self::CoolantLimit => "coolant-limit",
-            Self::Fan => "fan",
-        }
-    }
-
     pub fn named(name: &str) -> Result<Self, String> {
         Self::ALL
             .into_iter()
@@ -129,6 +95,23 @@ pub(super) const FLOW_LIMIT_SPAN: (usize, usize) = (FLOW_LIMIT_OFFSET, 2);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saved_alarm_names_keep_their_order() {
+        assert_eq!(
+            AlarmField::ALL.map(AlarmField::name),
+            [
+                "buzzer",
+                "blink",
+                "flow",
+                "flow-limit",
+                "full-pump",
+                "coolant",
+                "coolant-limit",
+                "fan"
+            ]
+        );
+    }
 
     #[test]
     fn each_alarm_edit_changes_only_its_own_bits_and_the_checksum() {
