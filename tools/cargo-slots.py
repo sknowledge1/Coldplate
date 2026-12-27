@@ -118,7 +118,7 @@ def compiles_window(command, live=False):
         name, equals, value = word.partition("=")
         if word == "--manifest-path" or name == "--manifest-path" and equals:
             path = Path(value if equals else next(words, ""))
-            if path.parent.name in ("fuzz", "source"):
+            if path.parent.name == "fuzz":
                 return False
         elif name in options:
             options[name].append(value if equals else next(words, ""))
