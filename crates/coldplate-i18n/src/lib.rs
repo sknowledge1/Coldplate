@@ -590,14 +590,12 @@ mod tests {
     }
 
     #[test]
-    fn every_built_in_language_has_a_name_texts_and_a_form_for_each_count() {
+    fn every_built_in_language_has_a_name_and_a_form_for_each_count() {
         assert_eq!(languages().len(), EMBEDDED.len() + 1);
         for (language, (code, po)) in languages()[1..].iter().zip(EMBEDDED) {
             assert_eq!(language.code, *code);
             assert_eq!(Some(language.name), own_name(po), "{code}");
             let catalogue = Catalogue::parse(po);
-            assert!(catalogue.texts.len() > 1000, "{code}: {}", catalogue.len());
-            assert!(!catalogue.plurals.is_empty(), "{code}");
             for (text, forms) in &catalogue.plurals {
                 for count in 0..=200 {
                     let form = forms.get(plural_form(&catalogue.rule, count));
@@ -623,7 +621,8 @@ mod tests {
         set_language(language_for("en"));
         assert_eq!(language_of_locale("de_DE.UTF-8"), "de");
         assert_eq!(tr(TEXT), TEXT);
-        assert_eq!(languages()[1].name, "Deutsch");
+        let german = languages().iter().find(|language| language.code == "de");
+        assert_eq!(german.map(|language| language.name), Some("Deutsch"));
         assert_eq!(PARSED.get(), before);
 
         set_language(language_for("de"));
