@@ -98,7 +98,7 @@ the project in [`CREDITS.md`](CREDITS.md), and update its
 | Its licence | Every licence `deny.toml` allows can be combined with [Coldplate's own](#licence). |
 | `about.toml` | The licences cargo-about may pick for `tools/third-party-notices.sh`. Keep the list in step with `deny.toml`. It takes the first one listed that a crate offers, so MPL-2.0, the LGPL versions and GPL-2.0-or-later stay last. |
 | After dependencies change | Run `tools/third-party-notices.sh`. It writes `THIRD-PARTY-NOTICES.md`: every crate the packages are built from, with the text of its licence. |
-| The advisory `deny.toml` ignores | `RUSTSEC-2026-0543`: chrono is flagged as unmaintained, with no fixed version. Slint depends on it as well. |
+| The advisories `deny.toml` ignores | `RUSTSEC-2026-0543`: chrono is flagged as unmaintained, with no fixed version. Slint depends on it as well. `RUSTSEC-2026-0724`: zbus 5 has no fixed version, and Slint, AccessKit and ksni need zbus 5. A local program can cut Coldplate off from D-Bus. Fan and pump control does not use it. |
 
 ### When you take code, pictures or texts
 

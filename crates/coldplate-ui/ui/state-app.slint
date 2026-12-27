@@ -4,7 +4,7 @@ import { FarbwerkPosition, FarbwerkSetup, FarbwerkUsbReadings, Farbwerk360Readin
 import { D5Names, D5Setup, D5Readings } from "state-d5next.slint";
 import { LeakFeed, LeakReadings } from "state-leakshield.slint";
 import { HighFlowReadings, FlowMeterReadings, FlowVolume, FlowConfirmation, FlowAddress, FlowUsb, FlowSetup } from "state-highflow.slint";
-import { AmpinelReadings, PoweradjustReadings } from "state-meters.slint";
+import { AmpinelReadings, Aquaero4Names, PoweradjustReadings } from "state-meters.slint";
 import { AquastreamReadings, XtSetup } from "state-aquastream.slint";
 import { AquaeroSetup } from "state-aquaero.slint";
 import { OtherDevice } from "state-devices.slint";
@@ -182,6 +182,10 @@ export global App {
     callback edit-d5-name(int, string);
     callback try-d5-name(int, string) -> string;
     callback change-d5-names(string);
+    in property <bool> can-name-aquaero4;
+    in property <Aquaero4Names> aquaero4-names;
+    callback edit-aquaero4-name(int, string);
+    callback change-aquaero4-names(string);
     callback close-d5-backup();
     callback preview-d5-page(DeviceView);
     in-out property <int> d5-sensor;

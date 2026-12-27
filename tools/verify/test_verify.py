@@ -74,6 +74,14 @@ class Checks(Files):
             (self.root / "crates/shared/file").write_text("related")
             self.assertNotEqual(first, proof.key(command, crates, uses, "machine"))
 
+    def test_service_tests_notice_window_files_they_read(self):
+        folders, uses = runpy.run_path(str(proof.ROOT / "tools/check-changed.py"))["crates"]()
+        command = ["tools/dev", "cargo", "test", "-p", "coldplate-engine"]
+        read = set(proof.sources(proof.ROOT, command, folders, uses))
+        window = {name for name in read if name.startswith("crates/coldplate-ui/")}
+        self.assertEqual(window, {"crates/coldplate-ui/" + name for name in
+                                  ("Cargo.toml", "src/firmware.rs", "ui/icons.slint")})
+
     def test_affected_parsers(self):
         self.assertEqual(fuzz.affected(["docs/example.md"]), (set(), set()))
 

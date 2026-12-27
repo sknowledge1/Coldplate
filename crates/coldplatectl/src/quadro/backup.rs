@@ -6,9 +6,7 @@ use coldplate_i18n::{tr, trf};
 use coldplate_ipc::quadro::{self, AquabusReview, Target};
 use coldplate_proto::quadro::{LedController, Settings, Status};
 
-use super::write::{
-    address_warning, list_differences, refuse_pump_risks, warn_if_aquaero_present, write_checked,
-};
+use super::write::{address_warning, list_differences, warn_if_aquaero_present, write_checked};
 use super::{RestoreFlags, UNTESTED, open, open_selected, overlap_notes, selected, verify};
 use crate::{
     Access, CommandResult, DriverPwm, Keep, STATUS_FILE, STATUS_TIMEOUT, before_write_notice,
@@ -64,7 +62,7 @@ fn address_line(
         };
         if review.apply(current)? != *wanted {
             return Err(tr(
-                "Restore the other settings without --file-address. Then change aquabus.address separately.",
+                "Restore the other settings without --file-address first. Then add --file-address to restore only the address.",
             ));
         }
         return Ok(address_warning(review));
@@ -89,6 +87,20 @@ fn refuse_out_of_range(wanted: &Settings, current: &Settings) -> CommandResult {
         .collect::<Vec<_>>()
         .join("; ")
         .into())
+}
+
+fn check_low_power(current: &Settings, wanted: &Settings, force: bool) -> Result<(), String> {
+    let changes = quadro::changes(current, wanted);
+    quadro::checked(current, &changes, force)
+        .map(drop)
+        .map_err(|reason| {
+            if force || !quadro::preview(current, &changes).is_ok_and(|review| review.low) {
+                return reason;
+            }
+            // i18n: coldplatectl quadro restore, after the reason why the values are refused. Keep --force unchanged
+            let hint = tr("Nothing written. If no pump is on these outputs, add --force.");
+            format!("{reason} {hint}")
+        })
 }
 
 pub(super) fn restore(serial: Option<&str>, file: &Path, flags: RestoreFlags) -> CommandResult {
@@ -195,19 +207,9 @@ pub(super) fn restore(serial: Option<&str>, file: &Path, flags: RestoreFlags) ->
     }
     refuse_out_of_range(&wanted, &current)?;
     if !differences.is_empty() {
-        coldplate_ipc::quadro::checked(
-            &current,
-            &coldplate_ipc::quadro::changes(&current, &wanted),
-            flags.force,
-        )?;
+        check_low_power(&current, &wanted, flags.force)?;
     }
     refuse_foreign_bytes(own, unexplained.len(), flags.unknown_bytes)?;
-    refuse_pump_risks(
-        differences
-            .iter()
-            .map(|difference| (difference.setting, difference.to)),
-        flags.force,
-    )?;
     print(UNTESTED)?;
     before_write_notice(device.path(), DriverPwm::Outputs)?;
     warn_if_aquaero_present()?;
@@ -224,4 +226,47 @@ pub(super) fn restore(serial: Option<&str>, file: &Path, flags: RestoreFlags) ->
         reason = "QUADRO settings from quadro restore --apply, after the backup review and the pump check unless --force; write_checked checks device, profile and settings before the write and around the save"
     )]
     write_checked(&mut device, &found, status, &current, &wanted, flags.save)
+}
+
+#[cfg(test)]
+mod tests {
+    use coldplate_proto::checksum::seal_report;
+    use coldplate_proto::quadro::{Fan, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Setting};
+
+    use super::*;
+
+    #[test]
+    fn only_a_refusal_for_low_power_points_to_force() {
+        let mut report = [0; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[2] = 3;
+        seal_report(&mut report);
+        let mut current = Settings::from_report(&report).unwrap();
+        for fan in Fan::all() {
+            current.set(Setting::MaximumPower(fan), 10_000).unwrap();
+            current.set(Setting::PowerPreset(fan), 5_000).unwrap();
+        }
+        let fan = Fan::new(0).unwrap();
+        let with = |setting, value| {
+            let mut wanted = current.clone();
+            wanted.set(setting, value).unwrap();
+            wanted
+        };
+
+        let low = with(Setting::PowerPreset(fan), 500);
+        let refused = check_low_power(&current, &low, false).unwrap_err();
+        assert!(refused.contains("--force"), "{refused}");
+        assert_eq!(check_low_power(&current, &low, true), Ok(()));
+        assert_eq!(
+            check_low_power(&current, &with(Setting::PowerPreset(fan), 2_000), false),
+            Ok(())
+        );
+
+        let mut circle = with(Setting::Mode(fan), 4);
+        circle.set(Setting::Mode(Fan::new(1).unwrap()), 3).unwrap();
+        for force in [false, true] {
+            let refused = check_low_power(&current, &circle, force).unwrap_err();
+            assert!(!refused.contains("--force"), "{refused}");
+        }
+    }
 }

@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use coldplate_device::hidraw::{self, Found};
 use coldplate_proto::aquaero4::{self, USB_PRODUCT_ID as AQUAERO_4};
 use coldplate_proto::octo::{STATUS_REPORT_ID, USB_PRODUCT_ID};
+use coldplate_proto::quadro::USB_PRODUCT_ID as QUADRO;
 
 use crate::programs::other_programs;
 use crate::reports::{hex_lines, serial_bytes, without_serial};
@@ -43,72 +44,6 @@ const LEGACY: [Legacy; 3] = [
 ];
 
 const LEGACY_SERIAL_AND_KEY: usize = 8;
-
-const QUADRO: u16 = 0xf00d;
-
-struct AddedToLinux {
-    product_id: u16,
-    release: (u32, u32),
-    later: &'static str,
-}
-
-const fn added(product_id: u16, release: (u32, u32), later: &'static str) -> AddedToLinux {
-    AddedToLinux {
-        product_id,
-        release,
-        later,
-    }
-}
-
-const ADDED_TO_LINUX: [AddedToLinux; 12] = [
-    added(
-        coldplate_proto::d5next::USB_PRODUCT_ID,
-        (5, 15),
-        "; its pwm files in 6.0",
-    ),
-    added(coldplate_proto::farbwerk360::USB_PRODUCT_ID, (5, 18), ""),
-    added(coldplate_proto::farbwerk_usb::USB_PRODUCT_ID, (5, 19), ""),
-    added(USB_PRODUCT_ID, (5, 19), "; its flow sensor in 6.10"),
-    added(QUADRO, (6, 0), ""),
-    added(coldplate_proto::highflow::USB_PRODUCT_ID, (6, 1), ""),
-    added(AQUAERO, (6, 3), "; its pwm files in 6.4"),
-    added(coldplate_proto::aquastream::USB_PRODUCT_ID, (6, 3), ""),
-    added(coldplate_proto::poweradjust3::USB_PRODUCT_ID, (6, 3), ""),
-    added(coldplate_proto::aquastream_xt::USB_PRODUCT_ID, (6, 4), ""),
-    added(coldplate_proto::leakshield::USB_PRODUCT_ID, (6, 5), ""),
-    added(coldplate_proto::highflow_usb::USB_PRODUCT_ID, (6, 7), ""),
-];
-
-fn linux_release(text: &str) -> Option<(u32, u32)> {
-    let mut parts = text.trim().split('.').map(|part| {
-        let digits: String = part.chars().take_while(char::is_ascii_digit).collect();
-        digits.parse().ok()
-    });
-    Some((parts.next()??, parts.next()??))
-}
-
-fn added_to_linux(product_id: u16, running: Option<(u32, u32)>) -> String {
-    if product_id == coldplate_proto::ampinel::USB_PRODUCT_ID {
-        return "Linux readings depend on the installed aquacomputer_d5next driver".to_string();
-    }
-    let Some(added) = ADDED_TO_LINUX
-        .iter()
-        .find(|added| added.product_id == product_id)
-    else {
-        return "not in the kernel's aquacomputer_d5next".to_string();
-    };
-    let (major, minor) = added.release;
-    let older = match running {
-        Some(running) if running < added.release => {
-            "; this kernel is older, so the device needs the out-of-tree driver or a distribution that added it"
-        }
-        _ => "",
-    };
-    format!(
-        "in Linux {major}.{minor} (aquacomputer_d5next){}{older}",
-        added.later
-    )
-}
 
 struct Asked {
     report_id: u8,
@@ -250,7 +185,6 @@ fn describe_device(
     probed: Probed,
     seconds: u64,
     with_serial: bool,
-    linux: Option<(u32, u32)>,
 ) {
     use coldplate_proto::{aquaero::USB_INTERFACE, devices};
 
@@ -295,7 +229,7 @@ fn describe_device(
         report,
         "\n== {} ==\nUSB ID:        {:04x}:{:04x}\nCarried name:  {}\nSerial number: {serial}\n\
          Known as:      {}\nUSB interface: {}\nUSB power:     {}\nKernel driver: {}\n\
-         Driver added:  {}\nNode:          {}\n",
+         Node:          {}\n",
         devices::display_name(node.product_id, &node.name),
         devices::USB_VENDOR_ID,
         node.product_id,
@@ -330,7 +264,6 @@ fn describe_device(
         } else {
             &node.driver
         },
-        added_to_linux(node.product_id, linux),
         node.node.as_ref().map_or_else(
             || "none (Linux made no hidraw node for this interface)".to_string(),
             |node| node.display().to_string()
@@ -554,7 +487,6 @@ pub(crate) fn probe(seconds: u64, with_serial: bool) -> CommandResult {
     let nodes = hidraw::nodes(devices::USB_VENDOR_ID)?;
     let kernel = fs::read_to_string("/proc/sys/kernel/osrelease")
         .map_or_else(|_| "not known".to_string(), |text| text.trim().to_string());
-    let linux = linux_release(&kernel);
     let mut report = format!(
         "Coldplate {} device report\nLinux {kernel}\nNothing was written to any device.\n{}\n",
         env!("CARGO_PKG_VERSION"),
@@ -600,7 +532,7 @@ pub(crate) fn probe(seconds: u64, with_serial: bool) -> CommandResult {
                 asked: None,
                 power,
             };
-            describe_device(&mut report, node, probed, seconds, with_serial, linux);
+            describe_device(&mut report, node, probed, seconds, with_serial);
             continue;
         };
         let heard = Hidraw::open_read_only(path).and_then(|device| {
@@ -635,7 +567,7 @@ pub(crate) fn probe(seconds: u64, with_serial: bool) -> CommandResult {
             asked,
             power,
         };
-        describe_device(&mut report, node, probed, seconds, with_serial, linux);
+        describe_device(&mut report, node, probed, seconds, with_serial);
     }
     usb_devices(&mut report, &usb);
     explain_unreachable(&mut report, &nodes);
@@ -699,21 +631,6 @@ fn hwmon_readings(chip: &Path, files: &[String]) -> Vec<String> {
         .collect()
 }
 
-fn kernel_pwm_note(chip: &str) -> &'static str {
-    match chip {
-        "aquaero" => " (pwmN is preset N, not output N)",
-        "octo" | "quadro" => {
-            " (pwmN sets output N's power preset, which acts only in power-preset mode; each \
-             write saves the whole settings)"
-        }
-        "d5next" => {
-            " (pwmN sets output N's power preset, which acts only in power-preset mode; each \
-             write saves the whole settings; pwm1 is the pump, pwm2 the fan)"
-        }
-        _ => "",
-    }
-}
-
 fn hwmon_lines(hid: &Path) -> Vec<(String, Vec<String>)> {
     let Ok(hid) = fs::canonicalize(hid) else {
         return Vec::new();
@@ -741,34 +658,19 @@ fn hwmon_lines(hid: &Path) -> Vec<(String, Vec<String>)> {
                 .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()))
         };
         let pwm = files.iter().filter(is_pwm).count();
-        let has = |suffix: &str| {
-            files
-                .iter()
-                .any(|file| file.starts_with("pwm") && file.ends_with(suffix))
-        };
-        let name = name.trim();
-        let mut line = format!(
-            "{}, name \"{name}\", {pwm} pwm files{}, pwmN_enable {}",
+        let enable = files
+            .iter()
+            .any(|file| file.starts_with("pwm") && file.ends_with("_enable"));
+        let line = format!(
+            "{}, name \"{}\", {pwm} pwm files, pwmN_enable {}",
             entry.file_name().to_string_lossy(),
-            kernel_pwm_note(name),
-            match (has("_enable"), name) {
-                (false, _) => "absent",
-                (true, "octo" | "quadro" | "d5next") => {
-                    "present (the out-of-tree driver; it sets output N's mode)"
-                }
-                (true, "aquaero") => {
-                    "present (the out-of-tree driver; it picks output N's controller)"
-                }
-                (true, _) => "present (the out-of-tree driver)",
+            name.trim(),
+            if enable {
+                "present (the out-of-tree driver)"
+            } else {
+                "absent"
             }
         );
-        if name == "aquaero" && has("_mode") {
-            line.push_str(
-                ", pwmN_mode present (it sets output N's DC or PWM; it reads DC with speed \
-                 regulation, mode byte 0x01, as 1, which hwmon calls PWM; any write clears speed \
-                 regulation)",
-            );
-        }
         lines.push((line, hwmon_readings(&chip, &files)));
     }
     lines.sort();
@@ -832,7 +734,7 @@ mod tests {
                 asked: None,
                 power: None,
             };
-            describe_device(&mut report, &node, probed, 3, false, None);
+            describe_device(&mut report, &node, probed, 3, false);
         }
         let mut names = aquaero4::made_up(12345 << 16 | 42).to_vec();
         names.truncate(0x20A);
@@ -845,7 +747,7 @@ mod tests {
                 power: None,
             };
             let mut own = String::new();
-            describe_device(&mut own, &device(AQUAERO_4, ""), probed, 3, false, None);
+            describe_device(&mut own, &device(AQUAERO_4, ""), probed, 3, false);
             assert!(own.contains("Input report 0x00"), "{own}");
             assert!(
                 !own.contains("3039002a") && !own.contains("526164"),
@@ -866,7 +768,7 @@ mod tests {
             asked: Some(asked),
             power: None,
         };
-        describe_device(&mut report, &device(0xF003, ""), probed, 3, false, None);
+        describe_device(&mut report, &device(0xF003, ""), probed, 3, false);
 
         assert!(!report.contains("12345-00042"), "{report}");
         assert!(!report.contains("3039002a"), "{report}");

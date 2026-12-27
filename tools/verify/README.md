@@ -94,7 +94,8 @@ python3 -B tools/verify/demo.py --curve --theme dark --language de
 The curve walk selects Sensor 2 on OCTO fan 8, cancels the picker, checks
 the selection, chooses Water Temperature and reopens it. Each decision
 has a picture and a list of controls under `window/`. Try both themes and
-both languages. A demo run cannot approve a picture or prove a device write.
+both languages. `--questions` types a number for a pump, clicks a switch and
+answers both questions. A demo run cannot approve a picture or prove a device write.
 
 For interactive use, run `python3 -B tools/verify/demo.py --page fans --fan 8`
 and enter one line at a time. `--size 1600x2200` shows a long page whole.
@@ -133,10 +134,10 @@ A change tested on top of the ones ahead of it keeps both results for up to
 then names the tested revision.
 
 Rust changes also need a workspace build with the minimum version in
-`Cargo.toml` and the dependency policy check. Test the bench commands
-separately. Check package metadata and shell scripts when their inputs
-change. Review dependencies weekly. Dependabot opens one pull request
-for the crates and one for the GitHub actions each month.
+`Cargo.toml` and the dependency policy check. Check package metadata
+and shell scripts when their inputs change. Review dependencies weekly.
+Dependabot opens one pull request for the crates and one for the GitHub
+actions each month.
 
 GitHub Actions runs three workflows in the background. No merge waits
 for them. Each can also be started by hand from the Actions tab.

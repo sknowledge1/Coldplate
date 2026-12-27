@@ -6,7 +6,7 @@ import { SpeedScaleRow } from "speed-scale.slint";
 import { FanHistory, FollowLine, ModeTiles } from "fan-parts.slint";
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
-import { DialogKeys, FieldExit, HelpButton, IconButton, Expander, Panel, FanTile, ValueBar, NumberField, Numbers, TextField, Toggle, Graduations, Slider, TipLayer, UnitSlider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, SelectableText } from "widgets.slint";
+import { DialogKeys, FieldExit, HelpButton, IconButton, Expander, Panel, FanTile, ValueBar, NumberField, Numbers, Press, TextField, Toggle, Graduations, Slider, TipLayer, UnitSlider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, SelectableText } from "widgets.slint";
 import { Octo, FanConfig, FanLive } from "state.slint";
 import { PropLine } from "props.slint";
 import { ValueTree } from "value-tree.slint";
@@ -305,6 +305,7 @@ export component RangeSlider inherits Rectangle {
     touch := TouchArea {
         enabled: root.enabled;
         pointer-event(event) => {
+            Press.held = event.kind == PointerEventKind.down;
             if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                 root.moving-high = Math.abs(root.value-at(self.mouse-x) - root.high) < Math.abs(root.value-at(self.mouse-x) - root.low);
                 root.move(self.mouse-x);
@@ -1207,7 +1208,7 @@ export component FansPage inherits Rectangle {
                     text: @tr("This output drives a pump");
                     on: root.fan.pump;
                     toggled(on) => {
-                        Octo.set-pump(root.index, on);
+                        if Octo.alarm-question == "" { Octo.set-pump(root.index, on); }
                     }
                 }
             }

@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.10.0] - 2026-12-27
+
+_A later version removes the twelve `coldplatectl` commands that change QUADRO, high flow NEXT and farbwerk 360 settings._
+
+### Changed
+
+- Take a typed number or text at a click elsewhere; Esc drops it ([#734](https://github.com/sknowledge1/Coldplate/pull/734))
+- Allow a D5 NEXT coolant alarm limit up to 100 °C, after a warning; untested on a pump ([#729](https://github.com/sknowledge1/Coldplate/pull/729))
+- Take the device collector out of the package; it is downloaded from GitHub when needed ([#676](https://github.com/sknowledge1/Coldplate/pull/676))
+- Open no other row of an aquaero page while a change waits for review or Discard ([#734](https://github.com/sknowledge1/Coldplate/pull/734))
+- Undo a farbwerk 360 controller change from any exact copy without `--unknown-bytes` ([#748](https://github.com/sknowledge1/Coldplate/pull/748))
+- Wait 30 seconds, no longer 10, until the service greets `coldplatectl farbwerk360` ([#747](https://github.com/sknowledge1/Coldplate/pull/747))
+- Clear OCTO overrides faster in `coldplatectl`, Ctrl-C ends it at once; untested on an OCTO ([#750](https://github.com/sknowledge1/Coldplate/pull/750))
+
+### Added
+
+- Undo the last setting changed on an OCTO fan's page; untested on a real OCTO ([#731](https://github.com/sknowledge1/Coldplate/pull/731))
+- Open, update and remove the device collector on a page of its own ([#676](https://github.com/sknowledge1/Coldplate/pull/676))
+
+### Removed
+
+- Remove `coldplated sensors`; name only missing sensor sources in the service's log ([#743](https://github.com/sknowledge1/Coldplate/pull/743))
+- Drop the guessed `flow.sensor` from `coldplatectl quadro get`, driver history from `probe` ([#738](https://github.com/sknowledge1/Coldplate/pull/738), [#745](https://github.com/sknowledge1/Coldplate/pull/745))
+- Drop the parts list file from releases and `--group` from `install-udev-rule.sh` ([#730](https://github.com/sknowledge1/Coldplate/pull/730))
+
+### Fixed
+
+- Connect a dragged wire to the input under the pointer, not one above; check your wires ([#728](https://github.com/sknowledge1/Coldplate/pull/728))
+- Say when Coldplate removed the password of a mail or MQTT account without a user name ([#733](https://github.com/sknowledge1/Coldplate/pull/733))
+- Show long source names, German element buttons and narrow OCTO fan pages in full ([#739](https://github.com/sknowledge1/Coldplate/pull/739))
+- Give screen readers the value of sliders with a unit; not tried with a screen reader ([#739](https://github.com/sknowledge1/Coldplate/pull/739))
+
 ## [0.9.0] - 2026-12-26
 
 _A later version removes the `coldplatectl` commands that change QUADRO, high flow NEXT and farbwerk 360 settings._
@@ -342,6 +374,7 @@ _Settings move to `Coldplate` in the documents folder at the first start, and a 
 
 _First release._
 
+[0.10.0]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.10.0
 [0.9.0]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.9.0
 [0.8.0]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.8.0
 [0.7.0]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.7.0

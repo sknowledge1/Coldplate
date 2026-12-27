@@ -6,6 +6,7 @@ pub mod aquaero;
 pub mod aquastream_xt;
 pub mod assistant;
 mod audio;
+pub mod boot;
 mod choice;
 pub mod collector;
 pub mod curve;
@@ -54,7 +55,7 @@ pub use play::{
 
 include!(concat!(env!("OUT_DIR"), "/messages.rs"));
 
-pub const PROTOCOL: u32 = 74;
+pub const PROTOCOL: u32 = 75;
 pub const CHANGED_NOTICE_SINCE: u32 = 54;
 pub const SPEED_SCALES_SINCE: u32 = 16;
 pub const HOME_CONTROL_SINCE: u32 = 7;
@@ -410,7 +411,7 @@ impl Finish {
     }
 }
 
-pub const START_DELAY: u32 = 5;
+pub const START_DELAY: u32 = 0;
 pub const MOST_START_DELAY: u32 = 600;
 pub const WAKE_HOLD: u32 = 15;
 pub const MOST_WAKE_HOLD: u32 = 600;
@@ -744,6 +745,7 @@ pub struct AquaeroStatus {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", default)]
 pub struct Aquaero4Status {
+    pub settings_mark: u64,
     pub firmware: String,
     pub hardware: String,
     pub connected: Vec<u8>,
@@ -752,6 +754,62 @@ pub struct Aquaero4Status {
     pub fans: Vec<String>,
     pub flow_unit_unconfirmed: bool,
     pub fan_4_measures_flow: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub controllers: Option<Aquaero4Controllers>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", default)]
+pub struct Aquaero4Controllers {
+    pub fans: Vec<Aquaero4Fan>,
+    pub sensors: Vec<Aquaero4Sensor>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", default)]
+pub struct Aquaero4Fan {
+    pub mode: u16,
+    pub sensors: [Option<u8>; 2],
+    pub fixed_rpm: u16,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", default)]
+pub struct Aquaero4Sensor {
+    pub start_decidegrees: u16,
+    pub full_power_decidegrees: u16,
+    pub target_decidegrees: u16,
+    pub hysteresis: u8,
+    pub delay: u8,
+    pub factor: u8,
+}
+
+impl From<&coldplate_proto::aquaero4::Status> for Aquaero4Controllers {
+    fn from(status: &coldplate_proto::aquaero4::Status) -> Self {
+        Self {
+            fans: status
+                .fans
+                .iter()
+                .map(|fan| Aquaero4Fan {
+                    mode: fan.mode,
+                    sensors: fan.sensors,
+                    fixed_rpm: fan.fixed_rpm,
+                })
+                .collect(),
+            sensors: status
+                .sensors
+                .iter()
+                .map(|sensor| Aquaero4Sensor {
+                    start_decidegrees: sensor.controller.start_decidegrees,
+                    full_power_decidegrees: sensor.controller.full_power_decidegrees,
+                    target_decidegrees: sensor.controller.target_decidegrees,
+                    hysteresis: sensor.controller.hysteresis,
+                    delay: sensor.controller.delay,
+                    factor: sensor.controller.factor,
+                })
+                .collect(),
+        }
+    }
 }
 
 impl From<&coldplate_proto::aquaero4::Status> for Aquaero4Status {
@@ -759,6 +817,7 @@ impl From<&coldplate_proto::aquaero4::Status> for Aquaero4Status {
         use coldplate_proto::aquaero4::{Temperature, revision};
 
         Self {
+            settings_mark: status.settings_mark,
             firmware: revision(status.firmware),
             hardware: revision(status.hardware),
             connected: (1..)
@@ -771,8 +830,51 @@ impl From<&coldplate_proto::aquaero4::Status> for Aquaero4Status {
             fans: status.fans.iter().map(|fan| fan.name.clone()).collect(),
             flow_unit_unconfirmed: status.flow_unit_unconfirmed(),
             fan_4_measures_flow: status.fan_4_measures_flow(),
+            controllers: Some(status.into()),
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Aquaero4Rename {
+    pub sensor: usize,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Aquaero4Change {
+    Rename(Vec<Aquaero4Rename>),
+    Restore,
+    Save,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Aquaero4Edit {
+    pub read: u32,
+    pub change: Aquaero4Change,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Aquaero4Outcome {
+    SaveSent,
+    Changed,
+    NotChanged,
+    Unconfirmed,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", default)]
+pub struct Aquaero4Names {
+    pub sensors: Vec<String>,
+    pub previous: Vec<Aquaero4Rename>,
+    pub lost: Vec<Aquaero4Rename>,
+    pub unsaved: bool,
+    pub save_unsure: bool,
+    pub settings_mark: u64,
 }
 
 impl From<coldplate_proto::aquaero::Status> for AquaeroStatus {
@@ -1151,5 +1253,64 @@ impl ScreenArea {
             && self.end <= 1000
             && (10..=500).contains(&self.depth)
             && (10..=1000).contains(&self.brightness)
+    }
+}
+
+#[cfg(test)]
+mod aquaero4_tests {
+    use coldplate_proto::aquaero4::{Status, made_up};
+
+    use super::*;
+
+    #[derive(Debug, Default, PartialEq, Deserialize)]
+    #[serde(rename_all = "kebab-case", default)]
+    struct OlderStatus {
+        firmware: String,
+        hardware: String,
+        connected: Vec<u8>,
+        sensors: Vec<String>,
+        flow: String,
+        fans: Vec<String>,
+        flow_unit_unconfirmed: bool,
+        fan_4_measures_flow: bool,
+    }
+
+    fn status(change: impl Fn(&mut [u8])) -> Aquaero4Status {
+        let mut report = made_up(12345 << 16 | 1);
+        change(&mut report);
+        (&Status::parse(&report).unwrap()).into()
+    }
+
+    #[test]
+    fn an_older_window_and_an_older_service_both_stay_readable() {
+        let now = status(|_| {});
+        let mut sent = serde_json::to_value(&now).unwrap();
+        let older: OlderStatus = serde_json::from_value(sent.clone()).unwrap();
+        assert_eq!(older.fans, now.fans);
+        assert_eq!(older.connected, now.connected);
+        for added in ["controllers", "settings-mark"] {
+            assert!(sent.as_object_mut().unwrap().remove(added).is_some());
+        }
+        let received: Aquaero4Status = serde_json::from_value(sent).unwrap();
+        assert_eq!(
+            received,
+            Aquaero4Status {
+                controllers: None,
+                settings_mark: 0,
+                ..now
+            }
+        );
+    }
+
+    #[test]
+    fn a_changed_setting_is_announced_and_a_changed_power_is_not() {
+        let before = status(|_| {});
+        assert_eq!(before, status(|report| report[0x0C6] = 200));
+        for at in [
+            0x0BA, 0x0BF, 0x0CB, 0x0DF, 0x0EB, 0x0F6, 0x0FD, 0x108, 0x10E,
+        ] {
+            let after = status(|report| report[at] = 7);
+            assert_ne!(before.controllers, after.controllers, "{at:#x}");
+        }
     }
 }
