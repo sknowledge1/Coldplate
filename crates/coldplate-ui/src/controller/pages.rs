@@ -3040,50 +3040,56 @@ impl Controller {
         self.send_page_values();
     }
 
+    fn draw_row(&mut self, index: usize, now: &chrono::DateTime<chrono::Local>) -> PageElement {
+        let current = self.current_page();
+        let drawn = self.draw_element(&self.pages.pages[current].elements[index], now);
+        let prims: Vec<Prim> = drawn
+            .prims
+            .iter()
+            .map(|prim| self.pages.prim_row(prim))
+            .collect();
+        let nested = &mut self.pages.nested[index];
+        let look = &self.pages.pages[current].elements[index].look;
+        if matches!(look, Look::Value(_) | Look::Fan { .. }) {
+            if nested.prims.iter().ne(prims.iter().cloned()) {
+                nested.prims = Rc::new(VecModel::from(prims));
+            }
+        } else {
+            sync(&nested.prims, prims);
+        }
+        sync(&nested.y_ticks, drawn.y_ticks);
+        sync(&nested.x_ticks, drawn.x_ticks);
+        sync(&nested.ring, drawn.ring);
+        sync(&nested.track, drawn.track);
+        let mut row = drawn.row;
+        row.selected = self.pages.selection.contains(&index);
+        row.ring.stretches = ModelRc::from(nested.ring.clone());
+        row.ring.track = ModelRc::from(nested.track.clone());
+        row.prims = ModelRc::from(nested.prims.clone());
+        row.y_ticks = ModelRc::from(nested.y_ticks.clone());
+        row.x_ticks = ModelRc::from(nested.x_ticks.clone());
+        row
+    }
+
+    pub(super) fn refresh_elements_of(&mut self, value: &str) {
+        let now = chrono::Local::now();
+        let current = self.current_page();
+        for index in 0..self.pages.element_model.row_count() {
+            let elements = &self.pages.pages[current].elements;
+            if elements.get(index).is_some_and(|of| of.value == value) {
+                let row = self.draw_row(index, &now);
+                self.pages.element_model.set_row_data(index, row);
+            }
+        }
+    }
+
     pub(super) fn refresh_elements(&mut self) {
         let current = self.current_page();
         let count = self.pages.pages[current].elements.len();
         self.pages.selection.retain(|index| *index < count);
         self.pages.nested.resize_with(count, Nested::new);
         let now = chrono::Local::now();
-        let drawn: Vec<Drawn> = self.pages.pages[current]
-            .elements
-            .iter()
-            .enumerate()
-            .map(|(index, element)| {
-                let mut drawn = self.draw_element(element, &now);
-                drawn.row.selected = self.pages.selection.contains(&index);
-                drawn
-            })
-            .collect();
-        let mut rows = Vec::with_capacity(count);
-        for (index, drawn) in drawn.into_iter().enumerate() {
-            let prims: Vec<Prim> = drawn
-                .prims
-                .iter()
-                .map(|prim| self.pages.prim_row(prim))
-                .collect();
-            let nested = &mut self.pages.nested[index];
-            let look = &self.pages.pages[current].elements[index].look;
-            if matches!(look, Look::Value(_) | Look::Fan { .. }) {
-                if nested.prims.iter().ne(prims.iter().cloned()) {
-                    nested.prims = Rc::new(VecModel::from(prims));
-                }
-            } else {
-                sync(&nested.prims, prims);
-            }
-            sync(&nested.y_ticks, drawn.y_ticks);
-            sync(&nested.x_ticks, drawn.x_ticks);
-            sync(&nested.ring, drawn.ring);
-            sync(&nested.track, drawn.track);
-            let mut row = drawn.row;
-            row.ring.stretches = ModelRc::from(nested.ring.clone());
-            row.ring.track = ModelRc::from(nested.track.clone());
-            row.prims = ModelRc::from(nested.prims.clone());
-            row.y_ticks = ModelRc::from(nested.y_ticks.clone());
-            row.x_ticks = ModelRc::from(nested.x_ticks.clone());
-            rows.push(row);
-        }
+        let rows = (0..count).map(|index| self.draw_row(index, &now)).collect();
         sync(&self.pages.element_model, rows);
         self.refresh_properties();
         let charts: Vec<(String, u32)> = self.pages.pages[current]
