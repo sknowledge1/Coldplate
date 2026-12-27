@@ -83,7 +83,7 @@ or in **Settings → Privacy**.
 | **high flow NEXT** | Monitor flow, set alarms, display and lighting | ![Not yet](docs/badges/not-yet.svg) |
 | **farbwerk 360** | Monitor temperatures and adjust lighting | ![Not yet](docs/badges/not-yet.svg) |
 | **LEAKSHIELD** | Monitor pressure and send pump speed and flow | ![Not yet](docs/badges/not-yet.svg) |
-| aquaero 4 | Monitor temperatures, flow and fans, rename sensors | ![Not yet](docs/badges/not-yet.svg) |
+| aquaero 4 | Monitor temperatures, flow and fans, rename sensors and save the names | ![Not yet](docs/badges/not-yet.svg) |
 | AMPINEL, aquastream ULTIMATE, farbwerk USB, high flow USB, mps flow, poweradjust 3 | Readings only | ![Not yet](docs/badges/not-yet.svg) |
 | VISION, aquaduct mark II to V, tubemeter, multiswitch | Detection only | ![Not yet](docs/badges/not-yet.svg) |
 

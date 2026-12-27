@@ -119,6 +119,16 @@ output and no LED strip. Coldplate refuses it, also through a virtual sensor:
 - in an output action that sets an input or loads a profile
 - in a rule that chooses the global profile
 
+If no values appear, the page says why:
+
+- Coldplate waits for two matching reports after a start or a replug.
+- Values disappear after 10 s without a readable report.
+- Two units with the same serial number, or one with serial number 0, show
+  no values because Coldplate cannot tell them apart.
+- Another program or a virtual machine may hold the device. Close it and
+  plug the device in again.
+- **Mainboard and other sensor chips** must be on under **Service**.
+
 ### Rename a sensor
 
 1. Open **Sensors** and type a name under **Sensor Names**. It can have 11
@@ -149,13 +159,3 @@ Coldplate sends nothing and says why if:
 After a start, a replug or sleep, Coldplate waits for the relay time, 8
 seconds by default. An alarm may have ended unseen, and sending an old
 state could hold the relay.
-
-If no values appear, the page says why:
-
-- Coldplate waits for two matching reports after a start or a replug.
-- Values disappear after 10 s without a readable report.
-- Two units with the same serial number, or one with serial number 0, show
-  no values because Coldplate cannot tell them apart.
-- Another program or a virtual machine may hold the device. Close it and
-  plug the device in again.
-- **Mainboard and other sensor chips** must be on under **Service**.
