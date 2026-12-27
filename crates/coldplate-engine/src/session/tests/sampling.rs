@@ -719,3 +719,102 @@ fn a_new_virtual_sensor_does_not_start_with_the_memory_of_a_deleted_one() {
     }
     assert_eq!(f.session.virtual_last, [Some(9000), Some(3000)]);
 }
+
+#[test]
+fn an_accepted_input_value_is_the_one_its_next_sample_brings() {
+    use coldplate_ipc::values::Source;
+
+    let mut f = fixture();
+    let mut fine = boost();
+    fine.decimals = 2;
+    let mut off = boost();
+    off.active = false;
+    for (input, asked, expected) in [
+        (boost(), 70.4, Some(70.0)),
+        (boost(), 130.0, Some(100.0)),
+        (boost(), -5.0, Some(0.0)),
+        (fine, 33.337, Some(33.34)),
+        (off, 70.0, None),
+    ] {
+        let inputs = vec![input];
+        let set = Request::SetInputs {
+            inputs: inputs.clone(),
+        };
+        assert_eq!(handle(&mut f, set).reply.last(), Some(&Event::Done));
+        let set = Request::SetInput {
+            id: "boost".into(),
+            value: asked,
+        };
+        let answer = handle(&mut f, set);
+        assert_eq!(answer.reply, [Event::Done]);
+        assert!(answer.broadcast.is_empty());
+        let mut accepted = crate::inputs::Accepted::default();
+        accepted.set(&inputs, "boost", asked);
+        let events = f
+            .session
+            .sample(1, Some(&status_report()), vec![None; 4], Some(&mut f.port))
+            .unwrap();
+        let Some(Event::Sample(sample)) = events.first() else {
+            panic!("no sample");
+        };
+        let sampled = Source::parse("host/input/boost", &f.session.host_sensors, &[])
+            .unwrap()
+            .read(None, &sample.host);
+        assert_eq!(sampled, expected, "{asked}");
+        assert_eq!(accepted.get("host/input/boost"), sampled, "{asked}");
+    }
+}
+
+#[test]
+fn a_refused_input_value_changes_nothing_and_the_last_client_to_set_one_wins() {
+    let mut f = fixture();
+    let set = Request::SetInputs {
+        inputs: vec![boost()],
+    };
+    assert_eq!(handle(&mut f, set).reply.last(), Some(&Event::Done));
+    let ask = |f: &mut Fixture, client: u64, id: &str, value: f64| {
+        let request = Request::SetInput {
+            id: id.into(),
+            value,
+        };
+        let start = f.start;
+        f.session
+            .handle_queued(client, request, &mut None::<FakePort>, start, start)
+            .reply
+    };
+    let sampled = |f: &mut Fixture, time: u64| {
+        let events = f
+            .session
+            .sample(
+                time,
+                Some(&status_report()),
+                vec![None; 4],
+                Some(&mut f.port),
+            )
+            .unwrap();
+        let Some(Event::Sample(sample)) = events.first() else {
+            panic!("no sample");
+        };
+        sample.host.clone()
+    };
+    let at = f
+        .session
+        .host_sensors
+        .iter()
+        .position(|sensor| sensor.id == "input/boost")
+        .unwrap();
+    assert_eq!(ask(&mut f, 1, "boost", 70.0), [Event::Done]);
+    for (id, value) in [("removed", 20.0), ("boost", f64::NAN)] {
+        let reply = ask(&mut f, 1, id, value);
+        assert!(matches!(reply.as_slice(), [Event::Failed { .. }]), "{id}");
+    }
+    assert_eq!(sampled(&mut f, 1)[at], Some(7000));
+    assert_eq!(ask(&mut f, 1, "boost", 40.0), [Event::Done]);
+    assert_eq!(ask(&mut f, 2, "boost", 30.0), [Event::Done]);
+    assert_eq!(sampled(&mut f, 2)[at], Some(3000));
+    f.session.config.service.modules.inputs = false;
+    let reply = ask(&mut f, 1, "boost", 90.0);
+    assert!(matches!(reply.as_slice(), [Event::Failed { .. }]));
+    f.session.config.service.modules.inputs = true;
+    assert_eq!(sampled(&mut f, 3)[at], Some(3000));
+}

@@ -16,13 +16,9 @@ use coldplate_proto::octo::{
     SETTINGS_REPORT_LEN, STATUS_FIRMWARE_OFFSET, STATUS_REPORT_ID, STATUS_REPORT_LEN, Setting,
     Settings, Status, alarm_settings_differ, alarms_raised_at_once,
 };
-#[cfg(feature = "bench")]
-use coldplate_proto::octo::{SoftwareSensor, SoftwareSensorValue, Temperature};
 use coldplate_proto::versions::{self, Look};
 
 use crate::before_write::{Keep, keep_before_write, warn_octo_if_aquaero_present};
-#[cfg(feature = "bench")]
-use crate::pumps::check_feed;
 use crate::pumps::{GO_ON, Pumps, engine_files, named};
 use crate::recovery::check_direct_alarm;
 use crate::reports::{
@@ -181,23 +177,32 @@ impl OctoGuard {
         Ok(status)
     }
 
-    fn before_write(&mut self, device: &mut Octo) -> CommandResult {
+    fn skip_waiting(&mut self, device: &mut Octo) -> Result<(), OctoError> {
         let until = Instant::now() + STATUS_TIMEOUT;
         loop {
             match self.read(device, Duration::ZERO) {
-                Err(OctoError::NoStatus) => break,
-                Err(error) => return Err(error.into()),
-                Ok(_) if Instant::now() >= until => return Err(OctoError::NoStatus.into()),
+                Err(OctoError::NoStatus) => return Ok(()),
+                Err(error) => return Err(error),
+                Ok(_) if Instant::now() >= until => return Err(OctoError::NoStatus),
                 Ok(_) => {}
             }
         }
+    }
+
+    pub(crate) fn fresh(&mut self, device: &mut Octo) -> Result<Status, OctoError> {
+        self.skip_waiting(device)?;
+        self.read(device, STATUS_TIMEOUT)
+    }
+
+    pub(crate) fn before_write(&mut self, device: &mut Octo) -> CommandResult {
+        self.skip_waiting(device)?;
         self.target.recheck()?;
         self.target.pin();
         Ok(())
     }
 }
 
-pub(crate) fn same_run(last: &Status, now: &Status) -> bool {
+fn same_run(last: &Status, now: &Status) -> bool {
     last.serial == now.serial
         && last.hardware == now.hardware
         && last.firmware == now.firmware
@@ -407,7 +412,7 @@ pub(crate) fn save_after(
     print("Saved.\n")
 }
 
-pub(crate) fn warn_flow_source() {
+fn warn_flow_source() {
     eprintln!(
         "coldplatectl: a flow source is not confirmed on a device: Coldplate assumes the \
          controller reads the flow as a temperature, 10 l/h as 1 °C"
@@ -835,200 +840,6 @@ pub(crate) fn info() -> CommandResult {
     ))
 }
 
-#[cfg(feature = "bench")]
-fn parse_feed_value(text: &str) -> Option<SoftwareSensorValue> {
-    let (number, percent) = match text.strip_suffix('%') {
-        Some(number) => (number, true),
-        None => (text, false),
-    };
-    let hundredths = (number.trim().parse::<f64>().ok()? * 100.0).round();
-    if !(-32_768.0..32_767.0).contains(&hundredths) {
-        return None;
-    }
-    let hundredths = hundredths as i16;
-    Some(if percent {
-        SoftwareSensorValue::Percent(hundredths)
-    } else {
-        SoftwareSensorValue::Temperature(Temperature(hundredths))
-    })
-}
-
-#[cfg(feature = "bench")]
-pub(crate) fn feed(
-    entries: &[String],
-    seconds: u32,
-    watch_after: u32,
-    force: bool,
-) -> CommandResult {
-    let mut values = [None; SoftwareSensor::COUNT];
-    for entry in entries {
-        let (key, value) = entry
-            .split_once('=')
-            .ok_or_else(|| format!("{entry:?} is not of the form SOFTn=VALUE"))?;
-        let sensor = key
-            .strip_prefix("soft")
-            .and_then(|number| number.parse().ok())
-            .and_then(SoftwareSensor::from_number)
-            .ok_or_else(|| format!("{key:?} is not one of soft1 to soft16"))?;
-        values[sensor.index()] = Some(
-            parse_feed_value(value)
-                .ok_or_else(|| format!("{value:?} is not a temperature or a percentage"))?,
-        );
-    }
-
-    run_feed(seconds, watch_after, || {
-        let skip = force || seconds == 0;
-        let ((device, guard), pumps) =
-            Pumps::read_holding(|| OctoGuard::open(overrides::OPEN), skip, engine_files)?;
-        check_feed(pumps.as_ref(), guard.target.serial(), &values, || {
-            Ok((device.read_settings()?, device.read_names()?))
-        })?;
-        let (bulk, _) = guard.bulk(&device)?;
-        Ok(DirectFeed {
-            bulk,
-            device,
-            guard,
-            values,
-            start: Instant::now(),
-        })
-    })
-}
-
-#[cfg(feature = "bench")]
-pub(super) trait FeedPort {
-    fn elapsed(&self) -> Duration;
-    fn prepare(&mut self) -> CommandResult;
-    fn send(&mut self) -> CommandResult;
-    fn observe(&mut self, timeout: Duration) -> Result<(), OctoError>;
-    fn report(&mut self, second: u64, sent: bool) -> CommandResult;
-    fn wait(&mut self, duration: Duration);
-}
-
-#[cfg(feature = "bench")]
-pub(super) fn run_feed<P: FeedPort>(
-    seconds: u32,
-    watch_after: u32,
-    open: impl FnOnce() -> Result<P, Box<dyn Error>>,
-) -> CommandResult {
-    let total = seconds
-        .checked_add(watch_after)
-        .ok_or("the combined feed and watch time is too long")?;
-    if total == 0 {
-        return Err("set --seconds or --watch-after to at least one second".into());
-    }
-    let stop = Duration::from_secs(u64::from(seconds));
-    let end = Duration::from_secs(u64::from(total));
-    let mut port = open()?;
-    let mut supplied = false;
-    let mut last_sample = None;
-    loop {
-        let mut at = port.elapsed();
-        if at < stop {
-            port.prepare()?;
-            at = port.elapsed();
-        }
-        if at >= stop && seconds != 0 && !supplied {
-            return Err("the feed time elapsed before any values could be sent".into());
-        }
-        if at >= end {
-            break;
-        }
-        let sending = at < stop;
-        if sending {
-            port.send()?;
-            supplied = true;
-        }
-        let next = (at + Duration::from_secs(1)).min(if sending { stop } else { end });
-        let remaining = end.saturating_sub(port.elapsed());
-        match port.observe(STATUS_TIMEOUT.min(remaining)) {
-            Ok(()) => last_sample = Some(port.elapsed()),
-            Err(OctoError::NoStatus) if remaining < STATUS_TIMEOUT => {
-                if sending {
-                    return Err(
-                        "no report after the last send in time. Use --watch-after to wait longer"
-                            .into(),
-                    );
-                }
-                port.wait(end.saturating_sub(port.elapsed()));
-                break;
-            }
-            Err(error) => return Err(error.into()),
-        }
-        while port.elapsed() < next {
-            match port.observe(next.saturating_sub(port.elapsed())) {
-                Ok(()) => last_sample = Some(port.elapsed()),
-                Err(OctoError::NoStatus) => {
-                    port.wait(next.saturating_sub(port.elapsed()));
-                    break;
-                }
-                Err(error) => return Err(error.into()),
-            }
-        }
-        port.report(at.as_secs() + 1, sending)?;
-    }
-    if watch_after > 0
-        && !last_sample
-            .is_some_and(|sample| sample >= stop && end.saturating_sub(sample) < STATUS_TIMEOUT)
-    {
-        return Err(OctoError::NoStatus.into());
-    }
-    Ok(())
-}
-
-#[cfg(feature = "bench")]
-struct DirectFeed {
-    bulk: OctoBulk,
-    device: Octo,
-    guard: OctoGuard,
-    values: [Option<SoftwareSensorValue>; SoftwareSensor::COUNT],
-    start: Instant,
-}
-
-#[cfg(feature = "bench")]
-impl FeedPort for DirectFeed {
-    fn elapsed(&self) -> Duration {
-        self.start.elapsed()
-    }
-
-    fn prepare(&mut self) -> CommandResult {
-        self.guard.before_write(&mut self.device)
-    }
-
-    fn send(&mut self) -> CommandResult {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "OCTO software sensor values from feed, sent each second"
-        )]
-        self.bulk.send_software_sensors(&self.values)?;
-        Ok(())
-    }
-
-    fn observe(&mut self, timeout: Duration) -> Result<(), OctoError> {
-        self.guard.last = self.guard.read(&mut self.device, timeout)?;
-        Ok(())
-    }
-
-    fn wait(&mut self, duration: Duration) {
-        thread::sleep(duration);
-    }
-
-    fn report(&mut self, second: u64, sending: bool) -> CommandResult {
-        let status = &self.guard.last;
-        let seen: Vec<String> = software_values(status)
-            .map(|(number, value)| format!("soft{number}={}", value.trim_start()))
-            .collect();
-        print(&format!(
-            "{second:3} s  {}  device reports: {}\n",
-            if sending { "sent   " } else { "silent " },
-            if seen.is_empty() {
-                "no software sensor values".to_string()
-            } else {
-                seen.join(" ")
-            }
-        ))
-    }
-}
-
 pub(crate) fn dump(dir: &Path) -> CommandResult {
     let OctoRead { device, report } = open_octo(service_octo()?.as_deref(), true)?;
     fs::create_dir_all(dir).map_err(|error| format!("cannot create {}: {error}", dir.display()))?;
@@ -1146,11 +957,29 @@ mod tests {
 
     mod restores;
 
-    #[cfg(feature = "bench")]
     #[test]
-    fn invalid_feed_totals_do_not_open_the_device() {
-        for (seconds, watch) in [(0, 0), (u32::MAX, 1), (1, u32::MAX)] {
-            assert!(run_feed::<DirectFeed>(seconds, watch, || panic!("opened")).is_err());
+    fn a_restarted_or_other_octo_is_not_the_same_run() {
+        let last = Status {
+            serial: (12345, 42),
+            hardware: 1,
+            firmware: 1021,
+            starts: 5,
+            uptime_deciseconds: 1234,
+            ..Status::default()
+        };
+        let mut later = last.clone();
+        later.uptime_deciseconds += 1;
+        assert!(same_run(&last, &last) && same_run(&last, &later));
+        for change in [
+            |status: &mut Status| status.serial.1 = 43,
+            |status: &mut Status| status.hardware = 2,
+            |status: &mut Status| status.firmware = 1022,
+            |status: &mut Status| status.starts = 6,
+            |status: &mut Status| status.uptime_deciseconds = 1233,
+        ] {
+            let mut now = last.clone();
+            change(&mut now);
+            assert!(!same_run(&last, &now), "{now:?}");
         }
     }
 

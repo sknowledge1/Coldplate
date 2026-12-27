@@ -33,16 +33,6 @@ msgstr "(Coldplate wurde mit Firmware {0} getestet; andere Projekte haben mit {1
 msgid "(other projects' work was done on firmware {0})"
 msgstr "(andere Projekte haben mit Firmware {0} gearbeitet)"
 
-#. error printed by coldplatectl; {0} is the flow given, {1} the highest flow that can be sent
-#: crates/coldplatectl/src/leakshield/feed.rs
-msgid "--flow {0} is out of range: 0 to {1} l/h"
-msgstr "--flow {0} liegt außerhalb des Bereichs: 0 bis {1} l/h"
-
-#. error printed by coldplatectl; {0} is the speed given, {1} the lowest speed sent without --force; --force is an option and stays as it is
-#: crates/coldplatectl/src/leakshield/feed.rs
-msgid "--rpm {0} is below {1}. Nothing was sent. If the pump really runs this slowly, repeat with --force"
-msgstr "--rpm {0} liegt unter {1}. Nichts wurde gesendet. Wenn die Pumpe wirklich so langsam läuft, wiederholen Sie den Befehl mit --force"
-
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/controller-curve.slint
 msgid "0 is a straight line. Above 0 the curve rises late and steeply, below 0 early."
@@ -2511,8 +2501,8 @@ msgid "Choose a controller to edit its effect or add a controller."
 msgstr "Wählen Sie eine LED-Steuerung, um ihren Effekt zu bearbeiten, oder fügen Sie eine hinzu."
 
 #: crates/coldplate-proto/src/d5next.rs
-msgid "Choose a coolant alarm limit from 5.00 to 50.00 °C."
-msgstr "Wählen Sie einen Kühlmittel-Alarmgrenzwert von 5.00 bis 50.00 °C."
+msgid "Choose a coolant alarm limit from 5.00 to 100.00 °C."
+msgstr "Wählen Sie einen Alarmgrenzwert des Kühlmittels von 5.00 bis 100.00 °C."
 
 #: crates/coldplate-proto/src/d5next.rs
 msgid "Choose a coolant offset from −15.00 to 15.00 °C."
@@ -7034,7 +7024,6 @@ msgstr "Infrarot"
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/d5next/page.rs
 #: crates/coldplate-ui/ui/sensors-page.slint
-#: crates/coldplatectl/src/quadro.rs
 msgid "Inner diameter of 7 mm or less"
 msgstr "Innendurchmesser 7 mm oder weniger"
 
@@ -7042,7 +7031,6 @@ msgstr "Innendurchmesser 7 mm oder weniger"
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/d5next/page.rs
 #: crates/coldplate-ui/ui/sensors-page.slint
-#: crates/coldplatectl/src/quadro.rs
 msgid "Inner diameter over 7 mm"
 msgstr "Innendurchmesser über 7 mm"
 
@@ -9094,11 +9082,6 @@ msgstr "Nicht gesendet: {0}"
 msgid "Not tested on a device: 10 l/h should count as 1 °C."
 msgstr "Nicht an einem Gerät getestet: 10 l/h sollten als 1 °C zählen."
 
-#. printed by coldplatectl before it writes; aquacomputer_d5next is the name of a Linux driver
-#: crates/coldplatectl/src/leakshield/feed.rs
-msgid "Not yet tested on real hardware: this sends the feed packet of the out-of-tree aquacomputer_d5next driver.\n"
-msgstr "Noch nicht an echter Hardware getestet: Dies sendet das Paket, mit dem die außerhalb des Kernel-Quellbaums gepflegte Version des Treibers aquacomputer_d5next den LEAKSHIELD speist.\n"
-
 #. the tools of the log chart: zoom into a frame, move what is shown, put a line across or down, put a note, remove a line or note
 #. what a new note on a chart says until it is written over
 #: crates/coldplate-ui/src/controller/data.rs
@@ -9451,11 +9434,6 @@ msgstr "An einem Anschluss für den Ein-/Aus-Taster drückt dies den Taster. Zie
 #: crates/coldplate-ui/ui/alarms-page.slint
 msgid "On all the time, off while an alarm is raised"
 msgstr "Immer ein, außer solange ein Alarm ausgelöst ist"
-
-#. coldplatectl, before it writes to an aquaero; pwm is the name of the kernel driver's files
-#: crates/coldplatectl/src/programs.rs
-msgid "On an aquaero, the driver's source shows that a write to its pwm files changes a controller preset, which may drive several outputs."
-msgstr "Beim aquaero zeigt der Quelltext des Treibers, dass ein Schreiben in seine pwm-Dateien eine Leistungsvorgabe seiner Regler ändert, die mehrere Ausgänge antreiben kann."
 
 #: crates/coldplate-ipc/src/graph/kind.rs
 msgid "On delay"
@@ -11747,6 +11725,11 @@ msgstr "Prüfen und speichern Sie, um die vorherigen Einstellungen dieses Platze
 msgid "Review changes to each high flow NEXT page separately."
 msgstr "Prüfen Sie Änderungen an jeder Seite des high flow NEXT getrennt."
 
+#. a click on another row, curve point or output while a change waits; the buttons "Discard" and "Review Changes" are beside it
+#: crates/coldplate-ui/ui/device-page.slint
+msgid "Review or discard this change before you choose something else."
+msgstr "Prüfen oder verwerfen Sie diese Änderung, bevor Sie etwas anderes wählen."
+
 #: crates/coldplate-ui/ui/app.slint
 msgid "Review the Alarm"
 msgstr "Alarm prüfen"
@@ -12266,6 +12249,7 @@ msgstr "Absenderadresse"
 msgid "Sender name"
 msgstr "Absendername"
 
+#. a click on another row, curve point or output while a change waits; the buttons "Discard" and "Review Changes" are beside it
 #: crates/coldplate-ui/ui/device-page.slint
 msgid "Sending is paused."
 msgstr "Das Senden ist angehalten."
@@ -12387,11 +12371,6 @@ msgstr "Vor {0} s gesendet, nicht bestätigt: {1}"
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Sent."
 msgstr "Gesendet."
-
-#. printed by coldplatectl after sending values; {0} is a pump speed such as "2400 rpm", {1} a flow such as "150.5 l/h", each or both "no value"
-#: crates/coldplatectl/src/leakshield/feed.rs
-msgid "Sent. The LEAKSHIELD now has: pump {0}, flow {1}"
-msgstr "Gesendet. Jetzt beim LEAKSHIELD: Pumpe {0}, Durchfluss {1}"
 
 #: crates/coldplate-ui/src/logchart.rs
 msgctxt "month, shortened"
@@ -13874,10 +13853,6 @@ msgstr "Das Flatpak kann nicht aus seiner Sandbox hinaussehen und kennt das AppI
 msgid "The Home Assistant key in the settings cannot be read. Make a new key."
 msgstr "Der Schlüssel für Home Assistant in den Einstellungen kann nicht gelesen werden. Erstellen Sie einen neuen Schlüssel."
 
-#: crates/coldplatectl/src/leakshield/feed.rs
-msgid "The LEAKSHIELD changed or stopped. The feed has stopped."
-msgstr "Der LEAKSHIELD hat sich geändert oder meldet sich nicht mehr. Die Einspeisung wurde beendet."
-
 #: crates/coldplate-engine/src/leakshield/feed.rs
 msgid "The LEAKSHIELD did not report the readings sent."
 msgstr "Der LEAKSHIELD hat die gesendeten Messwerte nicht gemeldet."
@@ -13885,15 +13860,6 @@ msgstr "Der LEAKSHIELD hat die gesendeten Messwerte nicht gemeldet."
 #: crates/coldplatectl/src/leakshield.rs
 msgid "The LEAKSHIELD has no hidraw device file."
 msgstr "Für den LEAKSHIELD gibt es keine hidraw-Gerätedatei."
-
-#. printed by coldplatectl after the last packet of a feed
-#: crates/coldplatectl/src/leakshield/feed.rs
-msgid "The LEAKSHIELD keeps a value for about 5 minutes.\n"
-msgstr "Der LEAKSHIELD behält einen Wert etwa 5 Minuten lang.\n"
-
-#: crates/coldplatectl/src/main.rs
-msgid "The LEAKSHIELD needs a USB serial number to receive a feed."
-msgstr "Der LEAKSHIELD braucht eine USB-Seriennummer, um eine Einspeisung zu empfangen."
 
 #: crates/coldplate-engine/src/leakshield/feed.rs
 msgid "The LEAKSHIELD or its sources changed. Review the readings again."
@@ -14503,6 +14469,10 @@ msgstr "Die 0 bis 100 % des Reglers werden auf den Bereich zwischen Mindest- und
 #: crates/coldplate-proto/src/aquaero.rs
 msgid "The controller's temperature source has no reading."
 msgstr "Die Temperaturquelle des Reglers hat keinen Messwert."
+
+#: crates/coldplate-ui/src/controller/d5next/page.rs
+msgid "The coolant alarm is off, so the pump gives no coolant warning. Check cooling after saving."
+msgstr "Der Kühlmittelalarm ist ausgeschaltet, daher warnt die Pumpe nicht vor zu warmem Kühlmittel. Prüfen Sie nach dem Speichern die Kühlung."
 
 #: crates/coldplate-ipc/src/d5next.rs
 msgid "The coolant has reached the D5 NEXT alarm limit. Check cooling before making changes."
@@ -15355,6 +15325,10 @@ msgstr "Die Pumpe meldet keinen Durchfluss. In diesem Modus bleibt sie dann wom�
 msgid "The pump reports no flow. In this mode it may then stay at its minimum power."
 msgstr "Die Pumpe meldet keinen Durchfluss. In diesem Modus bleibt sie dann womöglich bei ihrer Mindestleistung."
 
+#: crates/coldplate-ui/src/controller/d5next/page.rs
+msgid "The pump will warn later. The coolant can get hotter before the alarm goes off. Check cooling after saving."
+msgstr "Die Pumpe warnt erst später. Das Kühlmittel kann heißer werden, bevor der Alarm ausgelöst wird. Prüfen Sie nach dem Speichern die Kühlung."
+
 #. added to a line of coldplatectl pump-mark; {0} is a fan such as fan7 ("Pump")
 #: crates/coldplatectl/src/pump_marks.rs
 msgid "The pump {0} uses its settings, so set, restore --apply and override leave it alone too."
@@ -15363,10 +15337,6 @@ msgstr "Die Pumpe {0} verwendet seine Einstellungen, daher lassen set, restore -
 #: crates/coldplate-engine/src/session/assistant.rs
 msgid "The reading is outside its limits."
 msgstr "Der Messwert liegt außerhalb seiner Grenzen."
-
-#: crates/coldplatectl/src/homeassistant.rs
-msgid "The reading must be a number."
-msgstr "Der Messwert muss eine Zahl sein."
 
 #. a line of the event log; {0} is a file, {1} what went wrong
 #: crates/coldplate-engine/src/session.rs
@@ -15476,6 +15446,10 @@ msgstr "Der gespeicherte Endwert von Drehzahlbalken und Diagramm. Ist „Automat
 msgid "The saved password was removed because the server or the user name changed. Enter it again. Until then, messages through this account can fail."
 msgstr "Das gespeicherte Passwort wurde entfernt, weil sich der Server oder der Benutzername geändert hat. Geben Sie es erneut ein. Bis dahin können Nachrichten über dieses Konto fehlschlagen."
 
+#: crates/coldplate-ui/src/controller/settings/accounts.rs
+msgid "The saved password was removed because the server or the user name changed. If the server asks for one, enter the user name and the password."
+msgstr "Das gespeicherte Passwort wurde entfernt, weil sich der Server oder der Benutzername geändert hat. Falls der Server ein Passwort verlangt, geben Sie Benutzername und Passwort ein."
+
 #: crates/coldplate-ui/src/controller/quadro/feeds.rs
 msgid "The saved source has no usable temperature."
 msgstr "Die gespeicherte Quelle hat keine verwendbare Temperatur."
@@ -15495,10 +15469,6 @@ msgstr "Der zweite Durchflusswert fehlt. Coldplate kann einen Durchflussalarm ni
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "The selected QUADRO or its settings changed. Open the backup again."
 msgstr "Der gewählte QUADRO oder seine Einstellungen haben sich geändert. Öffnen Sie die Gerätesicherung erneut."
-
-#: crates/coldplatectl/src/aquaero.rs
-msgid "The selected aquaero changed. Check the System page and try again."
-msgstr "Der gewählte aquaero hat sich geändert. Prüfen Sie die Seite „System“ und versuchen Sie es erneut."
 
 #: crates/coldplate-proto/src/aquaero.rs
 msgid "The selected fan must be the only output assigned to this PID controller, including aquabus slots."
@@ -16665,7 +16635,7 @@ msgid "This is untested on real hardware. Stop other programs that change this p
 msgstr "Dies ist noch nicht an echter Hardware getestet. Beenden Sie andere Programme, die diese Pumpe ändern."
 
 #. {0} is a temperature with its unit, the top of the coolant's rated range
-#: crates/coldplate-ui/ui/d5next.slint
+#: crates/coldplate-ui/ui/d5next-profiles.slint
 msgid "This limit exceeds the rated maximum coolant temperature of {0}."
 msgstr "Dieser Grenzwert liegt über der zulässigen Höchsttemperatur des Kühlmittels von {0}."
 
@@ -16781,6 +16751,10 @@ msgstr "Dieses Profil könnte den Kühlmittelalarm der D5 NEXT auslösen. Prüfe
 #: crates/coldplate-ipc/src/d5next/profile.rs
 msgid "This profile holds no settings. Save the device settings into it first."
 msgstr "Dieses Profil enthält keine Einstellungen. Speichern Sie zuerst die Geräteeinstellungen darin."
+
+#: crates/coldplate-ipc/src/d5next/profile.rs
+msgid "This profile raises the coolant alarm limit above 50 °C (122 °F). Wait until the coolant is at or below 48 °C (118.4 °F) with the profile’s offset."
+msgstr "Dieses Profil hebt den Alarmgrenzwert des Kühlmittels über 50 °C (122 °F) an. Warten Sie, bis das Kühlmittel, mit dem Offset des Profils gerechnet, 48 °C (118.4 °F) oder weniger hat."
 
 #. a line of the question before a device profile is loaded; the alarms follow
 #: crates/coldplate-engine/src/session/requests.rs
@@ -17349,7 +17323,9 @@ msgstr "Unter der Nachricht führt die E-Mail nach der Zeile „Sensoren:“ jed
 
 #. the full name of the button Undo; {0} is the change it takes back
 #. a button that takes the last change back
+#. a button at the top of a fan's page: takes the last change made to this fan back
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/fans-page.slint
 msgid "Undo"
 msgstr "Rückgängig"
 
@@ -17359,8 +17335,8 @@ msgstr "Zum Rückgängigmachen braucht Coldplate einen frischen Messwert von {0}
 
 #. coldplatectl restore. {0} is a controller number, {1} its LEDs. Keep rgbpx.led unchanged.
 #: crates/coldplatectl/src/farbwerk360.rs
-msgid "Undo the change to rgbpx.led{0} ({1}) from the kept copy."
-msgstr "Die Änderung an rgbpx.led{0} ({1}) aus der aufbewahrten Kopie rückgängig machen."
+msgid "Undo the change to rgbpx.led{0} ({1}) with this file."
+msgstr "Die Änderung an rgbpx.led{0} ({1}) mit dieser Datei rückgängig machen."
 
 #: crates/coldplate-ui/src/controller/aquaero/moves.rs
 msgid "Undo will be unavailable. Coldplate cannot move this fan back to {0}."
@@ -17787,6 +17763,10 @@ msgstr "Aktualisieren Sie den Coldplate-Dienst, um den Volumenzähler zu sehen."
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Update the Coldplate service to see what reads each software sensor."
 msgstr "Aktualisieren Sie den Coldplate-Dienst, um zu sehen, was jeden Softwaresensor liest."
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Update the Coldplate service to set a coolant limit above 50 °C (122 °F)."
+msgstr "Aktualisieren Sie den Coldplate-Dienst, um einen Alarmgrenzwert des Kühlmittels über 50 °C (122 °F) einzustellen."
 
 #. on an aquaero's page, where its readings would be
 #: crates/coldplate-engine/src/aquaero.rs
@@ -18245,11 +18225,6 @@ msgstr "Warnung: Es ist auch ein aquaero angeschlossen. Hängt das OCTO per aqua
 msgid "Warning: fan {0} still runs at {1} %, as before the change."
 msgstr "Warnung: Lüfter {0} läuft weiterhin mit {1} %, wie vor der Änderung."
 
-#. printed by coldplatectl after "Sent. The LEAKSHIELD now has: …" when the pump speed or flow it reports differs from what was sent
-#: crates/coldplatectl/src/leakshield/feed.rs
-msgid "Warning: the LEAKSHIELD does not show the values sent.\n"
-msgstr "Warnung: Der LEAKSHIELD meldet nicht die gesendeten Werte.\n"
-
 #. coldplatectl, before a write that changes the address; aquabus is the name of a connection between devices; {0} and {1} are addresses
 #: crates/coldplatectl/src/before_write.rs
 msgid "Warning: the aquabus address changes from {0} to {1}."
@@ -18269,7 +18244,6 @@ msgstr "Grenzwert überwachen"
 #: crates/coldplate-ui/src/controller/d5next/page.rs
 #: crates/coldplate-ui/src/demo/highflow.rs
 #: crates/coldplate-ui/ui/sensors-page.slint
-#: crates/coldplatectl/src/quadro.rs
 msgid "Water"
 msgstr "Wasser"
 
@@ -18742,16 +18716,6 @@ msgstr "die Seriennummer des aquaero ist nicht bekannt, daher werden seine Repor
 msgid "cannot tell this device's serial number, so its reports are not recorded. --with-serial records them with it."
 msgstr "die Seriennummer dieses Geräts ist nicht bekannt, daher werden seine Reports nicht aufgezeichnet. Mit --with-serial werden sie samt Seriennummer aufgezeichnet."
 
-#. error printed by coldplatectl; {0} is the reason
-#: crates/coldplatectl/src/leakshield/feed.rs
-msgid "cannot use the LEAKSHIELD's bulk endpoint: {0}"
-msgstr "der Bulk-Endpunkt des LEAKSHIELD lässt sich nicht nutzen: {0}"
-
-#. error printed by coldplatectl; {0} is the reason
-#: crates/coldplatectl/src/leakshield/feed.rs
-msgid "cannot use the LEAKSHIELD's bulk endpoint: {0}. Another program, or a kernel driver, holds its interface"
-msgstr "der Bulk-Endpunkt des LEAKSHIELD lässt sich nicht nutzen: {0}. Ein anderes Programm oder ein Kernel-Treiber hält seine Schnittstelle"
-
 #. {0} is a file name, {1} the reason
 #: crates/coldplatectl/src/record.rs
 msgid "cannot write {0}: {1}"
@@ -18918,11 +18882,6 @@ msgstr "Report-ID {0} erwartet, {1} gefunden"
 msgid "external temperature"
 msgstr "externe Temperatur"
 
-#. coldplatectl quadro get, the value of flow.sensor when the flow pulses per litre are the factory value
-#: crates/coldplatectl/src/quadro.rs
-msgid "factory value"
-msgstr "Werkswert"
-
 #: crates/coldplate-ipc/src/d5next.rs
 msgid "fallback power"
 msgstr "Ersatzleistung"
@@ -18980,11 +18939,6 @@ msgstr "Durchflusssensor"
 #: crates/coldplatectl/src/aquaero.rs
 msgid "fuse"
 msgstr "Sicherung"
-
-#. error printed by coldplatectl; --rpm and --flow are options and stay as they are
-#: crates/coldplatectl/src/leakshield/feed.rs
-msgid "give --rpm, --flow or both"
-msgstr "geben Sie --rpm, --flow oder beides an"
 
 #: crates/coldplate-ui/src/files.rs
 msgid "high flow NEXT settings and names"
@@ -19137,13 +19091,12 @@ msgstr "keine Berechtigung, {0} zu öffnen. Installieren Sie die udev-Regel von 
 
 #. shown in place of a reading the LEAKSHIELD has not been given
 #: crates/coldplate-proto/src/aquastream_xt/settings.rs
-#: crates/coldplatectl/src/ampinel.rs
 #: crates/coldplatectl/src/aquastream.rs
 #: crates/coldplatectl/src/aquastream_xt.rs
 #: crates/coldplatectl/src/farbwerk_usb.rs
 #: crates/coldplatectl/src/highflow_usb.rs
 #: crates/coldplatectl/src/leakshield.rs
-#: crates/coldplatectl/src/poweradjust3.rs
+#: crates/coldplatectl/src/readings.rs
 msgid "no value"
 msgstr "kein Wert"
 
@@ -19151,11 +19104,6 @@ msgstr "kein Wert"
 #: crates/coldplatectl/src/aquaero.rs
 msgid "none: runs at 100 % (reported)"
 msgstr "keiner: läuft mit 100 % (laut Berichten)"
-
-#. coldplatectl quadro get, the value of flow.sensor when the flow pulses per litre match no flow sensor Coldplate knows
-#: crates/coldplatectl/src/quadro.rs
-msgid "not a known sensor's rate"
-msgstr "Impulszahl keines bekannten Sensors"
 
 #. the state of the device
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -20027,11 +19975,6 @@ msgstr "{0} % ({1})"
 #: crates/coldplate-ui/src/controller/settings/hotkeys.rs
 msgid "{0} (No Keys)"
 msgstr "{0} (keine Tasten)"
-
-#. coldplatectl quadro get, where {0} names the sensor, coolant and any fittings that match the stored pulses per litre
-#: crates/coldplatectl/src/quadro.rs
-msgid "{0} (OCTO rate, unverified on QUADRO)"
-msgstr "{0} (Impulszahl des OCTO, am QUADRO nicht überprüft)"
 
 #. why the device cannot be used; {0} is what is wrong with a report, {1} the firmware version
 #: crates/coldplate-engine/src/server.rs

@@ -140,7 +140,7 @@ Outputs 1–4 are local.
 | Mode | Evidence |
 |---|---|
 | 0 power (DC), 2 PWM | hwmon and aquacontrol. #144 saw PWM 1–3, DC 4. hwmon supports PWM on output 4 only for model 5, all four for 6. |
-| 1 speed | hwmon. The Windows software offered this mode without assignment. pyquaero and aerotools read bit 0 as speed. It offers mutually exclusive choices. Mode 3 remains [unresolved](https://github.com/sknowledge1/Coldplate/issues/55). |
+| 1 speed | hwmon. The Windows software offered this mode without assignment. pyquaero and aerotools read bit 0 as speed. It offers mutually exclusive choices. Mode 3 remains [unresolved](https://github.com/sknowledge1/Coldplate/issues/68). |
 | PWM at 0% | hwmon PR 39 cites manual. Output cuts 12 V, stopping attached fans. Externally powered pumps retain power, PWM level unknown. hwmon 6 fan 2 on preset 2 at zero with minimum zero read all zeros. PWM fans 1/3 read ≈12.1 V. |
 
 ## Controllers and presets
@@ -324,7 +324,7 @@ Readings were taken at different times.
 In #144 the aquaero controlled the [QUADRO](quadro-protocol.md).
 QUADRO byte `0x03` and likely its own panel showed 28 (29 offered).
 The aquaero listed QUADRO 1 at 50..53.
-[Address mapping](https://github.com/sknowledge1/Coldplate/issues/225) remains unknown. Assignments alone cannot identify connected devices.
+[Address mapping](https://github.com/sknowledge1/Coldplate/issues/68) remains unknown. Assignments alone cannot identify connected devices.
 
 | QUADRO → aquaero | Probe seconds apart |
 |---|---|
@@ -349,8 +349,14 @@ Coldplate opens the device for reading and never sends the 376-byte output.
 |---|---|
 | `0x000`, `0x02C`, `0x037` | Names of fans 1–4, flow and sensors 1–6, 11 bytes each. The device name at `0x079` has 9. They end at the first zero. `E1` ä, `E2` ß, `E4` µ, `EF` ö, `F5` ü. |
 | `0x082` | Active profile, 0 or 1 |
+| `0x0BA` | Sensors of fans 1–4, one byte each. The low four bits hold the first sensor, the high four the second. 0–5 are sensors 1–6, 15 is none, 6–14 are **open**. Reported by aquaero-info alone. |
+| `0x0BE` | Fixed speeds of fans 1–4 in rpm |
 | `0x0C6` | Set power of fans 1–4, one byte each, 255 is 100 %. A setting, not a measured output. Whether it follows automatic control is **open**. |
+| `0x0CA` | [Modes](#aquaero-4-fan-modes) of fans 1–4 |
 | `0x0D2` | Flow mode. Bit 0 shows l/min, reported by aquaero-info alone. Bit 1 uses fan input 4 as a second flow sensor. |
+| `0x0DE`, `0x0EA`, `0x0FC` | Start, full power and target temperature of sensors 1–6 in 0.1 °C. 20000 means no value, reported by aquaero-info alone. |
+| `0x0F6` | Hysteresis of sensors 1–6, one byte each in 0.1 K |
+| `0x108`, `0x10E` | Controller delay in s and factor of sensors 1–6, one byte each |
 | `0x171..174` | Hour, minute, second, weekday from Sunday as 0 |
 | `0x1BA` | Speeds of fans 1–4 in rpm. No missing code is known, so 0 can also mean an empty output. |
 | `0x1C2` | Flow in 0.01. 20000 means missing in aerotools, 0 in aquaero-info. Coldplate hides 20000 and shows 0. The unit with mode bit 0 set is **open**. |
@@ -360,8 +366,37 @@ Coldplate opens the device for reading and never sends the 376-byte output.
 | `0x208` | Serial number, two words |
 
 [The parser](../../crates/coldplate-proto/src/aquaero4.rs) also holds the
-places of stored settings, alarms and display options. No page shows them yet.
+places of alarms and display options. No page shows them yet.
 The two projects disagree on the scale of the flow alarm limits at `0x0D4`.
+
+### aquaero 4 fan modes
+
+The aquaero 4 has no separate controllers. The temperatures belong to the
+sensor, so every fan on that sensor shares them. Only aquaero-info names the
+bits of a mode. No real unit confirmed them.
+
+| Bit | Meaning |
+|---|---|
+| 1 | Set for manual control, with bit 0 for a fixed power and without it for a fixed speed. Clear for automatic control, where bit 0 has no effect on the page. |
+| 4, 5 | In automatic control, both clear is linear, 4 progressive and 5 a target temperature. Both together are **open**. aquaero-info also describes bit 5 as control by power or speed. |
+| 3 | Test of the highest speed |
+| 6 | Ignores the speed signal |
+| 7 | Holds the minimum power |
+| 8 | No speed test at the start |
+| 2, 9–15 | **Open** |
+
+The manufacturer's manual describes what the settings do. With two sensors, the
+one that asks for the higher speed wins. Below Start a fan is off, or stays
+at its minimum power if that is held. What a fan does without its sensor is
+**open**. So is the course between Start and full power. Coldplate therefore
+draws no curve and calculates no output.
+
+[The service](../../crates/coldplate-ipc/src/lib.rs) sends these settings beside
+the names in an optional field. The set power is not among them, because it
+may change all the time. An older service leaves the field out. The page then
+asks for an update.
+
+### aquaero 4 checks
 
 The report has no checksum. Coldplate drops any other length, a clock out of
 range and an unprintable firmware name. It accepts a unit after two reports in
