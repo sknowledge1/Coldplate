@@ -17,6 +17,7 @@ pub mod desktop;
 mod direct_writes;
 pub mod effects;
 pub mod events;
+pub mod fan_undo;
 pub mod fans;
 mod farbwerk;
 pub mod farbwerk360;
