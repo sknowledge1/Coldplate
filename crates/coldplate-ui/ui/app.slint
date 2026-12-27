@@ -1354,7 +1354,7 @@ export component AppWindow inherits Window {
                                 alarm-cancel := Button {
                                     text: @tr("Cancel");
                                     init => {
-                                        self.show-focus();
+                                        if !Press.second { self.show-focus(); }
                                     }
                                     clicked => {
                                         Octo.cancel-alarm-change();
@@ -1362,6 +1362,9 @@ export component AppWindow inherits Window {
                                 }
 
                                 alarm-anyway := Button {
+                                    property <bool> second: Press.second;
+                                    init => { if self.second { self.show-focus(); } }
+                                    changed second => { if self.second { self.show-focus(); } }
                                     text: Octo.alarm-question-kind == 9 ? @tr("Confirm Pump Change")
                                         : Octo.alarm-question-kind == 8
                                         // i18n: a button: stop taking a fan output for a pump after the question named what loses protection

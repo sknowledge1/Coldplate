@@ -241,6 +241,22 @@ impl Controller {
             AlarmWait::State(_) => 6,
             AlarmWait::PumpMark(_) => 8,
         });
+        let mut lines = lines.to_owned();
+        let second = self
+            .asked_again
+            .is_some_and(|last| last.elapsed() < READING_PAUSE);
+        window.global::<Press>().set_second(second);
+        if second {
+            self.asked_again = Some(Instant::now());
+            if matches!(wait, AlarmWait::Change { .. } | AlarmWait::PumpMark(_)) {
+                lines = [
+                    // i18n: comes first in the question about a second change, after the question about a typed number was confirmed
+                    tr("The number you typed is confirmed. Now confirm what you changed next."),
+                    lines,
+                ]
+                .join("\n");
+            }
+        }
         octo.set_alarm_question(lines.into());
         self.let_go_of_curve();
         self.alarm_wait = Some(wait);
@@ -253,7 +269,12 @@ impl Controller {
             *last = Instant::now();
             return;
         }
+        let click = self
+            .window
+            .upgrade()
+            .map(|w| w.global::<Press>().get_waiting());
         self.close_alarm_question();
+        let mut done = true;
         match self.alarm_wait.take() {
             Some(AlarmWait::Change {
                 changes,
@@ -266,9 +287,11 @@ impl Controller {
                 self.edit_settings(&changes, flow_before, Some((review, question)));
                 if self.alarm_wait.is_some() {
                     self.follow_with(later);
-                } else if self.settings_in_flight > sent {
+                } else if self.settings_in_flight == sent {
+                    done = false;
+                } else if !later.is_empty() {
+                    self.asked_again = Some(Instant::now());
                     self.change_settings(&later);
-                    self.introduce_next_question();
                 }
             }
             Some(AlarmWait::Profile(profile, put_back)) => {
@@ -317,17 +340,16 @@ impl Controller {
             Some(AlarmWait::Feed(request)) => self.send_feed(request, true),
             None => {}
         }
-        self.asked_again = self.alarm_wait.is_some().then(Instant::now);
-    }
-
-    fn introduce_next_question(&self) {
-        if self.alarm_wait.is_some()
-            && let Some(window) = self.window.upgrade()
-        {
-            let octo = window.global::<Octo>();
-            // i18n: comes first in the question about a second change, after the question about a typed number was confirmed
-            let first = tr("The number you typed is confirmed. Now confirm what you changed next.");
-            octo.set_alarm_question(format!("{first}\n{}", octo.get_alarm_question()).into());
+        let asked = self.alarm_wait.is_some();
+        let click = click.filter(|click| *click != 0 && (asked || done));
+        self.asked_again = (asked || click.is_some()).then(Instant::now);
+        if let (Some(window), Some(click)) = (self.window.upgrade(), click) {
+            let press = window.global::<Press>();
+            if asked {
+                press.set_waiting(click);
+            } else {
+                press.set_follow(click);
+            }
         }
     }
 
@@ -414,6 +436,7 @@ impl Controller {
             self.flow_small_fittings = small_fittings;
             self.flow_other = other;
         }
+        self.asked_again = None;
         self.close_alarm_question();
         self.refresh_static();
     }
@@ -421,6 +444,7 @@ impl Controller {
     pub(super) fn close_alarm_question(&self) {
         if let Some(window) = self.window.upgrade() {
             window.global::<Octo>().set_alarm_question("".into());
+            window.global::<Press>().set_waiting(0);
         }
     }
 }
