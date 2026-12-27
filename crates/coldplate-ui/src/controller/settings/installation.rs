@@ -65,6 +65,7 @@ impl Controller {
                     .is_some_and(|folder| folder.is_dir()),
             );
         }
+        self.boot(None);
         self.refresh_app_settings();
         self.refresh_hotkeys();
     }

@@ -9,9 +9,13 @@ The updater checks signatures against
 2. Check the [telemetry notice](05_telemetry.md) against the fields,
    [receiver](../tools/telemetry/worker.js) and its logging settings.
    An empty host disables sending in both packages.
-3. Set `version` in `Cargo.toml`. Run `tools/dev cargo update --workspace --offline`
+3. Refresh the [survey](09_survey.md) and [chart](survey.svg) from
+   Coldplate’s weekly D1 totals before the final checks and release commit.
+   Check the counts and links. Review the chart in both light and dark mode.
+   If the refresh fails, keep the last dated survey and chart and tell the owner.
+4. Set `version` in `Cargo.toml`. Run `tools/dev cargo update --workspace --offline`
    and `tools/third-party-notices.sh`. Check `fuzz/Cargo.lock` too.
-4. Update `CHANGELOG.md` in [Common Changelog](https://common-changelog.org)
+5. Update `CHANGELOG.md` in [Common Changelog](https://common-changelog.org)
    form: one short imperative line per change, with its pull request or commit.
    Check it with `python3 tools/lint-changelog.py`. Check
    every page in light and dark mode, drawn by
@@ -19,7 +23,7 @@ The updater checks signatures against
    `packaging/*.metainfo.xml`. Update the version and file names in
    `README.md`, [05_telemetry.md](05_telemetry.md), the [user guide](01_user-guide.md)
    and [the command line](10_command-line.md).
-5. Build in a clean linked worktree at the release commit on `main`.
+6. Build in a clean linked worktree at the release commit on `main`.
    Start with an empty `dist/`. Leftover packages could be signed by mistake.
 
 ```sh

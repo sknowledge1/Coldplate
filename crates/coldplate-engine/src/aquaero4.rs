@@ -1,11 +1,16 @@
+pub mod names;
+
 use std::collections::BTreeMap;
 use std::time::Instant;
 
 use coldplate_device::hidraw::{Found, Hidraw};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Aquaero4Status, HostSensorInfo, SeenDevice, Unit};
-use coldplate_proto::aquaero4::{FANS, Status, TEMPERATURES, Temperature, USB_PRODUCT_ID};
+use coldplate_proto::aquaero4::{
+    FANS, Status, StatusReport, TEMPERATURES, Temperature, USB_PRODUCT_ID,
+};
 
+use self::names::Quiet;
 use crate::readings::Source;
 use crate::usb_readings::{REPORTS_AT_ONCE, STALE, next_report, open_read_only};
 
@@ -108,6 +113,14 @@ fn off() -> String {
     tr("To see these readings, turn on “Mainboard and other sensor chips” on the Service page.")
 }
 
+fn twins(serial: &str) -> String {
+    // i18n: {0} is a serial number
+    trf(
+        "More than one aquaero 4 reports the serial number {0}. Coldplate cannot tell them apart, so it shows no values.",
+        &[&serial],
+    )
+}
+
 fn waiting() -> String {
     trf("Waiting for the first status report from {0}.", &[&NAME])
 }
@@ -117,6 +130,7 @@ struct Reader {
     input: Option<Hidraw>,
     first: Option<Status>,
     status: Option<Status>,
+    quiet: Option<Quiet>,
     listed: Option<Listed>,
     last: Instant,
     unreadable: bool,
@@ -130,6 +144,7 @@ impl Reader {
             input: None,
             first: None,
             status: None,
+            quiet: None,
             listed,
             last: Instant::now(),
             unreadable: false,
@@ -152,16 +167,18 @@ impl Reader {
 
     fn forget(&mut self, problem: String) {
         self.status = None;
+        self.quiet = None;
         self.first = None;
         self.problem = problem;
     }
 
     fn take(&mut self, report: &[u8], now: Instant) {
-        let Ok(status) = Status::parse(report) else {
+        let Ok(report) = StatusReport::parse(report) else {
             self.unreadable = true;
             self.first = None;
             return;
         };
+        let status = report.status.clone();
         if self.status.as_ref().is_some_and(|s| !s.same_unit(&status)) {
             self.forget(tr(
                 "Another aquaero 4 is answering on this USB port. Coldplate waits for two matching reports.",
@@ -188,6 +205,9 @@ impl Reader {
                 "This aquaero 4 reports the serial number 0. Coldplate cannot tell it apart from another one, so it shows no values.",
             )
         };
+        self.quiet
+            .get_or_insert_with(|| Quiet::first(&report, now))
+            .note(&report, now);
         self.status = Some(status);
         self.last = now;
         self.unreadable = false;
@@ -242,6 +262,35 @@ impl Watch {
     fn shared(&self, serial: &str) -> bool {
         let listed = self.readers.values().filter_map(|r| r.listed.as_ref());
         listed.filter(|one| one.serial == serial).count() > 1
+    }
+
+    fn unit(&self, serial: &str) -> Result<(Found, Quiet), String> {
+        let mut own = self
+            .readers
+            .values()
+            .filter(|r| r.listed.as_ref().is_some_and(|l| l.serial == serial));
+        match (own.next(), own.next()) {
+            (Some(reader), None) => reader
+                .quiet
+                .map(|quiet| (reader.found.clone(), quiet))
+                .ok_or_else(|| reader.problem.clone()),
+            (Some(_), Some(_)) => Err(twins(serial)),
+            _ => Err(tr("No aquaero 4 is available.")),
+        }
+    }
+
+    fn alone(&self, units: &[Found]) -> Result<(), String> {
+        let unknown = units.iter().any(|unit| {
+            self.readers
+                .get(unit.usb_device())
+                .is_none_or(|reader| reader.found != *unit || reader.status.is_none())
+        });
+        if unknown {
+            return Err(tr(
+                "Another aquaero 4 is connected and has not reported its serial number yet. Try again in a few seconds.",
+            ));
+        }
+        Ok(())
     }
 
     fn state(&self) -> Vec<(String, Option<Aquaero4Status>)> {
@@ -320,11 +369,7 @@ impl Watch {
         seen.reading = if !on {
             off()
         } else if let Some(one) = listed.filter(|one| self.shared(&one.serial)) {
-            // i18n: {0} is a serial number
-            trf(
-                "More than one aquaero 4 reports the serial number {0}. Coldplate cannot tell them apart, so it shows no values.",
-                &[&one.serial],
-            )
+            twins(&one.serial)
         } else if let Some(reader) = reader {
             reader.problem.clone()
         } else if seen.unreachable {
@@ -467,6 +512,50 @@ mod tests {
     }
 
     #[test]
+    fn a_name_waits_for_the_relay_after_every_new_look_at_the_aquaero_and_after_an_alarm() {
+        let mut watch = watch(&["1-2"]);
+        let calm = made_up(FIRST);
+        let mut alarm = calm;
+        alarm[0x1D9] = 1;
+        let waits = |watch: &Watch, seconds: u64| {
+            let (_, quiet) = watch.unit("12345-00001").unwrap();
+            let then = |seconds| Instant::now() + Duration::from_secs(seconds);
+            assert!(quiet.check(then(seconds - 2)).is_err());
+            assert!(quiet.check(then(seconds)).is_ok());
+        };
+        hear(&mut watch, "1-2", &alarm);
+        hear(&mut watch, "1-2", &calm);
+        waits(&watch, 68);
+        watch.invalidate();
+        assert!(watch.unit("12345-00001").is_err());
+        accept(&mut watch, "1-2", &calm);
+        waits(&watch, 68);
+        silent(&mut watch, "1-2");
+        accept(&mut watch, "1-2", &calm);
+        waits(&watch, 68);
+        let reader = watch.readers.get_mut("1-2").unwrap();
+        reader.quiet = Some(Quiet::known());
+        hear(&mut watch, "1-2", &alarm);
+        hear(&mut watch, "1-2", &calm);
+        waits(&watch, 68);
+    }
+
+    #[test]
+    fn a_changed_setting_is_told_and_a_new_reading_alone_is_not() {
+        let mut watch = watch(&["1-2"]);
+        let mut report = made_up(FIRST);
+        accept(&mut watch, "1-2", &report);
+        let before = watch.state();
+        report[0x1CC] = 1;
+        report[0x173] = 1;
+        hear(&mut watch, "1-2", &report);
+        assert!(before == watch.state());
+        report[0x082] = 1;
+        hear(&mut watch, "1-2", &report);
+        assert!(before != watch.state());
+    }
+
+    #[test]
     fn a_bad_report_never_replaces_good_values() {
         let mut watch = watch(&["1-2"]);
         let good = made_up(FIRST);
@@ -557,8 +646,12 @@ mod tests {
         for port in ["1-2", "1-7"] {
             assert!(described(&watch, port).reading.contains("12345-00001"));
         }
+        assert!(watch.unit("12345-00001").is_err());
         watch.look(&[found("1-2")], true);
         assert_eq!(value(&watch, "12345-00001", "temp1"), Some(2870));
+        assert!(watch.unit("12345-00001").is_ok());
+        assert!(watch.alone(&[found("1-2")]).is_ok());
+        assert!(watch.alone(&[found("1-2"), found("1-7")]).is_err());
         watch.look(&[found("1-2")], false);
         assert!(values(&watch).is_empty());
     }

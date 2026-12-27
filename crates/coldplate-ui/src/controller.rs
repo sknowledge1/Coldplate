@@ -1,5 +1,6 @@
 mod alarms;
 mod aquaero;
+mod aquaero4;
 mod aquastream_xt;
 mod audio;
 mod backup;
@@ -102,6 +103,7 @@ enum Awaiting {
     AquaeroSettings(u32),
     D5Settings(u32),
     D5Names(u32),
+    Aquaero4Names(u32),
     XtSettings(u32),
     Farbwerk(u32),
     HighFlow(u32),
@@ -215,6 +217,7 @@ pub struct Controller {
     screen_problem: Option<String>,
     can_send_sound: bool,
     alarm_wait: Option<alarms::AlarmWait>,
+    asked_again: Option<std::time::Instant>,
     fan_undo: Option<coldplate_engine::fan_undo::FanUndo>,
     history: VecDeque<Moment>,
     accepted: coldplate_engine::inputs::Accepted,
@@ -267,6 +270,7 @@ pub struct Controller {
     channel_plot: (f32, f32),
     aquaero: aquaero::State,
     d5: d5next::State,
+    aquaero4: aquaero4::State,
     xt: aquastream_xt::State,
     farbwerk: farbwerk::State,
     highflow: highflow::State,
@@ -424,6 +428,7 @@ impl Controller {
             screen_problem: None,
             can_send_sound: false,
             alarm_wait: None,
+            asked_again: None,
             fan_undo: None,
             history: VecDeque::new(),
             accepted: Default::default(),
@@ -474,6 +479,7 @@ impl Controller {
             channel_plot: (0.0, 0.0),
             aquaero: aquaero::State::default(),
             d5: d5next::State::default(),
+            aquaero4: aquaero4::State::default(),
             xt: aquastream_xt::State::default(),
             farbwerk: farbwerk::State::default(),
             highflow: highflow::State::default(),
@@ -932,6 +938,10 @@ impl Controller {
         connect!(c, app, on_try_d5_name, |this, i, n| this.try_d5_name(i, &n));
         connect!(c, app, on_change_d5_names, |this, action| this
             .change_d5_names(&action));
+        connect!(c, app, on_edit_aquaero4_name, |this, sensor, name| this
+            .edit_aquaero4_name(sensor, name));
+        connect!(c, app, on_change_aquaero4_names, |this, action| this
+            .change_aquaero4_names(&action));
         connect!(c, app, on_close_d5_backup, |this| this.close_d5_backup());
         connect!(c, app, on_preview_d5_page, |this, view| this
             .preview_d5_page(view));
@@ -1057,6 +1067,8 @@ impl Controller {
             .show_event_log(index));
         connect!(c, play, on_open_event_log, |this, index| this
             .open_event_log(index));
+        connect!(c, play, on_set_boot, |this, enabled, keep| this
+            .boot(Some((enabled, keep))));
         connect!(c, play, on_set_autostart, |this, enabled| this
             .set_autostart(enabled));
         connect!(c, play, on_new_web_password, |this| this.new_web_password());
@@ -1292,6 +1304,7 @@ impl Controller {
             window.global::<App>().set_can_edit_d5_flow(false);
             window.global::<App>().set_can_edit_d5_pages(false);
             window.global::<App>().set_can_name_d5(false);
+            window.global::<App>().set_can_name_aquaero4(false);
             window.global::<App>().set_can_limit_d5(false);
             window.global::<App>().set_can_limit_d5_above_rated(false);
             window.global::<App>().set_can_keep_d5_profiles(false);
@@ -1329,6 +1342,7 @@ impl Controller {
         self.clear_quadro();
         self.disconnect_aquaero();
         self.disconnect_d5();
+        self.disconnect_aquaero4();
         self.disconnect_xt();
         self.disconnect_farbwerk();
         self.disconnect_flow();
@@ -1493,6 +1507,13 @@ impl Controller {
                 result,
                 ..
             } => self.d5_names_answer(&serial, query, result),
+            Event::Aquaero4Names {
+                serial,
+                query,
+                outcome,
+                note,
+                names,
+            } => self.aquaero4_names_answer(&serial, query, outcome, note, names.map(|n| *n)),
             Event::AquastreamXtSettings {
                 serial,
                 query,
@@ -1703,6 +1724,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_name_d5(protocol >= coldplate_ipc::D5_NEXT_NAMES_SINCE);
+                    window
+                        .global::<App>()
+                        .set_can_name_aquaero4(protocol >= coldplate_ipc::AQUAERO_4_NAMES_SINCE);
                     window.global::<App>().set_can_keep_d5_profiles(
                         protocol >= coldplate_ipc::D5_NEXT_PROFILES_SINCE,
                     );
@@ -2135,6 +2159,7 @@ impl Controller {
                         | Awaiting::AquaeroSettings(_)
                         | Awaiting::D5Settings(_)
                         | Awaiting::D5Names(_)
+                        | Awaiting::Aquaero4Names(_)
                         | Awaiting::XtSettings(_)
                         | Awaiting::Farbwerk(_)
                         | Awaiting::HighFlow(_)
@@ -2163,6 +2188,11 @@ impl Controller {
             Some(Awaiting::D5Names(query)) => {
                 if let Some(message) = failure {
                     self.d5_names_failure(query, message);
+                }
+            }
+            Some(Awaiting::Aquaero4Names(query)) => {
+                if let Some(message) = failure {
+                    self.aquaero4_names_failed(query, &message);
                 }
             }
             Some(Awaiting::XtSettings(query)) => {

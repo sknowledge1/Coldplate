@@ -66,6 +66,9 @@ draw() {
     local file design args home
     read -r file design args <<< "$1"
     read -ra args <<< "$args"
+    if [[ "$file" == aquaero4-alarms ]]; then
+        export COLDPLATE_DEMO_AQUAERO4=alarm
+    fi
     file="$out/$file-$design.png"
     home="$(mktemp -d -p "$work")"
     if ! env XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" \
