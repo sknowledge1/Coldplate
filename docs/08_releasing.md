@@ -55,7 +55,7 @@ is the newest. 0.6.1 comes from `maintenance/0.6`, a branch from `v0.6.0`.
 
 | Check | Requirement |
 |---|---|
-| [AppImage](../tools/build-appimage.sh) | Keep the glibc ceiling at 2.35 for Ubuntu 22.04 compatibility. Pin the image, archive snapshot, downloads and toolchain. Use a separate target directory. Leave `all-renderers` for benchmarks. |
+| [AppImage](../tools/build-appimage.sh) | Keep the glibc ceiling at 2.35 for Ubuntu 22.04 compatibility. Pin the image, archive snapshot, downloads and toolchain. Use a separate target directory. |
 | Reproduction | Use the commit time or `SOURCE_DATE_EPOCH`. The Reproduce workflow rebuilds the published tag on GitHub and compares the AppImage with the release's checksums. |
 | Contents | Fallback libraries load only if missing. The licence folder holds the notices for all three programs and the copyright file of each bundled Ubuntu library. |
 | [Flatpak](../tools/build-flatpak.sh) | Generate crate sources from `Cargo.lock` for the offline build. |
