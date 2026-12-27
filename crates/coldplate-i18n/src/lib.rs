@@ -23,8 +23,6 @@ pub struct Language {
 
 #[derive(Debug)]
 pub struct Catalogue {
-    code: String,
-    name: String,
     texts: HashMap<String, String>,
     plurals: HashMap<String, Vec<String>>,
     rule: String,
@@ -95,10 +93,10 @@ fn unquote(quoted: &str) -> String {
 }
 
 impl Catalogue {
-    pub fn parse(code: &str, po: &str) -> Self {
+    pub fn parse(po: &str) -> Self {
+        #[cfg(test)]
+        tests::PARSED.set(tests::PARSED.get() + 1);
         let mut catalogue = Self {
-            code: code.to_string(),
-            name: code.to_string(),
             texts: HashMap::new(),
             plurals: HashMap::new(),
             rule: TWO_FORMS.to_string(),
@@ -174,19 +172,13 @@ impl Catalogue {
         };
         if id.is_empty() && entry.context.is_empty() {
             for line in entry.forms.first().map_or("", String::as_str).lines() {
-                match line.split_once(':') {
-                    Some(("X-Language-Name", name)) if !name.trim().is_empty() => {
-                        self.name = name.trim().to_string();
+                if let Some(("Plural-Forms", forms)) = line.split_once(':') {
+                    let rule = forms
+                        .split(';')
+                        .find_map(|part| part.trim().strip_prefix("plural="));
+                    if let Some(rule) = rule {
+                        self.rule = rule.trim().to_string();
                     }
-                    Some(("Plural-Forms", forms)) => {
-                        let rule = forms
-                            .split(';')
-                            .find_map(|part| part.trim().strip_prefix("plural="));
-                        if let Some(rule) = rule {
-                            self.rule = rule.trim().to_string();
-                        }
-                    }
-                    _ => {}
                 }
             }
             return;
@@ -204,14 +196,6 @@ impl Catalogue {
         } else if let Some(text) = entry.forms.into_iter().next() {
             self.texts.insert(key, text);
         }
-    }
-
-    pub fn code(&self) -> &str {
-        &self.code
-    }
-
-    pub fn name(&self) -> &str {
-        &self.name
     }
 
     pub fn get<'a>(&'a self, text: &'a str) -> &'a str {
@@ -395,14 +379,22 @@ fn fill_counted(text: &str, values: &[&dyn Display], count: Option<usize>) -> St
     filled
 }
 
-fn catalogues() -> &'static [Catalogue] {
-    static ALL: OnceLock<Vec<Catalogue>> = OnceLock::new();
-    ALL.get_or_init(|| {
-        EMBEDDED
-            .iter()
-            .map(|(code, po)| Catalogue::parse(code, po))
-            .collect()
-    })
+fn catalogue_at(place: usize) -> Option<&'static Catalogue> {
+    static READ: OnceLock<Vec<OnceLock<Catalogue>>> = OnceLock::new();
+    let (_, po) = EMBEDDED.get(place)?;
+    READ.get_or_init(|| EMBEDDED.iter().map(|_| OnceLock::new()).collect())
+        .get(place)
+        .map(|read| read.get_or_init(|| Catalogue::parse(po)))
+}
+
+fn own_name(po: &'static str) -> Option<&'static str> {
+    po.lines()
+        .find_map(|line| {
+            line.strip_prefix("\"X-Language-Name:")?
+                .strip_suffix("\\n\"")
+        })
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
 }
 
 pub fn languages() -> &'static [Language] {
@@ -413,18 +405,16 @@ pub fn languages() -> &'static [Language] {
             name: "English",
         };
         std::iter::once(english)
-            .chain(catalogues().iter().map(|catalogue| Language {
-                code: catalogue.code(),
-                name: catalogue.name(),
+            .chain(EMBEDDED.iter().map(|&(code, po)| Language {
+                code,
+                name: own_name(po).unwrap_or(code),
             }))
             .collect()
     })
 }
 
 pub fn catalogue(code: &str) -> Option<&'static Catalogue> {
-    catalogues()
-        .iter()
-        .find(|catalogue| catalogue.code() == code)
+    catalogue_at(EMBEDDED.iter().position(|(known, _)| *known == code)?)
 }
 
 static SPOKEN: AtomicUsize = AtomicUsize::new(0);
@@ -439,7 +429,7 @@ fn spoken() -> usize {
 }
 
 fn current() -> Option<&'static Catalogue> {
-    catalogues().get(spoken().checked_sub(1)?)
+    catalogue_at(spoken().checked_sub(1)?)
 }
 
 pub fn set_language(code: &str) {
@@ -585,5 +575,53 @@ pub fn trc_static(context: &str, text: &'static str) -> &'static str {
     match current() {
         Some(catalogue) => catalogue.get_in(context, text),
         None => text,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    thread_local! {
+        pub(super) static PARSED: Cell<usize> = const { Cell::new(0) };
+    }
+
+    #[test]
+    fn every_built_in_language_has_a_name_texts_and_a_form_for_each_count() {
+        assert_eq!(languages().len(), EMBEDDED.len() + 1);
+        for (language, (code, po)) in languages()[1..].iter().zip(EMBEDDED) {
+            assert_eq!(language.code, *code);
+            assert_eq!(Some(language.name), own_name(po), "{code}");
+            let catalogue = Catalogue::parse(po);
+            assert!(catalogue.texts.len() > 1000, "{code}: {}", catalogue.len());
+            assert!(!catalogue.plurals.is_empty(), "{code}");
+            for (text, forms) in &catalogue.plurals {
+                for count in 0..=200 {
+                    let form = forms.get(plural_form(&catalogue.rule, count));
+                    assert!(form.is_some_and(|f| !f.is_empty()), "{code}: {text}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_language_is_read_only_when_a_text_of_it_is_shown() {
+        const TEXT: &str = "Settings";
+        let _own = confine_to_thread();
+        let before = PARSED.get();
+        set_language(language_for("en"));
+        assert_eq!(language_of_locale("de_DE.UTF-8"), "de");
+        assert_eq!(tr(TEXT), TEXT);
+        assert_eq!(languages()[1].name, "Deutsch");
+        assert_eq!(PARSED.get(), before);
+
+        set_language(language_for("de"));
+        assert_eq!(language(), "de");
+        assert_eq!(tr(TEXT), "Einstellungen");
+        let german = catalogue("de").map(|german| german.get(TEXT));
+        assert_eq!(german, Some("Einstellungen"));
+        set_language("en");
+        assert_eq!(tr(TEXT), TEXT);
+        assert!(catalogue("en").is_none());
     }
 }
