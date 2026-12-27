@@ -583,7 +583,7 @@ impl Session {
     ) -> ControlFlow<Outcome, Request> {
         let request = self.answer_service(client, request, lend(port), now)?;
         let request = Self::answer_other_devices(request)?;
-        let request = self.answer_home_assistant(request, now)?;
+        let request = self.answer_home_assistant(request)?;
         let request = self.answer_software_sensors(request, lend(port), now)?;
         let request = self.answer_profiles(request, now)?;
         let request = self.answer_automation(request, lend(port), now)?;
@@ -719,18 +719,11 @@ impl Session {
         })
     }
 
-    fn answer_home_assistant(
-        &mut self,
-        request: Request,
-        now: Instant,
-    ) -> ControlFlow<Outcome, Request> {
+    fn answer_home_assistant(&mut self, request: Request) -> ControlFlow<Outcome, Request> {
         Break(match request {
             Request::SetHomeAssistant { settings } => self.set_home_assistant(settings),
             Request::MakeWaterDifference { room, water } => {
                 self.make_water_difference(&room, water)
-            }
-            Request::SupplyHomeAssistantValue { id, reading } => {
-                self.supply_reading(id, reading, now)
             }
             Request::ResetHomeAssistantInput { id } => self.reset_remote_input(&id),
             Request::NewHomeAssistantKey => self.new_home_assistant_key(),

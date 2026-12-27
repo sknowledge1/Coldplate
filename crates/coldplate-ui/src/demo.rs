@@ -1,4 +1,5 @@
 mod aquaero4;
+mod aquaero4_controllers;
 mod aquaero_feed;
 mod aquaero_move;
 mod aquaero_software;
@@ -1079,7 +1080,9 @@ fn demo_flow_meter() -> coldplate_proto::highflow_usb::Status {
 }
 
 fn demo_aquaero4_report() -> [u8; coldplate_proto::aquaero4::STATUS_REPORT_LEN] {
-    coldplate_proto::aquaero4::made_up(19)
+    let mut report = coldplate_proto::aquaero4::made_up(19);
+    aquaero4_controllers::fill(&mut report);
+    report
 }
 
 fn demo_poweradjust3() -> coldplate_proto::poweradjust3::Status {

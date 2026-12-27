@@ -119,7 +119,29 @@ output and no LED strip. Coldplate refuses it, also through a virtual sensor:
 - in an output action that sets an input or loads a profile
 - in a rule that chooses the global profile
 
-If no values appear, the page says why:
+### What controls a fan
+
+**Controllers** shows how each fan is controlled and at which temperatures.
+Coldplate cannot change these settings.
+
+| Shown | Meaning |
+|---|---|
+| **Control** | A fixed power, a fixed speed, or automatic control: **Linear**, **Progressive** or **Target temperature** |
+| **Follows** | The sensors of a fan in automatic control. With two, the aquaero uses the one that asks for the higher speed. |
+| **Start** and **Full power** | Where a linear or progressive fan starts and where it reaches full power |
+| **Target** | The temperature the aquaero tries to hold with **Target temperature** |
+| **Hysteresis** | A temperature difference. In °F it is only multiplied by 1.8. |
+| A dash | No fan on that sensor uses the value, or the device stores none. |
+| **Unknown** | The device stores something Coldplate has no meaning for. The number helps in a device report. |
+
+The temperatures belong to the sensor, so all fans that follow it share them.
+Coldplate shows no expected power and does not say which of two sensors
+leads. It does not know what a fan does without its sensor. Check such a fan
+on the device.
+
+### If no values appear
+
+The page says why:
 
 - Coldplate waits for two matching reports after a start or a replug.
 - Values disappear after 10 s without a readable report.

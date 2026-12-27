@@ -63,7 +63,7 @@ writes. Flatpak can miss host programs.
 | aquaero raw outputs | **Outputs** → **Other Outputs** and `coldplatectl aquaero status --serial NUMBER` show three LED channels, the relay and two power outputs. The numbers follow the USB report. Physical order, units and relay polarity are unconfirmed. These readings cannot feed software sensors or OCTO overrides directly. |
 | aquastream ULTIMATE fan readings | `coldplatectl aquastream-ultimate status` shows raw torque and output. Their units are unknown. Check fan speed to see if the fan is turning. The two raw numbers cannot directly feed software sensors or OCTO overrides. |
 | USB settings have no effect | An aquaero on aquabus can control OCTO, QUADRO or D5 NEXT outputs. Check assignments before changing any bus address. USB cannot tell which address is free. [Matching fan readings](devices/quadro-protocol.md#aquabus) alone cannot confirm a connection. Check the cable. |
-| Linux fan controls | On D5 NEXT, `pwm1` is the pump. On aquaero, `pwmN` changes preset N, potentially affecting several fans and moving output N onto it. A driver mode change can clear speed regulation. |
+| Linux fan controls | On OCTO, QUADRO and D5 NEXT, `pwmN` acts only in power-preset mode. On D5 NEXT, `pwm1` is the pump. On aquaero, `pwmN` changes preset N, potentially affecting several fans and moving output N onto it. A driver mode change can clear speed regulation. |
 | Missing aquaero in `sensors` and Coldplate | Check the kernel and driver advice in `coldplatectl probe` on the host. Removing the driver removes readings and fan controls for all its devices. Never do this if cooling depends on them. |
 | Repeated “Broken pipe” | Secure cooling first. Stop competing writers. The device may need a full power cycle. |
 
@@ -98,7 +98,7 @@ Two services would compete. First switch off login start and choose
 | Package | Unit settings |
 |---|---|
 | Native | Keep `coldplated` on the service's `PATH`. |
-| AppImage | Set `ExecStart=/path/to/Coldplate-0.9.0-x86_64.AppImage coldplated run`. |
+| AppImage | Set `ExecStart=/path/to/Coldplate-0.10.0-x86_64.AppImage coldplated run`. |
 | Flatpak | Set `ExecStart=flatpak run --command=coldplated io.github.sknowledge1.Coldplate run` and `Type=simple`. Remove `WatchdogSec` and `Restart`: the Flatpak restarts its service itself. Stop it with **Quit Coldplate** in the tray or **Stop** in the window. `systemctl stop` does not reach it. |
 
 This unit starts before the desktop, so hotkeys may not reach it. Bind the
@@ -334,7 +334,7 @@ Open one and choose **Ask for This Page**. The device report then names it.
 | OCTO | Only the OCTO imports backups from the Windows software. The Windows software cannot read Coldplate's device backups. |
 | QUADRO | No profile switching, effects beyond the six recorded, or non-temperature feeds. |
 | aquaero 5 and 6 | No general restore, aquabus setup, alarm edits or PID tuning. Fans cannot move to a two-point controller. |
-| aquaero 4 | Readings and sensor names, never tried on a real unit. **Set power** is a stored setting, not a measured output. It is for display, logs and notices and controls nothing in Coldplate. See [aquaero 4](devices/guide/aquaero.md#aquaero-4). |
+| aquaero 4 | Readings, [what controls each fan](devices/guide/aquaero.md#what-controls-a-fan) and sensor names, never tried on a real unit. Only sensor names can be changed. **Set power** is a stored setting, not a measured output. It is for display, logs and notices and controls nothing in Coldplate. See [aquaero 4](devices/guide/aquaero.md#aquaero-4). |
 | D5 NEXT | No changes to temperature sources. No flow calibration. No software feeds. Lighting covers only the pump's own LEDs, with 14 effects. The other seven controllers and the LED ranges cannot be changed. |
 | high flow NEXT and farbwerk 360 | No device profiles or software feeds. |
 | AMPINEL | Readings only. The six channel numbers follow report order. Their physical positions are unknown. No alarm or protection settings. |
@@ -536,5 +536,6 @@ can lack names or structure. Never rely on spoken readings for cooling.
 The [device collector](https://github.com/sknowledge1/Coldplate_collector#terminal) also runs in a terminal.
 
 Tab reaches controls. Use Space or Return to activate, arrows to adjust
-and Esc to dismiss. Zoom with Ctrl+mouse wheel and reset with Ctrl+0.
-Change shortcuts in Settings.
+and Esc to dismiss. A number or text you type counts when you press Return
+or Tab or click anywhere else. Esc puts the old value back. Zoom with
+Ctrl+mouse wheel and reset with Ctrl+0. Change shortcuts in Settings.

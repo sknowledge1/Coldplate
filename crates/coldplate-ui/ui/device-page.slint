@@ -12,6 +12,7 @@ import { AmpinelReadingsPage } from "ampinel.slint";
 import { PoweradjustReadingsPage } from "poweradjust3.slint";
 import { LeakReadingsPage } from "leakshield.slint";
 import { AquaeroPages } from "aquaero.slint";
+import { Aquaero4Controllers } from "aquaero4.slint";
 import { PageArea } from "workflow-lighting.slint";
 import { AquaeroDraft } from "aquaero-parts.slint";
 import { AquaeroFollow } from "aquaero-follow.slint";
@@ -177,6 +178,8 @@ export component OtherDevicePage inherits Rectangle {
             page-top: root.absolute-position.y;
             page-height: root.absolute-position.y + root.height;
         }
+
+        if root.device.aquaero4 && root.showing && App.other-view == DeviceView.controllers: Aquaero4Controllers { device: root.device; room: root.width - 2 * Theme.page-margin; }
 
         if root.pump: PumpReadingsPage { serial: root.device.serial; narrow: root.narrow; room: root.width - 2 * Theme.page-margin; }
         if !root.pump && root.device.d5next && App.service-connected && App.other-view == DeviceView.sensors: PumpSensors { serial: root.device.serial; room: root.width - 2 * Theme.page-margin; }

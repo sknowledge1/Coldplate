@@ -1,25 +1,13 @@
 use std::fmt::Write as _;
 
-use clap::Subcommand;
 use coldplate_device::farbwerk_usb::FarbwerkUsb;
 use coldplate_i18n::{tr, trf};
 use coldplate_proto::versions;
 
+use crate::readings::temperature;
 use crate::{CommandResult, STATUS_TIMEOUT, firmware_note, print};
 
-#[derive(Subcommand)]
-pub enum Command {
-    #[command(about = "Read four temperatures and the red, green and blue levels of each output")]
-    Status,
-}
-
-pub fn run(serial: Option<&str>, command: Command) -> CommandResult {
-    match command {
-        Command::Status => status(serial),
-    }
-}
-
-fn status(serial: Option<&str>) -> CommandResult {
+pub fn status(serial: Option<&str>) -> CommandResult {
     let device = FarbwerkUsb::open(serial, coldplate_ipc::udev::how_to_install)?;
     let status = device.read_status(STATUS_TIMEOUT)?;
     // i18n: printed by coldplatectl; {0} is a device node such as /dev/hidraw3
@@ -39,11 +27,7 @@ fn status(serial: Option<&str>) -> CommandResult {
     )?;
     for (index, input) in status.temperatures_centidegrees.into_iter().enumerate() {
         let name = trf("Temperature {0}", &[&(index + 1)]);
-        let value = input.map_or_else(
-            || tr("no value"),
-            |v| format!("{:.2} °C", f32::from(v) / 100.0),
-        );
-        writeln!(text, "{name}: {value}")?;
+        writeln!(text, "{name}: {}", temperature(input))?;
     }
     for (index, rgb) in status.rgb_decipercent.into_iter().enumerate() {
         let output = index + 1;

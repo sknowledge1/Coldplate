@@ -280,6 +280,7 @@ impl Controller {
         app.set_monitor_boards(self.play.service.monitor.boards);
         if let (Some(device), Some(status)) = (&selected, &aquaero4) {
             rows = self.aquaero4_readings(&device.prefix, status);
+            self.refresh_aquaero4_page(device, status);
         } else if let Some(device) = selected.as_ref().filter(|device| device.hwmon) {
             if self.play.service.monitor.boards && !device.prefix.is_empty() {
                 rows = self.kernel_readings(&device.prefix);

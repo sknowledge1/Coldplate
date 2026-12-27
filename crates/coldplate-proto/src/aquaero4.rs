@@ -1,4 +1,6 @@
 pub use crate::catalogue::aquaero_4::USB_PRODUCT_ID;
+pub mod controllers;
+
 use std::fmt;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::RangeInclusive;
