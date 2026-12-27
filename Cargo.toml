@@ -33,7 +33,6 @@ coldplate-engine = { path = "crates/coldplate-engine" }
 [profile.release]
 lto = "thin"
 codegen-units = 1
-strip = "debuginfo"
 overflow-checks = true
 
 [profile.release.package."*"]

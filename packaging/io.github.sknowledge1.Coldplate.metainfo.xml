@@ -74,18 +74,6 @@
   <url type="help">https://github.com/sknowledge1/Coldplate/blob/main/docs/01_user-guide.md</url>
   <url type="translate">https://github.com/sknowledge1/Coldplate/blob/main/docs/07_translating.md</url>
   <url type="contribute">https://github.com/sknowledge1/Coldplate/blob/main/CONTRIBUTING.md</url>
-  <categories>
-    <category>System</category>
-    <category>Monitor</category>
-  </categories>
-  <keywords>
-    <keyword>fan</keyword>
-    <keyword>pump</keyword>
-    <keyword>cooling</keyword>
-    <keyword>temperature</keyword>
-    <keyword>water</keyword>
-    <keyword>octo</keyword>
-  </keywords>
   <screenshots>
     <screenshot type="default">
       <caption>Overview page with the device's readings and charts</caption>

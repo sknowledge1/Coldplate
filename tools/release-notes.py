@@ -7,8 +7,8 @@ USAGE = """usage: python3 tools/release-notes.py VERSION
 
 Prints the GitHub release notes of a version, made from its entry in CHANGELOG.md.
 
-    python3 tools/release-notes.py 0.2.0 > notes.md
-    gh release edit v0.2.0 --notes-file notes.md"""
+    python3 tools/release-notes.py 0.8.0 > notes.md
+    gh release edit v0.8.0 --notes-file notes.md"""
 REPO = "https://github.com/sknowledge1/Coldplate"
 
 INTRO = (
@@ -29,24 +29,17 @@ def entry(version):
 
 
 def downloads(version):
-    numbers = tuple(int(part) for part in re.match(r"(\d+)\.(\d+)\.(\d+)", version).groups())
-    named = numbers > (0, 6, 1)
-    image = f"Coldplate-{version}-x86_64.AppImage" if named else "Coldplate-x86_64.AppImage"
-    flatpak = f"Coldplate-{version}.flatpak" if named else "Coldplate.flatpak"
-    sums = f"Coldplate-{version}-SHA256SUMS" if named else "SHA256SUMS"
-    lines = [
+    image = f"Coldplate-{version}-x86_64.AppImage"
+    flatpak = f"Coldplate-{version}.flatpak"
+    sums = f"Coldplate-{version}-SHA256SUMS"
+    return "\n".join([
         f"- `{image}`: make it executable and run it; `--install-udev-rule` allows access to the device once."
-        + (" It updates itself." if numbers >= (0, 1, 2) else ""),
+        " It updates itself.",
         f"- `{flatpak}`: `flatpak install --user {flatpak}`.",
-    ]
-    if numbers >= (0, 1, 2):
-        lines.append(f"- `{image}.zsync`: for AppImageUpdate.")
-    if numbers > (0, 3, 1):
-        lines.append(f"- `{image}.cdx.json`: what the AppImage is built from, as a CycloneDX SBOM.")
-    lines.append(f"- `{sums}`: checksums.")
-    if numbers > (0, 2, 0):
-        lines.append(f"- `{sums}.minisig`: their signature, for the key in `packaging/release-key.pub`.")
-    return "\n".join(lines)
+        f"- `{image}.zsync`: for AppImageUpdate.",
+        f"- `{sums}`: checksums.",
+        f"- `{sums}.minisig`: their signature, for the key in `packaging/release-key.pub`.",
+    ])
 
 
 def main():
