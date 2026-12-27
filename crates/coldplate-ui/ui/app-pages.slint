@@ -458,6 +458,7 @@ export component ServicePage inherits Rectangle {
 
             if !App.separate-octo && Play.boot-state != "manual": HorizontalLayout {
                 alignment: start;
+                spacing: 6px;
                 Toggle {
                     text: @tr("Start the service before login");
                     on: root.boot-installed;

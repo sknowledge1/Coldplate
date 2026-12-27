@@ -19,6 +19,10 @@ if [ -f "$rule" ] && grep -q "^# Coldplate $uid " "$rule"; then own=true; fi
 linked=false
 if [ "$(readlink "$link" || :)" = ../coldplated.service ]; then linked=true; fi
 
+as_root() {
+    printf 'set -- %s\n%s\n' "$2" "$3" | pkexec sh -s "$1"
+}
+
 manual=false
 if [ -e /etc/udev/rules.d/71-coldplate-group.rules ] ||
     grep -Eq 'GROUP[[:space:]]*[:+]?=' /etc/udev/rules.d/70-coldplate.rules 2>/dev/null; then
@@ -55,7 +59,7 @@ case "$1" in
             if [ "$unit" -ef "$tmp" ]; then rm "$unit"; fi
             exit 78
         fi
-        pkexec sh -c "$2" coldplate-access enable || {
+        as_root "$4" enable "$2" || {
             code=$?
             if [ "$unit" -ef "$tmp" ]; then rm "$unit"; fi
             exit "$code"
@@ -63,7 +67,7 @@ case "$1" in
         ln -sT ../coldplated.service "$link"
         ;;
     disable|keep)
-        if "$own"; then pkexec sh -c "$2" coldplate-access "$1"; fi
+        if "$own"; then as_root "$4" "$1" "$2"; fi
         if "$linked" && { "$managed" || { "$own" && [ ! -e "$unit" ]; }; }; then rm "$link"; fi
         if "$managed"; then rm "$unit"; fi
         ;;

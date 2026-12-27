@@ -1,12 +1,17 @@
 use std::path::Path;
 use std::process::Command;
 
-use crate::access::{Refused, outcome};
+use crate::access::{Refused, outcome, reason};
+use crate::i18n::tr_later;
 use crate::package::Kind;
 use crate::service_start::beside;
 
 const ACCESS: &str = include_str!("boot-access.sh");
 const SETUP: &str = include_str!("boot-unit.sh");
+// i18n: The system's password window shows this. Use at most 60 bytes, or the English text appears.
+const START: &str = tr_later("Coldplate: start the service before login");
+// i18n: The system's password window shows this. Use at most 60 bytes, or the English text appears.
+const REMOVE: &str = tr_later("Coldplate: remove startup before login");
 
 pub enum Error {
     Folder,
@@ -92,10 +97,11 @@ pub fn run(action: Action) -> Result<String, Error> {
             if kind != Some(Kind::Flatpak) && !executable(&path) {
                 return Err(Error::Folder);
             }
-            command.args(["enable", ACCESS, &text]);
+            command.args(["enable", ACCESS, &text, &reason(START)]);
         }
         Action::Disable { keep_linger } => {
-            command.args([if keep_linger { "keep" } else { "disable" }, ACCESS]);
+            let mode = if keep_linger { "keep" } else { "disable" };
+            command.args([mode, ACCESS, "", &reason(REMOVE)]);
         }
     }
     let output = command
