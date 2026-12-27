@@ -114,6 +114,7 @@ fn device_pages(product: u16) -> &'static [(crate::DeviceView, &'static str)] {
         devices::AQUAERO_4 => &[
             (DeviceView::Sensors, SENSORS),
             (DeviceView::Controllers, CONTROLLERS),
+            (DeviceView::Alarms, ALARMS),
             (DeviceView::Details, SYSTEM),
         ],
         coldplate_proto::farbwerk360::USB_PRODUCT_ID => &[
@@ -505,6 +506,10 @@ impl Controller {
                     pages: pages.as_slice().into(),
                     aquaero,
                     aquaero4: aquaero4.is_some(),
+                    aquaero4_alarms: aquaero4
+                        .filter(|_| seen.reading.is_empty())
+                        .and_then(|status| self.aquaero4_alarms(&prefix, status))
+                        .unwrap_or_default(),
                     aquaero4_page: aquaero4
                         .map(|status| self.aquaero4_page(&prefix, status))
                         .unwrap_or_default(),
@@ -631,6 +636,7 @@ impl Controller {
                             | crate::DeviceView::Display
                             | crate::DeviceView::Profiles
                     ))
+                    || (device.aquaero4 && view == crate::DeviceView::Alarms)
                     || (device.xt
                         && matches!(
                             view,

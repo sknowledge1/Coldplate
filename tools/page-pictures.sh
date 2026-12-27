@@ -47,7 +47,7 @@ if [ -z "$pages" ]; then
     pages+=" aquaero aquaero-overview aquaero-sensors aquaero-details
         aquaero-pair-overview aquaero-pair-outputs aquaero-pair-controllers
         aquaero-shared-preset aquaero-shared-assignment aquaero-shared-target aquaero-shared-curve
-        aquaero4 aquaero4-sensors aquaero4-controllers aquaero4-details aquaero4-overview
+        aquaero4 aquaero4-sensors aquaero4-controllers aquaero4-alarms aquaero4-details aquaero4-overview
         aquaduct-iii aquaduct-iv tubemeter multiswitch
         farbwerk-usb-sensors farbwerk-usb-details farbwerk-usb-overview
         highflow-usb-sensors highflow-usb-details highflow-usb-overview mps-sensors mps-details
@@ -66,6 +66,9 @@ draw() {
     local file design args home
     read -r file design args <<< "$1"
     read -ra args <<< "$args"
+    if [[ "$file" == aquaero4-alarms ]]; then
+        export COLDPLATE_DEMO_AQUAERO4=alarm
+    fi
     file="$out/$file-$design.png"
     home="$(mktemp -d -p "$work")"
     if ! env XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" \
@@ -91,6 +94,7 @@ for page in $pages; do
         aquaero4) args=(--page other-device --other 13 --size 1350x880) ;;
         aquaero4-sensors) args=(--page sensors --other 13 --size 1350x1080) ;;
         aquaero4-controllers) args=(--page controllers --other 13 --size 1350x880) ;;
+        aquaero4-alarms) args=(--page alarms --other 13 --size 1350x1080) ;;
         aquaero4-details) args=(--page system --other 13 --size 1350x850) ;;
         aquaero4-overview) args=(--page overview --other 13 --size 1350x910) ;;
         aquaduct-iii) args=(--page other-device --other 14 --size 1350x880) ;;

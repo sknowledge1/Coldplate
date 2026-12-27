@@ -139,6 +139,29 @@ Coldplate shows no expected power and does not say which of two sensors
 leads. It does not know what a fan does without its sensor. Check such a fan
 on the device.
 
+### aquaero 4 alarms
+
+Open **Alarms** to see what the aquaero reports. Check its display too.
+No real aquaero 4 was tested. Coldplate cannot switch alarms on or off.
+
+- **On** means the source is selected. The master switch can still be off.
+  **Reported** marks an alarm the device reports, even with that switch off.
+- All temperature sensors share one alarm. The aquaero does not say which
+  sensor raised it. A disconnected sensor stays listed if it has a limit.
+- Flow 2 has no reading because its scale is uncertain. For flow, fill level
+  and wave, **Set on the device** means the limit is nonzero.
+- **Emergency Shutdown** shows how long the aquaero waits and how long
+  it switches the relay. Whether the computer shuts down depends on the wiring.
+- **Last Alarms** uses the device clock. The order is unknown.
+
+Choose **Alarm word** under the aquaero 4 for a log or rule. A value above
+zero means at least one alarm is reported. A missing report leaves a gap.
+Coldplate sends no notification unless you set one up.
+
+To see a temperature alarm without hardware, run
+`COLDPLATE_DEMO_AQUAERO4=alarm coldplate --demo --page alarms --other 13`.
+The ordinary demo starts without a reported alarm.
+
 ### If no values appear
 
 The page says why:

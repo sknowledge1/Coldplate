@@ -241,3 +241,70 @@ fn an_old_query_cannot_approve_the_more_recent_read() {
     assert_eq!(review(&mut settings, "one", 1, 10), None);
     assert_eq!(review(&mut settings, "one", 1, 11), None);
 }
+
+#[test]
+fn a_checked_write_is_told_once_to_who_is_still_there_and_stays_busy_until_the_answer() {
+    enum Then {
+        Stays,
+        Leaves,
+        Unplugs,
+    }
+    let told = |settings: &mut Requests<u8>| {
+        let mut answers = Vec::new();
+        settings.answers(
+            &mut answers,
+            |serial, query, result| Event::Failed {
+                message: format!("{serial} {query} {result:?}"),
+            },
+            || "changed".into(),
+            || "unconfirmed".into(),
+        );
+        answers
+    };
+    let failed = |message: &str| Event::Failed {
+        message: message.into(),
+    };
+    for then in [Then::Stays, Then::Leaves, Then::Unplugs] {
+        let mut settings = Requests::<u8>::default();
+        let request = settings
+            .request(1, found("one"), 7, Operation::Write, String::new)
+            .unwrap()
+            .unwrap();
+        let written = Arc::clone(&request.written);
+        let (finish, finished) = std::sync::mpsc::channel();
+        request
+            .spawn(move |_, _| {
+                finished.recv().unwrap();
+                Ok(5)
+            })
+            .unwrap();
+        assert!(told(&mut settings).is_empty());
+        written.store(true, Ordering::Relaxed);
+        let last = match then {
+            Then::Stays => {
+                let serial = "one".into();
+                let early = Event::SettingsWritten { serial, query: 7 };
+                assert_eq!(told(&mut settings), [(1, early)]);
+                (1, failed("one 7 Ok(5)"))
+            }
+            Then::Leaves => {
+                settings.left(1);
+                (NOBODY, failed("one 0 Ok(5)"))
+            }
+            Then::Unplugs => {
+                settings.look::<Status>(&[]);
+                (1, failed("one 7 Err(\"unconfirmed\")"))
+            }
+        };
+        assert!(told(&mut settings).is_empty());
+        for operation in [Operation::Read, Operation::Write] {
+            let next = settings.request(1, found("one"), 8, operation, || "busy".into());
+            assert_eq!(next.err().as_deref(), Some("busy"));
+        }
+        finish.send(()).unwrap();
+        while !settings.jobs["one"].worker.as_ref().unwrap().is_finished() {
+            std::thread::yield_now();
+        }
+        assert_eq!(told(&mut settings), [last]);
+    }
+}

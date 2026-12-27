@@ -22,9 +22,11 @@ fn click(app: &AppWindow, position: LogicalPosition) {
     let window = app.window();
     window.dispatch_event(WindowEvent::PointerMoved { position });
     window.dispatch_event(WindowEvent::PointerPressed { position, button });
-    app.global::<Press>().invoke_at(position.x, position.y);
+    let press = app.global::<Press>();
+    press.invoke_at(position.x, position.y);
     update_timers_and_animations();
-    if !app.global::<Octo>().get_alarm_question().is_empty() && !app.global::<Press>().get_held() {
+    press.set_asking(!app.global::<Octo>().get_alarm_question().is_empty());
+    if press.get_asking() && !press.get_held() {
         window.dispatch_event(WindowEvent::PointerExited);
     }
     window.dispatch_event(WindowEvent::PointerReleased { position, button });
@@ -171,7 +173,7 @@ fn a_typed_value_stays_with_its_block() {
 }
 
 #[test]
-fn a_switch_is_still_clicked_when_the_page_moves_or_a_question_opens() {
+fn a_click_still_counts_when_the_page_moves_or_a_question_opens() {
     let app = open();
     app.window().set_size(LogicalSize::new(1600.0, 2000.0));
     let octo = app.global::<Octo>();
@@ -191,28 +193,59 @@ fn a_switch_is_still_clicked_when_the_page_moves_or_a_question_opens() {
     let (seen, weak) = (Rc::clone(&heard), app.as_weak());
     octo.on_set_fan(move |_, key, value| {
         seen.borrow_mut().push((key.to_string(), value));
+        let app = weak.unwrap();
+        let press = app.global::<Press>();
         let mut fan = fans.row_data(0).expect("the fan");
         if key != "minimum-power" {
-            assert!(!weak.unwrap().global::<Press>().get_held());
+            assert!(!press.get_held());
+            if press.get_follow() != 0 {
+                press.set_second(true);
+                app.global::<Octo>().set_alarm_question("Second".into());
+            }
             return;
         }
         if fan.pump {
-            weak.unwrap()
-                .global::<Octo>()
-                .set_alarm_question("Review".into());
+            press.set_second(false);
+            app.global::<Octo>().set_alarm_question("Review".into());
         } else {
             (fan.min_power, fan.can_stop, fan.pump) = (value, value == 0, value == 0);
             fans.set_row_data(0, fan);
         }
     });
+    let seen = Rc::clone(&heard);
+    octo.on_copy_fan_to_profiles(move |_| seen.borrow_mut().push(("copy".into(), 0)));
+    let (seen, weak) = (Rc::clone(&heard), app.as_weak());
+    octo.on_confirm_alarm_change(move || {
+        seen.borrow_mut().push(("yes".into(), 0));
+        let app = weak.unwrap();
+        app.global::<Octo>().set_alarm_question("".into());
+        let press = app.global::<Press>();
+        press.set_follow(press.get_waiting());
+        press.set_waiting(0);
+    });
+    let weak = app.as_weak();
+    octo.on_cancel_alarm_change(move || {
+        let app = weak.unwrap();
+        app.global::<Octo>().set_alarm_question("".into());
+    });
     show(&app, Page::Fans);
-    for typed in ["2000", "0", "3000"] {
+    let hold = "Never go below the minimum";
+    let copy = "Copy to the Other Device Profiles\u{2026}";
+    let (yes, no, round) = ("\t ", "\u{1b}", "\t\t\t\u{19}\n");
+    for (typed, label, keys, last, expected) in [
+        ("2000", hold, "", "", "hold-minimum-power"),
+        ("0", hold, "", "", "hold-minimum-power"),
+        ("3000", "Power preset", no, "", ""),
+        ("3100", hold, yes, round, "yes hold-minimum-power yes"),
+        ("3200", copy, yes, "", "yes copy"),
+        ("3300", "Power preset", yes, no, "yes mode"),
+    ] {
         let field = ElementHandle::find_by_accessible_label(&app, "Minimum power in %")
             .nth(1)
             .expect("the field")
             .absolute_position();
         let field = LogicalPosition::new(field.x + 15.0, field.y + 10.0);
-        let switch = at(&app, "Never go below the minimum");
+        let target = at(&app, label);
         click(&app, field);
         app.window().dispatch_event(WindowEvent::KeyPressed {
             text: slint::platform::Key::End.into(),
@@ -221,14 +254,17 @@ fn a_switch_is_still_clicked_when_the_page_moves_or_a_question_opens() {
             type_in(&app, "\u{8}");
         }
         type_in(&app, typed);
-        click(&app, switch);
-        let expected = [
-            (
-                "minimum-power".to_string(),
-                typed.parse().expect("a number"),
-            ),
-            ("hold-minimum-power".to_string(), 0),
-        ];
-        assert_eq!(heard.borrow_mut().drain(..).collect::<Vec<_>>(), expected);
+        click(&app, target);
+        type_in(&app, keys);
+        update_timers_and_animations();
+        if !last.is_empty() {
+            assert_eq!(octo.get_alarm_question(), "Second");
+            type_in(&app, last);
+        }
+        assert_eq!(octo.get_alarm_question(), "");
+        let heard: Vec<_> = heard.borrow_mut().drain(..).collect();
+        assert_eq!(heard[0], ("minimum-power".into(), typed.parse().unwrap()));
+        let names: Vec<_> = heard[1..].iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(names.join(" "), expected);
     }
 }
