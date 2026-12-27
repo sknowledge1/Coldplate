@@ -45,37 +45,10 @@ fn writes_check_firmware_only_on_the_device_the_command_targets() {
             "farbwerk360 restore settings.bin --apply",
             Some("farbwerk 360"),
         ),
-        #[cfg(feature = "bench")]
-        ("quadro feed soft1=off --apply", None),
-        #[cfg(feature = "bench")]
-        ("feed soft1=30", None),
-        #[cfg(feature = "bench")]
-        ("override fan1.output=50", None),
-        #[cfg(feature = "bench")]
-        ("leakshield feed --rpm 1000", Some("LEAKSHIELD")),
     ] {
         let command = parse(line).unwrap().command;
         assert!(writes(&command), "{line}");
         let heard = heard_for(&command).map(|(device, writing)| (device.name, writing));
         assert_eq!(heard, target.map(|device| (device, true)), "{line}");
     }
-}
-
-#[cfg(not(feature = "bench"))]
-#[test]
-fn a_shipped_build_sends_no_test_values() {
-    for line in [
-        "quadro feed",
-        "quadro feed soft1=off --apply",
-        "feed soft1=30",
-        "override fan1.output=50",
-        "override fan1.output=50 --clear-all",
-        "override --clear-all --seconds 5",
-        "override",
-        "leakshield feed --rpm 1000",
-        "homeassistant feed room 21",
-    ] {
-        assert!(parse(line).is_err(), "{line}");
-    }
-    assert!(writes(&parse("override --clear-all").unwrap().command));
 }

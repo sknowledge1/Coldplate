@@ -9,7 +9,7 @@ options.
 | Package | Start it with |
 |---|---|
 | Native | `coldplatectl` |
-| AppImage | `./Coldplate-0.9.0-x86_64.AppImage coldplatectl` |
+| AppImage | `./Coldplate-0.10.0-x86_64.AppImage coldplatectl` |
 | Flatpak | `flatpak run --command=coldplatectl io.github.sknowledge1.Coldplate` |
 
 ```sh
@@ -138,7 +138,7 @@ refuses a field the effect hides and flag bits outside its switches.
 |---|---|
 | Numbering | The `first-led` setting starts at 0 here, on QUADRO and on high flow NEXT. The window starts at 1. Outputs here also start at 0. |
 | `copy-effect` | Takes source then destination controller, 1–20. Preview before applying. |
-| `duplicate-controller 2`, `remove-controller 7` | Preview a copy or removal. Add `--apply` to save. To undo, preview `restore FILE` with that unit’s kept copy. |
+| `duplicate-controller 2`, `remove-controller 7` | Preview a copy or removal. Add `--apply` to save. To undo, preview `restore FILE` with the copy kept before it. |
 | `move-controller` | `farbwerk360 --serial NUMBER move-controller 2 --strip 2 --first-led 9` previews controller 2 on RGBpx 3 at LEDs 10–24. Check overlaps. Add `--apply` to write and save. Keep the backup for recovery. |
 | JSON restore | One page uses a compatible service when one runs, otherwise it goes directly. `restore FILE --page rgbpx` puts back the next controller a JSON backup of this unit holds. |
-| Raw restore | The unit’s own kept copy can also undo one duplication, removal or put-back without `--unknown-bytes`. Leave it in its original folder. |
+| Raw restore | A file that undoes exactly one duplication, removal or put-back and changes nothing else needs no `--unknown-bytes`, wherever it lies. To undo a put-back, what the file holds for that controller must also equal what removing it leaves. To undo a duplication, what the file holds for the unused controller is written too. The preview lists it. |

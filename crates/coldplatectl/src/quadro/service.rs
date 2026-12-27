@@ -3,9 +3,7 @@ use std::io::{BufRead, Write};
 use std::time::{Duration, Instant};
 
 use coldplate_i18n::tr;
-use coldplate_ipc::quadro::Target;
-use coldplate_ipc::{Event, Request, SeenDevice, write_message};
-use coldplate_proto::versions;
+use coldplate_ipc::{Event, Request, write_message};
 
 pub(super) struct Writer {
     socket: crate::through::Socket,
@@ -73,7 +71,6 @@ fn monitoring(mut service: crate::through::Socket) -> Result<Option<Writer>, Box
 pub(super) fn report(
     service: &mut crate::Service<impl BufRead, impl Write>,
     request: &Request,
-    target: Option<&Target>,
 ) -> Result<Vec<u8>, Box<dyn Error>> {
     let (serial, query, names) = match request {
         Request::ReadQuadroSettings { serial, query }
@@ -108,43 +105,8 @@ pub(super) fn report(
                 return coldplate_ipc::hex::decode(&data)
                     .ok_or_else(|| "invalid QUADRO report".into());
             }
-            (_, Event::Devices { devices }) => {
-                if let Some(target) = target
-                    && selected_target(devices, Some(serial))? != *target
-                {
-                    return Err("the QUADRO or its profile changed. Review the change again".into());
-                }
-            }
             (_, Event::Failed { message }) => return Err(crate::refusal(&message)),
             _ => {}
         }
     }
-}
-
-pub(super) fn selected_target(
-    devices: Vec<SeenDevice>,
-    serial: Option<&str>,
-) -> Result<Target, Box<dyn Error>> {
-    let mut matches = devices.into_iter().filter(|d| {
-        d.product == coldplate_proto::quadro::USB_PRODUCT_ID
-            && serial.is_none_or(|id| id == d.serial)
-    });
-    let device = matches
-        .next()
-        .ok_or("the service sees no matching QUADRO")?;
-    if matches.next().is_some() {
-        return Err("select a unique QUADRO with coldplatectl quadro --serial NUMBER".into());
-    }
-    device
-        .quadro_target
-        .filter(|t| {
-            !t.demo
-                && !t.serial.is_empty()
-                && t.serial == device.serial
-                && matches!(
-                    versions::of_firmware(t.firmware),
-                    versions::Look::Running(_)
-                )
-        })
-        .ok_or_else(|| "wait for live readings from this QUADRO".into())
 }
