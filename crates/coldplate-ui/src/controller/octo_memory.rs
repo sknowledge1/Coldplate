@@ -227,7 +227,7 @@ impl Controller {
             return;
         }
         let launched = std::env::current_exe().and_then(|exe| {
-            let mut command = std::process::Command::new(exe);
+            let mut command = coldplate_ipc::package::own_program(exe);
             if self.demo_telemetry.is_some() {
                 command.arg("--demo");
             }

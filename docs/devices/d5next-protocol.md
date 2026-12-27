@@ -10,7 +10,7 @@ Coldplate has no hardware test. A wrong write can stop coolant flow.
 | Kernel `aquacomputer_d5next` and [out-of-tree driver](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon) `9ae7fd5`, `re-docs/PROTOCOLS.md` | Coolant offset and range, fan power, curves, status length and supplies. Flow in `264d57c`. [PR 76](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/76) `8522b60` reports alarms. Its author tested only `0x324`. |
 | [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) `9e2d677` (`D5Next.cs`), [liquidctl](https://github.com/liquidctl/liquidctl) `292dc56` (`aquacomputer.py`) | Status length, voltages, flow |
 | [daisyloop](https://github.com/AAPPHH/daisyloop) `b7c4072849`, `snapshot/d5-control.md` | Writes confirmed the targets `0x46` (fan) and `0x9B` (pump). The pump ran at 4786–4821 rpm at 100%, 2570 rpm at 19.8% and near 1835 rpm at about 15%. 0% was not measured |
-| [Recording](https://github.com/sknowledge1/virtual_devices/pull/15) `83679d2`, `fixtures/d5next-1027` | An owner used every page of the Windows software. It read a real D5 NEXT on firmware 1027, but its writes went to a copy. It shows which bytes a setting changes, and nothing about how the pump reacts |
+| [Recording](https://github.com/sknowledge1/virtual_devices/tree/main/fixtures/d5next-1027), `fixtures/d5next-1027` | An owner used every page of the Windows software. It read a real D5 NEXT on firmware 1027, but its writes went to a copy. It shows which bytes a setting changes, and nothing about how the pump reacts |
 | [aquapx](https://github.com/hirparak/aquapx) `5810f1e`, `re/PROTOCOL.md` and [driver](https://github.com/hirparak/aquapx/blob/5810f1e/internal/aqua/d5next.go) | Lighting and effects |
 
 open-aqua's section 7.1 still gives the obsolete controller bases `0x36`
@@ -51,7 +51,7 @@ Shared HID feature, 809 bytes.
 
 | Base | Fields |
 |---|---|
-| `0x01` | Word `0x0003`, structure version **assumed**, in a [recording](https://github.com/sknowledge1/virtual_devices/pull/15) of firmware 1027. The device collector tests no pump with another one |
+| `0x01` | Word `0x0003`, structure version **assumed**, in a [recording](https://github.com/sknowledge1/virtual_devices/tree/main/fixtures/d5next-1027) of firmware 1027. The device collector tests no pump with another one |
 | `0x06`, `0x07` | Display units. Temperature 0 °C, 1 °F. Flow 0 litres, 4 imperial gallons, 2 US gallons (recording) |
 | `0x09`, `0x0A` | Seconds per page 3..29, 30 changes pages by hand. Four bytes of pages: bits 0..14 device information, pump speed/flow, pump power, pump speed/coolant, fan power/speed, fan voltage/power, fan speed/coolant, pump/fan speed, pump/fan power, pump/fan output, coolant/flow, charts 1..4. Bit 30 fan summary, 31 pump summary (recording) |
 | `0x12`, `0x13`, `0x18` | Brightness 0 high, 1 medium, 2 low. Idle brightness, also 3 off. Flags 0 rotate, 1 touch, 3 auto invert off, 4 keys off (recording). Flag 2 invert **assumed** from the high flow NEXT, greyed out in the recording |
@@ -90,7 +90,7 @@ A page edit changes only these fields and the checksum.
 |---|---|
 | Sensors | `0x2D..2E` offset, ±15 K. `0x29..2A` flow sensor, only the eight counts above. `0x2B..2C` flow correction, ±25 %. Another stored count stays until a sensor is chosen, and only this pump's undo files or a profile bring it back. All three share one undo file. |
 | Profile | The whole stored report, with its number at `0x326` |
-| Alarms | `0x320` bits 0..3, 14 and 15, `0x322..323` flow limit 0..300 l/h, `0x324..325` coolant limit. A flow or fan alarm needs a reading that would not raise it at once. A raised flow, coolant or fan alarm does not block its switch. For the coolant limit, Coldplate allows new limits of 5..50 °C. The [D5 NEXT manual](https://aquacomputer.de/tl_files/aquacomputer/downloads/manuals/D5_NEXT_english.pdf) §21.1 rates coolant at 0..50 °C. Firmware limits are unknown. Previous and original values restore 5..100 °C from this serial's and firmware's undo files only. A stored limit outside 5..100 °C blocks changes. A new coolant limit needs a clear alarm word and coolant below the active limit. Before writing and before saving, require at least 2 °C below the proposed limit. Raising above 50 °C needs coolant at most 48 °C. |
+| Alarms | `0x320` bits 0..3, 14 and 15, `0x322..323` flow limit 0..300 l/h, `0x324..325` coolant limit. A flow or fan alarm needs a reading that would not raise it at once. A raised flow, coolant or fan alarm does not block its switch. The coolant limit takes 5..100 °C, the range in the [recording](https://github.com/sknowledge1/virtual_devices/tree/main/fixtures/d5next-1027). The [D5 NEXT manual](https://aquacomputer.de/tl_files/aquacomputer/downloads/manuals/D5_NEXT_english.pdf) §21.1 rates coolant at 0..50 °C, so the review warns above 50 °C. Which limits the firmware accepts, and what a real pump does above 50 °C, is unmeasured. Previous and original values come from this serial's and firmware's undo files only. A stored limit outside 5..100 °C blocks changes. A new coolant limit needs a clear alarm word and coolant below the active limit. Before writing and before saving, require at least 2 °C below the proposed limit. Raising above 50 °C needs coolant at most 48 °C. A profile switch that changes the limit follows the same range and rules, with the coolant its own offset would give. |
 | Display | The display fields above. A field with an unknown value stays. Every page can be off, as in the recording. |
 | Fan | `0x2F` bits 0 and 1, `0x36..37` graph maximum, `0x30..35` limits and fallback, `0x41..43` mode and preset (powers 0..100%), `0x46..47` target, `0x48..51` [controller speed](#controller-speed), `0x54..95` startup and curve. Check active mode before and after, increasing active curve temperatures and QUADRO limits −50..150 °C. |
 | Pump | `0xEB..EC` target flow, `0x39..3E` minimum, maximum and fallback, `0x3F..40` graph maximum, `0x96..98` mode and preset, `0xA9..EA` startup and curve, `0x9B..9C` target, `0x9D..A6` [controller speed](#controller-speed). Driver `9ae7fd5` writes all but target, controller speed and startup. Target and startup follow the fan's layout. Same ranges and checks as Fan; no pump floor is known. The manual's §10.3 spans percent over about 2000 to 4800 rpm. Needs the window's pump confirmation. The review names the lowest output from preset, curve points, minimum, fallback and maximum. It never raises a preset to the minimum, but caps it at the maximum in case presets are clipped. Target, curve and flow modes may stop the pump: no hold minimum is known. Source and flags `0x38` stay. |
@@ -104,7 +104,7 @@ A review holds for one firmware and power-up count.
 |---|---|
 | Sensors, display, pump, fan and lighting | Nothing is written during an alarm, without a coolant reading or at the coolant limit. |
 | Alarms | The alarm word is needed before and after writing. Any alarm without a switch stops the write. |
-| Stored coolant limit outside 5..50 °C | It must match the undo files again before writing. |
+| Undo choices of the page | They must match the undo files again before writing. |
 | `no-write` error | The worker refused before sending settings. |
 | Fan or pump | Confirm the fan connector, or the lowest pump output. |
 | Flow sensor or correction in flow mode | Confirm the lowest pump output, also in a restore. |
@@ -119,6 +119,11 @@ with the offset if that changed too. In flow mode it needs
 request. With an older service the window locks the flow sensor, and
 refuses a backup or profile that would change it. How the pump reacts to
 these words is unmeasured. Coldplate does not start the flow calibration.
+
+A new coolant limit above 50 °C needs protocol 74. With an older service
+the window stops at 50 °C, asks for an update and refuses a backup's
+**Alarms** row with a higher limit. That service still restores a higher
+limit from its undo files and switches to a profile that holds one.
 
 Page restore takes only listed fields from Coldplate backups.
 For each fan or pump, a target or curve needs the same temperature
@@ -199,7 +204,7 @@ the settings report.
 | 22 | LED strip |
 | 24..31 | Software sensors 1..8 |
 
-The slots come from the [recording](https://github.com/sknowledge1/virtual_devices/pull/15)
+The slots come from the [recording](https://github.com/sknowledge1/virtual_devices/tree/main/fixtures/d5next-1027)
 of firmware 1027. The Windows software took up to 23 characters for the
 fan, pump, coolant, strip and controller 1. For the other slots that
 limit is **assumed**. The remaining slots, the character set and the two

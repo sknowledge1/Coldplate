@@ -34,7 +34,7 @@ fi
 version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')"
 comment="Coldplate $version"
 image="Coldplate-$version-x86_64.AppImage"
-files=("$image" "$image.zsync" "$image.cdx.json" "Coldplate-$version.flatpak")
+files=("$image" "$image.zsync" "Coldplate-$version.flatpak")
 sums="Coldplate-$version-SHA256SUMS"
 
 if command -v minisign >/dev/null; then

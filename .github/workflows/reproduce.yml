@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: The release's tag, such as v0.3.1
+        description: The release's tag, such as v0.8.0
         required: true
         type: string
 
@@ -32,10 +32,6 @@ jobs:
         run: |
           image="Coldplate-${TAG#v}-x86_64.AppImage"
           sums="Coldplate-${TAG#v}-SHA256SUMS"
-          if [ ! -f "dist/$image" ]; then
-            image=Coldplate-x86_64.AppImage
-            sums=SHA256SUMS
-          fi
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$sums" --dir "$RUNNER_TEMP"
           released="$(awk -v image="$image" '$2 == image { print $1 }' "$RUNNER_TEMP/$sums")"
           rebuilt="$(sha256sum "dist/$image" | cut -d ' ' -f 1)"

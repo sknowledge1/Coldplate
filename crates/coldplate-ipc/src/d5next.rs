@@ -5,7 +5,7 @@ mod profile;
 pub mod source;
 
 use coldplate_proto::d5next::{
-    ALARM_LIMIT_HIGHEST, AlarmField, Channel, DisplayField, FanField, Lowest, Mode,
+    AlarmField, COOLANT_RATED_HIGHEST, Channel, DisplayField, FanField, Lowest, Mode,
     SETTINGS_REPORT_LEN, SWITCHABLE_ALARMS, Settings, Status,
 };
 use coldplate_proto::versions::FIRST_RUNNING;
@@ -394,15 +394,18 @@ impl Snapshot {
                 "Choose a D5 NEXT alarm limit at least 2 °C (3.6 °F) above the coolant temperature.",
             ));
         }
-        if limit > stored
-            && limit > ALARM_LIMIT_HIGHEST
-            && coolant > ALARM_LIMIT_HIGHEST - ALARM_LIMIT_MARGIN
-        {
+        if Self::too_warm_to_raise(coolant, stored, limit) {
             return Err(tr(
                 "Wait until the coolant is at or below 48 °C (118.4 °F) before raising the limit above 50 °C (122 °F).",
             ));
         }
         Ok(())
+    }
+
+    fn too_warm_to_raise(coolant: i16, stored: i16, limit: i16) -> bool {
+        limit > stored
+            && limit > COOLANT_RATED_HIGHEST
+            && coolant > COOLANT_RATED_HIGHEST - ALARM_LIMIT_MARGIN
     }
 
     pub fn check_coolant(&self, settings: &Settings) -> Result<i16, String> {
@@ -786,7 +789,7 @@ mod tests {
     }
 
     #[test]
-    fn a_coolant_limit_needs_a_clear_alarm_word_and_room_and_restores_only_known_values() {
+    fn a_coolant_limit_needs_a_clear_alarm_word_and_room_within_the_known_range() {
         let mut state = alarm_state(0x8004, 4500);
         let settings = state.current().unwrap();
         let limit = |value| [alarm("coolant-limit", value)];
@@ -802,38 +805,71 @@ mod tests {
             .apply(&state),
             settings.with_alarm_limit(4000)
         );
-        for refused in [3999, 4500, 499, 5001, 10_000, -1] {
+        for refused in [3999, 4500, 499, 10_001, -1] {
             assert!(state.alarms(&limit(refused)).is_err(), "{refused}");
         }
         for (coolant, alarms) in [(None, Some(0)), (Some(3800), None), (Some(4500), Some(0))] {
             state.coolant = coolant;
             state.alarms = alarms;
             assert!(state.alarms(&limit(5000)).is_err());
+            assert!(state.alarms(&limit(6000)).is_err());
         }
         state.coolant = Some(3800);
         state.alarms = Some(0x200);
         assert!(state.alarms(&limit(5000)).is_err());
-        state.alarms = Some(0);
         assert!(state.alarms(&limit(6000)).is_err());
-        state.previous_alarms = limit(6000).to_vec();
+        state.alarms = Some(0);
         state.original_alarms = limit(10_001).to_vec();
-        assert_eq!(
-            state.alarms(&limit(6000)),
-            settings.restoring_alarm_limit(6000)
-        );
-        assert!(state.alarms(&limit(6100)).is_err());
         assert!(state.alarms(&limit(10_001)).is_err());
-        let mut warm = alarm_state(0, 4900);
-        warm.previous_alarms = limit(6000).to_vec();
-        warm.coolant = Some(4801);
-        assert!(warm.alarms(&limit(6000)).is_err());
-        warm.coolant = Some(4800);
-        assert!(warm.alarms(&limit(6000)).is_ok());
+        for highest in [6000, 10_000] {
+            assert_eq!(
+                state.alarms(&limit(highest)),
+                settings.restoring_alarm_limit(highest as i16)
+            );
+        }
         state.firmware = 1;
         assert!(state.alarms(&limit(4000)).is_err());
         state.firmware = 1019;
         state.settings.replace_range(..2, "00");
         assert!(state.alarms(&limit(4000)).is_err());
+    }
+
+    #[test]
+    fn a_limit_above_the_rated_temperature_is_raised_only_below_48_degrees() {
+        let limit = |value| [alarm("coolant-limit", value)];
+        let too_warm = "Wait until the coolant is at or below 48 °C (118.4 °F) before raising the limit above 50 °C (122 °F).";
+        for (stored, raised) in [(4900, 5001), (4900, 6000), (6000, 10_000)] {
+            for restored in [false, true] {
+                let mut state = alarm_state(4, stored);
+                if restored {
+                    state.previous_alarms = limit(raised).to_vec();
+                    state.original_alarms = limit(raised).to_vec();
+                }
+                state.coolant = Some(4800);
+                let before = state.current().unwrap();
+                let after = state.alarms(&limit(raised)).unwrap();
+                state.coolant = Some(4801);
+                assert_eq!(state.alarms(&limit(raised)), Err(too_warm.to_owned()));
+                state.settings = hex::encode(after.as_report());
+                let written = |state: &Snapshot, before_save| {
+                    state.check_written_alarms(&before, &after, 0, before_save)
+                };
+                assert_eq!(written(&state, true), Err(too_warm.to_owned()));
+                assert!(written(&state, false).is_ok());
+                state.coolant = Some(4800);
+                assert!(written(&state, true).is_ok());
+                state.alarms = Some(0x200);
+                assert!(written(&state, true).is_err());
+            }
+        }
+        let mut lower = alarm_state(4, 6000);
+        lower.coolant = Some(5300);
+        assert!(lower.alarms(&limit(5500)).is_ok());
+        lower.coolant = Some(5301);
+        assert!(lower.alarms(&limit(5500)).is_err());
+        lower.coolant = Some(4801);
+        assert!(lower.alarms(&limit(5000)).is_err());
+        assert!(lower.alarms(&limit(5001)).is_ok());
     }
 
     #[test]
