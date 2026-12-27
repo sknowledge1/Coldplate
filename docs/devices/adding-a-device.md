@@ -83,12 +83,6 @@ Both change what Coldplate says or reads.
 Follow the [hardware rules](../../CONTRIBUTING.md#testing-on-a-real-device).
 Change one setting at a time.
 
-### Bench commands
-
-Packages omit `feed`, timed `override`, `quadro feed`, `leakshield feed`
-and `homeassistant feed`. To test them, build with
-`tools/dev cargo build -p coldplatectl --features bench`.
-
 ## Devices without support yet
 
 [TESTED.md](../../TESTED.md) lists more that Coldplate does not recognise.

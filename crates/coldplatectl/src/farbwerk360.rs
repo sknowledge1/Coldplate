@@ -1,7 +1,7 @@
 use std::error::Error;
 use std::fmt::Write as _;
 use std::fs;
-use std::io::Write;
+use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -23,7 +23,7 @@ use coldplate_proto::versions;
 
 use crate::before_write::{Monitoring, open_refused};
 use crate::saving::save_checked;
-use crate::through::ReplyReader;
+use crate::through::Socket;
 use crate::{
     Access, CommandResult, DriverPwm, Keep, STATUS_FILE, STATUS_TIMEOUT, before_write_notice,
     firmware_note, own_dump, preview_restore, print, refuse_foreign_bytes, save_file,
@@ -405,7 +405,7 @@ enum Change<'a> {
 
 enum Writer {
     Direct(Connection),
-    Service(crate::through::Socket, hidraw::Found, u16, u32),
+    Service(Socket, hidraw::Found, u16, u32),
 }
 
 impl Writer {
@@ -419,7 +419,7 @@ impl Writer {
             && let Some(since) = since
             && !found.serial.is_empty()
             && found.node.is_some()
-            && let Some(mut service) = crate::service()?
+            && let Some(mut service) = crate::service()?.map(patient).transpose()?
             && let Some((firmware, before, protocol)) =
                 reviewed(&mut service, &found.serial, since)?
         {
@@ -512,8 +512,13 @@ fn backup_change<'a>(
 
 type Reviewed = (u16, Settings, u32);
 
+fn patient(service: Socket) -> Result<Socket, Box<dyn Error>> {
+    service.reader.get_ref().set_read_timeout(Some(ANSWER))?;
+    Ok(service)
+}
+
 fn reviewed(
-    service: &mut crate::Service<impl ReplyReader, impl Write>,
+    service: &mut crate::Service<impl BufRead, impl Write>,
     serial: &str,
     since: u32,
 ) -> Result<Option<Reviewed>, Box<dyn Error>> {
@@ -543,7 +548,7 @@ fn reviewed(
 }
 
 fn answer(
-    service: &mut crate::Service<impl ReplyReader, impl Write>,
+    service: &mut crate::Service<impl BufRead, impl Write>,
     serial: &str,
     query: u32,
     edit: Option<farbwerk::Edit>,
@@ -556,7 +561,7 @@ fn answer(
     write_message(&mut service.writer, &request)?;
     let until = Instant::now() + ANSWER;
     loop {
-        match service.next_reply(until)? {
+        match service.next(until)? {
             Event::Farbwerk360Settings {
                 serial: id,
                 query: answered,
@@ -571,7 +576,7 @@ fn answer(
 }
 
 fn written_through(
-    service: &mut crate::Service<impl ReplyReader, impl Write>,
+    service: &mut crate::Service<impl BufRead, impl Write>,
     serial: &str,
     edit: farbwerk::Edit,
     expected: &farbwerk::Snapshot,
@@ -662,9 +667,12 @@ fn write_change(
         slot: slot.map(|(slot, _)| slot),
         since,
     };
-    through_service(crate::through::needed(), &found, &change, || {
-        prepare_write(&found, before, Keep::Copy)
-    })
+    through_service(
+        crate::through::needed().and_then(patient),
+        &found,
+        &change,
+        || prepare_write(&found, before, Keep::Copy),
+    )
 }
 
 struct Planned<'a> {
@@ -675,7 +683,7 @@ struct Planned<'a> {
     since: u32,
 }
 
-fn through_service<R: ReplyReader, W: Write>(
+fn through_service<R: BufRead, W: Write>(
     service: Result<crate::Service<R, W>, Box<dyn Error>>,
     found: &hidraw::Found,
     change: &Planned<'_>,
@@ -914,38 +922,17 @@ fn describe_differences(from: &Settings, to: &Settings) -> (usize, usize, String
     (count, unexplained.len(), text)
 }
 
-fn kept_undo(
-    file: &Path,
-    before_write: &Path,
-    serial: &str,
-    current: &Settings,
-    wanted: &Settings,
-) -> bool {
-    if serial.trim().is_empty()
-        || !file
-            .file_name()
-            .and_then(|name| name.to_str())
-            .is_some_and(|name| name.ends_with("-feature-03.bin"))
-        || !file.symlink_metadata().is_ok_and(|entry| entry.is_file())
-    {
-        return false;
+fn undoes_one_change(current: &Settings, wanted: &Settings) -> bool {
+    match farbwerk::slot_change(wanted, current) {
+        Some(Slot::Duplicate { .. } | Slot::Remove { .. }) => true,
+        Some(Slot::Return { led }) => Controller::from_number(led.into())
+            .is_some_and(|led| farbwerk::remove(current, led).as_ref() == Ok(wanted)),
+        _ => false,
     }
-    let (Ok(file), Ok(root)) = (file.canonicalize(), before_write.canonicalize()) else {
-        return false;
-    };
-    let folder = root.join(format!("farbwerk360-{}", crate::serial_key(serial)));
-    if file.parent() != Some(folder.as_path()) {
-        return false;
-    }
-    matches!(
-        farbwerk::slot_change(wanted, current),
-        Some(Slot::Duplicate { .. } | Slot::Remove { .. } | Slot::Return { .. })
-    )
 }
 
 fn check_restore(
     file: &Path,
-    serial: &str,
     current: &Settings,
     wanted: &Settings,
     apply: bool,
@@ -957,8 +944,7 @@ fn check_restore(
         print("The device already matches this file. Nothing written.\n")?;
         return Ok(false);
     }
-    let undo = crate::Folders::current()
-        .is_some_and(|folders| kept_undo(file, &folders.before_write, serial, current, wanted));
+    let undo = undoes_one_change(current, wanted);
     if undo {
         let led = changed_controller(current, wanted)?;
         let placed = if current.in_use(led) { current } else { wanted };
@@ -967,7 +953,7 @@ fn check_restore(
             "{}",
             // i18n: coldplatectl restore. {0} is a controller number, {1} its LEDs. Keep rgbpx.led unchanged.
             trf(
-                "Undo the change to rgbpx.led{0} ({1}) from the kept copy.",
+                "Undo the change to rgbpx.led{0} ({1}) with this file.",
                 &[&led.number(), &range(placed, led)?]
             )
         )?;
@@ -1091,15 +1077,9 @@ fn restore(
         },
     )?;
     let current = connection.device.read_settings()?;
-    if !check_restore(
-        file,
-        &connection.found.serial,
-        &current,
-        &wanted,
-        apply,
-        allowed,
-        || connection.device.read_status_report(STATUS_TIMEOUT).ok(),
-    )? {
+    if !check_restore(file, &current, &wanted, apply, allowed, || {
+        connection.device.read_status_report(STATUS_TIMEOUT).ok()
+    })? {
         return Ok(());
     }
     write_and_save(&mut connection, &current, &wanted, save, keep)
