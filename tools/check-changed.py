@@ -29,6 +29,8 @@ SELF_TESTED = {
 APP = "packaging/io.github.sknowledge1.Coldplate"
 BUILT_IN = {
     "crates/coldplate-ui/ui/": ("coldplate-views",),
+    "crates/coldplate-ui/ui/icons.slint": ("coldplate-engine",),
+    "crates/coldplate-ui/src/firmware.rs": ("coldplate-engine",),
     "packaging/udev/": ("coldplate-ipc", "coldplate-ui"),
     "packaging/systemd/": ("coldplate-ipc",),
     "packaging/release-key.pub": ("coldplate-engine",),
@@ -129,13 +131,6 @@ def plan(files, *, full=False):
                 if full else [part for name in tested for part in ("-p", name)]
             )
             commands.append(["tools/dev", "cargo", "test", "--locked", "--no-fail-fast", *targets])
-        if "coldplatectl" in affected:
-            bench = ["-p", "coldplatectl", "--features", "bench"]
-            commands.append(
-                ["tools/dev", "cargo", "clippy", "--locked", "--all-targets", *bench,
-                 "--", "-D", "warnings"]
-            )
-            commands.append(["tools/dev", "cargo", "test", "--locked", "--no-fail-fast", *bench])
     if full or any(file.startswith(FUZZ_ALSO) for file in files) or touched & fuzz_reaches(uses):
         fuzz = ["--manifest-path", "fuzz/Cargo.toml"]
         commands.append(["tools/dev", "cargo", "fmt", "--check", *fuzz])
@@ -181,11 +176,12 @@ def self_test():
     tests = [cmd for cmd in commands if cmd[:3] == ["tools/dev", "cargo", "test"]]
     if tests != [
         ["tools/dev", "cargo", "test", "--locked", "--no-fail-fast", "--workspace", "--exclude", "coldplate-ui"],
-        ["tools/dev", "cargo", "test", "--locked", "--no-fail-fast", "-p", "coldplatectl", "--features", "bench"],
     ] or any(commands.count(small) != 1 for small in SMALL):
-        raise SystemExit("full checks should run workspace, bench and small checks once each")
+        raise SystemExit("full checks should run workspace and small checks once each")
     for path, expected in [
         ("crates/coldplate-ui/ui/app.slint", []),
+        ("crates/coldplate-ui/ui/icons.slint", [["-p", "coldplate-engine"]]),
+        ("crates/coldplate-ui/src/firmware.rs", [["-p", "coldplate-engine"]]),
         ("crates/coldplate-engine/src/lib.rs", [["-p", "coldplate-engine"]]),
     ]:
         tests = [cmd[5:] for cmd in plan([path])[2] if cmd[:3] == ["tools/dev", "cargo", "test"]]
@@ -201,7 +197,7 @@ def main():
             "Uncommitted and untracked files count, and a renamed file under both its names. A changed "
             "crate brings the lints and tests of every crate that uses it. Changes under lang/ "
             "count as coldplate-i18n and coldplate-views, "
-            "a file a crate builds in from packaging/, assets/ or tools/ as that crate, and Cargo.toml, Cargo.lock "
+            "a file a crate builds in from packaging/, assets/, tools/ or another crate as that crate, and Cargo.toml, Cargo.lock "
             "or clippy.toml bring every crate. fuzz/ and the code it reads bring the lints of the fuzz "
             "targets. The small checks read the whole tree every time. A tool's own test runs when the tool "
             "changes. The full suite also builds with the oldest supported Rust version. Cargo runs in the "

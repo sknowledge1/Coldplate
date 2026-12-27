@@ -167,16 +167,14 @@ Reading in `coldplatectl` takes no reservation. The aquastream XT status,
 and `probe` on an aquastream XT, high flow USB or poweradjust 3, hold the
 write lock for their one status request. They are refused during a write.
 The OCTO listener takes neither lock. Its port reserves before it reads settings.
-`override` and `feed` take the OCTO's write lock and reservation before
+`override` takes the OCTO's write lock and reservation before
 claiming bulk. The service's QUADRO feed keeps its monitor's handle.
 Its aquaero feed opens its own handle and takes only the reservation.
 It pauses while an edit of that aquaero runs.
-CLI feeds and timed overrides require a [bench build](devices/adding-a-device.md#bench-commands).
 The service's AMPINEL and farbwerk USB input readers share the
 reservation too. Direct reads and feature status workers take none.
-The LEAKSHIELD feed in `coldplatectl` takes no reservation. Its interface
-claim excludes the service's feed. So does the claim of the
-[device collector](#device-collector) during a test. The device file is gone
+During a test, the [device collector](#device-collector)'s claim of a
+LEAKSHIELD's interface excludes the service's feed. The device file is gone
 until it ends.
 
 A direct write that is stopped or hangs keeps its reservation. Until it
@@ -194,7 +192,6 @@ versions take no reservation.
 - The CLI reads directly. `set` and `name` write only through the service.
   With a service, `restore --apply` goes through it too and refuses
   `--no-save`. Direct writes check recovery state.
-  A direct override restores only if the same device still holds it.
   A restart or falling uptime stops writes.
 - Pump marks in `engine.toml` follow serial and output. Check current and
   older settings. An unmarked name containing “pump” counts as a pump.
@@ -311,8 +308,8 @@ lock. A review belongs to one client. Discard stale replies and invalidate
 reviews on sleep or connection loss. Never replay a write on reconnect.
 Keep the original bytes before writing. Verify the result before saving.
 A write goes on to its save after its window closes. Log a failure that
-leaves no window to answer. A D5 NEXT or aquaero write not yet sent
-stops instead.
+leaves no window to answer. A D5 NEXT, aquaero or aquaero 4 write not yet
+sent stops instead.
 Check the relevant [protocol version](../crates/coldplate-ipc/src/lib.rs)
 for edits, imports and undo.
 
@@ -320,6 +317,7 @@ for edits, imports and undo.
 |---|---|
 | QUADRO | [Review, undo and save](devices/quadro-protocol.md#saving) |
 | aquaero | [Service and window writes](devices/aquaero-protocol.md#service-and-window-writes) |
+| aquaero 4 | [Checks, save and undo](devices/aquaero-protocol.md#changing-an-aquaero-4). Names only, in the window only. |
 | D5 NEXT | [Review, save and undo](devices/d5next-protocol.md#review-save-and-undo) |
 | farbwerk 360 | [Review and undo](devices/farbwerk360-protocol.md#review-and-undo) |
 | high flow NEXT | [Saving](devices/highflow-protocol.md#saving) |
@@ -544,8 +542,8 @@ the newest collector says with `--status` that no test is unfinished. A file
 also stays while a collector started from it runs. Coldplate's own starts
 hold a shared lock on it. One started by hand is found in `/proc`.
 
-Coldplate 0.8 had the collector built in, so its login starts call
-`coldplate --collect` or `coldplatectl collect` with
+Up to 0.9.0 the collector was built into Coldplate. Login starts from those
+versions call `coldplate --collect` or `coldplatectl collect` with
 `COLDPLATE_COLLECT_RESTORE`. Both hand the call on to the downloaded collector
 with the same environment and exit status. Without one, `coldplate --collect`
 downloads it. If that fails, a notification and the **Collector** page say that

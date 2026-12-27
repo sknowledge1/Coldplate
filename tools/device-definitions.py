@@ -110,7 +110,7 @@ def read_devices():
         try:
             d = json.loads(path.read_text(), object_pairs_hook=object_from_pairs)
             only_keys(d, "model name kind full product_id tested reported status settings names save backup "
-                         "override_from usb_fix fans temperature_sensors software_sensors curve_points fields")
+                         "override_from usb_fix fans temperature_sensors software_sensors curve_points fields alarm_fields")
             require(path.stem == d["model"] and re.fullmatch("[a-z][a-z_0-9]+", path.stem), "model")
             require(uint(d["product_id"]) and isinstance(d["name"], str) and d["name"], "identity")
             require(d["kind"] in ("fan_controller", "cooling_system", "flow_sensor", "rgb_controller",
@@ -147,6 +147,7 @@ def read_devices():
                     require(d["save"] == "feature-02-05" and d["settings"]["checksum"] == "none", "save")
                 else:
                     require(d["save"] in ("feature-02", "output-02") and d["settings"]["checksum"] == "crc16-usb", "save")
+            require(("alarm_fields" in d) == (d["model"] == "d5_next"), "alarm fields")
             if "fields" in d:
                 validate_controller(d)
             devices.append(d)
@@ -160,6 +161,21 @@ def read_devices():
 
 def quoted(s):
     return json.dumps(s, ensure_ascii=False)
+
+
+def alarm_fields(names):
+    require(isinstance(names, list) and names, "alarm fields")
+    require(all(isinstance(n, str) and re.fullmatch("[a-z]+(-[a-z]+)*", n) for n in names),
+            "alarm field name")
+    unique(names)
+    variants = [name.title().replace("-", "") for name in names]
+    lines = ["#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]", "pub enum AlarmField {"]
+    lines.extend(f"    {v}," for v in variants)
+    lines.extend(["}", "", "impl AlarmField {", f"    pub const ALL: [Self; {len(names)}] = ["])
+    lines.extend(f"        Self::{v}," for v in variants)
+    lines.extend(["    ];", "", "    pub fn name(self) -> &'static str {", "        match self {"])
+    lines.extend(f"            Self::{v} => {quoted(n)}," for v, n in zip(variants, names))
+    return "\n".join([*lines, "        }", "    }", "}", ""])
 
 
 def registry(devices):
@@ -391,6 +407,9 @@ def main():
     outputs = {OUTPUT / "catalogue.rs": catalogue(devices), OUTPUT / "registry.rs": registry(devices),
                UI: bindings(controllers),
                EDITORS: editors(controllers)}
+    for d in devices:
+        if "alarm_fields" in d:
+            outputs[OUTPUT / "d5_next_alarms.rs"] = alarm_fields(d["alarm_fields"])
     for d in controllers:
         outputs[OUTPUT / (d["model"] + ".rs")] = controller(d)
     failed = False

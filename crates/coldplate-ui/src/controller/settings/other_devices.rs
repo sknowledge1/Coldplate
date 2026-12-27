@@ -111,6 +111,12 @@ fn device_pages(product: u16) -> &'static [(crate::DeviceView, &'static str)] {
             (DeviceView::Missing, AQUABUS),
             (DeviceView::Details, SYSTEM),
         ],
+        devices::AQUAERO_4 => &[
+            (DeviceView::Sensors, SENSORS),
+            (DeviceView::Controllers, CONTROLLERS),
+            (DeviceView::Alarms, ALARMS),
+            (DeviceView::Details, SYSTEM),
+        ],
         coldplate_proto::farbwerk360::USB_PRODUCT_ID => &[
             (DeviceView::Sensors, SENSORS),
             (DeviceView::Rgbpx, "RGBpx"),
@@ -500,6 +506,13 @@ impl Controller {
                     pages: pages.as_slice().into(),
                     aquaero,
                     aquaero4: aquaero4.is_some(),
+                    aquaero4_alarms: aquaero4
+                        .filter(|_| seen.reading.is_empty())
+                        .and_then(|status| self.aquaero4_alarms(&prefix, status))
+                        .unwrap_or_default(),
+                    aquaero4_page: aquaero4
+                        .map(|status| self.aquaero4_page(&prefix, status))
+                        .unwrap_or_default(),
                     aquaero_monitor: seen.aquaero_monitor.is_some(),
                     aquaero_read_only: seen.aquaero_monitor.is_some() && seen.aquaero_read_only,
                     firmware: status
@@ -623,6 +636,7 @@ impl Controller {
                             | crate::DeviceView::Display
                             | crate::DeviceView::Profiles
                     ))
+                    || (device.aquaero4 && view == crate::DeviceView::Alarms)
                     || (device.xt
                         && matches!(
                             view,
@@ -633,7 +647,9 @@ impl Controller {
                 {
                     view
                 } else if view == crate::DeviceView::Pump
-                    || (view == crate::DeviceView::Controllers && !device.aquaero)
+                    || (view == crate::DeviceView::Controllers
+                        && !device.aquaero
+                        && !device.aquaero4)
                 {
                     crate::DeviceView::Details
                 } else if device.farbwerk {

@@ -57,10 +57,10 @@ Sort by strip then descending controller number. Zero-fill the tail.
 Coldplate blocks controller edits for malformed tables.
 The window also requires each placed record to start with `0x0F`
 and checks first LED limits. Any layout failure blocks all window lighting
-edits. CLI brightness and temperature offsets remain independent.
+edits. Temperature offsets remain independent.
 
-A move changes the output and first LED together. The window and
-`move-controller` require a known effect and valid colour count.
+A move changes the output and first LED together. The window requires a
+known effect and valid colour count.
 Check that named edits reproduce the move and its inverse exactly.
 Only the sorted triples and checksum may change. The overlap warnings
 assume 15 LEDs per controller. The [manual §§10.3–10.5](https://aquacomputer.de/tl_files/aquacomputer/downloads/manuals/farbwerk_360_english.pdf)
@@ -123,17 +123,17 @@ aquacontrol sets colour counts from list lengths except wave (fixed 1).
 Wave and colour sequence flags borrow untested scanner and sequence masks
 respectively. The Windows software reportedly writes wave’s shortest and start delays
 to parameter 5. Parameters 4 and 6 remain unexplained.
-The CLI rejects unseen codes 06, 0D, 12, 14–17 (sound), 18 and 21.
+Coldplate rejects unseen codes 06, 0D, 12, 14–17 (sound), 18 and 21.
 
 ## Review and undo
 
 Lighting and offsets are reviewed separately. Coldplate checks the report
 before writing and around the save. Undo needs the saved result.
 
-The window and `coldplatectl` send the same service requests for one-page
-settings, controller edits and JSON page restores. The service answers
-them during its start delay. Only restores write directly. They hold the
-device lock and recheck the full report first.
+The window and `coldplatectl` send the same service requests for JSON
+page restores. The service answers them during its start delay. Only
+restores write directly. They hold the device lock and recheck the full
+report first.
 
 ## Where Coldplate differs from aquacontrol
 
@@ -143,6 +143,6 @@ device lock and recheck the full report first.
 | Save | Wait 3.8 s as on OCTO, send HID output `02 00 00 00 02 00 00 00 00 34 C6`. Unsaved changes vanish on power loss. | Immediate save |
 | Answer | After the read-back the service sends `settings-written`, then waits and saves. The window shows the new values and takes the next change, but keeps **Review Changes** grey until the final answer. The service takes no other request for this farbwerk 360 meanwhile. A failed save drops a prepared change. | |
 | Brightness | OCTO rounding, 50% → 127. Rounding by the Windows software unknown. | Round percent ×255/100, 50% → 128 |
-| Choose effect | `coldplatectl farbwerk360 set` edits placed records only. Specify parameters and colours too. | Replaces record with defaults. Controllers follow creation order and renumber after removal. |
+| Choose effect | Changes placed records only. | Replaces record with defaults. Controllers follow creation order and renumber after removal. |
 | Copy | Require both placed. Copy effect, visible switches and parameters, used colours and intensities onto destination. Preserve placement, sources, curves, remaining flags and colours. Skip wave parameter 4 and colour sequence parameter 2 (menu selection can set defaults). Verify named edits reproduce report and reverse byte-for-byte. | |
-| Restore | JSON preserves unknown bytes and unused controllers. Raw preview lists each changed offset once in °C and unknown byte pairs in hex. An exact reversal of one duplicate, removal or put-back from this unit’s kept CLI copy needs no flag. Other unknown changes require a [matching dump or `--unknown-bytes`](../10_command-line.md#before-any-change). | |
+| Restore | JSON preserves unknown bytes and unused controllers. Raw preview lists each changed offset once in °C and unknown byte pairs in hex. An exact reversal of one duplicate, removal or put-back needs no flag, from any file. For a put-back the file must equal what removing that controller gives. Other unknown changes require a [matching dump or `--unknown-bytes`](../10_command-line.md#before-any-change). | |

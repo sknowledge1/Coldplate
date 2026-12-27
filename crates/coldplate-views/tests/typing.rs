@@ -2,7 +2,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use coldplate_views::{
-    AppWindow, BlockRow, ItemRow, Numbers, Page, Play, Press, PropRow, TypedNumber,
+    AppWindow, BlockRow, FanConfig, FanLive, ItemRow, Numbers, Octo, Page, Play, Press, PropRow,
+    TypedNumber,
 };
 use i_slint_backend_testing::{ElementHandle, init_no_event_loop};
 use slint::platform::{PointerEventButton, WindowEvent, update_timers_and_animations};
@@ -23,6 +24,9 @@ fn click(app: &AppWindow, position: LogicalPosition) {
     window.dispatch_event(WindowEvent::PointerPressed { position, button });
     app.global::<Press>().invoke_at(position.x, position.y);
     update_timers_and_animations();
+    if !app.global::<Octo>().get_alarm_question().is_empty() && !app.global::<Press>().get_held() {
+        window.dispatch_event(WindowEvent::PointerExited);
+    }
     window.dispatch_event(WindowEvent::PointerReleased { position, button });
 }
 
@@ -164,4 +168,67 @@ fn a_typed_value_stays_with_its_block() {
         heard.borrow_mut().drain(..).collect::<Vec<_>>(),
         ["42", "block 2"]
     );
+}
+
+#[test]
+fn a_switch_is_still_clicked_when_the_page_moves_or_a_question_opens() {
+    let app = open();
+    app.window().set_size(LogicalSize::new(1600.0, 2000.0));
+    let octo = app.global::<Octo>();
+    let fan = FanConfig {
+        mode: 2,
+        hold_min: true,
+        can_stop: true,
+        max_power: 10_000,
+        fallback: 10_000,
+        ..FanConfig::default()
+    };
+    let fans = Rc::new(VecModel::from(vec![fan]));
+    octo.set_connected(true);
+    octo.set_fans(ModelRc::from(Rc::clone(&fans)));
+    octo.set_fans_live(ModelRc::from([FanLive::default()].as_slice()));
+    let heard = Rc::new(RefCell::new(Vec::new()));
+    let (seen, weak) = (Rc::clone(&heard), app.as_weak());
+    octo.on_set_fan(move |_, key, value| {
+        seen.borrow_mut().push((key.to_string(), value));
+        let mut fan = fans.row_data(0).expect("the fan");
+        if key != "minimum-power" {
+            assert!(!weak.unwrap().global::<Press>().get_held());
+            return;
+        }
+        if fan.pump {
+            weak.unwrap()
+                .global::<Octo>()
+                .set_alarm_question("Review".into());
+        } else {
+            (fan.min_power, fan.can_stop, fan.pump) = (value, value == 0, value == 0);
+            fans.set_row_data(0, fan);
+        }
+    });
+    show(&app, Page::Fans);
+    for typed in ["2000", "0", "3000"] {
+        let field = ElementHandle::find_by_accessible_label(&app, "Minimum power in %")
+            .nth(1)
+            .expect("the field")
+            .absolute_position();
+        let field = LogicalPosition::new(field.x + 15.0, field.y + 10.0);
+        let switch = at(&app, "Never go below the minimum");
+        click(&app, field);
+        app.window().dispatch_event(WindowEvent::KeyPressed {
+            text: slint::platform::Key::End.into(),
+        });
+        for _ in 0..5 {
+            type_in(&app, "\u{8}");
+        }
+        type_in(&app, typed);
+        click(&app, switch);
+        let expected = [
+            (
+                "minimum-power".to_string(),
+                typed.parse().expect("a number"),
+            ),
+            ("hold-minimum-power".to_string(), 0),
+        ];
+        assert_eq!(heard.borrow_mut().drain(..).collect::<Vec<_>>(), expected);
+    }
 }

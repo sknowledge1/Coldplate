@@ -1,0 +1,129 @@
+import { Cells, Label } from "aquaero-parts.slint";
+import { OtherDevice } from "state.slint";
+import { Aquaero4Page } from "state-meters.slint";
+import { DeviceStatus } from "workflow-actions.slint";
+import { Theme } from "theme.slint";
+import { Panel } from "widgets.slint";
+
+component Note inherits Label {
+    color: Theme.text-dim;
+}
+
+export component Entry inherits VerticalLayout {
+    in property <bool> narrow;
+    in property <bool> stacked;
+    in property <[float]> shares;
+    in property <[string]> headings;
+    in property <string> name;
+    in property <[string]> values;
+    in property <string> note;
+
+    if !root.narrow: Cells {
+        shares: root.shares;
+        name: root.name;
+        values: root.values;
+    }
+    if root.narrow: VerticalLayout {
+        padding-top: 6px;
+        Label {
+            text: root.name;
+            font-weight: 600;
+        }
+        for value[i] in root.values: VerticalLayout {
+            if !root.stacked: Cells {
+                shares: [0.4, 0.6];
+                name: root.headings[i];
+                values: [value];
+            }
+            if root.stacked: Note { text: root.headings[i]; }
+            if root.stacked: Label { text: value; }
+        }
+    }
+    if root.note != "": Note { text: root.note; }
+}
+
+export component Aquaero4Controllers inherits VerticalLayout {
+    in property <OtherDevice> device;
+    in property <length> room;
+    property <bool> narrow: root.room < 540px;
+    property <bool> stacked: root.room < 240px;
+    property <Aquaero4Page> page: root.device.aquaero4-page;
+    property <[float]> fan-shares: [0.18, 0.14, 0.32, 0.36];
+    property <[float]> sensor-shares: [0.16, 0.17, 0.11, 0.13, 0.11, 0.13, 0.19];
+    property <[string]> fan-headings: [
+        @tr("Speed"),
+        // i18n: how a fan is controlled, such as "Linear" or "Fixed power, 50.2 %"
+        @tr("aquaero 4 fan" => "Control"),
+        // i18n: the temperature sensors that control a fan
+        @tr("aquaero 4 fan" => "Follows")
+    ];
+    property <[string]> sensor-headings: [
+        // i18n: the temperature a sensor measures now
+        @tr("Reading"),
+        // i18n: the temperature at which a fan starts
+        @tr("Start"),
+        // i18n: the temperature at which a fan runs at full power
+        @tr("Full power"),
+        @tr("Target"),
+        @tr("Hysteresis"),
+        @tr("Fans")
+    ];
+    spacing: Theme.panel-gap;
+
+    if !root.page.ready: DeviceStatus {
+        text: @tr("Update the Coldplate service to read the aquaero settings.");
+    }
+    if root.page.ready: Panel {
+        title: @tr("Fans");
+        VerticalLayout {
+            if !root.narrow: Cells {
+                heading: true;
+                shares: root.fan-shares;
+                name: @tr("Fan");
+                values: root.fan-headings;
+            }
+            for fan in root.page.fans: Entry {
+                narrow: root.narrow;
+                stacked: root.stacked;
+                shares: root.fan-shares;
+                headings: root.fan-headings;
+                name: fan.name;
+                values: [fan.speed, fan.control, fan.follows];
+                note: fan.note;
+            }
+        }
+        if root.page.two-sensors: Note {
+            text: @tr("With two sensors, the aquaero uses the one that asks for the higher speed.");
+        }
+        if root.page.uses-start: Note {
+            text: @tr("A hysteresis above 0 keeps a fan from switching on and off too often around Start.");
+        }
+    }
+    if root.page.ready: Panel {
+        title: @tr("Temperatures");
+        if root.page.sensors.length > 0: VerticalLayout {
+            if !root.narrow: Cells {
+                heading: true;
+                shares: root.sensor-shares;
+                name: @tr("Sensor");
+                values: root.sensor-headings;
+            }
+            for sensor in root.page.sensors: Entry {
+                narrow: root.narrow;
+                stacked: root.stacked;
+                shares: root.sensor-shares;
+                headings: root.sensor-headings;
+                name: sensor.name;
+                values: [sensor.reading, sensor.start, sensor.full-power, sensor.target, sensor.hysteresis, sensor.fans];
+                note: sensor.note;
+            }
+        }
+        if root.page.sensors.length == 0: Label {
+            text: root.page.unclear ? @tr("Coldplate cannot tell whether a fan follows a temperature.")
+                : @tr("No fan follows a temperature.");
+        }
+    }
+    if root.page.ready: DeviceStatus {
+        text: @tr("Coldplate cannot change these settings. They are untested on real hardware.");
+    }
+}

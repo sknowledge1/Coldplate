@@ -902,17 +902,6 @@ impl Session {
         }
     }
 
-    pub(super) fn supply_reading(&mut self, id: String, reading: Reading, now: Instant) -> Outcome {
-        let command = Command::FeedValue {
-            seen: 0,
-            values: BTreeMap::from([(format!("host/remote/{id}"), reading)]),
-        };
-        match self.run_remote(command, None, now, &mut Vec::new()) {
-            Ok((events, _)) => Outcome::done(events),
-            Err((_, message)) => Outcome::failed(message),
-        }
-    }
-
     fn run_remote(
         &mut self,
         command: Command,

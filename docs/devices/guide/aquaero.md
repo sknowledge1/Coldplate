@@ -96,9 +96,9 @@ at a fixed 100%. After an aquaero restart, check that the fans turn.
 
 ## aquaero 4
 
-Coldplate only reads an aquaero 4 and sends nothing to it. The layout comes
-from other projects. No real aquaero 4 was tested, so compare every value
-with the display first.
+Coldplate reads an aquaero 4 and can change the names of its sensors. The
+layout comes from other projects. No real aquaero 4 was tested, so compare
+every value with the display first.
 
 Open the aquaero 4 in the menu and choose **Sensors**. Names come from the
 device. A sensor or fan without a stored name shows its number.
@@ -119,7 +119,52 @@ output and no LED strip. Coldplate refuses it, also through a virtual sensor:
 - in an output action that sets an input or loads a profile
 - in a rule that chooses the global profile
 
-If no values appear, the page says why:
+### What controls a fan
+
+**Controllers** shows how each fan is controlled and at which temperatures.
+Coldplate cannot change these settings.
+
+| Shown | Meaning |
+|---|---|
+| **Control** | A fixed power, a fixed speed, or automatic control: **Linear**, **Progressive** or **Target temperature** |
+| **Follows** | The sensors of a fan in automatic control. With two, the aquaero uses the one that asks for the higher speed. |
+| **Start** and **Full power** | Where a linear or progressive fan starts and where it reaches full power |
+| **Target** | The temperature the aquaero tries to hold with **Target temperature** |
+| **Hysteresis** | A temperature difference. In °F it is only multiplied by 1.8. |
+| A dash | No fan on that sensor uses the value, or the device stores none. |
+| **Unknown** | The device stores something Coldplate has no meaning for. The number helps in a device report. |
+
+The temperatures belong to the sensor, so all fans that follow it share them.
+Coldplate shows no expected power and does not say which of two sensors
+leads. It does not know what a fan does without its sensor. Check such a fan
+on the device.
+
+### aquaero 4 alarms
+
+Open **Alarms** to see what the aquaero reports. Check its display too.
+No real aquaero 4 was tested. Coldplate cannot switch alarms on or off.
+
+- **On** means the source is selected. The master switch can still be off.
+  **Reported** marks an alarm the device reports, even with that switch off.
+- All temperature sensors share one alarm. The aquaero does not say which
+  sensor raised it. A disconnected sensor stays listed if it has a limit.
+- Flow 2 has no reading because its scale is uncertain. For flow, fill level
+  and wave, **Set on the device** means the limit is nonzero.
+- **Emergency Shutdown** shows how long the aquaero waits and how long
+  it switches the relay. Whether the computer shuts down depends on the wiring.
+- **Last Alarms** uses the device clock. The order is unknown.
+
+Choose **Alarm word** under the aquaero 4 for a log or rule. A value above
+zero means at least one alarm is reported. A missing report leaves a gap.
+Coldplate sends no notification unless you set one up.
+
+To see a temperature alarm without hardware, run
+`COLDPLATE_DEMO_AQUAERO4=alarm coldplate --demo --page alarms --other 13`.
+The ordinary demo starts without a reported alarm.
+
+### If no values appear
+
+The page says why:
 
 - Coldplate waits for two matching reports after a start or a replug.
 - Values disappear after 10 s without a readable report.
@@ -128,3 +173,38 @@ If no values appear, the page says why:
 - Another program or a virtual machine may hold the device. Close it and
   plug the device in again.
 - **Mainboard and other sensor chips** must be on under **Service**.
+
+### Rename a sensor
+
+1. Open **Sensors** and type a name under **Sensor Names**. It can have 11
+   characters: plain letters, digits, ä, ö, ü, ß and µ.
+2. Choose **Review Changes** and check the serial number and the names.
+3. Choose **Save to Device**. Keep the computer and the aquaero powered.
+4. Read the result at the top of the page, under **Names on the aquaero**.
+
+- Saving stores every setting now on the aquaero, also changes made on the
+  device or by another program that were not saved yet.
+- **Restore Previous** beside the result brings the old names back. It is
+  still there after a restart of the service, but only while the aquaero
+  holds the saved result.
+- Whether a real aquaero 4 keeps the name without power is untested. If it
+  has the old name again, the page says so.
+- If the page says that a change is active but not saved, choose **Save to
+  Device** beside that message once the named cause is gone.
+- If the page says that the aquaero did not confirm the save, Coldplate does
+  not know whether it worked. Check the name after the next power cut.
+
+Coldplate sends nothing and says why if:
+
+- a menu is open on the aquaero or a program uses its display. Press
+  set/mode on the device.
+- a switching time of the relay is close or cannot be read
+- the aquaero reports an alarm, or one ended a short time ago
+- an aquastream pump command, a fan test or a device command is reported
+- the profile or the device changed, or a second aquaero 4 cannot be told
+  apart
+
+After an alarm, Coldplate waits for the relay time set on the device plus one
+minute. It waits as long after a start of the service, a replug or sleep. An
+alarm may have ended unseen, and sending an old state could hold the relay.
+The page shows the seconds left.

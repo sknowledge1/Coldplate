@@ -1208,6 +1208,7 @@ export global Press {
     out property <int> count;
     out property <length> x;
     out property <length> y;
+    in-out property <bool> held;
     public function at(x: length, y: length) {
         root.x = x;
         root.y = y;
@@ -1608,8 +1609,23 @@ component ToggleParts inherits Rectangle {
         }
 
         touch := TouchArea {
+            property <Point> place;
+            pure function covers(x: length, y: length) -> bool {
+                return x >= 0 && y >= 0 && x < self.width && y < self.height;
+            }
             enabled: root.enabled;
+            pointer-event(event) => {
+                Press.held = event.kind == PointerEventKind.down;
+                if event.kind == PointerEventKind.down {
+                    self.place = root.absolute-position;
+                }
+                if event.kind == PointerEventKind.up && event.button == PointerEventButton.left && !self.covers(self.mouse-x, self.mouse-y)
+                    && self.covers(self.mouse-x + root.absolute-position.x - self.place.x, self.mouse-y + root.absolute-position.y - self.place.y) {
+                    root.toggled(!root.on);
+                }
+            }
             clicked => {
+                Press.held = false;
                 root.toggled(!root.on);
             }
         }
@@ -1814,6 +1830,7 @@ export component Slider inherits Rectangle {
         touch := TouchArea {
             enabled: root.enabled;
             pointer-event(event) => {
+                Press.held = event.kind == PointerEventKind.down;
                 if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                     if root.small-step <= 0 {
                         root.pick(self.mouse-x);
