@@ -86,6 +86,7 @@ export global Octo {
 
     callback set-pump(fan: int, on: bool);
     callback copy-fan-to-profiles(fan: int);
+    callback undo-fan();
 
     in property <string> changed-notice;
     in property <int> state-recovery;

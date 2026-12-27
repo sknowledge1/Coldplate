@@ -10,6 +10,7 @@ mod data;
 mod design;
 #[rustfmt::skip]
 mod fan_controls;
+mod fan_undo;
 mod farbwerk;
 mod highflow;
 mod home_assistant;
@@ -213,6 +214,7 @@ pub struct Controller {
     screen_problem: Option<String>,
     can_send_sound: bool,
     alarm_wait: Option<alarms::AlarmWait>,
+    fan_undo: Option<coldplate_engine::fan_undo::FanUndo>,
     history: VecDeque<Moment>,
 
     awaiting: VecDeque<Awaiting>,
@@ -420,6 +422,7 @@ impl Controller {
             screen_problem: None,
             can_send_sound: false,
             alarm_wait: None,
+            fan_undo: None,
             history: VecDeque::new(),
             awaiting: VecDeque::new(),
             pending: Vec::new(),
@@ -577,6 +580,7 @@ impl Controller {
         connect!(c, octo, on_switch_profile, |this, profile| this
             .profile_request(profile, true));
         connect!(c, octo, on_set_pump, |this, fan, on| this.set_pump(fan, on));
+        connect!(c, octo, on_undo_fan, |this| this.undo_fan());
         connect!(c, octo, on_copy_fan_to_profiles, |this, fan| {
             if let Some(fan) = fan_at(fan) {
                 this.copy_fan(fan.number() as u8, false);
@@ -696,11 +700,15 @@ impl Controller {
         connect!(c, app, on_dismiss_tray_note, |this| this
             .tray_note_dismissed());
         connect!(c, app, on_stop_service, |this| this.stop_service());
-        connect!(c, app, on_create_report, |this| this.create_report(None));
+        connect!(c, app, on_create_report, |this| this.create_report());
         connect!(c, app, on_ask_for_page, |this| this.ask_for_page());
         connect!(c, app, on_report_bug, |this| this.report_bug());
         connect!(c, app, on_open_project_page, |this| this
             .open_project_page());
+        let collector = window.global::<crate::Collector>();
+        connect!(c, collector, on_open_page, |this| this
+            .open_page(crate::collector::page_address().to_owned()));
+        crate::collector::connect(window);
         connect!(c, app, on_dismiss_star_ask, |this| this.star_ask_ended());
         connect!(c, app, on_start_service, |this, safe_mode| this
             .start_service(safe_mode));
@@ -1111,6 +1119,7 @@ impl Controller {
         if self.held_back(&request, &kind) {
             return;
         }
+        self.end_fan_undo(&request);
         if let Some(backend) = &self.backend {
             backend.send(request);
             self.awaiting.push_back(kind);
@@ -1361,6 +1370,7 @@ impl Controller {
         self.device = None;
         self.confirmed = None;
         self.shown = None;
+        self.fan_undo = None;
         self.names_confirmed = None;
         self.names = None;
         self.drag = None;
@@ -2269,7 +2279,7 @@ impl Controller {
     }
 
     fn queue_settings(&mut self, after: Settings, changes: Vec<SettingChange>) {
-        self.shown = Some(after);
+        self.show_settings(after);
         for change in changes {
             match self
                 .pending
@@ -2737,6 +2747,10 @@ impl Controller {
                     can_stop: guard::can_stop(settings, fan),
                     alarm: get(Setting::FanSpeedAlarm(fan)) != 0,
                     speed_choice: fans::speed_choice(settings, fan) as i32,
+                    undo: self
+                        .fan_undo
+                        .as_ref()
+                        .is_some_and(|undo| undo.offered(settings, fan)),
                     ..config
                 }
             })
