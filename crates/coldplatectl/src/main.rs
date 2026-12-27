@@ -31,6 +31,7 @@ mod programs;
 mod pump_marks;
 mod pumps;
 mod quadro;
+mod readings;
 mod record;
 mod recovery;
 mod reports;
@@ -44,7 +45,8 @@ use coldplate_device::hidraw::Found;
 use coldplate_i18n::tr;
 use coldplate_i18n::trf;
 use coldplate_ipc::folders::Folders;
-use coldplate_ipc::package;
+use coldplate_ipc::{APP_ID, package};
+use coldplate_proto::aquaero::USB_PRODUCT_ID as AQUAERO;
 use coldplate_proto::octo::STATUS_FIRMWARE_OFFSET;
 use coldplate_proto::versions;
 
@@ -59,6 +61,7 @@ use crate::octo::{
 use crate::probe::{blank_status_serial, probe, serial_is_blanked};
 use crate::programs::{DriverPwm, before_write_notice};
 use crate::pumps::{Pumps, engine_files};
+use crate::readings::ReadOnly;
 use crate::recovery::{
     AlarmChoice, SettingsChoice, StateChoice, alarm_recovery, settings_recovery, state_recovery,
 };
@@ -70,8 +73,6 @@ use crate::through::{Service, refusal, service, written_by_service};
 
 const STATUS_TIMEOUT: Duration = Duration::from_secs(3);
 const SERVICE_TIMEOUT: Duration = Duration::from_secs(10);
-const AQUAERO: u16 = 0xf001;
-const APP_ID: &str = "io.github.sknowledge1.Coldplate";
 
 #[derive(Parser)]
 #[command(
@@ -364,60 +365,15 @@ enum Command {
         command: quadro::Command,
     },
     #[command(about = "Read the aquastream ULTIMATE (not yet tested on real hardware)")]
-    AquastreamUltimate {
-        #[arg(
-            long,
-            value_name = "NUMBER",
-            help = "USB serial number from the System page. Required with several aquastream ULTIMATE pumps"
-        )]
-        serial: Option<String>,
-        #[command(subcommand)]
-        command: aquastream::Command,
-    },
+    AquastreamUltimate(ReadOnly),
     #[command(about = "Read the aquastream XT (not yet tested on real hardware)")]
-    AquastreamXt {
-        #[arg(
-            long,
-            value_name = "NUMBER",
-            help = "USB serial number from the System page. Required with several aquastream XT pumps"
-        )]
-        serial: Option<String>,
-        #[command(subcommand)]
-        command: aquastream_xt::Command,
-    },
+    AquastreamXt(ReadOnly),
     #[command(about = "Read a high flow USB or mps flow meter (not yet tested on real hardware)")]
-    HighflowUsb {
-        #[arg(
-            long,
-            value_name = "NUMBER",
-            help = "USB serial number from the System page. Required with several meters"
-        )]
-        serial: Option<String>,
-        #[command(subcommand)]
-        command: highflow_usb::Command,
-    },
+    HighflowUsb(ReadOnly),
     #[command(about = "Read the AMPINEL power monitor (not yet tested on real hardware)")]
-    Ampinel {
-        #[arg(
-            long,
-            value_name = "NUMBER",
-            help = "USB serial number from the System page. Required with several AMPINELs"
-        )]
-        serial: Option<String>,
-        #[command(subcommand)]
-        command: ampinel::Command,
-    },
+    Ampinel(ReadOnly),
     #[command(about = "Read the poweradjust 3 (not yet tested on real hardware)")]
-    Poweradjust3 {
-        #[arg(
-            long,
-            value_name = "NUMBER",
-            help = "USB serial number from the System page. Required with several poweradjust 3 controllers"
-        )]
-        serial: Option<String>,
-        #[command(subcommand)]
-        command: poweradjust3::Command,
-    },
+    Poweradjust3(ReadOnly),
     #[command(
         name = "d5next",
         about = "Commands for the D5 NEXT (not yet tested on real hardware)"
@@ -442,16 +398,7 @@ enum Command {
         command: highflow::Command,
     },
     #[command(about = "Read the original farbwerk over USB (not yet tested on real hardware)")]
-    Farbwerk {
-        #[arg(
-            long,
-            value_name = "NUMBER",
-            help = "USB serial number from the System page. Required with several farbwerk controllers"
-        )]
-        serial: Option<String>,
-        #[command(subcommand)]
-        command: farbwerk_usb::Command,
-    },
+    Farbwerk(ReadOnly),
     #[command(
         name = "farbwerk360",
         about = "Commands for the farbwerk 360 (not yet tested on real hardware)"
@@ -670,16 +617,14 @@ fn main() -> ExitCode {
             with_serial,
         }),
         Command::Quadro { command, serial } => quadro::run(command, serial.as_deref()),
-        Command::AquastreamUltimate { serial, command } => {
-            aquastream::run(serial.as_deref(), command)
-        }
-        Command::Ampinel { serial, command } => ampinel::run(serial.as_deref(), command),
-        Command::AquastreamXt { serial, command } => aquastream_xt::run(serial.as_deref(), command),
-        Command::HighflowUsb { serial, command } => highflow_usb::run(serial.as_deref(), command),
-        Command::Poweradjust3 { serial, command } => poweradjust3::run(serial.as_deref(), command),
+        Command::AquastreamUltimate(asked) => asked.run(aquastream::status),
+        Command::Ampinel(asked) => asked.run(ampinel::status),
+        Command::AquastreamXt(asked) => asked.run(aquastream_xt::status),
+        Command::HighflowUsb(asked) => asked.run(highflow_usb::status),
+        Command::Poweradjust3(asked) => asked.run(poweradjust3::status),
         Command::D5Next { serial, command } => d5next::run(serial.as_deref(), command),
         Command::Highflow { command, serial } => highflow::run(command, serial.as_deref()),
-        Command::Farbwerk { serial, command } => farbwerk_usb::run(serial.as_deref(), command),
+        Command::Farbwerk(asked) => asked.run(farbwerk_usb::status),
         Command::Farbwerk360 { serial, command } => farbwerk360::run(serial.as_deref(), command),
         Command::Aquaero { command } => aquaero::run(command),
         Command::Leakshield { command, serial } => leakshield::run(serial.as_deref(), command),
