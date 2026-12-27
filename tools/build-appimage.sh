@@ -12,9 +12,9 @@ usage() {
 usage: tools/build-appimage.sh [--no-smoke-test]
 
 Builds the AppImage and writes dist/Coldplate-<version>-x86_64.AppImage,
-with its .zsync file and its CycloneDX SBOM (.cdx.json) beside it: upload
-all three to the release. The version comes from Cargo.toml. Run it on the
-host. Needs podman, and git unless SOURCE_DATE_EPOCH is set.
+with its .zsync file beside it: upload both to the release. The version
+comes from Cargo.toml. Run it on the host. Needs podman, and git unless
+SOURCE_DATE_EPOCH is set.
 
 The same commit gives the same bytes; times come from the commit, or from
 SOURCE_DATE_EPOCH. A tree with uncommitted or untracked files builds only
@@ -76,8 +76,6 @@ podman run --rm --userns=keep-id --security-opt label=disable \
         umask 022
         export RUSTFLAGS="--remap-path-prefix=/src=/coldplate --remap-path-prefix=$CARGO_HOME=/cargo --remap-path-prefix=$RUSTUP_HOME=/rustup"
         cargo build --release --locked -p coldplate-ui -p coldplatectl -p coldplate-engine
-        cargo cyclonedx --format json --spec-version 1.6 --target x86_64-unknown-linux-gnu \
-            --override-filename appimage-sbom --quiet
 
         appdir=packaging/appimage/build/AppDir
         rm -rf "$appdir"
@@ -85,7 +83,6 @@ podman run --rm --userns=keep-id --security-opt label=disable \
         install -Dm755 "$CARGO_TARGET_DIR/release/coldplatectl" "$appdir/usr/bin/coldplatectl"
         install -Dm755 "$CARGO_TARGET_DIR/release/coldplated" "$appdir/usr/bin/coldplated"
         strip --strip-all "$appdir"/usr/bin/*
-        install -Dm644 packaging/systemd/coldplated.service "$appdir/usr/share/coldplate/systemd/coldplated.service"
         install -Dm644 "packaging/$APP_ID.desktop" "$appdir/usr/share/applications/$APP_ID.desktop"
         install -Dm644 "packaging/$APP_ID.metainfo.xml" "$appdir/usr/share/metainfo/$APP_ID.metainfo.xml"
         install -Dm644 "assets/icons/flow-window/copper/hicolor/scalable/apps/$APP_ID.svg" "$appdir/usr/share/icons/hicolor/scalable/apps/$APP_ID.svg"
@@ -97,7 +94,6 @@ podman run --rm --userns=keep-id --security-opt label=disable \
         install -Dm644 crates/coldplate-ui/ui/fonts/LICENSE-NotoSans.txt "$appdir/usr/share/licenses/$APP_ID/LICENSE-NotoSans.txt"
         install -Dm755 packaging/appimage/AppRun "$appdir/AppRun"
 
-        debs=()
         for library in \
             libxkbcommon.so.0 libxkbcommon-x11.so.0 libxcb-xkb.so.1 \
             libXcursor.so.1 libXrender.so.1 libXfixes.so.3 libXi.so.6 libXext.so.6 \
@@ -108,12 +104,7 @@ podman run --rm --userns=keep-id --security-opt label=disable \
             install -Dm644 "$source" "$appdir/usr/lib/fallback/$library/$library"
             install -Dm644 "/usr/share/doc/$package/copyright" \
                 "$appdir/usr/share/licenses/$APP_ID/libraries/$package.copyright"
-            debs+=(--deb "$package=$(dpkg-query --show --showformat="\${Version}" "$package")")
         done
-        python3 tools/appimage-sbom.py "dist/$IMAGE_FILE.cdx.json" \
-            crates/coldplate-ui/appimage-sbom.json crates/coldplatectl/appimage-sbom.json \
-            crates/coldplate-engine/appimage-sbom.json "${debs[@]}"
-        rm crates/*/appimage-sbom.json
         for file in "$appdir"/usr/bin/* "$appdir"/usr/lib/fallback/*/*; do
             needed="$(readelf --version-info --wide "$file" \
                 | grep -oE "GLIBC_[0-9]+(\.[0-9]+)+" | sed s/GLIBC_// | sort -V | tail -n 1)"
@@ -140,7 +131,7 @@ podman run --rm --userns=keep-id --security-opt label=disable \
         /opt/appimagetool/usr/bin/zsyncmake -u "$IMAGE_FILE" "$IMAGE_FILE"
     '
 
-ls -lh "dist/$image_file" "dist/$image_file.zsync" "dist/$image_file.cdx.json"
+ls -lh "dist/$image_file" "dist/$image_file.zsync"
 sha256sum "dist/$image_file"
 
 if [ "$smoke_test" = yes ]; then

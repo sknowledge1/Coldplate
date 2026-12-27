@@ -56,6 +56,7 @@ use crate::client::{Backend, Deliver, Incoming};
 use crate::firmware::{Firmware, SoftwareSensors};
 
 const HISTORY: u64 = 900;
+const SAVE_DELAY: Duration = Duration::from_millis(3800);
 const DEMO_PORT: u16 = 3194;
 const FULL_SPEED: [f32; 8] = [
     1680.0, 1450.0, 1380.0, 1335.0, 1465.0, 1360.0, 2780.0, 1500.0,
@@ -208,7 +209,14 @@ fn run(
     };
     connect(&mut device);
     let mut running = true;
+    let mut saving: Vec<(Instant, Vec<Event>)> = Vec::new();
     loop {
+        while saving
+            .first()
+            .is_some_and(|(due, _)| Instant::now() >= *due)
+        {
+            pass(&web, deliver, saving.remove(0).1);
+        }
         follow_web(&mut web, &mut device, deliver, running);
         let updates = device.storage_updates();
         if running && !updates.is_empty() {
@@ -218,7 +226,8 @@ fn run(
             let events = device.handle(request);
             pass(&web, deliver, web.answered(&events, Instant::now()));
         }
-        let mut wait = next.saturating_duration_since(Instant::now());
+        let due = saving.first().map_or(next, |(due, _)| next.min(*due));
+        let mut wait = due.saturating_duration_since(Instant::now());
         if device.session.reads_logs() {
             wait = wait.min(Duration::from_millis(20));
         }
@@ -230,7 +239,23 @@ fn run(
         };
         match incoming {
             Ok(Asked::Request(request)) if running => {
-                let events = device.handle(request);
+                let written = match &request {
+                    Request::ApplyQuadroSettings { serial, query, .. } if live => {
+                        Some(Event::QuadroWritten {
+                            serial: serial.clone(),
+                            query: *query,
+                        })
+                    }
+                    _ => None,
+                };
+                let mut events = device.handle(request);
+                if let Some(written) = written
+                    && let [_, Event::QuadroSettings { report: Ok(_), .. }] = events.as_slice()
+                {
+                    let answer = events.split_off(1);
+                    saving.push((Instant::now() + SAVE_DELAY, answer));
+                    events.push(written);
+                }
                 pass(&web, deliver, events);
             }
             Ok(Asked::Web(asking)) if running => {
@@ -248,6 +273,7 @@ fn run(
             }
             Ok(Asked::Request(_) | Asked::Web(_)) => {}
             Ok(Asked::Stop) => {
+                saving.clear();
                 if std::mem::take(&mut running) {
                     deliver(Incoming::Disconnected);
                 }

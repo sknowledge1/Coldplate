@@ -380,7 +380,7 @@ component Block inherits Rectangle {
         }
     }
 
-    if block.has-output: Rectangle {
+    if block.has-output: output-row := Rectangle {
         y: 26px + Math.max(0, block.ports.length - 1) * 10px;
         height: 20px;
         Text {
@@ -407,12 +407,12 @@ component Block inherits Rectangle {
                 mouse-cursor: crosshair;
                 moved => {
                     if self.pressed {
-                        root.wire-moved(output-dot.x + self.mouse-x, parent.y + output-dot.y + self.mouse-y);
+                        root.wire-moved(output-dot.x + self.mouse-x, output-row.y + output-dot.y + self.mouse-y);
                     }
                 }
                 pointer-event(event) => {
                     if event.kind == PointerEventKind.up {
-                        root.wire-let-go(output-dot.x + self.mouse-x, parent.y + output-dot.y + self.mouse-y);
+                        root.wire-let-go(output-dot.x + self.mouse-x, output-row.y + output-dot.y + self.mouse-y);
                     }
                 }
             }

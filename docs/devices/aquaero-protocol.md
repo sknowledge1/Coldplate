@@ -236,8 +236,19 @@ on firmware 2104 from a processor temperature. Status `0x85` followed, and
 sensors 1 to 7 stayed at 50 °C. After sending stopped, sensor 8 kept its last
 value at 135 s and read 50 °C at 302 s, with a 300 s timeout. The exact moment
 was not measured. No controller read sensor 8, and every output kept its
-percentage in the readings taken. A sensor that a controller reads has not
-been tried.
+percentage in the readings taken.
+
+On the same 6 PRO, [sensor 6](https://github.com/sknowledge1/Coldplate/issues/192#issuecomment-8073575793)
+read 16.39 °C for `(301 + 300) × 120 / 4400` from fans 3 and 8 in rpm.
+Curve 2 drove QUADRO (1034) outputs 5–7 over aquabus. Fans 6 and 7 slowed
+to 716 and 723 rpm. Both pumps stayed at 100% output. After sending stopped,
+sensor 6 returned to 50 °C. All three fans returned to about their earlier speeds
+after roughly 65 s by hand count. The owner had set the 60 s timeout in the
+Windows software.
+
+During [ten minutes at a 100% CPU load target](https://github.com/sknowledge1/Coldplate/issues/192#issuecomment-8076141040),
+sensor 6 rose from 16.56 to 28.69 °C. All three fans sped up and slowed
+again during recovery. The owner saw no unexpected fallback.
 
 | Step | Rule |
 |---|---|

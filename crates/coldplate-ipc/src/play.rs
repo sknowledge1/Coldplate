@@ -1182,6 +1182,8 @@ pub struct MailAccount {
     pub user: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub password: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub password_forgotten: bool,
     pub from: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub sender_name: String,
@@ -1221,6 +1223,8 @@ pub struct MqttAccount {
     pub user: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub password: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub password_forgotten: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -1252,7 +1256,117 @@ pub struct HomeAssistant {
     pub devices: BTreeMap<String, String>,
 }
 
+fn renamed<T: Clone + PartialEq>(
+    held: &[T],
+    now: &[T],
+    name: fn(&mut T) -> &mut String,
+) -> Vec<(String, String)> {
+    if held.len() != now.len() {
+        return Vec::new();
+    }
+    let name_of = |account: &T| name(&mut account.clone()).clone();
+    let known = |list: &[T], wanted: &str| list.iter().any(|account| name_of(account) == wanted);
+    held.iter()
+        .zip(now)
+        .filter_map(|(old, new)| {
+            let (before, after) = (name_of(old), name_of(new));
+            let mut same = old.clone();
+            name(&mut same).clone_from(&after);
+            (same == *new && !known(now, &before) && !known(held, &after))
+                .then_some((before, after))
+        })
+        .collect()
+}
+
+struct Login<'a> {
+    server: &'a str,
+    user: &'a str,
+    password: &'a str,
+    forgotten: bool,
+}
+
+impl Login<'_> {
+    fn password_kept(&self, held: Option<&Login<'_>>) -> (String, bool) {
+        let Some(held) = held.filter(|_| self.password.is_empty()) else {
+            return (self.password.to_string(), false);
+        };
+        let same = |before: &str, now: &str| before.is_empty() || before == now;
+        if same(held.server, self.server) && same(held.user, self.user) {
+            (held.password.to_string(), held.forgotten)
+        } else {
+            (String::new(), held.forgotten || !held.password.is_empty())
+        }
+    }
+}
+
+impl MailAccount {
+    fn login(&self) -> Login<'_> {
+        Login {
+            server: &self.server,
+            user: &self.user,
+            password: &self.password,
+            forgotten: self.password_forgotten,
+        }
+    }
+}
+
+impl MqttAccount {
+    fn login(&self) -> Login<'_> {
+        Login {
+            server: &self.server,
+            user: &self.user,
+            password: &self.password,
+            forgotten: self.password_forgotten,
+        }
+    }
+}
+
 impl Accounts {
+    pub fn renamed_since(&self, held: &Self) -> Vec<(AccountKind, String, String)> {
+        let bare = |accounts: &Self| {
+            let mut bare = accounts.without_passwords();
+            for account in &mut bare.mail {
+                account.password_forgotten = false;
+            }
+            for account in &mut bare.mqtt {
+                account.password_forgotten = false;
+            }
+            bare
+        };
+        let (held, now) = (bare(held), bare(self));
+        let mail = renamed(&held.mail, &now.mail, |account| &mut account.name);
+        let mqtt = renamed(&held.mqtt, &now.mqtt, |account| &mut account.name);
+        let of = |kind, names: Vec<(String, String)>| {
+            names
+                .into_iter()
+                .map(move |(before, after)| (kind, before, after))
+        };
+        of(AccountKind::Mail, mail)
+            .chain(of(AccountKind::Mqtt, mqtt))
+            .collect()
+    }
+
+    pub fn unused_name(&self, kind: AccountKind, actions: &[OutputAction]) -> String {
+        let (stem, names): (_, Vec<&String>) = match kind {
+            AccountKind::Mail => ("mail", self.mail.iter().map(|a| &a.name).collect()),
+            AccountKind::Mqtt => ("mqtt", self.mqtt.iter().map(|a| &a.name).collect()),
+        };
+        let used = |name: &String| {
+            actions.iter().any(|action| match &action.action {
+                Action::Email { account, .. } => kind == AccountKind::Mail && account == name,
+                Action::Mqtt { account, .. } => kind == AccountKind::Mqtt && account == name,
+                _ => false,
+            })
+        };
+        let mut name = stem.to_string();
+        let mut number = 1;
+        while names.contains(&&name) || used(&name) {
+            number += 1;
+            name = format!("{stem}-{number}");
+        }
+        name
+    }
+
     pub fn without_passwords(&self) -> Self {
         let mut shown = self.clone();
         for account in &mut shown.mail {
@@ -1267,19 +1381,28 @@ impl Accounts {
     }
 
     pub fn keeping_passwords_of(mut self, held: &Self) -> Self {
+        let renamed = self.renamed_since(held);
+        let held_as = |kind: AccountKind, name: &str| {
+            renamed
+                .iter()
+                .find(|(of, _, after)| *of == kind && after == name)
+                .map_or_else(|| name.to_string(), |(_, before, _)| before.clone())
+        };
         for account in &mut self.mail {
-            if account.password.is_empty()
-                && let Some(known) = held.mail.iter().find(|known| known.name == account.name)
-            {
-                account.password.clone_from(&known.password);
-            }
+            let name = held_as(AccountKind::Mail, &account.name);
+            let known = held.mail.iter().find(|known| known.name == name);
+            let kept = account
+                .login()
+                .password_kept(known.map(MailAccount::login).as_ref());
+            (account.password, account.password_forgotten) = kept;
         }
         for account in &mut self.mqtt {
-            if account.password.is_empty()
-                && let Some(known) = held.mqtt.iter().find(|known| known.name == account.name)
-            {
-                account.password.clone_from(&known.password);
-            }
+            let name = held_as(AccountKind::Mqtt, &account.name);
+            let known = held.mqtt.iter().find(|known| known.name == name);
+            let kept = account
+                .login()
+                .password_kept(known.map(MqttAccount::login).as_ref());
+            (account.password, account.password_forgotten) = kept;
         }
         self.web_password.clone_from(&held.web_password);
         self.home_assistant.clone_from(&held.home_assistant);
