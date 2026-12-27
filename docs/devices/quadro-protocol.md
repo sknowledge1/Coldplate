@@ -50,9 +50,8 @@ Factory values below come from leoratte.
 | `0x18A/18B` | Brightness byte 0..255 (factory 255), flags word `0x0002` off (aquacontrol visual check) |
 | `0x3BD/3BF` | Profile byte, checksum word |
 
-`get` marks `flow.sensor` matches from the [OCTO table](octo-protocol.md#flow-calibration) as unverified on QUADRO.
-`set` warns but writes unlisted rates within limits.
-[Issue #225](https://github.com/sknowledge1/Coldplate/issues/225) tracks aquabus slots and whether stored pulses match the sensor selected in the Windows software.
+The [OCTO table](octo-protocol.md#flow-calibration) of flow sensors is unverified on QUADRO. Coldplate writes any rate within limits.
+Aquabus slots, and whether stored pulses match the sensor selected in the Windows software, are open on [#68](https://github.com/sknowledge1/Coldplate/issues/68).
 
 ### Per-fan setup
 
@@ -152,7 +151,7 @@ are inferred from [OCTO](octo-protocol.md#rgbpx), untested on QUADRO.
 
 When connected by aquabus, the aquaero controls the outputs.
 The QUADRO stores USB writes without acting on them (driver #113, CoolerControl #607, #142 output mismatch).
-With aquaero 4/5/6 on USB, the window's settings reviews, `quadro set`, `restore --apply` and
+With aquaero 4/5/6 on USB, the window's settings reviews, `restore --apply` and
 `quadro status` warn. Change `aquabus.address` alone between 28 and 29.
 
 | Fan readings | Comparison |
@@ -172,7 +171,7 @@ acm-quadro, quadroctl). quadroctl counts from 1.
 | Slots from zero | Names |
 |---|---|
 | 0..3, 8..15, 16, 17..20, 23, 24..39 | Fans, LED controllers, flow, temperatures, strip, software sensors |
-| 4..7, 21..22, 40..41 | Slots 4..7 empty. Window and `coldplatectl quadro name` preserve all eight and can change the other 34. |
+| 4..7, 21..22, 40..41 | Slots 4..7 empty. The window preserves all eight and can change the other 34. |
 
 ## Comparing backups from the Windows software
 
@@ -201,16 +200,16 @@ See [selection and service use](../10_command-line.md#before-any-change).
 | Review | Warn writes untested. [Service](../06_architecture.md) checks both serials, firmware, power-up count, available profile and unchanged reviewed report. |
 | Names and settings | Tracked separately. Writing either one clears both reviews for every client. |
 | Undo pair | Staged before writing, per serial, firmware, profile and report. The previous report is offered only while the QUADRO shows the staged or last confirmed after-state. |
-| Window, `set`, `restore --apply` | Reject loops, reversed limits, targets or curves without sources and non-increasing curve temperatures on affected outputs. Edited LED ranges must fit. |
+| Window, `restore --apply` | Reject loops, reversed limits, targets or curves without sources and non-increasing curve temperatures on affected outputs. Edited LED ranges must fit. |
 | Pump risk | Any output could drive a pump. Minimum, maximum, fallback, preset or curve below 20%, or disabling hold minimum, needs `--force`. Check activated settings on mode changes and active users of calibrated inputs. Window asks for every affected output including followers. Apply to changed restore values too. |
 | Add, change, duplicate or remove | Change one slot alone. A duplicate adds the original range and raw HSV to an empty slot. The service adds a [template](#templates), changes a recognised effect on the same LEDs and removes a unique one. Check the [70-byte layouts](#rgbpx) on both sides. Retain names and slot order. Undo uses the exact inverse, or the service's kept report when it differs only in that slot. Both need the same device, firmware and profile. |
-| Automatic curve | The Windows software generates curves from start and end points ([manual §10.3](https://aquacomputer.de/tl_files/aquacomputer/downloads/manuals/QUADRO_english.pdf)). **Automatic Setup** and `quadro curve` write all 16 points and startup with the [OCTO generator](octo-protocol.md#automatic-curves). Round the step down to 0.01 K where the last point would pass 110 °C. Matching values and restart behaviour on QUADRO are unverified. |
+| Automatic curve | The Windows software generates curves from start and end points ([manual §10.3](https://aquacomputer.de/tl_files/aquacomputer/downloads/manuals/QUADRO_english.pdf)). **Automatic Setup** writes all 16 points and startup with the [OCTO generator](octo-protocol.md#automatic-curves). Round the step down to 0.01 K where the last point would pass 110 °C. Matching values and restart behaviour on QUADRO are unverified. |
 | Copy an effect | Copy a recognised switch or animation into an empty slot. Only the first LED and count may differ from the source. Hardware copies remain untested. |
 | JSON restore | Check device, firmware, profile, demo flag and checksum. Only known fields. Leave names and the address alone. RGBpx needs matching layouts. Check source units, limits and threshold count on switches. Match flags, curves and colour count on animated effects. |
 | Raw restore | Preserve address unless `--file-address`. Same move limits, all other non-checksum bytes identical for moves. List both values for each unknown difference. Apply requires `--unknown-bytes` unless [dump matches](../10_command-line.md#before-any-change). |
 | Either restore | Reject out-of-range pulses, corrections and offsets unless already present. |
-| Write | Window, `set` and `name` preserve unedited bytes except checksum. Compare every byte on read-back. |
-| Save | After 3.8 s send feature `02 00 00 00 02 00 00 00 00 34 C6`, the form open-aqua and aquacontrol send, unless `restore --no-save`. Always save names. The service and `restore` compare the device, profile and written report before and after. Persistence remains unproven. After preset changes `set` watches 4 s and warns on unchanged fan power. |
+| Write | The window preserves unedited bytes except checksum. Compare every byte on read-back. |
+| Save | After 3.8 s send feature `02 00 00 00 02 00 00 00 00 34 C6`, the form open-aqua and aquacontrol send, unless `restore --no-save`. Always save names. The service and `restore` compare the device, profile and written report before and after. Persistence remains unproven. |
 | Answer | After the read-back of a settings write the service sends `quadro-written`, then waits and saves. **Fans** shows the new values, a disk marks the QUADRO, and the next change can be prepared. The service takes no other request for this QUADRO, and the window keeps **Review Changes** grey, until the final answer and the names have arrived. A failed save drops a prepared change. |
 
 | Firmware | Persistence evidence |
@@ -240,4 +239,4 @@ assignment lets them expire.
 quadro-ctl reports hidraw EPIPE and one detach requiring re-enumeration.
 Claiming directly worked. After 5–10 s without renewal, status cleared
 and fans used fallback (OCTO 15 s). A sweep confirmed curve sources
-5..12. Failure for 13..20 is unproven. `set` accepts 5..20.
+5..12. Failure for 13..20 is unproven. Coldplate accepts 5..20.

@@ -1,4 +1,6 @@
 pub use crate::catalogue::aquaero_4::USB_PRODUCT_ID;
+pub mod controllers;
+
 use std::fmt;
 
 use coldplate_i18n::{tr, trf};

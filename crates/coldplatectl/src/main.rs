@@ -31,6 +31,7 @@ mod programs;
 mod pump_marks;
 mod pumps;
 mod quadro;
+mod readings;
 mod record;
 mod recovery;
 mod reports;
@@ -40,11 +41,9 @@ mod through;
 
 use clap::{Parser, Subcommand};
 use coldplate_device::hidraw::Found;
-#[cfg(feature = "bench")]
-use coldplate_i18n::tr;
 use coldplate_i18n::trf;
-use coldplate_ipc::folders::Folders;
-use coldplate_ipc::package;
+use coldplate_ipc::{APP_ID, package};
+use coldplate_proto::aquaero::USB_PRODUCT_ID as AQUAERO;
 use coldplate_proto::octo::STATUS_FIRMWARE_OFFSET;
 use coldplate_proto::versions;
 
@@ -53,12 +52,13 @@ use crate::before_write::{
     serial_key, warn_octo_if_aquaero_present,
 };
 use crate::octo::{
-    OctoGuard, diff, dump, get, info, name, restore, retry_save, same_run, save_after, set, status,
-    unknown_setup_bits, warn_flow_source,
+    OctoGuard, diff, dump, get, info, name, restore, retry_save, save_after, set, status,
+    unknown_setup_bits,
 };
 use crate::probe::{blank_status_serial, probe, serial_is_blanked};
 use crate::programs::{DriverPwm, before_write_notice};
 use crate::pumps::{Pumps, engine_files};
+use crate::readings::ReadOnly;
 use crate::recovery::{
     AlarmChoice, SettingsChoice, StateChoice, alarm_recovery, settings_recovery, state_recovery,
 };
@@ -70,8 +70,6 @@ use crate::through::{Service, refusal, service, written_by_service};
 
 const STATUS_TIMEOUT: Duration = Duration::from_secs(3);
 const SERVICE_TIMEOUT: Duration = Duration::from_secs(10);
-const AQUAERO: u16 = 0xf001;
-const APP_ID: &str = "io.github.sknowledge1.Coldplate";
 
 #[derive(Parser)]
 #[command(
@@ -204,46 +202,8 @@ enum Command {
     },
     #[command(about = "Print the serial number, versions and active profile of the OCTO")]
     Info,
-    #[cfg(feature = "bench")]
     #[command(
-        about = "Supply software sensor values for a while, for example: soft1=45.5 soft2=60%"
-    )]
-    Feed {
-        #[arg(
-            required = true,
-            value_name = "SOFTn=VALUE",
-            help = "A temperature in °C, or a percentage when followed by %"
-        )]
-        values: Vec<String>,
-        #[arg(
-            long,
-            default_value_t = 10,
-            help = "Seconds to supply values, at most once a second. Use 0 to watch only"
-        )]
-        seconds: u32,
-        #[arg(
-            long,
-            default_value_t = 0,
-            help = "Seconds to watch without sending after the feed. Use this to allow time for the last status report. The combined duration must be positive"
-        )]
-        watch_after: u32,
-        #[arg(
-            long,
-            help = "Supply values that reach a fan Coldplate takes for a pump, or the fan a pump follows, too"
-        )]
-        force: bool,
-    },
-    #[cfg_attr(
-        feature = "bench",
-        command(
-            about = "Lay offsets and a scale over fan controllers for a while, for example: fan8.input=1.5 fan8.output=10 fan8.scale=1.2"
-        )
-    )]
-    #[cfg_attr(
-        not(feature = "bench"),
-        command(
-            about = "Reset the fan overrides and strip brightness scales an OCTO holds, for example ones left by a service that no longer uses it. Needs --clear-all"
-        )
+        about = "Reset the fan overrides and strip brightness scales an OCTO holds, for example ones left by a service that no longer uses it. Needs --clear-all"
     )]
     Override(overrides::Options),
     #[command(
@@ -364,60 +324,15 @@ enum Command {
         command: quadro::Command,
     },
     #[command(about = "Read the aquastream ULTIMATE (not yet tested on real hardware)")]
-    AquastreamUltimate {
-        #[arg(
-            long,
-            value_name = "NUMBER",
-            help = "USB serial number from the System page. Required with several aquastream ULTIMATE pumps"
-        )]
-        serial: Option<String>,
-        #[command(subcommand)]
-        command: aquastream::Command,
-    },
+    AquastreamUltimate(ReadOnly),
     #[command(about = "Read the aquastream XT (not yet tested on real hardware)")]
-    AquastreamXt {
-        #[arg(
-            long,
-            value_name = "NUMBER",
-            help = "USB serial number from the System page. Required with several aquastream XT pumps"
-        )]
-        serial: Option<String>,
-        #[command(subcommand)]
-        command: aquastream_xt::Command,
-    },
+    AquastreamXt(ReadOnly),
     #[command(about = "Read a high flow USB or mps flow meter (not yet tested on real hardware)")]
-    HighflowUsb {
-        #[arg(
-            long,
-            value_name = "NUMBER",
-            help = "USB serial number from the System page. Required with several meters"
-        )]
-        serial: Option<String>,
-        #[command(subcommand)]
-        command: highflow_usb::Command,
-    },
+    HighflowUsb(ReadOnly),
     #[command(about = "Read the AMPINEL power monitor (not yet tested on real hardware)")]
-    Ampinel {
-        #[arg(
-            long,
-            value_name = "NUMBER",
-            help = "USB serial number from the System page. Required with several AMPINELs"
-        )]
-        serial: Option<String>,
-        #[command(subcommand)]
-        command: ampinel::Command,
-    },
+    Ampinel(ReadOnly),
     #[command(about = "Read the poweradjust 3 (not yet tested on real hardware)")]
-    Poweradjust3 {
-        #[arg(
-            long,
-            value_name = "NUMBER",
-            help = "USB serial number from the System page. Required with several poweradjust 3 controllers"
-        )]
-        serial: Option<String>,
-        #[command(subcommand)]
-        command: poweradjust3::Command,
-    },
+    Poweradjust3(ReadOnly),
     #[command(
         name = "d5next",
         about = "Commands for the D5 NEXT (not yet tested on real hardware)"
@@ -442,16 +357,7 @@ enum Command {
         command: highflow::Command,
     },
     #[command(about = "Read the original farbwerk over USB (not yet tested on real hardware)")]
-    Farbwerk {
-        #[arg(
-            long,
-            value_name = "NUMBER",
-            help = "USB serial number from the System page. Required with several farbwerk controllers"
-        )]
-        serial: Option<String>,
-        #[command(subcommand)]
-        command: farbwerk_usb::Command,
-    },
+    Farbwerk(ReadOnly),
     #[command(
         name = "farbwerk360",
         about = "Commands for the farbwerk 360 (not yet tested on real hardware)"
@@ -547,20 +453,6 @@ fn main() -> ExitCode {
                     .map_err(Box::<dyn Error>::from)
                     .and_then(|found| selected(serial, found))
             }
-            #[cfg(feature = "bench")]
-            Command::Leakshield { serial, .. } => {
-                coldplate_device::leakshield::LeakShield::selected(serial.as_deref())
-                    .map_err(Box::<dyn Error>::from)
-                    .and_then(|found| {
-                        if found.serial.is_empty() {
-                            return Err(tr(
-                                "The LEAKSHIELD needs a USB serial number to receive a feed.",
-                            )
-                            .into());
-                        }
-                        selected(serial, found)
-                    })
-            }
             Command::Quadro { serial, .. } => {
                 quadro::selected(serial.as_deref()).and_then(|selected| {
                     *serial = Some(selected.serial);
@@ -627,13 +519,6 @@ fn main() -> ExitCode {
         ),
         Command::Info => info(),
         Command::Override(options) => options.run(),
-        #[cfg(feature = "bench")]
-        Command::Feed {
-            values,
-            seconds,
-            watch_after,
-            force,
-        } => octo::feed(&values, seconds, watch_after, force),
         Command::Collect(options) => options.run(),
         Command::Probe {
             seconds,
@@ -670,16 +555,14 @@ fn main() -> ExitCode {
             with_serial,
         }),
         Command::Quadro { command, serial } => quadro::run(command, serial.as_deref()),
-        Command::AquastreamUltimate { serial, command } => {
-            aquastream::run(serial.as_deref(), command)
-        }
-        Command::Ampinel { serial, command } => ampinel::run(serial.as_deref(), command),
-        Command::AquastreamXt { serial, command } => aquastream_xt::run(serial.as_deref(), command),
-        Command::HighflowUsb { serial, command } => highflow_usb::run(serial.as_deref(), command),
-        Command::Poweradjust3 { serial, command } => poweradjust3::run(serial.as_deref(), command),
+        Command::AquastreamUltimate(asked) => asked.run(aquastream::status),
+        Command::Ampinel(asked) => asked.run(ampinel::status),
+        Command::AquastreamXt(asked) => asked.run(aquastream_xt::status),
+        Command::HighflowUsb(asked) => asked.run(highflow_usb::status),
+        Command::Poweradjust3(asked) => asked.run(poweradjust3::status),
         Command::D5Next { serial, command } => d5next::run(serial.as_deref(), command),
         Command::Highflow { command, serial } => highflow::run(command, serial.as_deref()),
-        Command::Farbwerk { serial, command } => farbwerk_usb::run(serial.as_deref(), command),
+        Command::Farbwerk(asked) => asked.run(farbwerk_usb::status),
         Command::Farbwerk360 { serial, command } => farbwerk360::run(serial.as_deref(), command),
         Command::Aquaero { command } => aquaero::run(command),
         Command::Leakshield { command, serial } => leakshield::run(serial.as_deref(), command),
@@ -737,30 +620,12 @@ fn writes(command: &Command) -> bool {
         Command::Input { input } => input.contains('='),
         Command::Screen { action } => action.is_some(),
         Command::Quadro { command, .. } => command.writes(),
-        Command::Highflow { command, .. } => matches!(
-            command,
-            highflow::Command::Set { .. }
-                | highflow::Command::CopyEffect { apply: true, .. }
-                | highflow::Command::Name { .. }
-                | highflow::Command::ResetVolume { .. }
-                | highflow::Command::Restore { apply: true, .. }
-        ),
-        Command::Farbwerk360 { command, .. } => matches!(
-            command,
-            farbwerk360::Command::Set { .. }
-                | farbwerk360::Command::CopyEffect { apply: true, .. }
-                | farbwerk360::Command::MoveController { apply: true, .. }
-                | farbwerk360::Command::DuplicateController { apply: true, .. }
-                | farbwerk360::Command::RemoveController { apply: true, .. }
-                | farbwerk360::Command::Restore { apply: true, .. }
-        ),
-        #[cfg(feature = "bench")]
-        Command::Leakshield {
-            command: leakshield::Command::Feed(_),
-            ..
-        } => true,
-        #[cfg(feature = "bench")]
-        Command::Feed { .. } => true,
+        Command::Highflow { command, .. } => {
+            matches!(command, highflow::Command::Restore { apply: true, .. })
+        }
+        Command::Farbwerk360 { command, .. } => {
+            matches!(command, farbwerk360::Command::Restore { apply: true, .. })
+        }
         Command::HomeAssistant { command } => !matches!(command, homeassistant::Command::Status),
         _ => false,
     }
@@ -802,11 +667,8 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
     let writing = writes(command);
     let heard = match command {
         Command::Quadro { command, .. } => match command {
-            #[cfg(feature = "bench")]
-            quadro::Command::Feed { .. } => return None,
             quadro::Command::Get { .. }
             | quadro::Command::Dump { .. }
-            | quadro::Command::Curve { apply: false, .. }
             | quadro::Command::Restore { apply: false, .. } => quadro,
             _ if writing => quadro,
             _ => return None,
@@ -814,7 +676,6 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
         Command::Highflow { command, .. } => match command {
             highflow::Command::Get { .. }
             | highflow::Command::Dump { .. }
-            | highflow::Command::CopyEffect { apply: false, .. }
             | highflow::Command::Restore { apply: false, .. } => highflow,
             _ if writing => highflow,
             _ => return None,
@@ -822,19 +683,10 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
         Command::Farbwerk360 { command, .. } => match command {
             farbwerk360::Command::Get { .. }
             | farbwerk360::Command::Dump { .. }
-            | farbwerk360::Command::CopyEffect { apply: false, .. }
-            | farbwerk360::Command::MoveController { apply: false, .. }
-            | farbwerk360::Command::DuplicateController { apply: false, .. }
-            | farbwerk360::Command::RemoveController { apply: false, .. }
             | farbwerk360::Command::Restore { apply: false, .. } => farbwerk,
             _ if writing => farbwerk,
             _ => return None,
         },
-        #[cfg(feature = "bench")]
-        Command::Leakshield {
-            command: leakshield::Command::Feed(_),
-            ..
-        } => leakshield::feed::HEARD,
         _ => return None,
     };
     Some((heard, writing))
@@ -893,105 +745,3 @@ struct Lifted {
 
 #[cfg(test)]
 mod tests;
-
-#[cfg(all(test, feature = "bench"))]
-mod feed_tests {
-    use coldplate_device::octo::Error as OctoError;
-
-    use super::*;
-    use octo::{FeedPort, run_feed};
-
-    #[derive(Default)]
-    struct Script {
-        now: u64,
-        interval: u64,
-        checks: u64,
-        restart: u64,
-        sent: Vec<u64>,
-        reports: Vec<(u64, bool)>,
-    }
-
-    impl FeedPort for &mut Script {
-        fn elapsed(&self) -> Duration {
-            Duration::from_millis(self.now)
-        }
-
-        fn prepare(&mut self) -> CommandResult {
-            self.checks += 1;
-            Ok(())
-        }
-
-        fn send(&mut self) -> CommandResult {
-            assert_eq!(self.checks, self.sent.len() as u64 + 1);
-            self.sent.push(self.now);
-            Ok(())
-        }
-
-        fn observe(&mut self, timeout: Duration) -> Result<(), OctoError> {
-            let until = self.now + timeout.as_millis() as u64;
-            let next = (self.now / self.interval + 1) * self.interval;
-            if next > until {
-                self.now = until;
-                return Err(OctoError::NoStatus);
-            }
-            self.now = next;
-            if self.restart == self.now {
-                return Err(std::io::Error::other("device restarted").into());
-            }
-            Ok(())
-        }
-
-        fn wait(&mut self, duration: Duration) {
-            self.now += duration.as_millis() as u64;
-        }
-
-        fn report(&mut self, second: u64, sent: bool) -> CommandResult {
-            self.reports.push((second, sent));
-            Ok(())
-        }
-    }
-
-    fn replay(seconds: u32, watch: u32, interval: u64, restart: u64, succeeds: bool) -> Script {
-        let mut port = Script {
-            interval,
-            restart,
-            ..Script::default()
-        };
-        let result = run_feed(seconds, watch, || Ok(&mut port));
-        assert_eq!(result.is_ok(), succeeds, "{result:?}");
-        port
-    }
-
-    #[test]
-    fn reports_do_not_set_the_feed_rate_or_extend_the_watch() {
-        let fast = replay(4, 2, 250, 0, true);
-        assert_eq!(fast.now, 6000);
-        assert_eq!(fast.sent, [0, 1000, 2000, 3000]);
-        let expected: Vec<_> = (1..=6).map(|s| (s, s <= 4)).collect();
-        assert_eq!(fast.reports, expected);
-        let slow = replay(4, 2, 1500, 0, true);
-        assert_eq!(slow.now, 6000);
-        assert_eq!(slow.sent, [0, 1500, 3000]);
-        assert_eq!(slow.reports, [(1, true), (2, true), (4, true), (5, false)]);
-    }
-
-    #[test]
-    fn watching_is_silent_and_a_timeout_or_restart_stops_the_feed() {
-        let silent = replay(0, 2, 250, 0, true);
-        assert_eq!(silent.now, 2000);
-        assert_eq!(silent.checks, 0);
-        assert_eq!(silent.reports, [(1, false), (2, false)]);
-        for (seconds, limit) in [(2, 2000), (8, 3000)] {
-            let missing = replay(seconds, 0, 4000, 0, false);
-            assert_eq!(missing.sent, [0]);
-            assert_eq!(missing.now, limit);
-        }
-        assert_eq!(replay(4, 0, 250, 500, false).sent, [0]);
-        assert_eq!(replay(0, 2, 1500, 0, true).reports, [(1, false)]);
-        let measured = replay(4, 2, 1010, 0, true);
-        assert_eq!(measured.now, 6000);
-        assert_eq!(measured.sent, [0, 1010, 2020, 3030]);
-        assert_eq!(measured.reports.last(), Some(&(5, false)));
-        assert_eq!(replay(0, 2, 2500, 0, false).now, 2000);
-    }
-}
