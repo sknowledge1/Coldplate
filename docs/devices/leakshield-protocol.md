@@ -1,7 +1,7 @@
 # LEAKSHIELD USB protocol
 
 USB `0c70:f014`. All hardware evidence **reported**, untested by Coldplate.
-[Issue #67](https://github.com/sknowledge1/Coldplate/issues/67) tracks status and communication with the Windows software.
+Status and communication with the Windows software are open on [#68](https://github.com/sknowledge1/Coldplate/issues/68).
 
 | Source | Evidence |
 |---|---|
