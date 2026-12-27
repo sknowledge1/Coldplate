@@ -117,6 +117,20 @@
     <lang percentage="100">de</lang>
   </languages>
   <releases>
+    <release version="0.10.0" date="2026-12-27" type="development">
+      <description>
+        <p>A wire you drag on Virtual Sensors or Output Actions now lands on the input under the pointer. Before, it could land on the input above and replace the wire there, so a fan could follow the wrong value. A wire that landed wrong stays until you change it, so check yours once.</p>
+        <p xml:lang="de">Eine Verbindung, die Sie unter „Virtuelle Sensoren“ oder „Ausgabeaktionen“ ziehen, landet jetzt auf dem Eingang unter dem Mauszeiger. Bisher konnte sie auf dem Eingang darüber landen und die Verbindung dort ersetzen, sodass ein Lüfter dem falschen Wert folgen konnte. Eine falsch gelandete Verbindung bleibt, bis Sie sie ändern. Prüfen Sie Ihre Verbindungen deshalb einmal.</p>
+        <p>A number or text you type now counts as soon as you click anywhere else. Press Esc to drop it. On the OCTO's fan pages, Undo takes back the last setting you changed. It asks first if that could slow a marked pump. This is untested on a real OCTO.</p>
+        <p xml:lang="de">Eine eingetippte Zahl oder ein eingetippter Text gilt jetzt, sobald Sie an eine andere Stelle klicken. Mit Esc verwerfen Sie die Eingabe. Auf den Lüfterseiten des OCTO nimmt „Rückgängig“ die zuletzt geänderte Einstellung zurück. Könnte das eine markierte Pumpe verlangsamen, fragt Coldplate vorher nach. Dies ist noch nicht an einem echten OCTO getestet.</p>
+        <p>The D5 NEXT's coolant alarm limit can now be set up to 100 °C. The pump is rated for coolant up to 50 °C, so Coldplate warns about a higher limit. This is untested on a real pump.</p>
+        <p xml:lang="de">Der Alarmgrenzwert des Kühlmittels der D5 NEXT lässt sich jetzt bis 100 °C einstellen. Die Pumpe ist für Kühlmittel bis 50 °C ausgelegt, deshalb warnt Coldplate bei einem höheren Grenzwert. Dies ist noch nicht an einer echten Pumpe getestet.</p>
+        <p>The device collector is no longer part of the package. The new Collector page downloads it from GitHub when you ask for it, checks its signature and opens it.</p>
+        <p xml:lang="de">Der Gerätesammler ist nicht mehr Teil des Pakets. Die neue Seite „Gerätesammler“ lädt ihn von GitHub herunter, wenn Sie es möchten, prüft seine Signatur und öffnet ihn.</p>
+        <p>A later version removes twelve terminal commands that change QUADRO, high flow NEXT and farbwerk 360 settings. The restore commands stay. If a script of yours uses the others, change these settings in the window instead.</p>
+        <p xml:lang="de">Eine spätere Version entfernt zwölf Terminalbefehle, die Einstellungen von QUADRO, high flow NEXT und farbwerk 360 ändern. Die Befehle zum Wiederherstellen bleiben. Falls eines Ihrer Skripte die anderen nutzt, ändern Sie diese Einstellungen stattdessen im Fenster.</p>
+      </description>
+    </release>
     <release version="0.9.0" date="2026-12-26" type="development">
       <description>
         <p>Before a change to the OCTO could slow a fan output that you marked as a pump, the window now asks. This covers overrides, sensor offsets, data sources, imports and profiles you load by hand in the window or on the web page. Profiles loaded by a rule, a hotkey, an output action, the tray or a terminal command still load without a question. A number outside the limits is refused with the reason instead of being changed. A fan that follows another fan says what it reacts to.</p>
