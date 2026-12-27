@@ -16,7 +16,7 @@ import { Aquaero4Controllers } from "aquaero4.slint";
 import { PageArea } from "workflow-lighting.slint";
 import { AquaeroDraft } from "aquaero-parts.slint";
 import { AquaeroFollow } from "aquaero-follow.slint";
-import { Aquaero4NamesPanel, Aquaero4Review } from "aquaero4-names.slint";
+import { Aquaero4NamesPanel, Aquaero4Outcome, Aquaero4OutcomePanel, Aquaero4Review } from "aquaero4-names.slint";
 import { QuadroSetup } from "quadro-fans.slint";
 import { HighFlowSetup, MeterBackups } from "highflow.slint";
 import { App, OtherDevice } from "state.slint";
@@ -158,10 +158,17 @@ export component OtherDevicePage inherits Rectangle {
     property <bool> d5-review: (root.pump-settings || (root.device.d5next && App.other-view == DeviceView.sensors)) && (App.d5-setup.review || App.d5-names.review);
     property <bool> aquaero4-review: root.aquaero4-sensors && App.aquaero4-names.review != "";
     changed aquaero4-review => {
-        if root.aquaero4-review { scroller.show-from(0px); }
+        if root.aquaero4-review || (root.aquaero4-sensors && !root.aquaero4-names) { scroller.show-from(0px); }
+        if !root.aquaero4-review && root.aquaero4-sensors && !root.aquaero4-names { page-start.focus(); }
     }
     changed d5-review => {
         if root.d5-review { scroller.show-from(0px); }
+    }
+
+    page-start := FocusScope {
+        width: 0px;
+        height: 0px;
+        focus-on-tab-navigation: false;
     }
 
     scroller := PageScroll {
@@ -201,6 +208,7 @@ export component OtherDevicePage inherits Rectangle {
         if root.rgb: RgbOutputs { problem: root.device.usb-problem; }
 
         if root.aquaero4-review: Aquaero4Review { serial: root.device.serial; }
+        if root.aquaero4-sensors && Aquaero4Outcome.shown: Aquaero4OutcomePanel { }
         if App.other-view == DeviceView.sensors && !root.device.quadro && root.showing && !root.usb-readings: readings := Panel {
             property <bool> live: root.device.hwmon || root.device.aquaero || root.device.aquaero4;
             title: self.live ? @tr("Live Readings") : @tr("Readings");
@@ -277,7 +285,10 @@ export component OtherDevicePage inherits Rectangle {
             }
         }
 
-        if root.aquaero4-sensors: Aquaero4NamesPanel { narrow: root.width < 560px + 2 * Theme.page-margin; }
+        if root.aquaero4-sensors: Aquaero4NamesPanel {
+            narrow: root.width < 560px + 2 * Theme.page-margin;
+            returned => { scroller.show-from(self.y); }
+        }
 
         if root.device.farbwerk && (App.other-view == DeviceView.rgbpx || App.other-view == DeviceView.sensors) && App.service-connected: FarbwerkSettings {
             sensors: App.other-view == DeviceView.sensors;
@@ -469,7 +480,7 @@ export component OtherDevicePage inherits Rectangle {
             : root.device.highflow ? "\{App.flow-setup.session}" : root.device.aquaero4 ? "\{App.aquaero4-names.session}" : "\{App.d5-setup.session}:\{App.d5-names.session}";
         discard => {
             if root.d5-names { App.change-d5-names("discard"); return; }
-            if root.aquaero4-names { App.change-aquaero4-names("discard"); return; }
+            if root.aquaero4-names { App.change-aquaero4-names("discard"); page-start.focus(); return; }
             if root.d5-pump { App.edit-d5-pump("discard", 0); }
             else if root.d5-fan { App.edit-d5-fan("discard", 0); }
             else if root.d5-light { App.edit-d5-light("discard", ""); }

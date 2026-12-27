@@ -30,19 +30,60 @@ export component Aquaero4Review inherits Panel {
     }
 }
 
-export component Aquaero4NamesPanel inherits Panel {
-    in property <bool> narrow;
+export global Aquaero4Outcome {
     property <Aquaero4Names> names: App.aquaero4-names;
-    property <bool> resting: root.names.ready && !root.names.reading && !root.names.saving && root.names.review == "";
-    property <bool> open: root.resting && root.names.changes.length == 0;
-    property <bool> doubtful: root.names.note != "" || root.names.lost != "" || ((root.names.unsaved || root.names.save-unsure) && !root.names.saving);
-    property <string> state: root.names.saving ? @tr("Changing the names on the aquaero…")
+    out property <string> text: root.names.saving ? @tr("Changing the names on the aquaero…")
         : root.names.note != "" ? root.names.note
         : root.names.saved ? @tr("Names changed and save sent. Check them after the next power cut.")
         : root.names.lost != "" ? root.names.lost
         : root.names.unsaved ? @tr("The last change is active on the aquaero but not saved, and may be lost without power.")
-        : root.names.save-unsure ? @tr("The aquaero did not confirm the last save. The new names may be lost without power. Check them after the next power cut.")
-        : root.names.reading && !root.names.ready ? @tr("Reading the names…") : "";
+        : root.names.save-unsure ? @tr("The aquaero did not confirm the last save. The new names may be lost without power. Check them after the next power cut.") : "";
+    out property <bool> doubtful: !root.names.saving && (root.names.note != "" || root.names.lost != "" || root.names.unsaved || root.names.save-unsure);
+    out property <bool> shown: App.can-name-aquaero4 && root.names.review == "" && (root.text != "" || root.names.previous);
+}
+
+export component Aquaero4OutcomePanel inherits Panel {
+    property <Aquaero4Names> names: App.aquaero4-names;
+    property <bool> open: root.names.ready && !root.names.reading && !root.names.saving && root.names.changes.length == 0;
+    property <bool> unread: !root.names.ready && !root.names.reading && !root.names.saving;
+    title: @tr("Names on the aquaero");
+    if Aquaero4Outcome.text != "": Note {
+        text: Aquaero4Outcome.text;
+        color: Aquaero4Outcome.doubtful ? Theme.warning : Theme.text;
+        accessible-role: text;
+        accessible-label: Aquaero4Outcome.text;
+        accessible-live-region: polite;
+    }
+    if root.unread || root.names.previous || root.names.unsaved: HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+        if root.names.unsaved: Button {
+            text: @tr("Save to Device");
+            takes-focus: true;
+            enabled: root.open;
+            action-key: "\{root.names.session}";
+            clicked => { App.change-aquaero4-names("save"); }
+        }
+        if root.names.previous: Button {
+            text: @tr("Restore Previous");
+            takes-focus: true;
+            enabled: root.open;
+            action-key: "\{root.names.session}";
+            clicked => { App.change-aquaero4-names("restore"); }
+        }
+        if root.unread: Button {
+            text: @tr("Read Again");
+            takes-focus: true;
+            clicked => { App.change-aquaero4-names("read"); }
+        }
+    }
+}
+
+export component Aquaero4NamesPanel inherits Panel {
+    in property <bool> narrow;
+    callback returned();
+    property <Aquaero4Names> names: App.aquaero4-names;
+    property <bool> resting: root.names.ready && !root.names.reading && !root.names.saving && root.names.review == "";
     title: @tr("Sensor Names");
     if !App.can-name-aquaero4: Note {
         color: Theme.text-dim;
@@ -50,37 +91,8 @@ export component Aquaero4NamesPanel inherits Panel {
     }
     if App.can-name-aquaero4: Note {
         color: Theme.text-dim;
-        text: @tr("Up to 11 characters. The aquaero knows plain letters, digits, ä, ö, ü, ß and µ. Leave a name empty to use the default label.");
-    }
-    if App.can-name-aquaero4 && root.state != "": Note {
-        text: root.state;
-        color: root.doubtful ? Theme.warning : Theme.text;
-        accessible-role: text;
-        accessible-label: root.state;
-    }
-    if App.can-name-aquaero4 && root.open && (root.names.previous || root.names.unsaved): HorizontalLayout {
-        alignment: start;
-        spacing: 8px;
-        if root.names.unsaved: Button {
-            text: @tr("Save to Device");
-            takes-focus: true;
-            action-key: "\{root.names.session}";
-            clicked => { App.change-aquaero4-names("save"); }
-        }
-        if root.names.previous: Button {
-            text: @tr("Restore Previous");
-            takes-focus: true;
-            action-key: "\{root.names.session}";
-            clicked => { App.change-aquaero4-names("restore"); }
-        }
-    }
-    if App.can-name-aquaero4 && !root.names.ready && !root.names.reading && !root.names.saving: HorizontalLayout {
-        alignment: start;
-        Button {
-            text: @tr("Read Again");
-            takes-focus: true;
-            clicked => { App.change-aquaero4-names("read"); }
-        }
+        text: root.names.reading && root.names.rows.length == 0 ? @tr("Reading the names…")
+            : @tr("Up to 11 characters. The aquaero knows plain letters, digits, ä, ö, ü, ß and µ. Leave a name empty to use the default label.");
     }
     if App.can-name-aquaero4: VerticalLayout {
         for row[index] in root.names.rows: VerticalLayout {
@@ -97,6 +109,13 @@ export component Aquaero4NamesPanel inherits Panel {
                     max-length: 11;
                     enabled: root.resting;
                     value: row.value;
+                    property <bool> reviewed: root.names.review == "rename" && root.names.changes[0].label == row.label;
+                    changed reviewed => {
+                        if !self.reviewed && root.resting && root.names.changes.length > 0 {
+                            root.returned();
+                            self.focus();
+                        }
+                    }
                     edited(text) => { App.edit-aquaero4-name(index, text); }
                 }
                 Button {

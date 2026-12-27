@@ -157,15 +157,17 @@ The page says why:
    characters: plain letters, digits, ä, ö, ü, ß and µ.
 2. Choose **Review Changes** and check the serial number and the names.
 3. Choose **Save to Device**. Keep the computer and the aquaero powered.
+4. Read the result at the top of the page, under **Names on the aquaero**.
 
 - Saving stores every setting now on the aquaero, also changes made on the
   device or by another program that were not saved yet.
-- **Restore Previous** brings the old names back, also after a restart of the
-  service. It is offered only while the aquaero still holds the saved result.
+- **Restore Previous** beside the result brings the old names back. It is
+  still there after a restart of the service, but only while the aquaero
+  holds the saved result.
 - Whether a real aquaero 4 keeps the name without power is untested. If it
   has the old name again, the page says so.
 - If the page says that a change is active but not saved, choose **Save to
-  Device** there once the cause it names is gone.
+  Device** beside that message once the named cause is gone.
 - If the page says that the aquaero did not confirm the save, Coldplate does
   not know whether it worked. Check the name after the next power cut.
 

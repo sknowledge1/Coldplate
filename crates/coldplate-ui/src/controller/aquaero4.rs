@@ -174,6 +174,10 @@ impl Controller {
             session: query as i32,
             reading: true,
             rows: shown.rows,
+            lost: shown.lost,
+            previous: shown.previous,
+            unsaved: shown.unsaved,
+            save_unsure: shown.save_unsure,
             ..Default::default()
         });
         self.send(
@@ -190,7 +194,7 @@ impl Controller {
     }
 
     pub(super) fn edit_aquaero4_name(&mut self, sensor: i32, name: SharedString) {
-        let Some((window, mut names)) = self.resting_aquaero4() else {
+        let Some((window, names)) = self.resting_aquaero4() else {
             return;
         };
         let Some(mut row) = names.rows.row_data(sensor as usize) else {
@@ -202,8 +206,6 @@ impl Controller {
         row.value = name;
         row.problem = problem(&row);
         names.rows.set_row_data(sensor as usize, row);
-        names.note = SharedString::default();
-        names.saved = false;
         Self::show_aquaero4_draft(&window.global::<App>(), names);
     }
 
