@@ -56,7 +56,6 @@ def curve(win, language):
 def questions(win):
     yes = "Confirm Pump Change"
     win.click("Curve controller", where=lambda n: n.role == "radio button")
-    win.click(yes)
     for number, answers, switched in (31, ["Cancel"], False), (32, [yes, "Cancel"], False), (33, [yes, yes], True):
         win.wait(yes, absent=True)
         switch = win.wait("Never go below the minimum", where=lambda n: n.role == "toggle button")
@@ -178,7 +177,7 @@ def main():
     if args.curve:
         args.fan = args.fan or 8
     if args.questions:
-        args.fan, args.language = 7, "en"
+        args.fan, args.language, args.size = 7, "en", "1600x2200"
     home = proof.home()
     if not home or not (home.parent / "customer_uses/journeys/box.py").is_file():
         parser.error("the local isolated desktop harness is required")

@@ -193,6 +193,7 @@ fn a_switch_is_still_clicked_when_the_page_moves_or_a_question_opens() {
         seen.borrow_mut().push((key.to_string(), value));
         let mut fan = fans.row_data(0).expect("the fan");
         if key != "minimum-power" {
+            assert!(!weak.unwrap().global::<Press>().get_held());
             return;
         }
         if fan.pump {

@@ -1625,6 +1625,7 @@ component ToggleParts inherits Rectangle {
                 }
             }
             clicked => {
+                Press.held = false;
                 root.toggled(!root.on);
             }
         }
