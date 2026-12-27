@@ -144,6 +144,15 @@ enum SoftwareSource {
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+struct SavedService {
+    #[serde(default)]
+    start_delay_reset: bool,
+    #[serde(flatten)]
+    settings: ServiceSettings,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct File {
     #[serde(default)]
@@ -173,7 +182,7 @@ struct File {
     )]
     export: Vec<ExportSet>,
     #[serde(default)]
-    service: ServiceSettings,
+    service: SavedService,
     #[serde(default, rename = "virtual", skip_serializing)]
     old_virtual: Vec<OldVirtual>,
     #[serde(default, rename = "rule", skip_serializing)]
@@ -567,13 +576,16 @@ impl Config {
             path: path.to_path_buf(),
             error,
         };
-        let file: File = if newer {
+        let mut file: File = if newer {
             let mut table: toml::Table = toml::from_str(text).map_err(damaged)?;
             table.retain(|key, _| File::KEYS.contains(&key));
             toml::Value::Table(table).try_into().map_err(damaged)?
         } else {
             toml::from_str(text).map_err(damaged)?
         };
+        if !file.service.start_delay_reset {
+            file.service.settings.start_delay = 0;
+        }
         let mut targets = std::collections::HashSet::new();
         for feeds in &file.quadro_feeds {
             if !feeds.valid() || !targets.insert(&feeds.target.serial) {
@@ -595,7 +607,7 @@ impl Config {
                 .into_iter()
                 .filter(|export| !export.path.trim().is_empty() || !export.values.is_empty())
                 .collect(),
-            service: file.service,
+            service: file.service.settings,
             descriptions: file.device_descriptions,
             pump_marks: file
                 .pump_outputs
@@ -812,7 +824,10 @@ impl Config {
             led_sound: write_controllers(&self.sound_sources),
             log: self.logs.clone(),
             export: self.exports.clone(),
-            service: self.service.clone(),
+            service: SavedService {
+                start_delay_reset: true,
+                settings: self.service.clone(),
+            },
             old_virtual: Vec::new(),
             old_rules: Vec::new(),
         };

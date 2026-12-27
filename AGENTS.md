@@ -50,6 +50,7 @@ not match pixel for pixel.
 | A device's reports | `docs/devices/<device>-protocol.md` |
 | What the OCTO does with a setting | [Measured behaviour](docs/devices/octo-protocol.md#measured-behaviour) |
 | A device without support yet | [Adding a device](docs/devices/adding-a-device.md) |
+| A change to try without hardware | `tools/dev cargo run -p coldplate-ui -- --demo` builds and opens the window on made-up devices. Check it with the [isolated demo](tools/verify/README.md#drive-one-window). No demo proves a device write |
 | A real device | [Testing on a real device](CONTRIBUTING.md#testing-on-a-real-device) |
 | Automation, logs and exports | [Automation](docs/02_automation-behaviour.md) |
 | Overview pages and page files | [Page editing](docs/03_page-editing.md) |

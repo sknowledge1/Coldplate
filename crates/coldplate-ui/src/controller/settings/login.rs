@@ -251,11 +251,14 @@ impl Controller {
         } else if self.login_folder.is_some() {
             let delay = self.play.ui.start_delay;
             let entries = [
-                (false, before.0.then(autostart_entry)),
-                (true, before.1.then(|| app_autostart_entry(delay))),
+                (false, (moved && before.0).then(autostart_entry)),
+                (
+                    true,
+                    (moved && before.1).then(|| app_autostart_entry(delay)),
+                ),
             ];
             for (window, entry) in entries {
-                if let (true, Some(file), Some(entry)) = (moved, self.login_file(window), entry)
+                if let (Some(file), Some(entry)) = (self.login_file(window), entry)
                     && let Err(error) = set_login_file(&file, Some(entry))
                 {
                     self.problem(&trf("Cannot change {0}: {1}", &[&file.display(), &error]));
