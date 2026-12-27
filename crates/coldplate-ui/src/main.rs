@@ -412,7 +412,8 @@ fn press_landed(x: f32, y: f32) {
     let press = window.global::<Press>();
     press.invoke_at(x, y);
     slint::platform::update_timers_and_animations();
-    if asked() && !asked_before && !press.get_held() {
+    press.set_asking(asked() && !asked_before);
+    if press.get_asking() && !press.get_held() {
         window
             .window()
             .dispatch_event(slint::platform::WindowEvent::PointerExited);
