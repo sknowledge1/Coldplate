@@ -49,6 +49,9 @@ fn unquote(quoted: &str) -> String {
     let inner = quoted.strip_prefix('"').map_or(quoted, |rest| {
         rest.rfind('"').map_or(rest, |end| &rest[..end])
     });
+    if !inner.contains('\\') {
+        return inner.to_owned();
+    }
     let mut bytes = Vec::with_capacity(inner.len());
     let mut rest = inner.bytes().peekable();
     while let Some(byte) = rest.next() {
@@ -602,6 +605,14 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_quoted_line_is_read_with_and_without_escapes() {
+        assert_eq!(unquote("\"L\u{fc}fter\""), "L\u{fc}fter");
+        assert_eq!(unquote("\"\\\"L\u{fc}fter\\\"\\n\""), "\"L\u{fc}fter\"\n");
+        assert_eq!(unquote("\"\\303\\xbc\""), "\u{fc}");
+        assert_eq!(unquote("\"\""), "");
     }
 
     #[test]
