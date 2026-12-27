@@ -246,11 +246,23 @@ fn run(
                             query: *query,
                         })
                     }
+                    Request::Farbwerk360Settings {
+                        serial,
+                        query,
+                        edit: Some(_),
+                    } if live => Some(Event::SettingsWritten {
+                        serial: serial.clone(),
+                        query: *query,
+                    }),
                     _ => None,
                 };
                 let mut events = device.handle(request);
                 if let Some(written) = written
-                    && let [_, Event::QuadroSettings { report: Ok(_), .. }] = events.as_slice()
+                    && let [
+                        _,
+                        Event::QuadroSettings { report: Ok(_), .. }
+                        | Event::Farbwerk360Settings { result: Ok(_), .. },
+                    ] = events.as_slice()
                 {
                     let answer = events.split_off(1);
                     saving.push((Instant::now() + SAVE_DELAY, answer));

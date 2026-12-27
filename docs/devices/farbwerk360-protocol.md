@@ -141,6 +141,7 @@ device lock and recheck the full report first.
 |---|---|---|
 | Write | Read first, change named bytes and checksum, compare read-back | Fixed device block, replaces unrelated values, skips read-back and uses `usbreset` on failure |
 | Save | Wait 3.8 s as on OCTO, send HID output `02 00 00 00 02 00 00 00 00 34 C6`. Unsaved changes vanish on power loss. | Immediate save |
+| Answer | After the read-back the service sends `settings-written`, then waits and saves. The window shows the new values and takes the next change, but keeps **Review Changes** grey until the final answer. The service takes no other request for this farbwerk 360 meanwhile. A failed save drops a prepared change. | |
 | Brightness | OCTO rounding, 50% → 127. Rounding by the Windows software unknown. | Round percent ×255/100, 50% → 128 |
 | Choose effect | `coldplatectl farbwerk360 set` edits placed records only. Specify parameters and colours too. | Replaces record with defaults. Controllers follow creation order and renumber after removal. |
 | Copy | Require both placed. Copy effect, visible switches and parameters, used colours and intensities onto destination. Preserve placement, sources, curves, remaining flags and colours. Skip wave parameter 4 and colour sequence parameter 2 (menu selection can set defaults). Verify named edits reproduce report and reverse byte-for-byte. | |

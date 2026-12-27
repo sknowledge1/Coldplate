@@ -212,6 +212,12 @@ fn show_review(app: &App, notes: &[String], changes: &[QuadroChange]) {
     app.set_setup_review(review.join("\n").into());
 }
 
+pub(super) fn add_unsent(message: &mut String) {
+    message.push(' ');
+    // i18n: after a failed save; the person had already prepared another change on the same page
+    message.push_str(&tr("The next change you prepared was not sent."));
+}
+
 impl Controller {
     pub(super) fn quadro_chart_max(&self, id: &str) -> Option<i32> {
         let (target, maximum) = self.quadro.chart_maxima.get(id)?;
@@ -401,9 +407,7 @@ impl Controller {
     pub(super) fn quadro_failed(&mut self, query: u32, mut message: String) {
         let unsent = |edit: &Edit| edit.before != edit.after;
         if self.quadro.query == query && self.quadro.edit.as_ref().is_some_and(unsent) {
-            message.push(' ');
-            // i18n: after a failed save; the person had already prepared another change on the same page
-            message.push_str(&tr("The next change you prepared was not sent."));
+            add_unsent(&mut message);
         }
         let mut naming = self.quadro.view == Some(DeviceView::Names);
         if let Some((target, pending)) = self.quadro.pending.remove(&query) {
