@@ -41,7 +41,7 @@ script="$(cat <<'EOF'
         mesa-libGL-devel mesa-libEGL-devel mesa-libgbm-devel libglvnd-devel \
         vulkan-loader-devel vulkan-headers systemd-devel \
         usbutils wireshark-cli rustup desktop-file-utils appstream squashfs-tools patchelf file \
-        python3-aiohttp python3-tomlkit minisign ShellCheck pipx
+        python3-aiohttp python3-tomlkit minisign ShellCheck
     if [ ! -x "$HOME/.cargo/bin/cargo" ]; then
         rustup-init -y --no-modify-path --profile default
     fi
@@ -52,7 +52,6 @@ script="$(cat <<'EOF'
     if ! command -v cargo-deny >/dev/null; then
         cargo install cargo-deny --version 0.22.1 --locked
     fi
-    rustup toolchain install nightly --profile minimal
     if ! command -v cargo-fuzz >/dev/null; then
         cargo install cargo-fuzz --version 0.13.2 --locked
     fi

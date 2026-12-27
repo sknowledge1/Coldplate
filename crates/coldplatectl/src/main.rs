@@ -14,6 +14,7 @@ mod aquastream;
 mod aquastream_xt;
 mod before_write;
 mod choose;
+mod collect;
 mod d5next;
 mod farbwerk360;
 mod farbwerk_usb;
@@ -248,7 +249,7 @@ enum Command {
     #[command(
         about = "Make a virtual copy of all devices to test Coldplate with. Asks before it changes or sends anything. Outside a terminal it prints a report and changes nothing"
     )]
-    Collect(coldplate_collect::Options),
+    Collect(collect::Options),
     #[command(
         about = "Read local diagnostics for connected Aqua Computer devices. Keep the output private. To share a copy of your devices, use the collector at https://github.com/sknowledge1/Coldplate/issues/68"
     )]
@@ -633,7 +634,7 @@ fn main() -> ExitCode {
             watch_after,
             force,
         } => octo::feed(&values, seconds, watch_after, force),
-        Command::Collect(options) => coldplate_collect::print_report(options),
+        Command::Collect(options) => options.run(),
         Command::Probe {
             seconds,
             with_serial,

@@ -72,7 +72,7 @@ impl Note {
     }
 }
 
-pub(crate) fn write_synced(file: &Path, bytes: &[u8]) -> io::Result<()> {
+pub fn write_synced(file: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut partial = file.as_os_str().to_owned();
     partial.push(format!(".{}", std::process::id()));
     let partial = PathBuf::from(partial);
