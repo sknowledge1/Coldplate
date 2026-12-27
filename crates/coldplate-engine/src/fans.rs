@@ -75,13 +75,37 @@ pub fn follow_changes(
     changes
 }
 
-pub fn joined(asked: &[(Setting, i32)], later: &[(Setting, i32)]) -> Vec<(Setting, i32)> {
-    let kept = |&&(setting, _): &&(Setting, i32)| later.iter().all(|&(new, _)| new != setting);
-    asked.iter().filter(kept).chain(later).copied().collect()
+#[derive(Debug, PartialEq, Eq)]
+pub enum Turn {
+    Again,
+    Never,
+    Before,
+    After,
 }
 
-pub fn limits_cross(settings: &Settings, fan: Fan) -> bool {
-    settings.get(Setting::MinimumPower(fan)) > settings.get(Setting::MaximumPower(fan))
+pub fn turn(
+    settings: &Settings,
+    asked: &[(Setting, i32)],
+    new: &[(Setting, i32)],
+    pressed: bool,
+) -> Turn {
+    let same = new
+        .iter()
+        .any(|(new, _)| asked.iter().any(|(old, _)| old == new));
+    let mut after = settings.clone();
+    for &(setting, value) in asked.iter().chain(new) {
+        let _ = after.set(setting, value);
+    }
+    let crossed = |settings: &Settings, fan| {
+        settings.get(Setting::MinimumPower(fan)) > settings.get(Setting::MaximumPower(fan))
+    };
+    match (same, pressed) {
+        (true, true) => Turn::Never,
+        (true, false) => Turn::Again,
+        (false, true) => Turn::Before,
+        _ if Fan::all().any(|fan| crossed(&after, fan) && !crossed(settings, fan)) => Turn::Never,
+        (false, false) => Turn::After,
+    }
 }
 
 pub fn follows_itself(settings: &Settings, fan: Fan, mode: i32) -> bool {
@@ -334,17 +358,19 @@ mod tests {
     }
 
     #[test]
-    fn a_later_change_joins_the_one_already_asked_about() {
-        let fan = Fan::from_number(5).unwrap();
-        let (low, hold) = (Setting::MinimumPower(fan), Setting::HoldMinimumPower(fan));
-        let both = joined(&[(low, 3000)], &[(hold, 1)]);
-        assert_eq!(both, [(low, 3000), (hold, 1)]);
-        assert_eq!(joined(&both, &[(low, 4000)]), [(hold, 1), (low, 4000)]);
-        let mut settings = settings_with(2, 0, 3000, 3000);
-        let first = Fan::from_number(1).unwrap();
-        assert!(!limits_cross(&settings, first));
-        settings.set(Setting::MaximumPower(first), 2900).unwrap();
-        assert!(limits_cross(&settings, first));
+    fn a_typed_number_is_asked_about_before_the_click_that_follows() {
+        let mut settings = settings_with(2, 0, 3000, 8000);
+        let fan = Fan::from_number(1).unwrap();
+        let low = |value| [(Setting::MinimumPower(fan), value)];
+        let high = |value| [(Setting::MaximumPower(fan), value)];
+        let switch = [(Setting::HoldMinimumPower(fan), 1)];
+        assert_eq!(turn(&settings, &low(4000), &switch, false), Turn::After);
+        assert_eq!(turn(&settings, &high(7000), &low(4000), true), Turn::Before);
+        assert_eq!(turn(&settings, &low(5000), &low(4000), true), Turn::Never);
+        assert_eq!(turn(&settings, &low(5000), &low(4000), false), Turn::Again);
+        assert_eq!(turn(&settings, &low(5000), &high(4000), false), Turn::Never);
+        settings.set(Setting::MaximumPower(fan), 2000).unwrap();
+        assert_eq!(turn(&settings, &low(3000), &switch, false), Turn::After);
     }
 
     #[test]

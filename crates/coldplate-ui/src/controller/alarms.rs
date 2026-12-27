@@ -1,4 +1,4 @@
-use coldplate_engine::fans;
+use coldplate_engine::fans::{self, Turn};
 use coldplate_engine::guard::least_output;
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::octo::EditReview;
@@ -11,8 +11,6 @@ use slint::ComponentHandle;
 use super::{Awaiting, Controller};
 use crate::{Octo, Press};
 
-type Asked = (Vec<(Setting, i32)>, Option<(bool, bool)>);
-
 pub enum EditQuestion {
     Pump,
     Alarm,
@@ -24,6 +22,7 @@ pub enum AlarmWait {
         question: EditQuestion,
         changes: Vec<(Setting, i32)>,
         flow_before: Option<(bool, bool)>,
+        later: Vec<(Setting, i32)>,
     },
     Profile(u8, Option<(String, coldplate_ipc::ChangedNotice)>),
     Global(u8, bool),
@@ -87,16 +86,16 @@ impl Controller {
         flow_before: Option<(bool, bool)>,
         answer: Option<(Box<EditReview>, EditQuestion)>,
     ) {
-        let Some((changes, flow_before)) = self.with_asked(changes, flow_before) else {
+        if answer.is_none() && self.waits_its_turn(changes) {
             return;
-        };
+        }
         let (Some(device), Some(before), Some(names)) = (&self.device, &self.shown, &self.names)
         else {
             return;
         };
         let mut after = before.clone();
         let mut edits = Vec::new();
-        for &(setting, value) in &changes {
+        for &(setting, value) in changes {
             if after.get(setting) == value {
                 continue;
             }
@@ -126,16 +125,6 @@ impl Controller {
             );
             return;
         }
-        if self.alarm_wait.is_some() {
-            let crossed = |fan| fans::limits_cross(&after, fan) && !fans::limits_cross(before, fan);
-            if Fan::all().any(crossed) {
-                return;
-            }
-            if !review.needed() {
-                self.alarm_wait = None;
-                self.close_alarm_question();
-            }
-        }
         if edits.is_empty() {
             return;
         }
@@ -160,10 +149,11 @@ impl Controller {
                 EditQuestion::Alarm => risk_lines(&self.alarm_risks(before, &after)),
             };
             let wait = AlarmWait::Change {
-                changes,
+                changes: changes.to_vec(),
                 review: Box::new(review),
                 question,
                 flow_before,
+                later: Vec::new(),
             };
             self.ask_about_alarms(wait, &lines);
             self.refresh_static();
@@ -182,24 +172,37 @@ impl Controller {
         self.refresh_static();
     }
 
-    fn with_asked(
-        &self,
-        changes: &[(Setting, i32)],
-        flow_before: Option<(bool, bool)>,
-    ) -> Option<Asked> {
-        match &self.alarm_wait {
-            None => Some((changes.to_vec(), flow_before)),
-            Some(AlarmWait::Change {
-                changes: asked,
-                flow_before: first,
-                ..
-            }) => {
-                let both = fans::joined(asked, changes);
-                let same = both.len() < asked.len() + changes.len();
-                let typed = self.window.upgrade()?.global::<Press>().get_held();
-                (!(typed && same)).then_some((both, first.or(flow_before)))
+    fn waits_its_turn(&mut self, changes: &[(Setting, i32)]) -> bool {
+        let held = |window: crate::AppWindow| window.global::<Press>().get_held();
+        let held = self.window.upgrade().is_some_and(held);
+        let (Some(shown), Some(AlarmWait::Change { changes: asked, .. })) =
+            (&self.shown, &self.alarm_wait)
+        else {
+            return false;
+        };
+        let asked = asked.clone();
+        match fans::turn(shown, &asked, changes, held) {
+            Turn::Again => return false,
+            Turn::Never => {}
+            Turn::After => self.follow_with(changes.to_vec()),
+            Turn::Before => {
+                let fits = fans::turn(shown, changes, &asked, false) == Turn::After;
+                self.alarm_wait = None;
+                self.close_alarm_question();
+                self.change_settings(changes);
+                if fits {
+                    self.follow_with(asked);
+                }
             }
-            Some(_) => None,
+        }
+        true
+    }
+
+    fn follow_with(&mut self, changes: Vec<(Setting, i32)>) {
+        if let Some(AlarmWait::Change { later, .. }) = &mut self.alarm_wait {
+            *later = changes;
+        } else {
+            self.change_settings(&changes);
         }
     }
 
@@ -247,8 +250,13 @@ impl Controller {
                 flow_before,
                 review,
                 question,
+                later,
             }) => {
+                let sent = self.settings_in_flight;
                 self.edit_settings(&changes, flow_before, Some((review, question)));
+                if self.alarm_wait.is_some() || self.settings_in_flight > sent {
+                    self.follow_with(later);
+                }
             }
             Some(AlarmWait::Profile(profile, put_back)) => {
                 let request = match &put_back {
