@@ -541,8 +541,8 @@ the newest collector says with `--status` that no test is unfinished. A file
 also stays while a collector started from it runs. Coldplate's own starts
 hold a shared lock on it. One started by hand is found in `/proc`.
 
-Coldplate 0.8 had the collector built in, so its login starts call
-`coldplate --collect` or `coldplatectl collect` with
+Up to 0.9.0 the collector was built into Coldplate. Login starts from those
+versions call `coldplate --collect` or `coldplatectl collect` with
 `COLDPLATE_COLLECT_RESTORE`. Both hand the call on to the downloaded collector
 with the same environment and exit status. Without one, `coldplate --collect`
 downloads it. If that fails, a notification and the **Collector** page say that
