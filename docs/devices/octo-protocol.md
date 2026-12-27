@@ -715,5 +715,5 @@ After uncertain writes, reread both reports before saving.
 | Fan setup | [Issue 112](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/112) and the driver's QUADRO `quadro_contol.hexpat` agree with [our masks](#sensors-and-fans). [Out-of-tree PR 62](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/62) shifts both up one bit. `curveN_power_hold_min` sets boost and `curveN_start_boost` sets unknown `0x04` |
 | Empty header | [streamdeck-aquacomputer](https://github.com/Avarios/streamdeck-aquacomputer) at `fd8cbae` reports about 148 rpm on QUADRO. The kernel driver README and [issue 7](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/7) suggest 0–12 V swings during PWM setup, unreproduced. Five isolated readings on empty OCTO output 8 at 11..100% gave 0 rpm and 12.15–12.16 V. They cannot exclude swings |
 
-[Issue 62](https://github.com/sknowledge1/Coldplate/issues/62) tracks
-flow control, signal output and RGBpx during alarms.
+Flow control, signal output and RGBpx during alarms are open on
+[#68](https://github.com/sknowledge1/Coldplate/issues/68).

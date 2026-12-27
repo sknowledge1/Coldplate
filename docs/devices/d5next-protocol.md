@@ -2,7 +2,7 @@
 
 Pump `0c70:f00e`, all hardware evidence **reported**.
 Coldplate has no hardware test. A wrong write can stop coolant flow.
-[Issue #60](https://github.com/sknowledge1/Coldplate/issues/60) tracks support.
+Open questions are on [#68](https://github.com/sknowledge1/Coldplate/issues/68).
 
 | Source | Evidence |
 |---|---|
