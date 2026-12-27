@@ -10,7 +10,6 @@ permissions:
 
 concurrency:
   group: codeql
-  cancel-in-progress: false
 
 jobs:
   analyze:
@@ -23,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [actions, python, rust]
+        language: [actions, javascript-typescript, python, rust]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

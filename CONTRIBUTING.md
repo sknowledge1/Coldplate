@@ -12,23 +12,25 @@ Choose **one** way to make a virtual copy of your devices for our tests.
 ### Without a Windows VM
 
 1. **Open the collector.** In Coldplate 0.8.0 or newer, choose **Help → Create Device Report**.
-   You can also download it directly. No installation needed.
+   If that shows the **Collector** page, choose **Download and Open Collector**.
+   You can also get the collector from its
+   [latest release](https://github.com/sknowledge1/Coldplate_collector/releases/latest). No installation needed.
 
    | Download | How to open it |
    |---|---|
-   | [Linux AppImage](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/Coldplate-Collect.AppImage) | In the file’s properties, allow it to run as a program. Open it outside Flatpak. |
-   | [Windows EXE](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/coldplate-collect.exe) | Double-click the file. |
+   | Linux: `Coldplate-Collect-…-x86_64.AppImage` | In the file’s properties, allow it to run as a program. Open it outside Flatpak. |
+   | Windows: `coldplate-collect-….exe` | Double-click the file. |
 
 2. **Choose Create Copy** and answer the questions about your setup.
-   On Linux, [optional tests](collect_devices/README.md#tests) change settings
+   On Linux, [optional tests](https://github.com/sknowledge1/Coldplate_collector#tests) change settings
    and put them back. Each device needs your permission.
    Choose **Continue Without Tests** to skip them. Flatpak users can
    run the tests with the standalone AppImage above.
 3. **Check your devices.** Untick any you want to leave out. On Windows,
-   you can also [read the pages](collect_devices/README.md#pages-of-the-windows-software).
-   Review [what becomes public](collect_devices/README.md#what-becomes-public), including your answers.
+   you can also [read the pages](https://github.com/sknowledge1/Coldplate_collector#pages-of-the-windows-software).
+   Review [what becomes public](https://github.com/sknowledge1/Coldplate_collector#what-becomes-public), including your answers.
 4. **Share or save.** Choose **Sign In with GitHub**, check the files and
-   choose **Send Now** to open a [public pull request](collect_devices/README.md#sending)
+   choose **Send Now** to open a [public pull request](https://github.com/sknowledge1/Coldplate_collector#sending)
    in [virtual_devices](https://github.com/sknowledge1/virtual_devices).
    Choose **Save Only…** to keep the copy on your computer.
 
@@ -39,7 +41,7 @@ Choose **one** way to make a virtual copy of your devices for our tests.
 </p>
 
 <sub>Pictures from <code>--demo</code> with made-up devices, where nothing is sent.
-Device missing? See the <a href="collect_devices/README.md#if-a-device-is-missing">collector's page</a>.</sub>
+Device missing? See the <a href="https://github.com/sknowledge1/Coldplate_collector#if-a-device-is-missing">collector's page</a>.</sub>
 
 ### With a Windows VM
 
@@ -84,11 +86,6 @@ the project in [`CREDITS.md`](CREDITS.md), and update its
 
 ### Licences
 
-The [collector’s licence checks](collect_devices/source/about.toml) allow
-the Boost Software License 1.0 only for `clipboard-win` and `error-code`
-on Windows. Keep their [notices](collect_devices/source/THIRD-PARTY-NOTICES.txt)
-with the collector.
-
 | | Licences |
 |---|---|
 | ✅ **Fine** | MIT, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Apache-2.0, MPL-2.0, LGPL-2.1, LGPL-3.0, GPL-2.0-or-later, GPL-3.0, Unlicense, CC0-1.0, public domain. For pictures and texts also CC-BY-4.0 and CC-BY-SA-4.0. For fonts also OFL-1.1. For crates, whatever `deny.toml` allows. |
@@ -101,7 +98,7 @@ with the collector.
 | Its licence | Every licence `deny.toml` allows can be combined with [Coldplate's own](#licence). |
 | `about.toml` | The licences cargo-about may pick for `tools/third-party-notices.sh`. Keep the list in step with `deny.toml`. It takes the first one listed that a crate offers, so MPL-2.0, the LGPL versions and GPL-2.0-or-later stay last. |
 | After dependencies change | Run `tools/third-party-notices.sh`. It writes `THIRD-PARTY-NOTICES.md`: every crate the packages are built from, with the text of its licence. |
-| The advisory `deny.toml` ignores | `RUSTSEC-2026-0543`: chrono is flagged as unmaintained, with no fixed version. Slint depends on it as well. |
+| The advisories `deny.toml` ignores | `RUSTSEC-2026-0543`: chrono is flagged as unmaintained, with no fixed version. Slint depends on it as well. `RUSTSEC-2026-0724`: zbus 5 has no fixed version, and Slint, AccessKit and ksni need zbus 5. A local program can cut Coldplate off from D-Bus. Fan and pump control does not use it. |
 
 ### When you take code, pictures or texts
 

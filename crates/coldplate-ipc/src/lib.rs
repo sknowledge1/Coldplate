@@ -8,6 +8,7 @@ pub mod assistant;
 mod audio;
 pub mod boot;
 mod choice;
+pub mod collector;
 pub mod curve;
 pub mod d5next;
 pub mod farbwerk;
@@ -54,7 +55,7 @@ pub use play::{
 
 include!(concat!(env!("OUT_DIR"), "/messages.rs"));
 
-pub const PROTOCOL: u32 = 73;
+pub const PROTOCOL: u32 = 74;
 pub const CHANGED_NOTICE_SINCE: u32 = 54;
 pub const SPEED_SCALES_SINCE: u32 = 16;
 pub const HOME_CONTROL_SINCE: u32 = 7;

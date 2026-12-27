@@ -492,7 +492,6 @@ pub(super) fn set(
                 serial: serial.clone(),
                 query: 1,
             },
-            None,
         )?)?
     } else {
         device.read_settings()?
@@ -561,7 +560,7 @@ pub(super) fn set(
         allow_low: force && aquabus_review.is_none(),
         aquabus_review,
     };
-    let stored = report(service, &request, None)
+    let stored = report(service, &request)
         .map_err(|error| format!("{error}\nCheck the QUADRO settings before trying again."))?;
     if stored != after.as_report() {
         return Err("the QUADRO read-back differs from the requested settings".into());
@@ -601,7 +600,7 @@ pub(super) fn name(serial: Option<&str>, names: &[String]) -> CommandResult {
         serial: serial.clone(),
         query: 1,
     };
-    let before = Names::from_report(&report(&mut service, &request, None)?)?;
+    let before = Names::from_report(&report(&mut service, &request)?)?;
     let mut text = String::new();
     for change in &changes {
         let slot = change.slot.parse::<NameSlot>()?;
@@ -626,7 +625,7 @@ pub(super) fn name(serial: Option<&str>, names: &[String]) -> CommandResult {
         query: 2,
         changes,
     };
-    let stored = report(&mut service, &request, None)
+    let stored = report(&mut service, &request)
         .map_err(|error| format!("{error}. Check the QUADRO names before trying again."))?;
     if stored != after.as_report() {
         return Err("the QUADRO read-back differs from the requested names".into());

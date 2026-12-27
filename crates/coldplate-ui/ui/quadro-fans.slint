@@ -12,7 +12,7 @@ import { Lighting } from "quadro-lighting.slint";
 import { PageArea } from "workflow-lighting.slint";
 import { Backups, FeedReview, Sensors } from "quadro-sensors.slint";
 import { SpeedPeak } from "speed-scale.slint";
-import { Button, Expander, FanTile, HelpButton, Panel, Radio, SelectableText, Units, NumberField, Numbers, Toggle, Slider } from "widgets.slint";
+import { Button, Expander, FanTile, HelpButton, Panel, Radio, SelectableText, Units, NumberField, Toggle, UnitSlider } from "widgets.slint";
 import { Icons } from "icons.slint";
 import { Theme } from "theme.slint";
 
@@ -424,15 +424,6 @@ component Mode inherits Panel {
         FinePowerSlider {
             enabled: !App.naming;
             spec: Editors.quadro-power;
-            accessible-value: (self.value / self.spec.scale).to-fixed(self.spec.decimals);
-            accessible-description: self.spec.unit;
-            accessible-value-minimum: self.minimum / self.spec.scale;
-            accessible-value-maximum: self.maximum / self.spec.scale;
-            accessible-value-step: self.step / self.spec.scale;
-            accessible-action-set-value(text) => {
-                let typed = Numbers.typed(text, self.spec.scale, self.spec.decimals, self.minimum, self.maximum, true);
-                if self.enabled && typed.taken { self.edited(typed.raw); }
-            }
             value: root.fan.power;
             edited(value) => { App.edit-setup(App.other-fan, self.spec.key, value); }
         }
@@ -580,10 +571,11 @@ component Limits inherits VerticalLayout {
             value: root.fan.fallback;
             edited(value) => { App.edit-setup(App.other-fan, self.spec.key, value); }
         }
-        Slider {
+        UnitSlider {
             enabled: root.editing;
             label: @tr("Fallback power in %");
-            value-text: "\{(root.fan.fallback / 100).to-fixed(1)} %";
+            unit: "%";
+            decimals: 1;
             value: root.fan.fallback;
             maximum: 10000;
             step: 100;

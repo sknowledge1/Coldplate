@@ -1,6 +1,6 @@
 import { InputSpec } from "controller-editors.slint";
 import { FanConfig } from "state.slint";
-import { NumberField, Slider, Units } from "widgets.slint";
+import { NumberField, Units, UnitSlider } from "widgets.slint";
 import { Note } from "device-readings.slint";
 
 export global ControllerSpecs {
@@ -55,13 +55,15 @@ export component FanValue inherits HorizontalLayout {
     if root.show-unit: Note { text: root.spec.unit; }
 }
 
-export component PowerSlider inherits Slider {
+export component PowerSlider inherits UnitSlider {
     in property <InputSpec> spec;
     label: @tr("Output power");
     minimum: root.spec.low;
     maximum: root.spec.high;
     step: root.spec.step;
-    value-text: "\{(root.value / root.spec.scale).to-fixed(root.spec.decimals)} %";
+    scale: root.spec.scale;
+    decimals: root.spec.decimals;
+    unit: root.spec.unit;
 }
 
 export component FinePowerSlider inherits PowerSlider {

@@ -28,10 +28,10 @@ allow = [
 [advisories]
 ignore = [
     "RUSTSEC-2026-0543",
+    { id = "RUSTSEC-2026-0724", reason = "zbus 5 has no fix and Slint, AccessKit and ksni need zbus 5; a local program can cut Coldplate off from D-Bus, fan and pump control does not use it" },
 ]
 
 [bans]
-multiple-versions = "warn"
 wildcards = "deny"
 allow-wildcard-paths = true
 

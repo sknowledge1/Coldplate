@@ -46,7 +46,7 @@ Overlapping fields are refused.
 
 In a definition, `tested` lists firmware Coldplate itself was tried on.
 The `reported` list holds firmware known from others or not yet written to.
-Both change what the window and the collector say or read.
+Both change what Coldplate says or reads.
 
 1. Add new kinds to [devices.rs](../../crates/coldplate-proto/src/devices.rs).
    Use [OCTO](octo-protocol.md) as a layout example. Keep decoding,
@@ -82,12 +82,6 @@ Both change what the window and the collector say or read.
 
 Follow the [hardware rules](../../CONTRIBUTING.md#testing-on-a-real-device).
 Change one setting at a time.
-
-### Bench commands
-
-Packages omit `feed`, timed `override`, `quadro feed`, `leakshield feed`
-and `homeassistant feed`. To test them, build with
-`tools/dev cargo build -p coldplatectl --features bench`.
 
 ## Devices without support yet
 

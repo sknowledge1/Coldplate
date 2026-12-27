@@ -154,7 +154,7 @@ impl Controller {
             return;
         }
         self.send_pending();
-        self.shown = Some(after);
+        self.show_settings(after);
         self.settings_in_flight += 1;
         self.send(
             Request::EditOcto {

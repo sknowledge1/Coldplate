@@ -133,16 +133,16 @@ A change tested on top of the ones ahead of it keeps both results for up to
 then names the tested revision.
 
 Rust changes also need a workspace build with the minimum version in
-`Cargo.toml` and the dependency policy check. Test the bench commands
-separately. Check package metadata and shell scripts when their inputs
-change. Review dependencies weekly. Dependabot opens one pull request
-for the crates and one for the GitHub actions each month.
+`Cargo.toml` and the dependency policy check. Check package metadata
+and shell scripts when their inputs change. Review dependencies weekly.
+Dependabot opens one pull request for the crates and one for the GitHub
+actions each month.
 
 GitHub Actions runs three workflows in the background. No merge waits
 for them. Each can also be started by hand from the Actions tab.
 
 | Workflow | What it does |
 |---|---|
-| CodeQL | Looks for security problems once a day, in the workflows, Python and Rust. GitHub's default setup must stay off in the settings. |
+| CodeQL | Looks for security problems once a day, in the workflows, Python, Rust and JavaScript. GitHub's default setup must stay off in the settings. |
 | Clean build | Runs Clippy and the tests on `main` once a week, on a fresh machine without a cache. |
 | Reproduce | [Builds a release's AppImage again](../../docs/08_releasing.md#how-the-packages-are-built) when the release is published. |

@@ -5,16 +5,9 @@ use coldplate_proto::checksum::seal_report;
 use coldplate_proto::farbwerk360::{
     SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_REPORT_ID, STATUS_REPORT_LEN,
 };
-use std::io::{BufReader, Cursor};
-use std::os::unix::net::UnixStream;
+use std::io::Cursor;
 
 type Fake = crate::Service<Cursor<Vec<u8>>, Vec<u8>>;
-
-impl ReplyReader for Cursor<Vec<u8>> {
-    fn set_remaining(&self, _: Duration) -> std::io::Result<()> {
-        Ok(())
-    }
-}
 
 fn lighting() -> Settings {
     let mut report = settings(0, 0).as_report().to_vec();
@@ -73,8 +66,8 @@ fn a_restore_of_temperature_offsets_alone_needs_no_unknown_byte_permission() {
     assert!(text.contains("sensor1.offset: 0.00 °C -> -1.50 °C"));
     assert!(text.contains("sensor4.offset: 0.00 °C -> 1.50 °C"));
     let no_status = || panic!("known changes need no status report");
-    assert!(!check_restore(file, "", &current, &current, true, false, no_status).unwrap());
-    assert!(check_restore(file, "", &current, &wanted, true, false, no_status).unwrap());
+    assert!(!check_restore(file, &current, &current, true, false, no_status).unwrap());
+    assert!(check_restore(file, &current, &wanted, true, false, no_status).unwrap());
 }
 
 #[test]
@@ -83,76 +76,58 @@ fn restoring_raw_bytes_cannot_bypass_temperature_offset_limits() {
     let normal = settings(0, 0);
     let outside = settings(1501, 0);
     for (current, wanted) in [(&normal, &outside), (&outside, &normal)] {
-        assert!(check_restore(file, "", current, wanted, true, true, || None).is_err());
+        assert!(check_restore(file, current, wanted, true, true, || None).is_err());
     }
     assert!(check_offsets(&outside, &settings(1501, 1)).is_ok());
 }
 
 #[test]
-fn only_a_kept_copy_for_this_unit_can_reverse_one_controller_change_without_permission() {
-    use std::os::unix::fs::symlink;
-
+fn a_file_under_any_name_undoes_one_controller_change_and_nothing_more() {
     let before = lighting();
     let first = Controller::new(0).unwrap();
-    let copied = farbwerk::duplicate(&before, first).unwrap();
-    let removed = farbwerk::remove(&copied, Controller::new(1).unwrap()).unwrap();
-    let twice = farbwerk::duplicate(&copied, first).unwrap();
+    let second = Controller::new(1).unwrap();
+    let with = |settings: &Settings, changes: &[(usize, u8)]| {
+        let mut report = settings.as_report().to_vec();
+        for &(at, value) in changes {
+            report[at] = value;
+        }
+        seal_report(&mut report);
+        Settings::from_report(&report).unwrap()
+    };
+    let [hidden, unknown] = [19 + 70 + 30, 19 + 70 + 4];
+    let passes = |current: &Settings, wanted: &Settings| {
+        let file = Path::new("elsewhere/renamed.bin");
+        check_restore(file, current, wanted, true, false, || None).is_ok_and(|write| write)
+    };
 
-    let serial = "00000-00004";
-    let root = std::env::temp_dir().join(format!("coldplate-farbwerk-undo-{}", std::process::id()));
-    fs::create_dir(&root).unwrap();
-    let folder = root.join(format!(
-        "farbwerk360-{:08x}",
-        coldplate_ipc::short_hash(serial)
-    ));
-    fs::create_dir(&folder).unwrap();
-    let name = "saved-feature-03.bin";
-    let file = folder.join(name);
-    let alias = root.join("alias");
-    symlink(&folder, &alias).unwrap();
-    let link = folder.join("linked-feature-03.bin");
-    symlink(&file, &link).unwrap();
-    let qualifies = |path: &Path| kept_undo(path, &root, serial, &copied, &before);
-    assert!(!qualifies(&file));
-    fs::write(&file, before.as_report()).unwrap();
-    assert!(qualifies(&file));
-    let lone = farbwerk::remove(&before, first).unwrap();
-    assert!(kept_undo(&file, &root, serial, &lone, &before));
-    assert!(qualifies(&alias.join(name)));
-    assert!(qualifies(&folder.join("../alias").join(name)));
-    assert!(!qualifies(&link));
-    for other in [root.join(name), folder.join("renamed.bin")] {
-        fs::copy(&file, &other).unwrap();
-        assert!(!qualifies(&other));
+    let copied = farbwerk::duplicate(&before, first).unwrap();
+    let removed = farbwerk::remove(&copied, second).unwrap();
+    let left_over = with(&before, &[(hidden, 0x55)]);
+    assert!(passes(&copied, &before));
+    assert!(passes(&copied, &left_over));
+    assert!(passes(&removed, &copied));
+    let unique = with(&copied, &[(hidden, 0x55)]);
+    let gone = farbwerk::remove(&unique, second).unwrap();
+    assert!(passes(&gone, &unique));
+    assert_eq!(farbwerk::put_back(&gone, &unique).as_ref(), Ok(&unique));
+    assert!(passes(&unique, &gone));
+    let none = farbwerk::remove(&before, first).unwrap();
+    assert!(passes(&none, &before));
+    assert!(passes(&before, &none));
+
+    let twice = farbwerk::duplicate(&copied, first).unwrap();
+    assert!(!undoes_one_change(&twice, &left_over));
+    let offset = [(9, 25), (hidden, 0x55)];
+    assert!(!undoes_one_change(&copied, &with(&before, &offset)));
+    assert!(!passes(&removed, &unique));
+    assert!(!passes(&before, &unique));
+    for at in [hidden, unknown] {
+        assert!(!passes(&unique, &with(&gone, &[(at, 0x66)])));
     }
-    let other = "00000-00005";
-    let foreign = root.join(format!(
-        "farbwerk360-{:08x}",
-        coldplate_ipc::short_hash(other)
-    ));
-    fs::create_dir(&foreign).unwrap();
-    fs::copy(&file, foreign.join(name)).unwrap();
-    assert!(!qualifies(&foreign.join(name)));
-    assert!(!kept_undo(&file, &root, other, &copied, &before));
-    fs::remove_dir_all(&foreign).unwrap();
-    symlink(&folder, &foreign).unwrap();
-    assert!(!kept_undo(
-        &foreign.join(name),
-        &root,
-        other,
-        &copied,
-        &before
-    ));
-    assert!(!kept_undo(&file, &root, "", &copied, &before));
-    assert!(!kept_undo(&file, &root, serial, &twice, &before));
-    let mut offset = before.clone();
-    offset.set("sensor1.offset".parse().unwrap(), 25).unwrap();
-    assert!(!kept_undo(&file, &root, serial, &offset, &before));
-    fs::write(&file, copied.as_report()).unwrap();
-    assert!(kept_undo(&file, &root, serial, &removed, &copied));
-    fs::write(&file, lone.as_report()).unwrap();
-    assert!(kept_undo(&file, &root, serial, &before, &lone));
-    fs::remove_dir_all(&root).unwrap();
+    let allowed = |current: &Settings, wanted: &Settings| {
+        check_restore(Path::new("any.bin"), current, wanted, true, true, || None).unwrap()
+    };
+    assert!(allowed(&removed, &unique));
 }
 
 #[test]
@@ -171,7 +146,7 @@ fn restoring_unexplained_bytes_needs_a_matching_status_or_permission() {
     live[0] = STATUS_REPORT_ID;
     live[3..7].copy_from_slice(&[1, 2, 3, 4]);
     let check = |apply, allowed| {
-        check_restore(&file, "", &current, &wanted, apply, allowed, || {
+        check_restore(&file, &current, &wanted, apply, allowed, || {
             Some(live.clone())
         })
     };
@@ -191,9 +166,9 @@ fn restoring_unexplained_bytes_needs_a_matching_status_or_permission() {
     let mut blank = live.clone();
     blank[3..7].fill(0);
     fs::write(&path, &blank).unwrap();
-    assert!(check_restore(&file, "", &current, &wanted, true, false, || Some(blank)).is_err());
+    assert!(check_restore(&file, &current, &wanted, true, false, || Some(blank)).is_err());
     fs::write(&path, &live).unwrap();
-    assert!(check_restore(&file, "", &current, &wanted, true, false, || None).is_err());
+    assert!(check_restore(&file, &current, &wanted, true, false, || None).is_err());
     assert!(!check(false, true).unwrap());
     assert!(check(true, false).unwrap());
     fs::remove_dir_all(&folder).unwrap();
@@ -234,6 +209,7 @@ fn the_service_request_reproduces_the_reviewed_change_and_checks_the_undo_copy()
             &[
                 ("00000-00005", REVIEW, Err("another farbwerk 360".into())),
                 (serial, REVIEW, Ok(read.clone())),
+                (serial, REVIEW, Err("an answer to the review".into())),
                 (serial, WRITE, Ok(expected.clone())),
             ],
         );
@@ -528,82 +504,4 @@ fn a_service_write_needs_the_review_to_match_the_read_and_the_step_before_sendin
 
     let missing: Result<Fake, Box<dyn Error>> = Err("no service".into());
     assert!(through_service(missing, &found, &planned(1025, "before"), || Ok(())).is_err());
-}
-
-#[test]
-fn a_quiet_connection_waits_for_the_matching_reply_without_repeating_the_edit() {
-    let serial = "00000-00004";
-    let before = lighting();
-    let after = farbwerk::move_controller(&before, Controller::new(0).unwrap(), 1, 0).unwrap();
-    let edit = farbwerk::edit(&before, &after, None, REVIEW, None).unwrap();
-    let expected = Snapshot::new(1025, &after, Some(&before));
-    let (client, mut peer) = UnixStream::pair().unwrap();
-    client
-        .set_read_timeout(Some(Duration::from_millis(20)))
-        .unwrap();
-    let mut service = crate::Service {
-        writer: client.try_clone().unwrap(),
-        reader: BufReader::new(client),
-    };
-    let reply = expected.clone();
-    let sent = edit.clone();
-    let server = std::thread::Builder::new()
-        .spawn(move || {
-            let mut input = BufReader::new(peer.try_clone().unwrap());
-            assert_eq!(
-                read_message(&mut input, MOST_REQUEST_LINE).unwrap(),
-                Some(Request::Farbwerk360Settings {
-                    serial: serial.into(),
-                    query: WRITE,
-                    edit: Some(sent),
-                })
-            );
-            std::thread::sleep(Duration::from_millis(100));
-            for (id, query) in [("00000-00005", WRITE), (serial, REVIEW), (serial, WRITE)] {
-                let result = if id == serial && query == WRITE {
-                    Ok(reply.clone())
-                } else {
-                    Err("unrelated".into())
-                };
-                write_message(
-                    &mut peer,
-                    &Event::Farbwerk360Settings {
-                        serial: id.into(),
-                        query,
-                        result,
-                    },
-                )
-                .unwrap();
-            }
-            assert_eq!(
-                read_message::<Request>(&mut input, MOST_REQUEST_LINE).unwrap(),
-                None
-            );
-        })
-        .unwrap();
-    let result = written_through(&mut service, serial, edit, &expected);
-    drop(service);
-    server.join().unwrap();
-    result.unwrap();
-}
-
-#[test]
-fn a_partial_reply_times_out_and_a_closed_connection_is_reported_separately() {
-    let (client, mut peer) = UnixStream::pair().unwrap();
-    client
-        .set_read_timeout(Some(Duration::from_secs(2)))
-        .unwrap();
-    let mut service = crate::Service {
-        reader: BufReader::new(client),
-        writer: Vec::new(),
-    };
-    peer.write_all(b"{").unwrap();
-    let until = Instant::now() + Duration::from_millis(150);
-    let timeout = service.next_reply(until).unwrap_err();
-    assert!(timeout.to_string().contains("did not answer in time"));
-    let limit = service.reader.get_ref().read_timeout().unwrap();
-    assert!(limit.is_some_and(|t| t < Duration::from_secs(1)));
-    drop(peer);
-    let closed = service.next_reply(Instant::now() + ANSWER).unwrap_err();
-    assert!(closed.to_string().contains("closed the connection"));
 }

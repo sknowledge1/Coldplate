@@ -114,7 +114,7 @@ export component SensorPicker inherits Rectangle {
     popup := PopupWindow {
         x: root.tiles ? -root.absolute-position.x : 0px;
         y: root.tiles ? root.panel-top - root.absolute-position.y : root.height + (root.compact ? 2px : 3px);
-        width: root.tiles ? root.panel-right : root.compact ? 420px : 340px;
+        width: root.tiles ? root.panel-right : root.bare ? 500px : root.compact ? 420px : 340px;
         height: root.tiles ? root.panel-height : Math.min(root.compact ? 450px : 424px, root.count * 26px + 2px);
         forward-focus: source-keys;
 

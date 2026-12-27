@@ -8,14 +8,10 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
-[features]
-bench = []
-
 [lints]
 workspace = true
 
 [dependencies]
-coldplate-collect.workspace = true
 coldplate-i18n.workspace = true
 coldplate-proto.workspace = true
 coldplate-device.workspace = true
@@ -24,5 +20,4 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 clap = { version = "4.6", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-signal-hook = { version = "0.4", default-features = false }
 toml = "1.2"

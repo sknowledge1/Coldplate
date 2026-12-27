@@ -1,10 +1,9 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
-exclude = ["collect_devices/source"]
 
 [workspace.package]
-version = "0.9.0"
+version = "0.10.0"
 edition = "2024"
 rust-version = "1.95"
 license = "GPL-3.0-or-later"
@@ -23,7 +22,6 @@ allow_attributes_without_reason = "warn"
 disallowed_methods = "allow"
 
 [workspace.dependencies]
-coldplate-collect = { path = "collect_devices/source", default-features = false }
 coldplate-i18n = { path = "crates/coldplate-i18n" }
 coldplate-proto = { path = "crates/coldplate-proto" }
 coldplate-device = { path = "crates/coldplate-device" }
@@ -33,11 +31,13 @@ coldplate-engine = { path = "crates/coldplate-engine" }
 [profile.release]
 lto = "thin"
 codegen-units = 1
-strip = "debuginfo"
 overflow-checks = true
 
 [profile.release.package."*"]
 overflow-checks = false
+
+[profile.dev]
+debug = "line-tables-only"
 
 [profile.dev.package.coldplate-views]
 debug = false

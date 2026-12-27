@@ -2,8 +2,8 @@
 
 Code, pictures and texts Coldplate took from other projects. Each keeps
 its own licence and copyright notice. See [allowed licences](CONTRIBUTING.md#licences)
-and the crate notices for [Coldplate](THIRD-PARTY-NOTICES.md) and the
-[device collector](collect_devices/source/THIRD-PARTY-NOTICES.txt).
+and [Coldplate's crate notices](THIRD-PARTY-NOTICES.md). The
+[device collector](https://github.com/sknowledge1/Coldplate_collector) keeps its own.
 
 ## Thank you
 
@@ -40,7 +40,7 @@ What came from these projects counts as untested in
 
 | Project | Licence | Facts |
 |---|---|---|
-| Linux kernel driver `aquacomputer_d5next` | GPL-2.0-or-later | [AMPINEL input layout and units](docs/devices/ampinel-protocol.md) and what the other [device pages](docs/devices) name; least status lengths; older devices' feature reports; limits for flow pulses and sensor offsets; 200 ms between control reports; the release that added each device; the [aquaero sensor interface](docs/devices/aquaero-protocol.md#interfaces) turned down and taken back |
+| Linux kernel driver `aquacomputer_d5next` | GPL-2.0-or-later | [AMPINEL input layout and units](docs/devices/ampinel-protocol.md) and what the other [device pages](docs/devices) name; least status lengths; older devices' feature reports; limits for flow pulses and sensor offsets; 200 ms between control reports; the [aquaero sensor interface](docs/devices/aquaero-protocol.md#interfaces) turned down and taken back |
 | [aquacomputer_d5next-hwmon](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon), the kernel driver's own repository | GPL-2.0-or-later | What the [device pages](docs/devices) name, with their issues, pull requests and example reports; device keys and serial number display of the aquastream XT and poweradjust 3; flow labels of the D5 NEXT and high flow USB; the [aquaero not found and Secure Boot](docs/devices/aquaero-protocol.md#interfaces) (issues 111, 114, 115); [which files fetch the settings report, what the `pwmN`, `pwmN_enable` and `pwmN_mode` files set and a device refusing every control report (issue 82)](docs/devices/octo-protocol.md#beside-the-linux-driver); [mainline temperatures read unsigned](docs/06_architecture.md#what-the-computer-measures) (issue 116), the chips read the legacy way, and where `0x7FFF` goes unchecked |
 | [aquacontrol](https://github.com/stefanriegel/aquacontrol) by stefanriegel | MIT | QUADRO 220-byte status, 12 V supply, profile, names layout, RGBpx strip and controller fields, colour switch captures, saving through a power cut |
 | [acm-quadro](https://github.com/roadhero/acm-quadro) | MIT | QUADRO structure version, controller blocks, names, [Windows XML backup layout](https://github.com/roadhero/acm-quadro/blob/ffa946fe8f62a37fbb24977c728dbb78687136b0/Sources/QuadroKit/Backups.swift#L347-L395), saving by output report and refusals after a write |

@@ -63,7 +63,7 @@ writes. Flatpak can miss host programs.
 | aquaero raw outputs | **Outputs** → **Other Outputs** and `coldplatectl aquaero status --serial NUMBER` show three LED channels, the relay and two power outputs. The numbers follow the USB report. Physical order, units and relay polarity are unconfirmed. These readings cannot feed software sensors or OCTO overrides directly. |
 | aquastream ULTIMATE fan readings | `coldplatectl aquastream-ultimate status` shows raw torque and output. Their units are unknown. Check fan speed to see if the fan is turning. The two raw numbers cannot directly feed software sensors or OCTO overrides. |
 | USB settings have no effect | An aquaero on aquabus can control OCTO, QUADRO or D5 NEXT outputs. Check assignments before changing any bus address. USB cannot tell which address is free. [Matching fan readings](devices/quadro-protocol.md#aquabus) alone cannot confirm a connection. Check the cable. |
-| Linux fan controls | On D5 NEXT, `pwm1` is the pump. On aquaero, `pwmN` changes preset N, potentially affecting several fans and moving output N onto it. A driver mode change can clear speed regulation. |
+| Linux fan controls | On OCTO, QUADRO and D5 NEXT, `pwmN` acts only in power-preset mode. On D5 NEXT, `pwm1` is the pump. On aquaero, `pwmN` changes preset N, potentially affecting several fans and moving output N onto it. A driver mode change can clear speed regulation. |
 | Missing aquaero in `sensors` and Coldplate | Check the kernel and driver advice in `coldplatectl probe` on the host. Removing the driver removes readings and fan controls for all its devices. Never do this if cooling depends on them. |
 | Repeated “Broken pipe” | Secure cooling first. Stop competing writers. The device may need a full power cycle. |
 
@@ -98,7 +98,7 @@ Two services would compete. First switch off login start and choose
 | Package | Unit settings |
 |---|---|
 | Native | Keep `coldplated` on the service's `PATH`. |
-| AppImage | Set `ExecStart=/path/to/Coldplate-0.9.0-x86_64.AppImage coldplated run`. |
+| AppImage | Set `ExecStart=/path/to/Coldplate-0.10.0-x86_64.AppImage coldplated run`. |
 | Flatpak | Set `ExecStart=flatpak run --command=coldplated io.github.sknowledge1.Coldplate run` and `Type=simple`. Remove `WatchdogSec` and `Restart`: the Flatpak restarts its service itself. Stop it with **Quit Coldplate** in the tray or **Stop** in the window. `systemctl stop` does not reach it. |
 
 This unit starts before the desktop, so hotkeys may not reach it. Bind the
@@ -228,7 +228,8 @@ message, if it left one. It leaves out your home folder and long numbers. Check 
 sharing.
 
 To share a virtual copy of your devices for our tests, choose **Help → Create Device Report** and follow
-[the steps](../CONTRIBUTING.md#without-a-windows-vm). With a Windows VM, use [the recorder](../CONTRIBUTING.md#with-a-windows-vm) instead.
+[the steps](../CONTRIBUTING.md#without-a-windows-vm). It opens the [Collector page](#the-device-collector).
+With a Windows VM, use [the recorder](../CONTRIBUTING.md#with-a-windows-vm) instead.
 
 ### OCTO
 
@@ -241,6 +242,9 @@ To share a virtual copy of your devices for our tests, choose **Help → Create 
   Check the whole chain.
   After the OCTO starts, a curve counts as 0 % until its source reaches
   the startup temperature. An output can draw up to 25 W.
+  **Undo** in the window's Status panel takes back the last setting changed
+  on this fan's page. It asks again if that could slow a marked pump.
+  Any later change on the fan pages ends it, also one to another fan.
 - Under **Controller override**, choose the gear to check offsets and
   scales. Choose **Apply the Override** after editing or resetting them.
   Coldplate asks first if that could slow a marked pump.
@@ -261,10 +265,11 @@ To share a virtual copy of your devices for our tests, choose **Help → Create 
   active profile while the device holds it. If a profile lets a marked
   pump run slower, Coldplate asks before you load it, also through a
   global profile. The tray, a rule or a hotkey loads it without asking.
-  The event log then names the pump. Check for lower power before
-  copying fan settings between profiles. The speed alarm switch stays
-  separate. Use the gear beside a profile to rename it.
-  Clear the name to show its number again.
+  The event log then names the pump. **Put Profile N Back** does not ask
+  either, and the event log does not say that a pump can run slower.
+  Check for lower power before copying fan settings between profiles.
+  The speed alarm switch stays separate. Use the gear beside a profile
+  to rename it. Clear the name to show its number again.
 - On **RGBpx**, open a strip, choose a controller bar, then the gear.
   Choose an effect and check the preview. **Apply** changes the
   controller. The back arrow discards the choice.
@@ -322,6 +327,29 @@ The pump speed unit needs confirmation.
 The service never switches between USB and Linux sources.
 **Stop Sending**, sleep, restart, missing readings or failed checks end
 the feed. Values can remain for about five minutes. Restart by hand.
+
+### The device collector
+
+**Coldplate → Collector** opens the collector. It makes a virtual copy of
+your devices for our tests and asks before it tests or sends anything.
+While it tests a device, Coldplate cannot see it.
+
+Coldplate downloads it from GitHub when you choose **Download and Open
+Collector**, or run `coldplate --collect`. Later starts look for a newer
+version first. Without an answer from GitHub, the copy you have opens.
+Coldplate checks the release signature and the checksum, and sends nothing
+about your devices.
+
+**Help → Create Device Report** and **Ask for This Page** open the same page.
+They start a collector you already have. Without one, nothing is downloaded
+until you choose it.
+
+If a test did not finish, the page says so. Open the collector to put your
+settings back. **Remove the Download** stays off until then.
+
+Computers without an x86-64 processor get no download. The page says where
+to find the collector. In a Flatpak, use the collector's own AppImage for
+the optional tests.
 
 ### Not there yet
 
@@ -448,8 +476,8 @@ Without `--talk-name=org.freedesktop.Flatpak`, **Allow Access** shows
 host commands. Commands run inside the sandbox, user units cannot start
 and process rules see only Coldplate programs. Restoring this permission
 allows commands to run on the host. Audio analysis can record playback.
-Network access covers actions, update checks, telemetry and any enabled
-remote services. The sandbox also allows shutdown through login1.
+Network access covers actions, update checks, the collector's download,
+telemetry and any enabled remote services. The sandbox also allows shutdown through login1.
 
 Login startup uses the desktop portal. If refused, the switch turns
 back off. Check old Coldplate entries under `~/.config/autostart` if
@@ -533,8 +561,9 @@ the other set under `kept`.
 **Screen readers are unsupported.** Orca can miss fan and pump values
 with units and announce disabled buttons as usable. Charts and editors
 can lack names or structure. Never rely on spoken readings for cooling.
-The [device collector](../collect_devices/README.md#terminal) also runs in a terminal.
+The [device collector](https://github.com/sknowledge1/Coldplate_collector#terminal) also runs in a terminal.
 
 Tab reaches controls. Use Space or Return to activate, arrows to adjust
-and Esc to dismiss. Zoom with Ctrl+mouse wheel and reset with Ctrl+0.
-Change shortcuts in Settings.
+and Esc to dismiss. A number or text you type counts when you press Return
+or Tab or click anywhere else. Esc puts the old value back. Zoom with
+Ctrl+mouse wheel and reset with Ctrl+0. Change shortcuts in Settings.
