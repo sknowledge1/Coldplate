@@ -370,14 +370,7 @@ pub fn read_one(index: u32, reading: Reading) -> io::Result<i32> {
         .ok_or_else(|| io::Error::other("the graphics card gave no value in time"))
 }
 
-fn rest(
-    shared: &mut Shared,
-    index: u32,
-    name: String,
-    asked: Instant,
-    now: Instant,
-    short: bool,
-) {
+fn rest(shared: &mut Shared, index: u32, name: String, asked: Instant, now: Instant, short: bool) {
     let rest = Rest::after(shared.resting.get(&index).copied(), asked, now, short);
     let pause = rest.until.saturating_duration_since(now);
     shared.resting.insert(index, rest);
