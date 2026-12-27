@@ -922,38 +922,17 @@ fn describe_differences(from: &Settings, to: &Settings) -> (usize, usize, String
     (count, unexplained.len(), text)
 }
 
-fn kept_undo(
-    file: &Path,
-    before_write: &Path,
-    serial: &str,
-    current: &Settings,
-    wanted: &Settings,
-) -> bool {
-    if serial.trim().is_empty()
-        || !file
-            .file_name()
-            .and_then(|name| name.to_str())
-            .is_some_and(|name| name.ends_with("-feature-03.bin"))
-        || !file.symlink_metadata().is_ok_and(|entry| entry.is_file())
-    {
-        return false;
+fn undoes_one_change(current: &Settings, wanted: &Settings) -> bool {
+    match farbwerk::slot_change(wanted, current) {
+        Some(Slot::Duplicate { .. } | Slot::Remove { .. }) => true,
+        Some(Slot::Return { led }) => Controller::from_number(led.into())
+            .is_some_and(|led| farbwerk::remove(current, led).as_ref() == Ok(wanted)),
+        _ => false,
     }
-    let (Ok(file), Ok(root)) = (file.canonicalize(), before_write.canonicalize()) else {
-        return false;
-    };
-    let folder = root.join(format!("farbwerk360-{}", crate::serial_key(serial)));
-    if file.parent() != Some(folder.as_path()) {
-        return false;
-    }
-    matches!(
-        farbwerk::slot_change(wanted, current),
-        Some(Slot::Duplicate { .. } | Slot::Remove { .. } | Slot::Return { .. })
-    )
 }
 
 fn check_restore(
     file: &Path,
-    serial: &str,
     current: &Settings,
     wanted: &Settings,
     apply: bool,
@@ -965,8 +944,7 @@ fn check_restore(
         print("The device already matches this file. Nothing written.\n")?;
         return Ok(false);
     }
-    let undo = crate::Folders::current()
-        .is_some_and(|folders| kept_undo(file, &folders.before_write, serial, current, wanted));
+    let undo = undoes_one_change(current, wanted);
     if undo {
         let led = changed_controller(current, wanted)?;
         let placed = if current.in_use(led) { current } else { wanted };
@@ -975,7 +953,7 @@ fn check_restore(
             "{}",
             // i18n: coldplatectl restore. {0} is a controller number, {1} its LEDs. Keep rgbpx.led unchanged.
             trf(
-                "Undo the change to rgbpx.led{0} ({1}) from the kept copy.",
+                "Undo the change to rgbpx.led{0} ({1}) with this file.",
                 &[&led.number(), &range(placed, led)?]
             )
         )?;
@@ -1099,15 +1077,9 @@ fn restore(
         },
     )?;
     let current = connection.device.read_settings()?;
-    if !check_restore(
-        file,
-        &connection.found.serial,
-        &current,
-        &wanted,
-        apply,
-        allowed,
-        || connection.device.read_status_report(STATUS_TIMEOUT).ok(),
-    )? {
+    if !check_restore(file, &current, &wanted, apply, allowed, || {
+        connection.device.read_status_report(STATUS_TIMEOUT).ok()
+    })? {
         return Ok(());
     }
     write_and_save(&mut connection, &current, &wanted, save, keep)
