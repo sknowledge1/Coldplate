@@ -51,10 +51,15 @@ case "$1" in
         trap 'rm -f "$tmp"' EXIT
         printf '%s\n' "$3" >"$tmp"
         ln -T "$tmp" "$unit"
-        if ! pkexec sh -c "$2" coldplate-access enable; then
+        if ! systemd-analyze --user verify "$unit"; then
             if [ "$unit" -ef "$tmp" ]; then rm "$unit"; fi
-            exit 1
+            exit 78
         fi
+        pkexec sh -c "$2" coldplate-access enable || {
+            code=$?
+            if [ "$unit" -ef "$tmp" ]; then rm "$unit"; fi
+            exit "$code"
+        }
         ln -sT ../coldplated.service "$link"
         ;;
     disable|keep)

@@ -3,7 +3,13 @@ set -eu
 HOME=$(mktemp -d)
 export HOME
 trap 'rm -rf "$HOME"' EXIT
-mkdir "$HOME/rules"
+mkdir "$HOME/rules" "$HOME/bin"
+export PATH="$HOME/bin:$PATH"
+cat >"$HOME/bin/systemd-analyze" <<'VERIFY'
+#!/bin/sh
+[ "$1" = --user ] && [ "$2" = verify ] && [ -f "$3" ] && [ ! -e "$HOME/invalid" ]
+VERIFY
+chmod +x "$HOME/bin/systemd-analyze"
 setup=$1
 access=$2
 body=$3
@@ -38,7 +44,7 @@ loginctl() {
     esac
 }
 pkexec() (
-    [ ! -e "$HOME/cancel" ] || exit 126
+    if [ -e "$HOME/cancel" ]; then exit "$(cat "$HOME/cancel")"; fi
     export PKEXEC_UID=1234
     script=$3
     shift 4
@@ -57,10 +63,23 @@ echo 'GROUP="fans"' >"$HOME/rules/70-coldplate.rules"
 [ "$(exercise status)" = manual ]
 if exercise enable; then exit 1; fi
 rm "$HOME/rules/70-coldplate.rules"
-touch "$HOME/cancel"
-if exercise enable; then exit 1; fi
-[ ! -f "$unit" ]
-rm "$HOME/cancel"
+touch "$HOME/invalid"
+actual=0
+exercise enable || actual=$?
+[ "$actual" = 78 ]
+[ "$(exercise status)" = off ]
+[ ! -e "$HOME/member" ]
+[ "$(cat "$HOME/linger")" = no ]
+rm "$HOME/invalid"
+for code in 126 127; do
+    echo "$code" >"$HOME/cancel"
+    actual=0
+    exercise enable || actual=$?
+    [ "$actual" = "$code" ]
+    [ "$(exercise status)" = off ]
+    [ ! -f "$unit" ]
+    rm "$HOME/cancel"
+done
 echo manual >"$unit"
 [ "$(exercise status)" = manual ]
 if exercise enable; then exit 1; fi
@@ -74,8 +93,10 @@ for before in no yes; do
     [ "$(exercise package)" = native ]
     [ "$(cat "$unit")" = "$body" ]
     [ "$(cat "$HOME/linger")" = yes ]
-    touch "$HOME/cancel"
-    if exercise disable; then exit 1; fi
+    echo 126 >"$HOME/cancel"
+    actual=0
+    exercise disable || actual=$?
+    [ "$actual" = 126 ]
     [ "$(exercise status)" = on ]
     rm "$HOME/cancel"
     exercise disable

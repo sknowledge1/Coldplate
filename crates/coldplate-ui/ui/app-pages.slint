@@ -469,7 +469,7 @@ export component ServicePage inherits Rectangle {
                 }
                 HelpButton {
                     label: @tr("Start the service before login");
-                    text: @tr("Turn off login start first. Your home folder must be available at startup. The service keeps running after logout.");
+                    text: @tr("Turn off login start first. Your home folder must be available at startup. The service keeps running after logout. Set up hotkeys by hand. With the Flatpak, open Coldplate from the application menu instead of the tray.");
                 }
             }
             if !App.separate-octo && Play.boot-state == "manual": Label {

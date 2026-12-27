@@ -1,11 +1,18 @@
 use std::path::Path;
 use std::process::Command;
 
+use crate::access::{Refused, outcome};
 use crate::package::Kind;
 use crate::service_start::beside;
 
 const ACCESS: &str = include_str!("boot-access.sh");
 const SETUP: &str = include_str!("boot-unit.sh");
+
+pub enum Error {
+    Folder,
+    NotAllowed,
+    Failed(String),
+}
 
 pub enum Action {
     Check,
@@ -25,7 +32,7 @@ fn unit(kind: Option<Kind>, path: &Path) -> Option<String> {
         format!("flatpak run --command=coldplated {} run", crate::APP_ID)
     } else {
         let name = path.to_str()?;
-        if !path.is_absolute() || name.chars().any(char::is_control) {
+        if !path.is_absolute() || name.contains('=') || name.chars().any(char::is_control) {
             return None;
         }
         let name = name
@@ -33,9 +40,9 @@ fn unit(kind: Option<Kind>, path: &Path) -> Option<String> {
             .replace('"', "\\\"")
             .replace('%', "%%");
         if kind == Some(Kind::AppImage) {
-            format!(":\"{name}\" coldplated run")
+            format!(":/usr/bin/env -- \"{name}\" coldplated run")
         } else {
-            format!(":\"{name}\" run")
+            format!(":/usr/bin/env -- \"{name}\" run")
         }
     };
     let body = template.replace("ExecStart=coldplated run", &format!("ExecStart={command}"));
@@ -46,7 +53,13 @@ fn unit(kind: Option<Kind>, path: &Path) -> Option<String> {
     ))
 }
 
-pub fn run(action: Action) -> Result<String, String> {
+fn executable(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt as _;
+    path.metadata()
+        .is_ok_and(|file| file.is_file() && file.permissions().mode() & 0o111 != 0)
+}
+
+pub fn run(action: Action) -> Result<String, Error> {
     let kind = Kind::own();
     let mut command = if kind == Some(Kind::Flatpak) {
         let mut host = Command::new("flatpak-spawn");
@@ -73,25 +86,30 @@ pub fn run(action: Action) -> Result<String, String> {
                 .iter()
                 .any(|name| std::env::var_os(name).is_some())
             {
-                return Err(String::new());
+                return Err(Error::Failed(String::new()));
             }
-            let text = unit(kind, &path).ok_or_else(String::new)?;
+            let text = unit(kind, &path).ok_or(Error::Folder)?;
+            if kind != Some(Kind::Flatpak) && !executable(&path) {
+                return Err(Error::Folder);
+            }
             command.args(["enable", ACCESS, &text]);
         }
         Action::Disable { keep_linger } => {
             command.args([if keep_linger { "keep" } else { "disable" }, ACCESS]);
         }
     }
-    let output = command.output().map_err(|error| error.to_string())?;
-    if output.status.success() {
-        Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
-    } else {
-        Err(String::from_utf8_lossy(&output.stderr)
-            .lines()
-            .last()
-            .unwrap_or_default()
-            .to_owned())
+    let output = command
+        .output()
+        .map_err(|error| Error::Failed(error.to_string()))?;
+    if matches!(action, Action::Enable) && output.status.code() == Some(78) {
+        return Err(Error::Folder);
     }
+    outcome(&output).map_err(|error| match error {
+        Refused::NotAllowed => Error::NotAllowed,
+        Refused::Failed(reason) => Error::Failed(reason),
+        Refused::NoPkexec => Error::Failed(String::new()),
+    })?;
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
 
 #[cfg(test)]
@@ -110,18 +128,36 @@ mod tests {
             assert!(!flatpak.contains(option));
         }
         let native = unit(None, Path::new("/opt/Coldplate/coldplated")).unwrap();
-        assert!(native.contains("ExecStart=:\"/opt/Coldplate/coldplated\" run"));
+        assert!(native.contains("ExecStart=:/usr/bin/env -- \"/opt/Coldplate/coldplated\" run"));
         assert!(native.contains("WatchdogSec=90"));
         let image = unit(
             Some(Kind::AppImage),
-            Path::new("/home/a/100% $test.AppImage"),
+            Path::new(r#"/home/Mike's apps/"A"\100% $test.AppImage"#),
         )
         .unwrap();
         assert!(image.contains("# Package appimage\n"));
-        assert!(image.contains("ExecStart=:\"/home/a/100%% $test.AppImage\" coldplated run"));
-        for path in ["relative", "/tmp/file\nExecStart=/other"] {
+        assert!(image.contains(r#"ExecStart=:/usr/bin/env -- "/home/Mike's apps/\"A\"\\100%% $test.AppImage" coldplated run"#));
+        for path in ["relative", "/tmp/name=value", "/tmp/file\nExecStart=/other"] {
             assert!(unit(Some(Kind::AppImage), Path::new(path)).is_none());
         }
+    }
+
+    #[test]
+    fn prompt_refusal_is_distinct_from_a_missing_program() {
+        use std::os::unix::process::ExitStatusExt as _;
+        let refused = |code, message: &str| {
+            matches!(
+                outcome(&std::process::Output {
+                    status: std::process::ExitStatus::from_raw(code << 8),
+                    stdout: Vec::new(),
+                    stderr: message.as_bytes().to_vec(),
+                }),
+                Err(Refused::NotAllowed)
+            )
+        };
+        assert!(refused(126, "Request dismissed"));
+        assert!(refused(127, "Not authorized"));
+        assert!(!refused(127, "pkexec: command not found"));
     }
 
     #[test]

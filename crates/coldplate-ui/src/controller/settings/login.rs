@@ -353,7 +353,7 @@ impl Controller {
 
 impl Controller {
     pub(in crate::controller) fn boot(&mut self, change: Option<(bool, bool)>) {
-        use coldplate_ipc::boot::{Action, run};
+        use coldplate_ipc::boot::{Action, Error, run};
         let Some(window) = self.window.upgrade() else {
             return;
         };
@@ -396,7 +396,13 @@ impl Controller {
                 let play = window.global::<Play>();
                 let state = status.as_deref().unwrap_or_default();
                 let note = match (&status, &changed) {
-                    (Err(error), _) | (_, Some(Err(error))) if !error.is_empty() => {
+                    (Ok(_), Some(Err(Error::Folder))) if state == "off" =>
+                        tr("Coldplate could not start before login from this folder. Check that the program can run here and that systemd-analyze is installed. Login start is still off."),
+                    (Ok(_), Some(Err(Error::NotAllowed))) if state == "off" && !play.get_autostart() && matches!(change, Some((true, _))) =>
+                        tr("The password prompt was closed, or the password was refused. Nothing was changed. Login start is still off."),
+                    (Ok(_), Some(Err(Error::NotAllowed))) if state == "on" && matches!(change, Some((false, _))) =>
+                        tr("The password prompt was closed, or the password was refused. Nothing was changed."),
+                    (Err(Error::Failed(error)), _) | (_, Some(Err(Error::Failed(error)))) if !error.is_empty() => {
                         // i18n: {0} is the reason given by the system
                         trf("Could not verify startup settings. Check the user guide. {0}", &[error])
                     }
