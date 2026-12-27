@@ -1,0 +1,84 @@
+import { Theme } from "theme.slint";
+import { Panel, Button, Notice, PageScroll, SelectableText } from "widgets.slint";
+import { Collector } from "state.slint";
+
+component Label inherits SelectableText {
+    font-size: 12px;
+    vertical-alignment: center;
+    wrap: word-wrap;
+}
+
+export component CollectorPage inherits Rectangle {
+    clip: true;
+    init => {
+        Collector.shown();
+    }
+
+    PageScroll {
+        Panel {
+            title: @tr("Device Collector");
+            Label {
+                text: @tr("The collector makes a virtual copy of your devices for Coldplate tests. It asks before it changes settings or sends your copy.");
+            }
+
+            if Collector.unfinished: Notice {
+                warning: true;
+                text: @tr("A collector test did not finish. Open the collector to put your settings back.");
+            }
+
+            if Collector.value != "": HorizontalLayout {
+                Label {
+                    width: 190px;
+                    // i18n: the name of a line that says which version of the device collector is downloaded
+                    text: @tr("Collector");
+                }
+
+                Label {
+                    horizontal-stretch: 1;
+                    text: Collector.value;
+                }
+            }
+
+            if Collector.wanted != "": Label {
+                // i18n: {} is a device and one of its pages, such as "aquaero, Display"
+                text: @tr("The report asks for the page {}.", Collector.wanted);
+            }
+
+            if Collector.problem != "": Notice {
+                warning: true;
+                text: Collector.problem;
+            }
+
+            if Collector.note != "": Label {
+                text: Collector.note;
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                if Collector.action != "": Button {
+                    text: Collector.action;
+                    enabled: Collector.action-enabled;
+                    clicked => { Collector.open(); }
+                }
+
+                if Collector.has-download: Button {
+                    text: @tr("Remove the Download");
+                    enabled: Collector.can-remove;
+                    clicked => { Collector.remove(); }
+                }
+
+                Button {
+                    // i18n: opens the device collector's page on GitHub in the web browser
+                    text: @tr("Open the Collector's Page");
+                    clicked => { Collector.open-page(); }
+                }
+            }
+
+            if Collector.about != "": Label {
+                color: Theme.text-dim;
+                text: Collector.about;
+            }
+        }
+    }
+}
