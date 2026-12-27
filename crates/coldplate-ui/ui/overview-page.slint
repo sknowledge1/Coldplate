@@ -1,6 +1,6 @@
 import { Theme, Card } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
-import { Button, FocusRing, KeyFocus, SelectableText, TextField } from "widgets.slint";
+import { Button, FieldExit, FocusRing, KeyFocus, SelectableText, TextField } from "widgets.slint";
 import { PropList } from "props.slint";
 import { PageElement, Pages, Data } from "state.slint";
 import { PageView } from "state-desktop.slint";
@@ -216,6 +216,20 @@ export component OverviewPage inherits Rectangle {
         accept
     }
 
+    exit := FieldExit {
+        property <int> element;
+        property <bool> extend;
+        function choose(element: int, extend: bool) {
+            self.element = element;
+            self.extend = extend;
+            self.leave();
+        }
+        left => {
+            Pages.select(self.element, self.extend);
+            keys.focus();
+        }
+    }
+
     keys := FocusScope {
         x: 0px;
         width: parent.width - root.panel-width;
@@ -244,10 +258,11 @@ export component OverviewPage inherits Rectangle {
                     if root.arranging && event.button == PointerEventButton.right {
                         root.open-menu(self.mouse-x + canvas.content-x, self.mouse-y + canvas.content-y, false, false);
                     } else if event.button == PointerEventButton.left {
-                        if !(root.arranging && (event.modifiers.control || event.modifiers.shift)) {
-                            Pages.select(-1, false);
+                        if root.arranging && (event.modifiers.control || event.modifiers.shift) {
+                            keys.focus();
+                        } else {
+                            exit.choose(-1, false);
                         }
-                        keys.focus();
                         self.framing = root.arranging;
                     }
                 }
@@ -341,16 +356,19 @@ export component OverviewPage inherits Rectangle {
                     pointer-event(event) => {
                         if event.kind == PointerEventKind.down {
                             root.menu-open = false;
-                            keys.focus();
                             if event.button == PointerEventButton.right {
-                                if !element.selected {
-                                    Pages.select(index, false);
+                                if element.selected {
+                                    keys.focus();
+                                } else {
+                                    exit.choose(index, false);
                                 }
                                 root.open-menu(element.x + self.mouse-x + canvas.content-x, element.y + self.mouse-y + canvas.content-y, true, false);
                             } else if event.modifiers.control || event.modifiers.shift {
-                                Pages.select(index, true);
-                            } else if !element.selected {
-                                Pages.select(index, false);
+                                exit.choose(index, true);
+                            } else if element.selected {
+                                keys.focus();
+                            } else {
+                                exit.choose(index, false);
                             }
                         }
                         if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
@@ -358,7 +376,7 @@ export component OverviewPage inherits Rectangle {
                         }
                     }
                     moved => {
-                        if self.pressed && !root.menu-open {
+                        if self.pressed && !root.menu-open && !exit.leaving {
                             Pages.move-selected(self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y);
                         }
                     }
