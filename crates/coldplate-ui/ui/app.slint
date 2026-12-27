@@ -618,7 +618,7 @@ export component AppWindow inherits Window {
                                     spacing: 5px;
                                     NavHeader {
                                         text: other.device.name;
-                                        pending: other.selected && other.device.quadro && App.saving-setup;
+                                        pending: other.selected && (other.device.quadro ? App.saving-setup : other.device.farbwerk && App.farbwerk.saving);
                                         subtitle: other.device.usb-port == "" ? "" : @tr("USB port {}", other.device.usb-port);
                                         expandable: other.device.expandable;
                                         expanded: other.device.expanded;
@@ -1297,6 +1297,10 @@ export component AppWindow inherits Window {
                 }
 
                 if Octo.alarm-question != "": DialogKeys {
+                    tab => {
+                        if alarm-cancel.keyboard { alarm-anyway.show-focus(); } else { alarm-cancel.show-focus(); }
+                        return true;
+                    }
                     cancel => {
                         Octo.cancel-alarm-change();
                     }
@@ -1354,7 +1358,7 @@ export component AppWindow inherits Window {
                                 alarm-cancel := Button {
                                     text: @tr("Cancel");
                                     init => {
-                                        self.show-focus();
+                                        if !Press.second || !Press.by-keys { self.show-focus(); }
                                     }
                                     clicked => {
                                         Octo.cancel-alarm-change();
@@ -1362,6 +1366,7 @@ export component AppWindow inherits Window {
                                 }
 
                                 alarm-anyway := Button {
+                                    init => { if Press.second && Press.by-keys { self.show-focus(); } }
                                     text: Octo.alarm-question-kind == 9 ? @tr("Confirm Pump Change")
                                         : Octo.alarm-question-kind == 8
                                         // i18n: a button: stop taking a fan output for a pump after the question named what loses protection
@@ -1382,6 +1387,7 @@ export component AppWindow inherits Window {
                                         // i18n: a button: write an alarm change although it acts on the device's signal output at once
                                         : @tr("Change Anyway");
                                     clicked => {
+                                        Press.by-keys = self.keyboard;
                                         Octo.confirm-alarm-change();
                                     }
                                 }
