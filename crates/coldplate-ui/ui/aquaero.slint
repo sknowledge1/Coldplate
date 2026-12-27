@@ -1,4 +1,5 @@
 import { OutputHistory } from "fan-parts.slint";
+import { TargetNote } from "controller-output.slint";
 import { ConfirmationActions, DeviceStatus, Review } from "workflow-actions.slint";
 import { App, AquaeroBank, AquaeroController, AquaeroCurve, AquaeroDestinations, AquaeroPointLimit, AquaeroRow, FanReadings, OtherDevice } from "state.slint";
 import { Button, Expander, FanTile, NumberField, Panel, Toggle, Units, WrappingToggle } from "widgets.slint";
@@ -421,6 +422,7 @@ component ControllerEditor inherits Draft {
             clicked => { App.open-setup-file(); }
         }
     }
+    if root.controller.editable && root.target: TargetNote { }
     if root.controller.editable: Warning {
         // i18n: {} lists what a shared controller drives, such as "Fan 3, aquabus 9"
         text: @tr("Changes {}. Not for pumps or other loads.", root.controller.values[root.controller.values.length - 1]);
@@ -953,9 +955,10 @@ export component AquaeroPages inherits VerticalLayout {
         page-height: root.page-height;
     }
     if root.controllers && root.settings && App.aquaero-setup.curves.length == 4: Rectangle {
+        height: body.preferred-height;
         background: Theme.panel;
         border-radius: Theme.radius;
-        VerticalLayout {
+        body := VerticalLayout {
             padding: 15px;
             StoredControllers {
                 device: root.device;

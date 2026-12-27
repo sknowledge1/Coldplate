@@ -5,6 +5,7 @@ use coldplate_ipc::quadro::{NameChange, name_changes, renamed};
 use coldplate_ipc::{
     Request, hex,
     i18n::{tr, trf},
+    values::{NO_VALUE, ValueInfo},
 };
 use coldplate_proto::quadro::{NameSlot, Names, SoftwareSensor, TemperatureSensor};
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
@@ -53,7 +54,8 @@ fn quoted(name: &str) -> SharedString {
     if name.is_empty() {
         tr("default label").into()
     } else {
-        format!("“{name}”").into()
+        // i18n: {0} is a name the user gave, in the quotation marks of the language
+        trf("“{0}”", &[&name]).into()
     }
 }
 
@@ -77,13 +79,20 @@ impl Controller {
     }
 
     pub(in crate::controller) fn show_quadro_sources(&self, prefix: &str) {
+        let sensors = self
+            .window
+            .upgrade()
+            .is_some_and(|window| window.global::<App>().get_other_view() == DeviceView::Sensors);
+        let text = |info: &ValueInfo, slot: &str| match self.reading(&info.id) {
+            None if sensors && slot.starts_with("soft") => NO_VALUE.to_owned(),
+            value => self.value_text(info, value),
+        };
         let mut readings: HashMap<_, _> = self
             .catalogue
             .iter()
             .filter_map(|info| {
                 let slot = info.id.strip_prefix(prefix)?;
-                (!slot.starts_with("fan"))
-                    .then(|| (slot, self.value_text(info, self.reading(&info.id))))
+                (!slot.starts_with("fan")).then(|| (slot, text(info, slot)))
             })
             .collect();
         let names = self.quadro.names.as_ref();
@@ -115,7 +124,9 @@ impl Controller {
             && self.quadro.target.is_some()
             && let Some(window) = self.window.upgrade()
         {
-            window.global::<App>().set_channel_error(message.into());
+            let app = window.global::<App>();
+            app.set_setup_written(false);
+            app.set_channel_error(message.into());
         }
     }
 
@@ -194,6 +205,7 @@ impl Controller {
         let app = window.global::<App>();
         self.show_quadro_sources(&format!("host/{}", Source::quadro(serial).prefix));
         self.show_lighting(&app);
+        app.set_setup_written(false);
         app.set_channel_error("".into());
         if self.quadro.view == Some(DeviceView::Names) {
             app.set_reading_setup(false);

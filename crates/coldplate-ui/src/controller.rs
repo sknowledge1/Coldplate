@@ -710,6 +710,7 @@ impl Controller {
             .start_service(safe_mode));
 
         let data = window.global::<Data>();
+        connect!(c, data, on_open_values, |this| this.open_values());
         connect!(c, data, on_search, |this, text| this.search(&text));
         connect!(c, data, on_toggle_folder, |this, path| this
             .toggle_folder(&path));
@@ -1284,6 +1285,7 @@ impl Controller {
             window.global::<App>().set_can_edit_d5_pages(false);
             window.global::<App>().set_can_name_d5(false);
             window.global::<App>().set_can_limit_d5(false);
+            window.global::<App>().set_can_limit_d5_above_rated(false);
             window.global::<App>().set_can_keep_d5_profiles(false);
             window.global::<App>().set_can_edit_d5_fan(false);
             window.global::<App>().set_can_edit_d5_pump(false);
@@ -1507,6 +1509,7 @@ impl Controller {
             } => {
                 self.volume_answer(&serial, query, result);
             }
+            Event::QuadroWritten { serial, query } => self.quadro_written(&serial, query),
             Event::QuadroNames {
                 serial,
                 query,
@@ -1697,6 +1700,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_limit_d5(protocol >= coldplate_ipc::D5_NEXT_ALARM_LIMIT_SINCE);
+                    window.global::<App>().set_can_limit_d5_above_rated(
+                        protocol >= coldplate_ipc::D5_NEXT_ALARM_RANGE_SINCE,
+                    );
                     window
                         .global::<App>()
                         .set_can_edit_d5_fan(protocol >= coldplate_ipc::D5_NEXT_FAN_SINCE);

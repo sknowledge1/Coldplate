@@ -10,7 +10,6 @@ permissions:
 
 concurrency:
   group: codeql
-  cancel-in-progress: false
 
 jobs:
   analyze:

@@ -1,5 +1,6 @@
 use coldplate_proto::d5next::{
-    AlarmField, Channel, FanField, LED_EFFECT_LEN, LED_PLACE_LEN, Mode, SensorField, Settings,
+    AlarmField, COOLANT_RATED_HIGHEST, Channel, FanField, LED_EFFECT_LEN, LED_PLACE_LEN, Mode,
+    SensorField, Settings,
 };
 use coldplate_proto::octo::{CurvePoint as Point, Effect, Hsv, LedRecord};
 use serde::{Deserialize, Serialize};
@@ -8,7 +9,8 @@ use super::{ProfileEdit, Snapshot, changes_fan};
 use crate::curve;
 use crate::i18n::tr;
 use crate::{
-    D5_NEXT_EFFECTS_SINCE, D5_NEXT_FACTORS_SINCE, D5_NEXT_SETUP_SINCE, Request, SettingChange, hex,
+    D5_NEXT_ALARM_RANGE_SINCE, D5_NEXT_EFFECTS_SINCE, D5_NEXT_FACTORS_SINCE, D5_NEXT_SETUP_SINCE,
+    Request, SettingChange, hex,
 };
 
 pub fn changes_factors(channel: Channel, before: &Settings, after: &Settings) -> bool {
@@ -23,6 +25,13 @@ pub fn needs_newer(protocol: u32, channel: Channel, before: &Settings, after: &S
     };
     (protocol < D5_NEXT_FACTORS_SINCE && changes_factors(channel, before, after))
         || (protocol < D5_NEXT_SETUP_SINCE && setup())
+}
+
+pub fn needs_newer_limit(protocol: u32, before: &Settings, after: &Settings) -> bool {
+    let limit = after.alarm_coolant_limit_centidegrees();
+    protocol < D5_NEXT_ALARM_RANGE_SINCE
+        && limit > COOLANT_RATED_HIGHEST
+        && limit != before.alarm_coolant_limit_centidegrees()
 }
 
 pub fn accept_control(
