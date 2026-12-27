@@ -1287,17 +1287,15 @@ mod aquaero4_tests {
         let older: OlderStatus = serde_json::from_value(sent.clone()).unwrap();
         assert_eq!(older.fans, now.fans);
         assert_eq!(older.connected, now.connected);
-        assert!(
-            sent.as_object_mut()
-                .unwrap()
-                .remove("controllers")
-                .is_some()
-        );
+        for added in ["controllers", "settings-mark"] {
+            assert!(sent.as_object_mut().unwrap().remove(added).is_some());
+        }
         let received: Aquaero4Status = serde_json::from_value(sent).unwrap();
         assert_eq!(
             received,
             Aquaero4Status {
                 controllers: None,
+                settings_mark: 0,
                 ..now
             }
         );
@@ -1310,7 +1308,8 @@ mod aquaero4_tests {
         for at in [
             0x0BA, 0x0BF, 0x0CB, 0x0DF, 0x0EB, 0x0F6, 0x0FD, 0x108, 0x10E,
         ] {
-            assert_ne!(before, status(|report| report[at] = 7), "{at:#x}");
+            let after = status(|report| report[at] = 7);
+            assert_ne!(before.controllers, after.controllers, "{at:#x}");
         }
     }
 }
