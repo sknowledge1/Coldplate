@@ -12,6 +12,7 @@ import { AmpinelReadingsPage } from "ampinel.slint";
 import { PoweradjustReadingsPage } from "poweradjust3.slint";
 import { LeakReadingsPage } from "leakshield.slint";
 import { AquaeroPages } from "aquaero.slint";
+import { Aquaero4AlarmPage } from "aquaero4-alarms.slint";
 import { Aquaero4Aquabus, Aquaero4Controllers } from "aquaero4.slint";
 import { PageArea } from "workflow-lighting.slint";
 import { AquaeroDraft } from "aquaero-parts.slint";
@@ -174,7 +175,7 @@ export component OtherDevicePage inherits Rectangle {
     scroller := PageScroll {
         y: 0px;
         height: parent.height - (root.unsaved ? root.bar : 0px);
-        if App.other-view != DeviceView.details && !root.pump-settings && !root.xt-views && !root.usb-readings && !root.showing && ((App.other-view != DeviceView.display && App.other-view != DeviceView.standby && App.other-view != DeviceView.aquabus && App.other-view != DeviceView.usb-current && App.other-view != DeviceView.alarms && !((root.device.highflow || root.device.farbwerk) && App.other-view == DeviceView.rgbpx) && !(root.device.highflow && App.other-view == DeviceView.names)) || !App.service-connected): Panel {
+        if App.other-view != DeviceView.details && !root.pump-settings && !root.xt-views && !root.usb-readings && !root.showing && ((App.other-view != DeviceView.display && App.other-view != DeviceView.standby && App.other-view != DeviceView.aquabus && App.other-view != DeviceView.usb-current && (App.other-view != DeviceView.alarms || root.device.aquaero4) && !((root.device.highflow || root.device.farbwerk) && App.other-view == DeviceView.rgbpx) && !(root.device.highflow && App.other-view == DeviceView.names)) || !App.service-connected): Panel {
             title: @tr("Live Readings");
             Label { text: root.silence; }
         }
@@ -198,6 +199,11 @@ export component OtherDevicePage inherits Rectangle {
         }
 
         if root.device.aquaero4 && root.showing && App.other-view == DeviceView.controllers: Aquaero4Controllers { device: root.device; room: root.width - 2 * Theme.page-margin; }
+
+        if root.device.aquaero4 && root.showing && App.other-view == DeviceView.alarms: Aquaero4AlarmPage {
+            page: root.device.aquaero4-alarms;
+            room: root.width - 2 * Theme.page-margin;
+        }
 
         if root.pump: PumpReadingsPage { serial: root.device.serial; narrow: root.narrow; room: root.width - 2 * Theme.page-margin; }
         if !root.pump && root.device.d5next && App.service-connected && App.other-view == DeviceView.sensors: PumpSensors { serial: root.device.serial; room: root.width - 2 * Theme.page-margin; }

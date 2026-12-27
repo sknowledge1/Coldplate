@@ -107,6 +107,7 @@ impl Listed {
             let power = trf("{0}: Set power (stored)", &[&name]);
             values.push((format!("set-power/fan{n}"), power, Unit::Percent));
         }
+        values.push(("alarms".to_owned(), tr("Alarm word"), Unit::Number));
         values
             .into_iter()
             .map(move |(key, name, unit)| HostSensorInfo {
@@ -137,6 +138,7 @@ impl Listed {
             values.push(status.and_then(|s| s.fan_rpm(n)).map(f64::from));
             values.push(status.map(|s| s.fans[n].set_power_percent()));
         }
+        values.push(status.map(|s| f64::from(s.alarms.word())));
         values
             .into_iter()
             .map(|value| value.map(hundredths))
@@ -543,6 +545,7 @@ mod tests {
                 "Fan 3: Set power (stored)",
                 "Pump speed",
                 "Pump: Set power (stored)",
+                "Alarm word",
             ]
         );
         assert_eq!(value(&watch, "12345-00001", "temp1"), Some(2870));
@@ -555,6 +558,23 @@ mod tests {
         let status = seen.aquaero4.unwrap();
         assert_eq!(status.connected, [1, 2, 3, 4]);
         assert_eq!((&*status.firmware, &*status.hardware), ("1.07", "4.00"));
+    }
+
+    #[test]
+    fn an_alarm_is_missing_during_silence_and_after_unplugging() {
+        let mut watch = watch(&["1-2"]);
+        let mut report = made_up(FIRST);
+        report[0x1D8..0x1DA].copy_from_slice(&0x8010u16.to_be_bytes());
+        accept(&mut watch, "1-2", &report);
+        assert_eq!(value(&watch, "12345-00001", "alarms"), Some(1600));
+        silent(&mut watch, "1-2");
+        assert_eq!(value(&watch, "12345-00001", "alarms"), None);
+        assert!(described(&watch, "1-2").aquaero4.unwrap().alarms.is_none());
+        accept(&mut watch, "1-2", &made_up(FIRST));
+        assert_eq!(value(&watch, "12345-00001", "alarms"), Some(0));
+        watch.look(&[], true);
+        assert!(values(&watch).is_empty());
+        assert!(described(&watch, "1-2").aquaero4.unwrap().alarms.is_none());
     }
 
     #[test]
@@ -658,6 +678,8 @@ mod tests {
         hear(&mut watch, "1-2", &made_up(SECOND));
         assert_eq!(value(&watch, "12345-00001", "temp1"), None);
         assert!(described(&watch, "1-2").reading.contains("Another"));
+        assert!(described(&watch, "1-2").aquaero4.unwrap().alarms.is_none());
+        assert_eq!(value(&watch, "12345-00001", "alarms"), None);
         hear(&mut watch, "1-2", &made_up(SECOND));
         assert_eq!(value(&watch, "12345-00002", "temp1"), Some(2870));
 
@@ -679,7 +701,7 @@ mod tests {
         assert_eq!(value(&watch, "12345-00002", "temp1"), Some(4010));
 
         watch.look(&[found("1-2")], true);
-        assert_eq!(values(&watch).len(), 13);
+        assert_eq!(values(&watch).len(), 14);
         watch.look(&[found("1-2"), found("1-7")], true);
         accept(&mut watch, "1-7", &warmer);
         assert_eq!(value(&watch, "12345-00002", "temp1"), Some(4010));

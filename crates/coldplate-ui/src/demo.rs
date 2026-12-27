@@ -1,4 +1,5 @@
 mod aquaero4;
+mod aquaero4_alarms;
 mod aquaero4_controllers;
 mod aquaero_feed;
 mod aquaero_move;
@@ -1087,6 +1088,7 @@ fn demo_aquaero4_report() -> [u8; coldplate_proto::aquaero4::STATUS_REPORT_LEN] 
     report[0x197..0x199].copy_from_slice(&120u16.to_be_bytes());
     report[0x199..0x19D].copy_from_slice(&48u32.to_be_bytes());
     aquaero4_controllers::fill(&mut report);
+    aquaero4_alarms::fill(&mut report);
     report
 }
 
