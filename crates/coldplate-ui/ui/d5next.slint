@@ -9,7 +9,7 @@ import { ConfirmationActions, DeviceStatus } from "workflow-actions.slint";
 import { ChangeRow } from "controller-output.slint";
 import { PumpLighting } from "d5next-lighting.slint";
 import { DeviceNamed, DeviceNames, Fitted, LowestOutput, NameField, NameItem, NamesWarning, PumpOutput } from "d5next-pump.slint";
-import { PageChanges, PumpProfiles } from "d5next-profiles.slint";
+import { PageChanges, PumpProfiles, RatedLimitNotice } from "d5next-profiles.slint";
 import { Note, PumpChannelPanel } from "device-readings.slint";
 import { FlowSensorPickers, SensorTile } from "sensors-page.slint";
 
@@ -386,18 +386,10 @@ component PageReview inherits Panel {
     property <D5Setup> setup: App.d5-setup;
     property <bool> alarms: App.other-view == DeviceView.alarms;
 
-    pure function temperature(value: int) -> string {
-        return "\{(Units.temperature(value) / 100).to-fixed(2)} \{Units.temperature-unit}";
-    }
-
     title: @tr("Confirm Changes");
     DeviceNamed { serial: root.serial; }
     PageChanges { changes: root.setup.page-changes; }
-    if root.alarms && root.setup.alarms.coolant-limit > 5000: Notice {
-        warning: true;
-        // i18n: {0} is a temperature with its unit, the top of the coolant's rated range
-        text: @tr("This limit exceeds the rated maximum coolant temperature of {0}.", root.temperature(5000));
-    }
+    if root.alarms && root.setup.alarms.coolant-limit > 5000: RatedLimitNotice { }
     if root.setup.page-caution != "": Notice { warning: true; text: root.setup.page-caution; }
     if !App.demo: Note {
         text: @tr("This is untested on real hardware. Stop other programs that change this pump.");
@@ -411,6 +403,7 @@ component PageReview inherits Panel {
 }
 
 component PumpAlarms inherits VerticalLayout {
+    property <int> highest: App.can-limit-d5-above-rated ? 10000 : 5000;
     property <D5Setup> setup: App.d5-setup;
     property <D5Readings> live: App.d5-readings;
     property <bool> limit-ready: root.setup.firmware > 0 && !root.setup.reading && !root.setup.review
@@ -503,16 +496,19 @@ component PumpAlarms inherits VerticalLayout {
                 field-width: 80px;
                 step: 50;
                 show-range: true;
-                step-enabled: root.setup.alarms.coolant-limit >= 500 && root.setup.alarms.coolant-limit <= 5000;
+                step-enabled: root.setup.alarms.coolant-limit >= 500 && root.setup.alarms.coolant-limit <= root.highest;
                 enabled: root.limit-ready;
                 scope: root.setup.session;
                 value: Units.temperature(root.setup.alarms.coolant-limit);
                 minimum: Units.temperature(500);
-                maximum: Units.temperature(5000);
+                maximum: Units.temperature(root.highest);
                 scale: 100;
                 decimals: 2;
                 edited(value) => { App.edit-d5-page("coolant-limit", "\{Units.celsius(value)}"); }
             }
+        }
+        if root.limit-ready && !App.can-limit-d5-above-rated: Note {
+            text: @tr("Update the Coldplate service to set a coolant limit above 50 °C (122 °F).");
         }
         if root.setup.firmware > 0: AlarmRow {
             name: @tr("Fan speed");

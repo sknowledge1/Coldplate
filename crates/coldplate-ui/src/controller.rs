@@ -1280,6 +1280,7 @@ impl Controller {
             window.global::<App>().set_can_edit_d5_pages(false);
             window.global::<App>().set_can_name_d5(false);
             window.global::<App>().set_can_limit_d5(false);
+            window.global::<App>().set_can_limit_d5_above_rated(false);
             window.global::<App>().set_can_keep_d5_profiles(false);
             window.global::<App>().set_can_edit_d5_fan(false);
             window.global::<App>().set_can_edit_d5_pump(false);
@@ -1693,6 +1694,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_limit_d5(protocol >= coldplate_ipc::D5_NEXT_ALARM_LIMIT_SINCE);
+                    window.global::<App>().set_can_limit_d5_above_rated(
+                        protocol >= coldplate_ipc::D5_NEXT_ALARM_RANGE_SINCE,
+                    );
                     window
                         .global::<App>()
                         .set_can_edit_d5_fan(protocol >= coldplate_ipc::D5_NEXT_FAN_SINCE);
