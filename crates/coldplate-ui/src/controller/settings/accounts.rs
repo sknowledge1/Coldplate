@@ -33,19 +33,18 @@ impl Controller {
             )
         };
         let password_rows = |rows: &mut Vec<PropRow>, key: &str, user: &str, forgotten: bool| {
-            let row = text_row(key, &tr("New password"), "");
-            if forgotten && !user.is_empty() {
-                rows.push(row);
-                rows.push(note_row(&tr(
+            rows.push(text_row(key, &tr("New password"), ""));
+            rows.push(note_row(&match (forgotten, user.is_empty()) {
+                (false, _) => tr("Leave empty to keep the saved password."),
+                (true, false) => tr(
                     "The saved password was removed because the server or the user name changed. Enter it again. \
                      Until then, messages through this account can fail.",
-                )));
-            } else {
-                rows.push(with_help(
-                    row,
-                    &tr("Leave empty to keep the saved password."),
-                ));
-            }
+                ),
+                (true, true) => tr(
+                    "The saved password was removed because the server or the user name changed. If the server \
+                     asks for one, enter the user name and the password.",
+                ),
+            }));
         };
         for (index, account) in accounts.mail.iter().enumerate() {
             let key = |what: &str| format!("mail{index}-{what}");

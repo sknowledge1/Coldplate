@@ -368,57 +368,6 @@ export component SelectableText inherits TouchArea {
     }
 }
 
-export component Panel inherits Rectangle {
-    in property <bool> foldable;
-    in-out property <bool> folded;
-    in property <string> title;
-    background: Theme.panel;
-    border-radius: Theme.radius;
-    accessible-role: groupbox;
-    accessible-label: root.title;
-
-    VerticalLayout {
-        Rectangle {
-            height: 30px;
-            background: Theme.panel-header;
-            border-top-left-radius: Theme.radius;
-            border-top-right-radius: Theme.radius;
-            SelectableText {
-                x: 15px;
-                width: self.preferred-width;
-                height: parent.height;
-                text: root.title;
-                font-size: 15px;
-                color: Theme.text;
-                vertical-alignment: center;
-                accessible-role: none;
-            }
-            if root.foldable: IconButton {
-                x: parent.width - 31px;
-                y: 6px;
-                width: 18px;
-                height: 18px;
-                icon: Icons.list;
-                label: root.title;
-                tip: root.folded ? @tr("Unfold {}", root.title) : @tr("Fold {}", root.title);
-                accessible-expandable: true;
-                accessible-expanded: !root.folded;
-                clicked => { root.folded = !root.folded; }
-            }
-        }
-
-        Rectangle {
-            visible: !root.folded;
-            height: root.folded ? 0px : body.preferred-height;
-            body := VerticalLayout {
-                padding: 15px;
-                spacing: 10px;
-                @children
-            }
-        }
-    }
-}
-
 component MoveArrows inherits HorizontalLayout {
     in property <string> name;
     in property <bool> can-up;
@@ -1129,6 +1078,64 @@ export component Button inherits Rectangle {
 }
 
 export struct TypedNumber { taken: bool, raw: int }
+
+export component Panel inherits Rectangle {
+    in property <bool> foldable;
+    in-out property <bool> folded;
+    in property <string> title;
+    in property <string> action;
+    callback action-clicked();
+    background: Theme.panel;
+    border-radius: Theme.radius;
+    accessible-role: groupbox;
+    accessible-label: root.title;
+
+    VerticalLayout {
+        Rectangle {
+            height: 30px;
+            background: Theme.panel-header;
+            border-top-left-radius: Theme.radius;
+            border-top-right-radius: Theme.radius;
+            SelectableText {
+                x: 15px;
+                width: self.preferred-width;
+                height: parent.height;
+                text: root.title;
+                font-size: 15px;
+                color: Theme.text;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+            if root.action != "": Button {
+                x: parent.width - 45px - self.width;
+                text: root.action;
+                clicked => { root.action-clicked(); }
+            }
+            if root.foldable: IconButton {
+                x: parent.width - 31px;
+                y: 6px;
+                width: 18px;
+                height: 18px;
+                icon: Icons.list;
+                label: root.title;
+                tip: root.folded ? @tr("Unfold {}", root.title) : @tr("Fold {}", root.title);
+                accessible-expandable: true;
+                accessible-expanded: !root.folded;
+                clicked => { root.folded = !root.folded; }
+            }
+        }
+
+        Rectangle {
+            visible: !root.folded;
+            height: root.folded ? 0px : body.preferred-height;
+            body := VerticalLayout {
+                padding: 15px;
+                spacing: 10px;
+                @children
+            }
+        }
+    }
+}
 
 export global Numbers {
     pure callback typed(text: string, scale: int, decimals: int, minimum: int, maximum: int, refuse: bool) -> TypedNumber;

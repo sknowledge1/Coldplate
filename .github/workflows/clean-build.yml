@@ -10,7 +10,6 @@ permissions:
 
 concurrency:
   group: clean-build
-  cancel-in-progress: false
 
 jobs:
   build:
