@@ -787,6 +787,10 @@ mod tests {
         assert_eq!(first.full, start + SLOW + rest_for(1));
         let silent = Rest::after(None, start, start + SECOND, false);
         assert_eq!(silent.until, start + SECOND + rest_for(1));
+        let mut early = first;
+        early.in_time(first.until);
+        let next = Rest::after(Some(early), first.full, first.full + SLOW, true);
+        assert_eq!(next.timeouts, 2);
 
         let mut rest = first;
         for (asked, short) in [(60, false), (130, false), (201, true)] {
