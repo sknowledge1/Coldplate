@@ -244,13 +244,8 @@ mod tests {
         trials
             .args(["--exact", "update::trial::tests::trials", "--ignored"])
             .stdout(Stdio::piped());
-        let started = loop {
-            if let Ok(_no_lock_is_held) = crate::PROGRAM_STARTS.try_write() {
-                break trials.spawn();
-            }
-            thread::sleep(Duration::from_millis(1));
-        };
-        let output = started.unwrap().wait_with_output().unwrap();
+        let started = crate::start_while_no_lock_is_held(&mut trials);
+        let output = started.wait_with_output().unwrap();
         let said = String::from_utf8_lossy(&output.stdout);
         assert!(
             output.status.success() && said.contains("1 passed"),

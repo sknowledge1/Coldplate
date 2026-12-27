@@ -140,7 +140,7 @@ Outputs 1–4 are local.
 | Mode | Evidence |
 |---|---|
 | 0 power (DC), 2 PWM | hwmon and aquacontrol. #144 saw PWM 1–3, DC 4. hwmon supports PWM on output 4 only for model 5, all four for 6. |
-| 1 speed | hwmon. The Windows software offered this mode without assignment. pyquaero and aerotools read bit 0 as speed. It offers mutually exclusive choices. Mode 3 remains [unresolved](https://github.com/sknowledge1/Coldplate/issues/55). |
+| 1 speed | hwmon. The Windows software offered this mode without assignment. pyquaero and aerotools read bit 0 as speed. It offers mutually exclusive choices. Mode 3 remains [unresolved](https://github.com/sknowledge1/Coldplate/issues/68). |
 | PWM at 0% | hwmon PR 39 cites manual. Output cuts 12 V, stopping attached fans. Externally powered pumps retain power, PWM level unknown. hwmon 6 fan 2 on preset 2 at zero with minimum zero read all zeros. PWM fans 1/3 read ≈12.1 V. |
 
 ## Controllers and presets
@@ -324,7 +324,7 @@ Readings were taken at different times.
 In #144 the aquaero controlled the [QUADRO](quadro-protocol.md).
 QUADRO byte `0x03` and likely its own panel showed 28 (29 offered).
 The aquaero listed QUADRO 1 at 50..53.
-[Address mapping](https://github.com/sknowledge1/Coldplate/issues/225) remains unknown. Assignments alone cannot identify connected devices.
+[Address mapping](https://github.com/sknowledge1/Coldplate/issues/68) remains unknown. Assignments alone cannot identify connected devices.
 
 | QUADRO → aquaero | Probe seconds apart |
 |---|---|

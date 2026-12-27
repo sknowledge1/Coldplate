@@ -146,8 +146,7 @@ Choose one way to share a virtual copy of your devices so we can test Coldplate.
 
 - 🧪 **Try it** and tell us what works. Use `--demo --demo-quadros 2` for an OCTO and two QUADROs.
 - 🔌 [Request a missing control](https://github.com/sknowledge1/Coldplate/issues/new?template=device-support.yml).
-  Follow work on [several devices](https://github.com/sknowledge1/Coldplate/issues/224)
-  and the [QUADRO](https://github.com/sknowledge1/Coldplate/issues/225).
+  Follow work on [using several controllers at once](https://github.com/sknowledge1/Coldplate/issues/224).
 - 🐛 **Report a bug** in the
   [issues](https://github.com/sknowledge1/Coldplate/issues).
 - ⭐ **Like it?**
