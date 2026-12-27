@@ -69,11 +69,7 @@ const ADDED_TO_LINUX: [AddedToLinux; 12] = [
     added(coldplate_proto::farbwerk360::USB_PRODUCT_ID, (5, 18), ""),
     added(coldplate_proto::farbwerk_usb::USB_PRODUCT_ID, (5, 19), ""),
     added(USB_PRODUCT_ID, (5, 19), "; its flow sensor in 6.10"),
-    added(
-        QUADRO,
-        (6, 0),
-        "; on 6.0 itself a write to its pwm files changes the fan's mode byte, fixed in 6.0.1",
-    ),
+    added(QUADRO, (6, 0), ""),
     added(coldplate_proto::highflow::USB_PRODUCT_ID, (6, 1), ""),
     added(AQUAERO, (6, 3), "; its pwm files in 6.4"),
     added(coldplate_proto::aquastream::USB_PRODUCT_ID, (6, 3), ""),

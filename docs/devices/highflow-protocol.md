@@ -246,7 +246,7 @@ Writes unknown. Coldplate leaves it alone.
 
 ## Open checks
 
-[Issue #59](https://github.com/sknowledge1/Coldplate/issues/59) tracks gaps. [Copy your device with the collector](https://github.com/sknowledge1/Coldplate/issues/68).
+[#68](https://github.com/sknowledge1/Coldplate/issues/68) lists the gaps and has the collector to copy your device.
 Keep your own dumps private. Leave wiring and drivers as they are, and
 settings to the tests of the collector.
 

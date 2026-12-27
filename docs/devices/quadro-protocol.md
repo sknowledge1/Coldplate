@@ -52,7 +52,7 @@ Factory values below come from leoratte.
 
 `get` marks `flow.sensor` matches from the [OCTO table](octo-protocol.md#flow-calibration) as unverified on QUADRO.
 `set` warns but writes unlisted rates within limits.
-[Issue #225](https://github.com/sknowledge1/Coldplate/issues/225) tracks aquabus slots and whether stored pulses match the sensor selected in the Windows software.
+Aquabus slots, and whether stored pulses match the sensor selected in the Windows software, are open on [#68](https://github.com/sknowledge1/Coldplate/issues/68).
 
 ### Per-fan setup
 
@@ -79,10 +79,6 @@ Four 85-byte records including mode, bases `0x37/8C/E1/136` immediately after mo
 
 In #142 presets 0.00/20.00/50.20/20.00% matched earlier status.
 Startup was 28 °C. Mode, source, target, PID, reset and hysteresis matched factory.
-
-**Linux 6.0** writes `pwmN` at `0x36/8B/E0/135`.
-The high byte overwrites mode (up to 39), low byte overwrites preset high byte.
-Fixed by `b7f3e9650f12` in 6.0.1 and 6.1-rc1.
 
 ### RGBpx
 
