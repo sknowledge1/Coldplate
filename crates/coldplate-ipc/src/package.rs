@@ -100,6 +100,19 @@ pub fn own_program(program: impl AsRef<OsStr>) -> Command {
     command
 }
 
+pub fn outside(command: &mut Command) -> &mut Command {
+    for (name, value) in environment_for_others() {
+        match value {
+            Some(value) => command.env(name, value),
+            None => command.env_remove(name),
+        };
+    }
+    for name in ["APPIMAGE", "ARGV0", "OWD", OFF_MOUNT] {
+        command.env_remove(name);
+    }
+    command
+}
+
 fn off_mount() -> bool {
     env::var(OFF_MOUNT).is_ok_and(|pid| pid == std::process::id().to_string())
 }

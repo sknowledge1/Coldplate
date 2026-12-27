@@ -29,10 +29,11 @@ SELF_TESTED = {
 APP = "packaging/io.github.sknowledge1.Coldplate"
 BUILT_IN = {
     "crates/coldplate-ui/ui/": ("coldplate-views",),
-    "collect_devices/source/": ("coldplate-ui", "coldplatectl"),
     "packaging/udev/": ("coldplate-ipc", "coldplate-ui"),
-    "packaging/release-key.pub": ("coldplate-ui",),
+    "packaging/systemd/": ("coldplate-ipc",),
+    "packaging/release-key.pub": ("coldplate-engine",),
     "assets/icons/": ("coldplate-engine", "coldplate-ui"),
+    "tools/telemetry/": ("coldplate-engine",),
 }
 
 
@@ -200,7 +201,7 @@ def main():
             "Uncommitted and untracked files count, and a renamed file under both its names. A changed "
             "crate brings the lints and tests of every crate that uses it. Changes under lang/ "
             "count as coldplate-i18n and coldplate-views, "
-            "a file a crate builds in from packaging/ or assets/ as that crate, and Cargo.toml, Cargo.lock "
+            "a file a crate builds in from packaging/, assets/ or tools/ as that crate, and Cargo.toml, Cargo.lock "
             "or clippy.toml bring every crate. fuzz/ and the code it reads bring the lints of the fuzz "
             "targets. The small checks read the whole tree every time. A tool's own test runs when the tool "
             "changes. The full suite also builds with the oldest supported Rust version. Cargo runs in the "

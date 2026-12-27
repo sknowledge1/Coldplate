@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
-import { Button, KeyFocus, Notice, PlotPath, SelectableText, Slider, TextField } from "widgets.slint";
+import { Button, FieldExit, KeyFocus, Notice, PlotPath, SelectableText, Slider, TextField } from "widgets.slint";
 import { PropList } from "props.slint";
 import { Play, BlockRow, ItemRow } from "state.slint";
 import { ValueTree } from "value-tree.slint";
@@ -177,16 +177,17 @@ component Block inherits Rectangle {
 
     body-touch := TouchArea {
         mouse-cursor: move;
+        exit := FieldExit { left => { Play.select-block(block.id); } }
         pointer-event(event) => {
             if event.kind == PointerEventKind.down {
-                Play.select-block(block.id);
+                exit.leave();
             }
             if event.kind == PointerEventKind.up {
                 Play.move-finished();
             }
         }
         moved => {
-            if self.pressed {
+            if self.pressed && !exit.leaving {
                 Play.move-block(block.id, block.x + self.mouse-x - self.pressed-x, block.y + self.mouse-y - self.pressed-y);
             }
         }

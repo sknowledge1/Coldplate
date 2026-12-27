@@ -80,10 +80,6 @@ Four 85-byte records including mode, bases `0x37/8C/E1/136` immediately after mo
 In #142 presets 0.00/20.00/50.20/20.00% matched earlier status.
 Startup was 28 °C. Mode, source, target, PID, reset and hysteresis matched factory.
 
-**Linux 6.0** writes `pwmN` at `0x36/8B/E0/135`.
-The high byte overwrites mode (up to 39), low byte overwrites preset high byte.
-Fixed by `b7f3e9650f12` in 6.0.1 and 6.1-rc1.
-
 ### RGBpx
 
 Eight controllers at `0x18D + 70n`.
