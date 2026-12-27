@@ -204,7 +204,8 @@ mod tests {
         let program = env::current_exe().unwrap();
         let mounted = program.parent().unwrap();
         let libraries = format!("{}/usr/lib:/kept", mounted.display());
-        let output = Command::new("sh")
+        let mut shell = Command::new("sh");
+        shell
             .args(["-c", "exec 9< /dev/null; exec \"$0\" \"$@\""])
             .arg(&program)
             .args(["--exact", "update::switch::tests::program_on_a_mount"])
@@ -215,8 +216,11 @@ mod tests {
             .env("APPIMAGE", "/image")
             .env("LD_LIBRARY_PATH", &libraries)
             .env("XDG_RUNTIME_DIR", runtime)
-            .output()
-            .unwrap();
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let started = crate::start_while_no_lock_is_held(&mut shell);
+        let output = started.wait_with_output().unwrap();
         let own = format!(
             "own: mount [{}], libraries [{libraries}]\n",
             mounted.display()

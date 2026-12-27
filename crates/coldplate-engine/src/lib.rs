@@ -64,4 +64,17 @@ mod wifi;
 #[cfg(test)]
 static PROGRAM_STARTS: std::sync::RwLock<()> = std::sync::RwLock::new(());
 
+#[cfg(test)]
+fn start_while_no_lock_is_held(command: &mut std::process::Command) -> std::process::Child {
+    loop {
+        let started = PROGRAM_STARTS
+            .try_write()
+            .map(|_no_lock_is_held| command.spawn());
+        if let Ok(started) = started {
+            return started.unwrap();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+}
+
 pub use coldplate_ipc::curve;

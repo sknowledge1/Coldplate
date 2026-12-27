@@ -52,7 +52,7 @@ Factory values below come from leoratte.
 
 `get` marks `flow.sensor` matches from the [OCTO table](octo-protocol.md#flow-calibration) as unverified on QUADRO.
 `set` warns but writes unlisted rates within limits.
-[Issue #225](https://github.com/sknowledge1/Coldplate/issues/225) tracks aquabus slots and whether stored pulses match the sensor selected in the Windows software.
+Aquabus slots, and whether stored pulses match the sensor selected in the Windows software, are open on [#68](https://github.com/sknowledge1/Coldplate/issues/68).
 
 ### Per-fan setup
 
