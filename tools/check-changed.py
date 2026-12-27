@@ -29,9 +29,8 @@ SELF_TESTED = {
 APP = "packaging/io.github.sknowledge1.Coldplate"
 BUILT_IN = {
     "crates/coldplate-ui/ui/": ("coldplate-views",),
-    "collect_devices/source/": ("coldplate-ui", "coldplatectl"),
     "packaging/udev/": ("coldplate-ipc", "coldplate-ui"),
-    "packaging/release-key.pub": ("coldplate-ui",),
+    "packaging/release-key.pub": ("coldplate-engine",),
     "assets/icons/": ("coldplate-engine", "coldplate-ui"),
 }
 

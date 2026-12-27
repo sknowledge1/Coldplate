@@ -403,6 +403,9 @@ export component FansPage inherits Rectangle {
         status-panel := Panel {
             foldable: true;
             title: @tr("Status");
+            // i18n: a button at the top of a fan's page: takes the last change made to this fan back
+            action: root.fan.undo ? @tr("Undo") : "";
+            action-clicked => { Octo.undo-fan(); }
             if !status-panel.folded: Rectangle {
                 property <bool> stacked: root.room < bars.width + 360px;
                 height: self.stacked ? 310px : 150px;

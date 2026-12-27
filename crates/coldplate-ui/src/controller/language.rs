@@ -122,6 +122,9 @@ impl Controller {
         self.refresh_chart_name();
         self.refresh_exports();
         self.refresh_desktop_mark();
+        if let Some(window) = self.window.upgrade() {
+            crate::collector::show(&window);
+        }
     }
 
     pub(super) fn send_service(&mut self) {

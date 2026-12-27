@@ -144,7 +144,7 @@ impl EditReview {
     }
 }
 
-fn fan_of(setting: Setting) -> Option<Fan> {
+pub fn fan_of(setting: Setting) -> Option<Fan> {
     match setting {
         Setting::HoldMinimumPower(fan)
         | Setting::StartBoost(fan)
