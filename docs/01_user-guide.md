@@ -98,7 +98,7 @@ Two services would compete. First switch off login start and choose
 | Package | Unit settings |
 |---|---|
 | Native | Keep `coldplated` on the service's `PATH`. |
-| AppImage | Set `ExecStart=/path/to/Coldplate-0.9.0-x86_64.AppImage coldplated run`. |
+| AppImage | Set `ExecStart=/path/to/Coldplate-0.10.0-x86_64.AppImage coldplated run`. |
 | Flatpak | Set `ExecStart=flatpak run --command=coldplated io.github.sknowledge1.Coldplate run` and `Type=simple`. Remove `WatchdogSec` and `Restart`: the Flatpak restarts its service itself. Stop it with **Quit Coldplate** in the tray or **Stop** in the window. `systemctl stop` does not reach it. |
 
 This unit starts before the desktop, so hotkeys may not reach it. Bind the
@@ -536,5 +536,6 @@ can lack names or structure. Never rely on spoken readings for cooling.
 The [device collector](https://github.com/sknowledge1/Coldplate_collector#terminal) also runs in a terminal.
 
 Tab reaches controls. Use Space or Return to activate, arrows to adjust
-and Esc to dismiss. Zoom with Ctrl+mouse wheel and reset with Ctrl+0.
-Change shortcuts in Settings.
+and Esc to dismiss. A number or text you type counts when you press Return
+or Tab or click anywhere else. Esc puts the old value back. Zoom with
+Ctrl+mouse wheel and reset with Ctrl+0. Change shortcuts in Settings.

@@ -9,7 +9,7 @@ options.
 | Package | Start it with |
 |---|---|
 | Native | `coldplatectl` |
-| AppImage | `./Coldplate-0.9.0-x86_64.AppImage coldplatectl` |
+| AppImage | `./Coldplate-0.10.0-x86_64.AppImage coldplatectl` |
 | Flatpak | `flatpak run --command=coldplatectl io.github.sknowledge1.Coldplate` |
 
 ```sh
