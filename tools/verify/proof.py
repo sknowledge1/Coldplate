@@ -57,7 +57,8 @@ def sources(root, command, folders, uses):
         if name.startswith(skip) and not name.endswith("Cargo.toml"):
             continue
         if name.startswith("tools/") and name not in ("tools/dev", "tools/cargo-slots.py", "tools/cargo_cache.py",
-                                                        "tools/check-changed.py", "tools/verify/proof.py"):
+                                                        "tools/check-changed.py", "tools/verify/proof.py",
+                                                        "tools/telemetry/worker.js"):
             continue
         yield name
 

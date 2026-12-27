@@ -96,14 +96,17 @@ impl Report {
     }
 }
 
-fn models() -> BTreeSet<&'static str> {
-    let model = |product| match product {
+fn model(product: u16) -> &'static str {
+    match product {
         devices::AQUADUCT_II_III
         | devices::AQUADUCT_IV_V
         | devices::TUBEMETER
         | coldplate_proto::ampinel::USB_PRODUCT_ID => "other",
         _ => devices::lookup(product).map_or("other", |known| known.name),
-    };
+    }
+}
+
+fn models() -> BTreeSet<&'static str> {
     let mut names: BTreeSet<_> = usbfs::usb_devices(USB_VENDOR_ID)
         .map(|seen| seen.iter().map(|device| model(device.product_id)).collect())
         .unwrap_or_default();
@@ -139,47 +142,48 @@ fn version(text: &str) -> String {
     }
 }
 
+const DISTROS: &[&str] = &[
+    "almalinux",
+    "alpine",
+    "arch",
+    "archarm",
+    "archcraft",
+    "arcolinux",
+    "artix",
+    "aurora",
+    "bazzite",
+    "bluefin",
+    "cachyos",
+    "centos",
+    "chimeraos",
+    "debian",
+    "elementary",
+    "endeavouros",
+    "fedora",
+    "garuda",
+    "gentoo",
+    "kali",
+    "linuxmint",
+    "manjaro",
+    "neon",
+    "nixos",
+    "nobara",
+    "opensuse",
+    "opensuse-leap",
+    "opensuse-slowroll",
+    "opensuse-tumbleweed",
+    "pika",
+    "pop",
+    "rhel",
+    "rocky",
+    "solus",
+    "steamos",
+    "ubuntu",
+    "void",
+    "zorin",
+];
+
 fn distribution(release: &str) -> (String, String) {
-    const DISTROS: &[&str] = &[
-        "almalinux",
-        "alpine",
-        "arch",
-        "archarm",
-        "archcraft",
-        "arcolinux",
-        "artix",
-        "aurora",
-        "bazzite",
-        "bluefin",
-        "cachyos",
-        "centos",
-        "chimeraos",
-        "debian",
-        "elementary",
-        "endeavouros",
-        "fedora",
-        "garuda",
-        "gentoo",
-        "kali",
-        "linuxmint",
-        "manjaro",
-        "neon",
-        "nixos",
-        "nobara",
-        "opensuse",
-        "opensuse-leap",
-        "opensuse-slowroll",
-        "opensuse-tumbleweed",
-        "pika",
-        "pop",
-        "rhel",
-        "rocky",
-        "solus",
-        "steamos",
-        "ubuntu",
-        "void",
-        "zorin",
-    ];
     let field = |name: &str| {
         release
             .lines()
@@ -303,4 +307,33 @@ fn read_property((name, path, interface, key): (&str, &str, &str, &str)) -> Opti
         .call_with_flags("Get", MethodFlags::NoAutoStart.into(), &(interface, key))
         .ok()??;
     String::try_from(value).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_server_takes_every_device_and_distribution() {
+        let server = include_str!("../../../tools/telemetry/worker.js");
+        let taken = |list: &str| -> BTreeSet<&'static str> {
+            let (_, rest) = server
+                .split_once(&format!("const {list} = new Set(["))
+                .unwrap();
+            rest.split_once(']')
+                .unwrap()
+                .0
+                .split('"')
+                .skip(1)
+                .step_by(2)
+                .collect()
+        };
+        let sent: BTreeSet<_> = (0..=u16::MAX).map(model).collect();
+        assert!(sent.len() > 10);
+        let missing: Vec<_> = sent.difference(&taken("models")).copied().collect();
+        assert!(missing.is_empty(), "{missing:?}");
+        for distro in DISTROS {
+            assert!(taken("distros").contains(distro), "{distro}");
+        }
+    }
 }

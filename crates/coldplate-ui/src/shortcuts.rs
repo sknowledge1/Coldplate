@@ -1,9 +1,13 @@
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use coldplate_ipc::i18n::tr;
-use slint::winit_030::winit::event::{ElementState, KeyEvent, MouseScrollDelta, WindowEvent};
+use slint::winit_030::winit::dpi::PhysicalPosition;
+use slint::winit_030::winit::event::{
+    ElementState, KeyEvent, MouseScrollDelta, TouchPhase, WindowEvent,
+};
 use slint::winit_030::winit::keyboard::{Key, KeyLocation, ModifiersState, NamedKey};
 use slint::winit_030::winit::platform::modifier_supplement::KeyEventExtModifierSupplement as _;
 use slint::winit_030::{EventResult, WinitWindowAccessor as _};
@@ -306,10 +310,29 @@ fn heard_key(event: &KeyEvent, modifiers: ModifiersState) -> Option<Heard> {
     })
 }
 
-pub fn install(window: &slint::Window, heard: impl Fn(Heard) + 'static) {
+pub fn install(
+    window: &slint::Window,
+    landed: impl Fn(f32, f32) + 'static,
+    heard: impl Fn(Heard) + 'static,
+) {
     let modifiers = Cell::new(ModifiersState::empty());
     let wheel = Cell::new(0.0_f64);
+    let pointer = Cell::new((0.0_f32, 0.0_f32));
+    let press = Rc::new(Cell::new(None::<(f32, f32)>));
+    let waiting = Rc::clone(&press);
+    let land = Rc::new(move || {
+        if let Some((x, y)) = waiting.take() {
+            landed(x, y);
+        }
+    });
+    let soon = Rc::clone(&land);
+    let pressed = move |place| {
+        press.set(Some(place));
+        let land = Rc::clone(&soon);
+        slint::Timer::single_shot(Duration::ZERO, move || land());
+    };
     window.on_winit_window_event(move |window, event| {
+        land();
         OBSERVER.with(|slot| {
             if let Some(observer) = slot.borrow().as_ref() {
                 observer(event);
@@ -369,7 +392,26 @@ pub fn install(window: &slint::Window, heard: impl Fn(Heard) + 'static) {
                 }
                 EventResult::PreventDefault
             }
+            WindowEvent::CursorMoved { position, .. } => {
+                pointer.set(logical(position, window.scale_factor()));
+                EventResult::Propagate
+            }
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                ..
+            } => {
+                pressed(pointer.get());
+                EventResult::Propagate
+            }
+            WindowEvent::Touch(touch) if touch.phase == TouchPhase::Started => {
+                pressed(logical(&touch.location, window.scale_factor()));
+                EventResult::Propagate
+            }
             _ => EventResult::Propagate,
         }
     });
+}
+
+fn logical(position: &PhysicalPosition<f64>, scale: f32) -> (f32, f32) {
+    (position.x as f32 / scale, position.y as f32 / scale)
 }

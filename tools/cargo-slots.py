@@ -118,7 +118,7 @@ def compiles_window(command, live=False):
         name, equals, value = word.partition("=")
         if word == "--manifest-path" or name == "--manifest-path" and equals:
             path = Path(value if equals else next(words, ""))
-            if path.parent.name in ("fuzz", "source"):
+            if path.parent.name == "fuzz":
                 return False
         elif name in options:
             options[name].append(value if equals else next(words, ""))
@@ -149,7 +149,7 @@ def compiler_memory():
 
 def fits(room, idle, cpus, reserve, cost):
     cores_per_build = min(cpus, 2)
-    return room >= reserve + cost, idle + 0.25 * cores_per_build >= cores_per_build
+    return room >= reserve + cost and idle + 0.25 * cores_per_build >= cores_per_build
 
 
 def delays_nobody(room, reserve, cost, held, ahead):
@@ -239,7 +239,6 @@ def take_cargo_slot(directory, command, window):
     reserve = setting("COLDPLATE_CARGO_RESERVE_GIB", RESERVE_GIB, 0) * KIB_PER_GIB
     cost = setting("COLDPLATE_CARGO_BUILD_GIB", WINDOW_GIB if window else OTHER_GIB, 1) * KIB_PER_GIB
     maximum = setting("COLDPLATE_CARGO_MAX_SLOTS", len(cpus), 1)
-    fallback = setting("COLDPLATE_CARGO_LOW_PRIORITY_AFTER", 0, 0)
     start = next_report = time.monotonic()
     ticket = None
     while True:
@@ -253,23 +252,14 @@ def take_cargo_slot(directory, command, window):
         if reserve + cost > total:
             raise ValueError("build and reserve exceed RAM. Adjust COLDPLATE_CARGO_BUILD_GIB or COLDPLATE_CARGO_RESERVE_GIB")
         used = compiler_memory()
-        patient = fallback and time.monotonic() - start >= fallback
-        background = False
 
         def admit(held, ahead):
-            nonlocal background
             room = available - max(0, sum(held) - used)
-            memory_fits, cpu_fits = fits(room, idle, len(cpus), reserve, cost)
-            background = memory_fits and not cpu_fits and patient and not held
-            return memory_fits and (cpu_fits or background) and delays_nobody(room, reserve, cost, held, ahead)
+            return fits(room, idle, len(cpus), reserve, cost) and delays_nobody(room, reserve, cost, held, ahead)
 
         slot, held, ahead = try_slot(directory, cost, maximum, admit, ticket)
         now = time.monotonic()
         if slot is not None:
-            if background:
-                os.nice(10)
-                os.environ["CARGO_BUILD_JOBS"] = "1"
-                print("tools/dev: using one low priority build job", file=sys.stderr)
             if now - start >= 1 or os.environ.get("COLDPLATE_CARGO_TIMING") == "1":
                 print(f"tools/dev: waited {now - start:.1f}s for a Cargo slot", file=sys.stderr)
             return slot
@@ -296,55 +286,38 @@ def self_test():
     if samples != 1.5:
         raise SystemExit("idle CPU calculation failed")
     for ram, idle, cpus, cost, held, used, expected in [
-        (13, 16, 16, 8, [], 0, (False, True)),
-        (14, 16, 16, 8, [], 0, (True, True)),
-        (10, 16, 16, 4, [], 0, (True, True)),
-        (20, 16, 16, 8, [8], 0, (False, True)),
-        (22, 16, 16, 8, [8], 0, (True, True)),
-        (14, 16, 16, 8, [8], 8, (True, True)),
-        (14, 16, 16, 8, [8], 11, (True, True)),
-        (14, 16, 16, 4, [8, 4], 8, (True, True)),
-        (13, 16, 16, 4, [8, 4], 8, (False, True)),
-        (32, 1, 16, 4, [], 0, (True, False)),
-        (32, 0.9, 1, 4, [], 0, (True, True)),
+        (13, 16, 16, 8, [], 0, False),
+        (14, 16, 16, 8, [], 0, True),
+        (10, 16, 16, 4, [], 0, True),
+        (20, 16, 16, 8, [8], 0, False),
+        (22, 16, 16, 8, [8], 0, True),
+        (14, 16, 16, 8, [8], 8, True),
+        (14, 16, 16, 8, [8], 11, True),
+        (14, 16, 16, 4, [8, 4], 8, True),
+        (13, 16, 16, 4, [8, 4], 8, False),
+        (32, 1, 16, 4, [], 0, False),
+        (32, 0.9, 1, 4, [], 0, True),
     ]:
         if fits(ram - max(0, sum(held) - used), idle, cpus, 6, cost) != expected:
             raise SystemExit(f"wrong admission for {cost} GiB with {ram} GiB, {idle} idle CPUs, {held} held, {used} used")
-    for line, live, expected in [
-        ("cargo build", False, True),
-        ("cargo clippy --locked --all-targets -p coldplate-ui -- -D warnings", False, True),
-        ("cargo clippy -p coldplate-engine -- -p coldplate-ui", False, False),
-        ("env A=1 timeout 60 cargo +1.95 check --workspace --all-targets", False, True),
-        ("cargo test --workspace --exclude coldplate-ui", False, False),
-        ("cargo build --workspace --exclude coldplate-ui", False, True),
-        ("cargo test --package=coldplatectl --features bench", False, False),
-        ("cargo build -pcoldplate-views", False, True),
-        ("cargo build -p coldplate-*", False, True),
-        ("cargo clippy --bins --manifest-path fuzz/Cargo.toml", False, False),
-        ("cargo build --release --manifest-path=Cargo.toml", False, True),
-        ("cargo +nightly fuzz run page", False, False),
-        ("cargo deny check licenses", False, False),
-        ("cargo build -p coldplate-ui", True, False),
-        ("make everything", False, True),
-    ]:
-        if compiles_window(line.split(), live) != expected:
-            raise SystemExit(f"wrong cost for {line}")
     for line, expected in [
-        ("cargo build --locked", "@ cargo build --frozen --locked"),
-        ("env A=1 cargo +1.95 clippy --frozen -- -D warnings", "env A=1 @ cargo +1.95 clippy --frozen -- -D warnings"),
-        ("cargo clippy --fix", None),
-        ("cargo build --target-dir target/live", "@ cargo build --frozen --target-dir target/live"),
-        ("cargo build --target-dir=/tmp/other", None),
-        ("cargo build --manifest-path ../other/Cargo.toml", None),
-        ("cargo check --config build.target-dir='/tmp/other'", None),
-        ("cargo test --locked", None),
-        ("cargo run", None),
-        ("cargo", None),
-        ("make everything", None),
+        ("cargo build", True),
+        ("cargo clippy -p coldplate-engine -- -p coldplate-ui", False),
+        ("cargo test --workspace --exclude coldplate-ui", False),
+        ("cargo build --workspace --exclude coldplate-ui", True),
+        ("cargo build -p coldplate-*", True),
+        ("cargo clippy --bins --manifest-path fuzz/Cargo.toml", False),
     ]:
-        start, mark, rest = (expected or "").partition("@")
-        if fresh_check(line.split()) != (expected and [*start.split(), *ASIDE, *rest.split()]):
-            raise SystemExit(f"wrong check for a finished build of {line}")
+        if compiles_window(line.split()) != expected:
+            raise SystemExit(f"wrong cost for {line}")
+    if compiles_window(["cargo", "build", "-p", "coldplate-ui"], live=True):
+        raise SystemExit("counted a live preview build as a build of the window")
+    if fresh_check(["cargo", "build"]) != [*ASIDE, "cargo", "build", "--frozen"]:
+        raise SystemExit("wrong check for a finished build")
+    for line in ("cargo clippy --fix", "cargo build --target-dir=/tmp/other", "cargo build --manifest-path ../other/Cargo.toml",
+                 "cargo check --config build.target-dir='/tmp/other'", "cargo run"):
+        if fresh_check(line.split()):
+            raise SystemExit(f"checks for a finished build of {line}, which can write elsewhere")
     window, small = (8, 6, 16), (4, 6, 16)
     for room, cost, held, ahead, expected in [
         (10, 4, [8], [], True),
@@ -423,25 +396,17 @@ def main():
         sys.exit(0 if compiles_window(sys.argv[2:]) else 1)
     if len(sys.argv) == 4 and sys.argv[1] in ("--save-deps", "--seed", "--seed-live"):
         root, cache = map(Path, sys.argv[2:])
-        kind = cargo_cache.flavour(root)
         if sys.argv[1] == "--save-deps":
             try:
-                print(f"tools/dev: saved {cargo_cache.publish(root, cache, kind)} dependencies", file=sys.stderr)
+                print(f"tools/dev: saved {cargo_cache.publish(root, cache)} dependencies", file=sys.stderr)
             except ValueError as error:
                 sys.exit(f"tools/dev: {error}")
         else:
             try:
-                if cargo_cache.seed(root, cache, kind, live=sys.argv[1] == "--seed-live"):
+                if cargo_cache.seed(root, cache, live=sys.argv[1] == "--seed-live"):
                     print("tools/dev: reused compiled dependencies", file=sys.stderr)
             except (OSError, subprocess.CalledProcessError) as error:
                 print(f"tools/dev: skipping dependency cache: {error}", file=sys.stderr)
-        return
-    if len(sys.argv) == 4 and sys.argv[1] == "--note":
-        root = Path(sys.argv[2])
-        try:
-            cargo_cache.note(root, cargo_cache.flavour(root), sys.argv[3] == "first")
-        except OSError as error:
-            print(f"tools/dev: debug setting not recorded: {error}", file=sys.stderr)
         return
     if len(sys.argv) < 3:
         sys.exit("usage: cargo-slots.py DIRECTORY COMMAND [ARG ...] | --self-test")

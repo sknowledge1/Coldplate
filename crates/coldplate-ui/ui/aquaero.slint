@@ -231,6 +231,9 @@ component StoredCurve inherits Draft {
         root.selected = point;
         root.drop();
     }
+    function choose(point: int) {
+        if point != root.selected && AquaeroDraft.free() { root.select(point); }
+    }
     drop => {
         root.temperature = -1;
         root.output = -1;
@@ -265,7 +268,7 @@ component StoredCurve inherits Draft {
         selected-point: root.point;
         editable: root.editable;
         reviewing: root.reviewing;
-        choose(point) => { root.select(point); }
+        choose(point) => { root.choose(point); }
     }
     if root.curve.points.length != 16: Label {
         text: @tr("Coldplate can draw a curve only when all 16 temperatures rise in order and every output is between 0 and 100 %.");
@@ -279,7 +282,7 @@ component StoredCurve inherits Draft {
             label: @tr("Curve point");
             choices: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"];
             choice: root.selected - 1;
-            chosen(index) => { root.select(index + 1); }
+            chosen(index) => { root.choose(index + 1); }
         }
         Label { text: @tr("Temperature"); }
         if root.temperature-limit.editable: LimitField {
@@ -376,7 +379,8 @@ component ControllerEditor inherits Draft {
     in property <AquaeroController> controller;
     property <bool> fahrenheit: root.target && Units.fahrenheit && !root.controller.celsius;
     property <int> selected: root.number;
-    property <int> draft: -1;
+    in-out property <int> draft;
+    kept: root.draft >= 0;
     property <bool> kind: root.target;
     changed selected => { root.drop(); }
     changed kind => { root.drop(); }
@@ -443,6 +447,9 @@ component StoredControllers inherits VerticalLayout {
     in-out property <int> chosen;
     in-out property <int> point;
     in-out property <int> opened;
+    property <int> draft: -1;
+    property <int> read-query: App.aquaero-setup.read-query;
+    changed read-query => { root.draft = -1; }
     property <int> landing;
     property <int> landed;
     property <bool> everything: root.group == AquaeroDraft.all-in-use;
@@ -480,6 +487,7 @@ component StoredControllers inherits VerticalLayout {
         AquaeroDraft.changed = false;
         AquaeroDraft.feed-review = false;
         App.edit-aquaero-feed("discard", 0);
+        root.draft = -1;
         root.opened = 0;
         root.group = group;
     }
@@ -511,7 +519,7 @@ component StoredControllers inherits VerticalLayout {
             choices: [@tr("All in use"), @tr("Curves"), @tr("PID controllers"), @tr("Two-point controllers"), @tr("Presets"), @tr("Software sensors"), @tr("aquabus fan slots")];
             choice: root.everything ? 0 : root.group + 1;
             chosen(index) => {
-                if index == self.choice { return; }
+                if index == self.choice || !AquaeroDraft.free() { return; }
                 root.show(index == 0 ? AquaeroDraft.all-in-use : index - 1);
             }
         }
@@ -531,7 +539,8 @@ component StoredControllers inherits VerticalLayout {
             curve: curve;
             selected: root.current == i;
             choose => {
-                if root.current != i && root.reviewing { App.review-aquaero(0); }
+                if root.current == i || !AquaeroDraft.free() { return; }
+                if root.reviewing { App.review-aquaero(0); }
                 root.chosen = i;
             }
         }
@@ -558,7 +567,7 @@ component StoredControllers inherits VerticalLayout {
         selectable: root.selectable;
         selected: root.selected;
         opened: root.reviewing ? 0 : root.opened;
-        chosen(number) => { root.choose(number); }
+        chosen(number) => { if number != root.selected && AquaeroDraft.free() { root.choose(number); } }
     }
     if root.feeding && root.selected > 0: AquaeroFeed {
         device: root.device;
@@ -572,6 +581,7 @@ component StoredControllers inherits VerticalLayout {
         target: root.group == 1;
         number: root.selected;
         controller: root.rows[root.selected - 1];
+        draft <=> root.draft;
     }
     if root.reviewing && root.listing && root.group != 4: ChangeReview { device: root.device; }
     if root.listing && root.none > 0: HorizontalLayout {
@@ -825,7 +835,7 @@ component Outputs inherits VerticalLayout {
             output: fan.output;
             selected: place == root.index;
             clicked => {
-                if place != root.index {
+                if place != root.index && AquaeroDraft.free() {
                     if App.aquaero-setup.review-title != "" { App.review-aquaero(0); }
                     root.show(place);
                 }

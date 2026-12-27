@@ -402,6 +402,22 @@ fn start_updates(
     updater
 }
 
+fn press_landed(x: f32, y: f32) {
+    let window = WINDOW.with(|slot| slot.borrow().as_ref().and_then(slint::Weak::upgrade));
+    let Some(window) = window else {
+        return;
+    };
+    let asked = || !window.global::<Octo>().get_alarm_question().is_empty();
+    let asked_before = asked();
+    window.global::<Press>().invoke_at(x, y);
+    slint::platform::update_timers_and_animations();
+    if asked() && !asked_before {
+        window
+            .window()
+            .dispatch_event(slint::platform::WindowEvent::PointerExited);
+    }
+}
+
 fn collect(cli: &Cli) -> ! {
     i18n::set_language(i18n::language_for(
         cli.language.as_deref().unwrap_or_default(),
@@ -1403,7 +1419,7 @@ fn main() -> Result<(), slint::PlatformError> {
             .borrow_mut()
             .text_points(points.unwrap_or(appearance::PLASMA_POINTS));
         controller.borrow_mut().start_keys();
-        shortcuts::install(window.window(), |heard| {
+        shortcuts::install(window.window(), press_landed, |heard| {
             let _ = slint::invoke_from_event_loop(move || hear(heard));
         });
     }
