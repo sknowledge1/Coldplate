@@ -1240,6 +1240,7 @@ export component FansPage inherits Rectangle {
             }
 
             if root.controlled: Label {
+                wrap: word-wrap;
                 text: @tr("The controller's 0 to 100 % is spread over the range between the minimum and the maximum power.");
             }
 
@@ -1361,6 +1362,7 @@ export component FansPage inherits Rectangle {
             }
 
             if root.controlled: Label {
+                wrap: word-wrap;
                 text: @tr("Output power while the source has no value: a sensor has failed, or Coldplate's service is not sending a software sensor.");
             }
             if root.controlled && root.fan.source >= 5 && root.fan.source <= 20: Notice {
