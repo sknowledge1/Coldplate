@@ -51,7 +51,7 @@ Factory values below come from leoratte.
 | `0x3BD/3BF` | Profile byte, checksum word |
 
 `set` warns about rates missing from the [OCTO table](octo-protocol.md#flow-calibration) but writes them within limits. The table is unverified on QUADRO.
-[Issue #225](https://github.com/sknowledge1/Coldplate/issues/225) tracks aquabus slots and whether stored pulses match the sensor selected in the Windows software.
+Aquabus slots, and whether stored pulses match the sensor selected in the Windows software, are open on [#68](https://github.com/sknowledge1/Coldplate/issues/68).
 
 ### Per-fan setup
 

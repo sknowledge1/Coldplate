@@ -2511,8 +2511,8 @@ msgid "Choose a controller to edit its effect or add a controller."
 msgstr "Wählen Sie eine LED-Steuerung, um ihren Effekt zu bearbeiten, oder fügen Sie eine hinzu."
 
 #: crates/coldplate-proto/src/d5next.rs
-msgid "Choose a coolant alarm limit from 5.00 to 50.00 °C."
-msgstr "Wählen Sie einen Kühlmittel-Alarmgrenzwert von 5.00 bis 50.00 °C."
+msgid "Choose a coolant alarm limit from 5.00 to 100.00 °C."
+msgstr "Wählen Sie einen Alarmgrenzwert des Kühlmittels von 5.00 bis 100.00 °C."
 
 #: crates/coldplate-proto/src/d5next.rs
 msgid "Choose a coolant offset from −15.00 to 15.00 °C."
@@ -11747,6 +11747,11 @@ msgstr "Prüfen und speichern Sie, um die vorherigen Einstellungen dieses Platze
 msgid "Review changes to each high flow NEXT page separately."
 msgstr "Prüfen Sie Änderungen an jeder Seite des high flow NEXT getrennt."
 
+#. a click on another row, curve point or output while a change waits; the buttons "Discard" and "Review Changes" are beside it
+#: crates/coldplate-ui/ui/device-page.slint
+msgid "Review or discard this change before you choose something else."
+msgstr "Prüfen oder verwerfen Sie diese Änderung, bevor Sie etwas anderes wählen."
+
 #: crates/coldplate-ui/ui/app.slint
 msgid "Review the Alarm"
 msgstr "Alarm prüfen"
@@ -12266,6 +12271,7 @@ msgstr "Absenderadresse"
 msgid "Sender name"
 msgstr "Absendername"
 
+#. a click on another row, curve point or output while a change waits; the buttons "Discard" and "Review Changes" are beside it
 #: crates/coldplate-ui/ui/device-page.slint
 msgid "Sending is paused."
 msgstr "Das Senden ist angehalten."
@@ -14504,6 +14510,10 @@ msgstr "Die 0 bis 100 % des Reglers werden auf den Bereich zwischen Mindest- und
 msgid "The controller's temperature source has no reading."
 msgstr "Die Temperaturquelle des Reglers hat keinen Messwert."
 
+#: crates/coldplate-ui/src/controller/d5next/page.rs
+msgid "The coolant alarm is off, so the pump gives no coolant warning. Check cooling after saving."
+msgstr "Der Kühlmittelalarm ist ausgeschaltet, daher warnt die Pumpe nicht vor zu warmem Kühlmittel. Prüfen Sie nach dem Speichern die Kühlung."
+
 #: crates/coldplate-ipc/src/d5next.rs
 msgid "The coolant has reached the D5 NEXT alarm limit. Check cooling before making changes."
 msgstr "Das Kühlmittel hat den Alarmgrenzwert der D5 NEXT erreicht. Prüfen Sie die Kühlung, bevor Sie etwas ändern."
@@ -15355,6 +15365,10 @@ msgstr "Die Pumpe meldet keinen Durchfluss. In diesem Modus bleibt sie dann wom�
 msgid "The pump reports no flow. In this mode it may then stay at its minimum power."
 msgstr "Die Pumpe meldet keinen Durchfluss. In diesem Modus bleibt sie dann womöglich bei ihrer Mindestleistung."
 
+#: crates/coldplate-ui/src/controller/d5next/page.rs
+msgid "The pump will warn later. The coolant can get hotter before the alarm goes off. Check cooling after saving."
+msgstr "Die Pumpe warnt erst später. Das Kühlmittel kann heißer werden, bevor der Alarm ausgelöst wird. Prüfen Sie nach dem Speichern die Kühlung."
+
 #. added to a line of coldplatectl pump-mark; {0} is a fan such as fan7 ("Pump")
 #: crates/coldplatectl/src/pump_marks.rs
 msgid "The pump {0} uses its settings, so set, restore --apply and override leave it alone too."
@@ -15475,6 +15489,10 @@ msgstr "Der gespeicherte Endwert von Drehzahlbalken und Diagramm. Ist „Automat
 #: crates/coldplate-ui/src/controller/settings/accounts.rs
 msgid "The saved password was removed because the server or the user name changed. Enter it again. Until then, messages through this account can fail."
 msgstr "Das gespeicherte Passwort wurde entfernt, weil sich der Server oder der Benutzername geändert hat. Geben Sie es erneut ein. Bis dahin können Nachrichten über dieses Konto fehlschlagen."
+
+#: crates/coldplate-ui/src/controller/settings/accounts.rs
+msgid "The saved password was removed because the server or the user name changed. If the server asks for one, enter the user name and the password."
+msgstr "Das gespeicherte Passwort wurde entfernt, weil sich der Server oder der Benutzername geändert hat. Falls der Server ein Passwort verlangt, geben Sie Benutzername und Passwort ein."
 
 #: crates/coldplate-ui/src/controller/quadro/feeds.rs
 msgid "The saved source has no usable temperature."
@@ -16665,7 +16683,7 @@ msgid "This is untested on real hardware. Stop other programs that change this p
 msgstr "Dies ist noch nicht an echter Hardware getestet. Beenden Sie andere Programme, die diese Pumpe ändern."
 
 #. {0} is a temperature with its unit, the top of the coolant's rated range
-#: crates/coldplate-ui/ui/d5next.slint
+#: crates/coldplate-ui/ui/d5next-profiles.slint
 msgid "This limit exceeds the rated maximum coolant temperature of {0}."
 msgstr "Dieser Grenzwert liegt über der zulässigen Höchsttemperatur des Kühlmittels von {0}."
 
@@ -16781,6 +16799,10 @@ msgstr "Dieses Profil könnte den Kühlmittelalarm der D5 NEXT auslösen. Prüfe
 #: crates/coldplate-ipc/src/d5next/profile.rs
 msgid "This profile holds no settings. Save the device settings into it first."
 msgstr "Dieses Profil enthält keine Einstellungen. Speichern Sie zuerst die Geräteeinstellungen darin."
+
+#: crates/coldplate-ipc/src/d5next/profile.rs
+msgid "This profile raises the coolant alarm limit above 50 °C (122 °F). Wait until the coolant is at or below 48 °C (118.4 °F) with the profile’s offset."
+msgstr "Dieses Profil hebt den Alarmgrenzwert des Kühlmittels über 50 °C (122 °F) an. Warten Sie, bis das Kühlmittel, mit dem Offset des Profils gerechnet, 48 °C (118.4 °F) oder weniger hat."
 
 #. a line of the question before a device profile is loaded; the alarms follow
 #: crates/coldplate-engine/src/session/requests.rs
@@ -17349,7 +17371,9 @@ msgstr "Unter der Nachricht führt die E-Mail nach der Zeile „Sensoren:“ jed
 
 #. the full name of the button Undo; {0} is the change it takes back
 #. a button that takes the last change back
+#. a button at the top of a fan's page: takes the last change made to this fan back
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/fans-page.slint
 msgid "Undo"
 msgstr "Rückgängig"
 
@@ -17787,6 +17811,10 @@ msgstr "Aktualisieren Sie den Coldplate-Dienst, um den Volumenzähler zu sehen."
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Update the Coldplate service to see what reads each software sensor."
 msgstr "Aktualisieren Sie den Coldplate-Dienst, um zu sehen, was jeden Softwaresensor liest."
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Update the Coldplate service to set a coolant limit above 50 °C (122 °F)."
+msgstr "Aktualisieren Sie den Coldplate-Dienst, um einen Alarmgrenzwert des Kühlmittels über 50 °C (122 °F) einzustellen."
 
 #. on an aquaero's page, where its readings would be
 #: crates/coldplate-engine/src/aquaero.rs
