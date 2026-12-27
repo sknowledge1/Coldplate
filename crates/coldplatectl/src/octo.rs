@@ -412,7 +412,7 @@ pub(crate) fn save_after(
     print("Saved.\n")
 }
 
-pub(crate) fn warn_flow_source() {
+fn warn_flow_source() {
     eprintln!(
         "coldplatectl: a flow source is not confirmed on a device: Coldplate assumes the \
          controller reads the flow as a temperature, 10 l/h as 1 °C"

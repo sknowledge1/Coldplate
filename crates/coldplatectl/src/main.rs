@@ -53,7 +53,7 @@ use crate::before_write::{
 };
 use crate::octo::{
     OctoGuard, diff, dump, get, info, name, restore, retry_save, save_after, set, status,
-    unknown_setup_bits, warn_flow_source,
+    unknown_setup_bits,
 };
 use crate::probe::{blank_status_serial, probe, serial_is_blanked};
 use crate::programs::{DriverPwm, before_write_notice};
@@ -620,23 +620,12 @@ fn writes(command: &Command) -> bool {
         Command::Input { input } => input.contains('='),
         Command::Screen { action } => action.is_some(),
         Command::Quadro { command, .. } => command.writes(),
-        Command::Highflow { command, .. } => matches!(
-            command,
-            highflow::Command::Set { .. }
-                | highflow::Command::CopyEffect { apply: true, .. }
-                | highflow::Command::Name { .. }
-                | highflow::Command::ResetVolume { .. }
-                | highflow::Command::Restore { apply: true, .. }
-        ),
-        Command::Farbwerk360 { command, .. } => matches!(
-            command,
-            farbwerk360::Command::Set { .. }
-                | farbwerk360::Command::CopyEffect { apply: true, .. }
-                | farbwerk360::Command::MoveController { apply: true, .. }
-                | farbwerk360::Command::DuplicateController { apply: true, .. }
-                | farbwerk360::Command::RemoveController { apply: true, .. }
-                | farbwerk360::Command::Restore { apply: true, .. }
-        ),
+        Command::Highflow { command, .. } => {
+            matches!(command, highflow::Command::Restore { apply: true, .. })
+        }
+        Command::Farbwerk360 { command, .. } => {
+            matches!(command, farbwerk360::Command::Restore { apply: true, .. })
+        }
         Command::HomeAssistant { command } => !matches!(command, homeassistant::Command::Status),
         _ => false,
     }
@@ -680,7 +669,6 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
         Command::Quadro { command, .. } => match command {
             quadro::Command::Get { .. }
             | quadro::Command::Dump { .. }
-            | quadro::Command::Curve { apply: false, .. }
             | quadro::Command::Restore { apply: false, .. } => quadro,
             _ if writing => quadro,
             _ => return None,
@@ -688,7 +676,6 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
         Command::Highflow { command, .. } => match command {
             highflow::Command::Get { .. }
             | highflow::Command::Dump { .. }
-            | highflow::Command::CopyEffect { apply: false, .. }
             | highflow::Command::Restore { apply: false, .. } => highflow,
             _ if writing => highflow,
             _ => return None,
@@ -696,10 +683,6 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
         Command::Farbwerk360 { command, .. } => match command {
             farbwerk360::Command::Get { .. }
             | farbwerk360::Command::Dump { .. }
-            | farbwerk360::Command::CopyEffect { apply: false, .. }
-            | farbwerk360::Command::MoveController { apply: false, .. }
-            | farbwerk360::Command::DuplicateController { apply: false, .. }
-            | farbwerk360::Command::RemoveController { apply: false, .. }
             | farbwerk360::Command::Restore { apply: false, .. } => farbwerk,
             _ if writing => farbwerk,
             _ => return None,

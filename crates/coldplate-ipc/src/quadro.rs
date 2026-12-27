@@ -285,13 +285,13 @@ pub fn preview(before: &Settings, changes: &[SettingChange]) -> Result<Preview, 
                 Setting::Led(led, _) => lights[led.index()] = true,
                 _ => {}
             }
-            low |= pump_risk(key, change.value).is_some();
+            low |= pump_risk(key, change.value);
         }
     }
     for fan in Fan::all().filter(|fan| curves[fan.index()]) {
         low |= CurvePoint::all().any(|point| {
             let key = Setting::CurvePower(fan, point);
-            pump_risk(key, settings.get(key)).is_some()
+            pump_risk(key, settings.get(key))
         });
     }
     for led in LedController::all().filter(|led| lights[led.index()]) {
@@ -357,7 +357,7 @@ pub fn preview(before: &Settings, changes: &[SettingChange]) -> Result<Preview, 
         let source = Setting::Source(controller);
         let source_changed = matches!(mode, 1 | 2) && before.get(source) != settings.get(source);
         if switched || calibrated || source_changed {
-            let risky = |setting| pump_risk(setting, settings.get(setting)).is_some();
+            let risky = |setting| pump_risk(setting, settings.get(setting));
             let retained = risky(Setting::MinimumPower(fan))
                 || risky(Setting::HoldMinimumPower(fan))
                 || risky(Setting::MaximumPower(fan))
@@ -1304,6 +1304,41 @@ mod tests {
                 .restore(&device.backup(&invalid).unwrap(), &before)
                 .is_err()
         );
+    }
+
+    #[test]
+    fn values_that_could_stop_a_pump_are_low() {
+        let mut before = settings();
+        for fan in Fan::all() {
+            before.set(Setting::MinimumPower(fan), 3000).unwrap();
+            before.set(Setting::HoldMinimumPower(fan), 1).unwrap();
+            before.set(Setting::FallbackPower(fan), 5000).unwrap();
+            for point in CurvePoint::all() {
+                before.set(Setting::CurvePower(fan, point), 5000).unwrap();
+            }
+        }
+        let second = Setting::MinimumPower(Fan::new(1).unwrap());
+        before.set(second, 1000).unwrap();
+        for (changes, low) in [
+            (&[("fan1.minimum-power", 1999)][..], true),
+            (&[("fan2.maximum-power", 1000)], true),
+            (&[("fan3.fallback-power", 0)], true),
+            (&[("fan4.power", 500)], true),
+            (&[("fan4.power", 3000), ("fan4.curve16.power", 1500)], true),
+            (&[("fan1.hold-minimum-power", 0)], true),
+            (
+                &[("fan1.minimum-power", 2000), ("fan1.curve1.power", 2000)],
+                false,
+            ),
+        ] {
+            let edits: Vec<_> = changes
+                .iter()
+                .map(|&(name, raw)| change(name, raw))
+                .collect();
+            assert_eq!(preview(&before, &edits).unwrap().low, low, "{changes:?}");
+            assert_eq!(checked(&before, &edits, false).is_err(), low, "{changes:?}");
+            assert!(checked(&before, &edits, true).is_ok(), "{changes:?}");
+        }
     }
 
     #[test]
