@@ -9,7 +9,7 @@ use coldplate_proto::octo::{Effect, Hsv, LedRecord};
 use slint::ComponentHandle;
 
 use super::super::{Controller, rgbpx, time_text};
-use super::page::{Group, flow_caution};
+use super::page::{Group, flow_caution, limit_caution};
 use super::{control, output, update_for_pages};
 use crate::{App, D5PageChange, D5Setup, DeviceView, ProfileInfo};
 
@@ -274,7 +274,19 @@ impl Controller {
         setup.profile_chosen = if setup.review { number } else { 0 };
         setup.profile_name = name(snapshot, profile).into();
         setup.page_changes = changes(&before, &after).as_slice().into();
-        setup.page_caution = flow_caution(&before, &after).into();
+        setup.page_caution = [
+            flow_caution(&before, &after),
+            limit_caution(&before, &after),
+        ]
+        .join(" ")
+        .trim()
+        .into();
+        let limit = after.alarm_coolant_limit_centidegrees();
+        setup.alarms.coolant_limit = if limit == before.alarm_coolant_limit_centidegrees() {
+            0
+        } else {
+            limit.into()
+        };
         setup.pump_changes = control::differences(Channel::Pump, &before, &after)
             .as_slice()
             .into();

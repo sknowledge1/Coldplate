@@ -36,11 +36,11 @@ git tag -a vVERSION -m "Coldplate VERSION" && git push origin vVERSION
 python3 tools/release-notes.py VERSION > dist/notes.md
 ```
 
-Use those notes and upload six files together. Choose pre-release during beta.
+Use those notes and upload five files together. Choose pre-release during beta.
 Every file carries the version in its name. The tools take it from
 `Cargo.toml`. Rename nothing by hand:
 
-- `Coldplate-VERSION-x86_64.AppImage`, its `.zsync` and `.cdx.json`
+- `Coldplate-VERSION-x86_64.AppImage` and its `.zsync`
 - `Coldplate-VERSION.flatpak`
 - `Coldplate-VERSION-SHA256SUMS` and its `.minisig`
 
@@ -57,7 +57,7 @@ is the newest. 0.6.1 comes from `maintenance/0.6`, a branch from `v0.6.0`.
 |---|---|
 | [AppImage](../tools/build-appimage.sh) | Keep the glibc ceiling at 2.35 for Ubuntu 22.04 compatibility. Pin the image, archive snapshot, downloads and toolchain. Use a separate target directory. Leave `all-renderers` for benchmarks. |
 | Reproduction | Use the commit time or `SOURCE_DATE_EPOCH`. The Reproduce workflow rebuilds the published tag on GitHub and compares the AppImage with the release's checksums. |
-| Contents | Fallback libraries load only if missing. The [CycloneDX inventory](../tools/appimage-sbom.py) covers all three binaries and bundled Ubuntu libraries. |
+| Contents | Fallback libraries load only if missing. The licence folder holds the notices for all three programs and the copyright file of each bundled Ubuntu library. |
 | [Flatpak](../tools/build-flatpak.sh) | Generate crate sources from `Cargo.lock` for the offline build. |
 | [Smoke test](../tools/smoke-test-package.sh) | Both builds need a desktop. Check all three versions and render `--demo` with fresh and older settings. |
 
