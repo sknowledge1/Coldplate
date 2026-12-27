@@ -69,6 +69,12 @@ writes. Flatpak can miss host programs.
 
 ## The service
 
+The service opens devices and starts automation without a delay by default.
+Upgrading or restoring settings from 0.10.0 or earlier resets even a
+custom start delay to zero.
+To bring it back, set **Service → Start delay in seconds** again.
+The new delay applies the next time the service starts.
+
 Opening the window starts `coldplated`. Closing it leaves the service,
 feeds and automation running. **Quit Coldplate** in the tray stops both.
 Without a tray, use **Service → Stop**. Enable login startup under
@@ -334,7 +340,7 @@ Open one and choose **Ask for This Page**. The device report then names it.
 | OCTO | Only the OCTO imports backups from the Windows software. The Windows software cannot read Coldplate's device backups. |
 | QUADRO | No profile switching, effects beyond the six recorded, or non-temperature feeds. |
 | aquaero 5 and 6 | No general restore, aquabus setup, alarm edits or PID tuning. Fans cannot move to a two-point controller. |
-| aquaero 4 | Readings only, never tried on a real unit. **Set power** is a stored setting, not a measured output. It is for display, logs and notices and controls nothing in Coldplate. See [aquaero 4](devices/guide/aquaero.md#aquaero-4). |
+| aquaero 4 | Readings and [what controls each fan](devices/guide/aquaero.md#what-controls-a-fan), never tried on a real unit. No settings can be changed. **Set power** is a stored setting, not a measured output. It is for display, logs and notices and controls nothing in Coldplate. See [aquaero 4](devices/guide/aquaero.md#aquaero-4). |
 | D5 NEXT | No changes to temperature sources. No flow calibration. No software feeds. Lighting covers only the pump's own LEDs, with 14 effects. The other seven controllers and the LED ranges cannot be changed. |
 | high flow NEXT and farbwerk 360 | No device profiles or software feeds. |
 | AMPINEL | Readings only. The six channel numbers follow report order. Their physical positions are unknown. No alarm or protection settings. |
@@ -357,7 +363,7 @@ For **Restore Previous**, check that current settings still match the last save.
 | OCTO | Use **System**. Check settings, names, pump power and alarm warnings. Another serial or firmware only warns. If Coldplate cannot explain a change, **Import Data** lists the byte offsets and values. Check the target serial before choosing **Import Anyway**. **Cancel** leaves settings and names alone. Import writes settings first and keeps the second flow name. A rename saves pending edits too. Settings alone wait 3.8 s. |
 | OCTO names | On **System**, choose **Review Saved Names**. Use **Older** and **Newer** to compare the current names with a copy or the first names kept for this firmware. **Restore Names and Save** applies the shown changes together. The second flow name and settings stay unchanged. The service keeps the names it replaces. To undo, review that copy. If the window cannot see the copies, check the data folder on **Service**. |
 | Interrupted OCTO change | If the service stopped, restart it. Check settings, pump power and names. If asked, decide which profile to keep first. On **System**, **Retry Save** saves current values and cancels a waiting profile for this OCTO. It does not repeat the change. Review an incomplete import before repeating it. |
-| QUADRO | Under **System**, save or preview Coldplate JSON for the same profile. Names stay. [Preview Backup](devices/guide/quadro.md) lists the address and lighting effects the QUADRO keeps. **Restore Previous** undoes the last settings or names the service wrote for any window or `coldplatectl`, even after restart. A direct write, another profile or other firmware hides it. **Preview Last Service Copy** shows the settings before the last service write. Undo an address there too. Use **RGBpx** to undo the last slot change, also after a restart. |
+| QUADRO | Under **System**, save or preview Coldplate JSON for the same profile. Names stay. [Preview Backup](devices/guide/quadro.md) lists the address and lighting effects the QUADRO keeps. **Restore Previous** undoes the last settings or names the service wrote for any window or the web page, even after restart. A direct write, another profile or other firmware hides it. **Preview Last Service Copy** shows the settings before the last service write. Undo an address there too. Use **RGBpx** to undo the last slot change, also after a restart. |
 | QUADRO XML | Choose **Preview Backup** under **System**. Select a [Windows XML backup](devices/quadro-protocol.md#comparing-backups-from-the-windows-software) for this serial and firmware. Compare current values on the left with the backup on the right. A differing stored profile byte gets a warning. **Dismiss** closes the comparison. XML cannot be applied. |
 | D5 NEXT, high flow NEXT, farbwerk 360 | Under **System**, read again, **Save Backup** or **Preview Backup**, then review and save one page at a time. JSON needs matching device and firmware. Demo files stay in demo. Unknown settings stay untouched. |
 | D5 NEXT | Restore the sensors, pump, fan, alarms, display, lighting or names independently. [Preview Backup](devices/guide/d5next.md) says when unknown settings differ. A coolant limit from a backup counts as a new limit. Choose previous or original settings for this firmware, review and save. Targets and curves need the same source. A pump restore names its lowest output and needs confirmation. So does a flow sensor or correction while the pump follows the flow. Names have their own undo. |
