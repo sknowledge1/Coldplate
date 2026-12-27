@@ -410,7 +410,7 @@ impl Finish {
     }
 }
 
-pub const START_DELAY: u32 = 5;
+pub const START_DELAY: u32 = 0;
 pub const MOST_START_DELAY: u32 = 600;
 pub const WAKE_HOLD: u32 = 15;
 pub const MOST_WAKE_HOLD: u32 = 600;
