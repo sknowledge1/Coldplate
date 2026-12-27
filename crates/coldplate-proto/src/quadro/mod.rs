@@ -12,8 +12,6 @@ mod settings;
 mod status;
 mod templates;
 
-use std::fmt;
-
 pub use bulk::{SoftwareValues, software_sensor_packet};
 pub use names::{NameSlot, Names, NamesError, ParseNameSlotError};
 pub use rgbpx::{LedField, Lighting, SingleColour};
@@ -69,29 +67,8 @@ index_type!(LedController, 8);
 index_type!(LedColour, 6);
 index_type!(LedThreshold, 5);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PumpRisk {
-    pub setting: Setting,
-    pub value: i32,
-}
-
-impl fmt::Display for PumpRisk {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if matches!(self.setting, Setting::HoldMinimumPower(_)) {
-            write!(f, "{} = off lets the output stop", self.setting)
-        } else {
-            write!(
-                f,
-                "{} = {} is below 20 %",
-                self.setting,
-                self.setting.format(self.value)
-            )
-        }
-    }
-}
-
-pub fn pump_risk(setting: Setting, value: i32) -> Option<PumpRisk> {
-    let risky = match setting {
+pub fn pump_risk(setting: Setting, value: i32) -> bool {
+    match setting {
         Setting::MinimumPower(_)
         | Setting::MaximumPower(_)
         | Setting::FallbackPower(_)
@@ -99,6 +76,5 @@ pub fn pump_risk(setting: Setting, value: i32) -> Option<PumpRisk> {
         | Setting::CurvePower(..) => value < PUMP_FLOOR,
         Setting::HoldMinimumPower(_) => value == 0,
         _ => false,
-    };
-    risky.then_some(PumpRisk { setting, value })
+    }
 }
