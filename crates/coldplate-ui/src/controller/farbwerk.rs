@@ -23,7 +23,7 @@ pub(super) struct State {
     backup: Option<backup::Preview>,
     query: u32,
     session: i32,
-    pending: BTreeMap<u32, (String, Settings)>,
+    pending: BTreeMap<u32, (String, Snapshot)>,
     draft: Option<Draft>,
     selected: Option<Led>,
     controls: Rc<VecModel<PropRow>>,
@@ -224,7 +224,7 @@ impl Controller {
         }
     }
 
-    pub(super) fn farbwerk_failure(&mut self, query: u32, message: String) {
+    pub(super) fn farbwerk_failure(&mut self, query: u32, mut message: String) {
         let saved = self.farbwerk.pending.remove(&query);
         let target = self.farbwerk.serial.as_ref();
         let current = match &saved {
@@ -233,12 +233,30 @@ impl Controller {
         };
         if current && let Some(window) = self.window.upgrade() {
             self.farbwerk.draft = None;
-            window.global::<App>().set_farbwerk(FarbwerkSetup {
+            let app = window.global::<App>();
+            if saved.is_some() && !app.get_farbwerk().changes.is_empty() {
+                super::quadro::add_unsent(&mut message);
+            }
+            app.set_farbwerk(FarbwerkSetup {
                 problem: message.into(),
                 ..Default::default()
             });
         } else if saved.is_some() {
             self.problem(&message);
+        }
+    }
+
+    pub(super) fn farbwerk_written(&mut self, serial: &str, query: u32) {
+        let state = &mut self.farbwerk;
+        if state.serial.as_deref() == Some(serial)
+            && state.query == query
+            && state.draft.is_none()
+            && let Some((saving, written)) = state.pending.get(&query)
+            && saving == serial
+        {
+            state.draft = Draft::parse(written.clone()).ok();
+            state.session = state.session.wrapping_add(1);
+            self.show_farbwerk(false);
         }
     }
 
@@ -260,7 +278,7 @@ impl Controller {
             Ok(draft) => draft,
             Err(message) => return self.farbwerk_failure(query, message),
         };
-        if pending.is_some_and(|(_, expected)| draft.before != *expected) {
+        if pending.is_some_and(|(_, written)| written.current().as_ref() != Some(&draft.before)) {
             return self.farbwerk_failure(query,tr("The farbwerk 360 read-back differs from the settings you approved. Read the device again."));
         }
         let saved = self.farbwerk.pending.remove(&query).is_some();
@@ -278,8 +296,16 @@ impl Controller {
         {
             self.farbwerk.backup = None;
         }
-        self.farbwerk.draft = Some(draft);
-        self.farbwerk.session = self.farbwerk.session.wrapping_add(1);
+        self.farbwerk.draft = Some(if let Some(prepared) = self.farbwerk.draft.take() {
+            Draft {
+                previous: draft.previous,
+                undo: draft.undo,
+                ..prepared
+            }
+        } else {
+            self.farbwerk.session = self.farbwerk.session.wrapping_add(1);
+            draft
+        });
         self.show_farbwerk(saved);
     }
 
@@ -300,6 +326,7 @@ impl Controller {
             )
             .into(),
             session: state.session,
+            saving: state.pending.contains_key(&state.query),
             saved,
             previous: draft.previous(state.view, slots).is_some(),
             locked: draft.slot.is_some(),
@@ -536,13 +563,15 @@ impl Controller {
         ) else {
             return;
         };
-        if state.view == DeviceView::Details || !available(&app, state.view) {
+        if state.view == DeviceView::Details
+            || !available(&app, state.view)
+            || state.pending.contains_key(&state.query)
+        {
             return;
         }
         let query = state.query.wrapping_add(1);
-        state
-            .pending
-            .insert(query, (serial.clone(), draft.after.clone()));
+        let written = Snapshot::new(draft.firmware, &draft.after, None);
+        state.pending.insert(query, (serial.clone(), written));
         state.query = query;
         state.draft = None;
         app.set_farbwerk(FarbwerkSetup {

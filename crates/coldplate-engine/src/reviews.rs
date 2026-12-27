@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::collections::btree_map::{Entry, VacantEntry};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 use std::thread::JoinHandle;
 
@@ -31,6 +32,7 @@ pub(crate) fn failure(event: &Event) -> Option<&str> {
         Event::D5NextNames { result, .. } => result.as_ref().err(),
         Event::AquaeroSettings { result, .. } => result.as_ref().err(),
         Event::AquastreamXtSettings { report, .. } => report.as_ref().err(),
+        Event::Aquaero4Names { note, .. } => Some(note).filter(|note| !note.is_empty()),
         _ => None,
     }
     .map(String::as_str)
@@ -93,6 +95,7 @@ struct Job<W> {
     clients: BTreeMap<u64, u32>,
     connection: Weak<()>,
     operation: Operation,
+    written: Arc<AtomicBool>,
     worker: W,
 }
 
@@ -103,6 +106,7 @@ pub(crate) struct Request<'a, T, W> {
     client: u64,
     query: u32,
     operation: Operation,
+    pub written: Arc<AtomicBool>,
 }
 
 impl<T, W> Request<'_, T, W> {
@@ -123,6 +127,7 @@ impl<T, W> Request<'_, T, W> {
             clients: BTreeMap::from([(self.client, self.query)]),
             connection,
             operation: self.operation,
+            written: self.written,
             worker,
         });
         Ok(())
@@ -227,6 +232,7 @@ impl<T, W> Devices<T, W> {
             client,
             query,
             operation,
+            written: Arc::default(),
         }))
     }
 
@@ -304,6 +310,14 @@ impl<T: Clone + Send + 'static, E: Clone + Send + 'static> Requests<T, E> {
         unconfirmed: fn() -> E,
         keep_review: impl Fn(&T) -> bool,
     ) {
+        for (serial, job) in &self.jobs {
+            if job.connection.strong_count() != 0 && job.written.swap(false, Ordering::Relaxed) {
+                answers.extend(job.clients.iter().map(|(&client, &query)| {
+                    let serial = serial.clone();
+                    (client, Event::SettingsWritten { serial, query })
+                }));
+            }
+        }
         let failed = |writing| if writing { unconfirmed() } else { changed() };
         self.poll(
             |worker, writing| {

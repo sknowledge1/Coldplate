@@ -1,0 +1,89 @@
+import { Cells, Label } from "aquaero-parts.slint";
+import { Entry } from "aquaero4.slint";
+import { Aquaero4Alarms } from "state-meters.slint";
+import { DeviceStatus } from "workflow-actions.slint";
+import { Theme } from "theme.slint";
+import { Panel } from "widgets.slint";
+
+export component Aquaero4AlarmPage inherits VerticalLayout {
+    in property <Aquaero4Alarms> page;
+    in property <length> room;
+    property <bool> narrow: root.room < 540px;
+    property <bool> stacked: root.room < 240px;
+    property <[float]> shares: [0.32, 0.19, 0.12, 0.22, 0.15];
+    property <[string]> headings: [
+        @tr("Last reading"), @tr("alarm" => "Trigger"), @tr("Limit"), @tr("Alarm flag")
+    ];
+    spacing: Theme.panel-gap;
+
+    if !root.page.ready: DeviceStatus {
+        text: @tr("Update the Coldplate service to read the aquaero settings.");
+    }
+    if root.page.ready: DeviceStatus {
+        text: root.page.summary;
+        problem: root.page.raised || root.page.off;
+    }
+    if root.page.ready: Panel {
+        title: @tr("Alarm Reporting and Limits");
+        if root.page.off: Label {
+            color: Theme.warning;
+            text: @tr("Alarms are switched off on the aquaero");
+        }
+        VerticalLayout {
+            if !root.narrow: Cells {
+                heading: true;
+                shares: root.shares;
+                name: @tr("Alarm");
+                values: root.headings;
+            }
+            for alarm in root.page.rows: Entry {
+                narrow: root.narrow;
+                stacked: root.stacked;
+                shares: root.shares;
+                headings: root.headings;
+                name: alarm.name;
+                values: [alarm.reading, alarm.trigger, alarm.limit, alarm.reported ? @tr("Reported") : "—"];
+            }
+        }
+        Label {
+            color: Theme.text-dim;
+            text: @tr("Coldplate cannot confirm the scale of the Flow 2 reading or the limits for flow, fill level and wave.");
+        }
+    }
+    if root.page.ready: Panel {
+        title: @tr("Emergency Shutdown");
+        VerticalLayout {
+            Cells {
+                shares: [0.6, 0.4];
+                name: @tr("Wait before shutdown");
+                values: [root.page.wait];
+            }
+            Cells {
+                shares: [0.6, 0.4];
+                name: @tr("Relay switches for");
+                values: [root.page.relay];
+            }
+        }
+        Label {
+            text: @tr("Coldplate cannot tell how the relay is wired. If it connects to the mainboard’s power button, shutdown may fail.");
+        }
+    }
+    if root.page.ready: Panel {
+        title: @tr("Last Alarms");
+        if root.page.history.length == 0: Label { text: @tr("No stored alarms"); }
+        if root.page.history.length > 0: VerticalLayout {
+            for alarm in root.page.history: Cells {
+                shares: [0.6, 0.4];
+                name: alarm.sources;
+                values: [alarm.time];
+            }
+            Label {
+                color: Theme.text-dim;
+                text: @tr("Times come from the aquaero’s clock. The order of the alarms is unconfirmed.");
+            }
+        }
+    }
+    if root.page.ready: DeviceStatus {
+        text: @tr("Coldplate cannot change these settings. No real aquaero 4 was tested.");
+    }
+}

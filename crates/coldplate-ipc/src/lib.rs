@@ -6,6 +6,7 @@ pub mod aquaero;
 pub mod aquastream_xt;
 pub mod assistant;
 mod audio;
+pub mod boot;
 mod choice;
 pub mod collector;
 pub mod curve;
@@ -54,7 +55,7 @@ pub use play::{
 
 include!(concat!(env!("OUT_DIR"), "/messages.rs"));
 
-pub const PROTOCOL: u32 = 74;
+pub const PROTOCOL: u32 = 75;
 pub const CHANGED_NOTICE_SINCE: u32 = 54;
 pub const SPEED_SCALES_SINCE: u32 = 16;
 pub const HOME_CONTROL_SINCE: u32 = 7;
@@ -744,6 +745,7 @@ pub struct AquaeroStatus {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", default)]
 pub struct Aquaero4Status {
+    pub settings_mark: u64,
     pub firmware: String,
     pub hardware: String,
     pub connected: Vec<u8>,
@@ -754,6 +756,20 @@ pub struct Aquaero4Status {
     pub fan_4_measures_flow: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub controllers: Option<Aquaero4Controllers>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub alarms: Option<Aquaero4Alarms>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct Aquaero4Alarms {
+    pub switches: u16,
+    pub word: u16,
+    pub temperatures: [Option<u16>; 6],
+    pub has_limit: [bool; 4],
+    pub shutdown_delay: u8,
+    pub relay_seconds: u8,
+    pub stored: [[u8; 6]; 5],
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -815,6 +831,7 @@ impl From<&coldplate_proto::aquaero4::Status> for Aquaero4Status {
         use coldplate_proto::aquaero4::{Temperature, revision};
 
         Self {
+            settings_mark: status.settings_mark,
             firmware: revision(status.firmware),
             hardware: revision(status.hardware),
             connected: (1..)
@@ -828,8 +845,64 @@ impl From<&coldplate_proto::aquaero4::Status> for Aquaero4Status {
             flow_unit_unconfirmed: status.flow_unit_unconfirmed(),
             fan_4_measures_flow: status.fan_4_measures_flow(),
             controllers: Some(status.into()),
+            alarms: Some(Aquaero4Alarms {
+                switches: status.alarms.switches,
+                word: status.alarms.word(),
+                temperatures: status.sensors.each_ref().map(|s| s.alarm_decidegrees),
+                has_limit: [
+                    status.alarms.flow_limits[0] != 0,
+                    status.alarms.flow_limits[1] != 0,
+                    status.alarms.level_limit != 0,
+                    status.alarms.wave_limit != 0,
+                ],
+                shutdown_delay: status.alarms.shutdown_delay,
+                relay_seconds: status.alarms.relay_seconds,
+                stored: status.alarms.stored,
+            }),
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Aquaero4Rename {
+    pub sensor: usize,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Aquaero4Change {
+    Rename(Vec<Aquaero4Rename>),
+    Restore,
+    Save,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Aquaero4Edit {
+    pub read: u32,
+    pub change: Aquaero4Change,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Aquaero4Outcome {
+    SaveSent,
+    Changed,
+    NotChanged,
+    Unconfirmed,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", default)]
+pub struct Aquaero4Names {
+    pub sensors: Vec<String>,
+    pub previous: Vec<Aquaero4Rename>,
+    pub lost: Vec<Aquaero4Rename>,
+    pub unsaved: bool,
+    pub save_unsure: bool,
+    pub settings_mark: u64,
 }
 
 impl From<coldplate_proto::aquaero::Status> for AquaeroStatus {
@@ -1243,20 +1316,40 @@ mod aquaero4_tests {
         let older: OlderStatus = serde_json::from_value(sent.clone()).unwrap();
         assert_eq!(older.fans, now.fans);
         assert_eq!(older.connected, now.connected);
-        assert!(
-            sent.as_object_mut()
-                .unwrap()
-                .remove("controllers")
-                .is_some()
-        );
+        for added in ["controllers", "alarms", "settings-mark"] {
+            assert!(sent.as_object_mut().unwrap().remove(added).is_some());
+        }
         let received: Aquaero4Status = serde_json::from_value(sent).unwrap();
         assert_eq!(
             received,
             Aquaero4Status {
                 controllers: None,
+                alarms: None,
+                settings_mark: 0,
                 ..now
             }
         );
+    }
+
+    #[test]
+    fn a_disconnected_sensor_keeps_its_alarm_limit_and_the_shutdown_times() {
+        let page = status(|report| {
+            report[0x0A9..0x0AB].copy_from_slice(&425u16.to_be_bytes());
+            report[0x0B7] = 10;
+            report[0x0D6] = 1;
+            report[0x116] = 180;
+            report[0x12D] = 255;
+            report[0x1D8..0x1DA].copy_from_slice(&0x8010u16.to_be_bytes());
+        });
+        assert!(!page.connected.contains(&5));
+        let alarms = page.alarms.unwrap();
+        assert_eq!(
+            alarms.temperatures,
+            [None, None, None, None, Some(425), None]
+        );
+        assert_eq!(alarms.has_limit, [false, true, true, false]);
+        assert_eq!(alarms.word, 16);
+        assert_eq!((alarms.shutdown_delay, alarms.relay_seconds), (180, 255));
     }
 
     #[test]
@@ -1266,7 +1359,8 @@ mod aquaero4_tests {
         for at in [
             0x0BA, 0x0BF, 0x0CB, 0x0DF, 0x0EB, 0x0F6, 0x0FD, 0x108, 0x10E,
         ] {
-            assert_ne!(before, status(|report| report[at] = 7), "{at:#x}");
+            let after = status(|report| report[at] = 7);
+            assert_ne!(before.controllers, after.controllers, "{at:#x}");
         }
     }
 }
