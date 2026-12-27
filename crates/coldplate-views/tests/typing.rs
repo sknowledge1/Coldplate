@@ -193,39 +193,52 @@ fn a_click_still_counts_when_the_page_moves_or_a_question_opens() {
     let (seen, weak) = (Rc::clone(&heard), app.as_weak());
     octo.on_set_fan(move |_, key, value| {
         seen.borrow_mut().push((key.to_string(), value));
+        let app = weak.unwrap();
+        let press = app.global::<Press>();
         let mut fan = fans.row_data(0).expect("the fan");
         if key != "minimum-power" {
-            assert!(!weak.unwrap().global::<Press>().get_held());
+            assert!(!press.get_held());
+            if press.get_follow() != 0 {
+                press.set_second(true);
+                app.global::<Octo>().set_alarm_question("Second".into());
+            }
             return;
         }
         if fan.pump {
-            weak.unwrap()
-                .global::<Octo>()
-                .set_alarm_question("Review".into());
+            press.set_second(false);
+            app.global::<Octo>().set_alarm_question("Review".into());
         } else {
             (fan.min_power, fan.can_stop, fan.pump) = (value, value == 0, value == 0);
             fans.set_row_data(0, fan);
         }
     });
     let seen = Rc::clone(&heard);
-    octo.on_set_pump(move |_, on| seen.borrow_mut().push(("pump".into(), on.into())));
-    let seen = Rc::clone(&heard);
     octo.on_copy_fan_to_profiles(move |_| seen.borrow_mut().push(("copy".into(), 0)));
+    let (seen, weak) = (Rc::clone(&heard), app.as_weak());
+    octo.on_confirm_alarm_change(move || {
+        seen.borrow_mut().push(("yes".into(), 0));
+        let app = weak.unwrap();
+        app.global::<Octo>().set_alarm_question("".into());
+        let press = app.global::<Press>();
+        press.set_follow(press.get_waiting());
+        press.set_waiting(0);
+    });
+    let weak = app.as_weak();
+    octo.on_cancel_alarm_change(move || {
+        let app = weak.unwrap();
+        app.global::<Octo>().set_alarm_question("".into());
+    });
     show(&app, Page::Fans);
     let hold = "Never go below the minimum";
-    for (typed, label, key, confirmed) in [
-        ("2000", hold, "hold-minimum-power", true),
-        ("0", hold, "hold-minimum-power", true),
-        ("3000", "Power preset", "mode", false),
-        ("3100", hold, "hold-minimum-power", true),
-        ("3200", "This output drives a pump", "pump", true),
-        (
-            "3300",
-            "Copy to the Other Device Profiles\u{2026}",
-            "copy",
-            true,
-        ),
-        ("3400", "Power preset", "mode", true),
+    let copy = "Copy to the Other Device Profiles\u{2026}";
+    let (yes, no, round) = ("\t ", "\u{1b}", "\t\t\t\u{19}\n");
+    for (typed, label, keys, last, expected) in [
+        ("2000", hold, "", "", "hold-minimum-power"),
+        ("0", hold, "", "", "hold-minimum-power"),
+        ("3000", "Power preset", no, "", ""),
+        ("3100", hold, yes, round, "yes hold-minimum-power yes"),
+        ("3200", copy, yes, "", "yes copy"),
+        ("3300", "Power preset", yes, no, "yes mode"),
     ] {
         let field = ElementHandle::find_by_accessible_label(&app, "Minimum power in %")
             .nth(1)
@@ -242,19 +255,16 @@ fn a_click_still_counts_when_the_page_moves_or_a_question_opens() {
         }
         type_in(&app, typed);
         click(&app, target);
-        let number = (
-            "minimum-power".to_string(),
-            typed.parse().expect("a number"),
-        );
-        let press = app.global::<Press>();
-        if !octo.get_alarm_question().is_empty() {
-            assert_eq!(heard.borrow().as_slice(), std::slice::from_ref(&number));
-            octo.set_alarm_question("".into());
-            press.set_follow(if confirmed { press.get_waiting() } else { 0 });
-        }
+        type_in(&app, keys);
         update_timers_and_animations();
-        let mut expected = vec![number];
-        expected.extend(confirmed.then(|| (key.to_string(), 0)));
-        assert_eq!(heard.borrow_mut().drain(..).collect::<Vec<_>>(), expected);
+        if !last.is_empty() {
+            assert_eq!(octo.get_alarm_question(), "Second");
+            type_in(&app, last);
+        }
+        assert_eq!(octo.get_alarm_question(), "");
+        let heard: Vec<_> = heard.borrow_mut().drain(..).collect();
+        assert_eq!(heard[0], ("minimum-power".into(), typed.parse().unwrap()));
+        let names: Vec<_> = heard[1..].iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(names.join(" "), expected);
     }
 }

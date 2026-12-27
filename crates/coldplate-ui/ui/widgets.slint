@@ -207,6 +207,7 @@ export component ListKeys inherits FocusScope {
 
 export component DialogKeys inherits FocusScope {
     callback cancel();
+    callback tab() -> bool;
     focus-on-click: false;
     focus-on-tab-navigation: false;
     key-pressed(event) => {
@@ -214,26 +215,8 @@ export component DialogKeys inherits FocusScope {
             root.cancel();
             return accept;
         }
+        if (event.text == Key.Tab || event.text == Key.Backtab) && root.tab() { return accept; }
         reject
-    }
-}
-
-export global Press {
-    out property <int> count;
-    out property <length> x;
-    out property <length> y;
-    in-out property <bool> held;
-    in-out property <bool> asking;
-    in property <bool> second;
-    in-out property <int> waiting;
-    in property <int> follow;
-    public function at(x: length, y: length) {
-        root.x = x;
-        root.y = y;
-        root.count += 1;
-    }
-    public pure function outside(place: Point, width: length, height: length) -> bool {
-        return root.x < place.x || root.y < place.y || root.x > place.x + width || root.y > place.y + height;
     }
 }
 
@@ -478,8 +461,8 @@ export component NavHeader inherits Rectangle {
         root.clicked();
     }
 
-    touch := TouchArea {
-        clicked => {
+    touch := PressArea {
+        landed => {
             exit.leave();
         }
     }
@@ -1245,6 +1228,26 @@ export global Units {
             return Math.clamp(Math.round(shown * 600 * 3.785411784 / 10000), 0, 3000);
         }
         return Math.clamp(shown, 0, 3000);
+    }
+}
+
+export global Press {
+    out property <int> count;
+    out property <length> x;
+    out property <length> y;
+    in-out property <bool> held;
+    in-out property <bool> asking;
+    in property <bool> second;
+    in-out property <bool> by-keys;
+    in-out property <int> waiting;
+    in property <int> follow;
+    public function at(x: length, y: length) {
+        root.x = x;
+        root.y = y;
+        root.count += 1;
+    }
+    public pure function outside(place: Point, width: length, height: length) -> bool {
+        return root.x < place.x || root.y < place.y || root.x > place.x + width || root.y > place.y + height;
     }
 }
 
