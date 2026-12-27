@@ -1,7 +1,8 @@
 use std::fs;
 use std::io;
 use std::path::Path;
-use std::sync::Weak;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Weak};
 use std::thread;
 use std::time::Duration;
 
@@ -31,6 +32,7 @@ struct Write {
     firmware: u16,
     before: Settings,
     after: Settings,
+    written: Arc<AtomicBool>,
 }
 
 impl Watch {
@@ -66,6 +68,7 @@ impl Watch {
                 firmware: review.firmware,
                 before,
                 after,
+                written: Arc::clone(&request.written),
             })
         } else {
             None
@@ -188,6 +191,7 @@ fn run(
             .map_err(|e| format!("{} {e}", uncertain()))?;
         fs::rename(path.with_extension("pending"), &path)
             .map_err(|e| format!("{} {e}", uncertain()))?;
+        write.written.store(true, Ordering::Relaxed);
         thread::sleep(SAVE_DELAY);
         check(&mut device, &write.after).map_err(|_| uncertain())?;
         #[expect(

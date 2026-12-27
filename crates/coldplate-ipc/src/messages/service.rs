@@ -170,6 +170,10 @@ enum Event {
     Devices {
         devices: Vec<SeenDevice>,
     },
+    SettingsWritten {
+        serial: String,
+        query: u32,
+    },
     ReadAgain {
         serial: String,
     },
