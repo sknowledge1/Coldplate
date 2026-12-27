@@ -1,3 +1,4 @@
+pub const D5_NEXT_ALARM_RANGE_SINCE: u32 = 74;
 pub const D5_NEXT_NAMES_SINCE: u32 = 72;
 pub const D5_NEXT_SENSORS_SINCE: u32 = 71;
 pub const D5_NEXT_SETUP_SINCE: u32 = 69;

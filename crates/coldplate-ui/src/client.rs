@@ -9,7 +9,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use coldplate_ipc::{Event, MOST_EVENT_LINE, Request, read_message, service_start, write_message};
+use coldplate_ipc::{
+    Event, MOST_EVENT_LINE, Request, package, read_message, service_start, write_message,
+};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Incoming {
@@ -61,7 +63,6 @@ impl Backend for Client {
     }
 }
 
-const RETRY_INTERVAL: Duration = Duration::from_millis(700);
 const START_PATIENCE: Duration = Duration::from_secs(15);
 const SETTLED: Duration = Duration::from_secs(60);
 
@@ -102,15 +103,17 @@ fn run(
     let mut watched = false;
     let mut helper: Option<Child> = None;
     let mut awaited: Option<Instant> = None;
+    let mut started: Option<Instant> = None;
     loop {
         if serial.is_some() && *wish.lock().unwrap_or_else(PoisonError::into_inner) == Wish::Stopped
         {
-            thread::sleep(RETRY_INTERVAL);
+            thread::sleep(service_start::RETRY);
             continue;
         }
         match UnixStream::connect(&path) {
             Ok(stream) => {
                 awaited = None;
+                started = None;
                 if let Some(mut child) = helper.take() {
                     let _ = child.kill();
                     let _ = child.wait();
@@ -158,6 +161,8 @@ fn run(
                     let launch = launch_service(safe_mode);
                     launched = !matches!(launch, Launch::Stopping);
                     watched = matches!(launch, Launch::Watched);
+                    started =
+                        (!matches!(launch, Launch::Stopping | Launch::Failed)).then(Instant::now);
                     if launched {
                         awaited = Some(Instant::now() + START_PATIENCE);
                     } else {
@@ -183,7 +188,7 @@ fn run(
                 }
             }
         }
-        thread::sleep(RETRY_INTERVAL);
+        thread::sleep(service_start::pause(started, Instant::now()));
     }
 }
 
@@ -287,6 +292,7 @@ pub enum Launch {
     Direct,
     Watched,
     Stopping,
+    Failed,
 }
 
 pub fn launch_service(safe_mode: bool) -> Launch {
@@ -301,7 +307,7 @@ pub fn launch_service(safe_mode: bool) -> Launch {
         command.args(["coldplated", "run"]);
         command
     } else {
-        let mut command = Command::new(service_start::beside());
+        let mut command = package::own_program(service_start::beside());
         command.arg("run");
         command
     };
@@ -323,7 +329,7 @@ pub fn launch_service(safe_mode: bool) -> Launch {
         }
         Err(error) => {
             eprintln!("coldplate: cannot start the Coldplate service: {error}");
-            Launch::Direct
+            Launch::Failed
         }
     }
 }

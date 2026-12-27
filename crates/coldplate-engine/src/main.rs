@@ -68,6 +68,7 @@ enum Command {
 }
 
 fn main() -> ExitCode {
+    update::keep_mount_to_itself();
     let report = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |panic| {
         report(panic);
@@ -90,7 +91,7 @@ fn main() -> ExitCode {
             if supervise::wanted(safe_mode) {
                 supervise::run().map_err(Into::into)
             } else {
-                package::leave_mount();
+                package::leave_mount(update::keep_files_here);
                 let tried = !safe_mode
                     && update::trial::run(socket.as_deref()).unwrap_or_else(|error| {
                         eprintln!("coldplated: cannot try this version first: {error}");

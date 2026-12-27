@@ -49,7 +49,6 @@ modules:
         ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/io.github.sknowledge1.Coldplate-white.svg
       - install -Dm644 assets/icons/flow-window/symbolic/hicolor/symbolic/apps/io.github.sknowledge1.Coldplate-symbolic.svg
         ${FLATPAK_DEST}/share/icons/hicolor/symbolic/apps/io.github.sknowledge1.Coldplate-symbolic.svg
-      - install -Dm644 packaging/udev/70-coldplate.rules ${FLATPAK_DEST}/share/coldplate/udev/70-coldplate.rules
       - install -Dm644 LICENSE ${FLATPAK_DEST}/share/licenses/${FLATPAK_ID}/LICENSE
       - install -Dm644 THIRD-PARTY-NOTICES.md ${FLATPAK_DEST}/share/licenses/${FLATPAK_ID}/THIRD-PARTY-NOTICES.md
       - install -Dm644 crates/coldplate-ui/ui/fonts/LICENSE-NotoSans.txt
@@ -60,12 +59,10 @@ modules:
         skip:
           - target
           - dist
-          - private
           - .flatpak-builder
           - packaging/flatpak/build
           - packaging/flatpak/repo
           - packaging/appimage/build
           - .claude
-          - customer_uses
           - internal_use
       - generated/cargo-sources.json

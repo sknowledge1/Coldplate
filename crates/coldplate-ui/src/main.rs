@@ -661,7 +661,7 @@ pub fn start_again() -> std::io::Error {
     use std::os::unix::process::CommandExt as _;
 
     match std::env::current_exe() {
-        Ok(program) => std::process::Command::new(program)
+        Ok(program) => package::own_program(program)
             .args(std::env::args_os().skip(1).filter(|word| word != "--login"))
             .exec(),
         Err(error) => error,
@@ -685,7 +685,7 @@ fn run_service() {
             return;
         }
     }
-    let error = std::process::Command::new(coldplate_ipc::service_start::beside())
+    let error = package::own_program(coldplate_ipc::service_start::beside())
         .arg("run")
         .exec();
     eprintln!("coldplate: cannot start the service: {error}");
@@ -699,6 +699,7 @@ fn parse_instance(serial: &str) -> Result<String, String> {
 }
 
 fn main() -> Result<(), slint::PlatformError> {
+    coldplate_engine::update::keep_mount_to_itself();
     let token = activation::from_environment();
     let cli = Cli::parse();
     let other = matches!(
