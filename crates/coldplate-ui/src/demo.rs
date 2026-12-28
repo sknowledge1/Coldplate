@@ -1106,6 +1106,14 @@ fn demo_flow_meter() -> coldplate_proto::highflow_usb::Status {
 
 fn demo_aquaero4_report() -> [u8; coldplate_proto::aquaero4::STATUS_REPORT_LEN] {
     let mut report = coldplate_proto::aquaero4::made_up(19);
+    report[0x08F..0x091].copy_from_slice(&509u16.to_be_bytes());
+    if std::env::var("COLDPLATE_DEMO_AQUAERO4").as_deref() == Ok("second-flow") {
+        report[0x021..0x02C].copy_from_slice(b"Second loop");
+        report[0x02C..0x037].copy_from_slice(b"First meter");
+        report[0x08D..0x08F].copy_from_slice(&550u16.to_be_bytes());
+        report[0x0C9] = 254;
+        report[0x0D3] = 2;
+    }
     report[0x179] = 0x29;
     report[0x183] = 37;
     report[0x195..0x197].copy_from_slice(&400u16.to_be_bytes());
