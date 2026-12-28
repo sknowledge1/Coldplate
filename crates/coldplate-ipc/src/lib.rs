@@ -757,6 +757,8 @@ pub struct Aquaero4Aquabus {
 pub struct Aquaero4Status {
     pub settings_mark: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub profile: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub aquabus: Option<Aquaero4Aquabus>,
     pub firmware: String,
     pub hardware: String,
@@ -844,6 +846,7 @@ impl From<&coldplate_proto::aquaero4::Status> for Aquaero4Status {
 
         Self {
             settings_mark: status.settings_mark,
+            profile: Some(status.profile),
             aquabus: Some(Aquaero4Aquabus {
                 pumps: status.aquabus.pumps.map(|pump| pump.is_some()),
                 tubemeter: status.aquabus.level_mm.is_some(),
@@ -1343,7 +1346,7 @@ mod aquaero4_tests {
         let older: OlderStatus = serde_json::from_value(sent.clone()).unwrap();
         assert_eq!(older.fans, now.fans);
         assert_eq!(older.connected, now.connected);
-        for added in ["controllers", "alarms", "settings-mark"] {
+        for added in ["controllers", "alarms", "settings-mark", "profile"] {
             assert!(sent.as_object_mut().unwrap().remove(added).is_some());
         }
         let received: Aquaero4Status = serde_json::from_value(sent).unwrap();
@@ -1353,6 +1356,7 @@ mod aquaero4_tests {
                 controllers: None,
                 alarms: None,
                 settings_mark: 0,
+                profile: None,
                 ..now
             }
         );
