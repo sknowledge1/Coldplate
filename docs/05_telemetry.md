@@ -16,7 +16,8 @@ before the first report, run this before starting the service or window:
 | Native | `coldplatectl telemetry off` |
 
 Use `status` to check or `on` to resume. Demo and collector never report.
-AppImage and Flatpak share the choice. A custom `COLDPLATE_FOLDER` has its own.
+Update checks
+are separate. AppImage and Flatpak share the choice. A custom `COLDPLATE_FOLDER` has its own.
 
 ### Before upgrading from 0.6.1 or earlier
 
@@ -31,7 +32,8 @@ mkdir -p "$folder" && touch "$folder/off"
 
 ## What goes into a report
 
-- Each Aqua Computer model seen over USB, once. AMPINEL, aquaduct and tubemeter
+- Each Aqua Computer model seen over USB, once. Devices on aquabus alone may be
+  missing. AMPINEL, aquaduct and tubemeter
   count as `other`. An empty list gives `none`, a failed search may give `unknown`.
 - Linux distribution, desktop, kernel without custom build names and Coldplate
   version, each with up to three version numbers.

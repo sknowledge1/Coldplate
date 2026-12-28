@@ -71,6 +71,7 @@ Decoded at best. Names from #8, flow measurements from PR 34.
 | Offset | Observations |
 |---|---|
 | `0x07/0B` | Unknown 1000 and 100 |
+| `0x0F` | Always 0 in two recordings of 1017, no settings checksum as on OCTO |
 | `0x14` | Uptime in 0.1 s, four bytes, seen on 1017 |
 | `0x18` | Possible start count, four bytes (246) |
 | `0x23..2E`, `0x2F..3E` | Fluctuating raw values perhaps, then eight `0x7FFF` (software sensors?) |
@@ -118,7 +119,7 @@ Read, bytes except the page mask and chart words.
 | Offset | Encoding and evidence |
 |---|---|
 | `0x02B/02D` | Internal/external offsets, aqdctl ±15 °C. Internal +1.00 recorded, −0.50 read `FF CE`. External −0.80 → −1.30 read |
-| `0x02F/030` | Coolant byte 0 DP Ultra, 1 distilled water. Connector byte 0 wider than 7 mm, 1 narrower. Read, others open |
+| `0x02F/030` | Coolant byte 0 DP Ultra, 1 distilled water. Connector byte 0 wider than 7 mm, 1 narrower, others open. At 17.9 l/h a [real meter](https://github.com/sknowledge1/virtual_devices/tree/main/fixtures/highflow-1017) on 1017 read about 4% more with coolant 1 and 8% less with connector 1, in both `0x51` and `0x53` |
 | `0x031 + 2i` | Ten signed corrections ±5000, both endpoints (±50) recorded. 0.01% per aqdctl, its later recording and HighFlowNext code. HighFlowNext's specification alone says 0.1% |
 | `0x045 + 2i` | Recorded factory points 20/30/50/70/100/125/150/200/250/300 l/h. The Windows software offers 0..750 l/h (range unrecorded). Coldplate requires increasing points as seen, **assuming** interpolation. Other counts open |
 | `0x290` | Signed conductivity offset ±50.0 µS/cm, HighFlowNext reports 12.3 |
@@ -183,6 +184,9 @@ Other unknown bytes: `0x005`, `0x007..008`, `0x00B..00E`,
 `0x011..014` (`02 BC 02 58`, 700/600), `0x026`, `0x28C`, `0x28E..28F`,
 `0x296` (zero), `0x29C` and `0x2A7` (1, OCTO profile position).
 A language field is possible given the German alarm screen.
+
+To a virtual meter the Windows software sent command `020B`, value 0, about every
+15 s, meaning **open**. Coldplate does not.
 
 ## Names report `0x08`
 

@@ -72,7 +72,7 @@ log lacks a crash, try `journalctl --user -u 'coldplated*'`.
 | Event | What to expect |
 |---|---|
 | Service stops | Device curves continue. OCTO software sensors expire after 15 s, then fans take their fallback power. A normal stop returns linked output offsets below 0 and scales below 1 to neutral. Other overrides stay, after a crash all of them. |
-| Crash or hang | Check cooling. The service restarts within seconds, after a hang in 90 s. After five failures in five minutes it stays off until you choose **Start**. Without systemd only an open window restarts it. It does not restart in safe mode. |
+| Crash or hang | Check cooling. The service restarts within seconds, after a hang in 90 s. After five failures in five minutes it stays off until you choose **Start**. Without systemd only an open window restarts it, unless it crashed within a minute of that start. It does not restart in safe mode. |
 | Power loss | An OCTO can start with old settings. |
 | Safe mode | Monitoring, automation and audio analysis stay off across starts. Check fallback power, then switch each on again. Ending safe mode alone leaves them off. |
 
@@ -122,7 +122,8 @@ starts is fine. Use one account. The service, and others in your account, keep
 running after logout. Opening programs and sharing an X11 screen may fail.
 
 Turn it off with **Remove Startup** before you change packages or move the
-AppImage, then restart.
+AppImage, then restart. Turn login start back on if you want it. If setup was
+interrupted, turn it off and try again.
 
 **By hand**, set up the [unit](#the-systemd-unit) and group access:
 
@@ -157,7 +158,9 @@ update choose **Allow Access** again.
 
 **Open Separately** on **Service** controls a second OCTO with its own settings,
 profiles and backups. Closing its window leaves control running. **Stop** on its
-own **Service** page ends it. Give each web page its own port.
+own **Service** page ends it, stopping the main service stops them all. Give each
+web page its own port. Finish alarm recovery before switching OCTOs. A second
+service waiting for the OCTO pauses its automation and exports.
 
 To replace an OCTO:
 
@@ -176,7 +179,8 @@ one. An alarm switched off stays with its OCTO: reconnect that unit to recover i
 
 Settings, names, profiles and saves wait during recovery. Software sensors and
 new overrides pause until settings and names are checked. After about 15 s
-without values, outputs take their fallback power.
+without values, outputs take their fallback power. A reconnect clears unfinished
+edits, an OCTO restart pending saves.
 
 | If you see | What to do |
 |---|---|
@@ -191,7 +195,8 @@ without values, outputs take their fallback power.
 **Testing a data source is live** and can trigger a shutdown. See
 [automation](02_automation-behaviour.md) for profiles, alerts, logs and exports.
 A dash means no value. Zero can be a real reading. Check the cooling if a
-powered fan shows no speed. If a save is uncertain, check the device and choose
+powered fan shows no speed. After every change, check cooling and the affected
+outputs. If a save is uncertain, check the device and choose
 **Read Again** before retrying. **Help → Report a Bug** sends nothing until you
 submit it. Check the text first.
 
@@ -204,9 +209,11 @@ submit it. Check the text first.
 - **Undo** takes back the last setting changed on this fan's page. Any later
   change on the fan pages ends it.
 - On a power preset an override's input offset also changes the output.
+- A profile also holds calibration, alarms and signal output.
 - Loading a profile through the tray, a rule or a hotkey does not ask about
   pumps. The event log names them. **Put Profile N Back** does neither. Check
-  for lower power before copying fan settings between profiles.
+  for lower power before copying fan settings between profiles. The speed alarm
+  switch stays separate.
 - On firmware 1020 the OCTO's own flow and the Linux reading differ by a factor
   of ten. Which is right is not confirmed. Compare with a known flow before
   setting an alarm.
@@ -295,7 +302,7 @@ do not rely on a power cycle to undo it.
 - **The window cannot undo a direct write.** Restore the copy kept in
   `before-write` in Coldplate's folder. `--no-keep` skips it. The service's copies
   are in the `octo-…` folder: `-requested.bin` after your edits, `-automatic.bin`
-  after automatic changes.
+  after automatic changes, 20 per kind. Automatic changes go ahead without one.
 - Unexplained raw changes need `--unknown-bytes`. Keep `input-01.bin` beside the
   settings file.
 - `profile`, `input` and `hotkey` bypass pump marks. `set profile=2` changes only
@@ -303,9 +310,11 @@ do not rely on a power cycle to undo it.
 - A raw high flow NEXT restore needs `--force` for risky signal, standby, USB
   current and alarm changes. **It writes other alarm changes without it** and can
   change the address.
-- `first-led` starts at 0 here, at 1 in the window.
+- `first-led` and farbwerk 360 outputs start at 0 here, at 1 in the window. On
+  QUADRO Scanner and Blinking `colour1` is the background.
 - `override --clear-all` frees an OCTO unplugged before a switch. Connect only
-  that one and stop the service. It needs firmware 1017 or later.
+  that one and stop the service, which puts its own overrides back when it starts.
+  It needs firmware 1017 or later.
 - Finish recovery before downgrading. Older versions ignore a pending save.
 
 ### Pump marks

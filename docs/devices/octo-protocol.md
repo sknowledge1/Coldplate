@@ -43,7 +43,7 @@ Coldplate requires ≥327 bytes and firmware ≥1000.
 
 - `0x03`, 4 bytes: serial, two words in decimal, `AAAAA-BBBBB`
 - `0x07`: always 1000, **assumed** hardware revision from position
-- `0x0D`: firmware
+- `0x0D`: firmware. The USB descriptors of 1020 and 1021 are identical
 - `0x0F`: settings CRC, sometimes stale ([Saving](#saving))
 - `0x14`, 4 bytes: uptime, 0.1 s (185.9 s three minutes after cold boot)
 - `0x18`, 4 bytes: start count, rose each computer start
@@ -311,10 +311,11 @@ checksum or reply observed. Windows software, simulated OCTO:
 - 0..3: `0B`, record index 0..11 (seen 0, 1, 6), LED count 1..90 (seen 15, 24), zero
 - `4 + 4n`: 90 slots of zero, green, red, blue from the controller's first LED. Unused slots and the first packet are zero.
 - Settled white: `00 D8 FE A0` at 100%, `00 36 3A 2E` at 50% panel brightness. Strip brightness made no difference.
-- Sampling: top/bottom left to right, sides top down, reversible. 1920 × 1080 gave a 240 × 135 grid, 15% depth 20 rows or 36 columns. Black cells did not lower the mean.
+- Sampling: top/bottom left to right, sides top down, reversible. 1920 × 1080 gave a 240 × 135 grid, 15% depth 20 rows or 36 columns. Black cells did not lower the mean. Levels up to `202020` count as black.
+- Black bars are measured from the left and top edges, then cut from both sides. Bars of 33% (left) and 20% (top) were cut, 40% and 27% were not.
 - Closing the window left streaming active. Changing effect stopped it without a final packet.
 
-Exact colour curves, averaging, bar detection and smoothing are **open**.
+Exact colour curves, averaging and smoothing, and the exact limits for bars, are **open**.
 [Coldplate's fit](../../crates/coldplate-engine/src/session/screen.rs) matched
 18 greys in a Linux guest. Physical LEDs, real portals and Flatpak capture are
 untested.

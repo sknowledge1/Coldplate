@@ -121,7 +121,8 @@ says what to check before you change anything.
 
 ### Try the demo
 
-Add `--demo` to either command for simulated devices. The demo sends no telemetry.
+Add `--demo` to the AppImage, or run `flatpak run io.github.sknowledge1.Coldplate --demo`. The
+devices are simulated and the demo sends no telemetry.
 
 ## Remote
 

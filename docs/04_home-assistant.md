@@ -25,7 +25,10 @@ the same switch to stop the API and discovery. Check it with
 - **Answer Home Assistant in other private networks too** admits other private or
   link-local peers. WireGuard, tun and PPP need it. TAP or address rewriting can
   appear local. `100.64.0.0/10` never qualifies.
+- With the web page or that permission on, it also listens on other private and
+  link-local interfaces.
 - Open the port on the host for the LAN only. Close it when both switches are off.
+  The CLI status does not check the firewall.
 - **Announce Coldplate on this network** is off by default and needs UDP 5353. The
   service advertises `_coldplate._tcp.local.` on the default route's private IPv4
   network, with TXT `id` (instance) and `api=1`. The integration checks the signed
@@ -42,6 +45,7 @@ the same switch to stop the API and discovery. Check it with
 | `POST /api/1/alive` | Signed `{"number":"<1 to 64 hex digits>"}` request. Returns `{"ok":true}` and echoes the number immediately on the stream. |
 | `POST /api/1/command` | Signed [command](#commands) and result |
 
+Responses carry `Cache-Control: no-store` and no CORS headers.
 Use `application/json` except `text/event-stream` for events.
 Within a major version ignore added fields. Treat unknown kinds or units as plain
 sensors.
@@ -110,7 +114,8 @@ Checks run in order.
 ```
 
 `devices` includes the OCTO seen since startup once assigned an ID.
-`scopes` includes `read` and optionally `control` and `values`.
+`scopes` includes `read` and optionally `control` and `values`. Serial numbers, paths and host names stay
+local.
 
 ### catalogue
 

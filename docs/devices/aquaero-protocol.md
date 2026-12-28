@@ -319,8 +319,8 @@ again whenever it has fallen to 0%. It says a first point above 0% turns the wai
 off. This unit still waited with point 1 at 20%.
 
 Below Start the curve may hold point 1's output. The Windows software showed in
-#144, for fans 5–7 on software 6: “At 16.6 °C below Start, curve output 20% gave
-36/20/20%.”
+#144, for fans 5–7 on software 6, that at 16.6 °C below Start, curve output 20% gave
+36/20/20%.
 
 ### Fallback on a PID controller
 

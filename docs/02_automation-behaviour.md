@@ -108,7 +108,8 @@ Existing fan overrides can still follow input values. Virtual sensors keep their
 last value on pages, but devices stop receiving them. A positive output action
 can run as soon as it is switched on again.
 
-**Maintenance mode** pauses all five parts. Check fallback power before using it.
+**Maintenance mode** pauses input values, virtual sensors, output actions, global
+profiles and hotkeys. Check fallback power before using it.
 For 60 s after it ends, output actions calculate without acting, and a rise in
 that minute is used up.
 
@@ -116,7 +117,7 @@ that minute is used up.
 
 Loading the active profile does nothing without **Load It Again**. With automatic
 switching on, the first rule whose conditions all hold wins and manual choices are
-blocked. Otherwise the default loads.
+blocked. Otherwise the default loads, unless set to keep the active one.
 
 **A default profile without a device action writes nothing.** After a rule that
 loaded a device profile, the OCTO keeps those settings, even if the water gets
@@ -140,7 +141,8 @@ After adding a hotkey or changing its keys, choose **Ask the desktop for these
 keys** again. The desktop can keep old keys, which do nothing. Bind a command by
 name, as changing the keys changes the ID. A press tries every action in order. A
 second press repeats those that worked. A hotkey from an old file can still load
-a device profile itself. It can only be removed, not edited.
+a device profile itself. To edit it, remove that action first. You cannot add it
+back.
 
 ## E-mail and MQTT
 
@@ -148,6 +150,7 @@ Passwords are stored in clear text in `accounts.json`. Protect backups and synce
 copies. Changing the server or user name removes the password, and messages can
 fail until you enter it.
 
+- **Tests really send.** MQTT tests go to `coldplate/test`.
 - Automatic mail uses TLS on port 465 and STARTTLS elsewhere if offered. Without
   it, automatic login is limited to loopback. Choose TLS or required STARTTLS to
   enforce protection. **Not protected** can expose credentials.
@@ -167,14 +170,14 @@ replacing anything. **Import Page replaces** the elements, name and grid,
 elsewhere: check each source after an import.
 
 - Shift+arrow resizes, Shift+F10 opens the layer menu, Ctrl+D duplicates, Delete
-  removes without asking. If focus is outside the selection, they first select
-  only the focused element.
+  removes without asking. If focus is outside the selection, arrows, Shift+arrow
+  and Delete first select only the focused element.
 - Deleting a device's starting page prevents its automatic return. **System** on
   the device adds another, for the OCTO **Settings**.
 - A `.page` file holds a `ColdplateElement` per item, which other software may
   ignore. One unit is one logical pixel. Drawings lose levels beyond 32.
-- **A page on the desktop reacts to clicks on icons hidden below it**, right-clicks
-  included.
+- **Clicks on a desktop page, right-clicks too, can activate icons hidden below
+  it.**
 
 ## Logs
 

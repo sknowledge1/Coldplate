@@ -125,7 +125,8 @@ no reservation.
 - **Answers.** The service checks each answer a client sends against the
   device, both reports, names, marks and current risks. The questions are in
   [`asks.rs`](../crates/coldplate-engine/src/session/asks.rs). An immediate
-  signal output risk always needs its own answer. Imports, restores and
+  signal output risk always needs its own answer. An override that could slow a pump
+  is refused without `confirmed`. Imports, restores and
   profile loads have their own checks.
 - **Imports.** Refuse wrong formats, missing data and bad checksums. Another
   serial or firmware only warns. A checksum cannot prove origin. Count a curve

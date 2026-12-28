@@ -26,6 +26,7 @@ through fan 4 speed. Later fields may be absent. Lengths:
 Fields:
 
 - `0x03/0D/14/18`: serial (4 bytes), firmware, uptime and starts (4 bytes each). Ticks of 0.1 s assumed, 33068 → 3306.8 s in the 1028 capture
+- `0x0F`: equals the settings checksum in a [1034 recording](https://github.com/sknowledge1/virtual_devices/tree/main/fixtures/quadro-1034)
 - `0x34 + 2n`, `0x3C + 2n`: four physical and sixteen software temperatures, disconnected `0x7FFF`. Software unit bytes at `0x5C + n`
 - `0x6C/6E`: 12 V supply (0.01 V), flow (0.1 l/h, kernel `fan5_input` unchanged in dL/h)
 - `0x70 + 13n`, n=0..3: output, voltage (0.01 V), current (mA), power (0.01 W), rpm, flags byte at +12. One #144 probe matched the [aquaero](aquaero-protocol.md)

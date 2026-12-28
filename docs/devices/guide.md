@@ -93,8 +93,8 @@ old state could hold the relay.
 
 - Save fan settings only with a fan attached. A pump or flow sensor must never be on that connector during a
   change.
-- Target, curve and flow modes may stop the pump. The review names the lowest output the change allows. A
-  preset below the minimum is not raised to it.
+- Target, curve and flow modes may stop the pump. The review names the lowest output the change allows
+  and counts a preset below the minimum as it is. **Automatic Setup** replaces all 16 curve points.
 - **Flow** mode needs a flow reading. Without a sensor the pump shows no flow below 80 l/h. One pump without a
   reading stayed at its minimum power, so set a minimum that is safe for your loop. Another flow sensor or
   correction can take the pump down to that minimum and change the flow alarm.
@@ -117,7 +117,7 @@ old state could hold the relay.
 
 [Protocol](farbwerk360-protocol.md).
 
-- Its software readings cannot directly feed OCTO or QUADRO.
+- Its software readings cannot directly feed OCTO or QUADRO. Brightness affects all outputs.
 - Coldplate assumes 15 LEDs per controller. Overlap can change the colours. A duplicate starts on the same LEDs:
   save it before moving it.
 - Only the last controller can be removed. Without an identical copy, only **Restore Previous**, a kept copy or a
@@ -147,6 +147,7 @@ old state could hold the relay.
 - **Any output can drive a pump.** Check followers, fallback power, limits and calibration. After changing the
   source of a curve or target, read which outputs could stop or run below 20 %.
 - **Automatic Setup** replaces all 16 curve points and the startup temperature. A higher one may delay a restart.
+  Check the last point after rounding.
 - Presets are spread between minimum and maximum: with 20–100 %, 50 % gives 60 %. 0 % gives 0 %, or 20 % with
   **Never go below the minimum** on.
 - An aquaero on the aquabus can control the outputs instead. Check **Output** and **Rotation speed**.

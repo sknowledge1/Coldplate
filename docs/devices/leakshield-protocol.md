@@ -17,8 +17,10 @@ Offsets include the ID at zero. Words are two bytes, big-endian.
 
 ## Status report `0x01`
 
-Interrupt IN, 820 bytes per lnleakshield (kernel minimum 315).
-The same unit advertised 837 on interface 1, firmware open.
+Interrupt IN, 820 bytes per lnleakshield (kernel minimum 315), 837 on firmware 1022
+([recording](https://github.com/sknowledge1/virtual_devices/tree/main/fixtures/leakshield-1022-2)). There the word at `0x0F` is
+always 0, and features `0x03` (750 bytes) and `0x08` (3091) end in the
+[OCTO checksum](octo-protocol.md#checksum). Feature `0x05` (1028) does not, meaning **open**.
 
 | Offset | Field (Linux name) |
 |---|---|
@@ -37,6 +39,9 @@ Raw pressures have no known missing code: `0x7FFF` is 327.67 mbar.
 As a precaution, Coldplate compares no maximum of `0x7FFF` and no pressure of
 `0x7FFF` or `0x8000` with the limits.
 **Coldplate cannot read LEAKSHIELD alarms.**
+
+To a virtual LEAKSHIELD the Windows software sent output `0x02`, command 9088, with
+the seconds since 1 January 2009 UTC. Coldplate does not.
 
 ## Feed packet
 

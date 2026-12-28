@@ -106,7 +106,8 @@ Coldplate controls cooling hardware, and a wrong setting can stop a pump.
 
 1. Once: `tools/setup-dev-container.sh`.
 2. Try the change as a user would: `tools/dev cargo run -p coldplate-ui -- --demo`. Without
-   `--demo` the window uses the real device.
+   `--demo` the window uses the real device, and an active Flatpak service can leave two
+   services running.
 3. Merge the current `main`, then run the checks:
 
    ```sh

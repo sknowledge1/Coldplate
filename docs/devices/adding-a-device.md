@@ -3,7 +3,8 @@
 Start with the [recorded devices](https://github.com/sknowledge1/virtual_devices/tree/main/fixtures)
 and older text reports on [#68](https://github.com/sknowledge1/Coldplate/issues/68).
 Owners [send a new one](../../CONTRIBUTING.md#help-with-a-device).
-Check whether Linux already supplies the readings.
+Check whether Linux already supplies the readings. Serve virtual devices
+to a VM only.
 
 ## Evidence
 
@@ -62,7 +63,10 @@ Change one setting at a time.
   [recording](https://github.com/sknowledge1/virtual_devices/tree/main/fixtures/vision-1018)
   on firmware 1018, 20 slots of 10 bytes from `0x35`: unit byte, index byte,
   big-endian value, `0x7FFF` when missing. Words at `0x2B` and `0x2D` read about
-  38 °C, meaning **open**. visioncli's (no licence, facts only) five
+  38 °C, `0x0F` always 0, meaning **open**. Features `0x03` (989 bytes), `0x05`
+  (1028), `0x07` (12), `0x08` (3091), `0x09` (141), `0x0A` (71), output `0x04`
+  (51). `0x03` and `0x08` end in the [OCTO checksum](octo-protocol.md#checksum),
+  `0x08` starts with 24-byte names (**inferred**). visioncli's (no licence, facts only) five
   temperatures from `0x34` do not fit this recording.
 - **aquaduct** mark II and III (`f0b8`), IV and V (`f002`):
   [family IDs](https://forums.aida64.com/topic/2458-new-lcd-device-support-aquaero/).
