@@ -12,11 +12,12 @@ export component OwnNameField inherits HorizontalLayout {
     in property <string> key;
     in property <string> label;
     in property <string> name;
+    in property <string> shown: root.label;
     in property <length> label-width: 155px;
     spacing: 15px;
     alignment: start;
     min-height: 25px;
-    Label { width: root.label-width; text: root.label; }
+    Label { width: root.label-width; text: root.shown; }
     VerticalLayout {
         alignment: center;
         TextField {
