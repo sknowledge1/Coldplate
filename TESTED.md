@@ -9,7 +9,7 @@ Each badge covers only the checks listed beside it. See the
 |---|---|---|
 | **OCTO**<br>1021 | ![Hardware tested][hardware] | A spare fan on output 8 ran on presets and a curve. We checked start boost, speed, current and the no-speed flag. |
 | **QUADRO**<br>1034 | ![Readings verified][readings] | All four presets matched the reported settings on one unit. Coldplate has never written to a real QUADRO. |
-| **aquaero 6 PRO**<br>2009, 2104 | ![Readings verified][readings] | Coldplate showed two temperature differences. On firmware 2104, an owner also tried software sensors with the Flatpak. |
+| **aquaero 6 PRO**<br>2009, 2104 | ![Readings verified][readings] | Coldplate read both units. Only the unit on firmware 2104 showed the two temperature differences. Its owner also tried software sensors with the Flatpak. |
 
 The aquaero 5 and 6 family includes LT, XT and PRO models. Both units
 tested were 6 PROs. The other models still need hardware tests.
