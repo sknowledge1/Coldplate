@@ -8,12 +8,13 @@ use coldplate_proto::farbwerk360::{
     SAVE_REPORT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN,
     Settings, Status, USB_PRODUCT_ID, USB_VENDOR_ID,
 };
-use coldplate_proto::versions::{Look, of_firmware};
 
 use crate::error::{Error, Written, check_stored};
 use crate::hidraw::{self, Hidraw};
 
 pub const SAVE_DELAY: Duration = crate::octo::SAVE_DELAY;
+
+const LABEL: &str = "farbwerk 360";
 
 const READ_BACK_DELAY: Duration = crate::hidraw::CONTROL_SPACING;
 
@@ -31,22 +32,13 @@ impl Farbwerk360 {
         nodes: &'a [hidraw::Found],
         serial: Option<&str>,
     ) -> Result<&'a hidraw::Found, String> {
-        let mut nodes = nodes
-            .iter()
-            .filter(|f| f.product_id == USB_PRODUCT_ID && serial.is_none_or(|s| f.serial == s));
-        let found = nodes
-            .next()
-            .ok_or_else(|| tr("No matching farbwerk 360 is connected."))?;
-        if serial == Some("") || nodes.next().is_some() {
-            return Err(if serial.is_none() {
-                tr(
-                    "Several lighting controllers are connected. Choose one with coldplatectl farbwerk360 --serial NUMBER.",
-                )
-            } else {
-                tr("Coldplate needs a unique USB serial number to tell this farbwerk 360 apart.")
-            });
-        }
-        Ok(found)
+        hidraw::by_serial(
+            nodes,
+            USB_PRODUCT_ID,
+            serial,
+            LABEL,
+            "coldplatectl farbwerk360 --serial NUMBER",
+        )
     }
 
     pub fn verified_status(
@@ -57,25 +49,13 @@ impl Farbwerk360 {
         let status = self
             .read_status(timeout)
             .map_err(|error| error.to_string())?;
-        Self::check_identity(&found.serial, &status)?;
+        hidraw::check_identity(LABEL, &found.serial, status.serial, status.firmware)?;
         if found.node.as_deref() != Some(self.path())
             || Self::selected(Some(&found.serial))? != *found
         {
             return Err(tr("The selected farbwerk 360 has changed. Read it again."));
         }
         Ok(status)
-    }
-
-    pub fn check_identity(serial: &str, status: &Status) -> Result<(), String> {
-        let (first, second) = status.serial;
-        if serial != format!("{first:05}-{second:05}")
-            || !matches!(of_firmware(status.firmware), Look::Running(_))
-        {
-            return Err(tr(
-                "The farbwerk 360 did not confirm its USB serial number and running firmware.",
-            ));
-        }
-        Ok(())
     }
 
     pub fn find() -> io::Result<Vec<PathBuf>> {
@@ -114,7 +94,7 @@ impl Farbwerk360 {
                 return Ok(report);
             }
         }
-        Err(Error::NoStatus("farbwerk 360"))
+        Err(Error::NoStatus(LABEL))
     }
 
     pub fn read_status(&mut self, timeout: Duration) -> Result<Status, Error> {

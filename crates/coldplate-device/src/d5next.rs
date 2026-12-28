@@ -2,8 +2,6 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use coldplate_i18n::tr;
-
 use coldplate_proto::d5next::{
     NAMES_REPORT_ID, NAMES_REPORT_LEN, Names, SAVE_REPORT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
     STATUS_REPORT_ID, Settings, USB_PRODUCT_ID, USB_VENDOR_ID,
@@ -11,6 +9,8 @@ use coldplate_proto::d5next::{
 
 use crate::error::{Error, Written, check_stored};
 use crate::hidraw::{self, Hidraw};
+
+const LABEL: &str = "D5 NEXT";
 
 pub struct D5Next {
     hid: Hidraw,
@@ -26,41 +26,20 @@ impl D5Next {
         nodes: &'a [hidraw::Found],
         serial: Option<&str>,
     ) -> Result<&'a hidraw::Found, String> {
-        let matches = |f: &hidraw::Found| {
-            f.product_id == USB_PRODUCT_ID && serial.is_none_or(|s| f.serial == s)
-        };
-        let mut candidates = nodes
-            .iter()
-            .filter(|f| matches(f) && !matches!(f.interface_protocol(), Some(1 | 2)));
-        let found = candidates
-            .next()
-            .ok_or_else(|| tr("No matching D5 NEXT status interface was found."))?;
-        if serial == Some("")
-            || candidates.next().is_some()
-            || nodes.iter().any(|other| {
-                matches(other)
-                    && other.hid != found.hid
-                    && (found.usb_device().is_empty() || other.usb_device() != found.usb_device())
-            })
-        {
-            return Err(if serial.is_some() {
-                tr("Coldplate needs a unique USB serial number to tell this D5 NEXT apart.")
-            } else {
-                tr(
-                    "Several D5 NEXT pumps are connected. Choose one with coldplatectl d5next --serial NUMBER.",
-                )
-            });
-        }
-        Ok(found)
+        hidraw::by_serial(
+            nodes,
+            USB_PRODUCT_ID,
+            serial,
+            LABEL,
+            "coldplatectl d5next --serial NUMBER",
+        )
     }
 
     pub fn confirm(serial: &str, report: &[u8]) -> Result<(), String> {
         if !serial.is_empty()
             && coldplate_proto::d5next::status_serial(report).as_deref() != Some(serial)
         {
-            return Err(tr(
-                "The serial numbers in the D5 NEXT status report and on USB differ.",
-            ));
+            return Err(hidraw::serials_differ(LABEL));
         }
         Ok(())
     }
@@ -99,7 +78,7 @@ impl D5Next {
         loop {
             let start = Instant::now();
             let Some(left) = until.checked_duration_since(start) else {
-                return Err(Error::NoStatus("D5 NEXT"));
+                return Err(Error::NoStatus(LABEL));
             };
             match self
                 .hid
@@ -108,7 +87,7 @@ impl D5Next {
                 Some(report) if report.first() == Some(&STATUS_REPORT_ID) => {
                     return Ok((report, earliest));
                 }
-                Some(report) if report.is_empty() => return Err(Error::NoStatus("D5 NEXT")),
+                Some(report) if report.is_empty() => return Err(Error::NoStatus(LABEL)),
                 Some(_) => {}
                 None => earliest = start,
             }
@@ -144,7 +123,7 @@ impl D5Next {
                 Some(_) => {}
             }
         }
-        Err(Error::NoStatus("D5 NEXT"))
+        Err(Error::NoStatus(LABEL))
     }
 
     pub fn read_settings_report(&self) -> Result<Vec<u8>, Error> {
