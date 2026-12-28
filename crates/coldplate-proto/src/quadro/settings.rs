@@ -1,11 +1,12 @@
 use std::fmt;
 
-use super::setting::{KNOWN_SETUP_BITS, Layout, Setting, setup};
+use super::setting::{KNOWN_SETUP_BITS, Setting, setup};
 use super::{
     Fan, LedController, Lighting, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, SingleColour,
     TemperatureSensor,
 };
 use crate::checksum::seal_report;
+use crate::layout::{self, Layout};
 use crate::octo::LedRecord;
 use crate::report::{ReportError, check_sealed};
 
@@ -23,26 +24,8 @@ impl fmt::Debug for Settings {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ValueError {
-    pub setting: Setting,
-    pub value: i32,
-}
-
-impl fmt::Display for ValueError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} cannot be set to {}", self.setting, self.value)
-    }
-}
-
-impl std::error::Error for ValueError {}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Difference {
-    pub setting: Setting,
-    pub from: i32,
-    pub to: i32,
-}
+pub type ValueError = layout::ValueError<Setting>;
+pub type Difference = layout::Difference<Setting>;
 
 impl Settings {
     pub fn from_report(report: &[u8]) -> Result<Self, ReportError> {
@@ -62,16 +45,7 @@ impl Settings {
     }
 
     pub fn get(&self, setting: Setting) -> i32 {
-        let report = &self.report;
-        let word = |offset: usize| u16::from_be_bytes([report[offset], report[offset + 1]]);
-        match setting.layout() {
-            Layout::U8(offset) => i32::from(report[offset]),
-            Layout::U16(offset) => i32::from(word(offset)),
-            Layout::I16(offset) => i32::from(word(offset) as i16),
-            Layout::Bit8 { offset, mask } => {
-                i32::from((report[offset] & mask != 0) != (setting == Setting::LedStripsEnabled))
-            }
-        }
+        setting.layout().read(&self.report)
     }
 
     pub fn unknown_setup_bits(&self, fan: Fan) -> u8 {
@@ -82,24 +56,8 @@ impl Settings {
         if !setting.accepts(value) || !self.can_set(setting, value) {
             return Err(ValueError { setting, value });
         }
-        let report = &mut self.report;
-        match setting.layout() {
-            Layout::U8(offset) => report[offset] = value as u8,
-            Layout::U16(offset) => {
-                report[offset..offset + 2].copy_from_slice(&(value as u16).to_be_bytes());
-            }
-            Layout::I16(offset) => {
-                report[offset..offset + 2].copy_from_slice(&(value as i16).to_be_bytes());
-            }
-            Layout::Bit8 { offset, mask } => {
-                if (value != 0) != (setting == Setting::LedStripsEnabled) {
-                    report[offset] |= mask;
-                } else {
-                    report[offset] &= !mask;
-                }
-            }
-        }
-        seal_report(report);
+        setting.layout().write(&mut self.report, value);
+        seal_report(&mut self.report);
         Ok(())
     }
 
@@ -189,37 +147,27 @@ impl Settings {
     }
 
     pub fn differences(&self, other: &Self) -> Vec<Difference> {
-        self.shared_settings(other)
-            .filter_map(|setting| {
-                let (from, to) = (self.get(setting), other.get(setting));
-                (from != to).then_some(Difference { setting, from, to })
-            })
-            .collect()
+        layout::differences(
+            self.shared_settings(other),
+            |s| self.get(s),
+            |s| other.get(s),
+        )
     }
 
     pub fn unexplained_differences(&self, other: &Self) -> Vec<usize> {
-        let mut known = vec![0u8; SETTINGS_REPORT_LEN];
-        for setting in self.shared_settings(other) {
-            match setting.layout() {
-                Layout::Bit8 { offset, mask } => known[offset] |= mask,
-                layout => {
-                    let (start, len) = layout.span();
-                    known[start..start + len].fill(0xFF);
-                }
-            }
-        }
-        known[AQUABUS_ADDRESS_OFFSET] = 0xFF;
-        (0..SETTINGS_REPORT_LEN - 2)
-            .filter(|&offset| (self.report[offset] ^ other.report[offset]) & !known[offset] != 0)
-            .collect()
+        let known = self
+            .shared_settings(other)
+            .map(Setting::layout)
+            .chain([Layout::U8(AQUABUS_ADDRESS_OFFSET)]);
+        layout::unexplained_differences(&self.report, &other.report, known)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::{CurvePoint, Fan, TemperatureSensor};
+    use super::super::{CurvePoint, Fan, Kind, LedField, TemperatureSensor, Template};
     use super::*;
-    use crate::checksum::report_checksum_is_valid;
+    use crate::checksum::{assert_writes_only, report_checksum_is_valid};
 
     fn blank() -> Settings {
         let mut report = vec![0u8; SETTINGS_REPORT_LEN];
@@ -227,6 +175,68 @@ mod tests {
         report[1..3].copy_from_slice(&[0x00, 0x03]);
         seal_report(&mut report);
         Settings::from_report(&report).unwrap()
+    }
+
+    fn ones() -> Settings {
+        let zeros = blank();
+        let mut report = vec![0xFFu8; SETTINGS_REPORT_LEN];
+        report[..3].copy_from_slice(&zeros.as_report()[..3]);
+        seal_report(&mut report);
+        Settings::from_report(&report).unwrap()
+    }
+
+    #[test]
+    fn a_setting_writes_only_its_own_bits() {
+        for setting in Setting::all()
+            .into_iter()
+            .filter(|setting| !matches!(setting, Setting::Led(..)))
+        {
+            let bits = match setting.kind() {
+                Kind::Switch => 1,
+                _ => 8 * setting.layout().span().1,
+            };
+            for value in (0..=0xFFFF).filter(|&v| setting.accepts(v)).take(2) {
+                let (mut on_zeros, mut on_ones) = (blank(), ones());
+                on_zeros.set(setting, value).unwrap();
+                on_ones.set(setting, value).unwrap();
+                assert_eq!(on_zeros.get(setting), value, "{setting}");
+                assert_eq!(on_ones.get(setting), value, "{setting}");
+                assert_writes_only(
+                    bits,
+                    on_zeros.as_report(),
+                    on_ones.as_report(),
+                    format_args!("{setting} = {value}"),
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_strip_switch_is_stored_the_other_way_round() {
+        assert_eq!(blank().get(Setting::LedStripsEnabled), 1);
+        assert_writes(Setting::LedStripsEnabled, 0, 0x18C, &[0x02]);
+    }
+
+    #[test]
+    fn a_light_switch_writes_only_its_own_bit() {
+        for led in LedController::all() {
+            for field in [LedField::Fade, LedField::Blink, LedField::BySource] {
+                let setting = Setting::Led(led, field);
+                for value in [0, 1] {
+                    let mut written = [0, 0xFFFF].map(|flags| {
+                        let mut record = Template::Switch.record();
+                        record.flags = flags;
+                        blank().with_led(led, &record)
+                    });
+                    for settings in &mut written {
+                        settings.set(setting, value).unwrap();
+                        assert_eq!(settings.get(setting), value, "{setting}");
+                    }
+                    let [zeros, ones] = written.map(|settings| settings.led(led).flags);
+                    assert_eq!((!(zeros ^ ones)).count_ones(), 1, "{setting} = {value}");
+                }
+            }
+        }
     }
 
     fn fan(number: usize) -> Fan {

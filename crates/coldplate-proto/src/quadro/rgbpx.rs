@@ -1,7 +1,7 @@
 use std::fmt;
 
-use super::setting::Layout;
 use super::{Kind, LedColour, LedController, LedThreshold, Setting, Settings};
+use crate::layout::Layout;
 use crate::octo::{Curve, Effect, HUE_STEPS, Hsv, LED_RECORD_LEN, LedRecord, STRIP_LEDS, numbered};
 
 pub(super) fn base(led: LedController) -> usize {
@@ -60,18 +60,9 @@ impl LedField {
             Self::Smoothing | Self::Range => Layout::I16(at + 24),
             Self::Width => Layout::I16(at + 26),
             Self::ChangeSpeed => Layout::I16(at + 30),
-            Self::Fade => Layout::Bit8 {
-                offset: at + 5,
-                mask: 1,
-            },
-            Self::Blink => Layout::Bit8 {
-                offset: at + 5,
-                mask: 2,
-            },
-            Self::BySource => Layout::Bit8 {
-                offset: at + 4,
-                mask: 0x40,
-            },
+            Self::Fade => Layout::bit(at + 5, 1),
+            Self::Blink => Layout::bit(at + 5, 2),
+            Self::BySource => Layout::bit(at + 4, 0x40),
             Self::Source => Layout::U16(at + 6),
             Self::Threshold(t) => Layout::I16(at + 26 + 2 * t.index()),
             Self::Hue(c) => Layout::U16(at + 46 + 4 * c.index()),
