@@ -45,3 +45,19 @@ pub(crate) fn assert_report(actual: &[u8], expected: &[u8], setting: impl std::f
         );
     }
 }
+
+#[cfg(test)]
+#[track_caller]
+pub(crate) fn assert_writes_only(
+    bits: usize,
+    on_zeros: &[u8],
+    on_ones: &[u8],
+    setting: impl std::fmt::Display,
+) {
+    let written: Vec<(usize, u8)> = (3..on_zeros.len() - 2)
+        .map(|at| (at, !(on_zeros[at] ^ on_ones[at])))
+        .filter(|(_, mask)| *mask != 0)
+        .collect();
+    let count: u32 = written.iter().map(|(_, mask)| mask.count_ones()).sum();
+    assert_eq!(count as usize, bits, "{setting} wrote {written:x?}");
+}

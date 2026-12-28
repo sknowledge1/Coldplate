@@ -17,6 +17,7 @@ pub mod farbwerk_usb;
 pub mod hid_descriptor;
 pub mod highflow;
 pub mod highflow_usb;
+mod layout;
 pub mod leakshield;
 mod names;
 pub mod octo;
