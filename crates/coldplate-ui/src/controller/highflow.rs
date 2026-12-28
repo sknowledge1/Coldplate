@@ -92,6 +92,7 @@ struct Pending {
     serial: String,
     section: Section,
     expected: Expected,
+    draft: Option<Draft>,
 }
 
 #[derive(Default)]
@@ -104,6 +105,7 @@ pub(super) struct State {
     draft: Option<Draft>,
     backup: Option<backup::Preview>,
     pending: HashMap<u32, Pending>,
+    display: display::Lists,
 }
 
 impl State {
@@ -291,6 +293,13 @@ impl Controller {
         if self.highflow.serial.as_ref() == Some(&serial) {
             if self.highflow.section != Some(area) {
                 self.highflow.section = Some(area);
+                if self.highflow.saving(&serial) {
+                    self.highflow.draft = None;
+                    app.set_flow_setup(FlowSetup {
+                        saving: true,
+                        ..Default::default()
+                    });
+                }
                 self.restore_flow(false);
             }
             return;
@@ -331,7 +340,7 @@ impl Controller {
         self.refresh_other_readings();
     }
 
-    pub(super) fn flow_failure(&mut self, query: u32, message: String) {
+    pub(super) fn flow_failure(&mut self, query: u32, mut message: String) {
         let saved = self.highflow.pending.remove(&query);
         let target = self.highflow.serial.as_ref();
         let current = match &saved {
@@ -343,12 +352,38 @@ impl Controller {
         };
         if current && let Some(window) = self.window.upgrade() {
             self.highflow.draft = None;
-            window.global::<App>().set_flow_setup(FlowSetup {
+            let app = window.global::<App>();
+            if saved.is_some() && !app.get_flow_setup().changes.is_empty() {
+                super::quadro::add_unsent(&mut message);
+            }
+            app.set_flow_setup(FlowSetup {
                 problem: message.into(),
                 ..Default::default()
             });
         } else if saved.is_some() {
             self.problem(&message);
+        }
+    }
+
+    pub(super) fn flow_written(&mut self, serial: &str, query: u32) {
+        let state = &mut self.highflow;
+        if state.serial.as_deref() == Some(serial)
+            && state.query == query
+            && let Some(saving) = state.pending.get_mut(&query)
+            && saving.serial == serial
+            && state.section == Some(saving.section)
+            && let Some(mut draft) = saving.draft.take()
+        {
+            draft.previous = None;
+            match &saving.expected {
+                Expected::Settings(settings) => draft.before.clone_from(settings),
+                Expected::Names(names) => {
+                    let written = highflow::names::Snapshot::new(names, None);
+                    draft.names = names::Editor::new(written);
+                }
+            }
+            state.draft = Some(draft);
+            self.show_flow(false);
         }
     }
 
@@ -366,7 +401,7 @@ impl Controller {
         } {
             return;
         }
-        let draft = match result.and_then(parse) {
+        let mut draft = match result.and_then(parse) {
             Ok(draft) => draft,
             Err(message) => return self.flow_failure(query, message),
         };
@@ -398,6 +433,13 @@ impl Controller {
         self.highflow.labels = draft
             .saved_names()
             .map(|names| (serial.to_owned(), names.clone()));
+        if let Some(prepared) = self.highflow.draft.take() {
+            draft.after = prepared.after;
+            draft.lights = prepared.lights;
+            if let (Ok(names), Ok(editor)) = (&mut draft.names, prepared.names) {
+                names.rows = editor.rows;
+            }
+        }
         self.highflow.draft = Some(draft);
         self.show_flow(saved);
         self.refresh_other_readings();
@@ -482,6 +524,7 @@ impl Controller {
                 .as_ref()
                 .is_some_and(|old| belongs(&draft.before, old, area)),
             session: self.highflow.query as i32,
+            saving: self.highflow.pending.contains_key(&self.highflow.query),
             saved,
             ..Default::default()
         };
@@ -521,9 +564,13 @@ impl Controller {
                 draft.saved_names(),
                 window.global::<App>().get_can_edit_flow_rgbpx(),
             ),
-            Section::Display => {
-                display::show(&mut setup, &draft.before, &draft.after, draft.saved_names())
-            }
+            Section::Display => display::show(
+                &mut setup,
+                &self.highflow.display,
+                &draft.before,
+                &draft.after,
+                draft.saved_names(),
+            ),
             Section::Calibration => {
                 let fields = [
                     Setting::InternalOffset,
@@ -677,6 +724,7 @@ impl Controller {
             || window.get_page() != crate::Page::OtherDevice
             || section(app.get_other_view()) != Some(area)
             || area == Section::Backup
+            || self.highflow.pending.contains_key(&self.highflow.query)
             || (area == Section::Display && !app.get_can_edit_flow_display())
             || (area == Section::Standby && !app.get_can_edit_flow_standby())
             || (area == Section::Aquabus && !app.get_can_edit_flow_aquabus())
@@ -741,16 +789,17 @@ impl Controller {
         };
         let query = self.highflow.query.wrapping_add(1);
         let serial = serial.clone();
+        let early = matches!(area, Section::Display | Section::Lighting | Section::Names);
         self.highflow.pending.insert(
             query,
             Pending {
                 serial: serial.clone(),
                 section: area,
                 expected,
+                draft: self.highflow.draft.take().filter(|_| early),
             },
         );
         self.highflow.query = query;
-        self.highflow.draft = None;
         app.set_flow_setup(FlowSetup {
             saving: true,
             ..Default::default()

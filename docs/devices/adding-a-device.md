@@ -94,3 +94,7 @@ Change one setting at a time.
 | aquaduct mark II and III (`f0b8`), IV and V (`f002`) | Preserve the specific USB model name when available. | [Family IDs](https://forums.aida64.com/topic/2458-new-lcd-device-support-aquaero/) and [identification](../../crates/coldplate-proto/src/devices.rs) |
 | tubemeter (`f0b1`) | HID, product name `tubemeter 1.10` | [USB listing](https://forums.aida64.com/topic/3984-problem-with-lcd-smartie-aidadll-not-working-anymore-crystalfontz-cfa634/) |
 | multiswitch | Match an explicit name only on an otherwise unknown product ID. The demo uses a made-up ID. | [Identification](../../crates/coldplate-proto/src/devices.rs) and [demo](../../crates/coldplate-ui/src/demo.rs) |
+
+The [aquaero 4 aquabus list](aquaero-protocol.md#aquaero-4-aquabus)
+comes from the controller. It gives no USB identity for an aquastream,
+tubemeter or multiswitch.

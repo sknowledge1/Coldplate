@@ -388,6 +388,9 @@ pub fn unlisted_software_sensors(
 }
 
 pub fn measured_decimals(id: &str, unit: Unit) -> usize {
+    if id.starts_with("aquaero4/") && matches!(unit, Unit::Volt | Unit::Watt) {
+        return 1;
+    }
     if id.starts_with("ampinel/") {
         return match unit {
             Unit::Millivolt | Unit::Milliampere => 0,
@@ -457,7 +460,14 @@ pub fn fed_text(raw: i16, unit: Unit) -> String {
     host_text(Some(i64::from(raw) * 10_i64.pow(2 - places)), unit)
 }
 
+fn aquaero4_level(id: &str, unit: Unit) -> bool {
+    unit == Unit::Number && id.starts_with("aquaero4/") && id.ends_with("/tubemeter/level")
+}
+
 pub fn measured_symbol(id: &str, unit: Unit) -> &'static str {
+    if aquaero4_level(id, unit) {
+        return "mm";
+    }
     match leakshield_key(id) {
         Some("filled" | "capacity") => return "ml",
         Some("volume-change") => return "ml/h",
@@ -506,6 +516,8 @@ pub fn catalogue(
         let (mut decimals, mut scale) = presentation(sensor.unit);
         if raw_output(&sensor.id) {
             scale = f64::from(u16::MAX);
+        } else if aquaero4_level(&sensor.id, sensor.unit) {
+            scale = 52.0;
         } else if sensor.id.starts_with("ampinel/") {
             scale = match sensor.unit {
                 Unit::Watt => 750.0,
@@ -651,6 +663,24 @@ pub fn catalogue(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_aquaero4_tubemeter_bar_has_room_for_the_measured_level() {
+        let sensors = ["tubemeter/level", "alarms"].map(|key| HostSensorInfo {
+            id: format!("aquaero4/0123456789abcdef/{key}"),
+            name: key.to_owned(),
+            unit: Unit::Number,
+            folder: Vec::new(),
+        });
+        let values = catalogue(&sensors, None, &[]);
+        assert_eq!(values[0].unit, "mm");
+        assert_eq!(values[0].scale, 52.0);
+        assert_eq!(values[1].scale, 10.0);
+        assert_eq!(
+            measured_text(Some(5300), &sensors[0].id, Unit::Number),
+            "53 mm"
+        );
+    }
 
     #[test]
     fn a_value_sent_to_the_octo_reads_as_it_was_fed() {

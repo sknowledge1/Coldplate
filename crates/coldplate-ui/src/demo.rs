@@ -249,10 +249,18 @@ fn run(
                             query: *query,
                         })
                     }
-                    Request::Farbwerk360Settings {
+                    Request::SetD5NextDisplay { serial, query, .. }
+                    | Request::SetD5NextLighting { serial, query, .. }
+                    | Request::Farbwerk360Settings {
                         serial,
                         query,
                         edit: Some(_),
+                    }
+                    | Request::HighFlowSettings {
+                        serial,
+                        query,
+                        edit: Some(_),
+                        ..
                     } if live => Some(Event::SettingsWritten {
                         serial: serial.clone(),
                         query: *query,
@@ -264,7 +272,9 @@ fn run(
                     && let [
                         _,
                         Event::QuadroSettings { report: Ok(_), .. }
-                        | Event::Farbwerk360Settings { result: Ok(_), .. },
+                        | Event::Farbwerk360Settings { result: Ok(_), .. }
+                        | Event::HighFlowSettings { result: Ok(_), .. }
+                        | Event::D5NextSettings { result: Ok(_), .. },
                     ] = events.as_slice()
                 {
                     let answer = events.split_off(1);
@@ -1094,6 +1104,11 @@ fn demo_flow_meter() -> coldplate_proto::highflow_usb::Status {
 
 fn demo_aquaero4_report() -> [u8; coldplate_proto::aquaero4::STATUS_REPORT_LEN] {
     let mut report = coldplate_proto::aquaero4::made_up(19);
+    report[0x179] = 0x29;
+    report[0x183] = 37;
+    report[0x195..0x197].copy_from_slice(&400u16.to_be_bytes());
+    report[0x197..0x199].copy_from_slice(&120u16.to_be_bytes());
+    report[0x199..0x19D].copy_from_slice(&48u32.to_be_bytes());
     aquaero4_controllers::fill(&mut report);
     aquaero4_alarms::fill(&mut report);
     report
