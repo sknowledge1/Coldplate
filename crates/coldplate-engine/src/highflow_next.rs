@@ -1,4 +1,4 @@
-use coldplate_device::hidraw::{Found, Hidraw};
+use coldplate_device::hidraw::{self, Found, Hidraw};
 use coldplate_device::highflow::HighFlow;
 use coldplate_ipc::Unit;
 use coldplate_ipc::i18n::tr_later;
@@ -27,7 +27,7 @@ impl InputReport for Status {
 
     fn decode(report: &[u8], serial: &str) -> Result<Self, String> {
         let status = Status::parse(report).map_err(|error| error.to_string())?;
-        HighFlow::check_identity(serial, &status)?;
+        hidraw::check_identity(Self::NAME, serial, status.serial, status.firmware)?;
         Ok(status)
     }
 }
