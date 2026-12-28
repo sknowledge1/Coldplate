@@ -670,6 +670,7 @@ fn stored_controllers(
                 snapshot,
                 (i + 1) as u16,
                 curve,
+                !slots.is_empty(),
                 !read_only && app.get_can_edit_aquaero_start(),
                 fahrenheit,
             );
@@ -1238,6 +1239,10 @@ impl Controller {
             } else if matches!(edit, Edit::SharedPreset(_)) {
                 edit.failure(tr(
                     "The service disconnected during a shared preset change. Read the settings again.",
+                ))
+            } else if matches!(edit, Edit::Start { .. }) {
+                edit.failure(tr(
+                    "The service disconnected during a curve change. Read the settings again.",
                 ))
             } else if matches!(edit, Edit::Software(_)) {
                 software::unconfirmed()
@@ -2322,7 +2327,7 @@ impl Controller {
                 };
                 review_source = input;
                 review_note = note(source);
-                review_start = start::review_note(snapshot, change, source);
+                review_start = start::review_note(snapshot, change, curve);
                 review_curve = i32::from(change.curve);
                 review_fans.extend(shared_fans(change.outputs));
                 let changed = [

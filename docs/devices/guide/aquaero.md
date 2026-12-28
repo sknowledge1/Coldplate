@@ -43,7 +43,7 @@ and a sensor that nothing read.
   switch to the fallback sooner. Outputs already on the fallback may change
   at once.
 - Fans on a curve may stay stopped after an aquaero restart while the sensor
-  is below the curve's **Start**, also at its fallback. On one unit they
+  has not passed the curve's **Start**, also at its fallback. On one unit they
   [stood still](../aquaero-protocol.md#curve-2-after-a-restart) until the
   sensor fell to the curve's first point. With Start at 0.01 °C and the first
   two points lowered, they turned from the next start of the computer.
@@ -59,8 +59,10 @@ and a sensor that nothing read.
 ## Start temperature of a curve
 
 After an aquaero restart, a curve can hold its fans at 0% until its
-temperature has passed **Start**. A lower Start lets them turn sooner. This has
-only been tried on simulated controllers.
+temperature has passed **Start**. By the manual the same happens each time a
+curve that begins at 0% has cooled down to 0%. A lower Start lets the fans turn
+sooner. A higher one keeps them off for longer, also in daily use. Changing
+Start has only been tried on simulated controllers.
 
 1. Open **Controllers → Show → Curves** and choose the curve.
 2. Set **Start**, then choose **Review Changes**.
@@ -71,7 +73,9 @@ only been tried on simulated controllers.
   they are.
 - The curve needs a live reading and at least one fan. Fans with unknown
   settings, and curves outside Coldplate's limits, stay read-only.
-- A warning on the curve names a software sensor whose fallback is below Start.
+- A warning on the curve names a software sensor whose fallback is not above
+  Start. Set Start lower than the fallback, not equal to it.
+- With Start above the curve's highest temperature its fans may never turn.
 - **Restore Previous** brings back the last Start while the settings still
   match, also after a service restart.
 
@@ -113,7 +117,7 @@ at a fixed 100%. After an aquaero restart, check that the fans turn.
   A stopped fan still counts as a reading, 0 rpm.
 - On one 6 PRO both radiator fans on PID controllers ran at 100% while their
   sensors read the 50 °C fallback. Check that yours keeps the outputs safe and
-  is not below the **Start** of a curve that reads the sensor.
+  is above the **Start** of a curve that reads the sensor.
 - To end the sending, choose **Turn Off**, **Review Changes** and
   **Stop Sending**. If the aquaero is unplugged or its page cannot be
   read, turn off its readings under **Service** if needed. Then remove the

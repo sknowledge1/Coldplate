@@ -1641,9 +1641,11 @@ mod tests {
             );
             assert!(snapshot.start_group(2).is_err());
             assert!(snapshot.start_group(0).is_err());
-            assert_eq!(snapshot.fallback_below(0x15, 2000), Some((6, 1900)));
-            assert_eq!(snapshot.fallback_below(0x15, 1900), None);
-            assert_eq!(snapshot.fallback_below(7, 2000), None);
+            for start in [1900, 2000] {
+                assert_eq!(snapshot.fallback_not_above(0x15, start), Some((6, 1900)));
+            }
+            assert_eq!(snapshot.fallback_not_above(0x15, 1899), None);
+            assert_eq!(snapshot.fallback_not_above(7, 2000), None);
             let original = snapshot.clone();
             let edit = StartEdit {
                 review: 1,

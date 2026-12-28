@@ -14,6 +14,7 @@ pub(super) fn shown(
     snapshot: &Snapshot,
     number: u16,
     curve: &Curve,
+    driving: bool,
     editing: bool,
     fahrenheit: bool,
 ) -> Shown {
@@ -32,30 +33,36 @@ pub(super) fn shown(
     };
     let note = curve
         .start
-        .filter(|_| group.is_ok())
-        .and_then(|start| snapshot.fallback_below(curve.source, start))
-        .map(waiting)
+        .filter(|_| driving)
+        .and_then(|start| fallback(snapshot, curve, start))
         .unwrap_or_default();
     Shown { limit, note }
 }
 
-fn waiting((sensor, fallback): (u8, i16)) -> String {
-    // i18n: {0} is a software sensor's number, {1} a temperature. Start is the start temperature of a fan curve
-    trf(
-        "Software sensor {0} falls back to {1}, below Start. After a restart, fans on this curve can stand still until the sensor reaches Start.",
-        &[&sensor, &celsius(fallback)],
-    )
+fn waiting(curve: &Curve) -> String {
+    if curve.points[0].power == 0 {
+        tr(
+            "After a restart, and each time the curve falls to 0 %, its fans can stand still until the temperature has passed Start.",
+        )
+    } else {
+        tr(
+            "After a restart, fans on this curve can stand still until the temperature has passed Start.",
+        )
+    }
 }
 
-pub(super) fn review_note(snapshot: &Snapshot, change: StartChange, source: u16) -> String {
-    snapshot
-        .fallback_below(source, change.hundredths)
-        .map_or_else(
-            || {
-                tr("After a restart, fans on this curve can stand still until the temperature reaches Start.")
-            },
-            waiting,
-        )
+fn fallback(snapshot: &Snapshot, curve: &Curve, start: i16) -> Option<String> {
+    let (sensor, fallback) = snapshot.fallback_not_above(curve.source, start)?;
+    // i18n: {0} is a software sensor's number, {1} a temperature. Start is the start temperature of a fan curve
+    let problem = trf(
+        "Software sensor {0} falls back to {1}, which is not above Start.",
+        &[&sensor, &celsius(fallback)],
+    );
+    Some(format!("{problem} {}", waiting(curve)))
+}
+
+pub(super) fn review_note(snapshot: &Snapshot, change: StartChange, curve: &Curve) -> String {
+    fallback(snapshot, curve, change.hundredths).unwrap_or_else(|| waiting(curve))
 }
 
 pub(super) fn undo(snapshot: &Snapshot) -> Option<StartChange> {

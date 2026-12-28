@@ -93,13 +93,13 @@ impl Snapshot {
             })
     }
 
-    pub fn fallback_below(&self, source: u16, start: i16) -> Option<(u8, i16)> {
+    pub fn fallback_not_above(&self, source: u16, start: i16) -> Option<(u8, i16)> {
         let Some(TemperatureSource::Software(sensor)) = TemperatureSource::from_raw(source) else {
             return None;
         };
         let sensor = u8::try_from(sensor).ok()?;
         let fallback = self.software_sensor(sensor)?.fallback?;
-        (fallback < start).then_some((sensor, fallback))
+        (fallback <= start).then_some((sensor, fallback))
     }
 
     pub fn apply_start(&mut self, edit: StartEdit) -> Result<StartChange, String> {
