@@ -1,15 +1,22 @@
+use std::future::poll_fn;
+use std::pin::Pin;
+use std::task::Poll;
 use std::time::{Duration, Instant};
 
 use coldplate_ipc::Power;
 use zbus::blocking::{Connection, MessageIterator, connection};
+use zbus::export::futures_core::Stream as _;
+use zbus::names::{OwnedUniqueName, UniqueName};
 use zbus::zvariant::OwnedFd;
-use zbus::{MatchRule, message};
+use zbus::{MatchRule, match_rule, message};
 
 use crate::threads;
 
 const LOGIN: &str = "org.freedesktop.login1";
 const LOGIN_PATH: &str = "/org/freedesktop/login1";
 const MANAGER: &str = "org.freedesktop.login1.Manager";
+const BUS: &str = "org.freedesktop.DBus";
+const BUS_PATH: &str = "/org/freedesktop/DBus";
 
 const ANSWER_WAIT: Duration = Duration::from_secs(25);
 
@@ -77,17 +84,52 @@ fn delay_lock(connection: &Connection) -> Option<OwnedFd> {
     reply.body().deserialize::<OwnedFd>().ok()
 }
 
+fn signals_from<'a>(
+    sender: UniqueName<'a>,
+    path: &'a str,
+    interface: &'a str,
+    member: &'a str,
+) -> zbus::Result<match_rule::Builder<'a>> {
+    MatchRule::builder()
+        .msg_type(message::Type::Signal)
+        .sender(sender)?
+        .path(path)?
+        .interface(interface)?
+        .member(member)
+}
+
 fn follow(send: &dyn Fn(Sleep) -> bool) -> zbus::Result<()> {
     let connection = Connection::system()?;
-    let rule = MatchRule::builder()
-        .msg_type(message::Type::Signal)
-        .sender(LOGIN)?
-        .path(LOGIN_PATH)?
-        .interface(MANAGER)?
-        .member("PrepareForSleep")?
-        .build();
+    let rule = signals_from(
+        UniqueName::try_from(BUS)?,
+        BUS_PATH,
+        BUS,
+        "NameOwnerChanged",
+    )?
+    .arg(0, LOGIN)?
+    .build();
+    let mut owners = MessageIterator::for_match_rule(rule, &connection, Some(8))?;
+    let asked = connection.call_method(Some(BUS), BUS_PATH, Some(BUS), "GetNameOwner", &LOGIN);
+    let owner: OwnedUniqueName = match asked {
+        Ok(reply) => reply.body().deserialize()?,
+        Err(error) => {
+            owners.next();
+            return Err(error);
+        }
+    };
+    let rule = signals_from(owner.into(), LOGIN_PATH, MANAGER, "PrepareForSleep")?.build();
     let signals = MessageIterator::for_match_rule(rule, &connection, Some(8))?;
-    let changes = signals.filter_map(|signal| match signal {
+    let (mut owners, mut signals) = (owners.into_inner(), signals.into_inner());
+    let next = || {
+        zbus::block_on(poll_fn(|context| {
+            if Pin::new(&mut owners).poll_next(context).is_ready() {
+                let ended = zbus::Error::Failure("the login service stopped".into());
+                return Poll::Ready(Some(Err(ended)));
+            }
+            Pin::new(&mut signals).poll_next(context)
+        }))
+    };
+    let changes = std::iter::from_fn(next).filter_map(|signal| match signal {
         Ok(message) => message.body().deserialize::<bool>().ok().map(Ok),
         Err(error) => Some(Err(error)),
     });
@@ -127,6 +169,28 @@ fn forward(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_named_sender_is_heard() {
+        for (sender, path, interface, member) in [
+            (":1.5", LOGIN_PATH, MANAGER, "PrepareForSleep"),
+            (BUS, BUS_PATH, BUS, "NameOwnerChanged"),
+        ] {
+            let sender = UniqueName::try_from(sender).unwrap();
+            let rule = signals_from(sender.clone(), path, interface, member)
+                .unwrap()
+                .build();
+            let heard = |sender: UniqueName<'_>| {
+                let signal = zbus::Message::signal(path, interface, member)
+                    .and_then(|signal| signal.sender(sender))
+                    .and_then(|signal| signal.destination(":1.20"))
+                    .and_then(|signal| signal.build(&true));
+                rule.matches(&signal.unwrap()).unwrap()
+            };
+            assert!(heard(sender));
+            assert!(!heard(UniqueName::try_from(":1.66").unwrap()));
+        }
+    }
 
     #[test]
     fn lost_wake_resumes_the_service_before_retrying() {
