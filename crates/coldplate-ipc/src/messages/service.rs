@@ -146,10 +146,6 @@ enum Request {
         room: String,
         water: u8,
     },
-    SupplyHomeAssistantValue {
-        id: String,
-        reading: assistant::Reading,
-    },
     ResetHomeAssistantInput {
         id: String,
     },

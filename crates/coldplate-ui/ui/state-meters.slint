@@ -1,4 +1,29 @@
 import { PumpChannel } from "state-shared.slint";
+import { D5PageChange } from "state-d5next.slint";
+
+export struct Aquaero4Name {
+    label: string,
+    saved: string,
+    value: string,
+    problem: string,
+}
+
+export struct Aquaero4Names {
+    session: int,
+    ready: bool,
+    reading: bool,
+    saving: bool,
+    saved: bool,
+    review: string,
+    note: string,
+    warning: string,
+    lost: string,
+    previous: bool,
+    unsaved: bool,
+    save-unsure: bool,
+    rows: [Aquaero4Name],
+    changes: [D5PageChange],
+}
 
 export struct AmpinelChannel {
     current: string,
@@ -22,4 +47,56 @@ export struct PoweradjustReadings {
     firmware: string,
     output: string,
     fan: PumpChannel,
+}
+
+export struct Aquaero4FanRow {
+    name: string,
+    speed: string,
+    control: string,
+    follows: string,
+    note: string,
+}
+
+export struct Aquaero4SensorRow {
+    name: string,
+    reading: string,
+    start: string,
+    full-power: string,
+    target: string,
+    hysteresis: string,
+    fans: string,
+    note: string,
+}
+
+export struct Aquaero4Page {
+    ready: bool,
+    fans: [Aquaero4FanRow],
+    sensors: [Aquaero4SensorRow],
+    two-sensors: bool,
+    uses-start: bool,
+    unclear: bool,
+}
+
+export struct Aquaero4AlarmRow {
+    name: string,
+    reading: string,
+    trigger: string,
+    limit: string,
+    reported: bool,
+}
+
+export struct Aquaero4StoredAlarm {
+    sources: string,
+    time: string,
+}
+
+export struct Aquaero4Alarms {
+    ready: bool,
+    summary: string,
+    off: bool,
+    raised: bool,
+    rows: [Aquaero4AlarmRow],
+    wait: string,
+    relay: string,
+    history: [Aquaero4StoredAlarm],
 }

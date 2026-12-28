@@ -1,5 +1,4 @@
 use std::error::Error;
-use std::fmt::Write as _;
 
 use clap::Subcommand;
 use coldplate_device::hidraw;
@@ -8,27 +7,18 @@ use coldplate_i18n::{tr, trf};
 use coldplate_ipc::leakshield::PressureComparison;
 use coldplate_proto::leakshield::Status;
 
-use crate::{CommandResult, STATUS_TIMEOUT, print};
-
-#[cfg(feature = "bench")]
-pub mod feed;
+use crate::readings::print_table;
+use crate::{CommandResult, STATUS_TIMEOUT};
 
 #[derive(Subcommand)]
 pub enum Command {
     #[command(about = "Print the current readings of the connected LEAKSHIELD. Only reads")]
     Status,
-    #[cfg(feature = "bench")]
-    #[command(
-        about = "Tell the LEAKSHIELD the pump's real speed and flow, which it uses to judge the pressure. It keeps a value for about 5 minutes"
-    )]
-    Feed(feed::Options),
 }
 
 pub fn run(serial: Option<&str>, command: Command) -> CommandResult {
     match command {
         Command::Status => status(serial),
-        #[cfg(feature = "bench")]
-        Command::Feed(options) => feed::feed(serial, options),
     }
 }
 
@@ -171,19 +161,9 @@ fn status(serial: Option<&str>) -> CommandResult {
         ),
     ]);
 
-    let width = rows
-        .iter()
-        .map(|(label, _)| label.chars().count())
-        .max()
-        .unwrap_or(0);
     // i18n: printed by coldplatectl; {0} is a device node such as /dev/hidraw3
-    let mut text = trf("LEAKSHIELD on {0}", &[&device.path().display()]);
-    text.push('\n');
-    for (label, value) in rows {
-        let pad = width - label.chars().count();
-        writeln!(text, "{label}: {}{value}", " ".repeat(pad))?;
-    }
-    print(&text)
+    let title = trf("LEAKSHIELD on {0}", &[&device.path().display()]);
+    print_table(title, &rows)
 }
 
 #[cfg(test)]

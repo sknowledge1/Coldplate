@@ -260,6 +260,10 @@ export global Play {
     in property <string> service-version;
     in property <bool> autostart;
     in property <bool> autostart-possible;
+    in property <string> boot-state;
+    in property <string> boot-note;
+    in property <bool> boot-busy;
+    callback set-boot(bool, bool);
     callback set-autostart(enabled: bool);
     in property <[PropRow]> web-settings;
     in property <bool> web-on;

@@ -69,6 +69,22 @@ impl Service {
                     Err(aquaero::State::Off.text())
                 })
             }
+            Request::ReadAquaero4Names { .. } | Request::SetAquaero4Names { .. } => {
+                let Some((connected, _)) = self.hub.link(client) else {
+                    return true;
+                };
+                Some(if client == WEB_CLIENT {
+                    Err(tr("Manage other devices in the main Coldplate window."))
+                } else {
+                    self.aquaero4_names.start(
+                        client,
+                        &self.aquaero4s,
+                        request,
+                        self.session.before_write(),
+                        Arc::clone(connected),
+                    )
+                })
+            }
             Request::ReadD5NextSettings { serial, query } => Some(pump(serial, *query, Work::Read)),
             Request::ReadD5NextNames { serial, query } => {
                 Some(pump(serial, *query, Work::ReadNames))

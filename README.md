@@ -6,8 +6,8 @@
 
 **Independent Linux fan and pump control for compatible Aqua Computer hardware.**
 
-[![Download AppImage](docs/badges/download-appimage.svg)](https://github.com/sknowledge1/Coldplate/releases/download/v0.9.0/Coldplate-0.9.0-x86_64.AppImage)
-[![Download Flatpak](docs/badges/download-flatpak.svg)](https://github.com/sknowledge1/Coldplate/releases/download/v0.9.0/Coldplate-0.9.0.flatpak)
+[![Download AppImage](docs/badges/download-appimage.svg)](https://github.com/sknowledge1/Coldplate/releases/download/v0.10.0/Coldplate-0.10.0-x86_64.AppImage)
+[![Download Flatpak](docs/badges/download-flatpak.svg)](https://github.com/sknowledge1/Coldplate/releases/download/v0.10.0/Coldplate-0.10.0.flatpak)
 
 [![Licence: GPL-3.0-or-later](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
 ![Platform: Linux](https://img.shields.io/badge/platform-Linux-informational)
@@ -83,24 +83,25 @@ or in **Settings → Privacy**.
 | **high flow NEXT** | Monitor flow, set alarms, display and lighting | ![Not yet](docs/badges/not-yet.svg) |
 | **farbwerk 360** | Monitor temperatures and adjust lighting | ![Not yet](docs/badges/not-yet.svg) |
 | **LEAKSHIELD** | Monitor pressure and send pump speed and flow | ![Not yet](docs/badges/not-yet.svg) |
-| AMPINEL, aquaero 4, aquastream ULTIMATE, farbwerk USB, high flow USB, mps flow, poweradjust 3 | Readings only | ![Not yet](docs/badges/not-yet.svg) |
+| aquaero 4 | Monitor temperatures, flow and fans, see what controls each fan and rename sensors | ![Not yet](docs/badges/not-yet.svg) |
+| AMPINEL, aquastream ULTIMATE, farbwerk USB, high flow USB, mps flow, poweradjust 3 | Readings only | ![Not yet](docs/badges/not-yet.svg) |
 | VISION, aquaduct mark II to V, tubemeter, multiswitch | Detection only | ![Not yet](docs/badges/not-yet.svg) |
 
 ## Install
 
-Download the 0.9.0 beta above or from the
+Download the 0.10.0 beta above or from the
 [Releases page](https://github.com/sknowledge1/Coldplate/releases).
 
 ```sh
-chmod +x Coldplate-0.9.0-x86_64.AppImage && ./Coldplate-0.9.0-x86_64.AppImage
+chmod +x Coldplate-0.10.0-x86_64.AppImage && ./Coldplate-0.10.0-x86_64.AppImage
 # or
-flatpak install --user Coldplate-0.9.0.flatpak
+flatpak install --user Coldplate-0.10.0.flatpak
 ```
 
 Allow access to the device once (asks for your password):
 
 ```sh
-./Coldplate-0.9.0-x86_64.AppImage --install-udev-rule
+./Coldplate-0.10.0-x86_64.AppImage --install-udev-rule
 ```
 
 <details>
@@ -146,8 +147,7 @@ Choose one way to share a virtual copy of your devices so we can test Coldplate.
 
 - 🧪 **Try it** and tell us what works. Use `--demo --demo-quadros 2` for an OCTO and two QUADROs.
 - 🔌 [Request a missing control](https://github.com/sknowledge1/Coldplate/issues/new?template=device-support.yml).
-  Follow work on [several devices](https://github.com/sknowledge1/Coldplate/issues/224)
-  and the [QUADRO](https://github.com/sknowledge1/Coldplate/issues/225).
+  Follow work on [using several controllers at once](https://github.com/sknowledge1/Coldplate/issues/224).
 - 🐛 **Report a bug** in the
   [issues](https://github.com/sknowledge1/Coldplate/issues).
 - ⭐ **Like it?**

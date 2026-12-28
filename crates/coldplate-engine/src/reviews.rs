@@ -32,6 +32,7 @@ pub(crate) fn failure(event: &Event) -> Option<&str> {
         Event::D5NextNames { result, .. } => result.as_ref().err(),
         Event::AquaeroSettings { result, .. } => result.as_ref().err(),
         Event::AquastreamXtSettings { report, .. } => report.as_ref().err(),
+        Event::Aquaero4Names { note, .. } => Some(note).filter(|note| !note.is_empty()),
         _ => None,
     }
     .map(String::as_str)
