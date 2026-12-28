@@ -376,7 +376,7 @@ export component CurveChart inherits Rectangle {
                 clicked => { root.choose(i + 1); }
             }
         }
-        if root.reviewing: Rectangle {
+        if root.reviewing && root.selected-point > 0: Rectangle {
             x: (App.aquaero-setup.review-temperature ? App.aquaero-setup.review-position
                 : root.curve.points[root.selected-point - 1].x) * parent.width - self.width / 2;
             y: (1 - App.aquaero-setup.review-power) * parent.height - self.height / 2;
