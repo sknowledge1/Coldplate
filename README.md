@@ -10,9 +10,19 @@
 [![Download Flatpak](docs/badges/download-flatpak.svg)](https://github.com/sknowledge1/Coldplate/releases/download/v0.10.0/Coldplate-0.10.0.flatpak)
 
 [![Licence: GPL-3.0-or-later](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
-![Platform: Linux](https://img.shields.io/badge/platform-Linux-informational)
-![Status: beta](https://img.shields.io/badge/status-beta-orange)
-![Tested on: OCTO](https://img.shields.io/badge/tested%20on-OCTO-success)
+[![Platform: Linux](https://img.shields.io/badge/platform-Linux-informational)](#install)
+[![Latest beta](https://img.shields.io/github/v/release/sknowledge1/Coldplate?include_prereleases&label=latest%20beta&color=orange)](https://github.com/sknowledge1/Coldplate/releases)
+[![Tested on: OCTO](https://img.shields.io/badge/tested%20on-OCTO-success)](TESTED.md)
+
+[![Demo: no hardware needed](https://img.shields.io/badge/demo-no%20hardware%20needed-008675)](#try-the-demo)
+[![Updates: automatic](https://img.shields.io/badge/updates-automatic-success)](docs/01_user-guide.md#updates)
+[![Languages: EN / DE](https://img.shields.io/badge/languages-EN%20%2F%20DE-blue)](docs/07_translating.md#correcting-a-translation)
+[![Home Assistant: supported](https://img.shields.io/badge/Home%20Assistant-supported-0887b7)](docs/04_home-assistant.md)
+
+[![Clean build status](https://img.shields.io/github/actions/workflow/status/sknowledge1/Coldplate/clean-build.yml?label=clean%20build)](https://github.com/sknowledge1/Coldplate/actions/workflows/clean-build.yml)
+[![AppImage reproducibility check](https://img.shields.io/github/actions/workflow/status/sknowledge1/Coldplate/reproduce.yml?label=AppImage%20rebuild)](https://github.com/sknowledge1/Coldplate/actions/workflows/reproduce.yml)
+[![Total downloads](https://img.shields.io/github/downloads/sknowledge1/Coldplate/total)](https://github.com/sknowledge1/Coldplate/releases)
+[![Last release](https://img.shields.io/github/release-date-pre/sknowledge1/Coldplate?label=last%20release)](CHANGELOG.md)
 
 [Install](#install) ·
 [User guide](docs/01_user-guide.md) ·
@@ -123,6 +133,16 @@ left. Most devices get a [starting page](docs/03_page-editing.md#the-devices-sta
 at their first readings.
 
 Coldplate [updates automatically](docs/01_user-guide.md#updates).
+
+### Try the demo
+
+Open Coldplate with simulated devices. The demo sends no telemetry.
+
+```sh
+chmod +x Coldplate-0.10.0-x86_64.AppImage && ./Coldplate-0.10.0-x86_64.AppImage --demo
+# or
+flatpak run io.github.sknowledge1.Coldplate --demo
+```
 
 ## Remote
 
