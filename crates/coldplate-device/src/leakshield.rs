@@ -13,6 +13,8 @@ use crate::error::Error;
 use crate::hidraw::{self, Hidraw};
 use crate::usbfs;
 
+const LABEL: &str = "LEAKSHIELD";
+
 const FEED_TIMEOUT: Duration = Duration::from_millis(1000);
 
 pub struct LeakShield {
@@ -29,32 +31,17 @@ impl LeakShield {
         nodes: &'a [hidraw::Found],
         serial: Option<&str>,
     ) -> Result<&'a hidraw::Found, String> {
-        let mut matching = nodes.iter().filter(|f| {
-            f.product_id == USB_PRODUCT_ID
-                && serial.is_none_or(|s| f.serial == s)
-                && f.interface_protocol() == Some(0)
-        });
-        let found = matching
-            .next()
-            .ok_or_else(|| tr("No matching LEAKSHIELD status interface was found."))?;
-        if serial == Some("")
-            || matching.next().is_some()
-            || nodes.iter().any(|other| {
-                other.product_id == USB_PRODUCT_ID
-                    && serial.is_none_or(|s| other.serial == s)
-                    && other.hid != found.hid
-                    && (found.usb_device().is_empty() || other.usb_device() != found.usb_device())
-            })
-        {
-            return Err(if serial.is_some() {
-                tr("Coldplate needs a unique USB serial number to tell this LEAKSHIELD apart.")
-            } else {
-                tr(
-                    "Several LEAKSHIELD devices are connected. Choose one with coldplatectl leakshield --serial NUMBER.",
-                )
-            });
-        }
-        Ok(found)
+        hidraw::by_serial(
+            nodes,
+            USB_PRODUCT_ID,
+            serial,
+            LABEL,
+            "coldplatectl leakshield --serial NUMBER",
+        )
+        .and_then(|found| match found.interface_protocol() {
+            Some(0) => Ok(found),
+            _ => Err(hidraw::not_connected(LABEL)),
+        })
     }
 
     pub fn confirm(serial: Option<&str>, status: &Status) -> Result<(), String> {
@@ -64,9 +51,7 @@ impl LeakShield {
             ));
         }
         if serial.is_some_and(|s| status.serial_number() != s) {
-            return Err(tr(
-                "The serial numbers in the LEAKSHIELD status report and on USB differ.",
-            ));
+            return Err(hidraw::serials_differ(LABEL));
         }
         Ok(())
     }
@@ -106,7 +91,7 @@ impl LeakShield {
                 None => break,
             }
         }
-        Err(Error::NoStatus("LEAKSHIELD"))
+        Err(Error::NoStatus(LABEL))
     }
 
     pub fn read_status(&mut self, timeout: Duration) -> Result<Status, Error> {

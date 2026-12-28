@@ -211,7 +211,7 @@ impl SettingsReads {
             .filter(|reader| reader.input.is_some())
             .ok_or_else(|| {
                 if problem.is_empty() {
-                    tr("No matching aquastream XT is connected.")
+                    coldplate_device::hidraw::not_connected(Status::NAME)
                 } else {
                     problem
                 }

@@ -8,12 +8,13 @@ use coldplate_proto::highflow::{
     NAMES_REPORT_ID, NAMES_REPORT_LEN, Names, SAVE_REPORT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
     STATUS_REPORT_ID, Settings, Status, USB_PRODUCT_ID, USB_VENDOR_ID, VOLUME_RESET_REPORT,
 };
-use coldplate_proto::versions::{Look, of_firmware};
 
 use crate::error::{Error, Written, check_stored};
 use crate::hidraw::{self, Hidraw};
 
 pub const SAVE_DELAY: Duration = Duration::from_millis(3800);
+
+const LABEL: &str = "high flow NEXT";
 
 const READ_BACK_DELAY: Duration = Duration::from_millis(500);
 
@@ -31,22 +32,13 @@ impl HighFlow {
         nodes: &'a [hidraw::Found],
         serial: Option<&str>,
     ) -> Result<&'a hidraw::Found, String> {
-        let mut nodes = nodes
-            .iter()
-            .filter(|f| f.product_id == USB_PRODUCT_ID && serial.is_none_or(|s| f.serial == s));
-        let found = nodes
-            .next()
-            .ok_or_else(|| tr("No matching high flow NEXT is connected."))?;
-        if serial == Some("") || nodes.next().is_some() {
-            return Err(if serial.is_none() {
-                tr(
-                    "Several meters are connected. Choose one with coldplatectl highflow --serial NUMBER.",
-                )
-            } else {
-                tr("Coldplate needs a unique USB serial number to tell this high flow NEXT apart.")
-            });
-        }
-        Ok(found)
+        hidraw::by_serial(
+            nodes,
+            USB_PRODUCT_ID,
+            serial,
+            LABEL,
+            "coldplatectl highflow --serial NUMBER",
+        )
     }
 
     pub fn verified_status(
@@ -57,7 +49,7 @@ impl HighFlow {
         let status = self
             .read_status(timeout)
             .map_err(|error| error.to_string())?;
-        Self::check_identity(&found.serial, &status)?;
+        hidraw::check_identity(LABEL, &found.serial, status.serial, status.firmware)?;
         if found.node.as_deref() != Some(self.path())
             || Self::selected(Some(&found.serial))? != *found
         {
@@ -66,18 +58,6 @@ impl HighFlow {
             ));
         }
         Ok(status)
-    }
-
-    pub fn check_identity(serial: &str, status: &Status) -> Result<(), String> {
-        let (first, second) = status.serial;
-        if serial != format!("{first:05}-{second:05}")
-            || !matches!(of_firmware(status.firmware), Look::Running(_))
-        {
-            return Err(tr(
-                "The high flow NEXT did not confirm its USB serial number and running firmware.",
-            ));
-        }
-        Ok(())
     }
 
     pub fn fresh_verified_status(
@@ -113,11 +93,11 @@ impl HighFlow {
             }
             if report.first() == Some(&STATUS_REPORT_ID) {
                 let queued = Status::parse(&report).map_err(|e| e.to_string())?;
-                Self::check_identity(&found.serial, &queued)?;
+                hidraw::check_identity(LABEL, &found.serial, queued.serial, queued.firmware)?;
                 check(&queued)?;
             }
         }
-        Err(Error::NoStatus("high flow NEXT").to_string())
+        Err(Error::NoStatus(LABEL).to_string())
     }
 
     pub fn find() -> io::Result<Vec<PathBuf>> {
@@ -155,7 +135,7 @@ impl HighFlow {
                 None => break,
             }
         }
-        Err(Error::NoStatus("high flow NEXT"))
+        Err(Error::NoStatus(LABEL))
     }
 
     pub fn read_status(&mut self, timeout: Duration) -> Result<Status, Error> {
