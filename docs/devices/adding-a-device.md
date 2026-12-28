@@ -1,86 +1,55 @@
 # Adding a device
 
-Read [the architecture](../06_architecture.md). Start with the
-[recorded devices](https://github.com/sknowledge1/virtual_devices/tree/main/fixtures).
-Owners use the [collector without a Windows VM](../13_share-a-device.md#without-a-windows-vm)
-or the [recorder with a Windows VM](../13_share-a-device.md#with-a-windows-vm). Older text reports are on
-[#68](https://github.com/sknowledge1/Coldplate/issues/68).
-The existing udev rule covers the vendor. Check whether Linux already
-supplies the readings.
+Start with the [recorded devices](https://github.com/sknowledge1/virtual_devices/tree/main/fixtures)
+and older text reports on [#68](https://github.com/sknowledge1/Coldplate/issues/68).
+Owners [send a new one](../../CONTRIBUTING.md#help-with-a-device).
+Check whether Linux already supplies the readings. Serve virtual devices
+to a VM only.
 
 ## Evidence
 
-Keep one `<device>-protocol.md` per device. Record the USB identity,
-interface, firmware, report IDs and sizes, byte order and offset origin.
-Include units, ranges, missing values, checksums and save behaviour.
-Name sources and keep conflicting results visible.
+Keep one `<device>-protocol.md` per device: USB identity, interface, firmware,
+report IDs and sizes, byte order, offset origin, units, ranges, missing values,
+checksums and save behaviour. Name sources, keep conflicting results visible.
 
 | Label | Basis |
 |---|---|
-| Seen | A device reading or recording. Identify the hardware or simulation and what changed. |
-| Decoded | Values fit the layout without an isolated change to confirm them. |
-| Reported | Another project's result. Link the source and identify the tested version. |
-| Assumed | Inference. Give the supporting observation. |
-| Open | Still unknown. |
+| Seen | A device reading or recording. Name the hardware or simulation and what changed |
+| Decoded | Values fit the layout, no isolated change confirms them |
+| Reported | Another project's result. Link the source, name the tested version |
+| Assumed | Inference. Give the supporting observation |
+| Open | Still unknown |
 
-Use `coldplatectl probe` privately for IDs, descriptors, readings, drivers
-and competing programs. It can request feature reports. Serial masking
-cannot cover every layout. Keep diagnostics, `record --changes` output,
-backups and dumps private. Raw reports go public only as a copy made by the
-collector or the recorder. Compare one change at a time on a stand-in.
-Only real hardware can establish physical behaviour.
+Keep `coldplatectl probe` and `record --changes` output, backups and dumps
+private: serial masking cannot cover every layout. Raw reports go public only
+as a copy made by the collector or the recorder. Compare one change at a time
+on a stand-in. Only real hardware can establish physical behaviour.
 
 ## Implementation
 
-Add the USB identity, kind, report sizes and firmware to
-[definitions](../../crates/coldplate-proto/definitions).
-Run `python3 tools/regenerate.py` to update the registry and report
-capabilities. Compare with a capture. [Recording coverage](https://github.com/sknowledge1/virtual_devices/blob/main/docs/coverage.md)
-lists the firmware of each recorded model.
-
-An OCTO or QUADRO field gives raw limits. Its `offset` starts at the
-report ID. Its `stride` is the bytes per input or output. `editor` selects
-a fan control in the window. `input` makes a number editor, which may have
-a narrower range. `demo` is the starting value in the simulation.
-Overlapping fields are refused.
-
-In a definition, `tested` lists firmware Coldplate itself was tried on.
-The `reported` list holds firmware known from others or not yet written to.
-Both change what Coldplate says or reads.
-
-1. Add new kinds to [devices.rs](../../crates/coldplate-proto/src/devices.rs).
-   Use [OCTO](octo-protocol.md) as a layout example. Keep decoding,
-   validation and write limits in `coldplate-proto`. Test recorded bytes
+1. Add the device to the [definitions](../../crates/coldplate-proto/definitions)
+   and run `python3 tools/regenerate.py`. `tested` lists firmware Coldplate
+   itself was tried on, `reported` firmware known from others or not yet
+   written to. Leave `full` unset, only the OCTO uses it. Compare with a capture.
+2. Add new kinds to [devices.rs](../../crates/coldplate-proto/src/devices.rs).
+   Decoding, validation and write limits stay in `coldplate-proto`, hidraw
+   access in `coldplate-device`. Verify interface, serial, model, firmware and
+   length before decoding. Reject ambiguous identities. Test recorded bytes
    with invented serial numbers.
-2. Keep hidraw access in `coldplate-device`. Verify the interface, serial,
-   model, firmware and length before decoding. Reject ambiguous identities.
-3. For status, see [USB readings](../../crates/coldplate-engine/src/usb_readings.rs).
-   [ULTIMATE](aquastream-protocol.md) and [farbwerk](farbwerk-usb-protocol.md)
-   send input reports. [XT](aquastream-xt-protocol.md),
-   [poweradjust 3](poweradjust3-protocol.md) and
-   [USB flow meters](highflow-usb-protocol.md) require feature requests.
-   Check the meter's product name too.
-   Add the device to the list in
-   [boards.rs](../../crates/coldplate-engine/src/boards.rs).
-4. Plan writable support in an issue using the
+3. Add status to [USB readings](../../crates/coldplate-engine/src/usb_readings.rs)
+   and [boards.rs](../../crates/coldplate-engine/src/boards.rs).
+4. Plan writes in an issue using the
    [service design](https://github.com/sknowledge1/Coldplate/issues/224).
-   Test writes against a `Port` stand-in. List each new write function in
+   Stay read-only until limits are known or working code demonstrates the
+   write. Test against a `Port` stand-in. List each new write function in
    `clippy.toml` and mark its call with `#[expect]`. Remove the mark once:
-   Clippy must refuse the call. Stay read-only until limits are known or
-   working code demonstrates the write.
-5. Register [value IDs](../../crates/coldplate-ipc/src/values.rs) for
-   pages, logs and automation. Build its pages
-   [like the Windows software's](../../CONTRIBUTING.md#looks-words-and-keys).
-   Cover `--demo` too. Check existing CLI behaviour.
-   Leave `full` unset, since only the OCTO uses it. Update
-   [README](../../README.md) and [tested coverage](../../TESTED.md) separately.
-
-| Device files | Where changes go |
-|---|---|
-| Instructions | One file per family in [guide](guide). |
-| Window | Re-export types from `state-FAMILY.slint` through `state.slint`. |
-| [Messages](../../crates/coldplate-ipc/src/messages) | Keep each family's version constants and request and event variants together. Cargo joins the enums. |
-| Message layout | One line per constant. Keep each closing enum brace at the left margin. Agree the next protocol number before merging. |
+   Clippy must refuse the call.
+5. Register [value IDs](../../crates/coldplate-ipc/src/values.rs), put
+   [messages](../../crates/coldplate-ipc/src/messages) in the family's own file
+   and agree the next protocol number before merging. Build the pages
+   [like the Windows software's](../../CONTRIBUTING.md#looks-words-and-keys),
+   with `--demo`. Update [README](../../README.md) and
+   [tested coverage](../../TESTED.md).
 
 Follow the [hardware rules](../../CONTRIBUTING.md#testing-on-a-real-device).
 Change one setting at a time.
@@ -89,9 +58,20 @@ Change one setting at a time.
 
 [TESTED.md](../../TESTED.md) lists more that Coldplate does not recognise.
 
-| Device | What is known | Source |
-|---|---|---|
-| VISION (`f00c`) | [Interface 0](https://github.com/sknowledge1/Coldplate/issues/68#issuecomment-7952510434) advertises input `0x01` (272 bytes). On firmware 1018, 20 slots of 10 bytes from `0x35`: unit byte, index byte, then a big-endian value, `0x7FFF` when missing. Words at `0x2B` and `0x2D` read about 38 °C, meaning **open**. visioncli's five temperatures from `0x34` do not fit this recording | [Recording](https://github.com/sknowledge1/virtual_devices/tree/main/fixtures/vision-1018). visioncli (no licence, facts only) |
-| aquaduct mark II and III (`f0b8`), IV and V (`f002`) | Preserve the specific USB model name when available. | [Family IDs](https://forums.aida64.com/topic/2458-new-lcd-device-support-aquaero/) and [identification](../../crates/coldplate-proto/src/devices.rs) |
-| tubemeter (`f0b1`) | HID, product name `tubemeter 1.10` | [USB listing](https://forums.aida64.com/topic/3984-problem-with-lcd-smartie-aidadll-not-working-anymore-crystalfontz-cfa634/) |
-| multiswitch | Match an explicit name only on an otherwise unknown product ID. The demo uses a made-up ID. | [Identification](../../crates/coldplate-proto/src/devices.rs) and [demo](../../crates/coldplate-ui/src/demo.rs) |
+- **VISION** (`f00c`): [interface 0](https://github.com/sknowledge1/Coldplate/issues/68#issuecomment-7952510434)
+  advertises input `0x01` (272 bytes). In a
+  [recording](https://github.com/sknowledge1/virtual_devices/tree/main/fixtures/vision-1018)
+  on firmware 1018, 20 slots of 10 bytes from `0x35`: unit byte, index byte,
+  big-endian value, `0x7FFF` when missing. Words at `0x2B` and `0x2D` read about
+  38 °C, `0x0F` always 0, meaning **open**. Features `0x03` (989 bytes), `0x05`
+  (1028), `0x07` (12), `0x08` (3091), `0x09` (141), `0x0A` (71), output `0x04`
+  (51). `0x03` and `0x08` end in the [OCTO checksum](octo-protocol.md#checksum),
+  `0x08` starts with 24-byte names (**inferred**). visioncli's (no licence, facts only) five
+  temperatures from `0x34` do not fit this recording.
+- **aquaduct** mark II and III (`f0b8`), IV and V (`f002`):
+  [family IDs](https://forums.aida64.com/topic/2458-new-lcd-device-support-aquaero/).
+  Preserve the specific USB model name.
+- **tubemeter** (`f0b1`): HID, product name `tubemeter 1.10`
+  ([USB listing](https://forums.aida64.com/topic/3984-problem-with-lcd-smartie-aidadll-not-working-anymore-crystalfontz-cfa634/)).
+- **multiswitch**: product ID unknown, matched by explicit name only. The
+  demo's ID is made up.

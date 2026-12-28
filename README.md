@@ -32,10 +32,6 @@
 [Help out](#help-out) ·
 [Independent](#independent)
 
-**Two ways to share device data**<br>
-[Without a Windows VM](docs/13_share-a-device.md#without-a-windows-vm) ·
-[With a Windows VM](docs/13_share-a-device.md#with-a-windows-vm)
-
 <a href="docs/screenshots/main-window.png"><img src="docs/screenshots/main-window.png" alt="OCTO overview with water temperature and fan speeds" width="800"></a>
 
 <a href="docs/screenshots/fans.png"><img src="docs/screenshots/fans.png" alt="A fan and its curve" title="Fans and curves" width="160"></a>
@@ -51,27 +47,18 @@
 
 ## What it does
 
-- 🌀 **Fans and pumps:** power presets, target temperatures or dragged
-  curves.
-- 🌡️ **Your loop:** temperatures, flow, fan speeds and alarms, live and as
-  history.
-- 🖥️ **Fans that follow your PC:** processor and graphics card temperatures
-  feed the curves. Tested with AMD and NVIDIA; Intel should work.
-- 📊 **Overview pages** with gauges, charts and bars, also on the desktop.
-- 🧩 **Automation:** virtual sensors, alerts by notification, e-mail or MQTT,
-  profiles switched by rule or hotkey.
-- 🏠 **[Home Assistant](https://github.com/sknowledge1/Coldplate_HA)**
-  reads values and alarms in your network. You can let it choose profiles,
-  set inputs and send readings such as room temperature.
-- 🌐 **[Web page](docs/01_user-guide.md#web-page)** for a phone or another
-  computer in your network. It shows readings and changes fans. Off by
-  default.
-- 💡 **RGBpx lighting**, data logs, tray icon, light and dark designs,
-  English, German ([corrections welcome](docs/07_translating.md#correcting-a-translation)).
+- **Fans and pumps** by preset, target temperature or curve, also from processor and graphics
+  card temperatures. Tested with AMD and NVIDIA; Intel should work.
+- **Overview pages**, data logs, alarms and RGBpx lighting.
+- **Automation:** virtual sensors, alerts by notification, e-mail or MQTT, profiles switched by
+  rule or hotkey.
+- **[Home Assistant](https://github.com/sknowledge1/Coldplate_HA)** and a
+  **[web page](docs/01_user-guide.md#web-page)** in your own network, both off by default.
+- English and German ([corrections welcome](docs/07_translating.md#correcting-a-translation)).
 
-By default, Coldplate sends [anonymous telemetry](docs/05_telemetry.md)
-on first start and weekly. [Opt out before launch](docs/05_telemetry.md#how-to-turn-it-off)
-or in **Settings → Privacy**.
+By default, Coldplate sends [anonymous telemetry](docs/05_telemetry.md) on first start and
+weekly. [Opt out before launch](docs/05_telemetry.md#how-to-turn-it-off) or in
+**Settings → Privacy**.
 
 > [!WARNING]
 > **Coldplate controls cooling hardware.** A wrong setting can stop a fan or
@@ -128,53 +115,31 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 ```
 </details>
 
-Then open Coldplate from the application menu. Select your device on the
-left. Most devices get a [starting page](docs/03_page-editing.md#the-devices-starting-page)
-at their first readings.
-
-Coldplate [updates automatically](docs/01_user-guide.md#updates).
+Then open Coldplate from the application menu. It
+[updates automatically](docs/01_user-guide.md#updates). The [user guide](docs/01_user-guide.md)
+says what to check before you change anything.
 
 ### Try the demo
 
-Open Coldplate with simulated devices. The demo sends no telemetry.
-
-```sh
-chmod +x Coldplate-0.10.0-x86_64.AppImage && ./Coldplate-0.10.0-x86_64.AppImage --demo
-# or
-flatpak run io.github.sknowledge1.Coldplate --demo
-```
+Add `--demo` to the AppImage, or run `flatpak run io.github.sknowledge1.Coldplate --demo`. The
+devices are simulated and the demo sends no telemetry.
 
 ## Remote
 
-On a trusted network, open **Remote** in Coldplate to turn on either option.
-Both are off by default.
-
-| [Web interface](docs/01_user-guide.md#web-page) | [Home Assistant integration](https://github.com/sknowledge1/Coldplate_HA) |
+| Web page | Home Assistant |
 |:---:|:---:|
-| <a href="docs/screenshots/web-interface.png"><img src="docs/screenshots/web-interface.png" alt="Fan speeds and the top radiator fan curve in a browser" width="420"></a><br>On a laptop | <a href="docs/screenshots/home-assistant-integration.png"><img src="docs/screenshots/home-assistant-integration.png" alt="The Coldplate integration showing the Desk hub, Fan 1 and OCTO" width="420"></a><br>In Home Assistant |
-| <a href="docs/screenshots/web-phone.png"><img src="docs/screenshots/web-phone.png" alt="Fan speeds, a fan curve and global profiles in the mobile browser" width="420"></a><br>On a phone | <a href="docs/screenshots/home-assistant.png"><img src="docs/screenshots/home-assistant.png" alt="Home Assistant permissions for the Normal and Quiet profiles" width="420"></a><br>In Coldplate |
+| <a href="docs/screenshots/web-interface.png"><img src="docs/screenshots/web-interface.png" alt="Fan speeds and the top radiator fan curve in a browser" width="420"></a> | <a href="docs/screenshots/home-assistant-integration.png"><img src="docs/screenshots/home-assistant-integration.png" alt="The Coldplate integration showing the Desk hub, Fan 1 and OCTO" width="420"></a> |
+| <a href="docs/screenshots/web-phone.png"><img src="docs/screenshots/web-phone.png" alt="Fan speeds, a fan curve and global profiles in the mobile browser" width="420"></a> | <a href="docs/screenshots/home-assistant.png"><img src="docs/screenshots/home-assistant.png" alt="Home Assistant permissions for the Normal and Quiet profiles" width="420"></a> |
 
 ## Help out
 
-Choose one way to share a virtual copy of your devices so we can test Coldplate.
-
-| How to contribute | Where to start | Time |
-|---|---|---|
-| [Without a Windows VM](docs/13_share-a-device.md#without-a-windows-vm) | Open **Help → Create Device Report** in Coldplate 0.8.0 or newer, or download the collector for Linux or Windows. | 2 minutes plus optional Linux tests |
-| [With a Windows VM](docs/13_share-a-device.md#with-a-windows-vm) | Run the recorder on Linux. It sets up Windows and records what each control changes on the copy. | 1–3 hours, mostly automatic |
-
-### Other ways to help
-
-- 🧪 **Try it** and tell us what works. Use `--demo --demo-quadros 2` for an OCTO and two QUADROs.
-- 🔌 [Request a missing control](https://github.com/sknowledge1/Coldplate/issues/new?template=device-support.yml).
-  Follow work on [using several controllers at once](https://github.com/sknowledge1/Coldplate/issues/224).
-- 🐛 **Report a bug** in the
-  [issues](https://github.com/sknowledge1/Coldplate/issues).
-- ⭐ **Like it?**
-  [Star the repository](https://github.com/sknowledge1/Coldplate);
-  it helps others find Coldplate.
-- 🛠️ **Send a pull request:** [CONTRIBUTING.md](CONTRIBUTING.md).
-- 🔒 **Security problem?** Report it privately: [SECURITY.md](SECURITY.md).
+- **Share a virtual copy of your devices** so we can test Coldplate, in
+  [two minutes](CONTRIBUTING.md#without-a-windows-vm) or, more thoroughly,
+  [with a Windows VM](CONTRIBUTING.md#with-a-windows-vm).
+- [Request a control](https://github.com/sknowledge1/Coldplate/issues/new?template=device-support.yml),
+  [report a bug](https://github.com/sknowledge1/Coldplate/issues) or a
+  [security problem](SECURITY.md).
+- [Send a pull request](CONTRIBUTING.md).
 
 ## Build from source
 
@@ -188,11 +153,6 @@ tools/dev cargo build --release
 target/release/coldplate --demo    # try it with a simulated device
 tools/build-appimage.sh            # or tools/build-flatpak.sh
 ```
-
-The device collector has [its own repository](https://github.com/sknowledge1/Coldplate_collector).
-
-Test one or more devices with [virtual_devices](https://github.com/sknowledge1/virtual_devices).
-Serve them to a VM only.
 
 ## Independent
 

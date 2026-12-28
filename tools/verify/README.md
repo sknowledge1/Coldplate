@@ -1,107 +1,56 @@
 # Local verification
 
-Run these tools from a linked checkout with Python 3.11 or later.
-Keep reports, inputs and screenshots private.
+Run these tools from a linked checkout with Python 3.11 or later. Keep reports, inputs and
+screenshots private. `visual.py --capture` and `demo.py` need the maintainer's private test
+harness. Everyone else can use `coldplate --demo --snapshot FILE`.
 
-`visual.py --capture` and `demo.py` need the maintainer's
-private test harness. Everyone else can use `coldplate --demo --snapshot FILE`.
-
-## Reuse a result
-
-[Changed checks](../check-changed.py) can reuse passing local tests and
-Clippy runs. They compare source and dependency hashes, manifests, build
-flags, command, toolchain, packages and environment settings.
-The main checkout needs an `internal_use` directory for shared results.
-The database and locks live in `internal_use/tests/verification`.
-Failed or interrupted attempts invalidate a pass for those inputs.
-Use `--fresh` after changes outside the recorded inputs.
-Use `--full` to run fresh checks.
+[`check-changed.py`](../check-changed.py) reuses passes for unchanged inputs. Use `--fresh` after
+changes outside them, `--full` for everything. Shared results live in
+`internal_use/tests/verification` of the main checkout.
 
 ## Fuzz parsers
 
 Install nightly Rust and cargo-fuzz in the development container.
-Preview the selection with `python3 -B tools/verify/fuzz.py pr --list`.
-Each target gets its own budget.
+`python3 -B tools/verify/fuzz.py pr --list` previews the selection. Use `--storage` with a private
+directory outside the checkout for a standalone clone. Saved failures run first.
 
-| Tier | Time | Selection |
-|---|---|---|
-| edit | 15 seconds | Affected targets |
-| pr | 60 or 240 seconds | Affected targets |
-| parser | 240 seconds | Affected targets |
-| manual | 30 minutes, or `--seconds` | All |
-
-In the `pr` tier, a change to `coldplate-proto`, `coldplate-ipc` or
-`coldplate-i18n` gives `reports` and `backup` 240 seconds each and `page` 60.
-A change to the page code gives `page` 240.
-
-Start a manual run only when the maintainer asks for one. Pull requests,
-nightly checks and releases never need it. For an hour on one target:
+Start a manual run (30 minutes per target) only when the maintainer asks for one. Pull requests,
+nightly checks and releases never need it:
 
 ```sh
 python3 -B tools/verify/fuzz.py manual --target backup --seconds 3600
 ```
 
-Use `--target backup` to select one target. Repeat the option for more.
-Use `--jobs 2` to bound concurrency. Cargo slots still apply.
-Use `--storage` with a private directory outside the checkout for a standalone clone.
-Each run replays saved failures first. Corpora persist across branches.
-Short tiers keep 32 MB of freed memory under watch to save RAM. Manual runs
-keep the sanitizer's default and always run fresh. Use `--fresh` for the others.
-
 ## Review the window
-
-For a single demo picture, `--demo --snapshot FILE` waits up to 15 seconds
-for the simulated service and device list. A timeout fails the command.
-
-Captures with the comparison tool need Pillow, the local desktop harness, Xvfb, xdotool, AT-SPI
-and a fresh directory.
 
 ```sh
 python3 -B tools/verify/visual.py "$candidate" --capture target/debug/coldplate --jobs 2
 python3 -B tools/verify/visual.py "$candidate" --base "$approved" --output "$review"
 ```
 
-Use `--page 3-fans` for QUADRO fans in both themes, including `3-fans-dark.png`.
-Add `--with-german` for German views under `de/`. Inspect those alongside
-English comparisons. Scroll to check controls below the first view.
-The tool takes the picture and the matching list of controls after three
-reads agree on roles, rectangles and control names within 60 seconds.
-The controls must match across themes. Investigate added and missing controls
-even when the picture is unchanged. An older list may be incomplete.
-
-Only the capture sets `COLDPLATE_STATIC_DEMO=1`. This keeps the demo's
-initial readings in place. Run `--demo` separately to check live changes.
-If installed, libfaketime fixes profile dates, aquaero and aquastream XT
-read times and QUADRO's time-dependent readings. Without it, check these
-by hand. Set `COLDPLATE_FAKETIME_LIB` to its shared library if needed.
-The tool marks changed regions and writes `review.json`.
-A nonzero exit needs investigation. Compare equivalent displays and renderers.
-Review new pages and every release manually.
-
-Keep the executable name `coldplate` for AT-SPI.
+This needs Pillow, Xvfb, xdotool, AT-SPI and a fresh directory. Keep the executable name
+`coldplate`. `--page 3-fans` takes one page, `--with-german` adds `de/`. Controls must match
+across themes. Look into added and missing ones even if the picture is unchanged, and scroll below
+the first view. Without libfaketime (`COLDPLATE_FAKETIME_LIB`), check dates and read times by hand.
+The capture freezes the demo, so check live changes with `--demo`.
 
 ## Drive one window
 
-Run from a linked checkout with the local isolated desktop harness.
-The driver uses a private display, home and bus. It has no access to USB.
-It prints a fresh private results folder. Keep the pictures and logs there.
+A private display, home and bus, without access to USB:
 
 ```sh
 COLDPLATE_CARGO_LIVE=0 tools/dev cargo build --locked --offline -p coldplate-ui -p coldplate-engine
 python3 -B tools/verify/demo.py --curve --theme dark --language de
 ```
 
-The curve walk selects Sensor 2 on OCTO fan 8, cancels the picker, checks
-the selection, chooses Water Temperature and reopens it. Each decision
-has a picture and a list of controls under `window/`. Try both themes and
-both languages. `--pump` types a number for a pump, clicks a switch and
-checks that both apply without a question. A demo run cannot approve a picture or prove a device write.
+`--curve` chooses a curve's source. `--pump` types a number for a pump, clicks a switch and checks
+that both apply without a question. Try both themes and languages. A demo run cannot approve a
+picture or prove a device write.
 
-For interactive use, run `python3 -B tools/verify/demo.py --page fans --fan 8`
-and enter one line at a time. `--size 1600x2200` shows a long page whole.
-Use `--service` alone to explore two simulated farbwerk 360s with the real
-service. `sim/timeline.jsonl` shows which controller received each write. Input
-ends on `quit`, end of file or a ten-minute timeout.
+`python3 -B tools/verify/demo.py --page fans --fan 8` takes one line at a time until `quit`.
+`--size 1600x2200` shows a long page whole. `--service` runs two simulated farbwerk 360s with the
+real service, and `sim/timeline.jsonl` shows each write. `--live` needs a build without
+`COLDPLATE_CARGO_LIVE=0` and proves nothing.
 
 ```text
 list Curve
@@ -113,37 +62,41 @@ key Escape
 quit
 ```
 
-Labels must match exactly. Add the role before `|` to disambiguate.
-A failed lookup leaves the last controls and a recording in the run folder.
-For live edits, build with `tools/dev cargo build -p coldplate-ui`
-and add `--live` to the interactive demo. Live sessions produce no completion
-record. Use the normal build for verification: `COLDPLATE_CARGO_LIVE=0`.
+## Work on the web page
+
+The tools run [the page](../../crates/coldplate-engine/src/web/page.js) against
+`coldplate --demo` in a sandbox, with bubblewrap, Xvfb and Chrome or Chromium. Build once with
+`tools/dev cargo build -p coldplate-ui`. All but `measure.py` read the page from its source.
+
+- `python3 -B tools/web/serve.py` prints an address. Edit and reload.
+- `python3 -B tools/web/look.py` takes pictures of every view and names what is too wide.
+- `python3 -B tools/web/check.py` uses the page and asks the demo devices what arrived.
+- `python3 -B tools/web/measure.py` measures loading, the live stream and processor time.
+
+After a change, run `look.py --sizes phone,small,bars,side,tablet,laptop,desk`, once more with
+`--devices all,quadros,aquaero,pumps,readings,none`, and `check.py`. Look at the pictures. Try
+Firefox and a phone by hand.
+
+The page's fonts are the window's Noto Sans, cut down with fonttools and brotli:
+
+```sh
+for weight in Regular SemiBold; do
+  pyftsubset "crates/coldplate-ui/ui/fonts/NotoSans-$weight.ttf" \
+    --unicodes=20-7E,A0-17F,218-21B,2010-2015,2018-201E,2020-2022,2026,2030,2032-2033,2039-203A,20AC,2190-2193,2212,2248,2260,2264-2265 \
+    --layout-features='*' --no-hinting --flavor=woff2 \
+    --output-file="crates/coldplate-engine/src/web/NotoSans-$weight.woff2"
+done
+```
 
 ## How checks reach GitHub
 
-Verification runs locally. A maintainer checks the proposed merge
-against the current base and records an independent review. The local
-publisher sends the **Check** result to GitHub for that revision.
-A missing result holds the merge. A first review of the source comes
-before the checks. The reviewer approves only after reading their
-results. The review and the checks cover the same revision. A change to
-the base or head requires a fresh comparison.
+A maintainer checks the proposed merge against the current base, records an independent review and
+publishes the **Check** result for that revision. A missing result holds the merge. A first review
+comes before the checks, and the reviewer approves only after reading their results. A changed head
+or base needs a fresh comparison. A change tested on top of the ones ahead keeps its results for up
+to 24 hours if the real merge has the same files and diff. The Check summary names the tested
+revision.
 
-A change tested on top of the ones ahead of it keeps both results for up to
-24 hours if the real merge has the same files and diff. The Check summary
-then names the tested revision.
-
-Rust changes also need a workspace build with the minimum version in
-`Cargo.toml` and the dependency policy check. Check package metadata
-and shell scripts when their inputs change. Review dependencies weekly.
-Dependabot opens one pull request for the crates and one for the GitHub
-actions each month.
-
-GitHub Actions runs three workflows in the background. No merge waits
-for them. Each can also be started by hand from the Actions tab.
-
-| Workflow | What it does |
-|---|---|
-| CodeQL | Looks for security problems once a day, in the workflows, Python, Rust and JavaScript. GitHub's default setup must stay off in the settings. |
-| Clean build | Runs Clippy and the tests on `main` once a week, on a fresh machine without a cache. |
-| Reproduce | [Builds a release's AppImage again](../../docs/08_releasing.md#how-the-packages-are-built) when the release is published. |
+CodeQL (daily; GitHub's default setup must stay off), Clean build (weekly) and
+[Reproduce](../../docs/08_releasing.md#how-the-packages-are-built) run in the background. No merge
+waits for them. Dependabot opens one pull request for the crates and one for the actions each month.

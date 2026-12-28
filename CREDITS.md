@@ -7,20 +7,11 @@ and [Coldplate's crate notices](THIRD-PARTY-NOTICES.md). The
 
 ## Thank you
 
-Much of the support for devices other than the OCTO, and some OCTO
-details, come from three projects. They work out the same hardware on
-Linux. Thank you to their authors for sharing their work under free
-licences. [Facts from others](#facts-taken-without-code) are listed below.
-
-- [aqdctl](https://github.com/detrophy/aqdctl) by detrophy: careful notes
-  and recordings of the OCTO and the high flow NEXT, with the OCTO's flow
-  scale on firmware 1020.
-- [open-aqua](https://github.com/lamba92/open-aqua) by Lamberto Basti and
-  its testers: layouts for the QUADRO, the D5 NEXT and the farbwerk 360's
-  readings.
-- [aquacontrol](https://github.com/raffaele-90/aquacontrol) by Raffaele
-  Schiavone: the farbwerk 360's lighting and the aquaero's PWM and DC
-  switch.
+Much of the support for devices other than the OCTO, and some OCTO details, come from
+[aqdctl](https://github.com/detrophy/aqdctl) by detrophy,
+[open-aqua](https://github.com/lamba92/open-aqua) by Lamberto Basti and its testers, and
+[aquacontrol](https://github.com/raffaele-90/aquacontrol) by Raffaele Schiavone. Thank you for sharing
+your work under free licences.
 
 Ideas taken without their code:
 
@@ -33,13 +24,13 @@ Ideas taken without their code:
 | Stable IDs for USB sensor chips from the HID serial; a read deadline that sets a stuck chip aside | [CoolerControl](https://gitlab.com/coolercontrol/coolercontrol) |
 | A pause after any refused control report | [acm-quadro](https://github.com/roadhero/acm-quadro) |
 
-What came from these projects counts as untested in
-[TESTED.md](TESTED.md) until tried with Coldplate on real hardware.
+What came from these projects counts as untested until [tried](TESTED.md) on real hardware.
 
 ## Facts taken without code
 
 | Project | Licence | Facts |
 |---|---|---|
+| [aqdctl](https://github.com/detrophy/aqdctl) | GPL-3.0-or-later | Notes and recordings of the OCTO and high flow NEXT, OCTO flow scale on firmware 1020 |
 | Linux kernel driver `aquacomputer_d5next` | GPL-2.0-or-later | [AMPINEL input layout and units](docs/devices/ampinel-protocol.md) and what the other [device pages](docs/devices) name; least status lengths; older devices' feature reports; limits for flow pulses and sensor offsets; 200 ms between control reports; the [aquaero sensor interface](docs/devices/aquaero-protocol.md#interfaces) turned down and taken back |
 | [aquacomputer_d5next-hwmon](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon), the kernel driver's own repository | GPL-2.0-or-later | What the [device pages](docs/devices) name, with their issues, pull requests and example reports; device keys and serial number display of the aquastream XT and poweradjust 3; flow labels of the D5 NEXT and high flow USB; the [aquaero not found and Secure Boot](docs/devices/aquaero-protocol.md#interfaces) (issues 111, 114, 115); [which files fetch the settings report, what the `pwmN`, `pwmN_enable` and `pwmN_mode` files set and a device refusing every control report (issue 82)](docs/devices/octo-protocol.md#beside-the-linux-driver); [mainline temperatures read unsigned](docs/06_architecture.md#what-the-computer-measures) (issue 116), the chips read the legacy way, and where `0x7FFF` goes unchecked |
 | [aquacontrol](https://github.com/stefanriegel/aquacontrol) by stefanriegel | MIT | QUADRO 220-byte status, 12 V supply, profile, names layout, RGBpx strip and controller fields, colour switch captures, saving through a power cut |

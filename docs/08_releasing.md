@@ -1,30 +1,26 @@
 # Releasing
 
-Only the private key holder can release Coldplate. Set `COLDPLATE_SIGNING_KEY`
-or use `internal_use/release/minisign.key` in the main checkout.
-The updater checks signatures against
-[the public key](../packaging/release-key.pub) and verifies the signed version.
+Only the private key holder can release. Set `COLDPLATE_SIGNING_KEY` or use
+`internal_use/release/minisign.key` in the main checkout. The updater checks
+signatures against [the public key](../packaging/release-key.pub).
 
 1. Finish [the translation pass](07_translating.md#the-translation-pass).
 2. Check the [telemetry notice](05_telemetry.md) against the fields,
-   [receiver](../tools/telemetry/worker.js) and its logging settings.
-   An empty host disables sending in both packages.
-3. Refresh the [survey](09_survey.md) and [chart](survey.svg) from
-   Coldplate’s weekly D1 totals before the final checks and release commit.
-   Check the counts and links. Review the chart in both light and dark mode.
-   If the refresh fails, keep the last dated survey and chart and tell the owner.
+   [receiver](../tools/telemetry/worker.js) and its logging settings. An empty host
+   disables sending.
+3. Refresh the [survey](09_survey.md) and [chart](survey.svg) from the D1 totals.
+   Check counts, links and both themes. If it fails, keep the last ones and tell the
+   owner.
 4. Set `version` in `Cargo.toml`. Run `tools/dev cargo update --workspace --offline`
-   and `tools/third-party-notices.sh`. Check `fuzz/Cargo.lock` too.
-5. Update `CHANGELOG.md` in [Common Changelog](https://common-changelog.org)
-   form: one short imperative line per change, with its pull request or commit.
-   Check it with `python3 tools/lint-changelog.py`. Check
-   every page in light and dark mode, drawn by
-   [this script](../tools/page-pictures.sh). Update the release in
-   `packaging/*.metainfo.xml`. Update the version and file names in
-   `README.md`, [05_telemetry.md](05_telemetry.md), the [user guide](01_user-guide.md)
-   with its link to the released guide, and [the command line](10_command-line.md).
-6. Build in a clean linked worktree at the release commit on `main`.
-   Start with an empty `dist/`. Leftover packages could be signed by mistake.
+   and `tools/third-party-notices.sh`. Check `fuzz/Cargo.lock`.
+5. Write `CHANGELOG.md` in [Common Changelog](https://common-changelog.org) form: one
+   short imperative line per change with its pull request or commit. Check it with
+   `python3 tools/lint-changelog.py`.
+6. Check every page in both themes with [this script](../tools/page-pictures.sh).
+7. Update `packaging/*.metainfo.xml`, and version and file names in `README.md`,
+   [telemetry](05_telemetry.md) and the [user guide](01_user-guide.md).
+8. Build in a clean linked worktree at the release commit on `main`, with an empty
+   `dist/`: leftover packages could be signed by mistake.
 
 ```sh
 tools/build-appimage.sh
@@ -32,40 +28,29 @@ tools/build-flatpak.sh
 tools/sign-release.sh
 ```
 
-After both packages are signed, tag that commit. Replace `VERSION` with
-the version number. Published tags cannot move or be deleted.
+After both are signed, tag that commit. Published tags cannot move or be deleted.
 
 ```sh
 git tag -a vVERSION -m "Coldplate VERSION" && git push origin vVERSION
 python3 tools/release-notes.py VERSION > dist/notes.md
 ```
 
-Use those notes and upload five files together. Choose pre-release during beta.
-Every file carries the version in its name. The tools take it from
-`Cargo.toml`. Rename nothing by hand:
+Upload five files together with those notes, as pre-release during beta. Rename nothing:
+`Coldplate-VERSION-x86_64.AppImage` and its `.zsync`, `Coldplate-VERSION.flatpak`,
+`Coldplate-VERSION-SHA256SUMS` and its `.minisig`.
 
-- `Coldplate-VERSION-x86_64.AppImage` and its `.zsync`
-- `Coldplate-VERSION.flatpak`
-- `Coldplate-VERSION-SHA256SUMS` and its `.minisig`
-
-Releases up to 0.6.1 have no version in their file names. AppImages up
-to 0.6.0 find only those names, so they update to 0.6.1 first. Their
-updater reads the newest 20 releases. Keep 0.6.1 published. The bridge
-ends once 20 newer releases exist. AppImageUpdate in those AppImages reads
-only the newest release, so it finds no update once a versioned release
-is the newest. 0.6.1 comes from `maintenance/0.6`, a branch from `v0.6.0`.
+**Keep 0.6.1 published** until 20 newer releases exist. AppImages up to 0.6.0 find only
+its file names, among the newest 20 releases. It comes from `maintenance/0.6`.
 
 ## How the packages are built
 
-| Check | Requirement |
-|---|---|
-| [AppImage](../tools/build-appimage.sh) | Keep the glibc ceiling at 2.35 for Ubuntu 22.04 compatibility. Pin the image, archive snapshot, downloads and toolchain. Use a separate target directory. |
-| Reproduction | Use the commit time or `SOURCE_DATE_EPOCH`. The Reproduce workflow rebuilds the published tag on GitHub and compares the AppImage with the release's checksums. |
-| Contents | Fallback libraries load only if missing. The licence folder holds the notices for all three programs and the copyright file of each bundled Ubuntu library. |
-| [Flatpak](../tools/build-flatpak.sh) | Generate crate sources from `Cargo.lock` for the offline build. |
-| [Smoke test](../tools/smoke-test-package.sh) | Both builds need a desktop. Check all three versions and render `--demo` with fresh and older settings. |
+- [AppImage](../tools/build-appimage.sh): keep the glibc ceiling at 2.35 for Ubuntu
+  22.04. Pin image, archive snapshot, downloads and toolchain.
+- The Reproduce workflow rebuilds the published tag and compares the AppImage with the
+  release's checksums.
+- The licence folder holds the notices for all three programs and the copyright file of
+  each bundled Ubuntu library.
+- The [smoke test](../tools/smoke-test-package.sh) needs a desktop.
 
-## Standalone collector
-
-The device collector is released from [its own repository](https://github.com/sknowledge1/Coldplate_collector), signed with
-the same key.
+The [collector](https://github.com/sknowledge1/Coldplate_collector) is released from its
+own repository with the same key.
