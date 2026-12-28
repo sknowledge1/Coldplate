@@ -1,7 +1,9 @@
 use coldplate_ipc::i18n::{tr, tr_static, trf};
+use coldplate_ipc::pumps::Automated;
 use coldplate_ipc::{Compare, GlobalProfile, GlobalProfiles, Request, RuleCondition, WhenNone};
 use slint::ComponentHandle;
 
+use super::super::data::Deletion;
 use super::super::props::{
     button_row, colour_row, heading_row, icon_chosen, icon_row, marked_heading_row, note_row,
     number_row, picker_row, switch_row, text_row,
@@ -468,6 +470,16 @@ impl Controller {
             }
             "remove" => {
                 if selected < GlobalProfiles::COUNT {
+                    return;
+                }
+                let number = selected as u8 + 1;
+                let name = profiles.profiles[selected].name.clone();
+                let needing = |uses: &Automated| (uses.needing_profile(number), Vec::new());
+                if text.is_empty() {
+                    if let Some(question) = self.still_needed(&name, needing) {
+                        return self.ask_to_delete(Deletion::Profile(name), &question);
+                    }
+                } else if text != name {
                     return;
                 }
                 if self.play.profiles_pause.running() {
