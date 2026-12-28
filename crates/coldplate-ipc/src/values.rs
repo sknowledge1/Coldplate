@@ -389,6 +389,9 @@ pub fn unlisted_software_sensors(
 
 pub fn measured_decimals(id: &str, unit: Unit) -> usize {
     if id.starts_with("aquaero4/") && matches!(unit, Unit::Volt | Unit::Watt) {
+        if unit == Unit::Watt && (id.ends_with("/heat1") || id.ends_with("/heat2")) {
+            return 0;
+        }
         return 1;
     }
     if id.starts_with("ampinel/") {
@@ -663,6 +666,20 @@ pub fn catalogue(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_aquaero4_reports_whole_watts_of_heat_and_tenths_for_pump_power() {
+        let sensors = ["heat1", "heat2", "aquastream1/power"].map(|key| HostSensorInfo {
+            id: format!("aquaero4/0123456789abcdef/{key}"),
+            name: key.to_owned(),
+            unit: Unit::Watt,
+            folder: Vec::new(),
+        });
+        let values = catalogue(&sensors, None, &[]);
+        assert_eq!(values[0].text(Some(287.0)), "287 W");
+        assert_eq!(values[1].text(Some(0.0)), "0 W");
+        assert_eq!(values[2].text(Some(4.8)), "4.8 W");
+    }
 
     #[test]
     fn an_aquaero4_tubemeter_bar_has_room_for_the_measured_level() {
