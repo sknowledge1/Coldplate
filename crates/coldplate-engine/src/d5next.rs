@@ -376,6 +376,7 @@ impl SettingsWorker {
             edit.apply(old)?;
         }
         let (undo, profiles) = (folders.undo.to_owned(), folders.profiles.to_owned());
+        let told = Arc::clone(&request.written);
         request.spawn(move |found, awake| {
             let folders = Folders {
                 undo: &undo,
@@ -383,13 +384,13 @@ impl SettingsWorker {
             };
             match (work, review) {
                 (Work::Edit(edit), Some(old)) => {
-                    run(found, awake, &connection, folders, Some((old, edit)))
+                    run(found, awake, &connection, folders, Some((old, edit)), &told)
                 }
                 (Work::Keep(keep), Some(old)) => {
                     keep_profile(&found, &awake, &connection, folders, &old, &keep)
                         .map_err(Failure::Refused)
                 }
-                _ => run(found, awake, &connection, folders, None),
+                _ => run(found, awake, &connection, folders, None, &told),
             }
         })
     }
@@ -510,6 +511,10 @@ impl Group {
         Self::Pump,
         Self::Lighting,
     ];
+
+    fn takes_the_next_change(self) -> bool {
+        matches!(self, Self::Display | Self::Lighting)
+    }
 
     fn same_choices(self, reviewed: &Snapshot, current: &Snapshot) -> bool {
         match self {
@@ -728,6 +733,7 @@ fn run(
     connection: &Connection,
     folders: Folders,
     write: Option<(Snapshot, Edit)>,
+    written: &AtomicBool,
 ) -> Result<Snapshot, Failure> {
     let sent = Cell::new(false);
     let active = || connection.check(&awake, sent.get());
@@ -865,6 +871,9 @@ fn run(
                 })?;
             sent.set(true);
             gate().map_err(|_| Failure::Unconfirmed(unsure()))?;
+            if group.takes_the_next_change() {
+                written.store(true, Ordering::Relaxed);
+            }
             thread::sleep(coldplate_device::octo::SAVE_DELAY);
             let verify = |device: &mut D5Next, before_save: bool| {
                 let (live, actual, received) = read(device, &found, &awake, |live| {

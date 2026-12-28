@@ -220,6 +220,12 @@ export component DialogKeys inherits FocusScope {
     }
 }
 
+export component KeyReturn inherits FocusScope {
+    callback back();
+    focus-on-click: false;
+    focus-gained => { root.back(); }
+}
+
 export component PressArea inherits TouchArea {
     callback landed();
     property <int> waits;

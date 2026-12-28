@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use coldplate_views::{
-    App, AppWindow, BlockRow, D5Display, D5Setup, DeviceView, FanConfig, FanLive, ItemRow,
+    App, AppWindow, BlockRow, Choice, D5Display, D5Setup, DeviceView, FanConfig, FanLive, ItemRow,
     MeterChart, Numbers, Octo, OtherDevice, Page, Play, Press, PropRow, TypedNumber,
 };
 use i_slint_backend_testing::{ElementHandle, init_no_event_loop};
@@ -25,9 +25,11 @@ fn click(app: &AppWindow, position: LogicalPosition) {
     window.dispatch_event(WindowEvent::PointerMoved { position });
     window.dispatch_event(WindowEvent::PointerPressed { position, button });
     let press = app.global::<Press>();
+    let asked = || !app.global::<Octo>().get_alarm_question().is_empty();
+    let asked_before = asked();
     press.invoke_at(position.x, position.y);
     update_timers_and_animations();
-    press.set_asking(!app.global::<Octo>().get_alarm_question().is_empty());
+    press.set_asking(asked() && !asked_before);
     if press.get_asking() && !press.get_held() {
         window.dispatch_event(WindowEvent::PointerExited);
     }
@@ -269,6 +271,45 @@ fn a_click_still_counts_when_the_page_moves_or_a_question_opens() {
         let names: Vec<_> = heard[1..].iter().map(|(name, _)| name.as_str()).collect();
         assert_eq!(names.join(" "), expected);
     }
+}
+
+#[test]
+fn nothing_behind_an_open_question_can_be_reached() {
+    let app = open();
+    let (octo, choice) = (app.global::<Octo>(), app.global::<Choice>());
+    let heard = Rc::new(RefCell::new(String::new()));
+    let hear = |name| {
+        let heard = Rc::clone(&heard);
+        move || heard.borrow_mut().push(name)
+    };
+    octo.on_cancel_alarm_change(hear('n'));
+    octo.on_confirm_alarm_change(hear('y'));
+    choice.on_use_this(hear('t'));
+    choice.on_use_other(hear('o'));
+    choice.on_remove_logins(hear('l'));
+    show(&app, Page::Overview);
+    octo.set_alarm_question("Review".into());
+    update_timers_and_animations();
+    click(&app, at(&app, "Quick View"));
+    type_in(&app, &"\t ".repeat(5));
+    type_in(&app, &"\u{19} ".repeat(4));
+    assert_eq!(heard.take(), "ynynynyny");
+    assert_eq!(app.get_page(), Page::Overview);
+    octo.set_alarm_question("".into());
+    choice.set_asking(true);
+    choice.set_this_button("This".into());
+    choice.set_logins_button("Logins".into());
+    choice.set_shown(true);
+    update_timers_and_animations();
+    click(&app, at(&app, "Quick View"));
+    type_in(&app, &"\t ".repeat(4));
+    type_in(&app, &"\u{19} ".repeat(4));
+    assert_eq!(heard.take(), "ototolol");
+    assert_eq!(app.get_page(), Page::Overview);
+    choice.set_shown(false);
+    update_timers_and_animations();
+    click(&app, at(&app, "Quick View"));
+    assert_eq!(app.get_page(), Page::QuickView);
 }
 
 fn pump_display(set: &[(String, String)]) -> D5Display {

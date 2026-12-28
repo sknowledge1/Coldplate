@@ -358,6 +358,10 @@ For its 376-byte output see [changing an aquaero 4](#changing-an-aquaero-4).
 | `0x0F6` | Hysteresis of sensors 1–6, one byte each in 0.1 K |
 | `0x108`, `0x10E` | Controller delay in s and factor of sensors 1–6, one byte each |
 | `0x171..174` | Hour, minute, second, weekday from Sunday as 0 |
+| `0x177` | Bit 0 reports a transmission error on [aquabus](#aquaero-4-aquabus). Bit 5 reports busy save memory. |
+| `0x178` | Connected devices. Bits 0 and 1 for aquastream 1 and 2, bit 3 for tubemeter, bits 4 and 5 for multiswitch 1 and 2. Other bits are **open**. |
+| `0x183` | tubemeter level in mm, one byte |
+| `0x195`, `0x1AD` | aquastream 1 and 2. Current in mA, voltage in 0.1 V, then four bytes of power in 0.1 W. |
 | `0x1BA` | Speeds of fans 1–4 in rpm. No missing code is known, so 0 can also mean an empty output. |
 | `0x1C2` | Flow in 0.01. 20000 means missing in aerotools, 0 in aquaero-info. Coldplate hides 20000 and shows 0. The unit with mode bit 0 set is **open**. |
 | `0x1CC` | Temperatures 1–6 in 0.1 °C, unsigned. 20000 means not connected. Values below 0 °C are **open**. |
@@ -412,6 +416,19 @@ draws no curve and calculates no output.
 the names in an optional field. The set power is not among them, because it
 may change all the time. An older service leaves the field out. The page then
 asks for an update.
+
+### aquaero 4 aquabus
+
+Only aquaero-info gives the bits and pump units. The aquaero 4 manual
+(June 2009, sections 4.9, 4.12, 6.2 and 15) describes the devices and
+shows example readings. It does not confirm the offsets. The frequency
+shown on the display is **open**. Bytes `0x12B` and `0x12C` are commands.
+
+The service uses the connected bits even if old readings remain in the
+report. A connected pump can read zero. The code for an invalid level is
+**open**. Two successive reports with the error bit set bring up one
+warning for the whole bus. Coldplate keeps the readings while it shows.
+The list and warning travel in an optional field. No bus command is sent.
 
 ### aquaero 4 checks
 

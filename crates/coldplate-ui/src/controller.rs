@@ -218,6 +218,7 @@ pub struct Controller {
     can_send_sound: bool,
     alarm_wait: Option<alarms::AlarmWait>,
     asked_again: Option<std::time::Instant>,
+    asked_profile: Option<i32>,
     fan_undo: Option<coldplate_engine::fan_undo::FanUndo>,
     history: VecDeque<Moment>,
     accepted: coldplate_engine::inputs::Accepted,
@@ -429,6 +430,7 @@ impl Controller {
             can_send_sound: false,
             alarm_wait: None,
             asked_again: None,
+            asked_profile: None,
             fan_undo: None,
             history: VecDeque::new(),
             accepted: Default::default(),
@@ -1542,6 +1544,7 @@ impl Controller {
             Event::SettingsWritten { serial, query } => {
                 self.farbwerk_written(&serial, query);
                 self.flow_written(&serial, query);
+                self.d5_written(&serial, query);
             }
             Event::QuadroNames {
                 serial,

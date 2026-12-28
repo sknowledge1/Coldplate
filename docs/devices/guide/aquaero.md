@@ -119,6 +119,23 @@ output and no LED strip. Coldplate refuses it, also through a virtual sensor:
 - in an output action that sets an input or loads a profile
 - in a rule that chooses the global profile
 
+### Devices on aquabus
+
+Choose **Aquabus** to see the devices the aquaero 4 reports.
+Check the pump on the aquaero's display. The electrical readings cannot
+tell you whether it turns. Coldplate cannot read its frequency.
+
+| Device | What you can see |
+|---|---|
+| aquastream 1 and 2 | Current, voltage and power. A pump on its own cable may be missing. An aquastream XT connected by USB too appears separately. |
+| tubemeter | Fill level in mm. Coldplate cannot tell when the device reports an invalid level. |
+| multiswitch 1 and 2 | Whether each is connected. Output states are unknown. |
+
+After two reports of a transmission error, a warning appears above the
+list. It applies to the whole bus. If a device leaves the list, its
+readings go blank in saved uses. Choose the values under the aquaero 4
+in **This computer** for an overview page or a log.
+
 ### What controls a fan
 
 **Controllers** shows how each fan is controlled and at which temperatures.
