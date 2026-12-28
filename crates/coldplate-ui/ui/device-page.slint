@@ -167,6 +167,11 @@ export component OtherDevicePage inherits Rectangle {
         if root.d5-review { scroller.show-from(0px); }
     }
 
+    property <DeviceView> farbwerk-view: root.device.farbwerk ? App.other-view : DeviceView.details;
+    changed farbwerk-view => {
+        if root.farbwerk-view != DeviceView.details { scroller.show-from(0px); }
+    }
+
     page-start := FocusScope {
         width: 0px;
         height: 0px;
@@ -494,11 +499,11 @@ export component OtherDevicePage inherits Rectangle {
         y: parent.height - self.height;
         init => { root.bar = self.height; }
         changed height => { root.bar = self.height; }
-        text: root.xt-fan ? @tr("Changes not saved") : @tr("Changes not saved. Leaving this page discards them.");
+        text: root.device.farbwerk && App.farbwerk.checking ? @tr("Reading the farbwerk 360 settings…") : root.xt-fan ? @tr("Changes not saved") : @tr("Changes not saved. Leaving this page discards them.");
         // i18n: a click on another row, curve point or output while a change waits; the buttons "Discard" and "Review Changes" are beside it
         problem: root.aquaero-draft ? (AquaeroDraft.first ? @tr("Review or discard this change before you choose something else.") : "") : root.device.quadro ? (App.quadro-feed.dirty && App.quadro-feed.source > 0 && App.quadro-feed.paused ? @tr("Sending is paused.") : App.setup-error) : root.device.farbwerk ? App.farbwerk.problem
             : root.device.highflow ? App.flow-setup.problem : root.d5-names ? App.d5-names.warning : root.aquaero4-names ? App.aquaero4-names.warning : root.device.d5next ? App.d5-setup.warning : "";
-        allowed: (self.problem == "" || root.aquaero-draft) && !(root.device.quadro ? App.setup-written : root.device.farbwerk ? App.farbwerk.saving : root.device.highflow ? App.flow-setup.saving
+        allowed: (self.problem == "" || root.aquaero-draft) && !(root.device.quadro ? App.setup-written : root.device.farbwerk ? App.farbwerk.saving || App.farbwerk.checking : root.device.highflow ? App.flow-setup.saving
             : root.d5-written || (root.d5-light && App.d5-names.reading));
         action-key: root.device.quadro ? "\{App.setup-session}:\{App.feed-session}" : root.device.farbwerk ? "\{App.farbwerk.session}"
             : root.device.highflow ? "\{App.flow-setup.session}" : root.device.aquaero4 ? "\{App.aquaero4-names.session}" : "\{App.d5-setup.session}:\{App.d5-names.session}";
