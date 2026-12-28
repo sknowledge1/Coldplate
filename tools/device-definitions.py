@@ -257,7 +257,7 @@ def layout(f):
     if "points" in f:
         offset += " + 2 * point.index()"
     if f["encoding"] == "bit":
-        return f'Layout::Bit8 {{ offset: setup(fan), mask: {f["mask"]} }}'
+        return f'Layout::bit(setup(fan), {f["mask"]})'
     return f'Layout::{TYPES[f["encoding"]][0]}({offset})'
 
 

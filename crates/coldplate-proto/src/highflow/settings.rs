@@ -3,13 +3,13 @@ use std::fmt;
 use coldplate_i18n::{tr, trf};
 
 use super::setting::{
-    ALARM_ACTIONS, Alarm, Layout, SIGNAL_OUTPUT, STANDBY, Setting, SignalOutput, USB_SPEC_LIMIT,
-    strip_leds,
+    ALARM_ACTIONS, Alarm, SIGNAL_OUTPUT, STANDBY, Setting, SignalOutput, USB_SPEC_LIMIT, strip_leds,
 };
 use super::{
     CalibrationPoint, LedController, Page, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Status,
 };
 use crate::checksum::seal_report;
+use crate::layout;
 use crate::octo::{LED_RECORD_LEN, LedField, LedRecord};
 use crate::report::{ReportError, check_sealed};
 
@@ -38,26 +38,8 @@ impl fmt::Debug for Settings {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ValueError {
-    pub setting: Setting,
-    pub value: i32,
-}
-
-impl fmt::Display for ValueError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} cannot be set to {}", self.setting, self.value)
-    }
-}
-
-impl std::error::Error for ValueError {}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Difference {
-    pub setting: Setting,
-    pub from: i32,
-    pub to: i32,
-}
+pub type ValueError = layout::ValueError<Setting>;
+pub type Difference = layout::Difference<Setting>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Problem {
@@ -288,73 +270,25 @@ impl Settings {
     }
 
     pub fn get(&self, setting: Setting) -> i32 {
-        let report = &self.report;
-        let word = |offset: usize| u16::from_be_bytes([report[offset], report[offset + 1]]);
-        match setting.layout() {
-            Layout::U8(offset) => i32::from(report[offset]),
-            Layout::U16(offset) => i32::from(word(offset)),
-            Layout::I16(offset) => i32::from(word(offset) as i16),
-            Layout::Bit8 {
-                offset,
-                mask,
-                inverted,
-            } => i32::from((report[offset] & mask != 0) != inverted),
-        }
+        setting.layout().read(&self.report)
     }
 
     pub fn set(&mut self, setting: Setting, value: i32) -> Result<(), ValueError> {
         if !setting.accepts(value) {
             return Err(ValueError { setting, value });
         }
-        let report = &mut self.report;
-        match setting.layout() {
-            Layout::U8(offset) => report[offset] = value as u8,
-            Layout::U16(offset) => {
-                report[offset..offset + 2].copy_from_slice(&(value as u16).to_be_bytes());
-            }
-            Layout::I16(offset) => {
-                report[offset..offset + 2].copy_from_slice(&(value as i16).to_be_bytes());
-            }
-            Layout::Bit8 {
-                offset,
-                mask,
-                inverted,
-            } => {
-                if (value != 0) != inverted {
-                    report[offset] |= mask;
-                } else {
-                    report[offset] &= !mask;
-                }
-            }
-        }
-        seal_report(report);
+        setting.layout().write(&mut self.report, value);
+        seal_report(&mut self.report);
         Ok(())
     }
 
     pub fn differences(&self, other: &Self) -> Vec<Difference> {
-        Setting::all()
-            .into_iter()
-            .filter_map(|setting| {
-                let (from, to) = (self.get(setting), other.get(setting));
-                (from != to).then_some(Difference { setting, from, to })
-            })
-            .collect()
+        layout::differences(Setting::all(), |s| self.get(s), |s| other.get(s))
     }
 
     pub fn unexplained_differences(&self, other: &Self) -> Vec<usize> {
-        let mut known = vec![0u8; SETTINGS_REPORT_LEN];
-        for setting in Setting::all() {
-            match setting.layout() {
-                Layout::Bit8 { offset, mask, .. } => known[offset] |= mask,
-                layout => {
-                    let (start, len) = layout.span();
-                    known[start..start + len].fill(0xFF);
-                }
-            }
-        }
-        (0..SETTINGS_REPORT_LEN - 2)
-            .filter(|&offset| (self.report[offset] ^ other.report[offset]) & !known[offset] != 0)
-            .collect()
+        let known = Setting::all().into_iter().map(Setting::layout);
+        layout::unexplained_differences(&self.report, &other.report, known)
     }
 
     pub fn problems(&self) -> Vec<Problem> {

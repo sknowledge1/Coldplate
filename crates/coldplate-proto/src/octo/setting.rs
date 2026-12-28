@@ -4,7 +4,8 @@ use std::str::FromStr;
 use coldplate_i18n::trf;
 
 use super::index::{CurvePoint, Fan, LedController, SoftwareSensor, TemperatureSensor};
-use super::rgbpx::{self, Effect, FieldLayout, LedField, SOURCE_NONE as LED_SOURCE_NONE};
+use super::rgbpx::{self, Effect, LedField, SOURCE_NONE as LED_SOURCE_NONE};
+use crate::layout::Layout;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Setting {
@@ -43,31 +44,6 @@ pub enum Setting {
     TemperatureAlarmLimit(TemperatureSensor),
     FlowAlarmLimit,
     ActiveProfile,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Layout {
-    U8(usize),
-    U16(usize),
-    I16(usize),
-    Bit8 {
-        offset: usize,
-        mask: u8,
-    },
-    Bit16 {
-        offset: usize,
-        mask: u16,
-        inverted: bool,
-    },
-}
-
-impl Layout {
-    pub(crate) fn span(self) -> (usize, usize) {
-        match self {
-            Self::U8(offset) | Self::Bit8 { offset, .. } => (offset, 1),
-            Self::U16(offset) | Self::I16(offset) | Self::Bit16 { offset, .. } => (offset, 2),
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -173,11 +149,7 @@ controller_fields! {
             mask: 0x0002,
             inverted: true,
         },
-        Self::Led(controller, field) => match rgbpx::field_offset(controller, field) {
-            FieldLayout::U8(offset) => Layout::U8(offset),
-            FieldLayout::U16(offset) => Layout::U16(offset),
-            FieldLayout::I16(offset) => Layout::I16(offset),
-        },
+        Self::Led(controller, field) => field.layout().shift(rgbpx::record_offset(controller)),
 
         Self::SignalOutput => Layout::U8(0x64F),
         Self::FanSpeedAlarm(fan) => Layout::Bit16 {

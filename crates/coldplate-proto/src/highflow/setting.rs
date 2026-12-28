@@ -2,9 +2,10 @@ use std::fmt;
 use std::str::FromStr;
 
 use super::{CalibrationPoint, Chart, LedController, Page};
+use crate::layout::Layout;
 use crate::octo::{
-    Effect, FieldLayout, LED_RECORD_LEN, LED_SOURCE_NONE, LedField, ParseValueError,
-    format_decimal, numbered, parse_decimal,
+    Effect, LED_RECORD_LEN, LED_SOURCE_NONE, LedField, ParseValueError, format_decimal, numbered,
+    parse_decimal,
 };
 
 pub(crate) const LED_RECORDS_OFFSET: usize = 0x05C;
@@ -191,27 +192,6 @@ pub enum Setting {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Layout {
-    U8(usize),
-    U16(usize),
-    I16(usize),
-    Bit8 {
-        offset: usize,
-        mask: u8,
-        inverted: bool,
-    },
-}
-
-impl Layout {
-    pub(crate) fn span(self) -> (usize, usize) {
-        match self {
-            Self::U8(offset) | Self::Bit8 { offset, .. } => (offset, 1),
-            Self::U16(offset) | Self::I16(offset) => (offset, 2),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Number {
         decimals: u32,
@@ -286,14 +266,6 @@ pub(crate) fn led_record_offset(controller: LedController) -> usize {
     LED_RECORDS_OFFSET + LED_RECORD_LEN * controller.index()
 }
 
-const fn bit(offset: usize, mask: u8) -> Layout {
-    Layout::Bit8 {
-        offset,
-        mask,
-        inverted: false,
-    }
-}
-
 impl Setting {
     pub(crate) fn layout(self) -> Layout {
         match self {
@@ -302,32 +274,32 @@ impl Setting {
             Self::PageChange => Layout::U8(0x006),
             Self::Page(page) => {
                 let index = page.index();
-                bit(PAGES + 1 - index / 8, 1 << (index % 8))
+                Layout::bit(PAGES + 1 - index / 8, 1 << (index % 8))
             }
             Self::Brightness => Layout::U8(0x00F),
             Self::IdleBrightness => Layout::U8(0x010),
-            Self::Rotate => bit(DISPLAY_FLAGS, 0x01),
-            Self::Invert => bit(DISPLAY_FLAGS, 0x04),
-            Self::AutoInvert => bit(DISPLAY_FLAGS, 0x08),
+            Self::Rotate => Layout::bit(DISPLAY_FLAGS, 0x01),
+            Self::Invert => Layout::bit(DISPLAY_FLAGS, 0x04),
+            Self::AutoInvert => Layout::bit(DISPLAY_FLAGS, 0x08),
             Self::DeviceKeys => Layout::Bit8 {
                 offset: DISPLAY_FLAGS,
                 mask: 0x10,
                 inverted: true,
             },
-            Self::MenuLock => bit(DISPLAY_FLAGS, 0x20),
+            Self::MenuLock => Layout::bit(DISPLAY_FLAGS, 0x20),
             Self::ChartSource(chart) => Layout::U16(CHARTS + 4 * chart.index()),
             Self::ChartInterval(chart) => Layout::U16(CHARTS + 4 * chart.index() + 2),
 
             Self::UsbOverLimit => Layout::U8(0x027),
             Self::UsbCurrent => Layout::U16(0x028),
             Self::AquabusAddress => Layout::U8(0x02A),
-            Self::StandbyWhenUsbDisconnected => bit(STANDBY, 0x01),
-            Self::StandbyOnUsbSuspend => bit(STANDBY, 0x02),
-            Self::StandbyWithoutAquabus => bit(STANDBY, 0x04),
-            Self::StandbyAlarmsOff => bit(STANDBY, 0x10),
-            Self::StandbyDisplayOff => bit(STANDBY, 0x20),
-            Self::StandbyLedsOff => bit(STANDBY, 0x40),
-            Self::StandbyVolumeStops => bit(STANDBY, 0x80),
+            Self::StandbyWhenUsbDisconnected => Layout::bit(STANDBY, 0x01),
+            Self::StandbyOnUsbSuspend => Layout::bit(STANDBY, 0x02),
+            Self::StandbyWithoutAquabus => Layout::bit(STANDBY, 0x04),
+            Self::StandbyAlarmsOff => Layout::bit(STANDBY, 0x10),
+            Self::StandbyDisplayOff => Layout::bit(STANDBY, 0x20),
+            Self::StandbyLedsOff => Layout::bit(STANDBY, 0x40),
+            Self::StandbyVolumeStops => Layout::bit(STANDBY, 0x80),
 
             Self::InternalOffset => Layout::I16(0x02B),
             Self::ExternalOffset => Layout::I16(0x02D),
@@ -346,19 +318,12 @@ impl Setting {
                 mask: 0x02,
                 inverted: true,
             },
-            Self::Led(controller, field) => {
-                let base = led_record_offset(controller);
-                match field.layout() {
-                    FieldLayout::U8(at) => Layout::U8(base + at),
-                    FieldLayout::U16(at) => Layout::U16(base + at),
-                    FieldLayout::I16(at) => Layout::I16(base + at),
-                }
-            }
+            Self::Led(controller, field) => field.layout().shift(led_record_offset(controller)),
 
-            Self::AlarmBuzzer => bit(ALARM_ACTIONS, 0x80),
-            Self::AlarmBlinkLed => bit(ALARM_ACTIONS, 0x40),
-            Self::AlarmStopSignal => bit(ALARM_ACTIONS, 0x20),
-            Self::Alarm(alarm) => bit(ALARM_ENABLE, alarm.bit()),
+            Self::AlarmBuzzer => Layout::bit(ALARM_ACTIONS, 0x80),
+            Self::AlarmBlinkLed => Layout::bit(ALARM_ACTIONS, 0x40),
+            Self::AlarmStopSignal => Layout::bit(ALARM_ACTIONS, 0x20),
+            Self::Alarm(alarm) => Layout::bit(ALARM_ENABLE, alarm.bit()),
             Self::AlarmLimit(alarm) => Layout::U16(alarm.limit_offset()),
             Self::AlarmStartupDelay => Layout::U8(0x29D),
             Self::SignalOutput => Layout::U8(SIGNAL_OUTPUT),

@@ -28,7 +28,6 @@ pub use flow::{Coolant, FlowSensorChoice, FlowSensorType};
 pub(crate) use index::index_type;
 pub use index::{CurvePoint, Fan, LedController, SoftwareSensor, TemperatureSensor};
 pub use names::{NameSlot, Names};
-pub(crate) use rgbpx::FieldLayout;
 pub use rgbpx::{
     COLOUR_COUNT, CONTROLLERS_PER_STRIP, CURVE_LIMIT, ColourList, Curve, Effect,
     FLAG_BRIGHTNESS_BY_SOURCE, FLAG_SPEED_BY_SOURCE, HUE_STEPS, Hsv, LED_RECORD_LEN,

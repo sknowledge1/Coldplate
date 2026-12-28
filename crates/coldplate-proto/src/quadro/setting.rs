@@ -4,6 +4,7 @@ use std::str::FromStr;
 use super::{
     CurvePoint, Fan, LedController, LedField, ParseValueError, SoftwareSensor, TemperatureSensor,
 };
+use crate::layout::Layout;
 use crate::octo::{format_decimal, numbered, parse_decimal};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -37,23 +38,6 @@ pub enum Setting {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Layout {
-    U8(usize),
-    U16(usize),
-    I16(usize),
-    Bit8 { offset: usize, mask: u8 },
-}
-
-impl Layout {
-    pub(crate) fn span(self) -> (usize, usize) {
-        match self {
-            Self::U8(offset) | Self::Bit8 { offset, .. } => (offset, 1),
-            Self::U16(offset) | Self::I16(offset) => (offset, 2),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Number {
         decimals: u32,
@@ -81,6 +65,7 @@ controller_fields! {
         Self::LedStripsEnabled => Layout::Bit8 {
             offset: 0x18c,
             mask: 2,
+            inverted: true,
         },
         Self::Led(led, field) => field.layout(led),
     }
