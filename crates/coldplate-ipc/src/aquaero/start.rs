@@ -1,9 +1,11 @@
+use std::ops::RangeInclusive;
+
 use coldplate_proto::aquaero::{
     AQUABUS_FAN_COUNT, OUTPUT_COUNT, START_LIMITS, SettingsError, TemperatureSource,
 };
 use serde::{Deserialize, Serialize};
 
-use super::{Control, Fans, Followers, Snapshot, aquabus, no_slots, temperature_hundredths};
+use super::{Control, Curve, Fans, Followers, Snapshot, aquabus, no_slots, temperature_hundredths};
 use crate::i18n::tr;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,6 +42,20 @@ pub fn parse_start(input: &str, fahrenheit: bool) -> Result<i16, String> {
             tr("Enter a start temperature from 0 to 100 °C with at most two decimal places.")
         }
     })
+}
+
+impl Curve {
+    pub fn start_range(&self) -> Option<RangeInclusive<i16>> {
+        self.profile().start_range().ok()
+    }
+
+    pub fn start_outside(&self) -> Option<String> {
+        self.profile()
+            .start_range()
+            .err()
+            .filter(|e| *e == SettingsError::StartOutside)
+            .map(|e| e.to_string())
+    }
 }
 
 impl Snapshot {

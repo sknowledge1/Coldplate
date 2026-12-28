@@ -231,6 +231,7 @@ pub enum SettingsError {
     SoftwareFallback,
     SoftwareValues,
     SoftwareUnchanged,
+    StartOutside,
     StartValue,
     StartUnchanged,
     ShortStatus {
@@ -417,7 +418,10 @@ impl fmt::Display for SettingsError {
             Self::SoftwareUnchanged => {
                 tr("This software sensor already has that timeout and fallback.")
             }
-            Self::StartValue => tr("Start must be between 0 °C and 100 °C."),
+            Self::StartOutside => {
+                tr("Start lies outside the temperatures of points 1 and 16 and stays read-only.")
+            }
+            Self::StartValue => tr("Start must be between the temperatures of points 1 and 16."),
             Self::StartUnchanged => tr("This curve already starts at that temperature."),
             // i18n: error reason
             Self::ShortStatus { found } => trn(
@@ -2557,7 +2561,7 @@ mod tests {
                     aquabus: std::array::from_fn(|i| slots.contains(&i)),
                 };
                 let offset = 0x61E + 68 * usize::from(curve - 1);
-                for start in [0, 1999, 9999] {
+                for start in [1900, 1999, 9999] {
                     let after = before.with_curve_start(model, group, curve, start).unwrap();
                     let mut expected = bytes.clone();
                     expected[offset..offset + 2].copy_from_slice(&start.to_be_bytes());
@@ -2570,6 +2574,7 @@ mod tests {
                 for (start, error) in [
                     (10_000, SettingsError::StartUnchanged),
                     (-1, SettingsError::StartValue),
+                    (1899, SettingsError::StartValue),
                     (10_001, SettingsError::StartValue),
                     (0x7fff, SettingsError::StartValue),
                 ] {
@@ -2578,6 +2583,14 @@ mod tests {
                         Err(error)
                     );
                 }
+                let mut early = bytes.clone();
+                early[offset..offset + 2].copy_from_slice(&1899i16.to_be_bytes());
+                assert_eq!(
+                    Settings::from_report(&early)
+                        .unwrap()
+                        .with_curve_start(model, group, curve, 2000),
+                    Err(SettingsError::StartOutside)
+                );
                 for wrong in [
                     Group {
                         outputs: group.outputs.map(|used| !used),

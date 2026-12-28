@@ -6,9 +6,22 @@ pub const START_LIMITS: RangeInclusive<i16> = 0..=10_000;
 const START_OFFSET: usize = 2;
 
 impl Curve {
-    pub fn check_start(&self, hundredths: i16) -> Result<(), SettingsError> {
+    pub fn start_range(&self) -> Result<RangeInclusive<i16>, SettingsError> {
         self.check_fan_curve()?;
-        if !START_LIMITS.contains(&hundredths) {
+        let end = |i: usize| {
+            self.points[i]
+                .temperature
+                .ok_or(SettingsError::CurveTemperatures)
+        };
+        let range = end(0)?..=end(15)?;
+        if self.start.is_none_or(|start| !range.contains(&start)) {
+            return Err(SettingsError::StartOutside);
+        }
+        Ok(range)
+    }
+
+    pub fn check_start(&self, hundredths: i16) -> Result<(), SettingsError> {
+        if !self.start_range()?.contains(&hundredths) {
             return Err(SettingsError::StartValue);
         }
         if self.start == Some(hundredths) {

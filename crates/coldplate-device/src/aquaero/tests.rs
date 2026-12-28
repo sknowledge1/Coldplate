@@ -519,17 +519,20 @@ fn aquabus_groups_send_one_reviewed_word_and_need_their_source_through_the_write
             point(slots(&[5, 6, 7]), 4000),
         );
 
-        let mut delayed = after.as_report().to_vec();
-        delayed[curve + 2..curve + 4].copy_from_slice(&1950i16.to_be_bytes());
-        let delayed = Settings::from_report(&delayed).unwrap();
+        let with_start = |hundredths: i16| {
+            let mut report = after.as_report().to_vec();
+            report[curve + 2..curve + 4].copy_from_slice(&hundredths.to_be_bytes());
+            Settings::from_report(&report).unwrap()
+        };
+        let (early, delayed) = (with_start(2000), with_start(2050));
         let start = |hundredths| FanChange::Start {
             outputs: [false; OUTPUT_COUNT],
             aquabus: slots(&[5, 6, 7]),
             curve: 2,
             hundredths,
         };
-        check_source(status, &mut port, &after, &delayed, start(1950), 0x15);
-        check_report(status, &mut port, &delayed, &after, start(0));
+        check_source(status, &mut port, &early, &delayed, start(2050), 0x15);
+        check_report(status, &mut port, &delayed, &early, start(2000));
 
         let target = |hundredths| FanChange::SharedTarget {
             outputs: [false; OUTPUT_COUNT],

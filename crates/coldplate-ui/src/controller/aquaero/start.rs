@@ -19,14 +19,14 @@ pub(super) fn shown(
     fahrenheit: bool,
 ) -> Shown {
     let group = snapshot.start_group(number);
-    let limit = match curve.start {
-        Some(start) if editing && group.is_ok() => {
+    let limit = match (curve.start, curve.start_range()) {
+        (Some(start), Some(range)) if editing && group.is_ok() => {
             let shown = |raw| shown_hundredths(curve.source, raw, fahrenheit, f64::round);
             AquaeroPointLimit {
                 editable: true,
                 value: shown(start),
-                low: shown(0),
-                high: shown(10_000),
+                low: shown(*range.start()),
+                high: shown(*range.end()),
             }
         }
         _ => AquaeroPointLimit::default(),
@@ -34,8 +34,13 @@ pub(super) fn shown(
     let note = curve
         .start
         .filter(|_| driving)
-        .and_then(|start| fallback(snapshot, curve, start))
-        .unwrap_or_default();
+        .and_then(|start| fallback(snapshot, curve, start));
+    let outside = driving.then(|| curve.start_outside()).flatten();
+    let note = [outside, note]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" ");
     Shown { limit, note }
 }
 

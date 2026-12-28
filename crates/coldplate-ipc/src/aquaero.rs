@@ -347,6 +347,19 @@ pub struct Curve {
     pub points: [Point; 16],
 }
 
+impl Curve {
+    fn profile(&self) -> coldplate_proto::aquaero::Curve {
+        coldplate_proto::aquaero::Curve {
+            source: self.source,
+            start: self.start,
+            points: self.points.map(|p| coldplate_proto::aquaero::Point {
+                temperature: p.temperature,
+                power: p.power,
+            }),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Point {
     pub temperature: Option<i16>,
@@ -842,15 +855,7 @@ impl Snapshot {
             start: curve.start,
         };
         let outputs = self.group(expected, fans)?;
-        let profile = coldplate_proto::aquaero::Curve {
-            source: curve.source,
-            start: curve.start,
-            points: curve.points.map(|p| coldplate_proto::aquaero::Point {
-                temperature: p.temperature,
-                power: p.power,
-            }),
-        };
-        Ok((outputs, profile))
+        Ok((outputs, curve.profile()))
     }
 
     fn curve_fans(&self, curve: u16, fans: Fans) -> Result<Followers, String> {
@@ -1629,7 +1634,7 @@ mod tests {
                 outputs: std::array::from_fn(|i| users.contains(&(i + 1))),
                 aquabus: std::array::from_fn(|i| slots.contains(&(i + 5))),
                 curve: 1,
-                hundredths: 1950,
+                hundredths: 2050,
             };
             assert!(snapshot.check_start_change(change).is_err());
             let mut sources = [None; SOURCE_COUNT];
@@ -1676,7 +1681,11 @@ mod tests {
                     ..change
                 },
                 StartChange {
-                    hundredths: 10_001,
+                    hundredths: 1999,
+                    ..change
+                },
+                StartChange {
+                    hundredths: 5001,
                     ..change
                 },
                 StartChange { curve: 2, ..change },

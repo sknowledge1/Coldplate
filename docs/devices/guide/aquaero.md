@@ -69,13 +69,13 @@ Start has only been tried on simulated controllers.
 3. Check every listed fan, turn on the switch below them and choose **Apply**.
 4. Look at the fans now and after the next restart of the computer.
 
-- Coldplate allows 0 to 100 °C. This is its own limit. The 16 points stay as
-  they are.
+- Start stays between the temperatures of points 1 and 16. This is Coldplate's
+  own limit. A curve whose Start lies outside them stays read-only. The 16
+  points stay as they are.
 - The curve needs a live reading and at least one fan. Fans with unknown
   settings, and curves outside Coldplate's limits, stay read-only.
 - A warning on the curve names a software sensor whose fallback is not above
   Start. Set Start lower than the fallback, not equal to it.
-- With Start above the curve's highest temperature its fans may never turn.
 - **Restore Previous** brings back the last Start while the settings still
   match, also after a service restart.
 
