@@ -62,6 +62,7 @@ pub(super) fn edit_slots(edit: Edit) -> [bool; AQUABUS_FAN_COUNT] {
         Edit::SharedPreset(edit) => edit.change.aquabus,
         Edit::SharedTarget { edit, .. } => edit.change.aquabus,
         Edit::SharedPoint { edit, .. } => edit.change.aquabus,
+        Edit::Start { edit, .. } => edit.change.aquabus,
         _ => [false; AQUABUS_FAN_COUNT],
     }
 }

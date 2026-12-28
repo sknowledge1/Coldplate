@@ -9,7 +9,7 @@
 | aquaero software sensors | See [Timeout and fallback](#timeout-and-fallback-of-a-software-sensor) and [Sending values to an aquaero](#sending-values-to-an-aquaero). |
 | [Preset and PID target files](../../01_user-guide.md#backups-and-undo) | Use the same aquaero, firmware, controller, fan and mode. A PID target also needs the same temperature source and a live reading. Demo files stay in the demo. Only the preset power or target changes. Check the current limits. Undo works while the settings still match. |
 | aquaero Flow 2 | Under **Sensors**, Flow 2 also reads zero while its input is switched off. Coldplate cannot tell the two apart. A note under a zero reading says so. Check the input setting on the aquaero and whether coolant flows. |
-| Shared controllers | Check both preset groups and powers before joining or splitting. A preset, PID target or curve point can affect four local fans and aquabus fan slots 5 to 12. Higher temperatures can delay cooling. Below Start, the controller may keep point 1's output. Even positive power can stall fans. Controller edits need known assignments and local DC or PWM fans. With aquabus slots on the controller, a second switch names each slot. Coldplate cannot tell what a slot drives. Curves and targets need a live reading from their temperature source. |
+| Shared controllers | Check both preset groups and powers before joining or splitting. A preset, PID target, curve point or curve start can affect four local fans and aquabus fan slots 5 to 12. Higher temperatures can delay cooling. Below Start, the controller may keep point 1's output. Even positive power can stall fans. Controller edits need known assignments and local DC or PWM fans. With aquabus slots on the controller, a second switch names each slot. Coldplate cannot tell what a slot drives. Curves and targets need a live reading from their temperature source. |
 
 ## Controllers
 
@@ -25,8 +25,9 @@ one to open it in its group. **Show → All in use** goes back.
 ## Timeout and fallback of a software sensor
 
 When no new value arrives within the timeout, the aquaero uses the
-fallback temperature. Fans and pumps that read the sensor follow it. Changing
-these settings has only been tried on simulated controllers.
+fallback temperature. Fans and pumps that read the sensor follow it. On a real
+aquaero, changing these settings was tried once, on a 6 PRO with firmware 2104
+and a sensor that nothing read.
 
 1. Open **Controllers → Show → Software sensors** and choose a sensor.
 2. Set **Timeout in s**, **Fallback temperature** or both. The arrows
@@ -41,8 +42,12 @@ these settings has only been tried on simulated controllers.
 - A low fallback or a long timeout may delay cooling. A short timeout may
   switch to the fallback sooner. Outputs already on the fallback may change
   at once.
-- Fans on a curve may stay stopped after an aquaero restart if the fallback is
-  below the curve's **Start**. This was seen on one unit and the cause is open.
+- Fans on a curve may stay stopped after an aquaero restart while the sensor
+  has not passed the curve's **Start**, also at its fallback. On one unit they
+  [stood still](../aquaero-protocol.md#curve-2-after-a-restart) until the
+  sensor fell to the curve's first point. With Start at 0.01 °C and the first
+  two points lowered, they turned from the next start of the computer.
+  Coldplate warns about it and can [change Start](#start-temperature-of-a-curve).
 - The data source is saved by the service, the timeout and fallback on the
   aquaero. Apply or discard one before changing the other.
 - If the change is unconfirmed, check cooling and choose **Read Again**.
@@ -50,6 +55,29 @@ these settings has only been tried on simulated controllers.
   the settings still match, also after a service restart.
 - Name and mode cannot be changed. A sensor with an unknown state, no
   fallback or values outside these limits stays read-only. The page says why.
+
+## Start temperature of a curve
+
+After an aquaero restart, a curve can hold its fans at 0% until its
+temperature has passed **Start**. By the manual the same happens each time a
+curve that begins at 0% has cooled down to 0%. A lower Start lets the fans turn
+sooner. A higher one keeps them off for longer, also in daily use. Changing
+Start has only been tried on simulated controllers.
+
+1. Open **Controllers → Show → Curves** and choose the curve.
+2. Set **Start**, then choose **Review Changes**.
+3. Check every listed fan, turn on the switch below them and choose **Apply**.
+4. Look at the fans now and after the next restart of the computer.
+
+- Start stays between the temperatures of points 1 and 16. This is Coldplate's
+  own limit. If Start already lies outside them, Start stays read-only. The 16
+  points stay as they are.
+- The curve needs a live reading and at least one fan. Fans with unknown
+  settings, and curves outside Coldplate's limits, stay read-only.
+- A warning on the curve names a software sensor whose fallback is not above
+  Start. Set Start lower than the fallback, not equal to it.
+- **Restore Previous** brings back the last Start while the settings still
+  match, also after a service restart.
 
 ## Sending values to an aquaero
 
@@ -84,11 +112,12 @@ at a fixed 100%. After an aquaero restart, check that the fans turn.
 - When the service stops or no sensor has a reading, nothing is sent. The
   aquaero should keep the last values until the timeout and then use its
   fallback. If only some sensors lose their reading, they are sent as
-  missing. What the aquaero then does is untested. It may use the fallback
-  at once. Check that the
-  fallback keeps the outputs safe. On one aquaero 6, fans on a curve ran
-  at a 50 °C fallback once and stood still another time. The cause is
-  unknown.
+  missing and the others go on. By the manual, the aquaero then uses the
+  fallback of the missing ones. Whether it waits for the timeout is untested.
+  A stopped fan still counts as a reading, 0 rpm.
+- On one 6 PRO both radiator fans on PID controllers ran at 100% while their
+  sensors read the 50 °C fallback. Check that yours keeps the outputs safe and
+  is above the **Start** of a curve that reads the sensor.
 - To end the sending, choose **Turn Off**, **Review Changes** and
   **Stop Sending**. If the aquaero is unplugged or its page cannot be
   read, turn off its readings under **Service** if needed. Then remove the
