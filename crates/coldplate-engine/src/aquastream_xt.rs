@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use coldplate_device::aquastream_xt::{AquastreamXt, Failure, unconfirmed};
 use coldplate_device::feature_status::FeatureStatus;
 use coldplate_device::hidraw::Found;
-use coldplate_ipc::aquastream_xt::{Edit, folder};
+use coldplate_ipc::aquastream_xt::Edit;
 use coldplate_ipc::i18n::{tr, tr_later};
 use coldplate_ipc::{Event, Unit, hex};
 use coldplate_proto::aquastream_xt::{Settings, Status, USB_PRODUCT_ID};
@@ -148,30 +148,9 @@ impl SettingsRead {
     }
 }
 
-struct Review {
-    settings: Settings,
-    undo: Option<u8>,
-    original: Option<u8>,
-}
-
-impl Review {
-    fn after(&self, edit: Edit, dir: &Path) -> Result<Settings, String> {
-        let after = edit.after(&self.settings, dir)?;
-        let offered = match edit {
-            Edit::FanPower { .. } => return Ok(after),
-            Edit::Undo { .. } => self.undo,
-            Edit::Original { .. } => self.original,
-        };
-        if offered != Some(after.fan_power_byte()) {
-            return Err(stale_review());
-        }
-        Ok(after)
-    }
-}
-
 #[derive(Default)]
 pub(crate) struct SettingsReads {
-    reads: Devices<Review, SettingsRead>,
+    reads: Devices<Settings, SettingsRead>,
 }
 
 fn stale_review() -> String {
@@ -211,7 +190,7 @@ impl SettingsReads {
             .filter(|reader| reader.input.is_some())
             .ok_or_else(|| {
                 if problem.is_empty() {
-                    tr("No matching aquastream XT is connected.")
+                    coldplate_device::hidraw::not_connected(Status::NAME)
                 } else {
                     problem
                 }
@@ -226,11 +205,11 @@ impl SettingsReads {
         else {
             return Ok(());
         };
-        let dir = folder(before_write, serial);
+        let dir = change::folder(before_write, serial);
         let write = if let Some(edit) = edit {
             let (_, reviewed) = request.review(edit.read()).ok_or_else(stale_review)?;
-            let after = reviewed.after(edit, &dir)?;
-            Some((reviewed.settings, after))
+            let after = change::target(edit, &reviewed, &dir)?;
+            Some((reviewed, after))
         } else {
             None
         };
@@ -275,17 +254,8 @@ impl SettingsReads {
                 let (report, (undo, original), snapshot) = match result {
                     Ok((bytes, offers)) => match Settings::parse(bytes) {
                         Ok(settings) => {
-                            let (undo, original) = *offers;
                             let report = Ok(hex::encode(settings.report()));
-                            (
-                                report,
-                                *offers,
-                                Some(Review {
-                                    settings,
-                                    undo,
-                                    original,
-                                }),
-                            )
+                            (report, *offers, Some(settings))
                         }
                         Err(error) => (Err(error.to_string()), (None, None), None),
                     },

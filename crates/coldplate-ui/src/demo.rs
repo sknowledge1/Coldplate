@@ -40,7 +40,7 @@ use coldplate_ipc::aquaero::{
 };
 use coldplate_ipc::folders::Folders;
 use coldplate_ipc::graph::{Block, Graph, Input, Kind};
-use coldplate_ipc::i18n::{tr, tr_later};
+use coldplate_ipc::i18n::{tr, tr_later, trf};
 use coldplate_ipc::{
     Accounts, Action, Category, ControlKind, DeviceInfo, Event, HostSensorInfo, InputControl,
     InputValue, LogSet, MailAccount, MqttAccount, OutputAction, Power, Press, ProblemKind, Request,
@@ -2506,7 +2506,7 @@ impl Device {
             let result = if serial == LINUX_DEVICES[3].1 {
                 self.farbwerk.answer(query, edit)
             } else {
-                Err(tr("No matching farbwerk 360 is connected."))
+                Err(trf("No matching {0} is connected.", &[&"farbwerk 360"]))
             };
             return vec![
                 Event::Done,

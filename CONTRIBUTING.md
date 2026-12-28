@@ -163,8 +163,9 @@ checks, lints or runs it in seconds with little RAM. The program in
 `target/live/debug` shows saved `.slint` files at once. The checks before a
 pull request use the normal build. `COLDPLATE_CARGO_LIVE=0` makes one too.
 
-- **One problem** per pull request. Related features for one device area
-  can share a pull request. Keep unrelated cleanup separate.
+- **One problem** per pull request. Related features or a few small related
+  changes in one area can share a pull request. Keep unrelated cleanup
+  separate.
 - **Agree on large changes** in an issue or the approved roadmap.
 - **Breaking changes** are allowed within the agreed scope, including
   automated roadmap work. Describe the break, migration and recovery
