@@ -23,9 +23,11 @@ fn click(app: &AppWindow, position: LogicalPosition) {
     window.dispatch_event(WindowEvent::PointerMoved { position });
     window.dispatch_event(WindowEvent::PointerPressed { position, button });
     let press = app.global::<Press>();
+    let asked = || !app.global::<Octo>().get_alarm_question().is_empty();
+    let asked_before = asked();
     press.invoke_at(position.x, position.y);
     update_timers_and_animations();
-    press.set_asking(!app.global::<Octo>().get_alarm_question().is_empty());
+    press.set_asking(asked() && !asked_before);
     if press.get_asking() && !press.get_held() {
         window.dispatch_event(WindowEvent::PointerExited);
     }
@@ -290,6 +292,7 @@ fn nothing_behind_an_open_question_can_be_reached() {
     type_in(&app, &"\t ".repeat(5));
     type_in(&app, &"\u{19} ".repeat(4));
     assert_eq!(heard.take(), "ynynynyny");
+    assert_eq!(app.get_page(), Page::Overview);
     octo.set_alarm_question("".into());
     choice.set_asking(true);
     choice.set_this_button("This".into());
