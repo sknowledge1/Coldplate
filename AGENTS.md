@@ -39,6 +39,7 @@ not match pixel for pixel.
    section you need.
 3. Before you change something, read
    [Before you open a pull request](CONTRIBUTING.md#before-you-open-a-pull-request),
+   [The whole change](CONTRIBUTING.md#the-whole-change),
    [What gets fixed](CONTRIBUTING.md#what-gets-fixed) and
    [What blocks a merge](CONTRIBUTING.md#what-blocks-a-merge).
 
@@ -56,23 +57,14 @@ not match pixel for pixel.
 | Checks, fuzzing, pictures and web page tools | [Local verification](tools/verify/README.md) |
 | A dependency or borrowed work | [Licences](CONTRIBUTING.md#using-other-projects-work) |
 
-## The whole change
-
-Go through [the places a change can reach](CONTRIBUTING.md#the-whole-change)
-and report what changed. For writes, recovery, permissions or shared
-state, check every line.
-
 ## Code
 
 - A new `coldplatectl` command, option or device write needs the owner's
   word.
-- Try the change as a user would. For a setting, check that window, service
-  and device agree. Undo it, then check after a restart.
-- Reproduce a bug, fix it, then repeat the steps. Ask the
-  [reviewer's count](CONTRIBUTING.md#what-gets-fixed) for a fault nobody
-  reported.
+- For a setting, check that window, service and device agree. Undo it, then
+  check after a restart.
+- Reproduce a bug, fix it, then repeat the steps.
 - Report simulated devices, packaged apps and real hardware separately.
-  Say what you couldn't check.
 - Run Cargo with `tools/dev cargo …`.
 
 ## Words
@@ -81,7 +73,6 @@ state, check every line.
   software" or "the manufacturer's software". Only XML names needed to
   read its files stay in code.
 - Describe Coldplate as the opening does.
-- Documents have a word limit. Pay for new text with a cut.
 - Write to the owner in everyday words. Answer a question in under 100
   words and report in under 150. Start with what they must decide or do.
   Then say what changed for someone using Coldplate and what is still
