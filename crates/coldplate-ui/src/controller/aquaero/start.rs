@@ -35,8 +35,8 @@ pub(super) fn shown(
         .start
         .filter(|_| driving)
         .and_then(|start| fallback(snapshot, curve, start));
-    let outside = driving.then(|| curve.start_outside()).flatten();
-    let note = [outside, note]
+    let locked = driving.then(|| curve.start_locked()).flatten();
+    let note = [locked, note]
         .into_iter()
         .flatten()
         .collect::<Vec<_>>()

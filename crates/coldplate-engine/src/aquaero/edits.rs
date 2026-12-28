@@ -1311,6 +1311,49 @@ mod tests {
     }
 
     #[test]
+    fn undo_after_restart_on_a_virtual_sensor_restores_every_byte() {
+        for source in [0x18u8, 0x19] {
+            let (status, mut bytes) = identical_curves();
+            let model = status.model().unwrap();
+            bytes[0x6e8..0x6ea].copy_from_slice(&[0, source]);
+            bytes[0x230..0x232].copy_from_slice(&0x0047u16.to_be_bytes());
+            bytes[0x226..0x228].copy_from_slice(&10000u16.to_be_bytes());
+            bytes[0x60c..0x610].copy_from_slice(&[0, source, 0x03, 0x20]);
+            let before = Settings::from_report(&bytes).unwrap();
+            let root = tempfile::tempdir().unwrap();
+            let dir = folder(root.path(), "virtual", status);
+            let shown = |settings: &Settings| {
+                let mut shown = Snapshot::read(status.into(), settings).unwrap();
+                previous(&dir, settings, status, &mut shown);
+                shown
+            };
+
+            let after = before.with_fan_target(model, 1, 8, 900).unwrap();
+            TARGETS.keep(&dir, &before, &after, status).unwrap();
+            TARGETS.confirm(&dir).unwrap();
+            let undo = shown(&after).previous_target.unwrap();
+            assert_eq!((undo.output, undo.pid, undo.hundredths), (2, 8, 800));
+            let restored = after.with_fan_target(model, 1, 8, undo.hundredths).unwrap();
+            assert_eq!(restored.as_report(), bytes);
+
+            let after = before.with_fan_point(model, 3, 4, 15, 9401).unwrap();
+            POINTS.keep(&dir, &before, &after, status).unwrap();
+            POINTS.confirm(&dir).unwrap();
+            let undo = shown(&after).previous_point.unwrap();
+            let restored = after
+                .with_fan_point(model, 3, undo.curve, undo.point, undo.hundredths)
+                .unwrap();
+            assert_eq!(restored.as_report(), bytes);
+
+            let mut other = after.as_report().to_vec();
+            other[0x6e9] ^= 1;
+            let other = Settings::from_report(&other).unwrap();
+            assert_eq!(shown(&other).previous_point, None);
+            assert_eq!(fs::read(dir.join("original.bin")).unwrap(), bytes);
+        }
+    }
+
+    #[test]
     fn shared_target_history_matches_the_pid_number_and_requires_an_exact_inverse() {
         for hardware in [5600, 6000] {
             let (status, blank, _) = reports(hardware, 3);

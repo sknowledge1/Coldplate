@@ -152,8 +152,16 @@ fn single_and_shared_pid_targets_require_a_live_input_through_the_write() {
 }
 
 #[test]
-fn targets_on_an_expansion_input_or_software_sensor_need_its_reading_through_the_write() {
-    for (hardware, source) in [(5600, 0x0A), (6000, 0x0B), (6000, 0x10), (6000, 0x17)] {
+fn targets_on_an_expansion_input_software_or_virtual_sensor_need_its_reading_through_the_write() {
+    for (hardware, source) in [
+        (5600, 0x0A),
+        (6000, 0x0B),
+        (6000, 0x10),
+        (6000, 0x17),
+        (5600, 0x18),
+        (6000, 0x18),
+        (6000, 0x19),
+    ] {
         let (status, settings, mut port) = reviewed(hardware, 1);
         let mut raw = settings.as_report().to_vec();
         for i in 0..12 {
@@ -174,6 +182,80 @@ fn targets_on_an_expansion_input_or_software_sensor_need_its_reading_through_the
         check_source(status, &mut port, &before, &after, change(3759), source);
         check_source(status, &mut port, &after, &before, change(3500), source);
         check_report(status, &mut port, &before, &after, change(3759));
+    }
+}
+
+#[test]
+fn a_curve_on_a_virtual_sensor_sends_a_point_and_its_undo_but_no_start_or_move() {
+    for (hardware, source) in [(5600, 0x18), (5600, 0x19), (6000, 0x18), (6000, 0x19)] {
+        let (status, settings, mut port) = reviewed(hardware, 1);
+        let mut raw = settings.as_report().to_vec();
+        for i in 0..12 {
+            raw[0x21C + 20 * i..0x21E + 20 * i].fill(0xff);
+        }
+        raw[0x230..0x232].copy_from_slice(&[0, 0x5B]);
+        raw[0x224..0x228].copy_from_slice(&[0, 0, 0x27, 0x10]);
+        raw[0x244..0x246].copy_from_slice(&[0, 0x60]);
+        raw[0x238..0x23C].copy_from_slice(&[0, 0, 0x27, 0x10]);
+        raw[0x564..0x566].copy_from_slice(&4000u16.to_be_bytes());
+        raw[0x6E8..0x6EC].copy_from_slice(&[0, source as u8, 0, 0]);
+        for i in 0..16 {
+            let word = (i as u16 * 600).to_be_bytes();
+            raw[0x6EC + 2 * i..0x6EE + 2 * i].copy_from_slice(&word);
+            raw[0x70C + 2 * i..0x70E + 2 * i].copy_from_slice(&word);
+        }
+        let before = Settings::from_report(&raw).unwrap();
+        let power = |hundredths| FanChange::Point {
+            index: 1,
+            curve: 4,
+            point: 15,
+            hundredths,
+        };
+        let temperature = |hundredths| FanChange::PointTemperature {
+            index: 1,
+            curve: 4,
+            point: 15,
+            hundredths,
+        };
+        for (offset, value, apply, undo) in [
+            (0x728, 8401u16, power(8401), power(8400)),
+            (0x708, 8529, temperature(8529), temperature(8400)),
+        ] {
+            let mut expected = raw.clone();
+            expected[offset..offset + 2].copy_from_slice(&value.to_be_bytes());
+            let after = Settings::from_report(&expected).unwrap();
+            check_source(status, &mut port, &before, &after, apply, source);
+            check_source(status, &mut port, &after, &before, undo, source);
+            check_report(status, &mut port, &before, &after, apply);
+            check_report(status, &mut port, &after, &before, undo);
+        }
+        port.writes.clear();
+        for change in [
+            FanChange::Start {
+                outputs: [false, true, false, false],
+                aquabus: [false; AQUABUS_FAN_COUNT],
+                curve: 4,
+                hundredths: 1950,
+            },
+            FanChange::Controller {
+                index: 2,
+                from: 0x60,
+                to: 0x5B,
+            },
+        ] {
+            port.statuses = [readings(hardware); 2].into();
+            port.reads = [before.clone(), before.clone()].into();
+            let refused = change_fan(
+                &mut port,
+                status,
+                &before,
+                change,
+                |_| panic!("no backup for a refused change"),
+                |_, _| Ok(()),
+            );
+            assert_eq!(refused, Err(SettingsError::VirtualSource.to_string()));
+            assert!(port.writes.is_empty());
+        }
     }
 }
 

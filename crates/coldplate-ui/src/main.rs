@@ -267,6 +267,8 @@ enum DemoAquaero {
     SharedPreset,
     SharedTarget,
     SharedCurve,
+    #[value(help = "Let PID 2 and curve 4 read virtual sensor 1")]
+    VirtualSource,
     OldFirmware,
     NoInterface,
     Silent,

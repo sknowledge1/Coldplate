@@ -23,20 +23,22 @@ one aquaero 6 PRO, **no change was ever tried on real hardware**. See [what was 
   what a slot drives, nor see aquabus pumps, alarms, LEDs, relays or power outputs that use a sensor, nor
   predict a fan's output after a move to another controller.
 - Higher curve or target temperatures can delay cooling.
+- If a controller reads virtual sensor 1 or 2, only its target or curve points can change. What fans do
+  without a value is unknown.
 - Flow 2 also reads zero while its input is switched off.
-- Preset and PID target files need the same aquaero, firmware, controller, fan and mode, a PID target also
-  the same source with a live reading.
+- Preset and PID target files need the same aquaero, firmware, controller, fan and mode, targets also the
+  same live source.
 
 **Start of a curve.** After an aquaero restart a curve can hold its fans at 0 % until its temperature has
 passed **Start**, also at a software sensor's fallback. By the manual this also happens each time a curve
 that begins at 0 % has cooled down to 0 %. On one unit the fans
 [stood still](aquaero-protocol.md#curve-2-after-a-restart) until the sensor fell to the first point. A
-higher **Start** keeps them off longer. Set it below the fallback, not equal to it. Look at the fans after
-the change and after the next restart.
+higher **Start** keeps them off longer. Set it below the fallback. Look at the fans after
+the change and the next restart.
 
 **Timeout and fallback.** Without a new value within the timeout, fans and pumps that read the sensor follow
 its fallback. A low fallback or long timeout may delay cooling. Check that the fallback keeps every output
-safe: outputs already on it may change at once. 30 to 3600 s and 0 to 100 °C are Coldplate's own limits.
+safe: outputs already on it may change at once.
 
 **Sending to a software sensor.** Start with one that no pump depends on.
 

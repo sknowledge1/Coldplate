@@ -65,6 +65,7 @@ impl Settings {
                 if !TemperatureSource::confirmed(pid.source) {
                     return Err(SettingsError::TargetSource);
                 }
+                TemperatureSource::refuse_virtual(pid.source)?;
                 if !pid
                     .target
                     .is_some_and(|v| (TARGET_MIN..=TARGET_MAX).contains(&v))
@@ -73,7 +74,9 @@ impl Settings {
                 }
             }
             CONTROLLER_CURVE..CONTROLLER_PRESET => {
-                controls.curves[usize::from(to - CONTROLLER_CURVE)].check_fan_curve()?;
+                let curve = controls.curves[usize::from(to - CONTROLLER_CURVE)];
+                curve.check_fan_curve()?;
+                TemperatureSource::refuse_virtual(curve.source)?;
             }
             _ => {
                 let value = controls.presets[usize::from(to - CONTROLLER_PRESET)];
@@ -164,10 +167,14 @@ mod tests {
         }
         for (offset, word, to, error) in [
             (0x5AC, 0x0C, PID_2, SettingsError::TargetSource),
-            (0x5AC, 0x18, PID_2, SettingsError::TargetSource),
+            (0x5AC, 0x18, PID_2, SettingsError::VirtualSource),
+            (0x5AC, 0x19, PID_2, SettingsError::VirtualSource),
+            (0x5AC, 0x1A, PID_2, SettingsError::TargetSource),
             (0x5AC, 0xFFFF, PID_2, SettingsError::TargetSource),
             (0x5AE, 0x7FFF, PID_2, SettingsError::TargetValue),
             (0x5AE, 8001, PID_2, SettingsError::TargetValue),
+            (0x6A4, 0x18, CURVE_3, SettingsError::VirtualSource),
+            (0x6A4, 0x19, CURVE_3, SettingsError::VirtualSource),
             (0x6A4, 0x1B, CURVE_3, SettingsError::CurveSource),
             (0x6AA, 1500, CURVE_3, SettingsError::CurveTemperatures),
             (0x6CA, 10_001, CURVE_3, SettingsError::CurvePower),
