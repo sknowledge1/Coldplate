@@ -22,6 +22,7 @@ pub(super) struct State {
     view: DeviceView,
     backup: Option<backup::Preview>,
     query: u32,
+    checking: bool,
     session: i32,
     pending: BTreeMap<u32, (String, Snapshot)>,
     draft: Option<Draft>,
@@ -188,11 +189,21 @@ impl Controller {
             return;
         }
         self.farbwerk.view = view;
+        let known = self.farbwerk.draft.take_if(|_| view != DeviceView::Details);
         self.request_farbwerk(app, serial);
+        if let Some(known) = known.filter(|_| app.get_farbwerk().reading) {
+            self.farbwerk.checking = true;
+            self.farbwerk.draft = Some(Draft {
+                chosen: None,
+                ..known
+            });
+            self.restore_farbwerk(false);
+        }
     }
 
     fn request_farbwerk(&mut self, app: &App, serial: String) {
         self.farbwerk.draft = None;
+        self.farbwerk.checking = false;
         self.farbwerk.selected = None;
         self.farbwerk.query = self.farbwerk.query.wrapping_add(1);
         if self.farbwerk.pending.values().any(|(s, _)| *s == serial) {
@@ -234,7 +245,7 @@ impl Controller {
         if current && let Some(window) = self.window.upgrade() {
             self.farbwerk.draft = None;
             let app = window.global::<App>();
-            if saved.is_some() && !app.get_farbwerk().changes.is_empty() {
+            if !app.get_farbwerk().changes.is_empty() {
                 super::quadro::add_unsent(&mut message);
             }
             app.set_farbwerk(FarbwerkSetup {
@@ -270,7 +281,11 @@ impl Controller {
         let current = self.farbwerk.serial.as_deref() == Some(serial);
         if !match pending {
             Some((s, _)) => s == serial,
-            None => current && self.farbwerk.query == query && self.farbwerk.draft.is_none(),
+            None => {
+                current
+                    && self.farbwerk.query == query
+                    && (self.farbwerk.checking || self.farbwerk.draft.is_none())
+            }
         } {
             return;
         }
@@ -296,7 +311,11 @@ impl Controller {
         {
             self.farbwerk.backup = None;
         }
-        self.farbwerk.draft = Some(if let Some(prepared) = self.farbwerk.draft.take() {
+        self.farbwerk.checking = false;
+        let prepared = self.farbwerk.draft.take().filter(|prepared| {
+            prepared.firmware == draft.firmware && prepared.before == draft.before
+        });
+        self.farbwerk.draft = Some(if let Some(prepared) = prepared {
             Draft {
                 previous: draft.previous,
                 undo: draft.undo,
@@ -327,6 +346,7 @@ impl Controller {
             .into(),
             session: state.session,
             saving: state.pending.contains_key(&state.query),
+            checking: state.checking,
             saved,
             previous: draft.previous(state.view, slots).is_some(),
             locked: draft.slot.is_some(),
@@ -565,6 +585,7 @@ impl Controller {
         };
         if state.view == DeviceView::Details
             || !available(&app, state.view)
+            || state.checking
             || state.pending.contains_key(&state.query)
         {
             return;
