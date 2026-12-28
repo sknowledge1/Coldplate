@@ -84,18 +84,19 @@ pub(crate) fn blank_status_serial(report: &mut [u8], product_id: u16, serial: Op
         aquaero4::blank_private(report);
         return;
     }
+    let report_id = report.first().copied();
     without_serial(report, false, serial);
     let legacy = LEGACY.iter().find(|legacy| legacy.product_id == product_id);
     if let (Some(_), Some([a, b, c, d])) = (legacy, serial) {
         without_serial(report, false, Some([b, a, d, c]));
     }
     let (at, width) = match legacy {
-        Some(legacy) if report.first() == Some(&legacy.report_id) => {
+        Some(legacy) if report_id == Some(legacy.report_id) => {
             (legacy.serial_at, LEGACY_SERIAL_AND_KEY)
         }
         Some(_) => return,
         None => match status_serial_offset(product_id) {
-            Some(at) if report.first() == Some(&STATUS_REPORT_ID) => (at, 4),
+            Some(at) if report_id == Some(STATUS_REPORT_ID) => (at, 4),
             _ => return,
         },
     };
@@ -775,5 +776,21 @@ mod tests {
         assert!(!report.contains("39302a00"), "{report}");
         assert!(report.contains("Feature report 0x02"), "{report}");
         assert!(report.contains("Serial number: #####-#####"), "{report}");
+    }
+
+    #[test]
+    fn a_serial_number_like_the_report_start_leaves_no_device_key() {
+        const KEY: [u8; 6] = [0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6];
+        let legacy = LEGACY
+            .iter()
+            .find(|legacy| legacy.product_id == coldplate_proto::poweradjust3::USB_PRODUCT_ID)
+            .unwrap();
+        let mut report = vec![0; legacy.len];
+        report[..2].copy_from_slice(&55555u16.to_le_bytes());
+        assert_eq!(report[0], legacy.report_id);
+        report[legacy.serial_at..][..2].copy_from_slice(&55555u16.to_le_bytes());
+        report[legacy.serial_at + 2..][..KEY.len()].copy_from_slice(&KEY);
+        blank_status_serial(&mut report, legacy.product_id, serial_bytes("55555-00000"));
+        assert_eq!(report, vec![0; legacy.len]);
     }
 }
