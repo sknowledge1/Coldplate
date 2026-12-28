@@ -35,8 +35,11 @@ pub use rgbpx::{
     SOURCE_NONE as LED_SOURCE_NONE, SOURCE_SOUND as LED_SOURCE_SOUND, STRIP_COUNT, STRIP_LEDS,
     brightness_byte, controllers_of, strip_of,
 };
-pub use setting::{FanMode, Kind, ParseSettingError, ParseValueError, Setting, led_source_name};
-pub(crate) use setting::{format_decimal, numbered, numbered_index, parse_decimal};
+pub use setting::{FanMode, Kind, ParseValueError, Setting, UnknownSetting, led_source_name};
+pub(crate) use setting::{
+    MODE_FIRST_FOLLOW, SOURCE_FIRST_SOFTWARE_SENSOR, SOURCE_NONE, by_name, format_decimal,
+    numbered, numbered_index, parse_decimal,
+};
 pub use settings::{Difference, Settings, ValueError};
 pub use status::{
     Alarms, FLOW_IN_HUNDREDTHS_FIRMWARE, FanStatus, Status, StripStatus, Temperature, blank_serial,

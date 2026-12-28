@@ -4,11 +4,13 @@ use std::path::Path;
 
 use coldplate_ipc::quadro::{Part, Target};
 
+use crate::profiles;
+
 pub(super) fn recall(folder: &Path, target: &Target, part: Part, live: &[u8]) -> Option<Vec<u8>> {
     let path = target.undo_file(folder, part);
-    ["pending", "json"]
-        .into_iter()
-        .find_map(|extension| target.undone(&fs::read(path.with_extension(extension)).ok()?, live))
+    profiles::recall(&path, &["pending", "json"], |pair| {
+        target.undone(pair, live)
+    })
 }
 
 pub(super) fn stage(
@@ -19,15 +21,11 @@ pub(super) fn stage(
     after: &[u8],
 ) -> io::Result<()> {
     let path = target.undo_file(folder, part);
-    let pending = path.with_extension("pending");
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    if fs::read(&pending).is_ok_and(|pair| target.undone(&pair, before).is_some()) {
-        fs::rename(&pending, &path)?;
-    }
     let pair = target.undo_pair(before, after).map_err(io::Error::other)?;
-    crate::profiles::write_whole(&pending, &pair)
+    profiles::stage(&path, &pair, |pair| target.undone(pair, before))
 }
 
 #[cfg(test)]
