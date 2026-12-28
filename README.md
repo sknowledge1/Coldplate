@@ -33,8 +33,8 @@
 [Independent](#independent)
 
 **Two ways to share device data**<br>
-[Without a Windows VM](CONTRIBUTING.md#without-a-windows-vm) ·
-[With a Windows VM](CONTRIBUTING.md#with-a-windows-vm)
+[Without a Windows VM](docs/13_share-a-device.md#without-a-windows-vm) ·
+[With a Windows VM](docs/13_share-a-device.md#with-a-windows-vm)
 
 <a href="docs/screenshots/main-window.png"><img src="docs/screenshots/main-window.png" alt="OCTO overview with water temperature and fan speeds" width="800"></a>
 
@@ -160,8 +160,8 @@ Choose one way to share a virtual copy of your devices so we can test Coldplate.
 
 | How to contribute | Where to start | Time |
 |---|---|---|
-| [Without a Windows VM](CONTRIBUTING.md#without-a-windows-vm) | Open **Help → Create Device Report** in Coldplate 0.8.0 or newer, or download the collector for Linux or Windows. | 2 minutes plus optional Linux tests |
-| [With a Windows VM](CONTRIBUTING.md#with-a-windows-vm) | Run the recorder on Linux. It sets up Windows and records what each control changes on the copy. | 1–3 hours, mostly automatic |
+| [Without a Windows VM](docs/13_share-a-device.md#without-a-windows-vm) | Open **Help → Create Device Report** in Coldplate 0.8.0 or newer, or download the collector for Linux or Windows. | 2 minutes plus optional Linux tests |
+| [With a Windows VM](docs/13_share-a-device.md#with-a-windows-vm) | Run the recorder on Linux. It sets up Windows and records what each control changes on the copy. | 1–3 hours, mostly automatic |
 
 ### Other ways to help
 

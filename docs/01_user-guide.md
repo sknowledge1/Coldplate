@@ -4,6 +4,23 @@
 with a made-up device. Check [what has been tested](../TESTED.md)
 before changing real hardware.
 
+This guide describes the newest code on `main`. For the version you
+installed, open it at that version's tag, such as
+[0.10.0](https://github.com/sknowledge1/Coldplate/blob/v0.10.0/docs/01_user-guide.md).
+
+| You want to | Go to |
+|---|---|
+| Get Coldplate to see your device | [Access to the device](#access-to-the-device) |
+| Use it beside another fan program | [Running alongside other fan programs](#running-alongside-other-fan-programs) |
+| Keep control running, at login or before it | [The service](#the-service) |
+| Use two OCTOs or replace one | [Choosing an OCTO](#choosing-an-octo) |
+| Answer a question after a restart, or fix an alarm or a save | [Restart and recovery](#restart-and-recovery) |
+| Set fans, sensors, profiles and lighting | [The window](#the-window), for other devices [their own pages](#other-devices) |
+| See what is missing | [Not there yet](#not-there-yet) |
+| Save, restore or undo | [Backups and undo](#backups-and-undo) |
+| Use a phone or Home Assistant | [Web page](#web-page) and [Home Assistant](#home-assistant) |
+| Install, switch package or update | [Flatpak](#the-flatpak), [both packages together](#the-appimage-and-the-flatpak-together) and [updates](#updates) |
+
 **A wrong setting can stop a pump.** Trace the wiring and mark pump
 outputs on Fans. Unmarking one asks first. Renaming a pump away from
 “pump” marks it, so it stays protected. Set safe minimum and
@@ -245,8 +262,8 @@ message, if it left one. It leaves out your home folder and long numbers. Check 
 sharing.
 
 To share a virtual copy of your devices for our tests, choose **Help → Create Device Report** and follow
-[the steps](../CONTRIBUTING.md#without-a-windows-vm). It opens the [Collector page](#the-device-collector).
-With a Windows VM, use [the recorder](../CONTRIBUTING.md#with-a-windows-vm) instead.
+[the steps](13_share-a-device.md#without-a-windows-vm). It opens the [Collector page](#the-device-collector).
+With a Windows VM, use [the recorder](13_share-a-device.md#with-a-windows-vm) instead.
 
 ### OCTO
 
