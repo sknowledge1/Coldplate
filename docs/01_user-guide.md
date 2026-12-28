@@ -12,10 +12,10 @@ For OCTO curves and targets, use **Never go below the minimum**.
 Presets and fallback ignore that minimum. At 0 % some pumps stop
 and others run at full speed.
 
-The window and the web page apply an edit to a pump at once, as for any
-fan, even if it slows or stops the pump. Both ask about an immediate risk
-at the signal output, and before you load a profile that makes a marked
-pump run slower.
+The window applies an edit to an OCTO pump at once, as for any fan, even
+if it slows or stops the pump. So does the web page for every pump it can
+change. Both ask about an immediate risk at the signal output, and before
+you load a profile that makes a marked pump run slower.
 If a change needs a newer version, [update](#updates), then close
 every Coldplate window or command. Reload any open web page.
 
@@ -463,8 +463,9 @@ It changes these settings:
 
 The page asks before the first change to a device other than the OCTO,
 because these writes have not been tested on real hardware. It also asks
-before a QUADRO fan could run below 20 %, in case a pump is connected.
-Until you reload the page it remembers your answers about fans.
+about a fan output of these devices if a change could slow a pump
+connected there by mistake. Until you reload the page it remembers your
+answers about fans.
 Charts of these devices begin when the page opens.
 If several OCTOs are connected, the page controls the one that is open
 and names the others under **Sensors**.

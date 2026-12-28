@@ -610,6 +610,32 @@ def everything(visit):
                   f" && {OCTO}[0].power === {octo}")
 
 
+def asking(visit):
+    page = visit.page
+    visit.ready()
+    visit.view("#/fans/octo/4")
+    page.js("""(() => { window.sent = []; const real = call;
+        call = async (method, path, body, signal) => {
+            if (path !== "/ask") return real(method, path, body, signal);
+            const wish = JSON.parse(body); sent.push(wish);
+            const risk = { ok: false, error: null, review: ["Fan 4 stands still."], alarm_edit: "code" };
+            return new Response(JSON.stringify(wish.alarm_edit === "code" ? { ok: true } : risk)); }; })()""")
+    visit.step("Power")
+    visit.becomes("a risk at the signal output asks, and the safe answer has the focus", "document.activeElement.id === 'keep'")
+    shown = page.js("document.querySelector('.ask').textContent")
+    visit.say("it names the output and the risk", "signal output at once" in shown and "Fan 4 stands still." in shown, shown)
+    page.key("Escape")
+    visit.becomes("Escape closes it", "!S.questions.length")
+    time.sleep(0.6)
+    visit.say("and nothing more is sent", page.js("sent.length === 1 && !('alarm_edit' in sent[0])"), page.js("sent"))
+    visit.step("Power")
+    visit.becomes("the next change asks again", "S.questions.length")
+    time.sleep(0.6)
+    page.tap(".ask .words + button")
+    visit.becomes("the answer goes with the same change", "sent.length === 3 && sent[2].alarm_edit === 'code' && sent[2].power === sent[1].power")
+    visit.becomes("once", "!S.questions.length")
+
+
 def pressure(visit):
     page = visit.page
     visit.ready(1)
@@ -636,7 +662,7 @@ LINES = {
     "phone": [(signing, "phone"), (everyday, "phone"), (editing, "phone")],
     "small": [(touching, "small"), (cut_off, "small"), (everyday, "small")],
     "bars": [(everyday, "bars"), (editing, "bars")],
-    "why": [(explaining, "phone")],
+    "why": [(explaining, "phone"), (asking, "phone")],
     "laptop": [(everyday, "laptop"), (editing, "laptop"), (keyboard, "laptop")],
     "quadros": [(quadros, "phone"), (quadros, "laptop")],
     "aquaero": [(aquaero, "phone"), (aquaero, "laptop")],
