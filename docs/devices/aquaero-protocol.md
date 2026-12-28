@@ -250,6 +250,12 @@ During [ten minutes at a 100% CPU load target](https://github.com/sknowledge1/Co
 sensor 6 rose from 16.56 to 28.69 °C. All three fans sped up and slowed
 again during recovery. The owner saw no unexpected fallback.
 
+With Coldplate 0.10.0 the owner [fed three sensors at once](https://github.com/sknowledge1/Coldplate/issues/192#issuecomment-8148825407)
+at idle: 1 for PID 1, 2 for PID 2 and 6 for curve 2. Coldplate also changed
+sensor 8, which nothing read, from 300 s and 50 °C to 60 s and 25 °C. Both
+values read back, the sensor showed 25 °C, and both were still there after a
+system restart.
+
 | Step | Rule |
 |---|---|
 | Before sending | A status report at most ten seconds old, with structure 1200 and hardware 5600/6000. The descriptor gives output report `0x07` as 17 bytes. |
@@ -261,6 +267,37 @@ again during recovery. The owner saw no unexpected fallback.
 | Check | Status `0x85` has to show a sent value within 5 s. Otherwise the window and the log say so. Sending goes on. |
 | Failure | Reopen and retry after 5 s. |
 | Stop | Turning off the last source, safe mode, sleep, ending the service or switching off aquaero readings stops the reports. The aquaero then uses its timeout and fallback. |
+
+### Curve 2 after a restart
+
+Two recordings by the same owner, each after a system restart. Fans 6 and 7
+have no held minimum, so their output shows the curve's own.
+
+| Curve 2 | Sensor 6 | Fans 6 and 7 |
+|---|---|---|
+| Start 89.45 °C, point 1 at 20 °C | Fell from 80.21 to 20.10 °C in 78 s | 0%, stopped |
+| Same | 19.91 °C and below | 10%, then 20%, turning |
+| Start 0.01 °C, points 1 and 2 at 0 and 20 °C, both 20% | 23.13 °C in the first reading | 23.12%, turning |
+
+This fits a curve that waits after a restart until its source reaches Start
+or falls to point 1, and then follows its points even below Start. It would
+also explain why the same 50 °C fallback gave 49.98% before and 0% after a
+likely restart. Start and both points changed together, so this is **not
+proven**.
+
+The public [aquaero 5/6 manual §12.1](https://aquacomputer.de/tl_files/aquacomputer/downloads/manuals/aquaero_5_aquaero_6_english.pdf)
+agrees in part. The output stays at 0% until the input has exceeded Start for
+the first time, and again whenever it has fallen to 0%. It says a first point
+above 0% turns the wait off. This unit still waited with point 1 at 20%.
+
+### Fallback on a PID controller
+
+In #144 [nothing was sending](#virtual-sensors-as-pid-sources). Sensors 1 and
+2 read their 50 °C fallback, and fans 3 and 8 on PID 1 and 2 ran at 100%,
+1472 and 1495 rpm. The targets were 8 and 13 °C. The moment of the change was
+not recorded. The same manual (§11.3) uses the fallback both when no data is
+available and after the timeout, until data returns. Whether a sensor sent as
+`7FFF` beside live ones waits for the timeout is **open**.
 
 ## What Coldplate does
 
@@ -289,14 +326,15 @@ refuses to write.
 | Another controller | One local fan between a preset, PID `0x40..47` and curve `0x58..5B`, or between two of them. Change only ID at `0x21C/230/244/258`. Keep both controllers' settings. A new PID needs a confirmed source with a reading and a 1–80 °C target. A new curve needs a confirmed source with a reading and valid points. Refuse two-point controllers, `FFFF` and any aquabus slot that follows either controller. The review lists every local fan on both controllers and asks that the output drives only a fan. |
 | Preset power | One preset word, old and new 0.01–100%. Acceptance without timestamp update unknown. |
 | PID target | One PID target word, old and new 1–80 °C. Preserve source and tuning. |
-| Curve edits | One word. Preserve Start and the temperature of point 1. Start and all temperatures 0–100 °C, points strictly increasing. Outputs nondecreasing within 0–100%. Selected point positive before and after. |
+| Curve edits | One word. Preserve the temperature of point 1. Point edits preserve Start. Start and all temperatures 0–100 °C, points strictly increasing. Outputs nondecreasing within 0–100%. Selected point positive before and after. |
 | Point output, alone or shared | Points 2–15 between neighbours inclusive. Point 1 up to point 2's output, only with Start at or below point 2's temperature. Below Start the controller may hold point 1's output. See [#144](#compared-with-the-manufacturers-software-issue-144). |
 | Point temperature, alone or shared | Old and new temperatures ≥0.40 °C from neighbours. Points 2–15 within 20–100 °C strictly on same side of Start. Point 16 within 28–100 °C above Start, already at 100%. |
+| Curve start, alone or shared | The word at +2, from point 1's to point 16's temperature before and after. Every Start recorded on hardware lay there: 22.00, 22.60, 43.50 and 89.45 °C in #144, 0.01 °C in #192, and 22 or 30 °C on the eight curves of the two hwmon captures, which have no source. All 16 points stay. What the Windows software allows is unknown. No capture isolates a write of this word. |
 | All controller changes | Known assignments for all 12 slots. Local followers are DC/PWM fans, each with 0% ≤ minimum < maximum ≤ 100%. Exactly one fan or exact shared group of 2–4, counting both presets for moves. Confirm exclusive use by listed fans on apply and undo. Other outputs and pumps outside these slots cannot be checked. |
 | Software sensor | Fallback word at `0x178 + 5(n−1)`, timeout word at `0x17A + 5(n−1)`, or both, of one sensor 1–8. Old and new 30–3600 s and 0–100 °C. State byte `01` and a stored fallback required. No live reading needed. Confirm every affected output on apply and undo. Its own undo record. No capture isolates a write of these words. |
-| Aquabus followers | A preset, PID target or curve point that slots 5–12 follow can change. The group lists every local fan and slot on that controller. Each slot needs mode byte `00` or `02` and 0% ≤ minimum < maximum ≤ 100%. A second confirmation names each slot. Undo keeps the group. |
+| Aquabus followers | A preset, PID target, curve point or curve start that slots 5–12 follow can change. The group lists every local fan and slot on that controller. Each slot needs mode byte `00` or `02` and 0% ≤ minimum < maximum ≤ 100%. A second confirmation names each slot. Undo keeps the group. |
 | Service transaction | Exclusive lock. Check status and entire reviewed report before and after backup. PID and curve edits require source `0x00..0B` (inputs 1–12) or `0x10..17` (software sensors 1–8). Inputs 13–16 and virtual sensors stay read-only. Missing `7FFF` at either check or latest status before send blocks writing. Preserve timestamp and unrelated bytes. Send `0x0B` once without `0x06`, compare all 2707 bytes, never retry. |
-| Undo | It must reproduce the original report exactly. Curve temperature and power share one history. A software sensor's timeout and fallback share another and need protocol 70. |
+| Undo | It must reproduce the original report exactly. Curve temperature and power share one history. A software sensor's timeout and fallback share another and need protocol 70. A curve's Start has its own and needs protocol 76. |
 
 Firmware limits, steps, spacing, side effects, persistence and fan response
 need hardware checks. The preset capture covers no PID or point change.
@@ -316,7 +354,7 @@ Readings were taken at different times.
 | Pump-labelled 1/2 followed 100% presets, 0 A | `0x5C/5D`, both 100%, 0 mA and 0 W |
 | Fan 3 at 20%, target 8 °C. Software 1 “Delat T CPU” read 8.1 °C from Temp CPU Rad minus ambient (QUADRO 3 → input 11). | PID 1 at `0x59C`, source `0x10`, target 8 °C. Fallback 50 °C, output 100%. |
 | Fan 8 at 301 rpm | PID 2 (`0x41`), source `0x11`, target 13 °C, output 100% |
-| Fans 5–7 used software 6 from two fan speeds. At 16.6 °C below Start, curve output 20% gave 36/20/20%. | Curve 2 (`0x59`), source `0x15` at fallback 50 °C. Fan 5 held minimum 20%, 6/7 stopped. Hours later without restart, same fallback, 59.98/49.98/49.98% near expected curve values. [#192](https://github.com/sknowledge1/Coldplate/issues/192) saw 59.98/49.98/49.98% before and 20/0/0% after a likely restart at the same fallback. Cause open. Clock and virtual reading changed, settings never reread. |
+| Fans 5–7 used software 6 from two fan speeds. At 16.6 °C below Start, curve output 20% gave 36/20/20%. | Curve 2 (`0x59`), source `0x15` at fallback 50 °C. Fan 5 held minimum 20%, 6/7 stopped. Hours later without restart, same fallback, 59.98/49.98/49.98% near expected curve values. [#192](https://github.com/sknowledge1/Coldplate/issues/192) saw 59.98/49.98/49.98% before and 20/0/0% after a likely restart at the same fallback. [Likely cause](#curve-2-after-a-restart). Clock and virtual reading changed, settings never reread. |
 | Virtual 1 “Delta T CPU” unused, misconfigured, 18.4 °C. Difference of Temp CPU Rad and Delat T CPU, third source blank, −4.40 K. | `0x15B` sources `0x00/10`, +4 `FFFF`, mode 3, offset −440 at `0x10B` |
 
 ## Devices on aquabus
