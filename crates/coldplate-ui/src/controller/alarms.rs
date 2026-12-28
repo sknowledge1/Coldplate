@@ -259,7 +259,13 @@ impl Controller {
         }
         octo.set_alarm_question(lines.into());
         self.let_go_of_curve();
+        self.asked_profile = self.shown_profile();
         self.alarm_wait = Some(wait);
+    }
+
+    fn shown_profile(&self) -> Option<i32> {
+        let shown = self.shown.as_ref()?;
+        Some(shown.get(Setting::ActiveProfile))
     }
 
     pub(super) fn confirm_alarm_change(&mut self) {
@@ -267,6 +273,17 @@ impl Controller {
             && last.elapsed() < READING_PAUSE
         {
             *last = Instant::now();
+            return;
+        }
+        if matches!(
+            self.alarm_wait,
+            Some(AlarmWait::CopyFan(_) | AlarmWait::PumpMark(_))
+        ) && self.asked_profile != self.shown_profile()
+        {
+            self.cancel_alarm_change();
+            self.problem(&tr(
+                "The OCTO or its readings have changed. Check the settings and try again.",
+            ));
             return;
         }
         let click = self
