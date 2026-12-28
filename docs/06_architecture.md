@@ -44,6 +44,8 @@ next starts. Sleep and stop take priority after the current request.
 After a stop's last events, the service waits 150 ms if a client is
 subscribed or a quit was asked for. The clients' writer threads can then
 pass those events on.
+A client that leaves still gets the answers queued for it. If it does not
+read them, its socket closes after 2 s. The service's loop never waits for it.
 A full queue blocks socket readers and returns busy to the web page.
 A lost reply leaves the change unconfirmed.
 
