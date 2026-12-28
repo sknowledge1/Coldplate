@@ -1,9 +1,6 @@
-use std::fmt;
-
-use coldplate_i18n::trn;
-
 use super::{STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN};
 use crate::octo::Temperature;
+use crate::report::{ReportError, check_at_least};
 
 const SERIAL_OFFSET: usize = 0x03;
 const FIRMWARE_OFFSET: usize = 0x0D;
@@ -22,30 +19,6 @@ const SINCE_RESET_OFFSET: usize = 0x6D;
 const ALARMS_OFFSET: usize = 0x74;
 
 const ABSENT: u16 = 0x7FFF;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ParseError {
-    WrongReportId { expected: u8, found: u8 },
-    TooShort { minimum: usize, found: usize },
-}
-
-impl fmt::Display for ParseError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::WrongReportId { expected, found } => {
-                write!(f, "expected report ID {expected:#04x}, found {found:#04x}")
-            }
-            Self::TooShort { minimum, found } => f.write_str(&trn(
-                "expected a report of at least {n} byte, found {0}",
-                "expected a report of at least {n} bytes, found {0}",
-                *minimum,
-                &[found],
-            )),
-        }
-    }
-}
-
-impl std::error::Error for ParseError {}
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Alarms(pub u8);
@@ -88,19 +61,8 @@ pub struct Status {
 }
 
 impl Status {
-    pub fn parse(report: &[u8]) -> Result<Self, ParseError> {
-        if report.len() < STATUS_REPORT_MIN_LEN {
-            return Err(ParseError::TooShort {
-                minimum: STATUS_REPORT_MIN_LEN,
-                found: report.len(),
-            });
-        }
-        if report[0] != STATUS_REPORT_ID {
-            return Err(ParseError::WrongReportId {
-                expected: STATUS_REPORT_ID,
-                found: report[0],
-            });
-        }
+    pub fn parse(report: &[u8]) -> Result<Self, ReportError> {
+        check_at_least(report, STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN)?;
         let word = |offset: usize| u16::from_be_bytes([report[offset], report[offset + 1]]);
         let reading = |offset: usize| Some(word(offset)).filter(|&raw| raw != ABSENT);
         let temperature = |offset: usize| reading(offset).map(|raw| Temperature(raw as i16));

@@ -57,7 +57,7 @@ pub struct Aquaero {
 
 pub fn status_interface(found: &hidraw::Found) -> bool {
     found.product_id == USB_PRODUCT_ID
-        && interface_number(&found.usb_interface) == Some(USB_INTERFACE)
+        && hidraw::interface_number(&found.usb_interface) == Some(USB_INTERFACE)
 }
 
 pub fn unique_status(nodes: &[hidraw::Found], found: &hidraw::Found) -> bool {
@@ -80,44 +80,6 @@ fn reachable() -> io::Result<Vec<hidraw::Found>> {
         .into_iter()
         .filter(|found| status_interface(found) && found.node.is_some())
         .collect())
-}
-
-fn read_status_report(hid: &mut Hidraw, timeout: Duration) -> Result<Vec<u8>, Error> {
-    let deadline = Instant::now() + timeout;
-    loop {
-        let left = deadline.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            return Err(Error::NoStatus);
-        }
-        match hid.read_input_report(left)? {
-            Some(report) if report.first() == Some(&STATUS_REPORT_ID) => return Ok(report),
-            Some(_) => {}
-            None => return Err(Error::NoStatus),
-        }
-    }
-}
-
-pub struct AquaeroListener {
-    hid: Hidraw,
-}
-
-impl AquaeroListener {
-    pub fn find() -> io::Result<Vec<(String, PathBuf)>> {
-        Ok(reachable()?
-            .into_iter()
-            .filter_map(|found| Some((found.serial, found.node?)))
-            .collect())
-    }
-
-    pub fn open(path: impl Into<PathBuf>) -> io::Result<Self> {
-        Ok(Self {
-            hid: Hidraw::open_for_service(path, false)?,
-        })
-    }
-
-    pub fn read_status_report(&mut self, timeout: Duration) -> Result<Vec<u8>, Error> {
-        read_status_report(&mut self.hid, timeout)
-    }
 }
 
 pub struct AquaeroFeed {
@@ -154,12 +116,6 @@ impl Aquaero {
         })
     }
 
-    pub fn open_read_write(path: impl Into<PathBuf>) -> io::Result<Self> {
-        Ok(Self {
-            hid: Hidraw::open_direct(path)?,
-        })
-    }
-
     pub fn open_for_service(path: impl Into<PathBuf>, write: bool) -> io::Result<Self> {
         Ok(Self {
             hid: Hidraw::open_for_service(path, write)?,
@@ -179,13 +135,19 @@ impl Aquaero {
         Ok(aquaero::check_writable(&descriptor)?)
     }
 
-    pub fn read_status(&mut self, timeout: Duration) -> Result<Status, Error> {
-        let report = self.read_status_report(timeout)?;
-        Ok(Status::from_report(&report)?)
-    }
-
     pub fn read_status_report(&mut self, timeout: Duration) -> Result<Vec<u8>, Error> {
-        read_status_report(&mut self.hid, timeout)
+        let deadline = Instant::now() + timeout;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(Error::NoStatus);
+            }
+            match self.hid.read_input_report(left)? {
+                Some(report) if report.first() == Some(&STATUS_REPORT_ID) => return Ok(report),
+                Some(_) => {}
+                None => return Err(Error::NoStatus),
+            }
+        }
     }
 
     pub fn read_settings_report(&self) -> io::Result<Vec<u8>> {
@@ -285,6 +247,12 @@ pub enum FanChange {
         index: usize,
         fallback: i16,
         timeout: u16,
+    },
+    Start {
+        outputs: [bool; OUTPUT_COUNT],
+        aquabus: [bool; AQUABUS_FAN_COUNT],
+        curve: u16,
+        hundredths: i16,
     },
 }
 
@@ -457,6 +425,14 @@ fn change_fan(
         } => before
             .with_software_sensor(index, fallback, timeout)
             .map_err(|e| e.to_string())?,
+        FanChange::Start {
+            outputs,
+            aquabus,
+            curve,
+            hundredths,
+        } => before
+            .with_curve_start(model, Group { outputs, aquabus }, curve, hundredths)
+            .map_err(|e| e.to_string())?,
     };
     let input = match change {
         FanChange::Target { pid, .. } | FanChange::SharedTarget { pid, .. } => {
@@ -465,7 +441,8 @@ fn change_fan(
         FanChange::Point { curve, .. }
         | FanChange::SharedPoint { curve, .. }
         | FanChange::PointTemperature { curve, .. }
-        | FanChange::SharedPointTemperature { curve, .. } => {
+        | FanChange::SharedPointTemperature { curve, .. }
+        | FanChange::Start { curve, .. } => {
             Some(usize::from(controls.curves[usize::from(curve - 1)].source))
         }
         FanChange::Controller { to, .. } => match to {
@@ -523,8 +500,6 @@ fn change_fan(
     check(None, true).map_err(unconfirmed)?;
     Ok(stored)
 }
-
-pub use crate::hidraw::interface_number;
 
 #[cfg(test)]
 mod tests;

@@ -18,10 +18,10 @@ use coldplate_ipc::d5next::{
     pump_changes, sensor_changes,
 };
 use coldplate_ipc::i18n::{tr, tr_later, trf};
-use coldplate_ipc::{Event, HostSensorInfo, Unit};
+use coldplate_ipc::{Event, Unit};
 use coldplate_proto::d5next::{
-    AlarmField, Channel, DisplayField, FanField, SOFTWARE_SENSOR_COUNT, STATUS_REPORT_ID,
-    SensorField, Settings, Status, USB_PRODUCT_ID,
+    AlarmField, Channel, DisplayField, FanField, STATUS_REPORT_ID, SensorField, Settings, Status,
+    USB_PRODUCT_ID,
 };
 
 use self::profiles::{described, fill_profiles, keep_profile, save_profile};
@@ -29,9 +29,9 @@ use self::undo::{
     confirm_pair, newest_pair, pair_matches, recovery_files, stage_pair, staged_transfer,
 };
 use crate::profiles::ProfileStore;
-use crate::readings::{Slot, Source, SpeedInput};
+use crate::readings::Family;
 use crate::reviews::{Devices, Operation, Requests};
-use crate::usb_readings::{self, InputReport, Report};
+use crate::usb_readings::{self, InputReport, Report, Row, Table, software};
 
 impl Report for Status {
     type Feeder = ();
@@ -170,58 +170,21 @@ fn channels(s: &Status) -> [(&'static str, &'static str, Unit, Option<i64>); 17]
     ]
 }
 
-pub fn sensors(serial: &str) -> impl Iterator<Item = HostSensorInfo> + use<> {
-    let source = Source::d5next(serial);
-    let software: Vec<_> = (0..SOFTWARE_SENSOR_COUNT)
-        .map(|n| source.info(Slot::Software(n)))
-        .collect();
-    channels(&Status::default())
-        .into_iter()
-        .map(move |(key, name, unit, _)| HostSensorInfo {
-            id: format!("{}{key}", source.prefix),
-            name: tr(name),
-            unit,
-            folder: vec![source.folder.clone()],
-        })
-        .chain(software)
-}
+impl Table for Status {
+    const FAMILY: Family = Family::D5_NEXT;
 
-pub fn values(status: Option<&Status>) -> impl Iterator<Item = Option<i64>> {
-    let live = status.is_some();
-    channels(status.unwrap_or(&Status::default()))
-        .into_iter()
-        .map(move |(_, _, _, value)| value.filter(|_| live))
-        .chain((0..SOFTWARE_SENSOR_COUNT).map(move |i| status?.software_sensors[i].map(i64::from)))
+    fn rows(&self) -> Vec<Row> {
+        channels(self)
+            .map(Row::from)
+            .into_iter()
+            .chain(software(
+                self.software_sensors.map(|value| value.map(i64::from)),
+            ))
+            .collect()
+    }
 }
 
 pub(crate) type Watch = usb_readings::Watch<Status>;
-
-impl Watch {
-    pub fn sensors(&self) -> impl Iterator<Item = HostSensorInfo> + '_ {
-        self.listed.iter().flat_map(|serial| sensors(serial))
-    }
-
-    pub fn sample(&mut self, host: &mut Vec<Option<i64>>, speeds: &mut Vec<SpeedInput>) {
-        for serial in &self.listed {
-            let Some(reader) = self.readers.get_mut(serial) else {
-                continue;
-            };
-            let fresh = std::mem::take(&mut reader.fresh);
-            let status = reader.current();
-            host.extend(values(status));
-            let id = crate::readings::serial_id(serial);
-            for channel in coldplate_proto::d5next::Channel::ALL {
-                let rpm = status
-                    .filter(|_| fresh)
-                    .map(|s| u32::from(s.channel(channel).rpm));
-                speeds.push(SpeedInput::new(
-                    format!("host/d5next/{id}/{}/speed", channel.key()),
-                    rpm,
-                ));
-            }
-        }
-    }
-}
 
 fn changed() -> String {
     tr("The D5 NEXT changed or disconnected. Read its settings again.")
@@ -234,6 +197,13 @@ enum Failure {
 }
 
 impl Failure {
+    fn of_write(error: coldplate_device::Error, unsure: &str) -> Self {
+        match error {
+            coldplate_device::Error::Unsent(error) => Self::Refused(error.to_string()),
+            error => Self::Unconfirmed(format!("{unsure} {error}")),
+        }
+    }
+
     fn message(self) -> String {
         match self {
             Self::Refused(message) | Self::Unconfirmed(message) => message,
@@ -863,12 +833,7 @@ fn run(
             )]
             device
                 .write_settings(&after, &|| validate(&device, checked, &before_write))
-                .map_err(|error| match error {
-                    coldplate_device::d5next::Error::Unsent(error) => {
-                        Failure::Refused(error.to_string())
-                    }
-                    error => Failure::Unconfirmed(format!("{} {error}", unsure())),
-                })?;
+                .map_err(|error| Failure::of_write(error, &unsure()))?;
             sent.set(true);
             gate().map_err(|_| Failure::Unconfirmed(unsure()))?;
             if group.takes_the_next_change() {

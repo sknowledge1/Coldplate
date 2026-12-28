@@ -55,7 +55,7 @@ pub use play::{
 
 include!(concat!(env!("OUT_DIR"), "/messages.rs"));
 
-pub const PROTOCOL: u32 = 75;
+pub const PROTOCOL: u32 = 76;
 pub const CHANGED_NOTICE_SINCE: u32 = 54;
 pub const SPEED_SCALES_SINCE: u32 = 16;
 pub const HOME_CONTROL_SINCE: u32 = 7;
@@ -752,10 +752,23 @@ pub struct Aquaero4Aquabus {
     pub transmission_error: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct Aquaero4FlowSettings {
+    pub impulses: u16,
+    pub unknown_bits: u16,
+    pub second_impulses: Option<u16>,
+    pub check_power: bool,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", default)]
 pub struct Aquaero4Status {
     pub settings_mark: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub flow_settings: Option<Aquaero4FlowSettings>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub profile: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub aquabus: Option<Aquaero4Aquabus>,
     pub firmware: String,
@@ -767,9 +780,51 @@ pub struct Aquaero4Status {
     pub flow_unit_unconfirmed: bool,
     pub fan_4_measures_flow: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub heat: Option<[Option<Aquaero4Heat>; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub controllers: Option<Aquaero4Controllers>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub alarms: Option<Aquaero4Alarms>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub timer: Option<Aquaero4Timer>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct Aquaero4Heat {
+    pub cold: u8,
+    pub warm: u8,
+    pub second_flow: bool,
+    pub available: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct Aquaero4Timer {
+    pub weekday: u8,
+    pub hour: u8,
+    pub minute: u8,
+    pub difference_minutes: i64,
+    pub relay_on: bool,
+    pub times: [[u8; 5]; 4],
+    pub device_control: u8,
+}
+
+impl Aquaero4Status {
+    pub fn with_timer(status: &coldplate_proto::aquaero4::Status, difference_minutes: i64) -> Self {
+        Self {
+            timer: Some(Aquaero4Timer {
+                weekday: status.clock.weekday,
+                hour: status.clock.hour,
+                minute: status.clock.minute,
+                difference_minutes,
+                relay_on: status.relay & 1 != 0,
+                times: status.switch_times.map(|t| t.fields()),
+                device_control: status.device_control,
+            }),
+            ..status.into()
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -840,10 +895,19 @@ impl From<&coldplate_proto::aquaero4::Status> for Aquaero4Controllers {
 
 impl From<&coldplate_proto::aquaero4::Status> for Aquaero4Status {
     fn from(status: &coldplate_proto::aquaero4::Status) -> Self {
-        use coldplate_proto::aquaero4::{Temperature, revision};
+        use coldplate_proto::aquaero4::{FLOW_INPUT_FAN, Temperature, revision};
 
         Self {
             settings_mark: status.settings_mark,
+            flow_settings: Some(Aquaero4FlowSettings {
+                impulses: status.flow_impulses,
+                unknown_bits: status.unknown_flow_bits(),
+                second_impulses: status
+                    .fan_4_measures_flow()
+                    .then_some(status.fans[FLOW_INPUT_FAN].pulses),
+                check_power: status.second_flow_needs_power_check(),
+            }),
+            profile: Some(status.profile),
             aquabus: Some(Aquaero4Aquabus {
                 pumps: status.aquabus.pumps.map(|pump| pump.is_some()),
                 tubemeter: status.aquabus.level_mm.is_some(),
@@ -863,7 +927,17 @@ impl From<&coldplate_proto::aquaero4::Status> for Aquaero4Status {
             fans: status.fans.iter().map(|fan| fan.name.clone()).collect(),
             flow_unit_unconfirmed: status.flow_unit_unconfirmed(),
             fan_4_measures_flow: status.fan_4_measures_flow(),
+            heat: Some(std::array::from_fn(|n| {
+                let inputs = status.heat_inputs[n]?;
+                Some(Aquaero4Heat {
+                    cold: inputs.cold,
+                    warm: inputs.warm,
+                    second_flow: inputs.second_flow,
+                    available: status.measured_heat(n).is_some(),
+                })
+            })),
             controllers: Some(status.into()),
+            timer: None,
             alarms: Some(Aquaero4Alarms {
                 switches: status.alarms.switches,
                 word: status.alarms.word(),
@@ -1305,7 +1379,7 @@ impl ScreenArea {
 
 #[cfg(test)]
 mod aquaero4_tests {
-    use coldplate_proto::aquaero4::{Status, made_up};
+    use coldplate_proto::aquaero4::{Status, made_up, timer};
 
     use super::*;
 
@@ -1325,7 +1399,7 @@ mod aquaero4_tests {
     fn status(change: impl Fn(&mut [u8])) -> Aquaero4Status {
         let mut report = made_up(12345 << 16 | 1);
         change(&mut report);
-        (&Status::parse(&report).unwrap()).into()
+        Aquaero4Status::with_timer(&Status::parse(&report).unwrap(), -12)
     }
 
     #[test]
@@ -1334,6 +1408,7 @@ mod aquaero4_tests {
         assert!(sent.as_object_mut().unwrap().remove("aquabus").is_some());
         let received: Aquaero4Status = serde_json::from_value(sent).unwrap();
         assert!(received.aquabus.is_none());
+        assert!(received.timer.is_some());
     }
 
     #[test]
@@ -1343,7 +1418,21 @@ mod aquaero4_tests {
         let older: OlderStatus = serde_json::from_value(sent.clone()).unwrap();
         assert_eq!(older.fans, now.fans);
         assert_eq!(older.connected, now.connected);
-        for added in ["controllers", "alarms", "settings-mark"] {
+        assert!(sent.as_object_mut().unwrap().remove("timer").is_some());
+        let previous: Aquaero4Status = serde_json::from_value(sent.clone()).unwrap();
+        assert!(previous.timer.is_none());
+        assert_eq!(previous.flow_settings, now.flow_settings);
+        assert_eq!(previous.aquabus, now.aquabus);
+        assert_eq!(previous.alarms, now.alarms);
+        assert_eq!(previous.controllers, now.controllers);
+        assert_eq!(previous.profile, now.profile);
+        for added in [
+            "controllers",
+            "alarms",
+            "settings-mark",
+            "profile",
+            "flow-settings",
+        ] {
             assert!(sent.as_object_mut().unwrap().remove(added).is_some());
         }
         let received: Aquaero4Status = serde_json::from_value(sent).unwrap();
@@ -1352,10 +1441,65 @@ mod aquaero4_tests {
             Aquaero4Status {
                 controllers: None,
                 alarms: None,
+                timer: None,
+                flow_settings: None,
                 settings_mark: 0,
+                profile: None,
                 ..now
             }
         );
+    }
+
+    #[test]
+    fn heat_inputs_are_optional_and_independent_of_the_timer() {
+        let now = status(|report| {
+            report[0x0B4] = 0x23;
+            report[0x0B5] = 2;
+        });
+        let mut sent = serde_json::to_value(&now).unwrap();
+        let received: Aquaero4Status = serde_json::from_value(sent.clone()).unwrap();
+        assert_eq!(
+            received.heat,
+            Some([
+                None,
+                Some(Aquaero4Heat {
+                    cold: 3,
+                    warm: 2,
+                    second_flow: true,
+                    available: false,
+                }),
+            ])
+        );
+        assert!(sent.as_object_mut().unwrap().remove("heat").is_some());
+        let older: Aquaero4Status = serde_json::from_value(sent).unwrap();
+        assert_eq!(older, Aquaero4Status { heat: None, ..now });
+    }
+
+    #[test]
+    fn the_menu_shows_both_on_times_before_both_off_times() {
+        let page = status(|report| {
+            report[0x175] = 1;
+            report[0x117..0x11C].copy_from_slice(&[21, 30, 0, 7, 255]);
+            report[0x11C..0x121].copy_from_slice(&[23, 0, 1, 9, 1]);
+            report[0x121..0x126].copy_from_slice(&[7, 15, 2, 8, 10]);
+        });
+        let timer = page.timer.unwrap();
+        assert_eq!(timer::keys(timer.device_control), "Locked");
+        let rows = timer::rows(timer.times);
+        let shown: Vec<_> = rows
+            .iter()
+            .map(|row| (row.name.as_str(), row.when.as_str(), row.duration.as_str()))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("Switch on 1", "Monday to Friday 07:15:02", "10 s"),
+                ("Switch on 2", "Not used", ""),
+                ("Switch off 1", "Every day 21:30:00", "Permanently"),
+                ("Switch off 2", "Saturday and Sunday 23:00:01", "1 s"),
+            ]
+        );
+        assert!(timer::rows(status(|_| {}).timer.unwrap().times).is_empty());
     }
 
     #[test]
@@ -1377,6 +1521,59 @@ mod aquaero4_tests {
         assert_eq!(alarms.has_limit, [false, true, true, false]);
         assert_eq!(alarms.word, 16);
         assert_eq!((alarms.shutdown_delay, alarms.relay_seconds), (180, 255));
+    }
+
+    #[test]
+    fn a_service_without_flow_settings_keeps_the_timer_and_sensor_names() {
+        let now = status(|_| {});
+        let mut sent = serde_json::to_value(&now).unwrap();
+        let fields = sent.as_object_mut().unwrap();
+        assert!(fields.remove("flow-settings").is_some());
+        let received: Aquaero4Status = serde_json::from_value(sent).unwrap();
+        assert_eq!(
+            received,
+            Aquaero4Status {
+                flow_settings: None,
+                ..now
+            }
+        );
+    }
+
+    #[test]
+    fn flow_settings_follow_the_display_unit_and_the_role_of_fan_four() {
+        for mode in [0u16, 1, 2, 3, 4, 0x8000, 0x8003] {
+            let page = status(|report| {
+                report[0x021..0x02C].copy_from_slice(b"Second loop");
+                report[0x02C..0x037].copy_from_slice(b"First meter");
+                report[0x08D..0x091].copy_from_slice(&[0x01, 0xFD, 0x02, 0x26]);
+                report[0x0D2..0x0D4].copy_from_slice(&mode.to_be_bytes());
+            });
+            assert_eq!(page.flow, "First meter");
+            assert_eq!(page.fans[3], "Second loop");
+            assert_eq!(page.flow_unit_unconfirmed, mode & 1 != 0);
+            assert_eq!(page.fan_4_measures_flow, mode & 2 != 0);
+            let flow = page.flow_settings.unwrap();
+            assert_eq!(flow.impulses, 550);
+            assert_eq!(flow.second_impulses, (mode & 2 != 0).then_some(509));
+            assert_eq!(flow.check_power, mode & 2 != 0);
+            assert_eq!(flow.unknown_bits, mode & 0xFFFC);
+        }
+    }
+
+    #[test]
+    fn unnamed_flow_sensors_keep_zero_and_the_largest_count() {
+        for (first, second) in [(0u16, u16::MAX), (u16::MAX, 0)] {
+            let page = status(|report| {
+                report[0x021..0x037].fill(0);
+                report[0x08D..0x08F].copy_from_slice(&second.to_be_bytes());
+                report[0x08F..0x091].copy_from_slice(&first.to_be_bytes());
+                report[0x0D3] = 2;
+            });
+            assert!(page.flow.is_empty() && page.fans[3].is_empty());
+            let flow = page.flow_settings.unwrap();
+            assert_eq!(flow.impulses, first);
+            assert_eq!(flow.second_impulses, Some(second));
+        }
     }
 
     #[test]

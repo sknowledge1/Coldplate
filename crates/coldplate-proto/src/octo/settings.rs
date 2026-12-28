@@ -1,17 +1,14 @@
 use std::fmt;
 
-use coldplate_i18n::{tr, trf, trn};
-
 use super::index::{Fan, LedController, SoftwareSensor, TemperatureSensor};
-use super::rgbpx::{LED_RECORD_LEN, LED_RECORDS_OFFSET, LedRecord};
-use super::setting::{
-    FanMode, KNOWN_SETUP_BITS, Layout, SOURCE_FIRST_SOFTWARE_SENSOR, Setting, setup,
-};
+use super::rgbpx::{LED_RECORD_LEN, LedRecord, record_offset};
+use super::setting::{FanMode, KNOWN_SETUP_BITS, SOURCE_FIRST_SOFTWARE_SENSOR, Setting, setup};
 use super::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
-use crate::checksum::{report_checksum_is_valid, seal_report};
+use crate::checksum::seal_report;
+use crate::layout;
+use crate::report::{ReportError, check_sealed};
 
 use crate::catalogue::octo::STRUCTURE_VERSION;
-const STRUCTURE_VERSION_OFFSET: usize = 0x01;
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct Settings {
@@ -24,88 +21,17 @@ impl fmt::Debug for Settings {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SettingsError {
-    WrongLength { expected: usize, found: usize },
-    WrongReportId { expected: u8, found: u8 },
-    WrongChecksum,
-    UnknownStructure { found: u16 },
-}
-
-impl fmt::Display for SettingsError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::WrongLength { expected, found } => f.write_str(&trn(
-                "expected a settings report of {n} byte, found {0}",
-                "expected a settings report of {n} bytes, found {0}",
-                *expected,
-                &[found],
-            )),
-            Self::WrongReportId { expected, found } => f.write_str(&trf(
-                "expected report ID {0}, found {1}",
-                &[&format!("{expected:#04x}"), &format!("{found:#04x}")],
-            )),
-            Self::WrongChecksum => f.write_str(&tr("the settings report has a wrong checksum")),
-            Self::UnknownStructure { found } => f.write_str(&trf(
-                "the settings use structure version {0}, but only version \
-                 {1} is understood",
-                &[found, &STRUCTURE_VERSION],
-            )),
-        }
-    }
-}
-
-impl std::error::Error for SettingsError {}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ValueError {
-    pub setting: Setting,
-    pub value: i32,
-}
-
-impl fmt::Display for ValueError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        // i18n: {0} is the name of a setting, such as fan1.power; {1} a number
-        f.write_str(&trf(
-            "{0} cannot be set to {1}",
-            &[&self.setting, &self.value],
-        ))
-    }
-}
-
-impl std::error::Error for ValueError {}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Difference {
-    pub setting: Setting,
-    pub from: i32,
-    pub to: i32,
-}
+pub type ValueError = layout::ValueError<Setting>;
+pub type Difference = layout::Difference<Setting>;
 
 impl Settings {
-    pub fn from_report(report: &[u8]) -> Result<Self, SettingsError> {
-        if report.len() != SETTINGS_REPORT_LEN {
-            return Err(SettingsError::WrongLength {
-                expected: SETTINGS_REPORT_LEN,
-                found: report.len(),
-            });
-        }
-        if report[0] != SETTINGS_REPORT_ID {
-            return Err(SettingsError::WrongReportId {
-                expected: SETTINGS_REPORT_ID,
-                found: report[0],
-            });
-        }
-        if !report_checksum_is_valid(report) {
-            return Err(SettingsError::WrongChecksum);
-        }
-        let structure = u16::from_be_bytes([
-            report[STRUCTURE_VERSION_OFFSET],
-            report[STRUCTURE_VERSION_OFFSET + 1],
-        ]);
-        if structure != STRUCTURE_VERSION {
-            return Err(SettingsError::UnknownStructure { found: structure });
-        }
+    pub fn from_report(report: &[u8]) -> Result<Self, ReportError> {
+        check_sealed(
+            report,
+            SETTINGS_REPORT_ID,
+            &[SETTINGS_REPORT_LEN],
+            Some(STRUCTURE_VERSION),
+        )?;
         Ok(Self {
             report: report.to_vec(),
         })
@@ -121,19 +47,7 @@ impl Settings {
     }
 
     pub fn get(&self, setting: Setting) -> i32 {
-        let report = &self.report;
-        let word = |offset: usize| u16::from_be_bytes([report[offset], report[offset + 1]]);
-        match setting.layout() {
-            Layout::U8(offset) => i32::from(report[offset]),
-            Layout::U16(offset) => i32::from(word(offset)),
-            Layout::I16(offset) => i32::from(word(offset) as i16),
-            Layout::Bit8 { offset, mask } => i32::from(report[offset] & mask != 0),
-            Layout::Bit16 {
-                offset,
-                mask,
-                inverted,
-            } => i32::from((word(offset) & mask != 0) != inverted),
-        }
+        setting.layout().read(&self.report)
     }
 
     pub fn unknown_setup_bits(&self, fan: Fan) -> u8 {
@@ -159,7 +73,7 @@ impl Settings {
     }
 
     pub fn led_record(&self, controller: LedController) -> LedRecord {
-        let start = LED_RECORDS_OFFSET + LED_RECORD_LEN * controller.index();
+        let start = record_offset(controller);
         LedRecord::parse(&self.report[start..start + LED_RECORD_LEN])
             .unwrap_or_else(|| LedRecord::removed(0))
     }
@@ -168,48 +82,13 @@ impl Settings {
         if !setting.accepts(value) {
             return Err(ValueError { setting, value });
         }
-        let report = &mut self.report;
-        match setting.layout() {
-            Layout::U8(offset) => report[offset] = value as u8,
-            Layout::U16(offset) => {
-                report[offset..offset + 2].copy_from_slice(&(value as u16).to_be_bytes());
-            }
-            Layout::I16(offset) => {
-                report[offset..offset + 2].copy_from_slice(&(value as i16).to_be_bytes());
-            }
-            Layout::Bit8 { offset, mask } => {
-                if value != 0 {
-                    report[offset] |= mask;
-                } else {
-                    report[offset] &= !mask;
-                }
-            }
-            Layout::Bit16 {
-                offset,
-                mask,
-                inverted,
-            } => {
-                let mut word = u16::from_be_bytes([report[offset], report[offset + 1]]);
-                if (value != 0) != inverted {
-                    word |= mask;
-                } else {
-                    word &= !mask;
-                }
-                report[offset..offset + 2].copy_from_slice(&word.to_be_bytes());
-            }
-        }
-        seal_report(report);
+        setting.layout().write(&mut self.report, value);
+        seal_report(&mut self.report);
         Ok(())
     }
 
     pub fn differences(&self, other: &Self) -> Vec<Difference> {
-        Setting::all()
-            .into_iter()
-            .filter_map(|setting| {
-                let (from, to) = (self.get(setting), other.get(setting));
-                (from != to).then_some(Difference { setting, from, to })
-            })
-            .collect()
+        layout::differences(Setting::all(), |s| self.get(s), |s| other.get(s))
     }
 
     pub fn refused_changes(&self, current: &Self) -> Vec<ValueError> {
@@ -228,39 +107,56 @@ impl Settings {
     }
 
     pub fn unexplained_differences(&self, other: &Self) -> Vec<usize> {
-        let mut known = vec![0u8; SETTINGS_REPORT_LEN];
-        for setting in Setting::all() {
-            match setting.layout() {
-                Layout::Bit8 { offset, mask } => known[offset] |= mask,
-                Layout::Bit16 { offset, mask, .. } => {
-                    let [high, low] = mask.to_be_bytes();
-                    known[offset] |= high;
-                    known[offset + 1] |= low;
-                }
-                layout => {
-                    let (start, len) = layout.span();
-                    known[start..start + len].fill(0xFF);
-                }
-            }
-        }
-        (0..SETTINGS_REPORT_LEN - 2)
-            .filter(|&offset| (self.report[offset] ^ other.report[offset]) & !known[offset] != 0)
-            .collect()
+        let known = Setting::all().into_iter().map(Setting::layout);
+        layout::unexplained_differences(&self.report, &other.report, known)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::Kind;
     use super::super::index::{CurvePoint, TemperatureSensor};
     use super::super::rgbpx::LedField;
     use super::*;
+    use crate::checksum::assert_writes_only;
 
     fn blank() -> Settings {
         let mut report = vec![0u8; SETTINGS_REPORT_LEN];
         report[0] = SETTINGS_REPORT_ID;
-        report[STRUCTURE_VERSION_OFFSET + 1] = STRUCTURE_VERSION as u8;
+        report[2] = STRUCTURE_VERSION as u8;
         seal_report(&mut report);
         Settings::from_report(&report).unwrap()
+    }
+
+    fn ones() -> Settings {
+        let zeros = blank();
+        let mut report = vec![0xFFu8; SETTINGS_REPORT_LEN];
+        report[..3].copy_from_slice(&zeros.as_report()[..3]);
+        seal_report(&mut report);
+        Settings::from_report(&report).unwrap()
+    }
+
+    #[test]
+    fn a_setting_writes_only_its_own_bits() {
+        for setting in Setting::all() {
+            let bits = match setting.kind() {
+                Kind::Switch => 1,
+                _ => 8 * setting.layout().span().1,
+            };
+            for value in (0..=0xFFFF).filter(|&v| setting.accepts(v)).take(2) {
+                let (mut on_zeros, mut on_ones) = (blank(), ones());
+                on_zeros.set(setting, value).unwrap();
+                on_ones.set(setting, value).unwrap();
+                assert_eq!(on_zeros.get(setting), value, "{setting}");
+                assert_eq!(on_ones.get(setting), value, "{setting}");
+                assert_writes_only(
+                    bits,
+                    on_zeros.as_report(),
+                    on_ones.as_report(),
+                    format_args!("{setting} = {value}"),
+                );
+            }
+        }
     }
 
     fn with_bytes(offset: usize, bytes: &[u8]) -> Settings {
@@ -489,15 +385,15 @@ mod tests {
         corrupted[0x100] ^= 0x01;
         assert_eq!(
             Settings::from_report(&corrupted),
-            Err(SettingsError::WrongChecksum)
+            Err(ReportError::WrongChecksum { id: 3 })
         );
 
         let mut newer = good;
-        newer[STRUCTURE_VERSION_OFFSET + 1] = 3;
+        newer[2] = 3;
         seal_report(&mut newer);
-        assert_eq!(
+        assert!(matches!(
             Settings::from_report(&newer),
-            Err(SettingsError::UnknownStructure { found: 3 })
-        );
+            Err(ReportError::UnknownStructure { found: 3, .. })
+        ));
     }
 }

@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use coldplate_engine::config::Config;
 use coldplate_engine::readings::Source as DeviceSource;
+use coldplate_engine::usb_readings;
 use coldplate_ipc::i18n::{self, tr, tr_later, tr_static, trc_static, trf};
 use coldplate_ipc::values::{FanValue, Source, ValueInfo};
 use coldplate_ipc::{ControlKind, InputControl, PageValues, Request, SeenDevice, Unit};
@@ -1764,9 +1765,9 @@ impl Controller {
         }
         let label = match (label, family, key) {
             (Some(name), _, _) => name,
-            (None, "ampinel", _) => &coldplate_engine::ampinel::label(key)?,
-            (None, "farbwerk360", _) => &coldplate_engine::farbwerk360::label(key)?,
-            (None, "highflow-next", _) => &coldplate_engine::highflow_next::label(key)?,
+            (None, "ampinel", _) => &usb_readings::label::<ampinel::Status>(key)?,
+            (None, "farbwerk360", _) => &usb_readings::label::<farbwerk360::Status>(key)?,
+            (None, "highflow-next", _) => &usb_readings::label::<highflow::Status>(key)?,
             (None, "aquastreamxt", "pump/max-speed") => &tr("Maximum pump speed"),
             (None, "aquastreamxt", "fan/output") => &tr("Fan output"),
             _ => key,
@@ -1965,51 +1966,32 @@ impl Controller {
             return None;
         }
         let serial = &device.serial;
-        let (source, kind) = match device.product {
-            aquaero::USB_PRODUCT_ID => {
-                let model = device
-                    .aquaero
-                    .or(device.aquaero_monitor)
-                    .and_then(|status| aquaero::Model::from_hardware(status.hardware));
-                (
-                    DeviceSource::aquaero_usb(serial, model.map_or("aquaero", |m| m.name())),
-                    DeviceKind::Aquaero,
-                )
-            }
-            quadro::USB_PRODUCT_ID => (DeviceSource::quadro(serial), DeviceKind::Quadro),
-            aquastream::USB_PRODUCT_ID => {
-                (DeviceSource::aquastream(serial), DeviceKind::Aquastream)
-            }
-            aquastream_xt::USB_PRODUCT_ID => (
-                DeviceSource::aquastream_xt(serial),
-                DeviceKind::AquastreamXt,
-            ),
-            farbwerk_usb::USB_PRODUCT_ID => {
-                (DeviceSource::farbwerk_usb(serial), DeviceKind::FarbwerkUsb)
-            }
-            farbwerk360::USB_PRODUCT_ID => (
-                DeviceSource::farbwerk360(serial),
-                DeviceKind::Farbwerk360Usb,
-            ),
-            highflow::USB_PRODUCT_ID => (
-                DeviceSource::highflow_next(serial),
-                DeviceKind::HighFlowNextUsb,
-            ),
+        let kind = match device.product {
+            aquaero::USB_PRODUCT_ID => DeviceKind::Aquaero,
+            quadro::USB_PRODUCT_ID => DeviceKind::Quadro,
+            aquastream::USB_PRODUCT_ID => DeviceKind::Aquastream,
+            aquastream_xt::USB_PRODUCT_ID => DeviceKind::AquastreamXt,
+            farbwerk_usb::USB_PRODUCT_ID => DeviceKind::FarbwerkUsb,
+            farbwerk360::USB_PRODUCT_ID => DeviceKind::Farbwerk360Usb,
+            highflow::USB_PRODUCT_ID => DeviceKind::HighFlowNextUsb,
             highflow_usb::USB_PRODUCT_ID if highflow_usb::is_flow_meter(&device.name) => {
-                (DeviceSource::highflow_usb(serial), DeviceKind::FlowMeter)
+                DeviceKind::FlowMeter
             }
-            aquaero4::USB_PRODUCT_ID if device.aquaero4.is_some() => {
-                (DeviceSource::aquaero4(serial), DeviceKind::Aquaero4)
-            }
-            poweradjust3::USB_PRODUCT_ID => {
-                (DeviceSource::poweradjust3(serial), DeviceKind::Poweradjust3)
-            }
-            d5next::USB_PRODUCT_ID => (DeviceSource::d5next(serial), DeviceKind::D5Next),
-            leakshield::USB_PRODUCT_ID => {
-                (DeviceSource::leakshield(serial), DeviceKind::Leakshield)
-            }
-            ampinel::USB_PRODUCT_ID => (DeviceSource::ampinel(serial), DeviceKind::Ampinel),
+            aquaero4::USB_PRODUCT_ID if device.aquaero4.is_some() => DeviceKind::Aquaero4,
+            poweradjust3::USB_PRODUCT_ID => DeviceKind::Poweradjust3,
+            d5next::USB_PRODUCT_ID => DeviceKind::D5Next,
+            leakshield::USB_PRODUCT_ID => DeviceKind::Leakshield,
+            ampinel::USB_PRODUCT_ID => DeviceKind::Ampinel,
             _ => return None,
+        };
+        let model = device
+            .aquaero
+            .or(device.aquaero_monitor)
+            .filter(|_| device.product == aquaero::USB_PRODUCT_ID)
+            .and_then(|status| aquaero::Model::from_hardware(status.hardware));
+        let source = match model {
+            Some(model) => DeviceSource::aquaero_usb(serial, model.name()),
+            None => DeviceSource::of_device(device.product, serial)?,
         };
         Some(Starter {
             name: source.name,

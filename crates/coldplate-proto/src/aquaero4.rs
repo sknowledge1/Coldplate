@@ -1,6 +1,7 @@
 pub use crate::catalogue::aquaero_4::USB_PRODUCT_ID;
 pub mod alarms;
 pub mod controllers;
+pub mod timer;
 
 use std::fmt;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -134,6 +135,13 @@ pub struct Sensor {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeatInputs {
+    pub cold: u8,
+    pub warm: u8,
+    pub second_flow: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Clock {
     pub hour: u8,
     pub minute: u8,
@@ -206,6 +214,7 @@ pub struct Status {
     pub flow_centilitres: Option<u16>,
     pub flow_impulses: u16,
     pub flow_mode: u16,
+    pub heat_inputs: [Option<HeatInputs>; 2],
     pub heat_watts: [u16; 2],
     pub leds: [Led; 2],
     pub display: Display,
@@ -213,6 +222,7 @@ pub struct Status {
     pub switch_times: [SwitchTime; 4],
     pub clock: Clock,
     pub relay: u8,
+    pub device_control: u8,
     pub aquabus: Aquabus,
     pub profile: u8,
     pub firmware_name: String,
@@ -333,6 +343,14 @@ impl Status {
             flow_centilitres: (flow != MISSING).then_some(flow),
             flow_impulses: bytes.word(0x08F),
             flow_mode: bytes.word(0x0D2),
+            heat_inputs: std::array::from_fn(|n| {
+                let [cold, warm] = nibbles(whole[0x0B3 + n]);
+                Some(HeatInputs {
+                    cold: cold?,
+                    warm: warm?,
+                    second_flow: whole[0x0B5] & (1 << n) != 0,
+                })
+            }),
             heat_watts: [bytes.word(0x1B6), bytes.word(0x1B8)],
             leds: std::array::from_fn(|n| Led {
                 brightness: whole[0x0D8 + n],
@@ -375,7 +393,8 @@ impl Status {
                 second,
                 weekday,
             },
-            relay: whole[0x12E],
+            relay: whole[RELAY],
+            device_control: whole[DEVICE_CONTROL],
             aquabus: bytes.aquabus(),
             profile: whole[0x082],
             firmware_name,
@@ -403,6 +422,16 @@ impl Status {
         self.flow_mode & 2 != 0
     }
 
+    pub fn unknown_flow_bits(&self) -> u16 {
+        self.flow_mode & !0b11
+    }
+
+    pub fn second_flow_needs_power_check(&self) -> bool {
+        let fan = &self.fans[FLOW_INPUT_FAN];
+        let fixed = u16::from(FIXED_POWER);
+        self.fan_4_measures_flow() && (fan.mode & fixed != fixed || fan.set_power != u8::MAX)
+    }
+
     pub fn fan_rpm(&self, fan: usize) -> Option<u16> {
         (fan != FLOW_INPUT_FAN || !self.fan_4_measures_flow())
             .then(|| self.fans.get(fan).map(|fan| fan.rpm))
@@ -413,6 +442,25 @@ impl Status {
         self.flow_centilitres
             .filter(|_| !self.flow_unit_unconfirmed())
             .map(|flow| f64::from(flow) / 100.0)
+    }
+
+    pub fn measured_heat(&self, index: usize) -> Option<u16> {
+        let inputs = self.heat_inputs.get(index)?.as_ref()?;
+        for input in [inputs.cold, inputs.warm] {
+            let sensor = self.sensors.get(usize::from(input))?;
+            sensor.temperature.celsius()?;
+        }
+        if inputs.second_flow {
+            if !self.fan_4_measures_flow()
+                || self.flow_unit_unconfirmed()
+                || self.fans[FLOW_INPUT_FAN].rpm == MISSING
+            {
+                return None;
+            }
+        } else {
+            self.flow_litres_per_hour()?;
+        }
+        Some(self.heat_watts[index])
     }
 
     pub fn serial_text(&self) -> Option<String> {
@@ -458,6 +506,7 @@ pub fn made_up(serial: u32) -> [u8; STATUS_REPORT_LEN] {
         put(0x0A1 + 2 * n, &MISSING.to_be_bytes());
     }
     put(0x079, b"aquaero");
+    put(0x0B3, &[0xFF, 0xFF]);
     for row in 0..4 {
         put(0x117 + 5 * row, &[0, 0, 0, 10, 10]);
     }
@@ -915,6 +964,27 @@ mod tests {
     }
 
     #[test]
+    fn a_second_flow_sensor_needs_fixed_full_power_on_fan_four() {
+        let mut report = made_up(1);
+        let cases = [
+            (3, 255, false),
+            (3, 254, true),
+            (0, 255, true),
+            (2, 255, true),
+        ];
+        for (mode, power, warn) in cases {
+            report[0x0C9] = power;
+            report[0x0D1] = mode;
+            report[0x0D3] = 2;
+            let second = Status::parse(&report).unwrap();
+            assert_eq!(second.second_flow_needs_power_check(), warn);
+            report[0x0D3] = 0;
+            let fan = Status::parse(&report).unwrap();
+            assert!(!fan.second_flow_needs_power_check());
+        }
+    }
+
+    #[test]
     fn missing_flow_differs_from_none_and_the_mode_hides_what_is_unconfirmed() {
         let mut report = made_up(1);
         put(&mut report, 0x1C2, 20_000);
@@ -932,6 +1002,60 @@ mod tests {
         assert_eq!(second.flow_litres_per_hour(), Some(0.0));
         assert_eq!(second.fan_rpm(3), None);
         assert_eq!(second.fan_rpm(2), Some(0));
+    }
+
+    #[test]
+    fn power_measurements_follow_their_own_temperature_pair_and_flow_input() {
+        let mut report = made_up(1);
+        report[0x0B3..=0x0B5].copy_from_slice(&[0x10, 0x23, 2]);
+        put(&mut report, 0x1B6, 287);
+        put(&mut report, 0x1B8, 76);
+        let watts = |report: &[u8]| {
+            let status = Status::parse(report).unwrap();
+            [0, 1].map(|n| status.measured_heat(n))
+        };
+        assert_eq!(watts(&report), [Some(287), None]);
+        put(&mut report, 0x0D2, 2);
+        assert_eq!(watts(&report), [Some(287), Some(76)]);
+        put(&mut report, 0x1C2, MISSING);
+        assert_eq!(watts(&report), [None, Some(76)]);
+        report[0x0B5] = 1;
+        assert_eq!(watts(&report), [Some(287), None]);
+        put(&mut report, 0x1C2, 0);
+        put(&mut report, 0x1C0, MISSING);
+        assert_eq!(watts(&report), [None, Some(76)]);
+        put(&mut report, 0x1C0, 0);
+        put(&mut report, 0x1B6, 0);
+        assert_eq!(watts(&report), [Some(0), Some(76)]);
+        put(&mut report, 0x0D2, 3);
+        assert_eq!(watts(&report), [None, None]);
+    }
+
+    #[test]
+    fn an_unassigned_pair_is_absent_and_unknown_or_missing_temperatures_hide_watts() {
+        let mut report = made_up(1);
+        put(&mut report, 0x1B8, 257);
+        for pair in [0xFF, 0xF0, 0x1F] {
+            report[0x0B4] = pair;
+            let status = Status::parse(&report).unwrap();
+            assert_eq!(status.heat_inputs[1], None);
+            assert_eq!(status.measured_heat(1), None);
+        }
+        for unknown in 6..=14 {
+            for pair in [0x10 | unknown, unknown << 4] {
+                report[0x0B4] = pair;
+                let status = Status::parse(&report).unwrap();
+                assert!(status.heat_inputs[1].is_some());
+                assert_eq!(status.measured_heat(1), None);
+            }
+        }
+        for pair in [0x14, 0x50] {
+            report[0x0B4] = pair;
+            assert_eq!(Status::parse(&report).unwrap().measured_heat(1), None);
+        }
+        report[0x0B4] = 0x10;
+        put(&mut report, 0x1CE, 1501);
+        assert_eq!(Status::parse(&report).unwrap().measured_heat(1), None);
     }
 
     #[test]

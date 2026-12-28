@@ -13,54 +13,24 @@ mod status;
 mod templates;
 
 pub use bulk::{SoftwareValues, software_sensor_packet};
-pub use names::{NameSlot, Names, NamesError, ParseNameSlotError};
+pub use names::{NameSlot, Names};
 pub use rgbpx::{LedField, Lighting, SingleColour};
-pub use setting::{Kind, ParseSettingError, Setting};
-pub use settings::{Difference, Settings, SettingsError, ValueError};
+pub use setting::Setting;
+pub use settings::{Difference, Settings, ValueError};
 pub use status::{FanStatus, Status};
 pub use templates::Template;
 
 pub use crate::octo::{
-    Coolant, CurvePoint, FlowSensorChoice, FlowSensorType, MAX_NAME_LEN, NameError, ParseError,
+    Coolant, CurvePoint, FlowSensorChoice, FlowSensorType, Kind, MAX_NAME_LEN, NameError,
     ParseValueError, SoftwareSensor, Temperature, TemperatureSensor,
 };
 
 pub use crate::devices::USB_VENDOR_ID;
+use crate::octo::index_type;
 
 pub const PUMP_FLOOR: i32 = 2_000;
 
 pub const FACTORY_FLOW_PULSES: u16 = 169;
-
-macro_rules! index_type {
-    ($name:ident, $count:expr) => {
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-        pub struct $name(u8);
-
-        impl $name {
-            pub const COUNT: usize = $count;
-
-            pub fn new(index: usize) -> Option<Self> {
-                (index < Self::COUNT).then_some(Self(index as u8))
-            }
-
-            pub fn from_number(number: usize) -> Option<Self> {
-                number.checked_sub(1).and_then(Self::new)
-            }
-
-            pub fn index(self) -> usize {
-                usize::from(self.0)
-            }
-
-            pub fn number(self) -> usize {
-                self.index() + 1
-            }
-
-            pub fn all() -> impl Iterator<Item = Self> {
-                (0..Self::COUNT).map(|index| Self(index as u8))
-            }
-        }
-    };
-}
 
 index_type!(Fan, crate::catalogue::quadro::FANS);
 index_type!(LedController, 8);

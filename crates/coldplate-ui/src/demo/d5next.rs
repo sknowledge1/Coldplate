@@ -1,5 +1,5 @@
 use coldplate_ipc::d5next::{Edit, Profile, ProfileKeep, names};
-use coldplate_ipc::i18n::tr;
+use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Event, Request};
 use coldplate_proto::checksum::seal_report;
 use coldplate_proto::d5next::{NAMES_REPORT_ID, NAMES_REPORT_LEN, Names};
@@ -242,7 +242,7 @@ impl Device {
         let live = self.live_pump();
         self.pump.follow(&live);
         let known = serial == LINUX_DEVICES[1].1;
-        let unknown = || tr("No matching D5 NEXT is connected.");
+        let unknown = || trf("No matching {0} is connected.", &[&"D5 NEXT"]);
         if let Some(edit) = names {
             let result = if known {
                 self.pump_names(edit)

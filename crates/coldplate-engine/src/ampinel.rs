@@ -1,11 +1,11 @@
 use coldplate_device::ampinel::Ampinel;
 use coldplate_device::hidraw::{self, Found};
-use coldplate_ipc::i18n::{tr, trf};
-use coldplate_ipc::{HostSensorInfo, Unit};
+use coldplate_ipc::Unit;
+use coldplate_ipc::i18n::tr_later;
 use coldplate_proto::ampinel::{STATUS_REPORT_ID, Status, USB_INTERFACE, USB_PRODUCT_ID};
 
-use crate::readings::Source;
-use crate::usb_readings::{self, InputReport, Report};
+use crate::readings::Family;
+use crate::usb_readings::{self, InputReport, Report, Row, Table, numbered};
 
 pub(crate) fn for_display(nodes: &[Found], found: &Found) -> bool {
     let sensor = |node: &Found| {
@@ -45,66 +45,49 @@ impl InputReport for Status {
     }
 }
 
-fn channels() -> impl Iterator<Item = (String, String, Unit)> {
-    let totals = [
-        ("power".to_owned(), tr("Total power"), Unit::Watt),
-        ("current".to_owned(), tr("Total current"), Unit::Ampere),
-        ("voltage".to_owned(), tr("Input voltage"), Unit::Millivolt),
-        (
-            "hotspot".to_owned(),
-            tr("Hotspot temperature"),
-            Unit::Celsius,
-        ),
-    ];
-    totals.into_iter().chain((1..=6).map(|i| {
-        (
-            format!("channel{i}"),
-            // i18n: {0} is the channel number reported by the AMPINEL
-            trf("Channel {0} current", &[&i]),
-            Unit::Milliampere,
-        )
-    }))
-}
+impl Table for Status {
+    const FAMILY: Family = Family::AMPINEL;
 
-pub fn label(key: &str) -> Option<String> {
-    channels()
-        .find(|(id, ..)| id == key)
-        .map(|(_, name, _)| name)
-}
-
-pub fn sensors(serial: &str) -> impl Iterator<Item = HostSensorInfo> + use<> {
-    let source = Source::ampinel(serial);
-    channels().map(move |(key, name, unit)| HostSensorInfo {
-        id: format!("{}{key}", source.prefix),
-        name,
-        unit,
-        folder: vec![source.folder.clone()],
-    })
-}
-
-pub fn values(status: Option<&Status>) -> impl Iterator<Item = Option<i64>> {
-    let totals = [
-        status.map(|s| i64::from(s.deciwatts) * 10),
-        status.map(|s| i64::from(s.centiamperes)),
-        status.map(|s| i64::from(s.millivolts) * 100),
-        status.and_then(|s| s.hotspot_centidegrees).map(i64::from),
-    ];
-    totals
+    fn rows(&self) -> Vec<Row> {
+        let currents = self.channel_milliamperes;
+        // i18n: {0} is the channel number reported by the AMPINEL
+        let name = tr_later("Channel {0} current");
+        [
+            (
+                "power",
+                tr_later("Total power"),
+                Unit::Watt,
+                Some(i64::from(self.deciwatts) * 10),
+            ),
+            (
+                "current",
+                tr_later("Total current"),
+                Unit::Ampere,
+                Some(i64::from(self.centiamperes)),
+            ),
+            (
+                "voltage",
+                tr_later("Input voltage"),
+                Unit::Millivolt,
+                Some(i64::from(self.millivolts) * 100),
+            ),
+            (
+                "hotspot",
+                tr_later("Hotspot temperature"),
+                Unit::Celsius,
+                self.hotspot_centidegrees.map(i64::from),
+            ),
+        ]
+        .map(Row::from)
         .into_iter()
-        .chain((0..6).map(move |i| status.map(|s| i64::from(s.channel_milliamperes[i]) * 100)))
+        .chain(numbered(
+            "channel{0}",
+            name,
+            Unit::Milliampere,
+            currents.map(|value| Some(i64::from(value) * 100)),
+        ))
+        .collect()
+    }
 }
 
 pub(crate) type Watch = usb_readings::Watch<Status>;
-
-impl Watch {
-    pub fn sensors(&self) -> impl Iterator<Item = HostSensorInfo> + '_ {
-        self.listed.iter().flat_map(|serial| sensors(serial))
-    }
-
-    pub fn sample(&self, host: &mut Vec<Option<i64>>) {
-        for serial in &self.listed {
-            let status = self.readers.get(serial).and_then(|r| r.current());
-            host.extend(values(status));
-        }
-    }
-}

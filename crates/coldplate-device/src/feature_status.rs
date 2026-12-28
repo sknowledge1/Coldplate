@@ -12,7 +12,6 @@ pub trait FeatureStatus: Sized {
     const PRODUCT_ID: u16;
     const REPORT_ID: u8;
     const REPORT_LEN: usize;
-    const SETTINGS: Option<(u8, usize)> = None;
 
     fn check_identity(_found: &Found, _nodes: &[Found]) -> Result<(), String> {
         Ok(())
@@ -57,8 +56,7 @@ impl<R: FeatureStatus> Device<R> {
             f.product_id == R::PRODUCT_ID
                 && requested.is_none_or(|word| serial_word(&f.serial) == Some(word))
         };
-        let found =
-            hidraw::status_interface(nodes, matches, serial.is_some(), R::LABEL, R::COMMAND)?;
+        let found = hidraw::status_interface(nodes, matches, serial, R::LABEL, R::COMMAND)?;
         R::check_identity(found, nodes)?;
         Self::checked_serial(&found.serial)?;
         Ok(found)
@@ -77,19 +75,14 @@ impl<R: FeatureStatus> Device<R> {
         how_to_install: fn() -> String,
         writing: bool,
     ) -> Result<Self, String> {
-        let node = found
-            .node
-            .as_deref()
-            .ok_or_else(|| trf("{0} has no hidraw device file.", &[&R::LABEL]))?;
-        let opened = if writing {
-            Hidraw::open_read_write(node).and_then(|hid| hid.hold().map(|()| hid))
-        } else {
-            Hidraw::open_read_only(node)
+        let open = |node: &Path| {
+            if writing {
+                Hidraw::open_read_write(node).and_then(|hid| hid.hold().map(|()| hid))
+            } else {
+                Hidraw::open_read_only(node)
+            }
         };
-        let hid = opened.map_err(|error| hidraw::open_refused(node, &error, how_to_install))?;
-        if Self::selected(Some(&found.serial))? != *found {
-            return Err(trf("The {0} connection changed. Try again.", &[&R::LABEL]));
-        }
+        let hid = hidraw::open_selected(found, R::LABEL, open, how_to_install, Self::selected)?;
         Ok(Self {
             hid,
             status: PhantomData,
@@ -123,13 +116,5 @@ impl<R: FeatureStatus> Device<R> {
         let status = self.read_status();
         self.hid.release().map_err(unreadable)?;
         status
-    }
-
-    pub fn read_settings(&self) -> Result<Vec<u8>, String> {
-        let (id, len) = R::SETTINGS
-            .ok_or_else(|| trf("Coldplate reads no settings from the {0}.", &[&R::LABEL]))?;
-        self.hid
-            .get_feature_report_once(id, len)
-            .map_err(|error| trf("Cannot read {0}. {1}", &[&R::LABEL, &error]))
     }
 }

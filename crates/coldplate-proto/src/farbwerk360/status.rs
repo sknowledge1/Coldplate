@@ -1,5 +1,6 @@
 use super::{STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN};
-use crate::octo::{ParseError, Temperature};
+use crate::octo::Temperature;
+use crate::report::{ReportError, check_at_least};
 
 pub const TEMP_SENSOR_COUNT: usize = super::TemperatureSensor::COUNT;
 pub const SOFTWARE_SENSOR_COUNT: usize = 16;
@@ -19,19 +20,8 @@ pub struct Status {
 }
 
 impl Status {
-    pub fn parse(report: &[u8]) -> Result<Self, ParseError> {
-        if report.len() < STATUS_REPORT_MIN_LEN {
-            return Err(ParseError::TooShort {
-                minimum: STATUS_REPORT_MIN_LEN,
-                found: report.len(),
-            });
-        }
-        if report[0] != STATUS_REPORT_ID {
-            return Err(ParseError::WrongReportId {
-                expected: STATUS_REPORT_ID,
-                found: report[0],
-            });
-        }
+    pub fn parse(report: &[u8]) -> Result<Self, ReportError> {
+        check_at_least(report, STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN)?;
         let word = |offset: usize| u16::from_be_bytes([report[offset], report[offset + 1]]);
         let sensor = |offset: usize| {
             let raw = word(offset) as i16;

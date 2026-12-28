@@ -1,4 +1,4 @@
-use coldplate_engine::readings::Source;
+use coldplate_engine::readings::Family;
 use coldplate_ipc::Request;
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::leakshield::{Feed, PressureComparison, Sources};
@@ -16,7 +16,7 @@ pub(super) struct Draft {
 
 impl Controller {
     pub(super) fn leak_readings(&self, serial: &str) -> Option<LeakReadings> {
-        let source = Source::leakshield(serial);
+        let source = Family::LEAKSHIELD.source(serial);
         let id = |key: &str| format!("host/{}{key}", source.prefix);
         let raw = |key| self.reading_raw(&id(key));
         let text = |key| {

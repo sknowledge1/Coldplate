@@ -134,10 +134,6 @@ fn alarm_settings() -> impl Iterator<Item = Setting> {
     }))
 }
 
-pub fn is_alarm_setting(setting: Setting) -> bool {
-    alarm_settings().any(|alarm| alarm == setting)
-}
-
 fn fan_output(fan: Fan) -> impl Iterator<Item = Setting> {
     [
         Setting::HoldMinimumPower(fan),
@@ -376,7 +372,7 @@ mod tests {
 
     #[test]
     fn a_full_chain_can_be_unchanged_but_an_unresolved_chain_cannot_be_trusted() {
-        use super::super::setting::Layout;
+        use crate::layout::Layout;
 
         let mut chain = blank();
         let first = Fan::from_number(1).unwrap();

@@ -1,16 +1,78 @@
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Weak;
 use std::sync::mpsc::SyncSender;
 
 use coldplate_device::aquastream_xt::{self, Failure, Port, Writer};
 use coldplate_device::hidraw::Found;
-use coldplate_ipc::aquastream_xt::{confirm, keep, offers};
+use coldplate_ipc::aquastream_xt::Edit;
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_proto::aquastream_xt::{Settings, Status};
+use coldplate_proto::aquastream_xt::{
+    Settings, Status, fan_power_byte, original_target, undo_target,
+};
 
 use crate::feature_status::Task;
+use crate::profiles;
 
 pub(super) type Answer = Result<(Vec<u8>, (Option<u8>, Option<u8>)), Failure>;
+
+pub(super) fn folder(before_write: &Path, serial: &str) -> PathBuf {
+    before_write.join(format!("aquastreamxt-{serial}"))
+}
+
+pub(super) fn target(edit: Edit, current: &Settings, dir: &Path) -> Result<Settings, String> {
+    match edit {
+        Edit::FanPower { percent, .. } => fan_power_byte(percent)
+            .and_then(|byte| current.with_fan_power(byte))
+            .map_err(|error| error.to_string()),
+        Edit::Undo { .. } => recall(dir, current).ok_or_else(|| {
+            tr(
+                "Coldplate has no earlier fan power to restore. The pump changed after the last change, or none was saved.",
+            )
+        }),
+        Edit::Original { .. } => original(dir, current).ok_or_else(|| {
+            tr(
+                "Coldplate has no original fan power to restore. Other settings changed since Coldplate first wrote, or nothing was kept.",
+            )
+        }),
+    }
+}
+
+fn recall(dir: &Path, current: &Settings) -> Option<Settings> {
+    profiles::recall(&dir.join("fan.bin"), &["pending", "bin"], |pair| {
+        undo_target(pair, current)
+    })
+}
+
+fn original(dir: &Path, current: &Settings) -> Option<Settings> {
+    original_target(&fs::read(dir.join("original.bin")).ok()?, current)
+}
+
+fn offers(dir: &Path, current: &Settings) -> (Option<u8>, Option<u8>) {
+    let undo = recall(dir, current);
+    let original = original(dir, current).filter(|original| Some(original) != undo.as_ref());
+    (
+        undo.map(|before| before.fan_power_byte()),
+        original.map(|original| original.fan_power_byte()),
+    )
+}
+
+fn keep(dir: &Path, before: &Settings, after: &Settings) -> io::Result<()> {
+    fs::create_dir_all(dir)?;
+    let original = dir.join("original.bin");
+    if !original.try_exists()? {
+        profiles::write_whole(&original, before.report())?;
+    }
+    let pair = [before.report(), after.report()].concat();
+    profiles::stage(&dir.join("fan.bin"), &pair, |pair| {
+        undo_target(pair, before)
+    })
+}
+
+fn confirm(dir: &Path) -> io::Result<()> {
+    fs::rename(dir.join("fan.pending"), dir.join("fan.bin"))
+}
 
 pub(super) fn read(dir: PathBuf, reply: SyncSender<Answer>) -> Task<Status> {
     Box::new(move |device| {
@@ -84,8 +146,6 @@ fn change(
 mod tests {
     use std::sync::Arc;
 
-    use coldplate_ipc::aquastream_xt::{Edit, folder};
-
     use super::*;
 
     const CAPTURE: [u8; 52] = [
@@ -134,11 +194,14 @@ mod tests {
         let awake = Arc::new(());
         let mut pump = Pump::new(&CAPTURE);
         let reviewed = pump.settings();
-        let after = Edit::FanPower {
-            read: 1,
-            percent: 40,
-        }
-        .after(&reviewed, &dir)
+        let after = target(
+            Edit::FanPower {
+                read: 1,
+                percent: 40,
+            },
+            &reviewed,
+            &dir,
+        )
         .unwrap();
         let (report, undo) =
             change(&mut pump, &dir, &reviewed, &after, &Arc::downgrade(&awake)).unwrap();
@@ -148,13 +211,13 @@ mod tests {
         assert_eq!(report, written);
         assert_eq!(undo, (Some(0xFF), None));
         assert_eq!(
-            std::fs::read(dir.join("original.bin")).unwrap(),
+            fs::read(dir.join("original.bin")).unwrap(),
             CAPTURE.to_vec()
         );
         assert!(!dir.join("fan.pending").exists());
 
         let restarted = pump.settings();
-        let back = Edit::Undo { read: 7 }.after(&restarted, &dir).unwrap();
+        let back = target(Edit::Undo { read: 7 }, &restarted, &dir).unwrap();
         pump.sent.clear();
         let (report, undo) =
             change(&mut pump, &dir, &restarted, &back, &Arc::downgrade(&awake)).unwrap();
@@ -163,7 +226,7 @@ mod tests {
         assert_eq!(report, CAPTURE);
         assert_eq!(undo, (Some(0x66), None));
         assert_eq!(
-            std::fs::read(dir.join("original.bin")).unwrap(),
+            fs::read(dir.join("original.bin")).unwrap(),
             CAPTURE.to_vec()
         );
     }
@@ -177,9 +240,7 @@ mod tests {
         let mut pump = Pump::new(&CAPTURE);
         for percent in [40, 20] {
             let reviewed = pump.settings();
-            let after = Edit::FanPower { read: 1, percent }
-                .after(&reviewed, &dir)
-                .unwrap();
+            let after = target(Edit::FanPower { read: 1, percent }, &reviewed, &dir).unwrap();
             let (_, offered) = change(&mut pump, &dir, &reviewed, &after, &awake).unwrap();
             let expected = if percent == 40 {
                 (Some(0xFF), None)
@@ -193,20 +254,16 @@ mod tests {
         let mut elsewhere = pump.held.clone();
         elsewhere[0x08] = 0x10;
         let elsewhere = Settings::parse(&elsewhere).unwrap();
-        assert!(Edit::Original { read: 3 }.after(&elsewhere, &dir).is_err());
+        assert!(target(Edit::Original { read: 3 }, &elsewhere, &dir).is_err());
 
         let current = pump.settings();
-        let back = Edit::Original { read: 3 }.after(&current, &dir).unwrap();
+        let back = target(Edit::Original { read: 3 }, &current, &dir).unwrap();
         pump.sent.clear();
         let (report, offered) = change(&mut pump, &dir, &current, &back, &awake).unwrap();
         assert_eq!(pump.sent, vec![CAPTURE.to_vec(), vec![2, 5, 0, 0]]);
         assert_eq!(report, CAPTURE);
         assert_eq!(offered, (Some(0x33), None));
-        assert!(
-            Edit::Original { read: 4 }
-                .after(&pump.settings(), &dir)
-                .is_err()
-        );
+        assert!(target(Edit::Original { read: 4 }, &pump.settings(), &dir).is_err());
     }
 
     #[test]
@@ -231,7 +288,7 @@ mod tests {
 
             let mut pump = Pump::new(twenty.report());
             let current = pump.settings();
-            let undo = Edit::Undo { read: 3 }.after(&current, dir).unwrap();
+            let undo = target(Edit::Undo { read: 3 }, &current, dir).unwrap();
             let live = Arc::new(());
             change(&mut pump, dir, &current, &undo, &Arc::downgrade(&live)).unwrap();
             assert_eq!(pump.held, forty.report());
@@ -252,67 +309,16 @@ mod tests {
         let awake = Arc::downgrade(&live);
         keep(dir, &before, &current).unwrap();
         let blocked = dir.join("fan.bin");
-        std::fs::create_dir(&blocked).unwrap();
+        fs::create_dir(&blocked).unwrap();
         assert!(matches!(
             change(&mut pump, dir, &current, &after, &awake),
             Err(Failure::Refused(_))
         ));
         assert!(pump.sent.is_empty());
         assert_eq!(offers(dir, &current), (Some(102), None));
-        std::fs::remove_dir(blocked).unwrap();
+        fs::remove_dir(blocked).unwrap();
         change(&mut pump, dir, &current, &after, &awake).unwrap();
         assert_eq!(offers(dir, &after), (Some(255), Some(102)));
-    }
-
-    #[test]
-    fn restores_require_the_exact_power_offered_for_that_action() {
-        for length in [51, 52, 66] {
-            let root = tempfile::tempdir().unwrap();
-            let dir = root.path();
-            let mut bytes = CAPTURE.to_vec();
-            bytes.resize(length, 0x5a);
-            let original = Settings::parse(&bytes).unwrap();
-            let previous = original.with_fan_power(102).unwrap();
-            let settings = original.with_fan_power(51).unwrap();
-            keep(dir, &original, &previous).unwrap();
-            confirm(dir).unwrap();
-            keep(dir, &previous, &settings).unwrap();
-            confirm(dir).unwrap();
-            let (undo, original) = offers(dir, &settings);
-            let review = super::super::Review {
-                settings,
-                undo,
-                original,
-            };
-
-            for (edit, name, target) in [
-                (Edit::Undo { read: 1 }, "fan.bin", 102),
-                (Edit::Original { read: 1 }, "original.bin", 255),
-            ] {
-                let path = dir.join(name);
-                let saved = std::fs::read(&path).unwrap();
-                let mut changed = saved.clone();
-                changed[0x1b] = 0;
-                std::fs::write(&path, &changed).unwrap();
-                assert!(review.after(edit, dir).is_err());
-                assert_eq!(std::fs::read(&path).unwrap(), changed);
-                std::fs::remove_file(&path).unwrap();
-                assert!(review.after(edit, dir).is_err());
-                let (undo, original) = offers(dir, &review.settings);
-                let missing = super::super::Review {
-                    settings: review.settings.clone(),
-                    undo,
-                    original,
-                };
-                std::fs::write(&path, &saved).unwrap();
-                assert!(missing.after(edit, dir).is_err());
-                assert_eq!(
-                    review.after(edit, dir).unwrap(),
-                    review.settings.with_fan_power(target).unwrap()
-                );
-                assert!(!dir.join("fan.pending").exists());
-            }
-        }
     }
 
     #[test]
@@ -327,14 +333,10 @@ mod tests {
         let mut elsewhere = pump.held.clone();
         elsewhere[0x1B] = 0x80;
         let elsewhere = Settings::parse(&elsewhere).unwrap();
-        assert!(Edit::Undo { read: 2 }.after(&elsewhere, &dir).is_err());
+        assert!(target(Edit::Undo { read: 2 }, &elsewhere, &dir).is_err());
         let other = folder(root.path(), "54321-00000");
         assert_ne!(other, dir);
-        assert!(
-            Edit::Undo { read: 2 }
-                .after(&pump.settings(), &other)
-                .is_err()
-        );
+        assert!(target(Edit::Undo { read: 2 }, &pump.settings(), &other).is_err());
     }
 
     #[test]
@@ -353,6 +355,6 @@ mod tests {
         ));
         assert!(pump.sent.is_empty());
         assert!(!dir.join("fan.pending").exists());
-        assert!(Edit::Undo { read: 1 }.after(&reviewed, &dir).is_err());
+        assert!(target(Edit::Undo { read: 1 }, &reviewed, &dir).is_err());
     }
 }

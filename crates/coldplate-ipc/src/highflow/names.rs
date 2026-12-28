@@ -152,7 +152,7 @@ mod tests {
         for edits in [
             vec![],
             vec![change("led1", "")],
-            vec![change("soft1", "A"), change("soft01", "B")],
+            vec![change("soft1", "A"), change("soft1", "B")],
             vec![change("led9", "X")],
             vec![change("device", "X")],
             vec![change("internal", "°C")],

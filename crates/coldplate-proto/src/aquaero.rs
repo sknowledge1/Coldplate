@@ -11,10 +11,12 @@ use crate::hid_descriptor::{self, ReportKind};
 mod aquabus;
 mod moves;
 mod software;
+mod start;
 
 pub use aquabus::{AQUABUS_FAN_COUNT, BusFan, Group};
 pub use moves::{is_preset, movable};
 pub use software::{FALLBACK_LIMITS, TIMEOUT_LIMITS};
+pub use start::START_LIMITS;
 
 pub use crate::devices::USB_VENDOR_ID;
 pub const USB_INTERFACE: u8 = 2;
@@ -229,6 +231,9 @@ pub enum SettingsError {
     SoftwareFallback,
     SoftwareValues,
     SoftwareUnchanged,
+    StartOutside,
+    StartValue,
+    StartUnchanged,
     ShortStatus {
         found: usize,
     },
@@ -413,6 +418,11 @@ impl fmt::Display for SettingsError {
             Self::SoftwareUnchanged => {
                 tr("This software sensor already has that timeout and fallback.")
             }
+            Self::StartOutside => {
+                tr("Start lies outside the temperatures of points 1 and 16 and stays read-only.")
+            }
+            Self::StartValue => tr("Start must be between the temperatures of points 1 and 16."),
+            Self::StartUnchanged => tr("This curve already starts at that temperature."),
             // i18n: error reason
             Self::ShortStatus { found } => trn(
                 "the aquaero sent a status report of {n} byte, shorter than the 871 Coldplate reads",
@@ -2521,6 +2531,82 @@ mod tests {
                     edit(&after, model, outputs, curve, point, before.word(offset)).as_ref(),
                     Ok(&before)
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn a_curve_start_changes_only_its_own_word_and_returns_exactly() {
+        let model = Model::Aquaero6;
+        for (outputs, slots) in [
+            (vec![1], vec![]),
+            (vec![0, 3], vec![]),
+            (vec![2], vec![0, 7]),
+            (vec![], vec![4]),
+        ] {
+            for curve in 1..=4u16 {
+                let mut bytes = fan_curve_report();
+                for i in 0..12 {
+                    bytes[0x21C + 20 * i..0x21E + 20 * i].fill(0xff);
+                }
+                for i in outputs.iter().copied().chain(slots.iter().map(|i| i + 4)) {
+                    bytes[0x21B + 20 * i] = if i < 4 { MODE_PWM } else { MODE_POWER };
+                    bytes[0x210 + 20 * i..0x214 + 20 * i].copy_from_slice(&[0, 0, 0x27, 0x10]);
+                    bytes[0x21C + 20 * i..0x21E + 20 * i]
+                        .copy_from_slice(&(0x57 + curve).to_be_bytes());
+                }
+                let before = Settings::from_report(&bytes).unwrap();
+                let group = Group {
+                    outputs: std::array::from_fn(|i| outputs.contains(&i)),
+                    aquabus: std::array::from_fn(|i| slots.contains(&i)),
+                };
+                let offset = 0x61E + 68 * usize::from(curve - 1);
+                for start in [1900, 1999, 9999] {
+                    let after = before.with_curve_start(model, group, curve, start).unwrap();
+                    let mut expected = bytes.clone();
+                    expected[offset..offset + 2].copy_from_slice(&start.to_be_bytes());
+                    assert_eq!(after.as_report(), expected);
+                    assert_eq!(
+                        after.with_curve_start(model, group, curve, 10_000),
+                        Ok(before.clone())
+                    );
+                }
+                for (start, error) in [
+                    (10_000, SettingsError::StartUnchanged),
+                    (-1, SettingsError::StartValue),
+                    (1899, SettingsError::StartValue),
+                    (10_001, SettingsError::StartValue),
+                    (0x7fff, SettingsError::StartValue),
+                ] {
+                    assert_eq!(
+                        before.with_curve_start(model, group, curve, start),
+                        Err(error)
+                    );
+                }
+                let mut early = bytes.clone();
+                early[offset..offset + 2].copy_from_slice(&1899i16.to_be_bytes());
+                assert_eq!(
+                    Settings::from_report(&early)
+                        .unwrap()
+                        .with_curve_start(model, group, curve, 2000),
+                    Err(SettingsError::StartOutside)
+                );
+                for wrong in [
+                    Group {
+                        outputs: group.outputs.map(|used| !used),
+                        ..group
+                    },
+                    Group {
+                        aquabus: group.aquabus.map(|used| !used),
+                        ..group
+                    },
+                    Group::local([false; OUTPUT_COUNT]),
+                ] {
+                    assert!(before.with_curve_start(model, wrong, curve, 2000).is_err());
+                }
+                for other in [0, curve % 4 + 1, 5] {
+                    assert!(before.with_curve_start(model, group, other, 2000).is_err());
+                }
             }
         }
     }

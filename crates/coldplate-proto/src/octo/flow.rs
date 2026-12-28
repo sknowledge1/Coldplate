@@ -68,7 +68,6 @@ impl FlowSensorChoice {
     }
 
     pub fn from_pulses(pulses: u16, small_fittings: bool) -> Option<Self> {
-        let mut found = None;
         for sensor in FlowSensorType::ALL {
             for coolant in Coolant::ALL {
                 for small in [small_fittings, !small_fittings] {
@@ -77,13 +76,13 @@ impl FlowSensorChoice {
                         coolant,
                         small_fittings: small,
                     };
-                    if choice.pulses() == pulses && found.is_none() {
-                        found = Some(choice);
+                    if choice.pulses() == pulses {
+                        return Some(choice);
                     }
                 }
             }
         }
-        found
+        None
     }
 }
 

@@ -24,6 +24,8 @@ enum Trial {
     SaveUnsure,
     MenuOpened,
     ProfileSwitched,
+    LoadProfile,
+    UnknownProfile,
     Alarm,
     Wait,
 }
@@ -36,6 +38,8 @@ impl Trial {
             Ok("save-unsure") => Self::SaveUnsure,
             Ok("menu") => Self::MenuOpened,
             Ok("profile") => Self::ProfileSwitched,
+            Ok("load-profile") => Self::LoadProfile,
+            Ok("unknown-profile") => Self::UnknownProfile,
             Ok("alarm") => Self::Alarm,
             Ok("wait") => Self::Wait,
             _ => Self::None,
@@ -66,7 +70,8 @@ impl Unit {
             folder,
             read: None,
             quiet: Quiet::known(),
-            profile_switch: None,
+            profile_switch: matches!(trial, Trial::LoadProfile | Trial::UnknownProfile)
+                .then(|| Instant::now() + PROFILE_SWITCH),
         };
         unit.wait_after_start();
         unit
@@ -86,7 +91,14 @@ impl Unit {
             .take_if(|due| Instant::now() >= *due)
             .is_some();
         if due {
-            self.working[PROFILE] ^= 1;
+            match self.trial {
+                Trial::LoadProfile => {
+                    self.working[PROFILE] = 1;
+                    self.working[0x0DE..0x0E0].copy_from_slice(&320u16.to_be_bytes());
+                }
+                Trial::UnknownProfile => self.working[PROFILE] = 255,
+                _ => self.working[PROFILE] ^= 1,
+            }
         }
         due
     }

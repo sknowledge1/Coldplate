@@ -1,8 +1,8 @@
 use std::fmt;
 
-use super::setting::Layout;
 use super::{Kind, LedColour, LedController, LedThreshold, Setting, Settings};
-use crate::octo::{Curve, Effect, HUE_STEPS, Hsv, LED_RECORD_LEN, LedRecord, STRIP_LEDS, numbered};
+use crate::layout::Layout;
+use crate::octo::{Curve, Effect, HUE_STEPS, Hsv, LED_RECORD_LEN, LedRecord, STRIP_LEDS};
 
 pub(super) fn base(led: LedController) -> usize {
     0x18d + LED_RECORD_LEN * led.index()
@@ -60,18 +60,9 @@ impl LedField {
             Self::Smoothing | Self::Range => Layout::I16(at + 24),
             Self::Width => Layout::I16(at + 26),
             Self::ChangeSpeed => Layout::I16(at + 30),
-            Self::Fade => Layout::Bit8 {
-                offset: at + 5,
-                mask: 1,
-            },
-            Self::Blink => Layout::Bit8 {
-                offset: at + 5,
-                mask: 2,
-            },
-            Self::BySource => Layout::Bit8 {
-                offset: at + 4,
-                mask: 0x40,
-            },
+            Self::Fade => Layout::bit(at + 5, 1),
+            Self::Blink => Layout::bit(at + 5, 2),
+            Self::BySource => Layout::bit(at + 4, 0x40),
             Self::Source => Layout::U16(at + 6),
             Self::Threshold(t) => Layout::I16(at + 26 + 2 * t.index()),
             Self::Hue(c) => Layout::U16(at + 46 + 4 * c.index()),
@@ -98,28 +89,6 @@ impl LedField {
             Self::Hue(_) => number(0, HUE_STEPS - 1),
             Self::Saturation(_) | Self::Value(_) => number(0, 255),
         }
-    }
-
-    pub(super) fn parse(parts: &[&str]) -> Option<Self> {
-        let colour = |s: &str| numbered(s, "colour").and_then(LedColour::from_number);
-        Some(match parts {
-            ["first-led"] => Self::FirstLed,
-            ["led-count"] => Self::LedCount,
-            ["speed"] => Self::Speed,
-            ["smoothing"] => Self::Smoothing,
-            ["change-speed"] => Self::ChangeSpeed,
-            ["width"] => Self::Width,
-            ["rainbow-range"] => Self::Range,
-            ["fade"] => Self::Fade,
-            ["blink"] => Self::Blink,
-            ["brightness-by-source"] => Self::BySource,
-            ["source"] => Self::Source,
-            [name] => Self::Threshold(LedThreshold::from_number(numbered(name, "threshold")?)?),
-            [name, "hue"] => Self::Hue(colour(name)?),
-            [name, "saturation"] => Self::Saturation(colour(name)?),
-            [name, "value"] => Self::Value(colour(name)?),
-            _ => return None,
-        })
     }
 }
 

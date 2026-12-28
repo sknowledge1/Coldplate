@@ -8,7 +8,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use coldplate_i18n::{tr, trf, trn};
+use coldplate_proto::versions::{Look, of_firmware};
 
+use crate::error::Error;
 use crate::usbfs::{DeviceRead, Usb};
 
 mod clock;
@@ -22,20 +24,11 @@ const MAX_REPORT_LEN: usize = (1 << 14) - 1;
 pub const CONTROL_SPACING: Duration = Duration::from_millis(200);
 
 pub fn find(vendor_id: u16, product_id: u16) -> io::Result<Vec<PathBuf>> {
-    let wanted = format!("HID_ID=0003:{vendor_id:08X}:{product_id:08X}");
-    let mut nodes = Vec::new();
-    for entry in fs::read_dir("/sys/class/hidraw")? {
-        let entry = entry?;
-        let Ok(uevent) = fs::read_to_string(entry.path().join("device/uevent")) else {
-            continue;
-        };
-        if uevent
-            .lines()
-            .any(|line| line.eq_ignore_ascii_case(&wanted))
-        {
-            nodes.push(Path::new("/dev").join(entry.file_name()));
-        }
-    }
+    let mut nodes: Vec<PathBuf> = nodes(vendor_id)?
+        .into_iter()
+        .filter(|found| found.product_id == product_id)
+        .filter_map(|found| found.node)
+        .collect();
     nodes.sort();
     Ok(nodes)
 }
@@ -130,24 +123,23 @@ pub fn nodes(vendor_id: u16) -> io::Result<Vec<Found>> {
 pub(crate) fn status_interface<'a>(
     nodes: &'a [Found],
     matches: impl Fn(&Found) -> bool,
-    single: bool,
+    serial: Option<&str>,
     label: &str,
     command: &str,
 ) -> Result<&'a Found, String> {
     let mut candidates = nodes
         .iter()
         .filter(|f| matches(f) && !matches!(f.interface_protocol(), Some(1 | 2)));
-    let found = candidates
-        .next()
-        .ok_or_else(|| trf("No matching {0} status interface was found.", &[&label]))?;
-    if candidates.next().is_some()
+    let found = candidates.next().ok_or_else(|| not_connected(label))?;
+    if serial == Some("")
+        || candidates.next().is_some()
         || nodes.iter().any(|other| {
             matches(other)
                 && other.hid != found.hid
                 && (found.usb_device().is_empty() || other.usb_device() != found.usb_device())
         })
     {
-        return Err(if single {
+        return Err(if serial.is_some() {
             trf(
                 "Coldplate needs a unique USB serial number to tell this {0} apart.",
                 &[&label],
@@ -161,6 +153,66 @@ pub(crate) fn status_interface<'a>(
         });
     }
     Ok(found)
+}
+
+pub(crate) fn by_serial<'a>(
+    nodes: &'a [Found],
+    product_id: u16,
+    serial: Option<&str>,
+    label: &str,
+    command: &str,
+) -> Result<&'a Found, String> {
+    let matches = |f: &Found| f.product_id == product_id && serial.is_none_or(|s| f.serial == s);
+    status_interface(nodes, matches, serial, label, command)
+}
+
+pub fn not_connected(label: &str) -> String {
+    // i18n: {0} is a model such as D5 NEXT
+    trf("No matching {0} is connected.", &[&label])
+}
+
+pub(crate) fn serials_differ(label: &str) -> String {
+    // i18n: {0} is a model such as D5 NEXT
+    trf(
+        "The serial numbers in the {0} status report and on USB differ.",
+        &[&label],
+    )
+}
+
+pub fn check_identity(
+    label: &str,
+    serial: &str,
+    (first, second): (u16, u16),
+    firmware: u16,
+) -> Result<(), String> {
+    if serial != format!("{first:05}-{second:05}")
+        || !matches!(of_firmware(firmware), Look::Running(_))
+    {
+        // i18n: {0} is a model such as high flow NEXT
+        return Err(trf(
+            "The {0} did not confirm its USB serial number and running firmware.",
+            &[&label],
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn open_selected(
+    found: &Found,
+    label: &str,
+    open: impl Fn(&Path) -> io::Result<Hidraw>,
+    how_to_install: fn() -> String,
+    selected: impl Fn(Option<&str>) -> Result<Found, String>,
+) -> Result<Hidraw, String> {
+    let node = found
+        .node
+        .as_deref()
+        .ok_or_else(|| trf("{0} has no hidraw device file.", &[&label]))?;
+    let hid = open(node).map_err(|error| open_refused(node, &error, how_to_install))?;
+    if selected(Some(&found.serial))? != *found {
+        return Err(trf("The {0} connection changed. Try again.", &[&label]));
+    }
+    Ok(hid)
 }
 
 pub fn report_descriptor(device: &Found) -> io::Result<Vec<u8>> {
@@ -296,6 +348,23 @@ impl Hidraw {
 
     pub fn read_input_report(&self, timeout: Duration) -> io::Result<Option<Vec<u8>>> {
         crate::completed(self.input(timeout))
+    }
+
+    pub(crate) fn read_status_report(
+        &self,
+        id: u8,
+        label: &'static str,
+        timeout: Duration,
+    ) -> Result<Vec<u8>, Error> {
+        let until = Instant::now() + timeout;
+        while let Some(left) = until.checked_duration_since(Instant::now()) {
+            match self.read_input_report(left)? {
+                Some(report) if report.first() == Some(&id) => return Ok(report),
+                Some(report) if !report.is_empty() => {}
+                _ => break,
+            }
+        }
+        Err(Error::NoStatus(label))
     }
 
     fn input(&self, timeout: Duration) -> io::Result<Option<Vec<u8>>> {
@@ -697,6 +766,65 @@ mod tests {
         });
         assert_eq!(result.unwrap_err().raw_os_error(), Some(libc::EPIPE));
         assert_eq!(checks, 1);
+    }
+
+    #[test]
+    fn a_device_swapped_while_it_opens_is_refused() {
+        let path = StandIn::new("swapped");
+        let found = Found {
+            product_id: 1,
+            name: String::new(),
+            serial: "10000-00001".into(),
+            driver: String::new(),
+            node: Some(path.to_path_buf()),
+            hid: "/first".into(),
+            usb_interface: String::new(),
+        };
+        let open = |now: Result<Found, String>| {
+            open_selected(
+                &found,
+                "OCTO",
+                |node| Hidraw::open_read_only(node),
+                String::new,
+                |serial| {
+                    assert_eq!(serial, Some("10000-00001"));
+                    now.clone()
+                },
+            )
+        };
+        assert!(open(Ok(found.clone())).is_ok());
+        assert!(open(Err("gone".into())).is_err());
+        let swapped = Found {
+            hid: "/second".into(),
+            ..found.clone()
+        };
+        assert!(open(Ok(swapped)).is_err());
+    }
+
+    #[test]
+    fn a_report_confirms_the_whole_serial_number_and_running_firmware() {
+        let check = |serial, firmware| check_identity("D5 NEXT", serial, (10000, 42), firmware);
+        assert_eq!(check("10000-00042", 1019), Ok(()));
+        for (serial, firmware) in [
+            ("10000-00043", 1019),
+            ("10001-00042", 1019),
+            ("", 1019),
+            ("10000-00042", 1),
+        ] {
+            assert!(check(serial, firmware).is_err(), "{serial:?} {firmware}");
+        }
+    }
+
+    #[test]
+    fn only_the_status_report_counts_as_status() {
+        let path = StandIn::new("status-report");
+        let read = |report: &[u8]| {
+            fs::write(&path, report).unwrap();
+            let device = Hidraw::open_read_only(&*path).unwrap();
+            device.read_status_report(1, "AMPINEL", Duration::from_secs(1))
+        };
+        assert_eq!(read(&[1, 2, 3]).unwrap(), [1, 2, 3]);
+        assert!(matches!(read(&[2, 1, 3]), Err(Error::NoStatus("AMPINEL"))));
     }
 
     #[test]

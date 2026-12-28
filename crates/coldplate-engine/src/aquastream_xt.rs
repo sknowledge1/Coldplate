@@ -7,15 +7,16 @@ use std::time::{Duration, Instant};
 use coldplate_device::aquastream_xt::{AquastreamXt, Failure, unconfirmed};
 use coldplate_device::feature_status::FeatureStatus;
 use coldplate_device::hidraw::Found;
-use coldplate_ipc::aquastream_xt::{Edit, folder};
+use coldplate_ipc::aquastream_xt::Edit;
 use coldplate_ipc::i18n::{tr, tr_later};
-use coldplate_ipc::{Event, HostSensorInfo, Unit, hex};
+use coldplate_ipc::{Event, Unit, hex};
 use coldplate_proto::aquastream_xt::{Settings, Status, USB_PRODUCT_ID};
 
+use crate::boards::Board as _;
 use crate::feature_status::Worker;
-use crate::readings::{Source, SpeedInput, serial_id};
+use crate::readings::Family;
 use crate::reviews::{Devices, Operation};
-use crate::usb_readings::{self, Report, STALE};
+use crate::usb_readings::{self, Report, Row, STALE, Table};
 
 impl Report for Status {
     type Feeder = ();
@@ -105,54 +106,15 @@ fn channels(s: &Status) -> [(&'static str, &'static str, Unit, Option<i64>); 11]
     ]
 }
 
-pub fn sensors(serial: &str) -> impl Iterator<Item = HostSensorInfo> + use<> {
-    let source = Source::aquastream_xt(serial);
-    channels(&Status::default())
-        .into_iter()
-        .map(move |(key, name, unit, _)| HostSensorInfo {
-            id: format!("{}{key}", source.prefix),
-            name: tr(name),
-            unit,
-            folder: vec![source.folder.clone()],
-        })
-}
+impl Table for Status {
+    const FAMILY: Family = Family::AQUASTREAM_XT;
 
-pub fn values(status: Option<&Status>) -> impl Iterator<Item = Option<i64>> {
-    let live = status.is_some();
-    channels(status.unwrap_or(&Status::default()))
-        .into_iter()
-        .map(move |(_, _, _, value)| value.filter(|_| live))
+    fn rows(&self) -> Vec<Row> {
+        channels(self).map(Row::from).into()
+    }
 }
 
 pub(crate) type Watch = usb_readings::Watch<Status>;
-
-impl Watch {
-    pub fn sensors(&self) -> impl Iterator<Item = HostSensorInfo> + '_ {
-        self.listed.iter().flat_map(|serial| sensors(serial))
-    }
-
-    pub fn sample(&mut self, host: &mut Vec<Option<i64>>, speeds: &mut Vec<SpeedInput>) {
-        for serial in &self.listed {
-            let reader = self.readers.get_mut(serial);
-            let fresh = reader.as_ref().is_some_and(|r| r.fresh);
-            let status = reader.and_then(|r| {
-                r.fresh = false;
-                r.current()
-            });
-            host.extend(values(status));
-            let id = serial_id(serial);
-            for (channel, rpm) in [
-                ("pump", status.and_then(|s| s.pump_rpm)),
-                ("fan", status.and_then(|s| s.fan_rpm)),
-            ] {
-                speeds.push(SpeedInput::new(
-                    format!("host/aquastreamxt/{id}/{channel}/speed"),
-                    rpm.filter(|_| fresh),
-                ));
-            }
-        }
-    }
-}
 
 struct SettingsRead {
     answer: Receiver<change::Answer>,
@@ -186,30 +148,9 @@ impl SettingsRead {
     }
 }
 
-struct Review {
-    settings: Settings,
-    undo: Option<u8>,
-    original: Option<u8>,
-}
-
-impl Review {
-    fn after(&self, edit: Edit, dir: &Path) -> Result<Settings, String> {
-        let after = edit.after(&self.settings, dir)?;
-        let offered = match edit {
-            Edit::FanPower { .. } => return Ok(after),
-            Edit::Undo { .. } => self.undo,
-            Edit::Original { .. } => self.original,
-        };
-        if offered != Some(after.fan_power_byte()) {
-            return Err(stale_review());
-        }
-        Ok(after)
-    }
-}
-
 #[derive(Default)]
 pub(crate) struct SettingsReads {
-    reads: Devices<Review, SettingsRead>,
+    reads: Devices<Settings, SettingsRead>,
 }
 
 fn stale_review() -> String {
@@ -249,7 +190,7 @@ impl SettingsReads {
             .filter(|reader| reader.input.is_some())
             .ok_or_else(|| {
                 if problem.is_empty() {
-                    tr("No matching aquastream XT is connected.")
+                    coldplate_device::hidraw::not_connected(Status::NAME)
                 } else {
                     problem
                 }
@@ -264,11 +205,11 @@ impl SettingsReads {
         else {
             return Ok(());
         };
-        let dir = folder(before_write, serial);
+        let dir = change::folder(before_write, serial);
         let write = if let Some(edit) = edit {
             let (_, reviewed) = request.review(edit.read()).ok_or_else(stale_review)?;
-            let after = reviewed.after(edit, &dir)?;
-            Some((reviewed.settings, after))
+            let after = change::target(edit, &reviewed, &dir)?;
+            Some((reviewed, after))
         } else {
             None
         };
@@ -313,17 +254,8 @@ impl SettingsReads {
                 let (report, (undo, original), snapshot) = match result {
                     Ok((bytes, offers)) => match Settings::parse(bytes) {
                         Ok(settings) => {
-                            let (undo, original) = *offers;
                             let report = Ok(hex::encode(settings.report()));
-                            (
-                                report,
-                                *offers,
-                                Some(Review {
-                                    settings,
-                                    undo,
-                                    original,
-                                }),
-                            )
+                            (report, *offers, Some(settings))
                         }
                         Err(error) => (Err(error.to_string()), (None, None), None),
                     },

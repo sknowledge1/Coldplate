@@ -1,9 +1,11 @@
 mod aquaero4;
 mod aquaero4_alarms;
 mod aquaero4_controllers;
+mod aquaero4_timer;
 mod aquaero_feed;
 mod aquaero_move;
 mod aquaero_software;
+mod aquaero_start;
 mod aquastream_xt;
 mod controller;
 mod d5next;
@@ -28,6 +30,7 @@ use coldplate_engine::quadro;
 use coldplate_engine::readings::Source;
 use coldplate_engine::server::host_sensor_infos;
 use coldplate_engine::session::{Port, Session};
+use coldplate_engine::usb_readings;
 use coldplate_engine::web::{Asking, Web};
 use coldplate_ipc::aquaero::{
     AssignmentChange, AssignmentEdit, ModeChange, PointChange, PointField, PresetChange,
@@ -37,7 +40,7 @@ use coldplate_ipc::aquaero::{
 };
 use coldplate_ipc::folders::Folders;
 use coldplate_ipc::graph::{Block, Graph, Input, Kind};
-use coldplate_ipc::i18n::{tr, tr_later};
+use coldplate_ipc::i18n::{tr, tr_later, trf};
 use coldplate_ipc::{
     Accounts, Action, Category, ControlKind, DeviceInfo, Event, HostSensorInfo, InputControl,
     InputValue, LogSet, MailAccount, MqttAccount, OutputAction, Power, Press, ProblemKind, Request,
@@ -568,6 +571,7 @@ pub struct Device {
     aquaero_assignment: Option<(AquaeroSettings, Assignment)>,
     aquaero_move: Option<(AquaeroSettings, coldplate_ipc::aquaero::ControllerChange)>,
     aquaero_software: Option<(AquaeroSettings, coldplate_ipc::aquaero::SoftwareChange)>,
+    aquaero_start: Option<(AquaeroSettings, coldplate_ipc::aquaero::StartChange)>,
     aquaero_preset: Option<(AquaeroSettings, PresetChange)>,
     aquaero_shared_preset: Option<(AquaeroSettings, SharedPresetChange)>,
     aquaero_target: Option<(AquaeroSettings, TargetChange)>,
@@ -950,6 +954,7 @@ fn aquaero_setup(
         sources: None,
         previous_controller: None,
         previous_software: None,
+        previous_start: None,
         revision: None,
     }
 }
@@ -1104,13 +1109,39 @@ fn demo_flow_meter() -> coldplate_proto::highflow_usb::Status {
 
 fn demo_aquaero4_report() -> [u8; coldplate_proto::aquaero4::STATUS_REPORT_LEN] {
     let mut report = coldplate_proto::aquaero4::made_up(19);
+    report[0x08F..0x091].copy_from_slice(&509u16.to_be_bytes());
+    if std::env::var("COLDPLATE_DEMO_AQUAERO4").as_deref() == Ok("second-flow") {
+        report[0x021..0x02C].copy_from_slice(b"Second loop");
+        report[0x02C..0x037].copy_from_slice(b"First meter");
+        report[0x08D..0x08F].copy_from_slice(&550u16.to_be_bytes());
+        report[0x0C9] = 254;
+        report[0x0D3] = 2;
+    }
     report[0x179] = 0x29;
     report[0x183] = 37;
     report[0x195..0x197].copy_from_slice(&400u16.to_be_bytes());
     report[0x197..0x199].copy_from_slice(&120u16.to_be_bytes());
     report[0x199..0x19D].copy_from_slice(&48u32.to_be_bytes());
+    report[0x0B3] = 0x10;
+    report[0x0B4] = 0x02;
+    report[0x1B6..0x1B8].copy_from_slice(&287u16.to_be_bytes());
+    report[0x1B8..0x1BA].copy_from_slice(&481u16.to_be_bytes());
+    match std::env::var("COLDPLATE_DEMO_AQUAERO4").as_deref() {
+        Ok("heat-second") => {
+            report[0x021..0x02C].copy_from_slice(b"Second loop");
+            report[0x08D..0x08F].copy_from_slice(&550u16.to_be_bytes());
+            report[0x0B5] = 2;
+            report[0x0D3] = 2;
+        }
+        Ok("heat-missing") => {
+            report[0x0B3] = 0x16;
+            report[0x0B4] = 0x04;
+        }
+        _ => {}
+    }
     aquaero4_controllers::fill(&mut report);
     aquaero4_alarms::fill(&mut report);
+    aquaero4_timer::fill(&mut report);
     report
 }
 
@@ -1450,16 +1481,19 @@ fn host_sensors(
     let boards = monitor.boards;
     let mut usb = Vec::new();
     if boards {
-        usb.extend(coldplate_engine::leakshield::sensors(LINUX_DEVICES[0].1));
-        usb.extend(coldplate_engine::d5next::sensors(LINUX_DEVICES[1].1));
-        usb.extend(coldplate_engine::aquastream::sensors(LINUX_DEVICES[4].1));
-        usb.extend(coldplate_engine::aquastream_xt::sensors(LINUX_DEVICES[5].1));
-        usb.extend(coldplate_engine::poweradjust3::sensors(LINUX_DEVICES[6].1));
-        usb.extend(coldplate_engine::highflow_usb::sensors(LINUX_DEVICES[7].1));
-        usb.extend(coldplate_engine::farbwerk_usb::sensors(LINUX_DEVICES[9].1));
-        usb.extend(coldplate_engine::highflow_next::sensors(LINUX_DEVICES[2].1));
-        usb.extend(coldplate_engine::farbwerk360::sensors(LINUX_DEVICES[3].1));
-        usb.extend(coldplate_engine::ampinel::sensors(AMPINEL_SERIAL));
+        use coldplate_proto as proto;
+        use usb_readings::sensors;
+
+        usb.extend(sensors::<proto::leakshield::Status>(LINUX_DEVICES[0].1));
+        usb.extend(sensors::<proto::d5next::Status>(LINUX_DEVICES[1].1));
+        usb.extend(sensors::<proto::aquastream::Status>(LINUX_DEVICES[4].1));
+        usb.extend(sensors::<proto::aquastream_xt::Status>(LINUX_DEVICES[5].1));
+        usb.extend(sensors::<proto::poweradjust3::Status>(LINUX_DEVICES[6].1));
+        usb.extend(sensors::<proto::highflow_usb::Status>(LINUX_DEVICES[7].1));
+        usb.extend(sensors::<proto::farbwerk_usb::Status>(LINUX_DEVICES[9].1));
+        usb.extend(sensors::<proto::highflow::Status>(LINUX_DEVICES[2].1));
+        usb.extend(sensors::<proto::farbwerk360::Status>(LINUX_DEVICES[3].1));
+        usb.extend(sensors::<proto::ampinel::Status>(AMPINEL_SERIAL));
         usb.extend(coldplate_engine::aquaero4::sensors(aquaero4));
     }
     let quadros = if monitor.quadro {
@@ -1660,7 +1694,12 @@ fn other_devices(
         devices.extend(SeenDevice::legacy(product, name, port));
     }
     if let Some(seen) = devices.iter_mut().find(|d| d.product == devices::AQUAERO_4) {
-        coldplate_engine::aquaero4::describe(seen, aquaero4, monitor.boards);
+        coldplate_engine::aquaero4::describe(
+            seen,
+            aquaero4,
+            monitor.boards,
+            aquaero4_timer::COMPUTER,
+        );
     }
     devices.push(SeenDevice {
         kernel_driver: false,
@@ -2060,6 +2099,7 @@ impl Device {
             aquaero_assignment: None,
             aquaero_move: None,
             aquaero_software: None,
+            aquaero_start: None,
             aquaero_preset: None,
             aquaero_shared_preset: None,
             aquaero_target: None,
@@ -2151,6 +2191,7 @@ impl Device {
         }
         snapshot.previous_controller = self.previous_aquaero_move();
         snapshot.previous_software = self.previous_aquaero_software();
+        snapshot.previous_start = self.previous_aquaero_start();
         snapshot.previous_preset = self
             .aquaero_preset
             .as_ref()
@@ -2381,6 +2422,9 @@ impl Device {
         }
         | Request::SetAquaeroSoftware {
             ref serial, query, ..
+        }
+        | Request::SetAquaeroStart {
+            ref serial, query, ..
         } = request
         {
             let serial = serial.clone();
@@ -2412,6 +2456,8 @@ impl Device {
                 self.change_aquaero_controller(edit)
             } else if let Request::SetAquaeroSoftware { edit, .. } = request {
                 self.change_aquaero_software(edit)
+            } else if let Request::SetAquaeroStart { edit, .. } = request {
+                self.change_aquaero_start(edit)
             } else if let Request::SetAquaeroPreset { edit, .. } = request {
                 self.change_aquaero_preset(edit)
             } else if let Request::SetAquaeroSharedPreset { edit, .. } = request {
@@ -2460,7 +2506,7 @@ impl Device {
             let result = if serial == LINUX_DEVICES[3].1 {
                 self.farbwerk.answer(query, edit)
             } else {
-                Err(tr("No matching farbwerk 360 is connected."))
+                Err(trf("No matching {0} is connected.", &[&"farbwerk 360"]))
             };
             return vec![
                 Event::Done,
@@ -2949,31 +2995,17 @@ impl Device {
             if self.leak_expiry[1].is_some_and(|end| end <= time) {
                 self.shield.flow_decilitres_per_hour = None;
             }
-            host.extend(coldplate_engine::leakshield::values(Some(&self.shield)));
+            host.extend(usb_readings::values(Some(&self.shield)));
             let pump = self.live_pump();
-            host.extend(coldplate_engine::d5next::values(Some(&pump)));
-            host.extend(coldplate_engine::aquastream::values(Some(
-                &demo_aquastream(),
-            )));
-            host.extend(coldplate_engine::aquastream_xt::values(Some(
-                &demo_aquastream_xt(),
-            )));
-            host.extend(coldplate_engine::poweradjust3::values(Some(
-                &demo_poweradjust3(),
-            )));
-            host.extend(coldplate_engine::highflow_usb::values(Some(
-                &demo_flow_meter(),
-            )));
-            host.extend(coldplate_engine::farbwerk_usb::values(Some(
-                &demo_farbwerk_usb(),
-            )));
-            host.extend(coldplate_engine::highflow_next::values(Some(
-                &self.highflow.status(),
-            )));
-            host.extend(coldplate_engine::farbwerk360::values(Some(
-                &self.farbwerk.status(),
-            )));
-            host.extend(coldplate_engine::ampinel::values(Some(&demo_ampinel())));
+            host.extend(usb_readings::values(Some(&pump)));
+            host.extend(usb_readings::values(Some(&demo_aquastream())));
+            host.extend(usb_readings::values(Some(&demo_aquastream_xt())));
+            host.extend(usb_readings::values(Some(&demo_poweradjust3())));
+            host.extend(usb_readings::values(Some(&demo_flow_meter())));
+            host.extend(usb_readings::values(Some(&demo_farbwerk_usb())));
+            host.extend(usb_readings::values(Some(&self.highflow.status())));
+            host.extend(usb_readings::values(Some(&self.farbwerk.status())));
+            host.extend(usb_readings::values(Some(&demo_ampinel())));
             host.extend(coldplate_engine::aquaero4::values(&self.aquaero4.status()));
         }
         host.extend(clock);

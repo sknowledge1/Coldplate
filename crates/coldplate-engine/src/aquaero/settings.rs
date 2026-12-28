@@ -166,6 +166,11 @@ impl Watch {
                 query,
                 edit,
             } => (serial, *query, Some(edit.review)),
+            Request::SetAquaeroStart {
+                serial,
+                query,
+                edit,
+            } => (serial, *query, Some(edit.review)),
             _ => return Err(changed()),
         };
         let (access, status) = if let Some(status) = shown.status(serial) {
@@ -207,9 +212,7 @@ impl Watch {
             let (_, old) = job
                 .review(reviewed)
                 .filter(|(_, old)| {
-                    old.access == Access::Primary
-                        && old.shown.status == status.into()
-                        && Arc::ptr_eq(&old.connection, &connection)
+                    old.shown.status == status.into() && Arc::ptr_eq(&old.connection, &connection)
                 })
                 .ok_or_else(changed)?;
             let change = edits::checked(request, &old.shown)?;

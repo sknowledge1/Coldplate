@@ -2,9 +2,10 @@ use std::fmt;
 use std::str::FromStr;
 
 use super::{CalibrationPoint, Chart, LedController, Page};
+use crate::layout::Layout;
 use crate::octo::{
-    Effect, FieldLayout, LED_RECORD_LEN, LED_SOURCE_NONE, LedField, ParseValueError,
-    format_decimal, parse_decimal,
+    self, LED_RECORD_LEN, LED_SOURCE_NONE, LedField, ParseValueError, UnknownSetting, by_name,
+    format_decimal, numbered, parse_decimal,
 };
 
 pub(crate) const LED_RECORDS_OFFSET: usize = 0x05C;
@@ -101,14 +102,7 @@ impl SignalOutput {
     }
 
     pub fn key(self) -> &'static str {
-        match self {
-            Self::SpeedSignal => "speed-signal",
-            Self::FlowSignal => "flow-signal",
-            Self::SpeedFromFlow => "speed-from-flow",
-            Self::PowerSwitch => "power-switch",
-            Self::OnDuringAlarm => "on-during-alarm",
-            Self::OffDuringAlarm => "off-during-alarm",
-        }
+        SIGNAL_OUTPUTS[self as usize].1
     }
 
     pub fn can_cut_power(self) -> bool {
@@ -191,27 +185,6 @@ pub enum Setting {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Layout {
-    U8(usize),
-    U16(usize),
-    I16(usize),
-    Bit8 {
-        offset: usize,
-        mask: u8,
-        inverted: bool,
-    },
-}
-
-impl Layout {
-    pub(crate) fn span(self) -> (usize, usize) {
-        match self {
-            Self::U8(offset) | Self::Bit8 { offset, .. } => (offset, 1),
-            Self::U16(offset) | Self::I16(offset) => (offset, 2),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Number {
         decimals: u32,
@@ -227,7 +200,6 @@ pub enum Kind {
     },
     PageChange,
     LedEffect,
-    LedSource,
 }
 
 const TEMPERATURE_UNITS: &[(i32, &str)] = &[(0, "celsius"), (1, "fahrenheit")];
@@ -286,14 +258,6 @@ pub(crate) fn led_record_offset(controller: LedController) -> usize {
     LED_RECORDS_OFFSET + LED_RECORD_LEN * controller.index()
 }
 
-const fn bit(offset: usize, mask: u8) -> Layout {
-    Layout::Bit8 {
-        offset,
-        mask,
-        inverted: false,
-    }
-}
-
 impl Setting {
     pub(crate) fn layout(self) -> Layout {
         match self {
@@ -302,32 +266,32 @@ impl Setting {
             Self::PageChange => Layout::U8(0x006),
             Self::Page(page) => {
                 let index = page.index();
-                bit(PAGES + 1 - index / 8, 1 << (index % 8))
+                Layout::bit(PAGES + 1 - index / 8, 1 << (index % 8))
             }
             Self::Brightness => Layout::U8(0x00F),
             Self::IdleBrightness => Layout::U8(0x010),
-            Self::Rotate => bit(DISPLAY_FLAGS, 0x01),
-            Self::Invert => bit(DISPLAY_FLAGS, 0x04),
-            Self::AutoInvert => bit(DISPLAY_FLAGS, 0x08),
+            Self::Rotate => Layout::bit(DISPLAY_FLAGS, 0x01),
+            Self::Invert => Layout::bit(DISPLAY_FLAGS, 0x04),
+            Self::AutoInvert => Layout::bit(DISPLAY_FLAGS, 0x08),
             Self::DeviceKeys => Layout::Bit8 {
                 offset: DISPLAY_FLAGS,
                 mask: 0x10,
                 inverted: true,
             },
-            Self::MenuLock => bit(DISPLAY_FLAGS, 0x20),
+            Self::MenuLock => Layout::bit(DISPLAY_FLAGS, 0x20),
             Self::ChartSource(chart) => Layout::U16(CHARTS + 4 * chart.index()),
             Self::ChartInterval(chart) => Layout::U16(CHARTS + 4 * chart.index() + 2),
 
             Self::UsbOverLimit => Layout::U8(0x027),
             Self::UsbCurrent => Layout::U16(0x028),
             Self::AquabusAddress => Layout::U8(0x02A),
-            Self::StandbyWhenUsbDisconnected => bit(STANDBY, 0x01),
-            Self::StandbyOnUsbSuspend => bit(STANDBY, 0x02),
-            Self::StandbyWithoutAquabus => bit(STANDBY, 0x04),
-            Self::StandbyAlarmsOff => bit(STANDBY, 0x10),
-            Self::StandbyDisplayOff => bit(STANDBY, 0x20),
-            Self::StandbyLedsOff => bit(STANDBY, 0x40),
-            Self::StandbyVolumeStops => bit(STANDBY, 0x80),
+            Self::StandbyWhenUsbDisconnected => Layout::bit(STANDBY, 0x01),
+            Self::StandbyOnUsbSuspend => Layout::bit(STANDBY, 0x02),
+            Self::StandbyWithoutAquabus => Layout::bit(STANDBY, 0x04),
+            Self::StandbyAlarmsOff => Layout::bit(STANDBY, 0x10),
+            Self::StandbyDisplayOff => Layout::bit(STANDBY, 0x20),
+            Self::StandbyLedsOff => Layout::bit(STANDBY, 0x40),
+            Self::StandbyVolumeStops => Layout::bit(STANDBY, 0x80),
 
             Self::InternalOffset => Layout::I16(0x02B),
             Self::ExternalOffset => Layout::I16(0x02D),
@@ -346,19 +310,12 @@ impl Setting {
                 mask: 0x02,
                 inverted: true,
             },
-            Self::Led(controller, field) => {
-                let base = led_record_offset(controller);
-                match field.layout() {
-                    FieldLayout::U8(at) => Layout::U8(base + at),
-                    FieldLayout::U16(at) => Layout::U16(base + at),
-                    FieldLayout::I16(at) => Layout::I16(base + at),
-                }
-            }
+            Self::Led(controller, field) => field.layout().shift(led_record_offset(controller)),
 
-            Self::AlarmBuzzer => bit(ALARM_ACTIONS, 0x80),
-            Self::AlarmBlinkLed => bit(ALARM_ACTIONS, 0x40),
-            Self::AlarmStopSignal => bit(ALARM_ACTIONS, 0x20),
-            Self::Alarm(alarm) => bit(ALARM_ENABLE, alarm.bit()),
+            Self::AlarmBuzzer => Layout::bit(ALARM_ACTIONS, 0x80),
+            Self::AlarmBlinkLed => Layout::bit(ALARM_ACTIONS, 0x40),
+            Self::AlarmStopSignal => Layout::bit(ALARM_ACTIONS, 0x20),
+            Self::Alarm(alarm) => Layout::bit(ALARM_ENABLE, alarm.bit()),
             Self::AlarmLimit(alarm) => Layout::U16(alarm.limit_offset()),
             Self::AlarmStartupDelay => Layout::U8(0x29D),
             Self::SignalOutput => Layout::U8(SIGNAL_OUTPUT),
@@ -430,7 +387,7 @@ impl Setting {
             }
             Self::LedBrightness => number(0, "", 0, 255),
             Self::Led(_, LedField::Effect) => Kind::LedEffect,
-            Self::Led(_, LedField::Source) => Kind::LedSource,
+            Self::Led(_, LedField::Source) => choice(LED_SOURCES),
             Self::Led(controller, field) => {
                 let leds = strip_leds(controller);
                 let (min, max) = match field {
@@ -452,7 +409,7 @@ impl Setting {
         match self.kind() {
             Kind::Number { unit, .. } | Kind::Choice { unit, .. } => unit,
             Kind::PageChange => "s",
-            Kind::Switch | Kind::LedEffect | Kind::LedSource => "",
+            Kind::Switch | Kind::LedEffect => "",
         }
     }
 
@@ -464,40 +421,21 @@ impl Setting {
             Kind::Switch => raw == 0 || raw == 1,
             Kind::Choice { names, .. } => names.iter().any(|&(code, _)| code == raw),
             Kind::PageChange => (3..=60).contains(&raw) || raw == PAGE_CHANGE_OFF,
-            Kind::LedEffect => {
-                raw == 0 || u8::try_from(raw).ok().and_then(Effect::from_code).is_some()
-            }
-            Kind::LedSource => LED_SOURCES.iter().any(|&(code, _)| code == raw),
+            Kind::LedEffect => LedField::Effect.accepts(raw),
         }
     }
 
     pub fn format(self, raw: i32) -> String {
         match self.kind() {
             Kind::Number { decimals, .. } => format_decimal(raw, decimals),
-            Kind::Switch => if raw != 0 { "on" } else { "off" }.to_string(),
+            Kind::Switch => octo::Kind::Switch.format(raw, 0),
             Kind::Choice { names, .. } => names
                 .iter()
                 .find(|&&(code, _)| code == raw)
                 .map_or_else(|| raw.to_string(), |(_, name)| name.to_string()),
             Kind::PageChange if raw == PAGE_CHANGE_OFF => "off".to_string(),
             Kind::PageChange => raw.to_string(),
-            Kind::LedEffect => u8::try_from(raw)
-                .ok()
-                .and_then(Effect::from_code)
-                .map_or_else(
-                    || {
-                        if raw == 0 {
-                            "none".to_string()
-                        } else {
-                            raw.to_string()
-                        }
-                    },
-                    |effect| effect.key().to_string(),
-                ),
-            Kind::LedSource => LED_SOURCES
-                .iter()
-                .find(|&&(code, _)| code == raw)
-                .map_or_else(|| raw.to_string(), |(_, name)| name.to_string()),
+            Kind::LedEffect => octo::Kind::LedEffect.format(raw, 0),
         }
     }
 
@@ -505,11 +443,7 @@ impl Setting {
         let text = text.trim();
         let raw = match self.kind() {
             Kind::Number { decimals, .. } => parse_decimal(text, decimals)?,
-            Kind::Switch => match text {
-                "on" | "1" | "true" | "yes" => 1,
-                "off" | "0" | "false" | "no" => 0,
-                _ => return Err(ParseValueError::NotASwitch),
-            },
+            Kind::Switch => octo::Kind::Switch.parse(text, 0)?,
             Kind::Choice { names, .. } => {
                 names
                     .iter()
@@ -519,21 +453,7 @@ impl Setting {
             }
             Kind::PageChange if text == "off" => PAGE_CHANGE_OFF,
             Kind::PageChange => parse_decimal(text, 0)?,
-            Kind::LedEffect => match text {
-                "none" => 0,
-                _ => i32::from(
-                    Effect::from_key(text)
-                        .ok_or(ParseValueError::UnknownName)?
-                        .code(),
-                ),
-            },
-            Kind::LedSource => {
-                LED_SOURCES
-                    .iter()
-                    .find(|&&(_, name)| name == text)
-                    .ok_or(ParseValueError::UnknownName)?
-                    .0
-            }
+            Kind::LedEffect => octo::Kind::LedEffect.parse(text, 0)?,
         };
         if self.accepts(raw) {
             Ok(raw)
@@ -605,14 +525,6 @@ impl Setting {
     }
 }
 
-fn numbered(text: &str, prefix: &str) -> Option<usize> {
-    let digits = text.strip_prefix(prefix)?;
-    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    digits.parse().ok()
-}
-
 impl fmt::Display for Setting {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
@@ -651,10 +563,7 @@ impl fmt::Display for Setting {
             Self::WaterQualityZeroAt => f.write_str("water-quality.zero-at"),
             Self::LedBrightness => f.write_str("rgbpx.brightness"),
             Self::LedStripsEnabled => f.write_str("rgbpx.strips"),
-            Self::Led(controller, field) => {
-                write!(f, "rgbpx.led{}.", controller.number())?;
-                field.write_name(f)
-            }
+            Self::Led(led, field) => write!(f, "rgbpx.led{}.{field}", led.number()),
             Self::AlarmBuzzer => f.write_str("alarm.buzzer"),
             Self::AlarmBlinkLed => f.write_str("alarm.blink-led"),
             Self::AlarmStopSignal => f.write_str("alarm.stop-signal"),
@@ -666,19 +575,8 @@ impl fmt::Display for Setting {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ParseSettingError(String);
-
-impl fmt::Display for ParseSettingError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "there is no setting called {:?}", self.0)
-    }
-}
-
-impl std::error::Error for ParseSettingError {}
-
 impl FromStr for Setting {
-    type Err = ParseSettingError;
+    type Err = UnknownSetting;
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         let alarm = |key: &str| Alarm::ALL.into_iter().find(|alarm| alarm.key() == key);
@@ -687,7 +585,7 @@ impl FromStr for Setting {
             ["rgbpx", controller, field @ ..] if controller.starts_with("led") => {
                 numbered(controller, "led")
                     .and_then(LedController::from_number)
-                    .zip(LedField::parse(field))
+                    .zip(by_name(field, LedField::all()))
                     .map(|(controller, field)| Self::Led(controller, field))
             }
             ["display", page] if numbered(page, "page").is_some() => numbered(page, "page")
@@ -713,6 +611,6 @@ impl FromStr for Setting {
                 .into_iter()
                 .find(|setting| !matches!(setting, Self::Led(..)) && setting.to_string() == text),
         };
-        setting.ok_or_else(|| ParseSettingError(text.to_string()))
+        setting.ok_or_else(|| UnknownSetting(text.to_string()))
     }
 }

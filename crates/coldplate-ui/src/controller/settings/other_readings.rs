@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use coldplate_engine::readings::Source;
+use coldplate_engine::readings::{Family, Source};
 use coldplate_ipc::i18n::{tr, trc, trf};
 use coldplate_proto::versions::{self, Known};
 use slint::{ComponentHandle, Model};
@@ -28,21 +28,33 @@ fn origin(device: &crate::OtherDevice) -> Option<(Source, Known)> {
     } else if device.quadro {
         (Source::quadro(serial), versions::QUADRO)
     } else if device.d5next {
-        (Source::d5next(serial), versions::D5_NEXT)
+        (Family::D5_NEXT.source(serial), versions::D5_NEXT)
     } else if device.highflow {
-        (Source::highflow_next(serial), versions::HIGH_FLOW_NEXT)
+        (
+            Family::HIGHFLOW_NEXT.source(serial),
+            versions::HIGH_FLOW_NEXT,
+        )
     } else if device.farbwerk {
-        (Source::farbwerk360(serial), versions::FARBWERK_360)
+        (Family::FARBWERK_360.source(serial), versions::FARBWERK_360)
     } else if device.farbwerk_usb {
-        (Source::farbwerk_usb(serial), versions::FARBWERK_USB)
+        (Family::FARBWERK_USB.source(serial), versions::FARBWERK_USB)
     } else if device.flow_meter {
-        (Source::highflow_usb(serial), versions::HIGH_FLOW_USB)
+        (Family::HIGHFLOW_USB.source(serial), versions::HIGH_FLOW_USB)
     } else if device.poweradjust {
-        (Source::poweradjust3(serial), versions::POWERADJUST_3)
+        (
+            Family::POWERADJUST_3.source(serial),
+            versions::POWERADJUST_3,
+        )
     } else if device.xt {
-        (Source::aquastream_xt(serial), versions::AQUASTREAM_XT)
+        (
+            Family::AQUASTREAM_XT.source(serial),
+            versions::AQUASTREAM_XT,
+        )
     } else if device.aquastream {
-        (Source::aquastream(serial), versions::AQUASTREAM_ULTIMATE)
+        (
+            Family::AQUASTREAM.source(serial),
+            versions::AQUASTREAM_ULTIMATE,
+        )
     } else {
         return None;
     })
@@ -53,12 +65,71 @@ fn source(device: &crate::OtherDevice) -> Option<Source> {
     if serial.is_empty() {
         None
     } else if device.leakshield {
-        Some(Source::leakshield(serial))
+        Some(Family::LEAKSHIELD.source(serial))
     } else if device.ampinel {
-        Some(Source::ampinel(serial))
+        Some(Family::AMPINEL.source(serial))
     } else {
         origin(device).map(|(source, _)| source)
     }
+}
+
+fn aquaero4_heat_readings(
+    status: &coldplate_ipc::Aquaero4Status,
+    row: impl Fn(String, String) -> crate::DeviceReading,
+) -> Vec<crate::DeviceReading> {
+    use coldplate_proto::aquaero4::FLOW_INPUT_FAN;
+
+    let mut rows = Vec::new();
+    let Some(measurements) = status.heat else {
+        return rows;
+    };
+    let temperature = |index: u8| {
+        let index = usize::from(index);
+        match status.sensors.get(index) {
+            None => tr("Unknown"),
+            Some(name) if name.is_empty() => trf("Sensor {0}", &[&(index + 1)]),
+            Some(name) => name.clone(),
+        }
+    };
+    for (number, measurement) in (1..).zip(measurements) {
+        let Some(inputs) = measurement else {
+            continue;
+        };
+        let cold = temperature(inputs.cold);
+        let warm = temperature(inputs.warm);
+        let flow = if inputs.second_flow {
+            status
+                .fans
+                .get(FLOW_INPUT_FAN)
+                .filter(|name| status.fan_4_measures_flow && !name.is_empty())
+                .cloned()
+                .unwrap_or_else(|| tr("Flow 2"))
+        } else if status.flow.is_empty() {
+            tr("Flow")
+        } else {
+            status.flow.clone()
+        };
+        let name = trf("Power measurement {0}", &[&number]);
+        let mut reading = row(format!("heat{number}"), name);
+        if !inputs.available || reading.missing {
+            reading.value = "—".into();
+            reading.missing = false;
+        }
+        // i18n: the stored names of two temperature sensors and a flow sensor
+        reading.hint = trf("{0} (cold), {1} (warm), {2} (flow)", &[&cold, &warm, &flow]).into();
+        rows.push(reading);
+    }
+    if let Some(first) = rows.first_mut() {
+        // i18n: heat carried by the coolant, measured in watts
+        first.heading = tr("Heat").into();
+    }
+    if let Some(last) = rows.last_mut() {
+        last.hint.push_str("\n");
+        last.hint.push_str(&tr(
+            "The aquaero calculates this from flow and two temperatures. Treat it as a rough value.",
+        ));
+    }
+    rows
 }
 
 impl Controller {
@@ -458,6 +529,42 @@ impl Controller {
         }
     }
 
+    pub(super) fn aquaero4_flow(status: &coldplate_ipc::Aquaero4Status) -> crate::Aquaero4Flow {
+        use coldplate_proto::aquaero4::FLOW_INPUT_FAN;
+
+        let Some(flow) = &status.flow_settings else {
+            return crate::Aquaero4Flow::default();
+        };
+        let count = |value: u16| match value {
+            0 => tr("Unknown (0)"),
+            n => n.to_string(),
+        };
+        let mut shown = crate::Aquaero4Flow {
+            ready: true,
+            name: status.flow.as_str().into(),
+            impulses: count(flow.impulses).into(),
+            display_unit: if status.flow_unit_unconfirmed {
+                "l/min"
+            } else {
+                "l/h"
+            }
+            .into(),
+            ..Default::default()
+        };
+        if flow.unknown_bits != 0 {
+            shown.unknown = format!("0x{:04X}", flow.unknown_bits).into();
+        }
+        if let Some(impulses) = flow.second_impulses {
+            shown.second = true;
+            if let Some(name) = status.fans.get(FLOW_INPUT_FAN) {
+                shown.second_name = name.as_str().into();
+            }
+            shown.second_impulses = count(impulses).into();
+            shown.check_power = flow.check_power;
+        }
+        shown
+    }
+
     fn aquaero4_readings(
         &self,
         prefix: &str,
@@ -494,6 +601,7 @@ impl Controller {
             },
             ..flow
         });
+        rows.extend(aquaero4_heat_readings(status, row));
         for (number, name) in (1..).zip(&status.fans) {
             let used = number == 4 && status.fan_4_measures_flow;
             rows.push(crate::DeviceReading {

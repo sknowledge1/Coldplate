@@ -1,16 +1,9 @@
 use std::fmt;
 use std::str::FromStr;
 
-use coldplate_i18n::{tr, trf, trn};
-
 use super::index::{Fan, LedController, SoftwareSensor, TemperatureSensor};
 use super::{NAMES_REPORT_ID, NAMES_REPORT_LEN};
-use crate::checksum::{report_checksum_is_valid, seal_report};
-
-const FIRST_SLOT: usize = 0x003;
-const SLOT_LEN: usize = 24;
-
-pub const MAX_NAME_LEN: usize = SLOT_LEN - 1;
+use crate::names::{self, Slot, UnknownSlot};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum NameSlot {
@@ -23,6 +16,22 @@ pub enum NameSlot {
 }
 
 impl NameSlot {
+    pub fn all() -> Vec<Self> {
+        let mut all: Vec<Self> = Fan::all().map(Self::Fan).collect();
+        all.extend(LedController::all().map(Self::LedController));
+        all.extend(TemperatureSensor::all().map(Self::TemperatureSensor));
+        all.push(Self::Flow);
+        all.push(Self::SecondFlow);
+        all.extend(SoftwareSensor::all().map(Self::SoftwareSensor));
+        all
+    }
+}
+
+impl Slot for NameSlot {
+    const REPORT_ID: u8 = NAMES_REPORT_ID;
+    const REPORT_LEN: &'static [usize] = &[NAMES_REPORT_LEN];
+    const STRUCTURE: Option<u16> = None;
+
     fn position(self) -> usize {
         match self {
             Self::Fan(fan) => fan.index(),
@@ -32,20 +41,6 @@ impl NameSlot {
             Self::SecondFlow => 25,
             Self::SoftwareSensor(sensor) => 26 + sensor.index(),
         }
-    }
-
-    fn offset(self) -> usize {
-        FIRST_SLOT + SLOT_LEN * self.position()
-    }
-
-    pub fn all() -> Vec<Self> {
-        let mut all: Vec<Self> = Fan::all().map(Self::Fan).collect();
-        all.extend(LedController::all().map(Self::LedController));
-        all.extend(TemperatureSensor::all().map(Self::TemperatureSensor));
-        all.push(Self::Flow);
-        all.push(Self::SecondFlow);
-        all.extend(SoftwareSensor::all().map(Self::SoftwareSensor));
-        all
     }
 }
 
@@ -62,168 +57,20 @@ impl fmt::Display for NameSlot {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ParseNameSlotError(String);
-
-impl fmt::Display for ParseNameSlotError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        // i18n: {0} is what was asked for, in quotes
-        f.write_str(&trf(
-            "there is nothing called {0} to name",
-            &[&format!("{:?}", self.0)],
-        ))
-    }
-}
-
-impl std::error::Error for ParseNameSlotError {}
-
 impl FromStr for NameSlot {
-    type Err = ParseNameSlotError;
+    type Err = UnknownSlot;
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
-        let numbered = |prefix: &str| -> Option<usize> {
-            let digits = text.strip_prefix(prefix)?;
-            if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-                return None;
-            }
-            digits.parse().ok()
-        };
-        let slot = if text == "flow" {
-            Some(Self::Flow)
-        } else if text == "flow2" {
-            Some(Self::SecondFlow)
-        } else if let Some(number) = numbered("fan") {
-            Fan::from_number(number).map(Self::Fan)
-        } else if let Some(number) = numbered("led") {
-            LedController::from_number(number).map(Self::LedController)
-        } else if let Some(number) = numbered("sensor") {
-            TemperatureSensor::from_number(number).map(Self::TemperatureSensor)
-        } else if let Some(number) = numbered("soft") {
-            SoftwareSensor::from_number(number).map(Self::SoftwareSensor)
-        } else {
-            None
-        };
-        slot.ok_or_else(|| ParseNameSlotError(text.to_string()))
+        names::find(Self::all(), text)
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NamesError {
-    WrongLength { expected: usize, found: usize },
-    WrongReportId { expected: u8, found: u8 },
-    WrongChecksum,
-}
-
-impl fmt::Display for NamesError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::WrongLength { expected, found } => f.write_str(&trn(
-                "expected a names report of {n} byte, found {0}",
-                "expected a names report of {n} bytes, found {0}",
-                *expected,
-                &[found],
-            )),
-            Self::WrongReportId { expected, found } => f.write_str(&trf(
-                "expected report ID {0}, found {1}",
-                &[&format!("{expected:#04x}"), &format!("{found:#04x}")],
-            )),
-            Self::WrongChecksum => f.write_str(&tr("the names report has a wrong checksum")),
-        }
-    }
-}
-
-impl std::error::Error for NamesError {}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NameError {
-    TooLong { length: usize },
-    UnsupportedCharacter(char),
-}
-
-impl fmt::Display for NameError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::TooLong { length } => f.write_str(&trn(
-                "the name has {n} character, but at most {0} fit",
-                "the name has {n} characters, but at most {0} fit",
-                *length,
-                &[&MAX_NAME_LEN],
-            )),
-            // i18n: {0} is a character, in quotes
-            Self::UnsupportedCharacter(character) => f.write_str(&trf(
-                "the character {0} cannot be stored yet",
-                &[&format!("{character:?}")],
-            )),
-        }
-    }
-}
-
-impl std::error::Error for NameError {}
-
-#[derive(Clone, PartialEq, Eq)]
-pub struct Names {
-    report: Vec<u8>,
-}
-
-impl fmt::Debug for Names {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Names").finish_non_exhaustive()
-    }
-}
-
-impl Names {
-    pub fn from_report(report: &[u8]) -> Result<Self, NamesError> {
-        if report.len() != NAMES_REPORT_LEN {
-            return Err(NamesError::WrongLength {
-                expected: NAMES_REPORT_LEN,
-                found: report.len(),
-            });
-        }
-        if report[0] != NAMES_REPORT_ID {
-            return Err(NamesError::WrongReportId {
-                expected: NAMES_REPORT_ID,
-                found: report[0],
-            });
-        }
-        if !report_checksum_is_valid(report) {
-            return Err(NamesError::WrongChecksum);
-        }
-        Ok(Self {
-            report: report.to_vec(),
-        })
-    }
-
-    pub fn as_report(&self) -> &[u8] {
-        &self.report
-    }
-
-    pub fn get(&self, slot: NameSlot) -> String {
-        let bytes = &self.report[slot.offset()..slot.offset() + SLOT_LEN];
-        bytes
-            .iter()
-            .take_while(|&&byte| byte != 0)
-            .map(|&byte| char::from(byte))
-            .collect()
-    }
-
-    pub fn set(&mut self, slot: NameSlot, name: &str) -> Result<(), NameError> {
-        if let Some(character) = name.chars().find(|c| !(' '..='~').contains(c)) {
-            return Err(NameError::UnsupportedCharacter(character));
-        }
-        if name.len() > MAX_NAME_LEN {
-            return Err(NameError::TooLong { length: name.len() });
-        }
-        let field = &mut self.report[slot.offset()..slot.offset() + SLOT_LEN];
-        field.fill(0);
-        field[..name.len()].copy_from_slice(name.as_bytes());
-        seal_report(&mut self.report);
-        Ok(())
-    }
-}
+pub type Names = names::Names<NameSlot>;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::checksum::seal_report;
 
     fn blank() -> Names {
         let mut report = vec![0u8; NAMES_REPORT_LEN];

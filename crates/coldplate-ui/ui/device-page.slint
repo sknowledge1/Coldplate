@@ -13,7 +13,8 @@ import { PoweradjustReadingsPage } from "poweradjust3.slint";
 import { LeakReadingsPage } from "leakshield.slint";
 import { AquaeroPages } from "aquaero.slint";
 import { Aquaero4AlarmPage } from "aquaero4-alarms.slint";
-import { Aquaero4Aquabus, Aquaero4Controllers } from "aquaero4.slint";
+import { Aquaero4TimerPage } from "aquaero4-timer.slint";
+import { Aquaero4Aquabus, Aquaero4Controllers, Aquaero4FlowPanel, Aquaero4Profiles } from "aquaero4.slint";
 import { PageArea } from "workflow-lighting.slint";
 import { AquaeroDraft } from "aquaero-parts.slint";
 import { AquaeroFollow } from "aquaero-follow.slint";
@@ -167,6 +168,11 @@ export component OtherDevicePage inherits Rectangle {
         if root.d5-review { scroller.show-from(0px); }
     }
 
+    property <DeviceView> farbwerk-view: root.device.farbwerk ? App.other-view : DeviceView.details;
+    changed farbwerk-view => {
+        if root.farbwerk-view != DeviceView.details { scroller.show-from(0px); }
+    }
+
     page-start := FocusScope {
         width: 0px;
         height: 0px;
@@ -192,6 +198,11 @@ export component OtherDevicePage inherits Rectangle {
             }
         }
 
+        if root.device.aquaero4 && root.showing && App.other-view == DeviceView.profiles: Aquaero4Profiles {
+            profile: root.device.aquaero4-page.profile;
+            room: root.width - 2 * Theme.page-margin;
+        }
+
         if root.aquaero-pages: AquaeroPages {
             device: root.device;
             controllers: root.controllers;
@@ -203,6 +214,11 @@ export component OtherDevicePage inherits Rectangle {
 
         if root.device.aquaero4 && root.showing && App.other-view == DeviceView.alarms: Aquaero4AlarmPage {
             page: root.device.aquaero4-alarms;
+            room: root.width - 2 * Theme.page-margin;
+        }
+
+        if root.device.aquaero4 && root.showing && App.other-view == DeviceView.timer: Aquaero4TimerPage {
+            page: root.device.aquaero4-timer;
             room: root.width - 2 * Theme.page-margin;
         }
 
@@ -303,6 +319,11 @@ export component OtherDevicePage inherits Rectangle {
             }
         }
 
+        if root.aquaero4-sensors: Aquaero4FlowPanel {
+            flow: root.device.aquaero4-page.flow;
+            room: root.width - 2 * Theme.page-margin;
+        }
+
         if root.aquaero4-sensors: Aquaero4NamesPanel {
             narrow: root.width < 560px + 2 * Theme.page-margin;
             returned => { scroller.show-from(self.y); }
@@ -364,6 +385,11 @@ export component OtherDevicePage inherits Rectangle {
                 value: App.other-firmware;
                 second-name: information.hardware;
                 second-value: root.device.aquaero || root.device.aquaero4 ? root.device.hardware : App.other-profile;
+            }
+            if root.device.aquaero4 && root.showing && root.device.aquaero4-timer.ready: FactPair {
+                value-width: information.value-width;
+                name: @tr("Keys on the aquaero");
+                value: root.device.aquaero4-timer.keys;
             }
             if App.other-supply != "": FactPair {
                 value-width: information.value-width;
@@ -489,11 +515,11 @@ export component OtherDevicePage inherits Rectangle {
         y: parent.height - self.height;
         init => { root.bar = self.height; }
         changed height => { root.bar = self.height; }
-        text: root.xt-fan ? @tr("Changes not saved") : @tr("Changes not saved. Leaving this page discards them.");
+        text: root.device.farbwerk && App.farbwerk.checking ? @tr("Reading the farbwerk 360 settings…") : root.xt-fan ? @tr("Changes not saved") : @tr("Changes not saved. Leaving this page discards them.");
         // i18n: a click on another row, curve point or output while a change waits; the buttons "Discard" and "Review Changes" are beside it
         problem: root.aquaero-draft ? (AquaeroDraft.first ? @tr("Review or discard this change before you choose something else.") : "") : root.device.quadro ? (App.quadro-feed.dirty && App.quadro-feed.source > 0 && App.quadro-feed.paused ? @tr("Sending is paused.") : App.setup-error) : root.device.farbwerk ? App.farbwerk.problem
             : root.device.highflow ? App.flow-setup.problem : root.d5-names ? App.d5-names.warning : root.aquaero4-names ? App.aquaero4-names.warning : root.device.d5next ? App.d5-setup.warning : "";
-        allowed: (self.problem == "" || root.aquaero-draft) && !(root.device.quadro ? App.setup-written : root.device.farbwerk ? App.farbwerk.saving : root.device.highflow ? App.flow-setup.saving
+        allowed: (self.problem == "" || root.aquaero-draft) && !(root.device.quadro ? App.setup-written : root.device.farbwerk ? App.farbwerk.saving || App.farbwerk.checking : root.device.highflow ? App.flow-setup.saving
             : root.d5-written || (root.d5-light && App.d5-names.reading));
         action-key: root.device.quadro ? "\{App.setup-session}:\{App.feed-session}" : root.device.farbwerk ? "\{App.farbwerk.session}"
             : root.device.highflow ? "\{App.flow-setup.session}" : root.device.aquaero4 ? "\{App.aquaero4-names.session}" : "\{App.d5-setup.session}:\{App.d5-names.session}";

@@ -88,7 +88,7 @@ pub fn shown_name(product_id: u16, carried: &str) -> String {
     })
 }
 
-fn without_maker(carried: &str) -> &str {
+pub(crate) fn without_maker(carried: &str) -> &str {
     let text = carried.trim();
     for maker in [
         "Aqua Computer GmbH & Co. KG",
@@ -121,8 +121,8 @@ pub fn legacy(product_id: u16, carried: &str) -> Option<Known> {
 }
 
 fn known_name(product_id: u16, carried: &str) -> Option<String> {
+    let name = without_maker(carried);
     if let Some(device) = legacy(product_id, carried) {
-        let name = without_maker(carried);
         if name.is_empty()
             || name.eq_ignore_ascii_case("aquaero")
             || name.eq_ignore_ascii_case("aquaduct")
@@ -132,17 +132,11 @@ fn known_name(product_id: u16, carried: &str) -> Option<String> {
         }
         return Some(name.to_owned());
     }
-    const MAKER: &str = "Aqua Computer GmbH & Co. KG";
-    let own = carried
-        .trim()
-        .strip_prefix(MAKER)
-        .unwrap_or(carried.trim())
-        .trim();
-    if product_id == crate::ampinel::USB_PRODUCT_ID && own.eq_ignore_ascii_case("HID 0c70:f015") {
+    if product_id == crate::ampinel::USB_PRODUCT_ID && name.eq_ignore_ascii_case("HID 0c70:f015") {
         return Some("AMPINEL".to_owned());
     }
-    if !own.is_empty() {
-        return Some(own.to_string());
+    if !name.is_empty() {
+        return Some(name.to_owned());
     }
     lookup(product_id).map(|known| known.name.to_string())
 }

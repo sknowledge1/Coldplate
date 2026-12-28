@@ -18,7 +18,6 @@ impl FeatureStatus for Status {
     const PRODUCT_ID: u16 = USB_PRODUCT_ID;
     const REPORT_ID: u8 = STATUS_REPORT_ID;
     const REPORT_LEN: usize = STATUS_REPORT_LEN;
-    const SETTINGS: Option<(u8, usize)> = Some((SETTINGS_REPORT_ID, SETTINGS_REQUEST_LEN));
 
     fn decode(bytes: &[u8], serial: u16) -> Result<Self, String> {
         Self::parse(bytes, serial).map_err(|e| e.to_string())
@@ -26,6 +25,14 @@ impl FeatureStatus for Status {
 
     fn firmware(&self) -> u16 {
         self.firmware
+    }
+}
+
+impl AquastreamXt {
+    pub fn read_settings(&self) -> Result<Vec<u8>, String> {
+        self.hid()
+            .get_feature_report_once(SETTINGS_REPORT_ID, SETTINGS_REQUEST_LEN)
+            .map_err(|error| trf("Cannot read {0}. {1}", &[&Status::LABEL, &error]))
     }
 }
 

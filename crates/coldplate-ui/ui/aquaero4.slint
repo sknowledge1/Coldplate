@@ -1,6 +1,6 @@
 import { Cells, Label, Line, Warning } from "aquaero-parts.slint";
 import { OtherDevice } from "state.slint";
-import { Aquaero4Page } from "state-meters.slint";
+import { Aquaero4Flow, Aquaero4Page } from "state-meters.slint";
 import { DeviceStatus } from "workflow-actions.slint";
 import { Theme } from "theme.slint";
 import { Panel } from "widgets.slint";
@@ -42,6 +42,71 @@ export component Entry inherits VerticalLayout {
     if root.note != "": Note { text: root.note; }
 }
 
+export component Aquaero4FlowPanel inherits VerticalLayout {
+    in property <Aquaero4Flow> flow;
+    in property <length> room;
+    property <length> label-width: min(230px, root.room * 0.45);
+    spacing: Theme.panel-gap;
+
+    if !root.flow.ready: DeviceStatus {
+        text: @tr("Update the Coldplate service to read the aquaero settings.");
+    }
+    if root.flow.ready: Panel {
+        title: @tr("Flow Sensor");
+        VerticalLayout {
+            Label {
+                min-height: 26px;
+                font-weight: 600;
+                text: root.flow.name == "" ? @tr("Flow") : root.flow.name;
+            }
+            Line {
+                label-width: root.label-width;
+                label: @tr("Impulses per liter");
+                value: root.flow.impulses;
+            }
+            Line {
+                label-width: root.label-width;
+                label: @tr("Unit on the aquaero's display");
+                value: root.flow.display-unit;
+            }
+            Line {
+                label-width: root.label-width;
+                label: @tr("Fan output 4");
+                value: root.flow.second ? @tr("Second flow sensor") : @tr("Fan");
+            }
+            if root.flow.unknown != "": Line {
+                label-width: root.label-width;
+                label: @tr("Unknown setting");
+                value: root.flow.unknown;
+            }
+        }
+        if root.flow.second: VerticalLayout {
+            Label {
+                min-height: 26px;
+                font-weight: 600;
+                text: root.flow.second-name == "" ? @tr("Flow 2") : root.flow.second-name;
+            }
+            Line {
+                label-width: root.label-width;
+                label: @tr("Impulses per liter");
+                value: root.flow.second-impulses;
+            }
+            Line {
+                label-width: root.label-width;
+                label: @tr("Reading");
+                value: @tr("Coldplate does not know the scale of this reading yet.");
+            }
+            if root.flow.check-power: Warning {
+                text: @tr("The maker asks for a fixed 100 % on fan output 4 when a flow sensor is connected there.")
+                    + " " + @tr("The flow sensor may not work correctly.");
+            }
+        }
+        Note {
+            text: @tr("Coldplate cannot change these settings. They are untested on real hardware.");
+        }
+    }
+}
+
 export component Aquaero4Aquabus inherits VerticalLayout {
     in property <Aquaero4Page> page;
     in property <length> room;
@@ -79,6 +144,45 @@ export component Aquaero4Aquabus inherits VerticalLayout {
     }
     if root.page.aquabus-ready: DeviceStatus {
         text: @tr("These values are untested on real hardware and do not show that a pump is running.");
+    }
+}
+
+export component Aquaero4Profiles inherits VerticalLayout {
+    in property <int> profile;
+    in property <length> room;
+    spacing: Theme.panel-gap;
+
+    if root.profile == 0: DeviceStatus {
+        text: @tr("Update the Coldplate service to see the active profile.");
+    }
+    if root.profile > 0: Panel {
+        title: @tr("Profile Selection");
+        for index in 2: Line {
+            label-width: min(190px, root.room * 0.45);
+            // i18n: {0} is 1 or 2, the number of a profile on the aquaero 4
+            label: @tr("Profile {0}", index + 1);
+            Label {
+                horizontal-stretch: 1;
+                color: Theme.accent-line;
+                text: root.profile == index + 1 ? @tr("Active") : "";
+            }
+        }
+        if root.profile > 2: Warning {
+            // i18n: {0} is the unexpected profile number reported by the aquaero 4
+            text: @tr("The aquaero reports an unknown profile ({0}).", root.profile);
+        }
+        Label {
+            text: @tr("The aquaero keeps two sets of settings for its fans and sensors. Switching can also change alarms, the relay and the display.");
+        }
+        Label {
+            text: @tr("To switch, choose Load Profile 1 or Load Profile 2 on the aquaero under Profile Settings.");
+        }
+        Warning {
+            text: @tr("Fans and connected pumps can slow down or stop. The relay can turn this computer off. Unsaved changes may be lost.");
+        }
+    }
+    DeviceStatus {
+        text: @tr("Coldplate cannot switch the profile. This page is untested on real hardware.");
     }
 }
 

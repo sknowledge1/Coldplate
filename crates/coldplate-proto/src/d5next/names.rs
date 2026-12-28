@@ -2,11 +2,8 @@ use std::fmt;
 use std::str::FromStr;
 
 use super::{NAMES_REPORT_ID, NAMES_REPORT_LEN, SOFTWARE_SENSOR_COUNT};
-use crate::checksum::{report_checksum_is_valid, seal_report};
-use crate::octo::{MAX_NAME_LEN, NameError, NamesError};
+use crate::names::{self, Slot, UnknownSlot};
 
-const FIRST_SLOT: usize = 0x003;
-const SLOT_LEN: usize = 24;
 const FIRST_SOFTWARE_SENSOR: usize = 24;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -34,6 +31,19 @@ impl NameSlot {
         (index < SOFTWARE_SENSOR_COUNT).then_some(Self::SoftwareSensor(index))
     }
 
+    pub fn all() -> impl Iterator<Item = Self> {
+        Self::SINGLE
+            .into_iter()
+            .map(|(slot, _)| slot)
+            .chain((0..SOFTWARE_SENSOR_COUNT).map(Self::SoftwareSensor))
+    }
+}
+
+impl Slot for NameSlot {
+    const REPORT_ID: u8 = NAMES_REPORT_ID;
+    const REPORT_LEN: &'static [usize] = &[NAMES_REPORT_LEN];
+    const STRUCTURE: Option<u16> = None;
+
     fn position(self) -> usize {
         match self {
             Self::Fan => 0,
@@ -44,18 +54,6 @@ impl NameSlot {
             Self::Strip => 22,
             Self::SoftwareSensor(index) => FIRST_SOFTWARE_SENSOR + index,
         }
-    }
-
-    fn range(self) -> std::ops::Range<usize> {
-        let start = FIRST_SLOT + SLOT_LEN * self.position();
-        start..start + SLOT_LEN
-    }
-
-    pub fn all() -> impl Iterator<Item = Self> {
-        Self::SINGLE
-            .into_iter()
-            .map(|(slot, _)| slot)
-            .chain((0..SOFTWARE_SENSOR_COUNT).map(Self::SoftwareSensor))
     }
 }
 
@@ -73,94 +71,20 @@ impl fmt::Display for NameSlot {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ParseNameSlotError(String);
-
-impl fmt::Display for ParseNameSlotError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "there is nothing called {:?} to name", self.0)
-    }
-}
-
-impl std::error::Error for ParseNameSlotError {}
-
 impl FromStr for NameSlot {
-    type Err = ParseNameSlotError;
+    type Err = UnknownSlot;
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
-        Self::all()
-            .find(|slot| slot.to_string() == text)
-            .ok_or_else(|| ParseNameSlotError(text.to_owned()))
+        names::find(Self::all(), text)
     }
 }
 
-#[derive(Clone, PartialEq, Eq)]
-pub struct Names {
-    report: Vec<u8>,
-}
-
-impl fmt::Debug for Names {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Names").finish_non_exhaustive()
-    }
-}
-
-impl Names {
-    pub fn from_report(report: &[u8]) -> Result<Self, NamesError> {
-        if report.len() != NAMES_REPORT_LEN {
-            return Err(NamesError::WrongLength {
-                expected: NAMES_REPORT_LEN,
-                found: report.len(),
-            });
-        }
-        if report[0] != NAMES_REPORT_ID {
-            return Err(NamesError::WrongReportId {
-                expected: NAMES_REPORT_ID,
-                found: report[0],
-            });
-        }
-        if !report_checksum_is_valid(report) {
-            return Err(NamesError::WrongChecksum);
-        }
-        Ok(Self {
-            report: report.to_vec(),
-        })
-    }
-
-    pub fn as_report(&self) -> &[u8] {
-        &self.report
-    }
-
-    pub fn stored(&self, slot: NameSlot) -> &[u8] {
-        &self.report[slot.range()]
-    }
-
-    pub fn get(&self, slot: NameSlot) -> String {
-        self.stored(slot)
-            .iter()
-            .take_while(|&&byte| byte != 0)
-            .map(|&byte| char::from(byte))
-            .collect()
-    }
-
-    pub fn set(&mut self, slot: NameSlot, name: &str) -> Result<(), NameError> {
-        if let Some(character) = name.chars().find(|c| !(' '..='~').contains(c)) {
-            return Err(NameError::UnsupportedCharacter(character));
-        }
-        if name.len() > MAX_NAME_LEN {
-            return Err(NameError::TooLong { length: name.len() });
-        }
-        let field = &mut self.report[slot.range()];
-        field.fill(0);
-        field[..name.len()].copy_from_slice(name.as_bytes());
-        seal_report(&mut self.report);
-        Ok(())
-    }
-}
+pub type Names = names::Names<NameSlot>;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::checksum::seal_report;
 
     const RECORDED: [(&str, usize); 14] = [
         ("fan", 3),

@@ -7,11 +7,11 @@ use coldplate_device::hidraw::{Found, Hidraw};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Aquaero4Status, HostSensorInfo, SeenDevice, Unit};
 use coldplate_proto::aquaero4::{
-    FANS, Status, StatusReport, TEMPERATURES, Temperature, USB_PRODUCT_ID,
+    Clock, FANS, Status, StatusReport, TEMPERATURES, Temperature, USB_PRODUCT_ID,
 };
 
 use self::names::Quiet;
-use crate::readings::Source;
+use crate::readings::Family;
 use crate::usb_readings::{REPORTS_AT_ONCE, STALE, next_report, open_read_only};
 
 const NAME: &str = "aquaero 4";
@@ -21,6 +21,7 @@ struct Listed {
     serial: String,
     names: Aquaero4Status,
     connected: [bool; TEMPERATURES],
+    heat: [bool; 2],
     pumps: [bool; 2],
     tubemeter: bool,
 }
@@ -35,6 +36,7 @@ impl Listed {
                 .sensors
                 .each_ref()
                 .map(|s| s.temperature != Temperature::NotConnected),
+            heat: status.heat_inputs.map(|inputs| inputs.is_some()),
             pumps: status.aquabus.pumps.map(|pump| pump.is_some()),
             tubemeter: status.aquabus.level_mm.is_some(),
         };
@@ -48,6 +50,9 @@ impl Listed {
         for (all, own) in self.connected.iter_mut().zip(other.connected) {
             *all |= own;
         }
+        for (all, own) in self.heat.iter_mut().zip(other.heat) {
+            *all |= own;
+        }
         for (all, own) in self.pumps.iter_mut().zip(other.pumps) {
             *all |= own;
         }
@@ -58,8 +63,12 @@ impl Listed {
         (0..self.pumps.len()).filter(|&n| self.pumps[n])
     }
 
+    fn measurements(&self) -> impl Iterator<Item = usize> + '_ {
+        (0..self.heat.len()).filter(|&n| self.heat[n])
+    }
+
     fn sensors(&self) -> impl Iterator<Item = HostSensorInfo> + use<> {
-        let source = Source::aquaero4(&self.serial);
+        let source = Family::AQUAERO_4.source(&self.serial);
         let named = |name: &String, other: String| {
             if name.is_empty() { other } else { name.clone() }
         };
@@ -72,6 +81,11 @@ impl Listed {
         }
         let flow = named(&self.names.flow, tr("Flow"));
         values.push(("flow".to_owned(), flow, Unit::LitrePerHour));
+        for index in self.measurements() {
+            let n = index + 1;
+            let name = trf("Power measurement {0}", &[&n]);
+            values.push((format!("heat{n}"), name, Unit::Watt));
+        }
         for index in self.aquastreams() {
             let n = index + 1;
             let key = format!("aquastream{n}");
@@ -125,6 +139,9 @@ impl Listed {
             values.push(status.and_then(|s| s.sensors[n].temperature.celsius()));
         }
         values.push(status.and_then(Status::flow_litres_per_hour));
+        for index in self.measurements() {
+            values.push(status.and_then(|s| s.measured_heat(index)).map(f64::from));
+        }
         for index in self.aquastreams() {
             let pump = status.and_then(|s| s.aquabus.pumps[index]);
             values.push(pump.map(|p| f64::from(p.milliamps)));
@@ -158,9 +175,17 @@ pub fn values(status: &Status) -> Vec<Option<i64>> {
         .unwrap_or_default()
 }
 
-pub fn describe(seen: &mut SeenDevice, status: &Status, on: bool) {
+pub fn describe(seen: &mut SeenDevice, status: &Status, on: bool, computer: Clock) {
     seen.serial = status.serial_text().unwrap_or_default();
-    seen.aquaero4 = Some(status.into());
+    seen.aquaero4 = Some(if on {
+        Aquaero4Status::with_timer(status, status.clock.minutes_from(computer))
+    } else {
+        Aquaero4Status {
+            heat: None,
+            flow_settings: None,
+            ..status.into()
+        }
+    });
     seen.reading = if on { String::new() } else { off() };
 }
 
@@ -186,6 +211,7 @@ struct Reader {
     first: Option<Status>,
     status: Option<Status>,
     bus_error: bool,
+    difference_minutes: i64,
     quiet: Option<Quiet>,
     listed: Option<Listed>,
     last: Instant,
@@ -201,6 +227,7 @@ impl Reader {
             first: None,
             status: None,
             bus_error: false,
+            difference_minutes: 0,
             quiet: None,
             listed,
             last: Instant::now(),
@@ -230,7 +257,7 @@ impl Reader {
     }
 
     fn current(&self) -> Option<Aquaero4Status> {
-        let mut page = Aquaero4Status::from(self.status.as_ref()?);
+        let mut page = Aquaero4Status::with_timer(self.status.as_ref()?, self.difference_minutes);
         if let Some(bus) = &mut page.aquabus {
             bus.transmission_error = self.bus_error;
         }
@@ -268,6 +295,20 @@ impl Reader {
         self.bus_error = status.aquabus.transmission_error
             && previous.is_some_and(|s| s.aquabus.transmission_error);
         self.first = None;
+        if self
+            .status
+            .as_ref()
+            .is_none_or(|s| !s.clock.same_minute(status.clock))
+        {
+            use chrono::{Datelike as _, Timelike as _};
+            let local = chrono::Local::now();
+            self.difference_minutes = status.clock.minutes_from(Clock {
+                weekday: local.weekday().num_days_from_sunday() as u8,
+                hour: local.hour() as u8,
+                minute: local.minute() as u8,
+                second: local.second() as u8,
+            });
+        }
         self.listed = Listed::new(&status, self.listed.as_ref());
         self.problem = if self.listed.is_some() {
             String::new()
@@ -431,7 +472,6 @@ impl Watch {
         if let Some(one) = listed {
             seen.serial.clone_from(&one.serial);
         }
-        seen.aquaero4 = Some(reader.and_then(Reader::current).unwrap_or_default());
         seen.reading = if !on {
             off()
         } else if let Some(one) = listed.filter(|one| self.shared(&one.serial)) {
@@ -445,6 +485,13 @@ impl Watch {
         } else {
             tr("Coldplate cannot tell which USB port this aquaero 4 uses, so it shows no values.")
         };
+        let mut page = reader.and_then(Reader::current).unwrap_or_default();
+        if !seen.reading.is_empty() {
+            page.heat = None;
+            page.timer = None;
+            page.flow_settings = None;
+        }
+        seen.aquaero4 = Some(page);
     }
 }
 
@@ -506,7 +553,7 @@ mod tests {
     }
 
     fn value(watch: &Watch, serial: &str, key: &str) -> Option<i64> {
-        values(watch)[&format!("{}{key}", Source::aquaero4(serial).prefix)].1
+        values(watch)[&format!("{}{key}", Family::AQUAERO_4.source(serial).prefix)].1
     }
 
     fn described(watch: &Watch, port: &str) -> SeenDevice {
@@ -561,20 +608,132 @@ mod tests {
     }
 
     #[test]
-    fn an_alarm_is_missing_during_silence_and_after_unplugging() {
+    fn power_measurements_keep_their_columns_when_a_profile_leaves_one_unused() {
         let mut watch = watch(&["1-2"]);
         let mut report = made_up(FIRST);
+        report[0x0B4] = 0x10;
+        report[0x1B8..0x1BA].copy_from_slice(&287u16.to_be_bytes());
+        accept(&mut watch, "1-2", &report);
+        let heat = watch.sensors().find(|s| s.id.ends_with("/heat2")).unwrap();
+        assert_eq!(heat.name, "Power measurement 2");
+        assert_eq!(heat.unit, Unit::Watt);
+        assert!(!coldplate_ipc::values::is_flow(heat.unit));
+        assert!(!watch.sensors().any(|s| s.id.ends_with("/heat1")));
+        assert_eq!(value(&watch, "12345-00001", "heat2"), Some(28_700));
+        let before = watch.state();
+        report[0x1B8..0x1BA].copy_from_slice(&301u16.to_be_bytes());
+        hear(&mut watch, "1-2", &report);
+        assert_eq!(watch.state(), before);
+        assert_eq!(value(&watch, "12345-00001", "heat2"), Some(30_100));
+
+        report[0x082] = 1;
+        report[0x0B3] = 0x23;
+        report[0x0B4] = 0xFF;
+        report[0x1B6..0x1B8].copy_from_slice(&80u16.to_be_bytes());
+        hear(&mut watch, "1-2", &report);
+        assert_eq!(value(&watch, "12345-00001", "heat1"), Some(8000));
+        assert_eq!(value(&watch, "12345-00001", "heat2"), None);
+        assert_eq!(value(&watch, "12345-00001", "fan1/speed"), Some(84_200));
+        let page = described(&watch, "1-2").aquaero4.unwrap();
+        assert!(page.heat.unwrap()[1].is_none());
+        report[0x0B4] = 0x10;
+        hear(&mut watch, "1-2", &report);
+        assert_eq!(value(&watch, "12345-00001", "heat2"), Some(30_100));
+        report[0x1CC..0x1CE].copy_from_slice(&20_000u16.to_be_bytes());
+        hear(&mut watch, "1-2", &report);
+        assert_eq!(value(&watch, "12345-00001", "heat1"), Some(8000));
+        assert_eq!(value(&watch, "12345-00001", "heat2"), None);
+        silent(&mut watch, "1-2");
+        assert_eq!(value(&watch, "12345-00001", "heat1"), None);
+        assert!(described(&watch, "1-2").aquaero4.unwrap().heat.is_none());
+        accept(&mut watch, "1-2", &report);
+        assert_eq!(value(&watch, "12345-00001", "heat1"), Some(8000));
+        hear(&mut watch, "1-2", &made_up(SECOND));
+        assert_eq!(value(&watch, "12345-00001", "heat1"), None);
+        assert!(described(&watch, "1-2").aquaero4.unwrap().heat.is_none());
+        hear(&mut watch, "1-2", &made_up(SECOND));
+        assert!(!watch.sensors().any(|s| s.id.ends_with("/heat1")));
+        watch.look(&[], true);
+        assert!(values(&watch).is_empty());
+        assert!(described(&watch, "1-2").aquaero4.unwrap().heat.is_none());
+    }
+
+    #[test]
+    fn alarms_timer_and_the_active_profile_clear_during_silence_and_after_unplugging() {
+        let mut watch = watch(&["1-2"]);
+        let mut report = made_up(FIRST);
+        report[0x082] = 1;
         report[0x1D8..0x1DA].copy_from_slice(&0x8010u16.to_be_bytes());
         accept(&mut watch, "1-2", &report);
         assert_eq!(value(&watch, "12345-00001", "alarms"), Some(1600));
+        assert_eq!(described(&watch, "1-2").aquaero4.unwrap().profile, Some(1));
         silent(&mut watch, "1-2");
         assert_eq!(value(&watch, "12345-00001", "alarms"), None);
         assert!(described(&watch, "1-2").aquaero4.unwrap().alarms.is_none());
+        assert_eq!(described(&watch, "1-2").aquaero4.unwrap().profile, None);
+        assert!(described(&watch, "1-2").aquaero4.unwrap().timer.is_none());
         accept(&mut watch, "1-2", &made_up(FIRST));
         assert_eq!(value(&watch, "12345-00001", "alarms"), Some(0));
+        assert_eq!(described(&watch, "1-2").aquaero4.unwrap().profile, Some(0));
         watch.look(&[], true);
         assert!(values(&watch).is_empty());
         assert!(described(&watch, "1-2").aquaero4.unwrap().alarms.is_none());
+        assert_eq!(described(&watch, "1-2").aquaero4.unwrap().profile, None);
+        assert!(described(&watch, "1-2").aquaero4.unwrap().timer.is_none());
+    }
+
+    #[test]
+    fn a_short_relay_pulse_is_visible_between_clock_updates() {
+        let mut watch = watch(&["1-2"]);
+        let mut report = made_up(FIRST);
+        report[0x173] = 1;
+        report[0x12E] = 2;
+        accept(&mut watch, "1-2", &report);
+        let timer = |watch: &Watch| described(watch, "1-2").aquaero4.unwrap().timer.unwrap();
+        let start = timer(&watch);
+        assert!(!start.relay_on);
+        let before = watch.state();
+        report[0x173] = 2;
+        hear(&mut watch, "1-2", &report);
+        assert_eq!(before, watch.state());
+        report[0x173] = 3;
+        report[0x12E] = 3;
+        hear(&mut watch, "1-2", &report);
+        assert_ne!(before, watch.state());
+        assert!(timer(&watch).relay_on);
+        report[0x173] = 6;
+        report[0x12E] = 2;
+        hear(&mut watch, "1-2", &report);
+        assert_eq!(timer(&watch), start);
+        report[0x172] += 1;
+        report[0x173] = 0;
+        hear(&mut watch, "1-2", &report);
+        assert_ne!(before, watch.state());
+        assert_eq!(timer(&watch).minute, start.minute + 1);
+        report[0x175] = 1;
+        report[0x121..0x126].copy_from_slice(&[6, 30, 0, 8, 10]);
+        hear(&mut watch, "1-2", &report);
+        assert_eq!(timer(&watch).device_control, 1);
+        assert_eq!(timer(&watch).times[2], [6, 30, 0, 8, 10]);
+    }
+
+    #[test]
+    fn the_clock_uses_the_time_of_the_report() {
+        let report = made_up(FIRST);
+        let status = Status::parse(&report).unwrap();
+        let mut seen = SeenDevice::legacy(USB_PRODUCT_ID, "aquaero", "1-2").unwrap();
+        describe(
+            &mut seen,
+            &status,
+            true,
+            Clock {
+                minute: 46,
+                ..status.clock
+            },
+        );
+        let page = seen.aquaero4.unwrap().timer.unwrap();
+        assert_eq!((page.weekday, page.hour, page.minute), (3, 12, 34));
+        assert_eq!(page.difference_minutes, -12);
     }
 
     #[test]
@@ -607,10 +766,51 @@ mod tests {
     }
 
     #[test]
+    fn turning_off_monitoring_hides_both_flow_settings_and_timer_in_the_demo() {
+        let status = Status::parse(&made_up(FIRST)).unwrap();
+        let mut seen = SeenDevice::legacy(USB_PRODUCT_ID, "aquaero", "1-2").unwrap();
+        for on in [true, false, true] {
+            describe(&mut seen, &status, on, status.clock);
+            let page = seen.aquaero4.as_ref().unwrap();
+            assert_eq!(page.flow_settings.is_some(), on);
+            assert_eq!(page.timer.is_some(), on);
+        }
+    }
+
+    #[test]
+    fn flow_settings_follow_the_profile_and_clear_when_the_unit_goes_away() {
+        let mut watch = watch(&["1-2"]);
+        let flow = |watch: &Watch| described(watch, "1-2").aquaero4.unwrap().flow_settings;
+        let mut report = made_up(FIRST);
+        report[0x08D..0x091].copy_from_slice(&[0x02, 0x26, 0x01, 0xFD]);
+        report[0x0D3] = 2;
+        accept(&mut watch, "1-2", &report);
+        let shown = flow(&watch).unwrap();
+        assert_eq!(shown.impulses, 509);
+        assert_eq!(shown.second_impulses, Some(550));
+
+        report[0x082] = 1;
+        report[0x0D3] = 0;
+        hear(&mut watch, "1-2", &report);
+        assert_eq!(flow(&watch).unwrap().second_impulses, None);
+        silent(&mut watch, "1-2");
+        assert!(flow(&watch).is_none());
+        accept(&mut watch, "1-2", &report);
+        assert_eq!(flow(&watch).unwrap().impulses, 509);
+        hear(&mut watch, "1-2", &made_up(SECOND));
+        assert!(flow(&watch).is_none());
+        hear(&mut watch, "1-2", &made_up(SECOND));
+        assert_eq!(flow(&watch).unwrap().impulses, 0);
+        watch.look(&[], true);
+        assert!(flow(&watch).is_none());
+    }
+
+    #[test]
     fn a_changed_setting_is_told_and_a_new_reading_alone_is_not() {
         let mut watch = watch(&["1-2"]);
         let mut report = made_up(FIRST);
         accept(&mut watch, "1-2", &report);
+        assert_eq!(described(&watch, "1-2").aquaero4.unwrap().profile, Some(0));
         let before = watch.state();
         report[0x1CC] = 1;
         report[0x173] = 1;
@@ -619,6 +819,22 @@ mod tests {
         report[0x082] = 1;
         hear(&mut watch, "1-2", &report);
         assert!(before != watch.state());
+        assert_eq!(described(&watch, "1-2").aquaero4.unwrap().profile, Some(1));
+    }
+
+    #[test]
+    fn an_unknown_profile_leaves_the_readings_available() {
+        for number in [2, 255] {
+            let mut watch = watch(&["1-2"]);
+            let mut report = made_up(FIRST);
+            accept(&mut watch, "1-2", &report);
+            report[0x082] = number;
+            hear(&mut watch, "1-2", &report);
+            let seen = described(&watch, "1-2");
+            assert!(seen.reading.is_empty());
+            assert_eq!(seen.aquaero4.unwrap().profile, Some(number));
+            assert_eq!(value(&watch, "12345-00001", "temp1"), Some(2870));
+        }
     }
 
     #[test]
@@ -670,6 +886,7 @@ mod tests {
         assert!(described(&watch, "1-2").reading.contains("stopped"));
         accept(&mut watch, "1-2", &made_up(FIRST));
         assert_eq!(described(&watch, "1-2").reading, "");
+        assert!(described(&watch, "1-2").aquaero4.unwrap().timer.is_some());
         hear(&mut watch, "1-2", &made_up(FIRST)[..20]);
         silent(&mut watch, "1-2");
         assert!(described(&watch, "1-2").reading.contains("understand"));
@@ -679,6 +896,7 @@ mod tests {
         assert_eq!(value(&watch, "12345-00001", "temp1"), None);
         assert!(described(&watch, "1-2").reading.contains("Another"));
         assert!(described(&watch, "1-2").aquaero4.unwrap().alarms.is_none());
+        assert!(described(&watch, "1-2").aquaero4.unwrap().timer.is_none());
         assert_eq!(value(&watch, "12345-00001", "alarms"), None);
         hear(&mut watch, "1-2", &made_up(SECOND));
         assert_eq!(value(&watch, "12345-00002", "temp1"), Some(2870));
@@ -688,6 +906,9 @@ mod tests {
         let seen = described(&watch, "1-2");
         assert_eq!(seen.serial, "");
         assert!(seen.reading.contains("serial number 0"));
+        let page = seen.aquaero4.unwrap();
+        assert!(page.timer.is_none());
+        assert!(page.flow_settings.is_none());
     }
 
     #[test]
@@ -710,7 +931,11 @@ mod tests {
         assert_eq!(value(&watch, "12345-00001", "temp1"), None);
         assert_eq!(value(&watch, "12345-00001", "fan1/speed"), None);
         for port in ["1-2", "1-7"] {
-            assert!(described(&watch, port).reading.contains("12345-00001"));
+            let seen = described(&watch, port);
+            assert!(seen.reading.contains("12345-00001"));
+            let page = seen.aquaero4.unwrap();
+            assert!(page.timer.is_none());
+            assert!(page.flow_settings.is_none());
         }
         assert!(watch.unit("12345-00001").is_err());
         watch.look(&[found("1-2")], true);

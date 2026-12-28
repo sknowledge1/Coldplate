@@ -2,11 +2,7 @@ use std::fmt;
 use std::str::FromStr;
 
 use super::{LedController, NAMES_REPORT_ID, NAMES_REPORT_LEN, SoftwareSensor};
-use crate::checksum::{report_checksum_is_valid, seal_report};
-use crate::octo::{MAX_NAME_LEN, NameError, NamesError};
-
-const FIRST_SLOT: usize = 0x003;
-const SLOT_LEN: usize = 24;
+use crate::names::{self, Slot, UnknownSlot};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum NameSlot {
@@ -32,6 +28,19 @@ const READINGS: [NameSlot; 7] = [
 ];
 
 impl NameSlot {
+    pub fn all() -> Vec<Self> {
+        let mut all: Vec<Self> = LedController::all().map(Self::LedController).collect();
+        all.extend(READINGS);
+        all.extend(SoftwareSensor::all().map(Self::SoftwareSensor));
+        all
+    }
+}
+
+impl Slot for NameSlot {
+    const REPORT_ID: u8 = NAMES_REPORT_ID;
+    const REPORT_LEN: &'static [usize] = &[NAMES_REPORT_LEN];
+    const STRUCTURE: Option<u16> = None;
+
     fn position(self) -> usize {
         match self {
             Self::LedController(controller) => 8 + controller.index(),
@@ -44,17 +53,6 @@ impl NameSlot {
             Self::WaterQuality => 22,
             Self::SoftwareSensor(sensor) => 24 + sensor.index(),
         }
-    }
-
-    fn offset(self) -> usize {
-        FIRST_SLOT + SLOT_LEN * self.position()
-    }
-
-    pub fn all() -> Vec<Self> {
-        let mut all: Vec<Self> = LedController::all().map(Self::LedController).collect();
-        all.extend(READINGS);
-        all.extend(SoftwareSensor::all().map(Self::SoftwareSensor));
-        all
     }
 }
 
@@ -74,104 +72,20 @@ impl fmt::Display for NameSlot {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ParseNameSlotError(String);
-
-impl fmt::Display for ParseNameSlotError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "there is nothing called {:?} to name", self.0)
-    }
-}
-
-impl std::error::Error for ParseNameSlotError {}
-
 impl FromStr for NameSlot {
-    type Err = ParseNameSlotError;
+    type Err = UnknownSlot;
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
-        let numbered = |prefix: &str| -> Option<usize> {
-            let digits = text.strip_prefix(prefix)?;
-            if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-                return None;
-            }
-            digits.parse().ok()
-        };
-        let slot = if let Some(slot) = READINGS.into_iter().find(|slot| slot.to_string() == text) {
-            Some(slot)
-        } else if let Some(number) = numbered("led") {
-            LedController::from_number(number).map(Self::LedController)
-        } else if let Some(number) = numbered("soft") {
-            SoftwareSensor::from_number(number).map(Self::SoftwareSensor)
-        } else {
-            None
-        };
-        slot.ok_or_else(|| ParseNameSlotError(text.to_string()))
+        names::find(Self::all(), text)
     }
 }
 
-#[derive(Clone, PartialEq, Eq)]
-pub struct Names {
-    report: Vec<u8>,
-}
-
-impl fmt::Debug for Names {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Names").finish_non_exhaustive()
-    }
-}
-
-impl Names {
-    pub fn from_report(report: &[u8]) -> Result<Self, NamesError> {
-        if report.len() != NAMES_REPORT_LEN {
-            return Err(NamesError::WrongLength {
-                expected: NAMES_REPORT_LEN,
-                found: report.len(),
-            });
-        }
-        if report[0] != NAMES_REPORT_ID {
-            return Err(NamesError::WrongReportId {
-                expected: NAMES_REPORT_ID,
-                found: report[0],
-            });
-        }
-        if !report_checksum_is_valid(report) {
-            return Err(NamesError::WrongChecksum);
-        }
-        Ok(Self {
-            report: report.to_vec(),
-        })
-    }
-
-    pub fn as_report(&self) -> &[u8] {
-        &self.report
-    }
-
-    pub fn get(&self, slot: NameSlot) -> String {
-        self.report[slot.offset()..slot.offset() + SLOT_LEN]
-            .iter()
-            .take_while(|&&byte| byte != 0)
-            .map(|&byte| char::from(byte))
-            .collect()
-    }
-
-    pub fn set(&mut self, slot: NameSlot, name: &str) -> Result<(), NameError> {
-        if let Some(character) = name.chars().find(|c| !(' '..='~').contains(c)) {
-            return Err(NameError::UnsupportedCharacter(character));
-        }
-        if name.len() > MAX_NAME_LEN {
-            return Err(NameError::TooLong { length: name.len() });
-        }
-        let field = &mut self.report[slot.offset()..slot.offset() + SLOT_LEN];
-        field.fill(0);
-        field[..name.len()].copy_from_slice(name.as_bytes());
-        seal_report(&mut self.report);
-        Ok(())
-    }
-}
+pub type Names = names::Names<NameSlot>;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::checksum::{report_checksum_is_valid, seal_report};
 
     #[test]
     fn stores_a_name_zero_padded_in_the_slot_recorded_for_it() {
@@ -187,7 +101,8 @@ mod tests {
             (NameSlot::Internal, 0x183),
             (soft(8), 0x2EB),
         ] {
-            assert_eq!(slot.offset(), offset, "{slot}");
+            names.set(slot, "Loop").unwrap();
+            assert_eq!(&names.as_report()[offset..offset + 4], b"Loop", "{slot}");
         }
 
         names.set(NameSlot::Internal, "Cold Point").unwrap();

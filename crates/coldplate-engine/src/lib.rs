@@ -7,6 +7,7 @@ pub mod aquaero4;
 pub mod aquastream;
 pub mod aquastream_xt;
 pub mod audio;
+mod boards;
 mod capture;
 pub mod collector;
 pub mod config;
@@ -58,7 +59,7 @@ mod threads;
 mod tray;
 pub mod typed;
 pub mod update;
-mod usb_readings;
+pub mod usb_readings;
 pub mod web;
 mod wifi;
 

@@ -7,7 +7,7 @@ use coldplate_proto::aquaero;
 use coldplate_proto::quadro::{SoftwareSensor, SoftwareValues, Temperature};
 use coldplate_proto::{aquastream, aquastream_xt, d5next, devices, highflow, highflow_usb, quadro};
 
-use crate::readings::Source;
+use crate::readings::{Family, Source};
 
 use super::assistant::Reached;
 use super::{Outcome, Session, loops};
@@ -314,18 +314,18 @@ impl Session {
                     }
                     d5next::USB_PRODUCT_ID | aquastream::USB_PRODUCT_ID => {
                         let source = if product == d5next::USB_PRODUCT_ID {
-                            Source::d5next(serial)
+                            Family::D5_NEXT.source(serial)
                         } else {
-                            Source::aquastream(serial)
+                            Family::AQUASTREAM.source(serial)
                         };
                         usb(&source, "pump/speed", true);
                         usb(&source, "flow", false);
                     }
                     aquastream_xt::USB_PRODUCT_ID => {
-                        usb(&Source::aquastream_xt(serial), "pump/speed", true);
+                        usb(&Family::AQUASTREAM_XT.source(serial), "pump/speed", true);
                     }
                     highflow_usb::USB_PRODUCT_ID if model != GENERIC_MPS => {
-                        usb(&Source::highflow_usb(serial), "flow", false);
+                        usb(&Family::HIGHFLOW_USB.source(serial), "flow", false);
                     }
                     _ => {}
                 }

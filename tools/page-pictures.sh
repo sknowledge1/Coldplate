@@ -95,6 +95,7 @@ for page in $pages; do
         aquaero4-sensors) args=(--page sensors --other 13 --size 1350x1080) ;;
         aquaero4-controllers) args=(--page controllers --other 13 --size 1350x880) ;;
         aquaero4-alarms) args=(--page alarms --other 13 --size 1350x1080) ;;
+        timer|aquaero4-timer) page=aquaero4-timer; args=(--page timer --other 13 --size 1350x950) ;;
         aquaero4-aquabus) args=(--page aquabus --other 13 --size 1350x880) ;;
         aquaero4-details) args=(--page system --other 13 --size 1350x850) ;;
         aquaero4-overview) args=(--page overview --other 13 --size 1350x910) ;;
