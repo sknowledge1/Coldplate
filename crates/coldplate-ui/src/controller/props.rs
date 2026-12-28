@@ -224,7 +224,7 @@ pub fn icon_chosen(text: &str) -> Option<String> {
     }
 }
 
-fn same(a: &PropRow, b: &PropRow) -> bool {
+pub fn same(a: &PropRow, b: &PropRow) -> bool {
     a.key == b.key
         && a.label == b.label
         && a.kind == b.kind
@@ -242,6 +242,14 @@ fn same(a: &PropRow, b: &PropRow) -> bool {
 }
 
 pub fn sync_props(model: &VecModel<PropRow>, rows: Vec<PropRow>) {
+    sync_rows(model, rows, same);
+}
+
+pub fn sync_rows<T: Clone + 'static>(
+    model: &VecModel<T>,
+    rows: Vec<T>,
+    same: impl Fn(&T, &T) -> bool,
+) {
     if model.row_count() != rows.len() {
         model.set_vec(rows);
         return;

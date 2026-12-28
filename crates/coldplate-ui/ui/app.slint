@@ -618,7 +618,7 @@ export component AppWindow inherits Window {
                                     spacing: 5px;
                                     NavHeader {
                                         text: other.device.name;
-                                        pending: other.selected && (other.device.quadro ? App.saving-setup : other.device.farbwerk && App.farbwerk.saving);
+                                        pending: other.selected && (other.device.quadro ? App.saving-setup : other.device.farbwerk ? App.farbwerk.saving : other.device.highflow && App.flow-setup.saving);
                                         subtitle: other.device.usb-port == "" ? "" : @tr("USB port {}", other.device.usb-port);
                                         expandable: other.device.expandable;
                                         expanded: other.device.expanded;
