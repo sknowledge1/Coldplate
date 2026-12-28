@@ -109,6 +109,7 @@ fn device_pages(product: u16) -> &'static [(crate::DeviceView, &'static str)] {
             (DeviceView::Missing, TIMER),
             (DeviceView::Missing, DATA_LOG),
             (DeviceView::Missing, AQUABUS),
+            (DeviceView::Names, NAMES),
             (DeviceView::Details, SYSTEM),
         ],
         devices::AQUAERO_4 => &[
@@ -699,7 +700,8 @@ impl Controller {
                 } else if device.expanded
                     && !device.hwmon
                     && (!matches!(view, crate::DeviceView::Names | crate::DeviceView::Rgbpx)
-                        || device.quadro)
+                        || device.quadro
+                        || (device.aquaero && view == crate::DeviceView::Names))
                 {
                     view
                 } else {

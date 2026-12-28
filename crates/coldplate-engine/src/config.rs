@@ -164,6 +164,8 @@ struct File {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     device_descriptions: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    aquaero_names: BTreeMap<String, coldplate_ipc::aquaero::Names>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pump_outputs: BTreeMap<String, BTreeMap<String, bool>>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     led_screen: BTreeMap<String, BTreeMap<String, ScreenArea>>,
@@ -189,16 +191,17 @@ struct File {
     old_rules: Vec<OldRule>,
 }
 
-const SETTINGS_VERSION: u32 = 11;
+const SETTINGS_VERSION: u32 = 12;
 
 const NEWER_COPY: &str = "newer-settings";
 
 impl File {
-    const KEYS: [&str; 12] = [
+    const KEYS: [&str; 13] = [
         "quadro_feeds",
         "aquaero_feeds",
         "software_sensors",
         "device_descriptions",
+        "aquaero_names",
         "pump_outputs",
         "led_sound",
         "led_screen",
@@ -230,6 +233,7 @@ pub struct Config {
     pub software_sensors: [Option<String>; SoftwareSensor::COUNT],
     pub software_scaling: [SensorScaling; SoftwareSensor::COUNT],
     pub descriptions: BTreeMap<String, String>,
+    pub aquaero_names: BTreeMap<String, coldplate_ipc::aquaero::Names>,
     pub pump_marks: BTreeMap<String, BTreeMap<u8, bool>>,
     pub screen_areas: BTreeMap<String, BTreeMap<u8, ScreenArea>>,
     pub sound_sources: BTreeMap<String, BTreeMap<u8, SoundInputs>>,
@@ -609,6 +613,12 @@ impl Config {
                 .collect(),
             service: file.service.settings,
             descriptions: file.device_descriptions,
+            aquaero_names: file
+                .aquaero_names
+                .into_iter()
+                .map(|(serial, names)| (serial, names.tidied()))
+                .filter(|(_, names)| !names.is_empty())
+                .collect(),
             pump_marks: file
                 .pump_outputs
                 .into_iter()
@@ -808,6 +818,7 @@ impl Config {
                 .filter(|(_, text)| !text.is_empty())
                 .map(|(serial, text)| (serial.clone(), text.clone()))
                 .collect(),
+            aquaero_names: self.aquaero_names.clone(),
             pump_outputs: self
                 .pump_marks
                 .iter()

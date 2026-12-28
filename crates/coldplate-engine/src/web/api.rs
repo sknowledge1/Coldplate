@@ -418,7 +418,11 @@ fn item(info: &ValueInfo, seen: &Seen, device: Option<&str>) -> Option<Item> {
         Source::Host(_)
             if info.id.starts_with("host/virtual/")
                 || info.id.starts_with("host/input/")
-                || info.id.starts_with("host/remote/") =>
+                || info.id.starts_with("host/remote/")
+                || info
+                    .id
+                    .strip_prefix("host/")
+                    .is_some_and(|id| crate::aquaero::has_own_name(id, &info.name)) =>
         {
             info.name.clone()
         }
@@ -1661,5 +1665,29 @@ mod tests {
         assert!(answer.starts_with("HTTP/1.1 403 Forbidden\r\n"));
         assert!(!answer.contains("X-Coldplate-Signature"));
         assert!(answer.ends_with("\r\n\r\n{\"ok\":false,\"code\":\"switched-off\"}"));
+    }
+
+    #[test]
+    fn home_assistant_gets_the_own_name_of_an_aquaero_sensor_under_the_same_id() {
+        let entry = |name: &str| {
+            let mut seen = Seen::default();
+            seen.host = vec![HostSensorInfo {
+                id: "aquaero-usb/0123456789abcdef/temp1".into(),
+                name: name.into(),
+                unit: Unit::Celsius,
+                folder: Vec::new(),
+            }];
+            let infos = values::catalogue(&seen.host, None, &seen.fed_by);
+            let info = infos
+                .iter()
+                .find(|info| info.id == "host/aquaero-usb/0123456789abcdef/temp1")
+                .unwrap();
+            item(info, &seen, None).unwrap().entry
+        };
+        let original = crate::aquaero::label("temp1").unwrap();
+        assert_eq!(entry(&original)["name"], Value::Null);
+        let own = format!("CPU Radiator ({original})");
+        assert_eq!(entry(&own)["name"], own);
+        assert_eq!(entry(&own)["id"], entry(&original)["id"]);
     }
 }

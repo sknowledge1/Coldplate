@@ -1,0 +1,64 @@
+import { App, OtherDevice } from "state.slint";
+import { Theme } from "theme.slint";
+import { Panel, SelectableText, TextField } from "widgets.slint";
+
+component Label inherits SelectableText {
+    font-size: 12px;
+    wrap: word-wrap;
+    vertical-alignment: center;
+}
+
+export component OwnNameField inherits HorizontalLayout {
+    in property <string> key;
+    in property <string> label;
+    in property <string> name;
+    in property <length> label-width: 155px;
+    spacing: 15px;
+    alignment: start;
+    min-height: 25px;
+    Label { width: root.label-width; text: root.label; }
+    VerticalLayout {
+        alignment: center;
+        TextField {
+            label: @tr("Name of {}", root.label);
+            max-length: 60;
+            enabled: App.service-connected;
+            value: root.name;
+            edited(text) => { App.name-aquaero(root.key, text); }
+        }
+    }
+}
+
+export component KeptHere inherits Label {
+    color: Theme.text-dim;
+    text: App.can-name-aquaero ? @tr("Coldplate keeps these names for this aquaero. They do not change the names stored on the aquaero. Leave a name empty to use the original one.")
+        : @tr("Update the Coldplate service to give this aquaero your own names.");
+}
+
+export component AquaeroNamesPage inherits Panel {
+    in property <OtherDevice> device;
+    in property <bool> narrow;
+    title: @tr("Names");
+    if root.device.serial != "": KeptHere { }
+    if root.device.serial == "": Label {
+        color: Theme.text-dim;
+        text: @tr("This aquaero reports no serial number, so Coldplate cannot keep names for it.");
+    }
+    if App.can-name-aquaero: VerticalLayout {
+        spacing: 7px;
+        for row in App.aquaero-names: VerticalLayout {
+            if row.heading != "": Label {
+                height: 30px;
+                text: row.heading;
+                color: Theme.text-dim;
+                font-weight: 600;
+            }
+            OwnNameField {
+                label-width: root.narrow ? 110px : 190px;
+                key: row.key;
+                label: row.label;
+                name: row.name;
+            }
+        }
+    }
+}

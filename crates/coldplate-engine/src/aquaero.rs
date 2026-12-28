@@ -86,6 +86,14 @@ pub fn slot(key: &str) -> Option<Slot> {
     SLOTS.get(key).copied()
 }
 
+pub(crate) fn has_own_name(id: &str, name: &str) -> bool {
+    let slot = id.strip_prefix("aquaero/").or_else(|| {
+        let (_, slot) = id.strip_prefix("aquaero-usb/")?.split_once('/')?;
+        Some(slot)
+    });
+    slot.and_then(label).is_some_and(|label| label != name)
+}
+
 pub fn label(key: &str) -> Option<String> {
     slot(key).map(Slot::name)
 }

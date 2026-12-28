@@ -1,4 +1,4 @@
-use coldplate_ipc::aquaero::{Curve, Snapshot, StartChange, StartEdit, parse_start};
+use coldplate_ipc::aquaero::{Curve, Names, Snapshot, StartChange, StartEdit, parse_start};
 use coldplate_ipc::i18n::{tr, trf};
 use slint::{ComponentHandle, SharedString};
 
@@ -82,14 +82,14 @@ pub(super) fn undo(snapshot: &Snapshot) -> Option<StartChange> {
         .filter(|change| snapshot.check_start_change(*change).is_ok())
 }
 
-pub(super) fn result(change: StartChange, source: u16, fahrenheit: bool) -> String {
+pub(super) fn result(change: StartChange, source: u16, fahrenheit: bool, names: &Names) -> String {
     // i18n: {0} is a curve's number, {1} a temperature, {2} lists fans
     trf(
         "Curve {0} reads back with a start temperature of {1}. Check {2} under Outputs. The settings may change after a restart.",
         &[
             &change.curve,
             &degrees(source, change.hundredths, fahrenheit),
-            &aquabus::group_names(change.outputs, change.aquabus),
+            &aquabus::group_names(change.outputs, change.aquabus, names),
         ],
     )
 }

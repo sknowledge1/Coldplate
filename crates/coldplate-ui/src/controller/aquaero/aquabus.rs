@@ -1,4 +1,4 @@
-use coldplate_ipc::aquaero::{Control, Snapshot};
+use coldplate_ipc::aquaero::{Control, Names, Snapshot};
 use coldplate_ipc::i18n::trf;
 use coldplate_proto::aquaero::{AQUABUS_FAN_COUNT, OUTPUT_COUNT};
 use slint::SharedString;
@@ -47,6 +47,7 @@ pub(super) fn curve_on_bus(snapshot: &Snapshot, curve: u16) -> bool {
 pub(super) fn group_names(
     outputs: [bool; OUTPUT_COUNT],
     aquabus: [bool; AQUABUS_FAN_COUNT],
+    names: &Names,
 ) -> String {
     let slots: Vec<u8> = outputs
         .iter()
@@ -54,7 +55,7 @@ pub(super) fn group_names(
         .zip(1..)
         .filter_map(|(&used, slot)| used.then_some(slot))
         .collect();
-    slot_names(&slots)
+    slot_names(&slots, names)
 }
 
 pub(super) fn edit_slots(edit: Edit) -> [bool; AQUABUS_FAN_COUNT] {

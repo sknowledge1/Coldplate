@@ -1946,6 +1946,7 @@ impl Service {
             && let Some(event) = self.session.stamp_aquaero(&serial)
         {
             self.hub.broadcast(&[event]);
+            self.tell_hardware();
         }
         let shown = self.aquaero.key(monitor.aquaero);
         for problem in shown.problems(&self.aquaero_shown) {

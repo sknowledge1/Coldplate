@@ -23,22 +23,23 @@ one aquaero 6 PRO, **no change was ever tried on real hardware**. See [what was 
   what a slot drives, nor see aquabus pumps, alarms, LEDs, relays or power outputs that use a sensor, nor
   predict a fan's output after a move to another controller.
 - Higher curve or target temperatures can delay cooling.
-- Flow 2 also reads zero while its input is switched off.
+- Flow 2 also reads zero while its input is off.
+- **Names** you give stay in Coldplate, not the aquaero.
 - Preset and PID target files need the same aquaero, firmware, controller, fan and mode, a PID target also
   the same source with a live reading.
 
 **Start of a curve.** After an aquaero restart a curve can hold its fans at 0 % until its temperature has
-passed **Start**, also at a software sensor's fallback. By the manual this also happens each time a curve
-that begins at 0 % has cooled down to 0 %. On one unit the fans
+passed **Start**, also at a software sensor's fallback. By the manual, so does a curve that begins
+at 0 %, each time it has cooled to 0 %. On one unit the fans
 [stood still](aquaero-protocol.md#curve-2-after-a-restart) until the sensor fell to the first point. A
 higher **Start** keeps them off longer. Set it below the fallback, not equal to it. Look at the fans after
-the change and after the next restart.
+the change and the next restart.
 
 **Timeout and fallback.** Without a new value within the timeout, fans and pumps that read the sensor follow
 its fallback. A low fallback or long timeout may delay cooling. Check that the fallback keeps every output
-safe: outputs already on it may change at once. 30 to 3600 s and 0 to 100 °C are Coldplate's own limits.
+safe: outputs already on it may change at once. 30 to 3600 s and 0 to 100 °C are Coldplate's limits.
 
-**Sending to a software sensor.** Start with one that no pump depends on.
+**Sending to a software sensor.** Start with one no pump depends on.
 
 1. Close other programs that send values. Each report replaces all eight.
 2. The aquaero takes every value as °C, −327.66 to 327.66, a plain number or fan speed too.
@@ -48,7 +49,7 @@ safe: outputs already on it may change at once. 30 to 3600 s and 0 to 100 °C ar
 
 A stopped fan still counts as a reading, 0 rpm. When the service stops or every reading is missing, nothing
 is sent: the aquaero should keep the last values until the timeout, then use the fallback. If only some are
-lost, the others go on, and on one 6 PRO the lost one kept its value until its own timeout. If the aquaero is
+lost, the others go on. On one 6 PRO the lost one kept its value until its timeout. If the aquaero is
 unplugged, remove the source under **Unavailable Controllers**.
 
 ## aquaero 4

@@ -17,6 +17,7 @@ import { Aquaero4TimerPage } from "aquaero4-timer.slint";
 import { Aquaero4Aquabus, Aquaero4Controllers, Aquaero4FlowPanel, Aquaero4Profiles } from "aquaero4.slint";
 import { PageArea } from "workflow-lighting.slint";
 import { AquaeroDraft } from "aquaero-parts.slint";
+import { AquaeroNamesPage } from "aquaero-names.slint";
 import { AquaeroFollow } from "aquaero-follow.slint";
 import { Aquaero4NamesPanel, Aquaero4Outcome, Aquaero4OutcomePanel, Aquaero4Review } from "aquaero4-names.slint";
 import { QuadroSetup } from "quadro-fans.slint";
@@ -182,7 +183,7 @@ export component OtherDevicePage inherits Rectangle {
     scroller := PageScroll {
         y: 0px;
         height: parent.height - (root.unsaved ? root.bar : 0px);
-        if App.other-view != DeviceView.details && !root.pump-settings && !root.xt-views && !root.usb-readings && !root.showing && ((App.other-view != DeviceView.display && App.other-view != DeviceView.standby && App.other-view != DeviceView.aquabus && App.other-view != DeviceView.usb-current && (App.other-view != DeviceView.alarms || root.device.aquaero4) && !((root.device.highflow || root.device.farbwerk) && App.other-view == DeviceView.rgbpx) && !(root.device.highflow && App.other-view == DeviceView.names)) || !App.service-connected): Panel {
+        if App.other-view != DeviceView.details && !root.pump-settings && !root.xt-views && !root.usb-readings && !root.showing && ((App.other-view != DeviceView.display && App.other-view != DeviceView.standby && App.other-view != DeviceView.aquabus && App.other-view != DeviceView.usb-current && (App.other-view != DeviceView.alarms || root.device.aquaero4) && !((root.device.highflow || root.device.farbwerk) && App.other-view == DeviceView.rgbpx) && !((root.device.highflow || root.device.aquaero) && App.other-view == DeviceView.names)) || !App.service-connected): Panel {
             title: @tr("Live Readings");
             Label { text: root.silence; }
         }
@@ -201,6 +202,11 @@ export component OtherDevicePage inherits Rectangle {
         if root.device.aquaero4 && root.showing && App.other-view == DeviceView.profiles: Aquaero4Profiles {
             profile: root.device.aquaero4-page.profile;
             room: root.width - 2 * Theme.page-margin;
+        }
+
+        if root.device.aquaero && App.service-connected && App.other-view == DeviceView.names: AquaeroNamesPage {
+            device: root.device;
+            narrow: root.width < 560px + 2 * Theme.page-margin;
         }
 
         if root.aquaero-pages: AquaeroPages {

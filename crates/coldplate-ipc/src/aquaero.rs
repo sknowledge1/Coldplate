@@ -11,6 +11,7 @@ use crate::i18n::{tr, trf};
 mod aquabus;
 mod feeds;
 mod moves;
+mod names;
 mod software;
 mod start;
 
@@ -19,6 +20,7 @@ use aquabus::{Fans, no_slots};
 
 pub use feeds::{Feeds, Sent};
 pub use moves::{ControllerChange, ControllerEdit, control_id};
+pub use names::{LONGEST_NAME, Names, control_key, source_slot};
 pub use software::{SoftwareChange, SoftwareEdit};
 pub use start::{StartChange, StartEdit, parse_start};
 

@@ -35,7 +35,7 @@ fn upgrade_resets_custom_start_delay_once() {
 
 #[test]
 fn settings_saved_by_released_versions_still_open() {
-    for release in [6, 10, 11] {
+    for release in [6, 10, 11, 12] {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("engine.toml");
         fs::write(&path, ENGINE).unwrap();
@@ -53,4 +53,21 @@ fn settings_saved_by_released_versions_still_open() {
         assert_eq!(names, ["Warmest water", "Warm water"]);
         assert_eq!(play.profiles.rules[0].profile, 2);
     }
+}
+
+#[test]
+fn a_damaged_aquaero_name_does_not_stop_the_settings_from_opening() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("engine.toml");
+    let text = "[aquaero_names.55555-00001]\ntemp1 = \" Water \"\nfan99 = \"Gone\"\nfan1 = \" \"\n[aquaero_names.55555-00002]\nrelay = \"Gone\"\n";
+    let config = Config::load_from(&path, text).unwrap();
+    assert_eq!(config.aquaero_names.len(), 1);
+    let names = &config.aquaero_names["55555-00001"];
+    assert_eq!(names.own("temp1"), Some("Water"));
+    assert_eq!(names.own("fan1"), None);
+    config.save(&path).unwrap();
+    assert_eq!(
+        Config::load(&path).unwrap().aquaero_names,
+        config.aquaero_names
+    );
 }

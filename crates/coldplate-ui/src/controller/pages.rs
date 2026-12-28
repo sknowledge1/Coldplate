@@ -1753,11 +1753,11 @@ impl Controller {
                 && AQUAERO_ROWS.into_iter().any(|row| row.contains(&key))
             {
                 // i18n: the number of a temperature input on an aquaero
-                trf("Input {0}", &[&number])
+                self.own_reading(id, trf("Input {0}", &[&number]))
             } else if let Some(label) = label {
                 label.to_owned()
             } else {
-                coldplate_engine::aquaero::label(key)?
+                self.own_reading(id, coldplate_engine::aquaero::label(key)?)
             };
             return Some(format!("{title} · {}", &device[..6]));
         }
@@ -3491,6 +3491,7 @@ impl Controller {
         }
         row.kind = 3;
         let label = device_speed(&element.value)
+            .map(|channel| self.own_reading(&element.value, channel))
             .and_then(|channel| self.device_title(&element.value, Some(&channel)));
         let title = label
             .as_deref()
