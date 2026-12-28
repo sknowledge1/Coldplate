@@ -576,7 +576,7 @@ mod tests {
             vec![edit("flow", "bad\nname")],
             vec![edit("fan1", "Front")],
             vec![edit("led8", "123456789012345678901234")],
-            vec![edit("sensor2", "In"), edit("sensor02", "Out")],
+            vec![edit("sensor2", "In"), edit("sensor2", "Out")],
         ] {
             assert!(renamed(&before, &rejected).is_err());
         }

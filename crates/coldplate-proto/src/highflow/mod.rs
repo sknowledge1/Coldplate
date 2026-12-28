@@ -8,7 +8,7 @@ mod setting;
 mod settings;
 mod status;
 
-pub use names::{NameSlot, Names, ParseNameSlotError};
+pub use names::{NameSlot, Names};
 pub use setting::{
     Alarm, Kind, LED_SOURCES, ParseSettingError, Setting, SignalOutput, USB_SPEC_LIMIT, strip_leds,
 };
