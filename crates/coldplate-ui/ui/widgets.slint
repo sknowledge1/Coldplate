@@ -387,6 +387,7 @@ export component SelectableText inherits TouchArea {
     in property <TextWrap> wrap: no-wrap;
     in property <string> font-family;
     in property <length> letter-spacing;
+    in property <bool> own-keys;
     mouse-cursor: MouseCursor.text;
     accessible-role: AccessibleRole.text;
     accessible-label: root.text;
@@ -414,7 +415,7 @@ export component SelectableText inherits TouchArea {
         selection-background-color: Theme.selection;
         selection-foreground-color: Theme.selection-text;
         accessible-role: none;
-        key-pressed(event) => { PageKeys.inside ? PageKeys.press(event) : reject }
+        key-pressed(event) => { PageKeys.inside && !root.own-keys ? PageKeys.press(event) : reject }
         changed has-focus => {
             if !self.has-focus {
                 self.clear-selection();
