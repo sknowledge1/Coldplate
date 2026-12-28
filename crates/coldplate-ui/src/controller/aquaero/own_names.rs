@@ -4,7 +4,7 @@ use coldplate_engine::readings::Source;
 use coldplate_ipc::aquaero::{Control, Names, control_key};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{AQUAERO_NAMES_SINCE, Request};
-use slint::{ComponentHandle, Model, ModelRc, VecModel};
+use slint::{Model, ModelRc, VecModel};
 
 use super::{controls, moves};
 use crate::controller::{Awaiting, Controller};
@@ -64,20 +64,10 @@ impl Controller {
         self.refresh_other_readings();
     }
 
-    pub(in crate::controller) fn name_aquaero(&mut self, key: &str, name: &str) {
-        let Some(window) = self.window.upgrade() else {
-            return;
-        };
-        let app = window.global::<App>();
-        let selected = usize::try_from(app.get_other_selected())
-            .ok()
-            .and_then(|index| app.get_other_devices().row_data(index));
-        let Some(device) = selected.filter(|d| d.aquaero && !d.serial.is_empty()) else {
-            return;
-        };
+    pub(in crate::controller) fn name_aquaero(&mut self, serial: &str, key: &str, name: &str) {
         self.send(
             Request::SetAquaeroName {
-                serial: device.serial.to_string(),
+                serial: serial.to_owned(),
                 key: key.to_owned(),
                 name: name.to_owned(),
             },
@@ -138,6 +128,7 @@ impl Controller {
         for (key, label) in items {
             let heading = group(&key);
             rows.push(AquaeroName {
+                serial: device.serial.clone(),
                 heading: if heading == last {
                     Default::default()
                 } else {
@@ -150,9 +141,32 @@ impl Controller {
             last = heading;
         }
         let shown = app.get_aquaero_names();
-        if !shown.iter().eq(rows.iter().cloned()) {
-            app.set_aquaero_names(ModelRc::new(VecModel::from(rows)));
+        match shown.as_any().downcast_ref::<VecModel<AquaeroName>>() {
+            Some(model) if shown.iter().all(|row| row.serial == device.serial) => {
+                keep_fields(model, rows);
+            }
+            _ => app.set_aquaero_names(ModelRc::new(VecModel::from(rows))),
         }
+    }
+}
+
+fn keep_fields(model: &VecModel<AquaeroName>, rows: Vec<AquaeroName>) {
+    let count = rows.len();
+    for (index, row) in rows.into_iter().enumerate() {
+        while model
+            .row_data(index)
+            .is_some_and(|old| Names::place(&old.key) < Names::place(&row.key))
+        {
+            model.remove(index);
+        }
+        match model.row_data(index) {
+            Some(old) if old == row => {}
+            Some(old) if old.key == row.key => model.set_row_data(index, row),
+            _ => model.insert(index, row),
+        }
+    }
+    while model.row_count() > count {
+        model.remove(count);
     }
 }
 

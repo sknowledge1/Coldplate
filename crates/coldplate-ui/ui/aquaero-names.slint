@@ -1,4 +1,4 @@
-import { App, OtherDevice } from "state.slint";
+import { App, AquaeroName, OtherDevice } from "state.slint";
 import { Theme } from "theme.slint";
 import { Panel, SelectableText, TextField } from "widgets.slint";
 
@@ -9,10 +9,8 @@ component Label inherits SelectableText {
 }
 
 export component OwnNameField inherits HorizontalLayout {
-    in property <string> key;
-    in property <string> label;
-    in property <string> name;
-    in property <string> shown: root.label;
+    in property <AquaeroName> entry;
+    in property <string> shown: root.entry.label;
     in property <length> label-width: 155px;
     spacing: 15px;
     alignment: start;
@@ -21,11 +19,11 @@ export component OwnNameField inherits HorizontalLayout {
     VerticalLayout {
         alignment: center;
         TextField {
-            label: @tr("Name of {}", root.label);
+            label: @tr("Name of {}", root.entry.label);
             max-length: 60;
             enabled: App.service-connected;
-            value: root.name;
-            edited(text) => { App.name-aquaero(root.key, text); }
+            value: root.entry.name;
+            edited(text) => { App.name-aquaero(root.entry.serial, root.entry.key, text); }
         }
     }
 }
@@ -56,9 +54,7 @@ export component AquaeroNamesPage inherits Panel {
             }
             OwnNameField {
                 label-width: root.narrow ? 110px : 190px;
-                key: row.key;
-                label: row.label;
-                name: row.name;
+                entry: row;
             }
         }
     }

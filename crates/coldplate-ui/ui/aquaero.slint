@@ -815,10 +815,8 @@ component FanDetails inherits VerticalLayout {
         if !self.folded: VerticalLayout {
             for row in App.aquaero-names: VerticalLayout {
                 if row.key == "fan\{root.fan.number}": OwnNameField {
-                    key: row.key;
-                    label: row.label;
+                    entry: row;
                     shown: @tr("Name of {}", row.label);
-                    name: row.name;
                 }
                 if row.key == "fan\{root.fan.number}": KeptHere { }
             }

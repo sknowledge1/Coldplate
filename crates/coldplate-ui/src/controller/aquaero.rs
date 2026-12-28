@@ -2049,6 +2049,12 @@ impl Controller {
                     self.problem(&message);
                 }
                 self.show_aquaero();
+                if let Some(window) = self.window.upgrade() {
+                    let app = window.global::<App>();
+                    let selected = usize::try_from(app.get_other_selected()).ok();
+                    let device = selected.and_then(|at| app.get_other_devices().row_data(at));
+                    self.show_aquaero_names(&app, device.as_ref());
+                }
             }
             Ok(_) => {
                 self.aquaero_failure(query, tr("The aquaero changed. Read the settings again."))

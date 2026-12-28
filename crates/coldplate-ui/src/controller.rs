@@ -894,8 +894,8 @@ impl Controller {
                 &value
             )
         );
-        connect!(c, app, on_name_aquaero, |this, key, name| this
-            .name_aquaero(&key, &name));
+        connect!(c, app, on_name_aquaero, |this, serial, key, name| this
+            .name_aquaero(&serial, &key, &name));
         connect!(c, app, on_review_aquaero_start, |this, curve, value| this
             .review_aquaero_start(curve, &value));
         connect!(

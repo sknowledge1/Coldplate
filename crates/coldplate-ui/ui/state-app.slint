@@ -166,7 +166,7 @@ export global App {
     callback review-aquaero-start(curve: int, value: string) -> string;
     in property <bool> can-name-aquaero;
     in property <[AquaeroName]> aquaero-names;
-    callback name-aquaero(key: string, name: string);
+    callback name-aquaero(serial: string, key: string, name: string);
     in property <bool> can-edit-aquaero-software;
     callback review-aquaero-software(sensor: int, fallback: int, timeout: int);
     callback apply-aquaero(fan-only: bool, slots-checked: bool);
