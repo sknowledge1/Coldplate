@@ -4,7 +4,7 @@ use std::str::FromStr;
 use super::{CalibrationPoint, Chart, LedController, Page};
 use crate::octo::{
     Effect, FieldLayout, LED_RECORD_LEN, LED_SOURCE_NONE, LedField, ParseValueError,
-    format_decimal, parse_decimal,
+    format_decimal, numbered, parse_decimal,
 };
 
 pub(crate) const LED_RECORDS_OFFSET: usize = 0x05C;
@@ -603,14 +603,6 @@ impl Setting {
         all.extend([Self::AlarmStartupDelay, Self::SignalOutput]);
         all
     }
-}
-
-fn numbered(text: &str, prefix: &str) -> Option<usize> {
-    let digits = text.strip_prefix(prefix)?;
-    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    digits.parse().ok()
 }
 
 impl fmt::Display for Setting {

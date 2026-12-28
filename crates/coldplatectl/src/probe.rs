@@ -191,7 +191,7 @@ fn describe_device(
     const UNUSED: &str = "carries the reports\n";
     if node.product_id == AQUAERO
         && node.node.is_none()
-        && let Some(number) = coldplate_device::aquaero::interface_number(&node.usb_interface)
+        && let Some(number) = coldplate_device::hidraw::interface_number(&node.usb_interface)
         && number != USB_INTERFACE
     {
         if !report.ends_with(UNUSED) {

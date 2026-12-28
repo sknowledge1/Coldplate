@@ -1,6 +1,7 @@
 use std::fmt;
 
 use super::index::LedController;
+use super::setting::numbered_index;
 
 pub const LED_RECORDS_OFFSET: usize = 0x307;
 pub const LED_RECORD_LEN: usize = 70;
@@ -167,12 +168,6 @@ impl LedField {
     }
 
     pub(crate) fn parse(parts: &[&str]) -> Option<Self> {
-        let numbered = |text: &str, prefix: &str, count: usize| {
-            let digits = text.strip_prefix(prefix)?;
-            let number: usize = digits.parse().ok()?;
-            (digits.bytes().all(|b| b.is_ascii_digit()) && (1..=count).contains(&number))
-                .then(|| (number - 1) as u8)
-        };
         Some(match parts {
             ["strip"] => Self::Strip,
             ["first-led"] => Self::FirstLed,
@@ -190,9 +185,9 @@ impl LedField {
             ["brightness-to"] => Self::BrightnessTo,
             ["brightness-at-from"] => Self::BrightnessAtFrom,
             ["brightness-at-to"] => Self::BrightnessAtTo,
-            [parameter] => Self::Parameter(numbered(parameter, "p", PARAMETER_COUNT)?),
+            [parameter] => Self::Parameter(numbered_index(parameter, "p", PARAMETER_COUNT)?),
             [colour, part] => {
-                let colour = numbered(colour, "colour", COLOUR_COUNT)?;
+                let colour = numbered_index(colour, "colour", COLOUR_COUNT)?;
                 match *part {
                     "hue" => Self::Hue(colour),
                     "saturation" => Self::Saturation(colour),

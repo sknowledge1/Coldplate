@@ -1,6 +1,6 @@
 use super::index::{LedController, SoftwareSensor};
 use super::status::Temperature;
-use crate::checksum::crc16_usb;
+use crate::checksum::seal_report;
 
 const SOFTWARE_SENSOR_SELECTOR: u8 = 0x04;
 const SOFTWARE_SENSOR_PACKET_LEN: usize = 51;
@@ -60,8 +60,7 @@ pub fn software_sensor_packet(
         packet[1 + 2 * index..3 + 2 * index].copy_from_slice(&raw.to_be_bytes());
         packet[33 + index] = unit;
     }
-    let checksum = crc16_usb(&packet[1..SOFTWARE_SENSOR_PACKET_LEN - 2]);
-    packet[SOFTWARE_SENSOR_PACKET_LEN - 2..].copy_from_slice(&checksum.to_be_bytes());
+    seal_report(&mut packet);
     packet
 }
 
@@ -122,8 +121,7 @@ pub fn override_packet(overrides: &[Override; OVERRIDE_CHANNELS]) -> [u8; OVERRI
             packet[at..at + 2].copy_from_slice(&word.to_be_bytes());
         }
     }
-    let checksum = crc16_usb(&packet[1..OVERRIDE_PACKET_LEN - 2]);
-    packet[OVERRIDE_PACKET_LEN - 2..].copy_from_slice(&checksum.to_be_bytes());
+    seal_report(&mut packet);
     packet
 }
 
@@ -151,8 +149,7 @@ pub fn sound_packet(levels: &[[u8; 4]; LedController::COUNT]) -> [u8; SOUND_PACK
     let mut packet = [0u8; SOUND_PACKET_LEN];
     packet[0] = SOUND_SELECTOR;
     packet[1..SOUND_PACKET_LEN - 2].copy_from_slice(levels.as_flattened());
-    let checksum = crc16_usb(&packet[1..SOUND_PACKET_LEN - 2]);
-    packet[SOUND_PACKET_LEN - 2..].copy_from_slice(&checksum.to_be_bytes());
+    seal_report(&mut packet);
     packet
 }
 

@@ -65,14 +65,6 @@ impl Settings {
         u16::from_le_bytes([self.report[offset], self.report[offset + 1]])
     }
 
-    pub fn aquabus_address(&self) -> u8 {
-        self.report[0x01]
-    }
-
-    pub fn connector(&self) -> u8 {
-        self.report[0x02]
-    }
-
     pub fn pump_mode_bits(&self) -> u8 {
         self.report[0x03]
     }
@@ -80,38 +72,6 @@ impl Settings {
     fn rpm(&self, offset: usize) -> Option<u32> {
         let period = u32::from(self.word(offset));
         (45_000_000 + period / 2).checked_div(period)
-    }
-
-    pub fn pump_rpm(&self) -> Option<u32> {
-        self.rpm(0x08)
-    }
-
-    pub fn pump_min_rpm(&self) -> Option<u32> {
-        self.rpm(0x2F)
-    }
-
-    pub fn pump_max_rpm(&self) -> Option<u32> {
-        self.rpm(0x31)
-    }
-
-    pub fn alarm_bits(&self) -> u8 {
-        self.report[0x0E]
-    }
-
-    pub fn speed_signal_bits(&self) -> u8 {
-        self.report[0x0F]
-    }
-
-    pub fn flow_alarm_raw(&self) -> u16 {
-        self.word(0x12)
-    }
-
-    pub fn external_alarm_centidegrees(&self) -> i16 {
-        self.word(0x16) as i16
-    }
-
-    pub fn coolant_alarm_centidegrees(&self) -> i16 {
-        self.word(0x18) as i16
     }
 
     pub fn fan_mode_bits(&self) -> u8 {
@@ -122,39 +82,18 @@ impl Settings {
         self.report[0x1B]
     }
 
-    pub fn fan_hysteresis_raw(&self) -> u16 {
-        self.word(0x1C)
-    }
-
-    pub fn fan_source_raw(&self) -> u8 {
-        self.report[0x1E]
-    }
-
-    pub fn fan_target_centidegrees(&self) -> i16 {
-        self.word(0x1F) as i16
-    }
-
-    pub fn fan_pid_raw(&self) -> [u16; 3] {
-        [self.word(0x21), self.word(0x23), self.word(0x25)]
-    }
-
-    pub fn fan_range_centidegrees(&self) -> [i16; 2] {
-        [self.word(0x27) as i16, self.word(0x29) as i16]
-    }
-
-    pub fn fan_power_limits(&self) -> [u8; 2] {
-        [self.report[0x2B], self.report[0x2C]]
-    }
-
     pub fn rows(&self, fahrenheit: bool) -> Vec<Row> {
         let row = |section, name: String, value: String| Row {
             section,
             name,
             value,
         };
-        let rpm = |value: Option<u32>| value.map_or_else(|| tr("no value"), |v| format!("{v} rpm"));
-        let degrees = |centi: i16| {
-            let celsius = f64::from(centi) / 100.0;
+        let rpm = |offset| {
+            let value = self.rpm(offset);
+            value.map_or_else(|| tr("no value"), |v| format!("{v} rpm"))
+        };
+        let degrees = |offset| {
+            let celsius = f64::from(self.word(offset) as i16) / 100.0;
             if fahrenheit {
                 format!("{:.2} °F", celsius * 1.8 + 32.0)
             } else {
@@ -162,54 +101,52 @@ impl Settings {
             }
         };
         let power = |byte: u8| format!("{} %", (u32::from(byte) * 100 + 127) / 255);
-        let [p, i, d] = self.fan_pid_raw();
-        let [low, high] = self.fan_range_centidegrees();
-        let [minimum, maximum] = self.fan_power_limits();
+        let [p, i, d] = [0x21, 0x23, 0x25].map(|at| self.word(at));
         let mut rows = vec![
-            row(Section::Pump, tr("Speed setting"), rpm(self.pump_rpm())),
-            row(Section::Pump, tr("Minimum speed"), rpm(self.pump_min_rpm())),
-            row(Section::Pump, tr("Maximum speed"), rpm(self.pump_max_rpm())),
+            row(Section::Pump, tr("Speed setting"), rpm(0x08)),
+            row(Section::Pump, tr("Minimum speed"), rpm(0x2F)),
+            row(Section::Pump, tr("Maximum speed"), rpm(0x31)),
             row(
                 Section::FanMode,
                 tr("Mode"),
                 bits(self.fan_mode_bits(), &FAN_MODE_BITS),
             ),
-            row(Section::Fan, tr("Minimum power"), power(minimum)),
-            row(Section::Fan, tr("Maximum power"), power(maximum)),
+            row(Section::Fan, tr("Minimum power"), power(self.report[0x2B])),
+            row(Section::Fan, tr("Maximum power"), power(self.report[0x2C])),
             row(
                 Section::Alarms,
                 tr("Alarm sources"),
-                bits(self.alarm_bits(), &ALARM_BITS),
+                bits(self.report[0x0E], &ALARM_BITS),
             ),
             row(
                 Section::Alarms,
                 tr("Speed signal output"),
-                bits(self.speed_signal_bits(), &SPEED_SIGNAL_BITS),
+                bits(self.report[0x0F], &SPEED_SIGNAL_BITS),
             ),
             row(
                 Section::Alarms,
                 tr("External temperature limit"),
-                degrees(self.external_alarm_centidegrees()),
+                degrees(0x16),
             ),
             row(
                 Section::Alarms,
                 tr("Coolant temperature limit"),
-                degrees(self.coolant_alarm_centidegrees()),
+                degrees(0x18),
             ),
             row(
                 Section::Alarms,
                 tr("Flow limit (unit unknown)"),
-                self.flow_alarm_raw().to_string(),
+                self.word(0x12).to_string(),
             ),
             row(
                 Section::System,
                 tr("Aquabus address"),
-                self.aquabus_address().to_string(),
+                self.report[0x01].to_string(),
             ),
             row(
                 Section::System,
                 tr("Connector use (unverified)"),
-                match self.connector() {
+                match self.report[0x02] {
                     // i18n: what the aquabus or flow connector of an aquastream XT is used for
                     0 => tr("Flow sensor"),
                     1 => "Aquabus".into(),
@@ -222,18 +159,14 @@ impl Settings {
                 Section::FanMode,
                 tr("Controller source (unverified)"),
                 // i18n: an input of the pump, by its number
-                trf("Input {0}", &[&self.fan_source_raw()]),
+                trf("Input {0}", &[&self.report[0x1E]]),
             ),
-            row(
-                Section::FanMode,
-                tr("Target temperature"),
-                degrees(self.fan_target_centidegrees()),
-            ),
+            row(Section::FanMode, tr("Target temperature"), degrees(0x1F)),
             row(
                 Section::FanMode,
                 tr("Controller temperature range"),
                 // i18n: a range of two temperatures, such as 24.00 °C to 41.00 °C
-                trf("{0} to {1}", &[&degrees(low), &degrees(high)]),
+                trf("{0} to {1}", &[&degrees(0x27), &degrees(0x29)]),
             ),
             row(
                 Section::FanMode,
@@ -243,7 +176,7 @@ impl Settings {
             row(
                 Section::FanMode,
                 tr("Controller hysteresis (unit unknown)"),
-                self.fan_hysteresis_raw().to_string(),
+                self.word(0x1C).to_string(),
             ),
         ]);
         if !self.fan_manual() {
@@ -297,25 +230,34 @@ mod tests {
     fn the_recorded_52_byte_report_decodes_to_its_settings() {
         let settings = Settings::parse(&CAPTURE).unwrap();
         assert_eq!(settings.report(), &CAPTURE);
-        assert_eq!(settings.aquabus_address(), 10);
-        assert_eq!(settings.connector(), 0);
         assert_eq!(settings.pump_mode_bits(), 0x04);
-        assert_eq!(settings.pump_rpm(), Some(4200));
-        assert_eq!(settings.pump_min_rpm(), Some(3480));
-        assert_eq!(settings.pump_max_rpm(), Some(6000));
-        assert_eq!(settings.alarm_bits(), 0x10);
-        assert_eq!(settings.speed_signal_bits(), 0x04);
-        assert_eq!(settings.flow_alarm_raw(), 0);
-        assert_eq!(settings.external_alarm_centidegrees(), 4800);
-        assert_eq!(settings.coolant_alarm_centidegrees(), 4800);
         assert_eq!(settings.fan_mode_bits(), 0x01);
         assert_eq!(settings.fan_power_byte(), 0xFF);
-        assert_eq!(settings.fan_hysteresis_raw(), 100);
-        assert_eq!(settings.fan_source_raw(), 2);
-        assert_eq!(settings.fan_target_centidegrees(), 3500);
-        assert_eq!(settings.fan_pid_raw(), [100, 100, 100]);
-        assert_eq!(settings.fan_range_centidegrees(), [2400, 4100]);
-        assert_eq!(settings.fan_power_limits(), [76, 255]);
+        let rows = settings.rows(false);
+        let rows: Vec<_> = rows.iter().map(|r| (&*r.name, &*r.value)).collect();
+        assert_eq!(
+            rows,
+            [
+                ("Speed setting", "4200 rpm"),
+                ("Minimum speed", "3480 rpm"),
+                ("Maximum speed", "6000 rpm"),
+                ("Mode", "Manual"),
+                ("Minimum power", "30 %"),
+                ("Maximum power", "100 %"),
+                ("Alarm sources", "Flow"),
+                ("Speed signal output", "Pump speed"),
+                ("External temperature limit", "48.00 °C"),
+                ("Coolant temperature limit", "48.00 °C"),
+                ("Flow limit (unit unknown)", "0"),
+                ("Aquabus address", "10"),
+                ("Connector use (unverified)", "Flow sensor"),
+                ("Controller source (unverified)", "Input 2"),
+                ("Target temperature", "35.00 °C"),
+                ("Controller temperature range", "24.00 °C to 41.00 °C"),
+                ("Controller P, I and D", "100, 100, 100"),
+                ("Controller hysteresis (unit unknown)", "100"),
+            ]
+        );
     }
 
     #[test]
@@ -324,7 +266,7 @@ mod tests {
         long.resize(66, 0);
         assert_eq!(Settings::parse(&long).unwrap().report().len(), 66);
         let short = Settings::parse(&CAPTURE[..51]).unwrap();
-        assert_eq!(short.pump_max_rpm(), Some(6000));
+        assert_eq!(short.rows(false)[2].value, "6000 rpm");
         for len in [50, 53, 65, 67] {
             let mut report = CAPTURE.to_vec();
             report.resize(len, 0);

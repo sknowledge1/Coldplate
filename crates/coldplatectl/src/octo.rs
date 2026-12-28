@@ -371,7 +371,7 @@ fn unchanged(device: &mut Octo, guard: &mut OctoGuard, written: &Settings) -> Co
     Ok(())
 }
 
-pub(crate) fn finish_write(
+fn finish_write(
     device: &mut Octo,
     guard: &mut OctoGuard,
     written: &Settings,
@@ -392,7 +392,7 @@ pub(crate) fn finish_write(
         |(device, _)| {
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the delayed OCTO save, after a check of the same OCTO in the same run and the settings just written, and before a check of the OCTO and run; finish_write is listed, so each caller is marked"
+                reason = "the delayed OCTO save of settings from a marked write, between two checks of the same OCTO in the same run, the first with those settings; none with --no-save"
             )]
             device.save()?;
             Ok(())
@@ -805,13 +805,9 @@ pub(crate) fn restore(
     guard.before_write(&mut device)?;
     #[expect(
         clippy::disallowed_methods,
-        reason = "OCTO settings from restore --apply, without a service"
+        reason = "OCTO settings from restore --apply, without a service, after the pump and alarm checks that no option lifted; finish_write then saves them"
     )]
     device.write_settings(&wanted)?;
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the save after the write of restore --apply, after the unfinished-alarm check, between two checks of the OCTO and the settings written; none with --no-save"
-    )]
     finish_write(&mut device, &mut guard, &wanted, save)
 }
 

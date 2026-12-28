@@ -16,9 +16,7 @@ mod settings;
 mod status;
 
 pub use crate::devices::valid_serial;
-pub use alarm::{
-    AlarmRisk, alarm_settings_differ, alarms_raised_at_once, is_alarm_setting, output_differs,
-};
+pub use alarm::{AlarmRisk, alarm_settings_differ, alarms_raised_at_once, output_differs};
 pub use backup::{Backup, BackupError, BackupPart};
 pub use bulk::{
     DEVICE_QUERY, DeviceInfo, FIRST_STRIP_CHANNEL, OVERRIDE_CHANNELS, Override, SCREEN_PACKET_LEN,
@@ -26,6 +24,7 @@ pub use bulk::{
     software_sensor_packet, sound_packet,
 };
 pub use flow::{Coolant, FlowSensorChoice, FlowSensorType};
+pub(crate) use index::index_type;
 pub use index::{CurvePoint, Fan, LedController, SoftwareSensor, TemperatureSensor};
 pub use names::{MAX_NAME_LEN, NameError, NameSlot, Names, ParseNameSlotError};
 pub(crate) use rgbpx::FieldLayout;
@@ -37,7 +36,7 @@ pub use rgbpx::{
     brightness_byte, controllers_of, strip_of,
 };
 pub use setting::{FanMode, Kind, ParseSettingError, ParseValueError, Setting, led_source_name};
-pub(crate) use setting::{format_decimal, numbered, parse_decimal};
+pub(crate) use setting::{format_decimal, numbered, numbered_index, parse_decimal};
 pub use settings::{Difference, Settings, ValueError};
 pub use status::{
     Alarms, FLOW_IN_HUNDREDTHS_FIRMWARE, FanStatus, Status, StripStatus, Temperature, blank_serial,

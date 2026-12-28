@@ -479,6 +479,11 @@ pub(crate) fn numbered(text: &str, prefix: &str) -> Option<usize> {
     digits.parse().ok()
 }
 
+pub(crate) fn numbered_index(text: &str, prefix: &str, count: usize) -> Option<u8> {
+    let index = numbered(text, prefix)?.checked_sub(1)?;
+    (index < count).then_some(index as u8)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ParseValueError {
     NotANumber,
