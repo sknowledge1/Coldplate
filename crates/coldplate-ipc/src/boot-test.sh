@@ -46,17 +46,16 @@ loginctl() {
 pkexec() (
     if [ -e "$HOME/cancel" ]; then exit "$(cat "$HOME/cancel")"; fi
     export PKEXEC_UID=1234
-    script=$3
-    shift 4
-    set -e
-    sh -c "$script" access "$@"
+    [ "$*" = "sh -s Reason for $(cat "$HOME/action")" ] || exit 3
+    "$@"
 )
 STUBS
 stubs=$(cat "$HOME/stubs")
 exercise() {
+    echo "$1" >"$HOME/action"
     sh -c "$stubs
 $setup" setup "$1" "$stubs
-$access" "$body"
+$access" "$body" "Reason for $1"
 }
 [ "$(exercise status)" = off ]
 echo 'GROUP="fans"' >"$HOME/rules/70-coldplate.rules"
