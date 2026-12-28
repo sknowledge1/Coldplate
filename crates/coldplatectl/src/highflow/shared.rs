@@ -1,7 +1,7 @@
 use std::error::Error;
 use std::io::{BufRead, Write};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use coldplate_device::hidraw::{self, Found};
 use coldplate_i18n::tr;
@@ -12,10 +12,10 @@ use coldplate_proto::highflow::{Names, Settings};
 use coldplate_proto::versions;
 
 use super::{CommandResult, DriverPwm, HighFlow, UNTESTED, before_write_notice, print};
+use crate::through::PAGE_ANSWER;
 
 const REVIEW: u32 = 1;
 const WRITE: u32 = 2;
-const ANSWER: Duration = Duration::from_secs(30);
 
 fn unreadable() -> String {
     // i18n: coldplatectl checking a meter before changing settings or names
@@ -28,8 +28,6 @@ pub(super) struct Reviewed {
     pub settings: Settings,
     pub names: Names,
     pub alarms: [AlarmSample; 4],
-    previous: Option<String>,
-    previous_names: Option<Names>,
 }
 
 pub(super) enum Wanted {
@@ -48,27 +46,19 @@ pub(super) struct Meter<R = Socket, W = std::os::unix::net::UnixStream> {
     pub review: Reviewed,
 }
 
-impl Meter {
-    pub fn reviewed(found: &Found) -> Result<Option<Self>, Box<dyn Error>> {
-        if found.serial.is_empty() || found.node.is_none() {
-            return Ok(None);
-        }
-        let Some(mut service) = crate::service()? else {
-            return Ok(None);
-        };
-        service.reader.get_ref().set_read_timeout(Some(ANSWER))?;
-        let Some(review) = reviewed(&mut service, &found.serial, HIGH_FLOW_STANDBY_SINCE)? else {
-            return Ok(None);
-        };
-        Ok(Some(Self {
+impl<R: BufRead, W: Write> Meter<R, W> {
+    pub fn reviewed(
+        found: &Found,
+        mut service: crate::Service<R, W>,
+    ) -> Result<Self, Box<dyn Error>> {
+        let review = reviewed(&mut service, &found.serial)?;
+        Ok(Self {
             service,
             found: found.clone(),
             review,
-        }))
+        })
     }
-}
 
-impl<R: BufRead, W: Write> Meter<R, W> {
     pub fn target(&self) -> Target {
         Target {
             serial: self.found.serial.clone(),
@@ -78,54 +68,34 @@ impl<R: BufRead, W: Write> Meter<R, W> {
     }
 
     pub fn write(self, wanted: Wanted) -> CommandResult {
-        self.write_after(wanted, ready_to_send)
+        self.write_after(&wanted, ready_to_send)
     }
 
     fn write_after(
         mut self,
-        wanted: Wanted,
-        ready: impl FnOnce(&Found, &[u8], bool) -> CommandResult,
+        wanted: &Wanted,
+        ready: impl FnOnce(&Found) -> CommandResult,
     ) -> CommandResult {
-        let (change, expected) = prepare(&self.review, wanted)?;
-        let (kept, of_names) = match &change {
-            Change::Settings(_) => (self.review.settings.as_report(), false),
-            Change::Names(_) => (self.review.names.as_report(), true),
-        };
-        ready(&self.found, kept, of_names)?;
+        let change = prepare(&self.review, wanted)?;
+        ready(&self.found)?;
         thread::sleep(hidraw::CONTROL_SPACING);
-        written_through(&mut self.service, &self.found.serial, change, &expected)
+        written_through(&mut self.service, &self.found.serial, change, wanted)?;
+        let folder = format!(
+            "before-write/highflow-{}-{}",
+            self.found.serial, self.review.firmware
+        );
+        crate::through::restored_by_service(&folder)
     }
 }
 
-fn ready_to_send(found: &Found, kept: &[u8], of_names: bool) -> CommandResult {
+fn ready_to_send(found: &Found) -> CommandResult {
     if HighFlow::selected(Some(&found.serial))? != *found {
         // i18n: another meter appeared between review and write in coldplatectl
         return Err(tr("The selected high flow NEXT has changed. Read it again.").into());
     }
     let node = found.node.as_deref().ok_or_else(unreadable)?;
     print(UNTESTED)?;
-    before_write_notice(node, DriverPwm::Apart)?;
-    crate::keep_copy(
-        "highflow",
-        &crate::serial_key(&found.serial),
-        kept,
-        of_names,
-    )
-}
-
-fn hello(
-    service: &mut crate::Service<impl BufRead, impl Write>,
-    since: u32,
-) -> Result<bool, Box<dyn Error>> {
-    write_message(&mut service.writer, &Request::Subscribe)?;
-    let until = Instant::now() + crate::SERVICE_TIMEOUT;
-    loop {
-        match service.next(until)? {
-            Event::Hello { protocol, .. } => return Ok(protocol >= since),
-            Event::Failed { message } => return Err(crate::refusal(&message)),
-            _ => {}
-        }
-    }
+    before_write_notice(node, DriverPwm::Apart)
 }
 
 fn decode(text: &str) -> Option<Settings> {
@@ -135,11 +105,8 @@ fn decode(text: &str) -> Option<Settings> {
 fn reviewed(
     service: &mut crate::Service<impl BufRead, impl Write>,
     serial: &str,
-    since: u32,
-) -> Result<Option<Reviewed>, Box<dyn Error>> {
-    if !hello(service, since)? {
-        return Ok(None);
-    }
+) -> Result<Reviewed, Box<dyn Error>> {
+    service.subscribe_since(HIGH_FLOW_STANDBY_SINCE)?;
     let snapshot = answer(service, serial, REVIEW, None)?;
     if !matches!(
         versions::of_firmware(snapshot.firmware),
@@ -157,71 +124,50 @@ fn reviewed(
         Some(Err(message)) => return Err(crate::refusal(&message)),
         None => return Err(unreadable().into()),
     };
-    let names = copy.decode().ok_or_else(unreadable)?;
-    let alarms = *snapshot.alarms.ok_or_else(unreadable)?;
-    Ok(Some(Reviewed {
+    Ok(Reviewed {
         firmware: snapshot.firmware,
         settings,
-        previous_names: copy.restore(&names),
-        names,
-        alarms,
-        previous: snapshot.previous,
-    }))
+        names: copy.decode().ok_or_else(unreadable)?,
+        alarms: *snapshot.alarms.ok_or_else(unreadable)?,
+    })
 }
 
-fn prepare(review: &Reviewed, wanted: Wanted) -> Result<(Change, Snapshot), String> {
-    let differs = || {
-        // i18n: a backup page cannot be restored and undone exactly
-        tr("The service cannot restore this page and undo it exactly. Nothing was written.")
-    };
-    match wanted {
+fn prepare(review: &Reviewed, wanted: &Wanted) -> Result<Change, String> {
+    let (change, exact) = match wanted {
         Wanted::Settings {
             after,
             alarm_review,
         } => {
             let edit = Edit {
                 read: REVIEW,
-                changes: highflow::changes(&review.settings, &after),
-                alarm_review,
-                aquabus_review: highflow::aquabus_review(&review.settings, &after),
-                usb_review: highflow::usb_review(&review.settings, &after),
+                changes: highflow::changes(&review.settings, after),
+                alarm_review: *alarm_review,
+                aquabus_review: highflow::aquabus_review(&review.settings, after),
+                usb_review: highflow::usb_review(&review.settings, after),
             };
-            if edit.approved(&review.settings, Some(&review.alarms))? != after {
-                return Err(differs());
-            }
-            let undo = highflow::changes(&after, &review.settings);
-            if highflow::apply(&after, &undo).as_ref() != Ok(&review.settings) {
-                return Err(differs());
-            }
-            let mut expected = Snapshot::new(review.firmware, &after, Some(&review.settings));
-            expected.names = Some(Ok(names::Snapshot::new(
-                &review.names,
-                review.previous_names.as_ref(),
-            )));
-            Ok((Change::Settings(edit), expected))
+            let exact = edit.approved(&review.settings, Some(&review.alarms))? == *after
+                && highflow::apply(after, &highflow::changes(after, &review.settings)).as_ref()
+                    == Ok(&review.settings);
+            (Change::Settings(edit), exact)
         }
         Wanted::Names(after) => {
             let edit = names::Edit {
                 read: REVIEW,
-                names: names::changes(&review.names, &after),
+                names: names::changes(&review.names, after),
             };
-            if names::renamed(&review.names, &edit.names)? != after {
-                return Err(differs());
-            }
-            let expected_names = names::Snapshot::new(&after, Some(&review.names));
-            if expected_names.restore(&after).as_ref() != Some(&review.names) {
-                return Err(differs());
-            }
-            let expected = Snapshot {
-                firmware: review.firmware,
-                settings: hex::encode(review.settings.as_report()),
-                previous: review.previous.clone(),
-                alarms: None,
-                names: Some(Ok(expected_names)),
-            };
-            Ok((Change::Names(edit), expected))
+            let exact = names::renamed(&review.names, &edit.names)? == *after
+                && names::renamed(after, &names::changes(after, &review.names)).as_ref()
+                    == Ok(&review.names);
+            (Change::Names(edit), exact)
         }
+    };
+    if !exact {
+        // i18n: a backup page cannot be restored and undone exactly
+        return Err(tr(
+            "The service cannot restore this page and undo it exactly. Nothing was written.",
+        ));
     }
+    Ok(change)
 }
 
 fn answer(
@@ -238,7 +184,7 @@ fn answer(
         edit,
     };
     write_message(&mut service.writer, &request)?;
-    let until = Instant::now() + ANSWER;
+    let until = Instant::now() + PAGE_ANSWER;
     loop {
         let event = match service.next(until) {
             Err(error) if query == WRITE => {
@@ -281,20 +227,27 @@ fn written_through(
     service: &mut crate::Service<impl BufRead, impl Write>,
     serial: &str,
     change: Change,
-    expected: &Snapshot,
+    wanted: &Wanted,
 ) -> CommandResult {
-    let writing_names = matches!(change, Change::Names(_));
     let written = answer(service, serial, WRITE, Some(change))?;
-    if written.firmware != expected.firmware
-        || written.settings != expected.settings
-        || written.previous != expected.previous
-        || written.names != expected.names
-    {
+    let (stored, of_names) = match wanted {
+        Wanted::Settings { after, .. } => {
+            (decode(&written.settings).as_ref() == Some(after), false)
+        }
+        Wanted::Names(after) => {
+            let names = written.names.and_then(Result::ok);
+            (
+                names.and_then(|copy| copy.decode()).as_ref() == Some(after),
+                true,
+            )
+        }
+    };
+    if !stored {
         // i18n: the service saved a different result from the one the command reviewed
         let message = tr("The service reported a save, but its reply differs from the review.");
-        return Err(recovery(&message, writing_names));
+        return Err(recovery(&message, of_names));
     }
-    crate::written_by_service()
+    Ok(())
 }
 
 #[cfg(test)]

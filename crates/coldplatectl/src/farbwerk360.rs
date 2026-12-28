@@ -3,7 +3,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use clap::Subcommand;
 use coldplate_device::farbwerk360::{Farbwerk360, SAVE_DELAY};
@@ -12,8 +12,7 @@ use coldplate_i18n::{tr, trf};
 use coldplate_ipc::farbwerk::backup::{self, Target};
 use coldplate_ipc::farbwerk::{self, Slot};
 use coldplate_ipc::{
-    Event, FARBWERK_360_OFFSETS_SINCE, FARBWERK_360_RETURN_SINCE, FARBWERK_360_SINCE, Request,
-    write_message,
+    Event, FARBWERK_360_OFFSETS_SINCE, FARBWERK_360_RETURN_SINCE, Request, write_message,
 };
 use coldplate_proto::farbwerk360::{
     CONTROLLER_LEDS, Controller, Difference, Setting, Settings, Status, TemperatureSensor,
@@ -22,16 +21,16 @@ use coldplate_proto::versions;
 
 use crate::before_write::{Monitoring, open_refused};
 use crate::saving::save_checked;
-use crate::through::Socket;
+use crate::through::{self, PAGE_ANSWER};
 use crate::{
     Access, CommandResult, DriverPwm, Keep, STATUS_FILE, STATUS_TIMEOUT, before_write_notice,
-    firmware_note, own_dump, preview_restore, print, refuse_foreign_bytes, save_file,
+    firmware_note, keep_before_write, own_dump, preview_restore, print, refuse_foreign_bytes,
+    save_file,
 };
 
 const UNTESTED: &str = "Coldplate's farbwerk 360 support is not yet tested on real hardware.\n";
 const REVIEW: u32 = 1;
 const WRITE: u32 = 2;
-const ANSWER: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Copy, clap::ValueEnum)]
 pub enum Page {
@@ -77,12 +76,12 @@ pub enum Command {
         unknown_bytes: bool,
         #[arg(
             long,
-            help = "Do not make the device keep the change across a power loss"
+            help = "Do not make the device keep the change across a power loss (raw report only)"
         )]
         no_save: bool,
         #[arg(
             long,
-            help = "Write without first keeping a copy of the settings read from the device in Coldplate's folder"
+            help = "Write without first keeping a copy of the settings read from the device in Coldplate's folder (raw report only)"
         )]
         no_keep: bool,
     },
@@ -314,6 +313,11 @@ fn write_and_save(
 }
 
 fn prepare_write(found: &hidraw::Found, before: &Settings, keep: Keep) -> CommandResult {
+    let node = announce_write(found)?;
+    keep_before_write(keep, "farbwerk360", node, before.as_report())
+}
+
+fn announce_write(found: &hidraw::Found) -> Result<&Path, Box<dyn Error>> {
     let node = found
         .node
         .as_ref()
@@ -321,11 +325,7 @@ fn prepare_write(found: &hidraw::Found, before: &Settings, keep: Keep) -> Comman
     check_selection(found)?;
     print(UNTESTED)?;
     before_write_notice(node, DriverPwm::Apart)?;
-    if keep == Keep::Copy {
-        let key = crate::serial_key(&found.serial);
-        crate::keep_copy("farbwerk360", &key, before.as_report(), false)?;
-    }
-    Ok(())
+    Ok(node)
 }
 
 fn check_selection(found: &hidraw::Found) -> CommandResult {
@@ -335,140 +335,24 @@ fn check_selection(found: &hidraw::Found) -> CommandResult {
     Ok(())
 }
 
-enum Change<'a> {
-    Page,
-    Return(&'a Settings),
-}
-
-enum Writer {
-    Direct(Connection),
-    Service(Socket, hidraw::Found, u16, u32),
-}
-
-impl Writer {
-    fn open(
-        serial: Option<&str>,
-        apply: bool,
-        since: Option<u32>,
-    ) -> Result<(Self, Settings), Box<dyn Error>> {
-        let found = Farbwerk360::selected(serial)?;
-        if apply
-            && let Some(since) = since
-            && !found.serial.is_empty()
-            && found.node.is_some()
-            && let Some(mut service) = crate::service()?.map(patient).transpose()?
-            && let Some((firmware, before, protocol)) =
-                reviewed(&mut service, &found.serial, since)?
-        {
-            std::thread::sleep(hidraw::CONTROL_SPACING);
-            return Ok((Self::Service(service, found, firmware, protocol), before));
-        }
-        let access = if apply {
-            Access::ReadWrite
-        } else {
-            Access::ReadOnly
-        };
-        let connection = connect(found, access, serial.is_some())?;
-        let before = connection.device.read_settings()?;
-        Ok((Self::Direct(connection), before))
-    }
-
-    fn older_than(&self, since: u32) -> bool {
-        matches!(self, Self::Service(.., protocol) if *protocol < since)
-    }
-
-    fn target(&mut self) -> Result<Target, Box<dyn Error>> {
-        Ok(match self {
-            Self::Direct(connection) => Target::from_status(
-                &connection
-                    .device
-                    .verified_status(&connection.found, STATUS_TIMEOUT)?,
-            ),
-            Self::Service(_, found, firmware, _) => Target {
-                serial: found.serial.clone(),
-                firmware: *firmware,
-                demo: false,
-            },
-        })
-    }
-
-    fn write(
-        self,
-        before: &Settings,
-        after: &Settings,
-        change: Change<'_>,
-        save: bool,
-        keep: Keep,
-    ) -> CommandResult {
-        let mut connection = match self {
-            Self::Direct(connection) => connection,
-            Self::Service(mut service, found, firmware, _) => {
-                if let Some(edit) = service_edit(before, after, &change)? {
-                    prepare_write(&found, before, keep)?;
-                    let expected = farbwerk::Snapshot::new(firmware, after, Some(before));
-                    return written_through(&mut service, &found.serial, edit, &expected);
-                }
-                drop(service);
-                check_selection(&found)?;
-                let connection = connect(found, Access::ReadWrite, true)?;
-                if connection.firmware != Some(firmware) {
-                    return Err(tr("The selected farbwerk 360 has changed. Read it again.").into());
-                }
-                connection
-            }
-        };
-        write_and_save(&mut connection, before, after, save, keep)
-    }
-}
-
-fn service_edit(
-    before: &Settings,
-    after: &Settings,
-    change: &Change<'_>,
-) -> Result<Option<farbwerk::Edit>, String> {
-    Ok(match *change {
-        Change::Page => Some(farbwerk::edit(before, after, None, REVIEW, None)?),
-        Change::Return(backup) => {
-            let (expected, edit) = farbwerk::put_back_edit(before, backup, REVIEW)?;
-            (expected == *after).then_some(edit)
-        }
-    })
-}
-
-fn backup_change<'a>(
-    backup: &'a backup::Backup,
+fn page_edit(
+    backup: &backup::Backup,
     current: &Settings,
-    page: Option<Page>,
-) -> Change<'a> {
-    if matches!(page, Some(Page::Rgbpx)) && backup.puts_back(current) {
-        Change::Return(backup.saved())
-    } else {
-        Change::Page
+    after: &Settings,
+    page: Page,
+) -> Result<farbwerk::Edit, String> {
+    if matches!(page, Page::Rgbpx) && backup.puts_back(current) {
+        return backup.put_back(current, REVIEW).map(|(_, edit)| edit);
     }
-}
-
-type Reviewed = (u16, Settings, u32);
-
-fn patient(service: Socket) -> Result<Socket, Box<dyn Error>> {
-    service.reader.get_ref().set_read_timeout(Some(ANSWER))?;
-    Ok(service)
+    farbwerk::edit(current, after, None, REVIEW, None)
 }
 
 fn reviewed(
     service: &mut crate::Service<impl BufRead, impl Write>,
     serial: &str,
     since: u32,
-) -> Result<Option<Reviewed>, Box<dyn Error>> {
-    write_message(&mut service.writer, &Request::Subscribe)?;
-    let until = Instant::now() + crate::SERVICE_TIMEOUT;
-    let protocol = loop {
-        match service.next(until)? {
-            Event::Hello { protocol, .. } if protocol < since => return Ok(None),
-            Event::Hello { protocol, .. } => break protocol,
-            Event::Failed { message } => return Err(crate::refusal(&message)),
-            _ => {}
-        }
-    };
+) -> Result<(u16, Settings), Box<dyn Error>> {
+    service.subscribe_since(since)?;
     let snapshot = answer(service, serial, REVIEW, None)?;
     let before = snapshot
         .current()
@@ -481,7 +365,7 @@ fn reviewed(
             tr("The service could not confirm that the farbwerk 360 firmware is running.").into(),
         );
     }
-    Ok(Some((snapshot.firmware, before, protocol)))
+    Ok((snapshot.firmware, before))
 }
 
 fn answer(
@@ -496,7 +380,7 @@ fn answer(
         edit,
     };
     write_message(&mut service.writer, &request)?;
-    let until = Instant::now() + ANSWER;
+    let until = Instant::now() + PAGE_ANSWER;
     loop {
         match service.next(until)? {
             Event::Farbwerk360Settings {
@@ -516,18 +400,18 @@ fn written_through(
     service: &mut crate::Service<impl BufRead, impl Write>,
     serial: &str,
     edit: farbwerk::Edit,
-    expected: &farbwerk::Snapshot,
+    after: &Settings,
 ) -> CommandResult {
     let written = answer(service, serial, WRITE, Some(edit)).map_err(|error| {
         let advice = tr("Check the farbwerk 360 settings before trying again.");
         format!("{error}\n{advice}")
     })?;
-    if written != *expected {
+    if written.current().as_ref() != Some(after) {
         return Err(
-            tr("The service says it saved the change, but its reply differs from the review. Read the farbwerk 360 settings again. To undo, check Restore Previous in the window or preview a restore from the kept copy.").into(),
+            tr("The service says it saved the change, but its reply differs from the review. Read the farbwerk 360 settings again. To undo, check Restore Previous in the window or preview a restore from the copy the service kept under before-write in Coldplate's folder.").into(),
         );
     }
-    crate::written_by_service()
+    Ok(())
 }
 
 fn range(settings: &Settings, led: Controller) -> Result<String, &'static str> {
@@ -710,13 +594,13 @@ fn restore(
         if allowed {
             return Err("a Coldplate backup always preserves unknown bytes".into());
         }
-        if apply && page.is_none() {
-            return Err(
-                "choose one page with --page sensors or --page rgbpx before applying a backup"
-                    .into(),
-            );
+        if !apply {
+            return preview_backup(serial, &report, page);
         }
-        return restore_backup(serial, &report, page, apply, save, keep);
+        let page = page.ok_or(
+            "choose one page with --page sensors or --page rgbpx before applying a backup",
+        )?;
+        return restore_page(serial, &report, page, save, keep);
     }
     if page.is_some() {
         return Err("--page needs a Coldplate JSON backup".into());
@@ -740,37 +624,45 @@ fn restore(
     write_and_save(&mut connection, &current, &wanted, save, keep)
 }
 
-fn restore_backup(
+fn preview_backup(serial: Option<&str>, report: &[u8], page: Option<Page>) -> CommandResult {
+    let Connection {
+        mut device, found, ..
+    } = open(serial, Access::ReadOnly)?;
+    let backup =
+        Target::from_status(&device.verified_status(&found, STATUS_TIMEOUT)?).open(report)?;
+    review_backup(&backup, &device.read_settings()?, page)?;
+    print("Nothing written. Review one page with --page before adding --apply.\n")
+}
+
+fn restore_page(
     serial: Option<&str>,
     report: &[u8],
-    page: Option<Page>,
-    apply: bool,
+    page: Page,
     save: bool,
     keep: Keep,
 ) -> CommandResult {
+    let found = Farbwerk360::selected(serial)?;
+    let mut service = through::for_pages(save, keep)?;
     let since = match page {
-        Some(Page::Sensors) => Some(FARBWERK_360_OFFSETS_SINCE),
-        Some(Page::Rgbpx) => Some(FARBWERK_360_SINCE),
-        None => None,
-    }
-    .filter(|_| save && keep == Keep::Copy);
-    let (mut writer, mut current) = Writer::open(serial, apply, since)?;
-    let mut backup = writer.target()?.open(report)?;
-    let putting_back = matches!(backup_change(&backup, &current, page), Change::Return(_));
-    if putting_back && writer.older_than(FARBWERK_360_RETURN_SINCE) {
-        drop(writer);
-        (writer, current) = Writer::open(serial, apply, None)?;
-        backup = writer.target()?.open(report)?;
-    }
-    let pending = review_backup(&backup, &current, page)?;
-    if !apply {
-        return print("Nothing written. Review one page with --page before adding --apply.\n");
-    }
-    let Some(after) = pending else {
+        Page::Sensors => FARBWERK_360_OFFSETS_SINCE,
+        Page::Rgbpx => FARBWERK_360_RETURN_SINCE,
+    };
+    let (firmware, current) = reviewed(&mut service, &found.serial, since)?;
+    let target = Target {
+        serial: found.serial.clone(),
+        firmware,
+        demo: false,
+    };
+    let backup = target.open(report)?;
+    let Some(after) = review_backup(&backup, &current, Some(page))? else {
         return print("Nothing written.\n");
     };
-    let change = backup_change(&backup, &current, page);
-    writer.write(&current, &after, change, save, keep)
+    let edit = page_edit(&backup, &current, &after, page)?;
+    announce_write(&found)?;
+    std::thread::sleep(hidraw::CONTROL_SPACING);
+    written_through(&mut service, &found.serial, edit, &after)?;
+    let folder = format!("before-write/farbwerk360-{}-{firmware}", found.serial);
+    through::restored_by_service(&folder)
 }
 
 fn dump(serial: Option<&str>, dir: &Path) -> CommandResult {

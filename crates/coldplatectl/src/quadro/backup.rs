@@ -213,13 +213,7 @@ pub(super) fn restore(serial: Option<&str>, file: &Path, flags: RestoreFlags) ->
     print(UNTESTED)?;
     before_write_notice(device.path(), DriverPwm::Outputs)?;
     warn_if_aquaero_present()?;
-    keep_before_write(
-        flags.keep,
-        "quadro",
-        device.path(),
-        current.as_report(),
-        false,
-    )?;
+    keep_before_write(flags.keep, "quadro", device.path(), current.as_report())?;
     let status = expected.as_ref().ok_or("missing QUADRO status")?;
     #[expect(
         clippy::disallowed_methods,

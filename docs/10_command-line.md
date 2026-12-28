@@ -42,7 +42,7 @@ The tables below name what differs.
 | Rule | What it means |
 |---|---|
 | Changes go through the service | Only the OCTO has `set` and `name`. They need a running service that is new enough. Without one they write nothing and say why. The service keeps a copy, writes, reads back and saves. Change the other devices in the window. The web page covers a QUADRO's fans, curves, offsets, flow and names. |
-| A raw restore writes directly | So does a QUADRO JSON restore. On the OCTO a restore goes through the service when one runs. Elsewhere it needs the device free: switch it off on the Service page, or stop the service. The window cannot undo a direct write. A kept raw settings file can be restored. |
+| A raw restore writes directly | So does a QUADRO JSON restore. On high flow NEXT and farbwerk 360 a JSON restore goes through the service and writes nothing without it. On the OCTO a restore goes through the service when one runs. Elsewhere it needs the device free: switch it off on the Service page, or stop the service. The window cannot undo a direct write. A kept raw settings file can be restored. |
 | The same refusals | On high flow NEXT and farbwerk 360, what the service refuses, a JSON restore refuses too: an unknown setting value or table, unsupported LED controller settings, a page that already breaks a rule or a name Coldplate cannot rebuild exactly. Only a raw restore writes such settings, with its own checks. A service error is never retried directly. |
 | Undo | After a change through the service, choose **Read Again** in the window, then **Restore Previous**, even after a service restart. After a direct write, restore the kept copy. For the OCTO use its [backups](01_user-guide.md#backups-and-undo). |
 | Unknown bytes | Unexplained raw changes need `--unknown-bytes` unless the dump matches. Keep `input-01.bin` beside the settings file. Both status reports must be readable, equally long and have the same nonblank serial. |
@@ -116,15 +116,15 @@ protect pumps and fans whose settings they use.
 
 | Task | What differs |
 |---|---|
-| JSON restore | `restore FILE.json --page PAGE --apply` goes through a new enough service, otherwise directly. Blocks missing required readings and immediate alarms. |
+| JSON restore | `restore FILE.json --page PAGE --apply` needs the running service and refuses `--no-save` and `--no-keep`. Blocks missing required readings and immediate alarms. |
 | Raw restore | Needs `--force` for signal changes, standby triggers and monitoring, more than 500 mA, alarm changes in signal modes 3–5, a flow alarm switched on while standby does not cover it, alarms that would be raised at once and alarms whose reading is missing. Two flow readings that disagree about the alarm need it too. **It writes other alarm changes without `--force`.** It can change the address. |
-| `--no-save`, `--no-keep` | Go directly to the meter. With `--no-save`, the CLI writes the settings and reads them back but skips the save command. Do not rely on a power cycle to undo the change. |
-| Names | Undo a service write with **Restore Previous**. After a direct write set the names again in the window. |
+| `--no-save` | For raw files. With it, the CLI writes the settings and reads them back but skips the save command. Do not rely on a power cycle to undo the change. |
+| Names | Undo a restore with **Restore Previous**. |
 
 ## farbwerk 360
 
 | Task | What differs |
 |---|---|
 | Numbering | The `first-led` setting starts at 0 here, on QUADRO and on high flow NEXT. The window starts at 1. Outputs here also start at 0. |
-| JSON restore | One page uses a compatible service when one runs, otherwise it goes directly. `restore FILE --page rgbpx` puts back the next controller a JSON backup of this unit holds. |
+| JSON restore | `restore FILE.json --page PAGE --apply` needs the running service and refuses `--no-save` and `--no-keep`. `restore FILE --page rgbpx` puts back the next controller a JSON backup of this unit holds. |
 | Raw restore | A file that undoes exactly one duplication, removal or put-back and changes nothing else needs no `--unknown-bytes`, wherever it lies. To undo a put-back, what the file holds for that controller must also equal what removing it leaves. To undo a duplication, what the file holds for the unused controller is written too. The preview lists it. |

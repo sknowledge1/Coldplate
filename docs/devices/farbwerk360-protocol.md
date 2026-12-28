@@ -132,8 +132,8 @@ before writing and around the save. Undo needs the saved result.
 
 The window and `coldplatectl` send the same service requests for JSON
 page restores. The service answers them during its start delay. Only
-restores write directly. They hold the device lock and recheck the full
-report first.
+raw restores write directly. They hold the device lock and recheck the
+full report first.
 
 ## Where Coldplate differs from aquacontrol
 

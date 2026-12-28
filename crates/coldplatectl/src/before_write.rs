@@ -99,7 +99,7 @@ impl Keep {
 
 const KEPT_OF_EACH: usize = 20;
 
-pub(crate) fn serial_key(serial: &str) -> String {
+fn serial_key(serial: &str) -> String {
     format!("{:08x}", coldplate_ipc::short_hash(serial.trim()))
 }
 
@@ -174,31 +174,23 @@ pub(crate) fn keep_before_write(
     device: &str,
     node: &Path,
     report: &[u8],
-    names: bool,
 ) -> CommandResult {
     if keep == Keep::Nothing {
         return Ok(());
     }
-    keep_copy(device, &device_key(node), report, names)
-}
-
-pub(crate) fn keep_copy(device: &str, key: &str, report: &[u8], names: bool) -> CommandResult {
     let report_id = report.first().copied().unwrap_or_default();
-    let kept = keep_before(device, key, report_id, report).map_err(|error| {
+    let kept = keep_before(device, &device_key(node), report_id, report).map_err(|error| {
         // i18n: error printed by coldplatectl before a write; {0} is the reason. --no-keep stays as it is
         trf(
             "cannot keep a copy of what the device holds now: {0}. Nothing written. Commands that offer --no-keep can skip the copy.",
             &[&error],
         )
     })?;
-    let kept = without_home(&kept);
-    let line = if names {
-        // i18n: coldplatectl, before it writes names to a device; {0} is a file
-        trf("The names as they were are kept in {0}.", &[&kept])
-    } else {
-        // i18n: coldplatectl, before it writes settings to a device; {0} is a file
-        trf("The settings as they were are kept in {0}.", &[&kept])
-    };
+    // i18n: coldplatectl, before it writes settings to a device; {0} is a file
+    let line = trf(
+        "The settings as they were are kept in {0}.",
+        &[&without_home(&kept)],
+    );
     print(&format!("{line}\n"))
 }
 
