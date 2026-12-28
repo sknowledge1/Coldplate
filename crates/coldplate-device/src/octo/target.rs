@@ -75,7 +75,7 @@ impl Target {
         let found = hidraw::status_interface(
             &nodes,
             |_| true,
-            serial.is_some(),
+            serial,
             "OCTO",
             "coldplatectl octo remember SERIAL",
         )

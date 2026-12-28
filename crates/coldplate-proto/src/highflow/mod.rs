@@ -9,9 +9,7 @@ mod settings;
 mod status;
 
 pub use names::{NameSlot, Names};
-pub use setting::{
-    Alarm, Kind, LED_SOURCES, ParseSettingError, Setting, SignalOutput, USB_SPEC_LIMIT, strip_leds,
-};
+pub use setting::{Alarm, Kind, LED_SOURCES, Setting, SignalOutput, USB_SPEC_LIMIT, strip_leds};
 pub use settings::{
     AlarmRisk, Difference, Problem, Risk, Settings, ValueError, alarms_firing_at_once,
 };

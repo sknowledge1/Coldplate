@@ -1,7 +1,6 @@
 use std::fmt;
 
 use super::index::LedController;
-use super::setting::numbered_index;
 use crate::layout::Layout;
 
 pub const LED_RECORDS_OFFSET: usize = 0x307;
@@ -135,8 +134,10 @@ impl LedField {
             _ => (low..=high).contains(&raw),
         }
     }
+}
 
-    pub(crate) fn write_name(self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl fmt::Display for LedField {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Strip => f.write_str("strip"),
             Self::FirstLed => f.write_str("first-led"),
@@ -160,47 +161,6 @@ impl LedField {
             Self::Value(colour) => write!(f, "colour{}.value", colour + 1),
         }
     }
-
-    pub(crate) fn parse(parts: &[&str]) -> Option<Self> {
-        Some(match parts {
-            ["strip"] => Self::Strip,
-            ["first-led"] => Self::FirstLed,
-            ["led-count"] => Self::LedCount,
-            ["effect"] => Self::Effect,
-            ["flags"] => Self::Flags,
-            ["source"] => Self::Source,
-            ["rising"] => Self::Rising,
-            ["falling"] => Self::Falling,
-            ["speed-from"] => Self::SpeedFrom,
-            ["speed-to"] => Self::SpeedTo,
-            ["speed-at-from"] => Self::SpeedAtFrom,
-            ["speed-at-to"] => Self::SpeedAtTo,
-            ["brightness-from"] => Self::BrightnessFrom,
-            ["brightness-to"] => Self::BrightnessTo,
-            ["brightness-at-from"] => Self::BrightnessAtFrom,
-            ["brightness-at-to"] => Self::BrightnessAtTo,
-            [parameter] => Self::Parameter(numbered_index(parameter, "p", PARAMETER_COUNT)?),
-            [colour, part] => {
-                let colour = numbered_index(colour, "colour", COLOUR_COUNT)?;
-                match *part {
-                    "hue" => Self::Hue(colour),
-                    "saturation" => Self::Saturation(colour),
-                    "value" => Self::Value(colour),
-                    _ => return None,
-                }
-            }
-            _ => return None,
-        })
-    }
-}
-
-pub(crate) fn write_led_setting(
-    f: &mut fmt::Formatter<'_>,
-    controller: LedController,
-    field: LedField,
-) -> fmt::Result {
-    write!(f, "rgbpx.led{}.", controller.number())?;
-    field.write_name(f)
 }
 
 pub(super) fn record_offset(controller: LedController) -> usize {

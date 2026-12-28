@@ -12,6 +12,39 @@ flowchart LR
     service -->|HTTPS when enabled| worker["Telemetry"]
 ```
 
+## Which part does what
+
+| Folder | What it holds |
+|---|---|
+| [`coldplate-proto`](../crates/coldplate-proto/src) | Each device's reports as bytes: decoding, checksums, write limits. No USB access. [`definitions/`](../crates/coldplate-proto/definitions) feeds `src/generated/` through `tools/regenerate.py`. |
+| [`coldplate-device`](../crates/coldplate-device/src) | USB itself: hidraw, usbfs, locks, spacing and every raw write. |
+| [`coldplate-ipc`](../crates/coldplate-ipc/src) | What the service and its clients share: messages, value IDs, automation blocks, the rules for checking an edit, folders and settings files. |
+| [`coldplate-engine`](../crates/coldplate-engine/src) | The service `coldplated`: sampling, feeds, saves, recovery, automation, logs, web page, Home Assistant, tray and updates. |
+| [`coldplate-ui`](../crates/coldplate-ui) | The window `coldplate`. Pages are in `ui/`, their behaviour in `src/controller/`, the made-up devices in `src/demo/`. |
+| [`coldplate-views`](../crates/coldplate-views) | Compiles the `.slint` files of `coldplate-ui` on their own. Nothing to edit when a page changes. |
+| [`coldplate-i18n`](../crates/coldplate-i18n/src) | Looks up translated texts. The translations are in [`lang/`](../lang). |
+| [`coldplatectl`](../crates/coldplatectl/src) | The command line. |
+
+| To change | Start in | Read |
+|---|---|---|
+| What a device's bytes mean, or what may be written | `coldplate-proto/src/<device>.rs`, `<device>/` or both | The device's page in [`devices/`](devices) |
+| How a write is sent, spaced or locked | `coldplate-device/src` | [Writes to the device](#writes-to-the-device) and [who may write when](#who-may-write-when) |
+| Whether an edit is allowed or asks first | `coldplate-ipc/src/<device>.rs` and `pumps.rs`. For the aquaero 4 `coldplate-engine/src/aquaero4/names.rs` | [OCTO edits](#octo-edits-profiles-and-backups) or [other controllers](#other-controllers) |
+| How an OCTO edit, save or profile runs | `coldplate-engine/src/session/` | [OCTO edits, profiles and backups](#octo-edits-profiles-and-backups) |
+| How another device is read or changed | `coldplate-engine/src/<device>.rs`, `reviews.rs`, `usb_readings.rs` | [Other controllers](#other-controllers) and [what the computer measures](#what-the-computer-measures) |
+| What happens after a restart or a lost alarm | `coldplate-engine/src/guard.rs`, `session/recovery.rs`, `session/alarms.rs` | [Restarts](#the-device-is-watched-for-restarts) and [recovery](#alarm-and-state-recovery) |
+| A request or event between window and service | `coldplate-ipc/src/messages/` | [Reports travel whole](#reports-travel-whole) |
+| An automation block | `coldplate-ipc/src/graph/kind.rs` for the block, `graph/runner.rs` for what it calculates, `coldplate-ui/src/controller/play.rs` for its settings, `coldplate-ui/src/pages/sensor_import.rs` for files of the Windows software | [Automation](#automation-is-graphs-of-blocks) |
+| When rules run and what an action does | `coldplate-engine/src/play.rs`, `effects.rs` | [Automation](#automation-is-graphs-of-blocks) |
+| Data logs and exports | `coldplate-engine/src/datalog.rs`, `logwrite.rs`, `logread.rs`, `session/exports.rs` | [Data logs and exports](#data-logs-and-exports) |
+| The web page | `coldplate-engine/src/web.rs` for its requests, `web/devices/` for devices other than the OCTO, `web/page.js` for the page | [Network access](#network-access) |
+| Home Assistant's API | `coldplate-engine/src/web/api.rs` | [Home Assistant](04_home-assistant.md) |
+| A window page | `coldplate-ui/ui/`, `src/controller/` | [Changes in the window](#the-window-shows-changes-before-they-are-confirmed) and [shared device controls](#shared-device-controls) |
+| Tray, hotkeys, screen or sound sharing | `coldplate-engine/src/tray.rs`, `hotkeys.rs`, `capture.rs`, `audio.rs` | [The desktop is asked](#the-desktop-is-asked-not-assumed) |
+| Updates and telemetry | `coldplate-engine/src/update.rs`, `telemetry.rs` | [Network access](#network-access) |
+| The collector's download | `coldplate-engine/src/collector.rs` | [Device collector](#device-collector) |
+| Files, folders and which package runs | `coldplate-ipc/src/folders.rs`, `settings.rs`, `package.rs` | [Where things are kept](#where-things-are-kept) |
+
 ## The service owns the device
 
 [The server](../crates/coldplate-engine/src/server.rs) orders each OCTO’s requests
@@ -319,7 +352,7 @@ for edits, imports and undo.
 |---|---|
 | QUADRO | [Review, undo and save](devices/quadro-protocol.md#saving) |
 | aquaero | [Service and window writes](devices/aquaero-protocol.md#service-and-window-writes) |
-| aquaero 4 | [Checks, save and undo](devices/aquaero-protocol.md#changing-an-aquaero-4). Names only, in the window only. |
+| aquaero 4 | [Checks, save and undo](devices/aquaero4-protocol.md#changing-an-aquaero-4). Names only, in the window only. |
 | D5 NEXT | [Review, save and undo](devices/d5next-protocol.md#review-save-and-undo) |
 | farbwerk 360 | [Review and undo](devices/farbwerk360-protocol.md#review-and-undo) |
 | high flow NEXT | [Saving](devices/highflow-protocol.md#saving) |

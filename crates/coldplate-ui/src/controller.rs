@@ -895,6 +895,8 @@ impl Controller {
                 &value
             )
         );
+        connect!(c, app, on_review_aquaero_start, |this, curve, value| this
+            .review_aquaero_start(curve, &value));
         connect!(
             c,
             app,
@@ -1281,6 +1283,7 @@ impl Controller {
                 .global::<App>()
                 .set_can_edit_aquaero_controller(false);
             window.global::<App>().set_can_edit_aquaero_software(false);
+            window.global::<App>().set_can_edit_aquaero_start(false);
             window.global::<App>().set_can_edit_aquaero_preset(false);
             window
                 .global::<App>()
@@ -1710,6 +1713,9 @@ impl Controller {
                     window.global::<App>().set_can_edit_aquaero_software(
                         protocol >= coldplate_ipc::AQUAERO_SOFTWARE_SINCE,
                     );
+                    window
+                        .global::<App>()
+                        .set_can_edit_aquaero_start(protocol >= coldplate_ipc::AQUAERO_START_SINCE);
                     window.global::<App>().set_can_edit_aquaero_preset(
                         protocol >= coldplate_ipc::AQUAERO_PRESET_SINCE,
                     );

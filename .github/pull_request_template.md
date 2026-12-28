@@ -1,4 +1,4 @@
-<!-- One problem per pull request. The title names the area and the result in at most 72 characters. -->
+<!-- One problem, or a few small related changes, per pull request. The title names the area and the result in at most 72 characters. -->
 <!-- Update this description during review. Check it against the final diff before merging. -->
 <!-- Write each paragraph and list item on one line. GitHub shows every line break. -->
 <!-- Small change? Up to 30 changed lines that leave the window, device writes and compatibility alone. -->

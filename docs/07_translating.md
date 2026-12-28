@@ -10,8 +10,12 @@ Edit `msgstr` in `lang/<code>/LC_MESSAGES/coldplate-ui.po` and open a pull
 request. No build is needed. Put recurring terms in the language's glossary.
 Check the wording in context. Automated checks catch formatting errors only.
 
-- Keep units, names, placeholders and doubled braces. Numbered placeholders
-  can change order. Keep line breaks, outer spaces and final punctuation.
+- Keep units, names and doubled braces (`{{`, `}}`). Keep each placeholder as
+  often as in the English. Numbered ones (`{0}`, `{1}`) can change order. `{}`
+  takes the values in turn and cannot. Both plural forms keep `{n}`.
+- Words in braces that the user types (`{value}`, `{name}`) stay as they are.
+- Keep line breaks, outer and double spaces and final punctuation. They lay
+  the text out.
 - Empty and `fuzzy` entries display English. Check a guess against the new
   text before removing its `#, fuzzy` marker. Use `# ` for a translator's note.
 

@@ -1,5 +1,5 @@
 use coldplate_device::farbwerk360::Farbwerk360;
-use coldplate_device::hidraw::{Found, Hidraw};
+use coldplate_device::hidraw::{self, Found, Hidraw};
 use coldplate_ipc::Unit;
 use coldplate_ipc::i18n::tr_later;
 use coldplate_proto::farbwerk360::{STATUS_REPORT_ID, Status, USB_PRODUCT_ID};
@@ -28,7 +28,7 @@ impl InputReport for Status {
 
     fn decode(report: &[u8], serial: &str) -> Result<Self, String> {
         let status = Status::parse(report).map_err(|error| error.to_string())?;
-        Farbwerk360::check_identity(serial, &status)?;
+        hidraw::check_identity(Self::NAME, serial, status.serial, status.firmware)?;
         Ok(status)
     }
 }

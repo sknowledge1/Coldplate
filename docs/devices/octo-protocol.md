@@ -15,10 +15,25 @@ assumed, open and reported results.
 | [aquacontrol](https://github.com/raffaele-90/aquacontrol) | farbwerk 360 captures |
 | [aquacomputer_d5next-hwmon](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon) | [OCTO 1019 samples](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/blob/9ae7fd514d635f2d8bc5cdfefbbeecd4198641e9/re-docs/PROTOCOLS.md) fit both layouts. Settings CRC matches `0xAB59`. [PR 95](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/95) compares flow on another OCTO |
 
-## Interfaces
+## Find it here
 
 Offsets include the report ID or selector at byte 0. Numbers are
-big-endian. A word is two bytes. Indices start at zero.
+big-endian, words two bytes, indices start at zero.
+
+| Looking for | Section |
+|---|---|
+| A reading: temperature, flow, fan speed, power, current | [Status report `0x01`](#status-report-0x01) |
+| Where a fan's mode, minimum, maximum, fallback or curve is | [Sensors and fans](#sensors-and-fans) |
+| LED strips and effects | [RGBpx](#rgbpx) |
+| Alarm switches and limits, the active profile | [Alarms and profile](#alarms-and-profile) |
+| How and when settings are saved | [Saving](#saving) and [names and power loss](#names-and-power-loss) |
+| The checksum | [Checksum](#checksum) |
+| Values the computer sends | [Software sensors](#software-sensors-selector-0x04), [overrides](#overrides-selector-0x0c), [sound](#sound-selector-0x0a), [screen](#screen-selector-0x0b) |
+| What a real OCTO does | [Measured behaviour](#measured-behaviour): [power and curves](#power-and-curves), [target temperature](#target-temperature), [followers](#followers), [fallback](#fallback-and-expiry), [override arithmetic](#override-arithmetic), [boost and alarms](#boost-and-alarms), [restart](#restart) |
+| What Coldplate keeps or calculates itself | [Settings kept on the computer](#settings-kept-on-the-computer) |
+| Firmware 1019 or 1020 differing | [Flow scale](#flow-scale) |
+
+## Interfaces
 
 | Interface | Endpoints | Use |
 |---|---|---|

@@ -3,7 +3,29 @@
 aquaero 5 and 6 use `0c70:f001`. Coldplate read two 6 PRO units.
 Issue #13 covers firmware 2009 with a poweradjust 3 on aquabus.
 [Issue #144](https://github.com/sknowledge1/Coldplate/issues/144) covers 2104 with a QUADRO.
-An earlier build sent only the speed command to that unit.
+
+Coldplate has written to one real aquaero, a 6 PRO on firmware 2104:
+
+- [software sensor values](#tried-on-a-real-aquaero) with report `0x07`,
+- [timeout and fallback](#writing-and-saving) of software sensors with report `0x0B`,
+- in an earlier build, the [speed command](#report-0x06-commands), without effect.
+
+Every other write was tried on simulated devices only.
+
+## Find it here
+
+| Question | Section |
+|---|---|
+| Which byte of a status report holds a reading | [Status report `0x01`](#status-report-0x01) |
+| Which byte holds a setting | [Settings report `0x0B`](#settings-report-0x0b), [fan blocks](#fan-blocks), [controllers and presets](#controllers-and-presets) |
+| Which writes are confirmed on hardware, and what is open | [Writing and saving](#writing-and-saving) |
+| How software sensors are sent, and what an owner saw | [Report `0x07`](#report-0x07-software-sensors) and [tried on a real aquaero](#tried-on-a-real-aquaero) |
+| What happens to a fan after a restart or without a sensor | [Curve 2 after a restart](#curve-2-after-a-restart), [fallback on a PID controller](#fallback-on-a-pid-controller) |
+| What Coldplate writes, with which limits and refusals | [Service and window writes](#service-and-window-writes) |
+| How a QUADRO or pump appears on aquabus | [Devices on aquabus](#devices-on-aquabus) |
+| The aquaero 4 | [Its own page](aquaero4-protocol.md) |
+
+## Sources
 
 **Seen** covers these reads, the manufacturer’s software and posted
 capture bytes. Other projects and reporters’ interpretations are
@@ -53,7 +75,7 @@ after the advertised status length when `0x0C` is 1038 bytes.
 | 2007–2099 | 871 bytes per pyquaero, seen #13 |
 | ≥2100 | 903 per pyquaero. On 2104 offsets look plausible and tail is zero except 1 at `0x380` (hwmon captures, #144). |
 | Structure 1013 | Fan block one byte later, settings 2428 bytes on 1027–1030 (pyquaero, aerotools). Flow calibration `0x1A0`. aerotools also found a 5 descriptor with 2247 bytes after ID for `0x0B`. Status 661 bytes on 1028–1030, later 709 (1036 tested, pyquaero). |
-| aquaero 4 | Independent `0c70:f0b0`, see [aquaero 4](#aquaero-4) |
+| aquaero 4 | Independent `0c70:f0b0`, see [its page](aquaero4-protocol.md) |
 
 ### Identity and time
 
@@ -192,11 +214,18 @@ Targets and fan assignments stayed fixed. Coldplate only read settings and statu
 | Simultaneous readings with input 11 at 25.68 °C | Virtual 1 gave 8.55 K from input 1 (34.23 °C). Virtual 2 gave 3.35 K from input 8 (29.03 °C). |
 | Limits | Idle and light use only. No Coldplate writes or check after power removal. |
 
-## Writing, and the likely save
+## Writing and saving
 
-Kernel and #144 show feature `0x0B` (2707 bytes) then
-`06 00 02 00 00 00 00`. **Save and persistence remain unconfirmed.**
-Whether a change made without this step survives a power cut is unknown.
+Kernel and #144 show feature `0x0B` (2707 bytes) as step 1, then
+`06 00 02 00 00 00 00` as step 2, the likely save. Coldplate sends step 1 alone.
+
+| Step 1 alone | State |
+|---|---|
+| Timeout and fallback of software sensor 8, 6 PRO on 2104 | Accepted, read back and still there after a system restart ([#192](#tried-on-a-real-aquaero)) |
+| Timeout of software sensors 1 and 2, same unit | Went from 300 to 60 s |
+| Any other field | **Open.** Tried on simulated devices only |
+| Any other firmware, and an aquaero 5 | **Open** |
+| After a loss of power | **Open** for every field |
 
 [open-aqua PR 28](https://github.com/lamba92/open-aqua/pull/28) (`d787af86d9`)
 reports one hardware test of preset base `0x55C`, IDs from `0x5C` and the
@@ -231,24 +260,7 @@ timeout passed, software sensors 1, 2 and 6 went to their 50 °C fallback.
 Outputs that read them changed. The aquaero holds a plain number as a
 temperature. A setpoint of 16.39 showed as about 16.4 °C.
 
-Coldplate can send this report. In #192 Coldplate 0.8.0 fed software sensor 8
-on firmware 2104 from a processor temperature. Status `0x85` followed, and
-sensors 1 to 7 stayed at 50 °C. After sending stopped, sensor 8 kept its last
-value at 135 s and read 50 °C at 302 s, with a 300 s timeout. The exact moment
-was not measured. No controller read sensor 8, and every output kept its
-percentage in the readings taken.
-
-On the same 6 PRO, [sensor 6](https://github.com/sknowledge1/Coldplate/issues/192#issuecomment-8073575793)
-read 16.39 °C for `(301 + 300) × 120 / 4400` from fans 3 and 8 in rpm.
-Curve 2 drove QUADRO (1034) outputs 5–7 over aquabus. Fans 6 and 7 slowed
-to 716 and 723 rpm. Both pumps stayed at 100% output. After sending stopped,
-sensor 6 returned to 50 °C. All three fans returned to about their earlier speeds
-after roughly 65 s by hand count. The owner had set the 60 s timeout in the
-Windows software.
-
-During [ten minutes at a 100% CPU load target](https://github.com/sknowledge1/Coldplate/issues/192#issuecomment-8076141040),
-sensor 6 rose from 16.56 to 28.69 °C. All three fans sped up and slowed
-again during recovery. The owner saw no unexpected fallback.
+Coldplate can send this report, under these rules:
 
 | Step | Rule |
 |---|---|
@@ -261,6 +273,52 @@ again during recovery. The owner saw no unexpected fallback.
 | Check | Status `0x85` has to show a sent value within 5 s. Otherwise the window and the log say so. Sending goes on. |
 | Failure | Reopen and retry after 5 s. |
 | Stop | Turning off the last source, safe mode, sleep, ending the service or switching off aquaero readings stops the reports. The aquaero then uses its timeout and fallback. |
+
+### Tried on a real aquaero
+
+All in [#192](https://github.com/sknowledge1/Coldplate/issues/192), by one owner
+on a 6 PRO with firmware 2104. A sensor that stops being sent keeps its last
+value until its timeout, then reads its fallback.
+
+| Coldplate | Sent | Seen |
+|---|---|---|
+| 0.8.0 | Sensor 8 from a processor temperature, 300 s timeout. No controller read it. | Status `0x85` followed. Sensors 1 to 7 stayed at 50 °C. After sending stopped, sensor 8 kept its last value at 135 s and read 50 °C at 302 s. The exact moment was not measured. Every output kept its percentage in the readings taken. |
+| 0.8.0 | [Sensor 6](https://github.com/sknowledge1/Coldplate/issues/192#issuecomment-8073575793), `(301 + 300) × 120 / 4400` from fans 3 and 8 in rpm | It read 16.39 °C. Curve 2 drove aquabus slots 5–7, which are QUADRO (1034) outputs 1–3. Fans 6 and 7 slowed to 716 and 723 rpm. Both pumps stayed at 100% output. After sending stopped, sensor 6 returned to 50 °C. All three fans were back at about their earlier speeds after roughly 65 s by hand count. The owner had set the 60 s timeout in the Windows software. |
+| 0.8.0 | The same for [ten minutes at a 100% CPU load target](https://github.com/sknowledge1/Coldplate/issues/192#issuecomment-8076141040) | Sensor 6 rose from 16.56 to 28.69 °C. All three fans sped up and slowed again during recovery. The owner saw no unexpected fallback. |
+| 0.10.0 | [Three sensors at once](https://github.com/sknowledge1/Coldplate/issues/192#issuecomment-8148825407) at idle: 1 for PID 1, 2 for PID 2, 6 for curve 2. Report `0x0B` changed sensor 8, which nothing read, from 300 s and 50 °C to 60 s and 25 °C. | Both values read back, the sensor showed 25 °C, and both were still there after a system restart. Curve 2 followed sensor 6 again. |
+| Not stated | [Timeouts of sensors 1 and 2](https://github.com/sknowledge1/Coldplate/issues/192#issuecomment-8158656891), which two radiator fans follow, and **Restore Previous** on sensor 8 | The timeouts went from 300 to 60 s. Restore Previous switched sensor 8 between 60 and 90 s. |
+| Not stated | [Sensor 8 alone stopped being sent](https://github.com/sknowledge1/Coldplate/issues/192#issuecomment-8158656891), so it went out as `7FFF` while 1, 2 and 6 went on. Its timeout was 60 s. | A recording every 2 s shows it at 47.50 °C for 58 to 62 s, then at its 25 °C fallback. The other three kept changing, and no pump or fan stopped. |
+
+### Curve 2 after a restart
+
+Two recordings by the same owner, each after a system restart. Fans 6 and 7
+have no held minimum, so their output shows the curve's own.
+
+| Curve 2 | Sensor 6 | Fans 6 and 7 |
+|---|---|---|
+| Start 89.45 °C, point 1 at 20 °C | Fell from 80.21 to 20.10 °C in 78 s | 0%, stopped |
+| Same | 19.91 °C and below | 10%, then 20%, turning |
+| Start 0.01 °C, points 1 and 2 at 0 and 20 °C, both 20% | 23.13 °C in the first reading | 23.12%, turning |
+
+This fits a curve that waits after a restart until its source reaches Start
+or falls to point 1, and then follows its points even below Start. It would
+also explain why the same 50 °C fallback gave 49.98% before and 0% after a
+likely restart. Start and both points changed together, so this is **not
+proven**.
+
+The public [aquaero 5/6 manual §12.1](https://aquacomputer.de/tl_files/aquacomputer/downloads/manuals/aquaero_5_aquaero_6_english.pdf)
+agrees in part. The output stays at 0% until the input has exceeded Start for
+the first time, and again whenever it has fallen to 0%. It says a first point
+above 0% turns the wait off. This unit still waited with point 1 at 20%.
+
+### Fallback on a PID controller
+
+In #144 [nothing was sending](#virtual-sensors-as-pid-sources). Sensors 1 and
+2 read their 50 °C fallback, and fans 3 and 8 on PID 1 and 2 ran at 100%,
+1472 and 1495 rpm. The targets were 8 and 13 °C. The moment of the change was
+not recorded. The same manual (§11.3) uses the fallback both when no data is
+available and after the timeout, until data returns. On firmware 2104 a sensor
+sent as `7FFF` beside live ones [waited for its own timeout](#tried-on-a-real-aquaero).
 
 ## What Coldplate does
 
@@ -289,17 +347,18 @@ refuses to write.
 | Another controller | One local fan between a preset, PID `0x40..47` and curve `0x58..5B`, or between two of them. Change only ID at `0x21C/230/244/258`. Keep both controllers' settings. A new PID needs a confirmed source with a reading and a 1–80 °C target. A new curve needs a confirmed source with a reading and valid points. Refuse two-point controllers, `FFFF` and any aquabus slot that follows either controller. The review lists every local fan on both controllers and asks that the output drives only a fan. |
 | Preset power | One preset word, old and new 0.01–100%. Acceptance without timestamp update unknown. |
 | PID target | One PID target word, old and new 1–80 °C. Preserve source and tuning. |
-| Curve edits | One word. Preserve Start and the temperature of point 1. Start and all temperatures 0–100 °C, points strictly increasing. Outputs nondecreasing within 0–100%. Selected point positive before and after. |
+| Curve edits | One word. Preserve the temperature of point 1. Point edits preserve Start. Start and all temperatures 0–100 °C, points strictly increasing. Outputs nondecreasing within 0–100%. Selected point positive before and after. |
 | Point output, alone or shared | Points 2–15 between neighbours inclusive. Point 1 up to point 2's output, only with Start at or below point 2's temperature. Below Start the controller may hold point 1's output. See [#144](#compared-with-the-manufacturers-software-issue-144). |
 | Point temperature, alone or shared | Old and new temperatures ≥0.40 °C from neighbours. Points 2–15 within 20–100 °C strictly on same side of Start. Point 16 within 28–100 °C above Start, already at 100%. |
+| Curve start, alone or shared | The word at +2, from point 1's to point 16's temperature before and after. Every Start recorded on hardware lay there: 22.00, 22.60, 43.50 and 89.45 °C in #144, 0.01 °C in #192, and 22 or 30 °C on the eight curves of the two hwmon captures, which have no source. All 16 points stay. What the Windows software allows is unknown. No capture isolates a write of this word. |
 | All controller changes | Known assignments for all 12 slots. Local followers are DC/PWM fans, each with 0% ≤ minimum < maximum ≤ 100%. Exactly one fan or exact shared group of 2–4, counting both presets for moves. Confirm exclusive use by listed fans on apply and undo. Other outputs and pumps outside these slots cannot be checked. |
-| Software sensor | Fallback word at `0x178 + 5(n−1)`, timeout word at `0x17A + 5(n−1)`, or both, of one sensor 1–8. Old and new 30–3600 s and 0–100 °C. State byte `01` and a stored fallback required. No live reading needed. Confirm every affected output on apply and undo. Its own undo record. No capture isolates a write of these words. |
-| Aquabus followers | A preset, PID target or curve point that slots 5–12 follow can change. The group lists every local fan and slot on that controller. Each slot needs mode byte `00` or `02` and 0% ≤ minimum < maximum ≤ 100%. A second confirmation names each slot. Undo keeps the group. |
+| Software sensor | Fallback word at `0x178 + 5(n−1)`, timeout word at `0x17A + 5(n−1)`, or both, of one sensor 1–8. Old and new 30–3600 s and 0–100 °C, Coldplate's own limits. State byte `01` and a stored fallback required. No live reading needed. Confirm every affected output on apply and undo. Its own undo record. No capture isolates a write of these words. |
+| Aquabus followers | A preset, PID target, curve point or curve start that slots 5–12 follow can change. The group lists every local fan and slot on that controller. Each slot needs mode byte `00` or `02` and 0% ≤ minimum < maximum ≤ 100%. A second confirmation names each slot. Undo keeps the group. |
 | Service transaction | Exclusive lock. Check status and entire reviewed report before and after backup. PID and curve edits require source `0x00..0B` (inputs 1–12) or `0x10..17` (software sensors 1–8). Inputs 13–16 and virtual sensors stay read-only. Missing `7FFF` at either check or latest status before send blocks writing. Preserve timestamp and unrelated bytes. Send `0x0B` once without `0x06`, compare all 2707 bytes, never retry. |
-| Undo | It must reproduce the original report exactly. Curve temperature and power share one history. A software sensor's timeout and fallback share another and need protocol 70. |
+| Undo | It must reproduce the original report exactly. Curve temperature and power share one history. A software sensor's timeout and fallback share another and need protocol 70. A curve's Start has its own and needs protocol 76. |
 
-Firmware limits, steps, spacing, side effects, persistence and fan response
-need hardware checks. The preset capture covers no PID or point change.
+Apart from the [confirmed writes](#writing-and-saving), firmware limits, steps,
+spacing, side effects, persistence and fan response need hardware checks. The preset capture covers no PID or point change.
 
 ## Seen with aquacontrol (issue #3)
 
@@ -316,7 +375,7 @@ Readings were taken at different times.
 | Pump-labelled 1/2 followed 100% presets, 0 A | `0x5C/5D`, both 100%, 0 mA and 0 W |
 | Fan 3 at 20%, target 8 °C. Software 1 “Delat T CPU” read 8.1 °C from Temp CPU Rad minus ambient (QUADRO 3 → input 11). | PID 1 at `0x59C`, source `0x10`, target 8 °C. Fallback 50 °C, output 100%. |
 | Fan 8 at 301 rpm | PID 2 (`0x41`), source `0x11`, target 13 °C, output 100% |
-| Fans 5–7 used software 6 from two fan speeds. At 16.6 °C below Start, curve output 20% gave 36/20/20%. | Curve 2 (`0x59`), source `0x15` at fallback 50 °C. Fan 5 held minimum 20%, 6/7 stopped. Hours later without restart, same fallback, 59.98/49.98/49.98% near expected curve values. [#192](https://github.com/sknowledge1/Coldplate/issues/192) saw 59.98/49.98/49.98% before and 20/0/0% after a likely restart at the same fallback. Cause open. Clock and virtual reading changed, settings never reread. |
+| Fans 5–7 used software 6 from two fan speeds. At 16.6 °C below Start, curve output 20% gave 36/20/20%. | Curve 2 (`0x59`), source `0x15` at fallback 50 °C. Fan 5 held minimum 20%, 6/7 stopped. Hours later without restart, same fallback, 59.98/49.98/49.98% near expected curve values. [#192](https://github.com/sknowledge1/Coldplate/issues/192) saw 59.98/49.98/49.98% before and 20/0/0% after a likely restart at the same fallback. [Likely cause](#curve-2-after-a-restart). Clock and virtual reading changed, settings never reread. |
 | Virtual 1 “Delta T CPU” unused, misconfigured, 18.4 °C. Difference of Temp CPU Rad and Delat T CPU, third source blank, −4.40 K. | `0x15B` sources `0x00/10`, +4 `FFFF`, mode 3, offset −440 at `0x10B` |
 
 ## Devices on aquabus
@@ -335,245 +394,4 @@ The aquaero listed QUADRO 1 at 50..53.
 
 ## aquaero 4
 
-Everything here is **reported**. No real aquaero 4 was read.
-[aerotools](https://github.com/lynix/aerotools/tree/7109ba7a67416bb6f532cc42ccbeea260c622569)
-and [aquaero-info](https://github.com/arne-fuchs/Aquaero-Commandline-Tool/tree/8d77b83071420469670fa7851676e7e841d5b19a)
-describe the same places, but both follow the manufacturer's old layout.
-Their agreement confirms how to read it, not the device.
-
-`0c70:f0b0` has one interface and no USB serial number. Its input is exactly
-552 bytes without a report ID, so offsets start at 0. Words are big-endian.
-For its 376-byte output see [changing an aquaero 4](#changing-an-aquaero-4).
-
-| Offset | Field |
-|---|---|
-| `0x000`, `0x02C`, `0x037` | Names of fans 1–4, flow and sensors 1–6, 11 bytes each. The device name at `0x079` has 9. They end at the first zero. `E1` ä, `E2` ß, `E4` µ, `EF` ö, `F5` ü. |
-| `0x082` | Active profile, one byte. 0 means Profile 1 and 1 means Profile 2. |
-| `0x08D`, `0x08F` | Fan 4’s pulse count and the flow input’s impulses per litre. See [flow settings](#aquaero-4-flow-settings). |
-| `0x0BA` | Sensors of fans 1–4, one byte each. The low four bits hold the first sensor, the high four the second. 0–5 are sensors 1–6, 15 is none, 6–14 are **open**. Reported by aquaero-info alone. |
-| `0x0BE` | Fixed speeds of fans 1–4 in rpm |
-| `0x0C6` | Set power of fans 1–4, one byte each, 255 is 100 %. A setting, not a measured output. Whether it follows automatic control is **open**. |
-| `0x0CA` | [Modes](#aquaero-4-fan-modes) of fans 1–4 |
-| `0x0D2` | Flow mode. Bit 0 shows l/min, reported by aquaero-info alone. Bit 1 uses fan input 4 as a second flow sensor. |
-| `0x0DE`, `0x0EA`, `0x0FC` | Start, full power and target temperature of sensors 1–6 in 0.1 °C. 20000 means no value, reported by aquaero-info alone. |
-| `0x0F6` | Hysteresis of sensors 1–6, one byte each in 0.1 K |
-| `0x108`, `0x10E` | Controller delay in s and factor of sensors 1–6, one byte each |
-| `0x171..174` | Hour, minute, second, weekday from Sunday as 0 |
-| `0x177` | Bit 0 reports a transmission error on [aquabus](#aquaero-4-aquabus). Bit 5 reports busy save memory. |
-| `0x178` | Connected devices. Bits 0 and 1 for aquastream 1 and 2, bit 3 for tubemeter, bits 4 and 5 for multiswitch 1 and 2. Other bits are **open**. |
-| `0x183` | tubemeter level in mm, one byte |
-| `0x195`, `0x1AD` | aquastream 1 and 2. Current in mA, voltage in 0.1 V, then four bytes of power in 0.1 W. |
-| `0x1BA` | Speeds of fans 1–4 in rpm. No missing code is known, so 0 can also mean an empty output. |
-| `0x1C2` | Flow in 0.01. 20000 means missing in aerotools, 0 in aquaero-info. Coldplate hides 20000 and shows 0. The unit with mode bit 0 set is **open**. |
-| `0x1CC` | Temperatures 1–6 in 0.1 °C, unsigned. 20000 means not connected. Values below 0 °C are **open**. |
-| `0x1F9` | Firmware name, 6 bytes |
-| `0x200`, `0x202`, `0x206` | System, firmware and hardware version, each divided by 100 |
-| `0x208` | Serial number, two words |
-
-### aquaero 4 flow settings
-
-The June 2009 manual describes these settings in sections 9.4–9.6.
-Only aquaero-info gives the bits at `0x0D2`. Bit 0 clear means l/h.
-With it set, the display uses l/min. Whether the number at `0x1C2`
-changes unit too is **open**. The window shows any set bits 2–15
-as one hexadecimal value alongside the known settings.
-
-With bit 1 set, the second sensor takes its name from `0x021` and
-its impulses per litre from `0x08D`. The manual calls for fixed power
-on output 4 (both low bits at `0x0D0` set) and 100 % (`0x0C9` is 255).
-The scale of its reading at `0x1C0` and the meaning of zero impulses
-on either input are **open**.
-
-The service takes both counts and the mode from the same status report.
-An older service omits the optional flow settings. Opening **Sensors**
-sends no output report.
-
-### aquaero 4 alarms
-
-[The parser](../../crates/coldplate-proto/src/aquaero4.rs) reads these
-fields from the same report. The [manual](https://aquacomputer.de/handbuecher.html?file=tl_files/aquacomputer/downloads/manuals/aquaero_400_english_20090626.pdf)
-lists the sources in this order in section 12.3. Only aquaero-info gives
-the bits. No real alarm was observed.
-
-| Offset | Field |
-|---|---|
-| `0x0A1` | Six temperature limits in 0.1 °C. 20000 means none. |
-| `0x0B7`, `0x0B8` | Fill level and wave limits, one byte each |
-| `0x0D4`, `0x0D6` | Flow limits 1 and 2. Published scales disagree. Whether zero disables an alarm is **open**. |
-| `0x114` | Alarm switches. Bits 0–3 fans, 4 all temperatures, 5–6 flow, 7 fill level, 8 wave, 9–10 pumps, 15 master switch. |
-| `0x116` | Wait before shutdown, 0–180 s |
-| `0x12D` | Relay time in seconds, 255 for permanent. The wiring and the use of the relay at `0x12E` are **open**. |
-| `0x1D8` | Reported alarms. **Alarm word** keeps bits 0–14, including unknown sources. How the flags clear is **open**. |
-| `0x1DB` | Five entries of six bytes each. Source word, sensor number, hour, minute and weekday from Sunday as 0. Bits 0–14 all clear means empty. The order from the pointer at `0x1DA` and sensor numbering are **open**. |
-
-The service sends alarm settings, flags and history in an optional field.
-An older service omits it. A missing report gives no alarm word.
-
-### aquaero 4 timer
-
-[Timer](../../crates/coldplate-proto/src/aquaero4/timer.rs) reads the same
-552 bytes. The device stores switch-off times first. The window follows the
-device menu in section 14 of the manual and shows switch-on times first.
-
-| Offset | Field |
-|---|---|
-| `0x117`, `0x11C` | Switch off 1 and 2. Each record holds hour, minute, second, day and duration. |
-| `0x121`, `0x126` | Switch on 1 and 2, in the same format |
-| `0x12E` | Bit 0 set means relay on. Which wiring bit 1 describes is **open**. |
-| `0x175` | Device control. 0 means keys unlocked, 1 locked. No other value identifies a key state. |
-
-Only aquaero-info gives the relay bit, key states, day codes above 6 and
-255 for permanent. The [day and duration ranges](#changing-an-aquaero-4)
-follow the manual. The window keeps the number for 241–254 because the
-stored value for permanent is unverified. A duration of 0 is **open**.
-
-The service compares the first report of each device minute with local time
-on arrival. It counts whole minutes by the shorter route around the week.
-A relay or setting change appears even within that minute. An older service
-omits the optional timer field. Opening the page sends no output report.
-
-### aquaero 4 heat measurements
-
-The aquaero reports two estimates of the heat carried by the coolant.
-Chapter 16 of the June 2009 manual names the cold side first, then the
-warm side. Only aquaero-info gives the sensor and flow bits.
-
-| Offset | Field |
-|---|---|
-| `0x0B3`, `0x0B4` | Temperature pair for each measurement. Low four bits cold, high four warm. 0–5 select inputs 1–6. Either half at 15 leaves the measurement unused. 6–14 are **open**. |
-| `0x0B5` | Bit 0 for measurement 1 and bit 1 for measurement 2. A set bit selects flow 2. |
-| `0x1B6`, `0x1B8` | Results in whole watts. Coldplate reads unsigned words. Negative values and any missing code are **open**. |
-
-Both temperatures must be readable. With bit 0 at `0x0D2` set, the
-flow unit is uncertain and Coldplate leaves both results blank.
-Otherwise it checks only the selected flow input. For flow 2, bit 1
-at `0x0D2` must be set. Applying the first input’s rule to the word
-at `0x1C0` is **assumed**. Coldplate treats 20000 as missing and
-keeps zero. It does not convert that word to a flow rate.
-
-The service sends the assignments and availability in an optional
-field. The watts travel with the other readings. Reading them sends
-no output report.
-
-### aquaero 4 fan modes
-
-The aquaero 4 has no separate controllers. The temperatures belong to the
-sensor, so every fan on that sensor shares them. Only aquaero-info names the
-bits of a mode. No real unit confirmed them.
-
-| Bit | Meaning |
-|---|---|
-| 1 | Set for manual control, with bit 0 for a fixed power and without it for a fixed speed. Clear for automatic control, where bit 0 has no effect on the page. |
-| 4, 5 | In automatic control, both clear is linear, 4 progressive and 5 a target temperature. Both together are **open**. aquaero-info also describes bit 5 as control by power or speed. |
-| 3 | Test of the highest speed |
-| 6 | Ignores the speed signal |
-| 7 | Holds the minimum power |
-| 8 | No speed test at the start |
-| 2, 9–15 | **Open** |
-
-The manufacturer's manual describes what the settings do. With two sensors, the
-one that asks for the higher speed wins. Below Start a fan is off, or stays
-at its minimum power if that is held. What a fan does without its sensor is
-**open**. So is the course between Start and full power. Coldplate therefore
-draws no curve and calculates no output.
-
-[The service](../../crates/coldplate-ipc/src/lib.rs) sends these settings beside
-the names in an optional field. The set power is not among them, because it
-may change all the time. An older service leaves the field out. The page then
-asks for an update.
-
-### aquaero 4 aquabus
-
-Only aquaero-info gives the bits and pump units. The aquaero 4 manual
-(June 2009, sections 4.9, 4.12, 6.2 and 15) describes the devices and
-shows example readings. It does not confirm the offsets. The frequency
-shown on the display is **open**. Bytes `0x12B` and `0x12C` are commands.
-
-The service uses the connected bits even if old readings remain in the
-report. A connected pump can read zero. The code for an invalid level is
-**open**. Two successive reports with the error bit set bring up one
-warning for the whole bus. Coldplate keeps the readings while it shows.
-The list and warning travel in an optional field. No bus command is sent.
-
-### aquaero 4 checks
-
-The report has no checksum. Coldplate drops any other length, a clock out of
-range and an unprintable firmware name. It accepts a unit after two reports in
-a row that agree. Serial number and firmware name must match and the profile be valid.
-After that, an unknown profile leaves the readings available. The window
-shows the byte plus one and marks neither profile active. An older service
-that omits the byte cannot tell the window which profile is active.
-Temperatures above 150 °C show no reading. That limit is Coldplate's own.
-
-Still needed is a read-only report beside the display of a real unit, with one
-unconnected sensor, flow at rest and running, and a fan in each mode.
-
-### Changing an aquaero 4
-
-Everything here is **reported** and untested on hardware. The output has no
-report ID and no checksum. Byte 0 is a command. The other 375 bytes repeat
-`0x000..0x176` of the status, so output byte n+1 is status byte n.
-
-| Command | Meaning | Coldplate |
-|---|---|---|
-| 103 | Use these settings. Whether they are lost without power is **open**. | Sends it |
-| 102 | Save them in the device | Sends it |
-| 100, 200 | Flash or erase the firmware | Never |
-| 101 | Load the defaults | Never |
-| 104, 105 | Read or write aquabus | Never |
-| 106, 109 | Drive the display | Never |
-| 107, 108 | Load or copy a profile | Never |
-| 110 | Test the highest fan speed | Never |
-
-[One constructor](../../crates/coldplate-proto/src/aquaero4.rs) builds the
-output. It takes a status, applies the checks below and replaces only the
-bytes of the names. Every write also carries the clock and live states of that
-status, so an old one could undo what the device did since.
-
-| Offset | Nothing is sent if |
-|---|---|
-| `0x0CB`, `0x0CD`, `0x0CF`, `0x0D1` | bit 3 is set, the highest speed is being tested |
-| `0x117 + 5n` | One of four switching times is near or unknown. Hour, minute, second, day, duration. Days 0–6 as the clock, 7 daily, 8 Monday to Friday, 9 weekend, 10 never. 1–240 s, above that permanent. Kept clear from one minute before until one minute after the duration. |
-| `0x12B`, `0x12C` | 40–75 or 150, commands to an aquastream pump |
-| `0x175` | above 1. The value 2 resets the memory. |
-| `0x176` | 0, a menu may be open, or 255, USB display mode |
-| `0x1D8` | bits 0–14 report an alarm. After it clears, wait the relay time `0x12D` (255 is permanent and counts as 0) plus one minute. |
-
-The minute is Coldplate's own margin. The wait counts from the first report
-without an alarm. It also starts anew whenever the service begins to read the
-aquaero: after its start, a reconnect, sleep or silence. An alarm may have
-ended unseen just before, and the relay may still have to switch back.
-
-[The sequence](../../crates/coldplate-engine/src/aquaero4/names.rs):
-
-1. Keep the whole status once as `original.bin` and the settings before and
-   after as `names.pending`, under `before-write/aquaero4-<serial>`.
-2. Read a new status. Check serial number, firmware name, profile, the old
-   settings and the table above. No other aquaero 4 may be unidentified.
-   Send 103 at most 2 s after that status.
-3. Read up to 8 reports until one holds the result. If none does, stop. The
-   page names the cause only if one of the checks above finds it.
-4. Note in `names.pending` that a save may have gone out. Without that note
-   nothing is saved. Read a new status, repeat the checks and send 102 with
-   the settings of that status. If it was certainly not sent, the note is
-   taken back. If the disk refuses that, the save counts as not confirmed.
-5. Skip one report. Wait until bit 5 of `0x177` (memory busy) is clear and
-   compare again. Then the pair moves to `names.bin`.
-
-The first byte of a pair is 0 for planned, 1 for save sent, 2 for active and
-certainly not saved, and 3 for a save that may have gone out. After 3 the
-page says that the save was not confirmed, also after a restart, as long as
-the aquaero still holds the result. A planned change never counts as lost.
-
-Neither command is ever repeated by itself. After a lost reply the next
-reports decide. Comparisons leave out what the device changes itself, and
-undo needs the same match. The device list carries a mark of the compared
-settings. When it changes, an open page reads the names again and withdraws an
-undo that does not match.
-
-- relay state `0x12E`, buffers and clock `0x139..0x174`, screen `0x176`
-- the power `0x0C6 + n` of a fan without fixed power (mode bits 0 and 1)
-- the brightness `0x0D8 + n` of an LED without a fixed one (mode bit 0)
-
-Open: whether short names end with zeros or spaces (Coldplate writes zeros),
-and how long the memory is busy.
+It speaks another protocol: [aquaero 4 USB protocol](aquaero4-protocol.md).

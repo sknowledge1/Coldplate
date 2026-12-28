@@ -65,12 +65,12 @@ pub enum Kind {
 
 include!("../generated/octo.rs");
 
-const SOURCE_NONE: i32 = 0xFFFF;
+pub(crate) const SOURCE_NONE: i32 = 0xFFFF;
 const SOURCE_FLOW: usize = 4;
-pub(super) const SOURCE_FIRST_SOFTWARE_SENSOR: usize = 5;
+pub(crate) const SOURCE_FIRST_SOFTWARE_SENSOR: usize = 5;
 
 const MODE_NAMES: [&str; 3] = ["power-preset", "target-temperature", "curve"];
-const MODE_FIRST_FOLLOW: usize = 3;
+pub(crate) const MODE_FIRST_FOLLOW: usize = 3;
 const SIGNAL_OUTPUT_NAMES: [&str; 4] = [
     "speed-signal",
     "power-switch",
@@ -200,7 +200,7 @@ controller_fields! {
     display(f) {
         Self::LedBrightness => f.write_str("rgbpx.brightness"),
         Self::LedStripsEnabled => f.write_str("rgbpx.strips"),
-        Self::Led(controller, field) => rgbpx::write_led_setting(f, controller, field),
+        Self::Led(controller, field) => write!(f, "rgbpx.led{}.{field}", controller.number()),
         Self::SignalOutput => f.write_str("alarm.signal-output"),
         Self::FanSpeedAlarm(x) => write!(f, "alarm.fan{}", x.number()),
         Self::TemperatureAlarm(sensor) => write!(f, "alarm.sensor{}", sensor.number()),
@@ -213,9 +213,9 @@ controller_fields! {
     }
 }
 
-impl Setting {
-    pub fn unit(self) -> &'static str {
-        match self.kind() {
+impl Kind {
+    pub(crate) fn unit(self) -> &'static str {
+        match self {
             Kind::Number { unit, .. } => unit,
             Kind::Brightness => "%",
             Kind::Switch
@@ -227,31 +227,13 @@ impl Setting {
         }
     }
 
-    pub fn accepts(self, raw: i32) -> bool {
-        match self.kind() {
-            Kind::Number { min, max, .. } => (min..=max).contains(&raw),
-            Kind::Switch => raw == 0 || raw == 1,
-            Kind::Mode => (0..(MODE_FIRST_FOLLOW + Fan::COUNT) as i32).contains(&raw),
-            Kind::Source => {
-                (0..(SOURCE_FIRST_SOFTWARE_SENSOR + SoftwareSensor::COUNT) as i32).contains(&raw)
-                    || raw == SOURCE_NONE
-            }
-            Kind::SignalOutput => (0..=3).contains(&raw),
-            Kind::Brightness => (0..=255).contains(&raw),
-            Kind::LedEffect | Kind::LedSource => match self {
-                Self::Led(_, field) => field.accepts(raw),
-                _ => false,
-            },
-        }
-    }
-
-    pub fn format(self, raw: i32) -> String {
-        match self.kind() {
+    pub(crate) fn format(self, raw: i32, fans: usize) -> String {
+        match self {
             Kind::Number { decimals, .. } => format_decimal(raw, decimals),
             Kind::Switch => if raw != 0 { "on" } else { "off" }.to_string(),
             Kind::Mode => match usize::try_from(raw) {
                 Ok(mode) if mode < MODE_FIRST_FOLLOW => MODE_NAMES[mode].to_string(),
-                Ok(mode) if mode < MODE_FIRST_FOLLOW + Fan::COUNT => {
+                Ok(mode) if mode < MODE_FIRST_FOLLOW + fans => {
                     format!("fan{}", mode - MODE_FIRST_FOLLOW + 1)
                 }
                 _ => raw.to_string(),
@@ -291,9 +273,9 @@ impl Setting {
         }
     }
 
-    pub fn parse(self, text: &str) -> Result<i32, ParseValueError> {
+    pub(crate) fn parse(self, text: &str, fans: usize) -> Result<i32, ParseValueError> {
         let text = text.trim();
-        let raw = match self.kind() {
+        Ok(match self {
             Kind::Number { decimals, .. } => parse_decimal(text, decimals)?,
             Kind::Switch => match text {
                 "on" | "1" | "true" | "yes" => 1,
@@ -303,8 +285,8 @@ impl Setting {
             Kind::Mode => {
                 if let Some(mode) = MODE_NAMES.iter().position(|&name| name == text) {
                     mode as i32
-                } else if let Some(fan) = numbered(text, "fan").and_then(Fan::from_number) {
-                    (MODE_FIRST_FOLLOW + fan.index()) as i32
+                } else if let Some(fan) = numbered_index(text, "fan", fans) {
+                    MODE_FIRST_FOLLOW as i32 + i32::from(fan)
                 } else {
                     return Err(ParseValueError::UnknownName);
                 }
@@ -349,7 +331,39 @@ impl Setting {
                 .chain([LED_SOURCE_NONE])
                 .find(|&raw| led_source_name(raw) == text)
                 .ok_or(ParseValueError::UnknownName)?,
-        };
+        })
+    }
+}
+
+impl Setting {
+    pub fn unit(self) -> &'static str {
+        self.kind().unit()
+    }
+
+    pub fn accepts(self, raw: i32) -> bool {
+        match self.kind() {
+            Kind::Number { min, max, .. } => (min..=max).contains(&raw),
+            Kind::Switch => raw == 0 || raw == 1,
+            Kind::Mode => (0..(MODE_FIRST_FOLLOW + Fan::COUNT) as i32).contains(&raw),
+            Kind::Source => {
+                (0..(SOURCE_FIRST_SOFTWARE_SENSOR + SoftwareSensor::COUNT) as i32).contains(&raw)
+                    || raw == SOURCE_NONE
+            }
+            Kind::SignalOutput => (0..=3).contains(&raw),
+            Kind::Brightness => (0..=255).contains(&raw),
+            Kind::LedEffect | Kind::LedSource => match self {
+                Self::Led(_, field) => field.accepts(raw),
+                _ => false,
+            },
+        }
+    }
+
+    pub fn format(self, raw: i32) -> String {
+        self.kind().format(raw, Fan::COUNT)
+    }
+
+    pub fn parse(self, text: &str) -> Result<i32, ParseValueError> {
+        let raw = self.kind().parse(text, Fan::COUNT)?;
         if self.accepts(raw) {
             Ok(raw)
         } else {
@@ -456,6 +470,24 @@ pub(crate) fn numbered_index(text: &str, prefix: &str, count: usize) -> Option<u
     (index < count).then_some(index as u8)
 }
 
+pub(crate) fn by_name<T: fmt::Display>(
+    parts: &[&str],
+    all: impl IntoIterator<Item = T>,
+) -> Option<T> {
+    let mut name = String::new();
+    let written = parts.join(".");
+    let mut rest = written.chars().peekable();
+    while let Some(letter) = rest.next() {
+        let leads = letter == '0'
+            && !name.ends_with(|before: char| before.is_ascii_digit())
+            && rest.peek().is_some_and(char::is_ascii_digit);
+        if !leads {
+            name.push(letter);
+        }
+    }
+    all.into_iter().find(|field| field.to_string() == name)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ParseValueError {
     NotANumber,
@@ -483,9 +515,9 @@ impl fmt::Display for ParseValueError {
 impl std::error::Error for ParseValueError {}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ParseSettingError(String);
+pub struct UnknownSetting(pub(crate) String);
 
-impl fmt::Display for ParseSettingError {
+impl fmt::Display for UnknownSetting {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         // i18n: {0} is what was asked for, in quotes
         f.write_str(&trf(
@@ -495,10 +527,10 @@ impl fmt::Display for ParseSettingError {
     }
 }
 
-impl std::error::Error for ParseSettingError {}
+impl std::error::Error for UnknownSetting {}
 
 impl FromStr for Setting {
-    type Err = ParseSettingError;
+    type Err = UnknownSetting;
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         let parts: Vec<&str> = text.split('.').collect();
@@ -510,7 +542,7 @@ impl FromStr for Setting {
             ["rgbpx", "strips"] => Some(Self::LedStripsEnabled),
             ["rgbpx", controller, field @ ..] => numbered(controller, "led")
                 .and_then(LedController::from_number)
-                .zip(LedField::parse(field))
+                .zip(by_name(field, LedField::all()))
                 .map(|(controller, field)| Self::Led(controller, field)),
             ["profile"] => Some(Self::ActiveProfile),
             ["alarm", "signal-output"] => Some(Self::SignalOutput),
@@ -522,6 +554,6 @@ impl FromStr for Setting {
             ["alarm", part, "limit"] => sensor(part).map(Self::TemperatureAlarmLimit),
             _ => Self::controller_key(&parts),
         };
-        setting.ok_or_else(|| ParseSettingError(text.to_string()))
+        setting.ok_or_else(|| UnknownSetting(text.to_string()))
     }
 }

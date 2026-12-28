@@ -89,6 +89,28 @@ pub(crate) fn write_whole(path: &Path, report: &[u8]) -> io::Result<()> {
     fs::rename(temporary, path)
 }
 
+pub(crate) fn recall<T>(
+    last: &Path,
+    extensions: &[&str],
+    fits: impl Fn(&[u8]) -> Option<T>,
+) -> Option<T> {
+    extensions
+        .iter()
+        .find_map(|extension| fits(&fs::read(last.with_extension(extension)).ok()?))
+}
+
+pub(crate) fn stage<T>(
+    last: &Path,
+    copy: &[u8],
+    fits: impl FnOnce(&[u8]) -> Option<T>,
+) -> io::Result<()> {
+    let pending = last.with_extension("pending");
+    if pending.try_exists()? && fits(&fs::read(&pending)?).is_some() {
+        fs::rename(&pending, last)?;
+    }
+    write_whole(&pending, copy)
+}
+
 pub fn keep_baseline(
     baselines: &Path,
     serial: &str,

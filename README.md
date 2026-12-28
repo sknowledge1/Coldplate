@@ -33,8 +33,8 @@
 [Independent](#independent)
 
 **Two ways to share device data**<br>
-[Without a Windows VM](CONTRIBUTING.md#without-a-windows-vm) ·
-[With a Windows VM](CONTRIBUTING.md#with-a-windows-vm)
+[Without a Windows VM](docs/13_share-a-device.md#without-a-windows-vm) ·
+[With a Windows VM](docs/13_share-a-device.md#with-a-windows-vm)
 
 <a href="docs/screenshots/main-window.png"><img src="docs/screenshots/main-window.png" alt="OCTO overview with water temperature and fan speeds" width="800"></a>
 
@@ -87,7 +87,7 @@ or in **Settings → Privacy**.
 |---|---|---|
 | **OCTO** | Monitor and control fans and pumps | ![Partly](docs/badges/partly.svg)<br>Fan readings and fan control |
 | **QUADRO** | Monitor and control fans | ![Readings only](docs/badges/readings-only.svg) |
-| **aquaero 5 and 6** | Monitor and adjust fans | ![Readings only](docs/badges/readings-only.svg)<br>6 PRO only |
+| **aquaero 5 and 6** | Monitor and adjust fans | ![Partly](docs/badges/partly.svg)<br>Readings and software sensors, on a 6 PRO |
 | **D5 NEXT** | Control the pump and fan, set alarms, display and lighting | ![Not yet](docs/badges/not-yet.svg) |
 | **aquastream XT** | Monitor the pump and set fan power manually | ![Not yet](docs/badges/not-yet.svg) |
 | **high flow NEXT** | Monitor flow, set alarms, display and lighting | ![Not yet](docs/badges/not-yet.svg) |
@@ -160,8 +160,8 @@ Choose one way to share a virtual copy of your devices so we can test Coldplate.
 
 | How to contribute | Where to start | Time |
 |---|---|---|
-| [Without a Windows VM](CONTRIBUTING.md#without-a-windows-vm) | Open **Help → Create Device Report** in Coldplate 0.8.0 or newer, or download the collector for Linux or Windows. | 2 minutes plus optional Linux tests |
-| [With a Windows VM](CONTRIBUTING.md#with-a-windows-vm) | Run the recorder on Linux. It sets up Windows and records what each control changes on the copy. | 1–3 hours, mostly automatic |
+| [Without a Windows VM](docs/13_share-a-device.md#without-a-windows-vm) | Open **Help → Create Device Report** in Coldplate 0.8.0 or newer, or download the collector for Linux or Windows. | 2 minutes plus optional Linux tests |
+| [With a Windows VM](docs/13_share-a-device.md#with-a-windows-vm) | Run the recorder on Linux. It sets up Windows and records what each control changes on the copy. | 1–3 hours, mostly automatic |
 
 ### Other ways to help
 

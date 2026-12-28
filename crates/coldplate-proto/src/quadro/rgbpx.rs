@@ -2,7 +2,7 @@ use std::fmt;
 
 use super::{Kind, LedColour, LedController, LedThreshold, Setting, Settings};
 use crate::layout::Layout;
-use crate::octo::{Curve, Effect, HUE_STEPS, Hsv, LED_RECORD_LEN, LedRecord, STRIP_LEDS, numbered};
+use crate::octo::{Curve, Effect, HUE_STEPS, Hsv, LED_RECORD_LEN, LedRecord, STRIP_LEDS};
 
 pub(super) fn base(led: LedController) -> usize {
     0x18d + LED_RECORD_LEN * led.index()
@@ -89,28 +89,6 @@ impl LedField {
             Self::Hue(_) => number(0, HUE_STEPS - 1),
             Self::Saturation(_) | Self::Value(_) => number(0, 255),
         }
-    }
-
-    pub(super) fn parse(parts: &[&str]) -> Option<Self> {
-        let colour = |s: &str| numbered(s, "colour").and_then(LedColour::from_number);
-        Some(match parts {
-            ["first-led"] => Self::FirstLed,
-            ["led-count"] => Self::LedCount,
-            ["speed"] => Self::Speed,
-            ["smoothing"] => Self::Smoothing,
-            ["change-speed"] => Self::ChangeSpeed,
-            ["width"] => Self::Width,
-            ["rainbow-range"] => Self::Range,
-            ["fade"] => Self::Fade,
-            ["blink"] => Self::Blink,
-            ["brightness-by-source"] => Self::BySource,
-            ["source"] => Self::Source,
-            [name] => Self::Threshold(LedThreshold::from_number(numbered(name, "threshold")?)?),
-            [name, "hue"] => Self::Hue(colour(name)?),
-            [name, "saturation"] => Self::Saturation(colour(name)?),
-            [name, "value"] => Self::Value(colour(name)?),
-            _ => return None,
-        })
     }
 }
 

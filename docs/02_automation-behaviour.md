@@ -8,6 +8,16 @@ With a systemd watchdog, the service reports progress as it works through
 slow device requests. If the same pass takes two minutes, those reports
 stop until the next pass. A stuck request cannot keep the service alive.
 
+[Inputs](#input-values-and-their-user-controls) ·
+[Virtual sensors](#blocks-of-virtual-sensors-and-output-actions) ·
+[Fallback values](#choosing-a-fallback-value) ·
+[Output actions](#output-actions) ·
+[After a start or waking](#after-a-service-start-or-waking) ·
+[Switching parts off](#switching-parts-of-the-automation-off) ·
+[Global profiles](#global-profiles) · [Hotkeys](#hotkeys) ·
+[E-mail and MQTT](#e-mail-and-mqtt) · [Logs](#logs) ·
+[Exports](#automatic-exports)
+
 ## Input values and their user controls
 
 Choose a range, startup value and precision. Add controls to overview

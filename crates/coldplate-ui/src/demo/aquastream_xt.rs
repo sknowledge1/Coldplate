@@ -1,5 +1,5 @@
 use coldplate_ipc::aquastream_xt::Edit;
-use coldplate_ipc::i18n::tr;
+use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Event, hex};
 use coldplate_proto::aquastream_xt::{Settings, fan_power_byte, original_target, undo_target};
 
@@ -73,7 +73,7 @@ impl Pump {
         demo: &str,
     ) -> Vec<Event> {
         let result = if serial != demo {
-            Err(tr("No matching aquastream XT is connected."))
+            Err(trf("No matching {0} is connected.", &[&"aquastream XT"]))
         } else if let Some(edit) = edit {
             self.change(edit)
         } else {

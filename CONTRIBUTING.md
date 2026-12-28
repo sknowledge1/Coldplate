@@ -2,81 +2,40 @@
 
 Issues and pull requests are welcome, for devices and everything else.
 
+| You want to | Go to |
+|---|---|
+| Send a copy of your device, ask for a feature or report a bug | [Help with a device](#help-with-a-device) |
+| Prepare a change | [Before you open a pull request](#before-you-open-a-pull-request) and [the whole change](#the-whole-change) |
+| Know whether a fault should be fixed | [What gets fixed](#what-gets-fixed) |
+| Know what holds a change up | [What blocks a merge](#what-blocks-a-merge) and [how checks reach GitHub](#how-checks-reach-github) |
+| Try something on real hardware | [Testing on a real device](#testing-on-a-real-device) |
+| Change the window | [Looks, words and keys](#looks-words-and-keys) |
+| Use code, pictures or facts from elsewhere | [Using other projects' work](#using-other-projects-work) and [nothing from Aqua Computer](#nothing-from-aqua-computer) |
+| Post a recording, dump or screenshot | [Never in the repository](#never-in-the-repository) |
+
 ## Help with a device
 
-Choose **one** way to make a virtual copy of your devices for our tests.
-
-- [Without a Windows VM](#without-a-windows-vm) — use the collector on Linux or Windows. Reading takes two minutes.
-- [With a Windows VM](#with-a-windows-vm) — let the Linux recorder set up a Windows virtual machine and try the controls on a copy. Allow one to three hours.
+A copy of your devices helps us most. Reading takes two minutes and
+changes nothing. [Every step, with pictures](docs/13_share-a-device.md).
 
 ### Without a Windows VM
 
-1. **Open the collector.** In Coldplate 0.8.0 or newer, choose **Help → Create Device Report**.
-   If that shows the **Collector** page, choose **Download and Open Collector**.
-   You can also get the collector from its
-   [latest release](https://github.com/sknowledge1/Coldplate_collector/releases/latest). No installation needed.
-
-   | Download | How to open it |
-   |---|---|
-   | Linux: `Coldplate-Collect-…-x86_64.AppImage` | In the file’s properties, allow it to run as a program. Open it outside Flatpak. |
-   | Windows: `coldplate-collect-….exe` | Double-click the file. |
-
-2. **Choose Create Copy** and answer the questions about your setup.
-   On Linux, [optional tests](https://github.com/sknowledge1/Coldplate_collector#tests) change settings
-   and put them back. Each device needs your permission.
-   Choose **Continue Without Tests** to skip them. Flatpak users can
-   run the tests with the standalone AppImage above.
-3. **Check your devices.** Untick any you want to leave out. On Windows,
-   you can also [read the pages](https://github.com/sknowledge1/Coldplate_collector#pages-of-the-windows-software).
-   Review [what becomes public](https://github.com/sknowledge1/Coldplate_collector#what-becomes-public), including your answers.
-4. **Share or save.** Choose **Sign In with GitHub**, check the files and
-   choose **Send Now** to open a [public pull request](https://github.com/sknowledge1/Coldplate_collector#sending)
-   in [virtual_devices](https://github.com/sknowledge1/virtual_devices).
-   Choose **Save Only…** to keep the copy on your computer.
-
-<p>
-<a href="docs/screenshots/collector/start-light.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/collector/start-dark.png"><img src="docs/screenshots/collector/start-light.png" alt="Step 2: the collector's first page" width="260"></picture></a>
-<a href="docs/screenshots/collector/check-light.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/collector/check-dark.png"><img src="docs/screenshots/collector/check-light.png" alt="Step 3: the page where you check your devices" width="260"></picture></a>
-<a href="docs/screenshots/collector/report-light.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/collector/report-dark.png"><img src="docs/screenshots/collector/report-light.png" alt="Step 4: the page where you send the copy" width="260"></picture></a>
-</p>
-
-<sub>Pictures from <code>--demo</code> with made-up devices, where nothing is sent.
-Device missing? See the <a href="https://github.com/sknowledge1/Coldplate_collector#if-a-device-is-missing">collector's page</a>.</sub>
+In Coldplate, choose **Help → Create Device Report**, or open the
+[collector](https://github.com/sknowledge1/Coldplate_collector/releases/latest)
+on Linux or Windows.
+Follow [the steps](docs/13_share-a-device.md#without-a-windows-vm).
 
 ### With a Windows VM
 
-The recorder sets up a Windows virtual machine (VM) on your Linux PC.
-It opens the pages of the Windows software and tries each control.
-Changes stay in the virtual copy.
-
-1. [Check the requirements](https://github.com/sknowledge1/virtual_devices/blob/main/docs/recording.md#what-it-needs).
-   The Windows software registers your device online with the manufacturer.
-2. [Check your cooling](https://github.com/sknowledge1/virtual_devices/blob/main/docs/recording.md#your-device-is-only-read).
-   Linux temporarily loses access to the device. Fans and pumps using
-   software sensors may switch to fallback power.
-3. [Follow the recorder guide](https://github.com/sknowledge1/virtual_devices/blob/main/docs/recording.md#what-it-does)
-   on Linux. Use `python3 -m recorder` for the Windows VM.
-   Let the recorder handle USB. Never attach the real device to Windows yourself.
-4. [Review the files](https://github.com/sknowledge1/virtual_devices/blob/main/docs/recording.md#what-becomes-public)
-   and [choose what to send](https://github.com/sknowledge1/virtual_devices/blob/main/docs/recording.md#choose-what-to-send)
-   in a public pull request to [virtual_devices](https://github.com/sknowledge1/virtual_devices).
-   Keep the raw recording in `local/` private.
+The recorder opens the pages of the Windows software in a virtual machine
+and tries the controls on a copy. Allow one to three hours.
+[Check your cooling first](docs/13_share-a-device.md#with-a-windows-vm).
 
 ### Request a feature or report a problem
 
-A [description on #68](https://github.com/sknowledge1/Coldplate/issues/68)
-also helps. Name the model, connections and missing feature.
-Never change your cooling or settings by hand for us.
-Keep serial numbers, personal details, diagnostic output, backups
-and screenshots private. In public, type the labels and units.
-Share a cropped, redacted picture only through an agreed private channel.
-
-- [Request a missing reading or control](https://github.com/sknowledge1/Coldplate/issues/new?template=device-support.yml).
-  If you sent a copy, link your pull request.
-- [Report a bug](https://github.com/sknowledge1/Coldplate/issues/new?template=bug.yml) or
-  [report a security problem privately](SECURITY.md).
-- To work on support, see [Adding a device](docs/devices/adding-a-device.md)
-  and [Testing on a real device](#testing-on-a-real-device).
+[Choose a form](docs/13_share-a-device.md#request-a-feature-or-report-a-problem).
+Never change your cooling or settings by hand for us, and keep serial
+numbers, backups and screenshots private.
 
 ## Using other projects' work
 
@@ -98,7 +57,7 @@ the project in [`CREDITS.md`](CREDITS.md), and update its
 | Its licence | Every licence `deny.toml` allows can be combined with [Coldplate's own](#licence). |
 | `about.toml` | The licences cargo-about may pick for `tools/third-party-notices.sh`. Keep the list in step with `deny.toml`. It takes the first one listed that a crate offers, so MPL-2.0, the LGPL versions and GPL-2.0-or-later stay last. |
 | After dependencies change | Run `tools/third-party-notices.sh`. It writes `THIRD-PARTY-NOTICES.md`: every crate the packages are built from, with the text of its licence. |
-| The advisories `deny.toml` ignores | `RUSTSEC-2026-0543`: chrono is flagged as unmaintained, with no fixed version. Slint depends on it as well. `RUSTSEC-2026-0724`: zbus 5 has no fixed version, and Slint, AccessKit and ksni need zbus 5. A local program can cut Coldplate off from D-Bus. Fan and pump control does not use it. |
+| The advisories `deny.toml` ignores | It gives the reason beside `RUSTSEC-2026-0724`. `RUSTSEC-2026-0543` has none there: chrono is flagged as unmaintained, with no fixed version, and Slint depends on it as well. |
 
 ### When you take code, pictures or texts
 
@@ -143,30 +102,38 @@ Coldplate controls cooling hardware, and a wrong setting can stop a pump.
 
 ## Before you open a pull request
 
-Run affected checks during development and before pushing. Reuse passes
-for unchanged inputs, features, flags and toolchains.
+1. Once: `tools/setup-dev-container.sh`.
+2. Try the change as a user would: `tools/dev cargo run -p coldplate-ui -- --demo`.
+3. Run the affected checks during development and before pushing. Merge the
+   current `main` before the final ones. Reuse passes for unchanged inputs,
+   features, flags and toolchains.
 
-```sh
-tools/setup-dev-container.sh        # once
-tools/check-changed.py
-python3 -B tools/verify/fuzz.py pr --storage ~/.cache/coldplate-fuzz
-```
+   ```sh
+   tools/check-changed.py              # --list shows what it would run
+   python3 -B tools/verify/fuzz.py pr --storage ~/.cache/coldplate-fuzz
+   ```
 
-See [local verification](tools/verify/README.md) for fresh checks,
-fuzz budgets and demo snapshots. `--storage` names a private folder outside
-the checkout for the fuzzer's inputs.
-Integrate base changes before final checks. For packages, releases or
-uncertain coverage, run `tools/check-changed.py --full`.
-Use `--list` to preview the selection. `tools/dev --help` explains shared
-build slots and saved dependencies. Use no lock of your own around them.
+4. Fill in the [template](.github/pull_request_template.md) and check it:
+   `python3 tools/lint-pr.py < description.md`.
+5. Push your branch and open the pull request. A maintainer [does the rest](#how-checks-reach-github).
+
+`--storage` names a private folder outside the checkout for the fuzzer's
+inputs. Leave it out if the main checkout has an `internal_use` folder, also
+in its worktrees: that folder keeps shared results. Maintainers whose local
+procedure runs these checks need no run by hand before it.
+For packages, releases or uncertain coverage, run `tools/check-changed.py --full`.
+See [local verification](tools/verify/README.md) for fresh checks, fuzz
+budgets and demo snapshots. `tools/dev --help` explains shared build slots
+and saved dependencies. Use no lock of your own around them.
 
 While working on the window, name it: `tools/dev cargo … -p coldplate-ui`
 checks, lints or runs it in seconds with little RAM. The program in
 `target/live/debug` shows saved `.slint` files at once. The checks before a
 pull request use the normal build. `COLDPLATE_CARGO_LIVE=0` makes one too.
 
-- **One problem** per pull request. Related features for one device area
-  can share a pull request. Keep unrelated cleanup separate.
+- **One problem** per pull request. Related features or a few small related
+  changes in one area can share a pull request. Keep unrelated cleanup
+  separate.
 - **Agree on large changes** in an issue or the approved roadmap.
 - **Breaking changes** are allowed within the agreed scope, including
   automated roadmap work. Describe the break, migration and recovery
@@ -190,10 +157,8 @@ pull request use the normal build. `COLDPLATE_CARGO_LIVE=0` makes one too.
   or replace `ramp` with `spike`, `missing` or `constant`.
 - **Titles** of commits and pull requests name the area, then what holds
   now: `Service: waits at a start`. Use at most 72 characters.
-- **Follow the [template](.github/pull_request_template.md)** and update
-  the description during review. Credit each contributing AI model or
-  tool once. Check it against the final diff and with
-  `python3 tools/lint-pr.py < description.md`. A small change needs only
+- **Keep the description true** to the final diff during review. Credit
+  each contributing AI model or tool once. A small change needs only
   three sections. The template says when.
 - **[Review the interface](docs/12_interface-review.md)** when the window
   changes. A maintainer can check a reference you cannot access.
@@ -206,6 +171,25 @@ pull request use the normal build. `COLDPLATE_CARGO_LIVE=0` makes one too.
 - **Leave `CHANGELOG.md` alone.** It is written at
   [release time](docs/08_releasing.md).
 
+### The whole change
+
+Check the affected paths and report what changed. For writes, recovery,
+permissions or shared state, check the whole table. Explain any gap once.
+
+| Where | Ask |
+|---|---|
+| Each device | Does it hold there, or is it refused? |
+| The same page in the Windows software | Does Coldplate's look and work the same? What still differs? |
+| The window, tray and keyboard shortcuts | Does the same action give the same result wherever it appears? |
+| The web interface and Home Assistant | Do they show the latest readings and respect the controls the user enabled? |
+| `coldplatectl` | Does what it has still hold? Add none. |
+| A restore, an import and a profile switch | Do they follow it too? |
+| The demo device | Does `--demo` answer it as the device would? |
+| The way back | Can what is switched on be seen and switched off? |
+| The Flatpak | Does it work in the sandbox, or say what to do instead? |
+| Texts | Are they marked? |
+| `TESTED.md` and the docs | Are they still true? |
+
 ## What gets fixed
 
 Fix what people meet. Reading code always turns up something that could
@@ -214,6 +198,10 @@ go wrong.
 - **Proof first.** A fix starts from a user's report, or from ordinary
   steps in the window that you carried out and saw fail. Put in no fault
   by hand. A review finding needs the same proof.
+- **Would people meet it?** For a fault nobody reported, and for anything
+  new on a recheck, ask an independent reviewer how many of ten users would
+  meet it in a month. Fix it from one up, if it also
+  [blocks a merge](#what-blocks-a-merge). Park it at zero.
 - **A second fault.** A risk to cooling that needs a second fault is
   parked, not fixed.
 - **Parked** means one line for the maintainers: what could happen and
@@ -244,16 +232,16 @@ Ship working features. What a person would not do is not taken care of.
 - **[Park](#what-gets-fixed) what a person would not meet.**
 - **One review** lists every blocker. One recheck covers those fixes.
   Of any new findings, fix only what
-  [the reviewer's count](AGENTS.md#code) keeps.
+  [the reviewer's count](#what-gets-fixed) keeps.
 - **Security** reports follow [SECURITY.md](SECURITY.md).
 
 ## How checks reach GitHub
 
-A contributor may push an assigned branch for review. Maintainers who
-prepare changes locally obtain independent approval before opening a PR.
-A maintainer verifies and reviews the proposed merge, then publishes the
-**Check** result. A missing result holds the merge. See
-[the procedure](tools/verify/README.md#how-checks-reach-github).
+A contributor may push an assigned branch for review.
+A maintainer checks the proposed merge locally, gets an independent review
+and publishes the **Check** result. A missing result holds the merge.
+Changes prepared by a maintainer are approved before the pull request opens.
+See [the procedure](tools/verify/README.md#how-checks-reach-github).
 
 ## Looks, words and keys
 
@@ -263,7 +251,7 @@ identical. They need not match pixel for pixel.
 | What | Follow |
 |---|---|
 | Pages and their layout, sections and their order, kinds of control, the steps of a task, when a change applies and what shows meanwhile | The Windows software |
-| Typeface, colours, capitalisation, keys and whatever the Windows software has no counterpart for | The [KDE Human Interface Guidelines](https://develop.kde.org/hig/). Where KDE and GNOME disagree, KDE wins. The window need not fit GNOME's 1024×600 minimum. |
+| Typeface, colours, capitalisation, keys and whatever the Windows software has no counterpart for | The [KDE Human Interface Guidelines](https://develop.kde.org/hig/). Where KDE and GNOME disagree, KDE wins. GNOME's 1024×600 minimum binds no page. The normal window can be made that small today. |
 | Pictures, icons and texts | Your own or [licensed ones](#when-you-take-code-pictures-or-texts), but [nothing from Aqua Computer](#nothing-from-aqua-computer) |
 
 Differ from the Windows software only to protect a pump or an alarm, to
