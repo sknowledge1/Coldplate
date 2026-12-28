@@ -197,6 +197,13 @@ enum Failure {
 }
 
 impl Failure {
+    fn of_write(error: coldplate_device::Error, unsure: &str) -> Self {
+        match error {
+            coldplate_device::Error::Unsent(error) => Self::Refused(error.to_string()),
+            error => Self::Unconfirmed(format!("{unsure} {error}")),
+        }
+    }
+
     fn message(self) -> String {
         match self {
             Self::Refused(message) | Self::Unconfirmed(message) => message,
@@ -826,12 +833,7 @@ fn run(
             )]
             device
                 .write_settings(&after, &|| validate(&device, checked, &before_write))
-                .map_err(|error| match error {
-                    coldplate_device::d5next::Error::Unsent(error) => {
-                        Failure::Refused(error.to_string())
-                    }
-                    error => Failure::Unconfirmed(format!("{} {error}", unsure())),
-                })?;
+                .map_err(|error| Failure::of_write(error, &unsure()))?;
             sent.set(true);
             gate().map_err(|_| Failure::Unconfirmed(unsure()))?;
             if group.takes_the_next_change() {

@@ -1,4 +1,3 @@
-use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::thread;
@@ -9,65 +8,14 @@ use coldplate_proto::highflow::{
     NAMES_REPORT_ID, NAMES_REPORT_LEN, Names, SAVE_REPORT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
     STATUS_REPORT_ID, Settings, Status, USB_PRODUCT_ID, USB_VENDOR_ID, VOLUME_RESET_REPORT,
 };
-use coldplate_proto::report::ReportError;
 use coldplate_proto::versions::{Look, of_firmware};
 
+use crate::error::{Error, Written, check_stored};
 use crate::hidraw::{self, Hidraw};
 
 pub const SAVE_DELAY: Duration = Duration::from_millis(3800);
 
 const READ_BACK_DELAY: Duration = Duration::from_millis(500);
-
-#[derive(Debug)]
-pub enum Error {
-    Io(io::Error),
-    NoStatus,
-    Status(ReportError),
-    Settings(ReportError),
-    Names(ReportError),
-    NotStored {
-        report: Written,
-        differing_bytes: usize,
-    },
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Written {
-    Settings,
-    Names,
-}
-
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Io(error) => write!(f, "{error}"),
-            Self::NoStatus => f.write_str("the high flow NEXT sent no status report in time"),
-            Self::Status(error) => write!(f, "{error}"),
-            Self::Settings(error) => write!(f, "{error}"),
-            Self::Names(error) => write!(f, "{error}"),
-            Self::NotStored {
-                report,
-                differing_bytes,
-            } => write!(
-                f,
-                "the device did not take the {} as sent: {differing_bytes} bytes read back \
-                 differently",
-                match report {
-                    Written::Settings => "settings",
-                    Written::Names => "names",
-                }
-            ),
-        }
-    }
-}
-
-impl std::error::Error for Error {}
-
-impl From<io::Error> for Error {
-    fn from(error: io::Error) -> Self {
-        Self::Io(error)
-    }
-}
 
 pub struct HighFlow {
     hid: Hidraw,
@@ -169,7 +117,7 @@ impl HighFlow {
                 check(&queued)?;
             }
         }
-        Err(Error::NoStatus.to_string())
+        Err(Error::NoStatus("high flow NEXT").to_string())
     }
 
     pub fn find() -> io::Result<Vec<PathBuf>> {
@@ -207,39 +155,41 @@ impl HighFlow {
                 None => break,
             }
         }
-        Err(Error::NoStatus)
+        Err(Error::NoStatus("high flow NEXT"))
     }
 
     pub fn read_status(&mut self, timeout: Duration) -> Result<Status, Error> {
-        Status::parse(&self.read_status_report(timeout)?).map_err(Error::Status)
+        Ok(Status::parse(&self.read_status_report(timeout)?)?)
     }
 
     pub fn read_settings(&self) -> Result<Settings, Error> {
         let report = self
             .hid
             .get_feature_report(SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN)?;
-        Settings::from_report(&report).map_err(Error::Settings)
+        Ok(Settings::from_report(&report)?)
     }
 
     pub fn write_settings(&self, settings: &Settings) -> Result<(), Error> {
         self.hid.set_feature_report(settings.as_report())?;
         thread::sleep(READ_BACK_DELAY);
         let stored = self.read_settings()?;
-        check_stored(Written::Settings, settings.as_report(), stored.as_report())
+        check_stored(Written::Settings, settings.as_report(), stored.as_report())?;
+        Ok(())
     }
 
     pub fn read_names(&self) -> Result<Names, Error> {
         let report = self
             .hid
             .get_feature_report(NAMES_REPORT_ID, NAMES_REPORT_LEN)?;
-        Names::from_report(&report).map_err(Error::Names)
+        Ok(Names::from_report(&report)?)
     }
 
     pub fn write_names(&self, names: &Names) -> Result<(), Error> {
         self.hid.set_feature_report(names.as_report())?;
         thread::sleep(READ_BACK_DELAY);
         let stored = self.read_names()?;
-        check_stored(Written::Names, names.as_report(), stored.as_report())
+        check_stored(Written::Names, names.as_report(), stored.as_report())?;
+        Ok(())
     }
 
     pub fn save(&mut self) -> Result<(), Error> {
@@ -292,18 +242,6 @@ fn restarted(before: &Status, after: &Status) -> bool {
         && (after.volume_litres < before.volume_litres
             || after.impulses < before.impulses
             || after.since_reset_seconds < before.since_reset_seconds)
-}
-
-fn check_stored(report: Written, sent: &[u8], stored: &[u8]) -> Result<(), Error> {
-    let differing_bytes = sent.iter().zip(stored).filter(|(a, b)| a != b).count();
-    if differing_bytes == 0 {
-        Ok(())
-    } else {
-        Err(Error::NotStored {
-            report,
-            differing_bytes,
-        })
-    }
 }
 
 #[cfg(test)]

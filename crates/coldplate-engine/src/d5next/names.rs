@@ -161,12 +161,7 @@ pub(super) fn run(
         )]
         device
             .write_names(&after, &|| validate(&device, received))
-            .map_err(|error| match error {
-                coldplate_device::d5next::Error::Unsent(error) => {
-                    Failure::Refused(error.to_string())
-                }
-                error => unsure(&error),
-            })?;
+            .map_err(|error| Failure::of_write(error, &uncertain()))?;
         sent.set(true);
         gate().map_err(|error| unsure(&error))?;
         thread::sleep(coldplate_device::octo::SAVE_DELAY);

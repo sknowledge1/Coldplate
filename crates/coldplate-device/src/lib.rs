@@ -8,6 +8,7 @@ pub mod aquaero4;
 pub mod aquastream;
 pub mod aquastream_xt;
 pub mod d5next;
+mod error;
 pub mod farbwerk360;
 pub mod farbwerk_usb;
 pub mod feature_status;
@@ -19,6 +20,8 @@ pub mod octo;
 pub mod poweradjust3;
 pub mod quadro;
 pub mod usbfs;
+
+pub use error::{Error, NotStored, Written};
 
 thread_local! {
     static PROGRESS: RefCell<Option<Box<dyn Fn()>>> = const { RefCell::new(None) };
