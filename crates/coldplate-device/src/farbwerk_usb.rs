@@ -1,6 +1,7 @@
 use std::time::{Duration, Instant};
 
 use coldplate_i18n::{tr, trf};
+use coldplate_proto::devices::valid_serial;
 use coldplate_proto::farbwerk_usb::{STATUS_REPORT_ID, Status, USB_PRODUCT_ID, USB_VENDOR_ID};
 use coldplate_proto::versions;
 
@@ -9,17 +10,6 @@ use crate::hidraw::{self, Found, Hidraw};
 pub struct FarbwerkUsb {
     hid: Hidraw,
     serial: String,
-}
-
-fn valid_serial(serial: &str) -> bool {
-    serial != "00000-00000"
-        && serial.split_once('-').is_some_and(|(a, b)| {
-            [a, b].into_iter().all(|word| {
-                word.len() == 5
-                    && word.bytes().all(|byte| byte.is_ascii_digit())
-                    && word.parse::<u16>().is_ok()
-            })
-        })
 }
 
 impl FarbwerkUsb {
@@ -73,7 +63,7 @@ impl FarbwerkUsb {
         if status.firmware < versions::FIRST_RUNNING {
             return Err(trf("Wait for the {0} to finish starting.", &[&"farbwerk"]));
         }
-        if status.serial == (0, 0) || status.serial_number() != serial {
+        if status.serial_number() != serial {
             return Err(tr(
                 "The serial numbers in the farbwerk status report and on USB differ.",
             ));

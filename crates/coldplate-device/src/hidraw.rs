@@ -22,20 +22,11 @@ const MAX_REPORT_LEN: usize = (1 << 14) - 1;
 pub const CONTROL_SPACING: Duration = Duration::from_millis(200);
 
 pub fn find(vendor_id: u16, product_id: u16) -> io::Result<Vec<PathBuf>> {
-    let wanted = format!("HID_ID=0003:{vendor_id:08X}:{product_id:08X}");
-    let mut nodes = Vec::new();
-    for entry in fs::read_dir("/sys/class/hidraw")? {
-        let entry = entry?;
-        let Ok(uevent) = fs::read_to_string(entry.path().join("device/uevent")) else {
-            continue;
-        };
-        if uevent
-            .lines()
-            .any(|line| line.eq_ignore_ascii_case(&wanted))
-        {
-            nodes.push(Path::new("/dev").join(entry.file_name()));
-        }
-    }
+    let mut nodes: Vec<PathBuf> = nodes(vendor_id)?
+        .into_iter()
+        .filter(|found| found.product_id == product_id)
+        .filter_map(|found| found.node)
+        .collect();
     nodes.sort();
     Ok(nodes)
 }

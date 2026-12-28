@@ -134,10 +134,6 @@ fn alarm_settings() -> impl Iterator<Item = Setting> {
     }))
 }
 
-pub fn is_alarm_setting(setting: Setting) -> bool {
-    alarm_settings().any(|alarm| alarm == setting)
-}
-
 fn fan_output(fan: Fan) -> impl Iterator<Item = Setting> {
     [
         Setting::HoldMinimumPower(fan),

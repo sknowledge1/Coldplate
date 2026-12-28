@@ -65,7 +65,7 @@ impl Ampinel {
 
     pub fn decode(report: &[u8], serial: &str) -> Result<Status, String> {
         let status = Status::parse(report).map_err(|error| error.to_string())?;
-        if !valid_serial(serial) || status.serial_number() != serial {
+        if status.serial_number() != serial {
             return Err(tr(
                 "The serial numbers in the AMPINEL status report and on USB differ.",
             ));

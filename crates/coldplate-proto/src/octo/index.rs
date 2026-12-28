@@ -1,6 +1,5 @@
 macro_rules! index_type {
-    ($(#[$doc:meta])* $name:ident, $count:expr) => {
-        $(#[$doc])*
+    ($name:ident, $count:expr) => {
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
         pub struct $name(u8);
 
@@ -29,6 +28,8 @@ macro_rules! index_type {
         }
     };
 }
+
+pub(crate) use index_type;
 
 index_type!(Fan, crate::catalogue::octo::FANS);
 index_type!(TemperatureSensor, crate::catalogue::TEMPERATURE_SENSORS);

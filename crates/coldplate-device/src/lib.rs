@@ -25,16 +25,9 @@ thread_local! {
 }
 
 pub fn with_request_progress(progress: impl Fn() + 'static, work: impl FnOnce()) {
-    struct Restore(Option<Box<dyn Fn()>>);
-
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            PROGRESS.replace(self.0.take());
-        }
-    }
-
-    let _restore = Restore(PROGRESS.replace(Some(Box::new(progress))));
+    PROGRESS.replace(Some(Box::new(progress)));
     work();
+    PROGRESS.replace(None);
 }
 
 pub fn completed<T>(request: std::io::Result<T>) -> std::io::Result<T> {
@@ -125,12 +118,12 @@ mod tests {
             ),
             (
                 "aquaero",
-                |p| Ok(Box::new(aquaero::Aquaero::open_read_write(p)?)),
+                |p| Ok(Box::new(hidraw::Hidraw::open_direct(p)?)),
                 |p, w| Ok(Box::new(aquaero::Aquaero::open_for_service(p, w)?)),
             ),
             (
                 "D5 NEXT",
-                |p| Ok(Box::new(d5next::D5Next::open_read_write(p)?)),
+                |p| Ok(Box::new(hidraw::Hidraw::open_direct(p)?)),
                 |p, w| Ok(Box::new(d5next::D5Next::open_for_service(p, w)?)),
             ),
         ]
@@ -139,7 +132,7 @@ mod tests {
     fn monitors() -> [Direct; 3] {
         [
             |p| Ok(Box::new(quadro::Monitor::open(p)?)),
-            |p| Ok(Box::new(aquaero::AquaeroListener::open(p)?)),
+            |p| Ok(Box::new(aquaero::Aquaero::open_for_service(p, false)?)),
             |p| {
                 let hid = hidraw::Hidraw::open_read_only_nonblocking(p)?;
                 hid.reserve()?;
@@ -225,7 +218,7 @@ mod tests {
     #[test]
     fn an_aquaero_whose_report_descriptor_cannot_be_checked_is_sent_nothing() {
         let aquaero = sent("aquaero", |path| {
-            let mut aquaero = aquaero::Aquaero::open_read_write(path).unwrap();
+            let mut aquaero = aquaero::Aquaero::open_for_service(path, true).unwrap();
             let mut report = [0x5a; a::SETTINGS_REPORT_LEN];
             report[0] = a::SETTINGS_REPORT_ID;
             report[1..3].copy_from_slice(&a::STRUCTURE_VERSION.to_be_bytes());

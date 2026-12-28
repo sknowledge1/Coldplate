@@ -5,6 +5,7 @@ use crate::report::{ReportError, check};
 use coldplate_i18n::tr_later;
 
 pub use crate::devices::USB_VENDOR_ID;
+use crate::devices::without_maker;
 pub const SERIAL_OFFSET: usize = 0x09;
 const WRONG_SERIAL: ReportError = ReportError::WrongSerial(tr_later(
     "The serial numbers in the flow meter status report and on USB differ.",
@@ -13,12 +14,7 @@ const WRONG_SERIAL: ReportError = ReportError::WrongSerial(tr_later(
 fn product_name(name: &str) -> String {
     let mut name = name.split_ascii_whitespace().collect::<Vec<_>>().join(" ");
     name.make_ascii_lowercase();
-    let product = name
-        .strip_prefix("aqua computer gmbh & co. kg ")
-        .or_else(|| name.strip_prefix("aqua computer "))
-        .or_else(|| name.strip_prefix("aquacomputer "))
-        .unwrap_or(&name);
-    product.to_owned()
+    without_maker(&name).to_owned()
 }
 
 pub fn is_generic_mps(name: &str) -> bool {

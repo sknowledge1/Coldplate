@@ -6,10 +6,12 @@ use coldplate_i18n::trf;
 
 use super::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, TemperatureSensor};
 use crate::checksum::seal_report;
-use crate::octo::{self, Effect, brightness_byte, format_decimal, parse_decimal};
+use crate::octo::{
+    self, Effect, brightness_byte, format_decimal, index_type, numbered, numbered_index,
+    parse_decimal,
+};
 use crate::report::{ReportError, check_sealed};
 
-pub const CONTROLLER_COUNT: usize = 20;
 pub const STRIP_COUNT: usize = 4;
 pub const PARAMETER_COUNT: usize = 9;
 pub const PALETTE_COLOURS: usize = 6;
@@ -34,7 +36,7 @@ const PARAMETERS_AT: usize = 22;
 const PALETTE_AT: usize = 46;
 const ROUTES_OFFSET: usize = 1419;
 const ROUTE_LEN: usize = 3;
-const ROUTES_END: usize = ROUTES_OFFSET + ROUTE_LEN * CONTROLLER_COUNT;
+const ROUTES_END: usize = ROUTES_OFFSET + ROUTE_LEN * Controller::COUNT;
 const ASSIGNMENTS_END: usize = 0x642;
 
 pub const EFFECTS: [Effect; 16] = [
@@ -61,30 +63,9 @@ fn effect_of(raw: i32) -> Option<Effect> {
     EFFECTS.into_iter().find(|effect| effect.code() == code)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct Controller(u8);
+index_type!(Controller, 20);
 
 impl Controller {
-    pub fn new(index: usize) -> Option<Self> {
-        (index < CONTROLLER_COUNT).then_some(Self(index as u8))
-    }
-
-    pub fn from_number(number: usize) -> Option<Self> {
-        number.checked_sub(1).and_then(Self::new)
-    }
-
-    pub fn index(self) -> usize {
-        usize::from(self.0)
-    }
-
-    pub fn number(self) -> usize {
-        self.index() + 1
-    }
-
-    pub fn all() -> impl Iterator<Item = Self> {
-        (0..CONTROLLER_COUNT).map(|index| Self(index as u8))
-    }
-
     fn record(self) -> usize {
         RECORDS_OFFSET + RECORD_LEN * self.index()
     }
@@ -266,17 +247,10 @@ impl Setting {
 }
 
 fn whole_number(text: &str) -> Result<i32, ParseValueError> {
-    let (negative, digits) = match text.strip_prefix('-') {
-        Some(digits) => (true, digits),
-        None => (false, text.strip_prefix('+').unwrap_or(text)),
-    };
-    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err(ParseValueError::NotANumber);
-    }
-    if negative && digits.bytes().any(|byte| byte != b'0') {
-        return Err(ParseValueError::OutOfRange);
-    }
-    digits.parse().map_err(|_| ParseValueError::OutOfRange)
+    parse_decimal(text, 0).map_err(|error| match error {
+        octo::ParseValueError::OutOfRange => ParseValueError::OutOfRange,
+        _ => ParseValueError::NotANumber,
+    })
 }
 
 impl fmt::Display for Setting {
@@ -315,33 +289,28 @@ impl FromStr for Setting {
     type Err = ParseSettingError;
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
-        let numbered = |text: &str, prefix: &str, count: usize| {
-            let digits = text.strip_prefix(prefix)?;
-            let number: usize = digits.parse().ok()?;
-            (digits.bytes().all(|byte| byte.is_ascii_digit()) && (1..=count).contains(&number))
-                .then(|| number - 1)
-        };
         let parts: Vec<&str> = text.split('.').collect();
         let setting = match parts.as_slice() {
-            [sensor, "offset"] => numbered(sensor, "sensor", TemperatureSensor::COUNT)
-                .and_then(TemperatureSensor::new)
+            [sensor, "offset"] => numbered(sensor, "sensor")
+                .and_then(TemperatureSensor::from_number)
                 .map(Self::TemperatureOffset),
             ["rgbpx", "brightness"] => Some(Self::Brightness),
-            ["rgbpx", controller, field @ ..] => numbered(controller, "led", CONTROLLER_COUNT)
-                .and_then(Controller::new)
+            ["rgbpx", controller, field @ ..] => numbered(controller, "led")
+                .and_then(Controller::from_number)
                 .zip(match field {
                     ["strip"] => Some(LedField::Strip),
                     ["first-led"] => Some(LedField::FirstLed),
                     ["effect"] => Some(LedField::Effect),
                     ["flags"] => Some(LedField::Flags),
                     [colour] if colour.starts_with("colour") => {
-                        numbered(colour, "colour", PALETTE_COLOURS)
-                            .map(|colour| LedField::Colour(colour as u8))
+                        numbered_index(colour, "colour", PALETTE_COLOURS).map(LedField::Colour)
                     }
-                    [parameter] => numbered(parameter, "p", PARAMETER_COUNT)
-                        .map(|index| LedField::Parameter(index as u8)),
-                    [colour, "intensity"] => numbered(colour, "colour", PALETTE_COLOURS)
-                        .map(|colour| LedField::Intensity(colour as u8)),
+                    [parameter] => {
+                        numbered_index(parameter, "p", PARAMETER_COUNT).map(LedField::Parameter)
+                    }
+                    [colour, "intensity"] => {
+                        numbered_index(colour, "colour", PALETTE_COLOURS).map(LedField::Intensity)
+                    }
                     _ => None,
                 })
                 .map(|(controller, field)| Self::Led(controller, field)),
