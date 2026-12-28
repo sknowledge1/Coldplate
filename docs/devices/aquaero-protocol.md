@@ -390,6 +390,29 @@ the bits. No real alarm was observed.
 The service sends alarm settings, flags and history in an optional field.
 An older service omits it. A missing report gives no alarm word.
 
+### aquaero 4 timer
+
+[Timer](../../crates/coldplate-proto/src/aquaero4/timer.rs) reads the same
+552 bytes. The device stores switch-off times first. The window follows the
+device menu in section 14 of the manual and shows switch-on times first.
+
+| Offset | Field |
+|---|---|
+| `0x117`, `0x11C` | Switch off 1 and 2. Each record holds hour, minute, second, day and duration. |
+| `0x121`, `0x126` | Switch on 1 and 2, in the same format |
+| `0x12E` | Bit 0 set means relay on. Which wiring bit 1 describes is **open**. |
+| `0x175` | Device control. 0 means keys unlocked, 1 locked. No other value identifies a key state. |
+
+Only aquaero-info gives the relay bit, key states, day codes above 6 and
+255 for permanent. The [day and duration ranges](#changing-an-aquaero-4)
+follow the manual. The window keeps the number for 241–254 because the
+stored value for permanent is unverified. A duration of 0 is **open**.
+
+The service compares the first report of each device minute with local time
+on arrival. It counts whole minutes by the shorter route around the week.
+A relay or setting change appears even within that minute. An older service
+omits the optional timer field. Opening the page sends no output report.
+
 ### aquaero 4 fan modes
 
 The aquaero 4 has no separate controllers. The temperatures belong to the
