@@ -1,7 +1,6 @@
 pub use crate::catalogue::ampinel::{STATUS_REPORT_ID, STATUS_REPORT_LEN, USB_PRODUCT_ID};
-use coldplate_i18n::trf;
-
 use crate::hid_descriptor::{self, ReportKind};
+use crate::report::{ReportError, check};
 
 pub const USB_INTERFACE: u8 = 1;
 
@@ -26,22 +25,8 @@ impl Status {
         format!("{:05}-{:05}", self.serial.0, self.serial.1)
     }
 
-    pub fn parse(report: &[u8]) -> Result<Self, String> {
-        if report.len() != STATUS_REPORT_LEN {
-            return Err(trf(
-                "expected a status report of {0} bytes, found {1}",
-                &[&STATUS_REPORT_LEN, &report.len()],
-            ));
-        }
-        if report[0] != STATUS_REPORT_ID {
-            return Err(trf(
-                "expected report ID {0}, found {1}",
-                &[
-                    &format!("{STATUS_REPORT_ID:#04x}"),
-                    &format!("{:#04x}", report[0]),
-                ],
-            ));
-        }
+    pub fn parse(report: &[u8]) -> Result<Self, ReportError> {
+        check(report, STATUS_REPORT_ID, &[STATUS_REPORT_LEN])?;
         let word = |at: usize| u16::from_be_bytes([report[at], report[at + 1]]);
         Ok(Self {
             serial: (word(3), word(5)),

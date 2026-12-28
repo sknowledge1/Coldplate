@@ -21,4 +21,5 @@ pub mod leakshield;
 pub mod octo;
 pub mod poweradjust3;
 pub mod quadro;
+pub mod report;
 pub mod versions;

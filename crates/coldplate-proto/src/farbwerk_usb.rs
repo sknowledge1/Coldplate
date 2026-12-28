@@ -1,42 +1,9 @@
 pub use crate::catalogue::farbwerk_usb::{STATUS_REPORT_ID, STATUS_REPORT_LENS, USB_PRODUCT_ID};
-use std::fmt;
-
-use coldplate_i18n::trf;
+use crate::report::{ReportError, check, check_structure};
 
 pub use crate::devices::USB_VENDOR_ID;
 pub const STRUCTURE: u16 = 4;
 pub const FIRMWARE_OFFSET: usize = 0x15;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ParseError {
-    WrongReportId(u8),
-    WrongLength(usize),
-    WrongStructure(u16),
-}
-
-impl fmt::Display for ParseError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::WrongReportId(found) => f.write_str(&trf(
-                "expected report ID {0}, found {1}",
-                &[
-                    &format!("{STATUS_REPORT_ID:#04x}"),
-                    &format!("{found:#04x}"),
-                ],
-            )),
-            Self::WrongLength(found) => f.write_str(&trf(
-                "expected a status report of {0} or {1} bytes, found {2}",
-                &[&STATUS_REPORT_LENS[0], &STATUS_REPORT_LENS[1], found],
-            )),
-            Self::WrongStructure(found) => f.write_str(&trf(
-                "expected farbwerk report structure {0}, found {1}",
-                &[&STRUCTURE, &found],
-            )),
-        }
-    }
-}
-
-impl std::error::Error for ParseError {}
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Status {
@@ -51,18 +18,10 @@ impl Status {
         format!("{:05}-{:05}", self.serial.0, self.serial.1)
     }
 
-    pub fn parse(report: &[u8]) -> Result<Self, ParseError> {
-        if !STATUS_REPORT_LENS.contains(&report.len()) {
-            return Err(ParseError::WrongLength(report.len()));
-        }
-        if report[0] != STATUS_REPORT_ID {
-            return Err(ParseError::WrongReportId(report[0]));
-        }
+    pub fn parse(report: &[u8]) -> Result<Self, ReportError> {
+        check(report, STATUS_REPORT_ID, &STATUS_REPORT_LENS)?;
+        check_structure(report, STRUCTURE)?;
         let word = |offset: usize| u16::from_be_bytes([report[offset], report[offset + 1]]);
-        let structure = word(0x01);
-        if structure != STRUCTURE {
-            return Err(ParseError::WrongStructure(structure));
-        }
         Ok(Self {
             serial: (word(0x03), word(0x05)),
             firmware: word(FIRMWARE_OFFSET),
@@ -123,12 +82,20 @@ mod tests {
         let status = Status::parse(&report).unwrap();
         assert_eq!(status.rgb_decipercent[3], [Some(1000), None, Some(0)]);
         report[2] = 5;
-        assert_eq!(Status::parse(&report), Err(ParseError::WrongStructure(5)));
+        assert!(matches!(
+            Status::parse(&report),
+            Err(ReportError::UnknownStructure { found: 5, .. })
+        ));
         report[0] = 2;
-        assert_eq!(Status::parse(&report), Err(ParseError::WrongReportId(2)));
+        assert!(matches!(
+            Status::parse(&report),
+            Err(ReportError::WrongReportId { found: 2, .. })
+        ));
         for len in [138, 141] {
             report.resize(len, 0);
-            assert_eq!(Status::parse(&report), Err(ParseError::WrongLength(len)));
+            assert!(
+                matches!(Status::parse(&report), Err(ReportError::WrongLength { found, .. }) if found == len)
+            );
         }
     }
 }
