@@ -311,8 +311,8 @@ checksum or reply observed. Windows software, simulated OCTO:
 - 0..3: `0B`, record index 0..11 (seen 0, 1, 6), LED count 1..90 (seen 15, 24), zero
 - `4 + 4n`: 90 slots of zero, green, red, blue from the controller's first LED. Unused slots and the first packet are zero.
 - Settled white: `00 D8 FE A0` at 100%, `00 36 3A 2E` at 50% panel brightness. Strip brightness made no difference.
-- Sampling: top/bottom left to right, sides top down, reversible. 1920 × 1080 gave a 240 × 135 grid, 15% depth 20 rows or 36 columns. Black cells did not lower the mean. Levels up to `202020` count as black.
-- Black bars are measured from the left and top edges, then cut from both sides. Bars of 33% (left) and 20% (top) were cut, 40% and 27% were not.
+- Sampling: top/bottom left to right, sides top down, reversible. 1920 × 1080 gave a 240 × 135 grid, 15% depth 20 rows or 36 columns. Black cells did not lower the mean.
+- Black bars are measured from the left and top edges, then cut from both sides. Bars of 33% (left) and 20% (top) were cut, 40% and 27% were not. For bars, levels up to `202020` count as black, `303030` does not.
 - Closing the window left streaming active. Changing effect stopped it without a final packet.
 
 Exact colour curves, averaging and smoothing, and the exact limits for bars, are **open**.

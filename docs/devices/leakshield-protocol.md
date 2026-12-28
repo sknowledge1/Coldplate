@@ -17,7 +17,8 @@ Offsets include the ID at zero. Words are two bytes, big-endian.
 
 ## Status report `0x01`
 
-Interrupt IN, 820 bytes per lnleakshield (kernel minimum 315), 837 on firmware 1022
+Interrupt IN, 820 bytes per lnleakshield (kernel minimum 315). The unit from #68
+advertised 837 on interface 1, as did firmware 1022
 ([recording](https://github.com/sknowledge1/virtual_devices/tree/main/fixtures/leakshield-1022-2)). There the word at `0x0F` is
 always 0, and features `0x03` (750 bytes) and `0x08` (3091) end in the
 [OCTO checksum](octo-protocol.md#checksum). Feature `0x05` (1028) does not, meaning **open**.

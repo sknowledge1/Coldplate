@@ -166,7 +166,7 @@ firmware and power-up count.
 Once sent, the save follows even if the window closes. Unplugging and sleep
 still stop it.
 
-For **Start calibration** the Windows software sent output report
+To a copy of the pump, the Windows software sent for **Start calibration** output report
 `02 00 00 00 09 00 00 00 00 F5 63` ([recording](https://github.com/sknowledge1/virtual_devices/tree/main/fixtures/d5next-1027-2)).
 Coldplate does not. Firmware 1027 also lists feature `0x0C` (1025 bytes),
 probably the display picture (**inferred**).
