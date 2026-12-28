@@ -139,6 +139,10 @@ Count from the last known empty queue. A reading a second old cannot
 authorise a transfer or confirm a save. Check the socket directly
 before the write. Once it is sent, the save follows even if the window
 closes. Unplugging and sleep still stop it.
+After the read-back of a display or lighting change the service sends
+`settings-written`. **Display** or **RGBpx** then takes the next change, with
+**Review Changes** grey until the final answer. A failed save drops a prepared
+change. All other pages stay locked.
 Send once. Keep replaced pending files as numbered conflicts outside Undo.
 
 1. Send feature `0x03` and compare all 809 bytes on read-back.

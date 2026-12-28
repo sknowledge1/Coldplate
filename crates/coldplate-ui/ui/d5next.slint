@@ -570,7 +570,7 @@ export component PumpSettingsPage inherits VerticalLayout {
         : !root.can-edit ? @tr("Update the Coldplate service to change these D5 NEXT settings.")
         : root.refused != "" ? root.refused
         : root.warning != "" ? root.warning
-        : !root.setup.saved ? (root.alarms && !App.can-edit-d5-pages
+        : !root.setup.saved || root.changed-here ? (root.alarms && !App.can-edit-d5-pages
             ? @tr("Update the Coldplate service to change more than the coolant limit.") : "")
         : root.pump || root.profiles ? @tr("Settings saved. Check cooling and the pump speed.")
         : root.lighting || root.display ? @tr("Settings saved.") : @tr("Settings saved. Check cooling.");
