@@ -338,12 +338,14 @@ fn the_first_click_after_a_page_time_counts_on_the_pump_display() {
     });
     show(&app, Page::OtherDevice);
     let next = "\u{f701}\n";
+    let mut expected: Vec<(String, String)> = Vec::new();
     for (typed, label, keys, value) in [
+        ("25", "brightness", next, "1"),
         ("5", "rotate", "", "1"),
         ("6", "keys", "", "1"),
         ("7", "page2", "", "1"),
         ("8", "rotate", "", "0"),
-        ("9", "brightness", next, "1"),
+        ("9", "brightness", "\u{f700}\n", "0"),
         ("10", "flow-unit", next, "1"),
         ("11", "source", next, "1"),
         ("12", "interval", next, "1"),
@@ -354,8 +356,9 @@ fn the_first_click_after_a_page_time_counts_on_the_pump_display() {
         click(&app, at(&app, label));
         type_in(&app, keys);
         update_timers_and_animations();
-        let heard = heard.borrow();
-        let both = [("page-time", typed), (label, value)];
-        assert!(heard.ends_with(&both.map(|(key, value)| (key.into(), value.into()))));
+        for (key, value) in [("page-time", typed), (label, value)] {
+            expected.push((key.into(), value.into()));
+        }
+        assert_eq!(*heard.borrow(), expected);
     }
 }
