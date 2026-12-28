@@ -772,6 +772,37 @@ pub struct Aquaero4Status {
     pub controllers: Option<Aquaero4Controllers>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub alarms: Option<Aquaero4Alarms>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub timer: Option<Aquaero4Timer>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct Aquaero4Timer {
+    pub weekday: u8,
+    pub hour: u8,
+    pub minute: u8,
+    pub difference_minutes: i64,
+    pub relay_on: bool,
+    pub times: [[u8; 5]; 4],
+    pub device_control: u8,
+}
+
+impl Aquaero4Status {
+    pub fn with_timer(status: &coldplate_proto::aquaero4::Status, difference_minutes: i64) -> Self {
+        Self {
+            timer: Some(Aquaero4Timer {
+                weekday: status.clock.weekday,
+                hour: status.clock.hour,
+                minute: status.clock.minute,
+                difference_minutes,
+                relay_on: status.relay & 1 != 0,
+                times: status.switch_times.map(|t| t.fields()),
+                device_control: status.device_control,
+            }),
+            ..status.into()
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -867,6 +898,7 @@ impl From<&coldplate_proto::aquaero4::Status> for Aquaero4Status {
             flow_unit_unconfirmed: status.flow_unit_unconfirmed(),
             fan_4_measures_flow: status.fan_4_measures_flow(),
             controllers: Some(status.into()),
+            timer: None,
             alarms: Some(Aquaero4Alarms {
                 switches: status.alarms.switches,
                 word: status.alarms.word(),
@@ -1308,7 +1340,7 @@ impl ScreenArea {
 
 #[cfg(test)]
 mod aquaero4_tests {
-    use coldplate_proto::aquaero4::{Status, made_up};
+    use coldplate_proto::aquaero4::{Status, made_up, timer};
 
     use super::*;
 
@@ -1328,7 +1360,7 @@ mod aquaero4_tests {
     fn status(change: impl Fn(&mut [u8])) -> Aquaero4Status {
         let mut report = made_up(12345 << 16 | 1);
         change(&mut report);
-        (&Status::parse(&report).unwrap()).into()
+        Aquaero4Status::with_timer(&Status::parse(&report).unwrap(), -12)
     }
 
     #[test]
@@ -1337,6 +1369,7 @@ mod aquaero4_tests {
         assert!(sent.as_object_mut().unwrap().remove("aquabus").is_some());
         let received: Aquaero4Status = serde_json::from_value(sent).unwrap();
         assert!(received.aquabus.is_none());
+        assert!(received.timer.is_some());
     }
 
     #[test]
@@ -1346,6 +1379,13 @@ mod aquaero4_tests {
         let older: OlderStatus = serde_json::from_value(sent.clone()).unwrap();
         assert_eq!(older.fans, now.fans);
         assert_eq!(older.connected, now.connected);
+        assert!(sent.as_object_mut().unwrap().remove("timer").is_some());
+        let previous: Aquaero4Status = serde_json::from_value(sent.clone()).unwrap();
+        assert!(previous.timer.is_none());
+        assert_eq!(previous.aquabus, now.aquabus);
+        assert_eq!(previous.alarms, now.alarms);
+        assert_eq!(previous.controllers, now.controllers);
+        assert_eq!(previous.profile, now.profile);
         for added in ["controllers", "alarms", "settings-mark", "profile"] {
             assert!(sent.as_object_mut().unwrap().remove(added).is_some());
         }
@@ -1355,11 +1395,39 @@ mod aquaero4_tests {
             Aquaero4Status {
                 controllers: None,
                 alarms: None,
+                timer: None,
                 settings_mark: 0,
                 profile: None,
                 ..now
             }
         );
+    }
+
+    #[test]
+    fn the_menu_shows_both_on_times_before_both_off_times() {
+        let page = status(|report| {
+            report[0x175] = 1;
+            report[0x117..0x11C].copy_from_slice(&[21, 30, 0, 7, 255]);
+            report[0x11C..0x121].copy_from_slice(&[23, 0, 1, 9, 1]);
+            report[0x121..0x126].copy_from_slice(&[7, 15, 2, 8, 10]);
+        });
+        let timer = page.timer.unwrap();
+        assert_eq!(timer::keys(timer.device_control), "Locked");
+        let rows = timer::rows(timer.times);
+        let shown: Vec<_> = rows
+            .iter()
+            .map(|row| (row.name.as_str(), row.when.as_str(), row.duration.as_str()))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("Switch on 1", "Monday to Friday 07:15:02", "10 s"),
+                ("Switch on 2", "Not used", ""),
+                ("Switch off 1", "Every day 21:30:00", "Permanently"),
+                ("Switch off 2", "Saturday and Sunday 23:00:01", "1 s"),
+            ]
+        );
+        assert!(timer::rows(status(|_| {}).timer.unwrap().times).is_empty());
     }
 
     #[test]

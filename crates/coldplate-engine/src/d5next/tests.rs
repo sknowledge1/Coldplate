@@ -755,11 +755,13 @@ fn only_an_uncertain_transfer_keeps_the_reviewed_pending_pair() {
         write_pair(&path, pair).unwrap();
         let result = staged_transfer(&path, pair, || {
             fs::write(&path, b"replaced").unwrap();
-            Err::<(), _>(if sent {
-                Failure::Unconfirmed(uncertain())
+            let refused = std::io::Error::other(hidraw::Unsent(changed()));
+            let error = if sent {
+                coldplate_device::Error::from(refused)
             } else {
-                Failure::Refused(changed())
-            })
+                coldplate_device::Error::Unsent(refused)
+            };
+            Err::<(), _>(Failure::of_write(error, &uncertain()))
         });
         assert_eq!(matches!(result, Err(Failure::Unconfirmed(_))), sent);
         let saved = fs::read_dir(root.path())

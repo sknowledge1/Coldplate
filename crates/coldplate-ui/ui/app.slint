@@ -360,6 +360,7 @@ export component AppWindow inherits Window {
             if App.other-view == DeviceView.usb-current { return @tr("USB Current"); }
             if App.other-view == DeviceView.aquabus { return @tr("Aquabus"); }
             if App.other-view == DeviceView.alarms { return @tr("Alarm Settings"); }
+            if App.other-view == DeviceView.timer { return @tr("Timer"); }
             if App.other-view == DeviceView.names { return @tr("Names"); }
             if App.other-view == DeviceView.rgb { return @tr("RGB Outputs"); }
             if App.other-view == DeviceView.rgbpx { return "RGBpx"; }
@@ -643,6 +644,7 @@ export component AppWindow inherits Window {
                                                 icon: page.kind == PageKind.sensors ? Icons.gauge
                                                     : page.kind == PageKind.pump ? Icons.mode-curve
                                                     : page.kind == PageKind.fan ? Icons.fan
+                                                    : page.view == DeviceView.timer ? Icons.list
                                                     : page.kind == PageKind.alarms ? Icons.bell
                                                     : page.kind == PageKind.rgbpx ? Icons.bulb
                                                     : page.kind == PageKind.display ? Icons.monitor
