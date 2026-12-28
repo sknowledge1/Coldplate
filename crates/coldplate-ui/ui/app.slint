@@ -1327,8 +1327,7 @@ export component AppWindow inherits Window {
                             padding: 18px;
                             spacing: 10px;
                             alarm-heading := SelectableText {
-                                text: Octo.alarm-question-kind == 9 ? @tr("Review the Pump Change")
-                                    : Octo.alarm-question-kind == 8
+                                text: Octo.alarm-question-kind == 8
                                     // i18n: the heading of a question before a fan output stops being taken for a pump; what loses protection follows
                                     ? @tr("Stop protecting this output as a pump?")
                                     : Octo.alarm-question-kind == 7 ? @tr("Review Alarms")
@@ -1373,8 +1372,7 @@ export component AppWindow inherits Window {
 
                                 alarm-anyway := Button {
                                     init => { if Press.second && Press.by-keys { self.show-focus(); } }
-                                    text: Octo.alarm-question-kind == 9 ? @tr("Confirm Pump Change")
-                                        : Octo.alarm-question-kind == 8
+                                    text: Octo.alarm-question-kind == 8
                                         // i18n: a button: stop taking a fan output for a pump after the question named what loses protection
                                         ? @tr("Stop Protecting")
                                         : Octo.alarm-question-kind == 7 ? @tr("Allow Saves")

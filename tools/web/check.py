@@ -305,27 +305,18 @@ def editing(visit):
     if not page.js("S.folds.has('setup')"):
         visit.press("Fan Setup")
     visit.step("Output offset", less=True)
-    visit.agree("an override that slows a pump asks", "overrides.overrides[6].output_offset")
-    visit.becomes("and is written after the answer", "S.topics.overrides.overrides[6].output_offset === -1")
+    visit.becomes("an override slows a pump without a question", "!S.questions.length && S.topics.overrides.overrides[6].output_offset === -1")
     visit.back("S.topics.overrides.overrides[6].output_offset === 0")
     visit.step("Output offset")
-    visit.becomes("an override that speeds a pump up asks nothing", "!S.questions.length && S.topics.live.fans[6].output_offset === 100")
+    visit.becomes("and speeds it up", "!S.questions.length && S.topics.live.fans[6].output_offset === 100")
     page.tap(".undo")
-    visit.agree("and taking it back asks", "overrides.overrides[6].output_offset")
-    visit.becomes("then ends it", "S.topics.overrides.overrides[6].output_offset === 0 && S.topics.live.fans[6].output_offset === 0")
+    visit.becomes("taking it back ends it", "!S.questions.length && S.topics.overrides.overrides[6].output_offset === 0 && S.topics.live.fans[6].output_offset === 0")
     power = visit.topic("fans.fans[6].power")
     visit.pull(visit.fan("octo/7"), -0.3)
-    visit.becomes("a lower pump power is asked about first", "document.activeElement.id === 'keep'")
-    visit.say("nothing is written before the answer", visit.topic("fans.fans[6].power") == power)
-    page.key("Escape")
-    visit.becomes("Escape keeps the power", f"!S.questions.length && {OCTO}[6].power === {power}")
-    visit.becomes("and the page shows it again", f"document.querySelector('[data-fan=\"octo/7\"] .p').textContent === '{power // 100} %'")
-    visit.pull(visit.fan("octo/7"), -0.3)
-    visit.agree("each time", "fans.fans[6].power")
-    visit.becomes("and then slows down", f"{OCTO}[6].power < {power}")
+    visit.becomes("one drag slows the pump down", f"!S.questions.length && {OCTO}[6].power < {power}")
     visit.back(f"{OCTO}[6].power === {power}")
     visit.step("Power")
-    visit.becomes("a faster pump needs no answer", f"!S.questions.length && {OCTO}[6].power === {power + 100}")
+    visit.becomes("one tap speeds it up", f"!S.questions.length && {OCTO}[6].power === {power + 100}")
     visit.view("#/sensors/octo/flow")
     page.js("""(() => { const e = document.querySelector('select[aria-label="Sensor type"]'); e.value = [...e.options].at(-1).value;
         e.dispatchEvent(new Event('change', { bubbles: true })); })()""")
@@ -543,16 +534,12 @@ def pumps(visit):
     raised = visit.topic(f"{pump}[0].power")
     for turn in range(2):
         visit.step("Power", less=True)
-        visit.agree("a slower pump asks every time", pump)
-        visit.becomes("and is written after the answer", f"S.topics.{pump}[0].power === {raised - 100 * (turn + 1)}")
+        visit.becomes("later ones do not, even to a slower pump", f"!S.questions.length && S.topics.{pump}[0].power === {raised - 100 * (turn + 1)}")
     mode = visit.topic(f"{pump}[0].mode")
     page.tap(".modes > :nth-child(4)")
-    visit.agree("flow mode asks first", pump)
-    visit.becomes("and runs the pump by its flow", f"S.topics.{pump}[0].mode === 3")
+    visit.becomes("flow mode runs the pump by its flow", f"!S.questions.length && S.topics.{pump}[0].mode === 3")
     visit.becomes("its page shows the flow", "document.querySelector('.lns input[aria-label=\"Target flow\"]') && [...document.querySelectorAll('.low')].some((one) => one.textContent.includes('l/h'))")
-    page.tap(".undo")
-    visit.agree("so does its way back", pump)
-    visit.becomes("and the pump keeps its power again", f"S.topics.{pump}[0].mode === {mode}")
+    visit.back(f"!S.questions.length && S.topics.{pump}[0].mode === {mode}")
     visit.view(f"#/fans/{key}2")
     mode = visit.topic(f"{pump}[1].mode")
     page.tap(".modes > :nth-child(1)")
@@ -560,19 +547,15 @@ def pumps(visit):
     visit.becomes("one tap changes the mode", f"S.topics.{pump}[1].mode === 0")
     visit.back(f"S.topics.{pump}[1].mode === {mode}")
     power = visit.topic(f"{pump}[0].power")
-    page.js("(() => { const at = everyFan()[0]; setPower(at, 31); setPower(at, 32); })()")
-    visit.becomes("two quick changes ask", "S.questions.length")
-    time.sleep(0.9)
-    visit.say("one question", page.js("S.questions.length") == 1)
-    wanted = 3100 if "31 %" in page.js("document.querySelector('.ask').textContent") else 3200
-    page.tap(".ask .words + button")
-    visit.becomes("one answer settles it", f"!S.questions.length && S.topics.{pump}[0].power === {wanted}")
+    page.js("(() => { const at = everyFan()[0]; setPower(at, 31); setTimeout(() => setPower(at, 32), 100); })()")
+    visit.becomes("the later of two quick changes stays", f"!S.questions.length && S.topics.{pump}[0].power === 3200")
+    visit.back(f"S.topics.{pump}[0].power === 3100")
     visit.back(f"S.topics.{pump}[0].power === {power}")
     page.js(f"document.querySelector('[data-fan=\"{key}1\"]').focus()")
     page.key("ArrowLeft")
-    visit.becomes("the arrow keys ask too", "document.activeElement.id === 'keep'")
-    page.key("Escape")
-    visit.becomes("and the focus returns to the row", f"!S.questions.length && document.activeElement.dataset.fan === '{key}1'")
+    visit.becomes("the arrow keys change it too", f"!S.questions.length && S.topics.{pump}[0].power < {power}")
+    visit.becomes("and the focus stays on the row", f"document.activeElement.dataset.fan === '{key}1'")
+    visit.back(f"S.topics.{pump}[0].power === {power}")
     fan = "devices.devices[1].fans"
     visit.view(f"#/fans/{xt}1")
     power = visit.topic(f"{fan}[0].power")
@@ -627,6 +610,32 @@ def everything(visit):
                   f" && {OCTO}[0].power === {octo}")
 
 
+def asking(visit):
+    page = visit.page
+    visit.ready()
+    visit.view("#/fans/octo/4")
+    page.js("""(() => { window.sent = []; const real = call;
+        call = async (method, path, body, signal) => {
+            if (path !== "/ask") return real(method, path, body, signal);
+            const wish = JSON.parse(body); sent.push(wish);
+            const risk = { ok: false, error: null, review: ["Fan 4 stands still."], alarm_edit: "code" };
+            return new Response(JSON.stringify(wish.alarm_edit === "code" ? { ok: true } : risk)); }; })()""")
+    visit.step("Power")
+    visit.becomes("a risk at the signal output asks, and the safe answer has the focus", "document.activeElement.id === 'keep'")
+    shown = page.js("document.querySelector('.ask').textContent")
+    visit.say("it names the output and the risk", "signal output at once" in shown and "Fan 4 stands still." in shown, shown)
+    page.key("Escape")
+    visit.becomes("Escape closes it", "!S.questions.length")
+    time.sleep(0.6)
+    visit.say("and nothing more is sent", page.js("sent.length === 1 && !('alarm_edit' in sent[0])"), page.js("sent"))
+    visit.step("Power")
+    visit.becomes("the next change asks again", "S.questions.length")
+    time.sleep(0.6)
+    page.tap(".ask .words + button")
+    visit.becomes("the answer goes with the same change", "sent.length === 3 && sent[2].alarm_edit === 'code' && sent[2].power === sent[1].power")
+    visit.becomes("once", "!S.questions.length")
+
+
 def pressure(visit):
     page = visit.page
     visit.ready(1)
@@ -653,7 +662,7 @@ LINES = {
     "phone": [(signing, "phone"), (everyday, "phone"), (editing, "phone")],
     "small": [(touching, "small"), (cut_off, "small"), (everyday, "small")],
     "bars": [(everyday, "bars"), (editing, "bars")],
-    "why": [(explaining, "phone")],
+    "why": [(explaining, "phone"), (asking, "phone")],
     "laptop": [(everyday, "laptop"), (editing, "laptop"), (keyboard, "laptop")],
     "quadros": [(quadros, "phone"), (quadros, "laptop")],
     "aquaero": [(aquaero, "phone"), (aquaero, "laptop")],

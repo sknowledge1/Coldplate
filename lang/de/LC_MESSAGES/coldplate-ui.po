@@ -261,10 +261,6 @@ msgstr "Eigenes Bedienelement"
 msgid "A control sets an input value; choose one for it. Input values are made on the \"Input Values\" page of the automation."
 msgstr "Ein Bedienelement setzt einen Eingabewert; wählen Sie einen dafür. Eingabewerte werden auf der Seite „Eingabewerte“ der Automatisierung angelegt."
 
-#: crates/coldplate-engine/src/web/devices/pump.rs
-msgid "A controller can also give the pump 0 %, and the pump could stop."
-msgstr "Ein Regler kann der Pumpe auch 0 % geben, und die Pumpe könnte stehen bleiben."
-
 #. the end of an error printed by coldplatectl; a curve's fallback is its power without a reading
 #: crates/coldplatectl/src/before_write.rs
 msgid "A curve that reads one goes to its fallback when that reading's hold time runs out. At a fallback of 0 % some pumps stop and others run at full power"
@@ -2316,10 +2312,6 @@ msgstr "Pumpenschutz prüfen"
 msgid "Check that each input is set to temperature. Coldplate cannot detect voltage or resistance mode."
 msgstr "Prüfen Sie, dass jeder Eingang auf Temperatur eingestellt ist. Coldplate kann den Spannungs- oder Widerstandsmodus nicht erkennen."
 
-#: crates/coldplate-ui/src/controller/alarms.rs
-msgid "Check that each pump will keep running. A pump can stop at low power."
-msgstr "Prüfen Sie, dass jede Pumpe weiterläuft. Eine Pumpe kann bei niedriger Leistung stehen bleiben."
-
 #: crates/coldplatectl/src/quadro/write.rs
 msgid "Check that the address is free on this bus. Changing it can interrupt cooling control by an aquaero. Check the readings and outputs afterwards."
 msgstr "Prüfen Sie, dass die Adresse an diesem Bus frei ist. Eine Änderung kann die Kühlungssteuerung durch einen aquaero unterbrechen. Prüfen Sie danach die Messwerte und Ausgänge."
@@ -3689,10 +3681,6 @@ msgstr "Konfiguration"
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Confirm Changes"
 msgstr "Änderungen bestätigen"
-
-#: crates/coldplate-ui/ui/app.slint
-msgid "Confirm Pump Change"
-msgstr "Pumpenänderung bestätigen"
 
 #: crates/coldplate-ipc/src/aquaero/aquabus.rs
 msgid "Confirm that no listed aquabus slot drives a pump and that each may run lower."
@@ -7345,11 +7333,6 @@ msgstr "Bei Neustart behalten"
 msgid "Keep the {0}"
 msgstr "Das {0} beibehalten"
 
-#. a question before a pump gets less power; {0} is its name, {1} the new power
-#: crates/coldplate-engine/src/web/page.js
-msgid "Keep {0} %"
-msgstr "{0} % beibehalten"
-
 #. a line of the event log; {0} is a firmware version number
 #: crates/coldplate-engine/src/session/profiles.rs
 msgid "Kept a copy of the OCTO's settings and names as found (firmware {0})."
@@ -10845,16 +10828,6 @@ msgstr "Pumpenleistung"
 msgid "Pump output and fan output"
 msgstr "Pumpenleistung und Lüfterleistung"
 
-#. {0} is a pump output number, {1} its name and {2} its lowest configured power
-#: crates/coldplate-ui/src/controller/alarms.rs
-msgid "Pump output {0} ({1}) can still run as low as {2} %."
-msgstr "Pumpenausgang {0} ({1}) kann weiterhin mit nur {2} % laufen."
-
-#. {0} is a pump output number, {1} its name and {2} and {3} the lowest configured powers before and after a change
-#: crates/coldplate-ui/src/controller/alarms.rs
-msgid "Pump output {0} ({1}) could run as low as {3} % instead of {2} %."
-msgstr "Pumpenausgang {0} ({1}) könnte mit nur {3} % statt {2} % laufen."
-
 #. {0} is the number of an OCTO output marked as a pump, {1} its fallback power in percent
 #: crates/coldplate-ipc/src/pumps.rs
 msgid "Pump output {0} would lose this source. About 15 s later it runs at its fallback power of {1} %, even if its minimum is higher."
@@ -11738,10 +11711,6 @@ msgstr "Alarm prüfen"
 #: crates/coldplate-ipc/src/quadro/effects.rs
 msgid "Review the LED controller separately from other settings."
 msgstr "Prüfen Sie die LED-Steuerung getrennt von anderen Einstellungen."
-
-#: crates/coldplate-ui/ui/app.slint
-msgid "Review the Pump Change"
-msgstr "Pumpenänderung prüfen"
 
 #: crates/coldplate-ipc/src/quadro.rs
 msgid "Review the QUADRO aquabus address separately from other settings."
@@ -12714,16 +12683,6 @@ msgstr "Farben gleiten lassen"
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Slider"
 msgstr "Schieberegler"
-
-#. a question before a pump gets less power; {0} is its name, {1} the new power
-#: crates/coldplate-engine/src/web/page.js
-msgid "Slow Down"
-msgstr "Verlangsamen"
-
-#. a question before a pump gets less power; {0} is its name, {1} the new power
-#: crates/coldplate-engine/src/web/page.js
-msgid "Slow {0} to {1} %?"
-msgstr "{0} auf {1} % verlangsamen?"
 
 #. a speed a controller reacts at, one step below normal
 #: crates/coldplate-engine/src/web/page.js
@@ -15296,11 +15255,6 @@ msgstr "In diesem Modus kann die Pumpe stehen bleiben, wenn der Regler keine Lei
 msgid "The pump controls this fan itself. Coldplate changes its power only while its mode is manual."
 msgstr "Die Pumpe steuert diesen Lüfter selbst. Coldplate ändert seine Leistung nur, solange sein Modus manuell ist."
 
-#. a question on the web page; {0} is a number of percent, {1} what sets it, such as fallback power
-#: crates/coldplate-engine/src/web/devices/pump.rs
-msgid "The pump could then run as low as {0} % ({1}). Check that this is safe for the loop."
-msgstr "Die Pumpe könnte dann mit nur {0} % laufen ({1}). Prüfen Sie, ob das für den Kreislauf sicher ist."
-
 #: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/d5next-pump.slint
 #: crates/coldplate-ui/ui/d5next.slint
@@ -16446,11 +16400,6 @@ msgstr "Das kann die Pumpe oder den Lüfter verlangsamen und ändern, wann Alarm
 #: crates/coldplate-ipc/src/pumps.rs
 msgid "This change affects pump output {0}. Check that the pump will keep running."
 msgstr "Diese Änderung betrifft den Pumpenausgang {0}. Prüfen Sie, ob die Pumpe weiterläuft."
-
-#. a question on the web page; {0} is the name of an output
-#: crates/coldplate-engine/src/web/devices/quadro.rs
-msgid "This change affects {0}. Check that the pump will keep running."
-msgstr "Diese Änderung betrifft {0}. Prüfen Sie, ob die Pumpe weiterläuft."
 
 #. the answer to the button Undo on the web page after another change was made
 #: crates/coldplate-engine/src/session/asks.rs
@@ -20083,11 +20032,6 @@ msgstr "{0} kann nicht die ID eines Exports sein."
 #: crates/coldplate-engine/src/session.rs
 msgid "{0} cannot be the ID of an input value; use letters, digits and dashes."
 msgstr "{0} kann nicht die ID eines Eingabewerts sein; erlaubt sind Buchstaben, Ziffern und Bindestriche."
-
-#. a question on the web page; {0} is the name of a pump output
-#: crates/coldplate-engine/src/web/devices/quadro.rs
-msgid "{0} could stop or run below 20 %. Check that the pump will keep running."
-msgstr "{0} könnte stehen bleiben oder unter 20 % laufen. Prüfen Sie, ob die Pumpe weiterläuft."
 
 #. a question on the web page; {0} is the name of an output
 #: crates/coldplate-engine/src/web/devices/quadro.rs

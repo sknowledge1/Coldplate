@@ -53,26 +53,34 @@ def curve(win, language):
     win.dump("w-reopened")
 
 
-def questions(win):
-    yes = "Confirm Pump Change"
+def pump(win):
+    dialog = "Review the Pump Change|Confirm Pump Change"
     win.click("Curve controller", where=lambda n: n.role == "radio button")
-    for number, answers, switched in (31, ["Cancel"], False), (32, [yes, "Cancel"], False), (33, [yes, yes], True):
-        win.wait(yes, absent=True)
-        switch = win.wait("Never go below the minimum", where=lambda n: n.role == "toggle button")
-        win.click_node(win.wait("Minimum power in %", where=lambda n: n.role == "spin button"))
+
+    def field():
+        return win.wait("Minimum power in %", where=lambda n: n.role == "spin button")
+
+    def switched():
+        node = win.wait("Never go below the minimum", where=lambda n: n.role == "toggle button")
+        return node, bool({"pressed", "checked"} & set(node.states))
+
+    def slider():
+        return win.wait("Minimum power in %", where=lambda n: n.role == "slider").x
+
+    before, place = switched()[1], slider()
+    for number in 41, 62:
+        win.click_node(field())
         win.x("key", "ctrl+a", "type", number)
-        win.click_node(switch)
-        for step, button in enumerate(answers):
-            win.wait(r"[\s\S]*Pump output 7 [\s\S]*" + (r" 0\.00 %[\s\S]*" if step == 0 else rf" {number}\.00 %[\s\S]*"))
-            win.dump(f"w-{number}-{step}")
-            time.sleep(0.8)
-            win.click(button)
-            if step < len(answers) - 1:
-                win.x("click", 1)
-        win.wait(yes, absent=True)
-        switch = win.wait("Never go below the minimum", where=lambda n: n.role == "toggle button")
-        if bool({"pressed", "checked"} & set(switch.states)) != switched:
+        win.click_node(switched()[0])
+        time.sleep(0.8)
+        win.wait(dialog, absent=True)
+        win.dump(f"w-{number}")
+        before = not before
+        if switched()[1] != before:
             raise AssertionError(f"the switch is wrong after {number}")
+        if slider() <= place:
+            raise AssertionError(f"the minimum did not rise to {number}")
+        place = slider()
 
 
 def drive(win, stream):
@@ -134,8 +142,8 @@ def session(options):
             print("ready", flush=True)
             if options.curve:
                 curve(win, options.language)
-            elif options.questions:
-                questions(win)
+            elif options.pump:
+                pump(win)
             else:
                 drive(win, sys.stdin)
             win.alive()
@@ -169,17 +177,17 @@ def main():
     parser.add_argument("--fan", type=int, choices=range(1, 9))
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--curve", action="store_true", help="exercise the OCTO curve source picker")
-    mode.add_argument("--questions", action="store_true", help="click a switch after typing a number for a pump")
+    mode.add_argument("--pump", action="store_true", help="click a switch after typing a number for a pump")
     mode.add_argument("--service", action="store_true", help="use coldplated with two simulated farbwerk 360s")
     args = parser.parse_args()
-    if ((args.curve or args.questions) and args.page is not None) or (args.service and (args.fan or args.page is not None)):
+    if ((args.curve or args.pump) and args.page is not None) or (args.service and (args.fan or args.page is not None)):
         parser.error("the selected workflow sets its own page and device")
     args.page = args.page or ("rgbpx" if args.service else "fans")
-    if args.live and (args.curve or args.questions or args.service):
+    if args.live and (args.curve or args.pump or args.service):
         parser.error("live preview requires an interactive demo")
     if args.curve:
         args.fan = args.fan or 8
-    if args.questions:
+    if args.pump:
         args.fan, args.language, args.size = 7, "en", "1600x2200"
     home = proof.home()
     if not home or not (home.parent / "customer_uses/journeys/box.py").is_file():

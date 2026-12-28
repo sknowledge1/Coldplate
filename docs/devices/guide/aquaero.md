@@ -2,6 +2,16 @@
 
 [Back to the user guide](../../01_user-guide.md#other-devices)
 
+aquaero 5 and 6: [Controllers](#controllers) ·
+[Timeout and fallback](#timeout-and-fallback-of-a-software-sensor) ·
+[Start of a curve](#start-temperature-of-a-curve) ·
+[Sending values](#sending-values-to-an-aquaero)
+
+[aquaero 4](#aquaero-4): [Flow](#flow-sensor) · [Aquabus](#devices-on-aquabus) ·
+[Profile](#active-profile) · [Fans](#what-controls-a-fan) ·
+[Alarms](#aquaero-4-alarms) · [Timer](#aquaero-4-timer) ·
+[No values](#if-no-values-appear) · [Rename a sensor](#rename-a-sensor)
+
 | Device | Before applying a change |
 |---|---|
 | [aquaero 5 and 6](../aquaero-protocol.md) | **Outputs** and **Controllers** share one settings read for the unit you open. After switching profiles or changing something on the aquaero itself, choose **Read Again**. Opening a read-only unit keeps edits on the same controller. If a page says **Live readings only**, choose this unit under **System**. If that choice is missing, update the service. Under **Controllers → Show → Software sensors**, check each sensor's timeout, fallback and what reads it. Fans can stop. PID targets and curves on inputs 1–12 or software sensors can change. The review says when a software sensor reads the same as its stored fallback. |
@@ -64,7 +74,8 @@ curve that begins at 0% has cooled down to 0%. A lower Start lets the fans turn
 sooner. A higher one keeps them off for longer, also in daily use. Changing
 Start has only been tried on simulated controllers.
 
-1. Open **Controllers → Show → Curves** and choose the curve.
+1. Open **Controllers → Show → Curves** and choose the curve. A line marked
+   **Start** shows it in the chart.
 2. Set **Start**, then choose **Review Changes**.
 3. Check every listed fan, turn on the switch below them and choose **Apply**.
 4. Look at the fans now and after the next restart of the computer.
