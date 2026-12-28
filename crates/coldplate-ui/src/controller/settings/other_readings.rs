@@ -73,6 +73,65 @@ fn source(device: &crate::OtherDevice) -> Option<Source> {
     }
 }
 
+fn aquaero4_heat_readings(
+    status: &coldplate_ipc::Aquaero4Status,
+    row: impl Fn(String, String) -> crate::DeviceReading,
+) -> Vec<crate::DeviceReading> {
+    use coldplate_proto::aquaero4::FLOW_INPUT_FAN;
+
+    let mut rows = Vec::new();
+    let Some(measurements) = status.heat else {
+        return rows;
+    };
+    let temperature = |index: u8| {
+        let index = usize::from(index);
+        match status.sensors.get(index) {
+            None => tr("Unknown"),
+            Some(name) if name.is_empty() => trf("Sensor {0}", &[&(index + 1)]),
+            Some(name) => name.clone(),
+        }
+    };
+    for (number, measurement) in (1..).zip(measurements) {
+        let Some(inputs) = measurement else {
+            continue;
+        };
+        let cold = temperature(inputs.cold);
+        let warm = temperature(inputs.warm);
+        let flow = if inputs.second_flow {
+            status
+                .fans
+                .get(FLOW_INPUT_FAN)
+                .filter(|name| status.fan_4_measures_flow && !name.is_empty())
+                .cloned()
+                .unwrap_or_else(|| tr("Flow 2"))
+        } else if status.flow.is_empty() {
+            tr("Flow")
+        } else {
+            status.flow.clone()
+        };
+        let name = trf("Power measurement {0}", &[&number]);
+        let mut reading = row(format!("heat{number}"), name);
+        if !inputs.available || reading.missing {
+            reading.value = "—".into();
+            reading.missing = false;
+        }
+        // i18n: the stored names of two temperature sensors and a flow sensor
+        reading.hint = trf("{0} (cold), {1} (warm), {2} (flow)", &[&cold, &warm, &flow]).into();
+        rows.push(reading);
+    }
+    if let Some(first) = rows.first_mut() {
+        // i18n: heat carried by the coolant, measured in watts
+        first.heading = tr("Heat").into();
+    }
+    if let Some(last) = rows.last_mut() {
+        last.hint.push_str("\n");
+        last.hint.push_str(&tr(
+            "The aquaero calculates this from flow and two temperatures. Treat it as a rough value.",
+        ));
+    }
+    rows
+}
+
 impl Controller {
     fn listed_folder(&self, source: Source) -> Option<String> {
         let prefix = format!("host/{}", source.prefix);
@@ -506,6 +565,7 @@ impl Controller {
             },
             ..flow
         });
+        rows.extend(aquaero4_heat_readings(status, row));
         for (number, name) in (1..).zip(&status.fans) {
             let used = number == 4 && status.fan_4_measures_flow;
             rows.push(crate::DeviceReading {

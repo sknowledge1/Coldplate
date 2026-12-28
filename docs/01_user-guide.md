@@ -318,6 +318,10 @@ profile changes and leave device settings alone.
 
 ### Other devices
 
+On an [aquaero 4](devices/guide/aquaero.md#aquaero-4), choose **Sensors**
+and look below **Flow** for the heat carried by the coolant. Check flow
+separately.
+
 | Device | Before applying a change |
 |---|---|
 | [QUADRO](devices/guide/quadro.md) | Pump limits, names, effects and software sensors |

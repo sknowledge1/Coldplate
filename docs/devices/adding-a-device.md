@@ -99,6 +99,10 @@ The [aquaero 4 aquabus list](aquaero-protocol.md#aquaero-4-aquabus)
 comes from the controller. It gives no USB identity for an aquastream,
 tubemeter or multiswitch.
 
+Compare the [aquaero 4 heat measurements](aquaero-protocol.md#aquaero-4-heat-measurements)
+with the display’s Power Measurement page while the loop is warm.
+The sensor assignments and the missing code for flow 2 need confirmation.
+
 The aquaero 4 reports its active profile at
 [`0x082`](aquaero-protocol.md#aquaero-4). Coldplate never sends the
 reported commands 107 (load a profile) or 108 (copy it).
