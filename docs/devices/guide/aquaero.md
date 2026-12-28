@@ -26,8 +26,8 @@ one to open it in its group. **Show → All in use** goes back.
 
 When no new value arrives within the timeout, the aquaero uses the
 fallback temperature. Fans and pumps that read the sensor follow it. On a real
-aquaero, changing these settings was tried once, on a 6 PRO with firmware 2104
-and a sensor that nothing read.
+aquaero, changing these settings was tried on one 6 PRO with firmware 2104: both
+on a sensor that nothing read, and the timeout on two that radiator fans follow.
 
 1. Open **Controllers → Show → Software sensors** and choose a sensor.
 2. Set **Timeout in s**, **Fallback temperature** or both. The arrows
@@ -112,8 +112,8 @@ at a fixed 100%. After an aquaero restart, check that the fans turn.
 - When the service stops or no sensor has a reading, nothing is sent. The
   aquaero should keep the last values until the timeout and then use its
   fallback. If only some sensors lose their reading, they are sent as
-  missing and the others go on. By the manual, the aquaero then uses the
-  fallback of the missing ones. Whether it waits for the timeout is untested.
+  missing and the others go on. On one 6 PRO with firmware 2104 the missing one
+  kept its last value until its own timeout and then read its fallback.
   A stopped fan still counts as a reading, 0 rpm.
 - On one 6 PRO both radiator fans on PID controllers ran at 100% while their
   sensors read the 50 °C fallback. Check that yours keeps the outputs safe and

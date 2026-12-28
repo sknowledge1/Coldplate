@@ -256,6 +256,11 @@ sensor 8, which nothing read, from 300 s and 50 °C to 60 s and 25 °C. Both
 values read back, the sensor showed 25 °C, and both were still there after a
 system restart.
 
+Later the owner [stopped sending sensor 8 alone](https://github.com/sknowledge1/Coldplate/issues/192#issuecomment-8158656891),
+so it went out as `7FFF` while 1, 2 and 6 went on. A recording every 2 s shows
+it at 47.50 °C for 58 to 62 s, then at its 25 °C fallback. Its timeout was 60 s.
+The other three kept changing, and no pump or fan stopped.
+
 | Step | Rule |
 |---|---|
 | Before sending | A status report at most ten seconds old, with structure 1200 and hardware 5600/6000. The descriptor gives output report `0x07` as 17 bytes. |
@@ -296,8 +301,8 @@ In #144 [nothing was sending](#virtual-sensors-as-pid-sources). Sensors 1 and
 2 read their 50 °C fallback, and fans 3 and 8 on PID 1 and 2 ran at 100%,
 1472 and 1495 rpm. The targets were 8 and 13 °C. The moment of the change was
 not recorded. The same manual (§11.3) uses the fallback both when no data is
-available and after the timeout, until data returns. Whether a sensor sent as
-`7FFF` beside live ones waits for the timeout is **open**.
+available and after the timeout, until data returns. On firmware 2104 a sensor
+sent as `7FFF` beside live ones [waited for its own timeout](#report-0x07-software-sensors).
 
 ## What Coldplate does
 
