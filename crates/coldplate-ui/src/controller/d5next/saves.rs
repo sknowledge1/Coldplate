@@ -1,14 +1,15 @@
 use std::collections::HashMap;
 
 use coldplate_engine::readings::Source;
-use coldplate_ipc::Request;
 use coldplate_ipc::d5next::{Snapshot, names};
 use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::{Request, hex};
 use coldplate_proto::d5next::{Names, Settings};
 use slint::ComponentHandle;
 
 use super::super::{Awaiting, Controller};
-use crate::{App, DeviceView};
+use super::page::Group;
+use crate::{App, D5Setup, DeviceView};
 
 struct Save<T> {
     serial: String,
@@ -101,6 +102,36 @@ impl Controller {
                 .window
                 .upgrade()
                 .is_some_and(|window| window.global::<App>().get_d5_names().saving)
+    }
+
+    pub(in crate::controller) fn d5_written(&mut self, serial: &str, query: u32) {
+        let here = self.on_d5_page(serial, query)
+            && matches!(self.d5.view, Some(DeviceView::Display | DeviceView::Rgbpx));
+        let saves = &self.d5.saves.settings;
+        let (Some(window), Some(snapshot), Some(settings)) = (
+            self.window.upgrade().filter(|_| here),
+            &mut self.d5.snapshot,
+            saves.get(&query).and_then(|save| save.expected.as_ref()),
+        ) else {
+            return;
+        };
+        let app = window.global::<App>();
+        let setup = app.get_d5_setup();
+        if setup.written {
+            return;
+        }
+        snapshot.settings = hex::encode(settings.as_report());
+        let mut setup = D5Setup {
+            written: true,
+            review: false,
+            session: query as i32,
+            stored_lights: setup.lights.clone(),
+            lights_changed: false,
+            light_changes: Default::default(),
+            ..setup
+        };
+        Group::Display.show(&mut setup, settings, settings);
+        app.set_d5_setup(setup);
     }
 
     pub(super) fn late_d5_failure(&mut self, query: u32, message: &str) -> bool {

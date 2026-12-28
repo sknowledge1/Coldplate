@@ -937,3 +937,11 @@ fn names_keep_their_own_undo_through_failed_saves_and_leave_the_settings_history
     recall(&dir, &settings, &mut snapshot);
     assert_eq!(snapshot, Snapshot::new(&Status::default(), &settings));
 }
+
+#[test]
+fn pump_fan_sensor_alarm_and_profile_saves_never_ask_for_the_next_change() {
+    for group in Group::PAGES.into_iter().chain([Group::Profile]) {
+        let early = group == Group::Display || group == Group::Lighting;
+        assert_eq!(group.takes_the_next_change(), early, "{}", group.stem());
+    }
+}
