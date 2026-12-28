@@ -12,13 +12,13 @@ For OCTO curves and targets, use **Never go below the minimum**.
 Presets and fallback ignore that minimum. At 0 % some pumps stop
 and others run at full speed.
 
-On the OCTO, confirm edits to a marked pump or a fan it follows. The
-offset of the temperature sensor they use counts too.
-So do the multiplier and offset of the software sensor they use,
-and its data source, unless it is taken away and the fallback power
-is 100 %.
-An immediate risk at the signal output needs a separate answer.
-If either question needs a newer version, [update](#updates), then close
+The window applies an edit to an OCTO pump at once, as for any fan. The
+web page asks before an edit slows a marked pump or a fan it follows.
+The offset of the temperature sensor they use counts too.
+So do the multiplier, offset and data source of the software sensor
+they use. Taking the source away asks nothing at a fallback of 100 %.
+Both ask about an immediate risk at the signal output.
+If a change needs a newer version, [update](#updates), then close
 every Coldplate window or command. Reload any open web page.
 
 The **poweradjust 3** output percentage is unverified. You can use
@@ -260,11 +260,11 @@ With a Windows VM, use [the recorder](../CONTRIBUTING.md#with-a-windows-vm) inst
   After the OCTO starts, a curve counts as 0 % until its source reaches
   the startup temperature. An output can draw up to 25 W.
   **Undo** in the window's Status panel takes back the last setting changed
-  on this fan's page. It asks again if that could slow a marked pump.
+  on this fan's page.
   Any later change on the fan pages ends it, also one to another fan.
 - Under **Controller override**, choose the gear to check offsets and
   scales. Choose **Apply the Override** after editing or resetting them.
-  Coldplate asks first if that could slow a marked pump.
+  The web page asks first if that could slow a marked pump.
   Close the dialog to discard the edits. The sliders link inputs. On a
   power preset the input offset also changes the output. Reset offsets
   to 0 and scales to 1 to remove their effect.

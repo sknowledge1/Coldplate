@@ -586,6 +586,14 @@ fn starting_a_pump_through_its_leader_needs_both_answers_for_the_same_edit() {
             [Event::Failed { .. }]
         ));
     }
+    let Request::EditOcto { changes, review } = request(&f) else {
+        unreachable!()
+    };
+    let unasked = review.unasked(changes);
+    assert!(matches!(
+        handle(&mut f, unasked).reply.as_slice(),
+        [Event::Failed { .. }]
+    ));
     assert!(f.port.log.is_empty());
     let confirmed = request(&f);
     assert_eq!(handle(&mut f, confirmed).reply, [Event::Done]);
@@ -817,6 +825,16 @@ fn a_sensor_offset_that_moves_a_pump_needs_an_answer() {
     let (_, answered) = edit(&mut f, 0, -1000, true);
     assert_eq!(answered.last(), Some(&Event::Done), "{answered:?}");
     assert_eq!(offset(&f, 0), -1000);
+    let changes = vec![SettingChange {
+        name: Setting::TemperatureOffset(sensors[0]).to_string(),
+        value: -1200,
+    }];
+    let Request::EditOcto { changes, review } = reviewed_edit(&f, changes) else {
+        unreachable!()
+    };
+    let window = handle(&mut f, review.unasked(changes)).reply;
+    assert_eq!(window.last(), Some(&Event::Done), "{window:?}");
+    assert_eq!(offset(&f, 0), -1200);
     let (asked, other) = edit(&mut f, 1, -1000, false);
     assert_eq!(asked, (vec![], coldplate_ipc::OCTO_EDIT_REVIEW_SINCE));
     assert_eq!(other.last(), Some(&Event::Done), "{other:?}");
