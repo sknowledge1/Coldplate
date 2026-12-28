@@ -1119,6 +1119,23 @@ fn demo_aquaero4_report() -> [u8; coldplate_proto::aquaero4::STATUS_REPORT_LEN] 
     report[0x195..0x197].copy_from_slice(&400u16.to_be_bytes());
     report[0x197..0x199].copy_from_slice(&120u16.to_be_bytes());
     report[0x199..0x19D].copy_from_slice(&48u32.to_be_bytes());
+    report[0x0B3] = 0x10;
+    report[0x0B4] = 0x02;
+    report[0x1B6..0x1B8].copy_from_slice(&287u16.to_be_bytes());
+    report[0x1B8..0x1BA].copy_from_slice(&481u16.to_be_bytes());
+    match std::env::var("COLDPLATE_DEMO_AQUAERO4").as_deref() {
+        Ok("heat-second") => {
+            report[0x021..0x02C].copy_from_slice(b"Second loop");
+            report[0x08D..0x08F].copy_from_slice(&550u16.to_be_bytes());
+            report[0x0B5] = 2;
+            report[0x0D3] = 2;
+        }
+        Ok("heat-missing") => {
+            report[0x0B3] = 0x16;
+            report[0x0B4] = 0x04;
+        }
+        _ => {}
+    }
     aquaero4_controllers::fill(&mut report);
     aquaero4_alarms::fill(&mut report);
     aquaero4_timer::fill(&mut report);
