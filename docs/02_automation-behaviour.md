@@ -35,12 +35,12 @@ missing virtual sensor applies its own fallback.
 | Output action | No run, even for an alert |
 | Profile comparison | The condition fails. |
 
-Deleting an input value, virtual sensor or global profile asks first only if a
-marked OCTO pump, shutdown action or warning needs it.
+Deleting an input value, virtual sensor or global profile asks if an OCTO
+pump or a warning, error, shutdown, restart or sleep action needs it.
 
 **Highest or lowest value:** wire the reading and a **Lasting memory** block to
 **Maximum** or **Minimum**, that to A of the block, and set its S to 1. Choose
-**No value**, or a fallback of 100 can stay as the record for good.
+**No value**, or a fallback of 100 can stay as the record.
 
 ### Testing a data source
 
