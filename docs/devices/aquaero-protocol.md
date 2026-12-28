@@ -470,6 +470,29 @@ on arrival. It counts whole minutes by the shorter route around the week.
 A relay or setting change appears even within that minute. An older service
 omits the optional timer field. Opening the page sends no output report.
 
+### aquaero 4 heat measurements
+
+The aquaero reports two estimates of the heat carried by the coolant.
+Chapter 16 of the June 2009 manual names the cold side first, then the
+warm side. Only aquaero-info gives the sensor and flow bits.
+
+| Offset | Field |
+|---|---|
+| `0x0B3`, `0x0B4` | Temperature pair for each measurement. Low four bits cold, high four warm. 0–5 select inputs 1–6. Either half at 15 leaves the measurement unused. 6–14 are **open**. |
+| `0x0B5` | Bit 0 for measurement 1 and bit 1 for measurement 2. A set bit selects flow 2. |
+| `0x1B6`, `0x1B8` | Results in whole watts. Coldplate reads unsigned words. Negative values and any missing code are **open**. |
+
+Both temperatures must be readable. With bit 0 at `0x0D2` set, the
+flow unit is uncertain and Coldplate leaves both results blank.
+Otherwise it checks only the selected flow input. For flow 2, bit 1
+at `0x0D2` must be set. Applying the first input’s rule to the word
+at `0x1C0` is **assumed**. Coldplate treats 20000 as missing and
+keeps zero. It does not convert that word to a flow rate.
+
+The service sends the assignments and availability in an optional
+field. The watts travel with the other readings. Reading them sends
+no output report.
+
 ### aquaero 4 fan modes
 
 The aquaero 4 has no separate controllers. The temperatures belong to the

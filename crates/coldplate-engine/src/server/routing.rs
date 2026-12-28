@@ -79,7 +79,7 @@ impl Service {
                 } else {
                     self.aquaero4_names.start(
                         client,
-                        &self.aquaero4s,
+                        &self.boards.aquaero4s,
                         request,
                         self.session.before_write(),
                         Arc::clone(connected),
@@ -196,7 +196,7 @@ impl Service {
                 query,
                 edit,
             } => Some(self.xt_settings.start(
-                &mut self.xt_pumps,
+                &mut self.boards.xt_pumps,
                 client,
                 serial,
                 *query,
@@ -232,7 +232,7 @@ impl Service {
         } = request
         {
             let inputs = sources.as_ref().map(|_| self.leak_inputs());
-            let reply = match self.shields.change(
+            let reply = match self.boards.shields.change(
                 &self.session,
                 serial,
                 *revision,

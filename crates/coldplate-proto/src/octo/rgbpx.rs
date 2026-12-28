@@ -2,6 +2,7 @@ use std::fmt;
 
 use super::index::LedController;
 use super::setting::numbered_index;
+use crate::layout::Layout;
 
 pub const LED_RECORDS_OFFSET: usize = 0x307;
 pub const LED_RECORD_LEN: usize = 70;
@@ -46,13 +47,6 @@ pub enum LedField {
     Value(u8),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum FieldLayout {
-    U8(usize),
-    U16(usize),
-    I16(usize),
-}
-
 impl LedField {
     pub fn all() -> Vec<Self> {
         let mut all = vec![
@@ -84,28 +78,28 @@ impl LedField {
         all
     }
 
-    pub(crate) fn layout(self) -> FieldLayout {
+    pub(crate) fn layout(self) -> Layout {
         match self {
-            Self::Strip => FieldLayout::U8(0),
-            Self::FirstLed => FieldLayout::U8(1),
-            Self::LedCount => FieldLayout::U8(2),
-            Self::Effect => FieldLayout::U8(3),
-            Self::Flags => FieldLayout::U16(4),
-            Self::Source => FieldLayout::U16(6),
-            Self::Rising => FieldLayout::U8(8),
-            Self::Falling => FieldLayout::U8(9),
-            Self::SpeedFrom => FieldLayout::I16(10),
-            Self::SpeedTo => FieldLayout::I16(12),
-            Self::SpeedAtFrom => FieldLayout::U8(14),
-            Self::SpeedAtTo => FieldLayout::U8(15),
-            Self::BrightnessFrom => FieldLayout::I16(16),
-            Self::BrightnessTo => FieldLayout::I16(18),
-            Self::BrightnessAtFrom => FieldLayout::U8(20),
-            Self::BrightnessAtTo => FieldLayout::U8(21),
-            Self::Parameter(index) => FieldLayout::I16(22 + 2 * usize::from(index)),
-            Self::Hue(colour) => FieldLayout::U16(46 + 4 * usize::from(colour)),
-            Self::Saturation(colour) => FieldLayout::U8(48 + 4 * usize::from(colour)),
-            Self::Value(colour) => FieldLayout::U8(49 + 4 * usize::from(colour)),
+            Self::Strip => Layout::U8(0),
+            Self::FirstLed => Layout::U8(1),
+            Self::LedCount => Layout::U8(2),
+            Self::Effect => Layout::U8(3),
+            Self::Flags => Layout::U16(4),
+            Self::Source => Layout::U16(6),
+            Self::Rising => Layout::U8(8),
+            Self::Falling => Layout::U8(9),
+            Self::SpeedFrom => Layout::I16(10),
+            Self::SpeedTo => Layout::I16(12),
+            Self::SpeedAtFrom => Layout::U8(14),
+            Self::SpeedAtTo => Layout::U8(15),
+            Self::BrightnessFrom => Layout::I16(16),
+            Self::BrightnessTo => Layout::I16(18),
+            Self::BrightnessAtFrom => Layout::U8(20),
+            Self::BrightnessAtTo => Layout::U8(21),
+            Self::Parameter(index) => Layout::I16(22 + 2 * usize::from(index)),
+            Self::Hue(colour) => Layout::U16(46 + 4 * usize::from(colour)),
+            Self::Saturation(colour) => Layout::U8(48 + 4 * usize::from(colour)),
+            Self::Value(colour) => Layout::U8(49 + 4 * usize::from(colour)),
         }
     }
 
@@ -209,13 +203,8 @@ pub(crate) fn write_led_setting(
     field.write_name(f)
 }
 
-pub(crate) fn field_offset(controller: LedController, field: LedField) -> FieldLayout {
-    let base = LED_RECORDS_OFFSET + LED_RECORD_LEN * controller.index();
-    match field.layout() {
-        FieldLayout::U8(at) => FieldLayout::U8(base + at),
-        FieldLayout::U16(at) => FieldLayout::U16(base + at),
-        FieldLayout::I16(at) => FieldLayout::I16(base + at),
-    }
+pub(super) fn record_offset(controller: LedController) -> usize {
+    LED_RECORDS_OFFSET + LED_RECORD_LEN * controller.index()
 }
 
 pub fn strip_of(controller: LedController) -> usize {
@@ -388,12 +377,7 @@ impl LedRecord {
     }
 
     pub fn get(&self, field: LedField) -> i32 {
-        let bytes = self.to_bytes();
-        match field.layout() {
-            FieldLayout::U8(at) => i32::from(bytes[at]),
-            FieldLayout::U16(at) => i32::from(u16::from_be_bytes([bytes[at], bytes[at + 1]])),
-            FieldLayout::I16(at) => i32::from(i16::from_be_bytes([bytes[at], bytes[at + 1]])),
-        }
+        field.layout().read(&self.to_bytes())
     }
 
     pub fn fields(&self) -> Vec<(LedField, i32)> {

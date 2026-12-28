@@ -11,7 +11,7 @@ use coldplate_device::hidraw::{self, Found};
 use coldplate_ipc::Event;
 use coldplate_ipc::farbwerk::{self, Edit, Snapshot};
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_proto::farbwerk360::{Settings, Status};
+use coldplate_proto::farbwerk360::Settings;
 
 use crate::reviews::{Operation, Requests};
 
@@ -25,7 +25,7 @@ fn uncertain() -> String {
 
 #[derive(Default)]
 pub(crate) struct Watch {
-    settings: Requests<Snapshot>,
+    pub settings: Requests<Snapshot>,
 }
 
 struct Write {
@@ -36,10 +36,6 @@ struct Write {
 }
 
 impl Watch {
-    pub fn look(&mut self, nodes: &[Found]) {
-        self.settings.look::<Status>(nodes);
-    }
-
     pub fn start(
         &mut self,
         client: u64,
@@ -90,18 +86,6 @@ impl Watch {
             uncertain,
         );
         answers
-    }
-
-    pub fn left(&mut self, client: u64) {
-        self.settings.left(client);
-    }
-
-    pub fn invalidate(&mut self) {
-        self.settings.invalidate();
-    }
-
-    pub fn finish(&mut self) {
-        self.settings.finish();
     }
 }
 

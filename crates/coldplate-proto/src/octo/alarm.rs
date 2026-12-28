@@ -372,7 +372,7 @@ mod tests {
 
     #[test]
     fn a_full_chain_can_be_unchanged_but_an_unresolved_chain_cannot_be_trusted() {
-        use super::super::setting::Layout;
+        use crate::layout::Layout;
 
         let mut chain = blank();
         let first = Fan::from_number(1).unwrap();

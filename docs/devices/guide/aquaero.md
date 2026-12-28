@@ -136,8 +136,16 @@ device. A sensor or fan without a stored name shows its number.
 |---|---|
 | Temperatures | Unconnected sensors are left out. **No reading** marks a value that cannot be a temperature. |
 | Flow | Zero is shown as zero. If the device is set to l/min, Coldplate shows no number because the unit is unconfirmed. |
+| Heat | **Power measurement 1** and **Power measurement 2** show rough estimates in watts. The aquaero uses the cold and warm temperatures and the flow named below each value. |
 | Fan 4 without a speed | The device uses this input as a flow sensor. |
 | **Set power** | The setting stored for the fan. It is not a measured output and does not show that a fan or pump turns. |
+
+A power measurement appears only when both temperature inputs are assigned.
+**Unknown** means Coldplate cannot identify an input. A dash means a
+temperature or the selected flow reading is unavailable. For flow 2,
+check that fan input 4 is set up for flow. Choose either measurement
+under **This computer** for an overview page or log. A watt reading
+cannot confirm that coolant is flowing.
 
 **Set power** is for display. It can appear on overview pages and in logs, and
 may trigger notices, log lines, messages and commands. It controls no fan

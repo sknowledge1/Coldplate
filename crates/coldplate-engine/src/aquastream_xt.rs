@@ -12,6 +12,7 @@ use coldplate_ipc::i18n::{tr, tr_later};
 use coldplate_ipc::{Event, Unit, hex};
 use coldplate_proto::aquastream_xt::{Settings, Status, USB_PRODUCT_ID};
 
+use crate::boards::Board as _;
 use crate::feature_status::Worker;
 use crate::readings::Family;
 use crate::reviews::{Devices, Operation};

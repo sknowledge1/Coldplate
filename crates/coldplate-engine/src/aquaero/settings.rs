@@ -212,9 +212,7 @@ impl Watch {
             let (_, old) = job
                 .review(reviewed)
                 .filter(|(_, old)| {
-                    old.access == Access::Primary
-                        && old.shown.status == status.into()
-                        && Arc::ptr_eq(&old.connection, &connection)
+                    old.shown.status == status.into() && Arc::ptr_eq(&old.connection, &connection)
                 })
                 .ok_or_else(changed)?;
             let change = edits::checked(request, &old.shown)?;

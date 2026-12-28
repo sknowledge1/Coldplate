@@ -60,6 +60,8 @@ Both change what Coldplate says or reads.
    [poweradjust 3](poweradjust3-protocol.md) and
    [USB flow meters](highflow-usb-protocol.md) require feature requests.
    Check the meter's product name too.
+   Add the device to the list in
+   [boards.rs](../../crates/coldplate-engine/src/boards.rs).
 4. Plan writable support in an issue using the
    [service design](https://github.com/sknowledge1/Coldplate/issues/224).
    Test writes against a `Port` stand-in. List each new write function in
@@ -98,6 +100,10 @@ Change one setting at a time.
 The [aquaero 4 aquabus list](aquaero-protocol.md#aquaero-4-aquabus)
 comes from the controller. It gives no USB identity for an aquastream,
 tubemeter or multiswitch.
+
+Compare the [aquaero 4 heat measurements](aquaero-protocol.md#aquaero-4-heat-measurements)
+with the display’s Power Measurement page while the loop is warm.
+The sensor assignments and the missing code for flow 2 need confirmation.
 
 The aquaero 4 reports its active profile at
 [`0x082`](aquaero-protocol.md#aquaero-4). Coldplate never sends the

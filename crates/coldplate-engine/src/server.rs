@@ -27,6 +27,7 @@ use coldplate_proto::versions::{self, Listening, NotRunning};
 
 use crate::aquaero::{self, Watch};
 use crate::audio::Capture;
+use crate::boards::Board as _;
 use crate::desktop::{self, Asked, Desktop};
 use crate::host::{HWMON_ROOT, HostSensor, Reader, Stalled};
 use crate::hotkeys::{Keys, Report};
@@ -848,19 +849,9 @@ pub struct Service {
     aquaero: Watch,
     aquaero_shown: aquaero::Shown,
     quadros: crate::quadro::Watch,
-    shields: crate::leakshield::Watch,
-    pumps: crate::d5next::Watch,
-    aquastreams: crate::aquastream::Watch,
-    xt_pumps: crate::aquastream_xt::Watch,
+    boards: crate::boards::Boards,
     xt_settings: crate::aquastream_xt::SettingsReads,
-    poweradjusts: crate::poweradjust3::Watch,
-    aquaero4s: crate::aquaero4::Watch,
     aquaero4_names: crate::aquaero4::names::Worker,
-    flow_meters: crate::highflow_usb::Watch,
-    ampinel: crate::ampinel::Watch,
-    farbwerk_usb: crate::farbwerk_usb::Watch,
-    highflow_next: crate::highflow_next::Watch,
-    farbwerk360: crate::farbwerk360::Watch,
     pump_settings: crate::d5next::SettingsWorker,
     highflow: crate::highflow::Watch,
     farbwerk: crate::farbwerk::Watch,
@@ -956,16 +947,8 @@ fn linux_sensors(
         USB_PRODUCT_ID
         | coldplate_proto::aquaero::USB_PRODUCT_ID
         | coldplate_proto::quadro::USB_PRODUCT_ID => false,
-        coldplate_proto::highflow_usb::USB_PRODUCT_ID
-        | coldplate_proto::ampinel::USB_PRODUCT_ID
-        | coldplate_proto::farbwerk_usb::USB_PRODUCT_ID
-        | coldplate_proto::aquastream::USB_PRODUCT_ID
-        | coldplate_proto::d5next::USB_PRODUCT_ID
-        | coldplate_proto::farbwerk360::USB_PRODUCT_ID
-        | coldplate_proto::highflow::USB_PRODUCT_ID
-        | coldplate_proto::leakshield::USB_PRODUCT_ID
-        | coldplate_proto::aquastream_xt::USB_PRODUCT_ID
-        | coldplate_proto::poweradjust3::USB_PRODUCT_ID => true,
+        coldplate_proto::aquaero4::USB_PRODUCT_ID => kernel_driver || !chips.is_empty(),
+        product if crate::readings::Source::of_device(product, &found.serial).is_some() => true,
         _ => kernel_driver || !chips.is_empty(),
     };
     let sensors = page.then(|| {
@@ -1031,19 +1014,9 @@ impl Service {
             aquaero: Watch::default(),
             aquaero_shown: aquaero::Shown::default(),
             quadros: crate::quadro::Watch::default(),
-            shields: crate::leakshield::Watch::default(),
-            pumps: crate::d5next::Watch::default(),
-            aquastreams: crate::aquastream::Watch::default(),
-            xt_pumps: crate::aquastream_xt::Watch::default(),
+            boards: crate::boards::Boards::default(),
             xt_settings: crate::aquastream_xt::SettingsReads::default(),
-            poweradjusts: crate::poweradjust3::Watch::default(),
-            aquaero4s: crate::aquaero4::Watch::default(),
             aquaero4_names: crate::aquaero4::names::Worker::default(),
-            flow_meters: crate::highflow_usb::Watch::default(),
-            ampinel: crate::ampinel::Watch::default(),
-            farbwerk_usb: crate::farbwerk_usb::Watch::default(),
-            highflow_next: crate::highflow_next::Watch::default(),
-            farbwerk360: crate::farbwerk360::Watch::default(),
             pump_settings: crate::d5next::SettingsWorker::default(),
             highflow: crate::highflow::Watch::default(),
             farbwerk: crate::farbwerk::Watch::default(),
@@ -1113,10 +1086,10 @@ impl Service {
         self.aquaero.finish();
         self.quadros.finish();
         self.highflow.finish();
-        self.farbwerk.finish();
+        self.farbwerk.settings.finish();
         self.pump_settings.finish();
         self.aquaero4_names.finish();
-        self.xt_settings.finish(&mut self.xt_pumps);
+        self.xt_settings.finish(&mut self.boards.xt_pumps);
         if handing_over {
             self.session.carry_over();
         }
@@ -1230,7 +1203,9 @@ impl Service {
     }
 
     fn can_hand_over(&self) -> bool {
-        self.session.can_hand_over() && !self.shields.feeding() && self.instances.can_hand_over()
+        self.session.can_hand_over()
+            && !self.boards.shields.feeding()
+            && self.instances.can_hand_over()
     }
 
     fn storage_updates(&mut self) {
@@ -1782,16 +1757,16 @@ impl Service {
     }
 
     fn leak_inputs(&self) -> Vec<coldplate_ipc::leakshield::Input> {
-        if self.shields.readers.is_empty() {
+        if self.boards.shields.readers.is_empty() {
             return Vec::new();
         }
         let mut inputs = self.session.leak_inputs(|product, serial| {
             (product == coldplate_proto::quadro::USB_PRODUCT_ID
                 && self.quadros.target(serial).is_some())
-                || self.pumps.fresh_for_feed(product, serial)
-                || self.aquastreams.fresh_for_feed(product, serial)
-                || self.xt_pumps.fresh_for_feed(product, serial)
-                || self.flow_meters.fresh_for_feed(product, serial)
+                || self.boards.pumps.fresh_for_feed(product, serial)
+                || self.boards.aquastreams.fresh_for_feed(product, serial)
+                || self.boards.xt_pumps.fresh_for_feed(product, serial)
+                || self.boards.flow_meters.fresh_for_feed(product, serial)
         });
         inputs.retain(|input| {
             !input.id.starts_with("host/hwmon/")
@@ -1814,11 +1789,13 @@ impl Service {
                 self.hub.broadcast(&events);
                 let fed = if matches!(events.first(), Some(Event::Sample(_))) {
                     let inputs = self.leak_inputs();
-                    self.pumps.feed_sampled();
-                    self.aquastreams.feed_sampled();
-                    self.xt_pumps.feed_sampled();
-                    self.flow_meters.feed_sampled();
-                    self.shields.feed_sample(&self.session, time, &inputs)
+                    self.boards.pumps.feed_sampled();
+                    self.boards.aquastreams.feed_sampled();
+                    self.boards.xt_pumps.feed_sampled();
+                    self.boards.flow_meters.feed_sampled();
+                    self.boards
+                        .shields
+                        .feed_sample(&self.session, time, &inputs)
                 } else {
                     false
                 };
@@ -1861,17 +1838,7 @@ impl Service {
         let mut speeds = self.reader.speeds(&self.host, &values);
         self.aquaero.sample(&mut values, &mut speeds);
         self.quadros.sample(&mut values, &mut speeds);
-        self.shields.sample(&mut values, &mut speeds);
-        self.pumps.sample(&mut values, &mut speeds);
-        self.aquastreams.sample(&mut values, &mut speeds);
-        self.xt_pumps.sample(&mut values, &mut speeds);
-        self.poweradjusts.sample(&mut values, &mut speeds);
-        self.flow_meters.sample(&mut values, &mut speeds);
-        self.ampinel.sample(&mut values, &mut speeds);
-        self.farbwerk_usb.sample(&mut values, &mut speeds);
-        self.highflow_next.sample(&mut values, &mut speeds);
-        self.farbwerk360.sample(&mut values, &mut speeds);
-        self.aquaero4s.sample(&mut values);
+        self.boards.sample(&mut values, &mut speeds);
         self.session.speed_inputs(speeds);
         values
     }
@@ -1880,18 +1847,18 @@ impl Service {
         let mut sensors = host_sensor_infos(&self.host);
         sensors.extend(self.aquaero.sensors());
         sensors.extend(self.quadros.sensors());
-        sensors.extend(self.shields.sensors());
-        sensors.extend(self.pumps.sensors());
-        sensors.extend(self.aquastreams.sensors());
-        sensors.extend(self.xt_pumps.sensors());
-        sensors.extend(self.poweradjusts.sensors());
-        sensors.extend(self.flow_meters.sensors());
-        sensors.extend(self.ampinel.sensors());
-        sensors.extend(self.farbwerk_usb.sensors());
-        sensors.extend(self.highflow_next.sensors());
-        sensors.extend(self.farbwerk360.sensors());
-        sensors.extend(self.aquaero4s.sensors());
+        sensors.extend(self.boards.sensors());
         sensors
+    }
+
+    fn forget_devices(&mut self) {
+        self.quadros.invalidate();
+        self.boards.invalidate();
+        self.xt_settings.invalidate();
+        self.pump_settings.invalidate();
+        self.aquaero4_names.invalidate();
+        self.highflow.invalidate();
+        self.farbwerk.settings.invalidate();
     }
 
     fn tell_hardware(&mut self) {
@@ -1949,7 +1916,8 @@ impl Service {
         self.pump_settings.look(&nodes);
         self.aquaero4_names.look(&nodes);
         self.highflow.look(&nodes);
-        self.farbwerk.look(&nodes);
+        let farbwerk = &mut self.farbwerk.settings;
+        farbwerk.look::<coldplate_proto::farbwerk360::Status>(&nodes);
         self.xt_settings.look(&nodes);
         let devices = hidraw::devices(
             nodes
@@ -1959,30 +1927,8 @@ impl Service {
                 .cloned()
                 .collect(),
         );
-        let shields_changed = self.shields.look(&nodes, &devices, monitor.boards);
-        let pumps_changed = self.pumps.look(&nodes, &devices, monitor.boards);
-        let aquastreams_changed = self.aquastreams.look(&nodes, &devices, monitor.boards);
-        let xt_pumps_changed = self.xt_pumps.look(&nodes, &devices, monitor.boards);
-        let poweradjusts_changed = self.poweradjusts.look(&nodes, &devices, monitor.boards);
-        let flow_meters_changed = self.flow_meters.look(&nodes, &devices, monitor.boards);
-        let ampinel_changed = self.ampinel.look(&nodes, &devices, monitor.boards);
-        let farbwerk_usb_changed = self.farbwerk_usb.look(&nodes, &devices, monitor.boards);
-        let highflow_next_changed = self.highflow_next.look(&nodes, &devices, monitor.boards);
-        let farbwerk360_changed = self.farbwerk360.look(&nodes, &devices, monitor.boards);
-        let aquaero4s_changed = self.aquaero4s.look(&nodes, monitor.boards);
-        if self.quadros.look(&nodes, monitor.quadro)
-            || shields_changed
-            || pumps_changed
-            || aquastreams_changed
-            || xt_pumps_changed
-            || poweradjusts_changed
-            || flow_meters_changed
-            || ampinel_changed
-            || farbwerk_usb_changed
-            || highflow_next_changed
-            || farbwerk360_changed
-            || aquaero4s_changed
-        {
+        let boards_changed = self.boards.look(&nodes, &devices, monitor.boards);
+        if self.quadros.look(&nodes, monitor.quadro) || boards_changed {
             self.tell_hardware();
         }
         let owner = self.aquaero.serial().map(str::to_owned);
@@ -2009,7 +1955,7 @@ impl Service {
         let legacy = if self.instances.own.is_none() {
             let mut listed = legacy_devices(&nodes, &self.host);
             for seen in &mut listed {
-                self.aquaero4s.describe(seen, monitor.boards);
+                self.boards.aquaero4s.describe(seen, monitor.boards);
             }
             listed
         } else {
@@ -2032,39 +1978,9 @@ impl Service {
                     };
                 let (kernel_driver, mut hwmon) = linux_sensors(&found, &nodes, &self.host);
                 if let Some(sensors) = &mut hwmon {
-                    sensors.usb_problem = match found.product_id {
-                        coldplate_proto::leakshield::USB_PRODUCT_ID => {
-                            self.shields.problem(&found.serial)
-                        }
-                        coldplate_proto::d5next::USB_PRODUCT_ID => {
-                            self.pumps.problem(&found.serial)
-                        }
-                        coldplate_proto::aquastream::USB_PRODUCT_ID => {
-                            self.aquastreams.problem(&found.serial)
-                        }
-                        coldplate_proto::aquastream_xt::USB_PRODUCT_ID => {
-                            self.xt_pumps.problem(&found.serial)
-                        }
-                        coldplate_proto::poweradjust3::USB_PRODUCT_ID => {
-                            self.poweradjusts.problem(&found.serial)
-                        }
-                        coldplate_proto::ampinel::USB_PRODUCT_ID => {
-                            self.ampinel.problem(&found.serial)
-                        }
-                        coldplate_proto::farbwerk_usb::USB_PRODUCT_ID => {
-                            self.farbwerk_usb.problem(&found.serial)
-                        }
-                        coldplate_proto::highflow::USB_PRODUCT_ID => {
-                            self.highflow_next.problem(&found.serial)
-                        }
-                        coldplate_proto::farbwerk360::USB_PRODUCT_ID => {
-                            self.farbwerk360.problem(&found.serial)
-                        }
-                        coldplate_proto::highflow_usb::USB_PRODUCT_ID => name_problem
-                            .clone()
-                            .unwrap_or_else(|| self.flow_meters.problem(&found.serial)),
-                        _ => String::new(),
-                    };
+                    sensors.usb_problem = name_problem
+                        .clone()
+                        .unwrap_or_else(|| self.boards.problem(found.product_id, &found.serial));
                 }
                 let reading = match found.product_id {
                     coldplate_proto::aquaero::USB_PRODUCT_ID => {
@@ -2089,7 +2005,7 @@ impl Service {
                         })
                         .unwrap_or_default(),
                     leak_feed: if found.product_id == coldplate_proto::leakshield::USB_PRODUCT_ID {
-                        self.shields.feed(&found.serial)
+                        self.boards.shields.feed(&found.serial)
                     } else {
                         None
                     },
@@ -2162,7 +2078,7 @@ impl Service {
                 self.aquaero.left(client);
                 self.quadros.left(client);
                 self.highflow.left(client);
-                self.farbwerk.left(client);
+                self.farbwerk.settings.left(client);
                 self.pump_settings.left(client);
                 self.aquaero4_names.left(client);
                 self.xt_settings.left(client);
@@ -2261,7 +2177,7 @@ impl Service {
                     self.log_answered(client);
                 }
                 if feeding && !self.session.leak_enabled() {
-                    self.shields.invalidate();
+                    self.boards.shields.invalidate();
                     self.tell_seen();
                 }
                 if monitoring.aquaero && !self.session.monitor().aquaero {
@@ -2333,23 +2249,7 @@ impl Service {
                     Ok(events) => self.hub.broadcast(&events),
                     Err(error) => self.lose_device(&error),
                 }
-                self.quadros.invalidate();
-                self.shields.invalidate();
-                self.pumps.invalidate();
-                self.aquastreams.invalidate();
-                self.xt_pumps.invalidate();
-                self.xt_settings.invalidate();
-                self.poweradjusts.invalidate();
-                self.flow_meters.invalidate();
-                self.ampinel.invalidate();
-                self.farbwerk_usb.invalidate();
-                self.highflow_next.invalidate();
-                self.farbwerk360.invalidate();
-                self.aquaero4s.invalidate();
-                self.pump_settings.invalidate();
-                self.aquaero4_names.invalidate();
-                self.highflow.invalidate();
-                self.farbwerk.invalidate();
+                self.forget_devices();
                 self.hub.web.sleeping();
                 self.sleep_until = Instant::now() + Duration::from_secs(crate::session::SLEEP_GAP);
                 drop(lock);
@@ -2363,23 +2263,7 @@ impl Service {
                 self.session.resume_storage();
                 crate::nvidia::forget();
                 self.aquaero.invalidate();
-                self.quadros.invalidate();
-                self.shields.invalidate();
-                self.pumps.invalidate();
-                self.aquastreams.invalidate();
-                self.xt_pumps.invalidate();
-                self.xt_settings.invalidate();
-                self.poweradjusts.invalidate();
-                self.flow_meters.invalidate();
-                self.ampinel.invalidate();
-                self.farbwerk_usb.invalidate();
-                self.highflow_next.invalidate();
-                self.farbwerk360.invalidate();
-                self.aquaero4s.invalidate();
-                self.pump_settings.invalidate();
-                self.aquaero4_names.invalidate();
-                self.highflow.invalidate();
-                self.farbwerk.invalidate();
+                self.forget_devices();
                 self.next_look = Instant::now();
                 self.rediscover_due = true;
             }
@@ -2475,29 +2359,9 @@ impl Service {
         if grown {
             self.tell_hardware();
         }
-        let shields_changed = self.shields.check(now);
-        let pumps_changed = self.pumps.poll(now);
-        let aquastreams_changed = self.aquastreams.poll(now);
-        let xt_pumps_changed = self.xt_pumps.poll(now);
-        let poweradjusts_changed = self.poweradjusts.poll(now);
-        let flow_meters_changed = self.flow_meters.poll(now);
-        let ampinel_changed = self.ampinel.poll(now);
-        let farbwerk_usb_changed = self.farbwerk_usb.poll(now);
-        let highflow_next_changed = self.highflow_next.poll(now);
-        let farbwerk360_changed = self.farbwerk360.poll(now);
-        let aquaero4s_changed = self.aquaero4s.poll(now);
+        let boards_changed = self.boards.poll(now);
         if self.quadros.check(now)
-            || shields_changed
-            || pumps_changed
-            || aquastreams_changed
-            || xt_pumps_changed
-            || poweradjusts_changed
-            || flow_meters_changed
-            || ampinel_changed
-            || farbwerk_usb_changed
-            || highflow_next_changed
-            || farbwerk360_changed
-            || aquaero4s_changed
+            || boards_changed
             || self.aquaero.key(self.session.monitor().aquaero) != self.aquaero_shown
         {
             self.tell_seen();

@@ -780,11 +780,22 @@ pub struct Aquaero4Status {
     pub flow_unit_unconfirmed: bool,
     pub fan_4_measures_flow: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub heat: Option<[Option<Aquaero4Heat>; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub controllers: Option<Aquaero4Controllers>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub alarms: Option<Aquaero4Alarms>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub timer: Option<Aquaero4Timer>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct Aquaero4Heat {
+    pub cold: u8,
+    pub warm: u8,
+    pub second_flow: bool,
+    pub available: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -916,6 +927,15 @@ impl From<&coldplate_proto::aquaero4::Status> for Aquaero4Status {
             fans: status.fans.iter().map(|fan| fan.name.clone()).collect(),
             flow_unit_unconfirmed: status.flow_unit_unconfirmed(),
             fan_4_measures_flow: status.fan_4_measures_flow(),
+            heat: Some(std::array::from_fn(|n| {
+                let inputs = status.heat_inputs[n]?;
+                Some(Aquaero4Heat {
+                    cold: inputs.cold,
+                    warm: inputs.warm,
+                    second_flow: inputs.second_flow,
+                    available: status.measured_heat(n).is_some(),
+                })
+            })),
             controllers: Some(status.into()),
             timer: None,
             alarms: Some(Aquaero4Alarms {
@@ -1428,6 +1448,31 @@ mod aquaero4_tests {
                 ..now
             }
         );
+    }
+
+    #[test]
+    fn heat_inputs_are_optional_and_independent_of_the_timer() {
+        let now = status(|report| {
+            report[0x0B4] = 0x23;
+            report[0x0B5] = 2;
+        });
+        let mut sent = serde_json::to_value(&now).unwrap();
+        let received: Aquaero4Status = serde_json::from_value(sent.clone()).unwrap();
+        assert_eq!(
+            received.heat,
+            Some([
+                None,
+                Some(Aquaero4Heat {
+                    cold: 3,
+                    warm: 2,
+                    second_flow: true,
+                    available: false,
+                }),
+            ])
+        );
+        assert!(sent.as_object_mut().unwrap().remove("heat").is_some());
+        let older: Aquaero4Status = serde_json::from_value(sent).unwrap();
+        assert_eq!(older, Aquaero4Status { heat: None, ..now });
     }
 
     #[test]
