@@ -35,8 +35,9 @@ not match pixel for pixel.
 
 1. The first entry of `git worktree list` is the main checkout. Read its
    `internal_use/memory/README.md`. If missing, carry on.
-2. For a question, open the page below that owns the answer. Long pages
-   start with an index. Read only the section you need.
+2. For a question, open the page below that owns the answer. Read only the
+   section you need. The architecture page, the user guide, CONTRIBUTING and
+   the OCTO page start with an index.
 3. Before you change something, read
    [Before you open a pull request](CONTRIBUTING.md#before-you-open-a-pull-request),
    [What gets fixed](CONTRIBUTING.md#what-gets-fixed) and
@@ -49,11 +50,13 @@ not match pixel for pixel.
 | A device's bytes, limits and refusals | `docs/devices/<device>-protocol.md` |
 | What the OCTO does with a setting | [Measured behaviour](docs/devices/octo-protocol.md#measured-behaviour) |
 | A device without support yet | [Adding a device](docs/devices/adding-a-device.md) |
-| Trying a change without hardware | `tools/dev cargo run -p coldplate-ui -- --demo`, or the [isolated demo](tools/verify/README.md#drive-one-window). No demo proves a device write |
+| Trying a change without hardware | `tools/dev cargo run -p coldplate-ui -- --demo` opens the window on made-up devices. Check it with the [isolated demo](tools/verify/README.md#drive-one-window). No demo proves a device write |
 | A real device | [Testing on a real device](CONTRIBUTING.md#testing-on-a-real-device) |
 | A window page | [Window guidelines](CONTRIBUTING.md#looks-words-and-keys), [interface design](docs/11_interface-design.md) and [interface review](docs/12_interface-review.md) |
 | The web page or collector | [Interface design](docs/11_interface-design.md) and the web page's [tools](tools/web/README.md) |
-| Automation, page files, Home Assistant, telemetry, translation, `coldplatectl`, releases | The page of that name in `docs/` |
+| Automation, logs, exports | [Automation](docs/02_automation-behaviour.md) |
+| Overview pages and page files | [Page editing](docs/03_page-editing.md) |
+| Other topics | [Home Assistant](docs/04_home-assistant.md), [telemetry](docs/05_telemetry.md), [translation](docs/07_translating.md), [releases](docs/08_releasing.md), [`coldplatectl`](docs/10_command-line.md) |
 | How a user does something | [User guide](docs/01_user-guide.md) and `docs/devices/guide/` |
 | Checks, fuzzing and pictures | [Local verification](tools/verify/README.md) |
 | A dependency or borrowed work | [Licences](CONTRIBUTING.md#using-other-projects-work) |

@@ -27,9 +27,9 @@ flowchart LR
 
 | To change | Start in | Read |
 |---|---|---|
-| What a device's bytes mean, or what may be written | `coldplate-proto/src/<device>` | The device's page in [`devices/`](devices) |
+| What a device's bytes mean, or what may be written | `coldplate-proto/src/<device>.rs`, `<device>/` or both | The device's page in [`devices/`](devices) |
 | How a write is sent, spaced or locked | `coldplate-device/src` | [Writes to the device](#writes-to-the-device) and [who may write when](#who-may-write-when) |
-| Whether an edit is allowed or asks first | `coldplate-ipc/src/<device>.rs` | [OCTO edits](#octo-edits-profiles-and-backups) or [other controllers](#other-controllers) |
+| Whether an edit is allowed or asks first | `coldplate-ipc/src/<device>.rs` and `pumps.rs`. For the aquaero 4 `coldplate-engine/src/aquaero4/names.rs` | [OCTO edits](#octo-edits-profiles-and-backups) or [other controllers](#other-controllers) |
 | How an OCTO edit, save or profile runs | `coldplate-engine/src/session/` | [OCTO edits, profiles and backups](#octo-edits-profiles-and-backups) |
 | How another device is read or changed | `coldplate-engine/src/<device>.rs`, `reviews.rs`, `usb_readings.rs` | [Other controllers](#other-controllers) and [what the computer measures](#what-the-computer-measures) |
 | What happens after a restart or a lost alarm | `coldplate-engine/src/guard.rs`, `session/recovery.rs`, `session/alarms.rs` | [Restarts](#the-device-is-watched-for-restarts) and [recovery](#alarm-and-state-recovery) |

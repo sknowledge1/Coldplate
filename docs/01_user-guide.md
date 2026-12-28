@@ -19,7 +19,8 @@ installed, open it at that version's tag, such as
 | See what is missing | [Not there yet](#not-there-yet) |
 | Save, restore or undo | [Backups and undo](#backups-and-undo) |
 | Use a phone or Home Assistant | [Web page](#web-page) and [Home Assistant](#home-assistant) |
-| Install, switch package or update | [Flatpak](#the-flatpak), [both packages together](#the-appimage-and-the-flatpak-together) and [updates](#updates) |
+| Install | [Install](../README.md#install) |
+| Give the Flatpak access, switch package or update | [Flatpak](#the-flatpak), [both packages together](#the-appimage-and-the-flatpak-together) and [updates](#updates) |
 
 **A wrong setting can stop a pump.** Trace the wiring and mark pump
 outputs on Fans. Unmarking one asks first. Renaming a pump away from

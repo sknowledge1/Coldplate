@@ -100,24 +100,25 @@ Coldplate controls cooling hardware, and a wrong setting can stop a pump.
 
 ## Before you open a pull request
 
-1. Try the change as a user would: `tools/dev cargo run -p coldplate-ui -- --demo`.
-2. Merge the current `main`, then run the affected checks. Passes for
-   unchanged inputs, features, flags and toolchains are reused.
+1. Once: `tools/setup-dev-container.sh`.
+2. Try the change as a user would: `tools/dev cargo run -p coldplate-ui -- --demo`.
+3. Run the affected checks during development and before pushing. Merge the
+   current `main` before the final ones. Reuse passes for unchanged inputs,
+   features, flags and toolchains.
 
    ```sh
-   tools/setup-dev-container.sh        # once
    tools/check-changed.py              # --list shows what it would run
    python3 -B tools/verify/fuzz.py pr --storage ~/.cache/coldplate-fuzz
    ```
 
-3. Fill in the [template](.github/pull_request_template.md) and check it:
+4. Fill in the [template](.github/pull_request_template.md) and check it:
    `python3 tools/lint-pr.py < description.md`.
-4. Open the pull request. A maintainer [does the rest](#how-checks-reach-github).
+5. Push your branch and open the pull request. A maintainer [does the rest](#how-checks-reach-github).
 
 `--storage` names a private folder outside the checkout for the fuzzer's
-inputs. Leave it out in a checkout with an `internal_use` folder, which
-keeps shared results. Maintainers whose local procedure runs these checks
-need no run by hand before it.
+inputs. Leave it out if the main checkout has an `internal_use` folder, also
+in its worktrees: that folder keeps shared results. Maintainers whose local
+procedure runs these checks need no run by hand before it.
 For packages, releases or uncertain coverage, run `tools/check-changed.py --full`.
 See [local verification](tools/verify/README.md) for fresh checks, fuzz
 budgets and demo snapshots. `tools/dev --help` explains shared build slots
@@ -233,6 +234,7 @@ Ship working features. What a person would not do is not taken care of.
 
 ## How checks reach GitHub
 
+A contributor may push an assigned branch for review.
 A maintainer checks the proposed merge locally, gets an independent review
 and publishes the **Check** result. A missing result holds the merge.
 Changes prepared by a maintainer are approved before the pull request opens.
@@ -246,7 +248,7 @@ identical. They need not match pixel for pixel.
 | What | Follow |
 |---|---|
 | Pages and their layout, sections and their order, kinds of control, the steps of a task, when a change applies and what shows meanwhile | The Windows software |
-| Typeface, colours, capitalisation, keys and whatever the Windows software has no counterpart for | The [KDE Human Interface Guidelines](https://develop.kde.org/hig/). Where KDE and GNOME disagree, KDE wins. |
+| Typeface, colours, capitalisation, keys and whatever the Windows software has no counterpart for | The [KDE Human Interface Guidelines](https://develop.kde.org/hig/). Where KDE and GNOME disagree, KDE wins. GNOME's 1024×600 minimum binds no page. The normal window can be made that small today. |
 | Pictures, icons and texts | Your own or [licensed ones](#when-you-take-code-pictures-or-texts), but [nothing from Aqua Computer](#nothing-from-aqua-computer) |
 
 Differ from the Windows software only to protect a pump or an alarm, to
