@@ -1542,6 +1542,7 @@ impl Controller {
             Event::SettingsWritten { serial, query } => {
                 self.farbwerk_written(&serial, query);
                 self.flow_written(&serial, query);
+                self.d5_written(&serial, query);
             }
             Event::QuadroNames {
                 serial,
