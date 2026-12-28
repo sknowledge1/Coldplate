@@ -94,8 +94,8 @@ python3 -B tools/verify/demo.py --curve --theme dark --language de
 The curve walk selects Sensor 2 on OCTO fan 8, cancels the picker, checks
 the selection, chooses Water Temperature and reopens it. Each decision
 has a picture and a list of controls under `window/`. Try both themes and
-both languages. `--questions` types a number for a pump, clicks a switch and
-answers both questions. A demo run cannot approve a picture or prove a device write.
+both languages. `--pump` types a number for a pump, clicks a switch and
+checks that both apply without a question. A demo run cannot approve a picture or prove a device write.
 
 For interactive use, run `python3 -B tools/verify/demo.py --page fans --fan 8`
 and enter one line at a time. `--size 1600x2200` shows a long page whole.

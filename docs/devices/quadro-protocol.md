@@ -11,6 +11,19 @@ Other hardware evidence is **reported**. Assumptions follow the [OCTO](octo-prot
 | [leoratte](https://github.com/leoratte/aquacomputer-quadro-control) (GPL-3.0) | 1028 layout and factory capture |
 | Kernel `aquacomputer_d5next` and [external repository](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon) (GPL-2.0-or-later) | 1028/1032 limits, annotated captures. External driver skips status length check. |
 
+## Find it here
+
+| Question | Section |
+|---|---|
+| A reading | [Status report `0x01`](#status-report-0x01) |
+| A setting | [Settings report `0x03`](#settings-report-0x03), [per fan](#per-fan-setup), [per controller](#per-channel-controller) |
+| LED effects | [RGBpx](#rgbpx), [animated effects](#animated-effects), [templates](#templates) |
+| Address and aquaero | [aquabus](#aquabus) |
+| Names | [Names report `0x08`](#names-report-0x08) |
+| How a change is saved | [Saving](#saving) |
+| Sending software sensors | [Software sensor packet `0x04`](#software-sensor-packet-0x04) |
+| Backups from the Windows software | [Comparing them](#comparing-backups-from-the-windows-software) |
+
 ## Interfaces and checksum
 
 As on [OCTO](octo-protocol.md#interfaces), vendor interface 0 carries software sensors on

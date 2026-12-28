@@ -510,7 +510,7 @@ async function call(method, path, body, signal) {
   }
 }
 
-async function ask(body, words) {
+async function ask(body) {
   let slow = 0;
   const saving = setTimeout(() => {
     slow = 1;
@@ -550,12 +550,11 @@ async function ask(body, words) {
     return confirmed ? ask({ ...body, unmark: answer.unmark }) : answer;
   }
   if (answer.review) {
-    const { pump_edit, alarm_edit } = answer;
-    const alarm = [tr("This change would act on the signal output at once."), ...answer.review];
-    if (!(await (pump_edit && words ? question(...words) : question(pump_edit ? answer.review : alarm, tr("Change Anyway"))))) {
+    const lines = [tr("This change would act on the signal output at once."), ...answer.review];
+    if (!(await question(lines, tr("Change Anyway")))) {
       return answer;
     }
-    return ask(pump_edit ? { ...body, pump_edit } : { ...body, alarm_edit });
+    return ask({ ...body, alarm_edit: answer.alarm_edit });
   }
   if (answer.question && answer.question.length) {
     if (answer.switches === null || answer.switches === undefined) {
@@ -571,14 +570,14 @@ async function ask(body, words) {
   return answer;
 }
 
-async function change(body, text, wants = {}, words) {
+async function change(body, text, wants = {}) {
   for (const [key, value] of Object.entries(wants)) {
     forget(key);
     want(key, value, { body });
   }
   refresh();
   const problem = S.problem;
-  S.running = ask(body, words);
+  S.running = ask(body);
   const answer = await S.running;
   const ok = Boolean(answer && answer.ok);
   for (const key of Object.keys(wants)) {
@@ -1123,14 +1122,10 @@ function setPower(at, percent, stay) {
   if (!fan.modes) {
     return change(on(unit, { do: "fan", fan: index + 1, key: "power", value: percent * 100 }), text, shown);
   }
-  const now = Math.round(measured(at).output ?? percent);
   const mode = modeOf(at);
   const back = stay ? null : mode === 0 ? backOf(at) : mode;
   const wants = { ...shown, [key + "/mode"]: 0, [key + "/back"]: back };
-  // i18n: a question before a pump gets less power; {0} is its name, {1} the new power
-  const slower = [trf("Slow {0} to {1} %?", fan.name, percent), tr("Slow Down"), trf("Keep {0} %", now)];
-  const words = fan.pump && percent < now ? slower : undefined;
-  return change(on(unit, { do: "hold", fan: index + 1, power: percent * 100, ...(stay ? { stay } : {}) }), text, wants, words);
+  return change(on(unit, { do: "hold", fan: index + 1, power: percent * 100, ...(stay ? { stay } : {}) }), text, wants);
 }
 
 function setFan(at, ask, field, value, text) {

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     CHANGED_NOTICE_SINCE, ChangedNotice, DeviceInfo, OCTO_EDIT_REVIEW_SINCE,
-    OCTO_OFFSET_REVIEW_SINCE, PumpFloor, Request, ShownNotice, hex,
+    OCTO_OFFSET_REVIEW_SINCE, PumpFloor, Request, SettingChange, ShownNotice, hex,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -126,6 +126,16 @@ impl EditReview {
 
     pub fn needed(&self) -> bool {
         !self.pumps.is_empty() || !self.alarms.is_empty()
+    }
+
+    pub fn unasked(self, changes: Vec<SettingChange>) -> Request {
+        if self.pumps.is_empty() || !self.alarms.is_empty() {
+            return Request::SetSettings { changes };
+        }
+        Request::EditOcto {
+            changes,
+            review: Box::new(self),
+        }
     }
 
     pub fn since(&self, before: &Settings, after: &Settings) -> u32 {

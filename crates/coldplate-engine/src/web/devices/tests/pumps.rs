@@ -58,16 +58,22 @@ fn questions(pump: &D5Next, ask: &Ask) -> Vec<Option<String>> {
 }
 
 #[test]
-fn a_change_that_could_slow_the_d5_next_pump_asks_every_time_and_a_raise_does_not() {
+fn a_change_of_the_d5_next_pump_asks_nothing_and_one_of_its_fan_asks_once() {
     let preset = d5next(&[]);
-    assert_eq!(questions(&preset, &set(1, "power", 7000)), []);
-    assert_eq!(questions(&preset, &set(1, "power", 5000)), [None]);
-    assert_eq!(questions(&preset, &set(1, "maximum-power", 9000)), [None]);
+    for (key, value) in [("power", 7000), ("power", 5000), ("maximum-power", 9000)] {
+        assert_eq!(questions(&preset, &set(1, key, value)), []);
+    }
+    let fan = questions(&preset, &set(2, "power", 5000));
+    assert_eq!(fan, [Some("fan".to_owned())]);
 
     let target = d5next(&FOLLOWS_COOLANT);
-    assert_eq!(questions(&target, &set(1, "target-temperature", 3000)), []);
-    let warmer = questions(&target, &set(1, "target-temperature", 4000));
-    assert_eq!(warmer, [None, None]);
+    assert_eq!(questions(&target, &set(1, "target-temperature", 4000)), []);
+    let colder = Ask::Set {
+        name: "sensor1.offset".into(),
+        value: -200,
+        alarm_now: false,
+    };
+    assert_eq!(questions(&target, &colder), []);
 }
 
 #[test]
@@ -125,19 +131,6 @@ fn a_held_pump_or_fan_of_the_d5_next_remembers_its_controller() {
     let fans = devices.view(&[], None, true)["devices"][0]["fans"].clone();
     assert_eq!((&fans[0]["mode"], &fans[0]["back"]), (&json!(0), &json!(1)));
     assert_eq!(fans[1]["back"], Value::Null);
-}
-
-#[test]
-fn a_lower_coolant_offset_asks_only_while_the_pump_follows_the_coolant() {
-    let offset = |value| Ask::Set {
-        name: "sensor1.offset".into(),
-        value,
-        alarm_now: false,
-    };
-    assert_eq!(questions(&d5next(&[]), &offset(-200)), []);
-    let follows = d5next(&FOLLOWS_COOLANT);
-    assert_eq!(questions(&follows, &offset(200)), []);
-    assert!(!questions(&follows, &offset(-200)).is_empty());
 }
 
 #[test]

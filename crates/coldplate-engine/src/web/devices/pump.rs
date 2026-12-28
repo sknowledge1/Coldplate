@@ -1,10 +1,10 @@
 use coldplate_ipc::aquastream_xt::Edit as XtEdit;
 use coldplate_ipc::d5next::source::LOWEST_FLOW_WITHOUT_A_SENSOR;
-use coldplate_ipc::d5next::{self, Calibration, FanEdit, PumpEdit, Snapshot, lowest_cause};
+use coldplate_ipc::d5next::{self, Calibration, FanEdit, PumpEdit, Snapshot};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Event, Request, SettingChange, curve, hex};
 use coldplate_proto::aquastream_xt::{self, fan_power_percent};
-use coldplate_proto::d5next::{Channel, FanField, Mode, Settings};
+use coldplate_proto::d5next::{Channel, FanField, Settings};
 use coldplate_proto::octo::CurvePoint;
 use serde_json::{Value, json};
 
@@ -51,31 +51,6 @@ fn curve_changes(now: &[(i32, i32)], wanted: &[(i32, i32)]) -> Vec<SettingChange
         }
     }
     changes
-}
-
-fn only_raises(before: &Settings, changed: &SettingChange) -> bool {
-    let Ok(field) = FanField::named_on(Channel::Pump, &changed.name) else {
-        return false;
-    };
-    let was = field.get_on(Channel::Pump, before);
-    match field {
-        FanField::Power
-        | FanField::Minimum
-        | FanField::Maximum
-        | FanField::Fallback
-        | FanField::Output(_) => changed.value >= was,
-        FanField::Target | FanField::Startup | FanField::Temperature(_) => changed.value <= was,
-        FanField::ChartMaximum => true,
-        FanField::Mode
-        | FanField::StartBoost
-        | FanField::HoldMinimum
-        | FanField::Flow
-        | FanField::FactorP
-        | FanField::FactorI
-        | FanField::FactorD
-        | FanField::ResetTime
-        | FanField::Hysteresis => changed.value == was,
-    }
 }
 
 impl D5Next {
@@ -168,17 +143,8 @@ impl D5Next {
         let snapshot = self.0.as_ref().ok_or_else(not_here)?;
         match edit {
             Edit::Offset(offset) => {
-                let after = snapshot.calibrated(*offset)?;
-                let before = self.settings()?;
-                let colder = *offset < before.coolant_correction_centidegrees();
-                let pump = before.control(Channel::Pump);
-                let follows = matches!(pump.mode, Mode::TargetTemperature | Mode::Curve)
-                    && pump.source.0 == 0;
-                if colder && follows {
-                    Self::pump_checks(&after)
-                } else {
-                    Ok(Vec::new())
-                }
+                snapshot.calibrated(*offset)?;
+                Ok(Vec::new())
             }
             Edit::Output(Channel::Fan, changes) => {
                 snapshot.fan(changes)?;
@@ -190,33 +156,11 @@ impl D5Next {
                 )])
             }
             Edit::Output(Channel::Pump, changes) => {
-                let after = snapshot.pump(changes)?;
-                let before = self.settings()?;
-                if changes.iter().all(|change| only_raises(&before, change)) {
-                    return Ok(Vec::new());
-                }
-                Self::pump_checks(&after)
+                snapshot.pump(changes)?;
+                Ok(Vec::new())
             }
             _ => Err(not_here()),
         }
-    }
-
-    fn pump_checks(after: &Settings) -> Result<Vec<Check>, String> {
-        let lowest = after.lowest_output(Channel::Pump).ok_or_else(not_here)?;
-        let power = lowest.centipercent / 100;
-        let cause = lowest_cause(lowest.cause);
-        // i18n: a question on the web page; {0} is a number of percent, {1} what sets it, such as fallback power
-        let line = trf(
-            "The pump could then run as low as {0} % ({1}). Check that this is safe for the loop.",
-            &[&power, &cause],
-        );
-        let mut checks = vec![Check::now(line)];
-        if lowest.can_stop {
-            checks.push(Check::now(tr(
-                "A controller can also give the pump 0 %, and the pump could stop.",
-            )));
-        }
-        Ok(checks)
     }
 
     pub fn request(edit: &Edit, serial: String, read: u32, query: u32) -> Option<Request> {
