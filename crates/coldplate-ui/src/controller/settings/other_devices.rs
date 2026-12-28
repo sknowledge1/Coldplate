@@ -115,6 +115,7 @@ fn device_pages(product: u16) -> &'static [(crate::DeviceView, &'static str)] {
             (DeviceView::Sensors, SENSORS),
             (DeviceView::Controllers, CONTROLLERS),
             (DeviceView::Alarms, ALARMS),
+            (DeviceView::Aquabus, AQUABUS),
             (DeviceView::Details, SYSTEM),
         ],
         coldplate_proto::farbwerk360::USB_PRODUCT_ID => &[
@@ -644,6 +645,7 @@ impl Controller {
                                 | crate::DeviceView::Fans
                                 | crate::DeviceView::Alarms
                         ))
+                    || (device.aquaero4 && view == crate::DeviceView::Aquabus)
                 {
                     view
                 } else if view == crate::DeviceView::Pump

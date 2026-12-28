@@ -82,6 +82,13 @@ impl Controller {
             .collect();
         Aquaero4Page {
             ready: true,
+            aquabus_ready: status.aquabus.is_some(),
+            bus_error: status
+                .aquabus
+                .as_ref()
+                .is_some_and(|bus| bus.transmission_error),
+            unknown_device: status.aquabus.as_ref().is_some_and(|bus| bus.unknown),
+            devices: self.aquaero4_aquabus(prefix, status).as_slice().into(),
             fans: fans.as_slice().into(),
             sensors: sensors.as_slice().into(),
             two_sensors: rows.two_sensors,
@@ -98,5 +105,6 @@ impl Controller {
         let now = self.aquaero4_page(&device.prefix, status);
         keep(&device.aquaero4_page.fans, &now.fans);
         keep(&device.aquaero4_page.sensors, &now.sensors);
+        keep(&device.aquaero4_page.devices, &now.devices);
     }
 }
