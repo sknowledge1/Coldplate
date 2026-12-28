@@ -482,7 +482,7 @@ export component HighFlowSetup inherits ReviewWorkflow {
                 spacing: 16px;
                 Label { width: 74px; text: @tr("Point"); font-weight: 600; }
                 Label { width: 154px; text: @tr("Flow rate (l/h)"); font-weight: 600; }
-                Label { width: 220px; text: @tr("Correction (unit unconfirmed)"); font-weight: 600; }
+                Label { width: 220px; text: @tr("Correction (%)"); font-weight: 600; }
             }
             for point[i] in root.setup.points: HorizontalLayout {
                 alignment: start;
@@ -503,7 +503,7 @@ export component HighFlowSetup inherits ReviewWorkflow {
                 }
                 NumberField {
                     width: 154px;
-                    label: @tr("Correction at point {}", i + 1);
+                    label: @tr("Correction at point {} (%)", i + 1);
                     scope: root.setup.session;
                     enabled: root.editable;
                     value: point.correction;

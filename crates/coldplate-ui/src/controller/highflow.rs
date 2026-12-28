@@ -146,7 +146,7 @@ fn label(setting: Setting, names: Option<&Names>) -> String {
         Setting::Coolant => tr("Coolant"),
         Setting::Connector => tr("Connector bore"),
         Setting::CalibrationRate(p) => trf("Flow rate at point {0} (l/h)", &[&p.number()]),
-        Setting::CalibrationCorrection(p) => trf("Correction at point {0}", &[&p.number()]),
+        Setting::CalibrationCorrection(p) => trf("Correction at point {0} (%)", &[&p.number()]),
         _ if highflow::section(setting) == Some(Section::Standby) => standby::label(setting),
         _ if highflow::section(setting) == Some(Section::Alarms) => alarms::label(setting, names),
         _ => display::label(setting, names),
