@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use coldplate_engine::readings::Source;
+use coldplate_engine::readings::{Family, Source};
 use coldplate_ipc::i18n::{tr, trc, trf};
 use coldplate_proto::versions::{self, Known};
 use slint::{ComponentHandle, Model};
@@ -28,21 +28,33 @@ fn origin(device: &crate::OtherDevice) -> Option<(Source, Known)> {
     } else if device.quadro {
         (Source::quadro(serial), versions::QUADRO)
     } else if device.d5next {
-        (Source::d5next(serial), versions::D5_NEXT)
+        (Family::D5_NEXT.source(serial), versions::D5_NEXT)
     } else if device.highflow {
-        (Source::highflow_next(serial), versions::HIGH_FLOW_NEXT)
+        (
+            Family::HIGHFLOW_NEXT.source(serial),
+            versions::HIGH_FLOW_NEXT,
+        )
     } else if device.farbwerk {
-        (Source::farbwerk360(serial), versions::FARBWERK_360)
+        (Family::FARBWERK_360.source(serial), versions::FARBWERK_360)
     } else if device.farbwerk_usb {
-        (Source::farbwerk_usb(serial), versions::FARBWERK_USB)
+        (Family::FARBWERK_USB.source(serial), versions::FARBWERK_USB)
     } else if device.flow_meter {
-        (Source::highflow_usb(serial), versions::HIGH_FLOW_USB)
+        (Family::HIGHFLOW_USB.source(serial), versions::HIGH_FLOW_USB)
     } else if device.poweradjust {
-        (Source::poweradjust3(serial), versions::POWERADJUST_3)
+        (
+            Family::POWERADJUST_3.source(serial),
+            versions::POWERADJUST_3,
+        )
     } else if device.xt {
-        (Source::aquastream_xt(serial), versions::AQUASTREAM_XT)
+        (
+            Family::AQUASTREAM_XT.source(serial),
+            versions::AQUASTREAM_XT,
+        )
     } else if device.aquastream {
-        (Source::aquastream(serial), versions::AQUASTREAM_ULTIMATE)
+        (
+            Family::AQUASTREAM.source(serial),
+            versions::AQUASTREAM_ULTIMATE,
+        )
     } else {
         return None;
     })
@@ -53,9 +65,9 @@ fn source(device: &crate::OtherDevice) -> Option<Source> {
     if serial.is_empty() {
         None
     } else if device.leakshield {
-        Some(Source::leakshield(serial))
+        Some(Family::LEAKSHIELD.source(serial))
     } else if device.ampinel {
-        Some(Source::ampinel(serial))
+        Some(Family::AMPINEL.source(serial))
     } else {
         origin(device).map(|(source, _)| source)
     }

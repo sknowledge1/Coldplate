@@ -1861,16 +1861,16 @@ impl Service {
         let mut speeds = self.reader.speeds(&self.host, &values);
         self.aquaero.sample(&mut values, &mut speeds);
         self.quadros.sample(&mut values, &mut speeds);
-        self.shields.sample(&mut values);
+        self.shields.sample(&mut values, &mut speeds);
         self.pumps.sample(&mut values, &mut speeds);
         self.aquastreams.sample(&mut values, &mut speeds);
         self.xt_pumps.sample(&mut values, &mut speeds);
         self.poweradjusts.sample(&mut values, &mut speeds);
-        self.flow_meters.sample(&mut values);
-        self.ampinel.sample(&mut values);
-        self.farbwerk_usb.sample(&mut values);
-        self.highflow_next.sample(&mut values);
-        self.farbwerk360.sample(&mut values);
+        self.flow_meters.sample(&mut values, &mut speeds);
+        self.ampinel.sample(&mut values, &mut speeds);
+        self.farbwerk_usb.sample(&mut values, &mut speeds);
+        self.highflow_next.sample(&mut values, &mut speeds);
+        self.farbwerk360.sample(&mut values, &mut speeds);
         self.aquaero4s.sample(&mut values);
         self.session.speed_inputs(speeds);
         values

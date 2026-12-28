@@ -2,14 +2,14 @@ use std::time::Instant;
 
 use coldplate_device::hidraw::Found;
 use coldplate_device::leakshield::LeakShield;
-use coldplate_ipc::i18n::{tr, tr_later};
+use coldplate_ipc::Unit;
+use coldplate_ipc::i18n::tr_later;
 use coldplate_ipc::leakshield::{Feed, Input, Sources};
-use coldplate_ipc::{HostSensorInfo, Unit};
 use coldplate_proto::leakshield::{STATUS_REPORT_ID, Status, USB_PRODUCT_ID};
 
-use crate::readings::Source;
+use crate::readings::Family;
 use crate::session::Session;
-use crate::usb_readings::{self, InputReport, Report};
+use crate::usb_readings::{self, InputReport, Report, Row, Table};
 
 mod feed;
 pub use feed::Feeder;
@@ -121,23 +121,12 @@ fn channels(s: &Status) -> [(&'static str, &'static str, Unit, Option<i64>); 17]
     ]
 }
 
-pub fn sensors(serial: &str) -> impl Iterator<Item = HostSensorInfo> + use<> {
-    let source = Source::leakshield(serial);
-    channels(&Status::default())
-        .into_iter()
-        .map(move |(key, name, unit, _)| HostSensorInfo {
-            id: format!("{}{key}", source.prefix),
-            name: tr(name),
-            unit,
-            folder: vec![source.folder.clone()],
-        })
-}
+impl Table for Status {
+    const FAMILY: Family = Family::LEAKSHIELD;
 
-pub fn values(status: Option<&Status>) -> impl Iterator<Item = Option<i64>> + use<> {
-    let live = status.is_some();
-    channels(status.unwrap_or(&Status::default()))
-        .into_iter()
-        .map(move |(_, _, _, value)| value.filter(|_| live))
+    fn rows(&self) -> Vec<Row> {
+        channels(self).map(Row::from).into()
+    }
 }
 
 impl Report for Status {
@@ -231,19 +220,5 @@ impl Watch {
             changed |= revision != reader.feeder.revision();
         }
         changed
-    }
-
-    pub fn sensors(&self) -> impl Iterator<Item = HostSensorInfo> + '_ {
-        self.listed.iter().flat_map(|serial| sensors(serial))
-    }
-
-    pub fn sample(&self, host: &mut Vec<Option<i64>>) {
-        for reader in self
-            .listed
-            .iter()
-            .filter_map(|serial| self.readers.get(serial))
-        {
-            host.extend(values(reader.current()));
-        }
     }
 }

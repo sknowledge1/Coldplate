@@ -1,7 +1,10 @@
 use aws_lc_rs::digest::{SHA256, digest};
-use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::i18n::{tr, tr_later, trf};
 use coldplate_ipc::{HostSensorInfo, Unit, hex};
-use coldplate_proto::{aquaero, quadro};
+use coldplate_proto::{
+    ampinel, aquaero, aquaero4, aquastream, aquastream_xt, d5next, farbwerk_usb, farbwerk360,
+    highflow, highflow_usb, leakshield, poweradjust3, quadro,
+};
 
 #[derive(Clone)]
 pub struct SpeedInput {
@@ -34,6 +37,80 @@ pub(crate) fn serial_id(serial: &str) -> String {
     hex::encode(&digest(&SHA256, serial.as_bytes()).as_ref()[..8])
 }
 
+pub struct Family {
+    product: u16,
+    key: &'static str,
+    name: &'static str,
+}
+
+impl Family {
+    pub const AQUAERO_4: Self = Self::new(aquaero4::USB_PRODUCT_ID, "aquaero4", "aquaero 4 {0}");
+    pub const AQUASTREAM: Self = Self::new(
+        aquastream::USB_PRODUCT_ID,
+        "aquastreamultimate",
+        "aquastream ULTIMATE {0}",
+    );
+    pub const AQUASTREAM_XT: Self = Self::new(
+        aquastream_xt::USB_PRODUCT_ID,
+        "aquastreamxt",
+        "aquastream XT {0}",
+    );
+    pub const D5_NEXT: Self = Self::new(d5next::USB_PRODUCT_ID, "d5next", "D5 NEXT {0}");
+    pub const FARBWERK_360: Self = Self::new(
+        farbwerk360::USB_PRODUCT_ID,
+        "farbwerk360",
+        "farbwerk 360 {0}",
+    );
+    pub const AMPINEL: Self = Self::new(ampinel::USB_PRODUCT_ID, "ampinel", "AMPINEL {0}");
+    pub const FARBWERK_USB: Self =
+        Self::new(farbwerk_usb::USB_PRODUCT_ID, "farbwerk-usb", "farbwerk {0}");
+    pub const HIGHFLOW_NEXT: Self = Self::new(
+        highflow::USB_PRODUCT_ID,
+        "highflow-next",
+        "high flow NEXT {0}",
+    );
+    pub const HIGHFLOW_USB: Self = Self::new(
+        highflow_usb::USB_PRODUCT_ID,
+        "highflow-usb",
+        // i18n: {0} is a short code identifying one high flow USB or mps flow meter.
+        tr_later("Flow meter {0}"),
+    );
+    pub const LEAKSHIELD: Self =
+        Self::new(leakshield::USB_PRODUCT_ID, "leakshield", "LEAKSHIELD {0}");
+    pub const POWERADJUST_3: Self = Self::new(
+        poweradjust3::USB_PRODUCT_ID,
+        "poweradjust3",
+        "poweradjust 3 {0}",
+    );
+
+    const ALL: [Self; 11] = [
+        Self::AQUAERO_4,
+        Self::AQUASTREAM,
+        Self::AQUASTREAM_XT,
+        Self::D5_NEXT,
+        Self::FARBWERK_360,
+        Self::AMPINEL,
+        Self::FARBWERK_USB,
+        Self::HIGHFLOW_NEXT,
+        Self::HIGHFLOW_USB,
+        Self::LEAKSHIELD,
+        Self::POWERADJUST_3,
+    ];
+
+    const fn new(product: u16, key: &'static str, name: &'static str) -> Self {
+        Self { product, key, name }
+    }
+
+    pub(crate) fn prefix(&self, serial: &str) -> String {
+        format!("{}/{}/", self.key, serial_id(serial))
+    }
+
+    pub fn source(&self, serial: &str) -> Source {
+        let code = format!("{:08x}", coldplate_ipc::short_hash(serial));
+        Source::new(self.prefix(serial), &trf(self.name, &[&code]))
+    }
+}
+
 pub struct Source {
     pub name: String,
     pub prefix: String,
@@ -62,91 +139,6 @@ impl Source {
         )
     }
 
-    pub fn aquaero4(serial: &str) -> Self {
-        Self::new(
-            format!("aquaero4/{}/", serial_id(serial)),
-            &format!("aquaero 4 {:08x}", coldplate_ipc::short_hash(serial)),
-        )
-    }
-
-    pub fn aquastream(serial: &str) -> Self {
-        Self::new(
-            format!("aquastreamultimate/{}/", serial_id(serial)),
-            &format!(
-                "aquastream ULTIMATE {:08x}",
-                coldplate_ipc::short_hash(serial)
-            ),
-        )
-    }
-
-    pub fn aquastream_xt(serial: &str) -> Self {
-        Self::new(
-            format!("aquastreamxt/{}/", serial_id(serial)),
-            &format!("aquastream XT {:08x}", coldplate_ipc::short_hash(serial)),
-        )
-    }
-
-    pub fn d5next(serial: &str) -> Self {
-        Self::new(
-            format!("d5next/{}/", serial_id(serial)),
-            &format!("D5 NEXT {:08x}", coldplate_ipc::short_hash(serial)),
-        )
-    }
-
-    pub fn farbwerk360(serial: &str) -> Self {
-        Self::new(
-            format!("farbwerk360/{}/", serial_id(serial)),
-            &format!("farbwerk 360 {:08x}", coldplate_ipc::short_hash(serial)),
-        )
-    }
-
-    pub fn ampinel(serial: &str) -> Self {
-        Self::new(
-            format!("ampinel/{}/", serial_id(serial)),
-            &format!("AMPINEL {:08x}", coldplate_ipc::short_hash(serial)),
-        )
-    }
-
-    pub fn farbwerk_usb(serial: &str) -> Self {
-        Self::new(
-            format!("farbwerk-usb/{}/", serial_id(serial)),
-            &format!("farbwerk {:08x}", coldplate_ipc::short_hash(serial)),
-        )
-    }
-
-    pub fn highflow_next(serial: &str) -> Self {
-        Self::new(
-            format!("highflow-next/{}/", serial_id(serial)),
-            &format!("high flow NEXT {:08x}", coldplate_ipc::short_hash(serial)),
-        )
-    }
-
-    pub fn highflow_usb(serial: &str) -> Self {
-        Self::new(
-            format!("highflow-usb/{}/", serial_id(serial)),
-            // i18n: {0} is a short code identifying one high flow USB or mps flow meter.
-            &trf(
-                "Flow meter {0}",
-                &[&format!("{:08x}", coldplate_ipc::short_hash(serial))],
-            ),
-        )
-    }
-
-    pub fn leakshield(serial: &str) -> Self {
-        let id = serial_id(serial);
-        Self::new(
-            format!("leakshield/{id}/"),
-            &format!("LEAKSHIELD {:08x}", coldplate_ipc::short_hash(serial)),
-        )
-    }
-
-    pub fn poweradjust3(serial: &str) -> Self {
-        Self::new(
-            format!("poweradjust3/{}/", serial_id(serial)),
-            &format!("poweradjust 3 {:08x}", coldplate_ipc::short_hash(serial)),
-        )
-    }
-
     pub fn quadro(serial: &str) -> Self {
         let id = serial_id(serial);
         Self::new(format!("quadro/{id}/"), &format!("QUADRO {}", &id[..6]))
@@ -160,23 +152,11 @@ impl Source {
         }
     }
 
-    pub(crate) fn of_device(product: u16, serial: &str) -> Option<Self> {
-        use coldplate_proto as proto;
-
-        Some(match product {
-            proto::aquaero4::USB_PRODUCT_ID => Self::aquaero4(serial),
-            proto::d5next::USB_PRODUCT_ID => Self::d5next(serial),
-            proto::aquastream::USB_PRODUCT_ID => Self::aquastream(serial),
-            proto::aquastream_xt::USB_PRODUCT_ID => Self::aquastream_xt(serial),
-            proto::poweradjust3::USB_PRODUCT_ID => Self::poweradjust3(serial),
-            proto::highflow_usb::USB_PRODUCT_ID => Self::highflow_usb(serial),
-            proto::highflow::USB_PRODUCT_ID => Self::highflow_next(serial),
-            proto::leakshield::USB_PRODUCT_ID => Self::leakshield(serial),
-            proto::farbwerk360::USB_PRODUCT_ID => Self::farbwerk360(serial),
-            proto::farbwerk_usb::USB_PRODUCT_ID => Self::farbwerk_usb(serial),
-            proto::ampinel::USB_PRODUCT_ID => Self::ampinel(serial),
-            _ => return Self::of(product, serial),
-        })
+    pub fn of_device(product: u16, serial: &str) -> Option<Self> {
+        let family = Family::ALL.iter().find(|family| family.product == product);
+        family
+            .map(|family| family.source(serial))
+            .or_else(|| Self::of(product, serial))
     }
 
     pub(crate) fn info(&self, slot: Slot) -> HostSensorInfo {

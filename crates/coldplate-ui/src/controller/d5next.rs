@@ -8,7 +8,7 @@ mod saves;
 mod source;
 
 use coldplate_engine::fans::factors_choice;
-use coldplate_engine::readings::Source;
+use coldplate_engine::readings::Family;
 use coldplate_ipc::d5next::{
     Edit, FanEdit, Lighting, LightingEdit, PumpEdit, Snapshot, sensor_changes,
 };
@@ -247,7 +247,7 @@ impl Controller {
     }
 
     pub(super) fn d5_channel(&self, app: &App) -> Option<(String, i32, f32)> {
-        let prefix = Source::d5next(self.d5.serial.as_ref()?).prefix;
+        let prefix = Family::D5_NEXT.source(self.d5.serial.as_ref()?).prefix;
         let setup = app.get_d5_setup();
         let (part, output) = match self.d5.view? {
             DeviceView::Pump => ("pump", setup.pump),
@@ -350,7 +350,7 @@ impl Controller {
         };
         let app = window.global::<App>();
         let mut setup = app.get_d5_setup();
-        let prefix = Source::d5next(serial).prefix;
+        let prefix = Family::D5_NEXT.source(serial).prefix;
         let live = |key| self.reading_raw(&format!("host/{prefix}{key}"));
         if setup.reading || live("firmware").is_none() {
             return;

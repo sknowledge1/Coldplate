@@ -11,7 +11,7 @@ use coldplate_proto::aquaero4::{
 };
 
 use self::names::Quiet;
-use crate::readings::Source;
+use crate::readings::Family;
 use crate::usb_readings::{REPORTS_AT_ONCE, STALE, next_report, open_read_only};
 
 const NAME: &str = "aquaero 4";
@@ -59,7 +59,7 @@ impl Listed {
     }
 
     fn sensors(&self) -> impl Iterator<Item = HostSensorInfo> + use<> {
-        let source = Source::aquaero4(&self.serial);
+        let source = Family::AQUAERO_4.source(&self.serial);
         let named = |name: &String, other: String| {
             if name.is_empty() { other } else { name.clone() }
         };
@@ -530,7 +530,7 @@ mod tests {
     }
 
     fn value(watch: &Watch, serial: &str, key: &str) -> Option<i64> {
-        values(watch)[&format!("{}{key}", Source::aquaero4(serial).prefix)].1
+        values(watch)[&format!("{}{key}", Family::AQUAERO_4.source(serial).prefix)].1
     }
 
     fn described(watch: &Watch, port: &str) -> SeenDevice {
