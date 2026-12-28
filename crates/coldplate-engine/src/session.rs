@@ -323,67 +323,8 @@ fn service_sensors() -> Vec<HostSensorInfo> {
     ]
 }
 
-fn renamed_sensors(config: &Config, hardware: &[HostSensorInfo]) -> Option<(Config, bool)> {
-    let current: Vec<&str> = hardware.iter().map(|sensor| sensor.id.as_str()).collect();
-    let rename = |id: &str| {
-        let bare = id.strip_prefix("host/").unwrap_or(id);
-        (!current.contains(&bare))
-            .then(|| crate::host::renamed(id, &current))
-            .flatten()
-    };
-    let mut changed = config.clone();
-    let mut any = false;
-    let ids = changed
-        .software_sensors
-        .iter_mut()
-        .flatten()
-        .chain(
-            changed
-                .quadro_feeds
-                .iter_mut()
-                .flat_map(|set| set.slots.iter_mut().map(|s| &mut s.source)),
-        )
-        .chain(
-            changed
-                .aquaero_feeds
-                .iter_mut()
-                .flat_map(|set| set.slots.iter_mut().map(|s| &mut s.source)),
-        )
-        .chain(
-            changed
-                .logs
-                .iter_mut()
-                .flat_map(|log| log.values.iter_mut()),
-        )
-        .chain(
-            changed
-                .exports
-                .iter_mut()
-                .flat_map(|export| export.values.iter_mut()),
-        );
-    for id in ids {
-        if let Some(new) = rename(id) {
-            *id = new;
-            any = true;
-        }
-    }
-    let mut play = serde_json::to_value(&changed.play).unwrap_or_default();
-    let play_changed = crate::host::rename_in_json(&mut play, &rename)
-        && match serde_json::from_value(play) {
-            Ok(play) => {
-                changed.play = play;
-                true
-            }
-            Err(_) => false,
-        };
-    (any || play_changed).then_some((changed, play_changed))
-}
-
 fn uses_of(config: &Config, pages: &[&PageValues], id: &str) -> Vec<String> {
-    let used = |saved: &str| {
-        saved.strip_prefix("host/").unwrap_or(saved) == id
-            || crate::host::renamed(saved, &[id]).is_some()
-    };
+    let used = |saved: &str| saved.strip_prefix("host/").unwrap_or(saved) == id;
     let mut places = Vec::new();
     let quadros = config.quadro_feeds.iter().map(|set| {
         (
@@ -490,18 +431,6 @@ impl Session {
             config.service.log_outputs,
         );
         Self::guard_start(&mut config, config_path.as_deref(), &mut state, &events);
-        if let Some((renamed, _)) = renamed_sensors(&config, &hardware) {
-            config = renamed;
-            // i18n: a line of the event log
-            events.note(&tr(
-                "Values of USB sensor chips now go by IDs that stay the same across restarts; the settings were brought up to date.",
-            ));
-            if let Some(path) = &config_path
-                && let Err(error) = config.save(path)
-            {
-                events.note(&trf("Cannot save {0}: {1}", &[&path.display(), &error]));
-            }
-        }
         let start = Self::starting_point(&config, &state);
         let log_dir = folders.logs.clone();
         if let Ok(entries) = fs::read_dir(&log_dir) {
@@ -871,29 +800,6 @@ impl Session {
         self.hardware = hardware;
         let mut events = Vec::new();
         self.prune_speed_inputs(&mut events, reset_aquaero);
-        if let Some((renamed, play_changed)) = renamed_sensors(&self.config, &self.hardware) {
-            match self.commit(renamed) {
-                Ok(_) => {
-                    self.events.note(&tr(
-                        "Values of USB sensor chips now go by IDs that stay the same across restarts; the settings were brought up to date.",
-                    ));
-                    if play_changed {
-                        self.runtime.restart_sensors(&self.config.play);
-                        self.runtime.restart_actions(&self.config.play);
-                    }
-                    events.extend([
-                        self.software_sensors_event(),
-                        self.logs_event(),
-                        self.exports_event(),
-                        self.virtual_sensors_event(),
-                        self.actions_event(),
-                        self.global_profiles_event(),
-                        self.overrides_event(),
-                    ]);
-                }
-                Err(message) => self.events.note(&message),
-            }
-        }
         self.note_old_scale_uses();
         let mut changed = self.remap_sensors(reset_aquaero);
         changed.extend(events);

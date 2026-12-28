@@ -677,6 +677,7 @@ fn stored_controllers(
             AquaeroCurve {
                 start_limit: start.limit,
                 start_note: start.note.into(),
+                start_position: start::position(curve, curve.start, high).unwrap_or(-1.0),
                 celsius: !uses_fahrenheit(curve.source, true),
                 source: source_label(curve.source).into(),
                 start: temperature(curve.source, curve.start).into(),
@@ -2328,6 +2329,9 @@ impl Controller {
                 review_source = input;
                 review_note = note(source);
                 review_start = start::review_note(snapshot, change, curve);
+                review_position =
+                    start::position(curve, Some(change.hundredths), curve.points[15].temperature)
+                        .unwrap_or(-1.0);
                 review_curve = i32::from(change.curve);
                 review_fans.extend(shared_fans(change.outputs));
                 let changed = [

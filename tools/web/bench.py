@@ -87,7 +87,6 @@ def furnish(chrome, live):
     page.until("typeof S === 'object' && S.online && S.topics.fans")
     code = """(async (wishes) => { const refused = []; for (const wish of wishes) {
         let answer = await (await call("POST", "/ask", JSON.stringify(wish))).json();
-        if (answer.pump_edit) answer = await (await call("POST", "/ask", JSON.stringify({...wish, pump_edit: answer.pump_edit}))).json();
         if (!answer.ok) refused.push(JSON.stringify([wish, answer]));
         if (wish.do === "switch-global") await new Promise((done) => setTimeout(done, 2500));
     } return refused; })"""

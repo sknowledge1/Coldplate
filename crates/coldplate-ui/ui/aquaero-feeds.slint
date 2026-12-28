@@ -80,7 +80,7 @@ component SettingsReview inherits SensorReview {
     }
     Label {
         text: App.demo ? @tr("Only the simulated aquaero will change.")
-            : @tr("Changing these settings is untested on real hardware. The change may stay after a restart.");
+            : @tr("So far, these settings were changed on only one real aquaero 6. The change may stay after a restart.");
     }
     Warning {
         text: @tr("A fan or pump could slow down or stop. A low fallback or a long timeout may delay cooling. A short timeout may switch to the fallback sooner. Outputs already on the fallback may change at once.");
@@ -143,7 +143,7 @@ component FeedReview inherits SensorReview {
     if root.feed.problem != "": Warning { text: root.feed.problem; }
     Label {
         text: App.demo ? @tr("Only this simulated controller will change.") :
-            @tr("Sending to an aquaero is untested on real hardware. Stop other programs that send it values.");
+            @tr("So far, sending was tried with only one real aquaero 6. Stop other programs that send it values.");
     }
     if root.starting: Label {
         text: @tr("Sending replaces all 8 software sensor values and resumes after a restart.");

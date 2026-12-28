@@ -44,6 +44,12 @@ pub(super) fn shown(
     Shown { limit, note }
 }
 
+pub(super) fn position(curve: &Curve, start: Option<i16>, high: Option<i16>) -> Option<f32> {
+    let (start, low, high) = (start?, curve.points[0].temperature?, high?);
+    (low < high && (low..=high).contains(&start))
+        .then(|| (f32::from(start) - f32::from(low)) / (f32::from(high) - f32::from(low)))
+}
+
 fn waiting(curve: &Curve) -> String {
     if curve.points[0].power == 0 {
         tr(

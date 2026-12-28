@@ -314,11 +314,21 @@ export component CurveCard inherits Rectangle {
     }
 }
 
+component StartLine inherits Rectangle {
+    in property <string> label;
+    in property <brush> colour: Theme.line2;
+    width: 2px;
+    background: root.colour;
+    accessible-role: image;
+    accessible-label: root.label;
+}
+
 export component CurveChart inherits Rectangle {
     in property <AquaeroCurve> curve;
     in property <int> selected-point;
     in property <bool> editable;
     in property <bool> reviewing;
+    in property <float> proposed-start: -1;
     callback choose(point: int);
     height: 222px;
     plot := Rectangle {
@@ -349,6 +359,25 @@ export component CurveChart inherits Rectangle {
             line: self.data.line;
             made-width: self.data.width;
             made-height: self.data.height;
+        }
+        if root.curve.start-position >= 0: StartLine {
+            x: root.curve.start-position * parent.width - 1px;
+            label: @tr("Start at {}", root.curve.start);
+        }
+        if root.curve.start-position >= 0: Text {
+            property <length> line: root.curve.start-position * parent.width;
+            x: self.line + (self.line < 24px ? 9px : -9px) - self.width / 2;
+            y: 2px + (self.width - self.height) / 2;
+            // i18n: marks the start temperature on the curve
+            text: @tr("Start");
+            font-size: 9px;
+            color: Theme.text;
+            transform-rotation: -90deg;
+        }
+        if root.proposed-start >= 0: StartLine {
+            x: root.proposed-start * parent.width - 1px;
+            label: @tr("Proposed start temperature");
+            colour: Theme.warning;
         }
         for point[i] in root.curve.points: Rectangle {
             x: point.x * parent.width - self.width / 2;
