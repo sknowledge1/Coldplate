@@ -13,11 +13,11 @@ pub(crate) const REPORTS_AT_ONCE: usize = 64;
 const FEED_AGE: Duration = Duration::from_secs(3);
 
 pub struct Row {
-    key: &'static str,
-    name: &'static str,
-    number: usize,
-    unit: Unit,
-    value: Option<i64>,
+    pub(crate) key: &'static str,
+    pub(crate) name: &'static str,
+    pub(crate) number: usize,
+    pub(crate) unit: Unit,
+    pub(crate) value: Option<i64>,
 }
 
 impl Row {
