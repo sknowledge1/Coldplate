@@ -304,6 +304,23 @@ export component HighFlowSetup inherits ReviewWorkflow {
     }
     if App.other-view == DeviceView.sensors && App.high-flow-readings.ready: HighFlowLive { }
     if App.other-view == DeviceView.sensors: VolumeCounter { }
+    if root.alarms && root.setup.alarms.length > 0: Panel {
+        title: @tr("Alarm Actions and Signal Output");
+        Label { text: @tr("The same actions apply to all four alarms."); }
+        PropList {
+            height: self.needed;
+            label-width: 250px;
+            scope: root.setup.session;
+            enabled: root.editable;
+            settings: root.setup.fields;
+            set(key, raw) => { App.edit-flow(key, raw); }
+        }
+        if root.setup.signal-note != "": Label { text: root.setup.signal-note; }
+        if root.setup.signal-warning != "" && !root.reviewing: Label {
+            text: root.setup.signal-warning;
+            color: Theme.warning;
+        }
+    }
     if root.setup.device != "" && !root.lighting && !root.names: Panel {
         title: root.usb ? @tr("LED Power") : root.aquabus ? @tr("Connection") : root.standby ? @tr("Standby Triggers") : root.display ? @tr("Screen") : root.alarms ? @tr("Alarm Limits") : @tr("Sensor Calibration");
         if root.usb: VerticalLayout {
@@ -448,23 +465,6 @@ export component HighFlowSetup inherits ReviewWorkflow {
         edit(key, value) => { App.edit-flow(key, value); }
         placed(first, count) => { App.edit-flow("range", "\{first},\{count}"); }
         copy(key, source) => { App.edit-flow(key, "\{source}"); }
-    }
-    if root.alarms && root.setup.alarms.length > 0: Panel {
-        title: @tr("Alarm Actions and Signal Output");
-        Label { text: @tr("The same actions apply to all four alarms."); }
-        PropList {
-            height: self.needed;
-            label-width: 250px;
-            scope: root.setup.session;
-            enabled: root.editable;
-            settings: root.setup.fields;
-            set(key, raw) => { App.edit-flow(key, raw); }
-        }
-        if root.setup.signal-note != "": Label { text: root.setup.signal-note; }
-        if root.setup.signal-warning != "" && !root.reviewing: Label {
-            text: root.setup.signal-warning;
-            color: Theme.warning;
-        }
     }
     if root.display && root.setup.pages.length > 0: MeterPages {
         enabled: root.editable;
