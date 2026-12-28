@@ -2,8 +2,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use coldplate_views::{
-    App, AppWindow, BlockRow, Choice, D5Display, D5Setup, DeviceView, FanConfig, FanLive, ItemRow,
-    MeterChart, Numbers, Octo, OtherDevice, Page, Play, Press, PropRow, TypedNumber,
+    App, AppWindow, BlockRow, Choice, D5Display, D5Setup, DeviceView, FanConfig, FanLive,
+    FlowPoint, FlowSetup, ItemRow, MeterAlarm, MeterChart, Numbers, Octo, OtherDevice, Page, Play,
+    Press, PropRow, TypedNumber,
 };
 use i_slint_backend_testing::{ElementHandle, init_no_event_loop};
 use slint::platform::{PointerEventButton, WindowEvent, update_timers_and_animations};
@@ -402,4 +403,183 @@ fn the_first_click_after_a_page_time_counts_on_the_pump_display() {
         }
         assert_eq!(*heard.borrow(), expected);
     }
+}
+
+type Edits = Rc<RefCell<Vec<(String, String)>>>;
+
+fn meter(view: DeviceView, edits: &[(String, String)]) -> FlowSetup {
+    let value = |key: &str| {
+        let last = edits.iter().rev().find(|(name, _)| name == key);
+        last.map_or(0, |(_, value)| value.parse().expect("a whole number"))
+    };
+    let row = |key: &str, kind, choices: &[&str]| {
+        let choices: Vec<SharedString> = choices.iter().map(|&name| name.into()).collect();
+        PropRow {
+            key: key.into(),
+            label: key.into(),
+            kind,
+            scale: 1,
+            maximum: 1000,
+            number: value(key),
+            on: value(key) != 0,
+            choice: value(key),
+            choices: choices.as_slice().into(),
+            ..PropRow::default()
+        }
+    };
+    let alarm = |name: &str| MeterAlarm {
+        enabled: row(name, 3, &[]),
+        limit: row(&format!("{name} limit"), 1, &[]),
+        ..MeterAlarm::default()
+    };
+    let shared = FlowSetup {
+        device: "high flow NEXT".into(),
+        signal_known: true,
+        changes: format!("{edits:?}").into(),
+        ..FlowSetup::default()
+    };
+    if view == DeviceView::Alarms {
+        return FlowSetup {
+            alarms: [alarm("flow"), alarm("coolant")].into(),
+            fields: [
+                row("delay", 1, &[]),
+                row("buzzer", 3, &[]),
+                row("signal", 8, &["Speed", "Flow"]),
+            ]
+            .into(),
+            ..shared
+        };
+    }
+    let point = |number: i32| FlowPoint {
+        rate: value(&format!("flow.point{number}.rate")),
+        correction: value(&format!("flow.point{number}.correction")),
+    };
+    FlowSetup {
+        fields: [
+            row("internal", 1, &[]),
+            row("external", 1, &[]),
+            row("liquid", 5, &["Ultra", "Water"]),
+            row("bore", 5, &["Wide", "Narrow"]),
+        ]
+        .into(),
+        points: [point(1), point(2)].into(),
+        ..shared
+    }
+}
+
+fn open_meter(view: DeviceView) -> (AppWindow, Edits) {
+    let app = open();
+    app.window().set_size(LogicalSize::new(1600.0, 2000.0));
+    let device = app.global::<App>();
+    device.set_other_devices(
+        [OtherDevice {
+            highflow: true,
+            ..OtherDevice::default()
+        }]
+        .into(),
+    );
+    device.set_other_view(view);
+    device.set_service_connected(true);
+    device.set_can_calibrate_flow(true);
+    device.set_can_edit_flow_alarms(true);
+    device.set_flow_setup(meter(view, &[]));
+    let edits = Edits::default();
+    let (seen, weak) = (Rc::clone(&edits), app.as_weak());
+    device.on_edit_flow(move |key, value| {
+        seen.borrow_mut().push((key.to_string(), value.to_string()));
+        let app = weak.unwrap();
+        let device = app.global::<App>();
+        let setup = meter(view, &seen.borrow()).fill_rows_of(&device.get_flow_setup());
+        device.set_flow_setup(setup);
+    });
+    show(&app, Page::OtherDevice);
+    (app, edits)
+}
+
+fn type_over(app: &AppWindow, text: &str) {
+    app.window().dispatch_event(WindowEvent::KeyPressed {
+        text: slint::platform::Key::End.into(),
+    });
+    type_in(app, &"\u{8}".repeat(5));
+    type_in(app, text);
+}
+
+fn check(edits: &Edits, expected: &[(&str, &str)]) {
+    update_timers_and_animations();
+    let edits: Vec<_> = edits.borrow_mut().drain(..).collect();
+    let edits: Vec<_> = edits
+        .iter()
+        .map(|(key, value)| (key.as_str(), value.as_str()))
+        .collect();
+    assert_eq!(edits, expected);
+}
+
+#[test]
+fn one_click_switches_a_meter_alarm_on_after_its_limit_is_typed() {
+    let (app, edits) = open_meter(DeviceView::Alarms);
+    click(&app, at(&app, "flow limit"));
+    type_over(&app, "40");
+    click(&app, at(&app, "flow"));
+    let alarms = app.global::<App>().get_flow_setup().alarms;
+    let flow = alarms.row_data(0).expect("the flow alarm");
+    assert!(flow.enabled.on);
+    assert_eq!(flow.limit.number, 40);
+    check(&edits, &[("flow limit", "40"), ("flow", "1")]);
+
+    click(&app, at(&app, "flow limit"));
+    type_over(&app, "50");
+    click(&app, at(&app, "coolant limit"));
+    type_over(&app, "60");
+    click(&app, at(&app, "buzzer"));
+    let expected = [
+        ("flow limit", "50"),
+        ("coolant limit", "60"),
+        ("buzzer", "1"),
+    ];
+    check(&edits, &expected);
+
+    click(&app, at(&app, "delay"));
+    type_over(&app, "7");
+    type_in(&app, "\t ");
+    check(&edits, &[("delay", "7"), ("buzzer", "1")]);
+
+    click(&app, at(&app, "delay"));
+    type_over(&app, "8");
+    click(&app, at(&app, "signal"));
+    type_in(&app, "\u{f701}\n");
+    check(&edits, &[("delay", "8"), ("signal", "1")]);
+}
+
+#[test]
+fn numbers_typed_one_after_another_all_count_on_the_meter() {
+    let (app, edits) = open_meter(DeviceView::Sensors);
+    click(&app, at(&app, "internal"));
+    type_over(&app, "15");
+    click(&app, at(&app, "external"));
+    type_over(&app, "20");
+    click(&app, at(&app, "Water"));
+    let expected = [("internal", "15"), ("external", "20"), ("liquid", "1")];
+    check(&edits, &expected);
+
+    click(&app, at(&app, "internal"));
+    type_over(&app, "16");
+    type_in(&app, "\t");
+    type_over(&app, "21");
+    click(&app, at(&app, "Narrow"));
+    let expected = [("internal", "16"), ("external", "21"), ("bore", "1")];
+    check(&edits, &expected);
+
+    click(&app, at(&app, "Flow rate at point 1 (l/h)"));
+    type_over(&app, "100");
+    type_in(&app, "\t");
+    type_over(&app, "25");
+    type_in(&app, "\t");
+    type_over(&app, "200");
+    type_in(&app, "\n");
+    let expected = [
+        ("flow.point1.rate", "100"),
+        ("flow.point1.correction", "25"),
+        ("flow.point2.rate", "200"),
+    ];
+    check(&edits, &expected);
 }

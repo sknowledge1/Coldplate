@@ -591,7 +591,11 @@ impl Controller {
                 setup.points = ModelRc::from(points.as_slice());
             }
         }
-        window.global::<App>().set_flow_setup(setup);
+        let app = window.global::<App>();
+        if matches!(area, Section::Alarms | Section::Calibration) {
+            setup = setup.fill_rows_of(&app.get_flow_setup());
+        }
+        app.set_flow_setup(setup);
     }
 
     pub(super) fn edit_flow(&mut self, key: &str, raw: &str) {
