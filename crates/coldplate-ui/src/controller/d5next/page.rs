@@ -441,7 +441,9 @@ impl Group {
                     fan: draft.alarm_on(AlarmField::Fan),
                 };
             }
-            Self::Display => setup.display = display::rows(draft),
+            Self::Display => {
+                setup.display = display::rows(draft).fill_rows_of(&setup.display);
+            }
         }
     }
 
