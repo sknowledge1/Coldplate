@@ -122,7 +122,7 @@ a save. JSON restores skip the aquabus address and USB current.
 
 The window and `coldplatectl` send the same service requests for JSON
 page restores. The service answers them during its start delay. Only
-restores write directly, under the device lock.
+raw restores write directly, under the device lock.
 
 ### Display
 

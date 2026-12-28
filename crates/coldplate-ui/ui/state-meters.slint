@@ -1,4 +1,4 @@
-import { PumpChannel } from "state-shared.slint";
+import { DeviceReading, PumpChannel } from "state-shared.slint";
 import { D5PageChange } from "state-d5next.slint";
 
 export struct Aquaero4Name {
@@ -70,6 +70,10 @@ export struct Aquaero4SensorRow {
 
 export struct Aquaero4Page {
     ready: bool,
+    aquabus-ready: bool,
+    bus-error: bool,
+    unknown-device: bool,
+    devices: [DeviceReading],
     fans: [Aquaero4FanRow],
     sensors: [Aquaero4SensorRow],
     two-sensors: bool,

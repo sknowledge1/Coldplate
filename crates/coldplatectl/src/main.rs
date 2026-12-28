@@ -48,8 +48,8 @@ use coldplate_proto::octo::STATUS_FIRMWARE_OFFSET;
 use coldplate_proto::versions;
 
 use crate::before_write::{
-    Keep, aquabus_address_warning, aquaero_for_quadro_present, keep_before_write, keep_copy,
-    serial_key, warn_octo_if_aquaero_present,
+    Keep, aquabus_address_warning, aquaero_for_quadro_present, keep_before_write,
+    warn_octo_if_aquaero_present,
 };
 use crate::octo::{
     OctoGuard, diff, dump, get, info, name, restore, retry_save, save_after, set, status,
@@ -66,7 +66,7 @@ use crate::reports::{
     STATUS_FILE, dump_warning, hex_lines, own_dump, preview_restore, refuse_foreign_bytes,
     save_file, serial_bytes, unknown_bytes, without_serial,
 };
-use crate::through::{Service, refusal, service, written_by_service};
+use crate::through::{Service, refusal};
 
 const STATUS_TIMEOUT: Duration = Duration::from_secs(3);
 const SERVICE_TIMEOUT: Duration = Duration::from_secs(10);

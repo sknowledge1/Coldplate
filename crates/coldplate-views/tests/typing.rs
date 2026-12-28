@@ -2,12 +2,14 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use coldplate_views::{
-    AppWindow, BlockRow, FanConfig, FanLive, ItemRow, Numbers, Octo, Page, Play, Press, PropRow,
-    TypedNumber,
+    App, AppWindow, BlockRow, Choice, D5Display, D5Setup, DeviceView, FanConfig, FanLive, ItemRow,
+    MeterChart, Numbers, Octo, OtherDevice, Page, Play, Press, PropRow, TypedNumber,
 };
 use i_slint_backend_testing::{ElementHandle, init_no_event_loop};
 use slint::platform::{PointerEventButton, WindowEvent, update_timers_and_animations};
-use slint::{ComponentHandle, LogicalPosition, LogicalSize, Model, ModelRc, VecModel};
+use slint::{
+    ComponentHandle, LogicalPosition, LogicalSize, Model, ModelRc, SharedString, VecModel,
+};
 
 fn at(app: &AppWindow, label: &str) -> LogicalPosition {
     let field = ElementHandle::find_by_accessible_label(app, label)
@@ -23,9 +25,11 @@ fn click(app: &AppWindow, position: LogicalPosition) {
     window.dispatch_event(WindowEvent::PointerMoved { position });
     window.dispatch_event(WindowEvent::PointerPressed { position, button });
     let press = app.global::<Press>();
+    let asked = || !app.global::<Octo>().get_alarm_question().is_empty();
+    let asked_before = asked();
     press.invoke_at(position.x, position.y);
     update_timers_and_animations();
-    press.set_asking(!app.global::<Octo>().get_alarm_question().is_empty());
+    press.set_asking(asked() && !asked_before);
     if press.get_asking() && !press.get_held() {
         window.dispatch_event(WindowEvent::PointerExited);
     }
@@ -266,5 +270,136 @@ fn a_click_still_counts_when_the_page_moves_or_a_question_opens() {
         assert_eq!(heard[0], ("minimum-power".into(), typed.parse().unwrap()));
         let names: Vec<_> = heard[1..].iter().map(|(name, _)| name.as_str()).collect();
         assert_eq!(names.join(" "), expected);
+    }
+}
+
+#[test]
+fn nothing_behind_an_open_question_can_be_reached() {
+    let app = open();
+    let (octo, choice) = (app.global::<Octo>(), app.global::<Choice>());
+    let heard = Rc::new(RefCell::new(String::new()));
+    let hear = |name| {
+        let heard = Rc::clone(&heard);
+        move || heard.borrow_mut().push(name)
+    };
+    octo.on_cancel_alarm_change(hear('n'));
+    octo.on_confirm_alarm_change(hear('y'));
+    choice.on_use_this(hear('t'));
+    choice.on_use_other(hear('o'));
+    choice.on_remove_logins(hear('l'));
+    show(&app, Page::Overview);
+    octo.set_alarm_question("Review".into());
+    update_timers_and_animations();
+    click(&app, at(&app, "Quick View"));
+    type_in(&app, &"\t ".repeat(5));
+    type_in(&app, &"\u{19} ".repeat(4));
+    assert_eq!(heard.take(), "ynynynyny");
+    assert_eq!(app.get_page(), Page::Overview);
+    octo.set_alarm_question("".into());
+    choice.set_asking(true);
+    choice.set_this_button("This".into());
+    choice.set_logins_button("Logins".into());
+    choice.set_shown(true);
+    update_timers_and_animations();
+    click(&app, at(&app, "Quick View"));
+    type_in(&app, &"\t ".repeat(4));
+    type_in(&app, &"\u{19} ".repeat(4));
+    assert_eq!(heard.take(), "ototolol");
+    assert_eq!(app.get_page(), Page::Overview);
+    choice.set_shown(false);
+    update_timers_and_animations();
+    click(&app, at(&app, "Quick View"));
+    assert_eq!(app.get_page(), Page::QuickView);
+}
+
+fn pump_display(set: &[(String, String)]) -> D5Display {
+    let value = |key: &str| {
+        let last = set.iter().rev().find(|(name, _)| name == key);
+        last.map_or(0, |(_, value)| value.parse().expect("a whole number"))
+    };
+    let row = |key: &str, kind| PropRow {
+        key: key.into(),
+        label: key.into(),
+        kind,
+        on: value(key) != 0,
+        choice: value(key),
+        choices: ["Low", "High"].map(SharedString::from).into(),
+        ..PropRow::default()
+    };
+    D5Display {
+        brightness: [row("brightness", 8)].into(),
+        page_time: PropRow {
+            number: value("page-time"),
+            maximum: 60,
+            ..row("page-time", 1)
+        },
+        cycle: row("cycle", 3),
+        switches: [row("rotate", 3), row("keys", 3)].into(),
+        units: [row("flow-unit", 8)].into(),
+        pages: [row("page1", 3), row("page2", 3)].into(),
+        charts: [MeterChart {
+            page: row("page12", 3),
+            source: row("source", 8),
+            interval: row("interval", 8),
+        }]
+        .into(),
+        ..D5Display::default()
+    }
+}
+
+#[test]
+fn the_first_click_after_a_page_time_counts_on_the_pump_display() {
+    let app = open();
+    app.window().set_size(LogicalSize::new(1600.0, 2000.0));
+    let device = app.global::<App>();
+    device.set_other_devices(
+        [OtherDevice {
+            d5next: true,
+            ..OtherDevice::default()
+        }]
+        .into(),
+    );
+    device.set_other_view(DeviceView::Display);
+    device.set_service_connected(true);
+    device.set_can_edit_d5_pages(true);
+    device.set_d5_setup(D5Setup {
+        firmware: 1,
+        display: pump_display(&[]),
+        ..D5Setup::default()
+    });
+    let heard = Rc::new(RefCell::new(Vec::new()));
+    let (seen, weak) = (Rc::clone(&heard), app.as_weak());
+    device.on_edit_d5_page(move |key, value| {
+        seen.borrow_mut().push((key.to_string(), value.to_string()));
+        let app = weak.unwrap();
+        let device = app.global::<App>();
+        let mut setup = device.get_d5_setup();
+        setup.display = pump_display(&seen.borrow()).fill_rows_of(&setup.display);
+        device.set_d5_setup(setup);
+    });
+    show(&app, Page::OtherDevice);
+    let next = "\u{f701}\n";
+    let mut expected: Vec<(String, String)> = Vec::new();
+    for (typed, label, keys, value) in [
+        ("25", "brightness", next, "1"),
+        ("5", "rotate", "", "1"),
+        ("6", "keys", "", "1"),
+        ("7", "page2", "", "1"),
+        ("8", "rotate", "", "0"),
+        ("9", "brightness", "\u{f700}\n", "0"),
+        ("10", "flow-unit", next, "1"),
+        ("11", "source", next, "1"),
+        ("12", "interval", next, "1"),
+    ] {
+        click(&app, at(&app, "page-time"));
+        type_in(&app, &"\u{8}".repeat(3));
+        type_in(&app, typed);
+        click(&app, at(&app, label));
+        type_in(&app, keys);
+        update_timers_and_animations();
+        for (key, value) in [("page-time", typed), (label, value)] {
+            expected.push((key.into(), value.into()));
+        }
+        assert_eq!(*heard.borrow(), expected);
     }
 }

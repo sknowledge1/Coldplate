@@ -386,7 +386,7 @@ Open one and choose **Ask for This Page**. The device report then names it.
 | high flow USB and mps flow | Readings only. Direct USB needs a named meter and unique serial. For generic MPS use Linux readings. |
 | aquastream ULTIMATE and XT, poweradjust 3 | Readings only, except the XT's manual fan power. The XT shows its other saved settings read-only, with the pump mode as a raw byte. ULTIMATE flow can be calculated. XT readings depend on edition. |
 | LEAKSHIELD | No mode, alarm or other settings changes. |
-| aquaduct, tubemeter and multiswitch | USB details only. VISION is recognised only. |
+| aquaduct, tubemeter and multiswitch | USB details only. The aquaero 4 can also report a tubemeter and two multiswitches on [aquabus](devices/guide/aquaero.md#devices-on-aquabus). VISION is recognised only. |
 | Not recognised yet | [What has been tested](../TESTED.md) lists every device. |
 
 Coldplate leaves out firmware updates and factory reset.

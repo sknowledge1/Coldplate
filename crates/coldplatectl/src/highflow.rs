@@ -64,7 +64,7 @@ pub enum Command {
         apply: bool,
         #[arg(
             long,
-            help = "Write and read back the settings without sending the save command"
+            help = "Write and read back the settings without sending the save command (raw report only)"
         )]
         no_save: bool,
         #[arg(
@@ -79,7 +79,7 @@ pub enum Command {
         unknown_bytes: bool,
         #[arg(
             long,
-            help = "Write without first keeping a copy of the settings or names read from the device in Coldplate's folder"
+            help = "Write without first keeping a copy of the settings read from the device in Coldplate's folder (raw report only)"
         )]
         no_keep: bool,
     },

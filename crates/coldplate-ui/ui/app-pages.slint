@@ -458,6 +458,7 @@ export component ServicePage inherits Rectangle {
 
             if !App.separate-octo && Play.boot-state != "manual": HorizontalLayout {
                 alignment: start;
+                spacing: 6px;
                 Toggle {
                     text: @tr("Start the service before login");
                     on: root.boot-installed;
@@ -612,6 +613,10 @@ export component ServicePage inherits Rectangle {
     }
 
     if root.asking-safe: DialogKeys {
+        tab => {
+            if abort-safe.keyboard { confirm-safe.show-focus(); } else { abort-safe.show-focus(); }
+            return true;
+        }
         cancel => {
             root.asking-safe = false;
         }
@@ -672,6 +677,10 @@ export component ServicePage inherits Rectangle {
     }
 
     if Octo.choosing != "": DialogKeys {
+        tab => {
+            if abort-octo.keyboard { confirm-octo.show-focus(); } else { abort-octo.show-focus(); }
+            return true;
+        }
         cancel => {
             Octo.cancel-octo-choice();
         }
@@ -1025,6 +1034,10 @@ export component RemotePage inherits Rectangle {
     }
 
     if root.asking-key && App.service-connected && Play.home-assistant-on: DialogKeys {
+        tab => {
+            if abort-key.keyboard { confirm-key.show-focus(); } else { abort-key.show-focus(); }
+            return true;
+        }
         cancel => {
             root.asking-key = false;
         }

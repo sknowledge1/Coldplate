@@ -8,9 +8,10 @@ use coldplate_proto::highflow::{NameSlot, Names, Settings, Status, alarms_firing
 
 use super::shared::{Meter, Wanted};
 use super::{
-    Access, CommandResult, DriverPwm, HighFlow, Keep, RestoreFlags, Review, UNTESTED,
-    before_write_notice, keep_before_write, list_differences, open_found, print, write,
+    Access, CommandResult, HighFlow, RestoreFlags, Review, list_differences, open_found, print,
+    write,
 };
+use crate::through;
 
 #[derive(Clone, Copy, clap::ValueEnum)]
 pub enum Page {
@@ -52,18 +53,12 @@ pub(super) fn restore(
             "choose one page to apply with --page sensors, display, alarms, standby, rgbpx or names".into(),
         );
     }
-    if flags.apply && matches!(page, Some(Page::Names)) && !flags.save {
-        return Err("names must be saved. Remove --no-save".into());
-    }
     let found = HighFlow::selected(serial)?;
-    if flags.apply
-        && flags.save
-        && flags.keep == Keep::Copy
-        && let Some(meter) = Meter::reviewed(&found)?
-    {
+    if flags.apply {
+        let meter = Meter::reviewed(&found, through::for_pages(flags.save, flags.keep)?)?;
         let file = meter.target().open(bytes)?;
         let review = &meter.review;
-        if let Some(change) = preview(
+        let Some(change) = preview(
             &file,
             &review.settings,
             &review.names,
@@ -71,75 +66,28 @@ pub(super) fn restore(
             page,
             flags,
             |after| highflow::check_alarms(&review.settings, after, &review.alarms),
-        )? {
-            if let Wanted::Settings { after, .. } = &change
-                && !alarms_firing_at_once(&review.settings, after, &Status::default()).is_empty()
-            {
+        )?
+        else {
+            return Ok(());
+        };
+        if let Wanted::Settings { after, .. } = &change
+            && !alarms_firing_at_once(&review.settings, after, &Status::default()).is_empty()
+        {
+            let note =
                 // i18n: the high flow NEXT service checks alarm risks before restoring this page
-                let note = tr(
-                    "The service will check for alarms again with fresh readings before writing.",
-                );
-                print(&format!("{note}\n"))?;
-            }
-            return meter.write(change);
+                tr("The service will check for alarms again with fresh readings before writing.");
+            print(&format!("{note}\n"))?;
         }
-        return Ok(());
+        return meter.write(change);
     }
-    let mut device = open_found(
-        &found,
-        if flags.apply {
-            Access::ReadWrite
-        } else {
-            Access::ReadOnly
-        },
-    )?;
+    let mut device = open_found(&found, Access::ReadOnly)?;
     let review = Review::read(&mut device, &found)?;
     let file = Target::from_status(&review.status).open(bytes)?;
     let settings = device.read_settings()?;
     let labels = device.read_names()?;
     let samples = highflow::samples(&review.status);
     let check = |after: &Settings| highflow::check_status(&settings, after, &review.status);
-    let Some(change) = preview(&file, &settings, &labels, &samples, page, flags, check)? else {
-        return Ok(());
-    };
-    print(UNTESTED)?;
-    before_write_notice(device.path(), DriverPwm::Apart)?;
-    let (expected, expected_names) = match change {
-        Wanted::Settings { after, .. } => {
-            keep_before_write(
-                flags.keep,
-                "highflow",
-                device.path(),
-                settings.as_report(),
-                false,
-            )?;
-            let live = review.verify(&mut device, &settings, Some(&labels))?;
-            highflow::check_status(&settings, &after, &live)?;
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "high flow NEXT settings from one page of a backup"
-            )]
-            device.write_settings(&after)?;
-            (after, labels)
-        }
-        Wanted::Names(after) => {
-            keep_before_write(
-                flags.keep,
-                "highflow",
-                device.path(),
-                labels.as_report(),
-                true,
-            )?;
-            review.verify(&mut device, &settings, Some(&labels))?;
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "high flow NEXT names from a backup"
-            )]
-            device.write_names(&after)?;
-            (settings, after)
-        }
-    };
-    review.finish(&mut device, &expected, Some(&expected_names), flags.save)
+    preview(&file, &settings, &labels, &samples, page, flags, check).map(drop)
 }
 
 fn preview(

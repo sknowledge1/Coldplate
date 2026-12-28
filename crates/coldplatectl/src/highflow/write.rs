@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 use coldplate_device::hidraw::Found;
 use coldplate_ipc::highflow::{self, AlarmReview, AlarmSample, Section};
 use coldplate_proto::highflow::{
-    Alarm, Difference, Names, Setting, Settings, Status, alarms_firing_at_once,
+    Alarm, Difference, Setting, Settings, Status, alarms_firing_at_once,
 };
 
 use super::{
@@ -125,21 +125,11 @@ impl<'a> Review<'a> {
         })
     }
 
-    pub fn verify(
-        &self,
-        device: &mut HighFlow,
-        settings: &Settings,
-        names: Option<&Names>,
-    ) -> Result<Status, Box<dyn Error>> {
+    fn verify(&self, device: &mut HighFlow, settings: &Settings) -> Result<Status, Box<dyn Error>> {
         let current =
             device.fresh_verified_status(self.found, self.status.firmware, STATUS_TIMEOUT)?;
         if device.read_settings()? != *settings {
             return Err("the meter settings changed. Read the meter again".into());
-        }
-        if let Some(labels) = names
-            && device.read_names()? != *labels
-        {
-            return Err("the meter names changed. Read the meter again".into());
         }
         Ok(current)
     }
@@ -170,9 +160,9 @@ impl<'a> Review<'a> {
         };
         print(UNTESTED)?;
         before_write_notice(device.path(), DriverPwm::Apart)?;
-        keep_before_write(keep, "highflow", device.path(), before.as_report(), false)?;
+        keep_before_write(keep, "highflow", device.path(), before.as_report())?;
         if verify {
-            let live = self.verify(device, before, None)?;
+            let live = self.verify(device, before)?;
             let risks = alarms_firing_at_once(before, after, &live);
             if !risks.is_empty() && risks != reviewed {
                 print_readings(before, after, &live)?;
@@ -187,16 +177,10 @@ impl<'a> Review<'a> {
             reason = "high flow NEXT settings after their review"
         )]
         device.write_settings(after)?;
-        self.finish(device, after, None, save)
+        self.finish(device, after, save)
     }
 
-    pub fn finish(
-        &self,
-        device: &mut HighFlow,
-        expected: &Settings,
-        names: Option<&Names>,
-        save: bool,
-    ) -> CommandResult {
+    fn finish(&self, device: &mut HighFlow, expected: &Settings, save: bool) -> CommandResult {
         if !save {
             return print("Written and read back. Save command skipped.\n");
         }
@@ -209,7 +193,7 @@ impl<'a> Review<'a> {
             told,
             device,
             |device| {
-                self.verify(device, expected, names)?;
+                self.verify(device, expected)?;
                 Ok(())
             },
             |device| {
