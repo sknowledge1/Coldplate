@@ -106,8 +106,6 @@ fn a_backup_page_reaches_the_service_as_the_reviewed_change_and_needs_its_review
         settings: before.clone(),
         names: labels.clone(),
         alarms: samples,
-        previous: None,
-        previous_names: None,
     };
     let mut saved = before.clone();
     saved.set(Setting::FlowUnit, 2).unwrap();
@@ -131,21 +129,17 @@ fn a_backup_page_reaches_the_service_as_the_reviewed_change_and_needs_its_review
         },
         Wanted::Names(renamed.clone()),
     ] {
-        let (change, expected) = prepare(&review, wanted).unwrap();
+        let change = prepare(&review, &wanted).unwrap();
+        let stored = match &wanted {
+            Wanted::Settings { after, .. } => answered(1017, after, &labels, samples),
+            Wanted::Names(after) => answered(1017, &before, after, samples),
+        };
         match &change {
             Change::Settings(edit) => {
                 assert_eq!(highflow::apply(&before, &edit.changes), Ok(display.clone()));
-                assert_eq!(
-                    expected.previous.as_deref().and_then(decode),
-                    Some(before.clone())
-                );
             }
             Change::Names(edit) => {
                 assert_eq!(names::renamed(&labels, &edit.names), Ok(renamed.clone()));
-                assert_eq!(
-                    expected.names,
-                    Some(Ok(names::Snapshot::new(&renamed, Some(&labels))))
-                );
             }
         }
         let mut service = fake(
@@ -153,14 +147,11 @@ fn a_backup_page_reaches_the_service_as_the_reviewed_change_and_needs_its_review
             &[
                 ("00000-00010", REVIEW, Err("another meter".into())),
                 (SERIAL, REVIEW, Ok(read.clone())),
-                (SERIAL, WRITE, Ok(expected.clone().with_alarms(samples))),
+                (SERIAL, WRITE, Ok(stored)),
             ],
         );
-        assert_eq!(
-            reviewed(&mut service, SERIAL, HIGH_FLOW_STANDBY_SINCE).unwrap(),
-            Some(review.clone())
-        );
-        written_through(&mut service, SERIAL, change.clone(), &expected).unwrap();
+        assert_eq!(reviewed(&mut service, SERIAL).unwrap(), review);
+        written_through(&mut service, SERIAL, change.clone(), &wanted).unwrap();
         assert_eq!(
             sent(service),
             [
@@ -169,27 +160,16 @@ fn a_backup_page_reaches_the_service_as_the_reviewed_change_and_needs_its_review
                 request(WRITE, Some(change.clone()))
             ]
         );
-        let mut replies = vec![
+        for reply in [
             Err("busy".to_string()),
             Ok(read.clone()),
             Ok(Snapshot {
                 names: None,
-                ..expected.clone()
+                ..read.clone()
             }),
-            Ok(Snapshot {
-                firmware: 1018,
-                ..expected.clone()
-            }),
-        ];
-        if matches!(change, Change::Settings(_)) {
-            replies.push(Ok(Snapshot {
-                previous: None,
-                ..expected.clone()
-            }));
-        }
-        for reply in replies {
+        ] {
             let mut failed = fake(HIGH_FLOW_STANDBY_SINCE, &[(SERIAL, WRITE, reply)]);
-            assert!(written_through(&mut failed, SERIAL, change.clone(), &expected).is_err());
+            assert!(written_through(&mut failed, SERIAL, change.clone(), &wanted).is_err());
         }
     }
 
@@ -199,23 +179,30 @@ fn a_backup_page_reaches_the_service_as_the_reviewed_change_and_needs_its_review
         after: flow_alarm.clone(),
         alarm_review: None,
     };
-    assert!(prepare(&review, unreviewed).is_err());
+    assert!(prepare(&review, &unreviewed).is_err());
     let checked = Wanted::Settings {
         after: flow_alarm.clone(),
         alarm_review: highflow::alarm_review(&before, &flow_alarm),
     };
-    assert!(prepare(&review, checked).is_ok());
+    assert!(prepare(&review, &checked).is_ok());
+
+    let first_page = Setting::Page(Page::new(0).unwrap());
+    let mut blank = review;
+    blank.settings.set(first_page, 0).unwrap();
+    let one_way = Wanted::Settings {
+        after: before.clone(),
+        alarm_review: None,
+    };
+    assert!(prepare(&blank, &one_way).is_err());
 
     let stopped = answered(1, &before, &labels, samples);
     let mut updating = fake(HIGH_FLOW_STANDBY_SINCE, &[(SERIAL, REVIEW, Ok(stopped))]);
-    assert!(reviewed(&mut updating, SERIAL, HIGH_FLOW_STANDBY_SINCE).is_err());
+    assert!(reviewed(&mut updating, SERIAL).is_err());
     assert_eq!(sent(updating), [Request::Subscribe, request(REVIEW, None)]);
 
     let mut older = fake(HIGH_FLOW_STANDBY_SINCE - 1, &[]);
-    assert_eq!(
-        reviewed(&mut older, SERIAL, HIGH_FLOW_STANDBY_SINCE).unwrap(),
-        None
-    );
+    let error = reviewed(&mut older, SERIAL).unwrap_err().to_string();
+    assert!(error.starts_with("Nothing written."), "{error}");
     assert_eq!(sent(older), [Request::Subscribe]);
 }
 
@@ -240,11 +227,7 @@ fn a_service_write_needs_the_reviewed_meter_and_the_step_before_sending() {
     let mut rotated = before.clone();
     rotated.set(Setting::Rotate, 1).unwrap();
     let expected = answered(1017, &rotated, &labels, samples);
-    let expected = Snapshot {
-        previous: Snapshot::new(1017, &rotated, Some(&before)).previous,
-        ..expected
-    };
-    let write = |answer: bool, ready: &mut dyn FnMut(&Found, &[u8], bool) -> CommandResult| {
+    let write = |answer: bool, ready: &mut dyn FnMut(&Found) -> CommandResult| {
         let answers = [(SERIAL, WRITE, Ok(expected.clone()))];
         let mut out = Vec::new();
         let meter = Meter {
@@ -261,37 +244,32 @@ fn a_service_write_needs_the_reviewed_meter_and_the_step_before_sending() {
                 settings: before.clone(),
                 names: labels.clone(),
                 alarms: samples,
-                previous: None,
-                previous_names: None,
             },
         };
         let wanted = Wanted::Settings {
             after: rotated.clone(),
             alarm_review: None,
         };
-        let result = meter.write_after(wanted, ready);
+        let result = meter.write_after(&wanted, ready);
         (result, requests(out).len())
     };
 
-    let (stopped, sent) = write(false, &mut |_, _, _| Err("stopped".into()));
+    let (stopped, sent) = write(false, &mut |_| Err("stopped".into()));
     assert_eq!(stopped.unwrap_err().to_string(), "stopped");
     assert_eq!(sent, 0);
 
-    let mut kept = None;
-    let (written, sent) = write(true, &mut |at, report, of_names| {
-        kept = Some((at.clone(), report.to_vec(), of_names));
+    let mut announced = None;
+    let (written, sent) = write(true, &mut |at| {
+        announced = Some(at.clone());
         Ok(())
     });
     written.unwrap();
     assert_eq!(sent, 1);
-    assert_eq!(
-        kept,
-        Some((found.clone(), before.as_report().to_vec(), false))
-    );
+    assert_eq!(announced.as_ref(), Some(&found));
 
     let gone = Found {
         serial: "00000-00099".into(),
         ..found.clone()
     };
-    assert!(ready_to_send(&gone, before.as_report(), false).is_err());
+    assert!(ready_to_send(&gone).is_err());
 }

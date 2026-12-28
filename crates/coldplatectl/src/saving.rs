@@ -31,7 +31,13 @@ pub(crate) fn save_between<D>(
             );
             format!("{why}\n{unsaved}").into()
         })?;
-        save(device)?;
+        save(device).map_err(|why| -> Box<dyn Error> {
+            // i18n: coldplatectl, when a device's save command failed after a change was written; the save may or may not have arrived
+            let unconfirmed = tr(
+                "The change is active, but its save is not confirmed. Read the device again before another change.",
+            );
+            format!("{why}\n{unconfirmed}").into()
+        })?;
         after(device).map_err(|why| -> Box<dyn Error> {
             // i18n: coldplatectl, when a device no longer holds what was just written, right after its save was sent
             let uncertain = tr(
@@ -40,4 +46,47 @@ pub(crate) fn save_between<D>(
             format!("{why}\n{uncertain}").into()
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_failed_step_ends_the_save_with_its_own_advice() {
+        let steps = ["read", "save", "read"];
+        for (fail_at, sent, expected) in [
+            (1, 1, "not saved"),
+            (2, 2, "not confirmed"),
+            (3, 3, "uncertain"),
+            (0, 3, ""),
+        ] {
+            let mut calls = Vec::new();
+            let step = |calls: &mut Vec<&str>, step| -> CommandResult {
+                calls.push(step);
+                if calls.len() == fail_at {
+                    return Err("lost reply".into());
+                }
+                Ok(())
+            };
+            let result = save_checked(
+                Duration::ZERO,
+                Ok(()),
+                &mut calls,
+                |calls| step(calls, "read"),
+                |calls| step(calls, "save"),
+            );
+            assert_eq!(calls, steps[..sent]);
+            if fail_at == 0 {
+                result.unwrap();
+                continue;
+            }
+            let error = result.unwrap_err().to_string();
+            assert!(
+                error.contains("lost reply") && error.contains(expected),
+                "{error}"
+            );
+            assert_eq!(error.matches("Read the ").count(), 1, "{error}");
+        }
+    }
 }
