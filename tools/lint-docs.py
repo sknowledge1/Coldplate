@@ -13,9 +13,9 @@ HISTORY = [
     (re.compile(r"(^|[.!?]\s+)Before,"), '"Before, …": say what is, not what was'),
     (re.compile(r"\bpreviously\b", re.I), '"previously": say what is, not what was'),
 ]
-TOTAL = 43400
+TOTAL = 43500
 LIMITS = {
-    ".github/pull_request_template.md": 220,
+    ".github/pull_request_template.md": 260,
     "AGENTS.md": 800,
     "CLAUDE.md": 6,
     "CONTRIBUTING.md": 1800,
@@ -32,7 +32,7 @@ LIMITS = {
     "docs/07_translating.md": 420,
     "docs/08_releasing.md": 340,
     "docs/09_survey.md": 460,
-    "docs/11_interface-design.md": 450,
+    "docs/11_interface-design.md": 460,
     "docs/devices/adding-a-device.md": 520,
     "docs/devices/ampinel-protocol.md": 220,
     "docs/devices/aquaero-protocol.md": 3800,
@@ -51,7 +51,7 @@ LIMITS = {
     "docs/devices/quadro-protocol.md": 1840,
     "docs/user-guide.md": 15,
     "lang/de/glossary.md": 920,
-    "tools/verify/README.md": 540,
+    "tools/verify/README.md": 610,
 }
 
 

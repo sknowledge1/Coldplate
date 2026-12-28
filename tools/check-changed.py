@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import ast
 import os
 import re
 import subprocess
@@ -20,7 +21,7 @@ SMALL = (
     ["python3", "-B", "tools/test_pr.py"],
 )
 SELF_TESTED = {
-    "tools/check-changed.py": ("tools/check-changed.py", "tools/verify/", "crates/coldplate-ui/src/"),
+    "tools/check-changed.py": ("tools/", "crates/coldplate-ui/"),
     "tools/cargo-slots.py": ("tools/dev", "tools/cargo-slots.py", "tools/cargo_cache.py"),
     "tools/extract-texts.py": ("tools/extract-texts.py",),
 }
@@ -92,13 +93,9 @@ def with_users(touched, uses):
     return result
 
 
-def present(*paths):
-    names = git("ls-files", "--cached", "--others", "--exclude-standard", "--", *paths).splitlines()
-    return [name for name in names if (ROOT / name).is_file()]
-
-
 def shell_scripts():
-    return [name for name in present() if re.match(rb"#!.*sh\b", (ROOT / name).read_bytes()[:200])]
+    names = git("ls-files", "--cached", "--others", "--exclude-standard").splitlines()
+    return [name for name in names if (ROOT / name).is_file() and re.match(rb"#!.*sh\b", (ROOT / name).read_bytes()[:200])]
 
 
 def plan(files, *, full=False):
@@ -163,8 +160,13 @@ def plan(files, *, full=False):
 
 def self_test():
     subprocess.run([sys.executable, "-B", "tools/verify/test_verify.py"], cwd=ROOT, check=True)
-    for name in present("crates/coldplate-ui/*.rs"):
-        if WINDOW_TEST.search((ROOT / name).read_text("utf-8")):
+    for name in git("ls-files", "-z", "--cached", "--others", "--exclude-standard", "*.py", "crates/coldplate-ui/*.rs").split("\0"):
+        path = ROOT / name
+        if path.is_symlink() or not path.is_file():
+            continue
+        if name.endswith(".py"):
+            ast.parse(path.read_text("utf-8"), name)
+        elif WINDOW_TEST.search(path.read_text("utf-8")):
             raise SystemExit(f"{name}: cargo test never builds this test. Move it with its code to a crate without Slint.")
     if plan([])[2] or plan(["README.md"]) != (set(), [], list(SMALL)):
         raise SystemExit("the small checks should run for every change")

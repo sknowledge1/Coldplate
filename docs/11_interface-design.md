@@ -24,6 +24,7 @@ untested write is enough.
 
 - Give one thing one name everywhere. Name the action on a button: "Export Settings",
   not "OK".
+- Label every field. Show no raw values unless the user needs them.
 - Put each control beside what it changes. Use the free width before you wrap or
   shorten a text.
 - Nothing moves on hover, selection or loading. Never open a dialog from a dialog.

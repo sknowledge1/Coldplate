@@ -11,7 +11,8 @@ changes outside them. Shared results live in
 ## Fuzz parsers
 
 Install nightly Rust and cargo-fuzz in the development container.
-`python3 -B tools/verify/fuzz.py pr --list` previews the selection. Saved failures run first.
+`python3 -B tools/verify/fuzz.py pr --list` previews the selection. Use `--storage` with a private
+directory outside the checkout for a standalone clone. Saved failures run first.
 
 Start a manual run (30 minutes per target) only when the maintainer asks for one. Pull requests,
 nightly checks and releases never need it:
@@ -87,7 +88,11 @@ for weight in Regular SemiBold; do
 done
 ```
 
-## Background checks
+## How checks reach GitHub
+
+A first review comes before the checks. A changed head or base needs a fresh comparison. A change
+tested on top of the ones ahead keeps its results for up to 24 hours if the real merge has the same
+files and diff. The Check summary names the tested revision.
 
 CodeQL (daily; GitHub's default setup must stay off), Clean build (weekly) and
 [Reproduce](../../docs/08_releasing.md#how-the-packages-are-built) run in the background. No merge

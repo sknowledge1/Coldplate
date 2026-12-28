@@ -1,5 +1,5 @@
 <!-- Write each paragraph and list item on one line: GitHub shows every line break. -->
-<!-- Keep this true to the final diff. No screenshots, no real device data. -->
+<!-- Keep this true to the final diff. No screenshots or real device data, here or in comments. -->
 
 ## Why
 
@@ -26,5 +26,9 @@
 
 ## Checked
 
-<!-- Steps a reviewer can repeat, and what you saw. Keep apart: demo or stand-in, real hardware (device and firmware), and what was not checked and why. -->
-<!-- Follow CONTRIBUTING.md for real hardware. -->
+<!-- Setup and steps a reviewer can repeat, what they should see before and after, and what you saw or measured. For docs, what you compared. -->
+<!-- Without a device, replace the list with a sentence that also names what you skipped. Follow CONTRIBUTING.md for real hardware. -->
+
+- On the demo device (`--demo`):
+- On real hardware (which device and firmware):
+- Not checked, and why:

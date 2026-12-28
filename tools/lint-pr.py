@@ -5,8 +5,8 @@ import sys
 from pathlib import Path
 
 TEMPLATE = Path(__file__).resolve().parents[1] / ".github/pull_request_template.md"
-COMPARISON = "Window comparison"
 RENAMED = {"What this changes": "What", "How it was checked": "Checked"}
+FOOTER = re.compile(r"^🤖\s*Generated (with|by)\b", re.I)
 
 
 def visible_lines(text):
@@ -40,8 +40,8 @@ def wrapped(text):
 
 
 FIELDS = ("Reference", "Remaining differences", "Missing evidence")
+PARITY = re.compile(rf"no window change\.?$|- ({'|'.join(FIELDS)}):", re.I)
 PLACEHOLDERS = {"", "todo", "tbd", "...", "…", "-", "?"}
-EMPTY = re.compile(r"- [^:]*:")
 
 
 def interface(lines):
@@ -60,8 +60,10 @@ def interface(lines):
 def warnings(body):
     template = TEMPLATE.read_text(encoding="utf-8").splitlines()
     headings = [line[3:] for line in template if line.startswith("## ")]
+    prompts = {line for line in template if line.startswith("- ")}
     answers = set()
     section = None
+    unfinished = False
     lines = list(visible_lines(body))
     fields = interface(lines)
     if "unaffected" in fields:
@@ -71,16 +73,21 @@ def warnings(body):
         gaps = [label for label in FIELDS if label not in fields]
         if gaps:
             yield "Compare the changed page with the Windows software or write No window change. Missing " + ", ".join(gaps) + "."
-    for raw in lines:
+    for index, raw in enumerate(lines):
         line = raw.strip()
         if line.startswith("## "):
             section = RENAMED.get(line[3:].strip(), line[3:].strip())
-        elif line.casefold() not in PLACEHOLDERS and not EMPTY.fullmatch(line):
+        elif line in prompts and line[2:].rstrip(":") not in FIELDS:
+            if index + 1 == len(lines) or not lines[index + 1][0].isspace():
+                unfinished = True
+        elif line.casefold() not in PLACEHOLDERS and not PARITY.match(line) and not FOOTER.match(line):
             answers.add(section)
 
-    missing = [name for name in headings if name != COMPARISON and name not in answers]
+    missing = [name for name in headings if name != "Window comparison" and name not in answers]
     if missing:
         yield "Fill in these sections from the pull request template: " + ", ".join(missing) + "."
+    if unfinished and "Checked" in answers:
+        yield "Complete the checks list or replace it with a summary if no device was involved."
     if any(re.search(r"<img\b|!\[[^\]]*\]\s*[(\[]", line, re.I) for line in lines):
         yield "Keep screenshots private. Describe the result in words."
     if wrapped(body):

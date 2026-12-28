@@ -1,3 +1,4 @@
+import re
 import runpy
 import unittest
 from pathlib import Path
@@ -36,11 +37,22 @@ class PullRequest(unittest.TestCase):
             self.assertTrue(problems(SHORT.replace("No window change.", answer)), answer)
 
     def test_every_section_is_answered(self):
-        self.assertEqual(problems(OLD), [])
-        self.assertTrue(problems(lint["TEMPLATE"].read_text()))
-        for answer in ("A typo.", "The label.", "No\n", "Read it."):
-            for blank in ("", "TBD\n", "- On real hardware:\n"):
-                self.assertTrue(problems(SHORT.replace(answer, blank)), (answer, blank))
+        for body in (SHORT, OLD):
+            self.assertEqual(problems(body), [])
+            for heading in ("## Why", "## What", "## Device writes", "## Checked", "## How it was checked"):
+                for answer in ("", "TBD", "No window change.", "🤖 Generated with a tool"):
+                    left = re.sub(rf"(?<={heading}\n).*?(?=\n## |\Z)", answer, body, flags=re.S)
+                    if left != body:
+                        self.assertIn("Fill in", " ".join(problems(left)), (heading, answer))
+
+    def test_the_checks_list_is_completed(self):
+        checks = [line for line in lint["TEMPLATE"].read_text().splitlines() if line.startswith(("- On", "- Not"))]
+        self.assertEqual(len(checks), 3)
+        for body in (SHORT, OLD):
+            start = body[:body.rindex("Read it.")]
+            self.assertEqual(problems(start + "\n".join(line + " None" for line in checks)), [])
+            self.assertTrue(problems(start + "\n".join([checks[0] + " Works", *checks[1:]])))
+            self.assertTrue(problems(start + "\n".join(checks)))
 
     def test_a_paragraph_or_list_item_stays_on_one_line(self):
         for text in ("One sentence\ngoes on.", "- One item\n  goes on.", "1. One step\ngoes on.", "Since\n#670 it\ngoes on."):
