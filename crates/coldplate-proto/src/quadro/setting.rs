@@ -5,7 +5,10 @@ use super::{
     CurvePoint, Fan, LedController, LedField, ParseValueError, SoftwareSensor, TemperatureSensor,
 };
 use crate::layout::Layout;
-use crate::octo::{format_decimal, numbered, parse_decimal};
+use crate::octo::{
+    Kind, MODE_FIRST_FOLLOW, SOURCE_FIRST_SOFTWARE_SENSOR, SOURCE_NONE, UnknownSetting, by_name,
+    numbered,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Setting {
@@ -37,27 +40,7 @@ pub enum Setting {
     Led(LedController, LedField),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Kind {
-    Number {
-        decimals: u32,
-        unit: &'static str,
-        min: i32,
-        max: i32,
-    },
-    Switch,
-    Mode,
-    Source,
-}
-
 include!("../generated/quadro.rs");
-
-const SOURCE_FLOW: i32 = 4;
-const SOURCE_FIRST_SOFTWARE_SENSOR: usize = 5;
-const SOURCE_NONE: i32 = 0xFFFF;
-
-const MODE_NAMES: [&str; 3] = ["power-preset", "target-temperature", "curve"];
-const MODE_FIRST_FOLLOW: usize = 3;
 
 controller_fields! {
     layout {
@@ -95,10 +78,7 @@ impl Setting {
     }
 
     pub fn unit(self) -> &'static str {
-        match self.kind() {
-            Kind::Number { unit, .. } => unit,
-            Kind::Switch | Kind::Mode | Kind::Source => "",
-        }
+        self.kind().unit()
     }
 
     pub fn accepts(self, raw: i32) -> bool {
@@ -117,72 +97,16 @@ impl Setting {
                 (0..(SOURCE_FIRST_SOFTWARE_SENSOR + SoftwareSensor::COUNT) as i32).contains(&raw)
                     || raw == SOURCE_NONE
             }
+            Kind::SignalOutput | Kind::Brightness | Kind::LedEffect | Kind::LedSource => false,
         }
     }
 
     pub fn format(self, raw: i32) -> String {
-        match self.kind() {
-            Kind::Number { decimals, .. } => format_decimal(raw, decimals),
-            Kind::Switch => if raw != 0 { "on" } else { "off" }.to_string(),
-            Kind::Mode => match usize::try_from(raw) {
-                Ok(mode) if mode < MODE_FIRST_FOLLOW => MODE_NAMES[mode].to_string(),
-                Ok(mode) if mode < MODE_FIRST_FOLLOW + Fan::COUNT => {
-                    format!("fan{}", mode - MODE_FIRST_FOLLOW + 1)
-                }
-                _ => raw.to_string(),
-            },
-            Kind::Source => match usize::try_from(raw) {
-                _ if raw == SOURCE_NONE => "none".to_string(),
-                _ if raw == SOURCE_FLOW => "flow".to_string(),
-                Ok(source) if source < TemperatureSensor::COUNT => format!("sensor{}", source + 1),
-                Ok(source)
-                    if (SOURCE_FIRST_SOFTWARE_SENSOR
-                        ..SOURCE_FIRST_SOFTWARE_SENSOR + SoftwareSensor::COUNT)
-                        .contains(&source) =>
-                {
-                    format!("soft{}", source - SOURCE_FIRST_SOFTWARE_SENSOR + 1)
-                }
-                _ => raw.to_string(),
-            },
-        }
+        self.kind().format(raw, Fan::COUNT)
     }
 
     pub fn parse(self, text: &str) -> Result<i32, ParseValueError> {
-        let text = text.trim();
-        let raw = match self.kind() {
-            Kind::Number { decimals, .. } => parse_decimal(text, decimals)?,
-            Kind::Switch => match text {
-                "on" | "1" | "true" | "yes" => 1,
-                "off" | "0" | "false" | "no" => 0,
-                _ => return Err(ParseValueError::NotASwitch),
-            },
-            Kind::Mode => {
-                if let Some(mode) = MODE_NAMES.iter().position(|&name| name == text) {
-                    mode as i32
-                } else if let Some(fan) = numbered(text, "fan").and_then(Fan::from_number) {
-                    (MODE_FIRST_FOLLOW + fan.index()) as i32
-                } else {
-                    return Err(ParseValueError::UnknownName);
-                }
-            }
-            Kind::Source => {
-                if text == "none" {
-                    SOURCE_NONE
-                } else if text == "flow" {
-                    SOURCE_FLOW
-                } else if let Some(sensor) =
-                    numbered(text, "sensor").and_then(TemperatureSensor::from_number)
-                {
-                    sensor.index() as i32
-                } else if let Some(sensor) =
-                    numbered(text, "soft").and_then(SoftwareSensor::from_number)
-                {
-                    (SOURCE_FIRST_SOFTWARE_SENSOR + sensor.index()) as i32
-                } else {
-                    return Err(ParseValueError::UnknownName);
-                }
-            }
-        };
+        let raw = self.kind().parse(text, Fan::COUNT)?;
         if self.accepts(raw) {
             Ok(raw)
         } else {
@@ -200,19 +124,8 @@ impl Setting {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ParseSettingError(String);
-
-impl fmt::Display for ParseSettingError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "the QUADRO has no setting called {:?}", self.0)
-    }
-}
-
-impl std::error::Error for ParseSettingError {}
-
 impl FromStr for Setting {
-    type Err = ParseSettingError;
+    type Err = UnknownSetting;
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         let parts: Vec<&str> = text.split('.').collect();
@@ -221,9 +134,10 @@ impl FromStr for Setting {
             ["rgbpx", "strips"] => Some(Self::LedStripsEnabled),
             ["rgbpx", led, rest @ ..] => numbered(led, "led")
                 .and_then(LedController::from_number)
-                .and_then(|led| LedField::parse(rest).map(|field| Self::Led(led, field))),
+                .zip(by_name(rest, LedField::fields()))
+                .map(|(led, field)| Self::Led(led, field)),
             _ => Self::controller_key(&parts),
         };
-        setting.ok_or_else(|| ParseSettingError(text.to_string()))
+        setting.ok_or_else(|| UnknownSetting(text.to_string()))
     }
 }

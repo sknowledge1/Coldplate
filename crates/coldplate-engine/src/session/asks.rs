@@ -264,9 +264,7 @@ impl Session {
         value: i32,
     ) -> Result<(Request, Option<usize>), String> {
         let name = format!("fan{}.{key}", fan.number());
-        let setting: Setting = name
-            .parse()
-            .map_err(|error: coldplate_proto::octo::ParseSettingError| error.to_string())?;
+        let setting = name.parse::<Setting>().map_err(|error| error.to_string())?;
         let device = self
             .device
             .as_ref()
