@@ -15,7 +15,9 @@ use coldplate_ipc::{
 };
 use coldplate_proto::octo::{Names, Settings, Status};
 
-use crate::{CommandResult, SERVICE_TIMEOUT, print};
+use crate::{CommandResult, Keep, SERVICE_TIMEOUT, print};
+
+pub(crate) const PAGE_ANSWER: Duration = Duration::from_secs(30);
 
 pub(crate) struct Service<R, W> {
     pub(crate) reader: R,
@@ -79,7 +81,53 @@ pub(crate) fn written_by_service() -> CommandResult {
     print(&format!("{text}\n"))
 }
 
+pub(crate) fn for_pages(save: bool, keep: Keep) -> Result<Socket, Box<dyn Error>> {
+    if !save || keep == Keep::Nothing {
+        // i18n: coldplatectl highflow or farbwerk360 restore of a JSON backup. --no-save and --no-keep stay as they are
+        return Err(tr("Nothing written. The Coldplate service writes this page, keeps a copy first and saves it. Remove --no-save and --no-keep. Only a raw settings file takes them.").into());
+    }
+    let Some(service) = service()? else {
+        // i18n: coldplatectl highflow or farbwerk360 restore of a JSON backup without the service; before-write is a folder and stays as it is
+        return Err(tr("Nothing written. A Coldplate backup is restored by the Coldplate service, and it is not running. Start it with the window. Without the service, restore a raw settings file: feature-03.bin from a dump, or a copy the service kept under before-write in Coldplate's folder.").into());
+    };
+    service
+        .reader
+        .get_ref()
+        .set_read_timeout(Some(PAGE_ANSWER))?;
+    Ok(service)
+}
+
+pub(crate) fn restored_by_service(folder: &str) -> CommandResult {
+    written_by_service()?;
+    // i18n: coldplatectl, after the service restored a page of a backup; {0} is a folder such as before-write/highflow-12345-00042-1017
+    let kept = trf(
+        "What the device held before is kept in {0} in Coldplate's folder.",
+        &[&folder],
+    );
+    print(&format!("{kept}\n"))
+}
+
 impl<R: BufRead, W: io::Write> Service<R, W> {
+    pub(crate) fn subscribe_since(&mut self, since: u32) -> CommandResult {
+        write_message(&mut self.writer, &Request::Subscribe)?;
+        let until = Instant::now() + SERVICE_TIMEOUT;
+        loop {
+            match self.next(until)? {
+                Event::Hello { protocol, .. } if protocol >= since => return Ok(()),
+                Event::Hello { .. } => {
+                    // i18n: error printed by coldplatectl when the running service is too old for a restore; {0} is a protocol number
+                    return Err(trf(
+                        "Nothing written. Update and restart the Coldplate service. This restore needs service protocol {0} or later.",
+                        &[&since],
+                    )
+                    .into());
+                }
+                Event::Failed { message } => return Err(refusal(&message)),
+                _ => {}
+            }
+        }
+    }
+
     pub(crate) fn next(&mut self, until: Instant) -> Result<Event, Box<dyn Error>> {
         const LATE: &str = "the Coldplate service did not answer in time";
         loop {

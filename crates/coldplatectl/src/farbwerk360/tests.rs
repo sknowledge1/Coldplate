@@ -1,6 +1,8 @@
 use super::*;
 use coldplate_ipc::farbwerk::Snapshot;
-use coldplate_ipc::{FARBWERK_360_SLOTS_SINCE, MOST_REQUEST_LINE, read_message};
+use coldplate_ipc::{
+    FARBWERK_360_SINCE, FARBWERK_360_SLOTS_SINCE, MOST_REQUEST_LINE, read_message,
+};
 use coldplate_proto::checksum::seal_report;
 use coldplate_proto::farbwerk360::{
     LedField, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_REPORT_ID, STATUS_REPORT_LEN,
@@ -175,7 +177,7 @@ fn restoring_unexplained_bytes_needs_a_matching_status_or_permission() {
 }
 
 #[test]
-fn the_service_request_reproduces_the_reviewed_change_and_checks_the_undo_copy() {
+fn the_service_request_reproduces_the_reviewed_change() {
     let serial = "00000-00004";
     let before = lighting();
     let first = Controller::new(0).unwrap();
@@ -214,12 +216,12 @@ fn the_service_request_reproduces_the_reviewed_change_and_checks_the_undo_copy()
             ],
         );
         let seen = reviewed(&mut service, serial, since).unwrap();
-        assert_eq!(seen, Some((1025, old.clone(), since)));
+        assert_eq!(seen, (1025, old.clone()));
         let edit = match slot {
             Some(Slot::Return { .. }) => farbwerk::put_back_edit(old, new, REVIEW).unwrap().1,
             _ => farbwerk::edit(old, new, None, REVIEW, slot).unwrap(),
         };
-        written_through(&mut service, serial, edit.clone(), &expected).unwrap();
+        written_through(&mut service, serial, edit.clone(), new).unwrap();
         let request = |query, edit| Request::Farbwerk360Settings {
             serial: serial.into(),
             query,
@@ -237,11 +239,13 @@ fn the_service_request_reproduces_the_reviewed_change_and_checks_the_undo_copy()
         for reply in [
             Err("busy".into()),
             Ok(read),
-            Ok(Snapshot::new(1025, new, None)),
-            Ok(Snapshot::new(1022, new, Some(old))),
+            Ok(Snapshot {
+                settings: String::new(),
+                ..expected
+            }),
         ] {
             let mut failed = fake(since, &[(serial, WRITE, reply)]);
-            assert!(written_through(&mut failed, serial, edit.clone(), &expected).is_err());
+            assert!(written_through(&mut failed, serial, edit.clone(), new).is_err());
         }
         let mut busy = fake(since, &[]);
         write_message(
@@ -252,7 +256,7 @@ fn the_service_request_reproduces_the_reviewed_change_and_checks_the_undo_copy()
         )
         .unwrap();
         assert!(
-            written_through(&mut busy, serial, edit.clone(), &expected)
+            written_through(&mut busy, serial, edit.clone(), new)
                 .unwrap_err()
                 .to_string()
                 .contains("busy")
@@ -265,7 +269,8 @@ fn the_service_request_reproduces_the_reviewed_change_and_checks_the_undo_copy()
         assert_eq!(sent(updating), [Request::Subscribe, request(REVIEW, None)]);
 
         let mut older = fake(since - 1, &[]);
-        assert_eq!(reviewed(&mut older, serial, since).unwrap(), None);
+        let error = reviewed(&mut older, serial, since).unwrap_err().to_string();
+        assert!(error.starts_with("Nothing written."), "{error}");
         assert_eq!(sent(older), [Request::Subscribe]);
     }
 }
@@ -288,25 +293,18 @@ fn a_sensors_restore_from_a_backup_with_a_removed_controller_stays_a_page_edit()
         .settings(&current, backup::Page::Sensors)
         .unwrap()
         .unwrap();
-    for page in [Some(Page::Sensors), None] {
-        let change = backup_change(&backup, &current, page);
-        assert!(matches!(change, Change::Page));
-        let edit = service_edit(&current, &after, &change).unwrap().unwrap();
-        assert_eq!(
-            edit,
-            farbwerk::edit(&current, &after, None, REVIEW, None).unwrap()
-        );
-        assert_eq!(edit.slot, None);
-        assert_eq!(
-            farbwerk::apply_edit(&current, None, &edit).as_ref(),
-            Ok(&after)
-        );
-    }
+    let edit = page_edit(&backup, &current, &after, Page::Sensors).unwrap();
+    assert_eq!(
+        edit,
+        farbwerk::edit(&current, &after, None, REVIEW, None).unwrap()
+    );
+    assert_eq!(edit.slot, None);
+    assert_eq!(
+        farbwerk::apply_edit(&current, None, &edit).as_ref(),
+        Ok(&after)
+    );
 
-    let change = backup_change(&backup, &current, Some(Page::Rgbpx));
-    assert!(matches!(change, Change::Return(_)));
     let (returned, _) = backup.put_back(&current, REVIEW).unwrap();
-    let edit = service_edit(&current, &returned, &change).unwrap().unwrap();
+    let edit = page_edit(&backup, &current, &returned, Page::Rgbpx).unwrap();
     assert_eq!(edit.slot, Some(Slot::Return { led: 1 }));
-    assert_eq!(service_edit(&current, &after, &change), Ok(None));
 }

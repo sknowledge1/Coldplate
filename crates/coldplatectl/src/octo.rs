@@ -801,7 +801,7 @@ pub(crate) fn restore(
         Ok(guard.read(&mut device, STATUS_TIMEOUT)?)
     })?;
     check_direct_alarm(&mut device, &mut guard)?;
-    keep_before_write(keep, "octo", device.path(), current.as_report(), false)?;
+    keep_before_write(keep, "octo", device.path(), current.as_report())?;
     guard.before_write(&mut device)?;
     #[expect(
         clippy::disallowed_methods,
