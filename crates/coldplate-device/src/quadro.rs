@@ -6,10 +6,10 @@ use std::time::{Duration, Instant};
 
 use coldplate_i18n::trn;
 use coldplate_proto::quadro::{
-    NAMES_REPORT_ID, NAMES_REPORT_LEN, Names, NamesError, ParseError, SAVE_REPORT,
-    SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_REPORT_ID, Settings, SettingsError, Status,
-    USB_PRODUCT_ID, USB_VENDOR_ID,
+    NAMES_REPORT_ID, NAMES_REPORT_LEN, Names, SAVE_REPORT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
+    STATUS_REPORT_ID, Settings, Status, USB_PRODUCT_ID, USB_VENDOR_ID,
 };
+use coldplate_proto::report::ReportError;
 
 use crate::hidraw::{self, Hidraw};
 use crate::usbfs;
@@ -23,9 +23,9 @@ const PAUSE_AFTER_REFUSAL: Duration = Duration::from_secs(1);
 pub enum Error {
     Io(io::Error),
     NoStatus,
-    Status(ParseError),
-    Settings(SettingsError),
-    Names(NamesError),
+    Status(ReportError),
+    Settings(ReportError),
+    Names(ReportError),
     NotStored { differing_bytes: usize },
     NamesNotStored { differing_bytes: usize },
 }

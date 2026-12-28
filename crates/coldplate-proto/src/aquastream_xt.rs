@@ -1,9 +1,6 @@
 pub use crate::catalogue::aquastream_xt::SAVE_KIND;
 pub use crate::catalogue::aquastream_xt::{STATUS_REPORT_ID, STATUS_REPORT_LEN, USB_PRODUCT_ID};
-use std::fmt;
-
-use coldplate_i18n::{tr, trf, trn};
-
+use coldplate_i18n::tr_later;
 mod fan_power;
 mod settings;
 
@@ -13,43 +10,15 @@ pub use fan_power::{
 };
 pub use settings::{
     Row, SETTINGS_REPORT_ID, SETTINGS_REPORT_LENS, SETTINGS_REQUEST_LEN, Section, Settings,
-    SettingsError,
 };
+
+use crate::report::{ReportError, check};
 
 pub use crate::devices::USB_VENDOR_ID;
 pub const SERIAL_OFFSET: usize = 0x3A;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ParseError {
-    WrongReportId(u8),
-    WrongLength(usize),
-    WrongSerial,
-}
-
-impl fmt::Display for ParseError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::WrongReportId(found) => f.write_str(&trf(
-                "expected report ID {0}, found {1}",
-                &[
-                    &format!("{STATUS_REPORT_ID:#04x}"),
-                    &format!("{found:#04x}"),
-                ],
-            )),
-            Self::WrongLength(found) => f.write_str(&trn(
-                "expected a status report of {n} byte, found {0}",
-                "expected a status report of {n} bytes, found {0}",
-                STATUS_REPORT_LEN,
-                &[found],
-            )),
-            Self::WrongSerial => f.write_str(&tr(
-                "The serial numbers in the aquastream XT status report and on USB differ.",
-            )),
-        }
-    }
-}
-
-impl std::error::Error for ParseError {}
+const WRONG_SERIAL: ReportError = ReportError::WrongSerial(tr_later(
+    "The serial numbers in the aquastream XT status report and on USB differ.",
+));
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Status {
@@ -67,16 +36,11 @@ pub struct Status {
 }
 
 impl Status {
-    pub fn parse(report: &[u8], serial: u16) -> Result<Self, ParseError> {
-        if report.len() != STATUS_REPORT_LEN {
-            return Err(ParseError::WrongLength(report.len()));
-        }
-        if report[0] != STATUS_REPORT_ID {
-            return Err(ParseError::WrongReportId(report[0]));
-        }
+    pub fn parse(report: &[u8], serial: u16) -> Result<Self, ReportError> {
+        check(report, STATUS_REPORT_ID, &[STATUS_REPORT_LEN])?;
         let word = |offset: usize| u16::from_le_bytes([report[offset], report[offset + 1]]);
         if serial == 0 || word(SERIAL_OFFSET) != serial {
-            return Err(ParseError::WrongSerial);
+            return Err(WRONG_SERIAL);
         }
         let temperature = |offset| match word(offset) as i16 {
             i16::MAX | i16::MIN => None,
@@ -182,20 +146,23 @@ mod tests {
     #[test]
     fn only_a_complete_status_report_matching_the_pump_is_accepted() {
         let mut report = recorded_fields().to_vec();
-        assert_eq!(Status::parse(&report, 12), Err(ParseError::WrongSerial));
+        assert_eq!(Status::parse(&report, 12), Err(WRONG_SERIAL));
         report[0x3A..0x3C].fill(0);
-        assert_eq!(Status::parse(&report, 0), Err(ParseError::WrongSerial));
+        assert_eq!(Status::parse(&report, 0), Err(WRONG_SERIAL));
         report[0] = 6;
-        assert_eq!(
+        assert!(matches!(
             Status::parse(&report, 12),
-            Err(ParseError::WrongReportId(6))
-        );
+            Err(ReportError::WrongReportId { found: 6, .. })
+        ));
         report[0] = 4;
-        assert_eq!(
+        assert!(matches!(
             Status::parse(&report[..65], 12),
-            Err(ParseError::WrongLength(65))
-        );
+            Err(ReportError::WrongLength { found: 65, .. })
+        ));
         report.push(0);
-        assert_eq!(Status::parse(&report, 12), Err(ParseError::WrongLength(67)));
+        assert!(matches!(
+            Status::parse(&report, 12),
+            Err(ReportError::WrongLength { found: 67, .. })
+        ));
     }
 }

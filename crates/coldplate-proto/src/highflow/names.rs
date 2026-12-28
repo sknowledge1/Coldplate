@@ -2,8 +2,9 @@ use std::fmt;
 use std::str::FromStr;
 
 use super::{LedController, NAMES_REPORT_ID, NAMES_REPORT_LEN, SoftwareSensor};
-use crate::checksum::{report_checksum_is_valid, seal_report};
-use crate::octo::{MAX_NAME_LEN, NameError, NamesError};
+use crate::checksum::seal_report;
+use crate::octo::{MAX_NAME_LEN, NameError};
+use crate::report::{ReportError, check_sealed};
 
 const FIRST_SLOT: usize = 0x003;
 const SLOT_LEN: usize = 24;
@@ -121,22 +122,8 @@ impl fmt::Debug for Names {
 }
 
 impl Names {
-    pub fn from_report(report: &[u8]) -> Result<Self, NamesError> {
-        if report.len() != NAMES_REPORT_LEN {
-            return Err(NamesError::WrongLength {
-                expected: NAMES_REPORT_LEN,
-                found: report.len(),
-            });
-        }
-        if report[0] != NAMES_REPORT_ID {
-            return Err(NamesError::WrongReportId {
-                expected: NAMES_REPORT_ID,
-                found: report[0],
-            });
-        }
-        if !report_checksum_is_valid(report) {
-            return Err(NamesError::WrongChecksum);
-        }
+    pub fn from_report(report: &[u8]) -> Result<Self, ReportError> {
+        check_sealed(report, NAMES_REPORT_ID, &[NAMES_REPORT_LEN], None)?;
         Ok(Self {
             report: report.to_vec(),
         })
@@ -172,6 +159,7 @@ impl Names {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::checksum::report_checksum_is_valid;
 
     #[test]
     fn stores_a_name_zero_padded_in_the_slot_recorded_for_it() {

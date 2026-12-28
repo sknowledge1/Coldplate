@@ -1,11 +1,12 @@
 use std::fmt;
 use std::str::FromStr;
 
-use coldplate_i18n::{tr, trf, trn};
+use coldplate_i18n::{trf, trn};
 
 use super::index::{Fan, LedController, SoftwareSensor, TemperatureSensor};
 use super::{NAMES_REPORT_ID, NAMES_REPORT_LEN};
-use crate::checksum::{report_checksum_is_valid, seal_report};
+use crate::checksum::seal_report;
+use crate::report::{ReportError, check_sealed};
 
 const FIRST_SLOT: usize = 0x003;
 const SLOT_LEN: usize = 24;
@@ -108,33 +109,6 @@ impl FromStr for NameSlot {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NamesError {
-    WrongLength { expected: usize, found: usize },
-    WrongReportId { expected: u8, found: u8 },
-    WrongChecksum,
-}
-
-impl fmt::Display for NamesError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::WrongLength { expected, found } => f.write_str(&trn(
-                "expected a names report of {n} byte, found {0}",
-                "expected a names report of {n} bytes, found {0}",
-                *expected,
-                &[found],
-            )),
-            Self::WrongReportId { expected, found } => f.write_str(&trf(
-                "expected report ID {0}, found {1}",
-                &[&format!("{expected:#04x}"), &format!("{found:#04x}")],
-            )),
-            Self::WrongChecksum => f.write_str(&tr("the names report has a wrong checksum")),
-        }
-    }
-}
-
-impl std::error::Error for NamesError {}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NameError {
     TooLong { length: usize },
     UnsupportedCharacter(char),
@@ -172,22 +146,8 @@ impl fmt::Debug for Names {
 }
 
 impl Names {
-    pub fn from_report(report: &[u8]) -> Result<Self, NamesError> {
-        if report.len() != NAMES_REPORT_LEN {
-            return Err(NamesError::WrongLength {
-                expected: NAMES_REPORT_LEN,
-                found: report.len(),
-            });
-        }
-        if report[0] != NAMES_REPORT_ID {
-            return Err(NamesError::WrongReportId {
-                expected: NAMES_REPORT_ID,
-                found: report[0],
-            });
-        }
-        if !report_checksum_is_valid(report) {
-            return Err(NamesError::WrongChecksum);
-        }
+    pub fn from_report(report: &[u8]) -> Result<Self, ReportError> {
+        check_sealed(report, NAMES_REPORT_ID, &[NAMES_REPORT_LEN], None)?;
         Ok(Self {
             report: report.to_vec(),
         })

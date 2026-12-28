@@ -23,9 +23,10 @@ pub use pump::{Lowest, LowestOutput};
 
 use std::fmt;
 
-use coldplate_i18n::{tr, trf, trn};
+use coldplate_i18n::{tr, trf};
 
-use crate::checksum::{report_checksum_is_valid, seal_report};
+use crate::checksum::seal_report;
+use crate::report::{ReportError, check_at_least, check_sealed};
 
 pub use crate::devices::USB_VENDOR_ID;
 
@@ -141,66 +142,6 @@ impl Channel {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ReportError {
-    WrongReportId { expected: u8, found: u8 },
-    WrongLength { expected: usize, found: usize },
-    TooShort { minimum: usize, found: usize },
-    WrongChecksum,
-}
-
-impl fmt::Display for ReportError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::WrongReportId { expected, found } => {
-                write!(f, "expected report ID {expected:#04x}, found {found:#04x}")
-            }
-            Self::WrongLength { expected, found } => {
-                write!(f, "expected a report of {expected} bytes, found {found}")
-            }
-            Self::TooShort { minimum, found } => f.write_str(&trn(
-                "expected a report of at least {n} byte, found {0}",
-                "expected a report of at least {n} bytes, found {0}",
-                *minimum,
-                &[found],
-            )),
-            Self::WrongChecksum => f.write_str("the settings report has a wrong checksum"),
-        }
-    }
-}
-
-impl std::error::Error for ReportError {}
-
-fn check_report(report: &[u8], id: u8, len: usize) -> Result<(), ReportError> {
-    if report.len() != len {
-        return Err(ReportError::WrongLength {
-            expected: len,
-            found: report.len(),
-        });
-    }
-    check_id(report, id)
-}
-
-fn check_status(report: &[u8]) -> Result<(), ReportError> {
-    if report.len() < STATUS_REPORT_MIN_LEN {
-        return Err(ReportError::TooShort {
-            minimum: STATUS_REPORT_MIN_LEN,
-            found: report.len(),
-        });
-    }
-    check_id(report, STATUS_REPORT_ID)
-}
-
-fn check_id(report: &[u8], id: u8) -> Result<(), ReportError> {
-    if report[0] != id {
-        return Err(ReportError::WrongReportId {
-            expected: id,
-            found: report[0],
-        });
-    }
-    Ok(())
-}
-
 fn u16_at(report: &[u8], offset: usize) -> u16 {
     u16::from_be_bytes([report[offset], report[offset + 1]])
 }
@@ -298,7 +239,7 @@ pub fn status_serial(report: &[u8]) -> Option<String> {
 
 impl Status {
     pub fn parse(report: &[u8]) -> Result<Self, ReportError> {
-        check_status(report)?;
+        check_at_least(report, STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN)?;
         Ok(Self {
             power_cycles: (u32::from(u16_at(report, POWER_CYCLES_OFFSET)) << 16)
                 | u32::from(u16_at(report, POWER_CYCLES_OFFSET + 2)),
@@ -470,10 +411,7 @@ fn known_alarm_limit(raw: i32) -> Option<i16> {
 
 impl Settings {
     pub fn from_report(report: &[u8]) -> Result<Self, ReportError> {
-        check_report(report, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN)?;
-        if !report_checksum_is_valid(report) {
-            return Err(ReportError::WrongChecksum);
-        }
+        check_sealed(report, SETTINGS_REPORT_ID, &[SETTINGS_REPORT_LEN], None)?;
         Ok(Self {
             report: report.to_vec(),
         })

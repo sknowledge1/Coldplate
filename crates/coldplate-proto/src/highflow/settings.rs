@@ -9,11 +9,11 @@ use super::setting::{
 use super::{
     CalibrationPoint, LedController, Page, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Status,
 };
-use crate::checksum::{report_checksum_is_valid, seal_report};
+use crate::checksum::seal_report;
 use crate::octo::{LED_RECORD_LEN, LedField, LedRecord};
+use crate::report::{ReportError, check_sealed};
 
 const STRUCTURE_VERSION: u16 = 1;
-const STRUCTURE_VERSION_OFFSET: usize = 0x01;
 const IN_STANDBY_SWITCHES: u8 = 0xF0;
 const STANDBY_FOR_ALARMS: [Setting; 3] = [
     Setting::StandbyWhenUsbDisconnected,
@@ -37,36 +37,6 @@ impl fmt::Debug for Settings {
         f.debug_struct("Settings").finish_non_exhaustive()
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SettingsError {
-    WrongLength { expected: usize, found: usize },
-    WrongReportId { expected: u8, found: u8 },
-    WrongChecksum,
-    UnknownStructure { found: u16 },
-}
-
-impl fmt::Display for SettingsError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::WrongLength { expected, found } => write!(
-                f,
-                "expected a high flow NEXT settings report of {expected} bytes, found {found}"
-            ),
-            Self::WrongReportId { expected, found } => {
-                write!(f, "expected report ID {expected:#04x}, found {found:#04x}")
-            }
-            Self::WrongChecksum => f.write_str("the settings report has a wrong checksum"),
-            Self::UnknownStructure { found } => write!(
-                f,
-                "the settings report starts with {found:#06x} where {STRUCTURE_VERSION:#06x} \
-                 was expected, so its layout may differ from the one Coldplate knows"
-            ),
-        }
-    }
-}
-
-impl std::error::Error for SettingsError {}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ValueError {
@@ -295,29 +265,13 @@ impl fmt::Display for AlarmRisk {
 }
 
 impl Settings {
-    pub fn from_report(report: &[u8]) -> Result<Self, SettingsError> {
-        if report.len() != SETTINGS_REPORT_LEN {
-            return Err(SettingsError::WrongLength {
-                expected: SETTINGS_REPORT_LEN,
-                found: report.len(),
-            });
-        }
-        if report[0] != SETTINGS_REPORT_ID {
-            return Err(SettingsError::WrongReportId {
-                expected: SETTINGS_REPORT_ID,
-                found: report[0],
-            });
-        }
-        if !report_checksum_is_valid(report) {
-            return Err(SettingsError::WrongChecksum);
-        }
-        let structure = u16::from_be_bytes([
-            report[STRUCTURE_VERSION_OFFSET],
-            report[STRUCTURE_VERSION_OFFSET + 1],
-        ]);
-        if structure != STRUCTURE_VERSION {
-            return Err(SettingsError::UnknownStructure { found: structure });
-        }
+    pub fn from_report(report: &[u8]) -> Result<Self, ReportError> {
+        check_sealed(
+            report,
+            SETTINGS_REPORT_ID,
+            &[SETTINGS_REPORT_LEN],
+            Some(STRUCTURE_VERSION),
+        )?;
         Ok(Self {
             report: report.to_vec(),
         })
@@ -596,7 +550,7 @@ mod tests {
     fn blank() -> Settings {
         let mut report = vec![0u8; SETTINGS_REPORT_LEN];
         report[0] = SETTINGS_REPORT_ID;
-        report[STRUCTURE_VERSION_OFFSET + 1] = STRUCTURE_VERSION as u8;
+        report[2] = STRUCTURE_VERSION as u8;
         seal_report(&mut report);
         Settings::from_report(&report).unwrap()
     }
