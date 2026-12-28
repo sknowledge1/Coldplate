@@ -35,8 +35,8 @@ not match pixel for pixel.
 
 1. The first entry of `git worktree list` is the main checkout. Read its
    `internal_use/memory/README.md`. If missing, carry on.
-2. For a question, open the page below that owns the answer. Read only the
-   section you need. Most long pages start with an index.
+2. For a question, open the page below that owns the answer and read only the
+   section you need.
 3. Before you change something, read
    [Before you open a pull request](CONTRIBUTING.md#before-you-open-a-pull-request),
    [What gets fixed](CONTRIBUTING.md#what-gets-fixed) and
@@ -44,27 +44,23 @@ not match pixel for pixel.
 
 | About | Page |
 |---|---|
-| Which crate or file does what | [Architecture](docs/06_architecture.md#which-part-does-what) |
+| Which crate or file does what, locks, saves, recovery | [Architecture](docs/06_architecture.md) |
 | What was tried on real hardware | [TESTED.md](TESTED.md) |
-| A device's bytes, limits and refusals | `docs/devices/<device>-protocol.md` |
-| What the OCTO does with a setting | [Measured behaviour](docs/devices/octo-protocol.md#measured-behaviour) |
+| A device's bytes, limits, refusals and measured behaviour | `docs/devices/<device>-protocol.md` |
 | A device without support yet | [Adding a device](docs/devices/adding-a-device.md) |
-| Trying a change without hardware | `tools/dev cargo run -p coldplate-ui -- --demo` opens the window on made-up devices. Check it with the [isolated demo](tools/verify/README.md#drive-one-window). No demo proves a device write |
-| A real device | [Testing on a real device](CONTRIBUTING.md#testing-on-a-real-device) |
-| A window page | [Window guidelines](CONTRIBUTING.md#looks-words-and-keys), [interface design](docs/11_interface-design.md) and [interface review](docs/12_interface-review.md) |
-| The web page or collector | [Interface design](docs/11_interface-design.md) and the web page's [tools](tools/web/README.md) |
-| Automation, logs, exports | [Automation](docs/02_automation-behaviour.md) |
-| Overview pages and page files | [Page editing](docs/03_page-editing.md) |
-| Other topics | [Home Assistant](docs/04_home-assistant.md), [telemetry](docs/05_telemetry.md), [translation](docs/07_translating.md), [releases](docs/08_releasing.md), [`coldplatectl`](docs/10_command-line.md) |
-| How a user does something | [User guide](docs/01_user-guide.md) and `docs/devices/guide/` |
-| Checks, fuzzing and pictures | [Local verification](tools/verify/README.md) |
+| Trying a change without hardware | `tools/dev cargo run -p coldplate-ui -- --demo`, or the [isolated demo](tools/verify/README.md#drive-one-window). No demo proves a device write |
+| A window page, the web page or the collector | [Window guidelines](CONTRIBUTING.md#looks-words-and-keys) and [interface design](docs/11_interface-design.md) |
+| Automation, overview pages, logs, exports | [Automation](docs/02_automation-behaviour.md) |
+| Other topics | [Home Assistant](docs/04_home-assistant.md), [telemetry](docs/05_telemetry.md), [translation](docs/07_translating.md), [releases](docs/08_releasing.md) |
+| How a user does something, `coldplatectl` | [User guide](docs/01_user-guide.md) and [device notes](docs/devices/guide.md) |
+| Checks, fuzzing, pictures and web page tools | [Local verification](tools/verify/README.md) |
 | A dependency or borrowed work | [Licences](CONTRIBUTING.md#using-other-projects-work) |
 
 ## The whole change
 
 Go through [the places a change can reach](CONTRIBUTING.md#the-whole-change)
 and report what changed. For writes, recovery, permissions or shared
-state, check every row.
+state, check every line.
 
 ## Code
 
@@ -85,6 +81,7 @@ state, check every row.
   software" or "the manufacturer's software". Only XML names needed to
   read its files stay in code.
 - Describe Coldplate as the opening does.
+- Documents have a word limit. Pay for new text with a cut.
 - Write to the owner in everyday words. Answer a question in under 100
   words and report in under 150. Start with what they must decide or do.
   Then say what changed for someone using Coldplate and what is still

@@ -2,39 +2,34 @@
 
 ## Switching it on
 
-On **Remote**, enable **Answer Home Assistant in this network**.
-Choose **Copy the Pairing String** and paste it into the
-[integration](https://github.com/sknowledge1/Coldplate_HA) on your LAN.
-Web and API credentials and sessions are separate. The web page can
-stay off. Check `coldplatectl homeassistant status`.
-Turn off the main switch to stop the API and discovery.
+On **Remote**, enable **Answer Home Assistant in this network**. Choose **Copy
+the Pairing String** and paste it into the
+[integration](https://github.com/sknowledge1/Coldplate_HA) on your LAN. Turn off
+the same switch to stop the API and discovery. Check it with
+`coldplatectl homeassistant status`.
 
 | Setting | Effect |
 |---|---|
-| Pairing | `coldplate:1:<address>:<port>:<32 hex key>` in lowercase. Choose a private, non-link-local address. Show or copy it on **Remote** privately. **New Key** ends sessions and requires pairing again. |
-| Access | Off by default. Local protocol 3 enables reading, 7 adds optional controls. Safe mode blocks commands without granting permissions on exit. |
-| Changes | Enable **Allow changes to selected profiles and inputs** and mark each allowed item. A profile with changed actions has to be marked again. A new name, colour or icon keeps the mark. Removing access leaves input values in place. Reset them on Remote. |
-| Readings | Enable **Accept readings from Home Assistant**. Add a reading, then bind its source in Home Assistant. Check fallback power first. |
-| Identity | `accounts.json` stores a separate entry per computer mark. Without one the API stays off. Each entry keeps a stable 12-hex instance and assigns `d-` plus eight hex digits per device serial. |
-| Privacy | The window shows the last verified contact time and address. The event log records switch and key changes. Name is optional, at most 60 characters without control characters. |
+| Pairing | `coldplate:1:<address>:<port>:<32 hex key>` in lowercase. Keep it private. **New Key** ends sessions and requires pairing again. |
+| Changes | Enable **Allow changes to selected profiles and inputs** and mark each item. A profile with changed actions has to be marked again. Removing access leaves input values in place. |
+| Readings | Enable **Accept readings from Home Assistant**, add a reading and bind its source there. Check fallback power first. |
+| Access | Local protocol 3 enables reading, 7 adds controls. Safe mode blocks commands. |
+| Identity | A stable 12-hex instance per computer mark, `d-` plus eight hex digits per device serial. Without a mark the API stays off. |
 | Demo | `coldplate --demo` uses port 3194 and a simulated OCTO. |
 
 ## Who is near
 
-| Scope | Rule |
-|---|---|
-| Listener | Shares the web port. Refresh IPv4 bindings every five seconds. Include loopback and private or link-local Ethernet addresses. Either the web page or wider network permission adds other private and link-local interfaces. |
-| API clients | Allow loopback and private or link-local peers on a local Ethernet-type subnet, including Wi-Fi and bridges. Check addresses and masks on connection. Require interface type 1, up, with ARP and without point-to-point. Without interface data only loopback qualifies by default. |
-| Other networks | **Answer Home Assistant in other private networks too** admits other private or link-local peers. Regular WireGuard, tun and PPP interfaces fail the Ethernet test. TAP or address rewriting can appear local. `100.64.0.0/10` never qualifies. |
-| Firewall | Open the port on the host for the LAN only, including for Flatpak. CLI status does not check the firewall. Close the port when both switches are off. |
-
-### Discovery
-
-**Announce Coldplate on this network** defaults off. Allow UDP 5353 on
-the LAN for discovery. The service advertises `_coldplate._tcp.local.`
-on the default route's private IPv4 network. TXT contains `id` (instance)
-and `api=1`. A public address suppresses discovery. The integration checks
-the signed instance before pairing.
+- The API shares the web port. It answers loopback and private or link-local peers
+  on a local Ethernet-type subnet (interface type 1, up, with ARP, not
+  point-to-point), including Wi-Fi and bridges.
+- **Answer Home Assistant in other private networks too** admits other private or
+  link-local peers. WireGuard, tun and PPP need it. TAP or address rewriting can
+  appear local. `100.64.0.0/10` never qualifies.
+- Open the port on the host for the LAN only. Close it when both switches are off.
+- **Announce Coldplate on this network** is off by default and needs UDP 5353. The
+  service advertises `_coldplate._tcp.local.` on the default route's private IPv4
+  network, with TXT `id` (instance) and `api=1`. The integration checks the signed
+  instance before pairing.
 
 ## Routes
 
@@ -48,9 +43,8 @@ the signed instance before pairing.
 | `POST /api/1/command` | Signed [command](#commands) and result |
 
 Use `application/json` except `text/event-stream` for events.
-Responses carry `Cache-Control: no-store` and no CORS headers.
-Within a major version ignore added fields. Treat unknown kinds or units
-as plain sensors.
+Within a major version ignore added fields. Treat unknown kinds or units as plain
+sensors.
 
 ## Sessions
 
@@ -117,7 +111,6 @@ Checks run in order.
 
 `devices` includes the OCTO seen since startup once assigned an ID.
 `scopes` includes `read` and optionally `control` and `values`.
-Serial numbers, paths and host names stay local.
 
 ### catalogue
 
@@ -141,8 +134,7 @@ Serial numbers, paths and host names stay local.
 
 | Kind | Values |
 |---|---|
-| `temperature` | `octo/sensorN` |
-| `flow`, `speed`, `output`, `voltage`, `current`, `power` | the device's flow and fan values |
+| `temperature`, `flow`, `speed`, `output`, `voltage`, `current`, `power` | the device's sensors, flow and fan values |
 | `alarm` | `octo/alarm`: 0, 1 after an alarm, 2 during one |
 | `alarm` flags | `octo/alarms/fanN`, `octo/alarms/sensorN`, `octo/alarms/flow` while enabled. True while raised |
 | `stalled`, `boosting` | `octo/fanN/stalled` means no speed signal. It does not prove a stall. `octo/fanN/boosting` means start boost. Both are flags |
@@ -219,11 +211,9 @@ Check fallback power before connecting a source.
 
 ## Not protected
 
-- Plain HTTP exposes values and names. Pairing over HTTP exposes the key.
-  Interference or exhausted connection slots can delay alarms by 45 seconds.
-  Never forward the port or expose it through a public proxy.
-- Every key holder shares all permissions. Replace a copied key before
-  increasing access. Home Assistant, its backups, `accounts.json` and synced
-  folders can hold the key in clear.
-- API traffic stays local. Home Assistant users, remote access and exports
-  can expose readings elsewhere. Integration installation and updates contact GitHub.
+- Plain HTTP exposes values and names, pairing over HTTP the key. Interference or
+  exhausted connection slots can delay alarms by 45 seconds. Never forward the port or
+  expose it through a public proxy.
+- Every key holder shares all permissions. Replace a copied key before increasing
+  access. Home Assistant, its backups, `accounts.json` and synced folders can hold the
+  key in clear. Home Assistant can expose readings elsewhere.

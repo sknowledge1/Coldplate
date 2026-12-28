@@ -16,7 +16,7 @@
 <!-- Link prerequisites in merge order and any work left for another issue or pull request. -->
 
 <!-- If the window is unaffected, replace the three lines with "No window change." -->
-<!-- Otherwise compare the steps and what someone sees, and say when a setting takes effect. See docs/12_interface-review.md. -->
+<!-- Otherwise compare the steps and what someone sees, and say when a setting takes effect. See docs/11_interface-design.md. -->
 
 - Reference:
 - Remaining differences:
