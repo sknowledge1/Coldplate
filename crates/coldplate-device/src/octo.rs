@@ -11,11 +11,12 @@ use coldplate_proto::octo::{
     software_sensor_packet, sound_packet,
 };
 
-use coldplate_i18n::{tr, trf, trn};
+use coldplate_i18n::{tr, trf};
 use coldplate_proto::hid_descriptor::{self, ReportKind};
 use coldplate_proto::report::ReportError;
 use coldplate_proto::versions::{FIRST_RUNNING, NotRunning};
 
+use crate::error::{NotStored, Written, check_stored};
 use crate::hidraw::{self, Hidraw};
 use crate::usbfs;
 
@@ -36,17 +37,8 @@ pub enum Error {
     Names(ReportError),
     Write(Written, io::Error),
     ReadBack(Written, Box<Error>),
-    NotStored {
-        report: Written,
-        differing_bytes: usize,
-    },
+    NotStored(NotStored),
     NotRunning(NotRunning),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Written {
-    Settings,
-    Names,
 }
 
 impl fmt::Display for Error {
@@ -73,24 +65,7 @@ impl fmt::Display for Error {
                 "The names were sent to the OCTO but could not be checked. Read them again before making another change. ({0})",
                 &[error],
             )),
-            Self::NotStored {
-                report: Written::Settings,
-                differing_bytes,
-            } => f.write_str(&trn(
-                "the device did not take the settings as sent: {n} byte reads back differently",
-                "the device did not take the settings as sent: {n} bytes read back differently",
-                *differing_bytes,
-                &[],
-            )),
-            Self::NotStored {
-                report: Written::Names,
-                differing_bytes,
-            } => f.write_str(&trn(
-                "the device did not take the names as sent: {n} byte reads back differently",
-                "the device did not take the names as sent: {n} bytes read back differently",
-                *differing_bytes,
-                &[],
-            )),
+            Self::NotStored(error) => write!(f, "{error}"),
             Self::NotRunning(not) => f.write_str(&not_running(*not)),
         }
     }
@@ -151,6 +126,12 @@ impl std::error::Error for Error {
             Self::ReadBack(_, error) => Some(error.as_ref()),
             _ => None,
         }
+    }
+}
+
+impl From<NotStored> for Error {
+    fn from(error: NotStored) -> Self {
+        Self::NotStored(error)
     }
 }
 
@@ -221,7 +202,8 @@ impl Octo {
         let stored = self
             .read_settings()
             .map_err(|error| Error::ReadBack(Written::Settings, Box::new(error)))?;
-        check_stored(Written::Settings, settings.as_report(), stored.as_report())
+        check_stored(Written::Settings, settings.as_report(), stored.as_report())?;
+        Ok(())
     }
 
     pub fn read_names(&self) -> Result<Names, Error> {
@@ -237,7 +219,8 @@ impl Octo {
         let stored = self
             .read_names()
             .map_err(|error| Error::ReadBack(Written::Names, Box::new(error)))?;
-        check_stored(Written::Names, names.as_report(), stored.as_report())
+        check_stored(Written::Names, names.as_report(), stored.as_report())?;
+        Ok(())
     }
 
     pub fn save(&mut self) -> Result<(), Error> {
@@ -311,33 +294,5 @@ impl OctoBulk {
                 tr("unexpected answer to the device query"),
             )
         })
-    }
-}
-
-fn check_stored(report: Written, sent: &[u8], stored: &[u8]) -> Result<(), Error> {
-    let differing_bytes = sent.iter().zip(stored).filter(|(a, b)| a != b).count();
-    if differing_bytes == 0 {
-        Ok(())
-    } else {
-        Err(Error::NotStored {
-            report,
-            differing_bytes,
-        })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_report_that_reads_back_differently_is_an_error_naming_how_much() {
-        match check_stored(Written::Settings, &[1, 2, 3, 4], &[1, 9, 3, 8]) {
-            Err(Error::NotStored {
-                report: Written::Settings,
-                differing_bytes: 2,
-            }) => {}
-            other => panic!("unexpected result: {other:?}"),
-        }
     }
 }

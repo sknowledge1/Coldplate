@@ -1,4 +1,3 @@
-use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -9,37 +8,9 @@ use coldplate_proto::d5next::{
     NAMES_REPORT_ID, NAMES_REPORT_LEN, Names, SAVE_REPORT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
     STATUS_REPORT_ID, Settings, USB_PRODUCT_ID, USB_VENDOR_ID,
 };
-use coldplate_proto::report::ReportError;
 
+use crate::error::{Error, Written, check_stored};
 use crate::hidraw::{self, Hidraw};
-
-#[derive(Debug)]
-pub enum Error {
-    Io(io::Error),
-    Unsent(io::Error),
-    NoStatus,
-    Report(ReportError),
-    Names(ReportError),
-}
-
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Io(error) | Self::Unsent(error) => write!(f, "{error}"),
-            Self::NoStatus => f.write_str("the D5 NEXT sent no status report in time"),
-            Self::Report(error) => write!(f, "{error}"),
-            Self::Names(error) => write!(f, "{error}"),
-        }
-    }
-}
-
-impl std::error::Error for Error {}
-
-impl From<io::Error> for Error {
-    fn from(error: io::Error) -> Self {
-        Self::Io(error)
-    }
-}
 
 pub struct D5Next {
     hid: Hidraw,
@@ -128,7 +99,7 @@ impl D5Next {
         loop {
             let start = Instant::now();
             let Some(left) = until.checked_duration_since(start) else {
-                return Err(Error::NoStatus);
+                return Err(Error::NoStatus("D5 NEXT"));
             };
             match self
                 .hid
@@ -137,7 +108,7 @@ impl D5Next {
                 Some(report) if report.first() == Some(&STATUS_REPORT_ID) => {
                     return Ok((report, earliest));
                 }
-                Some(report) if report.is_empty() => return Err(Error::NoStatus),
+                Some(report) if report.is_empty() => return Err(Error::NoStatus("D5 NEXT")),
                 Some(_) => {}
                 None => earliest = start,
             }
@@ -173,7 +144,7 @@ impl D5Next {
                 Some(_) => {}
             }
         }
-        Err(Error::NoStatus)
+        Err(Error::NoStatus("D5 NEXT"))
     }
 
     pub fn read_settings_report(&self) -> Result<Vec<u8>, Error> {
@@ -188,12 +159,8 @@ impl D5Next {
         check: &dyn Fn() -> io::Result<()>,
     ) -> Result<(), Error> {
         self.send_once(settings.as_report(), check)?;
-        if self.read_settings()? != *settings {
-            return Err(io::Error::other(tr(
-                "The D5 NEXT settings read back differ from the write.",
-            ))
-            .into());
-        }
+        let stored = self.read_settings()?;
+        check_stored(Written::Settings, settings.as_report(), stored.as_report())?;
         Ok(())
     }
 
@@ -213,7 +180,7 @@ impl D5Next {
         let report = self
             .hid
             .get_feature_report(NAMES_REPORT_ID, NAMES_REPORT_LEN)?;
-        Names::from_report(&report).map_err(Error::Names)
+        Ok(Names::from_report(&report)?)
     }
 
     pub fn write_names(
@@ -222,11 +189,8 @@ impl D5Next {
         check: &dyn Fn() -> io::Result<()>,
     ) -> Result<(), Error> {
         self.send_once(names.as_report(), check)?;
-        if self.read_names()? != *names {
-            return Err(
-                io::Error::other(tr("The D5 NEXT names read back differ from the write.")).into(),
-            );
-        }
+        let stored = self.read_names()?;
+        check_stored(Written::Names, names.as_report(), stored.as_report())?;
         Ok(())
     }
 
@@ -239,6 +203,6 @@ impl D5Next {
     }
 
     pub fn read_settings(&self) -> Result<Settings, Error> {
-        Settings::from_report(&self.read_settings_report()?).map_err(Error::Report)
+        Ok(Settings::from_report(&self.read_settings_report()?)?)
     }
 }
