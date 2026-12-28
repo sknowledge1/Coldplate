@@ -244,21 +244,23 @@ impl Quadros {
 }
 
 #[test]
-fn a_quadro_pump_asks_only_before_it_could_slow_down() {
+fn a_quadro_pump_slows_down_without_a_question_and_a_fan_below_20_percent_asks_once() {
     use coldplate_proto::quadro::{NameSlot, Names};
 
-    let mut names = Names::from_report(&empty(NAMES_REPORT_ID, NAMES_REPORT_LEN)).unwrap();
     let fan = Fan::from_number(1).unwrap();
-    names.set(NameSlot::Fan(fan), "Pump").unwrap();
-    let mut settings = settings();
-    settings.set(Setting::Mode(fan), 0).unwrap();
-    let held = quadro::Held {
-        settings: Some(settings),
-        names: Some(names),
-    };
-    for (ask, questions) in [(power(5000), 0), (hold(5000), 0), (power(3000), 1)] {
-        let edit = held.edit(&ask).unwrap();
-        assert_eq!(held.checks(&edit).unwrap().len(), questions);
+    for (name, asked) in [("Pump", 0), ("Rear", 1)] {
+        let mut names = Names::from_report(&empty(NAMES_REPORT_ID, NAMES_REPORT_LEN)).unwrap();
+        names.set(NameSlot::Fan(fan), name).unwrap();
+        let mut settings = settings();
+        settings.set(Setting::Mode(fan), 0).unwrap();
+        let held = quadro::Held {
+            settings: Some(settings),
+            names: Some(names),
+        };
+        for (ask, questions) in [(hold(5000), 0), (power(3000), 0), (power(1000), asked)] {
+            let edit = held.edit(&ask).unwrap();
+            assert_eq!(held.checks(&edit).unwrap().len(), questions, "{name}");
+        }
     }
 }
 

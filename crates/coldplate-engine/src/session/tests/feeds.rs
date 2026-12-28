@@ -684,7 +684,8 @@ fn a_value_that_home_assistant_can_switch_by_profile_stays_away_from_an_aquaero(
 }
 
 #[test]
-fn a_marked_pump_keeps_the_multiplier_and_offset_it_reads_until_a_confirmation() {
+fn a_marked_pump_changes_the_multiplier_and_offset_it_reads_only_with_the_confirmation_the_page_sends()
+ {
     use super::asks::{ask, mark};
 
     let mut f = fixture();
@@ -709,17 +710,14 @@ fn a_marked_pump_keeps_the_multiplier_and_offset_it_reads_until_a_confirmation()
 
     for (scale, offset) in [(0.5, 0.0), (0.5, -10.0)] {
         let before = kept(&f);
-        let asked = ask(&mut f, edit(scale, offset));
-        assert!(asked.question[0].contains("pump output 1"));
         let older = format!(
             r#"{{"type":"set-software-sensor-scale","sensor":1,"scale":{scale},"offset":{offset}}}"#
         );
         let refused = handle(&mut f, serde_json::from_str(&older).unwrap()).reply;
         assert!(matches!(&refused[..], [Event::Failed { .. }]));
         assert_eq!(kept(&f), before);
-        let mut confirmed = crate::web::PageAsk::from(edit(scale, offset));
-        confirmed.pump_edit = asked.pump_edit;
-        f.session.asked(confirmed, Some(&mut f.port), f.start);
+        let done = ask(&mut f, edit(scale, offset));
+        assert_eq!(done.outcome.reply, [Event::Done]);
         assert_eq!(kept(&f), (scale, offset));
     }
 

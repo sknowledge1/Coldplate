@@ -12,12 +12,10 @@ For OCTO curves and targets, use **Never go below the minimum**.
 Presets and fallback ignore that minimum. At 0 % some pumps stop
 and others run at full speed.
 
-The window applies an edit to an OCTO pump at once, as for any fan. The
-web page asks before an edit slows a marked pump or a fan it follows.
-The offset of the temperature sensor they use counts too.
-So do the multiplier, offset and data source of the software sensor
-they use. Taking the source away asks nothing at a fallback of 100 %.
-Both ask about an immediate risk at the signal output.
+The window and the web page apply an edit to a pump at once, as for any
+fan, even if it slows or stops the pump. Both ask about an immediate risk
+at the signal output, and before you load a profile that makes a marked
+pump run slower.
 If a change needs a newer version, [update](#updates), then close
 every Coldplate window or command. Reload any open web page.
 
@@ -264,7 +262,6 @@ With a Windows VM, use [the recorder](../CONTRIBUTING.md#with-a-windows-vm) inst
   Any later change on the fan pages ends it, also one to another fan.
 - Under **Controller override**, choose the gear to check offsets and
   scales. Choose **Apply the Override** after editing or resetting them.
-  The web page asks first if that could slow a marked pump.
   Close the dialog to discard the edits. The sliders link inputs. On a
   power preset the input offset also changes the output. Reset offsets
   to 0 and scales to 1 to remove their effect.
@@ -465,10 +462,9 @@ It changes these settings:
 | Others | Readings only |
 
 The page asks before the first change to a device other than the OCTO,
-because these writes have not been tested on real hardware. It asks every
-time you change a pump so that it could slow down, on the OCTO too. As in
-the window, it does not ask when a rule, a hotkey or an input value slows
-a pump. Until you reload the page it remembers your answers about fans.
+because these writes have not been tested on real hardware. It also asks
+before a QUADRO fan could run below 20 %, in case a pump is connected.
+Until you reload the page it remembers your answers about fans.
 Charts of these devices begin when the page opens.
 If several OCTOs are connected, the page controls the one that is open
 and names the others under **Sensors**.

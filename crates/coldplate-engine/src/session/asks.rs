@@ -2,13 +2,9 @@ use std::time::Instant;
 
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::octo::EditReview;
-use coldplate_ipc::pumps::{
-    Marks, Toggle, affected_pump, confirm_feed, follows_set_power, reads_set_power,
-};
+use coldplate_ipc::pumps::{Marks, Toggle, confirm_feed, follows_set_power, reads_set_power};
 use coldplate_ipc::{Deed, Event, FanOverride, Request, SettingChange, WebPage, is_pump};
-use coldplate_proto::octo::{
-    Fan, FanMode, NameSlot, Override, Setting, Settings, alarms_raised_at_once,
-};
+use coldplate_proto::octo::{Fan, FanMode, NameSlot, Override, Setting, alarms_raised_at_once};
 use serde::Deserialize;
 
 use super::undo::{Holds, Undo};
@@ -17,8 +13,6 @@ use crate::web::PageAsk;
 use crate::{curve, fans};
 
 const MOST_PROFILE_NAME: usize = 40;
-const OVERRIDE: &str = "override";
-const SOURCE: &str = "source";
 const PROFILE: &str = "profile";
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -165,7 +159,6 @@ pub struct Asked {
     pub question: Vec<String>,
     pub switches: Option<u8>,
     pub unmark: Option<String>,
-    pub pump_edit: Option<String>,
     pub alarm_edit: Option<String>,
     pub undo: Option<u64>,
 }
@@ -177,16 +170,6 @@ impl Asked {
             ..Self::default()
         }
     }
-}
-
-fn only_raises(before: &Settings, changes: &[SettingChange]) -> bool {
-    changes.iter().all(|change| match change.name.parse() {
-        Ok(setting @ Setting::PowerPreset(fan)) => {
-            before.mode(fan) == FanMode::PowerPreset && change.value >= before.get(setting)
-        }
-        Ok(setting @ Setting::Mode(_)) => change.value == before.get(setting),
-        _ => false,
-    })
 }
 
 pub(super) fn changes_of(changes: &[(Setting, i32)]) -> Request {
@@ -306,7 +289,6 @@ impl Session {
     fn web_edit(
         &self,
         changes: Vec<SettingChange>,
-        pump_edit: Option<String>,
         alarm_edit: Option<String>,
     ) -> Result<Request, Box<Asked>> {
         let refused = |message| Box::new(Asked::refused(message));
@@ -324,37 +306,17 @@ impl Session {
             &self.pump_mark_list(),
             status,
         );
-        let asks_for_pump = !review.pumps.is_empty() && !only_raises(&device.settings, &changes);
-        if !review.needed() && pump_edit.is_none() && alarm_edit.is_none() {
+        if !review.needed() && alarm_edit.is_none() {
             return Ok(Request::SetSettings { changes });
         }
-        let code = |kind: &str| {
-            let bytes = serde_json::to_vec(&(kind, self.octo_connection, &review))
-                .map_err(|error| refused(error.to_string()))?;
-            let hash = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, &bytes);
-            Ok::<_, Box<Asked>>(coldplate_ipc::hex::encode(hash.as_ref()))
-        };
-        let pumps = code("pump")?;
-        let alarms = code("alarm")?;
-        if pump_edit.as_ref().is_some_and(|shown| shown != &pumps)
-            || alarm_edit.as_ref().is_some_and(|shown| shown != &alarms)
-        {
+        let bytes = serde_json::to_vec(&("alarm", self.octo_connection, &review))
+            .map_err(|error| refused(error.to_string()))?;
+        let hash = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, &bytes);
+        let alarms = coldplate_ipc::hex::encode(hash.as_ref());
+        if alarm_edit.as_ref().is_some_and(|shown| shown != &alarms) {
             return Err(refused(tr(
                 "The OCTO or its alarm risks changed. Check the settings and review the change again.",
             )));
-        }
-        if asks_for_pump && pump_edit.is_none() {
-            return Err(Box::new(Asked {
-                question: review
-                    .pumps
-                    .iter()
-                    .copied()
-                    .filter_map(Fan::from_number)
-                    .map(affected_pump)
-                    .collect(),
-                pump_edit: Some(pumps),
-                ..Asked::default()
-            }));
         }
         if !review.alarms.is_empty() && alarm_edit.is_none() {
             let risks = alarms_raised_at_once(&device.settings, &after, status);
@@ -626,21 +588,6 @@ impl Session {
         }
     }
 
-    fn pump_question(&self, request: &Request) -> Option<(&'static str, Vec<String>)> {
-        match request {
-            Request::SetOverride { fan, settings, .. } => {
-                let fan = Fan::from_number(usize::from(*fan))?;
-                let pump = self.slowed_by_override(fan, settings)?;
-                Some((OVERRIDE, vec![affected_pump(pump)]))
-            }
-            Request::SetSoftwareSensor { .. } | Request::SetSoftwareSensorScale { .. } => {
-                let lines = self.slowed_by_feed(request);
-                (!lines.is_empty()).then_some((SOURCE, lines))
-            }
-            _ => None,
-        }
-    }
-
     fn slowed_by_feed(&self, request: &Request) -> Vec<String> {
         let Some(device) = self.device.as_ref() else {
             return Vec::new();
@@ -821,21 +768,7 @@ impl Session {
             Ok(found) => found,
             Err(asked) => return (*asked, None),
         };
-        let shown = ask.pump_edit.as_deref();
-        if let Some((kind, question)) = requests
-            .iter()
-            .filter_map(|request| self.pump_question(request))
-            .find(|(kind, _)| shown != Some(*kind))
-        {
-            let asked = Asked {
-                question,
-                pump_edit: Some(kind.into()),
-                ..Asked::default()
-            };
-            return (asked, None);
-        }
-        let shown = shown.map(str::to_owned);
-        let answered = |kind| shown.as_deref() == Some(kind);
+        let answered = ask.pump_edit.as_deref() == Some(PROFILE);
         let back = requests
             .iter()
             .map(|request| self.way_back(request))
@@ -846,10 +779,10 @@ impl Session {
             ..Asked::default()
         };
         for mut request in requests {
-            confirm_feed(&mut request, answered(SOURCE));
+            confirm_feed(&mut request, true);
             let request = match request {
                 Request::SetSettings { changes } => {
-                    match self.web_edit(changes, ask.pump_edit.clone(), ask.alarm_edit.clone()) {
+                    match self.web_edit(changes, ask.alarm_edit.clone()) {
                         Ok(edit) => edit,
                         Err(asked) => return (*asked, None),
                     }
@@ -857,7 +790,7 @@ impl Session {
                 Request::SetOverride { fan, settings, .. } => Request::SetOverride {
                     fan,
                     settings,
-                    confirmed: answered(OVERRIDE),
+                    confirmed: true,
                 },
                 Request::SwitchProfile {
                     profile,
@@ -865,11 +798,11 @@ impl Session {
                     put_back,
                 } => Request::SwitchProfile {
                     profile,
-                    alarm_now: alarm_now || answered(PROFILE),
+                    alarm_now: alarm_now || answered,
                     put_back,
                 },
                 Request::SwitchGlobalProfile { profile, again, .. } => {
-                    let ask = !answered(PROFILE);
+                    let ask = !answered;
                     Request::SwitchGlobalProfile {
                         profile,
                         again,

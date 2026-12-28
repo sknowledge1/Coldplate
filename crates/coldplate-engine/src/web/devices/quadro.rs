@@ -53,16 +53,6 @@ fn curve_changes(fan: Fan, now: &[(i32, i32)], wanted: &[(i32, i32)]) -> Vec<Set
     changes
 }
 
-fn only_raises(before: &Settings, changed: &SettingChange) -> bool {
-    match changed.name.parse() {
-        Ok(setting @ Setting::PowerPreset(fan)) => {
-            before.get(Setting::Mode(fan)) == 0 && changed.value >= before.get(setting)
-        }
-        Ok(setting @ Setting::Mode(_)) => changed.value == before.get(setting),
-        _ => false,
-    }
-}
-
 impl Held {
     pub fn take(&mut self, event: &Event) -> Result<(), String> {
         let unknown = |_| tr("Coldplate does not recognise these QUADRO settings.");
@@ -187,28 +177,14 @@ impl Held {
         };
         let before = self.settings()?;
         let shown = preview(before, changes)?;
-        let slower = !changes.iter().all(|change| only_raises(before, change));
         let mut checks = Vec::new();
+        let mut found = false;
         for fan in Fan::all() {
+            let low =
+                shown.low && shown.outputs.contains(&fan) || shown.source_risks.contains(&fan);
             let name = self.name(NameSlot::Fan(fan));
-            let affected = shown.outputs.contains(&fan);
-            let low = shown.low && affected || shown.source_risks.contains(&fan);
-            let pump = is_pump(None, &name);
-            if pump && low {
-                // i18n: a question on the web page; {0} is the name of a pump output
-                let line = trf(
-                    "{0} could stop or run below 20 %. Check that the pump will keep running.",
-                    &[&name],
-                );
-                checks.push(Check::now(line));
-            } else if pump && affected && slower {
-                // i18n: a question on the web page; {0} is the name of an output
-                let line = trf(
-                    "This change affects {0}. Check that the pump will keep running.",
-                    &[&name],
-                );
-                checks.push(Check::now(line));
-            } else if low {
+            found |= low;
+            if low && !is_pump(None, &name) {
                 // i18n: a question on the web page; {0} is the name of an output
                 let line = trf(
                     "{0} could stop or run below 20 %. Make sure that no pump is connected to it.",
@@ -217,7 +193,7 @@ impl Held {
                 checks.push(Check::once(format!("fan{}", fan.number()), line));
             }
         }
-        if shown.low && checks.is_empty() {
+        if shown.low && !found {
             checks.push(Check::now(tr(
                 "These changes could stop a pump or run it below 20 %. Check the affected outputs.",
             )));
