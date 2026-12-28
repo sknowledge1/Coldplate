@@ -102,3 +102,7 @@ tubemeter or multiswitch.
 The aquaero 4 reports its active profile at
 [`0x082`](aquaero-protocol.md#aquaero-4). Coldplate never sends the
 reported commands 107 (load a profile) or 108 (copy it).
+
+The [aquaero 4 flow settings](aquaero-protocol.md#aquaero-4-flow-settings)
+need comparison with the display and both pulse counts on a real unit.
+Keep the second input’s reading hidden until its scale is known.

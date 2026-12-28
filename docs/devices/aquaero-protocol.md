@@ -349,6 +349,7 @@ For its 376-byte output see [changing an aquaero 4](#changing-an-aquaero-4).
 |---|---|
 | `0x000`, `0x02C`, `0x037` | Names of fans 1–4, flow and sensors 1–6, 11 bytes each. The device name at `0x079` has 9. They end at the first zero. `E1` ä, `E2` ß, `E4` µ, `EF` ö, `F5` ü. |
 | `0x082` | Active profile, one byte. 0 means Profile 1 and 1 means Profile 2. |
+| `0x08D`, `0x08F` | Fan 4’s pulse count and the flow input’s impulses per litre. See [flow settings](#aquaero-4-flow-settings). |
 | `0x0BA` | Sensors of fans 1–4, one byte each. The low four bits hold the first sensor, the high four the second. 0–5 are sensors 1–6, 15 is none, 6–14 are **open**. Reported by aquaero-info alone. |
 | `0x0BE` | Fixed speeds of fans 1–4 in rpm |
 | `0x0C6` | Set power of fans 1–4, one byte each, 255 is 100 %. A setting, not a measured output. Whether it follows automatic control is **open**. |
@@ -368,6 +369,24 @@ For its 376-byte output see [changing an aquaero 4](#changing-an-aquaero-4).
 | `0x1F9` | Firmware name, 6 bytes |
 | `0x200`, `0x202`, `0x206` | System, firmware and hardware version, each divided by 100 |
 | `0x208` | Serial number, two words |
+
+### aquaero 4 flow settings
+
+The June 2009 manual describes these settings in sections 9.4–9.6.
+Only aquaero-info gives the bits at `0x0D2`. Bit 0 clear means l/h.
+With it set, the display uses l/min. Whether the number at `0x1C2`
+changes unit too is **open**. The window shows any set bits 2–15
+as one hexadecimal value alongside the known settings.
+
+With bit 1 set, the second sensor takes its name from `0x021` and
+its impulses per litre from `0x08D`. The manual calls for fixed power
+on output 4 (both low bits at `0x0D0` set) and 100 % (`0x0C9` is 255).
+The scale of its reading at `0x1C0` and the meaning of zero impulses
+on either input are **open**.
+
+The service takes both counts and the mode from the same status report.
+An older service omits the optional flow settings. Opening **Sensors**
+sends no output report.
 
 ### aquaero 4 alarms
 
