@@ -6,10 +6,10 @@ use std::time::{Duration, Instant};
 use coldplate_i18n::tr;
 
 use coldplate_proto::d5next::{
-    NAMES_REPORT_ID, NAMES_REPORT_LEN, Names, ReportError, SAVE_REPORT, SETTINGS_REPORT_ID,
-    SETTINGS_REPORT_LEN, STATUS_REPORT_ID, Settings, Status, USB_PRODUCT_ID, USB_VENDOR_ID,
+    NAMES_REPORT_ID, NAMES_REPORT_LEN, Names, SAVE_REPORT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
+    STATUS_REPORT_ID, Settings, Status, USB_PRODUCT_ID, USB_VENDOR_ID,
 };
-use coldplate_proto::octo::NamesError;
+use coldplate_proto::report::ReportError;
 
 use crate::hidraw::{self, Hidraw};
 
@@ -19,7 +19,7 @@ pub enum Error {
     Unsent(io::Error),
     NoStatus,
     Report(ReportError),
-    Names(NamesError),
+    Names(ReportError),
 }
 
 impl fmt::Display for Error {

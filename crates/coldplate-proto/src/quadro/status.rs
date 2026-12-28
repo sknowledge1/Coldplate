@@ -1,4 +1,5 @@
-use super::{Fan, ParseError, STATUS_REPORT_ID, SoftwareSensor, Temperature, TemperatureSensor};
+use super::{Fan, STATUS_REPORT_ID, SoftwareSensor, Temperature, TemperatureSensor};
+use crate::report::{ReportError, check_at_least};
 
 const SERIAL_OFFSET: usize = 0x03;
 use crate::catalogue::quadro::STATUS_FIRMWARE_OFFSET as FIRMWARE_OFFSET;
@@ -51,19 +52,8 @@ impl Status {
             && self.profile == other.profile
     }
 
-    pub fn parse(report: &[u8]) -> Result<Self, ParseError> {
-        if report.len() < STATUS_REPORT_MIN_LEN {
-            return Err(ParseError::TooShort {
-                minimum: STATUS_REPORT_MIN_LEN,
-                found: report.len(),
-            });
-        }
-        if report[0] != STATUS_REPORT_ID {
-            return Err(ParseError::WrongReportId {
-                expected: STATUS_REPORT_ID,
-                found: report[0],
-            });
-        }
+    pub fn parse(report: &[u8]) -> Result<Self, ReportError> {
+        check_at_least(report, STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN)?;
         let u16_at = |offset: usize| u16::from_be_bytes([report[offset], report[offset + 1]]);
         let sensor = |offset: usize| {
             let raw = u16_at(offset) as i16;

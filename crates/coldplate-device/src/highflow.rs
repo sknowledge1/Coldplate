@@ -6,11 +6,10 @@ use std::time::{Duration, Instant};
 
 use coldplate_i18n::tr;
 use coldplate_proto::highflow::{
-    NAMES_REPORT_ID, NAMES_REPORT_LEN, Names, ParseError, SAVE_REPORT, SETTINGS_REPORT_ID,
-    SETTINGS_REPORT_LEN, STATUS_REPORT_ID, Settings, SettingsError, Status, USB_PRODUCT_ID,
-    USB_VENDOR_ID, VOLUME_RESET_REPORT,
+    NAMES_REPORT_ID, NAMES_REPORT_LEN, Names, SAVE_REPORT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
+    STATUS_REPORT_ID, Settings, Status, USB_PRODUCT_ID, USB_VENDOR_ID, VOLUME_RESET_REPORT,
 };
-use coldplate_proto::octo::NamesError;
+use coldplate_proto::report::ReportError;
 use coldplate_proto::versions::{Look, of_firmware};
 
 use crate::hidraw::{self, Hidraw};
@@ -23,9 +22,9 @@ const READ_BACK_DELAY: Duration = Duration::from_millis(500);
 pub enum Error {
     Io(io::Error),
     NoStatus,
-    Status(ParseError),
-    Settings(SettingsError),
-    Names(NamesError),
+    Status(ReportError),
+    Settings(ReportError),
+    Names(ReportError),
     NotStored {
         report: Written,
         differing_bytes: usize,

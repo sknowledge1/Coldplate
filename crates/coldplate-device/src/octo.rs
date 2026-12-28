@@ -5,14 +5,15 @@ use std::thread;
 use std::time::Duration;
 
 use coldplate_proto::octo::{
-    DEVICE_QUERY, DeviceInfo, LedController, NAMES_REPORT_ID, NAMES_REPORT_LEN, Names, NamesError,
-    OVERRIDE_CHANNELS, Override, ParseError, SAVE_REPORT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
-    Settings, SettingsError, SoftwareSensor, SoftwareSensorValue, Status, USB_PRODUCT_ID,
-    USB_VENDOR_ID, override_packet, software_sensor_packet, sound_packet,
+    DEVICE_QUERY, DeviceInfo, LedController, NAMES_REPORT_ID, NAMES_REPORT_LEN, Names,
+    OVERRIDE_CHANNELS, Override, SAVE_REPORT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Settings,
+    SoftwareSensor, SoftwareSensorValue, Status, USB_PRODUCT_ID, USB_VENDOR_ID, override_packet,
+    software_sensor_packet, sound_packet,
 };
 
 use coldplate_i18n::{tr, trf, trn};
 use coldplate_proto::hid_descriptor::{self, ReportKind};
+use coldplate_proto::report::ReportError;
 use coldplate_proto::versions::{FIRST_RUNNING, NotRunning};
 
 use crate::hidraw::{self, Hidraw};
@@ -30,9 +31,9 @@ const READ_BACK_DELAY: Duration = crate::hidraw::CONTROL_SPACING;
 pub enum Error {
     Io(io::Error),
     NoStatus,
-    Status(ParseError),
-    Settings(SettingsError),
-    Names(NamesError),
+    Status(ReportError),
+    Settings(ReportError),
+    Names(ReportError),
     Write(Written, io::Error),
     ReadBack(Written, Box<Error>),
     NotStored {

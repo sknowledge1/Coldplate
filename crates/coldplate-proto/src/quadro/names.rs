@@ -1,14 +1,15 @@
 use std::fmt;
 use std::str::FromStr;
 
-use coldplate_i18n::{tr, trf, trn};
+use coldplate_i18n::trf;
 
-use super::settings::{STRUCTURE_VERSION, STRUCTURE_VERSION_OFFSET};
+use super::settings::STRUCTURE_VERSION;
 use super::{
     Fan, LedController, MAX_NAME_LEN, NAMES_REPORT_ID, NAMES_REPORT_LEN, NameError, SoftwareSensor,
     TemperatureSensor,
 };
-use crate::checksum::{report_checksum_is_valid, seal_report};
+use crate::checksum::seal_report;
+use crate::report::{ReportError, check_sealed};
 
 const FIRST_SLOT: usize = 0x003;
 const SLOT_LEN: usize = 24;
@@ -108,39 +109,6 @@ impl FromStr for NameSlot {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NamesError {
-    WrongLength { expected: usize, found: usize },
-    WrongReportId { expected: u8, found: u8 },
-    WrongChecksum,
-    UnknownStructure { found: u16 },
-}
-
-impl fmt::Display for NamesError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::WrongLength { expected, found } => f.write_str(&trn(
-                "expected a names report of {n} byte, found {0}",
-                "expected a names report of {n} bytes, found {0}",
-                *expected,
-                &[found],
-            )),
-            Self::WrongReportId { expected, found } => f.write_str(&trf(
-                "expected report ID {0}, found {1}",
-                &[&format!("{expected:#04x}"), &format!("{found:#04x}")],
-            )),
-            Self::WrongChecksum => f.write_str(&tr("the names report has a wrong checksum")),
-            // i18n: {0} and {1} are numbers
-            Self::UnknownStructure { found } => f.write_str(&trf(
-                "the names use structure version {0}, but only version {1} is understood",
-                &[found, &STRUCTURE_VERSION],
-            )),
-        }
-    }
-}
-
-impl std::error::Error for NamesError {}
-
 #[derive(Clone, PartialEq, Eq)]
 pub struct Names {
     report: Vec<u8>,
@@ -153,29 +121,13 @@ impl fmt::Debug for Names {
 }
 
 impl Names {
-    pub fn from_report(report: &[u8]) -> Result<Self, NamesError> {
-        if report.len() != NAMES_REPORT_LEN {
-            return Err(NamesError::WrongLength {
-                expected: NAMES_REPORT_LEN,
-                found: report.len(),
-            });
-        }
-        if report[0] != NAMES_REPORT_ID {
-            return Err(NamesError::WrongReportId {
-                expected: NAMES_REPORT_ID,
-                found: report[0],
-            });
-        }
-        if !report_checksum_is_valid(report) {
-            return Err(NamesError::WrongChecksum);
-        }
-        let structure = u16::from_be_bytes([
-            report[STRUCTURE_VERSION_OFFSET],
-            report[STRUCTURE_VERSION_OFFSET + 1],
-        ]);
-        if structure != STRUCTURE_VERSION {
-            return Err(NamesError::UnknownStructure { found: structure });
-        }
+    pub fn from_report(report: &[u8]) -> Result<Self, ReportError> {
+        check_sealed(
+            report,
+            NAMES_REPORT_ID,
+            &[NAMES_REPORT_LEN],
+            Some(STRUCTURE_VERSION),
+        )?;
         Ok(Self {
             report: report.to_vec(),
         })
@@ -211,6 +163,7 @@ impl Names {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::checksum::report_checksum_is_valid;
 
     fn blank() -> Vec<u8> {
         let mut report = vec![0u8; NAMES_REPORT_LEN];
@@ -255,9 +208,9 @@ mod tests {
         let mut other = blank();
         other[2] = 0x02;
         seal_report(&mut other);
-        assert_eq!(
+        assert!(matches!(
             Names::from_report(&other),
-            Err(NamesError::UnknownStructure { found: 2 })
-        );
+            Err(ReportError::UnknownStructure { found: 2, .. })
+        ));
     }
 }

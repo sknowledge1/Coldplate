@@ -1,12 +1,9 @@
-use std::fmt;
-
-use coldplate_i18n::trn;
-
 use super::{
     FAN_COUNT, FIRST_STRIP_CHANNEL, OVERRIDE_CHANNELS, Override, SOFTWARE_SENSOR_COUNT,
     STATUS_FIRMWARE_OFFSET as FIRMWARE_OFFSET, STATUS_REPORT_ID, STATUS_REPORT_LEN, STRIP_COUNT,
     TEMP_SENSOR_COUNT,
 };
+use crate::report::{ReportError, check_at_least};
 
 const SERIAL_OFFSET: usize = 0x03;
 const HARDWARE_OFFSET: usize = 0x07;
@@ -37,34 +34,6 @@ const ALARMS_NOW_OFFSET: usize = 0x137;
 const ALARMS_SEEN_OFFSET: usize = 0x13B;
 
 const SENSOR_ABSENT: i16 = 0x7FFF;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ParseError {
-    WrongReportId { expected: u8, found: u8 },
-    WrongLength { expected: usize, found: usize },
-    TooShort { minimum: usize, found: usize },
-}
-
-impl fmt::Display for ParseError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::WrongReportId { expected, found } => {
-                write!(f, "expected report ID {expected:#04x}, found {found:#04x}")
-            }
-            Self::WrongLength { expected, found } => {
-                write!(f, "expected a report of {expected} bytes, found {found}")
-            }
-            Self::TooShort { minimum, found } => f.write_str(&trn(
-                "expected a report of at least {n} byte, found {0}",
-                "expected a report of at least {n} bytes, found {0}",
-                *minimum,
-                &[found],
-            )),
-        }
-    }
-}
-
-impl std::error::Error for ParseError {}
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct FanStatus {
@@ -181,19 +150,8 @@ impl Status {
         })
     }
 
-    pub fn parse(report: &[u8]) -> Result<Self, ParseError> {
-        if report.len() < STATUS_REPORT_LEN {
-            return Err(ParseError::TooShort {
-                minimum: STATUS_REPORT_LEN,
-                found: report.len(),
-            });
-        }
-        if report[0] != STATUS_REPORT_ID {
-            return Err(ParseError::WrongReportId {
-                expected: STATUS_REPORT_ID,
-                found: report[0],
-            });
-        }
+    pub fn parse(report: &[u8]) -> Result<Self, ReportError> {
+        check_at_least(report, STATUS_REPORT_ID, STATUS_REPORT_LEN)?;
 
         let mut temperatures = [None; TEMP_SENSOR_COUNT];
         for (index, slot) in temperatures.iter_mut().enumerate() {

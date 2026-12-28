@@ -561,20 +561,25 @@ mod tests {
     }
 
     #[test]
-    fn an_alarm_is_missing_during_silence_and_after_unplugging() {
+    fn alarms_and_the_active_profile_clear_during_silence_and_after_unplugging() {
         let mut watch = watch(&["1-2"]);
         let mut report = made_up(FIRST);
+        report[0x082] = 1;
         report[0x1D8..0x1DA].copy_from_slice(&0x8010u16.to_be_bytes());
         accept(&mut watch, "1-2", &report);
         assert_eq!(value(&watch, "12345-00001", "alarms"), Some(1600));
+        assert_eq!(described(&watch, "1-2").aquaero4.unwrap().profile, Some(1));
         silent(&mut watch, "1-2");
         assert_eq!(value(&watch, "12345-00001", "alarms"), None);
         assert!(described(&watch, "1-2").aquaero4.unwrap().alarms.is_none());
+        assert_eq!(described(&watch, "1-2").aquaero4.unwrap().profile, None);
         accept(&mut watch, "1-2", &made_up(FIRST));
         assert_eq!(value(&watch, "12345-00001", "alarms"), Some(0));
+        assert_eq!(described(&watch, "1-2").aquaero4.unwrap().profile, Some(0));
         watch.look(&[], true);
         assert!(values(&watch).is_empty());
         assert!(described(&watch, "1-2").aquaero4.unwrap().alarms.is_none());
+        assert_eq!(described(&watch, "1-2").aquaero4.unwrap().profile, None);
     }
 
     #[test]
@@ -611,6 +616,7 @@ mod tests {
         let mut watch = watch(&["1-2"]);
         let mut report = made_up(FIRST);
         accept(&mut watch, "1-2", &report);
+        assert_eq!(described(&watch, "1-2").aquaero4.unwrap().profile, Some(0));
         let before = watch.state();
         report[0x1CC] = 1;
         report[0x173] = 1;
@@ -619,6 +625,22 @@ mod tests {
         report[0x082] = 1;
         hear(&mut watch, "1-2", &report);
         assert!(before != watch.state());
+        assert_eq!(described(&watch, "1-2").aquaero4.unwrap().profile, Some(1));
+    }
+
+    #[test]
+    fn an_unknown_profile_leaves_the_readings_available() {
+        for number in [2, 255] {
+            let mut watch = watch(&["1-2"]);
+            let mut report = made_up(FIRST);
+            accept(&mut watch, "1-2", &report);
+            report[0x082] = number;
+            hear(&mut watch, "1-2", &report);
+            let seen = described(&watch, "1-2");
+            assert!(seen.reading.is_empty());
+            assert_eq!(seen.aquaero4.unwrap().profile, Some(number));
+            assert_eq!(value(&watch, "12345-00001", "temp1"), Some(2870));
+        }
     }
 
     #[test]

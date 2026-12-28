@@ -7,9 +7,9 @@ use std::time::{Duration, Instant};
 use coldplate_i18n::tr;
 use coldplate_proto::farbwerk360::{
     SAVE_REPORT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN,
-    Settings, SettingsError, Status, USB_PRODUCT_ID, USB_VENDOR_ID,
+    Settings, Status, USB_PRODUCT_ID, USB_VENDOR_ID,
 };
-use coldplate_proto::octo::ParseError;
+use coldplate_proto::report::ReportError;
 use coldplate_proto::versions::{Look, of_firmware};
 
 use crate::hidraw::{self, Hidraw};
@@ -22,8 +22,8 @@ const READ_BACK_DELAY: Duration = crate::hidraw::CONTROL_SPACING;
 pub enum Error {
     Io(io::Error),
     NoStatus,
-    Status(ParseError),
-    Settings(SettingsError),
+    Status(ReportError),
+    Settings(ReportError),
     NotStored { differing_bytes: usize },
 }
 

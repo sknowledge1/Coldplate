@@ -1,42 +1,12 @@
 pub use crate::catalogue::aquastream_ultimate::{
     STATUS_REPORT_ID, STATUS_REPORT_LEN, USB_PRODUCT_ID,
 };
-use std::fmt;
-
-use coldplate_i18n::{trf, trn};
+use crate::report::{ReportError, check};
 
 pub use crate::devices::USB_VENDOR_ID;
 pub const FIRMWARE_OFFSET: usize = 0x0D;
 
 const NO_VALUE: u16 = 0x7FFF;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ParseError {
-    WrongReportId(u8),
-    WrongLength(usize),
-}
-
-impl fmt::Display for ParseError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::WrongReportId(found) => f.write_str(&trf(
-                "expected report ID {0}, found {1}",
-                &[
-                    &format!("{STATUS_REPORT_ID:#04x}"),
-                    &format!("{found:#04x}"),
-                ],
-            )),
-            Self::WrongLength(found) => f.write_str(&trn(
-                "expected a status report of {n} byte, found {0}",
-                "expected a status report of {n} bytes, found {0}",
-                STATUS_REPORT_LEN,
-                &[found],
-            )),
-        }
-    }
-}
-
-impl std::error::Error for ParseError {}
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ChannelStatus {
@@ -75,13 +45,8 @@ impl Status {
         format!("{:05}-{:05}", self.serial.0, self.serial.1)
     }
 
-    pub fn parse(report: &[u8]) -> Result<Self, ParseError> {
-        if report.len() != STATUS_REPORT_LEN {
-            return Err(ParseError::WrongLength(report.len()));
-        }
-        if report[0] != STATUS_REPORT_ID {
-            return Err(ParseError::WrongReportId(report[0]));
-        }
+    pub fn parse(report: &[u8]) -> Result<Self, ReportError> {
+        check(report, STATUS_REPORT_ID, &[STATUS_REPORT_LEN])?;
         let word = |offset: usize| u16::from_be_bytes([report[offset], report[offset + 1]]);
         let reading = |offset| Some(word(offset)).filter(|&raw| raw != NO_VALUE);
         let temperature = |offset| reading(offset).map(|v| v as i16).filter(|&v| v != i16::MIN);
@@ -171,14 +136,20 @@ mod tests {
     #[test]
     fn only_the_recorded_report_id_and_length_are_accepted() {
         let mut report = recorded_fields().to_vec();
-        assert_eq!(
+        assert!(matches!(
             Status::parse(&report[..103]),
-            Err(ParseError::WrongLength(103))
-        );
+            Err(ReportError::WrongLength { found: 103, .. })
+        ));
         report[0] = 2;
-        assert_eq!(Status::parse(&report), Err(ParseError::WrongReportId(2)));
+        assert!(matches!(
+            Status::parse(&report),
+            Err(ReportError::WrongReportId { found: 2, .. })
+        ));
         report[0] = 1;
         report.push(0);
-        assert_eq!(Status::parse(&report), Err(ParseError::WrongLength(105)));
+        assert!(matches!(
+            Status::parse(&report),
+            Err(ReportError::WrongLength { found: 105, .. })
+        ));
     }
 }

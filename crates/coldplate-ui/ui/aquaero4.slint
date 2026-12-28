@@ -82,6 +82,45 @@ export component Aquaero4Aquabus inherits VerticalLayout {
     }
 }
 
+export component Aquaero4Profiles inherits VerticalLayout {
+    in property <int> profile;
+    in property <length> room;
+    spacing: Theme.panel-gap;
+
+    if root.profile == 0: DeviceStatus {
+        text: @tr("Update the Coldplate service to see the active profile.");
+    }
+    if root.profile > 0: Panel {
+        title: @tr("Profile Selection");
+        for index in 2: Line {
+            label-width: min(190px, root.room * 0.45);
+            // i18n: {0} is 1 or 2, the number of a profile on the aquaero 4
+            label: @tr("Profile {0}", index + 1);
+            Label {
+                horizontal-stretch: 1;
+                color: Theme.accent-line;
+                text: root.profile == index + 1 ? @tr("Active") : "";
+            }
+        }
+        if root.profile > 2: Warning {
+            // i18n: {0} is the unexpected profile number reported by the aquaero 4
+            text: @tr("The aquaero reports an unknown profile ({0}).", root.profile);
+        }
+        Label {
+            text: @tr("The aquaero keeps two sets of settings for its fans and sensors. Switching can also change alarms, the relay and the display.");
+        }
+        Label {
+            text: @tr("To switch, choose Load Profile 1 or Load Profile 2 on the aquaero under Profile Settings.");
+        }
+        Warning {
+            text: @tr("Fans and connected pumps can slow down or stop. The relay can turn this computer off. Unsaved changes may be lost.");
+        }
+    }
+    DeviceStatus {
+        text: @tr("Coldplate cannot switch the profile. This page is untested on real hardware.");
+    }
+}
+
 export component Aquaero4Controllers inherits VerticalLayout {
     in property <OtherDevice> device;
     in property <length> room;

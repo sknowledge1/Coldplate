@@ -1,9 +1,10 @@
 pub use crate::catalogue::leakshield::{STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN, USB_PRODUCT_ID};
 use std::fmt;
 
-use coldplate_i18n::{trf, trn};
+use coldplate_i18n::trf;
 
 use crate::checksum::crc16_usb;
+use crate::report::{ReportError, check_at_least};
 
 pub use crate::devices::USB_VENDOR_ID;
 
@@ -41,31 +42,6 @@ const RESERVOIR_VOLUME_OFFSET: usize = 313;
 
 const NO_VALUE: u16 = 0x7FFF;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ParseError {
-    WrongReportId { expected: u8, found: u8 },
-    TooShort { needed: usize, found: usize },
-}
-
-impl fmt::Display for ParseError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::WrongReportId { expected, found } => f.write_str(&trf(
-                "expected report ID {0}, found {1}",
-                &[&format!("{expected:#04x}"), &format!("{found:#04x}")],
-            )),
-            Self::TooShort { needed, found } => f.write_str(&trn(
-                "expected a report of at least {n} byte, found {0}",
-                "expected a report of at least {n} bytes, found {0}",
-                *needed,
-                &[found],
-            )),
-        }
-    }
-}
-
-impl std::error::Error for ParseError {}
-
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Status {
     pub serial: (u16, u16),
@@ -98,19 +74,8 @@ impl Status {
             .then(|| ((filled * 10_000 + capacity / 2) / capacity) as u16)
     }
 
-    pub fn parse(report: &[u8]) -> Result<Self, ParseError> {
-        if report.len() < STATUS_REPORT_MIN_LEN {
-            return Err(ParseError::TooShort {
-                needed: STATUS_REPORT_MIN_LEN,
-                found: report.len(),
-            });
-        }
-        if report[0] != STATUS_REPORT_ID {
-            return Err(ParseError::WrongReportId {
-                expected: STATUS_REPORT_ID,
-                found: report[0],
-            });
-        }
+    pub fn parse(report: &[u8]) -> Result<Self, ReportError> {
+        check_at_least(report, STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN)?;
         let u16_at = |offset: usize| u16::from_be_bytes([report[offset], report[offset + 1]]);
         let i16_at = |offset: usize| u16_at(offset) as i16;
         let given = |offset: usize| Some(u16_at(offset)).filter(|&raw| raw != NO_VALUE);

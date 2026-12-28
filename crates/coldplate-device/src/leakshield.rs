@@ -6,9 +6,10 @@ use std::time::{Duration, Instant};
 
 use coldplate_i18n::{tr, trf};
 use coldplate_proto::leakshield::{
-    FEED_ENDPOINT, FEED_LEN, ParseError, STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN, Status,
-    USB_PRODUCT_ID, USB_VENDOR_ID,
+    FEED_ENDPOINT, FEED_LEN, STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN, Status, USB_PRODUCT_ID,
+    USB_VENDOR_ID,
 };
+use coldplate_proto::report::ReportError;
 
 use crate::hidraw::{self, Hidraw};
 use crate::usbfs;
@@ -19,7 +20,7 @@ const FEED_TIMEOUT: Duration = Duration::from_millis(1000);
 pub enum Error {
     Io(io::Error),
     NoStatus,
-    Status(ParseError),
+    Status(ReportError),
 }
 
 impl fmt::Display for Error {

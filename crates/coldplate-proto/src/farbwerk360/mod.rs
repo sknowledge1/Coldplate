@@ -10,7 +10,7 @@ pub use crate::octo::TemperatureSensor;
 pub use settings::{
     CONTROLLER_COUNT, CONTROLLER_LEDS, Controller, Difference, EFFECTS, FIRST_LED_LIMIT, LedField,
     PALETTE_COLOURS, PARAMETER_COUNT, PARAMETER_LIMIT, ParseSettingError, ParseValueError, Route,
-    STRIP_COUNT, STRIP_LEDS, SetError, Setting, Settings, SettingsError,
+    STRIP_COUNT, STRIP_LEDS, SetError, Setting, Settings,
 };
 pub use status::{SOFTWARE_SENSOR_COUNT, Status, TEMP_SENSOR_COUNT};
 

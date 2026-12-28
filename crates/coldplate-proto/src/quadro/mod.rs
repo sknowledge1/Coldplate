@@ -13,15 +13,15 @@ mod status;
 mod templates;
 
 pub use bulk::{SoftwareValues, software_sensor_packet};
-pub use names::{NameSlot, Names, NamesError, ParseNameSlotError};
+pub use names::{NameSlot, Names, ParseNameSlotError};
 pub use rgbpx::{LedField, Lighting, SingleColour};
 pub use setting::{Kind, ParseSettingError, Setting};
-pub use settings::{Difference, Settings, SettingsError, ValueError};
+pub use settings::{Difference, Settings, ValueError};
 pub use status::{FanStatus, Status};
 pub use templates::Template;
 
 pub use crate::octo::{
-    Coolant, CurvePoint, FlowSensorChoice, FlowSensorType, MAX_NAME_LEN, NameError, ParseError,
+    Coolant, CurvePoint, FlowSensorChoice, FlowSensorType, MAX_NAME_LEN, NameError,
     ParseValueError, SoftwareSensor, Temperature, TemperatureSensor,
 };
 

@@ -348,7 +348,7 @@ For its 376-byte output see [changing an aquaero 4](#changing-an-aquaero-4).
 | Offset | Field |
 |---|---|
 | `0x000`, `0x02C`, `0x037` | Names of fans 1–4, flow and sensors 1–6, 11 bytes each. The device name at `0x079` has 9. They end at the first zero. `E1` ä, `E2` ß, `E4` µ, `EF` ö, `F5` ü. |
-| `0x082` | Active profile, 0 or 1 |
+| `0x082` | Active profile, one byte. 0 means Profile 1 and 1 means Profile 2. |
 | `0x0BA` | Sensors of fans 1–4, one byte each. The low four bits hold the first sensor, the high four the second. 0–5 are sensors 1–6, 15 is none, 6–14 are **open**. Reported by aquaero-info alone. |
 | `0x0BE` | Fixed speeds of fans 1–4 in rpm |
 | `0x0C6` | Set power of fans 1–4, one byte each, 255 is 100 %. A setting, not a measured output. Whether it follows automatic control is **open**. |
@@ -435,6 +435,9 @@ The list and warning travel in an optional field. No bus command is sent.
 The report has no checksum. Coldplate drops any other length, a clock out of
 range and an unprintable firmware name. It accepts a unit after two reports in
 a row that agree. Serial number and firmware name must match and the profile be valid.
+After that, an unknown profile leaves the readings available. The window
+shows the byte plus one and marks neither profile active. An older service
+that omits the byte cannot tell the window which profile is active.
 Temperatures above 150 °C show no reading. That limit is Coldplate's own.
 
 Still needed is a read-only report beside the display of a real unit, with one

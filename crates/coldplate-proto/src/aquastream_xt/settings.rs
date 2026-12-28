@@ -1,40 +1,9 @@
-use std::fmt;
-
 use coldplate_i18n::{tr, tr_later, trf};
+
+use crate::report::{ReportError, check};
 
 pub use crate::catalogue::aquastream_xt::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LENS};
 pub const SETTINGS_REQUEST_LEN: usize = 67;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SettingsError {
-    WrongReportId(u8),
-    WrongLength(usize),
-}
-
-impl fmt::Display for SettingsError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::WrongReportId(found) => f.write_str(&trf(
-                "expected report ID {0}, found {1}",
-                &[
-                    &format!("{SETTINGS_REPORT_ID:#04x}"),
-                    &format!("{found:#04x}"),
-                ],
-            )),
-            Self::WrongLength(found) => f.write_str(&trf(
-                "expected an aquastream XT settings report of {0}, {1} or {2} bytes, found {3}. Coldplate shows only the lengths it knows.",
-                &[
-                    &SETTINGS_REPORT_LENS[0],
-                    &SETTINGS_REPORT_LENS[1],
-                    &SETTINGS_REPORT_LENS[2],
-                    found,
-                ],
-            )),
-        }
-    }
-}
-
-impl std::error::Error for SettingsError {}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Section {
@@ -81,13 +50,8 @@ const SPEED_SIGNAL_BITS: [&str; 5] = [
 ];
 
 impl Settings {
-    pub fn parse(report: &[u8]) -> Result<Self, SettingsError> {
-        if !SETTINGS_REPORT_LENS.contains(&report.len()) {
-            return Err(SettingsError::WrongLength(report.len()));
-        }
-        if report[0] != SETTINGS_REPORT_ID {
-            return Err(SettingsError::WrongReportId(report[0]));
-        }
+    pub fn parse(report: &[u8]) -> Result<Self, ReportError> {
+        check(report, SETTINGS_REPORT_ID, &SETTINGS_REPORT_LENS)?;
         Ok(Self {
             report: report.to_vec(),
         })
@@ -364,17 +328,19 @@ mod tests {
         for len in [50, 53, 65, 67] {
             let mut report = CAPTURE.to_vec();
             report.resize(len, 0);
-            assert_eq!(
-                Settings::parse(&report),
-                Err(SettingsError::WrongLength(len))
+            assert!(
+                matches!(Settings::parse(&report), Err(ReportError::WrongLength { found, .. }) if found == len)
             );
         }
-        assert_eq!(Settings::parse(&[]), Err(SettingsError::WrongLength(0)));
+        assert!(matches!(
+            Settings::parse(&[]),
+            Err(ReportError::WrongLength { found: 0, .. })
+        ));
         let mut wrong = CAPTURE;
         wrong[0] = 0x04;
-        assert_eq!(
+        assert!(matches!(
             Settings::parse(&wrong),
-            Err(SettingsError::WrongReportId(0x04))
-        );
+            Err(ReportError::WrongReportId { found: 0x04, .. })
+        ));
     }
 }
