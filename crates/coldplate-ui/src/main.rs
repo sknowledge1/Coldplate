@@ -454,6 +454,8 @@ fn hear(heard: shortcuts::Heard) {
                     .window()
                     .dispatch_event(slint::platform::WindowEvent::CloseRequested);
             }
+            Heard::Action(Action::Help | Action::Settings)
+                if !window.global::<Octo>().get_alarm_question().is_empty() => {}
             Heard::Action(action) => controller.borrow_mut().act(action),
             Heard::Captured(binding) => controller.borrow_mut().captured(binding),
             Heard::Zoom(steps) => controller.borrow_mut().zoom_by(steps),
