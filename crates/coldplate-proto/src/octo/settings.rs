@@ -202,9 +202,11 @@ impl Settings {
 
 #[cfg(test)]
 mod tests {
+    use super::super::Kind;
     use super::super::index::{CurvePoint, TemperatureSensor};
     use super::super::rgbpx::LedField;
     use super::*;
+    use crate::checksum::assert_writes_only;
 
     fn blank() -> Settings {
         let mut report = vec![0u8; SETTINGS_REPORT_LEN];
@@ -212,6 +214,37 @@ mod tests {
         report[2] = STRUCTURE_VERSION as u8;
         seal_report(&mut report);
         Settings::from_report(&report).unwrap()
+    }
+
+    fn ones() -> Settings {
+        let zeros = blank();
+        let mut report = vec![0xFFu8; SETTINGS_REPORT_LEN];
+        report[..3].copy_from_slice(&zeros.as_report()[..3]);
+        seal_report(&mut report);
+        Settings::from_report(&report).unwrap()
+    }
+
+    #[test]
+    fn a_setting_writes_only_its_own_bits() {
+        for setting in Setting::all() {
+            let bits = match setting.kind() {
+                Kind::Switch => 1,
+                _ => 8 * setting.layout().span().1,
+            };
+            for value in (0..=0xFFFF).filter(|&v| setting.accepts(v)).take(2) {
+                let (mut on_zeros, mut on_ones) = (blank(), ones());
+                on_zeros.set(setting, value).unwrap();
+                on_ones.set(setting, value).unwrap();
+                assert_eq!(on_zeros.get(setting), value, "{setting}");
+                assert_eq!(on_ones.get(setting), value, "{setting}");
+                assert_writes_only(
+                    bits,
+                    on_zeros.as_report(),
+                    on_ones.as_report(),
+                    format_args!("{setting} = {value}"),
+                );
+            }
+        }
     }
 
     fn with_bytes(offset: usize, bytes: &[u8]) -> Settings {

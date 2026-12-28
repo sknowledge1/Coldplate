@@ -217,9 +217,9 @@ impl Settings {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{CurvePoint, Fan, TemperatureSensor};
+    use super::super::{CurvePoint, Fan, Kind, LedField, TemperatureSensor, Template};
     use super::*;
-    use crate::checksum::report_checksum_is_valid;
+    use crate::checksum::{assert_writes_only, report_checksum_is_valid};
 
     fn blank() -> Settings {
         let mut report = vec![0u8; SETTINGS_REPORT_LEN];
@@ -227,6 +227,68 @@ mod tests {
         report[1..3].copy_from_slice(&[0x00, 0x03]);
         seal_report(&mut report);
         Settings::from_report(&report).unwrap()
+    }
+
+    fn ones() -> Settings {
+        let zeros = blank();
+        let mut report = vec![0xFFu8; SETTINGS_REPORT_LEN];
+        report[..3].copy_from_slice(&zeros.as_report()[..3]);
+        seal_report(&mut report);
+        Settings::from_report(&report).unwrap()
+    }
+
+    #[test]
+    fn a_setting_writes_only_its_own_bits() {
+        for setting in Setting::all()
+            .into_iter()
+            .filter(|setting| !matches!(setting, Setting::Led(..)))
+        {
+            let bits = match setting.kind() {
+                Kind::Switch => 1,
+                _ => 8 * setting.layout().span().1,
+            };
+            for value in (0..=0xFFFF).filter(|&v| setting.accepts(v)).take(2) {
+                let (mut on_zeros, mut on_ones) = (blank(), ones());
+                on_zeros.set(setting, value).unwrap();
+                on_ones.set(setting, value).unwrap();
+                assert_eq!(on_zeros.get(setting), value, "{setting}");
+                assert_eq!(on_ones.get(setting), value, "{setting}");
+                assert_writes_only(
+                    bits,
+                    on_zeros.as_report(),
+                    on_ones.as_report(),
+                    format_args!("{setting} = {value}"),
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_strip_switch_is_stored_the_other_way_round() {
+        assert_eq!(blank().get(Setting::LedStripsEnabled), 1);
+        assert_writes(Setting::LedStripsEnabled, 0, 0x18C, &[0x02]);
+    }
+
+    #[test]
+    fn a_light_switch_writes_only_its_own_bit() {
+        for led in LedController::all() {
+            for field in [LedField::Fade, LedField::Blink, LedField::BySource] {
+                let setting = Setting::Led(led, field);
+                for value in [0, 1] {
+                    let mut written = [0, 0xFFFF].map(|flags| {
+                        let mut record = Template::Switch.record();
+                        record.flags = flags;
+                        blank().with_led(led, &record)
+                    });
+                    for settings in &mut written {
+                        settings.set(setting, value).unwrap();
+                        assert_eq!(settings.get(setting), value, "{setting}");
+                    }
+                    let [zeros, ones] = written.map(|settings| settings.led(led).flags);
+                    assert_eq!((!(zeros ^ ones)).count_ones(), 1, "{setting} = {value}");
+                }
+            }
+        }
     }
 
     fn fan(number: usize) -> Fan {
