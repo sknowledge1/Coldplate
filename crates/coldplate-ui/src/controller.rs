@@ -121,7 +121,6 @@ enum Awaiting {
     Play,
     Query(u32),
     AccountTest(coldplate_ipc::AccountKind, String),
-    PageValues,
     HomeAssistant,
     Pairing,
     Lighting,
@@ -1959,7 +1958,6 @@ impl Controller {
                 }
                 self.host_sensors = sensors;
                 self.overview_inventory_changed();
-                self.follow_renamed_sensors();
                 self.refresh_static();
                 if self
                     .seen
@@ -2294,7 +2292,6 @@ impl Controller {
                     self.account_test_refused(kind, name, message);
                 }
             }
-            Some(Awaiting::PageValues) => self.page_values_answered(),
             Some(Awaiting::HomeAssistant) => {
                 if failure.is_some() {
                     self.home_assistant_refused();

@@ -265,7 +265,6 @@ pub(super) struct PagesState {
     page_settings: Rc<VecModel<PropRow>>,
     service_takes_values: bool,
     values_sent: Option<Vec<PageValues>>,
-    values_unanswered: usize,
 }
 
 fn color(colour: Colour) -> Color {
@@ -429,7 +428,6 @@ impl PagesState {
             page_settings: Rc::default(),
             service_takes_values: false,
             values_sent: None,
-            values_unanswered: 0,
         };
         pages.set_pages(ModelRc::from(state.page_model.clone()));
         pages.set_page_settings(ModelRc::from(state.page_settings.clone()));
@@ -1823,33 +1821,6 @@ impl Controller {
             .min(self.pages.pages.len().saturating_sub(1))
     }
 
-    pub(super) fn follow_renamed_sensors(&mut self) {
-        if self.pages.values_unanswered > 0 {
-            return;
-        }
-        let current: Vec<&str> = self
-            .host_sensors
-            .iter()
-            .map(|sensor| sensor.id.as_str())
-            .collect();
-        let rename = |id: &str| {
-            let bare = id.strip_prefix("host/")?;
-            (!current.contains(&bare))
-                .then(|| coldplate_engine::host::renamed(id, &current))
-                .flatten()
-        };
-        let Ok(mut pages) = serde_json::to_value(&self.pages.pages) else {
-            return;
-        };
-        if !coldplate_engine::host::rename_in_json(&mut pages, &rename) {
-            return;
-        }
-        if let Ok(pages) = serde_json::from_value(pages) {
-            self.pages.pages = pages;
-            self.save_pages();
-        }
-    }
-
     fn save_pages(&mut self) {
         if let Err(error) = self.pages.save() {
             self.problem(&trf("Cannot save the overview pages: {0}", &[&error]));
@@ -1860,12 +1831,7 @@ impl Controller {
     pub(super) fn service_takes_page_values(&mut self, takes: bool) {
         self.pages.service_takes_values = takes;
         self.pages.values_sent = None;
-        self.pages.values_unanswered = 0;
         self.send_page_values();
-    }
-
-    pub(super) fn page_values_answered(&mut self) {
-        self.pages.values_unanswered = self.pages.values_unanswered.saturating_sub(1);
     }
 
     fn send_page_values(&mut self) {
@@ -1897,9 +1863,8 @@ impl Controller {
                 Request::SetPageValues {
                     pages: values.clone(),
                 },
-                Awaiting::PageValues,
+                Awaiting::Other,
             );
-            self.pages.values_unanswered += 1;
             self.pages.values_sent = Some(values);
         }
     }
