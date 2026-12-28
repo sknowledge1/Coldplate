@@ -5,7 +5,7 @@ use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use coldplate_device::aquaero::{Aquaero, AquaeroListener, Error, status_interface, unique_status};
+use coldplate_device::aquaero::{Aquaero, Error, status_interface, unique_status};
 use coldplate_device::hidraw;
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{AquaeroStatus, HostSensorInfo};
@@ -246,7 +246,7 @@ fn listen(found: &hidraw::Found, stop: &AtomicBool, latest: &Latest, problem: &P
         say(changed());
         return;
     }
-    let mut device = match AquaeroListener::open(node) {
+    let mut device = match Aquaero::open_for_service(node, false) {
         Ok(device) => device,
         Err(error) => {
             say(hidraw::open_refused(

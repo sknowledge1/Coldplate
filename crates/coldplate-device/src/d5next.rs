@@ -7,7 +7,7 @@ use coldplate_i18n::tr;
 
 use coldplate_proto::d5next::{
     NAMES_REPORT_ID, NAMES_REPORT_LEN, Names, SAVE_REPORT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
-    STATUS_REPORT_ID, Settings, Status, USB_PRODUCT_ID, USB_VENDOR_ID,
+    STATUS_REPORT_ID, Settings, USB_PRODUCT_ID, USB_VENDOR_ID,
 };
 use coldplate_proto::report::ReportError;
 
@@ -104,12 +104,6 @@ impl D5Next {
         })
     }
 
-    pub fn open_read_write(path: impl Into<PathBuf>) -> io::Result<Self> {
-        Ok(Self {
-            hid: Hidraw::open_direct(path)?,
-        })
-    }
-
     pub fn open_for_service(path: impl Into<PathBuf>, write: bool) -> io::Result<Self> {
         Ok(Self {
             hid: Hidraw::open_for_service(path, write)?,
@@ -180,10 +174,6 @@ impl D5Next {
             }
         }
         Err(Error::NoStatus)
-    }
-
-    pub fn read_status(&mut self, timeout: Duration) -> Result<Status, Error> {
-        Status::parse(&self.read_status_report(timeout)?).map_err(Error::Report)
     }
 
     pub fn read_settings_report(&self) -> Result<Vec<u8>, Error> {

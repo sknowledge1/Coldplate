@@ -73,7 +73,7 @@ impl FarbwerkUsb {
         if status.firmware < versions::FIRST_RUNNING {
             return Err(trf("Wait for the {0} to finish starting.", &[&"farbwerk"]));
         }
-        if status.serial == (0, 0) || status.serial_number() != serial {
+        if status.serial_number() != serial {
             return Err(tr(
                 "The serial numbers in the farbwerk status report and on USB differ.",
             ));
