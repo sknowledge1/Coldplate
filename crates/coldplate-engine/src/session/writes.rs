@@ -187,10 +187,10 @@ impl Session {
     ) -> Result<Settings, String> {
         let mut settings = before.clone();
         for change in changes {
-            let setting: Setting = change
+            let setting = change
                 .name
-                .parse()
-                .map_err(|error: coldplate_proto::octo::ParseSettingError| error.to_string())?;
+                .parse::<Setting>()
+                .map_err(|error| error.to_string())?;
             settings
                 .set(setting, change.value)
                 .map_err(|error| error.to_string())?;

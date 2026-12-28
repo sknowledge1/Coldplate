@@ -7,8 +7,8 @@ use coldplate_i18n::trf;
 use super::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, TemperatureSensor};
 use crate::checksum::seal_report;
 use crate::octo::{
-    self, Effect, brightness_byte, format_decimal, index_type, numbered, numbered_index,
-    parse_decimal,
+    self, Effect, UnknownSetting, brightness_byte, format_decimal, index_type, numbered,
+    numbered_index, parse_decimal,
 };
 use crate::report::{ReportError, check_sealed};
 
@@ -274,19 +274,8 @@ impl fmt::Display for Setting {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ParseSettingError(String);
-
-impl fmt::Display for ParseSettingError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "the farbwerk 360 has no setting called {:?}", self.0)
-    }
-}
-
-impl std::error::Error for ParseSettingError {}
-
 impl FromStr for Setting {
-    type Err = ParseSettingError;
+    type Err = UnknownSetting;
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         let parts: Vec<&str> = text.split('.').collect();
@@ -316,7 +305,7 @@ impl FromStr for Setting {
                 .map(|(controller, field)| Self::Led(controller, field)),
             _ => None,
         };
-        setting.ok_or_else(|| ParseSettingError(text.to_string()))
+        setting.ok_or_else(|| UnknownSetting(text.to_string()))
     }
 }
 
