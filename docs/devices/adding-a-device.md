@@ -60,6 +60,8 @@ Both change what Coldplate says or reads.
    [poweradjust 3](poweradjust3-protocol.md) and
    [USB flow meters](highflow-usb-protocol.md) require feature requests.
    Check the meter's product name too.
+   Add the device to the list in
+   [boards.rs](../../crates/coldplate-engine/src/boards.rs).
 4. Plan writable support in an issue using the
    [service design](https://github.com/sknowledge1/Coldplate/issues/224).
    Test writes against a `Port` stand-in. List each new write function in

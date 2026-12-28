@@ -6,6 +6,7 @@ use coldplate_device::hidraw::{self, Found, Hidraw};
 use coldplate_ipc::i18n::{tr_later, trf};
 use coldplate_ipc::{HostSensorInfo, Unit};
 
+use crate::boards::Board;
 use crate::readings::{Family, SpeedInput};
 
 pub(crate) const STALE: Duration = Duration::from_secs(10);
@@ -244,7 +245,30 @@ pub(crate) struct Watch<R: Report> {
 }
 
 impl<R: Report> Watch<R> {
-    pub fn look(&mut self, nodes: &[Found], devices: &[Found], on: bool) -> bool {
+    pub fn fresh_for_feed(&self, product: u16, serial: &str) -> bool {
+        product == R::PRODUCT
+            && self.readers.get(serial).is_some_and(|r| {
+                !r.feed_gap
+                    && r.last.elapsed() <= FEED_AGE
+                    && r.status
+                        .as_ref()
+                        .is_some_and(|s| s.firmware() >= coldplate_proto::versions::FIRST_RUNNING)
+            })
+    }
+
+    pub fn feed_sampled(&mut self) {
+        for reader in self.readers.values_mut() {
+            reader.feed_gap = false;
+        }
+    }
+}
+
+impl<R: Report + Table> Board for Watch<R> {
+    fn product(&self) -> u16 {
+        R::PRODUCT
+    }
+
+    fn look(&mut self, nodes: &[Found], devices: &[Found], on: bool) -> bool {
         let mut old = std::mem::take(&mut self.readers);
         self.problems.clear();
         for device in devices.iter().filter(|d| on && d.product_id == R::PRODUCT) {
@@ -276,24 +300,7 @@ impl<R: Report> Watch<R> {
         true
     }
 
-    pub fn fresh_for_feed(&self, product: u16, serial: &str) -> bool {
-        product == R::PRODUCT
-            && self.readers.get(serial).is_some_and(|r| {
-                !r.feed_gap
-                    && r.last.elapsed() <= FEED_AGE
-                    && r.status
-                        .as_ref()
-                        .is_some_and(|s| s.firmware() >= coldplate_proto::versions::FIRST_RUNNING)
-            })
-    }
-
-    pub fn feed_sampled(&mut self) {
-        for reader in self.readers.values_mut() {
-            reader.feed_gap = false;
-        }
-    }
-
-    pub fn problem(&self, serial: &str) -> String {
+    fn problem(&self, serial: &str) -> String {
         self.readers
             .get(serial)
             .map(|r| &r.problem)
@@ -302,7 +309,7 @@ impl<R: Report> Watch<R> {
             .unwrap_or_default()
     }
 
-    pub fn invalidate(&mut self) {
+    fn invalidate(&mut self) {
         for reader in self.readers.values_mut() {
             let listed = reader.listed;
             *reader = Reader::new(&reader.found);
@@ -310,7 +317,7 @@ impl<R: Report> Watch<R> {
         }
     }
 
-    pub fn poll(&mut self, now: Instant) -> bool {
+    fn poll(&mut self, now: Instant) -> bool {
         let mut changed = false;
         for reader in self.readers.values_mut() {
             let previous = reader.problem.clone();
@@ -325,14 +332,13 @@ impl<R: Report> Watch<R> {
         }
         changed
     }
-}
 
-impl<R: Report + Table> Watch<R> {
-    pub fn sensors(&self) -> impl Iterator<Item = HostSensorInfo> + '_ {
-        self.listed.iter().flat_map(|serial| sensors::<R>(serial))
+    fn sensors(&self) -> Vec<HostSensorInfo> {
+        let listed = self.listed.iter();
+        listed.flat_map(|serial| sensors::<R>(serial)).collect()
     }
 
-    pub fn sample(&mut self, host: &mut Vec<Option<i64>>, speeds: &mut Vec<SpeedInput>) {
+    fn sample(&mut self, values: &mut Vec<Option<i64>>, speeds: &mut Vec<SpeedInput>) {
         for serial in &self.listed {
             let mut reader = self.readers.get_mut(serial);
             let fresh = reader
@@ -341,7 +347,7 @@ impl<R: Report + Table> Watch<R> {
             let status = reader.and_then(|reader| reader.current());
             for row in status.map_or_else(|| R::default().rows(), R::rows) {
                 let value = row.value.filter(|_| status.is_some());
-                host.push(value);
+                values.push(value);
                 if row.key.ends_with("/speed") {
                     let rpm = value.filter(|_| fresh);
                     speeds.push(SpeedInput::new(
@@ -396,7 +402,7 @@ mod tests {
         reader.accept(status, Instant::now());
         assert!(watch.look(&nodes, &nodes, true));
 
-        let ids: Vec<_> = watch.sensors().map(|sensor| sensor.id).collect();
+        let ids: Vec<_> = watch.sensors().into_iter().map(|s| s.id).collect();
         let mut sampled = || {
             let (mut host, mut speeds) = (Vec::new(), Vec::new());
             watch.sample(&mut host, &mut speeds);
