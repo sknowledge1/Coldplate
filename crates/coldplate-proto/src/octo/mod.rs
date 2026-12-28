@@ -16,6 +16,7 @@ mod settings;
 mod status;
 
 pub use crate::devices::valid_serial;
+pub use crate::names::{MAX_NAME_LEN, NameError};
 pub use alarm::{AlarmRisk, alarm_settings_differ, alarms_raised_at_once, output_differs};
 pub use backup::{Backup, BackupError, BackupPart};
 pub use bulk::{
@@ -26,7 +27,7 @@ pub use bulk::{
 pub use flow::{Coolant, FlowSensorChoice, FlowSensorType};
 pub(crate) use index::index_type;
 pub use index::{CurvePoint, Fan, LedController, SoftwareSensor, TemperatureSensor};
-pub use names::{MAX_NAME_LEN, NameError, NameSlot, Names, ParseNameSlotError};
+pub use names::{NameSlot, Names};
 pub(crate) use rgbpx::FieldLayout;
 pub use rgbpx::{
     COLOUR_COUNT, CONTROLLERS_PER_STRIP, CURVE_LIMIT, ColourList, Curve, Effect,

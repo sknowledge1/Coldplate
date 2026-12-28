@@ -18,6 +18,7 @@ pub mod hid_descriptor;
 pub mod highflow;
 pub mod highflow_usb;
 pub mod leakshield;
+mod names;
 pub mod octo;
 pub mod poweradjust3;
 pub mod quadro;

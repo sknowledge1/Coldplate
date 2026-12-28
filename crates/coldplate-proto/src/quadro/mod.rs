@@ -13,7 +13,7 @@ mod status;
 mod templates;
 
 pub use bulk::{SoftwareValues, software_sensor_packet};
-pub use names::{NameSlot, Names, ParseNameSlotError};
+pub use names::{NameSlot, Names};
 pub use rgbpx::{LedField, Lighting, SingleColour};
 pub use setting::{Kind, ParseSettingError, Setting};
 pub use settings::{Difference, Settings, ValueError};
