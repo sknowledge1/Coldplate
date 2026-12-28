@@ -44,3 +44,14 @@ impl D5Display {
         self
     }
 }
+
+impl FlowSetup {
+    pub fn fill_rows_of(mut self, shown: &Self) -> Self {
+        fill(&shown.fields, &mut self.fields, same_setting);
+        fill(&shown.points, &mut self.points, |_, _| true);
+        fill(&shown.alarms, &mut self.alarms, |old, row| {
+            same_setting(&old.enabled, &mut row.enabled) && same_setting(&old.limit, &mut row.limit)
+        });
+        self
+    }
+}
