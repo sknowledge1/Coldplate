@@ -9,13 +9,13 @@ use coldplate_device::feature_status::FeatureStatus;
 use coldplate_device::hidraw::Found;
 use coldplate_ipc::aquastream_xt::{Edit, folder};
 use coldplate_ipc::i18n::{tr, tr_later};
-use coldplate_ipc::{Event, HostSensorInfo, Unit, hex};
+use coldplate_ipc::{Event, Unit, hex};
 use coldplate_proto::aquastream_xt::{Settings, Status, USB_PRODUCT_ID};
 
 use crate::feature_status::Worker;
-use crate::readings::{Family, SpeedInput, serial_id};
+use crate::readings::Family;
 use crate::reviews::{Devices, Operation};
-use crate::usb_readings::{self, Report, STALE};
+use crate::usb_readings::{self, Report, Row, STALE, Table};
 
 impl Report for Status {
     type Feeder = ();
@@ -105,54 +105,15 @@ fn channels(s: &Status) -> [(&'static str, &'static str, Unit, Option<i64>); 11]
     ]
 }
 
-pub fn sensors(serial: &str) -> impl Iterator<Item = HostSensorInfo> + use<> {
-    let source = Family::AQUASTREAM_XT.source(serial);
-    channels(&Status::default())
-        .into_iter()
-        .map(move |(key, name, unit, _)| HostSensorInfo {
-            id: format!("{}{key}", source.prefix),
-            name: tr(name),
-            unit,
-            folder: vec![source.folder.clone()],
-        })
-}
+impl Table for Status {
+    const FAMILY: Family = Family::AQUASTREAM_XT;
 
-pub fn values(status: Option<&Status>) -> impl Iterator<Item = Option<i64>> {
-    let live = status.is_some();
-    channels(status.unwrap_or(&Status::default()))
-        .into_iter()
-        .map(move |(_, _, _, value)| value.filter(|_| live))
+    fn rows(&self) -> Vec<Row> {
+        channels(self).map(Row::from).into()
+    }
 }
 
 pub(crate) type Watch = usb_readings::Watch<Status>;
-
-impl Watch {
-    pub fn sensors(&self) -> impl Iterator<Item = HostSensorInfo> + '_ {
-        self.listed.iter().flat_map(|serial| sensors(serial))
-    }
-
-    pub fn sample(&mut self, host: &mut Vec<Option<i64>>, speeds: &mut Vec<SpeedInput>) {
-        for serial in &self.listed {
-            let reader = self.readers.get_mut(serial);
-            let fresh = reader.as_ref().is_some_and(|r| r.fresh);
-            let status = reader.and_then(|r| {
-                r.fresh = false;
-                r.current()
-            });
-            host.extend(values(status));
-            let id = serial_id(serial);
-            for (channel, rpm) in [
-                ("pump", status.and_then(|s| s.pump_rpm)),
-                ("fan", status.and_then(|s| s.fan_rpm)),
-            ] {
-                speeds.push(SpeedInput::new(
-                    format!("host/aquastreamxt/{id}/{channel}/speed"),
-                    rpm.filter(|_| fresh),
-                ));
-            }
-        }
-    }
-}
 
 struct SettingsRead {
     answer: Receiver<change::Answer>,

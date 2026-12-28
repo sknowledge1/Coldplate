@@ -1,13 +1,13 @@
 use coldplate_device::feature_status::FeatureStatus;
 use coldplate_device::hidraw::Found;
 use coldplate_device::highflow_usb::HighFlowUsb;
-use coldplate_ipc::i18n::{tr, tr_later};
-use coldplate_ipc::{HostSensorInfo, Unit};
+use coldplate_ipc::Unit;
+use coldplate_ipc::i18n::tr_later;
 use coldplate_proto::highflow_usb::{Status, USB_PRODUCT_ID};
 
 use crate::feature_status::Worker;
 use crate::readings::Family;
-use crate::usb_readings::{self, Report};
+use crate::usb_readings::{self, Report, Row, Table};
 
 impl Report for Status {
     type Feeder = ();
@@ -54,36 +54,12 @@ fn channels(s: &Status) -> [(&'static str, &'static str, Unit, Option<i64>); 4] 
     ]
 }
 
-pub fn sensors(serial: &str) -> impl Iterator<Item = HostSensorInfo> + use<> {
-    let source = Family::HIGHFLOW_USB.source(serial);
-    channels(&Status::default())
-        .into_iter()
-        .map(move |(key, name, unit, _)| HostSensorInfo {
-            id: format!("{}{key}", source.prefix),
-            name: tr(name),
-            unit,
-            folder: vec![source.folder.clone()],
-        })
-}
+impl Table for Status {
+    const FAMILY: Family = Family::HIGHFLOW_USB;
 
-pub fn values(status: Option<&Status>) -> impl Iterator<Item = Option<i64>> {
-    let live = status.is_some();
-    channels(status.unwrap_or(&Status::default()))
-        .into_iter()
-        .map(move |(_, _, _, value)| value.filter(|_| live))
+    fn rows(&self) -> Vec<Row> {
+        channels(self).map(Row::from).into()
+    }
 }
 
 pub(crate) type Watch = usb_readings::Watch<Status>;
-
-impl Watch {
-    pub fn sensors(&self) -> impl Iterator<Item = HostSensorInfo> + '_ {
-        self.listed.iter().flat_map(|serial| sensors(serial))
-    }
-
-    pub fn sample(&self, host: &mut Vec<Option<i64>>) {
-        for serial in &self.listed {
-            let status = self.readers.get(serial).and_then(|r| r.current());
-            host.extend(values(status));
-        }
-    }
-}

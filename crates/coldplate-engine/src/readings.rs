@@ -101,12 +101,13 @@ impl Family {
         Self { product, key, name }
     }
 
+    pub(crate) fn prefix(&self, serial: &str) -> String {
+        format!("{}/{}/", self.key, serial_id(serial))
+    }
+
     pub fn source(&self, serial: &str) -> Source {
         let code = format!("{:08x}", coldplate_ipc::short_hash(serial));
-        Source::new(
-            format!("{}/{}/", self.key, serial_id(serial)),
-            &trf(self.name, &[&code]),
-        )
+        Source::new(self.prefix(serial), &trf(self.name, &[&code]))
     }
 }
 

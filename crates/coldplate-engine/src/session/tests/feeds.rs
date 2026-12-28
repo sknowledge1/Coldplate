@@ -1,4 +1,5 @@
 use super::*;
+use crate::usb_readings::{sensors, values};
 
 #[test]
 fn a_leakshield_can_receive_d5_pump_speed_and_flow_but_never_the_fan_or_stale_values() {
@@ -22,9 +23,8 @@ fn a_leakshield_can_receive_d5_pump_speed_and_flow_but_never_the_fan_or_stale_va
         flow_decilitres_per_hour: Some(1245),
         ..Default::default()
     };
-    f.session
-        .set_hardware(crate::d5next::sensors(serial).collect());
-    f.session.reading.1 = crate::d5next::values(Some(&pump)).collect();
+    f.session.set_hardware(sensors::<Status>(serial).collect());
+    f.session.reading.1 = values(Some(&pump)).collect();
     let id = crate::readings::serial_id(serial);
     let mut sources = Sources {
         pump: Some(format!("host/d5next/{id}/pump/speed")),
@@ -47,7 +47,7 @@ fn a_leakshield_can_receive_d5_pump_speed_and_flow_but_never_the_fan_or_stale_va
         std::iter::once(crate::aquaero::Slot::Temperature(8)),
     );
     f.session
-        .set_hardware(expansion.chain(crate::d5next::sensors(serial)).collect());
+        .set_hardware(expansion.chain(sensors::<Status>(serial)).collect());
     assert_eq!(
         f.session.leak_values(&sources, &inputs).unwrap(),
         Values {
@@ -55,10 +55,9 @@ fn a_leakshield_can_receive_d5_pump_speed_and_flow_but_never_the_fan_or_stale_va
             flow: Some(1245)
         }
     );
-    f.session
-        .set_hardware(crate::d5next::sensors(serial).collect());
+    f.session.set_hardware(sensors::<Status>(serial).collect());
     pump.flow_decilitres_per_hour = None;
-    f.session.reading.1 = crate::d5next::values(Some(&pump)).collect();
+    f.session.reading.1 = values(Some(&pump)).collect();
     assert!(f.session.leak_values(&sources, &inputs).is_err());
     sources.flow = None;
     sources.pump = Some(format!("host/d5next/{id}/fan/speed"));
@@ -90,8 +89,8 @@ fn leakshield_uses_only_the_chosen_aquastream_even_if_another_has_the_same_seria
             folder: Vec::new(),
         });
     f.session.set_hardware(
-        crate::aquastream::sensors(serial)
-            .chain(crate::aquastream_xt::sensors(serial))
+        sensors::<aquastream::Status>(serial)
+            .chain(sensors::<aquastream_xt::Status>(serial))
             .chain(linux)
             .collect(),
     );
@@ -105,8 +104,8 @@ fn leakshield_uses_only_the_chosen_aquastream_even_if_another_has_the_same_seria
             fan_rpm: Some(1700),
             ..Default::default()
         };
-        crate::aquastream::values(Some(&pump))
-            .chain(crate::aquastream_xt::values(Some(&xt)))
+        values(Some(&pump))
+            .chain(values(Some(&xt)))
             .chain([Some(3100 * 100), Some(100 * 100)])
             .collect::<Vec<_>>()
     };
@@ -163,13 +162,10 @@ fn leakshield_stops_when_the_meter_model_changes_even_with_the_same_serial() {
         unit: Unit::LitrePerHour,
         folder: Vec::new(),
     };
-    f.session.set_hardware(
-        crate::highflow_usb::sensors(serial)
-            .chain([linux])
-            .collect(),
-    );
+    f.session
+        .set_hardware(sensors::<Status>(serial).chain([linux]).collect());
     let sample = |flow| {
-        crate::highflow_usb::values(Some(&Status {
+        values(Some(&Status {
             flow_decilitres_per_hour: flow,
             ..Default::default()
         }))

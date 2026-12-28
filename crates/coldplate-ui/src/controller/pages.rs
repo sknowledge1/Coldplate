@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use coldplate_engine::config::Config;
 use coldplate_engine::readings::Source as DeviceSource;
+use coldplate_engine::usb_readings;
 use coldplate_ipc::i18n::{self, tr, tr_later, tr_static, trc_static, trf};
 use coldplate_ipc::values::{FanValue, Source, ValueInfo};
 use coldplate_ipc::{ControlKind, InputControl, PageValues, Request, SeenDevice, Unit};
@@ -1764,9 +1765,9 @@ impl Controller {
         }
         let label = match (label, family, key) {
             (Some(name), _, _) => name,
-            (None, "ampinel", _) => &coldplate_engine::ampinel::label(key)?,
-            (None, "farbwerk360", _) => &coldplate_engine::farbwerk360::label(key)?,
-            (None, "highflow-next", _) => &coldplate_engine::highflow_next::label(key)?,
+            (None, "ampinel", _) => &usb_readings::label::<ampinel::Status>(key)?,
+            (None, "farbwerk360", _) => &usb_readings::label::<farbwerk360::Status>(key)?,
+            (None, "highflow-next", _) => &usb_readings::label::<highflow::Status>(key)?,
             (None, "aquastreamxt", "pump/max-speed") => &tr("Maximum pump speed"),
             (None, "aquastreamxt", "fan/output") => &tr("Fan output"),
             _ => key,
