@@ -1,11 +1,11 @@
 use coldplate_device::farbwerk_usb::FarbwerkUsb;
 use coldplate_device::hidraw::Found;
-use coldplate_ipc::i18n::{tr, trf};
-use coldplate_ipc::{HostSensorInfo, Unit};
+use coldplate_ipc::Unit;
+use coldplate_ipc::i18n::tr_later;
 use coldplate_proto::farbwerk_usb::{STATUS_REPORT_ID, Status, USB_PRODUCT_ID};
 
-use crate::readings::Source;
-use crate::usb_readings::{self, InputReport, Report};
+use crate::readings::Family;
+use crate::usb_readings::{self, InputReport, Report, Row, Table, numbered};
 
 impl Report for Status {
     type Feeder = ();
@@ -30,68 +30,39 @@ impl InputReport for Status {
     }
 }
 
-pub fn sensors(serial: &str) -> impl Iterator<Item = HostSensorInfo> + use<> {
-    let source = Source::farbwerk_usb(serial);
-    let sensor = move |key: &str, name, unit| HostSensorInfo {
-        id: format!("{}{key}", source.prefix),
-        name,
-        unit,
-        folder: vec![source.folder.clone()],
-    };
-    let mut sensors = Vec::with_capacity(17);
-    for input in 1..=4 {
-        sensors.push(sensor(
-            &format!("temp{input}"),
-            trf("Temperature {0}", &[&input]),
-            Unit::Celsius,
-        ));
-    }
-    for output in 1..=4 {
-        for (channel, name) in [
-            ("red", trf("Output {0} red", &[&output])),
-            ("green", trf("Output {0} green", &[&output])),
-            ("blue", trf("Output {0} blue", &[&output])),
-        ] {
-            sensors.push(sensor(
-                &format!("output{output}/{channel}"),
-                name,
-                Unit::Percent,
-            ));
-        }
-    }
-    sensors.push(sensor("firmware", tr("Firmware version"), Unit::Number));
-    sensors.into_iter()
-}
+impl Table for Status {
+    const FAMILY: Family = Family::FARBWERK_USB;
 
-pub fn values(status: Option<&Status>) -> impl Iterator<Item = Option<i64>> {
-    let firmware = status.map(|s| i64::from(s.firmware) * 100);
-    let empty = Status::default();
-    let status = status.unwrap_or(&empty);
-    status
-        .temperatures_centidegrees
-        .into_iter()
-        .map(|v| v.map(i64::from))
-        .chain(
-            status
-                .rgb_decipercent
-                .into_iter()
-                .flatten()
-                .map(|v| v.map(|level| i64::from(level) * 10)),
+    fn rows(&self) -> Vec<Row> {
+        let level = |value: Option<u16>| value.map(|level| i64::from(level) * 10);
+        let mut rows: Vec<_> = numbered(
+            "temp{0}",
+            tr_later("Temperature {0}"),
+            Unit::Celsius,
+            self.temperatures_centidegrees.map(|v| v.map(i64::from)),
         )
-        .chain([firmware])
+        .collect();
+        for (number, colours) in (1..).zip(self.rgb_decipercent) {
+            let names = [
+                ("output{0}/red", tr_later("Output {0} red")),
+                ("output{0}/green", tr_later("Output {0} green")),
+                ("output{0}/blue", tr_later("Output {0} blue")),
+            ];
+            for ((key, name), value) in names.into_iter().zip(colours) {
+                rows.push(Row {
+                    number,
+                    ..Row::from((key, name, Unit::Percent, level(value)))
+                });
+            }
+        }
+        rows.push(Row::from((
+            "firmware",
+            tr_later("Firmware version"),
+            Unit::Number,
+            Some(i64::from(self.firmware) * 100),
+        )));
+        rows
+    }
 }
 
 pub(crate) type Watch = usb_readings::Watch<Status>;
-
-impl Watch {
-    pub fn sensors(&self) -> impl Iterator<Item = HostSensorInfo> + '_ {
-        self.listed.iter().flat_map(|serial| sensors(serial))
-    }
-
-    pub fn sample(&self, host: &mut Vec<Option<i64>>) {
-        for serial in &self.listed {
-            let status = self.readers.get(serial).and_then(|r| r.current());
-            host.extend(values(status));
-        }
-    }
-}

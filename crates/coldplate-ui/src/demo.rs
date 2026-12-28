@@ -29,6 +29,7 @@ use coldplate_engine::quadro;
 use coldplate_engine::readings::Source;
 use coldplate_engine::server::host_sensor_infos;
 use coldplate_engine::session::{Port, Session};
+use coldplate_engine::usb_readings;
 use coldplate_engine::web::{Asking, Web};
 use coldplate_ipc::aquaero::{
     AssignmentChange, AssignmentEdit, ModeChange, PointChange, PointField, PresetChange,
@@ -1452,16 +1453,19 @@ fn host_sensors(
     let boards = monitor.boards;
     let mut usb = Vec::new();
     if boards {
-        usb.extend(coldplate_engine::leakshield::sensors(LINUX_DEVICES[0].1));
-        usb.extend(coldplate_engine::d5next::sensors(LINUX_DEVICES[1].1));
-        usb.extend(coldplate_engine::aquastream::sensors(LINUX_DEVICES[4].1));
-        usb.extend(coldplate_engine::aquastream_xt::sensors(LINUX_DEVICES[5].1));
-        usb.extend(coldplate_engine::poweradjust3::sensors(LINUX_DEVICES[6].1));
-        usb.extend(coldplate_engine::highflow_usb::sensors(LINUX_DEVICES[7].1));
-        usb.extend(coldplate_engine::farbwerk_usb::sensors(LINUX_DEVICES[9].1));
-        usb.extend(coldplate_engine::highflow_next::sensors(LINUX_DEVICES[2].1));
-        usb.extend(coldplate_engine::farbwerk360::sensors(LINUX_DEVICES[3].1));
-        usb.extend(coldplate_engine::ampinel::sensors(AMPINEL_SERIAL));
+        use coldplate_proto as proto;
+        use usb_readings::sensors;
+
+        usb.extend(sensors::<proto::leakshield::Status>(LINUX_DEVICES[0].1));
+        usb.extend(sensors::<proto::d5next::Status>(LINUX_DEVICES[1].1));
+        usb.extend(sensors::<proto::aquastream::Status>(LINUX_DEVICES[4].1));
+        usb.extend(sensors::<proto::aquastream_xt::Status>(LINUX_DEVICES[5].1));
+        usb.extend(sensors::<proto::poweradjust3::Status>(LINUX_DEVICES[6].1));
+        usb.extend(sensors::<proto::highflow_usb::Status>(LINUX_DEVICES[7].1));
+        usb.extend(sensors::<proto::farbwerk_usb::Status>(LINUX_DEVICES[9].1));
+        usb.extend(sensors::<proto::highflow::Status>(LINUX_DEVICES[2].1));
+        usb.extend(sensors::<proto::farbwerk360::Status>(LINUX_DEVICES[3].1));
+        usb.extend(sensors::<proto::ampinel::Status>(AMPINEL_SERIAL));
         usb.extend(coldplate_engine::aquaero4::sensors(aquaero4));
     }
     let quadros = if monitor.quadro {
@@ -2956,31 +2960,17 @@ impl Device {
             if self.leak_expiry[1].is_some_and(|end| end <= time) {
                 self.shield.flow_decilitres_per_hour = None;
             }
-            host.extend(coldplate_engine::leakshield::values(Some(&self.shield)));
+            host.extend(usb_readings::values(Some(&self.shield)));
             let pump = self.live_pump();
-            host.extend(coldplate_engine::d5next::values(Some(&pump)));
-            host.extend(coldplate_engine::aquastream::values(Some(
-                &demo_aquastream(),
-            )));
-            host.extend(coldplate_engine::aquastream_xt::values(Some(
-                &demo_aquastream_xt(),
-            )));
-            host.extend(coldplate_engine::poweradjust3::values(Some(
-                &demo_poweradjust3(),
-            )));
-            host.extend(coldplate_engine::highflow_usb::values(Some(
-                &demo_flow_meter(),
-            )));
-            host.extend(coldplate_engine::farbwerk_usb::values(Some(
-                &demo_farbwerk_usb(),
-            )));
-            host.extend(coldplate_engine::highflow_next::values(Some(
-                &self.highflow.status(),
-            )));
-            host.extend(coldplate_engine::farbwerk360::values(Some(
-                &self.farbwerk.status(),
-            )));
-            host.extend(coldplate_engine::ampinel::values(Some(&demo_ampinel())));
+            host.extend(usb_readings::values(Some(&pump)));
+            host.extend(usb_readings::values(Some(&demo_aquastream())));
+            host.extend(usb_readings::values(Some(&demo_aquastream_xt())));
+            host.extend(usb_readings::values(Some(&demo_poweradjust3())));
+            host.extend(usb_readings::values(Some(&demo_flow_meter())));
+            host.extend(usb_readings::values(Some(&demo_farbwerk_usb())));
+            host.extend(usb_readings::values(Some(&self.highflow.status())));
+            host.extend(usb_readings::values(Some(&self.farbwerk.status())));
+            host.extend(usb_readings::values(Some(&demo_ampinel())));
             host.extend(coldplate_engine::aquaero4::values(&self.aquaero4.status()));
         }
         host.extend(clock);
