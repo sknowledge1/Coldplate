@@ -70,7 +70,7 @@ Start has only been tried on simulated controllers.
 4. Look at the fans now and after the next restart of the computer.
 
 - Start stays between the temperatures of points 1 and 16. This is Coldplate's
-  own limit. A curve whose Start lies outside them stays read-only. The 16
+  own limit. If Start already lies outside them, Start stays read-only. The 16
   points stay as they are.
 - The curve needs a live reading and at least one fan. Fans with unknown
   settings, and curves outside Coldplate's limits, stay read-only.
