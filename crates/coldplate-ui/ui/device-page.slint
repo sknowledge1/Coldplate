@@ -14,7 +14,7 @@ import { LeakReadingsPage } from "leakshield.slint";
 import { AquaeroPages } from "aquaero.slint";
 import { Aquaero4AlarmPage } from "aquaero4-alarms.slint";
 import { Aquaero4TimerPage } from "aquaero4-timer.slint";
-import { Aquaero4Aquabus, Aquaero4Controllers, Aquaero4Profiles } from "aquaero4.slint";
+import { Aquaero4Aquabus, Aquaero4Controllers, Aquaero4FlowPanel, Aquaero4Profiles } from "aquaero4.slint";
 import { PageArea } from "workflow-lighting.slint";
 import { AquaeroDraft } from "aquaero-parts.slint";
 import { AquaeroFollow } from "aquaero-follow.slint";
@@ -317,6 +317,11 @@ export component OtherDevicePage inherits Rectangle {
                     ? @tr("If this is a flow meter, you can add an overview page under System.")
                     : root.device.note;
             }
+        }
+
+        if root.aquaero4-sensors: Aquaero4FlowPanel {
+            flow: root.device.aquaero4-page.flow;
+            room: root.width - 2 * Theme.page-margin;
         }
 
         if root.aquaero4-sensors: Aquaero4NamesPanel {

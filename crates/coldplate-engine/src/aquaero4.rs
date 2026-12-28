@@ -182,6 +182,7 @@ pub fn describe(seen: &mut SeenDevice, status: &Status, on: bool, computer: Cloc
     } else {
         Aquaero4Status {
             heat: None,
+            flow_settings: None,
             ..status.into()
         }
     });
@@ -488,6 +489,7 @@ impl Watch {
         if !seen.reading.is_empty() {
             page.heat = None;
             page.timer = None;
+            page.flow_settings = None;
         }
         seen.aquaero4 = Some(page);
     }
@@ -764,6 +766,46 @@ mod tests {
     }
 
     #[test]
+    fn turning_off_monitoring_hides_both_flow_settings_and_timer_in_the_demo() {
+        let status = Status::parse(&made_up(FIRST)).unwrap();
+        let mut seen = SeenDevice::legacy(USB_PRODUCT_ID, "aquaero", "1-2").unwrap();
+        for on in [true, false, true] {
+            describe(&mut seen, &status, on, status.clock);
+            let page = seen.aquaero4.as_ref().unwrap();
+            assert_eq!(page.flow_settings.is_some(), on);
+            assert_eq!(page.timer.is_some(), on);
+        }
+    }
+
+    #[test]
+    fn flow_settings_follow_the_profile_and_clear_when_the_unit_goes_away() {
+        let mut watch = watch(&["1-2"]);
+        let flow = |watch: &Watch| described(watch, "1-2").aquaero4.unwrap().flow_settings;
+        let mut report = made_up(FIRST);
+        report[0x08D..0x091].copy_from_slice(&[0x02, 0x26, 0x01, 0xFD]);
+        report[0x0D3] = 2;
+        accept(&mut watch, "1-2", &report);
+        let shown = flow(&watch).unwrap();
+        assert_eq!(shown.impulses, 509);
+        assert_eq!(shown.second_impulses, Some(550));
+
+        report[0x082] = 1;
+        report[0x0D3] = 0;
+        hear(&mut watch, "1-2", &report);
+        assert_eq!(flow(&watch).unwrap().second_impulses, None);
+        silent(&mut watch, "1-2");
+        assert!(flow(&watch).is_none());
+        accept(&mut watch, "1-2", &report);
+        assert_eq!(flow(&watch).unwrap().impulses, 509);
+        hear(&mut watch, "1-2", &made_up(SECOND));
+        assert!(flow(&watch).is_none());
+        hear(&mut watch, "1-2", &made_up(SECOND));
+        assert_eq!(flow(&watch).unwrap().impulses, 0);
+        watch.look(&[], true);
+        assert!(flow(&watch).is_none());
+    }
+
+    #[test]
     fn a_changed_setting_is_told_and_a_new_reading_alone_is_not() {
         let mut watch = watch(&["1-2"]);
         let mut report = made_up(FIRST);
@@ -864,7 +906,9 @@ mod tests {
         let seen = described(&watch, "1-2");
         assert_eq!(seen.serial, "");
         assert!(seen.reading.contains("serial number 0"));
-        assert!(seen.aquaero4.unwrap().timer.is_none());
+        let page = seen.aquaero4.unwrap();
+        assert!(page.timer.is_none());
+        assert!(page.flow_settings.is_none());
     }
 
     #[test]
@@ -887,8 +931,11 @@ mod tests {
         assert_eq!(value(&watch, "12345-00001", "temp1"), None);
         assert_eq!(value(&watch, "12345-00001", "fan1/speed"), None);
         for port in ["1-2", "1-7"] {
-            assert!(described(&watch, port).reading.contains("12345-00001"));
-            assert!(described(&watch, port).aquaero4.unwrap().timer.is_none());
+            let seen = described(&watch, port);
+            assert!(seen.reading.contains("12345-00001"));
+            let page = seen.aquaero4.unwrap();
+            assert!(page.timer.is_none());
+            assert!(page.flow_settings.is_none());
         }
         assert!(watch.unit("12345-00001").is_err());
         watch.look(&[found("1-2")], true);

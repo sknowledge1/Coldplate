@@ -529,6 +529,42 @@ impl Controller {
         }
     }
 
+    pub(super) fn aquaero4_flow(status: &coldplate_ipc::Aquaero4Status) -> crate::Aquaero4Flow {
+        use coldplate_proto::aquaero4::FLOW_INPUT_FAN;
+
+        let Some(flow) = &status.flow_settings else {
+            return crate::Aquaero4Flow::default();
+        };
+        let count = |value: u16| match value {
+            0 => tr("Unknown (0)"),
+            n => n.to_string(),
+        };
+        let mut shown = crate::Aquaero4Flow {
+            ready: true,
+            name: status.flow.as_str().into(),
+            impulses: count(flow.impulses).into(),
+            display_unit: if status.flow_unit_unconfirmed {
+                "l/min"
+            } else {
+                "l/h"
+            }
+            .into(),
+            ..Default::default()
+        };
+        if flow.unknown_bits != 0 {
+            shown.unknown = format!("0x{:04X}", flow.unknown_bits).into();
+        }
+        if let Some(impulses) = flow.second_impulses {
+            shown.second = true;
+            if let Some(name) = status.fans.get(FLOW_INPUT_FAN) {
+                shown.second_name = name.as_str().into();
+            }
+            shown.second_impulses = count(impulses).into();
+            shown.check_power = flow.check_power;
+        }
+        shown
+    }
+
     fn aquaero4_readings(
         &self,
         prefix: &str,

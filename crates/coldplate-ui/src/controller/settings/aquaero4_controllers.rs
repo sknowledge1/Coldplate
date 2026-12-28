@@ -83,6 +83,7 @@ impl Controller {
         Aquaero4Page {
             ready: true,
             profile: status.profile.map_or(0, |number| i32::from(number) + 1),
+            flow: Self::aquaero4_flow(status),
             aquabus_ready: status.aquabus.is_some(),
             bus_error: status
                 .aquabus

@@ -127,6 +127,26 @@ output and no LED strip. Coldplate refuses it, also through a virtual sensor:
 - in an output action that sets an input or loads a profile
 - in a rule that chooses the global profile
 
+### Flow sensor
+
+On **Sensors**, scroll below **Live Readings** to **Flow Sensor**.
+Compare **Impulses per liter** with the value for your meter.
+The number alone cannot identify the meter. Coldplate shows
+**Unknown (0)** if the pulse count is zero. Check the setting on the
+aquaero. **Unknown setting** shows any part of the flow mode Coldplate
+cannot interpret. The aquaero’s display unit is independent of the
+units you choose in Coldplate.
+
+When **Fan output 4** shows **Second flow sensor**, its name and
+pulse count appear below the first sensor. Check the reading on the
+aquaero. Coldplate does not know its scale. A warning appears if
+output 4 is not set to a fixed 100 % as the manufacturer specifies.
+Coldplate cannot change these settings. After switching profiles,
+check whether output 4 still serves the same purpose.
+
+To see the second sensor and warning in the demo, run
+`COLDPLATE_DEMO_AQUAERO4=second-flow coldplate --demo --page sensors --other 13`.
+
 ### Devices on aquabus
 
 Choose **Aquabus** to see the devices the aquaero 4 reports.
