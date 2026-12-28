@@ -42,8 +42,8 @@ a fan or pump will respond.
 
 </details>
 
-[![Testers wanted][testers]](CONTRIBUTING.md#without-a-windows-vm)
-Own one of these devices? [Share a device report](CONTRIBUTING.md#without-a-windows-vm)
+[![Testers wanted][testers]](docs/13_share-a-device.md#without-a-windows-vm)
+Own one of these devices? [Share a device report](docs/13_share-a-device.md#without-a-windows-vm)
 to help us test it.
 
 ## Detection only

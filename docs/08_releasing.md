@@ -22,7 +22,7 @@ The updater checks signatures against
    [this script](../tools/page-pictures.sh). Update the release in
    `packaging/*.metainfo.xml`. Update the version and file names in
    `README.md`, [05_telemetry.md](05_telemetry.md), the [user guide](01_user-guide.md)
-   and [the command line](10_command-line.md).
+   with its link to the released guide, and [the command line](10_command-line.md).
 6. Build in a clean linked worktree at the release commit on `main`.
    Start with an empty `dist/`. Leftover packages could be signed by mistake.
 
