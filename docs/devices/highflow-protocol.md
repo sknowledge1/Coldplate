@@ -14,6 +14,17 @@ against recordings and reports. It never wrote to the meter.
 | [aquapx](https://github.com/hirparak/aquapx) `5810f1e` | `re/PROTOCOL.md`, LED records |
 | [hwmon](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon) | Field names [#8](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/8), readings [#33](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/33), [#35](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/35), [PR 34](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/34) and [PR 36](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/36). No example with flow corrections applied. |
 
+## Find it here
+
+| Question | Section |
+|---|---|
+| A reading | [Status report `0x01`](#status-report-0x01) |
+| A setting | [Settings report `0x03`](#settings-report-0x03): [display](#display), [sensors and flow](#sensors-and-flow), [RGBpx](#rgbpx), [system](#system) |
+| Alarm and signal modes that can cut power | [Alarms and signal output](#alarms-and-signal-output) |
+| How a change is saved | [Saving](#saving) |
+| Commands, some cannot be undone | [Output report `0x02`](#commands-output-report-0x02) |
+| What still needs a real meter | [Open checks](#open-checks) |
+
 ## Reports
 
 HID descriptor sizes include ID at byte zero. Words are big-endian,

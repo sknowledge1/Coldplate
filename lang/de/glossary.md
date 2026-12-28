@@ -51,15 +51,8 @@ is meant.
 - **Quotation marks** are „…“, and ‚…‘ inside them. English “…” and "…"
   become „…“. Where the Rust code writes `\"` around a name, the German has
   „…“ in the same place.
-- **Places are kept exactly:** `{0}`, `{1}`, `{2}` … , `{}` and `{n}`, each
-  as often as in the English. Numbered places (`{0}`, `{1}` …) may be
-  reordered; `{}` takes the values in turn and cannot be. In a plural entry
-  both forms keep `{n}`.
-- **A doubled brace stays doubled** (`{{`, `}}`). Words in braces that the
-  user types into a text (`{value}`, `{name}`) stay exactly as in the
-  English.
-- **Line breaks (`\n`) and leading or trailing spaces are kept**, double
-  spaces too (`%  to`, `min {0}   max {1}`): they lay the text out.
+- **Placeholders, braces, line breaks and spaces** follow the
+  [general rules](../../docs/07_translating.md).
 - **Length.** German is longer than English. On buttons, column heads,
   block heads and short labels, choose the shorter of two equal words.
   Abbreviate only where a picture of the page shows the text does not fit,

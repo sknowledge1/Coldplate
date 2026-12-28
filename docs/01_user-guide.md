@@ -84,6 +84,26 @@ writes. Flatpak can miss host programs.
 | Missing aquaero in `sensors` and Coldplate | Check the kernel and driver advice in `coldplatectl probe` on the host. Removing the driver removes readings and fan controls for all its devices. Never do this if cooling depends on them. |
 | Repeated “Broken pipe” | Secure cooling first. Stop competing writers. The device may need a full power cycle. |
 
+#### Replacing an OCTO
+
+1. Check pump wiring on the replacement.
+2. On **Service**, choose **Use This OCTO**.
+3. If the old OCTO is still open, the service first sets its overrides back
+   to neutral. Read the question before you confirm:
+   - It names outputs whose reset reaches a pump; such a pump can run slower.
+   - It names outputs fed sensor values from here; 15 s later they take their
+     fallback. At 0 % some pumps stop and others run at full speed.
+4. **Service** then says whether the old OCTO confirmed the reset. An
+   unconfirmed reset still switches. Below firmware 1017 the switch resets
+   nothing.
+
+A disconnected OCTO keeps its overrides until replaced or restarted. Choosing
+it again puts back the overrides set up in Coldplate. Overrides, sensor
+values and future profile actions without a serial follow the new OCTO.
+
+A disabled alarm stays with its original OCTO. Reconnect that unit to recover
+it. Repeat with the original to go back.
+
 ## The service
 
 The service opens devices and starts automation without a delay by default.
@@ -105,6 +125,20 @@ it, read its messages with `journalctl --user -u 'coldplated*'`.
 | Crash or hang | Check cooling. The service restarts within seconds after a crash and 90 s into a hang. After five failures in five minutes it stays off until you choose **Start**. The AppImage and native service need systemd for this. Without it, an open window starts a crashed service again. A crash within a minute of that start stays off. A service started in safe mode does not restart. Check the event log at restart. |
 | Sleep or normal stop | The service requests pending saves. On wake it checks the OCTO again. [Alert delays](02_automation-behaviour.md#after-a-service-start-or-waking) apply on wake and startup. |
 | Start in Safe Mode | Hardware monitoring, automation and audio analysis stay off across starts. Re-enable each separately, audio under **Audio and Video**, after checking fallback power. Ending safe mode alone leaves them off. |
+
+### What a hardware monitor switch stops
+
+A switch on **Service** stops its readings and any feed that uses them. A
+curve that reads one goes to its fallback when that reading's hold time runs
+out. At a fallback of 0 % some pumps stop and others run at full speed.
+
+**Mainboard and other sensor chips** stops more than its name says:
+
+- the mainboard's own sensors,
+- D5 NEXT, aquastream ULTIMATE and aquastream XT,
+- high flow NEXT, high flow USB and mps flow,
+- farbwerk 360 and farbwerk USB,
+- LEAKSHIELD, poweradjust 3, AMPINEL and aquaero 4.
 
 ### The systemd unit
 
@@ -214,7 +248,7 @@ Flatpak, choose **Quit Coldplate** first. Then switch login start on again.
 | Two or more | Choose the primary OCTO first. Under **Service**, find another serial and choose **Open Separately**. A new window controls that OCTO. It has its own settings, profiles, overrides, sensor feeds and backups. Other devices and login settings stay in the main window. |
 | Return later | Closing a window leaves control running. Open the same serial again to return. The main service starts these OCTOs again when connected, except in safe mode or with `--octo`. Use a different port for each web server. |
 | Stop one | Choose **Stop** on that OCTO’s **Service** page. This also stops it starting again. To use it as the primary OCTO, finish any alarm recovery there first. Stopping the main service stops them all. |
-| Replacement | Check pump wiring on the replacement. On **Service**, choose **Use This OCTO**. If the old OCTO is still open, the service first sets its overrides back to neutral. The question names outputs whose reset reaches a pump; such a pump can run slower. It names outputs fed sensor values from here; 15 s later they take their fallback. At 0 % some pumps stop and others run at full speed. Below firmware 1017 the switch resets nothing. **Service** then says whether the old OCTO confirmed the reset. An unconfirmed reset still switches. A disconnected OCTO keeps its overrides until replaced or restarted. Choosing it again puts back the overrides set up in Coldplate. Overrides, sensor values and future profile actions without a serial follow the new OCTO. A disabled alarm stays with its original OCTO. Reconnect that unit to recover it. Repeat with the original to go back. |
+| Replacement | See [replacing an OCTO](#replacing-an-octo). |
 | Terminal | Run `coldplatectl octo remember SERIAL` with the replacement connected and no OCTO open. With an OCTO open, use **Service**. Use the confirmation command from the preview, including any settings code. Two units with the same serial cannot be told apart if only one is present. |
 | Service start | `--octo SERIAL` locks the choice for one run. A conflict with a saved or uniquely known serial pauses OCTO control. Remove the option and choose again. |
 
