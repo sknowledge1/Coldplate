@@ -908,6 +908,10 @@ export component QuadroSetup inherits ReviewWorkflow {
         text: !App.reading-setup ? @tr("Waiting for live readings from this QUADRO.") :
             root.names ? @tr("Reading the QUADRO names…") : @tr("Reading the QUADRO settings…");
     }
+    if root.fans && root.ready && !root.reviewing && App.quadro-aquabus-link == "": Label {
+        color: Theme.text-dim;
+        text: @tr("If aquabus connects this QUADRO to an aquaero, the aquaero controls the outputs.");
+    }
     if root.fans && root.ready && !root.reviewing && !root.writing: Mode {
         setup: App.fan-setups[App.other-fan];
         editing: App.can-edit-setup;
@@ -980,9 +984,5 @@ export component QuadroSetup inherits ReviewWorkflow {
         Confirmation {
             back => { root.leave-review(); }
         }
-    }
-    if root.fans && root.ready && !root.reviewing && App.quadro-aquabus-link == "": Label {
-        color: Theme.text-dim;
-        text: @tr("If aquabus connects this QUADRO to an aquaero, the aquaero controls the outputs.");
     }
 }
