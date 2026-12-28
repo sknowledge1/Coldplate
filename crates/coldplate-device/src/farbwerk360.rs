@@ -1,4 +1,3 @@
-use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::thread;
@@ -9,47 +8,14 @@ use coldplate_proto::farbwerk360::{
     SAVE_REPORT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN,
     Settings, Status, USB_PRODUCT_ID, USB_VENDOR_ID,
 };
-use coldplate_proto::report::ReportError;
 use coldplate_proto::versions::{Look, of_firmware};
 
+use crate::error::{Error, Written, check_stored};
 use crate::hidraw::{self, Hidraw};
 
 pub const SAVE_DELAY: Duration = crate::octo::SAVE_DELAY;
 
 const READ_BACK_DELAY: Duration = crate::hidraw::CONTROL_SPACING;
-
-#[derive(Debug)]
-pub enum Error {
-    Io(io::Error),
-    NoStatus,
-    Status(ReportError),
-    Settings(ReportError),
-    NotStored { differing_bytes: usize },
-}
-
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Io(error) => write!(f, "{error}"),
-            Self::NoStatus => f.write_str("the farbwerk 360 sent no status report in time"),
-            Self::Status(error) => write!(f, "{error}"),
-            Self::Settings(error) => write!(f, "{error}"),
-            Self::NotStored { differing_bytes } => write!(
-                f,
-                "the device did not take the settings as sent: {differing_bytes} bytes read \
-                 back differently"
-            ),
-        }
-    }
-}
-
-impl std::error::Error for Error {}
-
-impl From<io::Error> for Error {
-    fn from(error: io::Error) -> Self {
-        Self::Io(error)
-    }
-}
 
 pub struct Farbwerk360 {
     hid: Hidraw,
@@ -148,25 +114,26 @@ impl Farbwerk360 {
                 return Ok(report);
             }
         }
-        Err(Error::NoStatus)
+        Err(Error::NoStatus("farbwerk 360"))
     }
 
     pub fn read_status(&mut self, timeout: Duration) -> Result<Status, Error> {
-        Status::parse(&self.read_status_report(timeout)?).map_err(Error::Status)
+        Ok(Status::parse(&self.read_status_report(timeout)?)?)
     }
 
     pub fn read_settings(&self) -> Result<Settings, Error> {
         let report = self
             .hid
             .get_feature_report(SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN)?;
-        Settings::from_report(&report).map_err(Error::Settings)
+        Ok(Settings::from_report(&report)?)
     }
 
     pub fn write_settings(&self, settings: &Settings) -> Result<(), Error> {
         self.hid.set_feature_report(settings.as_report())?;
         thread::sleep(READ_BACK_DELAY);
         let stored = self.read_settings()?;
-        check_stored(settings.as_report(), stored.as_report())
+        check_stored(Written::Settings, settings.as_report(), stored.as_report())?;
+        Ok(())
     }
 
     pub fn save(&mut self) -> Result<(), Error> {
@@ -175,12 +142,5 @@ impl Farbwerk360 {
             coldplate_proto::hid_descriptor::ReportKind::Output
         ));
         Ok(self.hid.write_output_report(&SAVE_REPORT)?)
-    }
-}
-
-fn check_stored(sent: &[u8], stored: &[u8]) -> Result<(), Error> {
-    match sent.iter().zip(stored).filter(|(a, b)| a != b).count() {
-        0 => Ok(()),
-        differing_bytes => Err(Error::NotStored { differing_bytes }),
     }
 }

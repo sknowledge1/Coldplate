@@ -3,7 +3,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use clap::Subcommand;
-use coldplate_device::d5next::{D5Next, Error};
+use coldplate_device::Error;
+use coldplate_device::d5next::D5Next;
 use coldplate_device::hidraw;
 use coldplate_i18n::trf;
 use coldplate_ipc::d5next::Lighting;
@@ -55,7 +56,7 @@ pub fn run(serial: Option<&str>, command: Command) -> CommandResult {
             D5Next::confirm(&found.serial, &bytes)?;
             Some(bytes)
         }
-        Err(Error::NoStatus) if matches!(command, Command::Get { .. }) => None,
+        Err(Error::NoStatus(_)) if matches!(command, Command::Get { .. }) => None,
         Err(error) => return Err(error.into()),
     };
     let look = report.as_ref().map(|bytes| {
@@ -70,12 +71,15 @@ pub fn run(serial: Option<&str>, command: Command) -> CommandResult {
         eprintln!("coldplatectl: {warning}");
     }
     match command {
-        Command::Status => show_status(&device, &Status::parse(&report.ok_or(Error::NoStatus)?)?),
+        Command::Status => show_status(
+            &device,
+            &Status::parse(&report.ok_or(Error::NoStatus(HEARD.name))?)?,
+        ),
         Command::Get { filter } => get(&device, filter.as_deref()),
         Command::Dump { dir } => dump(
             &mut device,
             &found.serial,
-            &report.ok_or(Error::NoStatus)?,
+            &report.ok_or(Error::NoStatus(HEARD.name))?,
             &dir,
         ),
     }

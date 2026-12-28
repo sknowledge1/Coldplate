@@ -1,4 +1,3 @@
-use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -9,38 +8,12 @@ use coldplate_proto::leakshield::{
     FEED_ENDPOINT, FEED_LEN, STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN, Status, USB_PRODUCT_ID,
     USB_VENDOR_ID,
 };
-use coldplate_proto::report::ReportError;
 
+use crate::error::Error;
 use crate::hidraw::{self, Hidraw};
 use crate::usbfs;
 
 const FEED_TIMEOUT: Duration = Duration::from_millis(1000);
-
-#[derive(Debug)]
-pub enum Error {
-    Io(io::Error),
-    NoStatus,
-    Status(ReportError),
-}
-
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Io(error) => write!(f, "{error}"),
-            // i18n: error reason
-            Self::NoStatus => f.write_str(&tr("the LEAKSHIELD sent no status report in time")),
-            Self::Status(error) => write!(f, "{error}"),
-        }
-    }
-}
-
-impl std::error::Error for Error {}
-
-impl From<io::Error> for Error {
-    fn from(error: io::Error) -> Self {
-        Self::Io(error)
-    }
-}
 
 pub struct LeakShield {
     hid: Hidraw,
@@ -133,11 +106,11 @@ impl LeakShield {
                 None => break,
             }
         }
-        Err(Error::NoStatus)
+        Err(Error::NoStatus("LEAKSHIELD"))
     }
 
     pub fn read_status(&mut self, timeout: Duration) -> Result<Status, Error> {
-        Status::parse(&self.read_status_report(timeout)?).map_err(Error::Status)
+        Ok(Status::parse(&self.read_status_report(timeout)?)?)
     }
 }
 
