@@ -614,7 +614,7 @@ fn writes(command: &Command) -> bool {
             choice: Some(_), ..
         }
         | Command::Octo {
-            action: Some(choose::Action::Remember { apply: Some(_), .. }),
+            action: Some(choose::Action::Remember { apply: true, .. }),
         }
         | Command::Hotkey { .. } => true,
         Command::Input { input } => input.contains('='),

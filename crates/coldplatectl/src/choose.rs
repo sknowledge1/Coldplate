@@ -9,7 +9,6 @@ use coldplate_proto::octo::USB_PRODUCT_ID;
 
 use crate::{CommandResult, SERVICE_TIMEOUT, Service, print, refusal, through};
 
-const NONE: &str = "none";
 const CHOOSE: &str = "coldplatectl octo remember SERIAL";
 const CLEAR: &str = "coldplatectl override --clear-all";
 
@@ -25,12 +24,8 @@ pub enum Action {
             help = "The OCTO's USB serial number, for example 12345-00042"
         )]
         serial: String,
-        #[arg(
-            long,
-            value_name = "CURRENT|none",
-            help = "Choose it. Give the OCTO the service remembers now, as the preview names it, or none"
-        )]
-        apply: Option<String>,
+        #[arg(long, help = "Choose it; without this the change is only previewed")]
+        apply: bool,
         #[arg(
             long,
             requires = "apply",
@@ -71,7 +66,7 @@ pub fn run(action: Option<Action>) -> CommandResult {
             serial,
             apply,
             review,
-        }) => remember(&mut service, &serial, apply.as_deref(), review.as_deref()),
+        }) => remember(&mut service, &serial, apply, review.as_deref()),
     }
 }
 
@@ -209,7 +204,7 @@ fn show(seen: &Seen) -> CommandResult {
 fn remember<R: BufRead, W: io::Write>(
     service: &mut Service<R, W>,
     serial: &str,
-    apply: Option<&str>,
+    apply: bool,
     review: Option<&str>,
 ) -> CommandResult {
     let seen = look(service)?;
@@ -239,23 +234,11 @@ fn remember<R: BufRead, W: io::Write>(
     if !seen.connected(serial) {
         return Err(tr("Connect the chosen OCTO and try again.").into());
     }
-    let Some(reviewed) = apply else {
+    if !apply {
         return print(&preview(serial, choice));
-    };
-    let reviewed = (!reviewed.eq_ignore_ascii_case(NONE)).then_some(reviewed);
-    if reviewed != current {
-        // i18n: printed by coldplatectl octo remember; {0} and {1} are USB serial numbers or none, {2} an option
-        let stale = trf(
-            "The selection changed from {1} to {0}. Review the choice again without {2}.",
-            &[
-                &current.unwrap_or(NONE),
-                &reviewed.unwrap_or(NONE),
-                &"--apply",
-            ],
-        );
-        return Err(stale.into());
     }
     if review != choice.review.as_deref() {
+        print(&preview(serial, choice))?;
         return Err(
             tr("The computer settings need a new review. Check the OCTO choice again.").into(),
         );
@@ -276,8 +259,10 @@ fn remember<R: BufRead, W: io::Write>(
 }
 
 fn preview(serial: &str, choice: &OctoChoice) -> String {
-    let current = choice.selected.as_deref();
-    let previous = current.filter(|previous| *previous != serial);
+    let previous = choice
+        .selected
+        .as_deref()
+        .filter(|previous| *previous != serial);
     // i18n: printed by coldplatectl octo remember; {0} is a USB serial number
     let mut lines = vec![trf(
         "The service will open only OCTO {0}, even after it restarts.",
@@ -318,10 +303,7 @@ fn preview(serial: &str, choice: &OctoChoice) -> String {
     if !choice.fan_overrides.is_empty() {
         lines.push(choice.overrides_note());
     }
-    let mut command = format!(
-        "coldplatectl octo remember {serial} --apply {}",
-        current.unwrap_or(NONE)
-    );
+    let mut command = format!("coldplatectl octo remember {serial} --apply");
     if let Some(review) = &choice.review {
         command.push_str(&format!(" --review {review}"));
     }
@@ -405,7 +387,7 @@ mod tests {
             fixed: true,
             ..remembered.clone()
         };
-        let asked = |choice: &OctoChoice, apply: Option<&str>| {
+        let asked = |choice: &OctoChoice, apply: bool| {
             let mut service = service_with(OCTO_MEMORY_SINCE, choice, None);
             remember(&mut service, WANTED, apply, None).unwrap();
             sent(service)
@@ -418,30 +400,37 @@ mod tests {
             reset: None,
         };
         assert_eq!(
-            asked(&remembered, Some(BEFORE)),
+            asked(&remembered, true),
             [Request::Subscribe, request(Some(BEFORE))]
         );
-        assert_eq!(
-            asked(&waiting, Some("none")),
-            [Request::Subscribe, request(None)]
-        );
-        assert_eq!(asked(&remembered, None), [Request::Subscribe]);
+        assert_eq!(asked(&waiting, true), [Request::Subscribe, request(None)]);
+        assert_eq!(asked(&remembered, false), [Request::Subscribe]);
         let kept = OctoChoice {
             selected: Some(WANTED.into()),
             ..OctoChoice::default()
         };
-        assert_eq!(asked(&kept, Some(WANTED)), [Request::Subscribe]);
+        assert_eq!(asked(&kept, true), [Request::Subscribe]);
 
-        for (protocol, choice, open, apply) in [
-            (OCTO_MEMORY_SINCE, &remembered, None, "none"),
-            (OCTO_MEMORY_SINCE, &remembered, None, WANTED),
-            (OCTO_MEMORY_SINCE, &waiting, None, BEFORE),
-            (OCTO_MEMORY_SINCE, &remembered, Some(BEFORE), BEFORE),
-            (OCTO_MEMORY_SINCE, &fixed, None, BEFORE),
-            (OCTO_MEMORY_SINCE - 1, &remembered, None, BEFORE),
+        let with_code = OctoChoice {
+            review: Some("c0de".into()),
+            ..remembered.clone()
+        };
+        let mut reviewed = service_with(OCTO_MEMORY_SINCE, &with_code, None);
+        remember(&mut reviewed, WANTED, true, Some("c0de")).unwrap();
+        assert!(matches!(
+            &sent(reviewed)[..],
+            [Request::Subscribe, Request::RememberOcto { review: Some(code), .. }] if code == "c0de"
+        ));
+        for (protocol, choice, open, review) in [
+            (OCTO_MEMORY_SINCE, &with_code, None, None),
+            (OCTO_MEMORY_SINCE, &with_code, None, Some("01d")),
+            (OCTO_MEMORY_SINCE, &remembered, None, Some("c0de")),
+            (OCTO_MEMORY_SINCE, &remembered, Some(BEFORE), None),
+            (OCTO_MEMORY_SINCE, &fixed, None, None),
+            (OCTO_MEMORY_SINCE - 1, &remembered, None, None),
         ] {
             let mut service = service_with(protocol, choice, open);
-            assert!(remember(&mut service, WANTED, Some(apply), None).is_err());
+            assert!(remember(&mut service, WANTED, true, review).is_err());
             assert_eq!(sent(service), [Request::Subscribe]);
         }
     }
