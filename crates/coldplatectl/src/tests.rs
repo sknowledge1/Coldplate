@@ -15,7 +15,7 @@ fn writes_check_firmware_only_on_the_device_the_command_targets() {
         ("name fan1=Front", None),
         ("override --clear-all", None),
         ("restore settings.bin --apply", None),
-        ("octo remember 12345-00042 --apply none", None),
+        ("octo remember 12345-00042 --apply", None),
         ("quadro restore settings.bin --apply", Some("QUADRO")),
         (
             "highflow restore settings.bin --apply",
