@@ -155,8 +155,6 @@ fn stopped_follower() -> (Fixture, Settings) {
 
 #[test]
 fn a_web_start_boost_reaches_the_followers_but_no_pump() {
-    use crate::web::PageAsk;
-
     let mut f = fixture();
     let [pump, follower, leader] = [1, 2, 3].map(|n| Fan::from_number(n).unwrap());
     for fan in [pump, follower] {
@@ -168,25 +166,18 @@ fn a_web_start_boost_reaches_the_followers_but_no_pump() {
     f.port.names.set(NameSlot::Fan(pump), "Pump").unwrap();
     connect_again(&mut f);
     sample_report(&mut f, 1, &status_report());
-    let boost = |pump_edit| PageAsk {
-        pump_edit,
-        ..PageAsk::from(Ask::Fan {
-            fan: 3,
-            key: "start-boost".into(),
-            value: 1,
-        })
+    let boost = Ask::Fan {
+        fan: 3,
+        key: "start-boost".into(),
+        value: 1,
     };
-    let question = f
-        .session
-        .asked(boost(None), Some(&mut f.port), f.start)
-        .pump_edit;
-    f.session.asked(boost(question), Some(&mut f.port), f.start);
+    assert_eq!(ask(&mut f, boost).outcome.reply, [Event::Done]);
     let boosted = [pump, follower, leader].map(|fan| f.port.settings.get(Setting::StartBoost(fan)));
     assert_eq!(boosted, [0, 1, 1]);
 }
 
 #[test]
-fn a_web_edit_of_a_pump_leader_reviews_the_pump_and_the_signal_separately() {
+fn a_web_edit_of_a_pump_leader_asks_only_about_the_signal() {
     use crate::web::{Web, WebRequest};
     use serde_json::{Value, json};
 
@@ -208,8 +199,8 @@ fn a_web_edit_of_a_pump_leader_reviews_the_pump_and_the_signal_separately() {
     let edit = json!({"do":"fan", "fan":3, "key":"power", "value":5000});
     let mut reply = edit.clone();
     let first = page(&mut f, &edit);
-    assert!(first["pump_edit"].is_string(), "{first}");
-    reply["pump_edit"] = first["pump_edit"].clone();
+    assert!(first["alarm_edit"].is_string(), "{first}");
+    reply["alarm_edit"] = first["alarm_edit"].clone();
     connect_again(&mut f);
     sample_report(&mut f, 2, &status_report());
     let stale = page(&mut f, &reply);
@@ -218,10 +209,7 @@ fn a_web_edit_of_a_pump_leader_reviews_the_pump_and_the_signal_separately() {
         "{stale}"
     );
 
-    let fresh = page(&mut f, &edit);
-    assert!(fresh["pump_edit"].is_string(), "{fresh}");
-    reply["pump_edit"] = fresh["pump_edit"].clone();
-    let alarm = page(&mut f, &reply);
+    let alarm = page(&mut f, &edit);
     assert!(alarm["alarm_edit"].is_string(), "{alarm}");
     assert_eq!(
         alarm["review"],
@@ -279,7 +267,7 @@ fn refused_before_writing(f: &mut Fixture, change: Change) {
 }
 
 #[test]
-fn a_faster_pump_asks_nothing_and_a_slower_one_does() {
+fn a_pump_gets_more_or_less_power_without_a_question() {
     let mut f = fixture();
     let pump = Fan::from_number(1).unwrap();
     f.port.names.set(NameSlot::Fan(pump), "Pump").unwrap();
@@ -293,22 +281,20 @@ fn a_faster_pump_asks_nothing_and_a_slower_one_does() {
         .unwrap();
     f.session.disconnected();
     f.session.connected(&mut f.port, octo()).unwrap();
-    let hold = |f: &mut Fixture, power, pump_edit| {
-        let (fan, stay) = (1, false);
-        let mut ask = crate::web::PageAsk::from(Ask::Hold { fan, power, stay });
-        ask.pump_edit = pump_edit;
-        f.session.asked(ask, Some(&mut f.port), f.start)
+    let hold = |power| Ask::Hold {
+        fan: 1,
+        power,
+        stay: false,
     };
     let power = |f: &Fixture| f.port.settings.get(Setting::PowerPreset(pump));
 
-    assert_eq!(hold(&mut f, 6000, None).pump_edit, None);
+    ask(&mut f, hold(6000));
     assert_eq!(power(&f), 6000);
-    let asked = hold(&mut f, 4000, None);
-    assert_eq!(power(&f), 6000);
-    let slower = hold(&mut f, 4000, asked.pump_edit);
+    let slower = ask(&mut f, hold(4000));
+    assert_eq!(slower.outcome.reply, [Event::Done]);
     assert_eq!(power(&f), 4000);
     let id = slower.undo.unwrap();
-    assert_eq!(ask(&mut f, Ask::Undo { id }).pump_edit, None);
+    ask(&mut f, Ask::Undo { id });
     assert_eq!(power(&f), 6000);
 }
 
@@ -592,29 +578,22 @@ fn one_trim_moves_every_fan_but_no_pump_and_nothing_a_pump_follows() {
 }
 
 #[test]
-fn an_override_that_slows_a_pump_asks_and_so_does_its_undo() {
+fn an_override_slows_a_pump_without_a_question_and_so_does_its_undo() {
     let mut f = fixture();
     set(&mut f, 1, "mode", 3 + 1);
     set(&mut f, 2, "mode", 0);
     ask(&mut f, mark(1, true));
-    let send = |f: &mut Fixture, action, pump_edit| {
-        let mut ask = crate::web::PageAsk::from(action);
-        ask.pump_edit = pump_edit;
-        f.session.asked(ask, Some(&mut f.port), f.start)
-    };
     let offset = |output_offset| Ask::Override {
         fan: 2,
         input_offset: 0.0,
         output_offset,
         output_scale: 1.0,
     };
-    let faster = send(&mut f, offset(10.0), None);
-    assert_eq!((faster.pump_edit, offsets(&f)[1]), (None, 10));
+    let faster = ask(&mut f, offset(10.0));
+    assert_eq!(offsets(&f)[1], 10);
     let id = faster.undo.unwrap();
-    for (slower, before, after) in [(Ask::Undo { id }, 10, 0), (offset(-10.0), 0, -10)] {
-        let asked = send(&mut f, slower.clone(), None);
-        assert_eq!((asked.question.len(), offsets(&f)[1]), (1, before));
-        send(&mut f, slower, asked.pump_edit);
+    for (slower, after) in [(Ask::Undo { id }, 0), (offset(-10.0), -10)] {
+        assert_eq!(ask(&mut f, slower).outcome.reply, [Event::Done]);
         assert_eq!(offsets(&f)[1], after);
     }
 }
@@ -895,9 +874,7 @@ fn a_stop_without_quieter_sends_no_overrides() {
 }
 
 #[test]
-fn a_marked_pump_loses_or_changes_its_software_sensor_only_after_a_confirmation() {
-    use crate::web::PageAsk;
-
+fn a_marked_pump_loses_or_changes_its_software_sensor_only_with_the_confirmation_the_page_sends() {
     let mut f = fixture();
     let [leader, pump] = [1, 2].map(|n| Fan::from_number(n).unwrap());
     f.port.settings.set_mode(leader, FanMode::Curve).unwrap();
@@ -921,17 +898,6 @@ fn a_marked_pump_loses_or_changes_its_software_sensor_only_after_a_confirmation(
         };
         handle(f, request).reply
     };
-    let page = |f: &mut Fixture, source: &Option<String>, pump_edit| {
-        let body = PageAsk {
-            pump_edit,
-            ..PageAsk::from(Ask::SoftwareSource {
-                sensor: 1,
-                source: source.clone(),
-            })
-        };
-        f.session.asked(body, Some(&mut f.port), f.start)
-    };
-
     for source in [&first, &None, &first] {
         assert_eq!(direct(&mut f, source, false), [Event::Done]);
     }
@@ -949,20 +915,9 @@ fn a_marked_pump_loses_or_changes_its_software_sensor_only_after_a_confirmation(
     assert!(matches!(&refused[..], [Event::Failed { .. }]));
 
     let speed = Some("hwmon/board/fan1".to_owned());
-    for (next, named) in [
-        (&other, "pump output 2"),
-        (&speed, "30 %"),
-        (&first, "pump output 2"),
-        (&None, "30 %"),
-    ] {
-        let before = kept(&f);
-        let asked = page(&mut f, next, None);
-        assert!(asked.question[0].contains(named), "{:?}", asked.question);
-        assert_eq!(kept(&f), before);
-        let again = page(&mut f, next, Some("override".into()));
-        assert_eq!(again.pump_edit, asked.pump_edit);
-        assert_eq!(kept(&f), before);
-        let done = page(&mut f, next, asked.pump_edit);
+    for next in [&other, &speed, &first, &None] {
+        let source = next.clone();
+        let done = ask(&mut f, Ask::SoftwareSource { sensor: 1, source });
         assert_eq!(done.outcome.reply, [Event::Done]);
         assert_eq!(&kept(&f), next);
     }

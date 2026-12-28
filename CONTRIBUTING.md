@@ -93,9 +93,11 @@ Coldplate controls cooling hardware, and a wrong setting can stop a pump.
 - Save a private baseline first (`coldplatectl dump <folder>` for OCTO).
   Read back changes. After temporary tests, restore and compare the
   original bytes. Report any settings you could not verify.
-- For pump changes, check for one clear confirmation per reviewed change.
-  Name outputs that could slow down, including followers. Check fallback,
-  import, profile switches, restore and restart. Keep alarm consent separate.
+- An OCTO edit in the window and any edit on the web page reach a pump
+  without a question, as in the Windows software. Where Coldplate asks, check for one clear confirmation
+  per reviewed change. Name outputs that could slow down, including
+  followers. Check fallback, import, profile switches, restore and restart.
+  Keep alarm consent separate.
 - Update the [device evidence](TESTED.md).
 
 ## Before you open a pull request

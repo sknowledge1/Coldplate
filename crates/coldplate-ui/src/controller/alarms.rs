@@ -1,13 +1,10 @@
 use std::time::{Duration, Instant};
 
 use coldplate_engine::fans::{self, Turn};
-use coldplate_engine::guard::least_output;
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::octo::EditReview;
 use coldplate_ipc::{CopyFloor, Request, SettingChange};
-use coldplate_proto::octo::{
-    AlarmRisk, Fan, NameSlot, Names, Setting, Settings, alarms_raised_at_once,
-};
+use coldplate_proto::octo::{AlarmRisk, Fan, NameSlot, Setting, Settings, alarms_raised_at_once};
 use slint::ComponentHandle;
 
 use super::{Awaiting, Controller};
@@ -15,15 +12,9 @@ use crate::{Octo, Press};
 
 const READING_PAUSE: Duration = Duration::from_millis(700);
 
-pub enum EditQuestion {
-    Pump,
-    Alarm,
-}
-
 pub enum AlarmWait {
     Change {
         review: Box<EditReview>,
-        question: EditQuestion,
         changes: Vec<(Setting, i32)>,
         flow_before: Option<(bool, bool)>,
         later: Vec<(Setting, i32)>,
@@ -35,12 +26,6 @@ pub enum AlarmWait {
     State(coldplate_ipc::state::Recovery),
     CopyFan(u8),
     PumpMark(coldplate_ipc::pumps::Question),
-    Override {
-        fan: usize,
-        over: coldplate_ipc::FanOverride,
-        links: Option<[bool; 3]>,
-    },
-    Feed(Request),
 }
 
 pub fn risk_lines(risks: &[AlarmRisk]) -> String {
@@ -49,34 +34,6 @@ pub fn risk_lines(risks: &[AlarmRisk]) -> String {
         .map(ToString::to_string)
         .collect::<Vec<_>>()
         .join("\n")
-}
-
-fn pump_lines(pumps: &[usize], before: &Settings, after: &Settings, names: &Names) -> String {
-    let mut lines = Vec::new();
-    for fan in pumps.iter().copied().filter_map(Fan::from_number) {
-        let name = names.get(NameSlot::Fan(fan));
-        let percent =
-            |settings: &Settings| format!("{:.2}", f64::from(least_output(settings, fan)) / 100.0);
-        let old = percent(before);
-        let new = percent(after);
-        lines.push(if old == new {
-            // i18n: {0} is a pump output number, {1} its name and {2} its lowest configured power
-            trf(
-                "Pump output {0} ({1}) can still run as low as {2} %.",
-                &[&fan.number(), &name, &new],
-            )
-        } else {
-            // i18n: {0} is a pump output number, {1} its name and {2} and {3} the lowest configured powers before and after a change
-            trf(
-                "Pump output {0} ({1}) could run as low as {3} % instead of {2} %.",
-                &[&fan.number(), &name, &old, &new],
-            )
-        });
-    }
-    lines.push(tr(
-        "Check that each pump will keep running. A pump can stop at low power.",
-    ));
-    lines.join("\n")
 }
 
 impl Controller {
@@ -88,7 +45,7 @@ impl Controller {
         &mut self,
         changes: &[(Setting, i32)],
         flow_before: Option<(bool, bool)>,
-        answer: Option<(Box<EditReview>, EditQuestion)>,
+        answer: Option<Box<EditReview>>,
     ) {
         if answer.is_none() && self.waits_its_turn(changes) {
             return;
@@ -120,7 +77,7 @@ impl Controller {
             &self.pump_marks,
             self.latest(),
         );
-        if let Some((shown, _)) = &answer
+        if let Some(shown) = &answer
             && **shown != review
         {
             self.refuse_edit(
@@ -132,30 +89,19 @@ impl Controller {
         if edits.is_empty() {
             return;
         }
-        if !review.needed() {
-            self.queue_settings(after, edits);
-            return;
-        }
-        if self.protocol < review.since(before, &after) {
+        if review.needed() && self.protocol < review.since(before, &after) {
             self.refuse_edit(flow_before, &tr("Update and restart the Coldplate service so it can check this pump or alarm change."));
             return;
         }
-        let question = if !review.pumps.is_empty() && answer.is_none() {
-            Some(EditQuestion::Pump)
-        } else if !review.alarms.is_empty() && !matches!(answer, Some((_, EditQuestion::Alarm))) {
-            Some(EditQuestion::Alarm)
-        } else {
-            None
-        };
-        if let Some(question) = question {
-            let lines = match question {
-                EditQuestion::Pump => pump_lines(&review.pumps, before, &after, names),
-                EditQuestion::Alarm => risk_lines(&self.alarm_risks(before, &after)),
-            };
+        if review.alarms.is_empty() {
+            self.queue_settings(after, edits);
+            return;
+        }
+        if answer.is_none() {
+            let lines = risk_lines(&self.alarm_risks(before, &after));
             let wait = AlarmWait::Change {
                 changes: changes.to_vec(),
                 review: Box::new(review),
-                question,
                 flow_before,
                 later: Vec::new(),
             };
@@ -225,12 +171,6 @@ impl Controller {
         };
         let octo = window.global::<Octo>();
         octo.set_alarm_question_kind(match wait {
-            AlarmWait::Change {
-                question: EditQuestion::Pump,
-                ..
-            }
-            | AlarmWait::Override { .. }
-            | AlarmWait::Feed(_) => 9,
             AlarmWait::Change { .. } => 0,
             AlarmWait::Profile(..) | AlarmWait::Global(..) => 1,
             AlarmWait::Forget(_) => 2,
@@ -297,11 +237,10 @@ impl Controller {
                 changes,
                 flow_before,
                 review,
-                question,
                 later,
             }) => {
                 let sent = self.settings_in_flight;
-                self.edit_settings(&changes, flow_before, Some((review, question)));
+                self.edit_settings(&changes, flow_before, Some(review));
                 if self.alarm_wait.is_some() {
                     self.follow_with(later);
                 } else if self.settings_in_flight == sent {
@@ -351,10 +290,6 @@ impl Controller {
             Some(AlarmWait::PumpMark(question)) => {
                 self.send(question.confirm(), Awaiting::Other);
             }
-            Some(AlarmWait::Override { fan, over, links }) => {
-                self.send_override(fan, over, links, true);
-            }
-            Some(AlarmWait::Feed(request)) => self.send_feed(request, true),
             None => {}
         }
         let asked = self.alarm_wait.is_some();

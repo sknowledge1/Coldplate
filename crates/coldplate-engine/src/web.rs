@@ -152,12 +152,11 @@ pub struct Followed {
 }
 
 pub fn answer(asked: &Asked) -> String {
-    if asked.pump_edit.is_some() || asked.alarm_edit.is_some() {
+    if asked.alarm_edit.is_some() {
         return json!({
             "ok": false,
             "error": tr("Reload the web page and review the change again."),
             "review": asked.question,
-            "pump_edit": asked.pump_edit,
             "alarm_edit": asked.alarm_edit,
         })
         .to_string();

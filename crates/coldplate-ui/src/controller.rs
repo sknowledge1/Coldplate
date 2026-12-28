@@ -40,6 +40,7 @@ use coldplate_engine::events::{Category, EventLog};
 use coldplate_engine::{curve, fans, guard};
 use coldplate_ipc::folders::Folders;
 use coldplate_ipc::i18n::{tr, tr_later, tr_static, trc, trf, trn};
+use coldplate_ipc::octo::EditReview;
 use coldplate_ipc::values::{self, NO_VALUE, ValueInfo};
 pub use coldplate_ipc::values::{host_text, measured_text};
 use coldplate_ipc::{
@@ -225,6 +226,7 @@ pub struct Controller {
 
     awaiting: VecDeque<Awaiting>,
     pending: Vec<SettingChange>,
+    pending_from: Option<Settings>,
     settings_in_flight: usize,
     names_in_flight: usize,
 
@@ -436,6 +438,7 @@ impl Controller {
             accepted: Default::default(),
             awaiting: VecDeque::new(),
             pending: Vec::new(),
+            pending_from: None,
             settings_in_flight: 0,
             names_in_flight: 0,
             history_plot: (0.0, 0.0),
@@ -2333,6 +2336,9 @@ impl Controller {
     }
 
     fn queue_settings(&mut self, after: Settings, changes: Vec<SettingChange>) {
+        if self.pending.is_empty() {
+            self.pending_from.clone_from(&self.shown);
+        }
         self.show_settings(after);
         for change in changes {
             match self
@@ -2360,7 +2366,27 @@ impl Controller {
         }
         let changes = std::mem::take(&mut self.pending);
         self.settings_in_flight += 1;
-        self.send(Request::SetSettings { changes }, Awaiting::Settings);
+        let request = match self.pending_review(&changes) {
+            Some(review) => review.unasked(changes),
+            None => Request::SetSettings { changes },
+        };
+        self.send(request, Awaiting::Settings);
+    }
+
+    fn pending_review(&self, changes: &[SettingChange]) -> Option<EditReview> {
+        let before = self.pending_from.as_ref()?;
+        let mut after = before.clone();
+        for change in changes {
+            after.set(change.name.parse().ok()?, change.value).ok()?;
+        }
+        Some(EditReview::new(
+            self.device.as_ref()?,
+            before,
+            &after,
+            self.names.as_ref()?,
+            &self.pump_marks,
+            self.latest(),
+        ))
     }
 
     fn set_by_name(&mut self, name: &str, value: i32) {
@@ -2440,23 +2466,30 @@ impl Controller {
             return;
         };
         let source = (!id.is_empty()).then(|| id.to_string());
-        self.ask_before_feed(Request::SetSoftwareSensor {
-            sensor,
-            source,
-            confirmed: false,
-        });
+        self.names_in_flight += 1;
+        self.send(
+            Request::SetSoftwareSensor {
+                sensor,
+                source,
+                confirmed: true,
+            },
+            Awaiting::Name,
+        );
     }
 
     fn set_software_scale(&mut self, sensor: i32, scale: i32, offset: i32) {
         let Ok(sensor) = u8::try_from(sensor) else {
             return;
         };
-        self.ask_before_feed(Request::SetSoftwareSensorScale {
-            sensor,
-            scale: f64::from(scale) / 1000.0,
-            offset: f64::from(offset) / 1000.0,
-            confirmed: false,
-        });
+        self.send(
+            Request::SetSoftwareSensorScale {
+                sensor,
+                scale: f64::from(scale) / 1000.0,
+                offset: f64::from(offset) / 1000.0,
+                confirmed: true,
+            },
+            Awaiting::Other,
+        );
     }
 
     fn set_flow_sensor(&mut self, sensor: i32, coolant: i32, fittings: i32) {

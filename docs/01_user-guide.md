@@ -30,13 +30,11 @@ For OCTO curves and targets, use **Never go below the minimum**.
 Presets and fallback ignore that minimum. At 0 % some pumps stop
 and others run at full speed.
 
-On the OCTO, confirm edits to a marked pump or a fan it follows. The
-offset of the temperature sensor they use counts too.
-So do the multiplier and offset of the software sensor they use,
-and its data source, unless it is taken away and the fallback power
-is 100 %.
-An immediate risk at the signal output needs a separate answer.
-If either question needs a newer version, [update](#updates), then close
+The window applies an edit to an OCTO pump at once, as for any fan, even
+if it slows or stops the pump. So does the web page for every pump it can
+change. Both ask about an immediate risk at the signal output, and before
+you load a profile that makes a marked pump run slower.
+If a change needs a newer version, [update](#updates), then close
 every Coldplate window or command. Reload any open web page.
 
 The **poweradjust 3** output percentage is unverified. You can use
@@ -329,11 +327,10 @@ With a Windows VM, use [the recorder](13_share-a-device.md#with-a-windows-vm) in
   After the OCTO starts, a curve counts as 0 % until its source reaches
   the startup temperature. An output can draw up to 25 W.
   **Undo** in the window's Status panel takes back the last setting changed
-  on this fan's page. It asks again if that could slow a marked pump.
+  on this fan's page.
   Any later change on the fan pages ends it, also one to another fan.
 - Under **Controller override**, choose the gear to check offsets and
   scales. Choose **Apply the Override** after editing or resetting them.
-  Coldplate asks first if that could slow a marked pump.
   Close the dialog to discard the edits. The sliders link inputs. On a
   power preset the input offset also changes the output. Reset offsets
   to 0 and scales to 1 to remove their effect.
@@ -534,10 +531,10 @@ It changes these settings:
 | Others | Readings only |
 
 The page asks before the first change to a device other than the OCTO,
-because these writes have not been tested on real hardware. It asks every
-time you change a pump so that it could slow down, on the OCTO too. As in
-the window, it does not ask when a rule, a hotkey or an input value slows
-a pump. Until you reload the page it remembers your answers about fans.
+because these writes have not been tested on real hardware. It also asks
+about a fan output of these devices if a change could slow a pump
+connected there by mistake. Until you reload the page it remembers your
+answers about fans.
 Charts of these devices begin when the page opens.
 If several OCTOs are connected, the page controls the one that is open
 and names the others under **Sensors**.
