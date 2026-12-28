@@ -150,6 +150,7 @@ are inferred from [OCTO](octo-protocol.md#rgbpx), untested on QUADRO.
 ### aquabus
 
 When connected by aquabus, the aquaero controls the outputs.
+Whether an aquaero 4 can control a QUADRO this way is unconfirmed.
 The QUADRO stores USB writes without acting on them (driver #113, CoolerControl #607, #142 output mismatch).
 With aquaero 4/5/6 on USB, the window's settings reviews, `restore --apply` and
 `quadro status` warn. Change `aquabus.address` alone between 28 and 29.
