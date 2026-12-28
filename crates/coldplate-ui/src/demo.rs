@@ -249,7 +249,9 @@ fn run(
                             query: *query,
                         })
                     }
-                    Request::Farbwerk360Settings {
+                    Request::SetD5NextDisplay { serial, query, .. }
+                    | Request::SetD5NextLighting { serial, query, .. }
+                    | Request::Farbwerk360Settings {
                         serial,
                         query,
                         edit: Some(_),
@@ -271,7 +273,8 @@ fn run(
                         _,
                         Event::QuadroSettings { report: Ok(_), .. }
                         | Event::Farbwerk360Settings { result: Ok(_), .. }
-                        | Event::HighFlowSettings { result: Ok(_), .. },
+                        | Event::HighFlowSettings { result: Ok(_), .. }
+                        | Event::D5NextSettings { result: Ok(_), .. },
                     ] = events.as_slice()
                 {
                     let answer = events.split_off(1);

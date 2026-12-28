@@ -385,7 +385,7 @@ impl Controller {
         };
         let app = window.global::<App>();
         let mut setup = app.get_d5_setup();
-        if setup.reading
+        if (setup.reading && (!setup.written || reviews(field)))
             || !app.get_can_light_d5()
             || self.d5.view != Some(DeviceView::Rgbpx)
             || app.get_other_view() != DeviceView::Rgbpx
@@ -493,7 +493,7 @@ impl Controller {
         self.send_d5_save(request, query);
     }
 
-    pub(super) fn d5_failure(&mut self, query: u32, message: String) {
+    pub(super) fn d5_failure(&mut self, query: u32, mut message: String) {
         if self.late_d5_failure(query, &message) {
             return;
         }
@@ -501,8 +501,12 @@ impl Controller {
             && self.d5.query == query
             && let Some(window) = self.window.upgrade()
         {
-            self.d5.snapshot = None;
-            window.global::<App>().set_d5_setup(D5Setup {
+            let app = window.global::<App>();
+            let written = self.d5.snapshot.take().and_then(|state| state.current());
+            if app.get_d5_setup().written && self.d5.draft != written {
+                quadro::add_unsent(&mut message);
+            }
+            app.set_d5_setup(D5Setup {
                 problem: message.into(),
                 ..Default::default()
             });
@@ -553,7 +557,11 @@ impl Controller {
             && !self.d5.snapshot.as_ref().is_some_and(|old| {
                 old.firmware == snapshot.firmware
                     && old.power_cycles == snapshot.power_cycles
-                    && self.d5.draft.as_ref() == Some(&settings)
+                    && if setup.written {
+                        old.current().as_ref() == Some(&settings)
+                    } else {
+                        self.d5.draft.as_ref() == Some(&settings)
+                    }
             })
         {
             let alarms = self.d5.view == Some(DeviceView::Alarms);
@@ -564,11 +572,12 @@ impl Controller {
         let pump_page = self.d5.view == Some(DeviceView::Pump) && app.get_can_edit_d5_pump();
         let light_page = matches!(self.d5.view, Some(DeviceView::Rgbpx | DeviceView::Details));
         let group = self.d5.view.and_then(Group::of);
+        let prepared = self.d5.draft.take().filter(|_| setup.written);
         self.d5.draft = (fan_page
             || pump_page
             || group.is_some_and(|group| group.editable(&app))
             || (self.d5.view == Some(DeviceView::Rgbpx) && app.get_can_light_d5()))
-        .then(|| settings.clone());
+        .then(|| prepared.unwrap_or_else(|| settings.clone()));
         let lighting = if light_page {
             lights(&settings, self.protocol)
         } else {
@@ -611,6 +620,18 @@ impl Controller {
             group.open(&mut next, &snapshot, &settings);
         }
         profile::open(&mut next, &snapshot, &settings);
+        if setup.written {
+            next = D5Setup {
+                lights: setup.lights,
+                lights_changed: setup.lights_changed,
+                light_changes: setup.light_changes,
+                display: setup.display,
+                page_changes: setup.page_changes,
+                page_caution: setup.page_caution,
+                warning: setup.warning,
+                ..next
+            };
+        }
         app.set_d5_setup(next);
         self.d5.snapshot = Some(snapshot);
         self.read_d5_names();
