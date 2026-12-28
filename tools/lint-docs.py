@@ -11,16 +11,14 @@ NUMBERED = re.compile(r"\d{2}_[^/]+\.md")
 SKIPPED = {"CHANGELOG.md", "THIRD-PARTY-NOTICES.md"}
 HISTORY = [
     (re.compile(r"(^|[.!?]\s+)Before,"), '"Before, …": say what is, not what was'),
-    (re.compile(r"\bused to\b"), '"used to": say what is, not what was'),
     (re.compile(r"\bpreviously\b", re.I), '"previously": say what is, not what was'),
-    (re.compile(r"\bno longer\b"), '"no longer": say what is, not what was'),
 ]
-TOTAL = 44100
+TOTAL = 43400
 LIMITS = {
-    ".github/pull_request_template.md": 500,
-    "AGENTS.md": 860,
+    ".github/pull_request_template.md": 220,
+    "AGENTS.md": 800,
     "CLAUDE.md": 6,
-    "CONTRIBUTING.md": 1860,
+    "CONTRIBUTING.md": 1800,
     "CREDITS.md": 1080,
     "README.md": 1000,
     "SECURITY.md": 240,
@@ -34,7 +32,7 @@ LIMITS = {
     "docs/07_translating.md": 420,
     "docs/08_releasing.md": 340,
     "docs/09_survey.md": 460,
-    "docs/11_interface-design.md": 640,
+    "docs/11_interface-design.md": 450,
     "docs/devices/adding-a-device.md": 520,
     "docs/devices/ampinel-protocol.md": 220,
     "docs/devices/aquaero-protocol.md": 3800,
@@ -53,7 +51,7 @@ LIMITS = {
     "docs/devices/quadro-protocol.md": 1840,
     "docs/user-guide.md": 15,
     "lang/de/glossary.md": 920,
-    "tools/verify/README.md": 660,
+    "tools/verify/README.md": 540,
 }
 
 

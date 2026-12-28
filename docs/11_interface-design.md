@@ -20,36 +20,19 @@ Keep a warning or status visible, never only in a tooltip, while it concerns:
 Keep review and confirmation steps. On the web page, the question before the first
 untested write is enough.
 
-## Text
+## Clear to read and click
 
-- Delete what a user can act without. Put a helpful explanation in a tooltip (window:
-  `HelpButton`, web page: `hint`). The collector has none, so keep a short line there.
-- Say each thing once per page, with one name for one thing everywhere.
-- Show no protocol terms, raw values or commands unless the user needs them.
-- Give a field one label, and a line below it only for an error or a lasting warning.
-- Write plain, literal sentences. No slogans, no "X, not Y", no capitals for emphasis.
-- Name the action on a button: "Export Settings", not "OK".
-- Never join words with `·`, `|` or `•`.
-
-## Less on the page
-
-- Leave out counts, times and totals nobody acts on. Hide a section that does not
-  apply, but list pages Coldplate still lacks in grey.
-- Separate groups with space before a border. No border inside another.
-- Use a badge only for an exception, colour only for meaning or to tell fans, sensors
-  and profiles apart. No glows, pulsing dots, decorative gradients or icons.
-
-## Layout and behaviour
-
-- Put each control beside what it changes. Align edges. Use the free width before you
-  wrap or shorten a text.
+- Give one thing one name everywhere. Name the action on a button: "Export Settings",
+  not "OK".
+- Put each control beside what it changes. Use the free width before you wrap or
+  shorten a text.
 - Nothing moves on hover, selection or loading. Never open a dialog from a dialog.
-- Reuse the parts in [`widgets.slint`](../crates/coldplate-ui/ui/widgets.slint). Make
-  the same change on every device page that shares the pattern.
 - Draw measured lines straight between readings, mark a lone reading and break the line
   at a gap unless the chart's setting joins it.
-- On the web page, keep the open view in the address, and fill a button only in a
-  question or where it finishes a task.
+- List pages Coldplate still lacks in grey.
+- On the web page, keep the open view in the address.
+- Reuse the parts in [`widgets.slint`](../crates/coldplate-ui/ui/widgets.slint). Make
+  the same change on every device page that shares the pattern.
 
 ## Reviewing a window change
 
@@ -68,4 +51,4 @@ in the template's three lines:
 
 An independent reviewer repeats the task on the final diff and names the Linux
 requirement, safeguard or added feature behind each difference. A new unexplained one goes
-back. Record simulation and physical results separately.
+back.

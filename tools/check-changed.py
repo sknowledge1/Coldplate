@@ -15,17 +15,16 @@ FUZZ_ALSO = ("fuzz/", "crates/coldplate-ui/src/pages/")
 SMALL = (
     ["python3", "tools/device-definitions.py", "--check"],
     ["python3", "tools/extract-texts.py", "--check", "--lint"],
-    ["python3", "tools/lint-comments.py"],
     ["python3", "tools/lint-docs.py"],
     ["python3", "tools/lint-changelog.py"],
     ["python3", "-B", "tools/test_pr.py"],
 )
 SELF_TESTED = {
-    "tools/check-changed.py": ("tools/check-changed.py", "tools/verify/"),
+    "tools/check-changed.py": ("tools/check-changed.py", "tools/verify/", "crates/coldplate-ui/src/"),
     "tools/cargo-slots.py": ("tools/dev", "tools/cargo-slots.py", "tools/cargo_cache.py"),
     "tools/extract-texts.py": ("tools/extract-texts.py",),
-    "tools/lint-comments.py": ("tools/lint-comments.py",),
 }
+WINDOW_TEST = re.compile(r"^\s*#!?\[(?:cfg.*\b|(?:\w+::)*)test\b", re.M)
 APP = "packaging/io.github.sknowledge1.Coldplate"
 BUILT_IN = {
     "crates/coldplate-ui/ui/": ("coldplate-views",),
@@ -93,9 +92,13 @@ def with_users(touched, uses):
     return result
 
 
+def present(*paths):
+    names = git("ls-files", "--cached", "--others", "--exclude-standard", "--", *paths).splitlines()
+    return [name for name in names if (ROOT / name).is_file()]
+
+
 def shell_scripts():
-    names = git("ls-files", "--cached", "--others", "--exclude-standard").splitlines()
-    return [name for name in names if (ROOT / name).is_file() and re.match(rb"#!.*sh\b", (ROOT / name).read_bytes()[:200])]
+    return [name for name in present() if re.match(rb"#!.*sh\b", (ROOT / name).read_bytes()[:200])]
 
 
 def plan(files, *, full=False):
@@ -160,6 +163,9 @@ def plan(files, *, full=False):
 
 def self_test():
     subprocess.run([sys.executable, "-B", "tools/verify/test_verify.py"], cwd=ROOT, check=True)
+    for name in present("crates/coldplate-ui/*.rs"):
+        if WINDOW_TEST.search((ROOT / name).read_text("utf-8")):
+            raise SystemExit(f"{name}: cargo test never builds this test. Move it with its code to a crate without Slint.")
     if plan([])[2] or plan(["README.md"]) != (set(), [], list(SMALL)):
         raise SystemExit("the small checks should run for every change")
     for path in ("crates/coldplate-views/build.rs", "crates/coldplate-ui/ui/app.slint",

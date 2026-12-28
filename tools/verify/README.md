@@ -5,14 +5,13 @@ screenshots private. `visual.py --capture` and `demo.py` need the maintainer's p
 harness. Everyone else can use `coldplate --demo --snapshot FILE`.
 
 [`check-changed.py`](../check-changed.py) reuses passes for unchanged inputs. Use `--fresh` after
-changes outside them, `--full` for everything. Shared results live in
+changes outside them. Shared results live in
 `internal_use/tests/verification` of the main checkout.
 
 ## Fuzz parsers
 
 Install nightly Rust and cargo-fuzz in the development container.
-`python3 -B tools/verify/fuzz.py pr --list` previews the selection. Use `--storage` with a private
-directory outside the checkout for a standalone clone. Saved failures run first.
+`python3 -B tools/verify/fuzz.py pr --list` previews the selection. Saved failures run first.
 
 Start a manual run (30 minutes per target) only when the maintainer asks for one. Pull requests,
 nightly checks and releases never need it:
@@ -88,15 +87,8 @@ for weight in Regular SemiBold; do
 done
 ```
 
-## How checks reach GitHub
-
-A maintainer checks the proposed merge against the current base, records an independent review and
-publishes the **Check** result for that revision. A missing result holds the merge. A first review
-comes before the checks, and the reviewer approves only after reading their results. A changed head
-or base needs a fresh comparison. A change tested on top of the ones ahead keeps its results for up
-to 24 hours if the real merge has the same files and diff. The Check summary names the tested
-revision.
+## Background checks
 
 CodeQL (daily; GitHub's default setup must stay off), Clean build (weekly) and
 [Reproduce](../../docs/08_releasing.md#how-the-packages-are-built) run in the background. No merge
-waits for them. Dependabot opens one pull request for the crates and one for the actions each month.
+waits for them.
