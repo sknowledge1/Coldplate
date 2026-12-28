@@ -352,7 +352,7 @@ with a long item, push or pop is refused.
   `00` or `02` on aquabus slots.
 - PID targets and curve points need a live source `0x00..0B` or `0x10..19`. Inputs
   13–16 and virtual sensors 3 and 4 stay read-only, as does Start on all four.
-  No recording shows a curve on one, or a missing value.
+  A curve on one, and fans without its value, are unrecorded.
 - **Other outputs and pumps outside these slots cannot be checked.**
 - Coldplate compares the whole report before and after its backup, keeps the
   timestamp and unrelated bytes, sends `0x0B` once, compares all 2707 bytes and
