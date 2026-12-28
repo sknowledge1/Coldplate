@@ -340,8 +340,8 @@ host rules after switching both services off.
   their fan output could slow a pump connected there by mistake. It remembers
   answers about fans until you reload it.
 - **Undo** holds the last 20 changes until a reload or a restart of the service,
-  on an aquaero also until its settings change elsewhere. A change without a way back
-  ends the list.
+  on an aquaero also until it reconnects or its settings change elsewhere. A
+  change without a way back ends the list.
 - **Quieter** and **Cooler** leave out fans at 0 %, pumps and what follows them.
   **Quieter** lowers no fan below its minimum or 10 %. If a temperature falls very
   fast, a fan can stop for a second or two. The offset ends with the page or the

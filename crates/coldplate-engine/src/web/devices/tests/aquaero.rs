@@ -1,7 +1,10 @@
+use std::hash::{BuildHasher, RandomState};
+
 use coldplate_ipc::AquaeroStatus;
-use coldplate_ipc::aquaero::Snapshot;
+use coldplate_ipc::aquaero::{Controllers, Output, Snapshot};
 use coldplate_proto::aquaero::{
-    self, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, SOURCE_COUNT, STRUCTURE_VERSION, SettingsError,
+    self, OUTPUT_COUNT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, SOURCE_COUNT, STRUCTURE_VERSION,
+    SettingsError,
 };
 
 use super::super::aquaero::{Change, Held};
@@ -80,10 +83,12 @@ fn a_controller_names_the_targets_an_aquaero_takes() {
 
 const TARGET: usize = 0x59E;
 const POINT_2_POWER: usize = 0x642;
+const VIRTUAL_1: usize = 0x15B;
 
 struct Aquaero {
     devices: Devices,
     report: Vec<u8>,
+    connection: RandomState,
     sources: [Option<i16>; SOURCE_COUNT],
     writes: usize,
 }
@@ -114,6 +119,7 @@ impl Aquaero {
         let mut bench = Self {
             devices,
             report,
+            connection: RandomState::new(),
             sources: [Some(3100); SOURCE_COUNT],
             writes: 0,
         };
@@ -136,6 +142,7 @@ impl Aquaero {
         let mut snapshot = Snapshot::read(status, &settings).unwrap();
         snapshot.writable = true;
         snapshot.set_sources(self.sources);
+        snapshot.revision = Some(self.connection.hash_one(&self.report));
         Event::AquaeroSettings {
             serial: Self::SERIAL.into(),
             query,
@@ -191,6 +198,14 @@ impl Aquaero {
     fn view(&self) -> Value {
         self.devices.units[0].held.view(&|_| true)
     }
+
+    fn controls(&self) -> ([Output; OUTPUT_COUNT], Option<Box<Controllers>>) {
+        let super::super::Held::Aquaero(held) = &self.devices.units[0].held else {
+            panic!("no aquaero");
+        };
+        let snapshot = held.0.as_ref().unwrap();
+        (snapshot.outputs, snapshot.controllers.clone())
+    }
 }
 
 fn target(value: i32) -> Ask {
@@ -234,6 +249,22 @@ fn undo_is_refused_once_the_controller_reads_another_sensor() {
         bench.read_by(0x18);
         let left = bench.report.clone();
         bench.overheard();
+        assert_eq!(bench.ask(&Ask::Undo { id })["ok"], false);
+        assert_eq!((bench.report, bench.writes), (left, 1));
+    }
+}
+
+#[test]
+fn undo_is_refused_once_the_virtual_sensor_calculates_something_else() {
+    for change in [target(800), second_point(700)] {
+        let mut bench = Aquaero::new(0x18);
+        bench.report[VIRTUAL_1..VIRTUAL_1 + 7].copy_from_slice(&[0, 0, 0xff, 0xff, 0xff, 0xff, 2]);
+        let id = bench.ask(&change)["undo"].as_u64().unwrap();
+        let controls = bench.controls();
+        bench.report[VIRTUAL_1..VIRTUAL_1 + 7].copy_from_slice(&[0, 0, 0, 0x0a, 0xff, 0xff, 3]);
+        let left = bench.report.clone();
+        bench.overheard();
+        assert_eq!(bench.controls(), controls);
         assert_eq!(bench.ask(&Ask::Undo { id })["ok"], false);
         assert_eq!((bench.report, bench.writes), (left, 1));
     }

@@ -75,6 +75,7 @@ impl Change {
 pub struct Stored {
     outputs: [Output; OUTPUT_COUNT],
     controllers: Option<Box<Controllers>>,
+    revision: Option<u64>,
 }
 
 #[derive(Default)]
@@ -145,6 +146,7 @@ impl Held {
         self.0.as_deref().map(|snapshot| Stored {
             outputs: snapshot.outputs,
             controllers: snapshot.controllers.clone(),
+            revision: snapshot.revision,
         })
     }
 
