@@ -409,9 +409,11 @@ fn press_landed(x: f32, y: f32) {
     };
     let asked = || !window.global::<Octo>().get_alarm_question().is_empty();
     let asked_before = asked();
-    window.global::<Press>().invoke_at(x, y);
+    let press = window.global::<Press>();
+    press.invoke_at(x, y);
     slint::platform::update_timers_and_animations();
-    if asked() && !asked_before {
+    press.set_asking(asked() && !asked_before);
+    if press.get_asking() && !press.get_held() {
         window
             .window()
             .dispatch_event(slint::platform::WindowEvent::PointerExited);
@@ -452,6 +454,8 @@ fn hear(heard: shortcuts::Heard) {
                     .window()
                     .dispatch_event(slint::platform::WindowEvent::CloseRequested);
             }
+            Heard::Action(Action::Help | Action::Settings)
+                if !window.global::<Octo>().get_alarm_question().is_empty() => {}
             Heard::Action(action) => controller.borrow_mut().act(action),
             Heard::Captured(binding) => controller.borrow_mut().captured(binding),
             Heard::Zoom(steps) => controller.borrow_mut().zoom_by(steps),

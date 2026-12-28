@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
-use std::sync::Weak;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Weak};
 use std::thread;
 use std::time::Duration;
 
@@ -29,6 +30,7 @@ struct Write {
     firmware: u16,
     before: Settings,
     target: Target,
+    written: Arc<AtomicBool>,
 }
 
 #[derive(Default)]
@@ -97,6 +99,7 @@ impl Watch {
                 firmware: review.firmware,
                 before,
                 target,
+                written: Arc::clone(&request.written),
             })
         } else {
             None
@@ -436,6 +439,7 @@ impl Write {
                 (self.before, Some(after))
             }
         };
+        self.written.store(true, Ordering::Relaxed);
         thread::sleep(SAVE_DELAY);
         let confirm = |device: &mut HighFlow| {
             let status = fresh(device).map_err(|_| uncertain())?;
@@ -500,6 +504,7 @@ mod tests {
             firmware: 1017,
             before: before.clone(),
             target: Target::Settings(after.clone()),
+            written: Arc::default(),
         };
         let pending = path.with_extension("pending");
         let copy = serde_json::to_vec(&Snapshot::new(1017, &live, Some(&original))).unwrap();

@@ -343,7 +343,7 @@ Their agreement confirms how to read it, not the device.
 
 `0c70:f0b0` has one interface and no USB serial number. Its input is exactly
 552 bytes without a report ID, so offsets start at 0. Words are big-endian.
-Coldplate opens the device for reading and never sends the 376-byte output.
+For its 376-byte output see [changing an aquaero 4](#changing-an-aquaero-4).
 
 | Offset | Field |
 |---|---|
@@ -358,6 +358,10 @@ Coldplate opens the device for reading and never sends the 376-byte output.
 | `0x0F6` | Hysteresis of sensors 1–6, one byte each in 0.1 K |
 | `0x108`, `0x10E` | Controller delay in s and factor of sensors 1–6, one byte each |
 | `0x171..174` | Hour, minute, second, weekday from Sunday as 0 |
+| `0x177` | Bit 0 reports a transmission error on [aquabus](#aquaero-4-aquabus). Bit 5 reports busy save memory. |
+| `0x178` | Connected devices. Bits 0 and 1 for aquastream 1 and 2, bit 3 for tubemeter, bits 4 and 5 for multiswitch 1 and 2. Other bits are **open**. |
+| `0x183` | tubemeter level in mm, one byte |
+| `0x195`, `0x1AD` | aquastream 1 and 2. Current in mA, voltage in 0.1 V, then four bytes of power in 0.1 W. |
 | `0x1BA` | Speeds of fans 1–4 in rpm. No missing code is known, so 0 can also mean an empty output. |
 | `0x1C2` | Flow in 0.01. 20000 means missing in aerotools, 0 in aquaero-info. Coldplate hides 20000 and shows 0. The unit with mode bit 0 set is **open**. |
 | `0x1CC` | Temperatures 1–6 in 0.1 °C, unsigned. 20000 means not connected. Values below 0 °C are **open**. |
@@ -365,9 +369,26 @@ Coldplate opens the device for reading and never sends the 376-byte output.
 | `0x200`, `0x202`, `0x206` | System, firmware and hardware version, each divided by 100 |
 | `0x208` | Serial number, two words |
 
-[The parser](../../crates/coldplate-proto/src/aquaero4.rs) also holds the
-places of alarms and display options. No page shows them yet.
-The two projects disagree on the scale of the flow alarm limits at `0x0D4`.
+### aquaero 4 alarms
+
+[The parser](../../crates/coldplate-proto/src/aquaero4.rs) reads these
+fields from the same report. The [manual](https://aquacomputer.de/handbuecher.html?file=tl_files/aquacomputer/downloads/manuals/aquaero_400_english_20090626.pdf)
+lists the sources in this order in section 12.3. Only aquaero-info gives
+the bits. No real alarm was observed.
+
+| Offset | Field |
+|---|---|
+| `0x0A1` | Six temperature limits in 0.1 °C. 20000 means none. |
+| `0x0B7`, `0x0B8` | Fill level and wave limits, one byte each |
+| `0x0D4`, `0x0D6` | Flow limits 1 and 2. Published scales disagree. Whether zero disables an alarm is **open**. |
+| `0x114` | Alarm switches. Bits 0–3 fans, 4 all temperatures, 5–6 flow, 7 fill level, 8 wave, 9–10 pumps, 15 master switch. |
+| `0x116` | Wait before shutdown, 0–180 s |
+| `0x12D` | Relay time in seconds, 255 for permanent. The wiring and the use of the relay at `0x12E` are **open**. |
+| `0x1D8` | Reported alarms. **Alarm word** keeps bits 0–14, including unknown sources. How the flags clear is **open**. |
+| `0x1DB` | Five entries of six bytes each. Source word, sensor number, hour, minute and weekday from Sunday as 0. Bits 0–14 all clear means empty. The order from the pointer at `0x1DA` and sensor numbering are **open**. |
+
+The service sends alarm settings, flags and history in an optional field.
+An older service omits it. A missing report gives no alarm word.
 
 ### aquaero 4 fan modes
 
@@ -396,6 +417,19 @@ the names in an optional field. The set power is not among them, because it
 may change all the time. An older service leaves the field out. The page then
 asks for an update.
 
+### aquaero 4 aquabus
+
+Only aquaero-info gives the bits and pump units. The aquaero 4 manual
+(June 2009, sections 4.9, 4.12, 6.2 and 15) describes the devices and
+shows example readings. It does not confirm the offsets. The frequency
+shown on the display is **open**. Bytes `0x12B` and `0x12C` are commands.
+
+The service uses the connected bits even if old readings remain in the
+report. A connected pump can read zero. The code for an invalid level is
+**open**. Two successive reports with the error bit set bring up one
+warning for the whole bus. Coldplate keeps the readings while it shows.
+The list and warning travel in an optional field. No bus command is sent.
+
 ### aquaero 4 checks
 
 The report has no checksum. Coldplate drops any other length, a clock out of
@@ -405,3 +439,73 @@ Temperatures above 150 °C show no reading. That limit is Coldplate's own.
 
 Still needed is a read-only report beside the display of a real unit, with one
 unconnected sensor, flow at rest and running, and a fan in each mode.
+
+### Changing an aquaero 4
+
+Everything here is **reported** and untested on hardware. The output has no
+report ID and no checksum. Byte 0 is a command. The other 375 bytes repeat
+`0x000..0x176` of the status, so output byte n+1 is status byte n.
+
+| Command | Meaning | Coldplate |
+|---|---|---|
+| 103 | Use these settings. Whether they are lost without power is **open**. | Sends it |
+| 102 | Save them in the device | Sends it |
+| 100, 200 | Flash or erase the firmware | Never |
+| 101 | Load the defaults | Never |
+| 104, 105 | Read or write aquabus | Never |
+| 106, 109 | Drive the display | Never |
+| 107, 108 | Load or copy a profile | Never |
+| 110 | Test the highest fan speed | Never |
+
+[One constructor](../../crates/coldplate-proto/src/aquaero4.rs) builds the
+output. It takes a status, applies the checks below and replaces only the
+bytes of the names. Every write also carries the clock and live states of that
+status, so an old one could undo what the device did since.
+
+| Offset | Nothing is sent if |
+|---|---|
+| `0x0CB`, `0x0CD`, `0x0CF`, `0x0D1` | bit 3 is set, the highest speed is being tested |
+| `0x117 + 5n` | One of four switching times is near or unknown. Hour, minute, second, day, duration. Days 0–6 as the clock, 7 daily, 8 Monday to Friday, 9 weekend, 10 never. 1–240 s, above that permanent. Kept clear from one minute before until one minute after the duration. |
+| `0x12B`, `0x12C` | 40–75 or 150, commands to an aquastream pump |
+| `0x175` | above 1. The value 2 resets the memory. |
+| `0x176` | 0, a menu may be open, or 255, USB display mode |
+| `0x1D8` | bits 0–14 report an alarm. After it clears, wait the relay time `0x12D` (255 is permanent and counts as 0) plus one minute. |
+
+The minute is Coldplate's own margin. The wait counts from the first report
+without an alarm. It also starts anew whenever the service begins to read the
+aquaero: after its start, a reconnect, sleep or silence. An alarm may have
+ended unseen just before, and the relay may still have to switch back.
+
+[The sequence](../../crates/coldplate-engine/src/aquaero4/names.rs):
+
+1. Keep the whole status once as `original.bin` and the settings before and
+   after as `names.pending`, under `before-write/aquaero4-<serial>`.
+2. Read a new status. Check serial number, firmware name, profile, the old
+   settings and the table above. No other aquaero 4 may be unidentified.
+   Send 103 at most 2 s after that status.
+3. Read up to 8 reports until one holds the result. If none does, stop. The
+   page names the cause only if one of the checks above finds it.
+4. Note in `names.pending` that a save may have gone out. Without that note
+   nothing is saved. Read a new status, repeat the checks and send 102 with
+   the settings of that status. If it was certainly not sent, the note is
+   taken back. If the disk refuses that, the save counts as not confirmed.
+5. Skip one report. Wait until bit 5 of `0x177` (memory busy) is clear and
+   compare again. Then the pair moves to `names.bin`.
+
+The first byte of a pair is 0 for planned, 1 for save sent, 2 for active and
+certainly not saved, and 3 for a save that may have gone out. After 3 the
+page says that the save was not confirmed, also after a restart, as long as
+the aquaero still holds the result. A planned change never counts as lost.
+
+Neither command is ever repeated by itself. After a lost reply the next
+reports decide. Comparisons leave out what the device changes itself, and
+undo needs the same match. The device list carries a mark of the compared
+settings. When it changes, an open page reads the names again and withdraws an
+undo that does not match.
+
+- relay state `0x12E`, buffers and clock `0x139..0x174`, screen `0x176`
+- the power `0x0C6 + n` of a fan without fixed power (mode bits 0 and 1)
+- the brightness `0x0D8 + n` of an LED without a fixed one (mode bit 0)
+
+Open: whether short names end with zeros or spaces (Coldplate writes zeros),
+and how long the memory is busy.

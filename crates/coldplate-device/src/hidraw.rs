@@ -412,18 +412,7 @@ impl Hidraw {
             ));
         }
         let sent = self.pacing.run(retry, |go| {
-            if let Some(check) = &mut check {
-                check()?;
-            }
-            if go()? && let Some(check) = &mut check {
-                check()?;
-                if go()? {
-                    return Err(io::Error::new(
-                        io::ErrorKind::TimedOut,
-                        Unsent(tr("The service paused twice while checking the change. Nothing was sent. Read the settings again.")),
-                    ));
-                }
-            }
+            ready(go, &mut check)?;
             // SAFETY: the request encodes `report.len()` as the buffer size, and
             // `report` is valid for reads of exactly that many bytes. The kernel
             // only reads from the buffer for this request.
@@ -454,10 +443,26 @@ impl Hidraw {
     }
 
     pub(crate) fn write_output_report(&mut self, report: &[u8]) -> io::Result<()> {
+        self.write_output_report_with(report, None)
+    }
+
+    pub(crate) fn write_checked_output_report(
+        &mut self,
+        report: &[u8],
+        mut check: impl FnMut() -> io::Result<()>,
+    ) -> io::Result<()> {
+        self.write_output_report_with(report, Some(&mut check))
+    }
+
+    fn write_output_report_with(
+        &mut self,
+        report: &[u8],
+        mut check: Option<&mut dyn FnMut() -> io::Result<()>>,
+    ) -> io::Result<()> {
         let sent = self.pacing.run(
             |_| false,
             |go| {
-                go()?;
+                ready(go, &mut check)?;
                 (&self.file).write(report)
             },
         )?;
@@ -474,6 +479,29 @@ impl Hidraw {
         }
         Ok(())
     }
+}
+
+fn ready(
+    go: &mut dyn FnMut() -> io::Result<bool>,
+    check: &mut Option<&mut dyn FnMut() -> io::Result<()>>,
+) -> io::Result<()> {
+    if let Some(check) = check {
+        check()?;
+    }
+    if go()?
+        && let Some(check) = check
+    {
+        check()?;
+        if go()? {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                Unsent(tr(
+                    "The service paused twice while checking the change. Nothing was sent. Read the settings again.",
+                )),
+            ));
+        }
+    }
+    Ok(())
 }
 
 struct Pacing {

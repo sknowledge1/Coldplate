@@ -21,5 +21,9 @@
     "length": 773,
     "checksum": "crc16-usb"
   },
+  "alarm_fields": [
+    "buzzer", "blink", "flow", "flow-limit",
+    "full-pump", "coolant", "coolant-limit", "fan"
+  ],
   "save": "feature-02"
 }

@@ -54,7 +54,8 @@ def sources(root, command, folders, uses):
         name = os.fsdecode(raw)
         if not name or name.startswith(("docs/", ".github/")):
             continue
-        if name.startswith(skip) and not name.endswith("Cargo.toml"):
+        if name.startswith(skip) and not name.endswith(("Cargo.toml", "/coldplate-ui/ui/icons.slint",
+                                                        "/coldplate-ui/src/firmware.rs")):
             continue
         if name.startswith("tools/") and name not in ("tools/dev", "tools/cargo-slots.py", "tools/cargo_cache.py",
                                                         "tools/check-changed.py", "tools/verify/proof.py",

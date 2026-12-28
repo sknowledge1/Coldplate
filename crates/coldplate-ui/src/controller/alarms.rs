@@ -1,3 +1,6 @@
+use std::time::{Duration, Instant};
+
+use coldplate_engine::fans::{self, Turn};
 use coldplate_engine::guard::least_output;
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::octo::EditReview;
@@ -8,7 +11,9 @@ use coldplate_proto::octo::{
 use slint::ComponentHandle;
 
 use super::{Awaiting, Controller};
-use crate::Octo;
+use crate::{Octo, Press};
+
+const READING_PAUSE: Duration = Duration::from_millis(700);
 
 pub enum EditQuestion {
     Pump,
@@ -21,6 +26,7 @@ pub enum AlarmWait {
         question: EditQuestion,
         changes: Vec<(Setting, i32)>,
         flow_before: Option<(bool, bool)>,
+        later: Vec<(Setting, i32)>,
     },
     Profile(u8, Option<(String, coldplate_ipc::ChangedNotice)>),
     Global(u8, bool),
@@ -84,6 +90,9 @@ impl Controller {
         flow_before: Option<(bool, bool)>,
         answer: Option<(Box<EditReview>, EditQuestion)>,
     ) {
+        if answer.is_none() && self.waits_its_turn(changes) {
+            return;
+        }
         let (Some(device), Some(before), Some(names)) = (&self.device, &self.shown, &self.names)
         else {
             return;
@@ -148,6 +157,7 @@ impl Controller {
                 review: Box::new(review),
                 question,
                 flow_before,
+                later: Vec::new(),
             };
             self.ask_about_alarms(wait, &lines);
             self.refresh_static();
@@ -164,6 +174,40 @@ impl Controller {
             Awaiting::Settings,
         );
         self.refresh_static();
+    }
+
+    fn waits_its_turn(&mut self, changes: &[(Setting, i32)]) -> bool {
+        let held = |window: crate::AppWindow| window.global::<Press>().get_held();
+        let held = self.window.upgrade().is_some_and(held);
+        let (Some(shown), Some(AlarmWait::Change { changes: asked, .. })) =
+            (&self.shown, &self.alarm_wait)
+        else {
+            return false;
+        };
+        let asked = asked.clone();
+        match fans::turn(shown, &asked, changes, held) {
+            Turn::Again => return false,
+            Turn::Never => {}
+            Turn::After => self.follow_with(changes.to_vec()),
+            Turn::Before => {
+                let fits = fans::turn(shown, changes, &asked, false) == Turn::After;
+                self.alarm_wait = None;
+                self.close_alarm_question();
+                self.change_settings(changes);
+                if fits {
+                    self.follow_with(asked);
+                }
+            }
+        }
+        true
+    }
+
+    fn follow_with(&mut self, changes: Vec<(Setting, i32)>) {
+        if let Some(AlarmWait::Change { later, .. }) = &mut self.alarm_wait {
+            *later = changes;
+        } else {
+            self.change_settings(&changes);
+        }
     }
 
     fn refuse_edit(&mut self, flow_before: Option<(bool, bool)>, message: &str) {
@@ -197,21 +241,75 @@ impl Controller {
             AlarmWait::State(_) => 6,
             AlarmWait::PumpMark(_) => 8,
         });
+        let mut lines = lines.to_owned();
+        let second = self
+            .asked_again
+            .is_some_and(|last| last.elapsed() < READING_PAUSE);
+        window.global::<Press>().set_second(second);
+        if second {
+            self.asked_again = Some(Instant::now());
+            if matches!(wait, AlarmWait::Change { .. } | AlarmWait::PumpMark(_)) {
+                lines = [
+                    // i18n: comes first in the question about a second change, after the question about a typed number was confirmed
+                    tr("The number you typed is confirmed. Now confirm what you changed next."),
+                    lines,
+                ]
+                .join("\n");
+            }
+        }
         octo.set_alarm_question(lines.into());
         self.let_go_of_curve();
+        self.asked_profile = self.shown_profile();
         self.alarm_wait = Some(wait);
     }
 
+    fn shown_profile(&self) -> Option<i32> {
+        let shown = self.shown.as_ref()?;
+        Some(shown.get(Setting::ActiveProfile))
+    }
+
     pub(super) fn confirm_alarm_change(&mut self) {
+        if let Some(last) = &mut self.asked_again
+            && last.elapsed() < READING_PAUSE
+        {
+            *last = Instant::now();
+            return;
+        }
+        if matches!(
+            self.alarm_wait,
+            Some(AlarmWait::CopyFan(_) | AlarmWait::PumpMark(_))
+        ) && self.asked_profile != self.shown_profile()
+        {
+            self.cancel_alarm_change();
+            self.problem(&tr(
+                "The OCTO or its readings have changed. Check the settings and try again.",
+            ));
+            return;
+        }
+        let click = self
+            .window
+            .upgrade()
+            .map(|w| w.global::<Press>().get_waiting());
         self.close_alarm_question();
+        let mut done = true;
         match self.alarm_wait.take() {
             Some(AlarmWait::Change {
                 changes,
                 flow_before,
                 review,
                 question,
+                later,
             }) => {
+                let sent = self.settings_in_flight;
                 self.edit_settings(&changes, flow_before, Some((review, question)));
+                if self.alarm_wait.is_some() {
+                    self.follow_with(later);
+                } else if self.settings_in_flight == sent {
+                    done = false;
+                } else if !later.is_empty() {
+                    self.asked_again = Some(Instant::now());
+                    self.change_settings(&later);
+                }
             }
             Some(AlarmWait::Profile(profile, put_back)) => {
                 let request = match &put_back {
@@ -258,6 +356,17 @@ impl Controller {
             }
             Some(AlarmWait::Feed(request)) => self.send_feed(request, true),
             None => {}
+        }
+        let asked = self.alarm_wait.is_some();
+        let click = click.filter(|click| *click != 0 && (asked || done));
+        self.asked_again = (asked || click.is_some()).then(Instant::now);
+        if let (Some(window), Some(click)) = (self.window.upgrade(), click) {
+            let press = window.global::<Press>();
+            if asked {
+                press.set_waiting(click);
+            } else {
+                press.set_follow(click);
+            }
         }
     }
 
@@ -344,6 +453,7 @@ impl Controller {
             self.flow_small_fittings = small_fittings;
             self.flow_other = other;
         }
+        self.asked_again = None;
         self.close_alarm_question();
         self.refresh_static();
     }
@@ -351,6 +461,7 @@ impl Controller {
     pub(super) fn close_alarm_question(&self) {
         if let Some(window) = self.window.upgrade() {
             window.global::<Octo>().set_alarm_question("".into());
+            window.global::<Press>().set_waiting(0);
         }
     }
 }

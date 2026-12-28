@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use coldplate_engine::readings::Source;
-use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::i18n::{tr, trc, trf};
 use coldplate_proto::versions::{self, Known};
 use slint::{ComponentHandle, Model};
 
@@ -159,6 +159,7 @@ impl Controller {
             self.clear_quadro();
             self.clear_aquaero();
             self.clear_d5();
+            self.clear_aquaero4();
             self.clear_xt();
             self.clear_farbwerk();
             self.clear_flow();
@@ -255,6 +256,7 @@ impl Controller {
         );
         self.show_leak_feed(&app, selected.as_ref());
         self.follow_d5(&app, selected.as_ref());
+        self.follow_aquaero4(&app, selected.as_ref(), aquaero4.as_ref());
         self.follow_xt(&app, selected.as_ref());
         self.follow_farbwerk(&app, selected.as_ref());
         self.follow_flow(&app, selected.as_ref());
@@ -279,6 +281,9 @@ impl Controller {
         if let (Some(device), Some(status)) = (&selected, &aquaero4) {
             rows = self.aquaero4_readings(&device.prefix, status);
             self.refresh_aquaero4_page(device, status);
+            if app.get_other_view() == crate::DeviceView::Alarms {
+                self.refresh_aquaero4_alarms(device, status);
+            }
         } else if let Some(device) = selected.as_ref().filter(|device| device.hwmon) {
             if self.play.service.monitor.boards && !device.prefix.is_empty() {
                 rows = self.kernel_readings(&device.prefix);
@@ -438,25 +443,27 @@ impl Controller {
         sync(&self.models.aquaero_aux, aux);
     }
 
+    fn aquaero4_reading(&self, prefix: &str, key: &str, name: String) -> crate::DeviceReading {
+        let id = format!("{prefix}{key}");
+        let reading = self.reading(&id);
+        crate::DeviceReading {
+            name: name.into(),
+            value: self
+                .info(&id)
+                .map(|info| self.value_text(info, reading))
+                .unwrap_or_default()
+                .into(),
+            missing: reading.is_none(),
+            ..Default::default()
+        }
+    }
+
     fn aquaero4_readings(
         &self,
         prefix: &str,
         status: &coldplate_ipc::Aquaero4Status,
     ) -> Vec<crate::DeviceReading> {
-        let row = |key: String, name: String| {
-            let id = format!("{prefix}{key}");
-            let reading = self.reading(&id);
-            crate::DeviceReading {
-                name: name.into(),
-                value: self
-                    .info(&id)
-                    .map(|info| self.value_text(info, reading))
-                    .unwrap_or_default()
-                    .into(),
-                missing: reading.is_none(),
-                ..Default::default()
-            }
-        };
+        let row = |key: String, name: String| self.aquaero4_reading(prefix, &key, name);
         let named = |name: Option<&String>, other: String| {
             name.filter(|name| !name.is_empty())
                 .cloned()
@@ -501,6 +508,49 @@ impl Controller {
             // i18n: a value stored on an aquaero 4 for one fan, in percent; the fan's real output is not known
             let power = tr("Set power (stored setting)");
             rows.push(row(format!("set-power/fan{number}"), power));
+        }
+        rows
+    }
+
+    pub(super) fn aquaero4_aquabus(
+        &self,
+        prefix: &str,
+        status: &coldplate_ipc::Aquaero4Status,
+    ) -> Vec<crate::DeviceReading> {
+        let mut rows = Vec::new();
+        let Some(bus) = &status.aquabus else {
+            return rows;
+        };
+        let row = |key: &str, name: String| self.aquaero4_reading(prefix, key, name);
+        for (n, connected) in (1..).zip(bus.pumps) {
+            if connected {
+                let key = format!("aquastream{n}");
+                rows.push(crate::DeviceReading {
+                    heading: format!("aquastream {n}").into(),
+                    ..row(&format!("{key}/current"), tr("Current"))
+                });
+                rows.push(row(&format!("{key}/voltage"), tr("Voltage")));
+                rows.push(row(
+                    &format!("{key}/power"),
+                    trc("hardware monitor", "Power"),
+                ));
+            }
+        }
+        if bus.tubemeter {
+            rows.push(crate::DeviceReading {
+                heading: "tubemeter".into(),
+                // i18n: the height of the coolant in a reservoir, in mm
+                ..row("tubemeter/level", tr("Level"))
+            });
+        }
+        for (n, connected) in (1..).zip(bus.multiswitches) {
+            if connected {
+                rows.push(crate::DeviceReading {
+                    name: format!("multiswitch {n}").into(),
+                    value: tr("Connected").into(),
+                    ..Default::default()
+                });
+            }
         }
         rows
     }

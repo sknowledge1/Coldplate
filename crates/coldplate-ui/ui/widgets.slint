@@ -207,6 +207,7 @@ export component ListKeys inherits FocusScope {
 
 export component DialogKeys inherits FocusScope {
     callback cancel();
+    callback tab() -> bool;
     focus-on-click: false;
     focus-on-tab-navigation: false;
     key-pressed(event) => {
@@ -214,7 +215,37 @@ export component DialogKeys inherits FocusScope {
             root.cancel();
             return accept;
         }
+        if (event.text == Key.Tab || event.text == Key.Backtab) && root.tab() { return accept; }
         reject
+    }
+}
+
+export component KeyReturn inherits FocusScope {
+    callback back();
+    focus-on-click: false;
+    focus-gained => { root.back(); }
+}
+
+export component PressArea inherits TouchArea {
+    callback landed();
+    property <int> waits;
+    property <int> follow: Press.follow;
+    pointer-event(event) => { Press.held = event.kind == PointerEventKind.down; }
+    clicked => {
+        Press.held = false;
+        if Press.asking {
+            Press.asking = false;
+            self.waits = Press.count;
+            Press.waiting = Press.count;
+        } else {
+            root.landed();
+        }
+    }
+    changed follow => {
+        if root.enabled && root.waits != 0 && root.waits == root.follow {
+            root.waits = 0;
+            root.landed();
+        }
     }
 }
 
@@ -249,7 +280,7 @@ export component IconButton inherits Rectangle {
         colour: !root.enabled ? Theme.text-dim.with-alpha(0.35) : touch.has-hover ? root.hover-colour : root.colour;
     }
 
-    touch := TouchArea {
+    touch := PressArea {
         enabled: root.enabled;
         changed has-hover => {
             if self.has-hover {
@@ -259,11 +290,12 @@ export component IconButton inherits Rectangle {
             }
         }
         pointer-event(event) => {
+            Press.held = event.kind == PointerEventKind.down;
             if root.takes-focus && event.kind == PointerEventKind.down {
                 keys.focus();
             }
         }
-        clicked => {
+        landed => {
             Tip.clear();
             root.clicked();
         }
@@ -435,8 +467,8 @@ export component NavHeader inherits Rectangle {
         root.clicked();
     }
 
-    touch := TouchArea {
-        clicked => {
+    touch := PressArea {
+        landed => {
             exit.leave();
         }
     }
@@ -549,8 +581,8 @@ export component NavItem inherits Rectangle {
         root.clicked();
     }
 
-    touch := TouchArea {
-        clicked => {
+    touch := PressArea {
+        landed => {
             exit.leave();
         }
     }
@@ -764,8 +796,8 @@ export component FanTile inherits Rectangle {
         }
     }
 
-    touch := TouchArea {
-        clicked => {
+    touch := PressArea {
+        landed => {
             exit.leave();
         }
     }
@@ -917,9 +949,9 @@ export component ModeTile inherits Rectangle {
         accessible-role: none;
     }
 
-    touch := TouchArea {
+    touch := PressArea {
         enabled: root.enabled;
-        clicked => {
+        landed => {
             exit.leave();
         }
     }
@@ -981,9 +1013,9 @@ export component Expander inherits Rectangle {
         }
     }
 
-    TouchArea {
+    PressArea {
         enabled: root.enabled;
-        clicked => {
+        landed => {
             exit.leave();
         }
     }
@@ -1044,9 +1076,10 @@ export component Button inherits Rectangle {
         colour: label.color;
     }
 
-    touch := TouchArea {
+    touch := PressArea {
         enabled: root.enabled;
         pointer-event(event) => {
+            Press.held = event.kind == PointerEventKind.down;
             if event.kind == PointerEventKind.down {
                 if event.button == PointerEventButton.left {
                     root.pressed-key = root.action-key;
@@ -1057,7 +1090,7 @@ export component Button inherits Rectangle {
                 }
             }
         }
-        clicked => {
+        landed => {
             if root.pressed-key == root.action-key {
                 root.clicked();
             }
@@ -1208,6 +1241,12 @@ export global Press {
     out property <int> count;
     out property <length> x;
     out property <length> y;
+    in-out property <bool> held;
+    in-out property <bool> asking;
+    in property <bool> second;
+    in-out property <bool> by-keys;
+    in-out property <int> waiting;
+    in property <int> follow;
     public function at(x: length, y: length) {
         root.x = x;
         root.y = y;
@@ -1607,9 +1646,23 @@ component ToggleParts inherits Rectangle {
             accessible-role: none;
         }
 
-        touch := TouchArea {
+        touch := PressArea {
+            property <Point> place;
+            pure function covers(x: length, y: length) -> bool {
+                return x >= 0 && y >= 0 && x < self.width && y < self.height;
+            }
             enabled: root.enabled;
-            clicked => {
+            pointer-event(event) => {
+                Press.held = event.kind == PointerEventKind.down;
+                if event.kind == PointerEventKind.down {
+                    self.place = root.absolute-position;
+                }
+                if event.kind == PointerEventKind.up && event.button == PointerEventButton.left && !self.covers(self.mouse-x, self.mouse-y)
+                    && self.covers(self.mouse-x + root.absolute-position.x - self.place.x, self.mouse-y + root.absolute-position.y - self.place.y) {
+                    root.toggled(!root.on);
+                }
+            }
+            landed => {
                 root.toggled(!root.on);
             }
         }
@@ -1689,8 +1742,8 @@ export component Radio inherits Rectangle {
         accessible-role: none;
     }
 
-    touch := TouchArea {
-        clicked => {
+    touch := PressArea {
+        landed => {
             root.clicked();
         }
     }
@@ -1814,6 +1867,7 @@ export component Slider inherits Rectangle {
         touch := TouchArea {
             enabled: root.enabled;
             pointer-event(event) => {
+                Press.held = event.kind == PointerEventKind.down;
                 if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                     if root.small-step <= 0 {
                         root.pick(self.mouse-x);

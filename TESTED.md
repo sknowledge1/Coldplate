@@ -1,45 +1,87 @@
 # What has been tested
 
-Every device the Windows software supports, how much of that Coldplate
-does, and whether it was tried on real hardware.
+Each badge covers only the checks listed beside it. See the
+[full test notes](#test-notes) for limits, failures and checks still needed.
 
-| Answer | Feature parity | Tested on real hardware |
+## Tested on real hardware
+
+| Device and firmware | Evidence | What we checked |
 |---|---|---|
-| **Yes** | Coldplate does with the device what the Windows software does, on pages that look and work the same. | Everything Coldplate does with it worked on a real device. |
-| **In progress** | Coldplate reads or sets part of it, or its pages still differ. | Part of it was tried on a real device. |
-| **No** | Coldplate shows at most what the Linux kernel reads. | Nothing was tried on a real device yet. |
+| **OCTO**<br>1021 | ![Hardware tested][hardware] | A spare fan on output 8 ran on presets and a curve. We checked start boost, speed, current and the no-speed flag. |
+| **QUADRO**<br>1034 | ![Readings verified][readings] | All four presets matched the reported settings on one unit. Coldplate has never written to a real QUADRO. |
+| **aquaero 6 PRO**<br>2009, 2104 | ![Readings verified][readings] | Coldplate read both units. Only the unit on firmware 2104 showed the two temperature differences. Its owner also tried software sensors with the Flatpak. |
 
-Parity leaves out what Coldplate skips on purpose. What it skips, and
-what is not built yet: [the user guide](docs/01_user-guide.md#not-there-yet).
+The aquaero 5 and 6 family includes LT, XT and PRO models. Both units
+tested were 6 PROs. The other models still need hardware tests.
 
-| Device | Feature parity | Tested on real hardware |
+## Tested in simulation
+
+We tried these features with simulated devices or recorded data.
+We haven't tested them on real hardware. A simulation cannot confirm how
+a fan or pump will respond.
+
+| Device | Evidence | What we checked |
 |---|---|---|
-| OCTO | In progress | In progress (1021) |
-| QUADRO | In progress | In progress (1034) |
-| aquaero 5 and 6 (LT, XT, PRO) | In progress | In progress (2009, 2104) |
-| D5 NEXT, also in the ULTITUBE D5 PRO | In progress | No |
-| high flow NEXT | In progress | No |
-| farbwerk 360 | In progress | No |
-| LEAKSHIELD | In progress | No |
-| aquaero 4.00 | In progress | No |
-| aquastream ULTIMATE | In progress | No |
-| aquastream XT | In progress | No |
-| high flow USB and mps flow | In progress | No |
-| poweradjust 3 | In progress | No |
-| poweradjust 2 | No | No |
-| farbwerk | In progress | No |
-| farbwerk nano | No | No |
-| VISION | No | No |
-| VISION RGBpx | No | No |
-| AMPINEL | In progress | No |
-| D5 pump with USB and aquabus | No | No |
-| aqualis fill level sensor | No | No |
-| tubemeter | No | No |
-| aquaduct mark II, III, IV, V and eco | No | No |
-| multiswitch | No | No |
+| **D5 NEXT**<br>Also in the ULTITUBE D5 PRO | ![Simulation tested][simulation] | Pump and fan presets, alarms, display and names. |
+| **high flow NEXT** | ![Simulation tested][simulation] | USB readings, including flow corrections. |
+| **farbwerk 360** | ![Simulation tested][simulation] | Four temperatures, 16 software sensors and firmware. |
+| **LEAKSHIELD** | ![Simulation tested][simulation] | Pressure readings and sending pump speed and flow. |
 
-The firmware numbers above identify the tested hardware.
-Both aquaero units were 6 PRO models.
+<details>
+<summary>Show 7 more simulated device groups</summary>
+
+| Device | Evidence | What we checked |
+|---|---|---|
+| **aquaero 4.00** | ![Simulation tested][simulation] | Fan settings and sensor names. |
+| **aquastream XT** | ![Simulation tested][simulation] | Manual fan power and undo. |
+| **aquastream ULTIMATE** | ![Simulation tested][simulation] | 15 fields, missing values and Linux fallback. |
+| **high flow USB and mps flow** | ![Simulation tested][simulation] | Flow readings from sample USB reports. |
+| **poweradjust 3** | ![Simulation tested][simulation] | Readings from a firmware 1010 sample. |
+| **farbwerk USB** | ![Simulation tested][simulation] | Readings from a firmware 1009 sample. |
+| **AMPINEL** | ![Simulation tested][simulation] | Ten readings from two simulated monitors. |
+
+</details>
+
+[![Testers wanted][testers]](CONTRIBUTING.md#without-a-windows-vm)
+Own one of these devices? [Share a device report](CONTRIBUTING.md#without-a-windows-vm)
+to help us test it.
+
+## Detection only
+
+| Device | Support | What Coldplate shows |
+|---|---|---|
+| **VISION** | ![Detection only][detection] | Coldplate recognises the device. |
+| **aquaduct mark II, III, IV and V**, **tubemeter**, **multiswitch** | ![Detection only][detection] | USB details. |
+
+We haven't confirmed detection on real hardware.
+
+<details>
+<summary>Devices with no dedicated support</summary>
+
+Coldplate shows at most what Linux reads for poweradjust 2, farbwerk nano,
+VISION RGBpx, D5 pump with USB and aquabus, aqualis fill level sensor
+and aquaduct eco. None has a recorded hardware test.
+
+</details>
+
+[hardware]: https://img.shields.io/badge/hardware-tested-328500
+[readings]: https://img.shields.io/badge/readings-verified-0075bd
+[simulation]: https://img.shields.io/badge/simulation-tested-7952bb
+[testers]: https://img.shields.io/badge/testers-wanted-ce5b12
+[detection]: https://img.shields.io/badge/detection-only-6d7580
+
+## Feature parity
+
+Matching the Windows software is **in progress** for the devices in the
+hardware and simulation tables, including the aquaero 5 and 6 family.
+Some functions are missing or their pages still differ. Devices with
+detection only or no dedicated support have no feature parity.
+
+We leave out features Coldplate skips on purpose. See
+[what's missing](docs/01_user-guide.md#not-there-yet).
+
+## Test notes
+
 The aquaero 4.00, aquaduct mark III and multiswitch work only with
 an older version of the Windows software.
 Parts without USB, such as the Calitemp, high flow 2 and RGBpx strips,
@@ -57,10 +99,12 @@ OCTO page lists under [Measured behaviour](docs/devices/octo-protocol.md#measure
 | aquaero PID targets | Simulated only: all eight targets, shared groups, aquabus slot 8 and undo after a restart. Firmware limits, fan response and persistence need hardware tests. |
 | aquaero fan assignments | Simulated only: moves between presets, curves and PID controllers, refusals and exact undo. Firmware acceptance, fan response and persistence need hardware tests. |
 | aquaero software sensors | In [#192](https://github.com/sknowledge1/Coldplate/issues/192) an owner tested Coldplate 0.8.0 (Flatpak) on a 6 PRO (2104). Sensor 8 followed a processor temperature. No controller read it. Sensor 6 took a value calculated from two fan speeds. Three QUADRO fans followed curve 2 at idle and under CPU load. Both sensors returned to 50 °C after sending stopped in [separate tests](docs/devices/aquaero-protocol.md#report-0x07-software-sensors). Loss of one input, missing values, controller restarts and other firmware still need tests. |
+| aquaero 4.00 aquabus | Simulated only. No real aquaero 4 was tested. The connected devices, transmission error, pump current, voltage, power and tubemeter level need comparison with the device. These readings cannot confirm that a pump is running. |
+| aquaero 4.00 sensor names | Simulated only: rename, save, a power cut, a dropped and an unconfirmed save, undo after a restart, a profile switch, the wait after a start, and refusals before the change and before the save. No real aquaero 4 was tested. Whether it takes a change or a save, keeps a name without power, ends a short name with zeros and reports its save memory as busy remains unverified. |
 | aquaero timeout and fallback | Simulated only: timeout and fallback changed alone and together on an aquaero 5 and 6, with exact undo after a restart. A changed report blocked the write. The limits of 30 to 3600 s and 0 to 100 °C are Coldplate's own. No hardware test. |
 | aquaero controllers | Three [settings reports](docs/devices/aquaero-protocol.md#controllers-and-presets) supplied curves, PID controllers and their fans. The curve display and the tracing of software sensors need live checks. |
 | aquaero virtual sensors | In [#144](docs/devices/aquaero-protocol.md#virtual-sensors-as-pid-sources) an owner changed PID sources on the front panel of a 6 PRO (2104). Coldplate 0.7.0 showed both temperature differences, and two fans responded. Tried at idle and light use only. No Coldplate writes or check after power removal. |
-| aquaero 4.00 | Simulated only, with the [report layout](docs/devices/aquaero-protocol.md#aquaero-4) from other projects. No real aquaero 4 was tested. Its readings, flow unit, stored set power, fan modes, sensor assignments, control temperatures and the time between reports remain unverified. Set power is for display, logs and notices. Coldplate lets it control no fan output and no LED strip. |
+| aquaero 4.00 | Simulated only, with the [report layout](docs/devices/aquaero-protocol.md#aquaero-4) from other projects. No real aquaero 4 was tested. Its readings, flow unit, stored set power, fan modes, sensor assignments, control temperatures, alarm switches, limits, flags, shutdown times, stored alarms and the time between reports remain unverified. Set power is for display, logs and notices. Coldplate lets it control no fan output and no LED strip. |
 | aquastream XT | Simulated only, with the [firmware 1017 layout](docs/devices/aquastream-xt-protocol.md) from another project. USB serial formats and the three editions need hardware tests. |
 | aquastream XT settings | Simulated only: replies of 51, 52 and 66 bytes and refusal of other lengths. The [layout](docs/devices/aquastream-xt-protocol.md#settings-feature-report-0x06), the real reply length and the pump mode bits need a hardware check. |
 | aquastream XT fan power | Simulated only: power changes, undo after a restart, **Restore Original** and refusals. Only byte `0x1B` changed. No write has reached a real pump. |
@@ -99,7 +143,7 @@ OCTO page lists under [Measured behaviour](docs/devices/octo-protocol.md#measure
 | OCTO service copies and saves | On a real OCTO 1021 the service kept a copy before each of four writes. Settings and names matched the baseline afterwards. Failures and lost devices were simulated only. Still open: does restarting a real OCTO keep its device file open, as the stand-ins assume? Do the reads before a save fit the 5 s the service may delay sleep? |
 | Service restart | In containers and a Fedora 45 Plasma virtual machine, native, AppImage and Flatpak services came back after a crash or hang. Five crashes in a row left them off. After a quick login, **Quit Coldplate** within 25 s brought the Flatpak's service back once. No other desktop and no real OCTO were tried. |
 | Updates by the service | A test build updated an AppImage stand-in and a disposable Flatpak without a device, and refused a bad signature. Waits for a LEAKSHIELD feed, screen sharing and separate OCTO services were not tried in a running service. Neither was a published release or a restart of the computer. |
-| Start before login | In a Fedora 45 Plasma virtual machine with a simulated OCTO, the guide's steps and their undo worked for all three packages. The desktop accepted no hotkeys from this service. For the Flatpak, **Open Coldplate** in the tray did nothing. Not tried: a real OCTO and Gaming Mode. |
+| Start before login | Simulated OCTO in Fedora 45 Plasma virtual machines only: the switch on **Service** worked for all three packages, also at the login screen. Hotkeys failed, as did **Open Coldplate** in the Flatpak's tray. Not tried: real hardware, the guide's current undo commands, Gaming Mode, other desktops, an encrypted home folder, a second account, sleep, and updating or moving Coldplate. |
 | Home Assistant | Home Assistant 2026.12.2 paired with `coldplate --demo`, read values, chose a profile, set an input and sent room temperature. |
 | Web page | Chrome at phone and laptop sizes changed six simulated devices by touch, mouse and keyboard, with **Undo**. No hardware test. |
 
@@ -109,4 +153,4 @@ Give each part at most 60 words: what ran on real hardware and its
 firmware, what failed and what is still untested.
 Steps tried on simulated devices belong in the pull request.
 A report or simulation cannot verify hardware writes.
-Keep incomplete work In progress.
+Keep incomplete work in progress. Limit each badge to the checks beside it.

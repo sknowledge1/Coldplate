@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import fcntl
 import fnmatch
+import hashlib
 import os
 import subprocess
 import sys
@@ -22,7 +23,7 @@ mount -t overlay -o "lowerdir=$PWD,upperdir=/mnt/changes,workdir=/mnt/work,userx
 cd "$PWD" && exec env --ignore-signal=XFSZ prlimit --fsize=0 timeout 10 "$@"
 """
 ASIDE = ["unshare", "--map-root-user", "--mount", "sh", "-c", LAYER, "_"]
-TARGETS = ("CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "CARGO_BUILD_BUILD_DIR")
+TARGETS = ("CARGO_BUILD_BUILD_DIR", "CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR")
 COMPILERS = {"rustc", "clippy-driver"}
 
 
@@ -102,7 +103,23 @@ def succeeds(command, folder=None):
 
 def is_fresh(command):
     check = fresh_check(command)
-    return bool(check) and succeeds(check)
+    if not check:
+        return False
+    if os.environ.get("COLDPLATE_CARGO_TIMING") != "1":
+        return succeeds(check)
+    try:
+        result = subprocess.run(check, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.PIPE)
+    except OSError:
+        print("tools/dev: finished-build probe unavailable", file=sys.stderr)
+        return False
+    if result.returncode:
+        reason = next((hint for hint in (b"File too large", b"Read-only file system",
+                                         b"Permission denied", b"Blocking waiting for file lock",
+                                         b"Operation not permitted", b"No space left on device")
+                       if hint in result.stderr), b"unknown")
+        print(f"tools/dev: finished-build probe exited {result.returncode} ({reason.decode()})", file=sys.stderr)
+    return result.returncode == 0
 
 
 def compiles_window(command, live=False):
@@ -155,9 +172,7 @@ def fits(room, idle, cpus, reserve, cost):
 def delays_nobody(room, reserve, cost, held, ahead):
     needed, spare = 0, reserve
     for its_cost, its_reserve, its_maximum in ahead:
-        if len(held) >= its_maximum:
-            continue
-        if room >= its_reserve + its_cost:
+        if len(held) >= its_maximum or room >= its_reserve + its_cost:
             return False
         needed += its_cost
         spare = max(spare, its_reserve)
@@ -232,6 +247,61 @@ def try_slot(directory, cost, maximum, admit, ticket=None):
         return slot, held, ahead
 
 
+def build_folder(root, command):
+    start, rest = split_cargo(command)
+    if not rest or rest[0] not in CHECKED | {"test", "t"}:
+        return None
+    if start[-1] != "cargo" or os.getenv("CARGO_BUILD_TARGET"):
+        return None
+    if start != ["cargo"] and (len(start) < 3 or start[-3] != "_" or Path(start[-2]).resolve() != root):
+        return None
+    flags = rest[:rest.index("--")] if "--" in rest else rest
+    if rest[0] in ("t", "test") and "--no-run" not in flags:
+        return None
+    excluded = {"--release", "--profile", "--target", "--config", "--target-dir",
+                "--artifact-dir", "--manifest-path", "--fix"}
+    if any(arg.partition("=")[0] in excluded or arg.startswith(("-C", "-Z"))
+           or (arg.startswith("-") and not arg.startswith("--") and "r" in arg[1:])
+           for arg in flags):
+        return None
+    target = next((os.environ[name] for name in TARGETS if os.environ.get(name)), "target")
+    if "{" in target or "}" in target:
+        return None
+    folder = (root / target / "debug").resolve()
+    return folder if folder.is_relative_to(root) else None
+
+
+def folder_line(directory, folder):
+    key = hashlib.sha256(os.fsencode(folder)).hexdigest()
+    line = directory / ("folder-" + key)
+    line.mkdir(mode=0o700, exist_ok=True)
+    return line
+
+
+def try_turn(line, ticket):
+    return try_slot(line, 1, 1, lambda held, ahead: not ahead, ticket)[0]
+
+
+def folder_turn(directory, folder):
+    if folder is None:
+        return None
+    line = folder_line(directory, folder)
+    ticket = join_queue(line, 1, 0, 1)
+    start = time.monotonic()
+    reported = False
+    while True:
+        turn = try_turn(line, ticket)
+        if turn is not None:
+            elapsed = time.monotonic() - start
+            if elapsed >= 1:
+                print(f"tools/dev: waited {elapsed:.1f}s for the same build folder", file=sys.stderr)
+            return turn
+        if not reported:
+            print("tools/dev: waiting for the same build folder", file=sys.stderr)
+            reported = True
+        time.sleep(0.1)
+
+
 def take_cargo_slot(directory, command, window):
     if not directory.is_dir():
         raise ValueError(f"missing Cargo lock directory: {directory}")
@@ -239,6 +309,7 @@ def take_cargo_slot(directory, command, window):
     reserve = setting("COLDPLATE_CARGO_RESERVE_GIB", RESERVE_GIB, 0) * KIB_PER_GIB
     cost = setting("COLDPLATE_CARGO_BUILD_GIB", WINDOW_GIB if window else OTHER_GIB, 1) * KIB_PER_GIB
     maximum = setting("COLDPLATE_CARGO_MAX_SLOTS", len(cpus), 1)
+    maximum = min(2, maximum)
     start = next_report = time.monotonic()
     ticket = None
     while True:
@@ -276,6 +347,48 @@ def take_cargo_slot(directory, command, window):
                   f"{len(ahead)} waiting ahead)", file=sys.stderr)
             next_report = now + 30
         time.sleep(0.75)
+
+
+def folder_test(directory):
+    from unittest.mock import patch
+
+    build = ["cargo", "build"]
+    with patch.dict(os.environ, {}, clear=True):
+        own = build_folder(directory, build)
+        if own != directory / "target/debug":
+            raise SystemExit("unexpected default Cargo build folder")
+        for words in ("build --release", "test", "build --target x", "clippy --config=x",
+                      "check --manifest-path ../Cargo.toml", "check --profile=dev", "run"):
+            if build_folder(directory, ["cargo", *words.split()]) is not None:
+                raise SystemExit(f"unexpected grouping for {words}")
+        os.environ["CARGO_BUILD_TARGET_DIR"] = "target/fallback"
+        if build_folder(directory, build) != directory / "target/fallback/debug":
+            raise SystemExit("lost the configured target folder")
+        os.environ["CARGO_TARGET_DIR"] = "target/local-ci"
+        other = build_folder(directory, build)
+        if other != directory / "target/local-ci/debug":
+            raise SystemExit("lost the separate build folder")
+        os.environ["CARGO_BUILD_BUILD_DIR"] = str(directory / "target")
+        for words in ("build", "check", "clippy -- -D warnings", "test --no-run"):
+            if build_folder(directory, ["_", str(directory), "cargo", *words.split()]) != own:
+                raise SystemExit(f"lost shared build folder for {words}")
+    line = folder_line(directory, own)
+    with folder_turn(directory, own), folder_turn(directory, other):
+        second = join_queue(line, 1, 0, 1)
+        third = join_queue(line, 1, 0, 1)
+        if try_turn(line, second) or try_turn(line, third):
+            raise SystemExit("admitted two requests for one build folder")
+    if try_turn(line, third):
+        raise SystemExit("passed an earlier request for the same build folder")
+    with try_turn(line, second):
+        if try_turn(line, third):
+            raise SystemExit("lost the next request for one build folder")
+    with try_turn(line, third):
+        abandoned = join_queue(line, 1, 0, 1)
+        abandoned.close()
+    with folder_turn(directory, own):
+        if waiting_ahead(line, None):
+            raise SystemExit("a dead request blocked the folder")
 
 
 def self_test():
@@ -329,7 +442,8 @@ def self_test():
         (13, 4, [8, 4], [window], False),
         (10, 4, [8], [window, small], False),
         (9, 2, [4], [small], True),
-        (10, 4, [4], [(8, 6, 1)], True),
+        (10, 4, [4], [(8, 6, 1)], False),
+        (20, 4, [4], [(8, 6, 1)], False),
         (14, 8, [], [(8, 12, 16)], True),
         (14, 4, [8], [(8, 12, 16)], False),
         (16, 4, [12], [(8, 12, 16)], True),
@@ -337,7 +451,8 @@ def self_test():
         if delays_nobody(room, 6, cost, held, ahead) != expected:
             raise SystemExit(f"wrong turn for {cost} GiB with {room} GiB, {held} held, {ahead} ahead")
     with TemporaryDirectory() as root, ExitStack() as stack:
-        directory = Path(root)
+        directory = Path(root).resolve()
+        folder_test(directory)
         built, outside = directory / "built", directory / "outside"
         for folder in (built, outside):
             folder.mkdir()
@@ -412,9 +527,14 @@ def main():
         sys.exit("usage: cargo-slots.py DIRECTORY COMMAND [ARG ...] | --self-test")
     command = sys.argv[2:]
     live = os.environ.get("COLDPLATE_CARGO_LIVE") == "1"
-    slot = None
+    slot = turn = None
     if not NO_BUILD & set(split_cargo(command)[1][:1]):
-        slot = take_cargo_slot(Path(sys.argv[1]), command, compiles_window(command, live))
+        directory = Path(sys.argv[1])
+        folder = build_folder(Path(__file__).resolve().parents[1], command)
+        turn = folder_turn(directory, folder)
+        if turn is not None:
+            os.set_inheritable(turn.fileno(), True)
+        slot = take_cargo_slot(directory, command, compiles_window(command, live))
     if slot is not None:
         os.set_inheritable(slot.fileno(), True)
     if os.environ.get("COLDPLATE_CARGO_TIMING") == "1":

@@ -1,4 +1,4 @@
-import { Cells, Label } from "aquaero-parts.slint";
+import { Cells, Label, Line, Warning } from "aquaero-parts.slint";
 import { OtherDevice } from "state.slint";
 import { Aquaero4Page } from "state-meters.slint";
 import { DeviceStatus } from "workflow-actions.slint";
@@ -9,7 +9,7 @@ component Note inherits Label {
     color: Theme.text-dim;
 }
 
-component Entry inherits VerticalLayout {
+export component Entry inherits VerticalLayout {
     in property <bool> narrow;
     in property <bool> stacked;
     in property <[float]> shares;
@@ -40,6 +40,46 @@ component Entry inherits VerticalLayout {
         }
     }
     if root.note != "": Note { text: root.note; }
+}
+
+export component Aquaero4Aquabus inherits VerticalLayout {
+    in property <Aquaero4Page> page;
+    in property <length> room;
+    spacing: Theme.panel-gap;
+
+    if !root.page.aquabus-ready: DeviceStatus {
+        text: @tr("Update the Coldplate service to see devices on aquabus.");
+    }
+    if root.page.aquabus-ready: Panel {
+        title: @tr("Connected Devices");
+        if root.page.bus-error: Warning {
+            text: @tr("The aquaero reports a transmission error on aquabus.");
+        }
+        if root.page.devices.length == 0 && !root.page.unknown-device: Label {
+            text: @tr("The aquaero reports no devices on aquabus.");
+        }
+        for row in root.page.devices: VerticalLayout {
+            if row.heading != "": Label {
+                min-height: 26px;
+                text: row.heading;
+                font-weight: 600;
+            }
+            Line {
+                label-width: min(230px, root.room * 0.45);
+                label: row.name;
+                value: row.missing ? @tr("No reading") : row.value;
+            }
+        }
+        if root.page.unknown-device: Label {
+            text: @tr("The aquaero reports a device that Coldplate does not know.");
+        }
+        Note {
+            text: @tr("Coldplate cannot read the pump's frequency. Check the aquaero's display. An aquastream on its own pump cable may be missing here.");
+        }
+    }
+    if root.page.aquabus-ready: DeviceStatus {
+        text: @tr("These values are untested on real hardware and do not show that a pump is running.");
+    }
 }
 
 export component Aquaero4Controllers inherits VerticalLayout {
