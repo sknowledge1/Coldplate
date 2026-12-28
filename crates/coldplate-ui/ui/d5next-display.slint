@@ -142,7 +142,7 @@ export component PumpDisplay inherits VerticalLayout {
     property <D5Setup> setup: App.d5-setup;
     property <D5Display> display: root.setup.display;
     property <length> names: 200px;
-    property <bool> ready: !root.setup.reading && !root.setup.review && App.can-edit-d5-pages;
+    property <bool> ready: (!root.setup.reading || root.setup.written) && !root.setup.review && App.can-edit-d5-pages;
     spacing: Theme.panel-gap;
     Panel {
         title: @tr("Display Settings");
