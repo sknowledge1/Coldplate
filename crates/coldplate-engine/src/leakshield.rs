@@ -1,5 +1,3 @@
-use std::time::Instant;
-
 use coldplate_device::hidraw::Found;
 use coldplate_device::leakshield::LeakShield;
 use coldplate_ipc::Unit;
@@ -210,8 +208,8 @@ impl Watch {
         changed
     }
 
-    pub fn check(&mut self, now: Instant) -> bool {
-        let mut changed = self.poll(now);
+    pub fn check_feeds(&mut self) -> bool {
+        let mut changed = false;
         for reader in self.readers.values_mut() {
             let revision = reader.feeder.revision();
             reader

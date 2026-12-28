@@ -406,6 +406,16 @@ impl Status {
         self.flow_mode & 2 != 0
     }
 
+    pub fn unknown_flow_bits(&self) -> u16 {
+        self.flow_mode & !0b11
+    }
+
+    pub fn second_flow_needs_power_check(&self) -> bool {
+        let fan = &self.fans[FLOW_INPUT_FAN];
+        let fixed = u16::from(FIXED_POWER);
+        self.fan_4_measures_flow() && (fan.mode & fixed != fixed || fan.set_power != u8::MAX)
+    }
+
     pub fn fan_rpm(&self, fan: usize) -> Option<u16> {
         (fan != FLOW_INPUT_FAN || !self.fan_4_measures_flow())
             .then(|| self.fans.get(fan).map(|fan| fan.rpm))
@@ -915,6 +925,27 @@ mod tests {
         put(&mut report, 0x1CC, 0);
         let status = Status::parse(&report).unwrap();
         assert_eq!(status.sensors[0].temperature.celsius(), Some(0.0));
+    }
+
+    #[test]
+    fn a_second_flow_sensor_needs_fixed_full_power_on_fan_four() {
+        let mut report = made_up(1);
+        let cases = [
+            (3, 255, false),
+            (3, 254, true),
+            (0, 255, true),
+            (2, 255, true),
+        ];
+        for (mode, power, warn) in cases {
+            report[0x0C9] = power;
+            report[0x0D1] = mode;
+            report[0x0D3] = 2;
+            let second = Status::parse(&report).unwrap();
+            assert_eq!(second.second_flow_needs_power_check(), warn);
+            report[0x0D3] = 0;
+            let fan = Status::parse(&report).unwrap();
+            assert!(!fan.second_flow_needs_power_check());
+        }
     }
 
     #[test]

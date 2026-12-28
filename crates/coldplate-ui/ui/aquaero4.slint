@@ -1,6 +1,6 @@
 import { Cells, Label, Line, Warning } from "aquaero-parts.slint";
 import { OtherDevice } from "state.slint";
-import { Aquaero4Page } from "state-meters.slint";
+import { Aquaero4Flow, Aquaero4Page } from "state-meters.slint";
 import { DeviceStatus } from "workflow-actions.slint";
 import { Theme } from "theme.slint";
 import { Panel } from "widgets.slint";
@@ -40,6 +40,71 @@ export component Entry inherits VerticalLayout {
         }
     }
     if root.note != "": Note { text: root.note; }
+}
+
+export component Aquaero4FlowPanel inherits VerticalLayout {
+    in property <Aquaero4Flow> flow;
+    in property <length> room;
+    property <length> label-width: min(230px, root.room * 0.45);
+    spacing: Theme.panel-gap;
+
+    if !root.flow.ready: DeviceStatus {
+        text: @tr("Update the Coldplate service to read the aquaero settings.");
+    }
+    if root.flow.ready: Panel {
+        title: @tr("Flow Sensor");
+        VerticalLayout {
+            Label {
+                min-height: 26px;
+                font-weight: 600;
+                text: root.flow.name == "" ? @tr("Flow") : root.flow.name;
+            }
+            Line {
+                label-width: root.label-width;
+                label: @tr("Impulses per liter");
+                value: root.flow.impulses;
+            }
+            Line {
+                label-width: root.label-width;
+                label: @tr("Unit on the aquaero's display");
+                value: root.flow.display-unit;
+            }
+            Line {
+                label-width: root.label-width;
+                label: @tr("Fan output 4");
+                value: root.flow.second ? @tr("Second flow sensor") : @tr("Fan");
+            }
+            if root.flow.unknown != "": Line {
+                label-width: root.label-width;
+                label: @tr("Unknown setting");
+                value: root.flow.unknown;
+            }
+        }
+        if root.flow.second: VerticalLayout {
+            Label {
+                min-height: 26px;
+                font-weight: 600;
+                text: root.flow.second-name == "" ? @tr("Flow 2") : root.flow.second-name;
+            }
+            Line {
+                label-width: root.label-width;
+                label: @tr("Impulses per liter");
+                value: root.flow.second-impulses;
+            }
+            Line {
+                label-width: root.label-width;
+                label: @tr("Reading");
+                value: @tr("Coldplate does not know the scale of this reading yet.");
+            }
+            if root.flow.check-power: Warning {
+                text: @tr("The maker asks for a fixed 100 % on fan output 4 when a flow sensor is connected there.")
+                    + " " + @tr("The flow sensor may not work correctly.");
+            }
+        }
+        Note {
+            text: @tr("Coldplate cannot change these settings. They are untested on real hardware.");
+        }
+    }
 }
 
 export component Aquaero4Aquabus inherits VerticalLayout {
