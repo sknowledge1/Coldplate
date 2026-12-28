@@ -36,8 +36,7 @@ not match pixel for pixel.
 1. The first entry of `git worktree list` is the main checkout. Read its
    `internal_use/memory/README.md`. If missing, carry on.
 2. For a question, open the page below that owns the answer. Read only the
-   section you need. The architecture page, the user guide, CONTRIBUTING and
-   the OCTO page start with an index.
+   section you need. Long pages start with an index.
 3. Before you change something, read
    [Before you open a pull request](CONTRIBUTING.md#before-you-open-a-pull-request),
    [What gets fixed](CONTRIBUTING.md#what-gets-fixed) and
