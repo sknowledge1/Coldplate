@@ -59,6 +59,7 @@ const CHOICE_INTERVAL: Duration = Duration::from_secs(1);
 const DESKTOP_INTERVAL: Duration = Duration::from_millis(200);
 const CLIENT_QUEUE: usize = 1024;
 const CLIENT_PAUSE: Duration = Duration::from_millis(100);
+const LAST_LINES: Duration = Duration::from_secs(2);
 const DROPPED_SOON: Duration = Duration::from_secs(30);
 const DROPPED_IN_A_ROW: u8 = 3;
 const STAYED: Duration = Duration::from_secs(60);
@@ -325,7 +326,9 @@ fn serve_client(client: u64, stream: UnixStream, commands: Commands) -> io::Resu
     };
     let writer_connected = Arc::clone(&connected);
     let counted = Arc::downgrade(&commands.connected);
+    let (writing, written) = mpsc::channel::<()>();
     threads::spawn("coldplate-client", move || {
+        let _writing = writing;
         for line in outbox {
             if writer.write_all(line.as_bytes()).is_err() {
                 break;
@@ -335,7 +338,6 @@ fn serve_client(client: u64, stream: UnixStream, commands: Commands) -> io::Resu
         let _ = writer.shutdown(Shutdown::Both);
     })?;
     threads::spawn("coldplate-client", move || {
-        let _counted = counted;
         let mut reader = BufReader::new(stream);
         let mut join = Some(joined);
         let mut commands = commands;
@@ -414,7 +416,6 @@ fn serve_client(client: u64, stream: UnixStream, commands: Commands) -> io::Resu
                         message: tr("That request is too long"),
                     };
                     let _ = sender.try_send(line_of(&failed));
-                    thread::sleep(Duration::from_millis(150));
                     break;
                 }
                 Err(_) => break,
@@ -422,6 +423,10 @@ fn serve_client(client: u64, stream: UnixStream, commands: Commands) -> io::Resu
         }
         if join.is_none() {
             let _ = commands.send(Command::Left { client });
+            drop((counted, sender));
+            while ready.recv().is_ok() {}
+            let _ = written.recv_timeout(LAST_LINES);
+            let _ = reader.get_ref().shutdown(Shutdown::Both);
         }
     })?;
     Ok(())
@@ -489,9 +494,14 @@ impl Hub {
         );
     }
 
-    fn leave(&mut self, client: u64) {
-        if let Some(client) = self.clients.remove(&client) {
-            client.connected.store(false, Ordering::Release);
+    fn leave(&mut self, client: u64) -> Option<Client> {
+        let client = self.clients.remove(&client)?;
+        client.connected.store(false, Ordering::Release);
+        Some(client)
+    }
+
+    fn cut_off(&mut self, client: u64) {
+        if let Some(client) = self.leave(client) {
             let _ = client.stream.shutdown(Shutdown::Both);
         }
     }
@@ -516,7 +526,7 @@ impl Hub {
             .iter()
             .any(|event| entry.sender.try_send(line_of(event)).is_err());
         if stalled {
-            self.leave(client);
+            self.cut_off(client);
         }
     }
 
@@ -553,7 +563,7 @@ impl Hub {
             }
         }
         for client in stalled {
-            self.leave(client);
+            self.cut_off(client);
         }
     }
 }
