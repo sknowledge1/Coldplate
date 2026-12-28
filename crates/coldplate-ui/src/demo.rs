@@ -249,10 +249,18 @@ fn run(
                             query: *query,
                         })
                     }
-                    Request::Farbwerk360Settings {
+                    Request::SetD5NextDisplay { serial, query, .. }
+                    | Request::SetD5NextLighting { serial, query, .. }
+                    | Request::Farbwerk360Settings {
                         serial,
                         query,
                         edit: Some(_),
+                    }
+                    | Request::HighFlowSettings {
+                        serial,
+                        query,
+                        edit: Some(_),
+                        ..
                     } if live => Some(Event::SettingsWritten {
                         serial: serial.clone(),
                         query: *query,
@@ -264,7 +272,9 @@ fn run(
                     && let [
                         _,
                         Event::QuadroSettings { report: Ok(_), .. }
-                        | Event::Farbwerk360Settings { result: Ok(_), .. },
+                        | Event::Farbwerk360Settings { result: Ok(_), .. }
+                        | Event::HighFlowSettings { result: Ok(_), .. }
+                        | Event::D5NextSettings { result: Ok(_), .. },
                     ] = events.as_slice()
                 {
                     let answer = events.split_off(1);
