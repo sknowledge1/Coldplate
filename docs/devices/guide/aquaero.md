@@ -136,6 +136,18 @@ list. It applies to the whole bus. If a device leaves the list, its
 readings go blank in saved uses. Choose the values under the aquaero 4
 in **This computer** for an overview page or a log.
 
+### Active profile
+
+Choose **Profiles** to see which of the two profiles the aquaero 4 uses.
+If you load the other profile on the aquaero, **Active** moves with the
+next report.
+An unknown number leaves both profiles unmarked. Check the display on
+the aquaero. Coldplate cannot switch or copy these profiles.
+
+Before using **Profile Settings** on the device, check that the other
+profile keeps your system cool. Fans and pumps can slow down or stop.
+The relay can turn off the computer. Unsaved changes may be lost.
+
 ### What controls a fan
 
 **Controllers** shows how each fan is controlled and at which temperatures.
