@@ -21,6 +21,19 @@ Offsets include ID at zero. Words are big-endian, two bytes.
 Temperatures use signed 0.01 °C, powers use 0.01% unless electrical.
 Put `--serial NUMBER` after `coldplatectl d5next` and before the subcommand.
 
+## Find it here
+
+| Question | Section |
+|---|---|
+| A reading | [Status report `0x01`](#status-report-0x01) |
+| A setting | [Settings report `0x03`](#settings-report-0x03) |
+| What Coldplate may write, with limits and refusals. The coolant limit and its margin | [Editable fields](#editable-fields) |
+| Review, save and undo | [Rules](#review-save-and-undo) |
+| P, I, D and the five speeds | [Controller speed](#controller-speed) |
+| LED defaults | [Default effect settings](#default-effect-settings) |
+| Names | [Names report `0x08`](#names-report-0x08) |
+| What Coldplate leaves alone | [Not used](#not-used) |
+
 ## Status report `0x01`
 
 Interrupt IN about once per second. Firmware 1019 gives 158 bytes

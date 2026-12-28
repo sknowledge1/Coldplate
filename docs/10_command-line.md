@@ -52,12 +52,9 @@ While the service monitors, feeds, reads or changes a device, a direct
 write is refused. The window makes settings changes and restores Coldplate
 backups while the service runs.
 
-**Mainboard and other sensor chips** on the Service page covers high flow
-NEXT and farbwerk 360. It also stops the mainboard sensors and the D5 NEXT,
-LEAKSHIELD, aquastream, poweradjust, AMPINEL and farbwerk readings. A switch
-stops its readings and any feed that uses them. A curve that reads one goes
-to its fallback when that reading's hold time runs out. At a fallback of
-0 % some pumps stop and others run at full speed.
+To free one on the Service page, first read
+[what a hardware monitor switch stops](01_user-guide.md#what-a-hardware-monitor-switch-stops).
+A curve can fall back.
 
 ## Copies kept before a write
 

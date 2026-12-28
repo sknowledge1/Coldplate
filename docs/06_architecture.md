@@ -352,7 +352,7 @@ for edits, imports and undo.
 |---|---|
 | QUADRO | [Review, undo and save](devices/quadro-protocol.md#saving) |
 | aquaero | [Service and window writes](devices/aquaero-protocol.md#service-and-window-writes) |
-| aquaero 4 | [Checks, save and undo](devices/aquaero-protocol.md#changing-an-aquaero-4). Names only, in the window only. |
+| aquaero 4 | [Checks, save and undo](devices/aquaero4-protocol.md#changing-an-aquaero-4). Names only, in the window only. |
 | D5 NEXT | [Review, save and undo](devices/d5next-protocol.md#review-save-and-undo) |
 | farbwerk 360 | [Review and undo](devices/farbwerk360-protocol.md#review-and-undo) |
 | high flow NEXT | [Saving](devices/highflow-protocol.md#saving) |
