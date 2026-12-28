@@ -1,6 +1,7 @@
 mod aquaero4;
 mod aquaero4_alarms;
 mod aquaero4_controllers;
+mod aquaero4_timer;
 mod aquaero_feed;
 mod aquaero_move;
 mod aquaero_software;
@@ -1111,6 +1112,7 @@ fn demo_aquaero4_report() -> [u8; coldplate_proto::aquaero4::STATUS_REPORT_LEN] 
     report[0x199..0x19D].copy_from_slice(&48u32.to_be_bytes());
     aquaero4_controllers::fill(&mut report);
     aquaero4_alarms::fill(&mut report);
+    aquaero4_timer::fill(&mut report);
     report
 }
 
@@ -1660,7 +1662,12 @@ fn other_devices(
         devices.extend(SeenDevice::legacy(product, name, port));
     }
     if let Some(seen) = devices.iter_mut().find(|d| d.product == devices::AQUAERO_4) {
-        coldplate_engine::aquaero4::describe(seen, aquaero4, monitor.boards);
+        coldplate_engine::aquaero4::describe(
+            seen,
+            aquaero4,
+            monitor.boards,
+            aquaero4_timer::COMPUTER,
+        );
     }
     devices.push(SeenDevice {
         kernel_driver: false,

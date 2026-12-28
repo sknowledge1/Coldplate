@@ -37,7 +37,7 @@ const STANDBY: &str = tr_later("Standby");
 const STATUS: &str = tr_later("Status");
 // i18n: the device's own settings, in the navigation
 const SYSTEM: &str = tr_later("System");
-// i18n: a page of the Windows software that Coldplate does not have yet
+// i18n: a page for the clock and relay switching times
 const TIMER: &str = tr_later("Timer");
 // i18n: a page of the Windows software that Coldplate does not have yet
 const TIME_SETTINGS: &str = tr_later("Time Settings");
@@ -115,6 +115,7 @@ fn device_pages(product: u16) -> &'static [(crate::DeviceView, &'static str)] {
             (DeviceView::Sensors, SENSORS),
             (DeviceView::Controllers, CONTROLLERS),
             (DeviceView::Alarms, ALARMS),
+            (DeviceView::Timer, TIMER),
             (DeviceView::Aquabus, AQUABUS),
             (DeviceView::Profiles, PROFILES),
             (DeviceView::Details, SYSTEM),
@@ -508,6 +509,11 @@ impl Controller {
                     pages: pages.as_slice().into(),
                     aquaero,
                     aquaero4: aquaero4.is_some(),
+                    aquaero4_timer: aquaero4
+                        .filter(|_| seen.reading.is_empty())
+                        .and_then(|status| status.timer.as_ref())
+                        .map(super::aquaero4_timer::page)
+                        .unwrap_or_default(),
                     aquaero4_alarms: aquaero4
                         .filter(|_| seen.reading.is_empty())
                         .and_then(|status| self.aquaero4_alarms(&prefix, status))
@@ -642,6 +648,7 @@ impl Controller {
                         && matches!(
                             view,
                             crate::DeviceView::Alarms
+                                | crate::DeviceView::Timer
                                 | crate::DeviceView::Aquabus
                                 | crate::DeviceView::Profiles
                         ))
@@ -655,6 +662,7 @@ impl Controller {
                 {
                     view
                 } else if view == crate::DeviceView::Pump
+                    || view == crate::DeviceView::Timer
                     || (view == crate::DeviceView::Controllers
                         && !device.aquaero
                         && !device.aquaero4)
