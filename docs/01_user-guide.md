@@ -118,8 +118,12 @@ how it got the reading:
   speed.
 - **Through a virtual sensor:** it can go on with a
   [substitute value](02_automation-behaviour.md#choosing-a-fallback-value).
-  The device then never uses its own fallback. Check that the substitute
-  asks for enough cooling.
+  While the device keeps receiving valid values, it does not use its own
+  fallback. Check that the substitute asks for enough cooling.
+
+Switching off QUADRO or aquaero over USB also stops sending to that
+controller, even if the source still has a value. Its own timeout and
+fallback then apply.
 
 **Mainboard and other sensor chips** stops more than its name says:
 
@@ -130,6 +134,9 @@ how it got the reading:
 - high flow NEXT, high flow USB and mps flow,
 - farbwerk 360 and farbwerk USB,
 - LEAKSHIELD, poweradjust 3, AMPINEL and aquaero 4.
+
+It also stops [sending to LEAKSHIELD](#sending-to-leakshield). Restart
+sending by hand after you turn it back on.
 
 ### The systemd unit
 
