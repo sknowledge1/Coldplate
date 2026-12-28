@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
-import { Button, DialogKeys, IconButton, KeyFocus, KeyReturn, NavHeader, NavItem, Numbers, Press, SelectableText, TextLimit, Tip, TipLayer, TypedNumber, Units } from "widgets.slint";
+import { Button, DialogKeys, IconButton, KeyFocus, KeyReturn, NavHeader, NavItem, Numbers, PageKeyScope, Press, SelectableText, TextLimit, Tip, TipLayer, TypedNumber, Units } from "widgets.slint";
 import { FansPage } from "fans-page.slint";
 import { SensorsPage } from "sensors-page.slint";
 import { AlarmsPage } from "alarms-page.slint";
@@ -384,6 +384,12 @@ export component AppWindow inherits Window {
     background: Theme.window;
     default-font-family: Theme.font;
     default-font-size: 12px;
+    forward-focus: first-keys;
+
+    first-keys := PageKeyScope {
+        width: 0px;
+        height: 0px;
+    }
 
     HorizontalLayout {
         if !root.desktop-mode: Rectangle {
@@ -418,9 +424,9 @@ export component AppWindow inherits Window {
             }
         }
 
-        if root.nav-open && !root.desktop-mode: Rectangle {
+        if root.nav-open && !root.desktop-mode: PageKeyScope {
             width: 263px;
-            background: Theme.nav;
+            Rectangle { background: Theme.nav; }
             Flickable {
                 content-height: nav-column.preferred-height;
                 accessible-role: list;

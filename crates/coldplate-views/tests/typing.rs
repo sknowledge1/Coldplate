@@ -7,7 +7,7 @@ use coldplate_views::{
     Press, PropRow, TypedNumber,
 };
 use i_slint_backend_testing::{ElementHandle, init_no_event_loop};
-use slint::platform::{PointerEventButton, WindowEvent, update_timers_and_animations};
+use slint::platform::{Key, PointerEventButton, WindowEvent, update_timers_and_animations};
 use slint::{
     ComponentHandle, LogicalPosition, LogicalSize, Model, ModelRc, SharedString, VecModel,
 };
@@ -311,6 +311,97 @@ fn nothing_behind_an_open_question_can_be_reached() {
     update_timers_and_animations();
     click(&app, at(&app, "Quick View"));
     assert_eq!(app.get_page(), Page::QuickView);
+}
+
+#[test]
+fn keys_scroll_a_page_and_leave_its_controls_alone() {
+    let app = open();
+    let play = app.global::<Play>();
+    let rows: Vec<_> = (0..80)
+        .map(|row| PropRow {
+            key: format!("row {row}").into(),
+            label: format!("row {row}").into(),
+            number: 500,
+            ..number()
+        })
+        .collect();
+    play.set_account_settings(rows.as_slice().into());
+    let heard = Rc::new(RefCell::new(Vec::new()));
+    let seen = Rc::clone(&heard);
+    play.on_set_account_setting(move |key, value| {
+        seen.borrow_mut().push((key.to_string(), value.to_string()));
+    });
+    show(&app, Page::Accounts);
+    let press = |key: Key| {
+        type_in(&app, &SharedString::from(key));
+        update_timers_and_animations();
+    };
+    let pitch = at(&app, "row 1").y - at(&app, "row 0").y;
+    let row = |number: i32| {
+        let found = ElementHandle::find_by_accessible_label(&app, &format!("row {number}")).last();
+        found.map(|field| field.absolute_position().y)
+    };
+    let moved = || {
+        let shown = (0..80).find_map(|number| Some((number, row(number)?)));
+        let (number, y) = shown.expect("a row in sight");
+        (y - pitch * number as f32).round()
+    };
+    let top = moved();
+    let keys_work = |from: &str| {
+        press(Key::PageDown);
+        let page = top - moved();
+        assert!((600.0..1000.0).contains(&page), "{from}: {page}");
+        press(Key::DownArrow);
+        assert!(moved() < top - page, "{from}");
+        press(Key::UpArrow);
+        press(Key::PageUp);
+        assert_eq!(moved(), top, "{from}");
+        press(Key::End);
+        let last = row(79);
+        assert!(
+            last.is_some_and(|y| y > 800.0 && y < 1000.0),
+            "{from}: {last:?}"
+        );
+        press(Key::PageDown);
+        assert_eq!(row(79), last, "{from}");
+        press(Key::Home);
+        assert_eq!(moved(), top, "{from}");
+    };
+    keys_work("a window just opened");
+    let text =
+        "Output actions use these accounts. Passwords are saved in a file only you can read.";
+    for label in ["Quick View", text] {
+        click(&app, at(&app, label));
+        app.set_page(Page::Accounts);
+        update_timers_and_animations();
+        keys_work(label);
+    }
+    assert_eq!(*heard.borrow(), []);
+
+    click(&app, at(&app, "row 0"));
+    for key in [Key::DownArrow, Key::PageDown, Key::UpArrow, Key::PageUp] {
+        press(key);
+    }
+    let edits: Vec<_> = heard.borrow_mut().drain(..).map(|(_, to)| to).collect();
+    assert_eq!(edits, ["499", "490", "501", "510"]);
+    press(Key::End);
+    press(Key::Home);
+    assert_eq!((moved(), heard.borrow().len()), (top, 0));
+    type_in(&app, &"\t".repeat(60));
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    update_timers_and_animations();
+    let shown = at(&app, "row 60").y;
+    assert!((0.0..1000.0).contains(&shown), "{shown}");
+    click(&app, at(&app, "row 60"));
+    let place = moved();
+    press(Key::DownArrow);
+    assert_eq!((moved(), heard.borrow_mut().drain(..).len()), (place, 1));
+
+    app.global::<Octo>().set_alarm_question("Review".into());
+    update_timers_and_animations();
+    click(&app, at(&app, "Review"));
+    press(Key::PageDown);
+    assert_eq!(moved(), place);
 }
 
 fn pump_display(set: &[(String, String)]) -> D5Display {
