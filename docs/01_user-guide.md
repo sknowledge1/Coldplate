@@ -85,26 +85,6 @@ writes. Flatpak can miss host programs.
 | Missing aquaero in `sensors` and Coldplate | Check the kernel and driver advice in `coldplatectl probe` on the host. Removing the driver removes readings and fan controls for all its devices. Never do this if cooling depends on them. |
 | Repeated “Broken pipe” | Secure cooling first. Stop competing writers. The device may need a full power cycle. |
 
-#### Replacing an OCTO
-
-1. Check pump wiring on the replacement.
-2. On **Service**, choose **Use This OCTO**.
-3. If the old OCTO is still open, the service first sets its overrides back
-   to neutral. Read the question before you confirm:
-   - It names outputs whose reset reaches a pump; such a pump can run slower.
-   - It names outputs fed sensor values from here; 15 s later they take their
-     fallback. At 0 % some pumps stop and others run at full speed.
-4. **Service** then says whether the old OCTO confirmed the reset. An
-   unconfirmed reset still switches. Below firmware 1017 the switch resets
-   nothing.
-
-A disconnected OCTO keeps its overrides until replaced or restarted. Choosing
-it again puts back the overrides set up in Coldplate. Overrides, sensor
-values and future profile actions without a serial follow the new OCTO.
-
-A disabled alarm stays with its original OCTO. Reconnect that unit to recover
-it. Repeat with the original to go back.
-
 ## The service
 
 The service opens devices and starts automation without a delay by default.
@@ -129,13 +109,23 @@ it, read its messages with `journalctl --user -u 'coldplated*'`.
 
 ### What a hardware monitor switch stops
 
-A switch on **Service** stops its readings and any feed that uses them. A
-curve that reads one goes to its fallback when that reading's hold time runs
-out. At a fallback of 0 % some pumps stop and others run at full speed.
+A switch on **Service** stops its readings. What a fan then does depends on
+how it got the reading:
+
+- **Sent directly** as a software sensor: the feed loses its value. After the
+  device's own timeout, a curve that reads it goes to the fallback stored on
+  the device. At a fallback of 0 % some pumps stop and others run at full
+  speed.
+- **Through a virtual sensor:** it can go on with a
+  [substitute value](02_automation-behaviour.md#choosing-a-fallback-value).
+  The device then never uses its own fallback. Check that the substitute
+  asks for enough cooling.
 
 **Mainboard and other sensor chips** stops more than its name says:
 
-- the mainboard's own sensors,
+- the mainboard's own sensors, and everything else listed under
+  **Mainboard**. That includes what the Linux driver reads from a QUADRO or
+  an aquaero. Their direct USB readings have switches of their own,
 - D5 NEXT, aquastream ULTIMATE and aquastream XT,
 - high flow NEXT, high flow USB and mps flow,
 - farbwerk 360 and farbwerk USB,
@@ -252,6 +242,26 @@ Flatpak, choose **Quit Coldplate** first. Then switch login start on again.
 | Replacement | See [replacing an OCTO](#replacing-an-octo). |
 | Terminal | Run `coldplatectl octo remember SERIAL` with the replacement connected and no OCTO open. With an OCTO open, use **Service**. Use the confirmation command from the preview, including any settings code. Two units with the same serial cannot be told apart if only one is present. |
 | Service start | `--octo SERIAL` locks the choice for one run. A conflict with a saved or uniquely known serial pauses OCTO control. Remove the option and choose again. |
+
+#### Replacing an OCTO
+
+1. Check pump wiring on the replacement.
+2. On **Service**, choose **Use This OCTO**.
+3. If the old OCTO is still open, the service first sets its overrides back
+   to neutral. Read the question before you confirm:
+   - It names outputs whose reset reaches a pump; such a pump can run slower.
+   - It names outputs fed sensor values from here; 15 s later they take their
+     fallback. At 0 % some pumps stop and others run at full speed.
+4. **Service** then says whether the old OCTO confirmed the reset. An
+   unconfirmed reset still switches. Below firmware 1017 the switch resets
+   nothing.
+
+A disconnected OCTO keeps its overrides until replaced or restarted. Choosing
+it again puts back the overrides set up in Coldplate. Overrides, sensor
+values and future profile actions without a serial follow the new OCTO.
+
+A disabled alarm stays with its original OCTO. Reconnect that unit to recover
+it. Repeat with the original to go back.
 
 ### Restart and recovery
 
