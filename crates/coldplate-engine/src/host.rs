@@ -1555,26 +1555,6 @@ fn chip_ids(chips: &[PathBuf]) -> Vec<String> {
         .collect()
 }
 
-pub fn renamed(old: &str, current: &[&str]) -> Option<String> {
-    let (prefix, id) = match old.strip_prefix("host/") {
-        Some(id) => ("host/", id),
-        None => ("", old),
-    };
-    let (chip, input) = id.strip_prefix("hwmon/")?.split_once('/')?;
-    let (name, device) = chip.rsplit_once('@')?;
-    let (vendor, product) = usb_hid_parts(device)?;
-    let start = format!("hwmon/{name}@usb-{vendor}:{product}-");
-    let end = format!("/{input}");
-    let mut found = current.iter().filter(|id| {
-        id.len() > start.len() + end.len()
-            && id.starts_with(&start)
-            && id.ends_with(&end)
-            && !id[start.len()..id.len() - end.len()].contains('/')
-    });
-    let first = found.next()?;
-    found.next().is_none().then(|| format!("{prefix}{first}"))
-}
-
 pub fn rename_in_json(
     value: &mut serde_json::Value,
     rename: &dyn Fn(&str) -> Option<String>,
