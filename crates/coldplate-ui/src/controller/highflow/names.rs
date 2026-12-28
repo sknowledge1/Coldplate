@@ -8,7 +8,7 @@ use crate::{ChannelName, FlowSetup};
 pub(super) struct Editor {
     pub(super) before: Names,
     previous: Option<Names>,
-    rows: ModelRc<ChannelName>,
+    pub(super) rows: ModelRc<ChannelName>,
 }
 
 fn label(slot: NameSlot) -> String {
