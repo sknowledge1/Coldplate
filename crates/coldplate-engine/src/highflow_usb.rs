@@ -6,7 +6,7 @@ use coldplate_ipc::{HostSensorInfo, Unit};
 use coldplate_proto::highflow_usb::{Status, USB_PRODUCT_ID};
 
 use crate::feature_status::Worker;
-use crate::readings::Source;
+use crate::readings::Family;
 use crate::usb_readings::{self, Report};
 
 impl Report for Status {
@@ -55,7 +55,7 @@ fn channels(s: &Status) -> [(&'static str, &'static str, Unit, Option<i64>); 4] 
 }
 
 pub fn sensors(serial: &str) -> impl Iterator<Item = HostSensorInfo> + use<> {
-    let source = Source::highflow_usb(serial);
+    let source = Family::HIGHFLOW_USB.source(serial);
     channels(&Status::default())
         .into_iter()
         .map(move |(key, name, unit, _)| HostSensorInfo {

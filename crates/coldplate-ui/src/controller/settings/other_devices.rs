@@ -401,7 +401,7 @@ impl Controller {
             .map(|seen| {
                 let aquaero4 = seen.aquaero4.as_ref();
                 let source = if aquaero4.is_some() && !seen.serial.is_empty() {
-                    Some(coldplate_engine::readings::Source::aquaero4(&seen.serial))
+                    Some(coldplate_engine::readings::Family::AQUAERO_4.source(&seen.serial))
                 } else {
                     coldplate_engine::readings::Source::of(seen.product, &seen.serial)
                 };

@@ -5,7 +5,7 @@ use coldplate_proto::farbwerk360::{
     SOFTWARE_SENSOR_COUNT, STATUS_REPORT_ID, Status, TEMP_SENSOR_COUNT, USB_PRODUCT_ID,
 };
 
-use crate::readings::{Slot, Source};
+use crate::readings::{Family, Slot};
 use crate::usb_readings::{self, InputReport, Report};
 
 impl Report for Status {
@@ -45,7 +45,7 @@ pub fn label(key: &str) -> Option<String> {
 }
 
 pub fn sensors(serial: &str) -> impl Iterator<Item = HostSensorInfo> + use<> {
-    let source = Source::farbwerk360(serial);
+    let source = Family::FARBWERK_360.source(serial);
     slots().map(move |slot| source.info(slot))
 }
 

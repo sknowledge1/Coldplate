@@ -4,7 +4,7 @@ use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{HostSensorInfo, Unit};
 use coldplate_proto::ampinel::{STATUS_REPORT_ID, Status, USB_INTERFACE, USB_PRODUCT_ID};
 
-use crate::readings::Source;
+use crate::readings::Family;
 use crate::usb_readings::{self, InputReport, Report};
 
 pub(crate) fn for_display(nodes: &[Found], found: &Found) -> bool {
@@ -73,7 +73,7 @@ pub fn label(key: &str) -> Option<String> {
 }
 
 pub fn sensors(serial: &str) -> impl Iterator<Item = HostSensorInfo> + use<> {
-    let source = Source::ampinel(serial);
+    let source = Family::AMPINEL.source(serial);
     channels().map(move |(key, name, unit)| HostSensorInfo {
         id: format!("{}{key}", source.prefix),
         name,

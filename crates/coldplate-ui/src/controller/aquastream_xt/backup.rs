@@ -2,7 +2,7 @@ use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 
-use coldplate_engine::readings::Source;
+use coldplate_engine::readings::Family;
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::checksum::crc16_usb;
 use serde::{Deserialize, Serialize};
@@ -84,7 +84,7 @@ impl FanPower {
 impl Controller {
     pub(super) fn xt_firmware(&self) -> Result<u16, String> {
         let serial = self.xt.serial.as_deref().unwrap_or_default();
-        let source = Source::aquastream_xt(serial);
+        let source = Family::AQUASTREAM_XT.source(serial);
         self.reading_raw(&format!("host/{}firmware", source.prefix))
             .map(|value| value as u16)
             .filter(|version| *version >= 1000)

@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use coldplate_engine::readings::Source;
+use coldplate_engine::readings::Family;
 use coldplate_ipc::d5next::{Snapshot, names};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Request, hex};
@@ -191,7 +191,10 @@ impl Controller {
 
     fn end_late_d5_save(&mut self, serial: &str, problem: Option<&str>) {
         if let Some(problem) = problem {
-            self.problem(&trf("{0}: {1}", &[&Source::d5next(serial).name, &problem]));
+            self.problem(&trf(
+                "{0}: {1}",
+                &[&Family::D5_NEXT.source(serial).name, &problem],
+            ));
         }
         let waiting = self.window.upgrade().is_some_and(|window| {
             let setup = window.global::<App>().get_d5_setup();

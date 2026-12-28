@@ -29,7 +29,7 @@ use self::undo::{
     confirm_pair, newest_pair, pair_matches, recovery_files, stage_pair, staged_transfer,
 };
 use crate::profiles::ProfileStore;
-use crate::readings::{Slot, Source, SpeedInput};
+use crate::readings::{Family, Slot, SpeedInput};
 use crate::reviews::{Devices, Operation, Requests};
 use crate::usb_readings::{self, InputReport, Report};
 
@@ -171,7 +171,7 @@ fn channels(s: &Status) -> [(&'static str, &'static str, Unit, Option<i64>); 17]
 }
 
 pub fn sensors(serial: &str) -> impl Iterator<Item = HostSensorInfo> + use<> {
-    let source = Source::d5next(serial);
+    let source = Family::D5_NEXT.source(serial);
     let software: Vec<_> = (0..SOFTWARE_SENSOR_COUNT)
         .map(|n| source.info(Slot::Software(n)))
         .collect();

@@ -6,7 +6,7 @@ use coldplate_ipc::{HostSensorInfo, Unit};
 use coldplate_proto::poweradjust3::{Status, USB_PRODUCT_ID};
 
 use crate::feature_status::Worker;
-use crate::readings::{Source, SpeedInput, serial_id};
+use crate::readings::{Family, SpeedInput, serial_id};
 use crate::usb_readings::{self, Report};
 
 impl Report for Status {
@@ -79,7 +79,7 @@ fn channels(s: &Status) -> [(&'static str, &'static str, Unit, Option<i64>); 8] 
 }
 
 pub fn sensors(serial: &str) -> impl Iterator<Item = HostSensorInfo> + use<> {
-    let source = Source::poweradjust3(serial);
+    let source = Family::POWERADJUST_3.source(serial);
     channels(&Status::default())
         .into_iter()
         .map(move |(key, name, unit, _)| HostSensorInfo {

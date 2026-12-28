@@ -4,7 +4,7 @@ use coldplate_ipc::i18n::{tr, tr_later};
 use coldplate_ipc::{HostSensorInfo, Unit};
 use coldplate_proto::aquastream::{STATUS_REPORT_ID, Status, USB_PRODUCT_ID};
 
-use crate::readings::{Source, SpeedInput, serial_id};
+use crate::readings::{Family, SpeedInput, serial_id};
 use crate::usb_readings::{self, InputReport, Report};
 
 impl Report for Status {
@@ -128,7 +128,7 @@ fn channels(s: &Status) -> [(&'static str, &'static str, Unit, Option<i64>); 15]
 }
 
 pub fn sensors(serial: &str) -> impl Iterator<Item = HostSensorInfo> + use<> {
-    let source = Source::aquastream(serial);
+    let source = Family::AQUASTREAM.source(serial);
     channels(&Status::default())
         .into_iter()
         .map(move |(key, name, unit, _)| HostSensorInfo {

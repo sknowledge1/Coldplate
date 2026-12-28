@@ -7,7 +7,7 @@ use coldplate_ipc::leakshield::{Feed, Input, Sources};
 use coldplate_ipc::{HostSensorInfo, Unit};
 use coldplate_proto::leakshield::{STATUS_REPORT_ID, Status, USB_PRODUCT_ID};
 
-use crate::readings::Source;
+use crate::readings::Family;
 use crate::session::Session;
 use crate::usb_readings::{self, InputReport, Report};
 
@@ -122,7 +122,7 @@ fn channels(s: &Status) -> [(&'static str, &'static str, Unit, Option<i64>); 17]
 }
 
 pub fn sensors(serial: &str) -> impl Iterator<Item = HostSensorInfo> + use<> {
-    let source = Source::leakshield(serial);
+    let source = Family::LEAKSHIELD.source(serial);
     channels(&Status::default())
         .into_iter()
         .map(move |(key, name, unit, _)| HostSensorInfo {

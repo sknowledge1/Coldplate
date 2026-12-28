@@ -4,7 +4,7 @@ use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{HostSensorInfo, Unit};
 use coldplate_proto::farbwerk_usb::{STATUS_REPORT_ID, Status, USB_PRODUCT_ID};
 
-use crate::readings::Source;
+use crate::readings::Family;
 use crate::usb_readings::{self, InputReport, Report};
 
 impl Report for Status {
@@ -31,7 +31,7 @@ impl InputReport for Status {
 }
 
 pub fn sensors(serial: &str) -> impl Iterator<Item = HostSensorInfo> + use<> {
-    let source = Source::farbwerk_usb(serial);
+    let source = Family::FARBWERK_USB.source(serial);
     let sensor = move |key: &str, name, unit| HostSensorInfo {
         id: format!("{}{key}", source.prefix),
         name,

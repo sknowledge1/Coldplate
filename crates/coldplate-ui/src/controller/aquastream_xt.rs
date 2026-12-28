@@ -2,7 +2,7 @@ mod backup;
 
 use std::collections::HashMap;
 
-use coldplate_engine::readings::Source;
+use coldplate_engine::readings::Family;
 use coldplate_ipc::aquastream_xt::Edit;
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Request, hex};
@@ -267,7 +267,7 @@ impl Controller {
             return;
         };
         if let Some(message) = problem {
-            let name = Source::aquastream_xt(&serial).name;
+            let name = Family::AQUASTREAM_XT.source(&serial).name;
             self.problem(&trf("{0}: {1}", &[&name, &message]));
         }
         if self.xt.serial.as_ref() == Some(&serial) {

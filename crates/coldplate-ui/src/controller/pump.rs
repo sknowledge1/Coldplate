@@ -1,4 +1,4 @@
-use coldplate_engine::readings::Source;
+use coldplate_engine::readings::{Family, Source};
 use coldplate_ipc::d5next::source::Inputs;
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::d5next::{SOFTWARE_SENSOR_COUNT, alarm_flags};
@@ -62,7 +62,7 @@ impl Controller {
     pub(super) fn farbwerk_usb_readings(&self, serial: &str) -> Option<crate::FarbwerkUsbReadings> {
         let data = Readings {
             controller: self,
-            source: Source::farbwerk_usb(serial),
+            source: Family::FARBWERK_USB.source(serial),
         };
         data.raw("firmware")?;
         let temperatures = [1, 2, 3, 4].map(|n| data.value(&format!("temp{n}")));
@@ -98,7 +98,7 @@ impl Controller {
 
         let data = Readings {
             controller: self,
-            source: Source::farbwerk360(serial),
+            source: Family::FARBWERK_360.source(serial),
         };
         data.raw("firmware")?;
         let temperatures: Vec<_> = (1..=TEMP_SENSOR_COUNT)
@@ -121,7 +121,7 @@ impl Controller {
     pub(super) fn high_flow_readings(&self, serial: &str) -> Option<crate::HighFlowReadings> {
         let data = Readings {
             controller: self,
-            source: Source::highflow_next(serial),
+            source: Family::HIGHFLOW_NEXT.source(serial),
         };
         data.raw("firmware")?;
         let reading = |key: &str| {
@@ -151,7 +151,7 @@ impl Controller {
     pub(super) fn flow_meter_readings(&self, serial: &str) -> Option<FlowMeterReadings> {
         let data = Readings {
             controller: self,
-            source: Source::highflow_usb(serial),
+            source: Family::HIGHFLOW_USB.source(serial),
         };
         data.raw("firmware")?;
         Some(FlowMeterReadings {
@@ -165,7 +165,7 @@ impl Controller {
     pub(super) fn ampinel_readings(&self, serial: &str) -> Option<crate::AmpinelReadings> {
         let data = Readings {
             controller: self,
-            source: Source::ampinel(serial),
+            source: Family::AMPINEL.source(serial),
         };
         data.raw("power")?;
         let keys = [1, 2, 3, 4, 5, 6].map(|n| format!("channel{n}"));
@@ -193,7 +193,7 @@ impl Controller {
     pub(super) fn poweradjust_readings(&self, serial: &str) -> Option<PoweradjustReadings> {
         let data = Readings {
             controller: self,
-            source: Source::poweradjust3(serial),
+            source: Family::POWERADJUST_3.source(serial),
         };
         data.raw("firmware")?;
         Some(PoweradjustReadings {
@@ -214,9 +214,9 @@ impl Controller {
         let data = Readings {
             controller: self,
             source: if xt {
-                Source::aquastream_xt(serial)
+                Family::AQUASTREAM_XT.source(serial)
             } else {
-                Source::aquastream(serial)
+                Family::AQUASTREAM.source(serial)
             },
         };
         data.raw("firmware")?;
@@ -254,7 +254,7 @@ impl Controller {
     pub(super) fn d5_readings(&self, serial: &str) -> Option<D5Readings> {
         let data = Readings {
             controller: self,
-            source: Source::d5next(serial),
+            source: Family::D5_NEXT.source(serial),
         };
         data.raw("firmware")?;
         let software: Vec<_> = (1..=SOFTWARE_SENSOR_COUNT)
