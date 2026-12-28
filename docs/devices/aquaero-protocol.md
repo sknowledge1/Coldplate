@@ -285,6 +285,20 @@ also explain why the same 50 °C fallback gave 49.98% before and 0% after a
 likely restart. Start and both points changed together, so this is **not
 proven**.
 
+The public [aquaero 5/6 manual §12.1](https://aquacomputer.de/tl_files/aquacomputer/downloads/manuals/aquaero_5_aquaero_6_english.pdf)
+agrees in part. The output stays at 0% until the input has exceeded Start for
+the first time, and again whenever it has fallen to 0%. It says a first point
+above 0% turns the wait off. This unit still waited with point 1 at 20%.
+
+### Fallback on a PID controller
+
+In #144 [nothing was sending](#virtual-sensors-as-pid-sources). Sensors 1 and
+2 read their 50 °C fallback, and fans 3 and 8 on PID 1 and 2 ran at 100%,
+1472 and 1495 rpm. The targets were 8 and 13 °C. The moment of the change was
+not recorded. The same manual (§11.3) uses the fallback both when no data is
+available and after the timeout, until data returns. Whether a sensor sent as
+`7FFF` beside live ones waits for the timeout is **open**.
+
 ## What Coldplate does
 
 | Read | Scope |
@@ -312,14 +326,15 @@ refuses to write.
 | Another controller | One local fan between a preset, PID `0x40..47` and curve `0x58..5B`, or between two of them. Change only ID at `0x21C/230/244/258`. Keep both controllers' settings. A new PID needs a confirmed source with a reading and a 1–80 °C target. A new curve needs a confirmed source with a reading and valid points. Refuse two-point controllers, `FFFF` and any aquabus slot that follows either controller. The review lists every local fan on both controllers and asks that the output drives only a fan. |
 | Preset power | One preset word, old and new 0.01–100%. Acceptance without timestamp update unknown. |
 | PID target | One PID target word, old and new 1–80 °C. Preserve source and tuning. |
-| Curve edits | One word. Preserve Start and the temperature of point 1. Start and all temperatures 0–100 °C, points strictly increasing. Outputs nondecreasing within 0–100%. Selected point positive before and after. |
+| Curve edits | One word. Preserve the temperature of point 1. Point edits preserve Start. Start and all temperatures 0–100 °C, points strictly increasing. Outputs nondecreasing within 0–100%. Selected point positive before and after. |
 | Point output, alone or shared | Points 2–15 between neighbours inclusive. Point 1 up to point 2's output, only with Start at or below point 2's temperature. Below Start the controller may hold point 1's output. See [#144](#compared-with-the-manufacturers-software-issue-144). |
 | Point temperature, alone or shared | Old and new temperatures ≥0.40 °C from neighbours. Points 2–15 within 20–100 °C strictly on same side of Start. Point 16 within 28–100 °C above Start, already at 100%. |
+| Curve start, alone or shared | The word at +2, 0–100 °C before and after. All 16 points stay. No capture isolates a write of this word. |
 | All controller changes | Known assignments for all 12 slots. Local followers are DC/PWM fans, each with 0% ≤ minimum < maximum ≤ 100%. Exactly one fan or exact shared group of 2–4, counting both presets for moves. Confirm exclusive use by listed fans on apply and undo. Other outputs and pumps outside these slots cannot be checked. |
 | Software sensor | Fallback word at `0x178 + 5(n−1)`, timeout word at `0x17A + 5(n−1)`, or both, of one sensor 1–8. Old and new 30–3600 s and 0–100 °C. State byte `01` and a stored fallback required. No live reading needed. Confirm every affected output on apply and undo. Its own undo record. No capture isolates a write of these words. |
-| Aquabus followers | A preset, PID target or curve point that slots 5–12 follow can change. The group lists every local fan and slot on that controller. Each slot needs mode byte `00` or `02` and 0% ≤ minimum < maximum ≤ 100%. A second confirmation names each slot. Undo keeps the group. |
+| Aquabus followers | A preset, PID target, curve point or curve start that slots 5–12 follow can change. The group lists every local fan and slot on that controller. Each slot needs mode byte `00` or `02` and 0% ≤ minimum < maximum ≤ 100%. A second confirmation names each slot. Undo keeps the group. |
 | Service transaction | Exclusive lock. Check status and entire reviewed report before and after backup. PID and curve edits require source `0x00..0B` (inputs 1–12) or `0x10..17` (software sensors 1–8). Inputs 13–16 and virtual sensors stay read-only. Missing `7FFF` at either check or latest status before send blocks writing. Preserve timestamp and unrelated bytes. Send `0x0B` once without `0x06`, compare all 2707 bytes, never retry. |
-| Undo | It must reproduce the original report exactly. Curve temperature and power share one history. A software sensor's timeout and fallback share another and need protocol 70. |
+| Undo | It must reproduce the original report exactly. Curve temperature and power share one history. A software sensor's timeout and fallback share another and need protocol 70. A curve's Start has its own and needs protocol 76. |
 
 Firmware limits, steps, spacing, side effects, persistence and fan response
 need hardware checks. The preset capture covers no PID or point change.

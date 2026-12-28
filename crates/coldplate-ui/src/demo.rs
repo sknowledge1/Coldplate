@@ -5,6 +5,7 @@ mod aquaero4_timer;
 mod aquaero_feed;
 mod aquaero_move;
 mod aquaero_software;
+mod aquaero_start;
 mod aquastream_xt;
 mod controller;
 mod d5next;
@@ -570,6 +571,7 @@ pub struct Device {
     aquaero_assignment: Option<(AquaeroSettings, Assignment)>,
     aquaero_move: Option<(AquaeroSettings, coldplate_ipc::aquaero::ControllerChange)>,
     aquaero_software: Option<(AquaeroSettings, coldplate_ipc::aquaero::SoftwareChange)>,
+    aquaero_start: Option<(AquaeroSettings, coldplate_ipc::aquaero::StartChange)>,
     aquaero_preset: Option<(AquaeroSettings, PresetChange)>,
     aquaero_shared_preset: Option<(AquaeroSettings, SharedPresetChange)>,
     aquaero_target: Option<(AquaeroSettings, TargetChange)>,
@@ -952,6 +954,7 @@ fn aquaero_setup(
         sources: None,
         previous_controller: None,
         previous_software: None,
+        previous_start: None,
         revision: None,
     }
 }
@@ -2079,6 +2082,7 @@ impl Device {
             aquaero_assignment: None,
             aquaero_move: None,
             aquaero_software: None,
+            aquaero_start: None,
             aquaero_preset: None,
             aquaero_shared_preset: None,
             aquaero_target: None,
@@ -2170,6 +2174,7 @@ impl Device {
         }
         snapshot.previous_controller = self.previous_aquaero_move();
         snapshot.previous_software = self.previous_aquaero_software();
+        snapshot.previous_start = self.previous_aquaero_start();
         snapshot.previous_preset = self
             .aquaero_preset
             .as_ref()
@@ -2400,6 +2405,9 @@ impl Device {
         }
         | Request::SetAquaeroSoftware {
             ref serial, query, ..
+        }
+        | Request::SetAquaeroStart {
+            ref serial, query, ..
         } = request
         {
             let serial = serial.clone();
@@ -2431,6 +2439,8 @@ impl Device {
                 self.change_aquaero_controller(edit)
             } else if let Request::SetAquaeroSoftware { edit, .. } = request {
                 self.change_aquaero_software(edit)
+            } else if let Request::SetAquaeroStart { edit, .. } = request {
+                self.change_aquaero_start(edit)
             } else if let Request::SetAquaeroPreset { edit, .. } = request {
                 self.change_aquaero_preset(edit)
             } else if let Request::SetAquaeroSharedPreset { edit, .. } = request {

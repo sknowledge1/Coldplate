@@ -237,7 +237,18 @@ fn single_and_shared_curve_edits_and_undo_require_a_live_input_through_the_write
                     }
                 }
             };
+            let start = |hundredths| FanChange::Start {
+                outputs: if shared {
+                    outputs
+                } else {
+                    [false, true, false, false]
+                },
+                aquabus: [false; AQUABUS_FAN_COUNT],
+                curve: 4,
+                hundredths,
+            };
             for (offset, value, apply, undo) in [
+                (0x6EA, 1950, start(1950), start(0)),
                 (0x728, 8401u16, power(8401), power(8400)),
                 (0x708, 8529, temperature(15, 8529), temperature(15, 8400)),
                 (0x70A, 8440, temperature(16, 8440), temperature(16, 9000)),
@@ -507,6 +518,18 @@ fn aquabus_groups_send_one_reviewed_word_and_need_their_source_through_the_write
             &before,
             point(slots(&[5, 6, 7]), 4000),
         );
+
+        let mut delayed = after.as_report().to_vec();
+        delayed[curve + 2..curve + 4].copy_from_slice(&1950i16.to_be_bytes());
+        let delayed = Settings::from_report(&delayed).unwrap();
+        let start = |hundredths| FanChange::Start {
+            outputs: [false; OUTPUT_COUNT],
+            aquabus: slots(&[5, 6, 7]),
+            curve: 2,
+            hundredths,
+        };
+        check_source(status, &mut port, &after, &delayed, start(1950), 0x15);
+        check_report(status, &mut port, &delayed, &after, start(0));
 
         let target = |hundredths| FanChange::SharedTarget {
             outputs: [false; OUTPUT_COUNT],

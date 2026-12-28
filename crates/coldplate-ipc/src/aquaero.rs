@@ -12,6 +12,7 @@ mod aquabus;
 mod feeds;
 mod moves;
 mod software;
+mod start;
 
 pub use aquabus::{BusFan, Followers};
 use aquabus::{Fans, no_slots};
@@ -19,6 +20,7 @@ use aquabus::{Fans, no_slots};
 pub use feeds::{Feeds, Sent};
 pub use moves::{ControllerChange, ControllerEdit, control_id};
 pub use software::{SoftwareChange, SoftwareEdit};
+pub use start::{StartChange, StartEdit, parse_start};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snapshot {
@@ -60,6 +62,8 @@ pub struct Snapshot {
     pub previous_controller: Option<ControllerChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_software: Option<SoftwareChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_start: Option<StartChange>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -549,6 +553,7 @@ impl Snapshot {
             sources: None,
             previous_controller: None,
             previous_software: None,
+            previous_start: None,
         })
     }
 
@@ -1591,6 +1596,138 @@ mod tests {
                 .as_mut()
                 .unwrap()[7] = other.outputs[0].control;
             assert!(other.check_shared_point(field, edit).is_err());
+        }
+    }
+
+    #[test]
+    fn a_curve_start_needs_its_exact_fans_a_live_input_and_the_confirmation() {
+        for (users, slots) in [
+            (vec![1], vec![]),
+            (vec![1, 4], vec![]),
+            (vec![1], vec![6]),
+            (vec![], vec![6]),
+        ] {
+            let mut report = curve_report();
+            report[0x21c..0x21e].fill(0xff);
+            for number in users.iter().chain(&slots) {
+                let at = 0x20c + 20 * (number - 1);
+                report[at + 6..at + 8].copy_from_slice(&10_000u16.to_be_bytes());
+                report[at + 15] = 2;
+                report[at + 16..at + 18].copy_from_slice(&0x0058u16.to_be_bytes());
+            }
+            report[0x61c..0x61e].copy_from_slice(&[0, 0x15]);
+            report[0x190..0x195].copy_from_slice(&[1, 0x07, 0x6c, 0, 30]);
+            let status = AquaeroStatus {
+                hardware: 6000,
+                firmware: 2104,
+                structure: STRUCTURE_VERSION,
+            };
+            let settings = Settings::from_report(&report).unwrap();
+            let mut snapshot = Snapshot::read(status, &settings).unwrap();
+            snapshot.writable = true;
+            let change = StartChange {
+                outputs: std::array::from_fn(|i| users.contains(&(i + 1))),
+                aquabus: std::array::from_fn(|i| slots.contains(&(i + 5))),
+                curve: 1,
+                hundredths: 1950,
+            };
+            assert!(snapshot.check_start_change(change).is_err());
+            let mut sources = [None; SOURCE_COUNT];
+            sources[0x15] = Some(2100);
+            snapshot.set_sources(sources);
+            assert_eq!(
+                snapshot.start_group(1),
+                Ok((change.outputs, change.aquabus))
+            );
+            assert!(snapshot.start_group(2).is_err());
+            assert!(snapshot.start_group(0).is_err());
+            assert_eq!(snapshot.fallback_below(0x15, 2000), Some((6, 1900)));
+            assert_eq!(snapshot.fallback_below(0x15, 1900), None);
+            assert_eq!(snapshot.fallback_below(7, 2000), None);
+            let original = snapshot.clone();
+            let edit = StartEdit {
+                review: 1,
+                change,
+                fans_only: true,
+                slots_checked: true,
+            };
+            let refused = |edit| {
+                assert!(original.clone().apply_start(edit).is_err(), "{edit:?}");
+            };
+            refused(StartEdit {
+                fans_only: false,
+                ..edit
+            });
+            if !slots.is_empty() {
+                refused(StartEdit {
+                    slots_checked: false,
+                    ..edit
+                });
+            }
+            for change in [
+                StartChange {
+                    hundredths: 2000,
+                    ..change
+                },
+                StartChange {
+                    hundredths: -1,
+                    ..change
+                },
+                StartChange {
+                    hundredths: 10_001,
+                    ..change
+                },
+                StartChange { curve: 2, ..change },
+                StartChange {
+                    outputs: change.outputs.map(|used| !used),
+                    ..change
+                },
+                StartChange {
+                    aquabus: change.aquabus.map(|used| !used),
+                    ..change
+                },
+            ] {
+                refused(StartEdit { change, ..edit });
+            }
+            let undo = snapshot.apply_start(edit).unwrap();
+            assert_eq!(
+                undo,
+                StartChange {
+                    hundredths: 2000,
+                    ..change
+                }
+            );
+            assert!(snapshot.matches_start(change, 0x15));
+            assert!(!snapshot.matches_start(change, 7));
+            assert!(!original.matches_start(change, 0x15));
+            snapshot
+                .apply_start(StartEdit {
+                    change: undo,
+                    ..edit
+                })
+                .unwrap();
+            assert_eq!(snapshot, original);
+            snapshot.writable = false;
+            assert!(snapshot.apply_start(edit).is_err());
+        }
+    }
+
+    #[test]
+    fn a_start_temperature_is_read_exactly_in_both_units() {
+        for (input, fahrenheit, stored) in [
+            ("0", false, Some(0)),
+            ("19.5", false, Some(1950)),
+            ("100", false, Some(10_000)),
+            ("100.01", false, None),
+            ("-0.01", false, None),
+            ("19.505", false, None),
+            ("", false, None),
+            ("32", true, Some(0)),
+            ("67.1", true, Some(1950)),
+            ("212", true, Some(10_000)),
+            ("31.9", true, None),
+        ] {
+            assert_eq!(parse_start(input, fahrenheit).ok(), stored, "{input}");
         }
     }
 

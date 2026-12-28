@@ -248,6 +248,12 @@ pub enum FanChange {
         fallback: i16,
         timeout: u16,
     },
+    Start {
+        outputs: [bool; OUTPUT_COUNT],
+        aquabus: [bool; AQUABUS_FAN_COUNT],
+        curve: u16,
+        hundredths: i16,
+    },
 }
 
 pub fn change_unconfirmed() -> String {
@@ -419,6 +425,14 @@ fn change_fan(
         } => before
             .with_software_sensor(index, fallback, timeout)
             .map_err(|e| e.to_string())?,
+        FanChange::Start {
+            outputs,
+            aquabus,
+            curve,
+            hundredths,
+        } => before
+            .with_curve_start(model, Group { outputs, aquabus }, curve, hundredths)
+            .map_err(|e| e.to_string())?,
     };
     let input = match change {
         FanChange::Target { pid, .. } | FanChange::SharedTarget { pid, .. } => {
@@ -427,7 +441,8 @@ fn change_fan(
         FanChange::Point { curve, .. }
         | FanChange::SharedPoint { curve, .. }
         | FanChange::PointTemperature { curve, .. }
-        | FanChange::SharedPointTemperature { curve, .. } => {
+        | FanChange::SharedPointTemperature { curve, .. }
+        | FanChange::Start { curve, .. } => {
             Some(usize::from(controls.curves[usize::from(curve - 1)].source))
         }
         FanChange::Controller { to, .. } => match to {

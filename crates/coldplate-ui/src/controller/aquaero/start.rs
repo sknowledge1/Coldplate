@@ -1,0 +1,156 @@
+use coldplate_ipc::aquaero::{Curve, Snapshot, StartChange, StartEdit, parse_start};
+use coldplate_ipc::i18n::{tr, trf};
+use slint::{ComponentHandle, SharedString};
+
+use super::{Controller, Edit, aquabus, celsius, degrees, shown_hundredths, uses_fahrenheit};
+use crate::{App, AquaeroPointLimit, DeviceView};
+
+pub(super) struct Shown {
+    pub limit: AquaeroPointLimit,
+    pub note: String,
+}
+
+pub(super) fn shown(
+    snapshot: &Snapshot,
+    number: u16,
+    curve: &Curve,
+    editing: bool,
+    fahrenheit: bool,
+) -> Shown {
+    let group = snapshot.start_group(number);
+    let limit = match curve.start {
+        Some(start) if editing && group.is_ok() => {
+            let shown = |raw| shown_hundredths(curve.source, raw, fahrenheit, f64::round);
+            AquaeroPointLimit {
+                editable: true,
+                value: shown(start),
+                low: shown(0),
+                high: shown(10_000),
+            }
+        }
+        _ => AquaeroPointLimit::default(),
+    };
+    let note = curve
+        .start
+        .filter(|_| group.is_ok())
+        .and_then(|start| snapshot.fallback_below(curve.source, start))
+        .map(waiting)
+        .unwrap_or_default();
+    Shown { limit, note }
+}
+
+fn waiting((sensor, fallback): (u8, i16)) -> String {
+    // i18n: {0} is a software sensor's number, {1} a temperature. Start is the start temperature of a fan curve
+    trf(
+        "Software sensor {0} falls back to {1}, below Start. After a restart, fans on this curve can stand still until the sensor reaches Start.",
+        &[&sensor, &celsius(fallback)],
+    )
+}
+
+pub(super) fn review_note(snapshot: &Snapshot, change: StartChange, source: u16) -> String {
+    snapshot
+        .fallback_below(source, change.hundredths)
+        .map_or_else(
+            || {
+                tr("After a restart, fans on this curve can stand still until the temperature reaches Start.")
+            },
+            waiting,
+        )
+}
+
+pub(super) fn undo(snapshot: &Snapshot) -> Option<StartChange> {
+    snapshot
+        .previous_start
+        .filter(|change| snapshot.check_start_change(*change).is_ok())
+}
+
+pub(super) fn result(change: StartChange, source: u16, fahrenheit: bool) -> String {
+    // i18n: {0} is a curve's number, {1} a temperature, {2} lists fans
+    trf(
+        "Curve {0} reads back with a start temperature of {1}. Check {2} under Outputs. The settings may change after a restart.",
+        &[
+            &change.curve,
+            &degrees(source, change.hundredths, fahrenheit),
+            &aquabus::group_names(change.outputs, change.aquabus),
+        ],
+    )
+}
+
+pub(super) fn available(app: &App) -> bool {
+    app.get_other_view() == DeviceView::Controllers
+        && app.get_aquaero_group() == 0
+        && app.get_can_edit_aquaero_start()
+}
+
+fn change(
+    snapshot: &Snapshot,
+    curve: u16,
+    value: &str,
+    fahrenheit: bool,
+) -> Result<StartChange, String> {
+    let (outputs, aquabus) = snapshot.start_group(curve)?;
+    let change = StartChange {
+        outputs,
+        aquabus,
+        curve,
+        hundredths: parse_start(value, fahrenheit)?,
+    };
+    snapshot.check_start_change(change)?;
+    Ok(change)
+}
+
+impl Controller {
+    pub(in crate::controller) fn review_aquaero_start(
+        &mut self,
+        curve: i32,
+        value: &str,
+    ) -> SharedString {
+        let (Some(window), Some(snapshot), Ok(curve)) = (
+            self.window.upgrade(),
+            &self.aquaero.snapshot,
+            u16::try_from(curve),
+        ) else {
+            return SharedString::default();
+        };
+        if self.aquaero.review.is_some() || !available(&window.global::<App>()) {
+            return SharedString::default();
+        }
+        let source = |curve: u16| {
+            let bank = snapshot.controllers.as_deref()?;
+            Some(bank.curves.get(usize::from(curve).checked_sub(1)?)?.source)
+        };
+        let change = if curve == 0 {
+            let Some(undo) = undo(snapshot) else {
+                return SharedString::default();
+            };
+            Ok(undo)
+        } else {
+            let fahrenheit = self.play.ui.temperature
+                == crate::controller::settings::TemperatureUnit::Fahrenheit;
+            let fahrenheit = source(curve).is_some_and(|raw| uses_fahrenheit(raw, fahrenheit));
+            change(snapshot, curve, value, fahrenheit)
+        };
+        match change {
+            Ok(change) => {
+                let Some(source) = source(change.curve) else {
+                    return SharedString::default();
+                };
+                self.aquaero.review = Some(Edit::Start {
+                    edit: StartEdit {
+                        review: self.aquaero.query,
+                        change,
+                        fans_only: false,
+                        slots_checked: false,
+                    },
+                    source,
+                });
+                self.show_aquaero();
+                SharedString::default()
+            }
+            Err(reason) => {
+                self.note(&reason);
+                reason.into()
+            }
+        }
+    }
+}

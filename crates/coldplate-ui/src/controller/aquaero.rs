@@ -3,8 +3,8 @@ use std::rc::Rc;
 use coldplate_ipc::aquaero::{
     AssignmentChange, AssignmentEdit, Control, ControllerEdit, Mode, ModeChange, ModeEdit, Output,
     PointChange, PointEdit, PointField, PresetEdit, SharedAssignmentEdit, SharedPointChange,
-    SharedPointEdit, SharedPresetEdit, SharedTargetEdit, Snapshot, SoftwareEdit, TargetEdit,
-    parse_point_temperature, parse_preset, source_name,
+    SharedPointEdit, SharedPresetEdit, SharedTargetEdit, Snapshot, SoftwareEdit, StartEdit,
+    TargetEdit, parse_point_temperature, parse_preset, source_name,
 };
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::values::ValueInfo;
@@ -24,6 +24,7 @@ mod follow;
 mod in_use;
 mod moves;
 mod software;
+mod start;
 use crate::{
     App, AquaeroBank, AquaeroController, AquaeroCurve, AquaeroDestinations, AquaeroPointLimit,
     AquaeroPointOptions, AquaeroRow, AquaeroSetup, DeviceView, OtherDevice, PlotPoint, SensorFeed,
@@ -665,7 +666,16 @@ fn stored_controllers(
                 .filter(|(number, _)| usize::from(*number) == i + 1)
                 .map(|(_, value)| value)
                 .or(curve.points[15].temperature);
+            let start = start::shown(
+                snapshot,
+                (i + 1) as u16,
+                curve,
+                !read_only && app.get_can_edit_aquaero_start(),
+                fahrenheit,
+            );
             AquaeroCurve {
+                start_limit: start.limit,
+                start_note: start.note.into(),
                 celsius: !uses_fahrenheit(curve.source, true),
                 source: source_label(curve.source).into(),
                 start: temperature(curve.source, curve.start).into(),
@@ -930,12 +940,18 @@ enum Edit {
         start: Option<i16>,
     },
     Software(SoftwareEdit),
+    Start {
+        edit: StartEdit,
+        source: u16,
+    },
 }
 
 impl Edit {
     fn live_source(self) -> Option<u16> {
         match self {
-            Self::SharedTarget { source, .. } | Self::SharedPoint { source, .. } => Some(source),
+            Self::SharedTarget { source, .. }
+            | Self::SharedPoint { source, .. }
+            | Self::Start { source, .. } => Some(source),
             _ => None,
         }
     }
@@ -977,6 +993,7 @@ impl Edit {
                     && (matches!(self, Self::Target(_)) || app.get_can_edit_aquaero_shared_target())
             }
             Self::Software(_) => software::available(app),
+            Self::Start { .. } => start::available(app),
         }
     }
 
@@ -1070,6 +1087,7 @@ impl Edit {
                     })
             }
             Self::Software(SoftwareEdit { change, .. }) => software::matches(snapshot, change),
+            Self::Start { edit, source } => snapshot.matches_start(edit.change, source),
         }
     }
 
@@ -1079,6 +1097,7 @@ impl Edit {
             Self::SharedPreset(edit) => edit.change.outputs,
             Self::SharedTarget { edit, .. } => edit.change.outputs,
             Self::SharedPoint { edit, .. } => edit.change.outputs,
+            Self::Start { edit, .. } => edit.change.outputs,
             _ => return problem,
         };
         let fans = aquabus::group_names(outputs, aquabus::edit_slots(self));
@@ -1187,6 +1206,7 @@ impl Edit {
                 )
             }
             Self::Software(SoftwareEdit { change, .. }) => software::result(snapshot, change),
+            Self::Start { edit, source } => start::result(edit.change, source, fahrenheit),
         };
         if let Some(source) = self.live_source()
             && let Err(missing) = snapshot.check_input(source)
@@ -1747,6 +1767,13 @@ impl Controller {
                 edit.outputs_checked = fan_only;
                 edit.review == self.aquaero.query && snapshot.check_software(*edit).is_ok()
             }
+            Edit::Start { edit, source } => {
+                edit.fans_only = fan_only;
+                edit.slots_checked = slots_checked;
+                edit.review == self.aquaero.query
+                    && snapshot.check_start(*edit).is_ok()
+                    && self.live_aquaero_input(*source).is_some()
+            }
         };
         if !valid {
             return;
@@ -1872,6 +1899,11 @@ impl Controller {
                 edit,
             },
             Some(Edit::Software(edit)) => Request::SetAquaeroSoftware {
+                serial,
+                query,
+                edit,
+            },
+            Some(Edit::Start { edit, .. }) => Request::SetAquaeroStart {
                 serial,
                 query,
                 edit,
@@ -2043,6 +2075,7 @@ impl Controller {
                 .unwrap_or_default()
         };
         let mut review_note = String::new();
+        let mut review_start = String::new();
         let mut review_move_details = Vec::new();
         let (review_output, review_preset, [review_title, review_before, review_after]) = match self
             .aquaero
@@ -2278,6 +2311,28 @@ impl Controller {
                 let title = software::name(change.sensor);
                 (0, 0, [title, String::new(), String::new()])
             }
+            Some(Edit::Start { edit, source }) => {
+                let change = edit.change;
+                let Some(bank) = snapshot.controllers.as_deref() else {
+                    return;
+                };
+                let curve = &bank.curves[usize::from(change.curve - 1)];
+                let (Some(before), Some(input)) = (curve.start, reading(source)) else {
+                    return;
+                };
+                review_source = input;
+                review_note = note(source);
+                review_start = start::review_note(snapshot, change, source);
+                review_curve = i32::from(change.curve);
+                review_fans.extend(shared_fans(change.outputs));
+                let changed = [
+                    // i18n: {0} is a curve's number
+                    trf("Curve {0} start temperature", &[&change.curve]),
+                    degrees(source, before, fahrenheit),
+                    proposed_degrees(source, change.hundredths, fahrenheit),
+                ];
+                (0, 0, changed)
+            }
             None => (0, 0, Default::default()),
         };
         let (review_slots, review_slot_details) =
@@ -2300,7 +2355,14 @@ impl Controller {
         } else {
             undo_preset(snapshot).map(|c| c.preset)
         };
+        let undo_start = (!unit.read_only && app.get_can_edit_aquaero_start())
+            .then(|| start::undo(snapshot))
+            .flatten()
+            .map(|c| c.curve);
         let mut setup = stored_controllers(snapshot, unit.read_only, fahrenheit, &app, extended);
+        if let Some(curve) = undo_start {
+            setup.first_curve = i32::from(curve) - 1;
+        }
         if !unit.read_only && app.get_can_edit_aquaero_assignment() {
             assignment_choices(
                 snapshot,
@@ -2339,8 +2401,10 @@ impl Controller {
             undo_preset: undo_number.map_or(0, i32::from),
             undo_target: undo_pid.map_or(0, i32::from),
             undo_software: software::undo(snapshot).map_or(0, |c| i32::from(c.sensor)),
+            undo_start: undo_start.map_or(0, i32::from),
             review_source: review_source.into(),
             review_note: review_note.into(),
+            review_start: review_start.into(),
             review_neighbours: review_neighbours.into(),
             review_curve,
             review_point,

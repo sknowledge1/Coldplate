@@ -52,7 +52,8 @@ impl Service {
             | Request::SetAquaeroSharedPointTemperature { .. }
             | Request::SetAquaeroPointTemperature { .. }
             | Request::SetAquaeroPoint { .. }
-            | Request::SetAquaeroSoftware { .. } => {
+            | Request::SetAquaeroSoftware { .. }
+            | Request::SetAquaeroStart { .. } => {
                 let Some((connected, _)) = self.hub.link(client) else {
                     return true;
                 };
