@@ -13,10 +13,9 @@ pub use setting::{
     Alarm, Kind, LED_SOURCES, ParseSettingError, Setting, SignalOutput, USB_SPEC_LIMIT, strip_leds,
 };
 pub use settings::{
-    AlarmRisk, Difference, Problem, Risk, Settings, SettingsError, ValueError,
-    alarms_firing_at_once,
+    AlarmRisk, Difference, Problem, Risk, Settings, ValueError, alarms_firing_at_once,
 };
-pub use status::{Alarms, ParseError, Status};
+pub use status::{Alarms, Status};
 
 pub use crate::devices::USB_VENDOR_ID;
 

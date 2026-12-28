@@ -27,7 +27,7 @@ pub use bulk::{
 };
 pub use flow::{Coolant, FlowSensorChoice, FlowSensorType};
 pub use index::{CurvePoint, Fan, LedController, SoftwareSensor, TemperatureSensor};
-pub use names::{MAX_NAME_LEN, NameError, NameSlot, Names, NamesError, ParseNameSlotError};
+pub use names::{MAX_NAME_LEN, NameError, NameSlot, Names, ParseNameSlotError};
 pub(crate) use rgbpx::FieldLayout;
 pub use rgbpx::{
     COLOUR_COUNT, CONTROLLERS_PER_STRIP, CURVE_LIMIT, ColourList, Curve, Effect,
@@ -38,10 +38,9 @@ pub use rgbpx::{
 };
 pub use setting::{FanMode, Kind, ParseSettingError, ParseValueError, Setting, led_source_name};
 pub(crate) use setting::{format_decimal, numbered, parse_decimal};
-pub use settings::{Difference, Settings, SettingsError, ValueError};
+pub use settings::{Difference, Settings, ValueError};
 pub use status::{
-    Alarms, FLOW_IN_HUNDREDTHS_FIRMWARE, FanStatus, ParseError, Status, StripStatus, Temperature,
-    blank_serial,
+    Alarms, FLOW_IN_HUNDREDTHS_FIRMWARE, FanStatus, Status, StripStatus, Temperature, blank_serial,
 };
 
 pub use crate::devices::USB_VENDOR_ID;

@@ -1,6 +1,6 @@
 use std::fmt;
 
-use coldplate_i18n::{tr, trf, trn};
+use coldplate_i18n::trf;
 
 use super::index::{Fan, LedController, SoftwareSensor, TemperatureSensor};
 use super::rgbpx::{LED_RECORD_LEN, LED_RECORDS_OFFSET, LedRecord};
@@ -8,10 +8,10 @@ use super::setting::{
     FanMode, KNOWN_SETUP_BITS, Layout, SOURCE_FIRST_SOFTWARE_SENSOR, Setting, setup,
 };
 use super::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
-use crate::checksum::{report_checksum_is_valid, seal_report};
+use crate::checksum::seal_report;
+use crate::report::{ReportError, check_sealed};
 
 use crate::catalogue::octo::STRUCTURE_VERSION;
-const STRUCTURE_VERSION_OFFSET: usize = 0x01;
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct Settings {
@@ -23,39 +23,6 @@ impl fmt::Debug for Settings {
         f.debug_struct("Settings").finish_non_exhaustive()
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SettingsError {
-    WrongLength { expected: usize, found: usize },
-    WrongReportId { expected: u8, found: u8 },
-    WrongChecksum,
-    UnknownStructure { found: u16 },
-}
-
-impl fmt::Display for SettingsError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::WrongLength { expected, found } => f.write_str(&trn(
-                "expected a settings report of {n} byte, found {0}",
-                "expected a settings report of {n} bytes, found {0}",
-                *expected,
-                &[found],
-            )),
-            Self::WrongReportId { expected, found } => f.write_str(&trf(
-                "expected report ID {0}, found {1}",
-                &[&format!("{expected:#04x}"), &format!("{found:#04x}")],
-            )),
-            Self::WrongChecksum => f.write_str(&tr("the settings report has a wrong checksum")),
-            Self::UnknownStructure { found } => f.write_str(&trf(
-                "the settings use structure version {0}, but only version \
-                 {1} is understood",
-                &[found, &STRUCTURE_VERSION],
-            )),
-        }
-    }
-}
-
-impl std::error::Error for SettingsError {}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ValueError {
@@ -83,29 +50,13 @@ pub struct Difference {
 }
 
 impl Settings {
-    pub fn from_report(report: &[u8]) -> Result<Self, SettingsError> {
-        if report.len() != SETTINGS_REPORT_LEN {
-            return Err(SettingsError::WrongLength {
-                expected: SETTINGS_REPORT_LEN,
-                found: report.len(),
-            });
-        }
-        if report[0] != SETTINGS_REPORT_ID {
-            return Err(SettingsError::WrongReportId {
-                expected: SETTINGS_REPORT_ID,
-                found: report[0],
-            });
-        }
-        if !report_checksum_is_valid(report) {
-            return Err(SettingsError::WrongChecksum);
-        }
-        let structure = u16::from_be_bytes([
-            report[STRUCTURE_VERSION_OFFSET],
-            report[STRUCTURE_VERSION_OFFSET + 1],
-        ]);
-        if structure != STRUCTURE_VERSION {
-            return Err(SettingsError::UnknownStructure { found: structure });
-        }
+    pub fn from_report(report: &[u8]) -> Result<Self, ReportError> {
+        check_sealed(
+            report,
+            SETTINGS_REPORT_ID,
+            &[SETTINGS_REPORT_LEN],
+            Some(STRUCTURE_VERSION),
+        )?;
         Ok(Self {
             report: report.to_vec(),
         })
@@ -258,7 +209,7 @@ mod tests {
     fn blank() -> Settings {
         let mut report = vec![0u8; SETTINGS_REPORT_LEN];
         report[0] = SETTINGS_REPORT_ID;
-        report[STRUCTURE_VERSION_OFFSET + 1] = STRUCTURE_VERSION as u8;
+        report[2] = STRUCTURE_VERSION as u8;
         seal_report(&mut report);
         Settings::from_report(&report).unwrap()
     }
@@ -489,15 +440,15 @@ mod tests {
         corrupted[0x100] ^= 0x01;
         assert_eq!(
             Settings::from_report(&corrupted),
-            Err(SettingsError::WrongChecksum)
+            Err(ReportError::WrongChecksum { id: 3 })
         );
 
         let mut newer = good;
-        newer[STRUCTURE_VERSION_OFFSET + 1] = 3;
+        newer[2] = 3;
         seal_report(&mut newer);
-        assert_eq!(
+        assert!(matches!(
             Settings::from_report(&newer),
-            Err(SettingsError::UnknownStructure { found: 3 })
-        );
+            Err(ReportError::UnknownStructure { found: 3, .. })
+        ));
     }
 }

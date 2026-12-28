@@ -5,8 +5,9 @@ use std::str::FromStr;
 use coldplate_i18n::trf;
 
 use super::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, TemperatureSensor};
-use crate::checksum::{report_checksum_is_valid, seal_report};
+use crate::checksum::seal_report;
 use crate::octo::{self, Effect, brightness_byte, format_decimal, parse_decimal};
+use crate::report::{ReportError, check_sealed};
 
 pub const CONTROLLER_COUNT: usize = 20;
 pub const STRIP_COUNT: usize = 4;
@@ -19,7 +20,6 @@ pub const STRIP_LEDS: i32 = 90;
 pub const CONTROLLER_LEDS: i32 = 15;
 
 const STRUCTURE_VERSION: u16 = 1;
-const STRUCTURE_VERSION_OFFSET: usize = 0x01;
 const TEMPERATURE_OFFSETS_OFFSET: usize = 0x08;
 const BRIGHTNESS_OFFSET: usize = 16;
 const RECORDS_OFFSET: usize = 19;
@@ -388,38 +388,6 @@ impl Route {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SettingsError {
-    WrongLength { expected: usize, found: usize },
-    WrongReportId { expected: u8, found: u8 },
-    WrongChecksum,
-    UnknownStructure { found: u16 },
-}
-
-impl fmt::Display for SettingsError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::WrongLength { expected, found } => {
-                write!(
-                    f,
-                    "expected a settings report of {expected} bytes, found {found}"
-                )
-            }
-            Self::WrongReportId { expected, found } => {
-                write!(f, "expected report ID {expected:#04x}, found {found:#04x}")
-            }
-            Self::WrongChecksum => f.write_str("the settings report has a wrong checksum"),
-            Self::UnknownStructure { found } => write!(
-                f,
-                "the settings use structure version {found}, but only version \
-                 {STRUCTURE_VERSION} is understood"
-            ),
-        }
-    }
-}
-
-impl std::error::Error for SettingsError {}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SetError {
     OutOfRange { setting: Setting, value: i32 },
     NotInUse(Controller),
@@ -472,29 +440,13 @@ impl fmt::Debug for Settings {
 }
 
 impl Settings {
-    pub fn from_report(report: &[u8]) -> Result<Self, SettingsError> {
-        if report.len() != SETTINGS_REPORT_LEN {
-            return Err(SettingsError::WrongLength {
-                expected: SETTINGS_REPORT_LEN,
-                found: report.len(),
-            });
-        }
-        if report[0] != SETTINGS_REPORT_ID {
-            return Err(SettingsError::WrongReportId {
-                expected: SETTINGS_REPORT_ID,
-                found: report[0],
-            });
-        }
-        if !report_checksum_is_valid(report) {
-            return Err(SettingsError::WrongChecksum);
-        }
-        let structure = u16::from_be_bytes([
-            report[STRUCTURE_VERSION_OFFSET],
-            report[STRUCTURE_VERSION_OFFSET + 1],
-        ]);
-        if structure != STRUCTURE_VERSION {
-            return Err(SettingsError::UnknownStructure { found: structure });
-        }
+    pub fn from_report(report: &[u8]) -> Result<Self, ReportError> {
+        check_sealed(
+            report,
+            SETTINGS_REPORT_ID,
+            &[SETTINGS_REPORT_LEN],
+            Some(STRUCTURE_VERSION),
+        )?;
         Ok(Self {
             report: report.to_vec(),
         })
