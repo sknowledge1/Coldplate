@@ -25,8 +25,9 @@ one to open it in its group. **Show → All in use** goes back.
 ## Timeout and fallback of a software sensor
 
 When no new value arrives within the timeout, the aquaero uses the
-fallback temperature. Fans and pumps that read the sensor follow it. Changing
-these settings has only been tried on simulated controllers.
+fallback temperature. Fans and pumps that read the sensor follow it. On a real
+aquaero, changing these settings was tried once, on a 6 PRO with firmware 2104
+and a sensor that nothing read.
 
 1. Open **Controllers → Show → Software sensors** and choose a sensor.
 2. Set **Timeout in s**, **Fallback temperature** or both. The arrows
@@ -41,8 +42,12 @@ these settings has only been tried on simulated controllers.
 - A low fallback or a long timeout may delay cooling. A short timeout may
   switch to the fallback sooner. Outputs already on the fallback may change
   at once.
-- Fans on a curve may stay stopped after an aquaero restart if the fallback is
-  below the curve's **Start**. This was seen on one unit and the cause is open.
+- Fans on a curve may stay stopped after an aquaero restart while the sensor
+  is below the curve's **Start**, also at its fallback. On one unit they
+  [stood still](../aquaero-protocol.md#curve-2-after-a-restart) until the
+  sensor fell to the curve's first point. With Start at 0.01 °C and the first
+  two points lowered, they turned from the next start of the computer.
+  Coldplate cannot change Start.
 - The data source is saved by the service, the timeout and fallback on the
   aquaero. Apply or discard one before changing the other.
 - If the change is unconfirmed, check cooling and choose **Read Again**.
@@ -85,10 +90,8 @@ at a fixed 100%. After an aquaero restart, check that the fans turn.
   aquaero should keep the last values until the timeout and then use its
   fallback. If only some sensors lose their reading, they are sent as
   missing. What the aquaero then does is untested. It may use the fallback
-  at once. Check that the
-  fallback keeps the outputs safe. On one aquaero 6, fans on a curve ran
-  at a 50 °C fallback once and stood still another time. The cause is
-  unknown.
+  at once. Check that the fallback keeps the outputs safe and is not below
+  the **Start** of a curve that reads the sensor.
 - To end the sending, choose **Turn Off**, **Review Changes** and
   **Stop Sending**. If the aquaero is unplugged or its page cannot be
   read, turn off its readings under **Service** if needed. Then remove the
