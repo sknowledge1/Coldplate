@@ -1,4 +1,4 @@
-import { Aquaero4Alarms, Aquaero4Page } from "state-meters.slint";
+import { Aquaero4Alarms, Aquaero4Page, Aquaero4Timer } from "state-meters.slint";
 import { DeviceView } from "state-shared.slint";
 
 export enum PageKind { other, sensors, pump, fan, alarms, rgbpx, display, aquabus, profiles, standby, names, system }
@@ -17,6 +17,7 @@ export struct OtherDevice {
     aquaero4: bool,
     aquaero4-page: Aquaero4Page,
     aquaero4-alarms: Aquaero4Alarms,
+    aquaero4-timer: Aquaero4Timer,
     firmware: string,
     hardware: string,
     several: bool,

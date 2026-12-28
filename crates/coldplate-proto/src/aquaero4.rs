@@ -1,6 +1,7 @@
 pub use crate::catalogue::aquaero_4::USB_PRODUCT_ID;
 pub mod alarms;
 pub mod controllers;
+pub mod timer;
 
 use std::fmt;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -213,6 +214,7 @@ pub struct Status {
     pub switch_times: [SwitchTime; 4],
     pub clock: Clock,
     pub relay: u8,
+    pub device_control: u8,
     pub aquabus: Aquabus,
     pub profile: u8,
     pub firmware_name: String,
@@ -375,7 +377,8 @@ impl Status {
                 second,
                 weekday,
             },
-            relay: whole[0x12E],
+            relay: whole[RELAY],
+            device_control: whole[DEVICE_CONTROL],
             aquabus: bytes.aquabus(),
             profile: whole[0x082],
             firmware_name,

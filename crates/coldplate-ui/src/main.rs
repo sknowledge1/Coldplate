@@ -97,7 +97,7 @@ struct Cli {
         long,
         value_name = "N",
         value_parser = clap::value_parser!(u8).range(1..),
-        help = "Select device N for --page other-device, overview, pump, fans, controllers, targets, presets, sensors, names, rgbpx, rgb, standby, aquabus, usb-current, display, alarms or system. By default the demo shows 1 LEAKSHIELD, 2 aquaero, 3 QUADRO, 4 D5 NEXT, 5 high flow NEXT, 6 farbwerk 360, 7 aquastream ULTIMATE, 8 aquastream XT, 9 poweradjust 3, 10 high flow USB, 11 MPS, 12 farbwerk, 13 aquaero 4, 14 aquaduct mark II / III, 15 aquaduct mark IV, 16 tubemeter, 17 multiswitch and 18 AMPINEL. Use --page rgbpx --other 4 for D5 NEXT lighting. The overview can show an aquaero 5 or 6, QUADRO, D5 NEXT, LEAKSHIELD, aquastream ULTIMATE, aquastream XT, poweradjust 3, aquaero 4, high flow USB, farbwerk, AMPINEL, high flow NEXT or farbwerk 360."
+        help = "Select device N for --page other-device, overview, pump, fans, controllers, targets, presets, sensors, names, rgbpx, rgb, standby, aquabus, usb-current, display, alarms, timer or system. By default the demo shows 1 LEAKSHIELD, 2 aquaero, 3 QUADRO, 4 D5 NEXT, 5 high flow NEXT, 6 farbwerk 360, 7 aquastream ULTIMATE, 8 aquastream XT, 9 poweradjust 3, 10 high flow USB, 11 MPS, 12 farbwerk, 13 aquaero 4, 14 aquaduct mark II / III, 15 aquaduct mark IV, 16 tubemeter, 17 multiswitch and 18 AMPINEL. Use --page rgbpx --other 4 for D5 NEXT lighting. The overview can show an aquaero 5 or 6, QUADRO, D5 NEXT, LEAKSHIELD, aquastream ULTIMATE, aquastream XT, poweradjust 3, aquaero 4, high flow USB, farbwerk, AMPINEL, high flow NEXT or farbwerk 360."
     )]
     other: Option<u8>,
     #[arg(
@@ -320,6 +320,8 @@ enum StartPage {
     #[value(help = "Show RGB outputs of the original farbwerk selected by --other")]
     Rgb,
     Alarms,
+    #[value(help = "Show the clock and relay switching times on the aquaero 4 selected by --other")]
+    Timer,
     Profiles,
     System,
     #[value(help = "The navigation in sort mode, as \"Edit menu order\" leaves it")]
@@ -747,6 +749,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 | StartPage::Names
                 | StartPage::Display
                 | StartPage::Standby
+                | StartPage::Timer
                 | StartPage::Aquabus
                 | StartPage::UsbCurrent
                 | StartPage::Pump
@@ -1077,6 +1080,7 @@ fn main() -> Result<(), slint::PlatformError> {
             | StartPage::Standby
             | StartPage::Aquabus
             | StartPage::UsbCurrent
+            | StartPage::Timer
             | StartPage::Alarms
             | StartPage::Profiles
             | StartPage::Names,
@@ -1107,6 +1111,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 Some(StartPage::Aquabus) => DeviceView::Aquabus,
                 Some(StartPage::UsbCurrent) => DeviceView::UsbCurrent,
                 Some(StartPage::Alarms) => DeviceView::Alarms,
+                Some(StartPage::Timer) => DeviceView::Timer,
                 Some(StartPage::Profiles) => DeviceView::Profiles,
                 Some(StartPage::Rgbpx) => DeviceView::Rgbpx,
                 Some(StartPage::Rgb) => DeviceView::Rgb,
@@ -1157,6 +1162,7 @@ fn main() -> Result<(), slint::PlatformError> {
             | StartPage::Standby
             | StartPage::Aquabus
             | StartPage::UsbCurrent
+            | StartPage::Timer
             | StartPage::Pump
             | StartPage::Controllers
             | StartPage::Targets

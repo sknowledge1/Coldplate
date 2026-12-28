@@ -7,7 +7,7 @@ use coldplate_device::hidraw::{Found, Hidraw};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Aquaero4Status, HostSensorInfo, SeenDevice, Unit};
 use coldplate_proto::aquaero4::{
-    FANS, Status, StatusReport, TEMPERATURES, Temperature, USB_PRODUCT_ID,
+    Clock, FANS, Status, StatusReport, TEMPERATURES, Temperature, USB_PRODUCT_ID,
 };
 
 use self::names::Quiet;
@@ -158,9 +158,13 @@ pub fn values(status: &Status) -> Vec<Option<i64>> {
         .unwrap_or_default()
 }
 
-pub fn describe(seen: &mut SeenDevice, status: &Status, on: bool) {
+pub fn describe(seen: &mut SeenDevice, status: &Status, on: bool, computer: Clock) {
     seen.serial = status.serial_text().unwrap_or_default();
-    seen.aquaero4 = Some(status.into());
+    seen.aquaero4 = Some(if on {
+        Aquaero4Status::with_timer(status, status.clock.minutes_from(computer))
+    } else {
+        status.into()
+    });
     seen.reading = if on { String::new() } else { off() };
 }
 
@@ -186,6 +190,7 @@ struct Reader {
     first: Option<Status>,
     status: Option<Status>,
     bus_error: bool,
+    difference_minutes: i64,
     quiet: Option<Quiet>,
     listed: Option<Listed>,
     last: Instant,
@@ -201,6 +206,7 @@ impl Reader {
             first: None,
             status: None,
             bus_error: false,
+            difference_minutes: 0,
             quiet: None,
             listed,
             last: Instant::now(),
@@ -230,7 +236,7 @@ impl Reader {
     }
 
     fn current(&self) -> Option<Aquaero4Status> {
-        let mut page = Aquaero4Status::from(self.status.as_ref()?);
+        let mut page = Aquaero4Status::with_timer(self.status.as_ref()?, self.difference_minutes);
         if let Some(bus) = &mut page.aquabus {
             bus.transmission_error = self.bus_error;
         }
@@ -268,6 +274,20 @@ impl Reader {
         self.bus_error = status.aquabus.transmission_error
             && previous.is_some_and(|s| s.aquabus.transmission_error);
         self.first = None;
+        if self
+            .status
+            .as_ref()
+            .is_none_or(|s| !s.clock.same_minute(status.clock))
+        {
+            use chrono::{Datelike as _, Timelike as _};
+            let local = chrono::Local::now();
+            self.difference_minutes = status.clock.minutes_from(Clock {
+                weekday: local.weekday().num_days_from_sunday() as u8,
+                hour: local.hour() as u8,
+                minute: local.minute() as u8,
+                second: local.second() as u8,
+            });
+        }
         self.listed = Listed::new(&status, self.listed.as_ref());
         self.problem = if self.listed.is_some() {
             String::new()
@@ -431,7 +451,6 @@ impl Watch {
         if let Some(one) = listed {
             seen.serial.clone_from(&one.serial);
         }
-        seen.aquaero4 = Some(reader.and_then(Reader::current).unwrap_or_default());
         seen.reading = if !on {
             off()
         } else if let Some(one) = listed.filter(|one| self.shared(&one.serial)) {
@@ -445,6 +464,11 @@ impl Watch {
         } else {
             tr("Coldplate cannot tell which USB port this aquaero 4 uses, so it shows no values.")
         };
+        let mut page = reader.and_then(Reader::current).unwrap_or_default();
+        if !seen.reading.is_empty() {
+            page.timer = None;
+        }
+        seen.aquaero4 = Some(page);
     }
 }
 
@@ -561,7 +585,7 @@ mod tests {
     }
 
     #[test]
-    fn alarms_and_the_active_profile_clear_during_silence_and_after_unplugging() {
+    fn alarms_timer_and_the_active_profile_clear_during_silence_and_after_unplugging() {
         let mut watch = watch(&["1-2"]);
         let mut report = made_up(FIRST);
         report[0x082] = 1;
@@ -573,6 +597,7 @@ mod tests {
         assert_eq!(value(&watch, "12345-00001", "alarms"), None);
         assert!(described(&watch, "1-2").aquaero4.unwrap().alarms.is_none());
         assert_eq!(described(&watch, "1-2").aquaero4.unwrap().profile, None);
+        assert!(described(&watch, "1-2").aquaero4.unwrap().timer.is_none());
         accept(&mut watch, "1-2", &made_up(FIRST));
         assert_eq!(value(&watch, "12345-00001", "alarms"), Some(0));
         assert_eq!(described(&watch, "1-2").aquaero4.unwrap().profile, Some(0));
@@ -580,6 +605,61 @@ mod tests {
         assert!(values(&watch).is_empty());
         assert!(described(&watch, "1-2").aquaero4.unwrap().alarms.is_none());
         assert_eq!(described(&watch, "1-2").aquaero4.unwrap().profile, None);
+        assert!(described(&watch, "1-2").aquaero4.unwrap().timer.is_none());
+    }
+
+    #[test]
+    fn a_short_relay_pulse_is_visible_between_clock_updates() {
+        let mut watch = watch(&["1-2"]);
+        let mut report = made_up(FIRST);
+        report[0x173] = 1;
+        report[0x12E] = 2;
+        accept(&mut watch, "1-2", &report);
+        let timer = |watch: &Watch| described(watch, "1-2").aquaero4.unwrap().timer.unwrap();
+        let start = timer(&watch);
+        assert!(!start.relay_on);
+        let before = watch.state();
+        report[0x173] = 2;
+        hear(&mut watch, "1-2", &report);
+        assert_eq!(before, watch.state());
+        report[0x173] = 3;
+        report[0x12E] = 3;
+        hear(&mut watch, "1-2", &report);
+        assert_ne!(before, watch.state());
+        assert!(timer(&watch).relay_on);
+        report[0x173] = 6;
+        report[0x12E] = 2;
+        hear(&mut watch, "1-2", &report);
+        assert_eq!(timer(&watch), start);
+        report[0x172] += 1;
+        report[0x173] = 0;
+        hear(&mut watch, "1-2", &report);
+        assert_ne!(before, watch.state());
+        assert_eq!(timer(&watch).minute, start.minute + 1);
+        report[0x175] = 1;
+        report[0x121..0x126].copy_from_slice(&[6, 30, 0, 8, 10]);
+        hear(&mut watch, "1-2", &report);
+        assert_eq!(timer(&watch).device_control, 1);
+        assert_eq!(timer(&watch).times[2], [6, 30, 0, 8, 10]);
+    }
+
+    #[test]
+    fn the_clock_uses_the_time_of_the_report() {
+        let report = made_up(FIRST);
+        let status = Status::parse(&report).unwrap();
+        let mut seen = SeenDevice::legacy(USB_PRODUCT_ID, "aquaero", "1-2").unwrap();
+        describe(
+            &mut seen,
+            &status,
+            true,
+            Clock {
+                minute: 46,
+                ..status.clock
+            },
+        );
+        let page = seen.aquaero4.unwrap().timer.unwrap();
+        assert_eq!((page.weekday, page.hour, page.minute), (3, 12, 34));
+        assert_eq!(page.difference_minutes, -12);
     }
 
     #[test]
@@ -692,6 +772,7 @@ mod tests {
         assert!(described(&watch, "1-2").reading.contains("stopped"));
         accept(&mut watch, "1-2", &made_up(FIRST));
         assert_eq!(described(&watch, "1-2").reading, "");
+        assert!(described(&watch, "1-2").aquaero4.unwrap().timer.is_some());
         hear(&mut watch, "1-2", &made_up(FIRST)[..20]);
         silent(&mut watch, "1-2");
         assert!(described(&watch, "1-2").reading.contains("understand"));
@@ -701,6 +782,7 @@ mod tests {
         assert_eq!(value(&watch, "12345-00001", "temp1"), None);
         assert!(described(&watch, "1-2").reading.contains("Another"));
         assert!(described(&watch, "1-2").aquaero4.unwrap().alarms.is_none());
+        assert!(described(&watch, "1-2").aquaero4.unwrap().timer.is_none());
         assert_eq!(value(&watch, "12345-00001", "alarms"), None);
         hear(&mut watch, "1-2", &made_up(SECOND));
         assert_eq!(value(&watch, "12345-00002", "temp1"), Some(2870));
@@ -710,6 +792,7 @@ mod tests {
         let seen = described(&watch, "1-2");
         assert_eq!(seen.serial, "");
         assert!(seen.reading.contains("serial number 0"));
+        assert!(seen.aquaero4.unwrap().timer.is_none());
     }
 
     #[test]
@@ -733,6 +816,7 @@ mod tests {
         assert_eq!(value(&watch, "12345-00001", "fan1/speed"), None);
         for port in ["1-2", "1-7"] {
             assert!(described(&watch, port).reading.contains("12345-00001"));
+            assert!(described(&watch, port).aquaero4.unwrap().timer.is_none());
         }
         assert!(watch.unit("12345-00001").is_err());
         watch.look(&[found("1-2")], true);

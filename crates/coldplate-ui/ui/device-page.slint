@@ -13,6 +13,7 @@ import { PoweradjustReadingsPage } from "poweradjust3.slint";
 import { LeakReadingsPage } from "leakshield.slint";
 import { AquaeroPages } from "aquaero.slint";
 import { Aquaero4AlarmPage } from "aquaero4-alarms.slint";
+import { Aquaero4TimerPage } from "aquaero4-timer.slint";
 import { Aquaero4Aquabus, Aquaero4Controllers, Aquaero4Profiles } from "aquaero4.slint";
 import { PageArea } from "workflow-lighting.slint";
 import { AquaeroDraft } from "aquaero-parts.slint";
@@ -211,6 +212,11 @@ export component OtherDevicePage inherits Rectangle {
             room: root.width - 2 * Theme.page-margin;
         }
 
+        if root.device.aquaero4 && root.showing && App.other-view == DeviceView.timer: Aquaero4TimerPage {
+            page: root.device.aquaero4-timer;
+            room: root.width - 2 * Theme.page-margin;
+        }
+
         if root.pump: PumpReadingsPage { serial: root.device.serial; narrow: root.narrow; room: root.width - 2 * Theme.page-margin; }
         if !root.pump && root.device.d5next && App.service-connected && App.other-view == DeviceView.sensors: PumpSensors { serial: root.device.serial; room: root.width - 2 * Theme.page-margin; }
         if root.pump-settings: PumpSettingsPage {
@@ -369,6 +375,11 @@ export component OtherDevicePage inherits Rectangle {
                 value: App.other-firmware;
                 second-name: information.hardware;
                 second-value: root.device.aquaero || root.device.aquaero4 ? root.device.hardware : App.other-profile;
+            }
+            if root.device.aquaero4 && root.showing && root.device.aquaero4-timer.ready: FactPair {
+                value-width: information.value-width;
+                name: @tr("Keys on the aquaero");
+                value: root.device.aquaero4-timer.keys;
             }
             if App.other-supply != "": FactPair {
                 value-width: information.value-width;

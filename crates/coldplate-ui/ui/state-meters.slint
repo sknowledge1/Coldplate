@@ -82,6 +82,22 @@ export struct Aquaero4Page {
     unclear: bool,
 }
 
+export struct Aquaero4Switch {
+    name: string,
+    when: string,
+    duration: string,
+}
+
+export struct Aquaero4Timer {
+    ready: bool,
+    clock: string,
+    comparison: string,
+    different: bool,
+    relay-on: bool,
+    rows: [Aquaero4Switch],
+    keys: string,
+}
+
 export struct Aquaero4AlarmRow {
     name: string,
     reading: string,

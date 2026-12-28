@@ -1,0 +1,73 @@
+import { Cells, Label } from "aquaero-parts.slint";
+import { Entry } from "aquaero4.slint";
+import { Aquaero4Timer } from "state-meters.slint";
+import { DeviceStatus } from "workflow-actions.slint";
+import { Theme } from "theme.slint";
+import { Panel } from "widgets.slint";
+
+export component Aquaero4TimerPage inherits VerticalLayout {
+    in property <Aquaero4Timer> page;
+    in property <length> room;
+    property <bool> narrow: root.room < 540px;
+    property <[float]> shares: [0.24, 0.48, 0.28];
+    spacing: Theme.panel-gap;
+
+    if !root.page.ready: DeviceStatus {
+        text: @tr("Update the Coldplate service to read the aquaero settings.");
+    }
+    if root.page.ready: Panel {
+        title: @tr("Clock");
+        Cells {
+            shares: [0.4, 0.6];
+            name: @tr("aquaero clock");
+            values: [root.page.clock];
+        }
+        Label {
+            color: root.page.different ? Theme.warning : Theme.text;
+            text: root.page.comparison;
+        }
+        if root.page.different: Label {
+            text: @tr("Switching times and alarm times follow this clock. Set it on the aquaero under Clock and Timer.");
+        }
+        if root.page.rows.length > 0: Label {
+            color: Theme.warning;
+            text: @tr("Setting the clock can make a switching time due.");
+        }
+    }
+    if root.page.ready: Panel {
+        title: @tr("Relay");
+        Cells {
+            shares: [0.6, 0.4];
+            name: @tr("Relay (unverified)");
+            values: [root.page.relay-on ? @tr("On") : @tr("Off")];
+        }
+        Label {
+            text: @tr("Switching times, alarms and the aquaero’s menu switch this relay. What it does depends on its wiring, which Coldplate does not know. It may turn this computer on or off.");
+        }
+    }
+    if root.page.ready: Panel {
+        title: @tr("Switching Times");
+        if root.page.rows.length == 0: Label { text: @tr("No switching times are set"); }
+        if root.page.rows.length > 0: VerticalLayout {
+            for row[i] in root.page.rows: group := VerticalLayout {
+                property <[string]> headings: [@tr("When"), i < 2 ? @tr("Stays on for") : @tr("Stays off for")];
+                if !root.narrow && (i == 0 || i == 2): Cells {
+                    heading: true;
+                    shares: root.shares;
+                    values: group.headings;
+                }
+                Entry {
+                    narrow: root.narrow;
+                    stacked: root.room < 240px;
+                    shares: root.shares;
+                    headings: group.headings;
+                    name: row.name;
+                    values: root.narrow && row.duration == "" ? [row.when] : [row.when, row.duration];
+                }
+            }
+        }
+    }
+    if root.page.ready: DeviceStatus {
+        text: @tr("Coldplate cannot change these settings. No real aquaero 4 was tested.");
+    }
+}

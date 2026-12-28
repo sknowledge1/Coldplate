@@ -191,6 +191,27 @@ To see a temperature alarm without hardware, run
 `COLDPLATE_DEMO_AQUAERO4=alarm coldplate --demo --page alarms --other 13`.
 The ordinary demo starts without a reported alarm.
 
+### aquaero 4 timer
+
+Open **Timer** to check the weekday and time against this computer.
+Switching times and stored alarm times follow the aquaero’s clock.
+Check it after a loss of power. Setting it on the aquaero under **Clock and
+Timer** can make a switching time due.
+
+**Relay** shows what the device reports. The reading is unverified.
+Depending on the wiring, the relay may turn the computer on or off.
+Alarms and the device menu can switch it too.
+
+**Switching Times** lists two times to switch on, then two to switch off.
+**Permanently** means the relay stays on or off until something switches it
+again. **Not used** means the time is disabled. **Unknown** keeps the
+numbers Coldplate could not interpret. The list cannot tell you whether the
+relay switched.
+
+Open **System** to see whether the keys on the aquaero are locked.
+Coldplate cannot change the clock, switching times, relay or key lock.
+Try **Timer** with `coldplate --demo --page timer --other 13`.
+
 ### If no values appear
 
 The page says why:
