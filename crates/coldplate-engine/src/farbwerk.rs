@@ -1,5 +1,4 @@
 use std::fs;
-use std::io;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
@@ -13,6 +12,7 @@ use coldplate_ipc::farbwerk::{self, Edit, Snapshot};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::farbwerk360::Settings;
 
+use crate::profiles::{recall, stage};
 use crate::reviews::{Operation, Requests};
 
 fn changed() -> String {
@@ -104,28 +104,12 @@ fn read(
     Ok((firmware, current))
 }
 
+const UNDO: [&str; 2] = ["pending", "json"];
+
 fn previous(bytes: &[u8], firmware: u16, current: &Settings) -> Option<Settings> {
     let saved: Snapshot = serde_json::from_slice(bytes).ok()?;
     (saved.firmware == firmware).then_some(())?;
     saved.restore(current)
-}
-
-fn recall(path: &Path, firmware: u16, current: &Settings) -> Option<Settings> {
-    ["pending", "json"].into_iter().find_map(|extension| {
-        previous(
-            &fs::read(path.with_extension(extension)).ok()?,
-            firmware,
-            current,
-        )
-    })
-}
-
-fn stage(path: &Path, firmware: u16, current: &Settings, copy: &[u8]) -> io::Result<()> {
-    let pending = path.with_extension("pending");
-    if pending.try_exists()? && previous(&fs::read(&pending)?, firmware, current).is_some() {
-        fs::rename(&pending, path)?;
-    }
-    crate::profiles::write_whole(&pending, copy)
 }
 
 pub(crate) fn open(node: &Path, writing: bool) -> Result<Farbwerk360, String> {
@@ -151,7 +135,7 @@ fn run(
         let next = Snapshot::new(firmware, &write.after, Some(&current));
         let copy = serde_json::to_vec(&next).map_err(|e| e.to_string())?;
         crate::profiles::keep_found(folder, &name, current.as_report())
-            .and_then(|_| stage(&path, firmware, &current, &copy))
+            .and_then(|_| stage(&path, &copy, |pair| previous(pair, firmware, &current)))
             .map_err(|e| {
                 trf(
                     "Could not keep the original farbwerk 360 settings. Nothing was written. {0}",
@@ -186,7 +170,7 @@ fn run(
         check(&mut device, &write.after).map_err(|_| uncertain())?;
         next
     } else {
-        let previous = recall(&path, firmware, &current);
+        let previous = recall(&path, &UNDO, |pair| previous(pair, firmware, &current));
         Snapshot::new(firmware, &current, previous.as_ref())
     };
     Ok(snapshot)
@@ -198,35 +182,6 @@ mod tests {
     use coldplate_proto::farbwerk360::{Controller, SETTINGS_REPORT_LEN};
 
     use super::*;
-
-    #[test]
-    fn a_matching_copy_survives_lost_read_back_and_an_interrupted_undo() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("last.json");
-        let mut bytes = vec![0; SETTINGS_REPORT_LEN];
-        bytes[..3].copy_from_slice(&[3, 0, 1]);
-        bytes[19..27].copy_from_slice(&[15, 1, 240, 0, 0, 0, 255, 255]);
-        bytes[1419] = 1;
-        seal_report(&mut bytes);
-        let older = Settings::from_report(&bytes).unwrap();
-        bytes[92] = 1;
-        seal_report(&mut bytes);
-        let before = Settings::from_report(&bytes).unwrap();
-        let after = farbwerk::duplicate(&before, Controller::from_number(1).unwrap()).unwrap();
-        let pair = |old, new| serde_json::to_vec(&Snapshot::new(1025, new, Some(old))).unwrap();
-        fs::write(&path, pair(&older, &after)).unwrap();
-        stage(&path, 1025, &before, &pair(&before, &after)).unwrap();
-        assert_eq!(recall(&path, 1025, &after).as_ref(), Some(&before));
-        assert_eq!(recall(&path, 1022, &after), None);
-        assert_eq!(recall(&path, 1025, &before), None);
-
-        stage(&path, 1025, &after, &pair(&after, &before)).unwrap();
-        assert_eq!(recall(&path, 1025, &after).as_ref(), Some(&before));
-        assert_eq!(recall(&path, 1025, &before).as_ref(), Some(&after));
-        fs::write(path.with_extension("pending"), b"incomplete").unwrap();
-        assert_eq!(recall(&path, 1025, &before), None);
-        assert_eq!(recall(&path, 1025, &after).as_ref(), Some(&before));
-    }
 
     #[test]
     fn a_removal_without_a_copy_and_a_put_back_are_undone_after_a_restart() {
@@ -245,9 +200,12 @@ mod tests {
         assert_eq!(back.as_report(), bytes);
         for (old, new) in [(&placed, &removed), (&removed, &back)] {
             let copy = serde_json::to_vec(&Snapshot::new(1025, new, Some(old))).unwrap();
-            stage(&path, 1025, old, &copy).unwrap();
+            stage(&path, &copy, |pair| previous(pair, 1025, old)).unwrap();
+            let undo = |firmware| recall(&path, &UNDO, |pair| previous(pair, firmware, new));
+            assert_eq!(undo(1025).as_ref(), Some(old));
+            assert_eq!(undo(1022), None);
             fs::rename(path.with_extension("pending"), &path).unwrap();
-            let previous = recall(&path, 1025, new).unwrap();
+            let previous = undo(1025).unwrap();
             assert_eq!(previous.as_report(), old.as_report());
             let slot = farbwerk::slot_undo(new, &previous);
             assert_eq!(slot, Some(farbwerk::Slot::Undo { led: 1 }));
