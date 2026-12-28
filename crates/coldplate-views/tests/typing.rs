@@ -2,12 +2,14 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use coldplate_views::{
-    AppWindow, BlockRow, FanConfig, FanLive, ItemRow, Numbers, Octo, Page, Play, Press, PropRow,
-    TypedNumber,
+    App, AppWindow, BlockRow, D5Display, D5Setup, DeviceView, FanConfig, FanLive, ItemRow,
+    MeterChart, Numbers, Octo, OtherDevice, Page, Play, Press, PropRow, TypedNumber,
 };
 use i_slint_backend_testing::{ElementHandle, init_no_event_loop};
 use slint::platform::{PointerEventButton, WindowEvent, update_timers_and_animations};
-use slint::{ComponentHandle, LogicalPosition, LogicalSize, Model, ModelRc, VecModel};
+use slint::{
+    ComponentHandle, LogicalPosition, LogicalSize, Model, ModelRc, SharedString, VecModel,
+};
 
 fn at(app: &AppWindow, label: &str) -> LogicalPosition {
     let field = ElementHandle::find_by_accessible_label(app, label)
@@ -266,5 +268,94 @@ fn a_click_still_counts_when_the_page_moves_or_a_question_opens() {
         assert_eq!(heard[0], ("minimum-power".into(), typed.parse().unwrap()));
         let names: Vec<_> = heard[1..].iter().map(|(name, _)| name.as_str()).collect();
         assert_eq!(names.join(" "), expected);
+    }
+}
+
+fn pump_display(set: &[(String, String)]) -> D5Display {
+    let value = |key: &str| {
+        let last = set.iter().rev().find(|(name, _)| name == key);
+        last.map_or(0, |(_, value)| value.parse().expect("a whole number"))
+    };
+    let row = |key: &str, kind| PropRow {
+        key: key.into(),
+        label: key.into(),
+        kind,
+        on: value(key) != 0,
+        choice: value(key),
+        choices: ["Low", "High"].map(SharedString::from).into(),
+        ..PropRow::default()
+    };
+    D5Display {
+        brightness: [row("brightness", 8)].into(),
+        page_time: PropRow {
+            number: value("page-time"),
+            maximum: 60,
+            ..row("page-time", 1)
+        },
+        cycle: row("cycle", 3),
+        switches: [row("rotate", 3), row("keys", 3)].into(),
+        units: [row("flow-unit", 8)].into(),
+        pages: [row("page1", 3), row("page2", 3)].into(),
+        charts: [MeterChart {
+            page: row("page12", 3),
+            source: row("source", 8),
+            interval: row("interval", 8),
+        }]
+        .into(),
+        ..D5Display::default()
+    }
+}
+
+#[test]
+fn the_first_click_after_a_page_time_counts_on_the_pump_display() {
+    let app = open();
+    app.window().set_size(LogicalSize::new(1600.0, 2000.0));
+    let device = app.global::<App>();
+    device.set_other_devices(
+        [OtherDevice {
+            d5next: true,
+            ..OtherDevice::default()
+        }]
+        .into(),
+    );
+    device.set_other_view(DeviceView::Display);
+    device.set_service_connected(true);
+    device.set_can_edit_d5_pages(true);
+    device.set_d5_setup(D5Setup {
+        firmware: 1,
+        display: pump_display(&[]),
+        ..D5Setup::default()
+    });
+    let heard = Rc::new(RefCell::new(Vec::new()));
+    let (seen, weak) = (Rc::clone(&heard), app.as_weak());
+    device.on_edit_d5_page(move |key, value| {
+        seen.borrow_mut().push((key.to_string(), value.to_string()));
+        let app = weak.unwrap();
+        let device = app.global::<App>();
+        let mut setup = device.get_d5_setup();
+        setup.display = pump_display(&seen.borrow()).fill_rows_of(&setup.display);
+        device.set_d5_setup(setup);
+    });
+    show(&app, Page::OtherDevice);
+    let next = "\u{f701}\n";
+    for (typed, label, keys, value) in [
+        ("5", "rotate", "", "1"),
+        ("6", "keys", "", "1"),
+        ("7", "page2", "", "1"),
+        ("8", "rotate", "", "0"),
+        ("9", "brightness", next, "1"),
+        ("10", "flow-unit", next, "1"),
+        ("11", "source", next, "1"),
+        ("12", "interval", next, "1"),
+    ] {
+        click(&app, at(&app, "page-time"));
+        type_in(&app, &"\u{8}".repeat(3));
+        type_in(&app, typed);
+        click(&app, at(&app, label));
+        type_in(&app, keys);
+        update_timers_and_animations();
+        let heard = heard.borrow();
+        let both = [("page-time", typed), (label, value)];
+        assert!(heard.ends_with(&both.map(|(key, value)| (key.into(), value.into()))));
     }
 }
