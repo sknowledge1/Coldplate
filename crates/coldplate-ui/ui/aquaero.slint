@@ -299,6 +299,9 @@ component StoredCurve inherits Draft {
         selected-point: root.point;
         editable: root.editable;
         reviewing: root.reviewing;
+        proposed-start: root.reviewing && App.aquaero-setup.review-start != "" ? App.aquaero-setup.review-position
+            : root.starting && root.start-draft >= 0
+            ? (root.start-draft - root.curve.start-limit.low) / (root.curve.start-limit.high - root.curve.start-limit.low) : -1;
         choose(point) => { root.choose(point); }
     }
     if root.curve.points.length != 16: Label {

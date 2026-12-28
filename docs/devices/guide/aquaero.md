@@ -64,7 +64,8 @@ curve that begins at 0% has cooled down to 0%. A lower Start lets the fans turn
 sooner. A higher one keeps them off for longer, also in daily use. Changing
 Start has only been tried on simulated controllers.
 
-1. Open **Controllers → Show → Curves** and choose the curve.
+1. Open **Controllers → Show → Curves** and choose the curve. A line marked
+   **Start** shows it in the chart.
 2. Set **Start**, then choose **Review Changes**.
 3. Check every listed fan, turn on the switch below them and choose **Apply**.
 4. Look at the fans now and after the next restart of the computer.
