@@ -63,6 +63,7 @@ export enum Page {
     other-device,
     sorting,
     blank,
+    unplugged,
 }
 
 component EmptyState inherits Rectangle {
@@ -138,6 +139,61 @@ component EmptyState inherits Rectangle {
                         commands-text.copy();
                         commands-text.clear-selection();
                     }
+                }
+            }
+        }
+    }
+}
+
+component UnpluggedPage inherits Rectangle {
+    Rectangle {
+        x: Theme.page-margin;
+        y: Theme.page-margin;
+        width: parent.width - 2 * Theme.page-margin;
+        height: row.preferred-height;
+        border-radius: Theme.radius;
+        background: Theme.panel;
+        row := HorizontalLayout {
+            padding: 20px;
+            spacing: 20px;
+            VerticalLayout {
+                alignment: center;
+                Icon {
+                    width: 44px;
+                    height: 44px;
+                    icon: Icons.unplugged;
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 12px;
+                SelectableText {
+                    // i18n: {0} is the name of a device, such as "OCTO"
+                    text: @tr("{0} has no USB connection, or Linux does not see it.", App.device-name);
+                    font-size: 15px;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+                if Octo.octo-offers.length > 0: SelectableText {
+                    text: Octo.problem;
+                    font-size: 12px;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    Button {
+                        text: @tr("Remove Device from Coldplate");
+                        clicked => { Octo.remove-unplugged(); }
+                    }
+                }
+                SelectableText {
+                    // i18n: under the button that removes an unplugged device from the list
+                    text: @tr("Its description, profiles and rules stay stored. It is listed again once it is plugged in.");
+                    font-size: 12px;
+                    color: Theme.text-dim;
+                    wrap: word-wrap;
                 }
             }
         }
@@ -275,6 +331,7 @@ export component AppWindow inherits Window {
         Play.selection-changed();
         Octo.stop-picking-override();
         Octo.cancel-octo-choice();
+        Octo.device-description-left();
         if root.page != Page.other-device { App.other-device-shown(); }
     }
 
@@ -295,6 +352,22 @@ export component AppWindow inherits Window {
     in-out property <bool> nav-open: true;
     in-out property <bool> data-log-open;
     in-out property <bool> device-open: Octo.connected || App.other-devices.length == 0;
+    private property <bool> unplugged: Octo.unplugged;
+    private property <int> times-lost: Octo.times-lost;
+    changed times-lost => { root.fold-device(); }
+    changed unplugged => {
+        if root.unplugged {
+            root.fold-device();
+        } else if root.page == Page.unplugged {
+            root.page = Page.blank;
+        }
+    }
+    function fold-device() {
+        root.device-open = false;
+        if root.is-device-page(root.page) {
+            root.page = Page.blank;
+        }
+    }
     in-out property <bool> automation-open;
     in-out property <bool> app-open;
 
@@ -381,7 +454,7 @@ export component AppWindow inherits Window {
         if page == Page.rgbpx { return "RGBpx"; }
         if page == Page.alarms { return @tr("Alarm Settings"); }
         if page == Page.profiles { return @tr("Profiles"); }
-        if page == Page.system { return @tr("Settings"); }
+        if page == Page.system || page == Page.unplugged { return @tr("Settings"); }
         if page == Page.input-values { return @tr("Input Values"); }
         if page == Page.virtual-sensors { return @tr("Virtual Sensors"); }
         if page == Page.output-actions { return @tr("Output Actions"); }
@@ -585,13 +658,15 @@ export component AppWindow inherits Window {
                             spacing: 5px;
                             for device-place[place] in App.device-places: VerticalLayout {
                                 spacing: 5px;
-                                if device-place < 0: VerticalLayout {
+                                if device-place < 0 && (Octo.connected || !Octo.removed): VerticalLayout {
                                     spacing: 5px;
                                     NavHeader {
                                         text: App.device-name;
                                         pending: Octo.connected && (Octo.save-pending || Octo.save-held);
-                                        subtitle: App.separate-octo && Octo.connected ? Octo.serial : App.device-description;
-                                        expandable: true;
+                                        unplugged: Octo.unplugged;
+                                        selected: root.page == Page.unplugged;
+                                        subtitle: App.separate-octo && (Octo.connected || Octo.unplugged) ? Octo.serial : App.device-description;
+                                        expandable: !Octo.unplugged;
                                         expanded: root.device-open;
                                         sorting: root.page == Page.sorting;
                                         can-up: place > 0;
@@ -603,7 +678,11 @@ export component AppWindow inherits Window {
                                             App.move-device(place, 1);
                                         }
                                         clicked => {
-                                            root.device-open = !root.device-open;
+                                            if Octo.unplugged {
+                                                root.page = Page.unplugged;
+                                            } else {
+                                                root.device-open = !root.device-open;
+                                            }
                                         }
                                     }
 
@@ -1069,6 +1148,7 @@ export component AppWindow inherits Window {
                         Octo.allow-access();
                     }
                 }
+                if root.page == Page.unplugged: UnpluggedPage { }
                 if root.page == Page.blank && !root.no-device-found: EmptyState {
                     // i18n: shown when the window starts without a page to open; the navigation is at the left
                     text: @tr("Choose a page on the left.");
