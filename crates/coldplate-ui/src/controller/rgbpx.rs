@@ -32,7 +32,9 @@ pub(super) struct Rgbpx {
     selected: Option<LedController>,
     panel: Option<panel::PanelEdit>,
     override_open: Option<usize>,
-    draft: Option<(usize, f64)>,
+    draft: Option<(usize, FanOverride)>,
+    linking: bool,
+    link_scale: bool,
     pub(super) picking: bool,
     strip_rows: Rc<VecModel<StripRow>>,
     bars: Rc<VecModel<LedBar>>,
@@ -758,8 +760,12 @@ impl Controller {
             sample.map_or_else(Vec::new, |effect| preview::colours(effect, &record)),
         );
         if let Some(window) = self.window.upgrade() {
-            window.global::<Octo>().set_led_preview_turn(
+            let octo = window.global::<Octo>();
+            octo.set_led_preview_turn(
                 sample.map_or(0.0, |effect| preview::turn_ms(effect, &record)),
+            );
+            octo.set_led_preview_swing(
+                sample.map_or(0.0, |effect| preview::swing(effect, &record)),
             );
         }
         let mut head = vec![
@@ -1379,7 +1385,18 @@ impl Controller {
             sync_props(&self.rgbpx.override_settings, Vec::new());
             return;
         };
-        let over = self.strip_override(strip);
+        if self.rgbpx.linking {
+            let rows = vec![
+                note_row(&tr(
+                    "Makes an input value from 0 to 2 in the automation, starting at 1, and links \
+                     the output scale to it. It can then be set from overview pages and the tray.",
+                )),
+                switch_row("make-scale", &tr("Output scale"), self.rgbpx.link_scale),
+            ];
+            sync_props(&self.rgbpx.override_settings, rows);
+            return;
+        }
+        let over = self.drafted_strip_override(strip);
         let mut rows = vec![
             note_row(&tr(
                 "The brightness of the strip is multiplied by the output scale while the \
@@ -1403,46 +1420,55 @@ impl Controller {
             if !over.scale_source.is_empty() {
                 rows.push(button_row("scale-clear", &tr("Take the Output Scale Away")));
             }
-            rows.push(note_row(&tr(
-                "Makes an input value from 0 to 2 in the automation, starting at 1, and links \
-                 the output scale to it. It can then be set from overview pages and the tray.",
-            )));
-            rows.push(button_row("make", &tr("Make an Input Value and Link It")));
         } else {
-            let scale = match self.rgbpx.draft {
-                Some((drafted, scale)) if drafted == strip => scale,
-                _ => over.output_scale,
-            };
-            rows.push(scale_row(scale));
-            rows.push(button_row("apply", &tr("Apply the Override")));
+            rows.push(scale_row(over.output_scale));
         }
-        rows.push(button_row("reset", &tr("Reset the Override")));
         sync_props(&self.rgbpx.override_settings, rows);
+    }
+
+    fn drafted_strip_override(&self, strip: usize) -> FanOverride {
+        match &self.rgbpx.draft {
+            Some((drafted, draft)) if *drafted == strip => draft.clone(),
+            _ => self.strip_override(strip),
+        }
     }
 
     pub(super) fn set_strip_override_setting(&mut self, key: &str, text: &str) {
         let Some(strip) = self.rgbpx.override_open else {
             return;
         };
-        let mut over = self.strip_override(strip);
-        if key == "scale" {
-            if let Ok(thousandths) = text.trim().parse::<f64>() {
-                self.rgbpx.draft = Some((strip, thousandths / 1000.0));
-            }
-            self.refresh_strip_override_settings();
-            return;
-        }
-        let draft = self.rgbpx.draft.take();
+        let mut over = self.drafted_strip_override(strip);
         match key {
-            "apply" => {
-                let Some((_, scale)) = draft.filter(|(drafted, _)| *drafted == strip) else {
-                    return;
-                };
-                over.output_scale = scale;
+            "open" => {
+                self.rgbpx.linking = text == "1";
+                self.rgbpx.link_scale = true;
+                self.rgbpx.draft = None;
+                self.refresh_strip_override_settings();
+                return;
             }
-            "source" => over.linked = text == "1",
-            "scale-clear" => over.scale_source.clear(),
-            "reset" => over = FanOverride::default(),
+            "apply" => {
+                self.rgbpx.draft = None;
+                self.send_strip_override(strip, over);
+                return;
+            }
+            "make-scale" => {
+                self.rgbpx.link_scale = text == "1";
+                self.refresh_strip_override_settings();
+                return;
+            }
+            "make" => {
+                if !self.rgbpx.link_scale {
+                    self.problem(&tr("Switch on at least one part to make an input for."));
+                    return;
+                }
+                self.send(
+                    Request::LinkStripOverride {
+                        strip: strip as u8 + 1,
+                    },
+                    Awaiting::Other,
+                );
+                return;
+            }
             "scale-source" => {
                 self.override_pick = None;
                 self.rgbpx.picking = true;
@@ -1452,18 +1478,18 @@ impl Controller {
                 self.refresh_rows();
                 return;
             }
-            "make" => {
-                self.send(
-                    Request::LinkStripOverride {
-                        strip: strip as u8 + 1,
-                    },
-                    Awaiting::Other,
-                );
-                return;
+            "scale" => {
+                if let Ok(thousandths) = text.trim().parse::<f64>() {
+                    over.output_scale = thousandths / 1000.0;
+                }
             }
+            "source" => over.linked = text == "1",
+            "scale-clear" => over.scale_source.clear(),
+            "reset" => over = FanOverride::default(),
             _ => return,
         }
-        self.send_strip_override(strip, over);
+        self.rgbpx.draft = Some((strip, over));
+        self.refresh_strip_override_settings();
     }
 
     fn send_strip_override(&mut self, strip: usize, over: FanOverride) {
@@ -1494,10 +1520,11 @@ impl Controller {
         if !self.override_can_follow(2, id) {
             return true;
         }
-        let mut over = self.strip_override(strip);
+        let mut over = self.drafted_strip_override(strip);
         over.linked = true;
         over.scale_source = id.to_string();
-        self.send_strip_override(strip, over);
+        self.rgbpx.draft = Some((strip, over));
+        self.refresh_strip_override_settings();
         true
     }
 }
