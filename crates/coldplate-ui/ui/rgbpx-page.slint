@@ -346,11 +346,11 @@ component LimitBar inherits VerticalLayout {
     pure function most(index: int) -> int {
         return index + 1 >= root.count ? root.high : Math.min(root.high, root.number(index + 1));
     }
-    pure function toward(index: int, wanted: int) -> int {
+    pure function toward(index: int, wanted: int, by: float) -> int {
         let now = root.number(index);
         if !root.movable || root.least(index) > root.most(index) { return now; }
         let value = Math.clamp(wanted, root.least(index), root.most(index));
-        return (wanted > now && value < now) || (wanted < now && value > now) ? now : value;
+        return by > 0 ? Math.max(now, value) : by < 0 ? Math.min(now, value) : now;
     }
     pure function together(one: int, other: int) -> bool {
         return one >= 0 && other < root.count && root.number(one) == root.number(other);
@@ -381,7 +381,7 @@ component LimitBar inherits VerticalLayout {
             root.part = root.held;
         }
         if root.held >= 0 {
-            root.held-value = root.toward(root.held, Math.clamp(root.origin, root.low, root.high) + Math.round(by / width * root.span));
+            root.held-value = root.toward(root.held, Math.clamp(root.origin, root.low, root.high) + Math.round(by / width * root.span), by / 1px);
         }
     }
     function release() {
@@ -502,7 +502,7 @@ component LimitBar inherits VerticalLayout {
                 function step(by: int) {
                     root.drop();
                     root.part = index;
-                    root.send(index, root.toward(index, root.number(index) + by * Math.max(1, Math.round(root.span / 100))));
+                    root.send(index, root.toward(index, root.number(index) + by * Math.max(1, Math.round(root.span / 100)), by));
                 }
                 grip := TouchArea {
                     enabled: root.movable;
