@@ -1,5 +1,13 @@
 import { PlotPoint } from "state-shared.slint";
 
+export struct AquaeroName {
+    serial: string,
+    heading: string,
+    key: string,
+    label: string,
+    name: string,
+}
+
 export struct AquaeroRow {
     name: string,
     values: [string],
@@ -52,6 +60,7 @@ export struct AquaeroPointOptions {
 }
 
 export struct AquaeroCurve {
+    name: string,
     source: string,
     start: string,
     start-limit: AquaeroPointLimit,

@@ -23,22 +23,25 @@ one aquaero 6 PRO, **no change was ever tried on real hardware**. See [what was 
   what a slot drives, nor see aquabus pumps, alarms, LEDs, relays or power outputs that use a sensor, nor
   predict a fan's output after a move to another controller.
 - Higher curve or target temperatures can delay cooling.
-- Flow 2 also reads zero while its input is switched off.
-- Preset and PID target files need the same aquaero, firmware, controller, fan and mode, a PID target also
-  the same source with a live reading.
+- If a controller reads virtual sensor 1 or 2, only its target or curve points can change. What fans do
+  without a value is unknown.
+- **Names** you give stay in Coldplate, not the aquaero.
+- Flow 2 also reads zero while its input is off.
+- Preset and PID target files need the same aquaero, firmware, controller, fan and mode, targets also the
+  same live source.
 
 **Start of a curve.** After an aquaero restart a curve can hold its fans at 0 % until its temperature has
-passed **Start**, also at a software sensor's fallback. By the manual this also happens each time a curve
-that begins at 0 % has cooled down to 0 %. On one unit the fans
+passed **Start**, also at a software sensor's fallback. By the manual, so does a curve that begins
+at 0 %, each time it has cooled to 0 %. On one unit the fans
 [stood still](aquaero-protocol.md#curve-2-after-a-restart) until the sensor fell to the first point. A
-higher **Start** keeps them off longer. Set it below the fallback, not equal to it. Look at the fans after
-the change and after the next restart.
+higher **Start** keeps them off longer. Set it below the fallback. Look at the fans after
+the change and the next restart.
 
 **Timeout and fallback.** Without a new value within the timeout, fans and pumps that read the sensor follow
 its fallback. A low fallback or long timeout may delay cooling. Check that the fallback keeps every output
-safe: outputs already on it may change at once. 30 to 3600 s and 0 to 100 °C are Coldplate's own limits.
+safe: outputs already on it may change at once.
 
-**Sending to a software sensor.** Start with one that no pump depends on.
+**Sending to a software sensor.** Start with one no pump depends on.
 
 1. Close other programs that send values. Each report replaces all eight.
 2. The aquaero takes every value as °C, −327.66 to 327.66, a plain number or fan speed too.
@@ -48,7 +51,7 @@ safe: outputs already on it may change at once. 30 to 3600 s and 0 to 100 °C ar
 
 A stopped fan still counts as a reading, 0 rpm. When the service stops or every reading is missing, nothing
 is sent: the aquaero should keep the last values until the timeout, then use the fallback. If only some are
-lost, the others go on, and on one 6 PRO the lost one kept its value until its own timeout. If the aquaero is
+lost, the others go on. On one 6 PRO the lost one kept its value until its timeout. If the aquaero is
 unplugged, remove the source under **Unavailable Controllers**.
 
 ## aquaero 4
@@ -59,7 +62,7 @@ sensor names can be changed.
 - **Set power** is a stored setting. It does not show that a fan or pump turns.
 - Neither heat in watts nor aquabus current, voltage and power confirm that coolant flows or a pump turns.
 - Flow shows no number in l/min, because the unit is unconfirmed. The scale of a second flow sensor is
-  unknown. After switching profiles, check whether output 4 still serves the same purpose.
+  unknown. After switching profiles, check whether output 4 still serves its purpose.
 - A pump on its own cable may be missing under **Aquabus**. The bus warning applies to the whole bus.
 - Coldplate does not know what a fan does without its sensor. Check it on the device.
 - **Before using Profile Settings on the device, check that the other profile keeps your system cool.** Fans
@@ -96,8 +99,8 @@ old state could hold the relay.
 - Target, curve and flow modes may stop the pump. The review names the lowest output the change allows
   and counts a preset below the minimum as it is. **Automatic Setup** replaces all 16 curve points.
 - **Flow** mode needs a flow reading. Without a sensor the pump shows no flow below 80 l/h. One pump without a
-  reading stayed at its minimum power, so set a minimum that is safe for your loop. Another flow sensor or
-  correction can take the pump down to that minimum and change the flow alarm.
+  reading stayed at its minimum power, so set a minimum safe for your loop. Another flow sensor or
+  correction can take the pump to that minimum and change the flow alarm.
 - A coolant **Offset** can slow the pump and fan or change alarms.
 - A high P under **Controller speed** can drop the output to 0 % far from the target (measured on the OCTO).
 - A target or curve without a temperature runs at fallback power.
@@ -107,7 +110,7 @@ old state could hold the relay.
 - **Flow sensor:** it uses the fan connector. One with an unknown pulse rate comes back only through **Restore
   Previous**, **Restore Original** or a profile.
 - **Profiles** are kept on this computer, per pump and firmware, and start as copies of the first settings
-  read. Choosing one writes all settings but not the names. If something else changed the pump, choose the
+  read. Choosing one writes all settings but the names. If something else changed the pump, choose the
   active profile to put it back.
 - **Undo and backups** restore a target or curve only with the source used now. **Restore Previous** also needs
   the profile it was made in. A coolant limit from a file counts as a new limit. An older Coldplate refuses a

@@ -4,11 +4,12 @@ mod quadro;
 #[cfg(test)]
 mod tests;
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
 use aws_lc_rs::digest;
+use coldplate_ipc::aquaero::Names;
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Event, HostSensorInfo, Request, SeenDevice, SettingChange};
 use serde_json::{Value, json};
@@ -183,7 +184,15 @@ impl Held {
     fn still(&self, undo: &Undo) -> bool {
         match (self, &undo.back) {
             (Self::Xt(held), Edit::FanPowerBack(to)) => held.can_go_back(&undo.wrote, *to),
+            (Self::Aquaero(held), _) if held.stored() != undo.left => false,
             (_, back) => self.back(back).as_ref() == Some(&undo.wrote),
+        }
+    }
+
+    fn stored(&self) -> Option<aquaero::Stored> {
+        match self {
+            Self::Aquaero(held) => held.stored(),
+            _ => None,
         }
     }
 
@@ -195,12 +204,12 @@ impl Held {
         }
     }
 
-    fn view(&self, has: &dyn Fn(&str) -> bool) -> Value {
+    fn view(&self, has: &dyn Fn(&str) -> bool, names: &Names) -> Value {
         match self {
             Self::Quadro(held) => held.view(has),
             Self::D5Next(held) => held.view(),
             Self::Xt(held) => held.view(),
-            Self::Aquaero(held) => held.view(has),
+            Self::Aquaero(held) => held.view(has, names),
             Self::Readings => json!({ "fans": [] }),
         }
     }
@@ -218,6 +227,7 @@ struct Undo {
     id: u64,
     back: Edit,
     wrote: Edit,
+    left: Option<aquaero::Stored>,
     modes: [Modes; 2],
 }
 
@@ -243,6 +253,7 @@ struct Unit {
     name: String,
     full: String,
     fan_names: Vec<String>,
+    own_names: Names,
     problem: String,
     linux: bool,
     aquabus: bool,
@@ -273,6 +284,7 @@ impl Unit {
             serial: seen.serial.clone(),
             name: seen.name.clone(),
             fan_names: Vec::new(),
+            own_names: Names::default(),
             problem: String::new(),
             linux: false,
             aquabus: false,
@@ -527,6 +539,7 @@ impl Unit {
                 id: counts.undo,
                 back,
                 wrote,
+                left: self.held.stored(),
                 modes: [remembered, self.modes],
             });
         }
@@ -572,7 +585,7 @@ impl Unit {
         };
         let saving = self.work.as_ref().is_some_and(|work| work.writes.is_some());
         let title = if alone { &self.name } else { &self.full };
-        let mut view = self.held.view(&has);
+        let mut view = self.held.view(&has, &self.own_names);
         let known: Vec<String> = view["fans"]
             .as_array()
             .into_iter()
@@ -583,7 +596,7 @@ impl Unit {
             .iter()
             .filter_map(|sensor| sensor.id.strip_prefix(&self.id)?.strip_suffix("/speed"))
             .filter(|read| !known.iter().any(|known| known == read))
-            .filter_map(|read| only_read(read, &self.fan_names));
+            .filter_map(|read| only_read(read, &self.fan_names, &self.own_names));
         let others: Vec<Value> = others.collect();
         if let Some(fans) = view["fans"].as_array_mut() {
             fans.extend(others);
@@ -629,14 +642,14 @@ fn output_name(read: &str) -> Option<String> {
     }
 }
 
-fn only_read(read: &str, fan_names: &[String]) -> Option<Value> {
+fn only_read(read: &str, fan_names: &[String], own: &Names) -> Option<Value> {
     let stored = || {
         let number: usize = read.strip_prefix("fan")?.parse().ok()?;
         let name = fan_names.get(number.checked_sub(1)?)?;
         Some(name.clone()).filter(|name| !name.is_empty())
     };
     Some(json!({
-        "name": stored().or_else(|| output_name(read))?,
+        "name": stored().or_else(|| Some(own.reading(read, output_name(read)?)))?,
         "read": read,
         "pump": read.starts_with("pump"),
         "mode": null,
@@ -685,9 +698,25 @@ pub(super) struct Devices {
     query: u32,
     undo: u64,
     starting: Option<String>,
+    aquaeros: BTreeMap<String, Names>,
 }
 
 impl Devices {
+    pub fn named(&mut self, names: &BTreeMap<String, Names>) {
+        self.aquaeros.clone_from(names);
+        let mut units = std::mem::take(&mut self.units);
+        for unit in &mut units {
+            unit.own_names = self.names_of(unit.product, &unit.serial);
+        }
+        self.units = units;
+    }
+
+    fn names_of(&self, product: u16, serial: &str) -> Names {
+        let aquaero = product == coldplate_proto::aquaero::USB_PRODUCT_ID;
+        let names = self.aquaeros.get(serial).filter(|_| aquaero);
+        names.cloned().unwrap_or_default()
+    }
+
     pub fn seen(&mut self, devices: &[SeenDevice]) {
         let mut before = std::mem::take(&mut self.units);
         let (octos, devices): (Vec<_>, Vec<_>) = devices
@@ -718,6 +747,7 @@ impl Devices {
             let known = before.iter().position(|unit| unit.id == source.prefix);
             let mut unit = known.map_or_else(|| Unit::new(source, seen), |at| before.remove(at));
             unit.seen(seen);
+            unit.own_names = self.names_of(unit.product, &unit.serial);
             self.units.push(unit);
         }
         self.units.sort_by_key(|unit| unit.held.rank());

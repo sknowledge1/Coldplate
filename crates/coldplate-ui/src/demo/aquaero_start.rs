@@ -15,6 +15,7 @@ impl Device {
         settings.set_sources(self.aquaero_temperatures);
         let undo = settings.apply_start(edit)?;
         (settings.temperatures, settings.sources) = (None, None);
+        settings.virtual_sources = None;
         self.aquaero_setup = settings;
         self.aquaero_start = Some((self.aquaero_setup.clone(), undo));
         Ok(self.aquaero_snapshot())

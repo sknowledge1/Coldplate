@@ -1,4 +1,4 @@
-use coldplate_ipc::aquaero::{Control, ControllerChange, Snapshot, control_id};
+use coldplate_ipc::aquaero::{Control, ControllerChange, Names, Snapshot, control_id};
 use coldplate_ipc::i18n::{tr, trf};
 
 use super::{control_info, degrees, percent, row, shared_fans, source_label};
@@ -12,17 +12,17 @@ fn joined(parts: impl IntoIterator<Item = String>) -> String {
         .join(", ")
 }
 
-pub(super) fn label(control: Control, fahrenheit: bool) -> String {
-    let (name, source, setting) = control_info(control, fahrenheit);
+pub(super) fn label(control: Control, fahrenheit: bool, names: &Names) -> String {
+    let (name, source, setting) = control_info(control, fahrenheit, names);
     joined([name, source, setting])
 }
 
-pub(super) fn name(control: Control) -> String {
-    control_info(control, false).0
+pub(super) fn name(control: Control, names: &Names) -> String {
+    control_info(control, false, names).0
 }
 
-pub(super) fn choice(control: Control, fahrenheit: bool) -> (String, String) {
-    let (name, source, setting) = control_info(control, fahrenheit);
+pub(super) fn choice(control: Control, fahrenheit: bool, names: &Names) -> (String, String) {
+    let (name, source, setting) = control_info(control, fahrenheit, names);
     (name, joined([source, setting]))
 }
 
@@ -54,6 +54,7 @@ pub(super) fn review(
     snapshot: &Snapshot,
     change: ControllerChange,
     fahrenheit: bool,
+    names: &Names,
 ) -> Option<Review> {
     let index = usize::from(change.output).checked_sub(1)?;
     snapshot.outputs.get(index)?;
@@ -64,15 +65,15 @@ pub(super) fn review(
     let fans = |id: u16, moved: bool| {
         let (mut local, _) = snapshot.followers(id);
         local[index] = moved;
-        let names: Vec<String> = shared_fans(local).map(|n| trf("Fan {0}", &[&n])).collect();
-        if names.is_empty() {
+        let fans: Vec<String> = shared_fans(local).map(|n| names.fan(n)).collect();
+        if fans.is_empty() {
             tr("None")
         } else {
-            names.join(", ")
+            fans.join(", ")
         }
     };
     let group = |control: Control, id: u16, before: bool| {
-        let (name, source, setting) = control_info(control, fahrenheit);
+        let (name, source, setting) = control_info(control, fahrenheit, names);
         row(
             name,
             [
@@ -90,7 +91,7 @@ pub(super) fn review(
             .map_or_else(|| tr("No reading"), |v| degrees(source, v, fahrenheit));
         details.push(trf(
             "{0} at last read: {1}",
-            &[&source_label(source), &reading],
+            &[&source_label(source, names), &reading],
         ));
         note = snapshot
             .source_note(source, |v| degrees(source, v, fahrenheit))
@@ -118,11 +119,11 @@ pub(super) fn review(
     let warning = match snapshot.destination_source(change.from) {
         Err(_) => trf(
             "Undo will be unavailable. Coldplate cannot move this fan back to {0}.",
-            &[&name(from)],
+            &[&name(from, names)],
         ),
         Ok(Some(source)) if snapshot.check_input(source).is_err() => trf(
             "Undo needs a fresh reading from {0}.",
-            &[&source_label(source)],
+            &[&source_label(source, names)],
         ),
         _ => String::new(),
     };
@@ -134,7 +135,7 @@ pub(super) fn review(
         };
     }
     Some(Review {
-        change: [trf("Fan {0}", &[&change.output]), name(from), name(to)],
+        change: [names.fan(change.output), name(from, names), name(to, names)],
         groups: vec![group(from, change.from, true), group(to, change.to, false)],
         details,
         note,

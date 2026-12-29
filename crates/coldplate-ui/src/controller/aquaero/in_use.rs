@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use coldplate_ipc::aquaero::{Control, Snapshot};
+use coldplate_ipc::aquaero::{Control, Names, Snapshot};
 use coldplate_ipc::i18n::tr;
 use coldplate_proto::aquaero::TemperatureSource;
 use slint::{ModelRc, SharedString};
@@ -39,7 +39,7 @@ fn source(control: Control) -> Option<u16> {
     }
 }
 
-pub(super) fn rows(snapshot: &Snapshot, fahrenheit: bool) -> Vec<AquaeroInUse> {
+pub(super) fn rows(snapshot: &Snapshot, fahrenheit: bool, names: &Names) -> Vec<AquaeroInUse> {
     used(snapshot)
         .into_iter()
         .map(|((group, number), (control, slots))| {
@@ -58,14 +58,17 @@ pub(super) fn rows(snapshot: &Snapshot, fahrenheit: bool) -> Vec<AquaeroInUse> {
                 _ => String::new(),
             };
             AquaeroInUse {
-                name: control_info(control, fahrenheit).0.into(),
+                name: control_info(control, fahrenheit, names).0.into(),
                 group: if group == UNKNOWN {
                     -1
                 } else {
                     i32::from(group)
                 },
                 number: i32::from(number),
-                source: source(control).map(source_label).unwrap_or_default().into(),
+                source: source(control)
+                    .map(|raw| source_label(raw, names))
+                    .unwrap_or_default()
+                    .into(),
                 setting: setting.into(),
                 slots: slots
                     .iter()
@@ -75,7 +78,7 @@ pub(super) fn rows(snapshot: &Snapshot, fahrenheit: bool) -> Vec<AquaeroInUse> {
                     .into(),
                 fans: slots
                     .iter()
-                    .map(|&slot| slot_names(&[slot]).into())
+                    .map(|&slot| slot_names(&[slot], names).into())
                     .collect::<Vec<SharedString>>()
                     .as_slice()
                     .into(),

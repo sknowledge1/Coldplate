@@ -29,6 +29,7 @@ use crate::{curve, fans};
 mod actions;
 mod alarms;
 mod apply;
+mod aquaero_names;
 mod asks;
 mod assistant;
 mod copies;

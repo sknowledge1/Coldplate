@@ -49,11 +49,16 @@ impl Curve {
         self.profile().start_range().ok()
     }
 
-    pub fn start_outside(&self) -> Option<String> {
+    pub fn start_locked(&self) -> Option<String> {
         self.profile()
             .start_range()
             .err()
-            .filter(|e| *e == SettingsError::StartOutside)
+            .filter(|e| {
+                matches!(
+                    e,
+                    SettingsError::StartOutside | SettingsError::VirtualSource
+                )
+            })
             .map(|e| e.to_string())
     }
 }

@@ -267,6 +267,8 @@ enum DemoAquaero {
     SharedPreset,
     SharedTarget,
     SharedCurve,
+    #[value(help = "Let PID 2 and curve 4 read virtual sensor 1")]
+    VirtualSource,
     OldFirmware,
     NoInterface,
     Silent,
@@ -326,7 +328,7 @@ enum StartPage {
     System,
     #[value(help = "The navigation in sort mode, as \"Edit menu order\" leaves it")]
     MenuOrder,
-    #[value(help = "Edit the channel names of a high flow NEXT or QUADRO selected by --other")]
+    #[value(help = "Edit the names of an aquaero, high flow NEXT or QUADRO selected by --other")]
     Names,
     #[value(help = "Set the display of a high flow NEXT selected by --other")]
     Display,

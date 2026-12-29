@@ -894,6 +894,8 @@ impl Controller {
                 &value
             )
         );
+        connect!(c, app, on_name_aquaero, |this, serial, key, name| this
+            .name_aquaero(&serial, &key, &name));
         connect!(c, app, on_review_aquaero_start, |this, curve, value| this
             .review_aquaero_start(curve, &value));
         connect!(
@@ -1283,6 +1285,7 @@ impl Controller {
                 .set_can_edit_aquaero_controller(false);
             window.global::<App>().set_can_edit_aquaero_software(false);
             window.global::<App>().set_can_edit_aquaero_start(false);
+            window.global::<App>().set_can_name_aquaero(false);
             window.global::<App>().set_can_edit_aquaero_preset(false);
             window
                 .global::<App>()
@@ -1497,6 +1500,7 @@ impl Controller {
                 self.aquaero_changed(&serial);
                 self.quadro_changed(&serial);
             }
+            Event::AquaeroNames { names } => self.set_aquaero_names(names),
             Event::AquaeroSettings {
                 serial,
                 query,
@@ -1715,6 +1719,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_edit_aquaero_start(protocol >= coldplate_ipc::AQUAERO_START_SINCE);
+                    window
+                        .global::<App>()
+                        .set_can_name_aquaero(aquaero::own_names::offered(protocol));
                     window.global::<App>().set_can_edit_aquaero_preset(
                         protocol >= coldplate_ipc::AQUAERO_PRESET_SINCE,
                     );

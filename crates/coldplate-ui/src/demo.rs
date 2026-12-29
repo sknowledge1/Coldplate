@@ -714,7 +714,11 @@ fn aquaero_settings(demo: Option<DemoAquaero>) -> AquaeroSettings {
         source: 0x10,
         target: Some(4500),
     };
-    targets[1].source = 0x11;
+    let on_virtual = matches!(demo, Some(DemoAquaero::VirtualSource));
+    targets[1] = Target {
+        source: if on_virtual { 0x18 } else { 0x11 },
+        target: Some(if on_virtual { 800 } else { 3500 }),
+    };
     let mut two_point = [0xffff; 16];
     two_point[0] = 0x0a;
     let mut aquabus = [Control::None; 8];
@@ -737,8 +741,8 @@ fn aquaero_settings(demo: Option<DemoAquaero>) -> AquaeroSettings {
             max_power: 10000,
         })),
         curves: std::array::from_fn(|index| {
-            let source = [0x0a, 0, 0x18, 0][index];
-            let low: i16 = [2000, 1500, -1000, 1500][index];
+            let source = [0x0a, 0, 0x18, if on_virtual { 0x18 } else { 0 }][index];
+            let low: i16 = [2000, 1500, -1000, if on_virtual { 0 } else { 1500 }][index];
             let first = if index == 3 { 500 } else { 0 };
             let levels = [
                 first, 1000, 1450, 1900, 2400, 3100, 3900, 4800, 5800, 6900, 8000, 9000, 9500,
@@ -776,7 +780,7 @@ fn aquaero_settings(demo: Option<DemoAquaero>) -> AquaeroSettings {
         source: targets[1].source,
         target: targets[1].target,
     };
-    if let Some(users) = controllers.software_users.as_mut() {
+    if !on_virtual && let Some(users) = controllers.software_users.as_mut() {
         users[1] = SoftwareUsers {
             controllers: vec![pid],
             slots: if matches!(demo, Some(DemoAquaero::SharedTarget)) {
@@ -955,6 +959,7 @@ fn aquaero_setup(
         previous_controller: None,
         previous_software: None,
         previous_start: None,
+        virtual_sources: None,
         revision: None,
     }
 }
@@ -997,7 +1002,8 @@ fn aquaero_state(on: bool, demo: Option<DemoAquaero>) -> State {
             DemoAquaero::Pair
             | DemoAquaero::SharedPreset
             | DemoAquaero::SharedTarget
-            | DemoAquaero::SharedCurve,
+            | DemoAquaero::SharedCurve
+            | DemoAquaero::VirtualSource,
         ) => State::Reading,
         Some(DemoAquaero::OldFirmware) => {
             let mut report =
@@ -2237,6 +2243,7 @@ impl Device {
             PointField::Temperature => settings.apply_point_temperature(edit)?,
         };
         (settings.temperatures, settings.sources) = (None, None);
+        settings.virtual_sources = None;
         self.aquaero_setup = settings;
         self.aquaero_point = Some((self.aquaero_setup.clone(), (field, undo)));
         self.aquaero_shared_point = None;
@@ -2255,6 +2262,7 @@ impl Device {
         settings.set_sources(self.aquaero_temperatures);
         let undo = settings.apply_shared_point(field, edit)?;
         (settings.temperatures, settings.sources) = (None, None);
+        settings.virtual_sources = None;
         self.aquaero_setup = settings;
         self.aquaero_shared_point = Some((self.aquaero_setup.clone(), (field, undo)));
         self.aquaero_point = None;
@@ -2272,6 +2280,7 @@ impl Device {
         settings.set_sources(self.aquaero_temperatures);
         let undo = settings.apply_target(edit)?;
         (settings.temperatures, settings.sources) = (None, None);
+        settings.virtual_sources = None;
         self.aquaero_setup = settings;
         self.aquaero_target = Some((self.aquaero_setup.clone(), undo));
         self.aquaero_shared_target = None;
@@ -2289,6 +2298,7 @@ impl Device {
         settings.set_sources(self.aquaero_temperatures);
         let undo = settings.apply_shared_target(edit)?;
         (settings.temperatures, settings.sources) = (None, None);
+        settings.virtual_sources = None;
         self.aquaero_setup = settings;
         self.aquaero_shared_target = Some((self.aquaero_setup.clone(), undo));
         self.aquaero_target = None;
