@@ -1,4 +1,5 @@
 use super::*;
+use crate::effects::Failure;
 
 fn above_60(id: u32, from: u32) -> Block {
     let mut block = Block::new(id, Kind::Greater, 0.0, 0.0);
@@ -207,4 +208,23 @@ fn an_output_action_run_by_hand_loads_its_device_profile_only_while_output_actio
     assert_eq!(ran.reply, [Event::Done]);
     assert_eq!(f.port.log, ["write settings"]);
     assert_eq!(f.port.settings.get(Setting::ActiveProfile), 3);
+}
+
+#[test]
+fn a_failed_command_is_noted_by_its_action_and_never_by_its_command_line() {
+    for shut_in in [false, true] {
+        let mut f = fixture();
+        let failure = Failure::Command {
+            action: "Printer off".into(),
+            command: "curl -u demo:made-up-password http://printer.invalid/off".into(),
+        };
+        f.session.note_failures(vec![failure], shut_in);
+        let file = f.session.folders.events.join("events-outputs.log");
+        let log = fs::read_to_string(file).unwrap();
+        assert!(log.contains("\"Printer off\" ended with an error"), "{log}");
+        assert_eq!(log.contains("AppImage"), shut_in, "{log}");
+        for part in ["curl", "demo", "made-up-password", "printer.invalid"] {
+            assert!(!log.contains(part), "{log}");
+        }
+    }
 }
