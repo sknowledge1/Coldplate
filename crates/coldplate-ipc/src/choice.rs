@@ -85,14 +85,14 @@ impl OctoRemoval {
         for (names, text) in [
             // i18n: part of a list of what is deleted; {0} is a list of names
             (&self.profiles, tr("Its device profiles: {0}")),
-            // i18n: part of a list of what is deleted; {0} is a list of names of global profiles
             (
                 &self.global_profiles,
+                // i18n: part of a list of what is deleted; {0} is a list of names of global profiles
                 tr("“Load device profile” for it in the global profiles: {0}"),
             ),
-            // i18n: part of a list of what is deleted; {0} is a list of names of hotkeys
             (
                 &self.hotkeys,
+                // i18n: part of a list of what is deleted; {0} is a list of names of hotkeys
                 tr("“Load device profile” for it in the hotkeys: {0}"),
             ),
         ] {
@@ -106,10 +106,10 @@ impl OctoRemoval {
             // i18n: something that needs what is about to be deleted; {0} is the number of a fan output
             .map(|output| trf("the pump at output {0}", &[output]))
             .collect();
-        // i18n: something that needs what is about to be deleted; {0} is its name
         needing.extend(
             self.actions
                 .iter()
+                // i18n: something that needs what is about to be deleted; {0} is its name
                 .map(|name| trf("output action {0}", &[name])),
         );
         if !needing.is_empty() {
