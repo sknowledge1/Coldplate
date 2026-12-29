@@ -42,8 +42,8 @@ const EXPORT_TYPES: [(&str, bool, ExportFormat); 5] = [
     (tr_later("Json File Export"), false, ExportFormat::Json),
     (tr_later("CSV Log File"), false, ExportFormat::Csv),
     (tr_later("Shared Memory Export"), true, ExportFormat::Xml),
-    // i18n: an export type: the values are kept in the computer's memory for other programs, as JSON
     (
+        // i18n: an export type: the values are kept in the computer's memory for other programs, as JSON
         tr_later("Shared Memory Export, JSON"),
         true,
         ExportFormat::Json,
