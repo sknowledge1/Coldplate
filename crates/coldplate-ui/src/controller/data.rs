@@ -2543,9 +2543,6 @@ impl Controller {
     }
 
     fn export_warning(&self, export: &ExportSet) -> String {
-        if !export.typed() && export.active {
-            return tr("Nothing is written yet. Choose the export type first.");
-        }
         let sharing = self
             .data
             .exports
@@ -2636,6 +2633,12 @@ impl Controller {
                 }
                 export.name = name;
             }
+            // An older version would write a JSON file for an active export without a type.
+            "active" if text == "1" && !export.typed() => {
+                self.problem(&tr("Choose the export type first."));
+                self.refresh_exports();
+                return;
+            }
             "active" => export.active = text == "1",
             "type" => {
                 let Some(&(_, memory, format)) = text
@@ -2652,9 +2655,13 @@ impl Controller {
                     let taken: Vec<&str> = others.iter().map(|other| other.id.as_str()).collect();
                     export.id = free_id("export", &taken);
                 }
+                let rows_kept = export.format == ExportFormat::Csv;
                 (export.memory, export.format) = (memory, format);
                 let before = file_name(Path::new(&export.path));
                 let mut name = with_ending(&before, format, memory);
+                if rows_kept && !memory && !name.is_empty() && name == before {
+                    name.push_str(export_ending(format));
+                }
                 let folder = export_folder(&export).or(own_folder.clone());
                 let taken = |name: &str| {
                     let path = folder.as_deref().map(|folder| folder.join(name));
