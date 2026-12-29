@@ -3,8 +3,8 @@ import { ColourEditor } from "colour-editor.slint";
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
 import { Toggle, Button, IconButton, KeyFocus, PageScroll, SelectableText, Slider, WrappingToggle } from "widgets.slint";
-import { PropLine, PropList } from "props.slint";
-import { ValueTree } from "value-tree.slint";
+import { OverrideDialog, OverrideIcons } from "override-dialog.slint";
+import { PropLine } from "props.slint";
 import { App, Octo, PropRow } from "state.slint";
 
 component Label inherits SelectableText {
@@ -313,12 +313,15 @@ component IconRow inherits Rectangle {
 
 component LedPreview inherits HorizontalLayout {
     property <float> turned;
+    property <float> shift: Octo.led-preview-swing > 0
+        ? Math.abs(Math.mod(root.turned, 2 * Octo.led-preview-swing) - Octo.led-preview-swing) - Octo.led-preview-swing / 2
+        : 360 - Math.mod(root.turned, 360);
     height: 13px;
     alignment: start;
     spacing: 2px;
     for pixel in Octo.led-preview: Rectangle {
         width: 13px;
-        background: Octo.led-preview-turn > 0 ? hsv(Math.mod(pixel.to-hsv().hue + 360 - root.turned, 360), pixel.to-hsv().saturation, pixel.to-hsv().value) : pixel;
+        background: Octo.led-preview-turn > 0 ? hsv(Math.mod(pixel.to-hsv().hue + 720 + root.shift, 360), pixel.to-hsv().saturation, pixel.to-hsv().value) : pixel;
         border-radius: 2px;
         border-width: 1px;
         border-color: Theme.control;
@@ -327,7 +330,7 @@ component LedPreview inherits HorizontalLayout {
         interval: 50ms;
         running: Octo.led-preview-turn > 0 && App.focused && !Theme.still;
         triggered => {
-            root.turned = Math.mod(root.turned + 18000 / Octo.led-preview-turn, 360);
+            root.turned = Math.mod(root.turned + 18000 / Octo.led-preview-turn, Octo.led-preview-swing > 0 ? 2 * Octo.led-preview-swing : 360);
         }
     }
 }
@@ -341,6 +344,10 @@ export component RgbpxPage inherits Rectangle {
     property <int> colour-place;
     property <PropRow> picked: root.from-list ? Octo.led-colours[root.colour-place] : Octo.led-main[root.colour-place];
     property <int> removals;
+    property <int> override-strip: Octo.strip-override-open;
+    changed override-strip => {
+        if root.override-strip < 0 && override-dialog.is-open { override-dialog.close(); }
+    }
     property <PageArea> area: {
         left: root.absolute-position.x,
         right: root.absolute-position.x + root.width,
@@ -558,81 +565,51 @@ export component RgbpxPage inherits Rectangle {
                 text: @tr("Brightness Override");
             }
 
-            for strip[index] in Octo.strip-rows: VerticalLayout {
-                spacing: 6px;
-                HorizontalLayout {
-                    spacing: 15px;
-                    height: 25px;
-                    Label {
-                        width: 80px;
-                        text: strip.name;
-                    }
-
-                    Label {
-                        text: @tr("Output scale factor");
-                        color: Theme.text-dim;
-                    }
-
-                    Label {
-                        text: strip.factor;
-                    }
-
-                    Label {
-                        text: @tr("LED output");
-                        color: Theme.text-dim;
-                    }
-
-                    Label {
-                        text: strip.output;
-                    }
-
-                    Rectangle { }
-
-                    Button {
-                        // i18n: one button: "Set Up…" opens the settings of a strip's brightness override, "Close" hides them again
-                        text: Octo.strip-override-open == index ? @tr("Close") : @tr("Set Up\u{2026}");
-                        clicked => {
-                            Octo.picking-override = false;
-                            Octo.open-strip-override(Octo.strip-override-open == index ? -1 : index);
-                        }
-                    }
+            for strip[index] in Octo.strip-rows: HorizontalLayout {
+                spacing: 15px;
+                height: 25px;
+                Label {
+                    width: 80px;
+                    text: strip.name;
                 }
 
-                if Octo.strip-override-open == index && !Octo.picking-override: PropList {
-                    height: self.needed;
-                    settings: Octo.strip-override-settings;
-                    label-width: 200px;
-                    set(key, value) => {
-                        Octo.set-strip-override-setting(key, value);
-                    }
+                Rectangle { }
+
+                Label {
+                    text: @tr("Output scale factor");
+                    color: Theme.text-dim;
                 }
-                if Octo.strip-override-open == index && Octo.picking-override: VerticalLayout {
-                    height: 330px;
-                    spacing: 6px;
-                    HorizontalLayout {
-                        height: 25px;
-                        spacing: 15px;
-                        Label {
-                            text: @tr("Choose the value the output scale follows");
-                        }
 
-                        Button {
-                            text: @tr("Keep It");
-                            clicked => {
-                                Octo.picking-override = false;
-                                Octo.stop-picking-override();
-                            }
-                        }
+                Label {
+                    text: strip.factor;
+                }
 
-                        Rectangle { }
-                    }
+                Label {
+                    text: @tr("LED output");
+                    color: Theme.text-dim;
+                }
 
-                    ValueTree {
-                        mode: 8;
+                Label {
+                    text: strip.output;
+                }
+
+                OverrideIcons {
+                    opened(links) => {
+                        Octo.open-strip-override(index);
+                        override-dialog.open(links);
                     }
                 }
             }
         }
+    }
+
+    override-dialog := OverrideDialog {
+        width: 100%;
+        height: 100%;
+        settings: Octo.strip-override-settings;
+        name: root.override-strip < 0 ? "" : Octo.strip-rows[root.override-strip].name;
+        scope: root.override-strip;
+        set(key, value) => { Octo.set-strip-override-setting(key, value); }
     }
 
     colours := ColourPanel {
