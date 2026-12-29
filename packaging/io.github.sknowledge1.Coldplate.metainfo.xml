@@ -48,14 +48,17 @@
     <p>
       Anonymous telemetry helps us choose which devices and Linux setups to
       test. It is on by default at first start and weekly. Turn it off in
-      Settings → Privacy or run coldplatectl telemetry off before first start.
+      Settings → Privacy. To turn it off before the first start of the Flatpak,
+      run: flatpak run --command=coldplatectl io.github.sknowledge1.Coldplate
+      telemetry off
     </p>
     <p xml:lang="de">
       Anonyme Telemetrie hilft uns zu entscheiden, welche Geräte und
       Linux-Systeme wir testen. Sie ist standardmäßig beim ersten Start und danach
       wöchentlich eingeschaltet. Schalten Sie sie unter Einstellungen →
-      Datenschutz ab oder führen Sie vor dem ersten Start coldplatectl
-      telemetry off aus.
+      Datenschutz ab. Um sie schon vor dem ersten Start des Flatpaks
+      abzuschalten, führen Sie aus: flatpak run --command=coldplatectl
+      io.github.sknowledge1.Coldplate telemetry off
     </p>
     <p>
       Coldplate is independent. It is not made, endorsed or supported by Aqua
