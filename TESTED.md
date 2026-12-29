@@ -14,7 +14,7 @@ hardware test, except what the OCTO page lists under
 | **VISION**, **aquaduct mark II, III, IV and V**, **tubemeter**, **multiswitch** | ![Detection only][detection] | Nothing, not even detection |
 | poweradjust 2, farbwerk nano, VISION RGBpx, D5 pump with USB and aquabus, aqualis fill level sensor, aquaduct eco | none | Nothing. Coldplate shows at most what Linux reads. |
 
-Own one of these devices? [Share a copy](CONTRIBUTING.md#without-a-windows-vm) to help us test it.
+Own one? [Share a copy](CONTRIBUTING.md#without-a-windows-vm) to help test it.
 The aquaero 4.00, aquaduct mark III and multiswitch work only with an older version of the
 Windows software. Matching it is in progress for every device beyond detection:
 [what's missing](docs/01_user-guide.md#not-there-yet).
@@ -71,7 +71,7 @@ Simulated only. These need a check on hardware:
 | D5 NEXT | Everything. Pump presets, typed fields, alarm places and names match a recording of the Windows software. For the fan only the two fastest speeds were recorded. The inverted display is assumed from the high flow NEXT. The coolant alarm limit goes up to 100 °C, as recorded, while the pump is rated for 50 °C. |
 | aquastream XT | USB serials, the three editions, the [settings](docs/devices/aquastream-xt-protocol.md#settings-feature-report-0x06) layout (firmware 1017, another project), the real reply length (51, 52 and 66 bytes tried) and the pump mode bits. No write has reached a pump. |
 | aquastream ULTIMATE | Serials, timing, pressure, flow, units of fan torque and output. Sample from firmware 1011, another project. |
-| LEAKSHIELD | The four pressure diagnostics, the pump speed unit and the pressure response to sent values |
+| LEAKSHIELD | The pressure diagnostics, fill level, daily pump time, the pump speed unit and the pressure response to sent values |
 | high flow NEXT | Which flow includes corrections (another project's recording) |
 | high flow USB, mps flow | USB names, serials, reply lengths. Samples from firmware 1012, other projects. Our simulated mps flow also reported 1014. |
 | farbwerk 360 | The slot layout |
