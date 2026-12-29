@@ -129,7 +129,8 @@ def log_settings(win):
     if len(set(original["values"])) != 44 or original["interval"] != 2:
         raise AssertionError("expected 44 different sources every two seconds")
     # Pause recording so a new reading cannot hide a copy of the original history.
-    win.click_node(control(win, "toggle button|Log data"))
+    win.click_node(control(win, "combo box|Log data"))
+    win.key("End", "Return")
     win.wait("This log begins .*Logging is off.")
     original, = saved([44], active=False)
     win.click("Duplicate Log")
@@ -140,7 +141,9 @@ def log_settings(win):
     if dict(copy, id=first["id"], name=first["name"]) != first:
         raise AssertionError("the copy has different settings")
     win.dump("duplicated")
-    win.click("Add a Data Source")
+    # Every log has its card with the same buttons, the copy the last one.
+    buttons = [n for n in win.nodes() if n.name == "Add a Data Source" and "showing" in n.states]
+    win.click_node(max(buttons, key=lambda n: n.y))
     win.key(*"aquaero")
     win.click("Deselect All Matches")
     win.click("Apply Selection")
