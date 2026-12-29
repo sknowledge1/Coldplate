@@ -870,16 +870,17 @@ component Outputs inherits VerticalLayout {
     spacing: Theme.panel-gap;
     if App.other-fans.length > 0: tiles := Rectangle {
         property <int> per-row: max(1, floor((self.width - 20px) / 190px));
-        height: Math.ceil(App.other-fans.length / self.per-row) * 79px + 14px;
+        height: Math.ceil(App.other-fans.length / self.per-row) * 94px + 14px;
         background: Theme.panel;
         border-radius: Theme.radius;
         accessible-role: list;
         accessible-label: @tr("Fan outputs");
         for fan[place] in App.other-fans: FanTile {
             x: 10px + Math.mod(place, tiles.per-row) * 190px;
-            y: 7px + Math.floor(place / tiles.per-row) * 79px;
+            y: 7px + Math.floor(place / tiles.per-row) * 94px;
             name: fan.name;
             speed: fan.speed;
+            voltage: fan.voltage;
             output: fan.output;
             selected: place == root.index;
             clicked => {

@@ -721,17 +721,21 @@ export component NavItem inherits Rectangle {
 export component FanTile inherits Rectangle {
     in property <string> name;
     in property <string> speed;
+    in property <string> voltage;
     in property <string> output;
     in property <bool> selected;
     in property <bool> warning;
     callback clicked;
+    property <length> output-row: root.voltage == "" ? 39px : 54px;
     property <color> ink: root.warning ? Theme.on-warning : Theme.text;
 
     width: 190px;
-    height: 79px;
+    height: root.output-row + 40px;
     accessible-role: list-item;
     // i18n: what a screen reader says for a fan's tile: {0} is the fan's name, {1} its speed, {2} the power it is given
-    accessible-label: @tr("{0}: {1}, output {2}", root.name, root.speed, root.output);
+    accessible-label: root.voltage == "" ? @tr("{0}: {1}, output {2}", root.name, root.speed, root.output) :
+        // i18n: what a screen reader says for a fan's tile: {0} is the fan's name, {1} its speed, {2} its voltage, {3} the power it is given
+        @tr("{0}: {1}, {2}, output {3}", root.name, root.speed, root.voltage, root.output);
     accessible-description: root.warning ? @tr("No speed signal although the fan has power") : "";
     accessible-item-selectable: true;
     accessible-item-selected: root.selected;
@@ -754,7 +758,7 @@ export component FanTile inherits Rectangle {
         x: 10px;
         y: 10px;
         width: 170px;
-        height: 59px;
+        height: parent.height - 20px;
         border-radius: 4px;
         background: root.warning ? Theme.warning : touch.has-hover && !root.selected ? Theme.tile-hover : Theme.tile;
 
@@ -787,9 +791,18 @@ export component FanTile inherits Rectangle {
             accessible-role: none;
         }
 
-        Text {
+        if root.voltage != "": Text {
             x: 10px;
             y: 39px;
+            text: @tr("Voltage");
+            font-size: 12px;
+            color: root.ink;
+            accessible-role: none;
+        }
+
+        Text {
+            x: 10px;
+            y: root.output-row;
             // i18n: how much power a fan is given
             text: @tr("Output");
             font-size: 12px;
@@ -808,9 +821,20 @@ export component FanTile inherits Rectangle {
             accessible-role: none;
         }
 
-        Text {
+        if root.voltage != "": Text {
             x: 0px;
             y: 39px;
+            width: parent.width - 10px;
+            text: root.voltage;
+            font-size: 12px;
+            color: root.ink;
+            horizontal-alignment: right;
+            accessible-role: none;
+        }
+
+        Text {
+            x: 0px;
+            y: root.output-row;
             width: parent.width - 10px;
             text: root.output;
             font-size: 12px;
