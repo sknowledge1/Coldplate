@@ -356,14 +356,14 @@ component MomentFields inherits Rectangle {
     height: 25px;
     SelectableText {
         x: 0px;
-        width: 110px;
+        width: 44px;
         text: root.label;
         font-size: 12px;
         color: Theme.text;
         vertical-alignment: center;
     }
     TextField {
-        x: 114px;
+        x: 48px;
         width: 100px;
         // i18n: a screen reader's name for a field with a date; {} is "From" or "To"
         label: @tr("{}, date", root.label);
@@ -371,7 +371,7 @@ component MomentFields inherits Rectangle {
         edited(text) => { Data.set-source-setting(root.key + "-date", text); }
     }
     TextField {
-        x: 246px;
+        x: 180px;
         width: 84px;
         // i18n: a screen reader's name for a field with a time of day; {} is "From" or "To"
         label: @tr("{}, time", root.label);
@@ -379,7 +379,7 @@ component MomentFields inherits Rectangle {
         edited(text) => { Data.set-source-setting(root.key + "-time", text); }
     }
     IconButton {
-        x: 217px;
+        x: 151px;
         width: 22px;
         height: 25px;
         icon: Icons.calendar;
@@ -392,7 +392,7 @@ component MomentFields inherits Rectangle {
         }
     }
     IconButton {
-        x: 333px;
+        x: 267px;
         width: 22px;
         height: 25px;
         icon: Icons.clock;
@@ -402,7 +402,7 @@ component MomentFields inherits Rectangle {
         clicked => { clock-lists.show(); }
     }
     calendar := PopupWindow {
-        x: 114px;
+        x: 48px;
         y: -self.height - 2px;
         width: 212px;
         height: 194px;
@@ -420,7 +420,7 @@ component MomentFields inherits Rectangle {
         }
     }
     clock-lists := PopupWindow {
-        x: 246px;
+        x: 151px;
         y: -self.height - 2px;
         width: 152px;
         height: 162px;
@@ -470,14 +470,14 @@ component SourceForm inherits VerticalLayout {
         height: 50px;
         SelectableText {
             x: 0px;
-            width: 110px;
+            width: 80px;
             text: @tr("Time range");
             font-size: 12px;
             color: Theme.text;
             vertical-alignment: center;
         }
         TimeField {
-            x: 114px;
+            x: 84px;
             width: parent.width - self.x;
             label: @tr("Time range");
             presets: Data.latest-choices;
