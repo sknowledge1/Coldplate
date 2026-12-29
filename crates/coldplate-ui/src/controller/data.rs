@@ -225,6 +225,7 @@ pub(super) struct DataState {
     export_rows: Rc<VecModel<ItemRow>>,
     log_settings: Rc<VecModel<PropRow>>,
     log_tiles: Rc<VecModel<SourceTile>>,
+    keep_later: HashMap<String, u64>,
     export_settings: Rc<VecModel<PropRow>>,
     chart_prims: Rc<VecModel<Prim>>,
     marks_model: Rc<VecModel<ChartMark>>,
@@ -380,6 +381,7 @@ impl DataState {
             export_rows: Rc::default(),
             log_settings: Rc::default(),
             log_tiles: Rc::default(),
+            keep_later: HashMap::new(),
             export_settings: Rc::default(),
             chart_prims: Rc::default(),
             marks_model: Rc::default(),
@@ -609,7 +611,8 @@ impl Controller {
             }
         }
         sync(&self.data.rows, rows);
-        sync(&self.data.log_tiles, self.source_tiles(&self.log_sources()));
+        let tiles = self.source_tiles(&self.log_sources());
+        sync(&self.data.log_tiles, tiles);
         self.refresh_source_panel();
     }
 
@@ -802,15 +805,13 @@ impl Controller {
                 &tr("Delete data automatically"),
                 log.keep_seconds > 0,
             ));
-            if log.keep_seconds > 0 {
-                settings.push(time_row(
-                    "keep",
-                    // i18n: stands below "Delete data automatically" and carries it on
-                    &tr("delete after"),
-                    log.keep_seconds,
-                    &KEEP,
-                ));
-            }
+            settings.push(time_row(
+                "keep",
+                // i18n: stands below "Delete data automatically" and carries it on
+                &tr("delete after"),
+                self.keep_time(log),
+                &KEEP,
+            ));
             settings.push(note_row(&match state.since {
                 // i18n: {0} is a date with the time of day; shown while the log is switched off
                 Some(since) if !log.active => trf(
@@ -834,6 +835,14 @@ impl Controller {
         self.refresh_rows();
         self.refresh_lines();
         self.refresh_sources();
+    }
+
+    fn keep_time(&self, log: &LogSet) -> u64 {
+        if log.keep_seconds > 0 {
+            log.keep_seconds
+        } else {
+            self.data.keep_later.get(&log.id).copied().unwrap_or(DAY)
+        }
     }
 
     fn send_logs(&mut self) {
@@ -933,6 +942,7 @@ impl Controller {
         if time.is_none() && matches!(key, "interval" | "keep") {
             return;
         }
+        let keep = self.keep_time(&self.data.logs[index].log);
         let log = &mut self.data.logs[index].log;
         match key {
             "name" => {
@@ -948,11 +958,18 @@ impl Controller {
                     log.interval = seconds as u32;
                 }
             }
-            "delete" => log.keep_seconds = if text == "1" { DAY } else { 0 },
+            "delete" => {
+                log.keep_seconds = if text == "1" { keep } else { 0 };
+                self.data.keep_later.insert(log.id.clone(), keep);
+            }
             "keep" => {
-                if let Some(seconds) = time {
-                    log.keep_seconds = seconds;
+                let seconds = time.unwrap_or(keep);
+                if log.keep_seconds == 0 {
+                    self.data.keep_later.insert(log.id.clone(), seconds);
+                    self.refresh_logs();
+                    return;
                 }
+                log.keep_seconds = seconds;
             }
             _ => return,
         }

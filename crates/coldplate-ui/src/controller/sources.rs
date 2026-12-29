@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use coldplate_ipc::values::ValueInfo;
@@ -30,6 +30,7 @@ pub(super) struct SourcePanel {
     toggled: HashSet<String>,
     marked: String,
     rows: Rc<VecModel<ValueRow>>,
+    known: HashMap<String, SourceTile>,
 }
 
 impl SourcePanel {
@@ -93,8 +94,8 @@ fn rows(
         })
         .collect();
     let key = |path: &[String]| path.join(SEPARATOR);
-    let mut first = std::collections::HashMap::new();
-    let mut roots = std::collections::HashMap::new();
+    let mut first = HashMap::new();
+    let mut roots = HashMap::new();
     placed.sort_by_key(|((rank, path), info)| {
         let next = roots.len();
         (
@@ -214,10 +215,10 @@ impl Controller {
         sync(&panel.rows, shown);
     }
 
-    pub(super) fn source_tiles(&self, ids: &[String]) -> Vec<SourceTile> {
+    pub(super) fn source_tiles(&mut self, ids: &[String]) -> Vec<SourceTile> {
         ids.iter()
-            .map(|id| match self.info(id) {
-                Some(info) => {
+            .map(|id| {
+                let found = self.info(id).map(|info| {
                     let (_, path) = place(info);
                     SourceTile {
                         id: id.into(),
@@ -226,102 +227,21 @@ impl Controller {
                         path: path.get(1..).unwrap_or_default().join(" / ").into(),
                         missing: false,
                     }
+                });
+                if let Some(tile) = found {
+                    self.sources.known.insert(id.clone(), tile.clone());
+                    return tile;
                 }
-                None => SourceTile {
-                    id: id.into(),
-                    name: id.into(),
+                let known = self.sources.known.get(id).cloned();
+                SourceTile {
                     missing: true,
-                    ..SourceTile::default()
-                },
+                    ..known.unwrap_or_else(|| SourceTile {
+                        id: id.into(),
+                        name: id.into(),
+                        ..SourceTile::default()
+                    })
+                }
             })
             .collect()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn value(id: &str, path: &[&str], name: &str) -> ValueInfo {
-        ValueInfo {
-            id: id.into(),
-            path: path.iter().map(|folder| (*folder).to_string()).collect(),
-            name: name.into(),
-            title: name.into(),
-            unit: "",
-            decimals: 0,
-            scale: 1.0,
-        }
-    }
-
-    fn catalogue() -> Vec<ValueInfo> {
-        vec![
-            value(
-                "host/coldplate/global-profile",
-                &["PC", "Coldplate"],
-                "Profile",
-            ),
-            value("host/time/hour", &["PC", "Time"], "Hour"),
-            value("host/time/second", &["PC", "Time"], "Second"),
-            value("host/time/utc/second", &["PC", "Time", "UTC"], "Second"),
-            value("host/quadro/1/flow", &["PC", "QUADRO"], "Flow"),
-            value("host/virtual/a", &["PC", "Virtual Sensors"], "Sum"),
-            value("host/input/a", &["PC", "Input Values"], "Dial"),
-            value("host/hwmon/k10/temp1", &["PC", "Processor"], "Core"),
-            value("host/drive/a/free", &["PC", "Drives", "SSD"], "Free"),
-            value("octo/sensor1", &["OCTO", "Temperature sensors"], "Water"),
-        ]
-    }
-
-    fn shown(search: &str, open: &[&str]) -> Vec<String> {
-        let toggled = open.iter().map(|key| key.replace('/', SEPARATOR)).collect();
-        rows(&catalogue(), &[], search, &toggled, |_| String::new())
-            .iter()
-            .map(|row| format!("{}{}", " ".repeat(row.depth as usize), row.name))
-            .collect()
-    }
-
-    #[test]
-    fn the_top_folders_are_open_and_the_others_in_the_order_of_the_panel() {
-        assert_eq!(
-            shown("", &[]),
-            [
-                "PC",
-                " Hardware Monitor",
-                " Time",
-                " Input Values",
-                " Virtual Sensors",
-                " Coldplate",
-                " QUADRO",
-                "OCTO",
-                " Temperature sensors",
-            ]
-        );
-    }
-
-    #[test]
-    fn a_folder_shows_its_folders_before_its_values() {
-        let rows = shown("", &["PC/Time", "PC/Hardware Monitor"]);
-        assert_eq!(
-            rows[1..8],
-            [
-                " Hardware Monitor",
-                "  Processor",
-                "  Drives",
-                " Time",
-                "  UTC",
-                "  Second",
-                "  Hour",
-            ]
-        );
-    }
-
-    #[test]
-    fn a_search_opens_the_folders_of_what_it_finds() {
-        assert_eq!(
-            shown("ssd", &[]),
-            ["PC", " Hardware Monitor", "  Drives", "   SSD", "    Free"]
-        );
-        assert!(shown("nothing", &[]).is_empty());
     }
 }

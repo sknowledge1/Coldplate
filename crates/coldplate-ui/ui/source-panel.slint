@@ -253,7 +253,7 @@ export component SourceTiles inherits Rectangle {
                 }
                 missing := Text {
                     x: 8px;
-                    y: tile.missing ? 26px : 37px;
+                    y: tile.missing && tile.device == "" ? 26px : 37px;
                     width: parent.width - 16px;
                     // i18n: on a data source of a log whose sensor or device is not there at the moment; the log keeps it
                     text: tile.missing ? @tr("This value is not there now") : tile.path;

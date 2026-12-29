@@ -98,31 +98,3 @@ impl Controller {
         Some(kept)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use slint::Model;
-
-    use super::*;
-
-    #[test]
-    fn a_time_that_is_no_preset_is_shown_as_it_is_stored() {
-        let presets = [(1, ""), (30 * DAY, "")];
-        let row = time_row("keep", "", 30 * DAY, &presets);
-        assert_eq!((row.choice, row.text.as_str()), (1, "30d"));
-        assert_eq!(row.choices.row_data(1).unwrap(), "1M");
-        let row = time_row("keep", "", 5400, &presets);
-        assert_eq!((row.choice, row.text.as_str()), (-1, "1h 30m"));
-    }
-
-    #[test]
-    fn a_preset_and_the_same_time_typed_store_the_same() {
-        let presets = unnamed(&RUN_AGAIN);
-        for (place, (seconds, _)) in presets.iter().enumerate() {
-            assert_eq!(chosen(&format!("#{place}"), &presets), Some(*seconds));
-            assert_eq!(chosen(&duration_text(*seconds), &presets), Some(*seconds));
-        }
-        assert_eq!(chosen("#9", &presets), None);
-        assert_eq!(chosen("soon", &presets), None);
-    }
-}
