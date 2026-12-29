@@ -95,3 +95,31 @@ fn a_removed_profile_leaves_its_permission_to_no_other() {
     assert_eq!(f.session.config.play.profiles.profiles[4].name, "Sixth");
     assert!(still_allowed(&f).is_empty());
 }
+
+#[test]
+fn removing_an_octo_says_that_home_assistant_loses_a_profile() {
+    let mut f = remote_fixture();
+    let serial = octo().serial;
+    let mut profiles = GlobalProfiles::default();
+    profiles.profiles[1].name = "Quiet".into();
+    profiles.profiles[1].actions = vec![Deed::DeviceProfile {
+        profile: 2,
+        serial: serial.clone(),
+    }];
+    allowed(&mut f, 2, profiles);
+    f.session.disconnected();
+    let remove = |review| Request::RemoveOcto {
+        serial: serial.clone(),
+        review,
+    };
+    let reply = handle(&mut f, remove(None)).reply;
+    let [Event::OctoRemoval { removal }, Event::Done] = reply.as_slice() else {
+        panic!("{reply:?}");
+    };
+    assert_eq!(removal.home_assistant, ["Quiet"]);
+    assert!(removal.question().contains("Home Assistant"));
+    assert_eq!(still_allowed(&f), [2]);
+    let reply = handle(&mut f, remove(Some(removal.review.clone()))).reply;
+    assert_eq!(reply, [Event::Done]);
+    assert!(still_allowed(&f).is_empty());
+}

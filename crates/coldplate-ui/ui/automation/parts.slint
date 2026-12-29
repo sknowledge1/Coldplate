@@ -13,6 +13,7 @@ export component GlyphButton inherits Rectangle {
     in property <bool> takes-focus;
     callback clicked;
     border-radius: 3px;
+    forward-focus: keys;
     opacity: root.enabled ? 1 : 0.4;
     background: !touch.has-hover ? root.idle : root.danger ? Theme.danger-hover : Theme.selection;
     accessible-role: button;
