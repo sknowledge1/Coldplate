@@ -875,6 +875,14 @@ impl Controller {
                 .unwrap_or(0),
         ));
         let random = colours_are_random(&record, effect);
+        if let (Some((limits, count)), Some(window)) = (record.limit_count(), self.window.upgrade())
+        {
+            let octo = window.global::<Octo>();
+            octo.set_led_limit_low(i32::from(record.parameters[limits.minimum]));
+            octo.set_led_limit_high(i32::from(record.parameters[limits.maximum]));
+            octo.set_led_limits_blend(effect == Effect::ColourGradient);
+            octo.set_led_limits_most(count >= limits.most);
+        }
         let (mut main, mut side) = (Vec::new(), Vec::new());
         effect_rows(&record, effect, random, &mut main);
         if effect != Effect::ColourSwitch
