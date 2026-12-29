@@ -111,6 +111,11 @@ impl Controller {
         }))
     }
 
+    pub(super) fn last_readings(&self, id: &str, seconds: usize) -> Readings {
+        let times = self.history.iter().map(|moment| moment.time);
+        last_seconds(seconds, times.zip(self.readings(id)).rev())
+    }
+
     pub(super) fn show_channel_history(&self) {
         let (width, height) = self.channel_plot;
         let Some(window) = self.window.upgrade() else {

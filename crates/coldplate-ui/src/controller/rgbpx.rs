@@ -5,6 +5,7 @@ use coldplate_ipc::rgbpx::{
     Control::{Colour as Fixed, Colours, Limits, Slider, Switch},
     SPEED, controls, random_replaces_colours,
 };
+use coldplate_ipc::values;
 use coldplate_ipc::{Edge, FanOverride, Request, ScreenArea, SoundSource, Unit};
 use coldplate_proto::octo::{
     CURVE_LIMIT, Effect, FIRST_STRIP_CHANNEL, FLAG_BRIGHTNESS_BY_SOURCE, FLAG_SPEED_BY_SOURCE, Hsv,
@@ -14,12 +15,12 @@ use coldplate_proto::octo::{
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use super::props::{
-    button_row, colour_row, heading_row, note_row, number_row, picker_row, scale_row, slider_row,
-    switch_row, text_row, value_row,
+    button_row, colour_row, heading_row, linked_row, note_row, number_row, picker_row, scale_row,
+    slider_row, switch_row, text_row,
 };
 use super::{Awaiting, Controller, sync, sync_props};
 use crate::pages::palette::Colour;
-use crate::{LedBar, Octo, PropRow, StripRow};
+use crate::{LedBar, Octo, PropRow, SourceChoice, StripRow};
 
 mod foreign;
 mod layout;
@@ -42,6 +43,7 @@ pub(super) struct Rgbpx {
     lanes: Rc<VecModel<i32>>,
     settings: Rc<VecModel<PropRow>>,
     columns: layout::Columns,
+    sources: Rc<VecModel<SourceChoice>>,
     preview: Rc<VecModel<slint::Color>>,
     override_settings: Rc<VecModel<PropRow>>,
 }
@@ -54,6 +56,7 @@ impl Rgbpx {
         octo.set_strip_lanes(ModelRc::from(self.lanes.clone()));
         octo.set_led_settings(ModelRc::from(self.settings.clone()));
         self.columns.attach(octo);
+        octo.set_led_sources(ModelRc::from(self.sources.clone()));
         octo.set_led_preview(ModelRc::from(self.preview.clone()));
         octo.set_strip_override_settings(ModelRc::from(self.override_settings.clone()));
     }
@@ -187,9 +190,7 @@ fn has_brightness_flag(effect: Effect) -> bool {
     !(effect == Effect::ColourSwitch || effect.follows_sound() || effect.follows_screen())
 }
 
-fn source_raws() -> Vec<i32> {
-    std::iter::once(LED_SOURCE_NONE).chain(0..=36).collect()
-}
+const SOURCES: std::ops::RangeInclusive<i32> = 0..=36;
 
 pub(super) fn shown_colour(colour: Hsv) -> Colour {
     let (red, green, blue) = colour.to_rgb();
@@ -681,27 +682,31 @@ impl Controller {
     }
 
     fn source_names(&self) -> Vec<String> {
-        let name = |slot: Option<NameSlot>| {
+        let name = |slot: Option<NameSlot>, unnamed: String| {
             slot.zip(self.names.as_ref())
                 .map(|(slot, names)| names.get(slot).trim().to_string())
-                .unwrap_or_default()
+                .filter(|name| !name.is_empty())
+                .unwrap_or(unnamed)
         };
-        source_raws()
-            .into_iter()
+        SOURCES
             .map(|raw| match raw {
-                LED_SOURCE_NONE => tr("None"),
                 0..=3 => name(
                     coldplate_proto::octo::TemperatureSensor::new(raw as usize)
                         .map(NameSlot::TemperatureSensor),
+                    trf("Sensor {0}", &[&(raw + 1)]),
                 ),
-                4 => name(Some(NameSlot::Flow)),
-                5..=20 => name(SoftwareSensor::new(raw as usize - 5).map(NameSlot::SoftwareSensor)),
+                4 => name(Some(NameSlot::Flow), tr("Flow")),
+                5..=20 => name(
+                    SoftwareSensor::new(raw as usize - 5).map(NameSlot::SoftwareSensor),
+                    trf("Software sensor {0}", &[&(raw - 4)]),
+                ),
                 _ => {
                     let fan = name(
                         usize::try_from(raw - 21)
                             .ok()
                             .and_then(|index| coldplate_proto::octo::Fan::new(index / 2))
                             .map(NameSlot::Fan),
+                        trf("Fan {0}", &[&((raw - 21) / 2 + 1)]),
                     );
                     if (raw - 21) % 2 == 0 {
                         // i18n: a data source of an LED controller: {0} is the name of a fan
@@ -713,6 +718,64 @@ impl Controller {
                 }
             })
             .collect()
+    }
+
+    fn led_source_reading(&self, raw: i32) -> (String, Option<f32>) {
+        let status = self.latest();
+        let number = status.and_then(|status| match raw {
+            0..=3 => coldplate_engine::fans::source_reading(status, raw)
+                .map(|value| f32::from(value) / 100.0),
+            5..=20 => {
+                let places = SoftwareSensor::new(raw as usize - 5)
+                    .and_then(|sensor| self.software_unit(sensor))
+                    .map_or(2, values::places_sent);
+                coldplate_engine::fans::source_reading(status, raw)
+                    .map(|value| f32::from(value) / 10_f32.powi(i32::from(places)))
+            }
+            4 => self.flow_reading.map(|flow| f32::from(flow) / 10.0),
+            21..=36 => {
+                let fan = status.fans[(raw - 21) as usize / 2];
+                Some(if (raw - 21) % 2 == 0 {
+                    f32::from(fan.rpm)
+                } else {
+                    f32::from(fan.power_centipercent) / 100.0
+                })
+            }
+            _ => None,
+        });
+        let text = match (raw, number) {
+            (21..=36, Some(number)) if (raw - 21) % 2 == 0 => format!("{number:.0} rpm"),
+            (21..=36, Some(number)) => format!("{number:.1} %"),
+            (21..=36, None) => super::NO_VALUE.to_string(),
+            _ => self.source_value(raw),
+        };
+        (text, number)
+    }
+
+    pub(super) fn refresh_led_source(&self) {
+        let Some(record) = self
+            .rgbpx
+            .selected
+            .and_then(|controller| self.rgbpx_record(controller))
+        else {
+            return;
+        };
+        let sources = SOURCES
+            .zip(self.source_names())
+            .map(|(raw, name)| SourceChoice {
+                raw,
+                name: name.into(),
+                value: self.led_source_reading(raw).0.into(),
+            })
+            .collect();
+        sync(&self.rgbpx.sources, sources);
+        let (text, number) = self.led_source_reading(i32::from(record.source));
+        if let Some(window) = self.window.upgrade() {
+            let octo = window.global::<Octo>();
+            octo.set_led_source_value(text.into());
+            octo.set_led_source_fed(number.is_some());
+            octo.set_led_source_now(number.unwrap_or_default());
+        }
     }
 
     fn source_span(&self, raw: i32) -> (i16, i16) {
@@ -826,8 +889,27 @@ impl Controller {
                 .unwrap_or(0),
         ));
         let random = colours_are_random(&record, effect);
+        if let (Some((limits, count)), Some(window)) = (record.limit_count(), self.window.upgrade())
+        {
+            let octo = window.global::<Octo>();
+            octo.set_led_limit_low(i32::from(record.parameters[limits.minimum]));
+            octo.set_led_limit_high(i32::from(record.parameters[limits.maximum]));
+            octo.set_led_limits_blend(effect == Effect::ColourGradient);
+            octo.set_led_limits_most(count >= limits.most);
+            octo.set_led_limits_crowded(layout::crowded(
+                record.parameters[limits.minimum],
+                record.parameters[limits.maximum],
+                &record.parameters[limits.first..limits.first + count],
+            ));
+        }
         let (mut main, mut side) = (Vec::new(), Vec::new());
         effect_rows(&record, effect, random, &mut main);
+        if effect != Effect::ColourSwitch
+            && i32::from(record.source) != LED_SOURCE_NONE
+            && record.flag(FLAG_SPEED_BY_SOURCE)
+        {
+            main.retain(|row| row.label != label(SPEED));
+        }
         if effect.follows_screen() {
             self.screen_rows(controller, &mut side);
         } else if effect == Effect::SoundBars {
@@ -839,6 +921,7 @@ impl Controller {
         }
         sync_props(&self.rgbpx.settings, head);
         self.rgbpx.columns.show(Some(effect), main, side, places);
+        self.refresh_led_source();
     }
 
     fn screen_area(&self, controller: LedController) -> ScreenArea {
@@ -1061,16 +1144,20 @@ impl Controller {
     }
 
     fn source_rows(&self, record: &LedRecord, effect: Effect, rows: &mut Vec<PropRow>) {
-        let raws = source_raws();
-        let names = self.source_names();
-        let names: Vec<&str> = names.iter().map(String::as_str).collect();
         let source = i32::from(record.source);
-        rows.push(picker_row(
-            "source",
-            &tr("Data source"),
-            &names,
-            raws.iter().position(|raw| *raw == source).unwrap_or(0),
-        ));
+        let name = if source == LED_SOURCE_NONE {
+            String::new()
+        } else {
+            usize::try_from(source)
+                .ok()
+                .and_then(|place| self.source_names().into_iter().nth(place))
+                .unwrap_or_else(|| trf("Source {0}", &[&source]))
+        };
+        rows.push(PropRow {
+            kind: layout::SOURCE,
+            number: source,
+            ..text_row("source", &tr("Data source"), &name)
+        });
         follow_rows(record, effect, rows);
     }
 
@@ -1324,10 +1411,14 @@ impl Controller {
                 self.refresh_led_settings();
                 return;
             }
+            "unfold" => {
+                self.rgbpx.columns.unfold();
+                self.refresh_led_settings();
+                return;
+            }
             "source" => {
-                let Some(raw) = whole
-                    .and_then(|place| usize::try_from(place).ok())
-                    .and_then(|place| source_raws().get(place).copied())
+                let Some(raw) =
+                    whole.filter(|raw| *raw == LED_SOURCE_NONE || SOURCES.contains(raw))
                 else {
                     return;
                 };
@@ -1341,10 +1432,16 @@ impl Controller {
                     self.source_span(raw)
                 };
                 record.source = raw as u16;
-                record.speed.from = from;
-                record.speed.to = to;
-                record.brightness.from = from;
-                record.brightness.to = to;
+                let keeps_ranges = matches!(
+                    record.known_effect(),
+                    Some(Effect::ColourSwitch | Effect::BarGraph)
+                );
+                if !keeps_ranges {
+                    record.speed.from = from;
+                    record.speed.to = to;
+                    record.brightness.from = from;
+                    record.brightness.to = to;
+                }
                 self.write_record(controller, &record);
             }
             _ => {
@@ -1410,16 +1507,12 @@ impl Controller {
             ),
         ];
         if over.linked {
-            let name = if over.scale_source.is_empty() {
-                "---".to_string()
-            } else {
-                self.info(&over.scale_source)
-                    .map_or_else(|| over.scale_source.clone(), |info| info.title.clone())
-            };
-            rows.push(value_row("scale-source", &tr("Output scale"), &name));
-            if !over.scale_source.is_empty() {
-                rows.push(button_row("scale-clear", &tr("Take the Output Scale Away")));
-            }
+            rows.push(linked_row(
+                "scale-source",
+                &tr("Output scale"),
+                &self.value_path(&over.scale_source),
+                &tr("Take the Output Scale Away"),
+            ));
         } else {
             rows.push(scale_row(over.output_scale));
         }
@@ -1469,6 +1562,7 @@ impl Controller {
                 );
                 return;
             }
+            "scale-source" if text == "remove" => over.scale_source.clear(),
             "scale-source" => {
                 self.override_pick = None;
                 self.rgbpx.picking = true;
@@ -1484,7 +1578,6 @@ impl Controller {
                 }
             }
             "source" => over.linked = text == "1",
-            "scale-clear" => over.scale_source.clear(),
             "reset" => over = FanOverride::default(),
             _ => return,
         }
