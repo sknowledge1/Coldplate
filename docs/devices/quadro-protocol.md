@@ -37,7 +37,7 @@ Whole 961-byte HID feature via GET_REPORT and SET_REPORT.
 
 - `0x01`: only structure `00 03` accepted (kernel notes, acm-quadro, leoratte)
 - `0x03`, byte: [aquabus](#aquabus) address, 28 seen in #142/#144, 28/29 offered by the Windows software in #144. Mapping to aquaero slots open
-- `0x06/08`: 10..1000 pulses/litre (kernel, factory 169), correction ±10% at 0.01%, signed assumed (kernel notes, leoratte, [manual §9.2](https://aquacomputer.de/tl_files/aquacomputer/downloads/manuals/QUADRO_english.pdf))
+- `0x06/08`: 10..1000 pulses/litre (kernel, factory 169), correction ±10% at 0.01%, signed (Windows software, simulated device; kernel notes, leoratte, [manual §9.2](https://aquacomputer.de/tl_files/aquacomputer/downloads/manuals/QUADRO_english.pdf))
 - `0x0A + 2n`: four signed offsets ±15 K at 0.01 K (kernel)
 - `0x18A/18B`: brightness byte 0..255 (factory 255), flags `0x0002` off (aquacontrol visual check)
 - `0x3BD/3BF`: profile byte, checksum

@@ -457,7 +457,7 @@ impl Controller {
             event_log_shown: None,
             login_folder: None,
             login_portal: None,
-            demo_telemetry: window.global::<App>().get_demo().then_some(true),
+            demo_telemetry: window.global::<App>().get_demo().then_some(false),
             config_folder: None,
             data_folder: None,
             screenshot_folder: None,
@@ -908,6 +908,8 @@ impl Controller {
             .name_aquaero(&serial, &key, &name));
         connect!(c, app, on_review_aquaero_start, |this, curve, value| this
             .review_aquaero_start(curve, &value));
+        connect!(c, app, on_review_aquaero_source, |this, curve, source| this
+            .review_aquaero_source(curve, source));
         connect!(
             c,
             app,
@@ -1298,6 +1300,8 @@ impl Controller {
                 .set_can_edit_aquaero_controller(false);
             window.global::<App>().set_can_edit_aquaero_software(false);
             window.global::<App>().set_can_edit_aquaero_start(false);
+            window.global::<App>().set_can_move_aquaero_fan(false);
+            window.global::<App>().set_can_edit_aquaero_source(false);
             window.global::<App>().set_can_name_aquaero(false);
             window.global::<App>().set_can_edit_aquaero_preset(false);
             window
@@ -1749,6 +1753,12 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_edit_aquaero_start(protocol >= coldplate_ipc::AQUAERO_START_SINCE);
+                    window.global::<App>().set_can_move_aquaero_fan(
+                        protocol >= coldplate_ipc::AQUAERO_FAN_MOVE_SINCE,
+                    );
+                    window.global::<App>().set_can_edit_aquaero_source(
+                        protocol >= coldplate_ipc::AQUAERO_SOURCE_SINCE,
+                    );
                     window
                         .global::<App>()
                         .set_can_name_aquaero(aquaero::own_names::offered(protocol));

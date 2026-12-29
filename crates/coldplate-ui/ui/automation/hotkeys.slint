@@ -1,0 +1,55 @@
+import { Theme } from "../theme.slint";
+import { SelectableText } from "../widgets.slint";
+import { PropList } from "../props.slint";
+import { Play } from "../state.slint";
+import { EmptyHint } from "parts.slint";
+
+export component HotkeysPage inherits Rectangle {
+    property <length> hint-space;
+    property <int> added: Play.hotkeys-added;
+    clip: true;
+    changed added => { list.show-end(); }
+
+    if Play.hotkey-count == 0: hint := EmptyHint {
+        x: 10px;
+        y: 6px;
+        width: parent.width - 20px;
+        text: @tr("No hotkeys yet.\nPress + at the top right to make one.");
+        init => { root.hint-space = self.height + 10px; }
+        changed height => { root.hint-space = self.height + 10px; }
+    }
+
+    VerticalLayout {
+        y: Play.hotkey-count == 0 ? root.hint-space : 0px;
+        height: parent.height - self.y;
+        padding: 10px;
+        padding-top: 6px;
+        spacing: 10px;
+
+        Rectangle {
+            background: Theme.panel;
+            border-radius: Theme.radius;
+            SelectableText {
+                x: 12px;
+                y: 8px;
+                width: self.preferred-width;
+                height: self.preferred-height;
+                text: @tr("Hotkeys");
+                font-size: 14px;
+                color: Theme.text;
+            }
+
+            list := PropList {
+                x: 12px;
+                y: 34px;
+                width: Math.min(760px, parent.width - 24px);
+                height: parent.height - 42px;
+                settings: Play.hotkey-settings;
+                label-width: 170px;
+                set(key, value) => {
+                    Play.set-hotkey-setting(key, value);
+                }
+            }
+        }
+    }
+}

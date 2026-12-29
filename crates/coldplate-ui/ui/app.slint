@@ -9,8 +9,15 @@ import { SystemPage } from "system-page.slint";
 import { RgbpxPage } from "rgbpx-page.slint";
 import { OverviewPage } from "overview-page.slint";
 import { QuickViewPage } from "quick-view-page.slint";
-import { LogSettingsPage, AnalyzePage, ExportPage } from "log-pages.slint";
-import { VirtualSensorsPage, InputValuesPage, OutputActionsPage, GlobalProfilesPage, HotkeysPage } from "play-pages.slint";
+import { AnalyzePage } from "log-pages.slint";
+import { LogSettingsPage } from "automation/log-settings.slint";
+import { ExportPage } from "automation/exports.slint";
+import { InputValuesPage } from "automation/input-values.slint";
+import { VirtualSensorsPage } from "automation/virtual-sensors.slint";
+import { OutputActionsPage } from "automation/output-actions.slint";
+import { GlobalProfilesPage } from "automation/global-profiles.slint";
+import { HotkeysPage } from "automation/hotkeys.slint";
+import { TitleAdd } from "automation/parts.slint";
 import { SettingsPage, ServicePage, RemotePage, AudioVideoPage, AccountsPage, HelpPage, SortingPage } from "app-pages.slint";
 import { CollectorPage } from "collector-page.slint";
 import { MissingPage, OtherDevicePage } from "device-page.slint";
@@ -314,6 +321,8 @@ export component AppWindow inherits Window {
     in property <bool> own-title-bar;
     property <length> window-buttons-width: root.own-title-bar ? 3 * 24px + 2 * 6px + 16px : 0px;
     property <bool> log-wanted;
+    property <length> maintenance-width;
+    property <length> add-width;
     changed page => {
         if root.page != Page.settings { root.log-wanted = false; }
         if root.page != Page.collector { Collector.left(); }
@@ -394,6 +403,41 @@ export component AppWindow inherits Window {
         let device = App.other-devices[App.other-selected].name;
         let title = root.page-title(page);
         return device == title ? title : device + " · " + title;
+    }
+
+    pure function add-label(page: Page) -> string {
+        // i18n: a screen reader's name for the button at the top right that adds an entry to the page
+        if page == Page.log-settings { return @tr("Add a Data Log"); }
+        // i18n: a screen reader's name for the button at the top right that adds an entry to the page
+        if page == Page.automatic-exports { return @tr("Add an Export"); }
+        // i18n: a screen reader's name for the button at the top right that adds an entry to the page
+        if page == Page.input-values && Play.inputs-running { return @tr("Add an Input Value"); }
+        // i18n: a screen reader's name for the button at the top right that adds an entry to the page
+        if page == Page.virtual-sensors && Play.sensors-running { return @tr("Add a Virtual Sensor"); }
+        // i18n: a screen reader's name for the button at the top right that adds an entry to the page
+        if page == Page.output-actions && Play.outputs-running { return @tr("Add an Output Action"); }
+        // i18n: a screen reader's name for the button at the top right that adds an entry to the page
+        if page == Page.global-profiles && Play.profiles-running { return @tr("Add a Profile"); }
+        // i18n: a screen reader's name for the button at the top right that adds an entry to the page
+        if page == Page.hotkeys && Play.hotkeys-running { return @tr("Add a Hotkey"); }
+        return "";
+    }
+    function add-entry() {
+        if root.page == Page.log-settings {
+            Data.add-log();
+        } else if root.page == Page.automatic-exports {
+            Data.add-export();
+        } else if root.page == Page.input-values {
+            Play.add-item(0);
+        } else if root.page == Page.virtual-sensors {
+            Play.add-item(1);
+        } else if root.page == Page.output-actions {
+            Play.add-item(2);
+        } else if root.page == Page.global-profiles {
+            Play.set-profile-setting("add", "");
+        } else if root.page == Page.hotkeys {
+            Play.set-hotkey-setting("hotkey-add", "");
+        }
     }
 
     pure function page-title(page: Page) -> string {
@@ -928,9 +972,10 @@ export component AppWindow inherits Window {
                     }
                 }
 
+                property <length> tools-width: Play.maintenance ? root.maintenance-width + 3px : App.has-screenshots ? 58px : 24px;
                 Text {
                     x: 15px;
-                    width: parent.width - 100px - root.window-buttons-width;
+                    width: parent.width - root.window-buttons-width - (root.add-label(root.page) == "" ? 100px : parent.tools-width + root.add-width + 47px);
                     height: parent.height;
                     text: root.shown-title(root.page);
                     font-size: 20px;
@@ -969,6 +1014,17 @@ export component AppWindow inherits Window {
                     }
                 }
 
+                if root.add-label(root.page) != "": TitleAdd {
+                    init => { root.add-width = self.width; }
+                    changed width => { root.add-width = self.width; }
+                    short: Play.maintenance && parent.width - root.window-buttons-width < 780px;
+                    x: parent.width - self.width - 24px - parent.tools-width - root.window-buttons-width;
+                    y: 5px;
+                    label: root.add-label(root.page);
+                    enabled: Data.question == "" && (root.page != Page.global-profiles || Play.can-add-profile);
+                    clicked => { root.add-entry(); }
+                }
+
                 if root.own-title-bar: HorizontalLayout {
                     x: parent.width - self.width - 8px;
                     y: 6px;
@@ -1005,9 +1061,12 @@ export component AppWindow inherits Window {
                 }
 
                 if Play.maintenance: maintenance-note := Rectangle {
+                    property <length> parent-width: parent.width - root.window-buttons-width;
                     x: parent.width - self.width - 15px - root.window-buttons-width;
                     y: 5px;
                     width: maintenance-row.preferred-width + 16px;
+                    init => { root.maintenance-width = self.width; }
+                    changed width => { root.maintenance-width = self.width; }
                     height: parent.height - 10px;
                     border-radius: 4px;
                     background: Theme.warning;
@@ -1035,7 +1094,7 @@ export component AppWindow inherits Window {
                         }
 
                         SelectableText {
-                            text: @tr("Coldplate is in maintenance mode.");
+                            text: root.add-label(root.page) == "" || maintenance-note.parent-width >= 780px ? @tr("Coldplate is in maintenance mode.") : @tr("Maintenance Mode");
                             font-size: 12px;
                             color: Theme.on-warning;
                             vertical-alignment: center;

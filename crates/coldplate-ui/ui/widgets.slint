@@ -281,8 +281,13 @@ export component IconButton inherits Rectangle {
     in property <bool> checked;
     in property <string> tip: root.label;
     in property <bool> takes-focus;
+    out property <bool> keyboard: keys.keyboard;
     property <int> ticket;
     callback clicked;
+
+    public function show-focus() {
+        keys.show-focus();
+    }
 
     changed tip => { Tip.leave(root.ticket); }
 
