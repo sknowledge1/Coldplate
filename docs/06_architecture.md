@@ -194,7 +194,7 @@ follow the chosen unit. Never remap history between units.
 
 OCTO feeds scale and offset a value, move it 1e-6 of a sent unit away from
 zero and [cut toward zero](devices/octo-protocol.md#software-sensors-selector-0x04).
-Missing values are sent as `0x7FFF`.
+Held readings keep the unit reported with them.
 
 ## Automation is graphs of blocks
 

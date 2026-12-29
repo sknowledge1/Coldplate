@@ -240,6 +240,7 @@ impl Session {
         };
         self.overrides_held_noted = false;
         self.sent_software = [false; SoftwareSensor::COUNT];
+        self.sent_units = Default::default();
         self.not_taken = [0; SoftwareSensor::COUNT];
         self.not_taken_noted = false;
         self.screen = screen::Screen::default();
@@ -344,6 +345,7 @@ impl Session {
         self.forget_until = None;
         self.reopen = false;
         self.sent_software = [false; SoftwareSensor::COUNT];
+        self.sent_units = Default::default();
         self.not_taken = [0; SoftwareSensor::COUNT];
         self.break_speed_runs();
         self.refresh_scales();

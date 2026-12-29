@@ -726,9 +726,7 @@ impl Controller {
             0..=3 => coldplate_engine::fans::source_reading(status, raw)
                 .map(|value| f32::from(value) / 100.0),
             5..=20 => {
-                let places = SoftwareSensor::new(raw as usize - 5)
-                    .and_then(|sensor| self.software_unit(sensor))
-                    .map_or(2, values::places_sent);
+                let places = values::places_held(status.software_units[raw as usize - 5]);
                 coldplate_engine::fans::source_reading(status, raw)
                     .map(|value| f32::from(value) / 10_f32.powi(i32::from(places)))
             }
