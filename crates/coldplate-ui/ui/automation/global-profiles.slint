@@ -1,6 +1,6 @@
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
-import { Button, IconButton, KeyFocus, Notice, PageScroll, Panel, SelectableText, TextField } from "../widgets.slint";
+import { Button, DialogKeys, IconButton, KeyFocus, Notice, PageScroll, Panel, SelectableText, TextField } from "../widgets.slint";
 import { PropLine, PropList } from "../props.slint";
 import { SidePanel } from "../side-panel.slint";
 import { SourcePanel } from "../source-panel.slint";
@@ -17,6 +17,7 @@ component ProfileTile inherits Rectangle {
     callback open-menu(x: length, y: length);
     property <bool> active: Play.active-profile == root.number;
     property <bool> selected: Play.selected-profile == root.number - 1;
+    property <color> ink: Theme.ink(profile.colour);
     border-radius: 6px;
     border-width: root.selected ? 2px : 0px;
     border-color: Theme.selection-line;
@@ -40,7 +41,7 @@ component ProfileTile inherits Rectangle {
             y: 4px;
             width: 4px;
             height: parent.height - 8px;
-            background: white;
+            background: root.ink;
         }
         Mark {
             x: 14px;
@@ -48,13 +49,14 @@ component ProfileTile inherits Rectangle {
             height: 22px;
             number: root.number;
             icon: profile.icon;
+            colour: root.ink;
         }
         Text {
             x: 44px;
             width: parent.width - 52px;
             text: profile.name;
             font-size: 13px;
-            color: white;
+            color: root.ink;
             vertical-alignment: center;
             overflow: elide;
             accessible-role: none;
@@ -79,10 +81,11 @@ component ProfileTile inherits Rectangle {
 }
 
 component HeadButton inherits IconButton {
+    in property <color> ink;
     width: 24px;
     height: 24px;
-    colour: self.enabled ? white : white.with-alpha(0.4);
-    hover-colour: white;
+    colour: self.enabled ? root.ink : root.ink.with-alpha(0.4);
+    hover-colour: root.ink;
     takes-focus: true;
 }
 
@@ -150,6 +153,7 @@ component Condition inherits Rectangle {
 component Rule inherits Rectangle {
     in property <RuleCard> rule;
     in property <int> index;
+    property <color> ink: Theme.ink(rule.colour);
     callback change-profile();
     callback add-condition();
     callback set(key: string, value: string);
@@ -172,25 +176,27 @@ component Rule inherits Rectangle {
                 height: 14px;
                 border-radius: 7px;
                 border-width: 2px;
-                border-color: white;
+                border-color: root.ink;
                 background: rule.mark == 1 ? Theme.met : Theme.not-met;
             }
             Mark {
                 x: 28px;
                 number: rule.profile;
                 icon: rule.icon;
+                colour: root.ink;
             }
             Text {
                 x: 62px;
                 width: parent.width - self.x - 156px;
                 text: rule.name;
                 font-size: 14px;
-                color: white;
+                color: root.ink;
                 vertical-alignment: center;
                 overflow: elide;
                 accessible-role: none;
             }
             HeadButton {
+                ink: root.ink;
                 x: parent.width - 150px;
                 icon: Icons.gear;
                 // i18n: a screen reader's name for the gear on a rule
@@ -198,6 +204,7 @@ component Rule inherits Rectangle {
                 clicked => { root.change-profile(); }
             }
             HeadButton {
+                ink: root.ink;
                 x: parent.width - 121px;
                 icon: Icons.arrow-up;
                 label: @tr("Give This Rule a Higher Priority");
@@ -205,6 +212,7 @@ component Rule inherits Rectangle {
                 clicked => { root.act("up"); }
             }
             HeadButton {
+                ink: root.ink;
                 x: parent.width - 92px;
                 icon: Icons.arrow-down;
                 label: @tr("Give This Rule a Lower Priority");
@@ -212,6 +220,7 @@ component Rule inherits Rectangle {
                 clicked => { root.act("down"); }
             }
             HeadButton {
+                ink: root.ink;
                 x: parent.width - 63px;
                 icon: "";
                 label: @tr("Add a Condition");
@@ -219,13 +228,14 @@ component Rule inherits Rectangle {
                 Text {
                     text: "&";
                     font-size: 18px;
-                    color: white;
+                    color: root.ink;
                     horizontal-alignment: center;
                     vertical-alignment: center;
                     accessible-role: none;
                 }
             }
             HeadButton {
+                ink: root.ink;
                 x: parent.width - 34px;
                 icon: Icons.close;
                 label: @tr("Remove This Rule");
@@ -265,7 +275,17 @@ export component GlobalProfilesPage inherits Rectangle {
     property <int> profile;
     property <string> condition;
     property <bool> removable: Play.selected-profile >= 4;
+    property <string> draft;
+    property <int> rules: Play.rules.length;
+    property <bool> adding;
+    property <int> growing: -1;
     init => { Play.profile-selected(); }
+    changed rules => {
+        if root.adding {
+            root.adding = false;
+            scroll.show-from(100000px);
+        }
+    }
 
     function make-active() {
         Play.switch-global(Play.selected-profile + 1);
@@ -283,7 +303,12 @@ export component GlobalProfilesPage inherits Rectangle {
         }
     }
 
-    PageScroll {
+    function pick-colour() {
+        Play.set-profile-setting("colour-open", "");
+        colours.show();
+    }
+
+    scroll := PageScroll {
         if Play.profile-status != "": Notice { text: Play.profile-status; }
 
         Panel {
@@ -324,9 +349,12 @@ export component GlobalProfilesPage inherits Rectangle {
                         : [@tr("Change Name"), @tr("Change Icon"), @tr("Change Colour"), @tr("Select Profile")];
                     off: Play.profiles-automatic ? 3 : -1;
                     chosen(index) => {
-                        if index == 0 { name.focus(); }
+                        if index == 0 {
+                            root.draft = Play.profiles[Play.selected-profile].name;
+                            naming.show();
+                        }
                         else if index == 1 { icons.show(); }
-                        else if index == 2 { colours.show(); }
+                        else if index == 2 { root.pick-colour(); }
                         else if index == 3 { root.make-active(); }
                         else { Play.set-profile-setting("remove", ""); }
                     }
@@ -352,10 +380,11 @@ export component GlobalProfilesPage inherits Rectangle {
                     width: 38px;
                     height: 38px;
                     border-radius: 4px;
-                    background: Play.profile-colour.colour;
+                    background: Play.profiles[Play.selected-profile].colour;
                     Mark {
                         number: Play.selected-profile + 1;
-                        icon: Play.profile-icon.text;
+                        icon: Play.profiles[Play.selected-profile].icon;
+                        colour: Theme.ink(Play.profiles[Play.selected-profile].colour);
                     }
                 }
                 name := TextField {
@@ -390,7 +419,7 @@ export component GlobalProfilesPage inherits Rectangle {
                     y: 21px;
                     text: @tr("Change Colour");
                     takes-focus: true;
-                    clicked => { colours.show(); }
+                    clicked => { root.pick-colour(); }
                 }
                 if root.removable: GlyphButton {
                     x: parent.width - 24px;
@@ -459,39 +488,54 @@ export component GlobalProfilesPage inherits Rectangle {
             }
         }
 
-        rules-panel := Panel {
-            // i18n: heading: the conditions that make a global profile the active one
-            title: @tr("Rules");
-            rule-list := PropList {
-                height: self.needed;
-                settings: Play.rule-settings;
-                label-width: 260px;
-                set(key, value) => { Play.set-rule-setting(key, value); }
-            }
-            HorizontalLayout {
-                alignment: start;
-                Button {
-                    text: @tr("Add a Rule");
-                    takes-focus: true;
-                    clicked => {
-                        root.rule = -1;
-                        profile-choice.show();
+        Rectangle {
+            VerticalLayout {
+                Panel {
+                    // i18n: heading: the conditions that make a global profile the active one
+                    title: @tr("Rules");
+                    PropList {
+                        height: self.needed;
+                        settings: Play.rule-settings;
+                        label-width: 260px;
+                        set(key, value) => { Play.set-rule-setting(key, value); }
+                    }
+                    for rule[index] in Play.rules: Rule {
+                        property <int> parts: rule.conditions.length;
+                        rule: rule;
+                        index: index;
+                        changed parts => {
+                            if root.growing == index {
+                                root.growing = -1;
+                                scroll.show-to(self.absolute-position.y + self.height);
+                            }
+                        }
+                        change-profile => {
+                            root.rule = index;
+                            profile-choice.show();
+                        }
+                        add-condition => {
+                            root.rule = index;
+                            kinds.show();
+                        }
+                        set(key, value) => { root.set-rule(key, value); }
+                        act(what) => { Play.set-rule-setting("rule\{index}-\{what}", ""); }
                     }
                 }
             }
-            for rule[index] in Play.rules: Rule {
-                rule: rule;
-                index: index;
-                change-profile => {
-                    root.rule = index;
+            GlyphButton {
+                x: parent.width - 39px;
+                y: 3px;
+                width: 24px;
+                height: 24px;
+                border-radius: 12px;
+                glyph: Icons.plus;
+                glyph-size: 17px;
+                label: @tr("Add a Rule");
+                takes-focus: true;
+                clicked => {
+                    root.rule = -1;
                     profile-choice.show();
                 }
-                add-condition => {
-                    root.rule = index;
-                    kinds.show();
-                }
-                set(key, value) => { root.set-rule(key, value); }
-                act(what) => { Play.set-rule-setting("rule\{index}-\{what}", ""); }
             }
         }
     }
@@ -550,8 +594,10 @@ export component GlobalProfilesPage inherits Rectangle {
             chosen(kind) => {
                 kinds.close();
                 if root.rule < 0 {
+                    root.adding = true;
                     Play.set-rule-setting("rule-new", "\{root.profile} \{kind}");
                 } else {
+                    root.growing = root.rule;
                     Play.set-rule-setting("rule\{root.rule}-and", "\{kind}");
                 }
             }
@@ -622,7 +668,12 @@ export component GlobalProfilesPage inherits Rectangle {
         colour-panel := SidePanel {
             room: root.width;
             title: @tr("Choose a Colour");
+            keep-label: @tr("Keep the Changes");
             back => { colours.close(); }
+            keep => {
+                Play.set-profile-setting("colour-keep", "");
+                colours.close();
+            }
             VerticalLayout {
                 padding: 12px;
                 alignment: start;
@@ -630,6 +681,80 @@ export component GlobalProfilesPage inherits Rectangle {
                     setting: Play.profile-colour;
                     label-width: 60px;
                     set(key, value) => { Play.set-profile-setting(key, value); }
+                }
+            }
+        }
+    }
+    naming := PopupWindow {
+        x: root.cover-x;
+        y: 0px;
+        width: root.cover-width;
+        height: root.height;
+        close-policy: close-on-click-outside;
+        forward-focus: name-field;
+        Rectangle {
+            background: Theme.shadow;
+            TouchArea { clicked => { naming.close(); } }
+            DialogKeys {
+                cancel => { naming.close(); }
+                Rectangle {
+                    x: root.width >= 460px ? parent.width - root.width + (root.width - self.width) / 2 : (parent.width - self.width) / 2;
+                    width: 440px;
+                    height: 92px;
+                    background: Theme.popup;
+                    border-radius: Theme.radius;
+                    accessible-role: groupbox;
+                    accessible-label: @tr("Name");
+                    clip: true;
+                    TouchArea { }
+                    Rectangle {
+                        y: 0px;
+                        height: 38px;
+                        background: Theme.panel-header;
+                        SelectableText {
+                            x: 15px;
+                            width: parent.width - 60px;
+                            text: @tr("Name");
+                            font-size: 16px;
+                            vertical-alignment: center;
+                        }
+                        IconButton {
+                            x: parent.width - 39px;
+                            width: 24px;
+                            height: 24px;
+                            icon: Icons.close;
+                            label: @tr("Cancel");
+                            takes-focus: true;
+                            clicked => { naming.close(); }
+                        }
+                    }
+                    name-field := TextField {
+                        x: 15px;
+                        y: 52px;
+                        width: parent.width - 69px;
+                        label: @tr("Name");
+                        value: root.draft;
+                        select-on-focus: true;
+                        max-length: 40;
+                        live: true;
+                        edited(text) => { root.draft = text; }
+                        accepted => { name-tick.clicked(); }
+                    }
+                    name-tick := IconButton {
+                        x: parent.width - 41px;
+                        y: 51px;
+                        width: 28px;
+                        height: 28px;
+                        icon: Icons.tick-circle;
+                        label: @tr("Rename");
+                        takes-focus: true;
+                        clicked => {
+                            naming.close();
+                            if root.draft != Play.profiles[Play.selected-profile].name {
+                                Play.set-profile-setting("name", root.draft);
+                            }
+                        }
+                    }
                 }
             }
         }

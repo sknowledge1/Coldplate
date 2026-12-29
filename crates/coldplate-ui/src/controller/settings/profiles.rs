@@ -1,6 +1,6 @@
 use coldplate_ipc::i18n::{tr, tr_static, trf};
 use coldplate_ipc::pumps::Automated;
-use coldplate_ipc::{GlobalProfile, GlobalProfiles, Request, WhenNone};
+use coldplate_ipc::{Action, Deed, GlobalProfile, GlobalProfiles, OutputAction, Request, WhenNone};
 use slint::ComponentHandle;
 
 use super::super::data::Deletion;
@@ -61,6 +61,7 @@ impl Controller {
                 play.set_profile_icon(icon);
             }
             let colour = Colour::rgb(profile.colour_at(selected));
+            let colour = self.play.profile_colour.unwrap_or(colour);
             let mut colour = colour_row("colour", &tr("Colour"), colour);
             colour.on = true;
             if !same(&colour, &play.get_profile_colour()) {
@@ -141,24 +142,38 @@ impl Controller {
         self.show_rules();
     }
 
-    fn send_profiles_soon(&mut self) {
-        let window = self.window.clone();
-        self.play.profiles_pause.start(
-            slint::TimerMode::SingleShot,
-            std::time::Duration::from_millis(200),
-            move || {
-                if let Some(window) = window.upgrade() {
-                    window
-                        .global::<Play>()
-                        .invoke_set_profile_setting("save".into(), "".into());
-                }
-            },
+    fn profile_users(&self, number: u8) -> Vec<String> {
+        let rules = self.play.profiles.rules.iter().enumerate();
+        let rules = rules
+            .filter(|(_, rule)| rule.profile == number)
+            // i18n: something that needs what is about to be deleted; {0} is the place of a rule in the list
+            .map(|(index, _)| trf("rule {0}", &[&(index + 1)]));
+        let loads =
+            |deed: &Deed| matches!(deed, Deed::GlobalProfile { profile } if *profile == number);
+        let hotkeys = self.play.hotkeys.iter();
+        let hotkeys = hotkeys
+            .filter(|hotkey| hotkey.actions.iter().any(loads))
+            // i18n: something that needs what is about to be deleted; {0} is the name of a hotkey
+            .map(|hotkey| trf("hotkey {0}", &[&hotkey.name]));
+        rules.chain(hotkeys).collect()
+    }
+
+    fn profile_question(&self, number: u8, name: &str) -> Option<String> {
+        let switching = |uses: &Automated| {
+            let switches = |action: &&OutputAction| matches!(action.action, Action::SwitchProfile { profile } if profile == number);
+            let actions = uses.actions.iter().filter(switches);
+            let actions = actions.map(|action| action.name.clone()).collect();
+            (uses.needing_profile(number), actions)
+        };
+        let question = self.still_needed(name, switching, self.profile_users(number))?;
+        // i18n: follows the question whether to delete a global profile
+        let loss = tr(
+            "Its rules are deleted with it. Hotkeys and output actions stay but no longer load it.",
         );
-        self.refresh_profiles_page();
+        Some(format!("{question}\n\n{loss}"))
     }
 
     pub(super) fn send_profiles(&mut self) {
-        self.play.profiles_pause.stop();
         let profiles = self.play.profiles.clone();
         self.send(Request::SetGlobalProfiles { profiles }, Awaiting::Play);
         self.refresh_profiles_page();
@@ -188,7 +203,27 @@ impl Controller {
         let profiles = &mut self.play.profiles;
         let count = profiles.profiles.len();
         match key {
-            "save" => {}
+            "colour-open" => {
+                self.play.profile_colour = None;
+                return self.refresh_profiles_page();
+            }
+            "colour" => {
+                self.play.profile_colour = Colour::parse(text);
+                return self.refresh_profiles_page();
+            }
+            "colour-keep" => {
+                let Some(colour) = self.play.profile_colour.take() else {
+                    return;
+                };
+                let Some(profile) = profiles.profiles.get_mut(selected) else {
+                    return;
+                };
+                profile.colour = Some(
+                    u32::from(colour.red()) << 16
+                        | u32::from(colour.green()) << 8
+                        | u32::from(colour.blue()),
+                );
+            }
             "tray" => profiles.tray = text == "1",
             "restore" => profiles.restore = text == "1",
             "default" => {
@@ -218,16 +253,12 @@ impl Controller {
                 }
                 let number = selected as u8 + 1;
                 let name = profiles.profiles[selected].name.clone();
-                let needing = |uses: &Automated| (uses.needing_profile(number), Vec::new());
                 if text.is_empty() {
-                    if let Some(question) = self.still_needed(&name, needing) {
+                    if let Some(question) = self.profile_question(number, &name) {
                         return self.ask_to_delete(Deletion::Profile(name), &question);
                     }
                 } else if text != name {
                     return;
-                }
-                if self.play.profiles_pause.running() {
-                    self.send_profiles();
                 }
                 if let Some(window) = self.window.upgrade() {
                     window
@@ -259,18 +290,6 @@ impl Controller {
                             return;
                         };
                         profile.icon = icon;
-                    }
-                    "colour" => {
-                        let Some(colour) = Colour::parse(text) else {
-                            return;
-                        };
-                        profile.colour = Some(
-                            u32::from(colour.red()) << 16
-                                | u32::from(colour.green()) << 8
-                                | u32::from(colour.blue()),
-                        );
-                        self.send_profiles_soon();
-                        return;
                     }
                     _ => {
                         if !change_deeds(&mut profile.actions, key, text, &self.play.deeds_listed) {

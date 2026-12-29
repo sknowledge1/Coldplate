@@ -2040,6 +2040,13 @@ export component PageScroll inherits FocusScope {
         flick.content-y = -Math.clamp(top, 0px, Math.max(0px, flick.content-height - flick.height));
     }
 
+    public function show-to(bottom: length) {
+        let beyond = bottom - root.absolute-position.y - root.height;
+        if beyond > 0px {
+            root.show-from(beyond + 20px - flick.content-y);
+        }
+    }
+
     function turn(key: string) {
         let step = key == Key.UpArrow || key == Key.DownArrow ? 40px : flick.height * 0.9;
         root.show-from(key == Key.Home ? 0px : key == Key.End ? flick.content-height

@@ -3149,6 +3149,7 @@ impl Controller {
         self.refresh_curve_now();
         self.refresh_history();
         self.refresh_play();
+        self.refresh_rule_readings();
         self.refresh_rows();
         self.refresh_quick_view();
         self.refresh_elements();

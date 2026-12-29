@@ -6,7 +6,8 @@ use slint::{Model, ModelRc, VecModel};
 
 use super::super::play::{outline, rgb};
 use super::super::props::{
-    add_row, clock_row, days_row, note_row, number_row, picker_row, source_row, splice_props,
+    add_row, clock_row, days_row, note_row, number_row, picker_row, read_row, source_row,
+    splice_props,
 };
 use super::super::times::{time_row, unnamed};
 use super::super::{Controller, sync};
@@ -238,12 +239,11 @@ impl Controller {
                 |info| info.path.join(" / "),
             );
             let name = self.block_source_name(value);
-            rows.push(source_row(
+            rows.push(read_row(
                 &key("source"),
                 &name,
                 &place,
-                known.is_none(),
-                false,
+                self.rule_reading(value),
             ));
         }
         rows.push(picker_row(
@@ -297,6 +297,30 @@ impl Controller {
                  counts, it keeps counting for the release delay after it stops holding.",
             )
         }));
+    }
+
+    fn rule_reading(&self, value: &str) -> Option<String> {
+        self.info(value)
+            .map(|info| self.value_text(info, self.reading(value)))
+    }
+
+    pub(in crate::controller) fn refresh_rule_readings(&self) {
+        let conditions = self.play.profiles.rules.iter();
+        let conditions = conditions.flat_map(|rule| &rule.conditions);
+        for (condition, rows) in conditions.zip(self.play.condition_rows.iter().flatten()) {
+            let RuleCondition::Compare { value, .. } = condition else {
+                continue;
+            };
+            let Some((place, mut row)) = rows.iter().enumerate().find(|(_, row)| row.kind == 16)
+            else {
+                continue;
+            };
+            let reading = self.rule_reading(value).unwrap_or_default();
+            if row.help != reading.as_str() {
+                row.help = reading.into();
+                rows.set_row_data(place, row);
+            }
+        }
     }
 
     pub(super) fn show_rules(&mut self) {

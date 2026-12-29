@@ -385,16 +385,25 @@ export component PropLine inherits Rectangle {
         border-radius: 3px;
         background: Theme.tile;
         accessible-role: groupbox;
-        accessible-label: setting.label;
+        accessible-label: setting.help == "" ? setting.label : setting.label + ": " + setting.help;
         accessible-description: setting.text;
         Text {
             x: 8px;
             y: 6px;
-            width: parent.width - 44px;
+            width: parent.width - 44px - (setting.help == "" ? 0px : reading.preferred-width + 8px);
             text: setting.label;
             font-size: 12px;
             color: Theme.text;
             overflow: elide;
+            accessible-role: none;
+        }
+        reading := Text {
+            x: parent.width - self.width - (setting.refuse ? 8px : 36px);
+            y: 6px;
+            width: self.preferred-width;
+            text: setting.help;
+            font-size: 12px;
+            color: Theme.text;
             accessible-role: none;
         }
         Text {

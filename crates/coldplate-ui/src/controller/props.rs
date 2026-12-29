@@ -109,6 +109,13 @@ pub fn source_row(key: &str, name: &str, place: &str, missing: bool, removable: 
     }
 }
 
+pub fn read_row(key: &str, name: &str, place: &str, reading: Option<String>) -> PropRow {
+    PropRow {
+        help: reading.as_deref().unwrap_or_default().into(),
+        ..source_row(key, name, place, reading.is_none(), false)
+    }
+}
+
 pub fn add_row(key: &str, label: &str, button: &str, opens: &str) -> PropRow {
     PropRow {
         kind: 19,

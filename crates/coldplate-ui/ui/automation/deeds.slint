@@ -10,11 +10,12 @@ export component Mark inherits Rectangle {
     in property <color> colour: white;
     width: 24px;
     height: 24px;
-    if root.icon != "": Icon {
-        icon: root.icon;
+    property <string> shown: root.icon == "" && root.number > 4 ? Icons.folder : root.icon;
+    if root.shown != "": Icon {
+        icon: root.shown;
         colour: root.colour;
     }
-    if root.icon == "" && root.number > 0: Rectangle {
+    if root.shown == "" && root.number > 0: Rectangle {
         border-radius: self.width / 2;
         border-width: 2px;
         border-color: root.colour;
@@ -33,7 +34,7 @@ component DeedFace inherits Rectangle {
     in property <DeedTile> tile;
     in property <bool> lit;
     in property <length> spare: 10px;
-    property <color> ink: tile.plain ? Theme.text : white;
+    property <color> ink: tile.plain ? Theme.text : Theme.ink(tile.colour);
     border-radius: 4px;
     background: tile.plain ? (root.lit ? Theme.tile-hover : Theme.tile) : tile.colour;
     Mark {
@@ -92,8 +93,8 @@ export component DeedTiles inherits Rectangle {
             width: 20px;
             height: 20px;
             icon: Icons.close;
-            colour: tile.plain ? Theme.text : white;
-            hover-colour: tile.plain ? Theme.bright : white;
+            colour: tile.plain ? Theme.text : Theme.ink(tile.colour);
+            hover-colour: tile.plain ? Theme.bright : Theme.ink(tile.colour);
             // i18n: a screen reader's name for the × on an action; {} says what the action does
             label: @tr("Remove {}", tile.name);
             takes-focus: true;

@@ -132,7 +132,7 @@ pub(super) struct PlayState {
     pub(super) sensors: Vec<VirtualSensor>,
     pub(super) actions: Vec<OutputAction>,
     pub(super) profiles: GlobalProfiles,
-    pub(super) profiles_pause: slint::Timer,
+    pub(super) profile_colour: Option<Colour>,
     pub(super) active_profile: u8,
     pub(super) profile_status: Option<GlobalProfileStatus>,
     pub(super) hotkeys: Vec<Hotkey>,
@@ -320,7 +320,7 @@ impl PlayState {
             sensors: Vec::new(),
             actions: Vec::new(),
             profiles: GlobalProfiles::default(),
-            profiles_pause: slint::Timer::default(),
+            profile_colour: None,
             active_profile: 0,
             profile_status: None,
             hotkeys: Vec::new(),
@@ -554,9 +554,7 @@ impl Controller {
     ) {
         if self.play.profile_status.is_none() || self.play.confirmed.profiles != profiles {
             self.play.confirmed.profiles.clone_from(&profiles);
-            if !self.play.profiles_pause.running() {
-                self.play.profiles = profiles;
-            }
+            self.play.profiles = profiles;
             self.refresh_home_assistant();
         }
         self.play.active_profile = active;
@@ -1191,7 +1189,7 @@ impl Controller {
 
     pub(super) fn delete_item(&mut self, kind: i32) {
         let question = self.deletable(kind).and_then(|(name, host)| {
-            let question = self.still_needed(name, |uses| uses.needing_value(&host))?;
+            let question = self.still_needed(name, |uses| uses.needing_value(&host), Vec::new())?;
             Some((Deletion::Item(kind, host), question))
         });
         match question {
@@ -1204,6 +1202,7 @@ impl Controller {
         &self,
         name: &str,
         needing: impl Fn(&Automated) -> (Vec<Fan>, Vec<String>),
+        others: Vec<String>,
     ) -> Option<String> {
         let octo = self.device.as_ref().zip(self.confirmed.as_ref());
         let octo = octo.zip(self.names_confirmed.as_ref());
@@ -1230,7 +1229,8 @@ impl Controller {
         // i18n: something that needs what is about to be deleted; {0} is its name
         let action = |name: String| trf("output action {0}", &[&name]);
         let pumps = pumps.into_iter().map(pump);
-        let needing: Vec<String> = pumps.chain(actions.into_iter().map(action)).collect();
+        let actions = actions.into_iter().map(action);
+        let needing: Vec<String> = pumps.chain(others).chain(actions).collect();
         (!needing.is_empty()).then(|| {
             // i18n: asked before deleting; {0} is the name of a virtual sensor, input value or global profile, {1} lists what needs it
             trf(

@@ -38,7 +38,7 @@ missing virtual sensor applies its own fallback.
 | Profile comparison | The condition fails. |
 
 Deleting an input value, virtual sensor or global profile asks if an OCTO
-pump or a warning, error, shutdown, restart or sleep action needs it.
+pump or a warning, error, shutdown, restart or sleep action needs it. For a profile, also rules and hotkeys.
 
 **Highest or lowest value:** wire the reading and a **Lasting memory** block to
 **Maximum** or **Minimum**, that to A of the block, and set its S to 1. Choose
@@ -122,22 +122,21 @@ that minute is used up.
 
 ## Global profiles
 
-Loading the active profile does nothing without **Load It Again**. With automatic
-switching on, the first rule whose conditions all hold wins and manual choices are
-blocked. Otherwise the default loads, unless set to keep the active one.
+With automatic switching on, the first rule whose conditions all hold wins and
+manual choices are blocked. Otherwise the default loads, unless set to keep the
+active one.
 
 **A default profile without a device action writes nothing.** After a rule that
 loaded a device profile, the OCTO keeps those settings, even if the water gets
 warmer. Give the default profile an action that loads your usual device profile.
 
-**New rules count at once** with automatic switching on. A new **Time of day**
+**New rules count at once** if switching is on. A new **Time of day**
 holds all day.
 
 | Condition | Boundary |
 |---|---|
 | Compare | Ranges include both ends. A break resets the entry delay. Release delay and hysteresis are unmeasured. |
 | Time of day | Includes the start, excludes the end. Only the current weekday counts: Monday 22:00–06:00 covers Monday morning and evening, not Tuesday morning. |
-| Interval | Saving profiles restarts the rounds. |
 | Program runs | Matches by name, ignoring case, every 3 s. |
 
 **Waiting for an OCTO.** Only the device action waits. A newer choice, keeping
@@ -148,10 +147,11 @@ It Again**. An unconfirmed write never retries on reconnect.
 ## Hotkeys
 
 After adding a hotkey or changing its keys, choose **Ask the Desktop for These
-Keys** again. The desktop can keep old keys, which do nothing. Bind a command by
-name, as changing the keys changes the ID. A press tries every action in order. A
-second press repeats those that worked. A hotkey from an old file can still load
-a device profile itself.
+Keys** again. The desktop can keep old keys, which do nothing. For a command,
+type a name yourself: one made from the keys changes with them.
+A press tries every action in order. A second press repeats those that worked. A
+hotkey from an old file can still load a device profile itself. Removing that
+action unlocks it for good.
 
 ## E-mail and MQTT
 
