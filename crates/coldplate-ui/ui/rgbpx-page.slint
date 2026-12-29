@@ -229,7 +229,7 @@ component CurveEnd inherits HorizontalLayout {
         width: 62px;
         height: 24px;
         scope: Octo.led-selected;
-        label: root.about + ", " + setting.label;
+        label: (root.about == "" ? "" : root.about + ", ") + setting.label;
         value: setting.number;
         scale: Math.max(1, setting.scale);
         decimals: setting.decimals;
