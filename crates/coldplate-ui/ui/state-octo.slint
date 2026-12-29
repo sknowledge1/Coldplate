@@ -53,6 +53,7 @@ export global Octo {
     in property <[AxisTick]> curve-x-ticks;
     in property <[int]> curve-temperatures;
     in property <[int]> curve-powers;
+    in-out property <int> auto-shape;
     in-out property <int> curve-selected: -1;
     in property <float> curve-start;
     in property <float> curve-now;
@@ -172,6 +173,7 @@ export global Octo {
     callback rename-profile(profile: int, name: string);
     callback export-settings(name: string, description: string);
     callback import-settings();
+    in-out property <bool> export-asking;
     in property <bool> import-offered;
     in property <ImportOffer> import-offer;
     in-out property <bool> import-asking;
