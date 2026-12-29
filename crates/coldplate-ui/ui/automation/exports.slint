@@ -37,10 +37,10 @@ export component ExportPage inherits Rectangle {
         VerticalLayout {
             spacing: 10px;
             Rectangle {
-                height: 220px;
+                height: Math.min(export-props.needed + 16px, 320px);
                 background: Theme.panel;
                 border-radius: Theme.radius;
-                PropList {
+                export-props := PropList {
                     x: 12px;
                     y: 8px;
                     width: Math.min(700px, parent.width - 24px);
