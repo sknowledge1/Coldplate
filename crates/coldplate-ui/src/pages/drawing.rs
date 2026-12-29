@@ -7,7 +7,7 @@ const CHARACTER: f32 = 0.52;
 pub const DEPTH: usize = 32;
 const FAR: f32 = 100_000.0;
 
-fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+pub(super) fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
 }
 

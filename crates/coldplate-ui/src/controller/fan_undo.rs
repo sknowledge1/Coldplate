@@ -1,7 +1,7 @@
 use std::time::Instant;
 
 use coldplate_engine::fan_undo::FanUndo;
-use coldplate_ipc::Request;
+use coldplate_ipc::{Request, SpeedScaleAction};
 use coldplate_proto::octo::Settings;
 
 use super::Controller;
@@ -36,8 +36,13 @@ impl Controller {
         let (Some(undo), Some(settings)) = (&self.fan_undo, &self.shown) else {
             return;
         };
-        if let Some(back) = undo.back(settings) {
-            self.change_settings(&back);
+        let Some(back) = undo.back(settings) else {
+            return;
+        };
+        let scale = undo.automatic_scale().map(str::to_string);
+        self.change_settings(&back);
+        if let Some(key) = scale {
+            self.set_speed_scale(&key, SpeedScaleAction::Automatic);
         }
     }
 }
