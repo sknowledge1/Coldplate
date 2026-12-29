@@ -2,6 +2,7 @@ import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
 import { Button, DialogKeys, FocusRing, IconButton, ListKeys, SelectableText } from "widgets.slint";
 import { PropList } from "props.slint";
+import { CodeEditor } from "overview-code.slint";
 import { Pages } from "state.slint";
 
 export component ElementSettings inherits Rectangle {
@@ -15,7 +16,7 @@ export component ElementSettings inherits Rectangle {
     frame := Rectangle {
         x: clamp(root.start-x + root.moved-x, 0px, root.width - self.width);
         y: clamp((root.height - self.height) / 2 + root.moved-y, 0px, root.height - self.height);
-        width: Math.min(root.width - 12px, 560px);
+        width: Math.min(root.width - 12px, Pages.has-code ? 1000px : 560px);
         height: Math.min(root.height - 12px, 600px);
         background: Theme.popup;
         border-color: Theme.field-border;
@@ -142,7 +143,15 @@ export component ElementSettings inherits Rectangle {
                 }
             }
 
-            PropList {
+            if Pages.code-shown: CodeEditor {
+                x: 14px;
+                y: 84px;
+                width: parent.width - 28px;
+                height: parent.height - self.y - 50px;
+                leave => { tab-keys.focus(); }
+            }
+
+            if !Pages.code-shown: PropList {
                 x: 14px;
                 y: 84px;
                 width: parent.width - 28px;

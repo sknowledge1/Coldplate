@@ -1,0 +1,156 @@
+import { Theme } from "theme.slint";
+import { Button, SelectableText } from "widgets.slint";
+import { Picker } from "props.slint";
+import { Pages } from "state.slint";
+
+export component CodeEditor inherits Rectangle {
+    callback leave();
+    property <int> example;
+    property <length> side: 150px;
+
+    function put(piece: int) {
+        root.mark(Pages.insert-code(piece, input.anchor-position-byte-offset, input.cursor-position-byte-offset));
+        input.focus();
+    }
+
+    function mark(at: int) {
+        input.set-selection-offsets(at, at);
+    }
+
+    HorizontalLayout {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: 24px;
+        spacing: 6px;
+        alignment: start;
+        Picker {
+            width: 200px;
+            label: @tr("Example");
+            choices: Pages.code-examples;
+            choice: root.example;
+            chosen(index) => { root.example = index; }
+        }
+        Button {
+            text: @tr("Load Example");
+            clicked => { Pages.load-code-example(root.example); }
+        }
+        Rectangle { width: 10px; }
+        Button {
+            text: @tr("Undo");
+            enabled: Pages.can-undo-code;
+            clicked => { root.mark(Pages.undo-code()); }
+        }
+        Button {
+            text: @tr("Redo");
+            enabled: Pages.can-redo-code;
+            clicked => { root.mark(Pages.redo-code()); }
+        }
+        Rectangle { width: 10px; }
+        Button {
+            // i18n: a button: puts layout code on lines of its own, moved in by their depth
+            text: @tr("Format Code");
+            clicked => { Pages.tidy-code(); }
+        }
+        Button {
+            text: @tr("Check Code");
+            clicked => { Pages.check-code(); }
+        }
+    }
+
+    VerticalLayout {
+        x: 0px;
+        y: 32px;
+        width: root.side;
+        height: parent.height - self.y - 44px;
+        spacing: 4px;
+        alignment: start;
+        Text {
+            text: @tr("Insert");
+            font-size: 12px;
+            color: Theme.text-dim;
+        }
+        for name[index] in Pages.code-pieces: Button {
+            width: root.side;
+            text: name;
+            clicked => { root.put(index); }
+        }
+    }
+
+    field := Rectangle {
+        x: root.side + 10px;
+        y: 32px;
+        width: parent.width - self.x;
+        height: parent.height - self.y - 44px;
+        border-width: input.has-focus ? 2px : 1px;
+        border-color: input.has-focus ? Theme.focus : Theme.field-border;
+        border-radius: 3px;
+        background: Theme.field;
+        clip: true;
+
+        view := Flickable {
+            x: 6px;
+            y: 6px;
+            width: parent.width - 12px;
+            height: parent.height - 12px;
+            interactive: false;
+            content-width: Math.max(self.width, input.preferred-width + 12px);
+            content-height: Math.max(self.height, input.preferred-height);
+
+            input := TextInput {
+                width: view.content-width;
+                height: view.content-height;
+                text <=> Pages.code;
+                font-size: 12px;
+                color: Theme.text;
+                single-line: false;
+                wrap: no-wrap;
+                selection-background-color: Theme.selection;
+                selection-foreground-color: Theme.selection-text;
+                accessible-label: @tr("Layout Code");
+                edited => { Pages.edit-code(self.text); }
+                cursor-position-changed(at) => {
+                    if at.x + view.content-x < 0px {
+                        view.content-x = Math.min(0px, 20px - at.x);
+                    } else if at.x + view.content-x > view.width - 4px {
+                        view.content-x = Math.max(view.width - view.content-width, view.width - at.x - 20px);
+                    }
+                    if at.y + view.content-y < 0px {
+                        view.content-y = -at.y;
+                    } else if at.y + 18px + view.content-y > view.height {
+                        view.content-y = Math.max(view.height - view.content-height, view.height - at.y - 18px);
+                    }
+                }
+                key-pressed(event) => {
+                    if event.text == Key.Escape {
+                        root.leave();
+                        return accept;
+                    }
+                    if event.modifiers.control && !event.modifiers.alt {
+                        if (event.text == "z" && event.modifiers.shift) || event.text == "Z" || event.text == "y" {
+                            root.mark(Pages.redo-code());
+                            return accept;
+                        }
+                        if event.text == "z" {
+                            root.mark(Pages.undo-code());
+                            return accept;
+                        }
+                    }
+                    reject
+                }
+            }
+        }
+    }
+
+    SelectableText {
+        x: field.x;
+        y: parent.height - 38px;
+        width: field.width;
+        height: 36px;
+        wrap: word-wrap;
+        text: Pages.code-answer;
+        font-size: 12px;
+        color: Pages.code-faulty ? Theme.alarm-now : Theme.text;
+        accessible-live-region: polite;
+    }
+}

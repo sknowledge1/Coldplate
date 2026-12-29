@@ -5,6 +5,7 @@ use coldplate_ipc::{InputValue, VirtualSensor};
 use roxmltree::{Document, Node as Xml};
 
 use super::drawing::Align;
+use super::layout_code::{LayoutCode, MOST_CODE};
 use super::model::{
     Band, ChartRange, ControlFace, DIAL_SWEEP, Element, Handle, LOG_CHART_REFRESH, Look, NameLook,
     NumberLook, PageDef, RING_SWEEP, RingLook, StatisticsPlace, Style, ValueLook, value_tile,
@@ -833,12 +834,20 @@ pub fn import(file: &str, known: Known) -> Result<Imported, String> {
                     Ok(read) if xaml::draws_something(&read.node) => {
                         imported.approximate += usize::from(read.approximate);
                         imported.pictures.extend(read.pictures);
-                        Look::Drawing { node: read.node }
+                        Look::Drawing {
+                            node: read.node,
+                            code: (code.len() <= MOST_CODE).then(|| LayoutCode {
+                                text: code.to_string(),
+                                size: defaults.size,
+                                colour: defaults.colour,
+                            }),
+                        }
                     }
                     _ if bound => {
                         imported.approximate += 1;
                         Look::Drawing {
                             node: value_tile(Colour::rgb(0x13_222D), 12.0, None),
+                            code: None,
                         }
                     }
                     _ => {

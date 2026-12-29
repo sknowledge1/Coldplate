@@ -488,7 +488,10 @@ fn control_item(w: &mut Writer, face: &ControlFace) {
 
 fn stand_in(element: &Element) -> String {
     let (ground, words) = match &element.look {
-        Look::Drawing { node } => {
+        Look::Drawing {
+            code: Some(code), ..
+        } => return code.text.clone(),
+        Look::Drawing { node, .. } => {
             let ground = match &node.fill {
                 Some(Paint::Solid(colour)) => *colour,
                 _ => Colour::TRANSPARENT,

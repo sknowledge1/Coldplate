@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use super::drawing::{
     Align, Compare, Condition, DEPTH, Kind, Motion, Node, Paint, Part, Track, is_default,
 };
+use super::layout_code::{LayoutCode, MOST_CODE};
 use super::palette::Colour;
 use super::ring::{self, Blend, Cap, Stop};
 
@@ -497,6 +498,8 @@ pub enum Look {
     },
     Drawing {
         node: Node,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        code: Option<LayoutCode>,
     },
     Control {
         #[serde(default)]
@@ -647,7 +650,7 @@ impl Element {
         match &mut self.look {
             Look::Value(look) => look.decimals = None,
             Look::Ring(look) => look.decimals = None,
-            Look::Drawing { node } => {
+            Look::Drawing { node, .. } => {
                 for child in &mut node.children {
                     if let Kind::Text(text) = &mut child.kind {
                         for part in &mut text.parts {
@@ -737,7 +740,18 @@ impl Element {
             Look::LogChart { refresh, .. } => {
                 *refresh = (*refresh).clamp(LOG_CHART_REFRESH.0, LOG_CHART_REFRESH.1);
             }
-            Look::Drawing { node } => return node.settle_to(depth),
+            Look::Drawing { node, code } => {
+                if code
+                    .as_ref()
+                    .is_some_and(|code| code.text.len() > MOST_CODE)
+                {
+                    *code = None;
+                }
+                if let Some(code) = code {
+                    code.size = within(code.size, 1.0, 1000.0, 22.0);
+                }
+                return node.settle_to(depth);
+            }
             Look::Control { to, face, .. } => {
                 *to = within64(*to, -1e12, 1e12, 0.0);
                 face.icon_size = within(face.icon_size, 1.0, BIG, 30.0);
@@ -789,7 +803,8 @@ impl Element {
             Look::Name(_) => tr_static("Name"),
             Look::Fan { .. } => tr_static("Fan"),
             Look::LogChart { .. } => tr_static("Saved chart"),
-            Look::Drawing { node } => match &node.kind {
+            Look::Drawing { code: Some(_), .. } => tr_static("User defined"),
+            Look::Drawing { node, .. } => match &node.kind {
                 Kind::Text(_) => tr_static("Text"),
                 Kind::Rectangle => tr_static("Rectangle"),
                 Kind::Ellipse => tr_static("Circle"),
@@ -1552,7 +1567,7 @@ pub fn starter_octo(left: f32, top: f32) -> Vec<Element> {
         }
         elements.push(element);
     };
-    let drawing = |node| Look::Drawing { node };
+    let drawing = |node| Look::Drawing { node, code: None };
 
     let flow_ring = RingLook {
         low: FLOW.0,
