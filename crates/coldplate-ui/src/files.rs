@@ -106,6 +106,12 @@ pub fn install(window: &AppWindow, controller: &Rc<RefCell<Controller>>) {
             let _ = slint::spawn_local(save_chart_picture(controller.clone(), picture));
         }
     });
+    data.on_export_log_csv({
+        let controller = Rc::downgrade(controller);
+        move || {
+            let _ = slint::spawn_local(export_log_csv(controller.clone()));
+        }
+    });
     data.on_export_source({
         let controller = Rc::downgrade(controller);
         move || {
@@ -406,6 +412,24 @@ async fn save_log_xml(controller: Weak<RefCell<Controller>>) {
             &controller,
             &trf("Cannot write {0}: {1}", &[&file.file_name(), &error]),
         );
+    }
+}
+
+async fn export_log_csv(controller: Weak<RefCell<Controller>>) {
+    let Some(save) = controller
+        .upgrade()
+        .and_then(|c| c.borrow_mut().prepare_log_csv())
+    else {
+        return;
+    };
+    let chosen = rfd::AsyncFileDialog::new()
+        .set_title(tr("Export Log as CSV"))
+        .set_file_name("coldplate-log.csv")
+        .add_filter(tr("Table"), &["csv"])
+        .save_file()
+        .await;
+    if let (Some(file), Some(controller)) = (chosen, controller.upgrade()) {
+        save(&mut controller.borrow_mut(), file.path().to_owned());
     }
 }
 

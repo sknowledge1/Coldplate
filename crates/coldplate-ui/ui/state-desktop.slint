@@ -97,6 +97,7 @@ export global Data {
     callback delete-log(index: int);
     callback clear-log(index: int);
     in property <[LogCard]> log-cards;
+    in property <[PropRow]> csv-form;
     in property <int> logs-added;
     in-out property <int> card;
     in property <PropRow> interval-times;
@@ -129,6 +130,7 @@ export global Data {
     in property <[PropRow]> source-settings;
     callback set-source-setting(key: string, value: string);
     callback export-source();
+    callback export-log-csv();
     in property <string> question;
     callback answer(yes: bool);
 

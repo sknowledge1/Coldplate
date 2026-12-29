@@ -1,5 +1,6 @@
 import { Theme } from "../theme.slint";
 import { Button, PageScroll, SelectableText } from "../widgets.slint";
+import { PropList } from "../props.slint";
 import { Data } from "../state.slint";
 import { DeleteQuestion } from "../delete-question.slint";
 import { SourcePanel } from "../source-panel.slint";
@@ -92,6 +93,17 @@ export component LogSettingsPage inherits Rectangle {
                         }
                     }
                 }
+                if card.can-export: VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: @tr("Export Log as CSV…");
+                        enabled: !card.exports;
+                        takes-focus: true;
+                        clicked => {
+                            Data.set-log-setting(index, "csv-open", "");
+                        }
+                    }
+                }
                 SelectableText {
                     horizontal-stretch: 1;
                     text: card.note;
@@ -99,6 +111,14 @@ export component LogSettingsPage inherits Rectangle {
                     color: Theme.text-dim;
                     vertical-alignment: center;
                     wrap: word-wrap;
+                }
+            }
+            if card.exports: PropList {
+                height: self.needed;
+                settings: Data.csv-form;
+                label-width: 168px;
+                set(key, value) => {
+                    Data.set-log-setting(index, key, value);
                 }
             }
         }
