@@ -227,6 +227,14 @@ impl Runtime {
         self.rounds_from = None;
     }
 
+    pub fn rounds_from(&self) -> Option<u64> {
+        self.rounds_from
+    }
+
+    pub fn go_on_from(&mut self, rounds: Option<u64>) {
+        self.rounds_from = rounds;
+    }
+
     pub fn carried_over(mut self, old: &Automation, new: &Automation) -> Self {
         let mut next = Self::new(new);
         for (index, sensor) in new.sensors.iter().enumerate() {

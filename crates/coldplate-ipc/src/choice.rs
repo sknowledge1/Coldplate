@@ -58,6 +58,7 @@ pub struct OctoRemoval {
     pub profiles: Vec<String>,
     pub global_profiles: Vec<String>,
     pub hotkeys: Vec<String>,
+    pub home_assistant: Vec<String>,
     pub pumps: Vec<u8>,
     pub actions: Vec<String>,
     pub review: String,
@@ -116,6 +117,13 @@ impl OctoRemoval {
             lines.push(trf(
                 "Those actions are still needed by: {0}.",
                 &[&needing.join(", ")],
+            ));
+        }
+        if !self.home_assistant.is_empty() {
+            // i18n: {0} is a list of names of global profiles
+            lines.push(trf(
+                "Home Assistant can no longer choose these global profiles until you allow it again: {0}",
+                &[&self.home_assistant.join(", ")],
             ));
         }
         lines.join("\n")

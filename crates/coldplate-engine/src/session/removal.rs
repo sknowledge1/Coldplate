@@ -6,7 +6,9 @@ use super::{Outcome, Session};
 use crate::profiles::{PROFILE_COUNT, ProfileStore};
 
 pub(crate) fn octo_still_here() -> String {
-    tr("This OCTO is connected. Unplug it before you remove it. Nothing was deleted.")
+    tr(
+        "This OCTO is connected, or a connected OCTO does not report which one it is. Unplug it before you remove it. Nothing was deleted.",
+    )
 }
 
 fn loads(deed: &Deed, octo: &str) -> bool {
@@ -28,11 +30,14 @@ impl Session {
         let play = &self.config.play;
         let store = ProfileStore::new(&self.folders.profiles, serial);
         let saved: Vec<_> = (1..=PROFILE_COUNT)
-            .map(|profile| (store.saved_at(profile), store.name(profile)))
+            .map(|profile| {
+                let report = store.load(profile).map_err(|error| error.to_string());
+                (report, store.name(profile))
+            })
             .collect();
         let profiles = (1..=PROFILE_COUNT)
             .zip(&saved)
-            .filter(|(_, (at, name))| at.is_some() || !name.is_empty())
+            .filter(|(_, (report, name))| *report != Ok(None) || !name.is_empty())
             .map(|(number, (_, name))| match name.as_str() {
                 // i18n: {0} is the number of a device profile without a name
                 "" => trf("Profile {0}", &[&number]),
@@ -72,6 +77,15 @@ impl Session {
             })
             .map(|one| one.name.clone())
             .collect();
+        let named = |number: u8| {
+            let name = &play.profiles.profiles[usize::from(number) - 1].name;
+            if name.is_empty() {
+                trf("Profile {0}", &[&number])
+            } else {
+                name.clone()
+            }
+        };
+        let granted = self.access_in(&self.config).map(|access| &access.profiles);
         let mut removal = OctoRemoval {
             serial: serial.to_owned(),
             description: self
@@ -81,16 +95,12 @@ impl Session {
                 .cloned()
                 .unwrap_or_default(),
             profiles,
-            global_profiles: loading
+            global_profiles: loading.iter().copied().map(named).collect(),
+            home_assistant: loading
                 .iter()
-                .map(|&number| {
-                    let name = &play.profiles.profiles[usize::from(number) - 1].name;
-                    if name.is_empty() {
-                        trf("Profile {0}", &[&number])
-                    } else {
-                        name.clone()
-                    }
-                })
+                .copied()
+                .filter(|number| granted.is_some_and(|granted| granted.contains(number)))
+                .map(named)
                 .collect(),
             hotkeys: play
                 .hotkeys
@@ -102,7 +112,16 @@ impl Session {
             actions,
             review: String::new(),
         };
-        let bytes = serde_json::to_vec(&(&removal, &saved)).unwrap_or_default();
+        let own = |deeds: &[Deed]| -> Vec<(usize, Deed)> {
+            let deeds = deeds.iter().cloned().enumerate();
+            deeds.filter(|(_, deed)| loads(deed, serial)).collect()
+        };
+        let profiles = play.profiles.profiles.iter();
+        let deeds: Vec<_> = profiles
+            .map(|profile| own(&profile.actions))
+            .chain(play.hotkeys.iter().map(|hotkey| own(&hotkey.actions)))
+            .collect();
+        let bytes = serde_json::to_vec(&(&removal, &saved, &loading, &deeds)).unwrap_or_default();
         let hash = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, &bytes);
         removal.review = hex::encode(&hash.as_ref()[..16]);
         removal
@@ -145,20 +164,28 @@ impl Session {
         for hotkey in &mut changed.play.hotkeys {
             hotkey.actions.retain(|deed| !loads(deed, serial));
         }
+        let rounds = self.runtime.rounds_from();
         if let Err(message) = self.commit_play(changed) {
             return Outcome::failed(message);
         }
+        self.runtime.go_on_from(rounds);
         self.pending_profiles.remove(serial);
-        // i18n: a line of the event log; {0} is a serial number
-        self.note(&trf("The OCTO {0} was removed from Coldplate.", &[&serial]));
-        let mut outcome = Outcome::done(vec![self.global_profiles_event(), self.hotkeys_event()]);
+        let mut outcome = Outcome::done(vec![
+            self.global_profiles_event(),
+            self.hotkeys_event(),
+            self.home_assistant_event(),
+        ]);
         if let Err(error) = ProfileStore::new(&self.folders.profiles, serial).remove() {
             // i18n: {0} says what went wrong
             let message = trf(
                 "The description and the actions of this OCTO are deleted, but not all of its device profiles: {0}",
                 &[&error],
             );
+            self.note(&message);
             outcome.reply = vec![Event::Failed { message }];
+        } else {
+            // i18n: a line of the event log; {0} is a serial number
+            self.note(&trf("The OCTO {0} was removed from Coldplate.", &[&serial]));
         }
         outcome
     }

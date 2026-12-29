@@ -142,3 +142,41 @@ fn an_octo_with_an_unfinished_save_is_not_removed() {
     assert!(refused(&ask(&mut f, &own, Some(review))));
     assert!(f.session.config.descriptions.contains_key(&own));
 }
+
+#[test]
+fn an_answer_deletes_only_the_very_actions_and_profiles_it_was_asked_about() {
+    let mut f = stored();
+    let own = octo().serial;
+    f.session.disconnected();
+    let asked = preview(&mut f, &own).review;
+    let night = |f: &mut Fixture, deeds: Vec<Deed>| {
+        f.session.config.play.profiles.profiles[2].actions = deeds;
+    };
+    let before = f.session.config.play.profiles.profiles[2].actions.clone();
+    for deeds in [
+        vec![load(4, &own), load(3, OTHER), load(4, "")],
+        vec![load(2, &own), load(2, &own), load(3, OTHER), load(4, "")],
+    ] {
+        night(&mut f, deeds);
+        assert!(refused(&ask(&mut f, &own, Some(asked.clone()))));
+    }
+    night(&mut f, before);
+    assert_eq!(preview(&mut f, &own).review, asked);
+    let store = ProfileStore::new(&f.session.folders.profiles, &own);
+    let mut report = store.load(1).unwrap().unwrap();
+    report[100] ^= 1;
+    store.save(1, &report).unwrap();
+    assert!(refused(&ask(&mut f, &own, Some(asked))));
+    assert!(f.session.config.descriptions.contains_key(&own));
+}
+
+#[test]
+fn removing_an_octo_goes_on_with_the_rounds_of_a_rule() {
+    let mut f = stored();
+    let own = octo().serial;
+    f.session.disconnected();
+    f.session.runtime.go_on_from(Some(1234));
+    let review = preview(&mut f, &own).review;
+    assert_eq!(ask(&mut f, &own, Some(review)).reply, [Event::Done]);
+    assert_eq!(f.session.runtime.rounds_from(), Some(1234));
+}

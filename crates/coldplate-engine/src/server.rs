@@ -2123,8 +2123,7 @@ impl Service {
                     false
                 };
                 if let Request::RemoveOcto { serial, .. } = &request
-                    && (self.instances.running(serial)
-                        || !matches!(Target::find(Some(serial)), Ok(None)))
+                    && (self.instances.running(serial) || !Target::absent(serial))
                 {
                     let message = crate::session::octo_still_here();
                     self.hub.reply(client, &[Event::Failed { message }]);
