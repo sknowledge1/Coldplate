@@ -31,7 +31,7 @@ pub(super) use foreign::{code_name, foreign_note};
 pub(super) struct Rgbpx {
     selected: Option<LedController>,
     panel: Option<panel::PanelEdit>,
-    override_open: Option<usize>,
+    pub(super) override_open: Option<usize>,
     draft: Option<(usize, FanOverride)>,
     linking: bool,
     link_scale: bool,
@@ -1422,7 +1422,7 @@ impl Controller {
         sync_props(&self.rgbpx.override_settings, rows);
     }
 
-    fn drafted_strip_override(&self, strip: usize) -> FanOverride {
+    pub(super) fn drafted_strip_override(&self, strip: usize) -> FanOverride {
         match &self.rgbpx.draft {
             Some((drafted, draft)) if *drafted == strip => draft.clone(),
             _ => self.strip_override(strip),
@@ -1472,7 +1472,6 @@ impl Controller {
                 if let Some(window) = self.window.upgrade() {
                     window.global::<Octo>().set_picking_override(true);
                 }
-                self.refresh_rows();
                 return;
             }
             "scale" => {
@@ -1509,7 +1508,6 @@ impl Controller {
         if let Some(window) = self.window.upgrade() {
             window.global::<Octo>().set_picking_override(false);
         }
-        self.refresh_rows();
         let Some(strip) = self.rgbpx.override_open else {
             return true;
         };

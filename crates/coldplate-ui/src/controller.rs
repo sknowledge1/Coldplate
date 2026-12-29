@@ -44,7 +44,6 @@ use coldplate_ipc::folders::Folders;
 use coldplate_ipc::i18n::{tr, tr_later, tr_static, trc, trf, trn};
 use coldplate_ipc::octo::EditReview;
 use coldplate_ipc::values::{self, NO_VALUE, ValueInfo};
-pub use coldplate_ipc::values::{host_text, measured_text};
 use coldplate_ipc::{
     AlarmRecovery, ChangedNotice, DeviceInfo, Event, FanOverride, HostSensorInfo, ProblemKind,
     Request, SensorScaling, SettingChange, SpeedScale, SpeedScaleAction, Unit, hex, is_pump,
@@ -62,8 +61,8 @@ pub use self::settings::{Design, login_choices, login_folder, own_login_files};
 use crate::chart;
 use crate::client::{Backend, Incoming};
 use crate::{
-    App, AppWindow, AxisTick, ChartData, Data, FanConfig, FanLive, FollowChoice, HostSensor, Octo,
-    Pages, Play, PlotPoint, ProfileInfo, SensorInfo, SourceChoice, Sources,
+    App, AppWindow, AxisTick, ChartData, Data, FanConfig, FanLive, FollowChoice, Octo, Pages, Play,
+    PlotPoint, ProfileInfo, SensorInfo, SourceChoice, Sources,
 };
 
 const HISTORY_LEN: usize = 900;
@@ -152,7 +151,6 @@ struct Models {
     curve_powers: Rc<VecModel<i32>>,
     sources: Rc<VecModel<SourceChoice>>,
     sensors: Rc<VecModel<SensorInfo>>,
-    host_offered: Rc<VecModel<HostSensor>>,
     other_readings: Rc<VecModel<crate::DeviceReading>>,
     other_fans: Rc<VecModel<crate::FanReadings>>,
     quadro_sources: Rc<VecModel<SourceChoice>>,
@@ -354,7 +352,6 @@ impl Controller {
             curve_powers: Rc::default(),
             sources: Rc::default(),
             sensors: Rc::default(),
-            host_offered: Rc::default(),
             other_readings: Rc::default(),
             other_fans: Rc::default(),
             quadro_sources: Rc::default(),
@@ -373,7 +370,6 @@ impl Controller {
         octo.set_curve_powers(ModelRc::from(models.curve_powers.clone()));
         octo.set_sources(ModelRc::from(models.sources.clone()));
         octo.set_sensors(ModelRc::from(models.sensors.clone()));
-        octo.set_host_sources(ModelRc::from(models.host_offered.clone()));
         window
             .global::<App>()
             .set_other_readings(ModelRc::from(models.other_readings.clone()));
@@ -574,7 +570,9 @@ impl Controller {
         connect!(c, octo, on_set_controller_speed, |this, fan, speed| this
             .set_controller_speed(fan, speed));
         connect!(c, octo, on_set_host_source, |this, sensor, id| this
-            .set_host_source(sensor, &id));
+            .choose_host_source(sensor, &id));
+        connect!(c, octo, on_remove_host_source, |this, sensor| this
+            .set_host_source(sensor, ""));
         connect!(
             c,
             octo,
@@ -3046,6 +3044,9 @@ impl Controller {
                     .and_then(Option::as_deref)
                     .unwrap_or_default()
                     .into(),
+                host_path: host.map_or_else(SharedString::new, |host| {
+                    self.value_path(&Self::host_value_id(&host.id)).into()
+                }),
                 host_name: host.map_or_else(SharedString::new, |host| host.name.as_str().into()),
                 scale: thousandths(scaling.scale),
                 shift: thousandths(scaling.offset),
@@ -3063,37 +3064,6 @@ impl Controller {
         let octo = window.global::<Octo>();
 
         self.refresh_audio_levels();
-        let host_values = self.history.back().map(|moment| moment.host.as_slice());
-        let offered: Vec<HostSensor> = self
-            .host_sensors
-            .iter()
-            .enumerate()
-            .filter(|(_, sensor)| values::offered_to_software_sensors(sensor))
-            .map(|(index, sensor)| {
-                let value = host_values.and_then(|values| values.get(index).copied().flatten());
-                let measured = !["virtual/", "input/", "state/"]
-                    .iter()
-                    .any(|prefix| sensor.id.starts_with(prefix));
-                HostSensor {
-                    id: sensor.id.as_str().into(),
-                    name: match sensor.folder.last() {
-                        // i18n: a value of the computer on its own: {0} is what it measures (a processor, a
-                        // i18n: drive, "Time"), {1} the value's name
-                        Some(hardware) => trf("{0}: {1}", &[hardware, &sensor.name]),
-                        None => sensor.name.clone(),
-                    }
-                    .into(),
-                    value: if measured {
-                        measured_text(value, &sensor.id, sensor.unit)
-                    } else {
-                        host_text(value, sensor.unit)
-                    }
-                    .into(),
-                }
-            })
-            .collect();
-        sync(&self.models.host_offered, offered);
-
         if let (Some(status), Some(settings)) = (self.latest(), &self.shown) {
             let live: Vec<FanLive> = Fan::all()
                 .map(|fan| {

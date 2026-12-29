@@ -3,7 +3,7 @@ import { Icons } from "icons.slint";
 import { Button, DialogKeys, IconButton, Numbers, SelectableText, TipLayer, Toggle } from "widgets.slint";
 import { Octo, PropRow } from "state.slint";
 import { PropLine } from "props.slint";
-import { ValueTree } from "value-tree.slint";
+import { SourcePanel } from "source-panel.slint";
 
 component Separator inherits Rectangle {
     height: 1px;
@@ -74,7 +74,7 @@ export component OverrideDialog inherits Rectangle {
             border-color: Theme.field-border;
             border-width: 1px;
             border-radius: Theme.radius;
-            DialogKeys {
+            keys := DialogKeys {
                 cancel => { dialog.close(); }
                 Rectangle {
                     y: 0px;
@@ -109,7 +109,7 @@ export component OverrideDialog inherits Rectangle {
                         width: parent.width;
                         padding: 12px;
                         spacing: 8px;
-                        if !Octo.picking-override: VerticalLayout {
+                        VerticalLayout {
                             spacing: 8px;
                             for field[index] in root.settings: VerticalLayout {
                                 spacing: 8px;
@@ -135,7 +135,7 @@ export component OverrideDialog inherits Rectangle {
                                 }
                             }
                         }
-                        if !Octo.picking-override: HorizontalLayout {
+                        HorizontalLayout {
                             spacing: 8px;
                             Rectangle {
                                 property <string> pointed: reset.hovered ? reset.text : confirm.hovered ? confirm.text : "";
@@ -174,34 +174,19 @@ export component OverrideDialog inherits Rectangle {
                                 }
                             }
                         }
-                        if Octo.picking-override: VerticalLayout {
-                            height: 330px;
-                            spacing: 6px;
-                            HorizontalLayout {
-                                height: 25px;
-                                spacing: 15px;
-                                Label {
-                                    text: @tr("Choose the value this part of the override follows");
-                                }
-
-                                keep-button := Button {
-                                    // i18n: a button: choose nothing, keep the value that is followed now
-                                    text: @tr("Keep It");
-                                    clicked => {
-                                        Octo.picking-override = false;
-                                        Octo.stop-picking-override();
-                                    }
-                                }
-
-                                Rectangle { }
-                            }
-
-                            ValueTree {
-                                mode: 8;
-                            }
-                        }
                     }
                 }
+            }
+        }
+        if Octo.picking-override: SourcePanel {
+            init => { self.focus(); }
+            room: root.width;
+            kind: "override";
+            title: @tr("Select data source");
+            chosen(id) => { Octo.pick-override(id); }
+            left => {
+                Octo.stop-picking-override();
+                keys.focus();
             }
         }
         TipLayer { }

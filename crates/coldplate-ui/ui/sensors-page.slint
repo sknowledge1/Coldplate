@@ -1,6 +1,7 @@
 import { Theme } from "theme.slint";
-import { SensorPicker } from "controller-source.slint";
-import { FieldExit, HelpButton, NumberField, TextField, UnitSlider, PageScroll, KeyFocus, PressArea, SelectableText } from "widgets.slint";
+import { Icons } from "icons.slint";
+import { SourcePanel } from "source-panel.slint";
+import { FieldExit, HelpButton, IconButton, NumberField, TextField, UnitSlider, PageScroll, KeyFocus, PressArea, SelectableText } from "widgets.slint";
 import { Octo, SensorInfo } from "state.slint";
 import { Picker } from "props.slint";
 
@@ -81,20 +82,42 @@ export component SensorTile inherits Rectangle {
     }
 }
 
-component HostPicker inherits SensorPicker {
+component HostSource inherits HorizontalLayout {
     in property <SensorInfo> sensor;
-    // i18n: no sensor of the computer feeds this software sensor
-    property <string> none: @tr("data source" => "None");
-    label: @tr("Data source");
-    compact: true;
-    vacant: root.sensor.host-id == "";
-    name: root.sensor.host-id == "" ? root.none
-        : root.sensor.host-name == "" ? @tr("Source unavailable") : root.sensor.host-name;
-    count: Octo.host-sources.length + 1;
-    name-at(index) => { return index == 0 ? root.none : Octo.host-sources[index - 1].name; }
-    value-at(index) => { return index == 0 ? "" : Octo.host-sources[index - 1].value; }
-    selected-at(index) => { return root.sensor.host-id == (index == 0 ? "" : Octo.host-sources[index - 1].id); }
-    chosen(index) => { Octo.set-host-source(root.sensor.number, index == 0 ? "" : Octo.host-sources[index - 1].id); }
+    property <bool> vacant: root.sensor.host-id == "";
+    callback choose();
+    spacing: 15px;
+    Label {
+        horizontal-stretch: root.vacant ? 0 : 1;
+        text: root.vacant ? "---"
+            : root.sensor.host-path == "" ? @tr("Source unavailable") : root.sensor.host-path;
+        wrap: root.vacant ? no-wrap : word-wrap;
+    }
+
+    VerticalLayout {
+        alignment: center;
+        IconButton {
+            width: 25px;
+            height: 25px;
+            icon: Icons.plus-circle;
+            label: @tr("Change {}", @tr("Data source"));
+            takes-focus: true;
+            clicked => { root.choose(); }
+        }
+    }
+
+    if !root.vacant: VerticalLayout {
+        alignment: center;
+        IconButton {
+            width: 25px;
+            height: 25px;
+            icon: Icons.close;
+            // i18n: a button: the software sensor no longer gets its value from the data source beside it
+            label: @tr("Take the Data Source Away");
+            takes-focus: true;
+            clicked => { Octo.remove-host-source(root.sensor.number); }
+        }
+    }
 }
 
 export component FlowSensorPickers inherits VerticalLayout {
@@ -372,15 +395,16 @@ export component SensorsPage inherits Rectangle {
                     }
                 }
                 if root.sensor.kind == 2: HorizontalLayout {
-                    alignment: start;
-                    height: 25px;
+                    alignment: root.sensor.host-id == "" ? start : stretch;
+                    min-height: 25px;
                     Label {
                         width: 150px;
                         text: @tr("Data source");
                     }
 
-                    host-picker := HostPicker {
+                    HostSource {
                         sensor: root.sensor;
+                        choose => { picker.show(); }
                     }
                 }
                 if root.sensor.kind == 2 && root.sensor.host-name != "": HorizontalLayout {
@@ -444,6 +468,22 @@ export component SensorsPage inherits Rectangle {
                     }
                 }
             }
+        }
+    }
+
+    picker := PopupWindow {
+        x: -root.absolute-position.x;
+        y: 0px;
+        width: root.absolute-position.x + root.width;
+        height: root.height;
+        close-policy: close-on-click-outside;
+        forward-focus: source-panel;
+        source-panel := SourcePanel {
+            room: root.width;
+            kind: root.sensor.number;
+            title: @tr("Select data source");
+            chosen(id) => { Octo.set-host-source(root.sensor.number, id); }
+            left => { picker.close(); }
         }
     }
 }

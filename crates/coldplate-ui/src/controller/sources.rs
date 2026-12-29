@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use coldplate_ipc::values::ValueInfo;
+use coldplate_ipc::values::{self, ValueInfo};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
 use super::{Controller, sync};
@@ -26,6 +26,7 @@ const SEPARATOR: &str = "\u{1f}";
 #[derive(Default)]
 pub(super) struct SourcePanel {
     taken: Option<Vec<String>>,
+    kind: String,
     search: String,
     toggled: HashSet<String>,
     marked: String,
@@ -76,7 +77,7 @@ fn time_place(id: &str) -> usize {
 }
 
 fn rows(
-    catalogue: &[ValueInfo],
+    catalogue: &[&ValueInfo],
     taken: &[String],
     search: &str,
     toggled: &HashSet<String>,
@@ -84,7 +85,7 @@ fn rows(
 ) -> Vec<ValueRow> {
     let mut placed: Vec<_> = catalogue
         .iter()
-        .map(|info| (place(info), info))
+        .map(|info| (place(info), *info))
         .filter(|((_, path), info)| {
             search.is_empty()
                 || info.name.to_lowercase().contains(search)
@@ -155,10 +156,49 @@ fn rows(
 }
 
 impl Controller {
+    fn host_id(&self, id: &str) -> Option<String> {
+        let id = id
+            .strip_prefix("host/")
+            .map_or_else(|| format!("{}{id}", values::STATE_PREFIX), str::to_string);
+        self.host_sensors
+            .iter()
+            .any(|sensor| sensor.id == id && values::offered_to_software_sensors(sensor))
+            .then_some(id)
+    }
+
+    pub(super) fn host_value_id(id: &str) -> String {
+        id.strip_prefix(values::STATE_PREFIX)
+            .map_or_else(|| format!("host/{id}"), str::to_string)
+    }
+
+    fn source_fits(&self, id: &str) -> bool {
+        match self.sources.kind.as_str() {
+            "override" => self
+                .override_picking()
+                .is_some_and(|part| self.override_can_follow(part, id)),
+            "log" => true,
+            _ => self.host_id(id).is_some(),
+        }
+    }
+
+    pub(super) fn choose_host_source(&mut self, sensor: i32, id: &str) {
+        if let Some(id) = self.host_id(id) {
+            self.set_host_source(sensor, &id);
+        }
+    }
+
     pub(super) fn open_source_panel(&mut self, kind: &str) {
+        self.sources.kind = kind.to_string();
         self.sources.taken = Some(match kind {
             "log" => self.log_sources(),
-            _ => Vec::new(),
+            "override" => self.override_followed().into_iter().collect(),
+            sensor => sensor
+                .parse::<usize>()
+                .ok()
+                .and_then(|sensor| self.host_sources.get(sensor.checked_sub(1)?)?.as_deref())
+                .map(Self::host_value_id)
+                .into_iter()
+                .collect(),
         });
         self.sources.search.clear();
         self.sources.toggled.clear();
@@ -199,13 +239,14 @@ impl Controller {
             return;
         };
         let panel = &self.sources;
-        let shown = rows(
-            &self.catalogue,
-            taken,
-            &panel.search,
-            &panel.toggled,
-            |info| self.value_text(info, self.reading(&info.id)),
-        );
+        let offered: Vec<&ValueInfo> = self
+            .catalogue
+            .iter()
+            .filter(|info| self.source_fits(&info.id))
+            .collect();
+        let shown = rows(&offered, taken, &panel.search, &panel.toggled, |info| {
+            self.value_text(info, self.reading(&info.id))
+        });
         let marked = shown
             .iter()
             .find(|row| !row.folder && row.id == *panel.marked);

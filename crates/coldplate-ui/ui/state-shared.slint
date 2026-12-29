@@ -88,13 +88,12 @@ export struct SensorInfo {
     limit: int,
     host-id: string,
     host-name: string,
+    host-path: string,
     scale: int,
     shift: int,
 }
 
 export struct SourceChoice { raw: int, name: string, value: string }
-
-export struct HostSensor { id: string, name: string, value: string }
 
 export struct DeviceReading { heading: string, name: string, value: string, missing: bool, hint: string }
 

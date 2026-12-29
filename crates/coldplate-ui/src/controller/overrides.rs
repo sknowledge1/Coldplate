@@ -244,7 +244,6 @@ impl Controller {
                 if let Some(window) = self.window.upgrade() {
                     window.global::<Octo>().set_picking_override(true);
                 }
-                self.refresh_rows();
                 return;
             }
             "make" => {
@@ -328,6 +327,19 @@ impl Controller {
         part.filter(|_| picking)
     }
 
+    pub(super) fn override_followed(&self) -> Option<String> {
+        let part = self.override_picking()?;
+        let over = if self.rgbpx.picking {
+            self.drafted_strip_override(self.rgbpx.override_open?)
+        } else {
+            self.drafted_override()?.1
+        };
+        let source = [over.input_source, over.output_source, over.scale_source]
+            .into_iter()
+            .nth(part)?;
+        (over.linked && !source.is_empty()).then_some(source)
+    }
+
     pub(super) fn override_can_follow(&self, part: usize, id: &str) -> bool {
         values::can_drive_override(id)
             && !reads_set_power(id, &[], &[])
@@ -342,7 +354,6 @@ impl Controller {
         if let Some(window) = self.window.upgrade() {
             window.global::<Octo>().set_picking_override(false);
         }
-        self.refresh_rows();
     }
 
     pub(super) fn pick_override(&mut self, id: &str) {
@@ -353,7 +364,6 @@ impl Controller {
         if let Some(window) = self.window.upgrade() {
             window.global::<Octo>().set_picking_override(false);
         }
-        self.refresh_rows();
         let (Some(part), Some((fan, mut over))) = (part, self.drafted_override()) else {
             return;
         };
