@@ -1,8 +1,7 @@
 use std::ops::RangeInclusive;
 
 use super::{
-    CURVE_LEN, CURVE_START, Curve, CurveFans, Group, Model, Settings, SettingsError,
-    TemperatureSource,
+    CURVE_LEN, CURVE_START, Curve, Group, Model, Settings, SettingsError, TemperatureSource,
 };
 
 pub const START_LIMITS: RangeInclusive<i16> = 0..=10_000;
@@ -47,13 +46,7 @@ impl Settings {
         curve: u16,
         hundredths: i16,
     ) -> Result<Self, SettingsError> {
-        let mut local = (0..).zip(group.outputs).filter(|(_, used)| *used);
-        let fans = match (group.aquabus.contains(&true), local.next(), local.next()) {
-            (true, ..) => CurveFans::Bus(group),
-            (false, Some((output, _)), None) => CurveFans::Single(output),
-            _ => CurveFans::Shared(group.outputs),
-        };
-        let stored = self.fan_curve(model, fans, curve)?;
+        let stored = self.fan_curve(model, group.into(), curve)?;
         if group.slots().contains(&true) {
             stored.check_start_source()?;
         }

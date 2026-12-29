@@ -21,12 +21,12 @@ one aquaero 6 PRO, **no change was ever tried on real hardware**. See [what was 
   fan. DC can stop a PWM fan or pump, and low power can stall a fan.
 - A preset, PID target or curve can drive four local fans and aquabus slots 5 to 12. Coldplate cannot tell
   what a slot drives, or see aquabus pumps and other uses of a sensor.
-- Higher temperatures can delay cooling.
-- **One fan to another curve:** set the curve up under **Controllers**, then choose it for the fan under
-  **Outputs**. An aquabus fan returns to a preset or PID controller only by undoing the last change.
-- On a virtual sensor, **Start** changes only while no fan uses the curve. What fans do without its value
-  is unknown.
-- **Names** you give stay in Coldplate, not the aquaero.
+- Higher temperatures or a cooler source can delay cooling.
+- **One fan to another curve:** set it up under **Controllers**, then choose it under **Outputs**. An aquabus
+  fan returns to a preset or PID only by undo.
+- Coldplate's virtual sensors reach a curve through a software sensor. On the aquaero's own, **Start**
+  changes only without a fan. What fans do without a value is unknown.
+- **Names** stay in Coldplate, not the aquaero.
 - Flow 2 reads zero while its input is off.
 - Preset and PID target files need the same aquaero, firmware, controller, fan and mode, targets also the
   same live source.

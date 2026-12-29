@@ -712,7 +712,8 @@ impl Session {
             | Request::SetAquaeroPointTemperature { .. }
             | Request::SetAquaeroPoint { .. }
             | Request::SetAquaeroSoftware { .. }
-            | Request::SetAquaeroStart { .. } => Outcome::failed(tr("No aquaero is available.")),
+            | Request::SetAquaeroStart { .. }
+            | Request::SetAquaeroSource { .. } => Outcome::failed(tr("No aquaero is available.")),
             Request::ReadAquaero4Names { .. } | Request::SetAquaero4Names { .. } => {
                 Outcome::failed(tr("No aquaero 4 is available."))
             }
