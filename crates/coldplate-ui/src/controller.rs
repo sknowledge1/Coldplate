@@ -114,6 +114,7 @@ enum Awaiting {
     GlobalProfile(bool),
     OctoBinding(u64),
     OctoChoice,
+    Description,
     Import,
     NameCopy,
     Settings,
@@ -585,8 +586,17 @@ impl Controller {
             Request::SetDeviceDescription {
                 description: text.to_string(),
             },
-            Awaiting::Other,
+            Awaiting::Description,
         ));
+        connect!(c, octo, on_remove_unplugged, |this| this.remove_unplugged());
+        connect!(c, octo, on_device_description_typed, |this, text| this
+            .list_description(&text));
+        connect!(c, octo, on_device_description_left, |this| {
+            let sent = |awaiting: &Awaiting| matches!(awaiting, Awaiting::Description);
+            if !this.awaiting.iter().any(sent) {
+                this.list_own_description();
+            }
+        });
         window
             .global::<crate::TextLimit>()
             .on_clip(|text, length| clip_text(&text, length).into());
@@ -1204,6 +1214,7 @@ impl Controller {
                 self.service_takes_page_values(false);
                 self.home_assistant_offered(false);
                 self.forget_requests();
+                self.device_problem = None;
                 self.forget_device();
                 self.history.clear();
                 self.set_settings_arrived(false);
@@ -1465,6 +1476,13 @@ impl Controller {
                         );
                     }
                 }
+                if let Some(device) = &device
+                    && device.serial != self.play.ui.known_serial
+                {
+                    self.play.ui.known_serial.clone_from(&device.serial);
+                    self.play.ui.known_description.clear();
+                    self.save_ui();
+                }
                 if let Some(known) = device.as_ref().map(|device| &device.name)
                     && !known.is_empty()
                     && *known != self.play.ui.known_device
@@ -1574,6 +1592,7 @@ impl Controller {
             Event::DeviceProblem { message, kind } => {
                 self.device_problem = Some((message, kind));
                 self.refresh_device_problem();
+                self.refresh_unplugged();
             }
             Event::Settings { report } => {
                 let settings =
@@ -1995,14 +2014,16 @@ impl Controller {
             }
             Event::DeviceDescription { description } => {
                 self.description = description;
+                if self.device.is_some() && self.play.ui.known_description != self.description {
+                    self.play.ui.known_description.clone_from(&self.description);
+                    self.save_ui();
+                }
                 if let Some(window) = self.window.upgrade() {
                     window
                         .global::<Octo>()
                         .set_device_description(self.description.as_str().into());
-                    window
-                        .global::<crate::App>()
-                        .set_device_description(self.description.trim().into());
                 }
+                self.list_own_description();
                 self.refresh_static();
             }
             Event::Profiles {
@@ -2193,6 +2214,11 @@ impl Controller {
             self.problem(message);
         }
         match awaiting {
+            Some(Awaiting::Description) => {
+                if failure.is_some() {
+                    self.list_own_description();
+                }
+            }
             Some(Awaiting::Volume(query)) => {
                 if let Some(message) = failure {
                     self.volume_failure(query, message);

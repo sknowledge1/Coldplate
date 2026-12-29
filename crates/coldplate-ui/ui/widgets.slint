@@ -458,6 +458,7 @@ component MoveArrows inherits HorizontalLayout {
 
 export component NavHeader inherits Rectangle {
     in property <bool> pending;
+    in property <bool> unplugged;
     in property <string> text;
     in property <string> subtitle;
     in property <bool> selected;
@@ -479,7 +480,8 @@ export component NavHeader inherits Rectangle {
     background: root.selected ? Theme.nav-selected : touch.has-hover ? Theme.nav-header-hover : Theme.nav-header;
     accessible-role: list-item;
     accessible-label: root.text;
-    accessible-description: root.pending ? @tr("Changes not saved") + " " + root.subtitle : root.subtitle;
+    // i18n: a screen reader's words for the mark beside a device whose USB cable is out
+    accessible-description: root.unplugged ? @tr("Unplugged") + " " + root.subtitle : root.pending ? @tr("Changes not saved") + " " + root.subtitle : root.subtitle;
     accessible-item-selectable: root.clickable && !root.expandable;
     accessible-item-selected: root.selected;
     accessible-expandable: root.expandable;
@@ -511,7 +513,7 @@ export component NavHeader inherits Rectangle {
     Text {
         x: 5px;
         y: root.subtitle == "" ? 13px : 6px;
-        width: parent.width - (root.sorting ? 60px : root.expandable || root.has-add ? 34px : 10px) - (root.pending ? 24px : 0px);
+        width: parent.width - (root.sorting ? 60px : root.expandable || root.has-add || root.unplugged ? 34px : 10px) - (root.pending || (root.unplugged && root.sorting) ? 24px : 0px);
         overflow: elide;
         text: root.text;
         font-size: 15px;
@@ -522,7 +524,7 @@ export component NavHeader inherits Rectangle {
     if root.subtitle != "": Text {
         x: 5px;
         y: 26px;
-        width: parent.width - (root.sorting ? 60px : root.expandable ? 34px : 10px);
+        width: parent.width - (root.sorting ? (root.unplugged ? 84px : 60px) : root.expandable || root.unplugged ? 34px : 10px);
         text: root.subtitle;
         font-size: 11px;
         color: Theme.text-dim;
@@ -537,6 +539,15 @@ export component NavHeader inherits Rectangle {
         height: 18px;
         icon: "M3 2H17L22 7V22H3Z M7 3V9H16V3Z M7 13V20H18V13Z";
         colour: Theme.accent;
+    }
+
+    if root.unplugged: Icon {
+        x: parent.width - (root.sorting ? 80px : 26px);
+        y: (parent.height - self.height) / 2;
+        width: 22px;
+        height: 22px;
+        icon: Icons.unplugged;
+        colour: Theme.text;
     }
 
     if root.expandable && !root.sorting && !root.has-add: Icon {
@@ -1541,6 +1552,7 @@ export component TextField inherits Rectangle {
     in property <string> label;
     in property <int> scope;
     callback edited(text: string);
+    callback typed(text: string);
     callback left();
     callback accepted();
     property <bool> typing;
@@ -1592,6 +1604,7 @@ export component TextField inherits Rectangle {
             }
             root.typing = true;
             root.drafted = root.scope;
+            root.typed(self.text);
             if root.live {
                 root.edited(self.text);
             }
@@ -1611,6 +1624,7 @@ export component TextField inherits Rectangle {
             if event.text == Key.Escape && !root.live && self.text != root.value {
                 root.typing = false;
                 self.text = root.value;
+                root.typed(root.value);
                 return accept;
             }
             reject
