@@ -114,6 +114,7 @@ enum Awaiting {
     GlobalProfile(bool),
     OctoBinding(u64),
     OctoChoice,
+    OctoRemoval(String),
     Description,
     Import,
     NameCopy,
@@ -2147,6 +2148,7 @@ impl Controller {
             Event::ForgetAlarmRisks { alarms, risks } => {
                 self.ask_about_alarms(alarms::AlarmWait::Forget(alarms), &risks.join("\n"));
             }
+            Event::OctoRemoval { removal } => self.ask_to_remove(&removal),
             Event::Done => self.answered(None),
             Event::Failed { message } => self.answered(Some(message)),
         }
@@ -2356,6 +2358,11 @@ impl Controller {
             }
             Some(Awaiting::Pairing) => self.pairing_settled(),
             Some(Awaiting::OctoChoice) => self.octo_choice_answered(),
+            Some(Awaiting::OctoRemoval(serial)) => {
+                if failure.is_none() {
+                    self.forget_unplugged(&serial);
+                }
+            }
             Some(Awaiting::Exports) => {
                 if failure.is_some() {
                     self.exports_refused();

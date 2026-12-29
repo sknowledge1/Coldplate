@@ -685,6 +685,7 @@ impl Session {
                 port,
                 now,
             ),
+            Request::RemoveOcto { serial, review } => self.remove_octo(&serial, review.as_deref()),
             Request::FollowAquaero { serial, replacing } => {
                 self.follow_aquaero(serial, replacing.as_deref())
             }
