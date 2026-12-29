@@ -1,0 +1,309 @@
+import { Theme } from "theme.slint";
+import { Icon, Icons } from "icons.slint";
+import { FocusRing, ListKeys, SelectableText, TextField } from "widgets.slint";
+import { SidePanel } from "side-panel.slint";
+import { GlyphButton } from "automation/parts.slint";
+import { Sources, SourceTile } from "state.slint";
+
+export component SourcePanel inherits SidePanel {
+    in property <string> kind;
+    callback chosen(id: string);
+    callback left();
+    property <bool> searching;
+    forward-focus: search-field;
+    title: @tr("Choose a Data Source");
+    // i18n: a screen reader's name for the tick that takes the marked value into the list of data sources
+    keep-label: @tr("Use This Data Source");
+    keep-ready: Sources.can-keep;
+    init => {
+        Sources.open(root.kind);
+    }
+    back => {
+        Sources.close();
+        root.left();
+    }
+    keep => {
+        root.chosen(Sources.marked);
+        root.back();
+    }
+
+    function act(index: int) {
+        if Sources.rows[index].folder {
+            Sources.toggle-folder(Sources.rows[index].id);
+        } else {
+            Sources.mark(Sources.rows[index].id);
+        }
+    }
+
+    VerticalLayout {
+        padding: 12px;
+        padding-bottom: 0px;
+        spacing: 8px;
+        HorizontalLayout {
+            height: 25px;
+            spacing: 6px;
+            Icon {
+                y: 4px;
+                width: 16px;
+                height: 16px;
+                icon: Icons.search;
+                colour: Theme.text-dim;
+            }
+            search-field := TextField {
+                horizontal-stretch: 1;
+                label: @tr("Search");
+                live: true;
+                edited(text) => {
+                    root.searching = text != "";
+                    Sources.search(text);
+                }
+                if !root.searching: Text {
+                    x: 6px;
+                    width: parent.width - 12px;
+                    height: parent.height;
+                    text: @tr("Find a value or folder");
+                    font-size: 12px;
+                    color: Theme.text-dim;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            accessible-role: list;
+            accessible-label: @tr("Values");
+            accessible-delegate-focus: Math.max(0, tree-keys.cursor);
+            accessible-item-count: Sources.rows.length;
+
+            tree-flick := Flickable {
+                interactive: false;
+                content-height: Sources.rows.length * 24px;
+                for row[index] in Sources.rows: Rectangle {
+                    property <bool> marked: !row.folder && Sources.marked == row.id;
+                    y: index * 24px;
+                    height: 24px;
+                    background: self.marked ? Theme.selection : row-touch.has-hover ? Theme.row-hover : transparent;
+                    accessible-role: list-item;
+                    accessible-label: row.value == "" ? row.name : row.name + ": " + row.value;
+                    // i18n: read out for a value that is already one of the data sources
+                    accessible-description: row.picked ? @tr("Already a data source") : "";
+                    accessible-item-index: index;
+                    accessible-item-selectable: !row.folder;
+                    accessible-item-selected: self.marked;
+                    accessible-expandable: row.folder;
+                    accessible-expanded: row.folder && row.open;
+                    accessible-action-default => {
+                        root.act(index);
+                    }
+
+                    row-touch := TouchArea {
+                        clicked => {
+                            root.act(index);
+                        }
+                    }
+                    if row.folder: Path {
+                        x: 4px + row.depth * 16px;
+                        y: 9px;
+                        width: 7px;
+                        height: 7px;
+                        commands: row.open ? "M0 0 L10 0 L5 8 Z" : "M0 0 L8 5 L0 10 Z";
+                        fill: Theme.text-dim;
+                        stroke-width: 0px;
+                    }
+                    Icon {
+                        x: 16px + row.depth * 16px;
+                        y: 4px;
+                        width: 16px;
+                        height: 16px;
+                        icon: row.folder ? Icons.folder : row.picked ? Icons.tick-circle : Icons.bars;
+                        colour: parent.marked ? Theme.selection-text : row.folder ? Theme.text : Theme.text-dim;
+                    }
+                    Text {
+                        x: 38px + row.depth * 16px;
+                        width: parent.width - self.x - (row.folder ? 10px : 110px);
+                        height: parent.height;
+                        text: row.name;
+                        font-size: 12px;
+                        color: parent.marked ? Theme.selection-text : Theme.text;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        accessible-role: none;
+                    }
+                    if !row.folder: Text {
+                        x: parent.width - 108px;
+                        width: 98px;
+                        height: parent.height;
+                        text: row.value;
+                        font-size: 12px;
+                        color: parent.marked ? Theme.selection-text : Theme.text;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        accessible-role: none;
+                    }
+                    if tree-keys.keyboard && index == tree-keys.cursor: FocusRing {
+                        gap: -2px;
+                    }
+                }
+            }
+
+            tree-keys := ListKeys {
+                count: Sources.rows.length;
+                row-height: 24px;
+                view-height: tree-flick.height;
+                viewport-y <=> tree-flick.content-y;
+                chosen(index) => {
+                    root.act(index);
+                }
+                side(by) => {
+                    if self.cursor >= 0 && self.cursor < Sources.rows.length && Sources.rows[self.cursor].folder && Sources.rows[self.cursor].open != (by > 0) {
+                        Sources.toggle-folder(Sources.rows[self.cursor].id);
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component SourceTiles inherits Rectangle {
+    in property <[SourceTile]> tiles;
+    callback add();
+    callback remove(id: string);
+    property <int> across: Math.max(1, Math.floor((root.width - 12px) / 210px));
+    property <length> pitch: (root.width - 12px) / root.across;
+
+    function take-away(index: int, by-keys: bool) {
+        let last = root.tiles.length == 1;
+        root.remove(root.tiles[index].id);
+        if last {
+            add-source.focus();
+        } else if by-keys {
+            tile-keys.move(tile-keys.cursor);
+        }
+    }
+
+    SelectableText {
+        x: 12px;
+        y: 8px;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        text: @tr("Data Sources");
+        font-size: 13px;
+        color: Theme.text;
+    }
+    add-source := GlyphButton {
+        x: parent.width - 36px;
+        y: 4px;
+        width: 24px;
+        height: 24px;
+        border-radius: 12px;
+        glyph: Icons.plus;
+        glyph-size: 17px;
+        label: @tr("Add a Data Source");
+        takes-focus: true;
+        clicked => {
+            root.add();
+        }
+    }
+
+    Rectangle {
+        x: 12px;
+        y: 34px;
+        width: parent.width - 12px;
+        height: parent.height - 42px;
+        accessible-role: list;
+        accessible-label: @tr("Data Sources");
+        accessible-delegate-focus: Math.max(0, tile-keys.cursor);
+
+        tile-flick := Flickable {
+            interactive: false;
+            content-height: Math.ceil(root.tiles.length / root.across) * 64px;
+            for tile[index] in root.tiles: Rectangle {
+                x: Math.mod(index, root.across) * root.pitch;
+                y: Math.floor(index / root.across) * 64px;
+                width: root.pitch - 12px;
+                height: 56px;
+                border-radius: 3px;
+                background: Theme.tile;
+                accessible-role: list-item;
+                accessible-label: tile.name;
+                accessible-description: tile.missing ? missing.text : tile.device + ", " + tile.path;
+                Text {
+                    x: 8px;
+                    y: 6px;
+                    width: parent.width - 38px;
+                    text: tile.name;
+                    font-size: 12px;
+                    color: Theme.text;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+                Text {
+                    x: 8px;
+                    y: 23px;
+                    width: parent.width - 16px;
+                    text: tile.device;
+                    font-size: 10px;
+                    color: Theme.text-dim;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+                missing := Text {
+                    x: 8px;
+                    y: tile.missing ? 26px : 37px;
+                    width: parent.width - 16px;
+                    // i18n: on a data source of a log whose sensor or device is not there at the moment; the log keeps it
+                    text: tile.missing ? @tr("This value is not there now") : tile.path;
+                    font-size: 10px;
+                    color: tile.missing ? Theme.warning : Theme.text-dim;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+                remove-touch := TouchArea {
+                    x: parent.width - 28px;
+                    y: 0px;
+                    width: 28px;
+                    height: 26px;
+                    accessible-role: button;
+                    // i18n: a screen reader's name for the × on a data source; {} is its name
+                    accessible-label: @tr("Remove {}", tile.name);
+                    accessible-action-default => {
+                        root.take-away(index, false);
+                    }
+                    clicked => {
+                        root.take-away(index, false);
+                    }
+                    Icon {
+                        x: 6px;
+                        y: 5px;
+                        width: 16px;
+                        height: 16px;
+                        icon: Icons.close;
+                        colour: remove-touch.has-hover ? Theme.bright : Theme.text-dim;
+                    }
+                }
+                if tile-keys.keyboard && index == tile-keys.cursor: FocusRing {
+                    gap: -2px;
+                }
+            }
+        }
+
+        tile-keys := ListKeys {
+            count: root.tiles.length;
+            columns: root.across;
+            row-height: 64px;
+            view-height: tile-flick.height;
+            viewport-y <=> tile-flick.content-y;
+            capture-key-pressed(event) => {
+                if event.text == Key.Delete && self.cursor >= 0 && self.cursor < root.tiles.length {
+                    root.take-away(self.cursor, true);
+                    return accept;
+                }
+                reject
+            }
+        }
+    }
+}

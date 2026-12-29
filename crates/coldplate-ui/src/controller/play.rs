@@ -17,6 +17,7 @@ use super::props::{
     number_row, picker_row, switch_row, text_row, value_row,
 };
 use super::settings::UiSettings;
+use super::times::{RUN_AFTER, RUN_AGAIN, RUN_LIMIT, time_row, unnamed};
 use super::{Awaiting, Controller, sync, sync_props};
 use crate::pages::palette::Colour;
 use crate::pages::{page_import, sensor_import};
@@ -2483,36 +2484,30 @@ impl Controller {
                 "In texts, {value} stands for the number at the trigger and {name} for the title.",
             )));
         }
-        rows.push(number_row(
+        rows.push(time_row(
             "delay",
-            // i18n: the label of a number of seconds; "s" is the unit
-            &tr("Wait before running, s"),
-            f64::from(action.delay),
-            1,
-            0,
-            (0.0, 86_400.0),
+            // i18n: the label of a span of time: how long an output action waits before it runs
+            &tr("Delay output for"),
+            u64::from(action.delay),
+            &unnamed(&RUN_AFTER),
         ));
-        rows.push(number_row(
+        rows.push(time_row(
             "limit",
-            // i18n: the label of a number of seconds; "s" is the unit
-            &tr("At most once every, s"),
-            f64::from(action.limit),
-            1,
-            0,
-            (0.0, 86_400.0),
+            // i18n: the label of a span of time: an output action runs at most once in it
+            &tr("Limit output interval"),
+            u64::from(action.limit),
+            &unnamed(&RUN_LIMIT),
         ));
-        rows.push(number_row(
-            "repeat",
-            // i18n: the label of a number of seconds; "s" is the unit
-            &tr("Run again every, s"),
-            f64::from(action.repeat),
-            1,
-            0,
-            (0.0, 86_400.0),
-        ));
-        rows.push(note_row(&tr(
-            "0 switches a time off: no delay, no limit, no repeat.",
-        )));
+        // i18n: a switch: whether an output action runs again while its condition holds
+        rows.push(switch_row("again", &tr("Repeat output"), action.repeat > 0));
+        if action.repeat > 0 {
+            rows.push(time_row(
+                "repeat",
+                &tr("Interval"),
+                u64::from(action.repeat),
+                &unnamed(&RUN_AGAIN),
+            ));
+        }
         rows.push(switch_row("log", &tr("Note each run"), action.log));
     }
 
@@ -2696,6 +2691,19 @@ impl Controller {
         };
         let number = text.trim().parse::<f64>().ok();
         let choice = text.trim().parse::<usize>().ok();
+        let time = match key {
+            "delay" => Some(unnamed(&RUN_AFTER)),
+            "limit" => Some(unnamed(&RUN_LIMIT)),
+            "repeat" => Some(unnamed(&RUN_AGAIN)),
+            _ => None,
+        };
+        let time = match time {
+            Some(presets) => match self.time_set(text, &presets, (0, 86_400)) {
+                Some(time) => time as u32,
+                None => return,
+            },
+            None => 0,
+        };
         let mail: Vec<String> = self
             .play
             .accounts
@@ -2763,9 +2771,10 @@ impl Controller {
                 }
                 action.name = name;
             }
-            ("delay", _) => action.delay = seconds(action.delay),
-            ("limit", _) => action.limit = seconds(action.limit),
-            ("repeat", _) => action.repeat = seconds(action.repeat),
+            ("delay", _) => action.delay = time,
+            ("limit", _) => action.limit = time,
+            ("repeat", _) => action.repeat = time,
+            ("again", _) => action.repeat = if text == "1" { 60 } else { 0 },
             ("log", _) => action.log = text == "1",
             ("category", _) => {
                 if let Some(category) = choice.and_then(|choice| Category::ALL.get(choice)) {

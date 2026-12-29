@@ -8,9 +8,10 @@ use super::super::props::{
     button_row, colour_row, heading_row, icon_chosen, icon_row, marked_heading_row, note_row,
     number_row, picker_row, switch_row, text_row,
 };
+use super::super::times::{time_row, unnamed};
 use super::super::{Awaiting, Controller, sync, sync_props};
 use super::deeds::{change_deeds, deed_rows};
-use super::rules::{clock_text, days_text, inner, presets_row};
+use super::rules::{clock_text, days_text, inner};
 use crate::pages::palette::Colour;
 use crate::{Play, ProfileRow};
 
@@ -357,15 +358,11 @@ impl Controller {
                             ),
                         ];
                         for (what, label, seconds, presets) in times {
-                            rules.push(text_row(
+                            rules.push(time_row(
                                 &key(what),
                                 &inner(&label),
-                                &coldplate_ipc::play::duration_text(u64::from(seconds)),
-                            ));
-                            rules.push(presets_row(
-                                &key(&format!("{what}-preset")),
-                                presets,
-                                seconds,
+                                u64::from(seconds),
+                                &unnamed(presets),
                             ));
                         }
                         rules.push(note_row(&tr(

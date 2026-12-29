@@ -19,6 +19,7 @@ use super::props::{
     button_row, buttons_row, choice_row, colour_row, heading_row, note_row, number_row, picker_row,
     refusing, switch_row, text_row,
 };
+use super::times::time_row;
 use super::{Awaiting, Controller, VISIBLE_SAMPLES, sync, sync_props};
 use crate::chart;
 use crate::logchart::{
@@ -26,7 +27,9 @@ use crate::logchart::{
 };
 use crate::pages::drawing::{self, Align, Brush, Motion, Shape};
 use crate::pages::palette::Colour;
-use crate::{AxisTick, ChartData, ChartMark, Data, ItemRow, LogLine, Prim, PropRow, ValueRow};
+use crate::{
+    AxisTick, ChartData, ChartMark, Data, ItemRow, LogLine, Prim, PropRow, SourceTile, ValueRow,
+};
 
 mod health;
 
@@ -44,23 +47,21 @@ const LIGHT_LINE_COLOURS: [u32; 10] = [
 ];
 const HOUR: u64 = 3600;
 const DAY: u64 = 86_400;
-const KEEP: [(u64, &str); 7] = [
-    // i18n: a choice after "Delete data after": the data is never deleted
-    (0, tr_later("Never")),
-    // i18n: a choice after "Delete data after"
+const KEEP: [(u64, &str); 6] = [
+    // i18n: a choice of how long a log keeps its data
     (HOUR, tr_later("1 hour")),
-    // i18n: a choice after "Delete data after"
+    // i18n: a choice of how long a log keeps its data
     (12 * HOUR, tr_later("12 hours")),
-    // i18n: a choice after "Delete data after"
+    // i18n: a choice of how long a log keeps its data
     (DAY, tr_later("1 day")),
-    // i18n: a choice after "Delete data after": 30 days
+    // i18n: a choice of how long a log keeps its data: 30 days
     (30 * DAY, tr_later("1 month")),
-    // i18n: a choice after "Delete data after": 182 days
+    // i18n: a choice of how long a log keeps its data: 182 days
     (182 * DAY, tr_later("6 months")),
-    // i18n: a choice after "Delete data after": 365 days
+    // i18n: a choice of how long a log keeps its data: 365 days
     (365 * DAY, tr_later("1 year")),
 ];
-const INTERVALS: [(u32, &str); 6] = [
+const INTERVALS: [(u64, &str); 6] = [
     // i18n: a choice of how often a log is written
     (1, tr_later("every second")),
     // i18n: a choice of how often a log is written
@@ -223,6 +224,7 @@ pub(super) struct DataState {
     log_rows: Rc<VecModel<ItemRow>>,
     export_rows: Rc<VecModel<ItemRow>>,
     log_settings: Rc<VecModel<PropRow>>,
+    log_tiles: Rc<VecModel<SourceTile>>,
     export_settings: Rc<VecModel<PropRow>>,
     chart_prims: Rc<VecModel<Prim>>,
     marks_model: Rc<VecModel<ChartMark>>,
@@ -377,6 +379,7 @@ impl DataState {
             log_rows: Rc::default(),
             export_rows: Rc::default(),
             log_settings: Rc::default(),
+            log_tiles: Rc::default(),
             export_settings: Rc::default(),
             chart_prims: Rc::default(),
             marks_model: Rc::default(),
@@ -394,6 +397,7 @@ impl DataState {
         data.set_logs(ModelRc::from(state.log_rows.clone()));
         data.set_exports(ModelRc::from(state.export_rows.clone()));
         data.set_log_settings(ModelRc::from(state.log_settings.clone()));
+        data.set_log_tiles(ModelRc::from(state.log_tiles.clone()));
         data.set_export_settings(ModelRc::from(state.export_settings.clone()));
         data.set_chart_prims(ModelRc::from(state.chart_prims.clone()));
         data.set_marks(ModelRc::from(state.marks_model.clone()));
@@ -511,9 +515,6 @@ impl Controller {
     pub(super) fn refresh_rows(&mut self) {
         self.data.drives = self.health_rows();
         let search = &self.data.search;
-        let logged: &[String] = self
-            .selected_log()
-            .map_or(&[], |index| &self.data.logs[index].log.values);
         let exported: &[String] = self
             .selected_export()
             .map_or(&[], |index| &self.data.exports[index].values);
@@ -597,7 +598,6 @@ impl Controller {
                         self.value_text(info, self.reading(&info.id))
                     }
                     .into(),
-                    logged: logged.contains(&info.id),
                     exported: exported.contains(&info.id),
                     fan: (info.id.starts_with("octo/fan")
                         || super::aquaero::slot(&info.id)
@@ -609,6 +609,8 @@ impl Controller {
             }
         }
         sync(&self.data.rows, rows);
+        sync(&self.data.log_tiles, self.source_tiles(&self.log_sources()));
+        self.refresh_source_panel();
     }
 
     pub(super) fn select_value(&mut self, id: &str) {
@@ -785,42 +787,28 @@ impl Controller {
         if let Some(index) = self.selected_log() {
             let state = &self.data.logs[index];
             let log = &state.log;
-            let intervals: Vec<(u64, &str)> = INTERVALS
-                .iter()
-                .map(|&(seconds, name)| (u64::from(seconds), name))
-                .collect();
-            let (every, every_chosen) = span_choices(&intervals, u64::from(log.interval));
-            let every: Vec<&str> = every.iter().map(String::as_str).collect();
-            let (keep, keep_chosen) = span_choices(&KEEP, log.keep_seconds);
-            let keep: Vec<&str> = keep.iter().map(String::as_str).collect();
             settings.push(text_row("name", &tr("Name"), &log.name));
             settings.push(switch_row("active", &tr("Log data"), log.active));
-            settings.push(picker_row(
+            settings.push(time_row(
                 "interval",
                 // i18n: stands below "Log data" and carries it on
                 &tr("with interval"),
-                &every,
-                every_chosen,
+                u64::from(log.interval),
+                &INTERVALS,
             ));
-            settings.push(text_row(
-                "interval-span",
-                // i18n: a field for any interval, typed with units: d days, h hours, m minutes, s seconds
-                &tr("any, 1s to 1h"),
-                &duration_text(u64::from(log.interval)),
-            ));
-            settings.push(picker_row(
-                "keep",
-                &tr("Delete data after"),
-                &keep,
-                keep_chosen,
+            settings.push(switch_row(
+                "delete",
+                // i18n: a switch: whether a log drops its readings once they reach the age set below
+                &tr("Delete data automatically"),
+                log.keep_seconds > 0,
             ));
             if log.keep_seconds > 0 {
-                settings.push(text_row(
-                    "keep-span",
-                    // i18n: a field for any time to keep data, typed with units: d days, h hours,
-                    // i18n: m minutes, s seconds
-                    &tr("any, 1h to 1000d"),
-                    &duration_text(log.keep_seconds),
+                settings.push(time_row(
+                    "keep",
+                    // i18n: stands below "Delete data automatically" and carries it on
+                    &tr("delete after"),
+                    log.keep_seconds,
+                    &KEEP,
                 ));
             }
             settings.push(note_row(&match state.since {
@@ -934,6 +922,17 @@ impl Controller {
         let Some(index) = self.selected_log() else {
             return;
         };
+        let time = match key {
+            "interval" => {
+                let (shortest, longest) = LOG_INTERVAL;
+                self.time_set(text, &INTERVALS, (shortest.into(), longest.into()))
+            }
+            "keep" => self.time_set(text, &KEEP, LOG_KEEP),
+            _ => None,
+        };
+        if time.is_none() && matches!(key, "interval" | "keep") {
+            return;
+        }
         let log = &mut self.data.logs[index].log;
         match key {
             "name" => {
@@ -945,56 +944,43 @@ impl Controller {
             }
             "active" => log.active = text == "1",
             "interval" => {
-                let Some(&(seconds, _)) = text
-                    .parse::<usize>()
-                    .ok()
-                    .and_then(|choice| INTERVALS.get(choice))
-                else {
-                    return;
-                };
-                log.interval = seconds;
+                if let Some(seconds) = time {
+                    log.interval = seconds as u32;
+                }
             }
-            "interval-span" => {
-                let Some(seconds) = duration_of(text) else {
-                    self.refresh_logs();
-                    return;
-                };
-                let (shortest, longest) = LOG_INTERVAL;
-                log.interval = seconds.clamp(u64::from(shortest), u64::from(longest)) as u32;
-            }
+            "delete" => log.keep_seconds = if text == "1" { DAY } else { 0 },
             "keep" => {
-                let Some(&(seconds, _)) = text
-                    .parse::<usize>()
-                    .ok()
-                    .and_then(|choice| KEEP.get(choice))
-                else {
-                    return;
-                };
-                log.keep_seconds = seconds;
-            }
-            "keep-span" => {
-                let Some(seconds) = duration_of(text) else {
-                    self.refresh_logs();
-                    return;
-                };
-                log.keep_seconds = seconds.clamp(LOG_KEEP.0, LOG_KEEP.1);
+                if let Some(seconds) = time {
+                    log.keep_seconds = seconds;
+                }
             }
             _ => return,
         }
         self.send_logs();
     }
 
-    pub(super) fn toggle_logged(&mut self, id: &str) {
+    pub(super) fn log_sources(&self) -> Vec<String> {
+        self.selected_log()
+            .map(|index| self.data.logs[index].log.values.clone())
+            .unwrap_or_default()
+    }
+
+    pub(super) fn add_logged(&mut self, id: &str) {
         let Some(index) = self.selected_log() else {
             return;
         };
         let values = &mut self.data.logs[index].log.values;
-        match values.iter().position(|value| value == id) {
-            Some(position) => {
-                values.remove(position);
-            }
-            None => values.push(id.to_string()),
+        if !values.iter().any(|value| value == id) {
+            values.push(id.to_string());
+            self.send_logs();
         }
+    }
+
+    pub(super) fn remove_logged(&mut self, id: &str) {
+        let Some(index) = self.selected_log() else {
+            return;
+        };
+        self.data.logs[index].log.values.retain(|value| value != id);
         self.send_logs();
     }
 
@@ -2580,13 +2566,11 @@ impl Controller {
                     )));
                 }
             }
-            settings.push(number_row(
+            settings.push(time_row(
                 "interval",
-                &tr("Interval (seconds)"),
-                f64::from(export.interval),
-                1,
-                0,
-                (1.0, 3600.0),
+                &tr("Interval"),
+                u64::from(export.interval),
+                &INTERVALS,
             ));
             let sharing = self
                 .data
@@ -2683,6 +2667,9 @@ impl Controller {
         } else {
             None
         };
+        let interval = (key == "interval")
+            .then(|| self.time_set(text, &INTERVALS, (1, 3600)))
+            .flatten();
         let mut others = self.data.exports.clone();
         others.remove(index);
         let export = &mut self.data.exports[index];
@@ -2733,9 +2720,10 @@ impl Controller {
             }
             "path" => export.path = text.trim().chars().take(1000).collect(),
             "interval" => {
-                export.interval = text
-                    .parse::<f64>()
-                    .map_or(export.interval, |seconds| seconds.clamp(1.0, 3600.0) as u32);
+                let Some(seconds) = interval else {
+                    return;
+                };
+                export.interval = seconds as u32;
             }
             _ => return,
         }
