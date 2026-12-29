@@ -787,7 +787,7 @@ fn properties(
                 .unwrap_or(0);
             let names: Vec<&str> = Style::ALL.iter().map(|style| style.name()).collect();
             rows.push(heading_row(&tr("Display")));
-            rows.push(choice_row("style", &tr("Style"), &names, style));
+            rows.push(picker_row("style", &tr("Style"), &names, style));
             rows.push(switch_row(
                 "show-title",
                 &tr("Show the name"),
@@ -1648,7 +1648,15 @@ fn new_element(kind: i32, value: &str, colour: Colour) -> Option<Element> {
             })
         }),
         3 => ((430.0, 210.0), Look::Fan { colour }),
-        7 => ((150.0, 50.0), Look::Number(NumberLook::default())),
+        7 => (
+            (150.0, 50.0),
+            Look::Number(NumberLook {
+                decimals: Some(1),
+                size: 22.0,
+                down: Align::Start,
+                ..NumberLook::default()
+            }),
+        ),
         8 => ((150.0, 50.0), Look::Name(NameLook::default())),
         20 => (
             (200.0, 40.0),

@@ -175,7 +175,7 @@ export component OverviewPage inherits Rectangle {
     property <bool> with-bars: !root.desktop-mode && !root.shown-on-desktop;
     property <length> free-width: root.width - root.panel-width;
     property <bool> filled: Pages.elements.length > 0;
-    property <length> page-right: Math.max(Pages.right-edge, root.arranging && root.filled ? root.editing-width : 0px);
+    property <length> page-right: root.arranging && root.filled ? Math.max(Pages.right-edge + root.plus-room, root.editing-width) : Pages.right-edge;
     property <length> page-bottom: Math.max(Pages.bottom-edge, root.arranging && root.filled ? root.editing-height : 0px);
     property <bool> bar-below: root.with-bars && (root.page-right > root.free-width || (root.page-bottom > root.height && root.page-right > root.free-width - root.bar-height));
     property <bool> bar-beside: root.with-bars && (root.page-bottom > root.height || (root.page-right > root.free-width && root.page-bottom > root.height - root.bar-height));
@@ -203,7 +203,14 @@ export component OverviewPage inherits Rectangle {
     changed added => {
         root.reveal(Pages.elements[Pages.selected]);
     }
+    property <bool> settings-open: root.arranging && Pages.settings-open;
+    changed settings-open => {
+        if self.settings-open && Pages.selected-count == 1 {
+            root.reveal(Pages.elements[Pages.selected]);
+        }
+    }
     property <length> bar-height: 16px;
+    property <length> plus-room: 60px;
     property <length> editing-width: 3400px;
     property <length> editing-height: 2200px;
     function scroll-to(x: length, y: length) {
@@ -255,6 +262,10 @@ export component OverviewPage inherits Rectangle {
         }
         if Pages.selected-count == 0 {
             return reject;
+        }
+        if event.text == Key.Return && Pages.selected-count == 1 && !event.modifiers.control && !event.modifiers.shift {
+            Pages.settings-open = true;
+            return accept;
         }
         if event.text == Key.Delete {
             Pages.delete-selected();
