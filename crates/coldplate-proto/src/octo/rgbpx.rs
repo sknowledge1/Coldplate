@@ -848,14 +848,9 @@ impl LedRecord {
             (minimum + first).div_euclid(2)
         };
         self.parameters[limits.first] = halfway as i16;
-        let first = limits.first_colour + 1;
-        let end = (limits.first_colour + count + 1).min(COLOUR_COUNT - 1);
+        let first = limits.first_colour;
+        let end = (first + count + 1).min(COLOUR_COUNT - 1);
         self.colours.copy_within(first..end, first + 1);
-        self.colours[first] = if gradient {
-            self.colours[limits.first_colour]
-        } else {
-            Hsv::RED
-        };
         self.parameters[limits.count] = (count + 1) as i16;
         if gradient {
             let last = limits.first + count;
@@ -877,7 +872,7 @@ impl LedRecord {
         }
         self.parameters
             .copy_within(limits.first + 1..limits.first + count, limits.first);
-        let first = limits.first_colour + 1;
+        let first = limits.first_colour;
         let end = (limits.first_colour + count + 1).min(COLOUR_COUNT);
         self.colours.copy_within(first + 1..end, first);
         self.parameters[limits.count] = (count - 1) as i16;
@@ -1021,6 +1016,32 @@ mod tests {
     }
 
     #[test]
+    fn a_limit_added_and_taken_away_again_leaves_every_colour() {
+        for effect in [Effect::ColourSwitch, Effect::BarGraph, Effect::SoundBars] {
+            let mut record = effect.defaults(0, 0, 15);
+            let (limits, count) = record.limit_count().unwrap();
+            let parts = limits.first_colour..=limits.first_colour + count;
+            for index in parts.clone() {
+                record.colours[index] = Hsv {
+                    hue: 200 * (index as u16 + 1),
+                    saturation: 200,
+                    value: 150,
+                };
+            }
+            let before = record.clone();
+            assert!(record.add_limit());
+            assert_eq!(
+                record.colours[limits.first_colour],
+                record.colours[limits.first_colour + 1]
+            );
+            assert!(record.remove_limit());
+            assert_eq!(&record.colours[parts.clone()], &before.colours[parts]);
+            let used = limits.first..limits.first + count;
+            assert_eq!(&record.parameters[used.clone()], &before.parameters[used]);
+        }
+    }
+
+    #[test]
     fn a_gradient_limit_is_added_and_taken_away_as_aqdctl_recorded() {
         let mut gradient = Effect::ColourGradient.defaults(0, 0, 15);
         let b = gradient.colours[5];
@@ -1041,6 +1062,28 @@ mod tests {
         assert!(gradient.add_limit());
         assert_eq!(&gradient.parameters[3..7], &[3, 194, 388, 775]);
         assert_eq!(&gradient.colours[2..], &[a, a, a, b]);
+    }
+
+    #[test]
+    fn taking_a_gradient_limit_away_drops_the_first_limit_and_colour_as_recorded() {
+        let mut gradient = Effect::ColourGradient.defaults(0, 0, 15);
+        let colour = |hue, saturation| Hsv {
+            hue,
+            saturation,
+            value: 255,
+        };
+        let (r, g, b, w) = (Hsv::RED, colour(512, 255), colour(1024, 255), colour(0, 0));
+        gradient.parameters[3..7].copy_from_slice(&[3, 250, 500, 750]);
+        gradient.colours[2..].copy_from_slice(&[r, g, b, w]);
+        assert!(gradient.remove_limit());
+        assert_eq!(&gradient.parameters[3..7], &[2, 500, 750, 750]);
+        assert_eq!(&gradient.colours[2..], &[g, b, w, w]);
+        assert!(gradient.remove_limit());
+        assert_eq!(&gradient.parameters[3..7], &[1, 750, 750, 750]);
+        assert_eq!(&gradient.colours[2..], &[b, w, w, w]);
+        assert!(gradient.add_limit());
+        assert_eq!(&gradient.parameters[3..7], &[2, 375, 750, 750]);
+        assert_eq!(&gradient.colours[2..], &[b, b, w, w]);
     }
 
     #[test]

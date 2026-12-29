@@ -532,7 +532,7 @@ export component AutoCurve inherits VerticalLayout {
         root.to = Math.clamp(root.setup.temperatures[last], root.from + 100, 11000);
         root.low = Math.clamp(root.setup.powers[0], 0, 10000);
         root.high = Math.clamp(root.setup.powers[last], 0, 10000);
-        root.shape = Numbers.curve-shape(root.setup.temperatures, root.setup.powers);
+        root.shape = Numbers.curve-shape(root.setup.temperatures, root.setup.powers, 0);
     }
     function changed-curve() {
         root.make(root.from, root.to, root.low, root.high, root.shape);

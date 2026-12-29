@@ -6,6 +6,7 @@ import { SensorsPage } from "sensors-page.slint";
 import { AlarmsPage } from "alarms-page.slint";
 import { ProfilesPage } from "profiles-page.slint";
 import { SystemPage } from "system-page.slint";
+import { ExportDialog, ImportDialog } from "transfer-dialogs.slint";
 import { RgbpxPage } from "rgbpx-page.slint";
 import { OverviewPage } from "overview-page.slint";
 import { QuickViewPage } from "quick-view-page.slint";
@@ -1452,6 +1453,20 @@ export component AppWindow inherits Window {
                             App.dismiss-problem();
                         }
                     }
+                }
+
+                if root.page == Page.system && Octo.connected && Octo.export-asking: ExportDialog {
+                    x: -parent.absolute-position.x;
+                    y: -parent.absolute-position.y;
+                    width: root.width;
+                    height: root.height;
+                }
+
+                if root.page == Page.system && Octo.connected && Octo.import-offered: ImportDialog {
+                    x: -parent.absolute-position.x;
+                    y: -parent.absolute-position.y;
+                    width: root.width;
+                    height: root.height;
                 }
 
                 if Octo.alarm-question != "": DialogKeys {

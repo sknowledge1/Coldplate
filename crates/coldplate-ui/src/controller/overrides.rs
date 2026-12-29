@@ -5,9 +5,7 @@ use coldplate_ipc::{FanOverride, Request};
 use coldplate_proto::octo::NameSlot;
 use slint::ComponentHandle;
 
-use super::props::{
-    button_row, note_row, number_row, picker_row, refusing, scale_row, switch_row, value_row,
-};
+use super::props::{linked_row, note_row, number_row, picker_row, refusing, scale_row, switch_row};
 use super::{Awaiting, Controller, sync_props};
 use crate::Octo;
 
@@ -158,16 +156,12 @@ impl Controller {
             for (((part, take_away), source), key) in
                 PARTS.iter().zip(TAKE_AWAY).zip(sources).zip(keys)
             {
-                let name = if source.is_empty() {
-                    "---".to_string()
-                } else {
-                    self.info(source)
-                        .map_or_else(|| source.clone(), |info| info.title.clone())
-                };
-                rows.push(value_row(&format!("{key}-source"), &tr(part), &name));
-                if !source.is_empty() {
-                    rows.push(button_row(&format!("{key}-clear"), &tr(take_away)));
-                }
+                rows.push(linked_row(
+                    &format!("{key}-source"),
+                    &tr(part),
+                    &self.value_path(source),
+                    &tr(take_away),
+                ));
             }
         } else {
             rows.push(refusing(number_row(
@@ -238,9 +232,9 @@ impl Controller {
                 return;
             }
             "source" => over.linked = text == "1",
-            "input-clear" => over.input_source.clear(),
-            "output-clear" => over.output_source.clear(),
-            "scale-clear" => over.scale_source.clear(),
+            "input-source" if text == "remove" => over.input_source.clear(),
+            "output-source" if text == "remove" => over.output_source.clear(),
+            "scale-source" if text == "remove" => over.scale_source.clear(),
             "reset" => over = FanOverride::default(),
             "input-source" | "output-source" | "scale-source" => {
                 self.rgbpx.picking = false;
@@ -307,6 +301,18 @@ impl Controller {
             Awaiting::Override(fan),
         );
         self.refresh_override_settings();
+    }
+
+    pub(super) fn value_path(&self, id: &str) -> String {
+        self.info(id).map_or_else(
+            || id.to_string(),
+            |info| {
+                let computer = tr("This computer");
+                let folders = info.path.iter().filter(|folder| **folder != computer);
+                let parts: Vec<&str> = folders.chain([&info.name]).map(String::as_str).collect();
+                parts.join("/")
+            },
+        )
     }
 
     pub(super) fn override_picking(&self) -> Option<usize> {

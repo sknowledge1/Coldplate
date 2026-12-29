@@ -1238,7 +1238,8 @@ export global Numbers {
     pure callback typed(text: string, scale: int, decimals: int, minimum: int, maximum: int, refuse: bool) -> TypedNumber;
     pure callback brightness-byte(percent: float) -> int;
     pure callback hex(colour: color) -> string;
-    pure callback curve-shape(temperatures: [int], powers: [int]) -> int;
+    pure callback whole-hex(text: string) -> string;
+    pure callback curve-shape(temperatures: [int], powers: [int], otherwise: int) -> int;
     property <int> refusals;
     property <int> before-press;
     out property <bool> refused-by-press: root.refusals != root.before-press;
@@ -1332,6 +1333,7 @@ export component NumberField inherits Rectangle {
     in property <bool> on-card;
     in property <bool> refuse-outside;
     in property <bool> marks-impossible;
+    in property <bool> takes-same;
     in property <string> label;
     in property <string> unit;
     in property <int> scope;
@@ -1360,7 +1362,7 @@ export component NumberField inherits Rectangle {
         root.submit(raw);
     }
     function commit() {
-        if input.text != root.shown(root.value) && (!root.typing || root.drafted == root.scope) {
+        if (input.text != root.shown(root.value) || (root.takes-same && root.typing)) && (!root.typing || root.drafted == root.scope) {
             let typed = Numbers.typed(input.text, root.scale, root.decimals, root.minimum, root.maximum, root.refuse-outside);
             if typed.taken {
                 root.clear-refusal();

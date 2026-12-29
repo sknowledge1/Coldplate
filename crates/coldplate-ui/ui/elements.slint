@@ -356,7 +356,7 @@ export component ChartElement inherits Rectangle {
         width: Math.min(48px, data.plot-h * 0.5px);
         height: self.width;
         icon: Icons.warning-outline;
-        colour: #b0781e;
+        colour: data.colour;
     }
 
     for prim in data.prims: PrimView {
@@ -372,8 +372,8 @@ export component FanElement inherits Rectangle {
     accessible-label: Reading.spoken(root.data);
 
     AreaChart {
-        x: 46px;
-        y: 30px;
+        x: data.plot-x;
+        y: data.plot-y;
         width: data.plot-w * 1px;
         height: data.plot-h * 1px;
         area: data.area;
@@ -381,25 +381,27 @@ export component FanElement inherits Rectangle {
         made-width: data.plot-w;
         made-height: data.plot-h;
         pan: root.pan;
-        area-colour: data.area-low;
+        area-colour: @linear-gradient(180deg, data.area-high 0%, data.area-low 100%);
         line-colour: data.colour;
+        line-width: 2.5px;
     }
 
     Rectangle {
-        x: 46px;
-        y: 30px;
+        x: data.plot-x;
+        y: data.plot-y;
         width: 1px;
-        height: parent.height - 54px;
-        background: #6d737a;
+        height: data.plot-h * 1px;
+        background: #acacac;
     }
 
-    for step in 14: Rectangle {
-        x: parent.width - 30px;
-        y: 24px + step * (parent.height - 34px) / 14;
-        width: 22px;
-        height: (parent.height - 34px) / 14 - 2px;
-        background: step >= 14 - Math.round(data.fraction * 14) ? data.colour : #263341;
+    Rectangle {
+        x: data.plot-x;
+        y: data.plot-y + data.plot-h * 1px;
+        width: data.plot-w * 1px;
+        height: 1px;
+        background: #acacac;
     }
+
     for prim in data.prims: PrimView {
         prim: prim;
     }
