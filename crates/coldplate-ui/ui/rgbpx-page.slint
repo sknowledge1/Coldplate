@@ -2,7 +2,8 @@ import { Brightness, BrightnessMode, ColourPanel, EffectPicker, PageArea, Strip,
 import { ColourEditor } from "colour-editor.slint";
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
-import { Toggle, Button, IconButton, KeyFocus, PageScroll, SelectableText, Slider, WrappingToggle } from "widgets.slint";
+import { SensorPicker } from "controller-source.slint";
+import { AreaChart, Toggle, Button, Expander, IconButton, KeyFocus, NumberField, PageScroll, SelectableText, Slider, WrappingToggle } from "widgets.slint";
 import { OverrideDialog, OverrideIcons } from "override-dialog.slint";
 import { PropLine } from "props.slint";
 import { App, Octo, PropRow } from "state.slint";
@@ -170,7 +171,137 @@ component ColourList inherits Rectangle {
     }
 }
 
+global Shapes {
+    out property <string> remove: "M 2 12 A 10 10 0 1 1 22 12 A 10 10 0 1 1 2 12 Z M 8.8 7.2 L 12 10.4 L 15.2 7.2 L 16.8 8.8 L 13.6 12 L 16.8 15.2 L 15.2 16.8 L 12 13.6 L 8.8 16.8 L 7.2 15.2 L 10.4 12 L 7.2 8.8 Z";
+}
+
+component SourceLine inherits Rectangle {
+    in property <PropRow> setting;
+    in property <length> label-width;
+    in property <PageArea> page;
+    property <bool> chosen: setting.text != "";
+    height: 33px;
+    Label {
+        x: 0px;
+        width: root.label-width - 6px;
+        height: parent.height;
+        text: setting.label;
+    }
+    picker := SensorPicker {
+        x: root.label-width;
+        most: parent.width - self.x - 36px;
+        panel-width: Math.min(380px, root.page.right - root.page.left);
+        panel-height: root.page.bottom - root.page.top;
+        panel-right: root.page.right;
+        panel-top: root.page.top;
+        label: @tr("Select a Data Source");
+        name: setting.text;
+        value: root.chosen ? Octo.led-source-value : "";
+        vacant: !root.chosen;
+        count: Octo.led-sources.length;
+        name-at(index) => { return Octo.led-sources[index].name; }
+        value-at(index) => { return Octo.led-sources[index].value; }
+        selected-at(index) => { return Octo.led-sources[index].raw == setting.number; }
+        chosen(index) => { Octo.set-led-setting("source", Octo.led-sources[index].raw); }
+    }
+    if root.chosen: IconButton {
+        x: picker.x + picker.width + 8px;
+        y: 4px;
+        width: 25px;
+        height: 25px;
+        icon: Shapes.remove;
+        label: @tr("Take the Data Source Away");
+        clicked => {
+            let keys = self.keyboard;
+            picker.focus();
+            picker.by-keys = keys;
+            Octo.set-led-setting("source", "65535");
+        }
+    }
+}
+
+component CurveEnd inherits HorizontalLayout {
+    in property <PropRow> setting;
+    in property <string> unit;
+    spacing: 4px;
+    NumberField {
+        width: 62px;
+        height: 24px;
+        scope: Octo.led-selected;
+        label: setting.label;
+        value: setting.number;
+        scale: Math.max(1, setting.scale);
+        decimals: setting.decimals;
+        minimum: setting.minimum;
+        maximum: setting.maximum;
+        edited(value) => { Octo.set-led-setting(setting.key, "\{value}"); }
+    }
+    if root.unit != "": Label { text: root.unit; }
+}
+
+component SourceCurve inherits Rectangle {
+    in property <string> label;
+    in property <[PropRow]> ends;
+    property <float> from: root.ends[0].number;
+    property <float> to: root.ends[2].number;
+    property <float> low: 100 - root.ends[1].number / Math.max(1, root.ends[1].scale);
+    property <float> high: 100 - root.ends[3].number / Math.max(1, root.ends[3].scale);
+    property <float> now: root.from == root.to ? -1 : 5 + 90 * (Octo.led-source-now - root.from) / (root.to - root.from);
+    height: 176px;
+    for share in [0, 25, 50, 75, 100]: Label {
+        x: 0px;
+        y: plot.y + plot.height * (100 - share) / 100 - 8px;
+        width: 40px;
+        height: 16px;
+        font-size: 10px;
+        text: "\{share} %";
+        horizontal-alignment: right;
+        accessible-role: none;
+    }
+    plot := Rectangle {
+        x: 48px;
+        y: 8px;
+        width: parent.width - self.x;
+        height: 112px;
+        Rectangle { x: 0px; width: 1px; background: Theme.line; }
+        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+        AreaChart {
+            label: root.label;
+            area: "M 5 100 L 5 \{root.low} L 95 \{root.high} L 95 100 Z";
+            line: "M 5 \{root.low} L 95 \{root.high}";
+        }
+        if Octo.led-source-fed && root.now >= 0 && root.now <= 100: Rectangle {
+            x: root.now * parent.width / 100 - 1px;
+            width: 2px;
+            background: Theme.text;
+        }
+    }
+    for step in [1, 2, 3]: Label {
+        x: plot.x + plot.width * (5 + 22.5 * step) / 100 - 30px;
+        y: plot.y + plot.height + 2px;
+        width: 60px;
+        height: 16px;
+        font-size: 10px;
+        text: Math.round((root.from + (root.to - root.from) * step / 4) * 10) / 10;
+        horizontal-alignment: center;
+        accessible-role: none;
+    }
+    HorizontalLayout {
+        x: plot.x;
+        y: plot.y + plot.height + 22px;
+        width: plot.width;
+        height: 24px;
+        spacing: 10px;
+        CurveEnd { setting: root.ends[0]; }
+        CurveEnd { setting: root.ends[1]; unit: "%"; }
+        Rectangle { }
+        CurveEnd { setting: root.ends[3]; unit: "%"; }
+        CurveEnd { setting: root.ends[2]; }
+    }
+}
+
 component LedLine inherits Rectangle {
+    in property <PageArea> page;
     in property <PropRow> setting;
     in property <length> label-width: 130px;
     callback pick-colour();
@@ -237,7 +368,22 @@ component LedLine inherits Rectangle {
     other-room := VerticalLayout {
         width: parent.width;
         height: self.preferred-height;
-        if setting.kind != 3 && !root.named: PropLine {
+        if setting.kind == 15: SourceLine {
+            setting: root.setting;
+            label-width: root.label-width;
+            page: root.page;
+        }
+        if setting.kind == 16: Expander {
+            height: 26px;
+            text: setting.label;
+            open: setting.on;
+            clicked => { root.set(""); }
+        }
+        if setting.kind == 17: SourceCurve {
+            label: setting.label;
+            ends: setting.number == 0 ? Octo.led-speed-curve : Octo.led-brightness-curve;
+        }
+        if setting.kind != 3 && setting.kind < 15 && !root.named: PropLine {
             setting: root.setting;
             scope: Octo.led-selected;
             label-width: root.label-width - 4px;
@@ -289,7 +435,7 @@ component IconRow inherits Rectangle {
             }
             remove-icon := IconButton {
                 width: 26px;
-                icon: "M 2 12 A 10 10 0 1 1 22 12 A 10 10 0 1 1 2 12 Z M 8.8 7.2 L 12 10.4 L 15.2 7.2 L 16.8 8.8 L 13.6 12 L 16.8 15.2 L 15.2 16.8 L 12 13.6 L 8.8 16.8 L 7.2 15.2 L 10.4 12 L 7.2 8.8 Z";
+                icon: Shapes.remove;
                 label: @tr("Remove the Controller");
                 enabled: root.chosen;
                 takes-focus: true;
@@ -487,6 +633,7 @@ export component RgbpxPage inherits Rectangle {
                     height: self.preferred-height;
                     spacing: 5px;
                     for setting in Octo.led-side: LedLine {
+                        page: root.area;
                         setting: setting;
                     }
                     if Octo.screen-area.length == 4: HorizontalLayout {

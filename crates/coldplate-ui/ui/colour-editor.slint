@@ -261,6 +261,10 @@ export component ColourEditor inherits Rectangle {
         enabled: root.enabled;
         value: Numbers.hex(root.colour);
         edited(text) => { root.edited(text); }
+        typed(text) => {
+            let whole = Numbers.whole-hex(text);
+            if whole != "" && whole != self.value { root.edited(whole); }
+        }
     }
 
     wheel := Rectangle {

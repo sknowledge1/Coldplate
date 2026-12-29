@@ -877,7 +877,7 @@ impl LedRecord {
         }
         self.parameters
             .copy_within(limits.first + 1..limits.first + count, limits.first);
-        let first = limits.first_colour + 1;
+        let first = limits.first_colour;
         let end = (limits.first_colour + count + 1).min(COLOUR_COUNT);
         self.colours.copy_within(first + 1..end, first);
         self.parameters[limits.count] = (count - 1) as i16;
@@ -1041,6 +1041,28 @@ mod tests {
         assert!(gradient.add_limit());
         assert_eq!(&gradient.parameters[3..7], &[3, 194, 388, 775]);
         assert_eq!(&gradient.colours[2..], &[a, a, a, b]);
+    }
+
+    #[test]
+    fn taking_a_gradient_limit_away_drops_the_first_limit_and_colour_as_recorded() {
+        let mut gradient = Effect::ColourGradient.defaults(0, 0, 15);
+        let colour = |hue, saturation| Hsv {
+            hue,
+            saturation,
+            value: 255,
+        };
+        let (r, g, b, w) = (Hsv::RED, colour(512, 255), colour(1024, 255), colour(0, 0));
+        gradient.parameters[3..7].copy_from_slice(&[3, 250, 500, 750]);
+        gradient.colours[2..].copy_from_slice(&[r, g, b, w]);
+        assert!(gradient.remove_limit());
+        assert_eq!(&gradient.parameters[3..7], &[2, 500, 750, 750]);
+        assert_eq!(&gradient.colours[2..], &[g, b, w, w]);
+        assert!(gradient.remove_limit());
+        assert_eq!(&gradient.parameters[3..7], &[1, 750, 750, 750]);
+        assert_eq!(&gradient.colours[2..], &[b, w, w, w]);
+        assert!(gradient.add_limit());
+        assert_eq!(&gradient.parameters[3..7], &[2, 375, 750, 750]);
+        assert_eq!(&gradient.colours[2..], &[b, b, w, w]);
     }
 
     #[test]

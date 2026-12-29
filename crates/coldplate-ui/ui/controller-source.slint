@@ -9,6 +9,7 @@ export component SensorPicker inherits Rectangle {
     in property <bool> empty;
     in property <bool> vacant;
     in property <bool> compact;
+    in property <length> most: 100000px;
     in property <length> panel-width;
     in property <length> panel-height;
     in property <length> panel-right;
@@ -24,7 +25,7 @@ export component SensorPicker inherits Rectangle {
     property <int> cursor: -1;
 
     height: root.compact ? 25px : 33px;
-    width: root.bare ? 54px : root.compact ? 420px : root.vacant ? 116px : row.preferred-width + 20px;
+    width: root.bare ? 54px : root.compact ? 420px : root.vacant ? 116px : Math.min(root.most, row.preferred-width + 20px);
     border-radius: root.compact ? 3px : 8px;
     border-width: root.bare ? 0px : root.empty ? 2px : 1px;
     border-color: root.empty ? Theme.alarm-now : touch.has-hover ? Theme.text-dim : Theme.field-border;
@@ -88,6 +89,7 @@ export component SensorPicker inherits Rectangle {
             font-size: 14px;
             color: Theme.text;
             vertical-alignment: center;
+            overflow: elide;
             accessible-role: none;
         }
         Text {

@@ -1227,6 +1227,7 @@ export global Numbers {
     pure callback typed(text: string, scale: int, decimals: int, minimum: int, maximum: int, refuse: bool) -> TypedNumber;
     pure callback brightness-byte(percent: float) -> int;
     pure callback hex(colour: color) -> string;
+    pure callback whole-hex(text: string) -> string;
     pure callback curve-shape(temperatures: [int], powers: [int]) -> int;
     property <int> refusals;
     property <int> before-press;
@@ -1544,6 +1545,7 @@ export component TextField inherits Rectangle {
     in property <string> label;
     in property <int> scope;
     callback edited(text: string);
+    callback typed(text: string);
     callback left();
     callback accepted();
     property <bool> typing;
@@ -1598,6 +1600,7 @@ export component TextField inherits Rectangle {
             if root.live {
                 root.edited(self.text);
             }
+            root.typed(self.text);
         }
         x: 6px;
         width: parent.width - 12px;
