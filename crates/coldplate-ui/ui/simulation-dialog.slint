@@ -1,0 +1,163 @@
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { DialogKeys, IconButton, SelectableText, Slider, TipLayer } from "widgets.slint";
+
+component Label inherits SelectableText {
+    font-size: 12px;
+    color: Theme.text;
+    vertical-alignment: center;
+}
+
+component Share inherits Label {
+    in property <int> hundredths;
+    width: 44px;
+    horizontal-alignment: right;
+    text: "\{Math.round(root.hundredths / 100)} %";
+}
+
+export component SimulationDialog inherits Rectangle {
+    in property <int> low;
+    in property <int> high;
+    in property <bool> held;
+    out property <bool> is-open: dialog.is-open;
+    property <int> controller: 5000;
+    property <int> output: root.controller == 0 && !root.held ? 0 : root.low + root.controller * (root.high - root.low) / 10000;
+
+    public function open() {
+        root.controller = 5000;
+        dialog.show();
+    }
+    public function close() { dialog.close(); }
+
+    dialog := PopupWindow {
+        x: -root.absolute-position.x;
+        y: -root.absolute-position.y;
+        width: root.absolute-position.x + root.width;
+        height: root.absolute-position.y + root.height;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.shadow;
+            TouchArea { clicked => { dialog.close(); } }
+        }
+        Rectangle {
+            width: Math.min(root.width - 12px, 620px);
+            height: content.preferred-height;
+            background: Theme.popup;
+            border-color: Theme.field-border;
+            border-width: 1px;
+            border-radius: Theme.radius;
+            accessible-role: groupbox;
+            // i18n: the title of a dialog that shows what a fan gets for a controller output, without changing anything
+            accessible-label: @tr("Simulation");
+            TouchArea { }
+            Rectangle {
+                y: 0px;
+                height: 38px;
+                background: Theme.panel-header;
+                border-top-left-radius: Theme.radius;
+                border-top-right-radius: Theme.radius;
+            }
+            DialogKeys {
+                cancel => { dialog.close(); }
+                content := VerticalLayout {
+                    HorizontalLayout {
+                        height: 38px;
+                        padding: 7px;
+                        padding-left: 15px;
+                        Label {
+                            text: @tr("Simulation");
+                            font-size: 15px;
+                            horizontal-stretch: 1;
+                        }
+                        close := IconButton {
+                            width: 24px;
+                            height: 24px;
+                            icon: Icons.close;
+                            label: @tr("Close");
+                            takes-focus: true;
+                            clicked => { dialog.close(); }
+                        }
+                    }
+                    VerticalLayout {
+                        padding: 15px;
+                        spacing: 10px;
+                        Label {
+                            wrap: word-wrap;
+                            text: @tr("Move the slider to see what the fan gets. This changes nothing on the device.");
+                        }
+                        HorizontalLayout {
+                            height: 25px;
+                            spacing: 10px;
+                            controller-label := Label {
+                                width: Math.max(self.preferred-width, output-label.preferred-width);
+                                text: @tr("Controller output");
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                Slider {
+                                    label: @tr("Controller output");
+                                    value: root.controller;
+                                    value-text: "\{Math.round(root.controller / 100)} %";
+                                    maximum: 10000;
+                                    step: 100;
+                                    divisions: 20;
+                                    edited(value) => { root.controller = value; }
+                                }
+                            }
+                            Share { hundredths: root.controller; }
+                        }
+                        HorizontalLayout {
+                            height: 22px;
+                            spacing: 10px;
+                            output-label := Label {
+                                width: controller-label.width;
+                                text: @tr("Output");
+                            }
+                            Rectangle {
+                                border-width: 1px;
+                                border-color: Theme.outline;
+                                accessible-role: progress-indicator;
+                                accessible-label: @tr("Output");
+                                accessible-value: "\{Math.round(root.output / 100)} %";
+                                Rectangle {
+                                    x: 1px;
+                                    y: 1px;
+                                    width: (parent.width - 2px) * Math.clamp(root.output / 10000, 0, 1);
+                                    height: parent.height - 2px;
+                                    background: Theme.accent;
+                                }
+                            }
+                            Share { hundredths: root.output; }
+                        }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Rectangle { width: controller-label.width; }
+                            Label { text: "0 %"; }
+                            Label {
+                                horizontal-stretch: 1;
+                                horizontal-alignment: right;
+                                text: "100 %";
+                            }
+                            Rectangle { width: 44px; }
+                        }
+                        Label {
+                            wrap: word-wrap;
+                            text: @tr("The controller's 0 to 100 % is spread over the range between the minimum and the maximum power.");
+                        }
+                        if !root.held && root.low > 0: Label {
+                            wrap: word-wrap;
+                            // i18n: in the dialog "Simulation" of a fan output; "Never go below the minimum" is the name of a switch on the page
+                            text: @tr("At 0 % from the controller this output gets 0 %, because \"Never go below the minimum\" is off.");
+                        }
+                        Label {
+                            wrap: word-wrap;
+                            // i18n: {0} and {1} are the minimum and maximum power of a fan output, in whole percent
+                            text: @tr("Present output range: {0} % to {1} %", Math.round(root.low / 100), Math.round(root.high / 100));
+                        }
+                    }
+                }
+            }
+        }
+        TipLayer { }
+    }
+}

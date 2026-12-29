@@ -479,6 +479,7 @@ fn value_look(item: Xml) -> ValueLook {
         x_axis: flag(item, "ChartShowXAxis").unwrap_or(true),
         y_axis: flag(item, "ChartShowYAxis").unwrap_or(true),
         x_labels: flag(item, "ChartShowXAxisLabels").unwrap_or(false),
+        staggered: true,
         y_labels: flag(item, "ChartShowYAxisLabels").unwrap_or(true),
         axis,
         axis_size: axis_font

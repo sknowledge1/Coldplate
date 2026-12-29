@@ -184,13 +184,17 @@ elsewhere: check each source after an import.
 
 ## Logs
 
-Review excerpts before sharing: they can hold messages, payloads and partial
-serial numbers. In CSV an empty field is a missing reading and a dash a deleted
-one. Lines in a chart can cross missing readings.
+In **Log Settings**, **Export Log as CSV** keeps every sample. Set local time
+limits. Choose Unix seconds, ISO 8601 (UTC) or local timestamps.
+Optional sensor IDs survive renaming.
+
+Empty fields mean missing readings, dashes deleted ones. Chart lines can
+cross gaps. Before sharing, check for names, messages, payloads and partial
+serial numbers.
 
 ## Automatic exports
 
-Values keep their measured units. The service creates missing folders only under
-its own `exports` folder. Changed headings move the old CSV file aside. A crash
-or a full queue loses writes: the export and the event log say so. Give each
-export its own file. If two share one, only the last in the list writes.
+Units stay as measured. The service creates subfolders only under
+`exports`. Changed headings move old CSVs aside. Crashes and
+full queues lose writes. Check Exports and the event log. If exports share
+a file, only the last writes.

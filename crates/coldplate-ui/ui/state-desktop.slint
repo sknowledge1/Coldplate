@@ -17,6 +17,7 @@ export global Pages {
     callback toggle-desktop(index: int);
     in property <[PageElement]> elements;
     in property <length> right-edge;
+    in property <length> bottom-edge;
     in-out property <PageView> view;
     in property <int> added;
     in-out property <bool> editing;
@@ -93,6 +94,7 @@ export global Data {
     callback delete-log(index: int);
     callback clear-log(index: int);
     in property <[LogCard]> log-cards;
+    in property <[PropRow]> csv-form;
     in property <int> logs-added;
     in-out property <int> card;
     in property <PropRow> interval-times;
@@ -139,6 +141,7 @@ export global Data {
     in property <[string]> latest-names;
     callback set-source-setting(key: string, value: string);
     callback export-source();
+    callback export-log-csv();
     in property <string> question;
     callback answer(yes: bool);
 

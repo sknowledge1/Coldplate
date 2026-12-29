@@ -109,6 +109,7 @@ export struct ImportOffer {
     made-with: string,
     other-device: bool,
     other-firmware: bool,
+    keeps-names: bool,
     moves-to: int,
     target: string,
     unexplained: string,
@@ -289,6 +290,8 @@ export struct LogCard {
     keep-choice: int,
     note: string,
     can-duplicate: bool,
+    can-export: bool,
+    exports: bool,
     tiles: [SourceTile],
 }
 

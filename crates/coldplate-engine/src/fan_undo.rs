@@ -11,6 +11,7 @@ pub struct FanUndo {
     profile: i32,
     changes: Vec<Difference>,
     at: Instant,
+    automatic_scale: Option<String>,
 }
 
 impl FanUndo {
@@ -21,6 +22,7 @@ impl FanUndo {
         at: Instant,
     ) -> Option<Self> {
         let mut changes = before.differences(now);
+        let mut automatic_scale = None;
         let on_fan_pages = |change: &Difference| {
             fan_of(change.setting).is_some() && !matches!(change.setting, Setting::FanSpeedAlarm(_))
         };
@@ -44,13 +46,23 @@ impl FanUndo {
                     first.set(setting, value).ok()?;
                 }
                 changes = first.differences(now);
+                automatic_scale = last.automatic_scale;
             }
         }
         (!changes.is_empty()).then(|| Self {
             profile: now.get(Setting::ActiveProfile),
             changes,
             at,
+            automatic_scale,
         })
+    }
+
+    pub fn ended_automatic_scale(&mut self, key: String) {
+        self.automatic_scale = Some(key);
+    }
+
+    pub fn automatic_scale(&self) -> Option<&str> {
+        self.automatic_scale.as_deref()
     }
 
     fn holds(&self, settings: &Settings) -> bool {
@@ -121,7 +133,10 @@ mod tests {
         let later = soon + ONE_CHANGE;
 
         let step = FanUndo::after(None, &start, &half, at);
-        let step = FanUndo::after(step, &half, &more, soon).unwrap();
+        let mut step = step.unwrap();
+        step.ended_automatic_scale("scale".to_string());
+        let step = FanUndo::after(Some(step), &half, &more, soon).unwrap();
+        assert_eq!(step.automatic_scale(), Some("scale"));
         assert_eq!(step.first(), [(power, start.get(power))]);
         assert!(step.offered(&more, fan));
         assert!(!step.offered(&more, Fan::from_number(4).unwrap()));
@@ -130,6 +145,7 @@ mod tests {
         assert!(!step.offered(&other_profile, fan));
 
         let step = FanUndo::after(Some(step), &more, &most, later).unwrap();
+        assert_eq!(step.automatic_scale(), None, "a later change keeps Manual");
         assert_eq!(step.first(), [(power, 6200)]);
         assert!(FanUndo::after(Some(step), &most, &more, later + ONE_CHANGE).is_none());
     }

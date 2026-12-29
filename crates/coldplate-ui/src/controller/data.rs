@@ -32,6 +32,7 @@ use crate::{
     LogSource, LogSourceDetail, Prim, PropRow, SourceTile, ValueRow,
 };
 
+mod csv;
 mod health;
 
 const EXPORT_NAME: &str = "coldplate-values";
@@ -41,8 +42,8 @@ const EXPORT_TYPES: [(&str, bool, ExportFormat); 5] = [
     (tr_later("Json File Export"), false, ExportFormat::Json),
     (tr_later("CSV Log File"), false, ExportFormat::Csv),
     (tr_later("Shared Memory Export"), true, ExportFormat::Xml),
-    // i18n: an export type: the values are kept in the computer's memory for other programs, as JSON
     (
+        // i18n: an export type: the values are kept in the computer's memory for other programs, as JSON
         tr_later("Shared Memory Export, JSON"),
         true,
         ExportFormat::Json,
@@ -233,6 +234,7 @@ pub(super) struct DataState {
     drives: Vec<ValueInfo>,
 
     pub(super) logs: Vec<LogState>,
+    csv: csv::CsvSettings,
     pub(super) exports: Vec<ExportSet>,
     exports_confirmed: Vec<ExportSet>,
     export_problems: BTreeMap<String, String>,
@@ -265,6 +267,7 @@ pub(super) struct DataState {
     export_cards: Rc<VecModel<ExportCard>>,
     export_tiles: Tiles,
     log_cards: Rc<VecModel<LogCard>>,
+    csv_form: Rc<VecModel<PropRow>>,
     log_tiles: Tiles,
     keep_later: HashMap<String, u64>,
     keep_refused: Option<Instant>,
@@ -405,6 +408,7 @@ impl DataState {
             health: health::Health::default(),
             drives: Vec::new(),
             logs: Vec::new(),
+            csv: csv::CsvSettings::default(),
             exports: Vec::new(),
             exports_confirmed: Vec::new(),
             export_problems: BTreeMap::new(),
@@ -434,6 +438,7 @@ impl DataState {
             export_cards: Rc::default(),
             export_tiles: Tiles::default(),
             log_cards: Rc::default(),
+            csv_form: Rc::default(),
             log_tiles: Tiles::default(),
             keep_later: HashMap::new(),
             keep_refused: None,
@@ -453,6 +458,7 @@ impl DataState {
         data.set_drive_health(ModelRc::from(state.health.details.clone()));
         data.set_chart_ticks(ModelRc::from(state.chart_ticks.clone()));
         data.set_log_cards(ModelRc::from(state.log_cards.clone()));
+        data.set_csv_form(ModelRc::from(state.csv_form.clone()));
         data.set_export_cards(ModelRc::from(state.export_cards.clone()));
         card_texts(data);
         data.set_legend(ModelRc::from(state.legend.clone()));
@@ -777,7 +783,8 @@ impl Controller {
         sync(&self.data.chart_ticks, ticks);
     }
 
-    pub(super) fn logs_arrived(&mut self, logs: Vec<LogState>) {
+    pub(super) fn logs_arrived(&mut self, logs: Vec<LogState>, csv: bool) {
+        self.data.csv.available = csv;
         self.data.logs = logs;
         self.refresh_logs();
         let demo = self
@@ -821,11 +828,14 @@ impl Controller {
                     keep_choice: preset_at(&KEEP, keep),
                     note: log_note(state).into(),
                     can_duplicate: self.data.logs.len() < MOST_OF_A_KIND,
+                    can_export: self.data.csv.available,
+                    exports: self.data.csv.is_open_for(&log.id),
                     tiles: self.data.log_tiles.of(index),
                 }
             })
             .collect();
         sync(&self.data.log_cards, cards);
+        sync_props(&self.data.csv_form, self.data.csv.rows());
         self.refresh_lines();
         self.refresh_sources();
     }
@@ -956,6 +966,10 @@ impl Controller {
         let Some(index) = place(&self.data.logs, index) else {
             return;
         };
+        if key.starts_with("csv-") {
+            self.csv_setting(index, key, text);
+            return;
+        }
         if key == "duplicate" {
             self.duplicate_log(index);
             return;
@@ -1537,6 +1551,7 @@ impl Controller {
         let (from, to) = self.source_stretch();
         let (factor, offset) = self.conversions.get(&value).copied().unwrap_or((1.0, 0.0));
         let request = Request::ExportLogData {
+            time: self.data.csv.time,
             log: self.data.logs[log].log.id.clone(),
             value: value.clone(),
             from,
@@ -2168,6 +2183,7 @@ impl Controller {
                     0,
                     (0.0, 600.0),
                 )));
+                rows.push(self.data.csv.time_row());
             }
             1 => axis_rows(&mut rows, &setup.time_axis, None),
             tab => {
@@ -2179,6 +2195,9 @@ impl Controller {
     }
 
     pub(super) fn set_setup_setting(&mut self, key: &str, text: &str) {
+        if key == "csv-time" {
+            return self.set_csv_time(text);
+        }
         let tab = self
             .window
             .upgrade()
@@ -2776,7 +2795,10 @@ impl Controller {
             logfile::csv_column(&self.series_name(series), unit)
         }));
         for (time, values) in rows {
-            let _ = write!(text, "{time}");
+            text.push_str(&coldplate_engine::datalog::csv_time(
+                time,
+                self.data.csv.time,
+            ));
             for value in values {
                 text.push(',');
                 if let Some(value) = value {
