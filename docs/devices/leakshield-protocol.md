@@ -11,8 +11,6 @@ Status and communication with the Windows software are open on [#68](https://git
 
 Coldplate and the kernel use the HID interface with protocol 0, the other is a
 keyboard. The feed uses USB bulk OUT endpoint 2, without it Coldplate sends nothing.
-[One unit](https://github.com/sknowledge1/Coldplate/issues/68#issuecomment-7933367564) reported bulk IN and OUT
-on interface 0, endpoint numbers not recorded.
 Offsets include the ID at zero. Words are two bytes, big-endian.
 
 ## Status report `0x01`
@@ -27,12 +25,14 @@ always 0, and features `0x03` (750 bytes) and `0x08` (3091) end in the
 |---|---|
 | 3, 13 | Serial (4 bytes), firmware (unconfirmed offset), kernel layout |
 | 101, 111 | Supplied pump rpm, flow 0.1 l/h (`fan2_input`, `fan3_input`). Missing `0x7FFF` |
-| 265, 287 | Electronics temperatures 1, 2 (maker's product page), 0.01 °C (`temp1_input`, `temp2_input`) |
+| 265 | Daily pump time, s (**decoded**), 0 on 1022. Kernel: `temp1_input` |
+| 287 | **Open**, 1 on 1022. Kernel: `temp2_input` |
 | 275, 279 | Unsigned raw pressures 1, 2, 0.01 mbar. The [decoder](https://github.com/looncraz/lnleakshield/blob/5494a12773f3488adc130b0beea90f9ec8f13ee8/LeakshieldData.h) skips 277–278 |
 | 281, 283, 285 | Signed average, air pressure correction, corrected gauge pressure (`fan1_input`, µbar), 0.1 mbar |
 | 291, 293, 295 | Minimum, target, maximum, 0.1 mbar (`fan1_min`, `fan1_target`, `fan1_max`, µbar). Coldplate reads signed, kernel unsigned |
 | 305, 307 | Signed changes, 0.1 mbar/min and ml/h |
 | 311, 313 | Filled volume, capacity, ml (`fan5_input`, `fan4_input`) |
+| 315 | Fill level, 0.01 % (**decoded**). On 1022 31.53 % at 174 of 470 ml |
 
 The [author](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/41#issuecomment-1270451746) reports raw
 380.20 and 380.15 mbar, average 380.1, correction −19.8 mbar.
@@ -65,8 +65,7 @@ The driver reports five minutes' retention after sending missing `0x7FFF`.
   sends flow with byte 34 zero. [OCTO](octo-protocol.md) codes 4 and 6 do not
   apply.
 - PR 41: the target appeared informational, only minimum and maximum triggered
-  action. A Python feeder needed no kernel detach, weak evidence the interface
-  was free.
+  action.
 
 Coldplate sends every 10 s with matching status within 3 s and firmware ≥1000.
 It stops unless later reports confirm the values within 3 s.

@@ -14,15 +14,17 @@ mod feeds;
 mod moves;
 mod names;
 mod software;
+mod source;
 mod start;
 
-pub use aquabus::{BusFan, Followers};
+pub use aquabus::{BusFan, Followers, idle};
 use aquabus::{Fans, no_slots};
 
 pub use feeds::{Feeds, Sent};
 pub use moves::{ControllerChange, ControllerEdit, control_id};
 pub use names::{LONGEST_NAME, Names, control_key, source_slot};
 pub use software::{SoftwareChange, SoftwareEdit};
+pub use source::{SourceChange, SourceEdit};
 pub use start::{StartChange, StartEdit, parse_start};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -67,6 +69,8 @@ pub struct Snapshot {
     pub previous_software: Option<SoftwareChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_start: Option<StartChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_source: Option<SourceChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub virtual_sources: Option<[Option<i16>; VIRTUAL_SENSOR_COUNT]>,
 }
@@ -572,6 +576,7 @@ impl Snapshot {
             previous_controller: None,
             previous_software: None,
             previous_start: None,
+            previous_source: None,
             virtual_sources: None,
         })
     }
@@ -618,13 +623,13 @@ impl Snapshot {
         Some(if self.source_reading(source) == Some(fallback) {
             // i18n: {0} is a software sensor's number, {1} a temperature such as 50.00 °C
             trf(
-                "Coldplate does not feed software sensor {0}. It reads the same as its stored fallback of {1}, so the controller may be acting on that fixed value.",
+                "Software sensor {0} reads the same as its stored fallback of {1}, so the controller may be acting on that fixed value.",
                 &[&number, &degrees(fallback)],
             )
         } else {
             // i18n: {0} is a software sensor's number, {1} a temperature such as 50.00 °C
             trf(
-                "Coldplate does not feed software sensor {0}. Its reading differs from its stored fallback of {1}.",
+                "The reading of software sensor {0} differs from its stored fallback of {1}.",
                 &[&number, &degrees(fallback)],
             )
         })
@@ -649,7 +654,11 @@ impl Snapshot {
                 tr("Aquabus fan slots follow this controller too. Change it under Controllers.")
             });
         }
-        let shared = fans == Fans::Shared;
+        if fans == Fans::Idle && matches!(expected, Control::Curve { .. }) {
+            let none = self.assigned_fans(expected, SettingsError::SharedCurveAssignment, 0..=0)?;
+            return Ok((none, [false; AQUABUS_FAN_COUNT]));
+        }
+        let shared = fans != Fans::One;
         let conflict = match (expected, shared) {
             (Control::Pid { .. }, true) => SettingsError::SharedTargetAssignment,
             (Control::Pid { .. }, false) => SettingsError::TargetAssignment,
@@ -836,7 +845,7 @@ impl Snapshot {
                 source,
                 target,
             },
-            Fans::of_change(change.aquabus),
+            Fans::of_change(change.outputs, change.aquabus),
         ) == Ok((change.outputs, change.aquabus))
     }
 
@@ -877,15 +886,26 @@ impl Snapshot {
             source: curve.source,
             start: curve.start,
         };
-        let outputs = self.group(expected, fans)?;
-        Ok((outputs, curve.profile()))
+        let group = self.group(expected, fans)?;
+        let profile = curve.profile();
+        if !idle(group) {
+            profile.check_source().map_err(|e| e.to_string())?;
+        }
+        Ok((group, profile))
+    }
+
+    fn check_curve_input(&self, group: Followers, source: u16) -> Result<(), String> {
+        if idle(group) {
+            return Ok(());
+        }
+        self.check_input(source)
     }
 
     fn curve_fans(&self, curve: u16, fans: Fans) -> Result<Followers, String> {
-        let (outputs, profile) = self.fan_curve(curve, fans)?;
-        profile.check_fan_curve().map_err(|e| e.to_string())?;
-        self.check_input(profile.source)?;
-        Ok(outputs)
+        let (group, profile) = self.fan_curve(curve, fans)?;
+        profile.check_shape().map_err(|e| e.to_string())?;
+        self.check_curve_input(group, profile.source)?;
+        Ok(group)
     }
 
     pub fn curve_output(&self, curve: u16) -> Result<u8, String> {
@@ -935,8 +955,8 @@ impl Snapshot {
         point: u16,
         shared: bool,
     ) -> Result<(u16, u16), String> {
-        let (_, profile) = self.fan_curve(curve, Fans::auto_if(shared))?;
-        self.check_input(profile.source)?;
+        let (group, profile) = self.fan_curve(curve, Fans::auto_if(shared))?;
+        self.check_curve_input(group, profile.source)?;
         profile.point_power_range(point).map_err(|e| e.to_string())
     }
 
@@ -958,19 +978,19 @@ impl Snapshot {
         point: u16,
         shared: bool,
     ) -> Result<(u16, u16), String> {
-        let (_, profile) = self.fan_curve(curve, Fans::auto_if(shared))?;
-        self.check_input(profile.source)?;
+        let (group, profile) = self.fan_curve(curve, Fans::auto_if(shared))?;
+        self.check_curve_input(group, profile.source)?;
         profile
             .point_temperature_range(point)
             .map_err(|e| e.to_string())
     }
 
     fn check_coordinate(&self, field: PointField, change: PointChange) -> Result<(), String> {
-        let ((outputs, _), profile) = self.fan_curve(change.curve, Fans::One)?;
-        if change.output != Self::fan_number(outputs)? {
+        let (group, profile) = self.fan_curve(change.curve, Fans::One)?;
+        if change.output != Self::fan_number(group.0)? {
             return Err(SettingsError::CurveAssignment.to_string());
         }
-        self.check_curve_value(&profile, field, change.point, change.hundredths)
+        self.check_curve_value(group, &profile, field, change.point, change.hundredths)
     }
 
     pub fn check_shared_point_change(
@@ -978,15 +998,17 @@ impl Snapshot {
         field: PointField,
         change: SharedPointChange,
     ) -> Result<(), String> {
-        let (group, profile) = self.fan_curve(change.curve, Fans::of_change(change.aquabus))?;
+        let fans = Fans::of_change(change.outputs, change.aquabus);
+        let (group, profile) = self.fan_curve(change.curve, fans)?;
         if group != (change.outputs, change.aquabus) {
             return Err(SettingsError::SharedCurveAssignment.to_string());
         }
-        self.check_curve_value(&profile, field, change.point, change.hundredths)
+        self.check_curve_value(group, &profile, field, change.point, change.hundredths)
     }
 
     fn check_curve_value(
         &self,
+        group: Followers,
         profile: &coldplate_proto::aquaero::Curve,
         field: PointField,
         point: u16,
@@ -997,7 +1019,7 @@ impl Snapshot {
             PointField::Temperature => profile.check_fan_point_temperature(point, hundredths),
         }
         .map_err(|e| e.to_string())?;
-        self.check_input(profile.source)
+        self.check_curve_input(group, profile.source)
     }
 
     pub fn check_shared_point(
@@ -1021,8 +1043,8 @@ impl Snapshot {
         source: u16,
         start: Option<i16>,
     ) -> bool {
-        let Ok((group, profile)) = self.fan_curve(change.curve, Fans::of_change(change.aquabus))
-        else {
+        let fans = Fans::of_change(change.outputs, change.aquabus);
+        let Ok((group, profile)) = self.fan_curve(change.curve, fans) else {
             return false;
         };
         let Some(point) = usize::from(change.point)
@@ -1164,7 +1186,7 @@ impl Snapshot {
     }
 
     pub fn check_shared_target_change(&self, change: SharedTargetChange) -> Result<(), String> {
-        let fans = Fans::of_change(change.aquabus);
+        let fans = Fans::of_change(change.outputs, change.aquabus);
         if self.target_fans(change.pid, fans)? != (change.outputs, change.aquabus) {
             return Err(SettingsError::SharedTargetAssignment.to_string());
         }
@@ -1372,7 +1394,7 @@ impl Snapshot {
 
     pub fn check_shared_preset_change(&self, change: SharedPresetChange) -> Result<(), String> {
         let expected = self.preset_control(change.preset)?;
-        let fans = Fans::of_change(change.aquabus);
+        let fans = Fans::of_change(change.outputs, change.aquabus);
         if self.group(expected, fans)? != (change.outputs, change.aquabus) {
             return Err(SettingsError::SharedPresetAssignment.to_string());
         }
@@ -2093,14 +2115,14 @@ mod tests {
                 sources[0x10] = Some(5000);
                 snapshot.set_sources(sources);
                 let fed = snapshot.source_note(source, |v| v.to_string()).unwrap();
-                assert!(fed.contains("same"));
+                assert!(fed.contains("same") && !fed.contains("Coldplate"));
                 assert_ne!(note.as_deref(), Some(fed.as_str()));
             }
         }
     }
 
     #[test]
-    fn a_curve_on_virtual_sensor_1_or_2_changes_its_points_but_not_start() {
+    fn a_curve_on_virtual_sensor_1_or_2_changes_its_points_but_not_start_while_a_fan_uses_it() {
         let mut report = curve_report();
         let status = AquaeroStatus {
             structure: STRUCTURE_VERSION,
@@ -2137,15 +2159,16 @@ mod tests {
                 aquabus: Default::default(),
             };
             let refused = if confirmed {
-                SettingsError::VirtualSource
+                SettingsError::StartVirtual
             } else {
                 SettingsError::CurveSource
-            };
-            assert_eq!(snapshot.check_start_change(start), Err(refused.to_string()));
+            }
+            .to_string();
+            assert_eq!(snapshot.check_start_change(start), Err(refused.clone()));
+            assert_eq!(snapshot.start_group(1), Err(refused.clone()));
             let curve = &snapshot.controllers.as_ref().unwrap().curves[0];
-            assert_eq!(curve.start_range(), None);
-            assert_eq!(curve.start_locked().is_some(), confirmed);
-            assert!(snapshot.destination_source(0x58).is_err());
+            assert_eq!(curve.start_locked(), confirmed.then_some(refused));
+            assert_eq!(snapshot.destination_source(0x58).is_ok(), confirmed);
             for missing in [None, Some(i16::MAX)] {
                 let mut sources = [Some(300); SOURCE_COUNT];
                 sources[usize::from(source)] = missing;

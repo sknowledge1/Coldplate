@@ -5,6 +5,7 @@ mod aquaero4_timer;
 mod aquaero_feed;
 mod aquaero_move;
 mod aquaero_software;
+mod aquaero_source;
 mod aquaero_start;
 mod aquastream_xt;
 mod controller;
@@ -572,6 +573,7 @@ pub struct Device {
     aquaero_move: Option<(AquaeroSettings, coldplate_ipc::aquaero::ControllerChange)>,
     aquaero_software: Option<(AquaeroSettings, coldplate_ipc::aquaero::SoftwareChange)>,
     aquaero_start: Option<(AquaeroSettings, coldplate_ipc::aquaero::StartChange)>,
+    aquaero_source: Option<(AquaeroSettings, coldplate_ipc::aquaero::SourceChange)>,
     aquaero_preset: Option<(AquaeroSettings, PresetChange)>,
     aquaero_shared_preset: Option<(AquaeroSettings, SharedPresetChange)>,
     aquaero_target: Option<(AquaeroSettings, TargetChange)>,
@@ -959,6 +961,7 @@ fn aquaero_setup(
         previous_controller: None,
         previous_software: None,
         previous_start: None,
+        previous_source: None,
         virtual_sources: None,
         revision: None,
     }
@@ -1219,11 +1222,12 @@ fn demo_shield() -> coldplate_proto::leakshield::Status {
         pressure_max_decimillibar: 4000,
         pressure_change_decimillibar_per_minute: -8,
         volume_change_millilitres_per_hour: 2,
-        temperatures_centidegrees: [Some(2840), Some(2910)],
+        daily_pump_seconds: 95,
         pump_rpm: Some(2480),
         flow_decilitres_per_hour: Some(1265),
         reservoir_filled_millilitres: 309,
         reservoir_volume_millilitres: 470,
+        fill_centipercent: Some(6574),
     }
 }
 
@@ -2106,6 +2110,7 @@ impl Device {
             aquaero_move: None,
             aquaero_software: None,
             aquaero_start: None,
+            aquaero_source: None,
             aquaero_preset: None,
             aquaero_shared_preset: None,
             aquaero_target: None,
@@ -2198,6 +2203,7 @@ impl Device {
         snapshot.previous_controller = self.previous_aquaero_move();
         snapshot.previous_software = self.previous_aquaero_software();
         snapshot.previous_start = self.previous_aquaero_start();
+        snapshot.previous_source = self.previous_aquaero_source();
         snapshot.previous_preset = self
             .aquaero_preset
             .as_ref()
@@ -2435,6 +2441,9 @@ impl Device {
         }
         | Request::SetAquaeroStart {
             ref serial, query, ..
+        }
+        | Request::SetAquaeroSource {
+            ref serial, query, ..
         } = request
         {
             let serial = serial.clone();
@@ -2468,6 +2477,8 @@ impl Device {
                 self.change_aquaero_software(edit)
             } else if let Request::SetAquaeroStart { edit, .. } = request {
                 self.change_aquaero_start(edit)
+            } else if let Request::SetAquaeroSource { edit, .. } = request {
+                self.change_aquaero_source(edit)
             } else if let Request::SetAquaeroPreset { edit, .. } = request {
                 self.change_aquaero_preset(edit)
             } else if let Request::SetAquaeroSharedPreset { edit, .. } = request {

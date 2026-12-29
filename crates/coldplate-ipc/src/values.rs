@@ -408,8 +408,10 @@ pub fn measured_decimals(id: &str, unit: Unit) -> usize {
             _ => 2,
         };
     }
-    if matches!(leakshield_key(id), Some("raw-pressure1" | "raw-pressure2")) {
-        return 2;
+    match leakshield_key(id) {
+        Some("raw-pressure1" | "raw-pressure2") => return 2,
+        Some("pump-time") => return 0,
+        _ => {}
     }
     if (id.starts_with("farbwerk-usb/") || id.starts_with("farbwerk360/")) && unit == Unit::Celsius
     {
@@ -697,6 +699,12 @@ mod tests {
             measured_text(Some(5300), &sensors[0].id, Unit::Number),
             "53 mm"
         );
+    }
+
+    #[test]
+    fn a_leakshield_counts_its_pump_time_in_whole_seconds() {
+        let id = "leakshield/0123456789abcdef/pump-time";
+        assert_eq!(measured_text(Some(9500), id, Unit::Second), "95 s");
     }
 
     #[test]

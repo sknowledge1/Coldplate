@@ -80,9 +80,6 @@ impl Controller {
             }
         }
         settings.push(heading_row(&tr("Settings")));
-        if profiles.profiles.len() < GlobalProfiles::MOST {
-            settings.push(button_row("add", &tr("Add a Profile")));
-        }
         settings.push(switch_row(
             "tray",
             &tr("List the profiles in the tray menu"),
@@ -106,6 +103,11 @@ impl Controller {
              profiles, they choose it from the start.",
         )));
         sync_props(&self.play.profile_settings, settings);
+        if let Some(window) = self.window.upgrade() {
+            window
+                .global::<Play>()
+                .set_can_add_profile(profiles.profiles.len() < GlobalProfiles::MOST);
+        }
 
         let mut rules = vec![
             switch_row(

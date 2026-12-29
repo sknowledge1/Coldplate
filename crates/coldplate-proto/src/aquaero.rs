@@ -11,10 +11,11 @@ use crate::hid_descriptor::{self, ReportKind};
 mod aquabus;
 mod moves;
 mod software;
+mod source;
 mod start;
 
 pub use aquabus::{AQUABUS_FAN_COUNT, BusFan, Group};
-pub use moves::{is_preset, movable};
+pub use moves::{is_curve, is_preset, movable};
 pub use software::{FALLBACK_LIMITS, TIMEOUT_LIMITS};
 pub use start::START_LIMITS;
 
@@ -205,12 +206,15 @@ pub enum SettingsError {
     SharedTargetAssignment,
     TargetSource,
     VirtualSource,
+    StartVirtual,
     TargetMissing,
     TargetValue,
     TargetUnchanged,
     CurveAssignment,
     SharedCurveAssignment,
     CurveSource,
+    SourceChanged,
+    SourceUnchanged,
     CurveTemperatures,
     CurvePower,
     PointNumber,
@@ -224,6 +228,7 @@ pub enum SettingsError {
     PointTemperature,
     PointTemperatureUnchanged,
     MoveAssignment,
+    MoveSlot,
     MoveDestination,
     AquabusAssignment,
     AquabusSlot,
@@ -356,8 +361,11 @@ impl fmt::Display for SettingsError {
             Self::TargetSource => tr(
                 "The PID controller must read temperature input 1 to 12, software sensor 1 to 8, or virtual sensor 1 or 2. The source numbers of inputs 13 to 16 and virtual sensors 3 and 4 are not confirmed.",
             ),
-            Self::VirtualSource => tr(
-                "While a controller reads a virtual sensor, Coldplate changes only its target or its curve points. It leaves Start as it is and moves no fan to this controller.",
+            Self::VirtualSource => {
+                tr("Coldplate moves no fan to a PID controller that reads a virtual sensor.")
+            }
+            Self::StartVirtual => tr(
+                "Coldplate changes the Start of a curve on a virtual sensor only while no fan uses it. Change it on the aquaero.",
             ),
             Self::TargetMissing => tr("The controller's temperature source has no reading."),
             Self::TargetValue => tr(
@@ -367,17 +375,21 @@ impl fmt::Display for SettingsError {
             Self::CurveAssignment => tr(
                 "The selected fan must be the only output assigned to this curve, including aquabus slots.",
             ),
-            Self::SharedCurveAssignment => tr(
-                "Select all local fans assigned to this curve. At least two must be assigned, and no aquabus slot may use it.",
-            ),
+            Self::SharedCurveAssignment => {
+                tr("The fans on this curve changed. Read the settings again.")
+            }
             Self::CurveSource => tr(
                 "The curve must read temperature input 1 to 12, software sensor 1 to 8, or virtual sensor 1 or 2. The source numbers of inputs 13 to 16 and virtual sensors 3 and 4 are not confirmed.",
             ),
+            Self::SourceChanged => {
+                tr("The curve no longer reads the reviewed source. Read the settings again.")
+            }
+            Self::SourceUnchanged => tr("This curve already reads that source."),
             Self::CurveTemperatures => tr(
-                "The start and all point temperatures must be between 0 °C and 100 °C. Each point must be warmer than the last.",
+                "Coldplate edits or uses a curve only while its start and points lie between 0 °C and 100 °C and each point is warmer than the last. Change this curve on the aquaero.",
             ),
             Self::CurvePower => tr(
-                "Curve outputs must stay between 0 % and 100 % and must never decrease as the temperature rises.",
+                "Curve outputs must stay between 0 % and 100 % and must never decrease as the temperature rises. Change this curve on the aquaero.",
             ),
             Self::PointNumber => tr("Choose a curve point from 1 to 15."),
             Self::FirstPointStart => {
@@ -398,8 +410,9 @@ impl fmt::Display for SettingsError {
             ),
             Self::PointTemperatureUnchanged => tr("This curve point already has that temperature."),
             Self::MoveAssignment => tr(
-                "The fan must still use the reviewed preset, PID controller or curve, and no aquabus slot may follow either controller.",
+                "The fan must still use the reviewed controller. Between presets and PID controllers it moves only while no aquabus slot follows either one.",
             ),
+            Self::MoveSlot => tr("An aquabus fan can only move to a curve."),
             Self::MoveDestination => tr(
                 "Choose a PID controller, curve or preset other than the current one. Two-point controllers and No controller cannot be chosen. Move between presets with the preset assignment.",
             ),
@@ -738,6 +751,17 @@ enum CurveFans {
     Bus(Group),
 }
 
+impl From<Group> for CurveFans {
+    fn from(group: Group) -> Self {
+        let mut local = (0..).zip(group.outputs).filter(|(_, used)| *used);
+        match (group.aquabus.contains(&true), local.next(), local.next()) {
+            (true, ..) => Self::Bus(group),
+            (false, Some((output, _)), None) => Self::Single(output),
+            _ => Self::Shared(group.outputs),
+        }
+    }
+}
+
 impl Settings {
     pub fn from_report(report: &[u8]) -> Result<Self, SettingsError> {
         if report.len() != SETTINGS_REPORT_LEN {
@@ -789,6 +813,15 @@ impl Settings {
         OutputMode::from_byte(found).ok_or(SettingsError::UnknownMode { index, found })
     }
 
+    fn check_modes(&self, model: Model) -> Result<(), SettingsError> {
+        for index in 0..OUTPUT_COUNT {
+            if self.mode(index)? == OutputMode::Pwm && !model.can_pwm(index) {
+                return Err(SettingsError::PresetMode);
+            }
+        }
+        Ok(())
+    }
+
     fn fan_controller<T>(
         &self,
         model: Model,
@@ -817,11 +850,7 @@ impl Settings {
             }
         }
         self.check_aquabus(group.aquabus)?;
-        for index in 0..OUTPUT_COUNT {
-            if self.mode(index)? == OutputMode::Pwm && !model.can_pwm(index) {
-                return Err(SettingsError::PresetMode);
-            }
-        }
+        self.check_modes(model)?;
         for (index, selected) in group.outputs.into_iter().enumerate() {
             if !selected {
                 continue;
@@ -1048,6 +1077,28 @@ impl Settings {
         Ok(after)
     }
 
+    fn idle_curve(&self, model: Model, curve: u16) -> Result<Curve, SettingsError> {
+        let controls = self.controls().ok_or(SettingsError::Structure {
+            found: self.word(SETTINGS_STRUCTURE_OFFSET),
+        })?;
+        let fans = controls.outputs.iter().map(|fan| fan.controller);
+        for controller in fans.chain(controls.aquabus) {
+            match controller {
+                Controller::Unknown(_) => return Err(SettingsError::UnknownAssignment),
+                Controller::Curve { number, .. } if number == curve => {
+                    return Err(SettingsError::SharedCurveAssignment);
+                }
+                _ => {}
+            }
+        }
+        self.check_modes(model)?;
+        usize::from(curve)
+            .checked_sub(1)
+            .and_then(|index| controls.curves.get(index))
+            .copied()
+            .ok_or(SettingsError::SharedCurveAssignment)
+    }
+
     fn fan_curve(&self, model: Model, fans: CurveFans, curve: u16) -> Result<Curve, SettingsError> {
         let (outputs, assignment) = match fans {
             CurveFans::Single(output) => (
@@ -1055,29 +1106,33 @@ impl Settings {
                 SettingsError::CurveAssignment,
             ),
             CurveFans::Shared(outputs) => {
-                if outputs.into_iter().filter(|&selected| selected).count() < 2 {
-                    return Err(SettingsError::SharedCurveAssignment);
+                match outputs.into_iter().filter(|&selected| selected).count() {
+                    0 => return self.idle_curve(model, curve),
+                    1 => return Err(SettingsError::SharedCurveAssignment),
+                    _ => (Group::local(outputs), SettingsError::SharedCurveAssignment),
                 }
-                (Group::local(outputs), SettingsError::SharedCurveAssignment)
             }
             CurveFans::Bus(group) => (group, SettingsError::AquabusAssignment),
         };
-        self.fan_controller(
-            model,
-            outputs,
-            assignment,
-            |controller, controls| match controller {
-                Controller::Curve {
-                    number,
-                    source,
-                    start,
-                } if number == curve => {
-                    let bank = controls.curves[usize::from(number - 1)];
-                    (bank.source == source && bank.start == start).then_some(bank)
-                }
-                _ => None,
-            },
-        )
+        let bank =
+            self.fan_controller(
+                model,
+                outputs,
+                assignment,
+                |controller, controls| match controller {
+                    Controller::Curve {
+                        number,
+                        source,
+                        start,
+                    } if number == curve => {
+                        let bank = controls.curves[usize::from(number - 1)];
+                        (bank.source == source && bank.start == start).then_some(bank)
+                    }
+                    _ => None,
+                },
+            )?;
+        bank.check_source()?;
+        Ok(bank)
     }
 
     pub fn with_fan_point(
@@ -1187,10 +1242,19 @@ pub struct Curve {
 }
 
 impl Curve {
-    pub fn check_fan_curve(&self) -> Result<(), SettingsError> {
+    pub fn check_source(&self) -> Result<(), SettingsError> {
         if !TemperatureSource::confirmed(self.source) {
             return Err(SettingsError::CurveSource);
         }
+        Ok(())
+    }
+
+    pub fn check_fan_curve(&self) -> Result<(), SettingsError> {
+        self.check_source()?;
+        self.check_shape()
+    }
+
+    pub fn check_shape(&self) -> Result<(), SettingsError> {
         if !matches!(self.start, Some(0..=10_000))
             || !self
                 .points
@@ -1211,7 +1275,7 @@ impl Curve {
     }
 
     pub fn point_power_range(&self, point: u16) -> Result<(u16, u16), SettingsError> {
-        self.check_fan_curve()?;
+        self.check_shape()?;
         if !(1..=15).contains(&point) {
             return Err(SettingsError::PointNumber);
         }
@@ -1240,7 +1304,7 @@ impl Curve {
     }
 
     pub fn point_temperature_range(&self, point: u16) -> Result<(u16, u16), SettingsError> {
-        self.check_fan_curve()?;
+        self.check_shape()?;
         if !(2..=16).contains(&point) {
             return Err(SettingsError::PointTemperatureNumber);
         }
@@ -2614,7 +2678,7 @@ mod tests {
                         Settings::from_report(&on_virtual)
                             .unwrap()
                             .with_curve_start(model, group, curve, 2000),
-                        Err(SettingsError::VirtualSource)
+                        Err(SettingsError::StartVirtual)
                     );
                 }
                 for wrong in [

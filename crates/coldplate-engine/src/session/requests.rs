@@ -712,7 +712,8 @@ impl Session {
             | Request::SetAquaeroPointTemperature { .. }
             | Request::SetAquaeroPoint { .. }
             | Request::SetAquaeroSoftware { .. }
-            | Request::SetAquaeroStart { .. } => Outcome::failed(tr("No aquaero is available.")),
+            | Request::SetAquaeroStart { .. }
+            | Request::SetAquaeroSource { .. } => Outcome::failed(tr("No aquaero is available.")),
             Request::ReadAquaero4Names { .. } | Request::SetAquaero4Names { .. } => {
                 Outcome::failed(tr("No aquaero 4 is available."))
             }
@@ -1404,7 +1405,9 @@ impl Exported {
         };
         match format {
             LogFile::Csv => {
-                out.write_all(logfile::csv_heading([self.name.as_str()]).as_bytes())?;
+                out.write_all(
+                    logfile::csv_heading([logfile::csv_column(&self.name, &self.unit)]).as_bytes(),
+                )?;
                 files.readings(&self.value, from, to, |time, reading| {
                     writeln!(out, "{time},{}", shown(reading))
                 })?;

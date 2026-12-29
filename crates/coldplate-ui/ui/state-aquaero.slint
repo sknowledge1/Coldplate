@@ -59,9 +59,18 @@ export struct AquaeroPointOptions {
     undo-point: int,
 }
 
+export struct AquaeroDestinations {
+    names: [string],
+    details: [string],
+    numbers: [int],
+    shared: [bool],
+    problem: string,
+}
+
 export struct AquaeroCurve {
     name: string,
     source: string,
+    sources: AquaeroDestinations,
     start: string,
     start-limit: AquaeroPointLimit,
     start-note: string,
@@ -74,14 +83,6 @@ export struct AquaeroCurve {
     temperature-points: AquaeroPointOptions,
     axis-end: string,
     celsius: bool,
-}
-
-export struct AquaeroDestinations {
-    names: [string],
-    details: [string],
-    numbers: [int],
-    shared: [bool],
-    problem: string,
 }
 
 export struct AquaeroSetup {
@@ -105,6 +106,7 @@ export struct AquaeroSetup {
     undo-software: int,
     undo-curve: int,
     undo-start: int,
+    undo-source: int,
     first-curve: int,
     curves: [AquaeroCurve],
     in-use: [AquaeroInUse],
@@ -133,6 +135,7 @@ export struct AquaeroSetup {
     review-start: string,
     review-preset: int,
     review-curve: int,
+    review-curve-source: bool,
     review-point: int,
     review-power: float,
     review-temperature: bool,

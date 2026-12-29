@@ -1,10 +1,10 @@
 use std::rc::Rc;
 
 use coldplate_ipc::i18n::tr;
-use coldplate_ipc::{OctoChoice, OverrideReset, Request};
+use coldplate_ipc::{OctoChoice, OverrideReset, ProblemKind, Request};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
-use super::{Awaiting, Controller, sync};
+use super::{Awaiting, Controller, access_denied, sync};
 use crate::Octo;
 
 pub(super) struct OctoMemory {
@@ -147,6 +147,7 @@ impl Controller {
             self.octo_memory.asking = None;
             self.problem(&stale_text());
         }
+        self.refresh_unplugged();
         let Some(window) = self.window.upgrade() else {
             return;
         };
@@ -206,6 +207,82 @@ impl Controller {
             &memory.offers,
             offers.into_iter().map(SharedString::from).collect(),
         );
+    }
+
+    pub(super) fn refresh_unplugged(&mut self) {
+        let is_octo = |device: &coldplate_ipc::SeenDevice| {
+            device.product == coldplate_proto::octo::USB_PRODUCT_ID
+        };
+        if self.play.ui.device_removed && (self.device.is_some() || self.seen.iter().any(is_octo)) {
+            self.play.ui.device_removed = false;
+            self.save_ui();
+        }
+        let ui = &self.play.ui;
+        let removed = ui.device_removed;
+        let chosen = self
+            .octo_memory
+            .choice
+            .as_ref()
+            .and_then(|choice| choice.selected.as_ref());
+        let away = self.octo_absent()
+            && !removed
+            && !ui.known_serial.is_empty()
+            && chosen.is_none_or(|chosen| *chosen == ui.known_serial);
+        let unplugged =
+            away && self.device_problem.as_ref().is_some_and(|(reason, kind)| {
+                *kind == ProblemKind::Other && !access_denied(reason)
+            }) && !self.seen.iter().any(|device| {
+                is_octo(device) && (device.serial.is_empty() || device.serial == ui.known_serial)
+            });
+        if let Some(window) = self.window.upgrade() {
+            let octo = window.global::<Octo>();
+            octo.set_unplugged(unplugged);
+            octo.set_removed(removed);
+            if unplugged {
+                octo.set_serial(self.play.ui.known_serial.as_str().into());
+            }
+        }
+        if self.device.is_none() {
+            let other = self
+                .seen
+                .iter()
+                .any(|device| is_octo(device) && device.serial != self.play.ui.known_serial);
+            let listed = if unplugged || (away && !other) {
+                self.play.ui.known_description.clone()
+            } else {
+                String::new()
+            };
+            self.list_description(&listed);
+        }
+    }
+
+    pub(super) fn remove_unplugged(&mut self) {
+        let unplugged = self
+            .window
+            .upgrade()
+            .is_some_and(|window| window.global::<Octo>().get_unplugged());
+        if unplugged {
+            self.play.ui.device_removed = true;
+            self.play.ui.known_serial.clear();
+            self.play.ui.known_description.clear();
+            self.save_ui();
+            self.refresh_unplugged();
+        }
+    }
+
+    pub(super) fn list_own_description(&mut self) {
+        if self.device.is_some() {
+            let listed = self.description.clone();
+            self.list_description(&listed);
+        }
+    }
+
+    pub(super) fn list_description(&mut self, text: &str) {
+        if let Some(window) = self.window.upgrade() {
+            window
+                .global::<crate::App>()
+                .set_device_description(text.trim().into());
+        }
     }
 
     fn can_open_separately(&self) -> bool {

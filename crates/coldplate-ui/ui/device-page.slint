@@ -169,6 +169,11 @@ export component OtherDevicePage inherits Rectangle {
         if root.d5-review { scroller.show-from(0px); }
     }
 
+    property <string> aquaero-outcome: !root.aquaero-pages ? "" : App.aquaero-setup.writing ? "writing" : App.aquaero-setup.change-result;
+    changed aquaero-outcome => {
+        if root.aquaero-outcome != "" { scroller.show-from(0px); }
+    }
+
     property <DeviceView> farbwerk-view: root.device.farbwerk ? App.other-view : DeviceView.details;
     changed farbwerk-view => {
         if root.farbwerk-view != DeviceView.details { scroller.show-from(0px); }
