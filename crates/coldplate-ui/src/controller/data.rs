@@ -160,7 +160,9 @@ impl SavedChart {
     }
 }
 
-enum Deletion {
+pub(super) enum Deletion {
+    Item(i32, String),
+    Profile(String),
     Stretch {
         log: String,
         value: String,
@@ -843,7 +845,7 @@ impl Controller {
         self.send_logs();
     }
 
-    fn ask_to_delete(&mut self, deletion: Deletion, question: &str) {
+    pub(super) fn ask_to_delete(&mut self, deletion: Deletion, question: &str) {
         self.data.deleting = Some(deletion);
         if let Some(window) = self.window.upgrade() {
             window.global::<Data>().set_question(question.into());
@@ -1305,6 +1307,13 @@ impl Controller {
         }
         let (log, value, from, to) = match self.data.deleting.take().filter(|_| yes) {
             None => return,
+            Some(Deletion::Item(kind, host)) => {
+                if self.deletable(kind).is_some_and(|(_, now)| now == host) {
+                    self.drop_item(kind);
+                }
+                return;
+            }
+            Some(Deletion::Profile(name)) => return self.set_profile_setting("remove", &name),
             Some(Deletion::Log(id)) => {
                 if let Some(index) = self.data.logs.iter().position(|state| state.log.id == id) {
                     self.drop_log(index);

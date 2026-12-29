@@ -3,7 +3,10 @@ use coldplate_proto::octo::{Fan, FanMode, NameSlot, Names, Setting, Settings, So
 use crate::graph::{Graph, Input, Kind};
 use crate::i18n::trf;
 use crate::values::{self, Source};
-use crate::{FanOverride, HostSensorInfo, Request, SensorScaling, is_pump};
+use crate::{
+    Action, Category, Deed, FanOverride, GlobalProfiles, HostSensorInfo, OutputAction, Request,
+    RuleCondition, SensorScaling, is_pump,
+};
 
 pub fn loses_protection(before: Option<bool>, after: Option<bool>, name: &str) -> bool {
     is_pump(before, name) && !is_pump(after, name)
@@ -70,6 +73,15 @@ pub fn reads_set_power(
     feeds: &[Option<String>],
     sensors: &[crate::VirtualSensor],
 ) -> bool {
+    reads(id, feeds, sensors, &is_set_power)
+}
+
+fn reads(
+    id: &str,
+    feeds: &[Option<String>],
+    sensors: &[crate::VirtualSensor],
+    wanted: &dyn Fn(&str) -> bool,
+) -> bool {
     let mut pending = vec![id.to_owned()];
     let mut seen = std::collections::HashSet::new();
     while let Some(id) = pending.pop() {
@@ -77,7 +89,7 @@ pub fn reads_set_power(
             continue;
         }
         let slot = if let Some(host) = id.strip_prefix("host/") {
-            if is_set_power(host) {
+            if wanted(host) {
                 return true;
             }
             if let Some(key) = host.strip_prefix("virtual/")
@@ -136,6 +148,83 @@ fn override_inputs(overrides: &[FanOverride], fan: Fan) -> impl Iterator<Item = 
             .enumerate()
             .filter(|(_, id)| !id.is_empty())
         })
+}
+
+pub struct Automated<'a> {
+    pub octo: Option<(&'a str, Marks<'a>)>,
+    pub overrides: &'a [FanOverride],
+    pub feeds: &'a [Option<String>],
+    pub sensors: &'a [crate::VirtualSensor],
+    pub actions: &'a [OutputAction],
+    pub profiles: &'a GlobalProfiles,
+}
+
+impl Automated<'_> {
+    fn reads(&self, id: &str, host: &str) -> bool {
+        reads(id, self.feeds, self.sensors, &|read| read == host)
+    }
+
+    fn pump_reads(&self, marks: &Marks, pump: Fan, host: &str) -> bool {
+        chain(marks.settings, pump).into_iter().any(|fan| {
+            let slot = marks.settings.fed_by(fan);
+            let fed = slot.and_then(|slot| self.feeds.get(slot.index())?.as_ref());
+            fed.is_some_and(|id| self.reads(&format!("host/{id}"), host))
+                || override_inputs(self.overrides, fan).any(|(_, id)| self.reads(id, host))
+        })
+    }
+
+    fn sets_octo(&self, profile: u8) -> bool {
+        let place = usize::from(profile).checked_sub(1);
+        let profile = place.and_then(|place| self.profiles.profiles.get(place));
+        profile.is_some_and(|profile| {
+            profile.actions.iter().any(|deed| {
+                matches!((deed, &self.octo), (Deed::DeviceProfile { serial, .. }, Some((octo, _)))
+                    if serial.is_empty() || serial == octo)
+            })
+        })
+    }
+
+    pub fn needing_value(&self, host: &str) -> (Vec<Fan>, Vec<String>) {
+        let mut actions: Vec<_> = self.actions.iter().filter(|action| action.active).collect();
+        actions.retain(|one| {
+            wired_sources(&one.graph)
+                .iter()
+                .any(|id| self.reads(id, host))
+        });
+        let mut rules = self.profiles.rules.iter().filter(|rule| {
+            self.profiles.automatic
+                && rule.conditions.iter().any(|condition| {
+                    matches!(condition, RuleCondition::Compare { value, .. } if self.reads(value, host))
+                })
+        });
+        let every = rules.any(|rule| self.sets_octo(rule.profile));
+        let mut pumps = Vec::new();
+        if let Some((_, marks)) = &self.octo {
+            pumps = marks.pumps(None);
+            pumps.retain(|&pump| every || self.pump_reads(marks, pump, host));
+        }
+        actions.retain(|one| match one.action {
+            Action::None => false,
+            Action::Computer { .. } => true,
+            _ => matches!(one.category, Category::Warning | Category::Error),
+        });
+        let names = actions.iter().map(|one| one.name.clone()).collect();
+        (pumps, names)
+    }
+
+    pub fn needing_profile(&self, profile: u8) -> Vec<Fan> {
+        let used = self.profiles.automatic
+            && (self.profiles.default_or_first() == profile
+                || self
+                    .profiles
+                    .rules
+                    .iter()
+                    .any(|rule| rule.profile == profile));
+        let marks = self.octo.as_ref().map(|(_, marks)| marks);
+        marks
+            .filter(|_| used && self.sets_octo(profile))
+            .map_or_else(Vec::new, |marks| marks.pumps(None))
+    }
 }
 
 #[derive(PartialEq, Eq)]
@@ -546,6 +635,109 @@ mod tests {
             Settings::from_report(&settings).unwrap(),
             Names::from_report(&names).unwrap(),
         )
+    }
+
+    #[test]
+    fn deleting_a_value_or_profile_names_the_pumps_and_alarms_that_need_it() {
+        let graph = |id: &str| {
+            let source = crate::graph::Block::new(2, Kind::source(id), 0.0, 0.0);
+            let mut graph = Graph::empty();
+            graph.blocks.push(source);
+            let out = graph.block_mut(1).unwrap();
+            out.set_input(0, Input::From { from: 2 });
+            graph
+        };
+        let sensor = |id: &str, from: &str| crate::VirtualSensor {
+            id: id.into(),
+            name: id.into(),
+            active: true,
+            unit: crate::Unit::Celsius,
+            keep: false,
+            graph: graph(from),
+        };
+        let action = |name: &str, action, category| OutputAction {
+            name: name.into(),
+            active: true,
+            graph: graph("host/virtual/hot"),
+            action,
+            category,
+            delay: 0,
+            limit: 0,
+            repeat: 0,
+            log: false,
+        };
+        let (mut settings, names) = blank();
+        settings.set_mode(fan(7), FanMode::Follows(fan(3))).unwrap();
+        for led in [fan(2), fan(3)] {
+            settings.set_mode(led, FanMode::Curve).unwrap();
+        }
+        settings.set(Setting::Source(fan(2)), 5).unwrap();
+        settings.set(Setting::Source(fan(3)), 6).unwrap();
+        let mut marks = vec![None; Fan::COUNT];
+        marks[6] = Some(true);
+        let feeds = [Some("virtual/case".into()), Some("virtual/loop".into())];
+        let sensors = [
+            sensor("hot", "host/input/load"),
+            sensor("loop", "host/virtual/hot"),
+            sensor("case", "host/input/case"),
+        ];
+        let sound = Action::Sound {
+            sound: String::new(),
+        };
+        let power = Action::Computer {
+            what: crate::Power::ShutDown,
+        };
+        let actions = [
+            action("Note", sound.clone(), Category::Information),
+            action("Warn", sound, Category::Warning),
+            action("Stop", power, Category::Information),
+        ];
+        let mut profiles = GlobalProfiles::default();
+        let mut quiet = profiles.profiles[0].clone();
+        quiet.actions = vec![Deed::DeviceProfile {
+            profile: 2,
+            serial: String::new(),
+        }];
+        profiles.profiles.push(quiet);
+        profiles.rules = vec![crate::AutoRule {
+            profile: 5,
+            conditions: vec![RuleCondition::Compare {
+                value: "host/input/case".into(),
+                test: crate::Compare::Greater,
+                than: 40.0,
+                to: 0.0,
+                delay: 0,
+                band: 0.0,
+                release: 0,
+            }],
+        }];
+        let uses = |profiles: &GlobalProfiles, host: &str| {
+            let uses = Automated {
+                octo: Some(("OCTO", Marks::new(&settings, &names, &marks))),
+                overrides: &[],
+                feeds: &feeds,
+                sensors: &sensors,
+                actions: &actions,
+                profiles,
+            };
+            match host.strip_prefix("profile/") {
+                Some(number) => (uses.needing_profile(number.parse().unwrap()), vec![]),
+                None => uses.needing_value(host),
+            }
+        };
+        let alarms = vec!["Warn".to_string(), "Stop".to_string()];
+        for host in ["virtual/hot", "input/load"] {
+            assert_eq!(uses(&profiles, host), (vec![fan(7)], alarms.clone()));
+        }
+        assert_eq!(uses(&profiles, "virtual/loop"), (vec![fan(7)], vec![]));
+        for host in ["virtual/case", "input/case", "profile/5"] {
+            assert_eq!(uses(&profiles, host), (vec![], vec![]), "{host}");
+        }
+        profiles.automatic = true;
+        for host in ["input/case", "profile/5"] {
+            assert_eq!(uses(&profiles, host), (vec![fan(7)], vec![]), "{host}");
+        }
+        assert_eq!(uses(&profiles, "virtual/case"), (vec![], vec![]));
     }
 
     #[test]
