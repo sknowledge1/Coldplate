@@ -96,6 +96,7 @@ impl Controller {
             made_with: backup.made_with_text().into(),
             other_device,
             other_firmware,
+            keeps_names: backup.names.is_none(),
             moves_to: moves_to(now, &backup.settings).unwrap_or(0).into(),
             lowers: lowers.join("\n").into(),
             alarms: risk_lines(&risks).into(),
