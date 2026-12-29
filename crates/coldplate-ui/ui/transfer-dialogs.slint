@@ -38,6 +38,7 @@ component TransferDialog inherits DialogKeys {
     in property <length> wide;
     in property <string> note;
     in property <string> action;
+    in property <bool> fresh-keys;
     callback act();
 
     public function show-close() { close.show-focus(); }
@@ -55,6 +56,11 @@ component TransferDialog inherits DialogKeys {
         height: Math.min(38px + content.preferred-height + foot.preferred-height, parent.height - 20px);
         focus-on-click: false;
         focus-on-tab-navigation: false;
+        // A held key must not answer the question that its first press opened.
+        capture-key-pressed(event) => {
+            if root.fresh-keys && event.repeat && (event.text == Key.Return || event.text == " ") { return accept; }
+            reject
+        }
         key-pressed(event) => {
             let page = list.height * 0.9;
             if event.text == Key.DownArrow { root.turn(40px); return accept; }
@@ -214,7 +220,7 @@ export component ImportDialog inherits TransferDialog {
         // i18n: a warning above the button that imports a backup file without names
         ? @tr("This import overwrites all settings on the OCTO with those from the backup. The names stay, because the backup has none.")
         // i18n: a warning above the button that imports a backup file
-        : @tr("This import overwrites all settings and names on the OCTO with those from the backup.");
+        : @tr("This import overwrites all settings and names on the OCTO with those from the backup. Only the second flow name stays.");
     action: !Octo.import-asking
         // i18n: a button: writes the settings of the backup file shown to the device
         ? @tr("Import Data")
@@ -224,7 +230,11 @@ export component ImportDialog inherits TransferDialog {
         // i18n: a button: writes the backup despite unexplained changes or an immediate signal action, possibly with less fan power
         : @tr("Import Anyway");
     init => { root.show-close(); }
-    changed asking => { root.show-top(); }
+    fresh-keys: true;
+    changed asking => {
+        root.show-top();
+        if root.asking { root.show-close(); }
+    }
     // A double click on Import Data must not answer the question that follows.
     Timer {
         interval: 700ms;
@@ -248,6 +258,27 @@ export component ImportDialog inherits TransferDialog {
         } else {
             Octo.confirm-import(false);
         }
+    }
+
+    if root.offer.other-device: Label {
+        color: Theme.warning;
+        // i18n: {} is the serial number of the device a backup file was made from
+        text: @tr("This backup was made from another device, serial number {}.", root.offer.serial);
+        wrap: word-wrap;
+    }
+
+    if root.offer.other-firmware: Label {
+        color: Theme.text-dim;
+        // i18n: {0} is the firmware version a backup file was made on, {1} the one the connected device runs
+        text: @tr("Made on firmware {0}; this OCTO runs {1}.", root.offer.firmware, Octo.firmware);
+        wrap: word-wrap;
+    }
+
+    if root.offer.moves-to != 0: Label {
+        color: Theme.warning;
+        // i18n: {0} is the number of a profile, 1 to 4
+        text: @tr("This import switches to profile {0} but is not stored in it. To store it, press “Save Device Settings Into This Profile” for profile {0} on the Profiles page afterwards.", root.offer.moves-to);
+        wrap: word-wrap;
     }
 
     if Octo.import-asking && root.offer.lowers != "": ImportWarning {
@@ -308,30 +339,9 @@ export component ImportDialog inherits TransferDialog {
         value: root.offer.firmware;
     }
 
-    if root.offer.other-firmware: Label {
-        color: Theme.text-dim;
-        // i18n: {0} is the firmware version a backup file was made on, {1} the one the connected device runs
-        text: @tr("Made on firmware {0}; this OCTO runs {1}.", root.offer.firmware, Octo.firmware);
-        wrap: word-wrap;
-    }
-
     BackupDetail {
         // i18n: label; the program and its version that made a backup file follow
         label: @tr("Created with");
         value: root.offer.made-with;
-    }
-
-    if root.offer.other-device: Label {
-        color: Theme.warning;
-        // i18n: {} is the serial number of the device a backup file was made from
-        text: @tr("This backup was made from another device, serial number {}.", root.offer.serial);
-        wrap: word-wrap;
-    }
-
-    if root.offer.moves-to != 0: Label {
-        color: Theme.warning;
-        // i18n: {0} is the number of a profile, 1 to 4
-        text: @tr("This import switches to profile {0} but is not stored in it. To store it, press “Save Device Settings Into This Profile” for profile {0} on the Profiles page afterwards.", root.offer.moves-to);
-        wrap: word-wrap;
     }
 }
