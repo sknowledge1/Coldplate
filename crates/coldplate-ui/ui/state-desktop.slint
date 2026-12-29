@@ -98,7 +98,6 @@ export global Data {
     in property <PropRow> interval-times;
     in property <PropRow> keep-times;
     callback set-log-setting(index: int, key: string, value: string);
-    callback add-logged(index: int, id: string);
     callback remove-logged(index: int, id: string);
 
     in property <[Prim]> chart-prims;
@@ -175,12 +174,16 @@ export global Data {
 export global Sources {
     in property <[ValueRow]> rows;
     in property <string> marked;
+    in property <int> count;
+    in property <int> limit;
     in property <bool> can-keep;
     callback open(kind: string);
+    callback keep();
     callback close();
     callback search(text: string);
     callback toggle-folder(path: string);
-    callback mark(id: string);
+    callback mark(index: int, range: bool);
+    callback mark-folder(key: string, select: bool);
 }
 
 export global Play {
