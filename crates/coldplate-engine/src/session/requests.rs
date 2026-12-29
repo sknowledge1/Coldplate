@@ -1404,7 +1404,9 @@ impl Exported {
         };
         match format {
             LogFile::Csv => {
-                out.write_all(logfile::csv_heading([self.name.as_str()]).as_bytes())?;
+                out.write_all(
+                    logfile::csv_heading([logfile::csv_column(&self.name, &self.unit)]).as_bytes(),
+                )?;
                 files.readings(&self.value, from, to, |time, reading| {
                     writeln!(out, "{time},{}", shown(reading))
                 })?;
