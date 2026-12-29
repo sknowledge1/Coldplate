@@ -109,7 +109,8 @@ pub(super) fn swing(effect: Effect, record: &LedRecord) -> f32 {
 
 pub(super) fn turn_ms(effect: Effect, record: &LedRecord) -> f32 {
     let speed = f32::from(record.parameters[0]).clamp(0.0, 100.0) / 100.0;
-    if matches!(effect, Effect::RotatingRainbow | Effect::ColourShift) && speed > 0.0 {
+    let moves = effect == Effect::RotatingRainbow || swing(effect, record) > 0.0;
+    if moves && speed > 0.0 {
         FULL_SPEED_TURN_MS / (speed * speed)
     } else {
         0.0
