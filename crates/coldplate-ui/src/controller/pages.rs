@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::io;
@@ -12,7 +13,7 @@ use coldplate_ipc::values::{FanValue, Source, ValueInfo};
 use coldplate_ipc::{ControlKind, InputControl, PageValues, Request, SeenDevice, Unit};
 use coldplate_proto::{
     ampinel, aquaero, aquaero4, aquastream, aquastream_xt, d5next, farbwerk_usb, farbwerk360,
-    highflow, highflow_usb, leakshield, octo::Setting, poweradjust3, quadro,
+    highflow, highflow_usb, leakshield, poweradjust3, quadro,
 };
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -28,14 +29,14 @@ use crate::pages::drawing::{
     self, Align, Bound, Brush, Kind as NodeKind, Motion, Node, Paint, Part, Shape,
 };
 use crate::pages::model::{
-    AQUAERO_ROWS, ChartRange, ControlFace, DIAL_SWEEP, Element, Exchange, Handle, Look, NameLook,
-    NumberLook, PageDef, PagesFile, RingLook, StatisticsPlace, Style, ValueLook, starter_ampinel,
-    starter_aquaero, starter_aquaero4, starter_farbwerk_usb, starter_farbwerk360,
+    AQUAERO_ROWS, ChartRange, ControlFace, DIAL_SWEEP, DeviceUnits, Element, Exchange, Handle,
+    Look, NameLook, NumberLook, PageDef, PagesFile, RingLook, StatisticsPlace, Style, ValueLook,
+    starter_ampinel, starter_aquaero, starter_aquaero4, starter_farbwerk_usb, starter_farbwerk360,
     starter_flow_meter, starter_high_flow_next, starter_high_flow_next_usb, starter_leakshield,
     starter_octo, starter_poweradjust3, starter_pump, starter_quadro, whole_degrees,
 };
 use crate::pages::palette::Colour;
-use crate::pages::render::{self, FAN_MARGINS, Shown};
+use crate::pages::render::{self, FAN_MARGINS, FAN_PLOT, FanCard, Shown};
 use crate::pages::ring::{self, Cap};
 use crate::pages::{icons, page_import};
 use crate::{AxisTick, PageElement, PageInfo, Pages, Prim, PropRow, RingFace, RingStretch, Swatch};
@@ -43,8 +44,9 @@ use crate::{AxisTick, PageElement, PageInfo, Pages, Prim, PropRow, RingFace, Rin
 mod edit;
 
 pub(super) use edit::connect as connect_editing;
-const FAN_SAMPLES: usize = 300;
+const FAN_SECONDS: usize = 15 * 60 - 1;
 const NO_VALUE: &str = "- - -";
+const MISSING: Color = Color::from_rgb_u8(0xB0, 0x78, 0x1E);
 
 enum OverviewRequest {
     Place(usize),
@@ -792,6 +794,14 @@ fn properties(element: &Element, charts: &[String], controls: &[InputControl]) -
                     rows.push(switch_row("x-axis", &tr("Time axis"), look.x_axis));
                     if look.x_axis {
                         rows.push(switch_row("x-labels", &tr("Times below"), look.x_labels));
+                        if look.x_labels {
+                            rows.push(switch_row(
+                                "staggered",
+                                // i18n: a switch: the times below a chart have seconds and stand in two rows
+                                &tr("With seconds, in two rows"),
+                                look.staggered,
+                            ));
+                        }
                     }
                     rows.push(colour_row("axis", &tr("Axes"), look.axis));
                     rows.push(number_row(
@@ -1334,6 +1344,7 @@ fn set_property(element: &mut Element, key: &str, text: &str) -> bool {
                 "area-low" => look.area[0] = colour.unwrap_or(look.area[0]),
                 "area-high" => look.area[1] = colour.unwrap_or(look.area[1]),
                 "x-labels" => look.x_labels = on,
+                "staggered" => look.staggered = on,
                 "y-labels" => look.y_labels = on,
                 "axis" => look.axis = colour.unwrap_or(look.axis),
                 "grid" => look.grid = colour.unwrap_or(look.grid),
@@ -2761,10 +2772,25 @@ impl Controller {
         } else {
             text
         };
+        let conversion = self.pages.pages[current]
+            .elements
+            .get(index)
+            .and_then(|element| self.conversion_of(element));
         let Some(element) = self.pages.pages[current].elements.get_mut(index) else {
             return;
         };
-        if set_property(element, key, text) {
+        let mut edited = match conversion {
+            Some(conversion) => element.in_shown_units(conversion),
+            None => element.clone(),
+        };
+        if key == "decimals" && edited.device_units == DeviceUnits::All {
+            edited.device_units = DeviceUnits::Limits;
+        }
+        if set_property(&mut edited, key, text) || edited.device_units != element.device_units {
+            *element = match conversion {
+                Some(conversion) => edited.into_device_units(conversion),
+                None => edited,
+            };
             if key == "path" {
                 self.pages.pictures.remove(text.trim());
             }
@@ -2792,7 +2818,21 @@ impl Controller {
             ));
             return;
         }
-        self.pages.pages[current].elements[index].value = id.to_string();
+        let mut element = element.clone();
+        let (before, after) = (
+            self.conversion_of(&element),
+            self.conversions.get(id).copied(),
+        );
+        if element.device_units != DeviceUnits::None && before != after {
+            if let Some(before) = before {
+                element = element.in_shown_units(before).with_plain_limits();
+            }
+            if let Some(after) = after {
+                element = element.into_device_units(after);
+            }
+        }
+        element.value = id.to_string();
+        self.pages.pages[current].elements[index] = element;
         if let Some(window) = self.pages_global() {
             window.global::<Pages>().set_picking(false);
         }
@@ -3063,6 +3103,7 @@ impl Controller {
         let current = self.current_page();
         let elements = &self.pages.pages[current].elements;
         pages.set_right_edge(elements.iter().map(|e| e.x + e.w).fold(0.0, f32::max));
+        pages.set_bottom_edge(elements.iter().map(|e| e.y + e.h).fold(0.0, f32::max));
         let lead = self.pages.selection.last().copied();
         let element = lead.and_then(|index| elements.get(index));
         pages.set_selected(lead.map_or(-1, |index| index as i32));
@@ -3094,7 +3135,7 @@ impl Controller {
         );
         pages.set_selected_value(title.into());
         let rows = properties(
-            element,
+            &self.shown_element(element),
             &self.data.chart_names(),
             &self.controls_of(&element.value),
         );
@@ -3106,6 +3147,7 @@ impl Controller {
         visible: usize,
         width: f32,
         size: f32,
+        staggered: bool,
     ) -> Vec<(f32, String)> {
         use chrono::Timelike as _;
         if visible < 2 || width < 120.0 {
@@ -3121,9 +3163,17 @@ impl Controller {
             .into_iter()
             .find(|step| visible / step <= (width / (size * 6.0)).floor() as usize)
             .filter(|_| visible / 60 < 3);
-        let step = fine.unwrap_or(step);
-        let format = if step < 60 { "%H:%M:%S" } else { "%H:%M" };
-        let seconds_now = (now.minute() * 60 + now.second()) as usize;
+        let step = if staggered {
+            super::history_step(visible - 1)
+        } else {
+            fine.unwrap_or(step)
+        };
+        let format = if staggered || step < 60 {
+            "%H:%M:%S"
+        } else {
+            "%H:%M"
+        };
+        let seconds_now = now.num_seconds_from_midnight() as usize;
         let mut labels = Vec::new();
         let mut age = seconds_now % step;
         while age < visible {
@@ -3134,10 +3184,32 @@ impl Controller {
             ));
             age += step;
         }
+        labels.reverse();
         labels
     }
 
+    fn conversion_of(&self, element: &Element) -> Option<(f64, f64)> {
+        self.conversions
+            .get(&element.value)
+            .copied()
+            .filter(|_| element.device_units != DeviceUnits::None)
+    }
+
+    fn shown_element<'a>(&self, element: &'a Element) -> Cow<'a, Element> {
+        if element.device_units == DeviceUnits::None {
+            return Cow::Borrowed(element);
+        }
+        let shown = match self.conversion_of(element) {
+            Some(conversion) => element
+                .in_shown_units(conversion)
+                .with_shown_decimals(conversion.0),
+            None => element.clone(),
+        };
+        Cow::Owned(shown.with_plain_limits())
+    }
+
     fn draw_element(&self, element: &Element, now: &chrono::DateTime<chrono::Local>) -> Drawn {
+        let element = &*self.shown_element(element);
         let info = self.value_info(&element.value);
         let reading = self.reading(&element.value);
         let mut drawn = Drawn {
@@ -3280,6 +3352,11 @@ impl Controller {
                 } else {
                     Vec::new()
                 };
+                let visible = if history.is_empty() {
+                    visible
+                } else {
+                    visible.min(history.len()).max(2)
+                };
                 let window = &history[history.len().saturating_sub(visible)..];
                 let shown = Shown {
                     title,
@@ -3325,7 +3402,13 @@ impl Controller {
                     Style::Chart => {
                         let draft = render::chart(look, w, h, &shown, window, &[]);
                         let labels = if look.x_axis && look.x_labels {
-                            Self::time_labels(now, visible, draft.plot.2, look.axis_size)
+                            Self::time_labels(
+                                now,
+                                visible,
+                                draft.plot.2,
+                                look.axis_size,
+                                look.staggered,
+                            )
                         } else {
                             Vec::new()
                         };
@@ -3359,6 +3442,11 @@ impl Controller {
                         drawn.prims = plan.prims;
                         let row = &mut drawn.row;
                         row.kind = 1;
+                        row.colour = if look.background.alpha() == 0 {
+                            color(look.line)
+                        } else {
+                            MISSING
+                        };
                         row.area = line.area.into();
                         row.line = line.line.into();
                         row.pan_max = line.pan_max;
@@ -3482,13 +3570,6 @@ impl Controller {
         let row = &mut drawn.row;
         let source = Source::parse(&element.value, &self.host_sensors, &self.host_sources);
         let reading = self.reading(&element.value);
-        let mut scale = info.map_or(100.0, |info| info.scale);
-        if let (Some(Source::Fan(fan, FanValue::Speed)), Some(settings)) = (source, &self.shown) {
-            scale = f64::from(settings.get(Setting::ChartMaximumSpeed(fan))).max(1.0);
-        }
-        if self.speed_scale(&element.value).is_some() {
-            scale = f64::from(self.speed_display(&element.value, scale as i32).top.max(1));
-        }
         row.kind = 3;
         let label = device_speed(&element.value)
             .map(|channel| self.own_reading(&element.value, channel))
@@ -3499,23 +3580,18 @@ impl Controller {
         let value = info.map_or_else(|| NO_VALUE.to_string(), |info| info.text(reading));
         row.title = title.into();
         row.colour = color(colour);
-        let dim = |channel: u8| (f32::from(channel) * 0.38 + 14.0) as u8;
-        row.area_low =
-            Color::from_rgb_u8(dim(colour.red()), dim(colour.green()), dim(colour.blue()));
-        row.scale = scale as f32;
+        row.area_low = color(colour.faded(0.2));
+        row.area_high = color(colour.faded(0.4));
+        let readings = self.last_readings(&element.value, FAN_SECONDS);
+        let statistics = render::statistics(&readings);
+        let scale = render::fan_scale(statistics);
         let (plot_w, plot_h) = (element.w - FAN_MARGINS.0, element.h - FAN_MARGINS.1);
         if plot_w >= 2.0 && plot_h >= 2.0 {
-            let readings = self.readings(&element.value);
-            let shown = &readings[readings.len().saturating_sub(FAN_SAMPLES)..];
-            let chart = chart::history(
-                shown.iter().copied(),
-                scale as f32,
-                plot_w,
-                plot_h,
-                FAN_SAMPLES,
-            );
+            let visible = readings.len();
+            let chart = chart::history(readings, scale, plot_w, plot_h, visible);
             row.area = chart.area.into();
-            row.line = chart.line.into();
+            row.line = (chart.line + &chart.lone).into();
+            (row.plot_x, row.plot_y) = FAN_PLOT;
             row.plot_w = plot_w;
             row.plot_h = plot_h;
             row.pan_max = chart.pan_max;
@@ -3531,7 +3607,11 @@ impl Controller {
             for (side, key) in sides.iter_mut().zip(["current", "voltage", "power"]) {
                 let id = format!("{prefix}/{key}");
                 if let Some(info) = self.catalogue.iter().find(|info| info.id == id) {
-                    *side = info.text(self.reading(&id));
+                    let reading = self.reading(&id);
+                    *side = match reading.filter(|_| info.unit == "A") {
+                        Some(current) => format!("{current:.2} {}", info.unit),
+                        None => info.text(reading),
+                    };
                 } else if label.is_some() {
                     *side = NO_VALUE.to_owned();
                 }
@@ -3546,12 +3626,16 @@ impl Controller {
         };
         drawn.prims = render::fan_words(
             (element.w, element.h),
-            title,
-            &value,
-            scale as f32,
-            [&sides[0], &sides[1], &sides[2]],
-            &percent,
-            colour,
+            &FanCard {
+                title,
+                value: &value,
+                scale,
+                sides: [&sides[0], &sides[1], &sides[2]],
+                percent: &percent,
+                fraction: row.fraction,
+                statistics,
+                colour,
+            },
         );
     }
 

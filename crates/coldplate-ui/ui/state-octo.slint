@@ -165,6 +165,7 @@ export global Octo {
     callback rename-profile(profile: int, name: string);
     callback export-settings(name: string, description: string);
     callback import-settings();
+    in-out property <bool> export-asking;
     in property <bool> import-offered;
     in property <ImportOffer> import-offer;
     in-out property <bool> import-asking;
