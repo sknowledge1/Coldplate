@@ -41,6 +41,7 @@ mod overrides;
 mod poweradjust;
 mod quieter;
 mod recovery;
+mod removal;
 mod requests;
 mod restarts;
 mod sampling;

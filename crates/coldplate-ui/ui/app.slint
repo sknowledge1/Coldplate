@@ -28,10 +28,11 @@ import { RingStretch, RingFace, Updates, Collector, Choice } from "state.slint";
 import { SpeedDisplay, DeviceView, FlowConfirmation, DeviceReading, FanInput, FanSetup, SensorSetup, ChannelName, QuadroLight } from "state.slint";
 export { SpeedDisplay, DeviceView, FlowConfirmation, DeviceReading, FanInput, FanSetup, SensorSetup, ChannelName, QuadroLight }
 import { Play, ItemRow, ChartMark, PortRow, BlockRow, WireRow, BlockKindRow, ProfileRow } from "state.slint";
-import { App, OtherDevice, PageKind, FanReadings, Octo, Pages, Data, PlotPoint, AxisTick, ChartData, FanLive, FanConfig, FollowChoice, SensorInfo, SourceChoice, HostSensor, ProfileInfo, ImportOffer, PageElement, Prim, PropRow, Swatch, PageInfo, ValueRow, LogLine, LevelRow } from "state.slint";
+import { App, OtherDevice, PageKind, FanReadings, Octo, Pages, Data, PlotPoint, AxisTick, ChartData, FanLive, FanConfig, FollowChoice, SensorInfo, SourceChoice, HostSensor, ProfileInfo, ImportOffer, PageElement, Prim, PropRow, Swatch, PageInfo, ValueRow, SourceTile, Sources, LogLine, LevelRow } from "state.slint";
+import { DeleteQuestion } from "delete-question.slint";
 
 export { Play, ItemRow, ChartMark, PortRow, BlockRow, WireRow, BlockKindRow, ProfileRow }
-export { App, OtherDevice, FanReadings, Octo, Pages, Data, PlotPoint, AxisTick, ChartData, FanLive, FanConfig, FollowChoice, SensorInfo, SourceChoice, HostSensor, ProfileInfo, ImportOffer, PageElement, Prim, PropRow, Swatch, PageInfo, ValueRow, LogLine, LevelRow }
+export { App, OtherDevice, FanReadings, Octo, Pages, Data, PlotPoint, AxisTick, ChartData, FanLive, FanConfig, FollowChoice, SensorInfo, SourceChoice, HostSensor, ProfileInfo, ImportOffer, PageElement, Prim, PropRow, Swatch, PageInfo, ValueRow, SourceTile, Sources, LogLine, LevelRow }
 export { RingStretch, RingFace, Updates, Collector, Choice }
 export { TextLimit }
 export { Theme }
@@ -191,13 +192,17 @@ component UnpluggedPage inherits Rectangle {
                 }
                 SelectableText {
                     // i18n: under the button that removes an unplugged device from the list
-                    text: @tr("Its description, profiles and rules stay stored. It is listed again once it is plugged in.");
+                    text: Octo.can-delete-unplugged ? @tr("This also deletes its description, its device profiles and the actions that load them. Coldplate asks first. Pages, rules, sensors and logs stay.") : @tr("Its description, profiles and rules stay stored. It is listed again once it is plugged in.");
                     font-size: 12px;
                     color: Theme.text-dim;
                     wrap: word-wrap;
                 }
             }
         }
+    }
+    if Data.question != "": DeleteQuestion {
+        text: Data.question;
+        answer(yes) => { Data.answer(yes); }
     }
 }
 

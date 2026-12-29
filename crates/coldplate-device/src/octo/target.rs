@@ -59,6 +59,15 @@ impl Target {
         usb_serial(found, None).ok().flatten()
     }
 
+    pub fn absent(serial: &str) -> bool {
+        hidraw::nodes(USB_VENDOR_ID).is_ok_and(|nodes| {
+            nodes
+                .iter()
+                .filter(|found| found.product_id == USB_PRODUCT_ID)
+                .all(|found| Self::listed_serial(found).is_some_and(|other| other != serial))
+        })
+    }
+
     pub fn find(serial: Option<&str>) -> io::Result<Option<Self>> {
         let mut nodes = Vec::new();
         for mut found in hidraw::nodes(USB_VENDOR_ID)? {

@@ -268,10 +268,17 @@ export struct ValueRow {
     depth: int,
     name: string,
     value: string,
-    logged: bool,
     exported: bool,
     fan: bool,
     picked: bool,
+}
+
+export struct SourceTile {
+    id: string,
+    name: string,
+    device: string,
+    path: string,
+    missing: bool,
 }
 
 export struct ItemRow {

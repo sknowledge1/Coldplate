@@ -3,76 +3,7 @@ import { Icon, Icons } from "icons.slint";
 import { Button, FocusRing, HelpButton, KeyFocus, ListKeys, NumberField, PressArea, SelectableText, Slider, TextField, Toggle } from "widgets.slint";
 import { ColourEditor, Swatches } from "colour-editor.slint";
 import { PropRow, Pages } from "state.slint";
-
-export component Chips inherits Rectangle {
-    in property <[string]> choices;
-    in property <int> choice;
-    in property <string> label;
-    in property <bool> enabled: true;
-    callback chosen(index: int);
-
-    function pick(index: int) {
-        if index >= 0 && index < root.choices.length && index != root.choice {
-            root.chosen(index);
-        }
-    }
-
-    width: row.preferred-width;
-    height: 22px;
-    accessible-role: radio-group;
-    accessible-label: root.label;
-    accessible-enabled: root.enabled;
-    accessible-delegate-focus: Math.max(0, root.choice);
-
-    row := HorizontalLayout {
-        alignment: start;
-        spacing: 3px;
-        for text[index] in root.choices: Rectangle {
-            width: label.preferred-width + 12px;
-            height: 22px;
-            border-radius: 3px;
-            background: index == root.choice ? Theme.selection : touch.has-hover ? Theme.tile-hover : Theme.field;
-            accessible-role: radio-button;
-            accessible-label: text;
-            accessible-checkable: true;
-            accessible-checked: index == root.choice;
-            accessible-action-default => {
-                root.chosen(index);
-            }
-            label := Text {
-                text: text;
-                font-size: 11px;
-                color: index == root.choice ? Theme.selection-text : Theme.text;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                accessible-role: none;
-            }
-
-            touch := TouchArea {
-                enabled: root.enabled;
-                clicked => {
-                    root.chosen(index);
-                }
-            }
-
-            if keys.keyboard && index == Math.max(0, root.choice): FocusRing { }
-        }
-    }
-
-    keys := KeyFocus {
-        enabled: root.enabled;
-        ring: false;
-        arrows: true;
-        list-order: true;
-        ends: true;
-        step(by) => {
-            root.pick(root.choice < 0 ? 0 : root.choice + by);
-        }
-        end(last) => {
-            root.pick(last ? root.choices.length - 1 : 0);
-        }
-    }
-}
+import { Chips, TimeField } from "time-field.slint";
 
 export component Picker inherits Rectangle {
     in property <[string]> choices;
@@ -315,8 +246,9 @@ export component PropLine inherits Rectangle {
     out property <length> colour-width: root.lights ? (root.colour-ring ? 450px : 406px) : 516px;
     property <bool> colour-wide: root.width - root.at >= root.colour-width;
     property <length> colour-height: root.lights ? (root.colour-ring ? 312px : 287px) : root.colour-wide ? 226px : 226px + 8 * 19px;
+    property <bool> time-below: setting.kind == 14 && root.width - root.at < setting.choices.length * 31px;
     property <bool> labelled: setting.kind != 0 && setting.kind != 6 && setting.kind != 7;
-    height: setting.kind == 7 ? note.preferred-height + 6px : setting.kind == 10 ? 92px : root.colour-open ? root.colour-height : setting.kind == 11 && root.open-colour == setting.key ? 30px + Math.ceil(setting.choices.length / root.icons-across) * 30px : Math.max(26px, label-text.height + 2px);
+    height: setting.kind == 7 ? note.preferred-height + 6px : setting.kind == 10 ? 92px : root.colour-open ? root.colour-height : setting.kind == 14 ? (root.time-below ? 80px : 54px) : setting.kind == 11 && root.open-colour == setting.key ? 30px + Math.ceil(setting.choices.length / root.icons-across) * 30px : Math.max(26px, label-text.height + 2px);
 
     function toggle-colour() {
         root.open-colour = root.open-colour == root.colour-key ? "" : root.colour-key;
@@ -541,6 +473,21 @@ export component PropLine inherits Rectangle {
         choice: setting.choice;
         chosen(index) => {
             root.set(setting.key, "\{index}");
+        }
+    }
+    if setting.kind == 14: TimeField {
+        x: root.time-below ? 0px : root.at;
+        y: root.time-below ? 26px : 0px;
+        width: parent.width - self.x;
+        label: setting.label;
+        enabled: root.enabled;
+        scope: root.scope;
+        presets: setting.choices;
+        names: setting.details;
+        choice: setting.choice;
+        value: setting.text;
+        chosen(text) => {
+            root.set(setting.key, text);
         }
     }
     if setting.kind == 6: prop-button := Button {
