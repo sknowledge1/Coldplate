@@ -1,0 +1,83 @@
+import { Theme } from "../theme.slint";
+import { SelectableText } from "../widgets.slint";
+import { PropList } from "../props.slint";
+import { Data } from "../state.slint";
+import { ValueTree } from "../value-tree.slint";
+import { EmptyHint, ItemList } from "parts.slint";
+
+export component ExportPage inherits Rectangle {
+    clip: true;
+
+    if Data.exports.length == 0: EmptyHint {
+        x: 10px;
+        y: 6px;
+        width: parent.width - 20px;
+        text: @tr("Nothing is exported yet.\nPress + at the top right to make an export: a file the service keeps writing for other programs to read.");
+    }
+    if Data.exports.length > 0: HorizontalLayout {
+        padding: 10px;
+        padding-top: 6px;
+        spacing: 10px;
+
+        export-list := ItemList {
+            title: @tr("Exports");
+            // i18n: a screen reader's name for the × above the list of exports
+            delete-label: @tr("Delete the Export");
+            items: Data.exports;
+            selected: Data.selected-export;
+            select(index) => {
+                Data.selected-export = index;
+                Data.export-selected();
+            }
+            delete => {
+                Data.delete-export();
+            }
+        }
+
+        VerticalLayout {
+            spacing: 10px;
+            Rectangle {
+                height: Math.min(export-props.needed + 16px, 320px);
+                background: Theme.panel;
+                border-radius: Theme.radius;
+                export-props := PropList {
+                    x: 12px;
+                    y: 8px;
+                    width: Math.min(700px, parent.width - 24px);
+                    height: parent.height - 16px;
+                    settings: Data.export-settings;
+                    label-width: 170px;
+                    set(key, value) => {
+                        if key == "choose" {
+                            Data.choose-export-file();
+                        } else {
+                            Data.set-export-setting(key, value);
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                background: Theme.panel;
+                border-radius: Theme.radius;
+                SelectableText {
+                    x: 12px;
+                    y: 8px;
+                    width: self.preferred-width;
+                    height: self.preferred-height;
+                    text: @tr("Data Sources");
+                    font-size: 13px;
+                    color: Theme.text;
+                }
+
+                ValueTree {
+                    x: 10px;
+                    y: 32px;
+                    width: parent.width - 20px;
+                    height: parent.height - 40px;
+                    mode: 2;
+                }
+            }
+        }
+    }
+}

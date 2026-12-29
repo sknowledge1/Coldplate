@@ -28,7 +28,9 @@ mod pump;
 mod quadro;
 mod rgbpx;
 mod settings;
+mod sources;
 mod star;
+mod times;
 mod web;
 
 use std::cell::RefCell;
@@ -61,7 +63,7 @@ use crate::chart;
 use crate::client::{Backend, Incoming};
 use crate::{
     App, AppWindow, AxisTick, ChartData, Data, FanConfig, FanLive, FollowChoice, HostSensor, Octo,
-    Pages, Play, PlotPoint, ProfileInfo, SensorInfo, SourceChoice,
+    Pages, Play, PlotPoint, ProfileInfo, SensorInfo, SourceChoice, Sources,
 };
 
 const HISTORY_LEN: usize = 900;
@@ -114,6 +116,8 @@ enum Awaiting {
     GlobalProfile(bool),
     OctoBinding(u64),
     OctoChoice,
+    OctoRemoval(String),
+    Description,
     Import,
     NameCopy,
     Settings,
@@ -284,6 +288,7 @@ pub struct Controller {
     audio: audio::AudioModels,
     design: design::DesignState,
     data: data::DataState,
+    sources: sources::SourcePanel,
     pages: pages::PagesState,
     play: play::PlayState,
     opened_at: std::time::Instant,
@@ -318,6 +323,14 @@ impl Controller {
             crate::pages::palette::Colour(colour.as_argb_encoded())
                 .to_string()
                 .into()
+        });
+        window.global::<crate::Numbers>().on_whole_hex(|text| {
+            let digits = text.trim().trim_start_matches('#');
+            if digits.len() == 6 && digits.bytes().all(|digit| digit.is_ascii_hexdigit()) {
+                format!("#{}", digits.to_lowercase()).into()
+            } else {
+                SharedString::new()
+            }
         });
         window.global::<crate::Numbers>().on_typed(
             |text, scale, decimals, minimum, maximum, refuse| {
@@ -456,7 +469,7 @@ impl Controller {
             event_log_shown: None,
             login_folder: None,
             login_portal: None,
-            demo_telemetry: window.global::<App>().get_demo().then_some(true),
+            demo_telemetry: window.global::<App>().get_demo().then_some(false),
             config_folder: None,
             data_folder: None,
             screenshot_folder: None,
@@ -494,6 +507,7 @@ impl Controller {
             audio: audio::AudioModels::install(&window.global::<Play>()),
             design: design::DesignState::default(),
             data: data::DataState::install(&window.global::<Data>(), folder.clone()),
+            sources: sources::SourcePanel::install(window),
             pages: pages::PagesState::install(
                 &window.global::<Pages>(),
                 folder.as_ref().map(|folder| folder.join("pages.json")),
@@ -585,8 +599,17 @@ impl Controller {
             Request::SetDeviceDescription {
                 description: text.to_string(),
             },
-            Awaiting::Other,
+            Awaiting::Description,
         ));
+        connect!(c, octo, on_remove_unplugged, |this| this.remove_unplugged());
+        connect!(c, octo, on_device_description_typed, |this, text| this
+            .list_description(&text));
+        connect!(c, octo, on_device_description_left, |this| {
+            let sent = |awaiting: &Awaiting| matches!(awaiting, Awaiting::Description);
+            if !this.awaiting.iter().any(sent) {
+                this.list_own_description();
+            }
+        });
         window
             .global::<crate::TextLimit>()
             .on_clip(|text, length| clip_text(&text, length).into());
@@ -740,8 +763,18 @@ impl Controller {
         connect!(c, data, on_clear_log, |this| this.clear_log());
         connect!(c, data, on_set_log_setting, |this, key, value| this
             .set_log_setting(&key, &value));
-        connect!(c, data, on_toggle_logged, |this, id| this
-            .toggle_logged(&id));
+        connect!(c, data, on_add_logged, |this, id| this.add_logged(&id));
+        connect!(c, data, on_remove_logged, |this, id| this
+            .remove_logged(&id));
+        let sources = window.global::<Sources>();
+        connect!(c, sources, on_open, |this, kind| this
+            .open_source_panel(&kind));
+        connect!(c, sources, on_close, |this| this.close_source_panel());
+        connect!(c, sources, on_search, |this, text| this
+            .search_sources(&text));
+        connect!(c, sources, on_toggle_folder, |this, key| this
+            .toggle_source_folder(&key));
+        connect!(c, sources, on_mark, |this, id| this.mark_source(&id));
         connect!(c, data, on_zoom_to, |this, x0, y0, x1, y1| this
             .zoom_to(x0, y0, x1, y1));
         connect!(c, data, on_zoom_reset, |this| this.zoom_reset());
@@ -898,6 +931,8 @@ impl Controller {
             .name_aquaero(&serial, &key, &name));
         connect!(c, app, on_review_aquaero_start, |this, curve, value| this
             .review_aquaero_start(curve, &value));
+        connect!(c, app, on_review_aquaero_source, |this, curve, source| this
+            .review_aquaero_source(curve, source));
         connect!(
             c,
             app,
@@ -1204,6 +1239,7 @@ impl Controller {
                 self.service_takes_page_values(false);
                 self.home_assistant_offered(false);
                 self.forget_requests();
+                self.device_problem = None;
                 self.forget_device();
                 self.history.clear();
                 self.set_settings_arrived(false);
@@ -1287,6 +1323,8 @@ impl Controller {
                 .set_can_edit_aquaero_controller(false);
             window.global::<App>().set_can_edit_aquaero_software(false);
             window.global::<App>().set_can_edit_aquaero_start(false);
+            window.global::<App>().set_can_move_aquaero_fan(false);
+            window.global::<App>().set_can_edit_aquaero_source(false);
             window.global::<App>().set_can_name_aquaero(false);
             window.global::<App>().set_can_edit_aquaero_preset(false);
             window
@@ -1450,6 +1488,7 @@ impl Controller {
         match event {
             Event::Device { device, connection } => {
                 self.got_device_event = true;
+                let lost = self.device.is_some() && device.is_none();
                 if self.octo_connection != Some(connection) || self.device != device {
                     self.forget_device();
                 }
@@ -1465,12 +1504,27 @@ impl Controller {
                         );
                     }
                 }
+                if let Some(device) = &device
+                    && device.serial != self.play.ui.known_serial
+                {
+                    self.play.ui.known_serial.clone_from(&device.serial);
+                    self.play.ui.known_description.clear();
+                    self.save_ui();
+                }
                 if let Some(known) = device.as_ref().map(|device| &device.name)
                     && !known.is_empty()
                     && *known != self.play.ui.known_device
                 {
                     self.play.ui.known_device.clone_from(known);
                     self.save_ui();
+                }
+                if device.is_some() {
+                    self.device_problem = None;
+                } else if lost && let Some(window) = self.window.upgrade() {
+                    let octo = window.global::<Octo>();
+                    octo.set_problem(tr("No OCTO is connected.").into());
+                    octo.set_access_denied(false);
+                    octo.set_times_lost(octo.get_times_lost().wrapping_add(1));
                 }
                 self.device = device;
                 self.refresh_device_names();
@@ -1574,6 +1628,7 @@ impl Controller {
             Event::DeviceProblem { message, kind } => {
                 self.device_problem = Some((message, kind));
                 self.refresh_device_problem();
+                self.refresh_unplugged();
             }
             Event::Settings { report } => {
                 let settings =
@@ -1721,6 +1776,12 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_edit_aquaero_start(protocol >= coldplate_ipc::AQUAERO_START_SINCE);
+                    window.global::<App>().set_can_move_aquaero_fan(
+                        protocol >= coldplate_ipc::AQUAERO_FAN_MOVE_SINCE,
+                    );
+                    window.global::<App>().set_can_edit_aquaero_source(
+                        protocol >= coldplate_ipc::AQUAERO_SOURCE_SINCE,
+                    );
                     window
                         .global::<App>()
                         .set_can_name_aquaero(aquaero::own_names::offered(protocol));
@@ -1995,14 +2056,16 @@ impl Controller {
             }
             Event::DeviceDescription { description } => {
                 self.description = description;
+                if self.device.is_some() && self.play.ui.known_description != self.description {
+                    self.play.ui.known_description.clone_from(&self.description);
+                    self.save_ui();
+                }
                 if let Some(window) = self.window.upgrade() {
                     window
                         .global::<Octo>()
                         .set_device_description(self.description.as_str().into());
-                    window
-                        .global::<crate::App>()
-                        .set_device_description(self.description.trim().into());
                 }
+                self.list_own_description();
                 self.refresh_static();
             }
             Event::Profiles {
@@ -2107,6 +2170,7 @@ impl Controller {
             Event::ForgetAlarmRisks { alarms, risks } => {
                 self.ask_about_alarms(alarms::AlarmWait::Forget(alarms), &risks.join("\n"));
             }
+            Event::OctoRemoval { removal } => self.ask_to_remove(&removal),
             Event::Done => self.answered(None),
             Event::Failed { message } => self.answered(Some(message)),
         }
@@ -2193,6 +2257,11 @@ impl Controller {
             self.problem(message);
         }
         match awaiting {
+            Some(Awaiting::Description) => {
+                if failure.is_some() {
+                    self.list_own_description();
+                }
+            }
             Some(Awaiting::Volume(query)) => {
                 if let Some(message) = failure {
                     self.volume_failure(query, message);
@@ -2311,6 +2380,11 @@ impl Controller {
             }
             Some(Awaiting::Pairing) => self.pairing_settled(),
             Some(Awaiting::OctoChoice) => self.octo_choice_answered(),
+            Some(Awaiting::OctoRemoval(serial)) => {
+                if failure.is_none() {
+                    self.forget_unplugged(&serial);
+                }
+            }
             Some(Awaiting::Exports) => {
                 if failure.is_some() {
                     self.exports_refused();
@@ -3061,6 +3135,7 @@ impl Controller {
         }
         self.refresh_sensors();
         self.refresh_strip_rows();
+        self.refresh_led_source();
         self.refresh_curve_now();
         self.refresh_history();
         self.refresh_play();

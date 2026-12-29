@@ -1,4 +1,4 @@
-use coldplate_ipc::aquaero::{Curve, Names, Snapshot, StartChange, StartEdit, parse_start};
+use coldplate_ipc::aquaero::{Curve, Names, Snapshot, StartChange, StartEdit, idle, parse_start};
 use coldplate_ipc::i18n::{tr, trf};
 use slint::{ComponentHandle, SharedString};
 
@@ -72,6 +72,14 @@ fn fallback(snapshot: &Snapshot, curve: &Curve, start: i16) -> Option<String> {
     Some(format!("{problem} {}", waiting(curve)))
 }
 
+pub(super) fn move_note(snapshot: &Snapshot, curve: &Curve) -> Option<String> {
+    let start = curve.start?;
+    let below = snapshot
+        .source_reading(curve.source)
+        .is_none_or(|v| v <= start);
+    fallback(snapshot, curve, start).or_else(|| below.then(|| waiting(curve)))
+}
+
 pub(super) fn review_note(snapshot: &Snapshot, change: StartChange, curve: &Curve) -> String {
     fallback(snapshot, curve, change.hundredths).unwrap_or_else(|| waiting(curve))
 }
@@ -83,6 +91,16 @@ pub(super) fn undo(snapshot: &Snapshot) -> Option<StartChange> {
 }
 
 pub(super) fn result(change: StartChange, source: u16, fahrenheit: bool, names: &Names) -> String {
+    if idle((change.outputs, change.aquabus)) {
+        // i18n: {0} is a curve's number, {1} a temperature
+        return trf(
+            "Curve {0} reads back with a start temperature of {1}. No fan uses this curve yet. The settings may change after a restart.",
+            &[
+                &change.curve,
+                &degrees(source, change.hundredths, fahrenheit),
+            ],
+        );
+    }
     // i18n: {0} is a curve's number, {1} a temperature, {2} lists fans
     trf(
         "Curve {0} reads back with a start temperature of {1}. Check {2} under Outputs. The settings may change after a restart.",

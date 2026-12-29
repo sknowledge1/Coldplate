@@ -254,6 +254,13 @@ pub enum FanChange {
         curve: u16,
         hundredths: i16,
     },
+    Source {
+        outputs: [bool; OUTPUT_COUNT],
+        aquabus: [bool; AQUABUS_FAN_COUNT],
+        curve: u16,
+        from: u16,
+        to: u16,
+    },
 }
 
 pub fn change_unconfirmed() -> String {
@@ -433,11 +440,32 @@ fn change_fan(
         } => before
             .with_curve_start(model, Group { outputs, aquabus }, curve, hundredths)
             .map_err(|e| e.to_string())?,
+        FanChange::Source {
+            outputs,
+            aquabus,
+            curve,
+            from,
+            to,
+        } => before
+            .with_curve_source(model, Group { outputs, aquabus }, curve, from, to)
+            .map_err(|e| e.to_string())?,
     };
     let input = match change {
         FanChange::Target { pid, .. } | FanChange::SharedTarget { pid, .. } => {
             Some(usize::from(controls.targets[usize::from(pid - 1)].source))
         }
+        FanChange::SharedPoint {
+            outputs, aquabus, ..
+        }
+        | FanChange::SharedPointTemperature {
+            outputs, aquabus, ..
+        }
+        | FanChange::Start {
+            outputs, aquabus, ..
+        }
+        | FanChange::Source {
+            outputs, aquabus, ..
+        } if !outputs.contains(&true) && !aquabus.contains(&true) => None,
         FanChange::Point { curve, .. }
         | FanChange::SharedPoint { curve, .. }
         | FanChange::PointTemperature { curve, .. }
@@ -445,6 +473,7 @@ fn change_fan(
         | FanChange::Start { curve, .. } => {
             Some(usize::from(controls.curves[usize::from(curve - 1)].source))
         }
+        FanChange::Source { to, .. } => Some(usize::from(to)),
         FanChange::Controller { to, .. } => match to {
             CONTROLLER_PID..CONTROLLER_TWO_POINT => Some(usize::from(
                 controls.targets[usize::from(to - CONTROLLER_PID)].source,

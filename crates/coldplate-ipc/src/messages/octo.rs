@@ -1,3 +1,4 @@
+pub const OCTO_REMOVE_SINCE: u32 = 80;
 pub const OCTO_OFFSET_REVIEW_SINCE: u32 = 73;
 pub const OCTO_EDIT_REVIEW_SINCE: u32 = 63;
 pub const OCTO_WRITE_PROTECTIONS_SINCE: u32 = 62;
@@ -96,6 +97,10 @@ enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reset: Option<String>,
     },
+    RemoveOcto {
+        serial: String,
+        review: Option<String>,
+    },
     ConfirmState {
         recovery: state::Recovery,
     },
@@ -165,6 +170,9 @@ enum Event {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         skipped: Vec<u8>,
         stored: bool,
+    },
+    OctoRemoval {
+        removal: Box<OctoRemoval>,
     },
     Profiles {
         saved: Vec<Option<u64>>,

@@ -46,6 +46,18 @@ impl ProfileStore {
         fs::rename(temporary, self.path(profile))
     }
 
+    pub fn remove(&self) -> io::Result<()> {
+        for profile in 1..=PROFILE_COUNT {
+            for path in [self.path(profile), self.name_path(profile)] {
+                match fs::remove_file(path) {
+                    Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+                    _ => {}
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn saved_at(&self, profile: u8) -> Option<u64> {
         let modified = fs::metadata(self.path(profile)).ok()?.modified().ok()?;
         Some(modified.duration_since(UNIX_EPOCH).ok()?.as_secs())

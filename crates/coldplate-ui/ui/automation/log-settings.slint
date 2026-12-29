@@ -1,0 +1,100 @@
+import { Theme } from "../theme.slint";
+import { PropList } from "../props.slint";
+import { Data } from "../state.slint";
+import { DeleteQuestion } from "../delete-question.slint";
+import { SourcePanel, SourceTiles } from "../source-panel.slint";
+import { EmptyHint, ItemList } from "parts.slint";
+
+export component LogSettingsPage inherits Rectangle {
+    clip: true;
+
+    if Data.logs.length == 0: EmptyHint {
+        x: 10px;
+        y: 6px;
+        width: parent.width - 20px;
+        text: @tr("Nothing is logged yet.\nPress + at the top right to make a data log, then add the values it is to record.");
+    }
+    if Data.logs.length > 0: HorizontalLayout {
+        padding: 10px;
+        padding-top: 6px;
+        spacing: 10px;
+
+        log-list := ItemList {
+            // i18n: the title of the list of data logs; the switch that turns one log on is the same words without this context
+            title: @tr("list of logs" => "Log Data");
+            // i18n: a screen reader's name for the × above the list of data logs
+            delete-label: @tr("Delete the Data Log");
+            items: Data.logs;
+            selected: Data.selected-log;
+            select(index) => {
+                Data.selected-log = index;
+                Data.log-selected();
+            }
+            delete => {
+                Data.delete-log();
+            }
+        }
+
+        VerticalLayout {
+            spacing: 10px;
+            Rectangle {
+                height: Math.min(log-props.needed + 16px, 420px);
+                background: Theme.panel;
+                border-radius: Theme.radius;
+                log-props := PropList {
+                    x: 12px;
+                    y: 8px;
+                    width: Math.min(560px, parent.width - 24px);
+                    height: parent.height - 16px;
+                    settings: Data.log-settings;
+                    label-width: 170px;
+                    set(key, value) => {
+                        if key == "clear" {
+                            Data.clear-log();
+                        } else {
+                            Data.set-log-setting(key, value);
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                background: Theme.panel;
+                border-radius: Theme.radius;
+                SourceTiles {
+                    tiles: Data.log-tiles;
+                    owner: Data.selected-log;
+                    add => {
+                        picker.show();
+                    }
+                    remove(id) => {
+                        Data.remove-logged(id);
+                    }
+                }
+            }
+        }
+    }
+    if Data.question != "": DeleteQuestion {
+        text: Data.question;
+        answer(yes) => { Data.answer(yes); }
+    }
+
+    picker := PopupWindow {
+        x: -root.absolute-position.x;
+        y: 0px;
+        width: root.absolute-position.x + root.width;
+        height: root.height;
+        close-policy: close-on-click-outside;
+        forward-focus: source-panel;
+        source-panel := SourcePanel {
+            room: root.width;
+            kind: "log";
+            chosen(id) => {
+                Data.add-logged(id);
+            }
+            left => {
+                picker.close();
+            }
+        }
+    }
+}

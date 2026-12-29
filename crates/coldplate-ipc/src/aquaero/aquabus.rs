@@ -35,6 +35,10 @@ impl BusFan {
     }
 }
 
+pub fn idle((outputs, slots): Followers) -> bool {
+    !outputs.contains(&true) && no_slots(&slots)
+}
+
 pub(super) fn no_slots(slots: &[bool; AQUABUS_FAN_COUNT]) -> bool {
     !slots.contains(&true)
 }
@@ -44,6 +48,7 @@ pub(super) enum Fans {
     One,
     Shared,
     Bus,
+    Idle,
     Auto,
 }
 
@@ -56,11 +61,16 @@ impl Fans {
         if shared { Self::Auto } else { Self::One }
     }
 
-    pub(super) fn of_change(aquabus: [bool; AQUABUS_FAN_COUNT]) -> Self {
+    pub(super) fn of_change(
+        outputs: [bool; OUTPUT_COUNT],
+        aquabus: [bool; AQUABUS_FAN_COUNT],
+    ) -> Self {
         if aquabus.contains(&true) {
             Self::Bus
-        } else {
+        } else if outputs.contains(&true) {
             Self::Shared
+        } else {
+            Self::Idle
         }
     }
 }
@@ -92,7 +102,8 @@ impl Snapshot {
     }
 
     pub(super) fn auto(&self, expected: Control) -> Fans {
-        Fans::of_change(self.aquabus_followers(expected))
+        let outputs = self.outputs.map(|fan| same(fan.control, expected));
+        Fans::of_change(outputs, self.aquabus_followers(expected))
     }
 
     pub(super) fn bus_group(&self, expected: Control) -> Result<Followers, String> {

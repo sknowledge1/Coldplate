@@ -1,0 +1,80 @@
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { DialogKeys, IconButton, SelectableText } from "widgets.slint";
+
+export struct PageArea {
+    left: length,
+    right: length,
+    top: length,
+    bottom: length,
+}
+
+export component SidePanel inherits DialogKeys {
+    in property <length> room;
+    in property <string> title;
+    in property <string> keep-label;
+    in property <bool> keep-ready: true;
+    in property <string> remove-label;
+    callback back();
+    callback keep();
+    callback remove();
+    cancel => { root.back(); }
+    Rectangle {
+        background: Theme.shadow;
+        TouchArea {
+            clicked => { root.back(); }
+        }
+    }
+    Rectangle {
+        x: parent.width - self.width;
+        width: min(root.room, 450px);
+        background: Theme.popup;
+        TouchArea { }
+        VerticalLayout {
+            Rectangle {
+                height: 44px;
+                background: Theme.panel-header;
+                IconButton {
+                    x: 12px;
+                    width: 24px;
+                    height: 24px;
+                    icon: Icons.chevron-right;
+                    label: @tr("Back");
+                    clicked => { root.back(); }
+                }
+                SelectableText {
+                    x: 48px;
+                    width: parent.width - 60px;
+                    text: root.title;
+                    font-size: 16px;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+            @children
+            if root.keep-label != "" || root.remove-label != "": Rectangle {
+                height: 52px;
+                if root.remove-label != "": IconButton {
+                    x: parent.width - 92px;
+                    y: 8px;
+                    width: 32px;
+                    height: 32px;
+                    icon: Icons.trash;
+                    label: root.remove-label;
+                    takes-focus: true;
+                    clicked => { root.remove(); }
+                }
+                if root.keep-label != "" && root.keep-ready: IconButton {
+                    x: parent.width - 48px;
+                    y: 8px;
+                    width: 32px;
+                    height: 32px;
+                    icon: Icons.tick-circle;
+                    label: root.keep-label;
+                    takes-focus: true;
+                    clicked => { root.keep(); }
+                }
+            }
+        }
+    }
+}

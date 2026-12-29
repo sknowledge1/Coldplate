@@ -40,8 +40,6 @@ Since Linux 7.3.5 (`b7743c6dbe3a`) the driver turns down the sensor interface of
 some units. `0fa2474dd3d0` takes it back from 7.4-rc5
 ([H#114](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/114),
 [H#115](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/115)).
-Secure Boot refuses the external driver until its key is enrolled
-([H#111](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/111)).
 
 Reports in #13/#144, bytes including ID:
 
@@ -84,14 +82,18 @@ rpm.
 | `0x85` | Eight software sensors, kernel “Virtual sensor”. Unfed ones read their fallback (K/P/#13). |
 | `0x95` | Four virtual sensors (K, H#56). All missing in #13. In #144 the first went from −28.81 to 0.46 °C, matching input 1 minus input 11. Later [1 and 2 matched](#virtual-sensors-as-pid-sources) too. |
 | `0x9D` | Sixteen aquabus temperatures. H#77 matched D5 NEXT and high flow NEXT USB readings on 6 LT. All missing in #13/#144, even with a QUADRO feeding the expansion inputs. |
-| `0xBD` | Twelve fan amplifier temperatures (P). 1/2 and 3/4 formed equal pairs in #13/#144. #13 also had 7, others missing. H counts 20 aquabus sensors, so its 17–20 are amplifiers 1–4 (within 0.1 °C in #144), “Fan VRM” in its branch `aquaero-fan-vrm-temp`. |
+| `0xBD` | Twelve fan amplifier temperatures (P). 1/2 and 3/4 formed equal pairs in #13/#144. #13 also had 7, others missing. H counts 20 aquabus sensors, so its 17–20 are amplifiers 1–4 (within 0.1 °C in #144). |
 | `0xF9` | Fourteen flows (P). 1 and 2 are kernel `fan5_input/fan6_input`. 2 reads zero when disabled at settings `0x20B` (#13/#144). 3–14 are H aquabus flows 1–12: zero, then eleven missing in #144. #13's poweradjust was flow 5. |
 | `0x167 + 12(n−1)` | Fans 1–12: rpm, output, 0.01 V, mA, electrical 0.01 W, signed torque 0.01 Ncm (K first four, P, H). #13 saw 1–4 and poweradjust fan 7. Torque = power / (rpm × 2π / 60) within one step in #13/#144. |
 | `0x1F7 + 8(n−1)` | Six aquabus pumps: status byte, mode byte, rpm, 0.01 V, mA ([P](https://github.com/shred/pyquaero/blob/52f7cb0b1b065a573d5da45052306a2e402b1677/pyquaero/struct/struct1200.py#L147-L163)). All absent in #13/#144, `02 FF FFFF FFFF FFFF`. [H#77](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/77) locates only pump 1. Coldplate skips mode `FF` (offline), eight zero bytes and each `FFFF` word. Zero rpm is valid. |
-| `0x23F` | Three LED channels in [H order](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/blob/9ae7fd514d635f2d8bc5cdfefbbeecd4198641e9/re-docs/aquaero/aquaero5_sensors.hexpat#L21-L23). Its 5 and 6 read 10000, 0, then 3421 or 1577. Zero in #13/#144, even as the triplet at `0x31F` changed in #144. |
+| `0x23F` | Three LED channels in [H order](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/blob/9ae7fd514d635f2d8bc5cdfefbbeecd4198641e9/re-docs/aquaero/aquaero5_sensors.hexpat#L21-L23). Zero in #13/#144, even as `0x31F` changed in #144. |
 | `0x245` | Relay. Zero throughout, contact state unknown. |
 | `0x247` | Two power outputs. Both 10000 on H's 5, 5882 on its 6, zero in #13/#144, even with preset 3 at 3500 in #144. |
 | `0x2DF` | 32 [preset values](#controllers-and-presets) matching settings (H, #13) |
+
+On a simulated 5 the Windows software read temperatures `0xD5/E3`, a heat
+measurement `0x115..11F` (flow, two temperatures, difference, W, resistance), power
+`0x141` (W), fill level `0x145` (0.01%), pressure `0x163` (0.1 mbar).
 
 Records from `0x227` are unconfirmed, as are physical order, units and missing
 codes of the six words at `0x23F..24A`.
@@ -115,8 +117,8 @@ P reads flash only. Coldplate neither reads nor writes names.
 
 ## Settings report `0x0B`
 
-2707-byte feature without checksum (K/H/P). In #144 reads minutes apart matched
-exactly. C reports success on 2104 reading and writing only the first 1025 bytes.
+2707-byte feature without checksum (K/H/P). C reports success on 2104 reading and
+writing only the first 1025 bytes.
 
 | Offset | Field |
 |---|---|
@@ -144,8 +146,7 @@ Twelve records at `0x20C + 20(n−1)` (K/P/#13). Outputs 1–4 are local.
 
 - Modes 0 (DC) and 2 (PWM): H/C. #144 saw PWM on 1–3, DC on 4. H supports PWM on
   output 4 only for a 5, all four for a 6.
-- Mode 1 (speed): H. P/T read bit 0 as speed. The Windows software offers
-  mutually exclusive choices, this one seen unassigned. Mode 3 is
+- Mode 1 (speed): H. P/T read bit 0 as speed. Mode 3 is
   [unresolved](https://github.com/sknowledge1/Coldplate/issues/68).
 - **PWM at 0% cuts 12 V and stops attached fans** (H#39, citing the manual).
   Externally powered pumps keep power, PWM level unknown. On H's 6, fan 2 at 0%
@@ -170,8 +171,6 @@ matched PID 1 and curve 2.
   virtual sensors start at `0x00/08/10/18` (P, structure 1013). Captures support
   `0x00/07`. #144 confirmed `0x10/15` as software 1/6, `0x18/19` as virtual 1/2
   and the path `temperatures\10` as input 11.
-- H#91: curve 1 gave `pwm1_enable` 3, two-point on fan 4 gave 69 (`0x48` minus
-  channel 3).
 - PID: #144 blocks 1 and 3 had target `0320` (8 °C). Fan 3 followed PID 1, none PID 3.
   #13 and both H captures had eight unassigned targets at 35 °C.
 - Curves: in #144 and both H captures 11 of 12 sources were `FFFF` (unassigned)
@@ -181,8 +180,6 @@ matched PID 1 and curve 2.
   0.40 °C (#144 curves 1/3), including 32.29 and 38.29 °C (H). Point 1 was 20% on
   all four in #144. Point 16 was above Start at 100%: 40 °C in H, 28/100/28/75 °C
   in #144.
-- #144 curve 2: Start 89.45 °C, points 20 °C/20%, 25.30 °C/25.33%, last
-  100 °C/100%.
 
 **Presets are shared.** Neither driver write has isolated capture evidence.
 
@@ -198,19 +195,17 @@ matched PID 1 and curve 2.
 
 ### Virtual sensors as PID sources
 
-In [#144's front panel tests](https://github.com/sknowledge1/Coldplate/issues/144#issuecomment-8004726800)
-(6 PRO, 2104, structure 1200) each change altered only the source word's low
-byte:
+In [#144's panel tests](https://github.com/sknowledge1/Coldplate/issues/144#issuecomment-8004726800)
+(6 PRO, 2104) each change altered only the source word:
 
 - PID 1, `0x0010` to `0x0018`: fan 3 went from 100% to 20%.
 - PID 2, `0x0011` to `0x0019`: the QUADRO fan on aquabus slot 8 went from 100% to
   27.72%.
-- PID 3, `0x0010` to `0x0018`: no fan assigned.
 
 Setting virtual 2 to input 8 minus input 11 changed five bytes, from
 `FF FF FF FF FF FF 02` to `00 07 00 0A FF FF 03`. With input 11 at 25.68 °C,
 virtual 1 gave 8.55 K from input 1 (34.23 °C), virtual 2 3.35 K from input 8
-(29.03 °C). Idle and light use, no Coldplate writes or power removal.
+(29.03 °C).
 
 ## Writing and saving
 
@@ -224,8 +219,8 @@ aquaero 5, and any field after a loss of power.
 - [#144 capture](https://github.com/sknowledge1/Coldplate/issues/144#issuecomment-7479332010):
   the Windows software reportedly rewrote settings at startup, changing only the
   timestamp. Six preset 3 changes altered only preset and timestamp. Status
-  showed each before step 2, about 4.1 s later. No capture isolates a PID, curve
-  or software sensor write.
+  showed each before step 2, about 4.1 s later. On a simulated 6 it wrote a PID
+  target and a sensor fallback alone.
 - Step 2: descriptors list `0x06` only as output. The Windows software used
   SET_REPORT `wValue 0x0206` for it and the clock, K/H send it as feature.
 - [open-aqua PR 28](https://github.com/lamba92/open-aqua/pull/28) (`d787af86d9`)
@@ -233,6 +228,12 @@ aquaero 5, and any field after a loss of power.
   assignment word. Outputs showed 79.0% and 100.0% live, the original report was
   restored byte for byte. Step 2 as feature gave no error, effect unknown. Model,
   firmware and persistence are not given.
+- **One fan's curve, a source, a point and Start are one word each.** The Windows
+  software on a simulated 6 (2104) changed only that and the timestamp, step 2
+  after 4 s: fan 5 `0x26C` `0059`/`005A`, fan 3 `0x244` `0040`/`005A`, curve
+  sources `0x660/6A4` among `FFFF`, `0012`, `0014`, `0015` and `0018`, point
+  `0x71A`, Start `0x6A6/6EA`. It edits curves without source or fan and offered
+  only sources with a value, including `0x2C..2F`, by *source k* amplifiers 1–4.
 - C (issue #3), 5 LT on 2104: PWM/DC worked, the Windows software showed preset
   controllers, settings persisted after quitting. Cutting standby power lost
   virtual sensors.
@@ -324,8 +325,8 @@ Below Start the curve may hold point 1's output. The Windows software showed in
 ### Fallback on a PID controller
 
 In #144 nothing was sending. Sensors 1 and 2 read their 50 °C fallback, fans 3 and
-8 on PID 1 and 2 (targets 8 and 13 °C) ran at 100%, 1472 and 1495 rpm. The moment
-of the change was not recorded. The manual (§11.3) uses the fallback when no data
+8 on PID 1 and 2 (targets 8 and 13 °C) ran at 100%, 1472 and 1495 rpm. The
+manual (§11.3) uses the fallback when no data
 is available and after the timeout, until data returns.
 
 ### Service and window writes
@@ -337,12 +338,14 @@ with a long item, push or pop is refused.
 | Change | Limits |
 |---|---|
 | Fan mode | DC/PWM, output 4 of a 5, 1–4 of a 6. **DC can stop a PWM fan or pump.** An unknown mode blocks all edits, speed control that output. |
-| Fan to another controller | Local fan between presets, PIDs and curves. Refuses two-point, `FFFF` and an aquabus slot on either PID or curve. A new PID or curve needs a reading, valid settings and no virtual sensor. |
+| Fan to a curve | Any of the 12 from a preset, PID or curve. The curve needs a reading and valid settings. An aquabus fan returns to a preset or PID only by undo. |
+| Local fan to a PID or preset | Neither controller may have an aquabus slot. A PID needs a reading, valid settings and no virtual sensor. |
 | Preset power | 0.01–100%. Acceptance without timestamp update unknown. |
 | PID target | 1–80 °C |
 | Curve output | Above 0%. Points 2–15 between neighbours. Point 1 up to point 2, only with Start at or below point 2's temperature. |
 | Curve temperature | ≥0.40 °C from neighbours. Points 2–15 within 20–100 °C, staying on their side of Start. Point 16 within 28–100 °C, above Start, at 100%. Point 1 is fixed. |
-| Curve Start | Between points 1 and 16, as every recorded Start: 22.00, 22.60, 43.50 and 89.45 °C (#144), 0.01 °C (#192), 22 or 30 °C (H, no source). What the Windows software allows is unknown. |
+| Curve source | As below. `FFFF` only without a fan, back only by undo. |
+| Curve Start | Between points 1 and 16, as in every recording. On a virtual sensor only while no fan follows. What the Windows software allows is unknown. |
 | Software sensor | 30–3600 s, 0–100 °C, state `01` and a stored fallback |
 
 - Curves: Start and temperatures within 0–100 °C, points strictly increasing,
@@ -350,16 +353,12 @@ with a long item, push or pop is refused.
 - Controller changes need known assignments on all 12 slots, at most four local
   DC/PWM fans on the controller, 0% ≤ minimum < maximum ≤ 100% on each, and mode
   `00` or `02` on aquabus slots.
-- PID targets and curve points need a live source `0x00..0B` or `0x10..19`. Inputs
-  13–16 and virtual sensors 3 and 4 stay read-only, as does Start on all four.
-  A curve on one, and fans without its value, are unrecorded.
+- PID targets and curves with a fan need a live source `0x00..0B` or `0x10..19`,
+  other curves none. Virtual sensors without a value: unrecorded.
 - **Other outputs and pumps outside these slots cannot be checked.**
 - Coldplate compares the whole report before and after its backup, keeps the
   timestamp and unrelated bytes, sends `0x0B` once, compares all 2707 bytes and
   never retries. Undo must reproduce the original report exactly.
-
-Apart from the [confirmed writes](#writing-and-saving), firmware limits, steps,
-spacing, side effects, persistence and fan response need hardware checks.
 
 ## Devices on aquabus
 
