@@ -3,6 +3,7 @@ use std::fs;
 use std::rc::{Rc, Weak};
 
 use coldplate_ipc::i18n::{tr, tr_later, trf};
+use coldplate_ipc::logfile::LogFile;
 use coldplate_proto::octo::Backup;
 use slint::ComponentHandle as _;
 
@@ -86,12 +87,6 @@ pub fn install(window: &AppWindow, controller: &Rc<RefCell<Controller>>) {
         let controller = Rc::downgrade(controller);
         move || {
             let _ = slint::spawn_local(save_log(controller.clone()));
-        }
-    });
-    data.on_save_log_xml({
-        let controller = Rc::downgrade(controller);
-        move || {
-            let _ = slint::spawn_local(save_log_xml(controller.clone()));
         }
     });
     data.on_save_chart_picture({
@@ -361,47 +356,29 @@ async fn choose_picture(controller: Weak<RefCell<Controller>>) {
 }
 
 async fn save_log(controller: Weak<RefCell<Controller>>) {
-    let text = controller
+    let empty = controller
         .upgrade()
-        .and_then(|controller| controller.borrow().log_csv());
-    let Some(text) = text else {
+        .is_none_or(|controller| controller.borrow().chart_is_empty());
+    if empty {
         report(&controller, &tr("There is no log data to save yet."));
         return;
-    };
+    }
     let chosen = rfd::AsyncFileDialog::new()
-        .set_title(tr("Save Shown Data"))
+        .set_title(tr("Export Shown Data"))
         .set_file_name("coldplate-log.csv")
         // i18n: a kind of file in a file dialog: values in rows and columns
         .add_filter(tr("Table"), &["csv"])
-        .save_file()
-        .await;
-    if let Some(file) = chosen
-        && let Err(error) = file.write(text.as_bytes()).await
-    {
-        report(
-            &controller,
-            &trf("Cannot write {0}: {1}", &[&file.file_name(), &error]),
-        );
-    }
-}
-
-async fn save_log_xml(controller: Weak<RefCell<Controller>>) {
-    let text = controller
-        .upgrade()
-        .and_then(|controller| controller.borrow().log_xml());
-    let Some(text) = text else {
-        report(&controller, &tr("There is no log data to save yet."));
-        return;
-    };
-    let chosen = rfd::AsyncFileDialog::new()
-        .set_title(tr("Export Shown Data"))
-        .set_file_name("coldplate-log.xml")
         .add_filter("XML", &["xml"])
         .save_file()
         .await;
-    if let Some(file) = chosen
-        && let Err(error) = file.write(text.as_bytes()).await
-    {
+    let (Some(file), Some(shown)) = (chosen, controller.upgrade()) else {
+        return;
+    };
+    let text = match LogFile::of_name(&file.file_name()) {
+        LogFile::Csv => shown.borrow().log_csv(),
+        LogFile::Xml => shown.borrow().log_xml(),
+    };
+    if let Err(error) = file.write(text.as_bytes()).await {
         report(
             &controller,
             &trf("Cannot write {0}: {1}", &[&file.file_name(), &error]),

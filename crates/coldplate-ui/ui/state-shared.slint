@@ -312,6 +312,27 @@ export struct ItemRow {
     icon: string,
 }
 
+export struct LogSource {
+    log: bool,
+    open: bool,
+    name: string,
+    detail: string,
+}
+
+export struct LogSourceDetail {
+    name: string,
+    device: string,
+    period: string,
+    count: string,
+    between: bool,
+    latest: string,
+    latest-choice: int,
+    from-date: string,
+    from-time: string,
+    to-date: string,
+    to-time: string,
+}
+
 export struct LogLine {
     name: string,
     detail: string,

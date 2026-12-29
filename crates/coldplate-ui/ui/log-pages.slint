@@ -1,11 +1,11 @@
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
 import { DeleteQuestion } from "delete-question.slint";
-import { Button, FocusRing, KeyFocus, ListKeys, SelectableText, TextField } from "widgets.slint";
-import { PropList } from "props.slint";
-import { Data, ItemRow, LogLine } from "state.slint";
+import { Button, FocusRing, IconButton, KeyFocus, ListKeys, SelectableText, TextField } from "widgets.slint";
+import { Picker, PropList } from "props.slint";
+import { TimeField } from "time-field.slint";
+import { Data, LogLine } from "state.slint";
 import { PrimView } from "elements.slint";
-import { ValueTree } from "value-tree.slint";
 import { GlyphButton } from "automation/parts.slint";
 
 component RangeButton inherits Rectangle {
@@ -48,9 +48,7 @@ component RangeButton inherits Rectangle {
 }
 
 component PickList inherits Rectangle {
-    in property <[ItemRow]> items;
     in property <[LogLine]> lines;
-    in property <bool> removable;
     in property <string> empty-text;
     in-out property <int> selected;
     callback chosen(index: int);
@@ -59,7 +57,7 @@ component PickList inherits Rectangle {
     border-radius: 3px;
     clip: true;
 
-    property <int> count: root.lines.length > 0 ? root.lines.length : root.items.length;
+    property <int> count: root.lines.length;
     accessible-role: list;
     accessible-delegate-focus: Math.max(0, pick-keys.cursor);
     pick-flick := Flickable {
@@ -69,9 +67,8 @@ component PickList inherits Rectangle {
             y: index * 38px;
             height: 36px;
             background: index == root.selected ? Theme.nav-selected : pick-touch.has-hover ? Theme.row-hover : transparent;
-            property <bool> is-line: root.lines.length > 0;
-            property <string> name: self.is-line ? root.lines[index].name : root.items[index].name;
-            property <string> detail: self.is-line ? root.lines[index].detail : root.items[index].detail;
+            property <string> name: root.lines[index].name;
+            property <string> detail: root.lines[index].detail;
             accessible-role: list-item;
             accessible-label: pick-row.name;
             accessible-description: pick-row.detail;
@@ -88,7 +85,7 @@ component PickList inherits Rectangle {
                 }
             }
 
-            if pick-row.is-line: Rectangle {
+            Rectangle {
                 x: 10px;
                 y: 9px;
                 width: 14px;
@@ -96,7 +93,7 @@ component PickList inherits Rectangle {
                 background: root.lines[index].colour;
             }
             Text {
-                x: pick-row.is-line ? 32px : 10px;
+                x: 32px;
                 y: 3px;
                 width: parent.width - self.x - 34px;
                 text: pick-row.name;
@@ -107,7 +104,7 @@ component PickList inherits Rectangle {
             }
 
             Text {
-                x: pick-row.is-line ? 32px : 10px;
+                x: 32px;
                 y: 19px;
                 width: parent.width - self.x - 34px;
                 text: pick-row.detail;
@@ -121,7 +118,7 @@ component PickList inherits Rectangle {
                 gap: -2px;
             }
 
-            if root.removable: remove-line := GlyphButton {
+            remove-line := GlyphButton {
                 x: parent.width - 28px;
                 y: 7px;
                 width: 22px;
@@ -164,12 +161,272 @@ component PickList inherits Rectangle {
     }
 }
 
+component ChartTool inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <int> tool: -1;
+    callback clicked;
+    property <bool> chosen: root.tool >= 0 && Data.tool == root.tool;
+    width: 30px;
+    height: 26px;
+    border-radius: 3px;
+    background: root.chosen ? Theme.selection : transparent;
+    IconButton {
+        x: 4px;
+        y: 2px;
+        width: 22px;
+        height: 22px;
+        icon: root.icon;
+        label: root.label;
+        checkable: root.tool >= 0;
+        checked: root.chosen;
+        colour: root.chosen ? Theme.selection-text : Theme.text;
+        hover-colour: root.chosen ? Theme.selection-text : Theme.bright;
+        clicked => {
+            if root.tool >= 0 {
+                Data.tool = root.tool;
+            } else {
+                root.clicked();
+            }
+        }
+    }
+}
+
+component PanelTab inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked;
+    width: label.preferred-width + 16px;
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { root.clicked(); }
+    label := Text {
+        text: root.text;
+        font-size: 14px;
+        color: root.selected || touch.has-hover ? Theme.text : Theme.text-dim;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+    if root.selected: Rectangle {
+        y: parent.height - 2px;
+        height: 2px;
+        background: Theme.accent-line;
+    }
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+    KeyFocus {
+        ring-gap: -2px;
+        activate => { root.clicked(); }
+    }
+}
+
+component SourceList inherits Rectangle {
+    function act(index: int) {
+        Data.source-chosen(index);
+    }
+    clip: true;
+    accessible-role: list;
+    accessible-label: @tr("Data Sources");
+    accessible-delegate-focus: Math.max(0, source-keys.cursor);
+    accessible-item-count: Data.sources.length;
+    source-flick := Flickable {
+        interactive: false;
+        content-height: Data.sources.length * 34px;
+        for row[index] in Data.sources: Rectangle {
+            property <bool> marked: !row.log && index == Data.selected-source;
+            y: index * 34px;
+            height: 34px;
+            background: self.marked ? Theme.selection : row-touch.has-hover ? Theme.row-hover : transparent;
+            accessible-role: list-item;
+            accessible-label: row.name;
+            accessible-description: row.detail;
+            accessible-item-index: index;
+            accessible-item-selectable: !row.log;
+            accessible-item-selected: self.marked;
+            accessible-expandable: row.log;
+            accessible-expanded: row.log && row.open;
+            accessible-action-default => { root.act(index); }
+            row-touch := TouchArea {
+                clicked => { root.act(index); }
+            }
+            if row.log: Path {
+                x: 4px;
+                y: 14px;
+                width: 7px;
+                height: 7px;
+                commands: row.open ? "M0 0 L10 0 L5 8 Z" : "M0 0 L8 5 L0 10 Z";
+                fill: Theme.text-dim;
+                stroke-width: 0px;
+            }
+            if !row.log: Icon {
+                x: 20px;
+                y: 9px;
+                width: 16px;
+                height: 16px;
+                icon: Icons.bars;
+                colour: parent.marked ? Theme.selection-text : Theme.text-dim;
+            }
+            Text {
+                x: row.log ? 18px : 44px;
+                y: row.detail == "" ? 9px : 2px;
+                width: parent.width - self.x - 8px;
+                text: row.name;
+                font-size: 12px;
+                color: parent.marked ? Theme.selection-text : Theme.text;
+                overflow: elide;
+                accessible-role: none;
+            }
+            if row.detail != "": Text {
+                x: 44px;
+                y: 18px;
+                width: parent.width - self.x - 8px;
+                text: row.detail;
+                font-size: 10px;
+                color: parent.marked ? Theme.selection-text : Theme.text-dim;
+                overflow: elide;
+                accessible-role: none;
+            }
+            if source-keys.keyboard && index == source-keys.cursor: FocusRing {
+                gap: -2px;
+            }
+        }
+    }
+    source-keys := ListKeys {
+        count: Data.sources.length;
+        row-height: 34px;
+        view-height: source-flick.height;
+        viewport-y <=> source-flick.content-y;
+        chosen(index) => { root.act(index); }
+        side(by) => {
+            if self.cursor >= 0 && self.cursor < Data.sources.length && Data.sources[self.cursor].log && Data.sources[self.cursor].open != (by > 0) {
+                root.act(self.cursor);
+            }
+        }
+    }
+}
+
+component MomentFields inherits Rectangle {
+    in property <string> label;
+    in property <string> date;
+    in property <string> time;
+    in property <string> key;
+    height: 25px;
+    SelectableText {
+        width: 110px;
+        text: root.label;
+        font-size: 12px;
+        color: Theme.text;
+        vertical-alignment: center;
+    }
+    TextField {
+        x: 114px;
+        width: 100px;
+        // i18n: a screen reader's name for a field with a date; {} is "From" or "To"
+        label: @tr("{}, date", root.label);
+        value: root.date;
+        edited(text) => { Data.set-source-setting(root.key + "-date", text); }
+    }
+    TextField {
+        x: 220px;
+        width: 84px;
+        // i18n: a screen reader's name for a field with a time of day; {} is "From" or "To"
+        label: @tr("{}, time", root.label);
+        value: root.time;
+        edited(text) => { Data.set-source-setting(root.key + "-time", text); }
+    }
+}
+
+component SourceForm inherits VerticalLayout {
+    alignment: start;
+    spacing: 5px;
+    SelectableText {
+        text: Data.source.name;
+        font-size: 14px;
+        color: Theme.text;
+    }
+    SelectableText {
+        text: Data.source.device;
+        font-size: 11px;
+        color: Theme.text-dim;
+    }
+    for text in [Data.source.period, Data.source.count]: SelectableText {
+        text: text;
+        font-size: 12px;
+        color: Theme.text;
+    }
+    Picker {
+        // i18n: what stretch of a value is read: the latest data, or between two times
+        label: @tr("Read");
+        choices: [@tr("Latest data"), @tr("Data from time range")];
+        choice: Data.source.between ? 1 : 0;
+        chosen(index) => { Data.set-source-setting("kind", "\{index}"); }
+    }
+    if !Data.source.between: Rectangle {
+        height: 50px;
+        SelectableText {
+            width: 110px;
+            text: @tr("Time range");
+            font-size: 12px;
+            color: Theme.text;
+            vertical-alignment: center;
+        }
+        TimeField {
+            x: 114px;
+            width: parent.width - self.x;
+            label: @tr("Time range");
+            presets: Data.latest-choices;
+            names: Data.latest-names;
+            choice: Data.source.latest-choice;
+            value: Data.source.latest;
+            chosen(text) => { Data.set-source-setting("latest", text); }
+        }
+    }
+    // i18n: the beginning of a stretch of time
+    if Data.source.between: MomentFields {
+        label: @tr("From");
+        key: "from";
+        date: Data.source.from-date;
+        time: Data.source.from-time;
+    }
+    // i18n: the end of a stretch of time
+    if Data.source.between: MomentFields {
+        label: @tr("To");
+        key: "to";
+        date: Data.source.to-date;
+        time: Data.source.to-time;
+    }
+    HorizontalLayout {
+        padding-top: 3px;
+        spacing: 6px;
+        alignment: start;
+        Button {
+            text: @tr("Add Data to Chart");
+            takes-focus: true;
+            clicked => { Data.set-source-setting("add", ""); }
+        }
+        Button {
+            text: @tr("Export Data");
+            takes-focus: true;
+            clicked => { Data.export-source(); }
+        }
+        Button {
+            text: @tr("Delete Data");
+            takes-focus: true;
+            clicked => { Data.set-source-setting("delete", ""); }
+        }
+    }
+}
+
 export component AnalyzePage inherits Rectangle {
     property <int> tab;
     property <bool> folded;
     clip: true;
 
-    if Data.logs.length == 0: Rectangle {
+    if Data.log-cards.length == 0: Rectangle {
         x: 10px;
         y: 6px;
         width: parent.width - 20px;
@@ -186,13 +443,12 @@ export component AnalyzePage inherits Rectangle {
             vertical-alignment: center;
         }
     }
-    if Data.logs.length > 0: VerticalLayout {
+    if Data.log-cards.length > 0: VerticalLayout {
         padding: 10px;
         padding-top: 6px;
         spacing: 10px;
 
         chart-panel := Rectangle {
-            property <bool> two-rows: tools-row.preferred-width + actions-row.line-width + 30px > self.width - 24px;
             background: Theme.panel;
             border-radius: Theme.radius;
             min-height: 160px;
@@ -201,7 +457,7 @@ export component AnalyzePage inherits Rectangle {
                 x: 0px;
                 y: 0px;
                 width: parent.width;
-                height: parent.height - (chart-panel.two-rows ? 46px + actions-row.height : 40px);
+                height: parent.height - 36px;
                 init => {
                     Data.log-resized(self.width, self.height);
                 }
@@ -353,156 +609,127 @@ export component AnalyzePage inherits Rectangle {
                 }
             }
 
-            tools-row := HorizontalLayout {
-                x: 12px;
-                y: chart-panel.two-rows ? actions-row.y - 29px : parent.height - 32px;
-                height: 23px;
+            HorizontalLayout {
+                x: (parent.width - self.preferred-width) / 2;
+                y: parent.height - 31px;
                 width: self.preferred-width;
-                spacing: 6px;
-                // i18n: the tools of the log chart: zoom into a frame, move what is shown, put a line across or down, put a note, remove a line or note
-                for text[index] in [@tr("Zoom"), @tr("Move"), @tr("Line Across"), @tr("Line Down"), @tr("Note"), @tr("Remove")]: tool-button := RangeButton {
-                    text: text;
-                    selected: Data.tool == index;
-                    clicked => {
-                        Data.tool = index;
-                    }
+                height: 26px;
+                spacing: 4px;
+                ChartTool {
+                    icon: Icons.save;
+                    label: @tr("Export Data");
+                    clicked => { Data.save-log(); }
                 }
-            }
-
-            actions-row := Rectangle {
-                property <length> line-width: refresh-button.width + close-button.width + picture-button.width + save-button.width + xml-button.width + fold-button.width + 30px;
-                x: chart-panel.two-rows ? 12px : parent.width - 12px - self.width;
-                y: parent.height - 9px - self.height;
-                width: chart-panel.two-rows ? parent.width - 24px : self.line-width;
-                height: fold-button.y + 23px;
-
-                refresh-button := Button {
-                    x: 0px;
-                    y: 0px;
-                    // i18n: button: reads every series of the chart again
-                    text: @tr("Reload");
-                    clicked => {
-                        Data.refresh-log();
-                    }
-                }
-
-                close-button := Button {
-                    property <bool> fits: refresh-button.x + refresh-button.width + 6px + self.width <= parent.width;
-                    x: self.fits ? refresh-button.x + refresh-button.width + 6px : 0px;
-                    y: self.fits ? refresh-button.y : refresh-button.y + 29px;
-                    // i18n: button: takes every series, line and note off the chart
-                    text: @tr("Clear Chart");
-                    clicked => {
-                        Data.close-chart();
-                    }
-                }
-
-                picture-button := Button {
-                    property <bool> fits: close-button.x + close-button.width + 6px + self.width <= parent.width;
-                    x: self.fits ? close-button.x + close-button.width + 6px : 0px;
-                    y: self.fits ? close-button.y : close-button.y + 29px;
-                    text: @tr("Save as Picture");
+                ChartTool {
+                    icon: Icons.camera;
+                    label: @tr("Save as Picture");
                     clicked => {
                         Data.save-chart-picture(canvas.absolute-position.x, canvas.absolute-position.y, canvas.width, canvas.height);
                     }
                 }
-
-                save-button := Button {
-                    property <bool> fits: picture-button.x + picture-button.width + 6px + self.width <= parent.width;
-                    x: self.fits ? picture-button.x + picture-button.width + 6px : 0px;
-                    y: self.fits ? picture-button.y : picture-button.y + 29px;
-                    text: @tr("Export as CSV");
-                    clicked => {
-                        Data.save-log();
-                    }
+                ChartTool {
+                    icon: Icons.line-across;
+                    // i18n: a tool of the log chart: a click puts a line across the chart
+                    label: @tr("Horizontal Line");
+                    tool: 2;
                 }
-
-                xml-button := Button {
-                    property <bool> fits: save-button.x + save-button.width + 6px + self.width <= parent.width;
-                    x: self.fits ? save-button.x + save-button.width + 6px : 0px;
-                    y: self.fits ? save-button.y : save-button.y + 29px;
-                    text: @tr("Export as XML");
-                    clicked => {
-                        Data.save-log-xml();
-                    }
+                ChartTool {
+                    icon: Icons.line-down;
+                    // i18n: a tool of the log chart: a click puts a line down the chart
+                    label: @tr("Vertical Line");
+                    tool: 3;
                 }
-
-                fold-button := Button {
-                    property <bool> fits: xml-button.x + xml-button.width + 6px + self.width <= parent.width;
-                    x: self.fits ? xml-button.x + xml-button.width + 6px : 0px;
-                    y: self.fits ? xml-button.y : xml-button.y + 29px;
-                    // i18n: button: folds the tabs below the chart away, or brings them back
-                    text: root.folded ? @tr("Show the Tabs") : @tr("Hide the Tabs");
-                    clicked => {
-                        root.folded = !root.folded;
-                    }
+                ChartTool {
+                    icon: Icons.note;
+                    // i18n: a tool of the log chart: a click puts a note on the chart
+                    label: @tr("Text Note");
+                    tool: 4;
+                }
+                ChartTool {
+                    icon: Icons.erase;
+                    // i18n: a tool of the log chart: a click removes the line or note under it
+                    label: @tr("Delete a Line or Note");
+                    tool: 5;
+                }
+                ChartTool {
+                    icon: Icons.move;
+                    label: @tr("Move the Chart with the Left Mouse Button");
+                    tool: 1;
+                }
+                ChartTool {
+                    icon: Icons.search;
+                    label: @tr("Zoom with the Left Mouse Button");
+                    tool: 0;
+                }
+                ChartTool {
+                    icon: Icons.refresh;
+                    // i18n: button: reads every series of the chart again and shows all of it
+                    label: @tr("Refresh Data");
+                    clicked => { Data.refresh-log(); }
+                }
+                ChartTool {
+                    icon: Icons.close-circle;
+                    // i18n: button: takes every series, line and note off the chart
+                    label: @tr("Clear Chart");
+                    clicked => { Data.close-chart(); }
                 }
             }
         }
 
-        if !root.folded: Rectangle {
-            height: 290px;
+        Rectangle {
+            height: root.folded ? 38px : 290px;
             background: Theme.panel;
             border-radius: Theme.radius;
 
             HorizontalLayout {
-                x: 12px;
-                y: 6px;
-                height: 23px;
-                spacing: 6px;
+                x: 8px;
+                y: 4px;
+                height: 28px;
+                spacing: 4px;
                 alignment: start;
-                for text[index] in [@tr("Data Sources"), @tr("Chart Setup"), @tr("Data Series"), @tr("Chart Manager")]: tab-button := RangeButton {
+                accessible-role: tab-list;
+                for text[index] in [@tr("Data Sources"), @tr("Chart Setup"), @tr("Data Series"), @tr("Chart Manager")]: PanelTab {
                     text: text;
                     selected: root.tab == index;
                     clicked => {
                         root.tab = index;
+                        root.folded = false;
                     }
+                }
+            }
+            IconButton {
+                x: parent.width - 34px;
+                y: 7px;
+                width: 22px;
+                height: 22px;
+                icon: Icons.menu;
+                // i18n: button: folds the tabs below the chart away, or brings them back
+                label: root.folded ? @tr("Show the Tabs") : @tr("Hide the Tabs");
+                clicked => {
+                    root.folded = !root.folded;
+                    root.tab = -1;
                 }
             }
 
             if root.tab == 0: Rectangle {
                 y: 36px;
                 height: parent.height - 40px;
-                HorizontalLayout {
-                    x: 14px;
+                SourceList {
+                    x: 12px;
+                    width: Math.min(300px, parent.width * 0.42);
+                    height: parent.height - 4px;
+                }
+                Rectangle {
+                    x: Math.min(300px, parent.width * 0.42) + 20px;
+                    width: 1px;
+                    height: parent.height - 8px;
+                    background: Theme.field-border;
+                }
+                if Data.selected-source >= 0: SourceForm {
+                    x: Math.min(300px, parent.width * 0.42) + 34px;
                     y: 0px;
-                    height: 23px;
-                    spacing: 6px;
-                    alignment: start;
-                    for log[index] in Data.logs: log-button := RangeButton {
-                        text: log.name;
-                        selected: Data.selected-log == index;
-                        clicked => {
-                            Data.selected-log = index;
-                            Data.selected-source = -1;
-                            Data.log-selected();
-                        }
-                    }
-                }
-
-                source-list := PickList {
-                    x: 14px;
-                    y: 30px;
-                    width: 300px;
-                    height: parent.height - 34px;
-                    items: Data.sources;
-                    selected <=> Data.selected-source;
-                    empty-text: @tr("This log records nothing yet. Tick values under Log Settings.");
-                    chosen => {
-                        Data.source-selected();
-                    }
-                }
-
-                PropList {
-                    x: 330px;
-                    y: 30px;
-                    width: Math.min(560px, parent.width - 344px);
-                    height: parent.height - 34px;
-                    settings: Data.source-settings;
-                    label-width: 150px;
-                    set(key, value) => {
-                        Data.set-source-setting(key, value);
-                    }
+                    width: Math.min(440px, parent.width - self.x - 12px);
+                    height: parent.height;
                 }
             }
 
@@ -547,7 +774,6 @@ export component AnalyzePage inherits Rectangle {
                     width: Math.clamp(parent.width - 438px, 240px, 340px);
                     height: parent.height - 4px;
                     lines: Data.lines;
-                    removable: true;
                     selected <=> Data.selected-line;
                     empty-text: @tr("The chart has no series yet. Choose a value under Data Sources and add it to the chart.");
                     chosen => {

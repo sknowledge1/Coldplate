@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use coldplate_ipc::i18n::{tr, tr_later, tr_static, trf, trn};
+use coldplate_ipc::i18n::{tr, tr_later, tr_static, trf};
 use coldplate_ipc::logfile::{self, LogFile};
-use coldplate_ipc::play::{duration_of, duration_text};
+use coldplate_ipc::play::duration_text;
 use coldplate_ipc::values::{Source, ValueInfo};
 use coldplate_ipc::{
     ExportFormat, ExportSet, LOG_INTERVAL, LOG_KEEP, LogSeries, LogSet, LogState, Request,
@@ -16,8 +16,7 @@ use serde::{Deserialize, Serialize};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use super::props::{
-    button_row, buttons_row, choice_row, colour_row, heading_row, note_row, number_row, picker_row,
-    refusing, switch_row, text_row,
+    button_row, colour_row, number_row, picker_row, refusing, switch_row, text_row,
 };
 use super::times::time_row;
 use super::{Awaiting, Controller, VISIBLE_SAMPLES, sync, sync_props};
@@ -28,8 +27,8 @@ use crate::logchart::{
 use crate::pages::drawing::{self, Align, Brush, Motion, Shape};
 use crate::pages::palette::Colour;
 use crate::{
-    AxisTick, ChartData, ChartMark, Data, ExportCard, ItemRow, LogCard, LogLine, Prim, PropRow,
-    SourceTile, ValueRow,
+    AxisTick, ChartData, ChartMark, Data, ExportCard, LogCard, LogLine, LogSource, LogSourceDetail,
+    Prim, PropRow, SourceTile, ValueRow,
 };
 
 mod health;
@@ -258,7 +257,6 @@ pub(super) struct DataState {
 
     rows: Rc<VecModel<ValueRow>>,
     chart_ticks: Rc<VecModel<AxisTick>>,
-    log_rows: Rc<VecModel<ItemRow>>,
     export_cards: Rc<VecModel<ExportCard>>,
     export_tiles: Tiles,
     log_cards: Rc<VecModel<LogCard>>,
@@ -267,8 +265,9 @@ pub(super) struct DataState {
     keep_refused: Option<Instant>,
     chart_prims: Rc<VecModel<Prim>>,
     marks_model: Rc<VecModel<ChartMark>>,
-    sources: Rc<VecModel<ItemRow>>,
-    source_settings: Rc<VecModel<PropRow>>,
+    sources: Rc<VecModel<LogSource>>,
+    source: Option<(String, String)>,
+    folded_logs: HashSet<String>,
     setup_tabs: Rc<VecModel<SharedString>>,
     setup_settings: Rc<VecModel<PropRow>>,
     lines: Rc<VecModel<LogLine>>,
@@ -306,19 +305,18 @@ pub(super) fn round_up(value: f64) -> f64 {
         .unwrap_or(10.0 * magnitude)
 }
 
-fn span_choices(offered: &[(u64, &'static str)], set: u64) -> (Vec<String>, usize) {
-    let mut choices: Vec<String> = offered
-        .iter()
-        .map(|&(_, name)| tr_static(name).to_string())
-        .collect();
-    let chosen = offered
-        .iter()
-        .position(|(seconds, _)| *seconds == set)
-        .unwrap_or_else(|| {
-            choices.push(duration_text(set));
-            offered.len()
-        });
-    (choices, chosen)
+fn latest_chip(place: usize) -> String {
+    match place {
+        0 => "1h".to_string(),
+        1 => "8h".to_string(),
+        2 => "1d".to_string(),
+        // i18n: a button with a time, kept very short: one week
+        3 => tr("1w"),
+        4 => tr("1M"),
+        5 => tr("1Y"),
+        // i18n: a button, kept very short: everything the log holds
+        _ => tr("max"),
+    }
 }
 
 pub(super) fn free_id(stem: &str, taken: &[&str]) -> String {
@@ -415,7 +413,6 @@ impl DataState {
             next_page_query: PAGE_QUERIES,
             rows: Rc::default(),
             chart_ticks: Rc::default(),
-            log_rows: Rc::default(),
             export_cards: Rc::default(),
             export_tiles: Tiles::default(),
             log_cards: Rc::default(),
@@ -425,7 +422,8 @@ impl DataState {
             chart_prims: Rc::default(),
             marks_model: Rc::default(),
             sources: Rc::default(),
-            source_settings: Rc::default(),
+            source: None,
+            folded_logs: HashSet::new(),
             setup_tabs: Rc::default(),
             setup_settings: Rc::default(),
             lines: Rc::default(),
@@ -435,14 +433,12 @@ impl DataState {
         data.set_rows(ModelRc::from(state.rows.clone()));
         data.set_drive_health(ModelRc::from(state.health.details.clone()));
         data.set_chart_ticks(ModelRc::from(state.chart_ticks.clone()));
-        data.set_logs(ModelRc::from(state.log_rows.clone()));
         data.set_log_cards(ModelRc::from(state.log_cards.clone()));
         data.set_export_cards(ModelRc::from(state.export_cards.clone()));
         card_texts(data);
         data.set_chart_prims(ModelRc::from(state.chart_prims.clone()));
         data.set_marks(ModelRc::from(state.marks_model.clone()));
         data.set_sources(ModelRc::from(state.sources.clone()));
-        data.set_source_settings(ModelRc::from(state.source_settings.clone()));
         data.set_setup_tabs(ModelRc::from(state.setup_tabs.clone()));
         data.set_setup_settings(ModelRc::from(state.setup_settings.clone()));
         data.set_lines(ModelRc::from(state.lines.clone()));
@@ -515,13 +511,6 @@ impl Controller {
 
     fn data_global(&self) -> Option<crate::AppWindow> {
         self.window.upgrade()
-    }
-
-    fn selected_log(&self) -> Option<usize> {
-        let window = self.window.upgrade()?;
-        usize::try_from(window.global::<Data>().get_selected_log())
-            .ok()
-            .filter(|index| *index < self.data.logs.len())
     }
 
     pub(super) fn open_values(&mut self) {
@@ -769,16 +758,7 @@ impl Controller {
     }
 
     pub(super) fn logs_arrived(&mut self, logs: Vec<LogState>) {
-        let looked_at = self
-            .selected_log()
-            .map(|index| self.data.logs[index].log.id.clone());
         self.data.logs = logs;
-        if let Some(window) = self.data_global() {
-            let position = looked_at
-                .and_then(|id| self.data.logs.iter().position(|log| log.log.id == id))
-                .unwrap_or(0);
-            window.global::<Data>().set_selected_log(position as i32);
-        }
         self.refresh_logs();
         let demo = self
             .window
@@ -803,18 +783,6 @@ impl Controller {
     }
 
     pub(super) fn refresh_logs(&mut self) {
-        let names = self
-            .data
-            .logs
-            .iter()
-            .map(|state| ItemRow {
-                name: state.log.name.as_str().into(),
-                active: state.log.active,
-                ..ItemRow::default()
-            })
-            .collect();
-        sync(&self.data.log_rows, names);
-
         self.refresh_rows();
         let cards = self
             .data
@@ -889,7 +857,6 @@ impl Controller {
         });
         if let Some(window) = self.data_global() {
             let data = window.global::<Data>();
-            data.set_selected_log(self.data.logs.len() as i32 - 1);
             data.set_logs_added(data.get_logs_added().wrapping_add(1));
         }
         self.send_logs();
@@ -918,12 +885,6 @@ impl Controller {
     fn drop_log(&mut self, index: usize) {
         let dropped = self.data.logs.remove(index);
         self.data.keep_later.remove(&dropped.log.id);
-        if let Some(window) = self.data_global() {
-            let last = self.data.logs.len().saturating_sub(1);
-            window
-                .global::<Data>()
-                .set_selected_log(index.min(last) as i32);
-        }
         self.send_logs();
     }
 
@@ -1093,16 +1054,44 @@ impl Controller {
         self.data.logs.iter().find(|state| state.log.id == id)
     }
 
-    pub(super) fn log_selected(&mut self) {
-        self.refresh_logs();
-        self.source_selected();
+    fn selected_source(&self) -> Option<(usize, String)> {
+        let (log, value) = self.data.source.as_ref()?;
+        let log = self
+            .data
+            .logs
+            .iter()
+            .position(|state| &state.log.id == log)?;
+        self.values_of(log)
+            .contains(value)
+            .then(|| (log, value.clone()))
     }
 
-    fn selected_source(&self) -> Option<(usize, String)> {
-        let log = self.selected_log()?;
-        let window = self.window.upgrade()?;
-        let place = usize::try_from(window.global::<Data>().get_selected_source()).ok()?;
-        Some((log, self.values_of(log).get(place)?.clone()))
+    fn log_tree(&self) -> Vec<(usize, Option<String>)> {
+        let mut rows = Vec::new();
+        for (log, state) in self.data.logs.iter().enumerate() {
+            rows.push((log, None));
+            if !self.data.folded_logs.contains(&state.log.id) {
+                rows.extend(self.values_of(log).into_iter().map(|id| (log, Some(id))));
+            }
+        }
+        rows
+    }
+
+    pub(super) fn source_chosen(&mut self, index: i32) {
+        let rows = self.log_tree();
+        let Some((log, value)) = card(&rows, index) else {
+            return;
+        };
+        let log = self.data.logs[*log].log.id.clone();
+        if let Some(value) = value {
+            self.data.source = Some((log, value.clone()));
+            self.source_selected();
+            return;
+        }
+        if !self.data.folded_logs.remove(&log) {
+            self.data.folded_logs.insert(log);
+        }
+        self.refresh_sources();
     }
 
     pub(super) fn source_selected(&mut self) {
@@ -1146,94 +1135,96 @@ impl Controller {
             return;
         };
         let data = window.global::<Data>();
-        let rows = self.selected_log().map_or_else(Vec::new, |log| {
-            self.values_of(log)
-                .iter()
-                .map(|id| {
-                    let info = self.info(id);
-                    ItemRow {
-                        name: self.chart_label(id, "", info).text().into(),
-                        detail: info
-                            .and_then(|info| info.path.first())
-                            .map_or(id.as_str(), String::as_str)
-                            .into(),
-                        active: true,
-                        icon: SharedString::new(),
-                    }
-                })
-                .collect()
+        let chosen = self.selected_source();
+        let entries = self.log_tree();
+        let place = entries.iter().position(|(log, value)| {
+            chosen
+                .as_ref()
+                .is_some_and(|(at, id)| at == log && Some(id) == value.as_ref())
         });
+        let rows = entries
+            .iter()
+            .map(|(log, value)| {
+                let log = &self.data.logs[*log].log;
+                let Some(id) = value else {
+                    return LogSource {
+                        log: true,
+                        open: !self.data.folded_logs.contains(&log.id),
+                        name: log.name.as_str().into(),
+                        ..LogSource::default()
+                    };
+                };
+                let info = self.info(id);
+                LogSource {
+                    name: self.chart_label(id, "", info).text().into(),
+                    detail: info
+                        .map_or_else(|| id.clone(), |info| info.path.join(" / "))
+                        .into(),
+                    ..LogSource::default()
+                }
+            })
+            .collect();
         sync(&self.data.sources, rows);
+        if let Some((_, value)) = &chosen {
+            data.set_source(self.source_detail(value));
+        }
+        data.set_selected_source(if chosen.is_some() {
+            place.map_or(i32::MAX, |place| place as i32)
+        } else {
+            -1
+        });
+    }
 
-        let mut settings = Vec::new();
-        let Some((_, value)) = self.selected_source() else {
-            data.set_selected_source(-1);
-            settings.push(note_row(&tr(
-                "Choose a value of the log on the left: what the log holds of it is shown here, and it can be added to the chart, exported to a file or deleted.",
-            )));
-            sync_props(&self.data.source_settings, settings);
-            return;
-        };
-        let info = self.info(&value);
-        settings.push(heading_row(&self.title_of(&value)));
-        if let Some(device) = info.and_then(|info| info.path.first()) {
-            // i18n: {0} is where a value comes from, such as OCTO or the computer
-            settings.push(note_row(&trf("From: {0}", &[device])));
-        }
-        match self.data.held {
-            None => settings.push(note_row(&tr("Reading the log…"))),
-            Some((Some(first), Some(last), count)) => {
-                // i18n: the first and the last time a value was logged, {0} and {1} dates with a time of day, and how many readings there are
-                settings.push(note_row(&trn(
-                    "Logged from {0} to {1}: {n} reading",
-                    "Logged from {0} to {1}: {n} readings",
-                    count as usize,
+    fn source_detail(&self, value: &str) -> LogSourceDetail {
+        let (period, count) = match self.data.held {
+            None => (tr("Reading the log…"), String::new()),
+            Some((Some(first), Some(last), count)) => (
+                // i18n: the first and the last time a value was logged, dates with a time of day
+                trf(
+                    "Available period: {0} – {1}",
                     &[&time_label(first, true), &time_label(last, true)],
-                )));
-            }
-            Some(_) => settings.push(note_row(&tr("Nothing of it has been logged yet."))),
-        }
-        let between = matches!(self.data.source_query, Query::Between { .. });
-        settings.push(choice_row(
-            "kind",
-            // i18n: what stretch of a value is read: the latest data, or between two times
-            &tr("Read"),
-            &[
-                tr("Latest data").as_str(),
-                tr("Data from time range").as_str(),
-            ],
-            usize::from(between),
-        ));
+                ),
+                // i18n: {0} is how many readings of a value a log holds
+                trf("Data count: {0}", &[&count]),
+            ),
+            Some(_) => (tr("Nothing of it has been logged yet."), String::new()),
+        };
+        let mut detail = LogSourceDetail {
+            name: self.title_of(value).into(),
+            device: self
+                .info(value)
+                .and_then(|info| info.path.first())
+                .map(Into::into)
+                .unwrap_or_default(),
+            period: period.into(),
+            count: count.into(),
+            latest_choice: -1,
+            ..LogSourceDetail::default()
+        };
         match self.data.source_query {
             Query::Latest { seconds } => {
-                let (choices, chosen) = span_choices(&logchart::LATEST, seconds);
-                let choices: Vec<&str> = choices.iter().map(String::as_str).collect();
-                settings.push(picker_row("latest", &tr("Time range"), &choices, chosen));
-                if seconds > 0 {
-                    settings.push(text_row(
-                        "latest-span",
-                        // i18n: a field for any stretch of time, typed with units: d days, h hours, m minutes, s seconds
-                        &tr("any, such as 2d 4h"),
-                        &duration_text(seconds),
-                    ));
-                }
+                let place = logchart::LATEST
+                    .iter()
+                    .position(|(span, _)| *span == seconds);
+                detail.latest_choice = place.map_or(-1, |place| place as i32);
+                detail.latest = if seconds == 0 {
+                    latest_chip(logchart::LATEST.len() - 1).into()
+                } else {
+                    duration_text(seconds).into()
+                };
             }
             Query::Between { from, to } => {
-                // i18n: the beginning of a stretch of time, typed as 2026-11-26 18:28:34
-                settings.push(text_row("from", &tr("From"), &moment_text(from)));
-                // i18n: the end of a stretch of time, typed as 2026-11-26 18:28:34
-                settings.push(text_row("to", &tr("To"), &moment_text(to)));
+                detail.between = true;
+                let parts = |moment: u64| {
+                    let text = moment_text(moment);
+                    let (date, time) = text.split_once(' ').unwrap_or_default();
+                    (date.into(), time.into())
+                };
+                (detail.from_date, detail.from_time) = parts(from);
+                (detail.to_date, detail.to_time) = parts(to);
             }
         }
-        settings.push(buttons_row(
-            "do",
-            &[
-                tr("Add Data to Chart").as_str(),
-                tr("Export Data").as_str(),
-                tr("Delete Data").as_str(),
-            ],
-        ));
-        sync_props(&self.data.source_settings, settings);
+        detail
     }
 
     pub(super) fn set_source_setting(&mut self, key: &str, text: &str) {
@@ -1259,46 +1250,50 @@ impl Controller {
                 };
             }
             "latest" => {
-                let Some(&(seconds, _)) = text
-                    .parse::<usize>()
-                    .ok()
-                    .and_then(|choice| logchart::LATEST.get(choice))
-                else {
-                    return;
+                let place = match text.strip_prefix('#') {
+                    Some(place) => place.parse::<usize>().ok(),
+                    None => (0..logchart::LATEST.len()).find(|&at| latest_chip(at) == text.trim()),
                 };
-                self.data.source_query = Query::Latest { seconds };
-            }
-            "latest-span" => {
-                if let Some(seconds) = duration_of(text).filter(|seconds| *seconds > 0) {
-                    self.data.source_query = Query::Latest {
-                        seconds: seconds.min(LONGEST * 10),
-                    };
+                let preset = place.and_then(|place| logchart::LATEST.get(place));
+                let seconds = match preset {
+                    Some((seconds, _)) => Some(*seconds),
+                    None => self.time_set(text, &[], (1, LONGEST * 10)),
+                };
+                if let Some(seconds) = seconds {
+                    self.data.source_query = Query::Latest { seconds };
                 }
             }
-            "from" | "to" => {
+            "from-date" | "from-time" | "to-date" | "to-time" => {
                 let Query::Between { from, to } = current else {
                     return;
                 };
-                if let Some(time) = moment_of(text) {
-                    self.data.source_query = if key == "from" {
-                        Query::Between { from: time, to }
-                    } else {
-                        Query::Between { from, to: time }
-                    };
-                }
+                let (end, part) = key.split_once('-').unwrap_or_default();
+                let before = moment_text(if end == "from" { from } else { to });
+                let (date, time) = before.split_once(' ').unwrap_or_default();
+                let typed = if part == "date" {
+                    format!("{} {time}", text.trim())
+                } else {
+                    format!("{date} {}", text.trim())
+                };
+                let Some(moment) = moment_of(&typed) else {
+                    self.problem(&tr(
+                        "This date or time cannot be read, so the old one stays. Write them such as 2026-11-26 and 18:28.",
+                    ));
+                    self.refresh_sources();
+                    return;
+                };
+                self.data.source_query = if end == "from" {
+                    Query::Between { from: moment, to }
+                } else {
+                    Query::Between { from, to: moment }
+                };
             }
-            "do" if text == "0" => {
+            "add" => {
                 let id = self.data.logs[log].log.id.clone();
                 self.add_series(&id, &value, current);
                 return;
             }
-            "do" if text == "1" => {
-                if let Some(window) = self.window.upgrade() {
-                    window.global::<Data>().invoke_export_source();
-                }
-                return;
-            }
-            "do" if text == "2" => {
+            "delete" => {
                 let (from, to) = self.source_stretch();
                 // i18n: asked before deleting: {0} is the name of a value, {1} and {2} are dates with a time of day
                 let question = trf(
@@ -1421,7 +1416,8 @@ impl Controller {
             },
             Awaiting::Other,
         );
-        self.source_selected();
+        self.data.source = None;
+        self.refresh_sources();
         let again: Vec<usize> = (0..self.data.chart.series.len())
             .filter(|&index| {
                 let series = &self.data.chart.series[index];
@@ -2430,11 +2426,12 @@ impl Controller {
         }
     }
 
-    pub fn log_csv(&self) -> Option<String> {
+    pub fn chart_is_empty(&self) -> bool {
+        self.data.chart.series.is_empty()
+    }
+
+    pub fn log_csv(&self) -> String {
         let series = &self.data.chart.series;
-        if series.is_empty() {
-            return None;
-        }
         let mut rows: BTreeMap<u64, Vec<Option<f32>>> = BTreeMap::new();
         for (index, read) in self.data.read.iter().enumerate() {
             let Some(read) = read else { continue };
@@ -2460,14 +2457,11 @@ impl Controller {
             }
             text.push('\n');
         }
-        Some(text)
+        text
     }
 
-    pub fn log_xml(&self) -> Option<String> {
+    pub fn log_xml(&self) -> String {
         let series = &self.data.chart.series;
-        if series.is_empty() {
-            return None;
-        }
         let (from, to) = self.data.figure.time;
         let mut text = logfile::xml_begin(from as u64, to as u64);
         for (series, read) in series.iter().zip(&self.data.read) {
@@ -2491,7 +2485,7 @@ impl Controller {
             text.push_str(logfile::XML_SERIES_END);
         }
         text.push_str(logfile::XML_END);
-        Some(text)
+        text
     }
 
     pub(super) fn exports_arrived(
@@ -2749,6 +2743,14 @@ fn card_texts(data: &Data) {
         .iter()
         .map(|(name, ..)| tr_static(name).into())
         .collect();
+    let chips = |text: fn(usize) -> String| {
+        let texts = (0..logchart::LATEST.len()).map(|place| text(place).into());
+        ModelRc::from(texts.collect::<Vec<SharedString>>().as_slice())
+    };
+    data.set_latest_choices(chips(latest_chip));
+    data.set_latest_names(chips(|place| {
+        tr_static(logchart::LATEST[place].1).to_string()
+    }));
     data.set_export_types(ModelRc::from(types.as_slice()));
 }
 

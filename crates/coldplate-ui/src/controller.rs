@@ -757,7 +757,6 @@ impl Controller {
         connect!(c, data, on_select, |this, id| this.select_value(&id));
         connect!(c, data, on_chart_resized, |this, width, height| this
             .quick_chart_resized(width, height));
-        connect!(c, data, on_log_selected, |this| this.log_selected());
         connect!(c, data, on_add_log, |this| this.add_log());
         connect!(c, data, on_delete_log, |this, index| this.delete_log(index));
         connect!(c, data, on_clear_log, |this, index| this.clear_log(index));
@@ -783,7 +782,8 @@ impl Controller {
         connect!(c, data, on_pan, |this, dx, dy| this.pan(dx, dy));
         connect!(c, data, on_pointer_at, |this, x| this.pointer_at(x));
         connect!(c, data, on_close_chart, |this| this.close_chart());
-        connect!(c, data, on_source_selected, |this| this.source_selected());
+        connect!(c, data, on_source_chosen, |this, index| this
+            .source_chosen(index));
         connect!(c, data, on_set_source_setting, |this, key, value| this
             .set_source_setting(&key, &value));
         connect!(c, data, on_answer, |this, yes| this.answer(yes));
