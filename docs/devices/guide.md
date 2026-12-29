@@ -17,16 +17,17 @@ one aquaero 6 PRO, **no change was ever tried on real hardware**. See [what was 
 
 [Protocol and tests](aquaero-protocol.md). Tried on hardware: software sensors only, on firmware 2104.
 
-- Change only outputs wired to fans. **Leave pumps and relays alone.** Check wiring and limits of every
-  listed fan. DC can stop a PWM fan or pump, and even positive power can stall a fan.
+- Change only outputs wired to fans. **Leave pumps and relays alone.** Check wiring and limits of each
+  fan. DC can stop a PWM fan or pump, and low power can stall a fan.
 - A preset, PID target or curve can drive four local fans and aquabus slots 5 to 12. Coldplate cannot tell
-  what a slot drives, nor see aquabus pumps, alarms, LEDs, relays or power outputs that use a sensor, nor
-  predict a fan's output after a move to another controller.
-- Higher curve or target temperatures can delay cooling.
-- If a controller reads virtual sensor 1 or 2, only its target or curve points can change. What fans do
-  without a value is unknown.
+  what a slot drives, or see aquabus pumps and other uses of a sensor.
+- Higher temperatures can delay cooling.
+- **One fan to another curve:** set the curve up under **Controllers**, then choose it for the fan under
+  **Outputs**. An aquabus fan returns to a preset or PID controller only by undoing the last change.
+- On a virtual sensor, **Start** changes only while no fan uses the curve. What fans do without its value
+  is unknown.
 - **Names** you give stay in Coldplate, not the aquaero.
-- Flow 2 also reads zero while its input is off.
+- Flow 2 reads zero while its input is off.
 - Preset and PID target files need the same aquaero, firmware, controller, fan and mode, targets also the
   same live source.
 
@@ -51,7 +52,7 @@ safe: outputs already on it may change at once.
 
 A stopped fan still counts as a reading, 0 rpm. When the service stops or every reading is missing, nothing
 is sent: the aquaero should keep the last values until the timeout, then use the fallback. If only some are
-lost, the others go on. On one 6 PRO the lost one kept its value until its timeout. If the aquaero is
+lost, the others go on. If the aquaero is
 unplugged, remove the source under **Unavailable Controllers**.
 
 ## aquaero 4

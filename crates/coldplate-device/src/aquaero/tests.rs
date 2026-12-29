@@ -186,7 +186,7 @@ fn targets_on_an_expansion_input_software_or_virtual_sensor_need_its_reading_thr
 }
 
 #[test]
-fn a_curve_on_a_virtual_sensor_sends_a_point_and_its_undo_but_no_start_or_move() {
+fn a_curve_on_a_virtual_sensor_sends_points_and_takes_a_fan_but_changes_no_start() {
     for (hardware, source) in [(5600, 0x18), (5600, 0x19), (6000, 0x18), (6000, 0x19)] {
         let (status, settings, mut port) = reviewed(hardware, 1);
         let mut raw = settings.as_report().to_vec();
@@ -229,19 +229,28 @@ fn a_curve_on_a_virtual_sensor_sends_a_point_and_its_undo_but_no_start_or_move()
             check_report(status, &mut port, &before, &after, apply);
             check_report(status, &mut port, &after, &before, undo);
         }
+        let start = FanChange::Start {
+            outputs: [false, true, false, false],
+            aquabus: [false; AQUABUS_FAN_COUNT],
+            curve: 4,
+            hundredths: 1950,
+        };
+        let moved = |to| FanChange::Controller {
+            index: 2,
+            from: 0x60,
+            to,
+        };
+        let mut expected = raw.clone();
+        expected[0x244..0x246].copy_from_slice(&[0, 0x5B]);
+        let after = Settings::from_report(&expected).unwrap();
+        check_source(status, &mut port, &before, &after, moved(0x5B), source);
+        check_report(status, &mut port, &before, &after, moved(0x5B));
+        raw[0x59C..0x5A0].copy_from_slice(&[0, source as u8, 0x0D, 0xAC]);
+        let before = Settings::from_report(&raw).unwrap();
         port.writes.clear();
-        for change in [
-            FanChange::Start {
-                outputs: [false, true, false, false],
-                aquabus: [false; AQUABUS_FAN_COUNT],
-                curve: 4,
-                hundredths: 1950,
-            },
-            FanChange::Controller {
-                index: 2,
-                from: 0x60,
-                to: 0x5B,
-            },
+        for (change, reason) in [
+            (moved(0x40), SettingsError::VirtualSource),
+            (start, SettingsError::StartVirtual),
         ] {
             port.statuses = [readings(hardware); 2].into();
             port.reads = [before.clone(), before.clone()].into();
@@ -253,7 +262,7 @@ fn a_curve_on_a_virtual_sensor_sends_a_point_and_its_undo_but_no_start_or_move()
                 |_| panic!("no backup for a refused change"),
                 |_, _| Ok(()),
             );
-            assert_eq!(refused, Err(SettingsError::VirtualSource.to_string()));
+            assert_eq!(refused, Err(reason.to_string()));
             assert!(port.writes.is_empty());
         }
     }
@@ -507,6 +516,30 @@ fn a_fan_moves_to_a_curve_or_pid_and_back_in_one_reviewed_report_each() {
         );
         check_report(status, &mut port, &on_pid, &on_preset, change(0x41, 0x60));
         check_report(status, &mut port, &on_curve, &on_preset, change(0x5A, 0x60));
+        raw[0x260..0x264].copy_from_slice(&[0, 0, 0x27, 0x10]);
+        raw[0x26B] = 2;
+        raw[0x26C..0x26E].copy_from_slice(&[0, 0x41]);
+        let slot_on_pid = Settings::from_report(&raw).unwrap();
+        raw[0x26C..0x26E].copy_from_slice(&[0, 0x5A]);
+        let slot_on_curve = Settings::from_report(&raw).unwrap();
+        let change = |from, to| FanChange::Controller { index: 4, from, to };
+        let (there, back) = (change(0x41, 0x5A), change(0x5A, 0x41));
+        check_source(status, &mut port, &slot_on_pid, &slot_on_curve, there, 0x0A);
+        check_report(status, &mut port, &slot_on_pid, &slot_on_curve, there);
+        check_source(status, &mut port, &slot_on_curve, &slot_on_pid, back, 0x11);
+        raw[curve..curve + 2].fill(0xFF);
+        raw[0x26C..0x26E].copy_from_slice(&[0, 0x41]);
+        let unused = Settings::from_report(&raw).unwrap();
+        raw[curve + 2..curve + 4].copy_from_slice(&2900u16.to_be_bytes());
+        let started = Settings::from_report(&raw).unwrap();
+        let start = |hundredths| FanChange::Start {
+            outputs: [false; OUTPUT_COUNT],
+            aquabus: [false; AQUABUS_FAN_COUNT],
+            curve: 3,
+            hundredths,
+        };
+        check_report(status, &mut port, &unused, &started, start(2900));
+        check_report(status, &mut port, &started, &unused, start(3000));
     }
 }
 

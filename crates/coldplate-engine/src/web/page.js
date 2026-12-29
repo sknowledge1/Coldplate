@@ -1811,7 +1811,7 @@ function fanPart(at, height) {
   const parts = [];
   if (fan.control !== undefined) {
     const offered = fan.choices.some(({ raw }) => raw === fan.control) ? fan.choices : [{ raw: fan.control, name: fan.control_name }, ...fan.choices];
-    const choose = (to) => change(on(unit, { do: "controller", fan: at.index + 1, to: Number(to) }), fan.name + ": " + tr("Controller"));
+    const choose = (to) => change(on(unit, { do: "controller", fan: fan.number ?? at.index + 1, to: Number(to) }), fan.name + ": " + tr("Controller"));
     parts.push(
       fan.choices.length
         ? choiceLine({ key: key + "/control", label: tr("Controller"), options: offered.map(({ raw, name }) => [raw, name]), value: fan.control, send: choose, long: true })
