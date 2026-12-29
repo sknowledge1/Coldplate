@@ -55,6 +55,7 @@ export component SourcePanel inherits SidePanel {
                 live: true;
                 edited(text) => {
                     root.searching = text != "";
+                    tree-flick.content-y = 0px;
                     Sources.search(text);
                 }
                 if !root.searching: Text {
@@ -81,6 +82,9 @@ export component SourcePanel inherits SidePanel {
             tree-flick := Flickable {
                 interactive: false;
                 content-height: Sources.rows.length * 24px;
+                changed content-height => {
+                    self.content-y = Math.max(self.content-y, Math.min(0px, self.height - self.content-height));
+                }
                 for row[index] in Sources.rows: Rectangle {
                     property <bool> marked: !row.folder && Sources.marked == row.id;
                     y: index * 24px;
@@ -170,10 +174,16 @@ export component SourcePanel inherits SidePanel {
 
 export component SourceTiles inherits Rectangle {
     in property <[SourceTile]> tiles;
+    in property <int> owner;
     callback add();
     callback remove(id: string);
     property <int> across: Math.max(1, Math.floor((root.width - 12px) / 210px));
     property <length> pitch: (root.width - 12px) / root.across;
+
+    changed owner => {
+        tile-flick.content-y = 0px;
+        tile-keys.cursor = -1;
+    }
 
     function take-away(index: int, by-keys: bool) {
         let last = root.tiles.length == 1;
@@ -221,6 +231,10 @@ export component SourceTiles inherits Rectangle {
         tile-flick := Flickable {
             interactive: false;
             content-height: Math.ceil(root.tiles.length / root.across) * 64px;
+            property <length> last: Math.min(0px, self.height - self.content-height);
+            changed last => {
+                self.content-y = Math.max(self.content-y, self.last);
+            }
             for tile[index] in root.tiles: Rectangle {
                 x: Math.mod(index, root.across) * root.pitch;
                 y: Math.floor(index / root.across) * 64px;

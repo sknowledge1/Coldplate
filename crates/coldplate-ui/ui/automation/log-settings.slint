@@ -63,6 +63,7 @@ export component LogSettingsPage inherits Rectangle {
                 border-radius: Theme.radius;
                 SourceTiles {
                     tiles: Data.log-tiles;
+                    owner: Data.selected-log;
                     add => {
                         picker.show();
                     }

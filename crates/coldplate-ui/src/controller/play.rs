@@ -14,7 +14,7 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use super::data::{Deletion, free_id};
 use super::props::{
     button_row, choice_row, heading_row, icon_chosen, icon_row, long_text_row, note_row,
-    number_row, picker_row, switch_row, text_row, value_row,
+    number_row, picker_row, splice_props, switch_row, text_row, value_row,
 };
 use super::settings::UiSettings;
 use super::times::{RUN_AFTER, RUN_AGAIN, RUN_LIMIT, time_row, unnamed};
@@ -2093,7 +2093,7 @@ impl Controller {
             Kind::Out => self.out_rows(&mut rows),
             _ => {}
         }
-        sync_props(&self.play.block_settings, rows);
+        splice_props(&self.play.block_settings, rows);
     }
 
     fn data_rows(&self, rows: &mut Vec<PropRow>, data: &[String]) {

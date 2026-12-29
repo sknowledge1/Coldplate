@@ -6,7 +6,7 @@ use slint::ComponentHandle;
 use super::super::data::Deletion;
 use super::super::props::{
     button_row, colour_row, heading_row, icon_chosen, icon_row, marked_heading_row, note_row,
-    number_row, picker_row, switch_row, text_row,
+    number_row, picker_row, splice_props, switch_row, text_row,
 };
 use super::super::times::{time_row, unnamed};
 use super::super::{Awaiting, Controller, sync, sync_props};
@@ -392,7 +392,7 @@ impl Controller {
         }
         rules.push(heading_row(""));
         rules.push(button_row("rule-add", &tr("Add a Rule")));
-        sync_props(&self.play.rule_settings, rules);
+        splice_props(&self.play.rule_settings, rules);
     }
 
     fn send_profiles_soon(&mut self) {

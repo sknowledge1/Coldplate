@@ -3,7 +3,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use coldplate_ipc::i18n::{tr, tr_later, tr_static, trc, trf, trn};
 use coldplate_ipc::logfile::{self, LogFile};
@@ -46,6 +46,7 @@ const LIGHT_LINE_COLOURS: [u32; 10] = [
     0x607480,
 ];
 const HOUR: u64 = 3600;
+const REFUSED_WITH_CLICK: Duration = Duration::from_secs(2);
 const DAY: u64 = 86_400;
 const KEEP: [(u64, &str); 6] = [
     // i18n: a choice of how long a log keeps its data
@@ -226,6 +227,7 @@ pub(super) struct DataState {
     log_settings: Rc<VecModel<PropRow>>,
     log_tiles: Rc<VecModel<SourceTile>>,
     keep_later: HashMap<String, u64>,
+    keep_refused: Option<Instant>,
     export_settings: Rc<VecModel<PropRow>>,
     chart_prims: Rc<VecModel<Prim>>,
     marks_model: Rc<VecModel<ChartMark>>,
@@ -382,6 +384,7 @@ impl DataState {
             log_settings: Rc::default(),
             log_tiles: Rc::default(),
             keep_later: HashMap::new(),
+            keep_refused: None,
             export_settings: Rc::default(),
             chart_prims: Rc::default(),
             marks_model: Rc::default(),
@@ -904,7 +907,8 @@ impl Controller {
     }
 
     fn drop_log(&mut self, index: usize) {
-        self.data.logs.remove(index);
+        let dropped = self.data.logs.remove(index);
+        self.data.keep_later.remove(&dropped.log.id);
         if let Some(window) = self.data_global() {
             let last = self.data.logs.len().saturating_sub(1);
             window
@@ -939,7 +943,18 @@ impl Controller {
             "keep" => self.time_set(text, &KEEP, LOG_KEEP),
             _ => None,
         };
+        if key == "keep" {
+            self.data.keep_refused = time.is_none().then(Instant::now);
+        }
         if time.is_none() && matches!(key, "interval" | "keep") {
+            return;
+        }
+        let refused = self.data.keep_refused.take();
+        if key == "delete"
+            && text == "1"
+            && refused.is_some_and(|at| at.elapsed() < REFUSED_WITH_CLICK)
+        {
+            self.refresh_logs();
             return;
         }
         let keep = self.keep_time(&self.data.logs[index].log);

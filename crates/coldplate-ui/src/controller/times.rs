@@ -6,6 +6,7 @@ use crate::PropRow;
 use crate::i18n::{tr, tr_static, trf};
 
 const DAY: u64 = 86_400;
+const MONTH: u64 = 30 * DAY;
 
 pub(super) const RUN_AFTER: [u32; 6] = [0, 5, 10, 30, 60, 300];
 pub(super) const RUN_LIMIT: [u32; 9] = [0, 10, 30, 60, 300, 600, 1800, 3600, 14_400];
@@ -66,8 +67,21 @@ fn chosen(text: &str, presets: &[(u64, &'static str)]) -> Option<u64> {
         Some(place) => presets
             .get(place.parse::<usize>().ok()?)
             .map(|(seconds, _)| *seconds),
-        None => duration_of(text),
+        None => typed(text, presets),
     }
+}
+
+fn typed(text: &str, presets: &[(u64, &'static str)]) -> Option<u64> {
+    let text = text.trim();
+    let shown = presets.iter().find(|(seconds, _)| {
+        let label = short(*seconds);
+        label == text || (!text.ends_with('m') && label.eq_ignore_ascii_case(text))
+    });
+    if let Some((seconds, _)) = shown {
+        return Some(*seconds);
+    }
+    let months = presets.iter().any(|(seconds, _)| *seconds == MONTH);
+    duration_of(text).filter(|_| !(months && text.contains('M')))
 }
 
 impl Controller {
@@ -83,18 +97,14 @@ impl Controller {
             ));
             return None;
         };
-        let kept = seconds.clamp(shortest, longest);
-        if kept != seconds {
-            // i18n: all three are spans of time with their units ("1s", "1h"): the shortest, the longest, and the one used now
+        if !(shortest..=longest).contains(&seconds) {
+            // i18n: both are spans of time with their units ("1s", "1h"): the shortest and the longest
             self.problem(&trf(
-                "This time can be {0} to {1}. It is now set to {2}.",
-                &[
-                    &duration_text(shortest),
-                    &duration_text(longest),
-                    &duration_text(kept),
-                ],
+                "This time can be {0} to {1}, so the old one stays.",
+                &[&duration_text(shortest), &duration_text(longest)],
             ));
+            return None;
         }
-        Some(kept)
+        Some(seconds)
     }
 }
