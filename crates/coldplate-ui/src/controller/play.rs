@@ -34,6 +34,12 @@ const MOST_CONTROLS: usize = 16;
 const SENSOR_MARK: &str = "virtual-sensor";
 const ACTION_MARK: &str = "output-action";
 
+fn named_aquaero(info: &coldplate_ipc::values::ValueInfo) -> bool {
+    super::aquaero::slot(&info.id)
+        .and_then(coldplate_engine::aquaero::label)
+        .is_some_and(|original| original != info.name)
+}
+
 fn sound_names() -> [&'static str; 13] {
     [
         // i18n: the first choice of the sound an output action plays
@@ -1474,7 +1480,14 @@ impl Controller {
         value: &str,
     ) {
         if let Some(info) = self.info(value) {
-            rows.push(value_row(key, label, &info.title));
+            if named_aquaero(info)
+                && let Some(device) = info.path.last()
+            {
+                rows.push(value_row(key, label, device));
+                rows.push(note_row(&info.name));
+            } else {
+                rows.push(value_row(key, label, &info.title));
+            }
         } else if value.is_empty() {
             // i18n: in place of a data source that has not been chosen yet
             rows.push(value_row(key, label, &tr("nothing yet")));
@@ -1486,6 +1499,10 @@ impl Controller {
 
     fn block_source_name(&self, value: &str) -> String {
         if let Some(info) = self.info(value) {
+            if named_aquaero(info) {
+                let device = self.reading_code(value).unwrap_or("aquaero");
+                return format!("{} · {device}", info.name);
+            }
             return info.title.clone();
         }
         if value.is_empty() {
