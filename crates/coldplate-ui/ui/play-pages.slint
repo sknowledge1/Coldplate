@@ -2,7 +2,8 @@ import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
 import { Button, FieldExit, KeyFocus, Notice, PlotPath, SelectableText, Slider, TextField } from "widgets.slint";
 import { PropList } from "props.slint";
-import { Play, BlockRow, ItemRow } from "state.slint";
+import { Data, Play, BlockRow, ItemRow } from "state.slint";
+import { DeleteQuestion } from "delete-question.slint";
 import { ValueTree } from "value-tree.slint";
 import { GlyphButton, ItemList } from "log-pages.slint";
 
@@ -93,6 +94,10 @@ export component InputValuesPage inherits Rectangle {
                 }
             }
         }
+    }
+    if Data.question != "": DeleteQuestion {
+        text: Data.question;
+        answer(yes) => { Data.answer(yes); }
     }
 }
 
@@ -949,6 +954,10 @@ export component VirtualSensorsPage inherits Rectangle {
             Play.selection-changed();
         }
     }
+    if Data.question != "": DeleteQuestion {
+        text: Data.question;
+        answer(yes) => { Data.answer(yes); }
+    }
 }
 
 export component OutputActionsPage inherits Rectangle {
@@ -1161,6 +1170,10 @@ export component GlobalProfilesPage inherits Rectangle {
                 }
             }
         }
+    }
+    if Data.question != "": DeleteQuestion {
+        text: Data.question;
+        answer(yes) => { Data.answer(yes); }
     }
 }
 

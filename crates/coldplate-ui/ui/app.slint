@@ -262,6 +262,7 @@ export component AppWindow inherits Window {
         if root.page != Page.settings { root.log-wanted = false; }
         if root.page != Page.collector { Collector.left(); }
         Tip.clear();
+        if Data.question != "" { Data.answer(false); }
         Play.selection-changed();
         Octo.stop-picking-override();
         Octo.cancel-octo-choice();
