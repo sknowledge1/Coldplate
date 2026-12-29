@@ -245,6 +245,7 @@ pub(super) struct DataState {
     asked: HashMap<usize, (u32, usize)>,
     view: View,
     canvas: (f32, f32),
+    // How far along the chart the pointer is, from 0 to 1.
     pointer: Option<f64>,
     legend: Rc<VecModel<LogLine>>,
     figure: Figure,
@@ -1153,6 +1154,11 @@ impl Controller {
             return;
         }
         if !self.data.folded_logs.remove(&log) {
+            // A value that is out of sight must not stay the one the buttons act on.
+            if self.data.source.as_ref().is_some_and(|(of, _)| *of == log) {
+                self.data.source = None;
+                self.data.held = None;
+            }
             self.data.folded_logs.insert(log);
         }
         self.refresh_sources();
@@ -1319,7 +1325,7 @@ impl Controller {
             .map(|(_, values)| values.len())
             .sum::<usize>();
         data.set_checked_sources(count as i32);
-        data.set_source(self.source_detail(chosen.as_ref().map(|(_, value)| value.as_str())));
+        data.set_source(self.source_detail(chosen.as_ref()));
         data.set_selected_source(if chosen.is_some() {
             place.map_or(i32::MAX, |place| place as i32)
         } else {
@@ -1378,18 +1384,18 @@ impl Controller {
         data.set_calendar_days(ModelRc::from(days.as_slice()));
     }
 
-    fn source_detail(&self, value: Option<&str>) -> LogSourceDetail {
+    fn source_detail(&self, chosen: Option<&(usize, String)>) -> LogSourceDetail {
         let mut detail = LogSourceDetail {
             latest_choice: -1,
             ..LogSourceDetail::default()
         };
-        if let Some(value) = value {
+        if let Some((log, value)) = chosen {
             detail.name = self.title_of(value).into();
-            detail.device = self
-                .info(value)
-                .and_then(|info| info.path.first())
-                .map(Into::into)
-                .unwrap_or_default();
+            let log = &self.data.logs[*log].log.name;
+            let device = self.info(value).and_then(|info| info.path.first());
+            detail.device = device
+                .map_or_else(|| log.clone(), |device| format!("{log} · {device}"))
+                .into();
             match self.data.held {
                 None => detail.period = tr("Reading the log…").into(),
                 Some((Some(first), Some(last), count)) => {
@@ -1504,16 +1510,18 @@ impl Controller {
             "delete" => {
                 let Some((log, value)) = selected else { return };
                 let (from, to) = self.source_stretch();
-                // i18n: asked before deleting: {0} is the name of a value, {1} and {2} are dates with a time of day
+                let log = &self.data.logs[log].log;
+                // i18n: asked before deleting: {0} is the name of a value, {1} the name of its log, {2} and {3} are dates with a time of day
                 let question = trf(
-                    "The readings of {0} from {1} to {2} are deleted for good; the other values of the log stay. Delete them?",
+                    "The readings of {0} in the log {1} from {2} to {3} are deleted for good; the other values of the log stay. Delete them?",
                     &[
                         &self.title_of(&value),
-                        &time_label(from, true),
-                        &time_label(to, true),
+                        &log.name,
+                        &moment_text(from),
+                        &moment_text(to),
                     ],
                 );
-                let log = self.data.logs[log].log.id.clone();
+                let log = log.id.clone();
                 let stretch = Deletion::Stretch {
                     log,
                     value,
@@ -1550,28 +1558,33 @@ impl Controller {
         })
     }
 
-    pub fn export_source(&mut self, path: &str) {
-        let Some((log, value)) = self.selected_source() else {
-            return;
-        };
+    // Capture what is chosen before opening the file dialog.
+    pub fn prepare_source_export(&self) -> Option<impl FnOnce(&mut Controller, PathBuf) + use<>> {
+        let (log, value) = self.selected_source()?;
         let (from, to) = self.source_stretch();
         let (factor, offset) = self.conversions.get(&value).copied().unwrap_or((1.0, 0.0));
-        let request = Request::ExportLogData {
-            time: self.data.csv.time,
-            log: self.data.logs[log].log.id.clone(),
-            value: value.clone(),
-            from,
-            to,
-            path: PathBuf::from(path),
-            format: LogFile::of_name(path),
-            name: self.title_of(&value),
-            unit: self
-                .info(&value)
-                .map_or_else(String::new, |info| info.unit.to_string()),
-            factor,
-            offset,
-        };
-        self.send(request, Awaiting::Other);
+        let time = self.data.csv.time;
+        let log = self.data.logs[log].log.id.clone();
+        let name = self.title_of(&value);
+        let unit = self
+            .info(&value)
+            .map_or_else(String::new, |info| info.unit.to_string());
+        Some(move |controller: &mut Controller, path: PathBuf| {
+            let request = Request::ExportLogData {
+                time,
+                log,
+                value,
+                from,
+                to,
+                format: LogFile::of_name(&path.to_string_lossy()),
+                path,
+                name,
+                unit,
+                factor,
+                offset,
+            };
+            controller.send(request, Awaiting::Other);
+        })
     }
 
     pub(super) fn source_exported(&mut self, path: &std::path::Path, problem: Option<String>) {
@@ -1911,7 +1924,7 @@ impl Controller {
                 width.max(1.0),
                 height.max(1.0),
                 self.analysis_ink(),
-                self.data.pointer,
+                self.pointer_time(),
                 false,
             ),
             dark,
@@ -2413,6 +2426,7 @@ impl Controller {
     fn refresh_legend(&self) {
         let width = self.data.figure.legend.2;
         let dark = self.dark();
+        let pointer = self.pointer_time();
         let rows = self
             .data
             .chart
@@ -2427,13 +2441,11 @@ impl Controller {
                 let unit = info.map_or("", |info| info.unit);
                 let point = self.data.read[i]
                     .as_ref()
-                    .and_then(|read| logchart::point_at(read, self.data.pointer));
-                let dot = point
-                    .filter(|_| self.data.pointer.is_some())
-                    .and_then(|point| {
-                        let kind = logchart::unit_kind(unit);
-                        self.data.figure.place_of(&kind, point)
-                    });
+                    .and_then(|read| logchart::point_at(read, pointer));
+                let dot = point.filter(|_| pointer.is_some()).and_then(|point| {
+                    let kind = logchart::unit_kind(unit);
+                    self.data.figure.place_of(&kind, point)
+                });
                 let (dot_x, dot_y) = dot.unwrap_or((-100.0, -100.0));
                 let (name, detail) = label.legend(
                     point.map(|(_, value)| value as f32),
@@ -2454,8 +2466,14 @@ impl Controller {
         sync(&self.data.legend, rows);
     }
 
+    fn pointer_time(&self) -> Option<f64> {
+        self.data
+            .pointer
+            .map(|along| self.data.figure.time_at(along))
+    }
+
     pub(super) fn pointer_at(&mut self, along: f32) {
-        let pointer = (along >= 0.0).then(|| self.data.figure.time_at(f64::from(along)));
+        let pointer = (along >= 0.0).then(|| f64::from(along));
         if pointer != self.data.pointer {
             self.data.pointer = pointer;
             self.refresh_legend();

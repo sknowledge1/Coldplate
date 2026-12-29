@@ -970,7 +970,7 @@ export component AnalyzePage inherits Rectangle {
                     height: parent.height - 40px;
                     background: Theme.field-border;
                 }
-                if Data.selected-source >= 0 || Data.checked-sources > 0: SourceForm {
+                if (Data.selected-source >= 0 || Data.checked-sources > 0) && !sources.replacing: SourceForm {
                     x: Math.min(300px, parent.width * 0.42) + 34px;
                     y: 0px;
                     width: Math.min(440px, parent.width - self.x - 12px);

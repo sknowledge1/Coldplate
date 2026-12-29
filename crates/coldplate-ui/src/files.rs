@@ -362,13 +362,15 @@ async fn choose_picture(controller: Weak<RefCell<Controller>>) {
 }
 
 async fn save_log(controller: Weak<RefCell<Controller>>) {
-    let empty = controller
-        .upgrade()
-        .is_none_or(|controller| controller.borrow().chart_is_empty());
-    if empty {
+    // The chart can change while the dialog is open: save what was shown before.
+    let shown = controller.upgrade().and_then(|controller| {
+        let controller = controller.borrow();
+        (!controller.chart_is_empty()).then(|| (controller.log_csv(), controller.log_xml()))
+    });
+    let Some((csv, xml)) = shown else {
         report(&controller, &tr("There is no log data to save yet."));
         return;
-    }
+    };
     let chosen = rfd::AsyncFileDialog::new()
         .set_title(tr("Export Shown Data"))
         .set_file_name("coldplate-log.csv")
@@ -377,12 +379,12 @@ async fn save_log(controller: Weak<RefCell<Controller>>) {
         .add_filter("XML", &["xml"])
         .save_file()
         .await;
-    let (Some(file), Some(shown)) = (chosen, controller.upgrade()) else {
+    let Some(file) = chosen else {
         return;
     };
     let text = match LogFile::of_name(&file.file_name()) {
-        LogFile::Csv => shown.borrow().log_csv(),
-        LogFile::Xml => shown.borrow().log_xml(),
+        LogFile::Csv => csv,
+        LogFile::Xml => xml,
     };
     if let Err(error) = file.write(text.as_bytes()).await {
         report(
@@ -411,10 +413,12 @@ async fn export_log_csv(controller: Weak<RefCell<Controller>>) {
 }
 
 async fn export_source(controller: Weak<RefCell<Controller>>) {
-    let Some(name) = controller
-        .upgrade()
-        .and_then(|controller| controller.borrow().source_file_name())
-    else {
+    let Some((name, export)) = controller.upgrade().and_then(|controller| {
+        let controller = controller.borrow();
+        controller
+            .source_file_name()
+            .zip(controller.prepare_source_export())
+    }) else {
         return;
     };
     let chosen = rfd::AsyncFileDialog::new()
@@ -427,8 +431,7 @@ async fn export_source(controller: Weak<RefCell<Controller>>) {
         .save_file()
         .await;
     if let (Some(file), Some(controller)) = (chosen, controller.upgrade()) {
-        let path = file.path().to_string_lossy().into_owned();
-        controller.borrow_mut().export_source(&path);
+        export(&mut controller.borrow_mut(), file.path().to_owned());
     }
 }
 
