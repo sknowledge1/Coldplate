@@ -198,7 +198,7 @@ Record changes:
 - **Source:** both input ranges become 20..70 for temperature, 0..300 flow, 0..100 percentage, 0..2500 rpm, 0..1000 unfed. Removal uses the last, keeps outputs, clears both follow bits and sets `0xFFFF`.
 - **Add/remove:** adds rotating rainbow on LEDs 1..15 in the strip's first free record (only one free when measured). Removal keeps strip, sets first 0, count 1, effect 0, no source, attenuation 10/15, curves 0..100. Exact behaviour when dragging an end **open**.
 - **Timing, reported** on farbwerk 360 by aquacontrol, described by aqdctl: scanner/laser 3/4/5 start delay, shortest/longest interval. Rain/snowfall/stardust 4/5/6 duration, shortest/longest interval. Wave 5/7 start delay/longest interval (aquacontrol only, shortest also wrote 5, 4/6 unchanged). Range 0..100, units unknown. No local changes seen, zero in 40 aqdctl dumps.
-- **Lists:** adding appends red. Six colours maximum, background included (inferred). A new bar or switch limit halves the first interval, rounded down, with red above. Recordings started red, so copying is possible.
+- **Lists:** adding appends red. Six colours maximum, background included (inferred). A new bar or switch limit halves the first interval, rounded down, copying the first part colour.
 - **Gradient, reported** by aqdctl from dumps and high flow NEXT captures: colours 0/1 always `000000`/`050505`, parts from 2, one more than limits. Fill unused slots with the last limit or colour. Insert halfway, rounded up (775→388→194), copying the first part colour. Remove the first limit with its colour (virtual OCTO).
 
 ### Alarms and profile
