@@ -155,7 +155,7 @@ impl Controller {
             with_help(
                 switch_row(
                     "drives",
-                    &tr("Drives: how full, temperature"),
+                    &tr("Drives: space, temperature and health"),
                     monitor.drives,
                 ),
                 &tr("Can keep some hard disks from going to sleep."),
