@@ -1886,7 +1886,8 @@ impl Controller {
                         ],
                     )
                     .into(),
-                    colour: color(self.line_colour(index, series, dark)),                    ..LogLine::default()
+                    colour: color(self.line_colour(index, series, dark)),
+                    ..LogLine::default()
                 }
             })
             .collect();
