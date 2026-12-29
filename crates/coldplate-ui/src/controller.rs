@@ -456,7 +456,7 @@ impl Controller {
             event_log_shown: None,
             login_folder: None,
             login_portal: None,
-            demo_telemetry: window.global::<App>().get_demo().then_some(true),
+            demo_telemetry: window.global::<App>().get_demo().then_some(false),
             config_folder: None,
             data_folder: None,
             screenshot_folder: None,
