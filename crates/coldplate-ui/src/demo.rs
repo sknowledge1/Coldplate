@@ -1219,11 +1219,12 @@ fn demo_shield() -> coldplate_proto::leakshield::Status {
         pressure_max_decimillibar: 4000,
         pressure_change_decimillibar_per_minute: -8,
         volume_change_millilitres_per_hour: 2,
-        temperatures_centidegrees: [Some(2840), Some(2910)],
+        daily_pump_seconds: 95,
         pump_rpm: Some(2480),
         flow_decilitres_per_hour: Some(1265),
         reservoir_filled_millilitres: 309,
         reservoir_volume_millilitres: 470,
+        fill_centipercent: Some(6574),
     }
 }
 

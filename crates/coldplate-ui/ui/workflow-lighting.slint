@@ -28,6 +28,7 @@ export component StripBar inherits Rectangle {
     in property <bool> removing;
     in property <bool> takes-focus;
     in property <bool> live;
+    in property <bool> filled;
     // i18n: read out for an LED controller on the strip
     in property <string> about: @tr("Left and right arrow move it, with Shift they change its length.");
     callback select();
@@ -74,12 +75,12 @@ export component StripBar inherits Rectangle {
         width: Math.max(0px, parent.width - 6px);
         height: parent.height - 4px;
         border-radius: 2px;
-        background: #00000080;
+        background: root.filled ? transparent : #00000080;
         visible: name.preferred-width + 8px < parent.width;
         name := Text {
             text: root.bar.name;
             font-size: 10px;
-            color: #ffffff;
+            color: root.filled && root.bar.colour.red * 0.3 + root.bar.colour.green * 0.59 + root.bar.colour.blue * 0.11 > 110 ? #000000 : #ffffff;
             horizontal-alignment: center;
             vertical-alignment: center;
             overflow: elide;
@@ -612,8 +613,12 @@ export component EffectPicker inherits Rectangle {
             HorizontalLayout {
                 padding: 12px;
                 alignment: end;
-                Button {
-                    text: @tr("Apply");
+                IconButton {
+                    width: 32px;
+                    height: 32px;
+                    icon: "M 2 12 A 10 10 0 1 1 22 12 A 10 10 0 1 1 2 12 Z M 10.5 17 L 18 9.5 L 16.5 8 L 10.5 14 L 7.5 11 L 6 12.5 Z";
+                    label: @tr("Apply");
+                    takes-focus: true;
                     clicked => { root.confirm(); }
                 }
             }
@@ -626,7 +631,9 @@ export component ColourPanel inherits Rectangle {
     in property <string> scope;
     in property <string> label;
     in property <color> colour;
+    in property <string> remove-label;
     callback edited(text: string);
+    callback removed();
     callback cancelled();
     property <bool> choosing;
     property <int> edits;
@@ -681,6 +688,20 @@ export component ColourPanel inherits Rectangle {
                     }
                     escape => { root.cancel(); }
                 }
+                if root.remove-label != "": IconButton {
+                    x: editor.x + editor.width - 84px;
+                    y: editor.y + editor.height + 14px;
+                    width: 32px;
+                    height: 32px;
+                    icon: "M 9 2 L 15 2 A 1 1 0 0 1 16 3 L 16 5 L 20 5 A 1 1 0 0 1 20 7 L 4 7 A 1 1 0 0 1 4 5 L 8 5 L 8 3 A 1 1 0 0 1 9 2 Z M 10 4 L 10 5 L 14 5 L 14 4 Z M 5 8 L 19 8 L 18 21 A 1 1 0 0 1 17 22 L 7 22 A 1 1 0 0 1 6 21 Z M 7.2 10 L 8 20 L 16 20 L 16.8 10 Z M 9.5 11.5 L 11 11.5 L 11 18.5 L 9.5 18.5 Z M 13 11.5 L 14.5 11.5 L 14.5 18.5 L 13 18.5 Z";
+                    label: root.remove-label;
+                    takes-focus: true;
+                    clicked => {
+                        root.choosing = false;
+                        root.removed();
+                        root.leave();
+                    }
+                }
                 IconButton {
                     x: editor.x + editor.width - self.width;
                     y: editor.y + editor.height + 14px;
@@ -724,6 +745,7 @@ export component Brightness inherits HorizontalLayout {
     in property <int> value;
     in property <bool> enabled: true;
     in property <BrightnessMode> mode;
+    in property <int> divisions;
     property <bool> numeric: root.mode == BrightnessMode.numeric;
     property <bool> percent: root.mode == BrightnessMode.percent;
     property <bool> level-first: root.percent || root.mode == BrightnessMode.bytes;
@@ -740,6 +762,7 @@ export component Brightness inherits HorizontalLayout {
         value-text: root.numeric ? "\{self.value} / 255" : root.level;
         enabled: root.enabled;
         maximum: root.percent ? 100 : 255;
+        divisions: root.divisions;
         value: root.position;
         horizontal-stretch: 1;
         edited(value) => { root.edited(root.percent ? Numbers.brightness-byte(value) : value); }

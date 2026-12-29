@@ -1,8 +1,10 @@
 import importlib.util
 import json
+import re
 import runpy
 import subprocess
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
@@ -102,6 +104,36 @@ class Checks(Files):
         for folder in sorted(covered):
             self.assertEqual(seconds(f"{folder}/src/lib.rs"), shared, folder)
             self.assertEqual(seconds(f"{folder}/src/lib.rs", drawing), {**shared, "page": 240}, folder)
+
+    def test_socket_messages_reach_no_parser(self):
+        folder = fuzz.ROOT / fuzz.SOCKET
+        names = [path.relative_to(fuzz.ROOT).as_posix() for path in folder.rglob("*") if path.is_file()]
+        self.assertTrue(names)
+        self.assertEqual(fuzz.affected(names), (set(), set()))
+        self.assertEqual(fuzz.affected([*names, "crates/coldplate-ipc/build.rs"])[0], set(fuzz.TARGETS))
+        # Safety: Whatever else lands in this folder could be read by a parser and needs the random data again.
+        for name in names:
+            for line in (fuzz.ROOT / name).read_text().splitlines():
+                self.assertRegex(line, r"^(pub const [A-Z0-9_]+_SINCE: u32 = \d+;|enum (Request|Event) \{| {4}.*|\}|)$", name)
+
+    def test_a_new_version_reaches_every_place_and_no_history(self):
+        tool = runpy.run_path(str(proof.ROOT / "tools/set-version.py"))
+        files = tool["planned"]("99.1.2")
+        for name, (before, after) in files.items():
+            changed = [now for was, now in zip(before.split("\n"), after.split("\n"), strict=True) if was != now]
+            self.assertTrue(changed and all("99.1.2" in line for line in changed), name)
+            self.assertLessEqual(set(re.findall(rf"(?:Coldplate-|/v){tool['NUMBER']}", after)), {"Coldplate-99.1.2", "/v99.1.2"})
+        crates = {tomllib.loads(path.read_text())["package"]["name"] for path in proof.ROOT.glob("crates/*/Cargo.toml")}
+        locked = {row["name"]: row["version"] for row in tomllib.loads(files["Cargo.lock"][1])["package"]}
+        self.assertEqual({locked[name] for name in crates}, {"99.1.2"})
+        self.assertEqual({name for name, version in locked.items() if version == "99.1.2"}, crates)
+        old = tomllib.loads(files["Cargo.toml"][0])["workspace"]["package"]["version"]
+        history = f"An upgrade from {old} or earlier. Since {old}, the pump of {old} differs."
+        place = tool["PLACES"]["docs/01_user-guide.md"].replace("{old}", re.escape(old))
+        self.assertIsNone(re.search(place, history))
+        for wrong in (old, "1.2", "next"):
+            with self.assertRaises(SystemExit):
+                tool["planned"](wrong)
 
     def test_saved_failures_run_first(self):
         saved = self.root / "fuzz/backup/failures/crash"

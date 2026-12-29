@@ -2426,11 +2426,10 @@ impl Controller {
                 }
             }
         }
-        let names: Vec<String> = series
-            .iter()
-            .map(|series| self.series_name(series))
-            .collect();
-        let mut text = logfile::csv_heading(names.iter().map(String::as_str));
+        let mut text = logfile::csv_heading(series.iter().map(|series| {
+            let unit = self.info(&series.value).map_or("", |info| info.unit);
+            logfile::csv_column(&self.series_name(series), unit)
+        }));
         for (time, values) in rows {
             let _ = write!(text, "{time}");
             for value in values {
