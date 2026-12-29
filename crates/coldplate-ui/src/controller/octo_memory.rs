@@ -1,9 +1,10 @@
 use std::rc::Rc;
 
 use coldplate_ipc::i18n::tr;
-use coldplate_ipc::{OctoChoice, OverrideReset, ProblemKind, Request};
+use coldplate_ipc::{OctoChoice, OctoRemoval, OverrideReset, ProblemKind, Request};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
+use super::data::Deletion;
 use super::{Awaiting, Controller, access_denied, sync};
 use crate::Octo;
 
@@ -237,6 +238,7 @@ impl Controller {
         if let Some(window) = self.window.upgrade() {
             let octo = window.global::<Octo>();
             octo.set_unplugged(unplugged);
+            octo.set_can_delete_unplugged(self.protocol >= coldplate_ipc::OCTO_REMOVE_SINCE);
             octo.set_removed(removed);
             if unplugged {
                 octo.set_serial(self.play.ui.known_serial.as_str().into());
@@ -256,12 +258,56 @@ impl Controller {
         }
     }
 
-    pub(super) fn remove_unplugged(&mut self) {
-        let unplugged = self
-            .window
+    fn is_unplugged(&self) -> bool {
+        self.window
             .upgrade()
-            .is_some_and(|window| window.global::<Octo>().get_unplugged());
-        if unplugged {
+            .is_some_and(|window| window.global::<Octo>().get_unplugged())
+    }
+
+    pub(super) fn remove_unplugged(&mut self) {
+        if !self.is_unplugged() {
+            return;
+        }
+        let serial = self.play.ui.known_serial.clone();
+        if self.protocol < coldplate_ipc::OCTO_REMOVE_SINCE {
+            self.forget_unplugged(&serial);
+            self.problem(&tr(
+                "The OCTO is out of the list. The running service is older than this window and cannot delete the description, device profiles and actions, so they stay stored.",
+            ));
+            return;
+        }
+        let request = Request::RemoveOcto {
+            serial,
+            review: None,
+        };
+        self.send(request, Awaiting::Other);
+    }
+
+    pub(super) fn ask_to_remove(&mut self, removal: &OctoRemoval) {
+        if !self.is_unplugged() || removal.serial != self.play.ui.known_serial {
+            return;
+        }
+        let (serial, review) = (removal.serial.clone(), removal.review.clone());
+        if removal.is_empty() {
+            self.delete_octo(serial, review);
+        } else {
+            self.ask_to_delete(Deletion::Octo { serial, review }, &removal.question());
+        }
+    }
+
+    pub(super) fn delete_octo(&mut self, serial: String, review: String) {
+        if !self.is_unplugged() || serial != self.play.ui.known_serial {
+            return;
+        }
+        let request = Request::RemoveOcto {
+            serial: serial.clone(),
+            review: Some(review),
+        };
+        self.send(request, Awaiting::OctoRemoval(serial));
+    }
+
+    pub(super) fn forget_unplugged(&mut self, serial: &str) {
+        if self.device.is_none() && self.play.ui.known_serial == serial {
             self.play.ui.device_removed = true;
             self.play.ui.known_serial.clear();
             self.play.ui.known_description.clear();

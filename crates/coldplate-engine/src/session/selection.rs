@@ -103,7 +103,7 @@ impl Session {
         self.can_release_octo(serial)
     }
 
-    fn can_release_octo(&self, serial: &str) -> Result<(), String> {
+    pub(super) fn can_release_octo(&self, serial: &str) -> Result<(), String> {
         if super::saves::Marker::new(&self.folders, serial).pending()
             || self.parked_saves.contains_key(serial)
             || self.held_saves.contains(serial)

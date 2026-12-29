@@ -20,6 +20,7 @@ use coldplate_proto::octo::{
 use coldplate_proto::versions::NotRunning;
 
 use self::connection::OctoChecks;
+pub(crate) use self::removal::octo_still_here;
 use crate::config::Config;
 use crate::desktop::Stop;
 use crate::effects::{Doer, Errand, Note, Shown};
@@ -44,6 +45,7 @@ mod overrides;
 mod profiles;
 mod recovery;
 mod remote;
+mod removal;
 mod requests;
 mod sampling;
 mod saves;

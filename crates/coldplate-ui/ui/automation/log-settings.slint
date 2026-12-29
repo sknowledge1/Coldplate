@@ -1,9 +1,8 @@
 import { Theme } from "../theme.slint";
-import { SelectableText } from "../widgets.slint";
 import { PropList } from "../props.slint";
 import { Data } from "../state.slint";
 import { DeleteQuestion } from "../delete-question.slint";
-import { ValueTree } from "../value-tree.slint";
+import { SourcePanel, SourceTiles } from "../source-panel.slint";
 import { EmptyHint, ItemList } from "parts.slint";
 
 export component LogSettingsPage inherits Rectangle {
@@ -13,7 +12,7 @@ export component LogSettingsPage inherits Rectangle {
         x: 10px;
         y: 6px;
         width: parent.width - 20px;
-        text: @tr("Nothing is logged yet.\nPress + at the top right to make a data log, then tick the values it is to record.");
+        text: @tr("Nothing is logged yet.\nPress + at the top right to make a data log, then add the values it is to record.");
     }
     if Data.logs.length > 0: HorizontalLayout {
         padding: 10px;
@@ -62,22 +61,15 @@ export component LogSettingsPage inherits Rectangle {
             Rectangle {
                 background: Theme.panel;
                 border-radius: Theme.radius;
-                SelectableText {
-                    x: 12px;
-                    y: 8px;
-                    width: self.preferred-width;
-                    height: self.preferred-height;
-                    text: @tr("Data Sources");
-                    font-size: 13px;
-                    color: Theme.text;
-                }
-
-                ValueTree {
-                    x: 10px;
-                    y: 32px;
-                    width: parent.width - 20px;
-                    height: parent.height - 40px;
-                    mode: 1;
+                SourceTiles {
+                    tiles: Data.log-tiles;
+                    owner: Data.selected-log;
+                    add => {
+                        picker.show();
+                    }
+                    remove(id) => {
+                        Data.remove-logged(id);
+                    }
                 }
             }
         }
@@ -85,5 +77,24 @@ export component LogSettingsPage inherits Rectangle {
     if Data.question != "": DeleteQuestion {
         text: Data.question;
         answer(yes) => { Data.answer(yes); }
+    }
+
+    picker := PopupWindow {
+        x: -root.absolute-position.x;
+        y: 0px;
+        width: root.absolute-position.x + root.width;
+        height: root.height;
+        close-policy: close-on-click-outside;
+        forward-focus: source-panel;
+        source-panel := SourcePanel {
+            room: root.width;
+            kind: "log";
+            chosen(id) => {
+                Data.add-logged(id);
+            }
+            left => {
+                picker.close();
+            }
+        }
     }
 }
