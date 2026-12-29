@@ -50,6 +50,78 @@ pub struct Unfed {
     pub pump: bool,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", default)]
+pub struct OctoRemoval {
+    pub serial: String,
+    pub description: String,
+    pub profiles: Vec<String>,
+    pub global_profiles: Vec<String>,
+    pub hotkeys: Vec<String>,
+    pub pumps: Vec<u8>,
+    pub actions: Vec<String>,
+    pub review: String,
+}
+
+impl OctoRemoval {
+    pub fn is_empty(&self) -> bool {
+        self.description.is_empty()
+            && self.profiles.is_empty()
+            && self.global_profiles.is_empty()
+            && self.hotkeys.is_empty()
+    }
+
+    pub fn question(&self) -> String {
+        // i18n: asked before removing an unplugged OCTO; {0} is its serial number. A list of what is deleted follows
+        let mut lines = vec![trf(
+            "Remove the OCTO {0} from Coldplate? This is deleted for good:",
+            &[&self.serial],
+        )];
+        if !self.description.is_empty() {
+            // i18n: part of a list of what is deleted; {0} is the description of a device
+            lines.push(trf("Its description {0}", &[&self.description]));
+        }
+        for (names, text) in [
+            // i18n: part of a list of what is deleted; {0} is a list of names
+            (&self.profiles, tr("Its device profiles: {0}")),
+            // i18n: part of a list of what is deleted; {0} is a list of names of global profiles
+            (
+                &self.global_profiles,
+                tr("“Load device profile” for it in the global profiles: {0}"),
+            ),
+            // i18n: part of a list of what is deleted; {0} is a list of names of hotkeys
+            (
+                &self.hotkeys,
+                tr("“Load device profile” for it in the hotkeys: {0}"),
+            ),
+        ] {
+            if !names.is_empty() {
+                lines.push(text.replace("{0}", &names.join(", ")));
+            }
+        }
+        let mut needing: Vec<String> = self
+            .pumps
+            .iter()
+            // i18n: something that needs what is about to be deleted; {0} is the number of a fan output
+            .map(|output| trf("the pump at output {0}", &[output]))
+            .collect();
+        // i18n: something that needs what is about to be deleted; {0} is its name
+        needing.extend(
+            self.actions
+                .iter()
+                .map(|name| trf("output action {0}", &[name])),
+        );
+        if !needing.is_empty() {
+            // i18n: {0} lists what needs the actions that are about to be deleted
+            lines.push(trf(
+                "Those actions are still needed by: {0}.",
+                &[&needing.join(", ")],
+            ));
+        }
+        lines.join("\n")
+    }
+}
+
 fn percent(centipercent: u16) -> String {
     format!("{}", f64::from(centipercent) / 100.0)
 }

@@ -6,6 +6,7 @@ export global Octo {
     in property <bool> unplugged;
     in property <int> times-lost;
     in property <bool> removed;
+    in property <bool> can-delete-unplugged;
     callback remove-unplugged();
     in property <string> problem: @tr("No OCTO is connected.");
     in property <bool> access-denied;
