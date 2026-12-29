@@ -77,7 +77,7 @@ export component StripBar inherits Rectangle {
         visible: name.preferred-width + 8px < parent.width;
         name := Text {
             text: root.bar.name;
-            font-size: root.filled ? 11px : 10px;
+            font-size: 10px;
             color: root.filled && root.bar.colour.red * 0.3 + root.bar.colour.green * 0.59 + root.bar.colour.blue * 0.11 > 110 ? #000000 : #ffffff;
             horizontal-alignment: center;
             vertical-alignment: center;

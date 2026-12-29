@@ -80,6 +80,7 @@ fn list_colours(effect: Effect, rows: &mut Vec<PropRow>) -> Vec<PropRow> {
             .iter_mut()
             .find(|colour| button.key.strip_prefix("remove-") == Some(colour.key.as_str()))
         {
+            // The colour panel shows its bin for `refuse`, named by `help`.
             colour.refuse = true;
             colour.help = button.label;
         }

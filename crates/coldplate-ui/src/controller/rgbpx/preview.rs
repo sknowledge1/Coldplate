@@ -24,6 +24,10 @@ pub(in crate::controller) fn colours(effect: Effect, record: &LedRecord) -> Vec<
                     hue: rainbow_hue(preview, led),
                     ..palette[0]
                 },
+                Effect::ColourShift => Hsv {
+                    hue: shift_hue(preview, led),
+                    ..palette[0]
+                },
                 Effect::SwipingRainbow if (14..17).contains(&led) => palette[0],
                 Effect::SwipingRainbow => Hsv {
                     hue: strip_hue(preview, led),
@@ -81,9 +85,31 @@ fn rainbow_hue(record: &LedRecord, led: usize) -> u16 {
     hue.rem_euclid(HUE_STEPS) as u16
 }
 
+/// The hue steps from one LED to the next, and the steps the whole strip swings through.
+fn shift(record: &LedRecord) -> (i32, i32) {
+    let share = |index: usize| i32::from(record.parameters[index]).clamp(0, 100);
+    let band = 2 * share(2) * HUE_STEPS / 100;
+    let step = band * share(1) / 100 / LEDS as i32;
+    (step, band - step * LEDS as i32)
+}
+
+fn shift_hue(record: &LedRecord, led: usize) -> u16 {
+    let along = (LEDS as i32 / 2 - led as i32) * shift(record).0;
+    let along = if record.flag(0x02) { -along } else { along };
+    (i32::from(record.colours[0].hue) + along).rem_euclid(HUE_STEPS) as u16
+}
+
+pub(super) fn swing(effect: Effect, record: &LedRecord) -> f32 {
+    if effect == Effect::ColourShift {
+        shift(record).1 as f32 * 360.0 / HUE_STEPS as f32
+    } else {
+        0.0
+    }
+}
+
 pub(super) fn turn_ms(effect: Effect, record: &LedRecord) -> f32 {
     let speed = f32::from(record.parameters[0]).clamp(0.0, 100.0) / 100.0;
-    if effect == Effect::RotatingRainbow && speed > 0.0 {
+    if matches!(effect, Effect::RotatingRainbow | Effect::ColourShift) && speed > 0.0 {
         FULL_SPEED_TURN_MS / (speed * speed)
     } else {
         0.0
