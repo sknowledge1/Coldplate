@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use super::props::{
-    button_row, colour_row, number_row, picker_row, refusing, switch_row, text_row,
+    button_row, colour_row, number_row, picker_row, refusing, slider_row, switch_row, text_row,
 };
 use super::times::time_row;
 use super::{Awaiting, Controller, VISIBLE_SAMPLES, sync, sync_props};
@@ -1886,7 +1886,7 @@ impl Controller {
                         ],
                     )
                     .into(),
-                    colour: color(self.line_colour(index, series, dark)),
+                    colour: color(self.line_colour(index, series, dark)),                    ..LogLine::default()
                 }
             })
             .collect();
@@ -1906,17 +1906,16 @@ impl Controller {
         {
             let (colour, series) = series;
             settings.push(text_row("name", &tr("Name"), &self.series_name(&series)));
-            settings.push(refusing(number_row(
-                "thickness",
-                &tr("Line thickness"),
-                f64::from(series.thickness),
-                10,
-                1,
-                (
-                    f64::from(logchart::THICKNESS.0),
-                    f64::from(logchart::THICKNESS.1),
-                ),
-            )));
+            let tenths = |thickness: f32| (thickness * 10.0).round() as i32;
+            settings.push(PropRow {
+                scale: 10,
+                ..slider_row(
+                    "thickness",
+                    &tr("Line thickness"),
+                    tenths(series.thickness),
+                    (tenths(logchart::THICKNESS.0), tenths(logchart::THICKNESS.1)),
+                )
+            });
             settings.push(colour_row("colour", &tr("Colour"), colour));
             settings.push(switch_row("fill", &tr("Fill chart"), series.fill));
             if series.fill {
@@ -2292,9 +2291,6 @@ impl Controller {
 
     fn refresh_legend(&self) {
         let width = self.data.figure.legend.2;
-        if width == 0.0 {
-            return;
-        }
         let dark = self.dark();
         let rows = self
             .data
@@ -2307,16 +2303,26 @@ impl Controller {
                 let info = self.info(&line.value);
                 let title = self.series_name(line);
                 let label = self.chart_label(&line.value, &title, info);
-                let reading = self.data.read[i]
+                let unit = info.map_or("", |info| info.unit);
+                let point = self.data.read[i]
                     .as_ref()
-                    .and_then(|read| logchart::value_at(read, self.data.pointer));
+                    .and_then(|read| logchart::point_at(read, self.data.pointer));
+                let dot = point
+                    .filter(|_| self.data.pointer.is_some())
+                    .and_then(|point| {
+                        let kind = logchart::unit_kind(unit);
+                        self.data.figure.place_of(&kind, point)
+                    });
+                let (dot_x, dot_y) = dot.unwrap_or((-100.0, -100.0));
                 let (name, detail) = label.legend(
-                    reading,
+                    point.map(|(_, value)| value as f32),
                     info.map_or(2, |i| i.decimals),
-                    info.map_or("", |i| i.unit),
+                    unit,
                     width,
                 );
                 LogLine {
+                    dot_x,
+                    dot_y,
                     name: name.into(),
                     detail: detail.into(),
                     colour: color(self.line_colour(i, line, dark)),

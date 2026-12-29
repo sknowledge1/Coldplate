@@ -470,6 +470,7 @@ component SourceForm inherits VerticalLayout {
 export component AnalyzePage inherits Rectangle {
     property <int> tab;
     property <bool> folded;
+    property <int> saved: -1;
     clip: true;
 
     if Data.log-cards.length == 0: Rectangle {
@@ -634,6 +635,15 @@ export component AnalyzePage inherits Rectangle {
                     width: 1px;
                     height: Data.plot-height;
                     background: Theme.accent-line;
+                }
+                for entry in Data.legend: Rectangle {
+                    x: entry.dot-x - 4px;
+                    y: entry.dot-y - 4px;
+                    width: 8px;
+                    height: 8px;
+                    border-radius: 4px;
+                    visible: entry.dot-x >= 0px;
+                    background: entry.colour;
                 }
                 if Data.legend-height > 0px: Rectangle {
                     x: Data.legend-x;
@@ -1003,97 +1013,125 @@ export component AnalyzePage inherits Rectangle {
                     wrap: word-wrap;
                 }
 
-                chart-row := HorizontalLayout {
+                chart-row := Rectangle {
                     x: 14px;
                     y: chart-note.preferred-height + 8px;
+                    width: Math.min(560px, parent.width - 28px);
                     height: 25px;
-                    spacing: 8px;
-                    alignment: start;
-                    chart-name := TextField {
-                        width: 240px;
-                        label: @tr("Name");
+                    SelectableText {
+                        x: 0px;
+                        width: 90px;
+                        text: @tr("Chart name");
+                        font-size: 12px;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                    }
+                    TextField {
+                        x: 94px;
+                        width: parent.width - 156px;
+                        label: @tr("Chart name");
                         live: true;
                         value: Data.chart-name;
-                        edited(text) => {
-                            Data.chart-name = text;
-                        }
+                        edited(text) => { Data.chart-name = text; }
                     }
-
-                    save-chart := Button {
-                        text: @tr("Save the Chart Under This Name");
+                    IconButton {
+                        x: parent.width - 54px;
+                        width: 25px;
+                        height: 25px;
+                        icon: Icons.save;
+                        label: @tr("Save the Chart Under This Name");
+                        takes-focus: true;
                         clicked => {
                             Data.save-chart(Data.chart-name);
+                            root.saved = -1;
                         }
+                    }
+                    IconButton {
+                        x: parent.width - 25px;
+                        width: 25px;
+                        height: 25px;
+                        icon: Icons.folder;
+                        // i18n: button: shows the saved chart chosen in the list below it
+                        label: @tr("Load the Chosen Chart");
+                        enabled: root.saved >= 0 && root.saved < Data.charts.length;
+                        clicked => { Data.load-chart(root.saved); }
                     }
                 }
 
-                Flickable {
+                Rectangle {
                     x: 14px;
-                    y: chart-row.y + 34px;
-                    width: 560px;
+                    y: chart-row.y + 33px;
+                    width: chart-row.width;
                     height: parent.height - self.y - 4px;
-                    interactive: true;
-                    content-height: Data.charts.length * 26px;
-                    for name[index] in Data.charts: Rectangle {
-                        y: index * 26px;
-                        height: 24px;
-                        background: Data.chart-name == name ? Theme.nav-selected : saved-touch.has-hover ? Theme.row-hover : transparent;
-                        saved-touch := TouchArea {
-                            width: 290px;
-                            clicked => {
-                                Data.chart-name = name;
-                            }
-                        }
-
-                        Rectangle {
-                            width: 290px;
+                    background: Theme.sunken;
+                    border-radius: 3px;
+                    clip: true;
+                    accessible-role: list;
+                    accessible-label: @tr("Saved Charts");
+                    accessible-delegate-focus: Math.max(0, saved-keys.cursor);
+                    accessible-item-count: Data.charts.length;
+                    saved-flick := Flickable {
+                        interactive: false;
+                        content-height: Data.charts.length * 28px;
+                        for name[index] in Data.charts: Rectangle {
+                            y: index * 28px;
+                            height: 28px;
+                            background: index == root.saved ? Theme.selection : saved-touch.has-hover ? Theme.row-hover : transparent;
                             accessible-role: list-item;
                             accessible-label: name;
+                            accessible-item-index: index;
                             accessible-item-selectable: true;
-                            accessible-item-selected: Data.chart-name == name;
-                            accessible-action-default => {
-                                Data.chart-name = name;
+                            accessible-item-selected: index == root.saved;
+                            accessible-action-default => { root.saved = index; }
+                            saved-touch := TouchArea {
+                                clicked => { root.saved = index; }
+                                double-clicked => {
+                                    root.saved = index;
+                                    Data.load-chart(index);
+                                }
                             }
-                            KeyFocus {
-                                ring-gap: -2px;
-                                activate => {
-                                    Data.chart-name = name;
+                            Text {
+                                x: 8px;
+                                width: parent.width - 46px;
+                                text: name;
+                                font-size: 12px;
+                                color: index == root.saved ? Theme.selection-text : Theme.text;
+                                vertical-alignment: center;
+                                overflow: elide;
+                                accessible-role: none;
+                            }
+                            if saved-keys.keyboard && index == saved-keys.cursor: FocusRing {
+                                gap: -2px;
+                            }
+                            GlyphButton {
+                                x: parent.width - 28px;
+                                y: 3px;
+                                width: 22px;
+                                height: 22px;
+                                glyph: Icons.close;
+                                glyph-size: 15px;
+                                danger: true;
+                                idle: transparent;
+                                // i18n: a screen reader's name for the × beside a saved chart; {} is the chart's name
+                                label: @tr("Delete {}", name);
+                                clicked => {
+                                    root.saved = -1;
+                                    Data.delete-chart(index);
                                 }
                             }
                         }
-
-                        Text {
-                            x: 6px;
-                            width: 280px;
-                            height: parent.height;
-                            text: name;
-                            font-size: 12px;
-                            color: Theme.text;
-                            vertical-alignment: center;
-                            overflow: elide;
-                            accessible-role: none;
-                        }
-
-                        load-chart := Button {
-                            x: 300px;
-                            y: 1px;
-                            // i18n: button next to a saved chart: shows that chart again
-                            text: @tr("Load");
-                            // i18n: a screen reader's name for the button "Load" beside a saved chart; {} is the chart's name
-                            accessible-label: @tr("Load {}", name);
-                            clicked => {
+                    }
+                    saved-keys := ListKeys {
+                        count: Data.charts.length;
+                        selected: root.saved;
+                        row-height: 28px;
+                        view-height: saved-flick.height;
+                        viewport-y <=> saved-flick.content-y;
+                        chosen(index) => {
+                            if root.saved == index {
                                 Data.load-chart(index);
-                            }
-                        }
-
-                        delete-chart := Button {
-                            x: 380px;
-                            y: 1px;
-                            text: @tr("Delete");
-                            // i18n: a screen reader's name for the button "Delete" beside a saved chart; {} is the chart's name
-                            accessible-label: @tr("Delete {}", name);
-                            clicked => {
-                                Data.delete-chart(index);
+                            } else {
+                                root.saved = index;
                             }
                         }
                     }
