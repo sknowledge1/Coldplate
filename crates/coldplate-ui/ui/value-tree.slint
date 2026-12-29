@@ -152,7 +152,7 @@ export component ValueTree inherits Rectangle {
                     height: 22px;
                     background: !row.folder && root.mode == 0 && Data.selected == row.id ? Theme.nav-selected : row-touch.has-hover ? Theme.row-hover : transparent;
                     accessible-role: list-item;
-                    accessible-label: row.folder || row.value == "" ? row.name : row.name + ": " + row.value;
+                    accessible-label: row.value == "" ? row.name : row.name + ": " + row.value;
                     accessible-item-index: index;
                     accessible-item-selectable: !row.folder && root.mode == 0;
                     accessible-item-selected: !row.folder && root.mode == 0 && Data.selected == row.id;
@@ -213,7 +213,7 @@ export component ValueTree inherits Rectangle {
                     }
                     Text {
                         x: 22px + row.depth * 14px;
-                        width: parent.width - self.x - (row.folder ? 10px : root.mode == 3 ? 130px : 110px);
+                        width: parent.width - self.x - (row.folder && row.value == "" ? 10px : root.mode == 3 ? 130px : 110px);
                         height: parent.height;
                         text: row.name;
                         font-size: 12px;
@@ -224,13 +224,13 @@ export component ValueTree inherits Rectangle {
                         accessible-role: none;
                     }
 
-                    if !row.folder: Text {
+                    if !row.folder || row.value != "": Text {
                         x: 0px;
                         width: parent.width - (root.mode == 3 ? 34px : 10px);
                         height: parent.height;
                         text: row.value;
                         font-size: 12px;
-                        color: Theme.text;
+                        color: row.folder ? Theme.warning : Theme.text;
                         horizontal-alignment: right;
                         vertical-alignment: center;
                         accessible-role: none;
