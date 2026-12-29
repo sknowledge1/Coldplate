@@ -222,7 +222,6 @@ pub struct Controller {
     asked_again: Option<std::time::Instant>,
     asked_profile: Option<i32>,
     fan_undo: Option<coldplate_engine::fan_undo::FanUndo>,
-    scale_before_number: Option<(Fan, String)>,
     history: VecDeque<Moment>,
     accepted: coldplate_engine::inputs::Accepted,
 
@@ -436,7 +435,6 @@ impl Controller {
             asked_again: None,
             asked_profile: None,
             fan_undo: None,
-            scale_before_number: None,
             history: VecDeque::new(),
             accepted: Default::default(),
             awaiting: VecDeque::new(),
@@ -718,7 +716,6 @@ impl Controller {
             } else {
                 SpeedScaleAction::Manual
             };
-            this.scale_before_number = None;
             this.set_speed_scale(&key, action);
         });
         connect!(c, app, on_reset_speed_scale, |this, key| this
@@ -2485,10 +2482,14 @@ impl Controller {
                 self.choose_curve_point(at);
             }
             Ok(setting) => {
-                if let Setting::ChartMaximumSpeed(fan) = setting {
-                    self.show_manual_scale(fan);
-                }
+                let ended = match setting {
+                    Setting::ChartMaximumSpeed(fan) => self.end_automatic_scale(fan),
+                    _ => None,
+                };
                 self.change_settings(&[(setting, value)]);
+                if let (Some(key), Some(undo)) = (ended, &mut self.fan_undo) {
+                    undo.ended_automatic_scale(key);
+                }
             }
             Err(error) => self.problem(&error.to_string()),
         }
@@ -3142,15 +3143,11 @@ impl Controller {
         }
     }
 
-    fn show_manual_scale(&mut self, fan: Fan) {
-        let scale = self.speed_scale(&format!("octo/fan{}/speed", fan.number()));
-        if let Some(key) = scale
-            .filter(|scale| scale.automatic)
-            .map(|scale| scale.key.clone())
-        {
-            self.set_speed_scale(&key, SpeedScaleAction::Manual);
-            self.scale_before_number = Some((fan, key));
-        }
+    fn end_automatic_scale(&mut self, fan: Fan) -> Option<String> {
+        let scale = self.speed_scale(&format!("octo/fan{}/speed", fan.number()))?;
+        let key = scale.automatic.then(|| scale.key.clone())?;
+        self.set_speed_scale(&key, SpeedScaleAction::Manual);
+        Some(key)
     }
 
     fn speed_scale(&self, id: &str) -> Option<&SpeedScale> {

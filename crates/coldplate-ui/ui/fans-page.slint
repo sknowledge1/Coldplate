@@ -1379,6 +1379,7 @@ export component FansPage inherits Rectangle {
         height: 100%;
         low: root.fan.min-power;
         high: root.fan.max-power;
+        held: root.fan.hold-min;
     }
 
     override-dialog := OverrideDialog {

@@ -28,8 +28,14 @@ fn counted(from: i32, step: i32, low: i32, high: i32, shape: i32) -> ([(i32, i32
     let at = |index: usize| parts(from) + index as f64 * parts(step);
     let points = std::array::from_fn(|index| {
         let share = along(index, shape) * 100.0 * (parts(high - low) / 100.0);
-        let power = cut(parts(low) + share).clamp(0, 10_000);
-        (cut(at(index)), if power < 100 { 0 } else { power })
+        let power = parts(low) + share;
+        // A cut fraction must not turn 1 % into 0 %, which stops a fan.
+        let power = if power < 1.0 - 1e-6 {
+            0
+        } else {
+            cut(power).clamp(100, 10_000)
+        };
+        (cut(at(index)), power)
     });
     (points, cut((at(1) + at(2)) / 2.0))
 }
@@ -357,6 +363,24 @@ mod tests {
                         counted(from, step, low, high, made).0,
                     ] {
                         assert_eq!(shape(&curve), made, "{from} {low} {high}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn one_percent_stays_one_percent_and_less_becomes_zero() {
+        assert_eq!(automatic(1000, 3000, 2900, 100, 0).0[15].1, 100);
+        assert_eq!(automatic(1000, 3000, 0, 300, 0).0[5].1, 100);
+        for low in (0..=10_000).step_by(100) {
+            for high in (0..=10_000).step_by(100) {
+                for made in [-30, -7, 0, 7, 30] {
+                    let (now, _) = automatic(1000, 3000, low, high, made);
+                    let (before, _) = spaced(1000, step(1000, 3000), low, high, made);
+                    for (now, before) in now.iter().zip(before) {
+                        assert_eq!(now.1 == 0, before.1 == 0, "{low} {high} {made}");
+                        assert!((before.1 - 1..=before.1).contains(&now.1));
                     }
                 }
             }

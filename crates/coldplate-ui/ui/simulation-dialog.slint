@@ -18,9 +18,10 @@ component Share inherits Label {
 export component SimulationDialog inherits Rectangle {
     in property <int> low;
     in property <int> high;
+    in property <bool> held;
     out property <bool> is-open: dialog.is-open;
     property <int> controller: 5000;
-    property <int> output: root.low + root.controller * (root.high - root.low) / 10000;
+    property <int> output: root.controller == 0 && !root.held ? 0 : root.low + root.controller * (root.high - root.low) / 10000;
 
     public function open() {
         root.controller = 5000;
@@ -142,6 +143,11 @@ export component SimulationDialog inherits Rectangle {
                         Label {
                             wrap: word-wrap;
                             text: @tr("The controller's 0 to 100 % is spread over the range between the minimum and the maximum power.");
+                        }
+                        if !root.held && root.low > 0: Label {
+                            wrap: word-wrap;
+                            // i18n: in the dialog "Simulation" of a fan output; "Never go below the minimum" is the name of a switch on the page
+                            text: @tr("At 0 % from the controller this output gets 0 %, because \"Never go below the minimum\" is off.");
                         }
                         Label {
                             wrap: word-wrap;
