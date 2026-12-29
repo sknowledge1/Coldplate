@@ -21,8 +21,8 @@ use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 mod looks;
 
 use super::props::{
-    button_row, choice_row, colour_row, heading_row, number_row, picker_row, refusing, switch_row,
-    tab_row, tabs, text_row,
+    button_row, choice_row, colour_row, drawn_picker_row, heading_row, number_row, picker_row,
+    refusing, switch_row, tab_row, tabs, text_row, with_slider,
 };
 use super::{Awaiting, Controller, sync, sync_props};
 use crate::chart;
@@ -778,6 +778,28 @@ struct ElementSettings {
     draft: Option<Element>,
 }
 
+fn style_drawing(style: Style) -> &'static str {
+    match style {
+        Style::Headline => "M2 12 H58 V24 H2 Z M7 18 H24 M42 18 H53",
+        Style::Text => {
+            "M2 2 H58 V34 H2 Z M2 9 H58 \
+             M20 16 H27 V21.5 H20 V27 H27 M40 16 H33 V21.5 H40 V27 H33"
+        }
+        Style::Bar => {
+            "M2 2 H58 V34 H2 Z M2 9 H58 M8 14 V29 H52 V14 \
+             M8 17 H36 V26 H8 M8 20 H36 M8 23 H36"
+        }
+        Style::Chart => {
+            "M2 2 H58 V34 H2 Z M2 9 H58 M8 13 V30 H54 \
+             M10 26 L18 21 L26 24 L36 15 L44 21 L53 17"
+        }
+        Style::Gauge => {
+            "M2 2 H58 V34 H2 Z M2 9 H58 M14 30 A16 16 0 0 1 46 30 \
+             M30 30 L37 18 M14 30 H17 M46 30 H43 M30 14 V17 M19 19 L21 21"
+        }
+    }
+}
+
 struct OfferedInput {
     value: String,
     control: String,
@@ -801,13 +823,16 @@ fn properties(element: &Element, charts: &[String], inputs: &[OfferedInput]) -> 
             0,
             (5.0, 4000.0),
         ),
-        number_row(
-            "opacity",
-            &tr("Opacity (%)"),
-            f64::from(element.opacity) * 100.0,
-            1,
-            0,
-            (10.0, 100.0),
+        with_slider(
+            number_row(
+                "opacity",
+                &tr("Opacity (%)"),
+                f64::from(element.opacity) * 100.0,
+                1,
+                0,
+                (10.0, 100.0),
+            ),
+            100.0,
         ),
         switch_row("snap", &tr("Snap to the grid"), element.snap),
         number_row(
@@ -840,7 +865,13 @@ fn properties(element: &Element, charts: &[String], inputs: &[OfferedInput]) -> 
                 rows.push(colour_row("colour", &tr("Text colour"), look.colour));
             }
             rows.push(tab_row(&tr("Display")));
-            rows.push(picker_row("style", &tr("Style"), &names, style));
+            rows.push(drawn_picker_row(
+                "style",
+                &tr("Style"),
+                &names,
+                &Style::ALL.map(style_drawing),
+                style,
+            ));
             rows.push(switch_row(
                 "show-title",
                 &tr("Show the name"),
@@ -862,14 +893,17 @@ fn properties(element: &Element, charts: &[String], inputs: &[OfferedInput]) -> 
                 decimals_choice(look.decimals),
             ));
             if look.style != Style::Headline {
-                rows.push(number_row(
-                    "minutes",
-                    // i18n: how far back the chart and the statistics of an element look
-                    &tr("Minutes shown"),
-                    f64::from(look.minutes),
-                    1,
-                    0,
-                    (0.0, MOST_MINUTES),
+                rows.push(with_slider(
+                    number_row(
+                        "minutes",
+                        // i18n: how far back the chart and the statistics of an element look
+                        &tr("Minutes shown"),
+                        f64::from(look.minutes),
+                        1,
+                        0,
+                        (0.0, MOST_MINUTES),
+                    ),
+                    MOST_MINUTES,
                 ));
             }
             match look.style {
@@ -877,13 +911,16 @@ fn properties(element: &Element, charts: &[String], inputs: &[OfferedInput]) -> 
                     rows.push(tab_row(look.style.name()));
                     range_rows(look, &mut rows);
                     rows.push(colour_row("line", &tr("Line"), look.line));
-                    rows.push(number_row(
-                        "line-width",
-                        &tr("Line width"),
-                        f64::from(look.line_width),
-                        10,
-                        1,
-                        (1.0, 8.0),
+                    rows.push(with_slider(
+                        number_row(
+                            "line-width",
+                            &tr("Line width"),
+                            f64::from(look.line_width),
+                            10,
+                            1,
+                            (1.0, 8.0),
+                        ),
+                        8.0,
                     ));
                     // i18n: the line at the side of a chart that its values are read off
                     rows.push(switch_row("y-axis", &tr("Value axis"), look.y_axis));
@@ -964,22 +1001,28 @@ fn properties(element: &Element, charts: &[String], inputs: &[OfferedInput]) -> 
                         &tr("Write the value"),
                         look.bar_value,
                     ));
-                    rows.push(number_row(
-                        "thickness",
-                        &tr("Thickness"),
-                        f64::from(look.thickness),
-                        1,
-                        0,
-                        (3.0, f64::from(element.h).max(3.0)),
+                    rows.push(with_slider(
+                        number_row(
+                            "thickness",
+                            &tr("Thickness"),
+                            f64::from(look.thickness),
+                            1,
+                            0,
+                            (3.0, f64::from(element.h).max(3.0)),
+                        ),
+                        f64::from(element.h).max(3.0),
                     ));
                     rows.push(colour_row("border", &tr("Outline"), look.border));
-                    rows.push(number_row(
-                        "border-width",
-                        &tr("Outline width"),
-                        f64::from(look.border_width),
-                        1,
-                        0,
-                        (0.0, 25.0),
+                    rows.push(with_slider(
+                        number_row(
+                            "border-width",
+                            &tr("Outline width"),
+                            f64::from(look.border_width),
+                            1,
+                            0,
+                            (0.0, 25.0),
+                        ),
+                        25.0,
                     ));
                     rows.push(colour_row(
                         "bar-back",
@@ -1345,13 +1388,16 @@ fn value_rows(look: &ValueLook, rows: &mut Vec<PropRow>) {
         usize::from(look.background != CARD),
     ));
     rows.push(colour_row("background", &tr("Colour"), look.background));
-    rows.push(number_row(
-        "background-opacity",
-        &tr("Opacity (%)"),
-        f64::from(look.background.alpha()) / 2.55,
-        1,
-        0,
-        (0.0, 100.0),
+    rows.push(with_slider(
+        number_row(
+            "background-opacity",
+            &tr("Opacity (%)"),
+            f64::from(look.background.alpha()) / 2.55,
+            1,
+            0,
+            (0.0, 100.0),
+        ),
+        100.0,
     ));
 }
 
@@ -2728,18 +2774,20 @@ impl Controller {
             return;
         };
         let element = match (keep, settings.draft) {
-            (true, Some(draft)) => draft,
-            (false, None) => settings.before,
-            _ => return,
+            (true, Some(draft)) => Some(draft),
+            (false, None) => Some(settings.before),
+            _ => None,
         };
         let current = self.current_page();
-        if let Some(place) = self.pages.pages[current].elements.get_mut(settings.index)
+        if let Some(element) = element
+            && let Some(place) = self.pages.pages[current].elements.get_mut(settings.index)
             && *place != element
         {
             *place = element;
-            self.save_pages();
+            self.pages.unsaved = true;
             self.refresh_elements();
         }
+        self.edit_finished();
     }
 
     fn close_settings(&mut self) {
@@ -2782,8 +2830,16 @@ impl Controller {
         else {
             return;
         };
+        let bound = place.value != element.value;
         *place = element;
-        self.save_pages();
+        if self.pages.settings.is_some() {
+            self.pages.unsaved = true;
+            if bound {
+                self.send_page_values();
+            }
+        } else {
+            self.save_pages();
+        }
         self.refresh_elements();
     }
 

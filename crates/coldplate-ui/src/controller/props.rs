@@ -70,6 +70,29 @@ pub fn number_row(
     }
 }
 
+pub fn with_slider(row: PropRow, most: f64) -> PropRow {
+    PropRow {
+        on: true,
+        choice: (most * f64::from(row.scale)).round() as i32,
+        ..row
+    }
+}
+
+pub fn drawn_picker_row(
+    key: &str,
+    label: &str,
+    among: &[&str],
+    drawings: &[&str],
+    choice: usize,
+) -> PropRow {
+    PropRow {
+        kind: 8,
+        on: true,
+        details: choices(drawings),
+        ..choice_row(key, label, among, choice)
+    }
+}
+
 pub fn with_help(row: PropRow, help: &str) -> PropRow {
     PropRow {
         help: help.into(),

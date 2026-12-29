@@ -2,7 +2,7 @@ use coldplate_ipc::i18n::{tr, tr_later, tr_static, trc_static, trf};
 
 use super::super::props::{
     button_row, choice_row, colour_row, heading_row, number_row, refusing, switch_row, tab_row,
-    text_row,
+    text_row, with_slider,
 };
 use super::{RING_DECIMALS, chosen_weight, decimals_choice, decimals_from, weight_row};
 use crate::PropRow;
@@ -422,21 +422,27 @@ pub(super) fn ring_rows(look: &RingLook, rows: &mut Vec<PropRow>) {
         0,
         (1.0, 100.0),
     ));
-    rows.push(number_row(
-        "start",
-        &tr("Starts at (°)"),
-        f64::from(look.start),
-        1,
-        0,
-        (-360.0, 360.0),
+    rows.push(with_slider(
+        number_row(
+            "start",
+            &tr("Starts at (°)"),
+            f64::from(look.start),
+            1,
+            0,
+            (-360.0, 360.0),
+        ),
+        360.0,
     ));
-    rows.push(refusing(number_row(
-        "sweep",
-        &tr("Angle"),
-        f64::from(look.sweep),
-        1,
-        0,
-        (f64::from(RING_SWEEP.0), RING_TYPED_MOST),
+    rows.push(refusing(with_slider(
+        number_row(
+            "sweep",
+            &tr("Angle"),
+            f64::from(look.sweep),
+            1,
+            0,
+            (f64::from(RING_SWEEP.0), RING_TYPED_MOST),
+        ),
+        f64::from(RING_SWEEP.1),
     )));
     rows.push(choice_row(
         "cap",
