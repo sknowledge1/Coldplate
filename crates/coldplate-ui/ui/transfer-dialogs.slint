@@ -1,0 +1,337 @@
+import { Icons } from "icons.slint";
+import { ImportOffer, Octo } from "state.slint";
+import { Theme } from "theme.slint";
+import { Button, DialogKeys, IconButton, KeyReturn, SelectableText, TextField, Tip } from "widgets.slint";
+
+component Label inherits SelectableText {
+    font-size: 12px;
+    color: Theme.text;
+    vertical-alignment: center;
+}
+
+component FieldLabel inherits Text {
+    font-size: 12px;
+    color: Theme.text;
+    vertical-alignment: center;
+    accessible-role: none;
+}
+
+component BackupDetail inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    alignment: start;
+    height: 20px;
+    Label { width: 150px; text: root.label; }
+    Label { text: root.value; }
+}
+
+component ImportWarning inherits VerticalLayout {
+    in property <string> heading;
+    in property <string> details;
+    spacing: 4px;
+    Label { color: Theme.warning; text: root.heading; wrap: word-wrap; }
+    Label { color: Theme.warning; text: root.details; wrap: word-wrap; }
+}
+
+component TransferDialog inherits DialogKeys {
+    in property <string> title;
+    in property <length> wide;
+    in property <string> note;
+    in property <string> action;
+    callback act();
+
+    public function show-close() { close.show-focus(); }
+    public function show-top() { list.content-y = 0px; }
+
+    function turn(step: length) {
+        list.content-y = -Math.clamp(step - list.content-y, 0px, Math.max(0px, list.content-height - list.height));
+    }
+
+    Rectangle { background: Theme.shadow; }
+    TouchArea { }
+    KeyReturn { back => { go.show-focus(); } }
+    FocusScope {
+        width: Math.min(root.wide, parent.width - 40px);
+        height: Math.min(38px + content.preferred-height + foot.preferred-height, parent.height - 20px);
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            let page = list.height * 0.9;
+            if event.text == Key.DownArrow { root.turn(40px); return accept; }
+            if event.text == Key.UpArrow { root.turn(-40px); return accept; }
+            if event.text == Key.PageDown { root.turn(page); return accept; }
+            if event.text == Key.PageUp { root.turn(-page); return accept; }
+            reject
+        }
+        Rectangle {
+            background: Theme.popup;
+            border-radius: Theme.radius;
+            border-width: 1px;
+            border-color: Theme.frame;
+            accessible-role: groupbox;
+            accessible-label: root.title;
+            accessible-description: root.note;
+        }
+        Rectangle {
+            y: 0px;
+            height: 38px;
+            background: Theme.panel-header;
+            border-top-left-radius: Theme.radius;
+            border-top-right-radius: Theme.radius;
+            Label {
+                x: 15px;
+                width: parent.width - 60px;
+                text: root.title;
+                font-size: 15px;
+            }
+            close := IconButton {
+                x: parent.width - 39px;
+                width: 24px;
+                height: 24px;
+                icon: Icons.close;
+                label: @tr("Cancel");
+                takes-focus: true;
+                clicked => { root.cancel(); }
+            }
+        }
+        list := Flickable {
+            y: 38px;
+            height: parent.height - 38px - foot.preferred-height;
+            interactive: false;
+            content-height: content.preferred-height;
+            content := VerticalLayout {
+                width: list.width;
+                padding: 15px;
+                padding-top: 10px;
+                padding-bottom: 8px;
+                spacing: 6px;
+                @children
+            }
+        }
+        if list.content-height > list.height + 1px: Rectangle {
+            x: parent.width - 7px;
+            y: list.y - list.content-y / list.content-height * list.height;
+            width: 4px;
+            height: list.height / list.content-height * list.height;
+            border-radius: 2px;
+            background: Theme.control;
+        }
+        foot := VerticalLayout {
+            y: parent.height - self.preferred-height;
+            width: parent.width;
+            height: self.preferred-height;
+            padding: 15px;
+            padding-top: 4px;
+            spacing: 8px;
+            if root.note != "": Label {
+                text: root.note;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                alignment: end;
+                go := Button {
+                    text: root.action;
+                    clicked => { root.act(); }
+                }
+            }
+        }
+    }
+    KeyReturn { back => { close.show-focus(); } }
+}
+
+export component ExportDialog inherits TransferDialog {
+    // i18n: the name a backup of the settings is given unless the user gives another
+    property <string> name: @tr("backup" => "Backup");
+    property <string> description;
+
+    // i18n: heading of a dialog that asks what an exported file of settings is called
+    title: @tr("Export Settings");
+    wide: 580px;
+    // i18n: a button: goes on to choose the file the settings are exported to
+    action: @tr("Choose File\u{2026}");
+    cancel => {
+        Tip.clear();
+        Octo.export-asking = false;
+    }
+    act => {
+        Tip.clear();
+        Octo.export-asking = false;
+        Octo.export-settings(root.name, root.description);
+    }
+
+    // i18n: label of a field: the name a backup of the settings is given
+    FieldLabel { text: @tr("backup" => "Name"); }
+    TextField {
+        width: Math.min(root.wide, root.width - 40px) - 30px;
+        label: @tr("backup" => "Name");
+        value: root.name;
+        live: true;
+        init => { self.focus(); }
+        edited(text) => { root.name = text; }
+    }
+
+    // i18n: label of a field: what the user writes about a backup of the settings
+    FieldLabel { text: @tr("Description"); }
+    Rectangle {
+        height: 150px;
+        border-radius: 3px;
+        border-width: description-input.has-focus ? 2px : 1px;
+        border-color: description-input.has-focus ? Theme.focus : Theme.field-border;
+        background: Theme.field;
+        clip: true;
+        property <length> hidden;
+        description-input := TextInput {
+            x: 6px;
+            y: 4px - parent.hidden;
+            width: parent.width - 12px;
+            height: Math.max(parent.height - 8px, self.preferred-height);
+            cursor-position-changed(at) => {
+                parent.hidden = Math.clamp(parent.hidden, at.y + 26px - parent.height, at.y);
+            }
+            font-size: 12px;
+            color: Theme.text;
+            single-line: false;
+            wrap: word-wrap;
+            selection-background-color: Theme.selection;
+            selection-foreground-color: Theme.selection-text;
+            text <=> root.description;
+            accessible-label: @tr("Description");
+        }
+    }
+}
+
+export component ImportDialog inherits TransferDialog {
+    property <ImportOffer> offer: Octo.import-offer;
+    property <bool> risky: root.offer.unexplained != "" || root.offer.lowers != "" || root.offer.alarms != "";
+    property <bool> just-asked;
+    property <bool> asking: Octo.import-asking;
+    property <length> wide-value: Math.min(root.wide, root.width - 40px) - 180px;
+
+    // i18n: heading of a dialog that shows a backup file before it is imported
+    title: @tr("Import Device Data");
+    wide: 630px;
+    note: root.offer.keeps-names
+        // i18n: a warning above the button that imports a backup file without names
+        ? @tr("This import overwrites all settings on the OCTO with those from the backup. The names stay, because the backup has none.")
+        // i18n: a warning above the button that imports a backup file
+        : @tr("This import overwrites all settings and names on the OCTO with those from the backup.");
+    action: !Octo.import-asking
+        // i18n: a button: writes the settings of the backup file shown to the device
+        ? @tr("Import Data")
+        : root.offer.alarms == "" && root.offer.unexplained == ""
+        // i18n: a button: writes the backup although it gives fans less power
+        ? @tr("Import With Less Power")
+        // i18n: a button: writes the backup despite unexplained changes or an immediate signal action, possibly with less fan power
+        : @tr("Import Anyway");
+    init => { root.show-close(); }
+    changed asking => { root.show-top(); }
+    // A double click on Import Data must not answer the question that follows.
+    Timer {
+        interval: 700ms;
+        running: root.just-asked;
+        triggered => { root.just-asked = false; }
+    }
+    cancel => {
+        Tip.clear();
+        Octo.import-asking = false;
+        Octo.cancel-import();
+    }
+    act => {
+        Tip.clear();
+        if root.just-asked { return; }
+        if Octo.import-asking {
+            Octo.import-asking = false;
+            Octo.confirm-import(true);
+        } else if root.risky {
+            root.just-asked = true;
+            Octo.import-asking = true;
+        } else {
+            Octo.confirm-import(false);
+        }
+    }
+
+    if Octo.import-asking && root.offer.lowers != "": ImportWarning {
+        heading: @tr("The backup gives these fans less power than they have now:");
+        details: root.offer.lowers;
+    }
+
+    if Octo.import-asking && root.offer.alarms != "": ImportWarning {
+        heading: @tr("The backup would act on the signal output at once:");
+        details: root.offer.alarms;
+    }
+
+    if Octo.import-asking && root.offer.unexplained != "": ImportWarning {
+        // i18n: {} is the serial number of the OCTO that would receive the backup
+        heading: @tr("Coldplate cannot explain these changes on OCTO {}. Each line shows the byte offset, current value and backup value.", root.offer.target);
+        details: root.offer.unexplained;
+    }
+
+    HorizontalLayout {
+        alignment: start;
+        Label {
+            width: 150px;
+            vertical-alignment: top;
+            // i18n: label; the name and the description of a backup of the settings follow
+            text: @tr("backup" => "Backup");
+        }
+
+        VerticalLayout {
+            spacing: 2px;
+            Label {
+                width: root.wide-value;
+                text: root.offer.title;
+                wrap: word-wrap;
+            }
+
+            if root.offer.comment != "": Label {
+                width: root.wide-value;
+                color: Theme.text-dim;
+                text: root.offer.comment;
+                wrap: word-wrap;
+            }
+        }
+    }
+
+    BackupDetail {
+        // i18n: label; when a backup of the settings was made follows
+        label: @tr("Created on");
+        value: root.offer.created;
+    }
+
+    BackupDetail {
+        label: @tr("Serial number");
+        value: root.offer.serial;
+    }
+
+    BackupDetail {
+        label: @tr("Firmware");
+        value: root.offer.firmware;
+    }
+
+    if root.offer.other-firmware: Label {
+        color: Theme.text-dim;
+        // i18n: {0} is the firmware version a backup file was made on, {1} the one the connected device runs
+        text: @tr("Made on firmware {0}; this OCTO runs {1}.", root.offer.firmware, Octo.firmware);
+        wrap: word-wrap;
+    }
+
+    BackupDetail {
+        // i18n: label; the program and its version that made a backup file follow
+        label: @tr("Created with");
+        value: root.offer.made-with;
+    }
+
+    if root.offer.other-device: Label {
+        color: Theme.warning;
+        // i18n: {} is the serial number of the device a backup file was made from
+        text: @tr("This backup was made from another device, serial number {}.", root.offer.serial);
+        wrap: word-wrap;
+    }
+
+    if root.offer.moves-to != 0: Label {
+        color: Theme.warning;
+        // i18n: {0} is the number of a profile, 1 to 4
+        text: @tr("This import switches to profile {0} but is not stored in it. To store it, press “Save Device Settings Into This Profile” for profile {0} on the Profiles page afterwards.", root.offer.moves-to);
+        wrap: word-wrap;
+    }
+}
