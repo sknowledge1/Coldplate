@@ -190,7 +190,8 @@ one. Lines in a chart can cross missing readings.
 
 ## Automatic exports
 
-Values keep their measured units. The service creates missing folders only under
-its own `exports` folder. Changed headings move the old CSV file aside. A crash or
-a full queue loses writes: the export list and event log say so. Give each export
+Values keep their
+measured units. The service creates missing folders only under its own `exports`
+folder. Changed headings move the old CSV file aside. A crash or a full queue loses
+writes: the export and the event log say so. Give each export
 its own file. If two share one, only the last in the list writes.

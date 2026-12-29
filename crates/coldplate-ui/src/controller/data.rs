@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use coldplate_ipc::i18n::{tr, tr_later, tr_static, trc, trf, trn};
+use coldplate_ipc::i18n::{tr, tr_later, tr_static, trf, trn};
 use coldplate_ipc::logfile::{self, LogFile};
 use coldplate_ipc::play::{duration_of, duration_text};
 use coldplate_ipc::values::{Source, ValueInfo};
@@ -28,12 +28,26 @@ use crate::logchart::{
 use crate::pages::drawing::{self, Align, Brush, Motion, Shape};
 use crate::pages::palette::Colour;
 use crate::{
-    AxisTick, ChartData, ChartMark, Data, ItemRow, LogLine, Prim, PropRow, SourceTile, ValueRow,
+    AxisTick, ChartData, ChartMark, Data, ExportCard, ItemRow, LogCard, LogLine, Prim, PropRow,
+    SourceTile, ValueRow,
 };
 
 mod health;
 
 const EXPORT_NAME: &str = "coldplate-values";
+const MEMORY_FOLDER: &str = "/dev/shm";
+const EXPORT_TYPES: [(&str, bool, ExportFormat); 5] = [
+    (tr_later("XML File Export"), false, ExportFormat::Xml),
+    (tr_later("Json File Export"), false, ExportFormat::Json),
+    (tr_later("CSV Log File"), false, ExportFormat::Csv),
+    (tr_later("Shared Memory Export"), true, ExportFormat::Xml),
+    // i18n: an export type: the values are kept in the computer's memory for other programs, as JSON
+    (
+        tr_later("Shared Memory Export, JSON"),
+        true,
+        ExportFormat::Json,
+    ),
+];
 const PATH_SEPARATOR: &str = "\u{1f}";
 const SHORTEST: u64 = 60;
 const LONGEST: u64 = 400 * 86_400;
@@ -190,6 +204,24 @@ struct Chart {
 
 type PageData = (u64, Vec<Option<LogSeries>>);
 
+#[derive(Default)]
+struct Tiles(Vec<Rc<VecModel<SourceTile>>>);
+
+impl Tiles {
+    fn show(&mut self, cards: Vec<Vec<SourceTile>>) {
+        self.0.resize_with(cards.len(), Rc::default);
+        for (model, tiles) in self.0.iter().zip(cards) {
+            sync(model, tiles);
+        }
+    }
+
+    fn of(&self, card: usize) -> ModelRc<SourceTile> {
+        self.0
+            .get(card)
+            .map_or_else(ModelRc::default, |model| ModelRc::from(model.clone()))
+    }
+}
+
 pub(super) struct DataState {
     search: String,
     toggled: HashSet<String>,
@@ -227,12 +259,12 @@ pub(super) struct DataState {
     rows: Rc<VecModel<ValueRow>>,
     chart_ticks: Rc<VecModel<AxisTick>>,
     log_rows: Rc<VecModel<ItemRow>>,
-    export_rows: Rc<VecModel<ItemRow>>,
-    log_settings: Rc<VecModel<PropRow>>,
-    log_tiles: Rc<VecModel<SourceTile>>,
+    export_cards: Rc<VecModel<ExportCard>>,
+    export_tiles: Tiles,
+    log_cards: Rc<VecModel<LogCard>>,
+    log_tiles: Tiles,
     keep_later: HashMap<String, u64>,
     keep_refused: Option<Instant>,
-    export_settings: Rc<VecModel<PropRow>>,
     chart_prims: Rc<VecModel<Prim>>,
     marks_model: Rc<VecModel<ChartMark>>,
     sources: Rc<VecModel<ItemRow>>,
@@ -384,12 +416,12 @@ impl DataState {
             rows: Rc::default(),
             chart_ticks: Rc::default(),
             log_rows: Rc::default(),
-            export_rows: Rc::default(),
-            log_settings: Rc::default(),
-            log_tiles: Rc::default(),
+            export_cards: Rc::default(),
+            export_tiles: Tiles::default(),
+            log_cards: Rc::default(),
+            log_tiles: Tiles::default(),
             keep_later: HashMap::new(),
             keep_refused: None,
-            export_settings: Rc::default(),
             chart_prims: Rc::default(),
             marks_model: Rc::default(),
             sources: Rc::default(),
@@ -404,10 +436,9 @@ impl DataState {
         data.set_drive_health(ModelRc::from(state.health.details.clone()));
         data.set_chart_ticks(ModelRc::from(state.chart_ticks.clone()));
         data.set_logs(ModelRc::from(state.log_rows.clone()));
-        data.set_exports(ModelRc::from(state.export_rows.clone()));
-        data.set_log_settings(ModelRc::from(state.log_settings.clone()));
-        data.set_log_tiles(ModelRc::from(state.log_tiles.clone()));
-        data.set_export_settings(ModelRc::from(state.export_settings.clone()));
+        data.set_log_cards(ModelRc::from(state.log_cards.clone()));
+        data.set_export_cards(ModelRc::from(state.export_cards.clone()));
+        card_texts(data);
         data.set_chart_prims(ModelRc::from(state.chart_prims.clone()));
         data.set_marks(ModelRc::from(state.marks_model.clone()));
         data.set_sources(ModelRc::from(state.sources.clone()));
@@ -493,13 +524,6 @@ impl Controller {
             .filter(|index| *index < self.data.logs.len())
     }
 
-    fn selected_export(&self) -> Option<usize> {
-        let window = self.window.upgrade()?;
-        usize::try_from(window.global::<Data>().get_selected_export())
-            .ok()
-            .filter(|index| *index < self.data.exports.len())
-    }
-
     pub(super) fn open_values(&mut self) {
         self.data.search.clear();
         self.data.toggled.clear();
@@ -524,9 +548,6 @@ impl Controller {
     pub(super) fn refresh_rows(&mut self) {
         self.data.drives = self.health_rows();
         let search = &self.data.search;
-        let exported: &[String] = self
-            .selected_export()
-            .map_or(&[], |index| &self.data.exports[index].values);
         let mut rows = Vec::new();
         let mut current: Vec<&str> = Vec::new();
         let picking = self.override_picking();
@@ -607,7 +628,6 @@ impl Controller {
                         self.value_text(info, self.reading(&info.id))
                     }
                     .into(),
-                    exported: exported.contains(&info.id),
                     fan: (info.id.starts_with("octo/fan")
                         || super::aquaero::slot(&info.id)
                             .is_some_and(|slot| slot.starts_with("fan"))
@@ -618,9 +638,27 @@ impl Controller {
             }
         }
         sync(&self.data.rows, rows);
-        let tiles = self.source_tiles(&self.log_sources());
-        sync(&self.data.log_tiles, tiles);
+        self.refresh_tiles();
         self.refresh_source_panel();
+    }
+
+    fn refresh_tiles(&mut self) {
+        let logs: Vec<Vec<String>> = self
+            .data
+            .logs
+            .iter()
+            .map(|state| state.log.values.clone())
+            .collect();
+        let exports: Vec<Vec<String>> = self
+            .data
+            .exports
+            .iter()
+            .map(|export| export.values.clone())
+            .collect();
+        let logs = logs.iter().map(|ids| self.source_tiles(ids)).collect();
+        let exports = exports.iter().map(|ids| self.source_tiles(ids)).collect();
+        self.data.log_tiles.show(logs);
+        self.data.export_tiles.show(exports);
     }
 
     pub(super) fn select_value(&mut self, id: &str) {
@@ -765,83 +803,50 @@ impl Controller {
     }
 
     pub(super) fn refresh_logs(&mut self) {
-        let rows = self
+        let names = self
             .data
             .logs
             .iter()
-            .map(|state| {
+            .map(|state| ItemRow {
+                name: state.log.name.as_str().into(),
+                active: state.log.active,
+                ..ItemRow::default()
+            })
+            .collect();
+        sync(&self.data.log_rows, names);
+
+        self.refresh_rows();
+        let cards = self
+            .data
+            .logs
+            .iter()
+            .enumerate()
+            .map(|(index, state)| {
                 let log = &state.log;
-                let count = trn("{n} value", "{n} values", log.values.len(), &[]);
-                ItemRow {
+                let interval = u64::from(log.interval);
+                let keep = self.keep_time(log);
+                LogCard {
                     name: log.name.as_str().into(),
-                    detail: if log.active {
-                        // i18n: {0} is a span of time with its units ("10s", "1m 30s")
-                        // i18n: {1} says how many values are logged ("3 values")
-                        trf(
-                            "every {0} · {1}",
-                            &[&duration_text(u64::from(log.interval)), &count],
-                        )
-                    } else {
-                        // i18n: {0} says how many values the log holds ("3 values")
-                        trf("switched off · {0}", &[&count])
-                    }
-                    .into(),
                     active: log.active,
-                    icon: SharedString::new(),
+                    interval: duration_text(interval).into(),
+                    interval_choice: preset_at(&INTERVALS, interval),
+                    deletes: log.keep_seconds > 0,
+                    keep: duration_text(keep).into(),
+                    keep_choice: preset_at(&KEEP, keep),
+                    note: log_note(state).into(),
+                    tiles: self.data.log_tiles.of(index),
                 }
             })
             .collect();
-        sync(&self.data.log_rows, rows);
-
-        let mut settings = Vec::new();
-        if let Some(index) = self.selected_log() {
-            let state = &self.data.logs[index];
-            let log = &state.log;
-            settings.push(text_row("name", &tr("Name"), &log.name));
-            settings.push(switch_row("active", &tr("Log data"), log.active));
-            settings.push(time_row(
-                "interval",
-                // i18n: stands below "Log data" and carries it on
-                &tr("with interval"),
-                u64::from(log.interval),
-                &INTERVALS,
-            ));
-            settings.push(switch_row(
-                "delete",
-                // i18n: a switch: whether a log drops its readings once they reach the age set below
-                &tr("Delete data automatically"),
-                log.keep_seconds > 0,
-            ));
-            settings.push(time_row(
-                "keep",
-                // i18n: stands below "Delete data automatically" and carries it on
-                &tr("delete after"),
-                self.keep_time(log),
-                &KEEP,
-            ));
-            settings.push(note_row(&match state.since {
-                // i18n: {0} is a date with the time of day; shown while the log is switched off
-                Some(since) if !log.active => trf(
-                    "This log begins {0}. Logging is off.",
-                    &[&time_label(since, true)],
-                ),
-                // i18n: shown while a log that holds no readings is switched off
-                None if !log.active => tr("Nothing has been logged yet. Logging is off."),
-                // i18n: {0} is a date with the time of day
-                Some(since) => trf(
-                    "This log begins {0}. The service writes it, also while this window is closed.",
-                    &[&time_label(since, true)],
-                ),
-                None => tr(
-                    "Nothing has been logged yet. The service writes the log, also while this window is closed.",
-                ),
-            }));
-            settings.push(button_row("clear", &tr("Empty This Log")));
-        }
-        sync_props(&self.data.log_settings, settings);
-        self.refresh_rows();
+        sync(&self.data.log_cards, cards);
         self.refresh_lines();
         self.refresh_sources();
+    }
+
+    pub(super) fn refresh_card_texts(&self) {
+        if let Some(window) = self.window.upgrade() {
+            card_texts(&window.global::<Data>());
+        }
     }
 
     fn keep_time(&self, log: &LogSet) -> u64 {
@@ -883,9 +888,9 @@ impl Controller {
             logged: Vec::new(),
         });
         if let Some(window) = self.data_global() {
-            window
-                .global::<Data>()
-                .set_selected_log(self.data.logs.len() as i32 - 1);
+            let data = window.global::<Data>();
+            data.set_selected_log(self.data.logs.len() as i32 - 1);
+            data.set_logs_added(data.get_logs_added().wrapping_add(1));
         }
         self.send_logs();
     }
@@ -897,11 +902,11 @@ impl Controller {
         }
     }
 
-    pub(super) fn delete_log(&mut self) {
-        let Some(index) = self.selected_log() else {
+    pub(super) fn delete_log(&mut self, index: i32) {
+        let Some(state) = card(&self.data.logs, index) else {
             return;
         };
-        let log = &self.data.logs[index].log;
+        let log = &state.log;
         // i18n: asked before deleting; {0} is the name of a data log
         let question = trf(
             "The log {0} and all its readings are deleted for good. Delete them?",
@@ -922,11 +927,11 @@ impl Controller {
         self.send_logs();
     }
 
-    pub(super) fn clear_log(&mut self) {
-        let Some(index) = self.selected_log() else {
+    pub(super) fn clear_log(&mut self, index: i32) {
+        let Some(state) = card(&self.data.logs, index) else {
             return;
         };
-        let log = &self.data.logs[index].log;
+        let log = &state.log;
         // i18n: asked before deleting; {0} is the name of a data log
         let question = trf(
             "All readings of the log {0} are deleted for good. Delete them?",
@@ -935,8 +940,8 @@ impl Controller {
         self.ask_to_delete(Deletion::Readings(log.id.clone()), &question);
     }
 
-    pub(super) fn set_log_setting(&mut self, key: &str, text: &str) {
-        let Some(index) = self.selected_log() else {
+    pub(super) fn set_log_setting(&mut self, index: i32, key: &str, text: &str) {
+        let Some(index) = place(&self.data.logs, index) else {
             return;
         };
         let time = match key {
@@ -995,25 +1000,35 @@ impl Controller {
         self.send_logs();
     }
 
+    fn chosen_card(&self) -> i32 {
+        self.window
+            .upgrade()
+            .map_or(-1, |window| window.global::<Data>().get_card())
+    }
+
     pub(super) fn log_sources(&self) -> Vec<String> {
-        self.selected_log()
-            .map(|index| self.data.logs[index].log.values.clone())
+        card(&self.data.logs, self.chosen_card())
+            .map(|state| state.log.values.clone())
             .unwrap_or_default()
     }
 
-    pub(super) fn add_logged(&mut self, id: &str) {
-        let Some(index) = self.selected_log() else {
+    pub(super) fn export_sources(&self) -> Vec<String> {
+        card(&self.data.exports, self.chosen_card())
+            .map(|export| export.values.clone())
+            .unwrap_or_default()
+    }
+
+    pub(super) fn add_logged(&mut self, index: i32, id: &str) {
+        let Some(index) = place(&self.data.logs, index) else {
             return;
         };
-        let values = &mut self.data.logs[index].log.values;
-        if !values.iter().any(|value| value == id) {
-            values.push(id.to_string());
+        if add_value(&mut self.data.logs[index].log.values, id) {
             self.send_logs();
         }
     }
 
-    pub(super) fn remove_logged(&mut self, id: &str) {
-        let Some(index) = self.selected_log() else {
+    pub(super) fn remove_logged(&mut self, index: i32, id: &str) {
+        let Some(index) = place(&self.data.logs, index) else {
             return;
         };
         self.data.logs[index].log.values.retain(|value| value != id);
@@ -2494,148 +2509,69 @@ impl Controller {
     }
 
     fn show_exports(&mut self, exports: Vec<ExportSet>) {
-        let looked_at = self
-            .selected_export()
-            .map(|index| self.data.exports[index].id.clone());
         self.data.exports = exports;
-        if let Some(window) = self.data_global() {
-            let position = looked_at
-                .and_then(|id| self.data.exports.iter().position(|export| export.id == id))
-                .unwrap_or(0);
-            window.global::<Data>().set_selected_export(position as i32);
-        }
         self.refresh_exports();
     }
 
     pub(super) fn refresh_exports(&mut self) {
-        let rows = self
+        self.refresh_tiles();
+        let cards = self
             .data
             .exports
             .iter()
-            .map(|export| ItemRow {
-                name: export.name.as_str().into(),
-                detail: match (export.file(), export.active) {
-                    (None, _) => tr("no file chosen yet"),
-                    (Some(_), false) => tr("switched off"),
-                    (Some(file), true) => match self.data.export_problems.get(&export.id) {
-                        // i18n: {0} is what the system said went wrong
-                        Some(problem) => trf("cannot be written: {0}", &[problem]),
-                        None => crate::screenshot::shown(&file).display().to_string(),
+            .enumerate()
+            .map(|(index, export)| {
+                let path = Path::new(&export.path);
+                let interval = u64::from(export.interval);
+                ExportCard {
+                    name: export.name.as_str().into(),
+                    r#type: export_type(export),
+                    about: about_export(export).into(),
+                    file: file_name(path).into(),
+                    folder: if export.memory {
+                        MEMORY_FOLDER.into()
+                    } else {
+                        path.parent()
+                            .map_or_else(String::new, |folder| folder.display().to_string())
+                            .into()
                     },
+                    memory: export.memory,
+                    warning: self.export_warning(export).into(),
+                    active: export.active,
+                    interval: duration_text(interval).into(),
+                    interval_choice: preset_at(&INTERVALS, interval),
+                    tiles: self.data.export_tiles.of(index),
                 }
-                .into(),
-                active: export.active && export.file().is_some(),
-                icon: SharedString::new(),
             })
             .collect();
-        sync(&self.data.export_rows, rows);
+        sync(&self.data.export_cards, cards);
+        self.refresh_source_panel();
+    }
 
-        let mut settings = Vec::new();
-        if let Some(index) = self.selected_export() {
-            let export = &self.data.exports[index];
-            let kind = match (export.memory, export.format) {
-                (false, ExportFormat::Xml) => 0,
-                (false, ExportFormat::Json) => 1,
-                (false, ExportFormat::Csv) => 2,
-                (true, ExportFormat::Json) => 4,
-                (true, _) => 3,
-            };
-            settings.push(text_row("name", &tr("Name"), &export.name));
-            settings.push(switch_row(
-                "active",
-                // i18n: a switch: whether the values are written out
-                &trc("switch", "Export"),
-                export.active,
-            ));
-            settings.push(picker_row(
-                "type",
-                // i18n: followed by the kind of file, such as "File, XML"
-                &tr("Written as"),
-                &[
-                    tr_static("File, XML"),
-                    tr_static("Json File Export"),
-                    tr_static("CSV Log File"),
-                    tr_static("Shared memory, XML"),
-                    tr_static("Shared memory, JSON"),
-                ],
-                kind,
-            ));
-            if export.memory {
-                settings.push(text_row("path", &tr("File name"), &export.path));
-                settings.push(note_row(&match export.file() {
-                    // i18n: {0} is the file with its folder
-                    Some(file) => trf(
-                        "Kept in the computer's memory as {0}; other programs read it from there.",
-                        &[&file.display()],
-                    ),
-                    // i18n: {0} is a folder
-                    None => trf(
-                        "Give the export a file name; it is kept in the computer's memory under {0}.",
-                        &[&"/dev/shm"],
-                    ),
-                }));
-            } else if crate::screenshot::sandboxed() {
-                settings.push(text_row("path", &tr("File"), &export.path));
-                settings.push(button_row("choose", &tr("Choose the Folder…")));
-                settings.push(note_row(&tr(
-                    "In the Flatpak, Coldplate writes only into its own folder and into a folder chosen with the button.",
-                )));
-                let file = export.file().unwrap_or_default();
-                let shown = crate::screenshot::shown(&file);
-                if shown != file {
-                    // i18n: {0} is the file with its folder
-                    settings.push(note_row(&trf(
-                        "Other programs find the file at {0}.",
-                        &[&shown.display()],
-                    )));
-                }
-            } else {
-                settings.push(text_row("path", &tr("File"), &export.path));
-                settings.push(button_row("choose", &tr("Choose the File…")));
-                let file = export.file().unwrap_or_default();
-                let shown = crate::screenshot::shown(&file);
-                if shown != file {
-                    // i18n: {0} is the file with its folder
-                    settings.push(note_row(&trf(
-                        "This folder was chosen in the Flatpak. The file is written to {0}.",
-                        &[&shown.display()],
-                    )));
-                }
-            }
-            settings.push(time_row(
-                "interval",
-                &tr("Interval"),
-                u64::from(export.interval),
-                &INTERVALS,
-            ));
-            let sharing = self
-                .data
-                .exports
-                .iter()
-                .find(|other| other.id != export.id && other.shares_file(export));
-            if let Some(other) = sharing {
-                // i18n: {0} is the name of another automatic export
-                settings.push(note_row(&trf(
-                    "Export “{0}” uses the same file. Only the last of them in the list writes to it. Choose another file for one of them.",
-                    &[&other.name],
-                )));
-            } else if let Some(problem) = self.data.export_problems.get(&export.id) {
-                // i18n: {0} is what the system said went wrong
-                settings.push(note_row(&trf(
-                    "The file cannot be written: {0}. A folder that is not there is not made; the export is tried again at its next time.",
-                    &[problem],
-                )));
-            }
-            settings.push(note_row(&if export.format == ExportFormat::Csv {
-                tr(
-                    "A CSV log file gets a new row each time. The other types are replaced, so the file always holds the newest values only.",
-                )
-            } else {
-                tr("The file is replaced each time, so it always holds the newest values only.")
-            }));
+    fn export_warning(&self, export: &ExportSet) -> String {
+        if !export.typed() && export.active {
+            return tr("Nothing is written yet. Choose the export type first.");
         }
-        sync_props(&self.data.export_settings, settings);
-        self.refresh_rows();
+        let sharing = self
+            .data
+            .exports
+            .iter()
+            .find(|other| other.id != export.id && other.shares_file(export));
+        if let Some(other) = sharing {
+            // i18n: {0} is the name of another automatic export
+            trf(
+                "Export “{0}” uses the same file. Only the last of them in the list writes to it. Choose another file for one of them.",
+                &[&other.name],
+            )
+        } else if let Some(problem) = self.data.export_problems.get(&export.id) {
+            // i18n: {0} is what the system said went wrong
+            trf(
+                "The file cannot be written: {0}. A folder that is not there is not made; the export is tried again at its next time.",
+                &[problem],
+            )
+        } else {
+            String::new()
+        }
     }
 
     fn send_exports(&mut self) {
@@ -2651,41 +2587,33 @@ impl Controller {
             .iter()
             .map(|export| export.id.as_str())
             .collect();
-        let id = free_id("export", &taken);
+        let id = free_id(ExportSet::UNTYPED, &taken);
         // i18n: the name a new export gets; {0} is a number
         let name = trf("Export {0}", &[&(self.data.exports.len() + 1)]);
-        let format = ExportSet::default().format;
         let path = self
             .own_export_folder()
-            .map(|folder| own_export_path(&folder, format, &self.data.exports))
-            .unwrap_or_default();
+            .map_or_else(PathBuf::new, |folder| {
+                folder.join(own_export_name("", &self.data.exports))
+            });
         self.data.exports.push(ExportSet {
             id,
             name,
-            path,
-            format,
+            path: path.to_string_lossy().into_owned(),
+            active: false,
             ..ExportSet::default()
         });
         if let Some(window) = self.data_global() {
-            window
-                .global::<Data>()
-                .set_selected_export(self.data.exports.len() as i32 - 1);
+            let data = window.global::<Data>();
+            data.set_exports_added(data.get_exports_added().wrapping_add(1));
         }
         self.send_exports();
     }
 
-    pub(super) fn delete_export(&mut self) {
-        let Some(index) = self.selected_export() else {
-            return;
-        };
-        self.data.exports.remove(index);
-        if let Some(window) = self.data_global() {
-            let last = self.data.exports.len().saturating_sub(1);
-            window
-                .global::<Data>()
-                .set_selected_export(index.min(last) as i32);
+    pub(super) fn delete_export(&mut self, index: i32) {
+        if let Some(index) = place(&self.data.exports, index) {
+            self.data.exports.remove(index);
+            self.send_exports();
         }
-        self.send_exports();
     }
 
     fn own_export_folder(&self) -> Option<PathBuf> {
@@ -2694,21 +2622,18 @@ impl Controller {
         Some(folder)
     }
 
-    pub(super) fn set_export_setting(&mut self, key: &str, text: &str) {
-        let Some(index) = self.selected_export() else {
+    pub fn set_export_setting(&mut self, index: i32, key: &str, text: &str) {
+        let Some(index) = place(&self.data.exports, index) else {
             return;
-        };
-        let own_folder = if key == "type" {
-            self.own_export_folder()
-        } else {
-            None
         };
         let interval = (key == "interval")
             .then(|| self.time_set(text, &INTERVALS, (1, 3600)))
             .flatten();
+        let own_folder = matches!(key, "type" | "file")
+            .then(|| self.own_export_folder())
+            .flatten();
         let mut others = self.data.exports.clone();
-        others.remove(index);
-        let export = &mut self.data.exports[index];
+        let mut export = others.remove(index);
         match key {
             "name" => {
                 let name: String = text.trim().chars().take(60).collect();
@@ -2719,42 +2644,70 @@ impl Controller {
             }
             "active" => export.active = text == "1",
             "type" => {
-                let was_own = own_folder
-                    .as_deref()
-                    .is_some_and(|folder| is_own_export(folder, &export.path, export.format));
-                let before = (export.memory, export.format);
-                (export.memory, export.format) = match text {
-                    "0" => (false, ExportFormat::Xml),
-                    "2" => (false, ExportFormat::Csv),
-                    "3" => (true, ExportFormat::Xml),
-                    "4" => (true, ExportFormat::Json),
-                    _ => (false, ExportFormat::Json),
+                let Some(&(_, memory, format)) = text
+                    .parse::<usize>()
+                    .ok()
+                    .and_then(|place| EXPORT_TYPES.get(place))
+                else {
+                    return;
                 };
-                if before == (export.memory, export.format) {
+                if export.typed() && (export.memory, export.format) == (memory, format) {
                     return;
                 }
-                if before.0 != export.memory {
-                    export.path.clear();
+                if !export.typed() {
+                    let taken: Vec<&str> = others.iter().map(|other| other.id.as_str()).collect();
+                    export.id = free_id("export", &taken);
                 }
-                if !export.memory
-                    && (export.path.is_empty() || was_own)
-                    && let Some(folder) = own_folder
-                {
-                    export.path = own_export_path(&folder, export.format, &others);
+                (export.memory, export.format) = (memory, format);
+                let before = file_name(Path::new(&export.path));
+                let mut name = with_ending(&before, format, memory);
+                let folder = export_folder(&export).or(own_folder.clone());
+                let taken = |name: &str| {
+                    let path = folder.as_deref().map(|folder| folder.join(name));
+                    others.iter().any(|other| {
+                        !other.memory && path.as_deref() == Some(Path::new(&other.path))
+                    })
+                };
+                if name.is_empty() || (folder == own_folder && taken(&name)) {
+                    name = own_export_name(export_ending(format), &others);
                 }
+                export.path = joined(folder.as_deref(), &name);
             }
-            "path" if !export.memory => {
-                let home = std::env::var_os("HOME").map(PathBuf::from);
-                let Some(path) = full_path(text, home.as_deref()) else {
+            "file" => {
+                let name = text.trim();
+                if name.contains('/') {
                     self.problem(&tr(
-                        "Give a full path, such as ~/Documents/Coldplate/values.json",
+                        "Give only the name of the file here. Its folder goes into the field below.",
                     ));
                     self.refresh_exports();
                     return;
+                }
+                if name.is_empty() {
+                    return;
+                }
+                let name = if export.memory || !export.typed() || name.contains('.') {
+                    name.to_string()
+                } else {
+                    format!("{name}{}", export_ending(export.format))
                 };
-                export.path = path.chars().take(1000).collect();
+                let folder = export_folder(&export).or(own_folder);
+                export.path = joined(folder.as_deref(), &name);
             }
-            "path" => export.path = text.trim().chars().take(1000).collect(),
+            "folder" => {
+                let home = std::env::var_os("HOME").map(PathBuf::from);
+                let Some(folder) = full_path(text, home.as_deref()) else {
+                    self.problem(&tr("Give a full path, such as ~/Documents/Coldplate"));
+                    self.refresh_exports();
+                    return;
+                };
+                let name = match file_name(Path::new(&export.path)) {
+                    name if name.is_empty() => {
+                        own_export_name(export_ending(export.format), &others)
+                    }
+                    name => name,
+                };
+                export.path = joined(Some(&folder), &name);
+            }
             "interval" => {
                 let Some(seconds) = interval else {
                     return;
@@ -2763,41 +2716,160 @@ impl Controller {
             }
             _ => return,
         }
+        self.data.exports[index] = export;
         self.send_exports();
     }
 
-    pub fn set_export_path(&mut self, path: &str) {
-        self.set_export_setting("path", path);
+    pub fn export_folder(&self, index: i32) -> Option<PathBuf> {
+        card(&self.data.exports, index).and_then(export_folder)
     }
 
-    pub fn export_file_name(&self) -> String {
-        let format = self
-            .selected_export()
-            .map_or(ExportFormat::Json, |index| self.data.exports[index].format);
-        let ending = export_ending(format);
-        self.export_file_name_kept()
-            .filter(|name| name.ends_with(ending))
-            .unwrap_or_else(|| format!("{EXPORT_NAME}{ending}"))
-    }
-
-    pub fn export_file_name_kept(&self) -> Option<String> {
-        let file = self.data.exports[self.selected_export()?].file()?;
-        Some(file.file_name()?.to_string_lossy().into_owned())
-    }
-
-    pub(super) fn toggle_exported(&mut self, id: &str) {
-        let Some(index) = self.selected_export() else {
+    pub(super) fn add_exported(&mut self, index: i32, id: &str) {
+        let Some(index) = place(&self.data.exports, index) else {
             return;
         };
-        let values = &mut self.data.exports[index].values;
-        match values.iter().position(|value| value == id) {
-            Some(position) => {
-                values.remove(position);
-            }
-            None => values.push(id.to_string()),
+        if add_value(&mut self.data.exports[index].values, id) {
+            self.send_exports();
         }
+    }
+
+    pub(super) fn remove_exported(&mut self, index: i32, id: &str) {
+        let Some(index) = place(&self.data.exports, index) else {
+            return;
+        };
+        self.data.exports[index].values.retain(|value| value != id);
         self.send_exports();
     }
+}
+
+fn card_texts(data: &Data) {
+    data.set_interval_times(time_row("", "", 0, &INTERVALS));
+    data.set_keep_times(time_row("", "", 0, &KEEP));
+    let types: Vec<SharedString> = EXPORT_TYPES
+        .iter()
+        .map(|(name, ..)| tr_static(name).into())
+        .collect();
+    data.set_export_types(ModelRc::from(types.as_slice()));
+}
+
+fn place<T>(cards: &[T], index: i32) -> Option<usize> {
+    usize::try_from(index)
+        .ok()
+        .filter(|index| *index < cards.len())
+}
+
+fn card<T>(cards: &[T], index: i32) -> Option<&T> {
+    cards.get(usize::try_from(index).ok()?)
+}
+
+fn add_value(values: &mut Vec<String>, id: &str) -> bool {
+    let new = !values.iter().any(|value| value == id);
+    if new {
+        values.push(id.to_string());
+    }
+    new
+}
+
+fn preset_at(presets: &[(u64, &str)], seconds: u64) -> i32 {
+    presets
+        .iter()
+        .position(|(preset, _)| *preset == seconds)
+        .map_or(-1, |place| place as i32)
+}
+
+fn log_note(state: &LogState) -> String {
+    match state.since {
+        // i18n: {0} is a date with the time of day; shown while the log is switched off
+        Some(since) if !state.log.active => trf(
+            "This log begins {0}. Logging is off.",
+            &[&time_label(since, true)],
+        ),
+        // i18n: shown while a log that holds no readings is switched off
+        None if !state.log.active => tr("Nothing has been logged yet. Logging is off."),
+        // i18n: {0} is a date with the time of day
+        Some(since) => trf(
+            "This log begins {0}. The service writes it, also while this window is closed.",
+            &[&time_label(since, true)],
+        ),
+        None => tr(
+            "Nothing has been logged yet. The service writes the log, also while this window is closed.",
+        ),
+    }
+}
+
+fn export_type(export: &ExportSet) -> i32 {
+    if !export.typed() {
+        return -1;
+    }
+    EXPORT_TYPES
+        .iter()
+        .position(|(_, memory, format)| *memory == export.memory && *format == export.format)
+        .map_or(3, |place| place as i32)
+}
+
+fn about_export(export: &ExportSet) -> String {
+    if !export.typed() {
+        return tr("Choose the export type first.");
+    }
+    if export.memory {
+        let file = export
+            .file()
+            .unwrap_or_else(|| PathBuf::from(MEMORY_FOLDER));
+        // i18n: {0} is the file with its folder
+        return trf(
+            "Kept in the computer's memory as {0}; other programs read it from there. It is replaced each time, so it always holds the newest values only.",
+            &[&file.display()],
+        );
+    }
+    let mut about = if export.format == ExportFormat::Csv {
+        tr("A new row is added to the end of the file each time.")
+    } else {
+        tr("The file is replaced each time, so it always holds the newest values only.")
+    };
+    let mut add = |line: String| {
+        about.push('\n');
+        about.push_str(&line);
+    };
+    let sandboxed = crate::screenshot::sandboxed();
+    if sandboxed {
+        add(tr(
+            "In the Flatpak, Coldplate writes only into its own folder and into a folder chosen with the button.",
+        ));
+    }
+    let file = export.file().unwrap_or_default();
+    let shown = crate::screenshot::shown(&file);
+    if shown != file {
+        add(if sandboxed {
+            // i18n: {0} is the file with its folder
+            trf("Other programs find the file at {0}.", &[&shown.display()])
+        } else {
+            // i18n: {0} is the file with its folder
+            trf(
+                "This folder was chosen in the Flatpak. The file is written to {0}.",
+                &[&shown.display()],
+            )
+        });
+    }
+    about
+}
+
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
+}
+
+fn export_folder(export: &ExportSet) -> Option<PathBuf> {
+    Path::new(&export.path)
+        .parent()
+        .filter(|folder| folder.is_absolute())
+        .map(Path::to_path_buf)
+}
+
+fn joined(folder: Option<&Path>, name: &str) -> String {
+    folder
+        .map_or_else(|| PathBuf::from(name), |folder| folder.join(name))
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn export_ending(format: ExportFormat) -> &'static str {
@@ -2808,46 +2880,35 @@ fn export_ending(format: ExportFormat) -> &'static str {
     }
 }
 
-fn own_export_path(folder: &Path, format: ExportFormat, others: &[ExportSet]) -> String {
-    let ending = export_ending(format);
+fn with_ending(name: &str, format: ExportFormat, memory: bool) -> String {
+    let stem = [".xml", ".csv", ".json"]
+        .iter()
+        .find_map(|ending| name.strip_suffix(ending));
+    match stem {
+        Some(stem) => format!("{stem}{}", export_ending(format)),
+        None if memory || name.is_empty() || name.contains('.') => name.to_string(),
+        None => format!("{name}{}", export_ending(format)),
+    }
+}
+
+fn own_export_name(ending: &str, others: &[ExportSet]) -> String {
     let taken: Vec<String> = others
         .iter()
-        .filter_map(ExportSet::file)
-        .filter(|file| file.parent() == Some(folder))
-        .filter_map(|file| Some(file.file_name()?.to_str()?.strip_suffix(ending)?.to_owned()))
+        .filter_map(|other| {
+            let stem = Path::new(&other.path).file_stem()?;
+            Some(stem.to_string_lossy().into_owned())
+        })
         .collect();
     let taken: Vec<&str> = taken.iter().map(String::as_str).collect();
-    folder
-        .join(format!("{}{ending}", free_id(EXPORT_NAME, &taken)))
-        .to_string_lossy()
-        .into_owned()
+    format!("{}{ending}", free_id(EXPORT_NAME, &taken))
 }
 
-fn is_own_export(folder: &Path, path: &str, format: ExportFormat) -> bool {
-    let path = Path::new(path);
-    let number = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .and_then(|name| name.strip_prefix(EXPORT_NAME))
-        .and_then(|name| name.strip_suffix(export_ending(format)));
-    path.parent() == Some(folder)
-        && number.is_some_and(|number| {
-            number.is_empty()
-                || number
-                    .strip_prefix('-')
-                    .is_some_and(|number| number.parse::<u32>().is_ok())
-        })
-}
-
-fn full_path(text: &str, home: Option<&Path>) -> Option<String> {
+fn full_path(text: &str, home: Option<&Path>) -> Option<PathBuf> {
     let text = text.trim();
-    if text.is_empty() {
-        return Some(String::new());
-    }
     let path = match text.strip_prefix("~/") {
         Some(rest) => home?.join(rest),
+        None if text == "~" => home?.to_path_buf(),
         None => PathBuf::from(text),
     };
-    path.is_absolute()
-        .then(|| path.to_string_lossy().into_owned())
+    path.is_absolute().then_some(path)
 }

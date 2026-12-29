@@ -32,39 +32,6 @@ component MiniButton inherits Rectangle {
     }
 }
 
-component Check inherits Rectangle {
-    in property <bool> on;
-    in property <string> label;
-    callback clicked;
-    width: 16px;
-    height: 16px;
-    border-radius: 2px;
-    border-width: 1px;
-    border-color: touch.has-hover ? Theme.bright : Theme.text-dim;
-    background: root.on ? Theme.accent : Theme.check;
-    accessible-role: checkbox;
-    accessible-label: root.label;
-    accessible-checkable: true;
-    accessible-checked: root.on;
-    accessible-action-default => {
-        root.clicked();
-    }
-    if root.on: Path {
-        width: 10px;
-        height: 8px;
-        commands: "M0 4 L4 8 L10 0";
-        stroke: Theme.on-accent;
-        stroke-width: 2px;
-        fill: transparent;
-    }
-
-    touch := TouchArea {
-        clicked => {
-            root.clicked();
-        }
-    }
-}
-
 export component ValueTree inherits Rectangle {
     in property <int> mode;
     property <bool> searching;
@@ -80,8 +47,6 @@ export component ValueTree inherits Rectangle {
             Data.toggle-folder(row.id);
         } else if root.mode == 0 {
             Data.select(row.id);
-        } else if root.mode == 2 {
-            Data.toggle-exported(row.id);
         } else if root.mode == 3 {
             Pages.add-element(Pages.add-kind, row.id);
         } else if root.mode == 7 {
@@ -154,8 +119,6 @@ export component ValueTree inherits Rectangle {
                     accessible-item-index: index;
                     accessible-item-selectable: !row.folder && root.mode == 0;
                     accessible-item-selected: !row.folder && root.mode == 0 && Data.selected == row.id;
-                    accessible-checkable: !row.folder && root.mode == 2;
-                    accessible-checked: root.mode == 2 && row.exported;
                     accessible-expandable: row.folder;
                     accessible-expanded: row.folder && row.open;
                     accessible-action-default => {
@@ -168,8 +131,6 @@ export component ValueTree inherits Rectangle {
                                 Data.toggle-folder(row.id);
                             } else if root.mode == 0 {
                                 Data.select(row.id);
-                            } else if root.mode == 2 {
-                                Data.toggle-exported(row.id);
                             } else if root.mode == 7 {
                                 Play.pick(row.id);
                             } else if root.mode == 8 {
@@ -188,15 +149,6 @@ export component ValueTree inherits Rectangle {
                         commands: row.open ? "M0 0 L10 0 L5 8 Z" : "M0 0 L8 5 L0 10 Z";
                         fill: Theme.text-dim;
                         stroke-width: 0px;
-                    }
-                    if !row.folder && root.mode == 2: Check {
-                        x: 2px + row.depth * 14px;
-                        y: 3px;
-                        label: row.name;
-                        on: row.exported;
-                        clicked => {
-                            Data.toggle-exported(row.id);
-                        }
                     }
                     Text {
                         x: 22px + row.depth * 14px;

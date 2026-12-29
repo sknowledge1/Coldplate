@@ -175,6 +175,7 @@ export component SourcePanel inherits SidePanel {
 export component SourceTiles inherits Rectangle {
     in property <[SourceTile]> tiles;
     in property <int> owner;
+    out property <length> needed: 42px + Math.max(1, Math.ceil(root.tiles.length / root.across)) * 64px;
     callback add();
     callback remove(id: string);
     property <int> across: Math.max(1, Math.floor((root.width - 12px) / 210px));
