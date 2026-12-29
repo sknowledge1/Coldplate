@@ -3055,7 +3055,6 @@ impl Controller {
                 host_path: host.map_or_else(SharedString::new, |host| {
                     self.value_path(&Self::host_value_id(&host.id)).into()
                 }),
-                host_name: host.map_or_else(SharedString::new, |host| host.name.as_str().into()),
                 scale: thousandths(scaling.scale),
                 shift: thousandths(scaling.offset),
                 ..SensorInfo::default()

@@ -726,3 +726,32 @@ fn a_marked_pump_changes_the_multiplier_and_offset_it_reads_only_with_the_confir
     assert!(done(&mut f, edit(0.5, -10.0)) && !done(&mut f, edit(1.5, -10.0)));
     assert_eq!(kept(&f), (0.5, -10.0));
 }
+
+#[test]
+fn another_source_starts_with_multiplier_1_and_offset_0_and_the_same_one_keeps_them() {
+    let mut f = fixture();
+    let first = f.session.host_sensors[0].id.clone();
+    let mut other = f.session.host_sensors[0].clone();
+    other.id = "hwmon/other/temp1".into();
+    f.session.host_sensors.push(other.clone());
+    let choose = |f: &mut Fixture, id: &str| {
+        let request = Request::SetSoftwareSensor {
+            sensor: 1,
+            source: Some(id.into()),
+            confirmed: true,
+        };
+        assert_eq!(handle(f, request).reply, [Event::Done]);
+        let scaling = f.session.config.software_scaling[0];
+        (scaling.scale, scaling.offset)
+    };
+    assert_eq!(choose(&mut f, &first), (1.0, 0.0));
+    let edit = Request::SetSoftwareSensorScale {
+        sensor: 1,
+        scale: 1.5,
+        offset: -3.25,
+        confirmed: true,
+    };
+    assert_eq!(handle(&mut f, edit).reply, [Event::Done]);
+    assert_eq!(choose(&mut f, &first), (1.5, -3.25));
+    assert_eq!(choose(&mut f, &other.id), (1.0, 0.0));
+}

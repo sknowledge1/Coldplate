@@ -307,7 +307,8 @@ impl Controller {
             || id.to_string(),
             |info| {
                 let computer = tr("This computer");
-                let folders = info.path.iter().filter(|folder| **folder != computer);
+                let (_, path) = super::sources::place(info);
+                let folders = path.iter().filter(|folder| **folder != computer);
                 let parts: Vec<&str> = folders.chain([&info.name]).map(String::as_str).collect();
                 parts.join("/")
             },

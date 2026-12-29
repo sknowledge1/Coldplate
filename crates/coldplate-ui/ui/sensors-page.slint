@@ -407,7 +407,7 @@ export component SensorsPage inherits Rectangle {
                         choose => { picker.show(); }
                     }
                 }
-                if root.sensor.kind == 2 && root.sensor.host-name != "": HorizontalLayout {
+                if root.sensor.kind == 2 && root.sensor.host-id != "": HorizontalLayout {
                     alignment: start;
                     height: 25px;
                     spacing: 10px;
@@ -441,7 +441,7 @@ export component SensorsPage inherits Rectangle {
                         }
                     }
                 }
-                if root.sensor.kind == 2 && root.sensor.host-name != "": HorizontalLayout {
+                if root.sensor.kind == 2 && root.sensor.host-id != "": HorizontalLayout {
                     alignment: start;
                     height: 25px;
                     spacing: 10px;

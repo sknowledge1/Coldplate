@@ -44,7 +44,7 @@ impl SourcePanel {
     }
 }
 
-fn place(info: &ValueInfo) -> (usize, Vec<String>) {
+pub(super) fn place(info: &ValueInfo) -> (usize, Vec<String>) {
     let mut path = info.path.clone();
     let Some(id) = info.id.strip_prefix("host/") else {
         return (usize::MAX, path);
