@@ -1227,9 +1227,6 @@ impl Controller {
                 settings.push(text_row("to", &tr("To"), &moment_text(to)));
             }
         }
-        if self.data.csv.available {
-            settings.push(self.data.csv.time_row());
-        }
         settings.push(buttons_row(
             "do",
             &[
@@ -1242,9 +1239,6 @@ impl Controller {
     }
 
     pub(super) fn set_source_setting(&mut self, key: &str, text: &str) {
-        if key == "csv-time" {
-            return self.csv_setting(key, text);
-        }
         let Some((log, value)) = self.selected_source() else {
             return;
         };

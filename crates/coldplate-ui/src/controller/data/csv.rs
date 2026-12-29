@@ -58,6 +58,16 @@ impl CsvSettings {
 
 impl Controller {
     pub(super) fn csv_setting(&mut self, key: &str, text: &str) {
+        if key == "csv-time" {
+            self.data.csv.time = match text {
+                "1" => CsvTime::Iso8601,
+                "2" => CsvTime::Local,
+                _ => CsvTime::Unix,
+            };
+            self.refresh_setup();
+            self.refresh_log_settings();
+            return;
+        }
         let Some(index) = self.selected_log() else {
             return;
         };
@@ -80,13 +90,6 @@ impl Controller {
                     *field = text.to_owned();
                 }
             }
-            "csv-time" => {
-                csv.time = match text {
-                    "1" => CsvTime::Iso8601,
-                    "2" => CsvTime::Local,
-                    _ => CsvTime::Unix,
-                }
-            }
             "csv-ids" => csv.ids = text == "1",
             "csv-save" if text == "0" => {
                 if let Some(window) = self.window.upgrade() {
@@ -98,10 +101,6 @@ impl Controller {
             _ => return,
         }
         self.refresh_log_settings();
-        if key == "csv-time" {
-            self.refresh_sources();
-            self.refresh_setup();
-        }
     }
 
     // Capture the log, range and column identities before opening the file chooser.
