@@ -48,14 +48,17 @@
     <p>
       Anonymous telemetry helps us choose which devices and Linux setups to
       test. It is on by default at first start and weekly. Turn it off in
-      Settings → Privacy or run coldplatectl telemetry off before first start.
+      Settings → Privacy. To turn it off before the first start of the Flatpak,
+      run: flatpak run --command=coldplatectl io.github.sknowledge1.Coldplate
+      telemetry off
     </p>
     <p xml:lang="de">
       Anonyme Telemetrie hilft uns zu entscheiden, welche Geräte und
       Linux-Systeme wir testen. Sie ist standardmäßig beim ersten Start und danach
       wöchentlich eingeschaltet. Schalten Sie sie unter Einstellungen →
-      Datenschutz ab oder führen Sie vor dem ersten Start coldplatectl
-      telemetry off aus.
+      Datenschutz ab. Um sie schon vor dem ersten Start des Flatpaks
+      abzuschalten, führen Sie aus: flatpak run --command=coldplatectl
+      io.github.sknowledge1.Coldplate telemetry off
     </p>
     <p>
       Coldplate is independent. It is not made, endorsed or supported by Aqua
@@ -117,6 +120,22 @@
     <lang percentage="100">de</lang>
   </languages>
   <releases>
+    <release version="0.11.0" date="2026-12-29" type="development">
+      <description>
+        <p>The window now changes an OCTO pump at once, without a question about the pump. So does the web page, also for a D5 NEXT and for QUADRO outputs named as pumps. A mistyped number can slow or stop a pump, so look at it before you press Enter or leave the field. Undo takes back the last setting on an OCTO fan's page.</p>
+        <p xml:lang="de">Das Fenster ändert eine OCTO-Pumpe jetzt sofort, ohne Rückfrage zur Pumpe. Auf der Webseite gilt das auch für die D5 NEXT und für QUADRO-Ausgänge, die als Pumpe benannt sind. Eine vertippte Zahl kann eine Pumpe verlangsamen oder anhalten. Prüfen Sie die Zahl deshalb, bevor Sie die Eingabetaste drücken oder das Feld verlassen. „Rückgängig“ nimmt auf der Seite eines OCTO-Lüfters die letzte Einstellung zurück.</p>
+        <p>Coldplate no longer converts USB values saved by 0.2.0 or older. If you still use such values, check the fallback power on the OCTO before you update: at 0 % a pump can stop, even with a minimum set. Then choose the values again for cooling and automation. Until you do, the outputs that follow them run at their fallback power, and an action that shuts the computer down because of them does not work. A high flow NEXT now shows l/h: divide your old flow limits and curve values in rpm by 10.</p>
+        <p xml:lang="de">Coldplate stellt USB-Messwerte, die 0.2.0 oder älter gespeichert hat, nicht mehr um. Falls Sie solche Werte noch verwenden, prüfen Sie vor der Aktualisierung die Ersatzleistung am OCTO: Bei 0 % kann eine Pumpe trotz eingestellter Mindestleistung stehen bleiben. Wählen Sie die Werte danach für Kühlung und Automatisierung erneut aus. Bis dahin laufen die Ausgänge, die ihnen folgen, mit ihrer Ersatzleistung, und eine Aktion, die ihretwegen den Computer herunterfährt, funktioniert nicht. Ein high flow NEXT zeigt jetzt l/h: Teilen Sie alte Grenzwerte und Kurvenwerte für den Durchfluss in rpm durch 10.</p>
+        <p>An aquaero 5 or 6 can have your own names for sensors, fans and controllers. You can set the start temperature of its curves, and change curve points and targets that follow virtual sensor 1 or 2; there the start temperature stays as it is. An aquaero 4 shows many more settings, and its sensors can be renamed. These changes to an aquaero ran on simulated devices only, never on a real one.</p>
+        <p xml:lang="de">Ein aquaero 5 oder 6 kann eigene Namen für Sensoren, Lüfter und Regler erhalten. Sie können die Starttemperatur seiner Kurven einstellen sowie Kurvenpunkte und Sollwerte ändern, die dem virtuellen Sensor 1 oder 2 folgen; dort bleibt die Starttemperatur, wie sie ist. Ein aquaero 4 zeigt viel mehr Einstellungen, und seine Sensoren lassen sich umbenennen. Diese Änderungen am aquaero liefen nur mit simulierten Geräten, nie mit einem echten.</p>
+        <p>The Service page can start Coldplate's service before you log in. The start delay goes back to zero once: set it again there if your sensors need time to appear.</p>
+        <p xml:lang="de">Auf der Seite „Dienst“ lässt sich der Coldplate-Dienst schon vor dem Anmelden starten. Die Startverzögerung geht einmalig auf null zurück: Stellen Sie sie dort neu ein, falls Ihre Sensoren erst später verfügbar sind.</p>
+        <p>Twelve terminal commands that changed QUADRO, high flow NEXT and farbwerk 360 settings are gone. A script can no longer change these settings with them. If a script sets a fixed power for a QUADRO fan or pump, set a safe curve in the window before you update.</p>
+        <p xml:lang="de">Zwölf Terminalbefehle, die Einstellungen von QUADRO, high flow NEXT und farbwerk 360 änderten, gibt es nicht mehr. Ein Skript kann diese Einstellungen damit nicht mehr ändern. Falls ein Skript einem Lüfter oder einer Pumpe am QUADRO eine feste Leistung vorgibt, stellen Sie vor der Aktualisierung im Fenster eine sichere Kurve ein.</p>
+        <p>Three security problems are fixed. The notices on Coldplate's GitHub page say who is affected.</p>
+        <p xml:lang="de">Drei Sicherheitslücken sind geschlossen. Die Hinweise auf der GitHub-Seite von Coldplate sagen, wer betroffen ist.</p>
+      </description>
+    </release>
     <release version="0.10.0" date="2026-12-27" type="development">
       <description>
         <p>A wire you drag on Virtual Sensors or Output Actions now lands on the input under the pointer. Before, it could land on the input above and replace the wire there, so a fan could follow the wrong value. A wire that landed wrong stays until you change it, so check yours once.</p>

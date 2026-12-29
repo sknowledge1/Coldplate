@@ -111,7 +111,8 @@ impl Session {
         }
         self.remember_start(time);
         let status = report.and_then(|report| Status::parse(report).ok());
-        self.note_failures();
+        let failures = self.doer.failures();
+        self.note_failures(failures, coldplate_ipc::sandbox::host_closed());
 
         let mut host = measured;
         host.resize(self.hardware.len(), None);

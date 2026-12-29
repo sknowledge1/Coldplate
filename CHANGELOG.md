@@ -1,5 +1,52 @@
 # Changelog
 
+## [0.11.0] - 2026-12-29
+
+_Check a pump's number before you leave its field, because a typo can now stop the pump, and if you still use USB values saved by 0.2.0 or older, check the fallback power before you update, choose those values again, also for shutdown actions, and set old flow limits and curves in l/h, a tenth of the old number._
+
+### Changed
+
+- **Breaking:** Restore high flow NEXT and farbwerk 360 JSON pages only with service, save and backup ([#778](https://github.com/sknowledge1/Coldplate/pull/778))
+- **Breaking:** Write `fan8`, not `fan08`, in `coldplatectl name` ([#791](https://github.com/sknowledge1/Coldplate/pull/791))
+- **Breaking:** Choose an OCTO with `octo remember SERIAL --apply`, without the old serial or `none` ([#784](https://github.com/sknowledge1/Coldplate/pull/784))
+- Change a marked pump at once in the window and web page, without a question first ([#803](https://github.com/sknowledge1/Coldplate/pull/803))
+- Start the service without a delay; one you set earlier goes back to 0 seconds once ([#758](https://github.com/sknowledge1/Coldplate/pull/758))
+- Ask before you delete an item that an OCTO pump or a critical output action needs ([#809](https://github.com/sknowledge1/Coldplate/pull/809))
+- Show new input values on a page at once ([#753](https://github.com/sknowledge1/Coldplate/pull/753))
+- Ask a single NVIDIA card again after 1 second when one answer came a little late ([#756](https://github.com/sknowledge1/Coldplate/pull/756))
+- Keep farbwerk 360, high flow NEXT and D5 NEXT light pages open during a save ([#767](https://github.com/sknowledge1/Coldplate/pull/767), [#771](https://github.com/sknowledge1/Coldplate/pull/771), [#773](https://github.com/sknowledge1/Coldplate/pull/773))
+- Open the farbwerk 360 pages RGBpx and Sensors at once with the last settings read ([#785](https://github.com/sknowledge1/Coldplate/pull/785))
+- Show aquaero fan voltage, and the high flow NEXT's flow correction in % ([#813](https://github.com/sknowledge1/Coldplate/pull/813))
+- Name the reason in the system's password window ([#776](https://github.com/sknowledge1/Coldplate/pull/776))
+- Report a failed QUADRO restore in `coldplatectl` as for the other devices ([#777](https://github.com/sknowledge1/Coldplate/pull/777))
+
+### Added
+
+- Start the service before login from the Service page; tried in virtual machines only ([#723](https://github.com/sknowledge1/Coldplate/pull/723))
+- Give an aquaero 5 or 6 your own names for sensors, fans and controllers ([#812](https://github.com/sknowledge1/Coldplate/pull/812))
+- Set the start temperature of an aquaero 5 or 6 curve; never tried on a real aquaero ([#796](https://github.com/sknowledge1/Coldplate/pull/796), [#804](https://github.com/sknowledge1/Coldplate/pull/804))
+- Edit aquaero targets and curve points on virtual sensors 1 and 2; not tried on a real one ([#811](https://github.com/sknowledge1/Coldplate/pull/811))
+- Rename the sensors of an aquaero 4 and save the names; never tried on a real one ([#763](https://github.com/sknowledge1/Coldplate/pull/763))
+- Show an aquaero 4's fan control, alarms, clock, relay times, profile and key lock ([#752](https://github.com/sknowledge1/Coldplate/pull/752), [#766](https://github.com/sknowledge1/Coldplate/pull/766), [#783](https://github.com/sknowledge1/Coldplate/pull/783), [#787](https://github.com/sknowledge1/Coldplate/pull/787))
+- Show an aquaero 4's flow sensor, heat and devices on aquabus ([#774](https://github.com/sknowledge1/Coldplate/pull/774), [#792](https://github.com/sknowledge1/Coldplate/pull/792), [#795](https://github.com/sknowledge1/Coldplate/pull/795))
+- Scroll device and settings pages with Page Up, Page Down, Home, End, Up and Down ([#810](https://github.com/sknowledge1/Coldplate/pull/810))
+
+### Removed
+
+- **Breaking:** Stop renaming USB values saved before 0.3.0; choose such values again ([#805](https://github.com/sknowledge1/Coldplate/pull/805))
+- **Breaking:** Remove 12 `coldplatectl` commands for QUADRO, high flow NEXT and farbwerk 360 ([#755](https://github.com/sknowledge1/Coldplate/pull/755))
+
+### Fixed
+
+- Hear sleep notices from the login service alone, not from other programs ([`f0ce745`](https://github.com/sknowledge1/Coldplate/commit/f0ce74583de25a6bd9cb32ed5300b80af0a3cffa))
+- Hide the device key in `coldplatectl probe` even if a report starts with the serial number ([`04dcd5b`](https://github.com/sknowledge1/Coldplate/commit/04dcd5b7dce8a327b259630cd9ed77b4462cc143))
+- Name the output action in the log when its command fails, never the command itself ([`571c7a2`](https://github.com/sknowledge1/Coldplate/commit/571c7a2eb3837c2bccb1a6d71d46a1615e39274e))
+- Count the click you make right after a typed number ([#762](https://github.com/sknowledge1/Coldplate/pull/762), [#768](https://github.com/sknowledge1/Coldplate/pull/768), [#779](https://github.com/sknowledge1/Coldplate/pull/779), [#781](https://github.com/sknowledge1/Coldplate/pull/781))
+- Hear about sleep again after the connection to the login service was lost ([#765](https://github.com/sknowledge1/Coldplate/pull/765))
+- Keep mouse and keyboard inside an open question about a pump, copy, alarm or profile ([#775](https://github.com/sknowledge1/Coldplate/pull/775))
+- Send a program that leaves the service its last answer ([#790](https://github.com/sknowledge1/Coldplate/pull/790))
+- Refuse Undo of an aquaero change on the web page after a reconnect or another change ([#811](https://github.com/sknowledge1/Coldplate/pull/811))
+
 ## [0.10.0] - 2026-12-27
 
 _A later version removes the twelve `coldplatectl` commands that change QUADRO, high flow NEXT and farbwerk 360 settings._
@@ -374,6 +421,7 @@ _Settings move to `Coldplate` in the documents folder at the first start, and a 
 
 _First release._
 
+[0.11.0]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.11.0
 [0.10.0]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.10.0
 [0.9.0]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.9.0
 [0.8.0]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.8.0
