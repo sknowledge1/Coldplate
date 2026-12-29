@@ -4,8 +4,8 @@ use slint::ComponentHandle;
 
 use super::super::Controller;
 use super::super::play::Pick;
-use super::super::props::choice_row;
-use crate::{Play, PropRow};
+use super::super::times::unnamed;
+use crate::Play;
 
 pub(super) fn inner(label: &str) -> String {
     format!("    {label}")
@@ -43,21 +43,6 @@ fn seconds_of(text: &str) -> Option<u32> {
         Some(hours * 3600 + minutes * 60 + seconds)
     } else {
         (hours == 24 && minutes == 0 && seconds == 0).then_some(RuleCondition::DAY)
-    }
-}
-
-pub(super) fn presets_row(key: &str, presets: &[u32], seconds: u32) -> PropRow {
-    let texts: Vec<String> = presets
-        .iter()
-        .map(|preset| coldplate_ipc::play::duration_text(u64::from(*preset)))
-        .collect();
-    let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
-    PropRow {
-        choice: presets
-            .iter()
-            .position(|preset| *preset == seconds)
-            .map_or(-1, |place| place as i32),
-        ..choice_row(key, "", &texts, 0)
     }
 }
 
@@ -107,6 +92,19 @@ impl Controller {
         let number = text.trim().parse::<f64>().ok();
         let choice = text.trim().parse::<usize>().ok();
         let profile_count = self.play.profiles.profiles.len();
+        let presets = match key.rsplit('-').next() {
+            Some("total") => Some(&RuleCondition::INTERVAL_TOTALS[..]),
+            Some("start") => Some(&RuleCondition::INTERVAL_STARTS[..]),
+            Some("active") => Some(&RuleCondition::INTERVAL_ACTIVES[..]),
+            _ => None,
+        };
+        let longest = u64::from(RuleCondition::LONGEST_INTERVAL);
+        let time = presets
+            .and_then(|presets| self.time_set(text, &unnamed(presets), (0, longest)))
+            .map(|seconds| seconds as u32);
+        if presets.is_some() && time.is_none() {
+            return;
+        }
         let rules = &mut self.play.profiles.rules;
         if key == "automatic" {
             self.play.profiles.automatic = text == "1";
@@ -261,34 +259,14 @@ impl Controller {
                             Some(seconds) => *to = seconds,
                             None => unread = true,
                         },
-                        (
-                            RuleCondition::Interval {
-                                total,
-                                start,
-                                active,
-                            },
-                            what,
-                        ) if what.starts_with("total")
-                            || what.starts_with("start")
-                            || what.starts_with("active") =>
-                        {
-                            let (seconds, presets) = match what.split('-').next() {
-                                Some("total") => (total, &RuleCondition::INTERVAL_TOTALS[..]),
-                                Some("start") => (start, &RuleCondition::INTERVAL_STARTS[..]),
-                                _ => (active, &RuleCondition::INTERVAL_ACTIVES[..]),
-                            };
-                            let chosen = if what.ends_with("-preset") {
-                                choice.and_then(|choice| presets.get(choice).copied())
-                            } else {
-                                coldplate_ipc::play::duration_of(text)
-                                    .and_then(|typed| u32::try_from(typed).ok())
-                            };
-                            match chosen {
-                                Some(chosen) => {
-                                    *seconds = chosen.min(RuleCondition::LONGEST_INTERVAL)
-                                }
-                                None => unread = true,
-                            }
+                        (RuleCondition::Interval { total, .. }, "total") => {
+                            *total = time.unwrap_or(*total)
+                        }
+                        (RuleCondition::Interval { start, .. }, "start") => {
+                            *start = time.unwrap_or(*start)
+                        }
+                        (RuleCondition::Interval { active, .. }, "active") => {
+                            *active = time.unwrap_or(*active)
                         }
                         (RuleCondition::Time { days, .. }, "days") => {
                             let read = days_of(text);

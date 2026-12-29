@@ -28,7 +28,9 @@ mod pump;
 mod quadro;
 mod rgbpx;
 mod settings;
+mod sources;
 mod star;
+mod times;
 mod web;
 
 use std::cell::RefCell;
@@ -61,7 +63,7 @@ use crate::chart;
 use crate::client::{Backend, Incoming};
 use crate::{
     App, AppWindow, AxisTick, ChartData, Data, FanConfig, FanLive, FollowChoice, HostSensor, Octo,
-    Pages, Play, PlotPoint, ProfileInfo, SensorInfo, SourceChoice,
+    Pages, Play, PlotPoint, ProfileInfo, SensorInfo, SourceChoice, Sources,
 };
 
 const HISTORY_LEN: usize = 900;
@@ -286,6 +288,7 @@ pub struct Controller {
     audio: audio::AudioModels,
     design: design::DesignState,
     data: data::DataState,
+    sources: sources::SourcePanel,
     pages: pages::PagesState,
     play: play::PlayState,
     opened_at: std::time::Instant,
@@ -496,6 +499,7 @@ impl Controller {
             audio: audio::AudioModels::install(&window.global::<Play>()),
             design: design::DesignState::default(),
             data: data::DataState::install(&window.global::<Data>(), folder.clone()),
+            sources: sources::SourcePanel::install(window),
             pages: pages::PagesState::install(
                 &window.global::<Pages>(),
                 folder.as_ref().map(|folder| folder.join("pages.json")),
@@ -751,8 +755,18 @@ impl Controller {
         connect!(c, data, on_clear_log, |this| this.clear_log());
         connect!(c, data, on_set_log_setting, |this, key, value| this
             .set_log_setting(&key, &value));
-        connect!(c, data, on_toggle_logged, |this, id| this
-            .toggle_logged(&id));
+        connect!(c, data, on_add_logged, |this, id| this.add_logged(&id));
+        connect!(c, data, on_remove_logged, |this, id| this
+            .remove_logged(&id));
+        let sources = window.global::<Sources>();
+        connect!(c, sources, on_open, |this, kind| this
+            .open_source_panel(&kind));
+        connect!(c, sources, on_close, |this| this.close_source_panel());
+        connect!(c, sources, on_search, |this, text| this
+            .search_sources(&text));
+        connect!(c, sources, on_toggle_folder, |this, key| this
+            .toggle_source_folder(&key));
+        connect!(c, sources, on_mark, |this, id| this.mark_source(&id));
         connect!(c, data, on_zoom_to, |this, x0, y0, x1, y1| this
             .zoom_to(x0, y0, x1, y1));
         connect!(c, data, on_zoom_reset, |this| this.zoom_reset());
