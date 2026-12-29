@@ -22,6 +22,18 @@ pub(super) fn bar_colour(controller: LedController) -> Colour {
     page_colour(BARS[controller.index()]).unwrap_or(Colour::rgb(0x7F_7F7F))
 }
 
+/// Whether a part between two limits is too narrow on the bar to click.
+pub(super) fn crowded(low: i16, high: i16, limits: &[i16]) -> bool {
+    let (low, high) = (i32::from(low), i32::from(high));
+    let mut start = low;
+    high <= low
+        || limits
+            .iter()
+            .map(|limit| i32::from(*limit).clamp(low, high))
+            .chain([high])
+            .any(|end| (end - std::mem::replace(&mut start, end)) * 25 < high - low)
+}
+
 #[derive(Default)]
 pub(super) struct Columns {
     wheel: Rc<VecModel<PropRow>>,
@@ -62,7 +74,9 @@ impl Columns {
         mut side: Vec<PropRow>,
         places: Vec<PropRow>,
     ) {
-        let limits = effect.and_then(Effect::limits);
+        let limits = effect
+            .filter(|effect| *effect != Effect::SoundBars)
+            .and_then(Effect::limits);
         let mut take = |wanted: &dyn Fn(&Limits, &str) -> bool| -> Vec<PropRow> {
             limits.map_or_else(Vec::new, |limits| {
                 main.extract_if(.., |row| wanted(&limits, &row.key))

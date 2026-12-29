@@ -314,16 +314,25 @@ component LimitBar inherits VerticalLayout {
     property <int> chosen: Math.clamp(root.part, 0, Math.max(0, Octo.led-parts.length - 1));
     property <int> count: Octo.led-limits.length;
     property <int> low: Octo.led-limit-low;
-    property <int> span: Math.max(1, Octo.led-limit-high - root.low);
+    property <int> high: Octo.led-limit-high;
+    property <bool> movable: root.high > root.low;
+    property <int> span: Math.max(1, root.high - root.low);
+    property <bool> armed;
+    property <length> pressed-at;
     property <int> held: -1;
     property <int> held-value;
+    property <int> origin;
+    property <string> held-key;
     spacing: 6px;
 
+    pure function number(index: int) -> int {
+        return Octo.led-limits[index].number;
+    }
     pure function limit(index: int) -> int {
-        return index == root.held ? root.held-value : Octo.led-limits[index].number;
+        return index == root.held ? root.held-value : root.number(index);
     }
     pure function share(value: float) -> float {
-        return Math.clamp((value - root.low) / root.span, 0, 1);
+        return root.movable ? Math.clamp((value - root.low) / root.span, 0, 1) : 0;
     }
     pure function part-start(part: int) -> float {
         return part == 0 ? 0 : root.share(root.limit(part - 1));
@@ -331,15 +340,68 @@ component LimitBar inherits VerticalLayout {
     pure function part-end(part: int) -> float {
         return part >= root.count ? 1 : root.share(root.limit(part));
     }
-    pure function between(index: int, value: int) -> int {
-        let least = index == 0 ? root.low : root.limit(index - 1);
-        let most = index + 1 >= root.count ? Octo.led-limit-high : root.limit(index + 1);
-        return Math.max(least, Math.min(most, value));
+    pure function least(index: int) -> int {
+        return index == 0 ? root.low : Math.max(root.low, root.number(index - 1));
+    }
+    pure function most(index: int) -> int {
+        return index + 1 >= root.count ? root.high : Math.min(root.high, root.number(index + 1));
+    }
+    pure function toward(index: int, wanted: int) -> int {
+        let now = root.number(index);
+        if !root.movable || root.least(index) > root.most(index) { return now; }
+        let value = Math.clamp(wanted, root.least(index), root.most(index));
+        return (wanted > now && value < now) || (wanted < now && value > now) ? now : value;
+    }
+    pure function together(one: int, other: int) -> bool {
+        return one >= 0 && other < root.count && root.number(one) == root.number(other);
+    }
+    pure function leftmost(index: int) -> int {
+        return !root.together(index - 1, index) ? index
+            : !root.together(index - 2, index) ? index - 1
+            : !root.together(index - 3, index) ? index - 2
+            : !root.together(index - 4, index) ? index - 3 : index - 4;
+    }
+    pure function rightmost(index: int) -> int {
+        return !root.together(index, index + 1) ? index
+            : !root.together(index, index + 2) ? index + 1
+            : !root.together(index, index + 3) ? index + 2
+            : !root.together(index, index + 4) ? index + 3 : index + 4;
+    }
+    function drop() {
+        root.armed = false;
+        root.held = -1;
+    }
+    function drag(index: int, to: length, width: length) {
+        let by = to - root.pressed-at;
+        if root.armed && root.held < 0 && Math.abs(by / 1px) >= 3 {
+            root.held = by < 0px ? root.leftmost(index) : root.rightmost(index);
+            root.origin = root.number(root.held);
+            root.held-value = root.origin;
+            root.held-key = Octo.led-limits[root.held].key;
+            root.part = root.held;
+        }
+        if root.held >= 0 {
+            root.held-value = root.toward(root.held, Math.clamp(root.origin, root.low, root.high) + Math.round(by / width * root.span));
+        }
+    }
+    function release() {
+        let index = root.held;
+        let value = root.held-value;
+        root.drop();
+        if index >= 0 && index < root.count && Octo.led-limits[index].key == root.held-key && root.number(index) == root.origin {
+            root.send(index, value);
+        }
     }
     function send(index: int, value: int) {
-        if value != Octo.led-limits[index].number {
+        if value != root.number(index) {
             Octo.set-led-setting(Octo.led-limits[index].key, "\{value}");
         }
+    }
+    changed count => { root.drop(); }
+    property <string> effect: Octo.led-settings[0].label;
+    changed effect => {
+        root.drop();
+        root.part = 0;
     }
 
     HorizontalLayout {
@@ -371,9 +433,9 @@ component LimitBar inherits VerticalLayout {
             accessible-label: @tr("Parts of the Bar");
             accessible-delegate-focus: root.chosen;
             for part[index] in Octo.led-parts: Rectangle {
-                x: root.part-start(index) * bar.width;
+                x: Math.min(bar.width - 1px, root.part-start(index) * bar.width);
                 y: 0px;
-                width: Math.max(0px, (root.part-end(index) - root.part-start(index)) * bar.width);
+                width: Math.max(1px, (root.part-end(index) - root.part-start(index)) * bar.width);
                 height: 34px;
                 accessible-role: list-item;
                 accessible-label: part.label;
@@ -423,45 +485,56 @@ component LimitBar inherits VerticalLayout {
                 height: 16px;
                 border-radius: 8px;
                 border-width: 2px;
-                border-color: #ffffff;
-                background: grip.has-hover || grip.pressed ? Theme.accent : #404a52;
+                border-color: Theme.panel;
+                background: grip.has-hover || grip.pressed ? Theme.accent : Theme.text;
                 accessible-role: slider;
                 accessible-label: limit.label;
+                accessible-enabled: root.movable;
                 accessible-value: root.limit(index);
-                accessible-value-minimum: root.low;
-                accessible-value-maximum: Octo.led-limit-high;
+                accessible-value-minimum: Math.min(root.number(index), root.least(index));
+                accessible-value-maximum: Math.max(root.number(index), root.most(index));
                 accessible-action-increment => { self.step(1); }
                 accessible-action-decrement => { self.step(-1); }
+                property <bool> mine: root.held == index;
+                changed mine => {
+                    if self.mine && !keys.has-focus { keys.focus(); }
+                }
                 function step(by: int) {
+                    root.drop();
                     root.part = index;
-                    root.send(index, root.between(index, limit.number + by * Math.max(1, Math.round(root.span / 100))));
+                    root.send(index, root.toward(index, root.number(index) + by * Math.max(1, Math.round(root.span / 100))));
                 }
                 grip := TouchArea {
+                    enabled: root.movable;
                     mouse-cursor: ew-resize;
                     pointer-event(event) => {
                         if event.button != PointerEventButton.left { return; }
                         if event.kind == PointerEventKind.down {
                             keys.focus();
                             root.part = index;
-                            root.held-value = limit.number;
-                            root.held = index;
-                        } else if root.held == index {
-                            let value = root.held-value;
                             root.held = -1;
-                            if event.kind == PointerEventKind.up { root.send(index, value); }
+                            root.pressed-at = self.absolute-position.x + self.mouse-x;
+                            root.armed = true;
+                        } else if event.kind == PointerEventKind.up {
+                            root.release();
+                        } else if event.kind == PointerEventKind.cancel {
+                            root.drop();
                         }
                     }
                     moved => {
-                        if self.pressed && root.held == index {
-                            let x = self.absolute-position.x + self.mouse-x - bar.absolute-position.x;
-                            root.held-value = root.between(index, root.low + Math.round(x / bar.width * root.span));
+                        if self.pressed {
+                            root.drag(index, self.absolute-position.x + self.mouse-x, bar.width);
                         }
                     }
                 }
                 keys := KeyFocus {
+                    enabled: root.movable;
                     ring-radius: 8px;
                     arrows: true;
                     step(by) => { handle.step(by); }
+                    changed has-focus => {
+                        if !self.has-focus && root.held == index { root.drop(); }
+                    }
                 }
             }
         }
@@ -472,14 +545,49 @@ component LimitBar inherits VerticalLayout {
     }
     HorizontalLayout {
         alignment: start;
-        spacing: 12px;
         height: 26px;
-        if root.chosen < root.count: Label { text: Octo.led-limits[root.chosen].label; }
-        if root.chosen < root.count: CurveEnd { setting: Octo.led-limits[root.chosen]; }
-        Label { text: Octo.led-parts[root.chosen].label; }
-        Swatch {
-            setting: Octo.led-parts[root.chosen];
-            clicked => { root.pick-colour(root.chosen); }
+        HorizontalLayout {
+            property <bool> bounded: root.chosen < root.count;
+            spacing: self.bounded ? 12px : 0px;
+            padding-right: self.bounded ? 12px : 0px;
+            Label { text: parent.bounded ? Octo.led-limits[root.chosen].label : ""; }
+            // One field for each limit, so that a number still being typed goes to its own limit.
+            Rectangle {
+                width: parent.bounded ? 62px : 0px;
+                for limit[index] in Octo.led-limits: CurveEnd {
+                    x: 0px;
+                    y: 1px;
+                    width: 62px;
+                    height: 24px;
+                    visible: index == root.chosen;
+                    setting: limit;
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            Label { text: Octo.led-parts[root.chosen].label; }
+            Swatch {
+                setting: Octo.led-parts[root.chosen];
+                clicked => { root.pick-colour(root.chosen); }
+            }
+            // Parts too narrow to click on the bar can be chosen here.
+            if Octo.led-limits-crowded: HorizontalLayout {
+                spacing: 4px;
+                for part[index] in Octo.led-parts: Rectangle {
+                    width: 22px;
+                    border-radius: 3px;
+                    border-width: index == root.chosen ? 2px : 1px;
+                    border-color: index == root.chosen ? Theme.accent : Theme.field-border;
+                    background: part.colour;
+                    TouchArea {
+                        clicked => {
+                            parts.focus();
+                            root.part = index;
+                        }
+                    }
+                }
+            }
         }
     }
 }

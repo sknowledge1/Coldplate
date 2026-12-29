@@ -896,6 +896,11 @@ impl Controller {
             octo.set_led_limit_high(i32::from(record.parameters[limits.maximum]));
             octo.set_led_limits_blend(effect == Effect::ColourGradient);
             octo.set_led_limits_most(count >= limits.most);
+            octo.set_led_limits_crowded(layout::crowded(
+                record.parameters[limits.minimum],
+                record.parameters[limits.maximum],
+                &record.parameters[limits.first..limits.first + count],
+            ));
         }
         let (mut main, mut side) = (Vec::new(), Vec::new());
         effect_rows(&record, effect, random, &mut main);
