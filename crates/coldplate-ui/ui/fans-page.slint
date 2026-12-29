@@ -6,10 +6,9 @@ import { SpeedScaleRow } from "speed-scale.slint";
 import { FanHistory, FollowLine, ModeTiles } from "fan-parts.slint";
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
-import { DialogKeys, FieldExit, HelpButton, IconButton, Expander, Panel, FanTile, ValueBar, NumberField, Numbers, Press, TextField, Toggle, Graduations, Slider, TipLayer, UnitSlider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, SelectableText } from "widgets.slint";
+import { OverrideDialog, OverrideIcons } from "override-dialog.slint";
+import { FieldExit, HelpButton, IconButton, Expander, Panel, FanTile, ValueBar, NumberField, Numbers, Press, TextField, Toggle, Graduations, Slider, UnitSlider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, SelectableText } from "widgets.slint";
 import { Octo, FanConfig, FanLive } from "state.slint";
-import { PropLine } from "props.slint";
-import { ValueTree } from "value-tree.slint";
 
 component OctoInput inherits ControllerInput {
     edited(value) => { Octo.set-fan(root.scope, root.spec.key, value); }
@@ -134,20 +133,8 @@ component OverrideRow inherits Rectangle {
             text: "\{(root.live.controller / 100).to-fixed(1)} %";
         }
 
-        IconButton {
-            width: 23px;
-            height: 23px;
-            icon: "M2 5H8V3H12V5H22V7H12V9H8V7H2Z M2 11H14V9H18V11H22V13H18V15H14V13H2Z M2 17H5V15H9V17H22V19H9V21H5V19H2Z";
-            label: @tr("Make Input Values and Link Them");
-            clicked => { root.opened(true); }
-        }
-
-        IconButton {
-            width: 23px;
-            height: 23px;
-            icon: Icons.gear;
-            label: @tr("Set Up…");
-            clicked => { root.opened(false); }
+        OverrideIcons {
+            opened(links) => { root.opened(links); }
         }
     }
 }
@@ -333,13 +320,6 @@ export component FansPage inherits Rectangle {
     property <int> point-index: Math.max(0, Octo.curve-selected);
     property <bool> automatic-open;
     property <bool> user-defined;
-    property <bool> linking;
-    function edit-override(links: bool) {
-        root.linking = links;
-        Octo.stop-picking-override();
-        Octo.set-override-setting("open", links ? "1" : "0");
-        override-dialog.show();
-    }
     changed index => {
         root.user-defined = false;
         if override-dialog.is-open { override-dialog.close(); }
@@ -1168,7 +1148,7 @@ export component FansPage inherits Rectangle {
             if root.fan.mode < 3: OverrideRow {
                 live: root.live;
                 room: root.room;
-                opened(links) => { root.edit-override(links); }
+                opened(links) => { override-dialog.open(links); }
             }
         }
 
@@ -1413,154 +1393,12 @@ export component FansPage inherits Rectangle {
         }
     }
 
-    override-dialog := PopupWindow {
-        x: -root.absolute-position.x;
-        y: -root.absolute-position.y;
-        width: root.absolute-position.x + root.width;
-        height: root.absolute-position.y + root.height;
-        close-policy: close-on-click-outside;
-        Rectangle {
-            background: Theme.shadow;
-            TouchArea { clicked => { override-dialog.close(); } }
-        }
-        Rectangle {
-            width: Math.min(root.width - 12px, 720px);
-            height: Math.min(root.height - 12px, editor.preferred-height + 48px);
-            TouchArea { }
-            background: Theme.popup;
-            border-color: Theme.field-border;
-            border-width: 1px;
-            border-radius: Theme.radius;
-            DialogKeys {
-                cancel => { override-dialog.close(); }
-                Rectangle {
-                    y: 0px;
-                    height: 38px;
-                    background: Theme.panel-header;
-                    border-top-left-radius: Theme.radius;
-                    border-top-right-radius: Theme.radius;
-                }
-                HorizontalLayout {
-                    y: 8px;
-                    height: 24px;
-                    padding-left: 15px;
-                    padding-right: 15px;
-                    Label {
-                        text: root.linking ? @tr("Make Input Values and Link Them") : @tr("Controller override");
-                        font-size: 15px;
-                    }
-                    Rectangle { }
-                    IconButton {
-                        width: 20px;
-                        height: 20px;
-                        icon: Icons.close;
-                        label: @tr("Cancel");
-                        clicked => { override-dialog.close(); }
-                    }
-                }
-                Flickable {
-                    y: 40px;
-                    height: parent.height - 48px;
-                    content-height: editor.preferred-height;
-                    editor := VerticalLayout {
-                        width: parent.width;
-                        padding: 12px;
-                        spacing: 8px;
-                        if !Octo.picking-override: VerticalLayout {
-                            spacing: 8px;
-                            for field[index] in Octo.override-settings: VerticalLayout {
-                                spacing: 8px;
-                                if field.key == "output" || field.key == "scale" || field.key == "output-source" || field.key == "scale-source": Separator { }
-                                if !root.linking || index == 0: PropLine {
-                                    setting: field;
-                                    scope: root.index;
-                                    label-width: 160px;
-                                    set(key, value) => {
-                                        Octo.set-override-setting(key, value);
-                                    }
-                                }
-                                if root.linking && index == 0: Label {
-                                    text: root.fan.name;
-                                    height: 20px;
-                                }
-                                if root.linking && index > 0: Toggle {
-                                    text: field.label;
-                                    on: field.on;
-                                    toggled(on) => {
-                                        Octo.set-override-setting(field.key, on ? "1" : "0");
-                                    }
-                                }
-                            }
-                        }
-                        if !Octo.picking-override: HorizontalLayout {
-                            spacing: 8px;
-                            Rectangle {
-                                property <string> pointed: reset.hovered ? reset.text : confirm.hovered ? confirm.text : "";
-                                property <string> tabbed: reset.keyboard ? reset.text : confirm.keyboard ? confirm.text : "";
-                                property <bool> by-keys;
-                                changed pointed => { self.by-keys = self.pointed == ""; }
-                                changed tabbed => { self.by-keys = self.tabbed != ""; }
-
-                                Text {
-                                    width: parent.width;
-                                    text: parent.by-keys ? parent.tabbed : parent.pointed;
-                                    color: Theme.text;
-                                    font-size: 12px;
-                                    horizontal-alignment: right;
-                                    vertical-alignment: center;
-                                    overflow: elide;
-                                    accessible-role: none;
-                                }
-                            }
-                            reset := Button {
-                                visible: !root.linking;
-                                enabled: self.visible;
-                                text: @tr("Reset the Override");
-                                icon: "M5 5A10 10 0 1 1 3 16L5 15A8 8 0 1 0 7 7L11 11H2V2Z";
-                                takes-focus: true;
-                                clicked => { Octo.set-override-setting("reset", ""); }
-                            }
-                            confirm := Button {
-                                text: root.linking ? @tr("Make Input Values and Link Them") : @tr("Apply the Override");
-                                icon: "M12 1 A11 11 0 1 1 12 23 A11 11 0 1 1 12 1 Z M5 12 L10 17 L19 8 L17 6 L10 13 L7 10 Z";
-                                takes-focus: true;
-                                clicked => {
-                                    if Numbers.refused-by-press { return; }
-                                    Octo.set-override-setting(root.linking ? "make" : "apply", "");
-                                    override-dialog.close();
-                                }
-                            }
-                        }
-                        if Octo.picking-override: VerticalLayout {
-                            height: 330px;
-                            spacing: 6px;
-                            HorizontalLayout {
-                                height: 25px;
-                                spacing: 15px;
-                                Label {
-                                    text: @tr("Choose the value this part of the override follows");
-                                }
-
-                                keep-button := Button {
-                                    // i18n: a button: choose nothing, keep the value that is followed now
-                                    text: @tr("Keep It");
-                                    clicked => {
-                                        Octo.picking-override = false;
-                                        Octo.stop-picking-override();
-                                    }
-                                }
-
-                                Rectangle { }
-                            }
-
-                            ValueTree {
-                                mode: 8;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        TipLayer { }
+    override-dialog := OverrideDialog {
+        width: 100%;
+        height: 100%;
+        settings: Octo.override-settings;
+        name: root.fan.name;
+        scope: root.index;
+        set(key, value) => { Octo.set-override-setting(key, value); }
     }
 }

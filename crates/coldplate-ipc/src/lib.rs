@@ -44,7 +44,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 pub use audio::{AUDIO_BANDS, Audio, AudioFilter, SoundSource};
-pub use choice::{OctoChoice, OverrideReset, Unfed};
+pub use choice::{OctoChoice, OctoRemoval, OverrideReset, Unfed};
 use i18n::{tr_static, trc, trf, trn};
 pub use play::{
     AccountKind, Accounts, Action, AutoRule, Category, Compare, ControlKind, Deed, FanOverride,

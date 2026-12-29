@@ -135,6 +135,7 @@ export component AlarmsPage inherits Rectangle {
 
             for row in 5: AlarmRow {
                 property <SensorInfo> sensor: Octo.sensors[row];
+                coloured: true;
                 name: sensor.name;
                 value: sensor.value;
                 state: Octo.alarm-states[row];
@@ -151,6 +152,7 @@ export component AlarmsPage inherits Rectangle {
                     }
                 }
                 if sensor.kind == 0: AlarmLimit {
+                    marks-impossible: true;
                     label: @tr("Upper limit");
                     unit: Units.temperature-unit;
                     value: Units.temperature(sensor.limit);
@@ -163,6 +165,7 @@ export component AlarmsPage inherits Rectangle {
                     }
                 }
                 if sensor.kind == 1: AlarmLimit {
+                    marks-impossible: true;
                     label: @tr("Lower limit");
                     unit: Units.flow-unit;
                     field-width: 80px;
@@ -176,6 +179,7 @@ export component AlarmsPage inherits Rectangle {
                 }
             }
             for fan[index] in Octo.fans: AlarmRow {
+                coloured: true;
                 name: fan.name;
                 value: "\{Octo.fans-live[index].rpm} rpm";
                 second-value: "\{(Octo.fans-live[index].output / 100).to-fixed(1)} %";

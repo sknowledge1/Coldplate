@@ -9,7 +9,7 @@ use coldplate_ipc::Request;
 use coldplate_ipc::aquaero::{
     AssignmentChange, ControllerChange, ModeChange, PointChange, PointField, PresetChange,
     SharedAssignmentChange, SharedPointChange, SharedPresetChange, SharedTargetChange, Snapshot,
-    SoftwareChange, StartChange, TargetChange,
+    SoftwareChange, SourceChange, StartChange, TargetChange,
 };
 use coldplate_ipc::i18n::trf;
 use coldplate_proto::aquaero::{
@@ -183,6 +183,16 @@ pub(super) fn checked(request: &Request, snapshot: &Snapshot) -> Result<FanChang
                 hundredths: edit.change.hundredths,
             })
         }
+        Request::SetAquaeroSource { edit, .. } => {
+            snapshot.check_source(*edit)?;
+            Ok(FanChange::Source {
+                outputs: edit.change.outputs,
+                aquabus: edit.change.aquabus,
+                curve: edit.change.curve,
+                from: edit.change.from,
+                to: edit.change.to,
+            })
+        }
         _ => Err(super::changed()),
     }
 }
@@ -232,6 +242,11 @@ const STARTS: History<StartChange> = History {
     pending: "start.pending",
     confirmed: "start.bin",
     reverse: reverse_start,
+};
+const SOURCES: History<SourceChange> = History {
+    pending: "source.pending",
+    confirmed: "source.bin",
+    reverse: reverse_source,
 };
 
 fn reverse_assignment(
@@ -435,6 +450,32 @@ fn reverse_start(before: &Settings, current: &Settings, status: Status) -> Optio
     })
 }
 
+fn reverse_source(before: &Settings, current: &Settings, status: Status) -> Option<SourceChange> {
+    let model = status.writable_model().ok()?;
+    let old = before.controls()?;
+    let now = current.controls()?;
+    let index = old
+        .curves
+        .iter()
+        .zip(&now.curves)
+        .position(|(a, b)| a.source != b.source)?;
+    let curve = (index + 1) as u16;
+    let (from, to) = (now.curves[index].source, old.curves[index].source);
+    let follows = |c: Controller| matches!(c, Controller::Curve { number, .. } if number == curve);
+    let outputs = now.outputs.map(|fan| follows(fan.controller));
+    let aquabus = now.aquabus.map(follows);
+    let restored = current
+        .with_curve_source(model, Group { outputs, aquabus }, curve, from, to)
+        .ok()?;
+    (restored == *before).then_some(SourceChange {
+        outputs,
+        aquabus,
+        curve,
+        from,
+        to,
+    })
+}
+
 #[derive(Debug, PartialEq, Eq)]
 enum FanUndo<S, G> {
     Single(S),
@@ -567,6 +608,7 @@ pub(super) fn previous(dir: &Path, current: &Settings, status: Status, shown: &m
     shown.set_previous_shared_point(shared);
     shown.previous_software = SOFTWARE.previous(dir, current, status);
     shown.previous_start = STARTS.previous(dir, current, status);
+    shown.previous_source = SOURCES.previous(dir, current, status);
 }
 
 impl<C> History<C> {
@@ -663,6 +705,7 @@ pub(super) fn change(
                 }
                 FanChange::Software { .. } => SOFTWARE.keep(dir, before, after, status),
                 FanChange::Start { .. } => STARTS.keep(dir, before, after, status),
+                FanChange::Source { .. } => SOURCES.keep(dir, before, after, status),
             };
             result.map_err(|error| {
                 trf(
@@ -687,6 +730,7 @@ pub(super) fn change(
         | FanChange::SharedPointTemperature { .. } => POINTS.confirm(dir),
         FanChange::Software { .. } => SOFTWARE.confirm(dir),
         FanChange::Start { .. } => STARTS.confirm(dir),
+        FanChange::Source { .. } => SOURCES.confirm(dir),
     }
     .map_err(|error| format!("{} {error}", uncertain()))?;
     Ok(stored)
@@ -1676,6 +1720,87 @@ mod tests {
                 })
             );
             assert_eq!(fs::read(dir.join("original.bin")).unwrap(), bytes);
+        }
+    }
+
+    #[test]
+    fn a_curve_returns_to_its_source_after_a_restart_but_not_once_a_fan_would_lose_it() {
+        for (old, fan) in [(0x15u16, true), (0x15, false), (0xffff, false)] {
+            let (status, blank, _) = reports(6000, 3);
+            let mut bytes = blank.as_report().to_vec();
+            for index in 0..12 {
+                let start = 0x21C + index * 20;
+                bytes[start..start + 2].fill(0xff);
+            }
+            bytes[0x660..0x662].copy_from_slice(&old.to_be_bytes());
+            bytes[0x662..0x664].copy_from_slice(&3000u16.to_be_bytes());
+            for i in 0..16u16 {
+                let at = 0x664 + 2 * usize::from(i);
+                bytes[at..at + 2].copy_from_slice(&(2000 + 400 * i).to_be_bytes());
+                bytes[at + 32..at + 34].copy_from_slice(&(600 * i).to_be_bytes());
+            }
+            bytes[0x262..0x264].copy_from_slice(&10_000u16.to_be_bytes());
+            if fan {
+                bytes[0x26c..0x26e].copy_from_slice(&[0, 0x59]);
+            }
+            let before = Settings::from_report(&bytes).unwrap();
+            let model = status.model().unwrap();
+            let aquabus = std::array::from_fn(|slot| fan && slot == 0);
+            let group = Group {
+                aquabus,
+                ..Group::default()
+            };
+            let after = before
+                .with_curve_source(model, group, 2, old, 0x18)
+                .unwrap();
+            let root = tempfile::tempdir().unwrap();
+            let dir = folder(root.path(), "source", status);
+            SOURCES.keep(&dir, &before, &after, status).unwrap();
+            let shown = |settings: &Settings| {
+                let mut shown = Snapshot::read(status.into(), settings).unwrap();
+                shown.writable = true;
+                shown.set_sources([Some(3000); coldplate_proto::aquaero::SOURCE_COUNT]);
+                previous(&dir, settings, status, &mut shown);
+                shown
+            };
+            let undo = SourceChange {
+                outputs: [false; OUTPUT_COUNT],
+                aquabus,
+                curve: 2,
+                from: 0x18,
+                to: old,
+            };
+            for confirmed in [false, true] {
+                if confirmed {
+                    SOURCES.confirm(&dir).unwrap();
+                }
+                assert_eq!(shown(&after).previous_source, Some(undo));
+                assert_eq!(shown(&before).previous_source, None);
+            }
+            let request = Request::SetAquaeroSource {
+                serial: String::new(),
+                query: 2,
+                edit: coldplate_ipc::aquaero::SourceEdit {
+                    review: 1,
+                    change: undo,
+                    fans_only: true,
+                    slots_checked: true,
+                },
+            };
+            let Ok(FanChange::Source {
+                curve, from, to, ..
+            }) = checked(&request, &shown(&after))
+            else {
+                panic!("the way back is allowed");
+            };
+            let restored = after.with_curve_source(model, group, curve, from, to);
+            assert_eq!(restored.as_ref(), Ok(&before));
+            let mut used = after.as_report().to_vec();
+            used[0x280..0x282].copy_from_slice(&[0, 0x59]);
+            used[0x276..0x278].copy_from_slice(&10_000u16.to_be_bytes());
+            let used = Settings::from_report(&used).unwrap();
+            assert_eq!(shown(&used).previous_source, None);
+            assert!(checked(&request, &shown(&used)).is_err());
         }
     }
 }

@@ -73,7 +73,7 @@ fn check_source(group: Followers, profile: &Profile) -> Result<(), String> {
 }
 
 impl Snapshot {
-    fn curve_followers(&self, curve: u16) -> Fans {
+    pub(super) fn curve_followers(&self, curve: u16) -> Fans {
         let expected = Control::Curve {
             number: curve,
             source: 0,
