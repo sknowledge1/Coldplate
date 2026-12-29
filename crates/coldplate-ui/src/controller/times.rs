@@ -14,11 +14,11 @@ pub(super) const RUN_AGAIN: [u32; 9] = [5, 15, 30, 60, 600, 1800, 3600, 14_400, 
 fn short(seconds: u64) -> String {
     match seconds / DAY {
         // i18n: a button with a time, kept very short: one month
-        30 if seconds % DAY == 0 => tr("1M"),
+        30 if seconds.is_multiple_of(DAY) => tr("1M"),
         // i18n: a button with a time, kept very short: six months
-        182 if seconds % DAY == 0 => tr("6M"),
+        182 if seconds.is_multiple_of(DAY) => tr("6M"),
         // i18n: a button with a time, kept very short: one year
-        365 if seconds % DAY == 0 => tr("1Y"),
+        365 if seconds.is_multiple_of(DAY) => tr("1Y"),
         _ => duration_text(seconds),
     }
 }
