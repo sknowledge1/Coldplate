@@ -103,6 +103,17 @@ class Checks(Files):
             self.assertEqual(seconds(f"{folder}/src/lib.rs"), shared, folder)
             self.assertEqual(seconds(f"{folder}/src/lib.rs", drawing), {**shared, "page": 240}, folder)
 
+    def test_socket_messages_reach_no_parser(self):
+        folder = fuzz.ROOT / fuzz.SOCKET
+        names = [path.relative_to(fuzz.ROOT).as_posix() for path in folder.rglob("*") if path.is_file()]
+        self.assertTrue(names)
+        self.assertEqual(fuzz.affected(names), (set(), set()))
+        self.assertEqual(fuzz.affected([*names, "crates/coldplate-ipc/build.rs"])[0], set(fuzz.TARGETS))
+        # Safety: Whatever else lands in this folder could be read by a parser and needs the random data again.
+        for name in names:
+            for line in (fuzz.ROOT / name).read_text().splitlines():
+                self.assertRegex(line, r"^(pub const [A-Z0-9_]+_SINCE: u32 = \d+;|enum (Request|Event) \{| {4}.*|\}|)$", name)
+
     def test_saved_failures_run_first(self):
         saved = self.root / "fuzz/backup/failures/crash"
         saved.parent.mkdir(parents=True)
