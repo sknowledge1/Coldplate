@@ -324,6 +324,14 @@ impl Controller {
                 .to_string()
                 .into()
         });
+        window.global::<crate::Numbers>().on_whole_hex(|text| {
+            let digits = text.trim().trim_start_matches('#');
+            if digits.len() == 6 && digits.bytes().all(|digit| digit.is_ascii_hexdigit()) {
+                format!("#{}", digits.to_lowercase()).into()
+            } else {
+                SharedString::new()
+            }
+        });
         window.global::<crate::Numbers>().on_typed(
             |text, scale, decimals, minimum, maximum, refuse| {
                 let typed = coldplate_engine::typed::typed_number(
@@ -3127,6 +3135,7 @@ impl Controller {
         }
         self.refresh_sensors();
         self.refresh_strip_rows();
+        self.refresh_led_source();
         self.refresh_curve_now();
         self.refresh_history();
         self.refresh_play();

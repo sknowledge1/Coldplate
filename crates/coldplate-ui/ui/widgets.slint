@@ -1238,6 +1238,7 @@ export global Numbers {
     pure callback typed(text: string, scale: int, decimals: int, minimum: int, maximum: int, refuse: bool) -> TypedNumber;
     pure callback brightness-byte(percent: float) -> int;
     pure callback hex(colour: color) -> string;
+    pure callback whole-hex(text: string) -> string;
     pure callback curve-shape(temperatures: [int], powers: [int]) -> int;
     property <int> refusals;
     property <int> before-press;
