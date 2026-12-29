@@ -38,6 +38,33 @@ export component OverrideIcons inherits HorizontalLayout {
     }
 }
 
+component OverridePicker inherits Rectangle {
+    property <bool> picking: Octo.picking-override;
+    changed picking => {
+        if root.picking {
+            popup.show();
+        } else {
+            popup.close();
+        }
+    }
+
+    popup := PopupWindow {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        close-policy: no-auto-close;
+        forward-focus: source-panel;
+        source-panel := SourcePanel {
+            room: root.width;
+            kind: "override";
+            title: @tr("Select data source");
+            chosen(id) => { Octo.pick-override(id); }
+            left => { Octo.stop-picking-override(); }
+        }
+    }
+}
+
 export component OverrideDialog inherits Rectangle {
     in property <[PropRow]> settings;
     in property <string> name;
@@ -80,7 +107,7 @@ export component OverrideDialog inherits Rectangle {
             border-color: Theme.field-border;
             border-width: 1px;
             border-radius: Theme.radius;
-            keys := DialogKeys {
+            DialogKeys {
                 cancel => { dialog.close(); }
                 Rectangle {
                     y: 0px;
@@ -184,17 +211,7 @@ export component OverrideDialog inherits Rectangle {
                 }
             }
         }
-        if Octo.picking-override: SourcePanel {
-            init => { self.focus(); }
-            room: root.width;
-            kind: "override";
-            title: @tr("Select data source");
-            chosen(id) => { Octo.pick-override(id); }
-            left => {
-                Octo.stop-picking-override();
-                keys.focus();
-            }
-        }
+        OverridePicker { }
         TipLayer { }
     }
 }
