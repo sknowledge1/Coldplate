@@ -11,14 +11,13 @@ signatures against [the public key](../packaging/release-key.pub).
 3. Refresh the [survey](09_survey.md) and [chart](survey.svg) from the D1 totals.
    Check counts, links and both themes. If it fails, keep the last ones and tell the
    owner.
-4. Set `version` in `Cargo.toml`. Run `tools/dev cargo update --workspace --offline`
-   and `tools/third-party-notices.sh`. Check `fuzz/Cargo.lock`.
+4. Run `python3 tools/set-version.py VERSION`, read the lines it lists, then run
+   `tools/third-party-notices.sh`.
 5. Write `CHANGELOG.md` in [Common Changelog](https://common-changelog.org) form: one
    short imperative line per change with its pull request or commit. Check it with
    `python3 tools/lint-changelog.py`.
 6. Check every page in both themes with [this script](../tools/page-pictures.sh).
-7. Update `packaging/*.metainfo.xml`, and version and file names in `README.md`,
-   [telemetry](05_telemetry.md) and the [user guide](01_user-guide.md).
+7. Add the release to `packaging/*.metainfo.xml`.
 8. Build in a clean linked worktree at the release commit on `main`, with an empty
    `dist/`: leftover packages could be signed by mistake.
 

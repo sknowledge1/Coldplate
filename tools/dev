@@ -16,8 +16,9 @@ RAM and idle CPUs. COLDPLATE_CARGO_LOCKS can name another directory.
 A build of the window counts as 8 GiB and any other as 4, less what running
 compilers already use. COLDPLATE_CARGO_BUILD_GIB replaces that figure.
 COLDPLATE_CARGO_RESERVE_GIB sets spare RAM (6). Each shared lock directory
-allows at most two concurrent builds. Set COLDPLATE_CARGO_MAX_SLOTS=1 to
-wait until both slots are free. Higher values cannot raise the cap.
+allows at most four concurrent builds, fewer while RAM or CPUs are short.
+Set COLDPLATE_CARGO_MAX_SLOTS=1 to wait until no other build runs. Values
+above four change nothing.
 Build, check, clippy and test --no-run commands for the same known debug
 folder wait there before taking a slot. Cargo run and fuzz commands keep
 their slot until they exit.

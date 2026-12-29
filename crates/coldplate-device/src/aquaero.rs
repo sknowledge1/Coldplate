@@ -438,6 +438,15 @@ fn change_fan(
         FanChange::Target { pid, .. } | FanChange::SharedTarget { pid, .. } => {
             Some(usize::from(controls.targets[usize::from(pid - 1)].source))
         }
+        FanChange::SharedPoint {
+            outputs, aquabus, ..
+        }
+        | FanChange::SharedPointTemperature {
+            outputs, aquabus, ..
+        }
+        | FanChange::Start {
+            outputs, aquabus, ..
+        } if !outputs.contains(&true) && !aquabus.contains(&true) => None,
         FanChange::Point { curve, .. }
         | FanChange::SharedPoint { curve, .. }
         | FanChange::PointTemperature { curve, .. }

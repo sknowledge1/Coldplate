@@ -456,7 +456,7 @@ impl Controller {
             event_log_shown: None,
             login_folder: None,
             login_portal: None,
-            demo_telemetry: window.global::<App>().get_demo().then_some(true),
+            demo_telemetry: window.global::<App>().get_demo().then_some(false),
             config_folder: None,
             data_folder: None,
             screenshot_folder: None,
@@ -1089,6 +1089,8 @@ impl Controller {
         );
         connect!(c, play, on_copy_pairing, |this| this
             .ask_pairing(home_assistant::PairingUse::Copy));
+        connect!(c, play, on_copy_pairing_key, |this| this
+            .ask_pairing(home_assistant::PairingUse::CopyKey));
         connect!(c, play, on_show_pairing, |this| this
             .ask_pairing(home_assistant::PairingUse::Show));
         connect!(c, play, on_pairing_copied, |this| this.pairing_copied());
@@ -1285,6 +1287,7 @@ impl Controller {
                 .set_can_edit_aquaero_controller(false);
             window.global::<App>().set_can_edit_aquaero_software(false);
             window.global::<App>().set_can_edit_aquaero_start(false);
+            window.global::<App>().set_can_move_aquaero_fan(false);
             window.global::<App>().set_can_name_aquaero(false);
             window.global::<App>().set_can_edit_aquaero_preset(false);
             window
@@ -1719,6 +1722,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_edit_aquaero_start(protocol >= coldplate_ipc::AQUAERO_START_SINCE);
+                    window.global::<App>().set_can_move_aquaero_fan(
+                        protocol >= coldplate_ipc::AQUAERO_FAN_MOVE_SINCE,
+                    );
                     window
                         .global::<App>()
                         .set_can_name_aquaero(aquaero::own_names::offered(protocol));

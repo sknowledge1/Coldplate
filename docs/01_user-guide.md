@@ -2,7 +2,7 @@
 
 What the window does not tell you. This page follows the newest code on
 `main`. For your version, open it at its tag, such as
-[0.10.0](https://github.com/sknowledge1/Coldplate/blob/v0.10.0/docs/01_user-guide.md).
+[0.11.0](https://github.com/sknowledge1/Coldplate/blob/v0.11.0/docs/01_user-guide.md).
 Check [what has been tested](../TESTED.md) before changing real hardware.
 
 [Access](#access-to-the-device) ·
@@ -101,7 +101,7 @@ login start and choose **Quit Coldplate**. Copy the unit to
 `~/.config/systemd/user/`, adjust it, then run
 `systemctl --user enable --now coldplated`.
 
-- **AppImage:** `ExecStart=/path/to/Coldplate-0.10.0-x86_64.AppImage coldplated run`
+- **AppImage:** `ExecStart=/path/to/Coldplate-0.11.0-x86_64.AppImage coldplated run`
 - **Flatpak:** `ExecStart=flatpak run --command=coldplated io.github.sknowledge1.Coldplate run`
   and `Type=simple`. Remove `WatchdogSec` and `Restart`. Stop it with **Quit
   Coldplate** or **Stop**: `systemctl stop` does not reach it.
@@ -256,7 +256,7 @@ puts them in a device report.
 |---|---|
 | OCTO | The Windows software cannot read Coldplate's backups. |
 | QUADRO | Profile switching, effects beyond the six recorded, non-temperature feeds, applying XML backups |
-| aquaero 5 and 6 | General restore, aquabus setup, alarm edits, PID tuning, moves to a two-point controller |
+| aquaero 5 and 6 | General restore, aquabus setup, alarm edits, PID tuning, curve sources, moves to a two-point controller |
 | aquaero 4 | Everything but readings and sensor names |
 | D5 NEXT | Temperature sources, flow calibration, software feeds, lighting beyond the pump's own LEDs |
 | high flow NEXT, farbwerk 360 | Device profiles, software feeds |
@@ -285,7 +285,7 @@ still match the last save.
 ## The command line
 
 `coldplatectl` helps with diagnosis, recovery without a window and scripts.
-Start it with `./Coldplate-0.10.0-x86_64.AppImage coldplatectl` or
+Start it with `./Coldplate-0.11.0-x86_64.AppImage coldplatectl` or
 `flatpak run --command=coldplatectl io.github.sknowledge1.Coldplate`. Each
 command explains itself with `--help`. `coldplatectl service` exits with 0 with an
 OCTO, 1 without one, 2 without the service. With several of one model, put

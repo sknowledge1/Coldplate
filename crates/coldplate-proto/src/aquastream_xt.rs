@@ -16,6 +16,8 @@ use crate::report::{ReportError, check};
 
 pub use crate::devices::USB_VENDOR_ID;
 pub const SERIAL_OFFSET: usize = 0x3A;
+const FAN_COUNT_OFFSET: usize = 0x1B;
+const STOPPED_FAN_COUNT: u32 = 300_000;
 const WRONG_SERIAL: ReportError = ReportError::WrongSerial(tr_later(
     "The serial numbers in the aquastream XT status report and on USB differ.",
 ));
@@ -46,10 +48,13 @@ impl Status {
             i16::MAX | i16::MIN => None,
             value => Some(value),
         };
-        let rpm = |offset, scale: u32| {
-            let period = u32::from(word(offset));
-            (scale + period / 2).checked_div(period)
-        };
+        let rpm = |period: u32, scale: u32| (scale + period / 2).checked_div(period);
+        let fan_count = u32::from_le_bytes([
+            report[FAN_COUNT_OFFSET],
+            report[FAN_COUNT_OFFSET + 1],
+            report[FAN_COUNT_OFFSET + 2],
+            report[FAN_COUNT_OFFSET + 3],
+        ]);
         let millivolts = |offset, scale: u32| (u32::from(word(offset)) * 1000 + scale / 2) / scale;
         let current = (u32::from(word(0x0B)) * 176 + 50) / 100;
         Ok(Self {
@@ -57,14 +62,14 @@ impl Status {
             controller_centidegrees: temperature(0x0D),
             external_centidegrees: temperature(0x0F),
             coolant_centidegrees: temperature(0x11),
-            pump_rpm: rpm(0x13, 45_000_000),
-            pump_max_rpm: rpm(0x15, 45_000_000),
+            pump_rpm: rpm(word(0x13).into(), 45_000_000),
+            pump_max_rpm: rpm(word(0x15).into(), 45_000_000),
             pump_millivolts: millivolts(0x09, 61),
             pump_milliamps: current.checked_sub(52),
-            fan_rpm: if word(0x1D) == 4 {
+            fan_rpm: if fan_count >= STOPPED_FAN_COUNT {
                 Some(0)
             } else {
-                rpm(0x1B, 5_646_000)
+                rpm(fan_count, 5_646_000)
             },
             fan_millivolts: millivolts(0x07, 63),
             fan_output_hundredths: ((u32::from(report[0x1F]) * 10_000 + 127) / 255) as u16,
@@ -90,7 +95,7 @@ mod tests {
     }
 
     #[test]
-    fn firmware_1017_reports_a_stopped_fan_despite_a_nonzero_period() {
+    fn firmware_1017_reports_a_stopped_fan_with_the_count_300_000() {
         let status = Status::parse(&recorded_fields(), 0x1234).unwrap();
         assert_eq!(status.firmware, 1017);
         assert_eq!(status.controller_centidegrees, Some(3852));
@@ -141,6 +146,26 @@ mod tests {
         assert_eq!(status.fan_millivolts, 6000);
         assert_eq!(status.fan_rpm, Some(1491));
         assert_eq!(status.fan_output_hundredths, 5020);
+    }
+
+    #[test]
+    fn a_slow_fan_uses_all_four_bytes_of_its_count() {
+        let mut report = recorded_fields();
+        for (count, rpm) in [
+            (56_460, Some(100)),
+            (65_535, Some(86)),
+            (65_536, Some(86)),
+            (125_000, Some(45)),
+            (266_625, Some(21)),
+            (299_999, Some(19)),
+            (300_000, Some(0)),
+            (0x0100_0000, Some(0)),
+            (0, None),
+        ] {
+            report[0x1B..0x1F].copy_from_slice(&u32::to_le_bytes(count));
+            let status = Status::parse(&report, 0x1234).unwrap();
+            assert_eq!(status.fan_rpm, rpm, "{count}");
+        }
     }
 
     #[test]
