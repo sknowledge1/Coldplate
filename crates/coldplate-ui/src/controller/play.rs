@@ -1447,11 +1447,15 @@ impl Controller {
         self.dismiss_play_notice();
         self.play.chose_no_block = false;
         self.select_output();
+        self.stop_picking();
+        self.refresh_play();
+    }
+
+    fn stop_picking(&mut self) {
         self.play.picking = None;
         if let Some(window) = self.play_global() {
             window.global::<Play>().set_picking(false);
         }
-        self.refresh_play();
     }
 
     fn select_output(&mut self) {
@@ -1629,10 +1633,7 @@ impl Controller {
     pub(super) fn select_block(&mut self, id: i32) {
         self.play.selected_block = u32::try_from(id).ok();
         self.play.chose_no_block = self.play.selected_block.is_none();
-        self.play.picking = None;
-        if let Some(window) = self.play_global() {
-            window.global::<Play>().set_picking(false);
-        }
+        self.stop_picking();
         self.refresh_blocks();
     }
 
@@ -1660,6 +1661,7 @@ impl Controller {
             .find(|&(x, y)| !taken(x, y))
             .unwrap_or((40.0, 40.0));
         graph.blocks.push(Block::new(id, kind, x, y));
+        self.stop_picking();
         self.play.selected_block = Some(id);
         self.send_edited();
     }
@@ -1705,6 +1707,7 @@ impl Controller {
             return;
         }
         graph.remove(id);
+        self.stop_picking();
         self.play.selected_block = None;
         self.send_edited();
     }

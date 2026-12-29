@@ -1,0 +1,100 @@
+import { Theme } from "../theme.slint";
+import { SelectableText, Slider } from "../widgets.slint";
+import { PropList } from "../props.slint";
+import { Data, Play } from "../state.slint";
+import { DeleteQuestion } from "../delete-question.slint";
+import { EmptyHint, ItemList } from "parts.slint";
+
+export component InputValuesPage inherits Rectangle {
+    clip: true;
+
+    if Play.inputs.length == 0: EmptyHint {
+        x: 10px;
+        y: 6px;
+        width: parent.width - 20px;
+        text: @tr("No input values yet.\nPress + at the top right to make one: a number you set by hand, here, with a control on an overview page or from an output action.");
+    }
+    if Play.inputs.length > 0: HorizontalLayout {
+        padding: 10px;
+        padding-top: 6px;
+        spacing: 10px;
+
+        input-list := ItemList {
+            title: @tr("Input Values");
+            // i18n: a screen reader's name for the × above the list of input values
+            delete-label: @tr("Delete the Input Value");
+            items: Play.inputs;
+            selected: Play.selected-input;
+            select(index) => {
+                Play.selected-input = index;
+                Play.selection-changed();
+            }
+            delete => {
+                Play.delete-item(0);
+            }
+        }
+
+        VerticalLayout {
+            spacing: 10px;
+            Rectangle {
+                height: 86px;
+                background: Theme.panel;
+                border-radius: Theme.radius;
+                SelectableText {
+                    x: 12px;
+                    y: 8px;
+                    width: self.preferred-width;
+                    height: self.preferred-height;
+                    text: @tr("Current Value");
+                    font-size: 13px;
+                    color: Theme.text;
+                }
+
+                input-slider := Slider {
+                    x: 12px;
+                    y: 44px;
+                    width: Math.min(520px, parent.width - 160px);
+                    label: @tr("Current Value");
+                    value-text: Play.input-text;
+                    value: Play.input-now;
+                    minimum: Play.input-low;
+                    maximum: Play.input-high;
+                    edited(value) => {
+                        Play.set-input-now(value);
+                    }
+                }
+
+                SelectableText {
+                    x: input-slider.x + input-slider.width + 16px;
+                    y: 40px;
+                    width: self.preferred-width;
+                    height: 28px;
+                    text: Play.input-text;
+                    font-size: 18px;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                }
+            }
+
+            Rectangle {
+                background: Theme.panel;
+                border-radius: Theme.radius;
+                PropList {
+                    x: 12px;
+                    y: 8px;
+                    width: Math.min(600px, parent.width - 24px);
+                    height: parent.height - 16px;
+                    settings: Play.input-settings;
+                    label-width: 200px;
+                    set(key, value) => {
+                        Play.set-input-setting(key, value);
+                    }
+                }
+            }
+        }
+    }
+    if Data.question != "": DeleteQuestion {
+        text: Data.question;
+        answer(yes) => { Data.answer(yes); }
+    }
+}
