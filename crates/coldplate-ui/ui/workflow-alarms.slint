@@ -11,10 +11,11 @@ component Label inherits SelectableText {
 
 export component AlarmMark inherits Rectangle {
     in property <int> state;
+    in property <color> colour: root.state == 2 ? Theme.alarm-now : Theme.alarm-earlier;
     width: 14px;
     height: 14px;
     border-radius: root.state == 1 ? 7px : 0px;
-    background: root.state == 2 ? Theme.alarm-now : Theme.alarm-earlier;
+    background: root.colour;
 }
 
 export component AlarmRow inherits Rectangle {
@@ -24,7 +25,19 @@ export component AlarmRow inherits Rectangle {
     in property <int> state;
     in property <bool> forgettable;
     in property <length> content-height: 25px;
+    in property <bool> coloured;
+    property <bool> band: root.coloured && root.state > 0;
+    property <color> band-colour: root.state == 2 ? Theme.alarm-now : Theme.alarm-earlier;
+    property <color> ink: root.band ? root.readable-on(root.band-colour) : Theme.text;
     callback forget();
+
+    pure function linear(channel: int) -> float {
+        return Math.pow(channel / 255, 2.2);
+    }
+    pure function readable-on(back: color) -> color {
+        return 0.2126 * root.linear(back.red) + 0.7152 * root.linear(back.green) + 0.0722 * root.linear(back.blue) > 0.18 ? #000000 : #ffffff;
+    }
+
     height: root.content-height + 37px;
     border-radius: 3px;
     border-width: 1px;
@@ -33,6 +46,16 @@ export component AlarmRow inherits Rectangle {
     accessible-label: root.second-value == "" ? "\{root.name}: \{root.value}" : "\{root.name}: \{root.value}, \{root.second-value}";
     accessible-description: root.state == 2 ? @tr("raised now") : root.state == 1 ? @tr("raised earlier, since the device was switched on") : "";
 
+    if root.band: Rectangle {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: 27px;
+        border-top-left-radius: 2px;
+        border-top-right-radius: 2px;
+        background: root.band-colour;
+    }
+
     SelectableText {
         x: 10px;
         y: 8px;
@@ -40,7 +63,7 @@ export component AlarmRow inherits Rectangle {
         height: self.preferred-height;
         text: root.name;
         font-size: 12px;
-        color: Theme.text;
+        color: root.ink;
         accessible-role: none;
     }
 
@@ -51,7 +74,7 @@ export component AlarmRow inherits Rectangle {
         height: self.preferred-height;
         text: root.value;
         font-size: 12px;
-        color: Theme.text;
+        color: root.ink;
         horizontal-alignment: right;
         accessible-role: none;
     }
@@ -63,7 +86,7 @@ export component AlarmRow inherits Rectangle {
         height: self.preferred-height;
         text: root.second-value;
         font-size: 12px;
-        color: Theme.text;
+        color: root.ink;
         accessible-role: none;
     }
 
@@ -71,11 +94,12 @@ export component AlarmRow inherits Rectangle {
         x: 200px;
         y: 9px;
         state: root.state;
+        colour: root.band ? root.ink : root.band-colour;
     }
 
     if root.forgettable: Button {
         x: parent.width - self.width - 10px;
-        y: 4px;
+        y: root.band ? 2px : 4px;
         // i18n: a button beside an alarm raised earlier: switch it off for a moment so the device forgets the mark
         text: @tr("Forget");
         clicked => {
@@ -108,6 +132,7 @@ export component AlarmLimit inherits HorizontalLayout {
     in property <length> field-width: 60px;
     in property <int> step: root.scale;
     in property <bool> show-range;
+    in property <bool> marks-impossible;
     in property <bool> step-enabled: true;
     callback edited(int);
     spacing: root.show-label ? 20px : 5px;
@@ -126,6 +151,7 @@ export component AlarmLimit inherits HorizontalLayout {
         minimum: root.minimum;
         maximum: root.maximum;
         refuse-outside: true;
+        marks-impossible: root.marks-impossible;
         edited(value) => { root.edited(value); }
     }
     Label {

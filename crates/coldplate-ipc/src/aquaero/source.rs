@@ -1,0 +1,262 @@
+use coldplate_proto::aquaero::{
+    AQUABUS_FAN_COUNT, CONTROLLER_NONE, OUTPUT_COUNT, SOURCE_COUNT, SettingsError,
+    TemperatureSource,
+};
+use serde::{Deserialize, Serialize};
+
+use super::{Control, Followers, Snapshot, aquabus, idle, no_slots};
+use crate::i18n::tr;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct SourceChange {
+    pub outputs: [bool; OUTPUT_COUNT],
+    pub curve: u16,
+    pub from: u16,
+    pub to: u16,
+    #[serde(default, skip_serializing_if = "no_slots")]
+    pub aquabus: [bool; AQUABUS_FAN_COUNT],
+}
+
+impl SourceChange {
+    pub fn group(&self) -> Followers {
+        (self.outputs, self.aquabus)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct SourceEdit {
+    pub review: u32,
+    pub change: SourceChange,
+    pub fans_only: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub slots_checked: bool,
+}
+
+impl Snapshot {
+    fn curve_source(&self, curve: u16) -> Result<(Followers, u16), String> {
+        let (group, profile) = self.fan_curve(curve, self.curve_followers(curve))?;
+        let source = profile.source;
+        if idle(group) {
+            if source != CONTROLLER_NONE && !TemperatureSource::confirmed(source) {
+                return Err(SettingsError::CurveSource.to_string());
+            }
+        } else {
+            profile.check_shape().map_err(|e| e.to_string())?;
+        }
+        Ok((group, source))
+    }
+
+    pub fn curve_sources(&self, curve: u16) -> Result<Vec<SourceChange>, String> {
+        let ((outputs, aquabus), from) = self.curve_source(curve)?;
+        Ok((0..SOURCE_COUNT as u16)
+            .map(|to| SourceChange {
+                outputs,
+                aquabus,
+                curve,
+                from,
+                to,
+            })
+            .filter(|change| {
+                self.source_reading(change.to).is_some()
+                    && self.check_source_change(*change).is_ok()
+            })
+            .collect())
+    }
+
+    pub fn check_source_change(&self, change: SourceChange) -> Result<(), String> {
+        let (group, source) = self.curve_source(change.curve)?;
+        let refuse = |e: SettingsError| Err(e.to_string());
+        if group != change.group() {
+            return refuse(SettingsError::SharedCurveAssignment);
+        }
+        if source != change.from {
+            return refuse(SettingsError::SourceChanged);
+        }
+        if change.to == change.from {
+            return refuse(SettingsError::SourceUnchanged);
+        }
+        let removed =
+            change.to == CONTROLLER_NONE && idle(group) && self.previous_source == Some(change);
+        if !removed && !TemperatureSource::confirmed(change.to) {
+            return refuse(SettingsError::CurveSource);
+        }
+        self.check_curve_input(group, change.to)
+    }
+
+    pub fn check_source(&self, edit: SourceEdit) -> Result<(), String> {
+        if !edit.fans_only {
+            return Err(tr(
+                "Confirm that only the listed fans use this curve and that the new source is safe for every fan.",
+            ));
+        }
+        aquabus::confirmed(edit.change.aquabus, edit.slots_checked)?;
+        self.check_source_change(edit.change)
+    }
+
+    pub fn matches_source(&self, change: SourceChange) -> bool {
+        self.curve_source(change.curve) == Ok((change.group(), change.to))
+    }
+
+    pub fn apply_source(&mut self, edit: SourceEdit) -> Result<SourceChange, String> {
+        self.check_source(edit)?;
+        let change = edit.change;
+        let bank = self
+            .controllers
+            .as_mut()
+            .ok_or_else(|| SettingsError::UnknownAssignment.to_string())?;
+        let curve = &mut bank.curves[usize::from(change.curve - 1)];
+        curve.source = change.to;
+        let control = Control::Curve {
+            number: change.curve,
+            source: curve.source,
+            start: curve.start,
+        };
+        self.follow(change.group(), control);
+        Ok(SourceChange {
+            from: change.to,
+            to: change.from,
+            ..change
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::moves::tests::{fan_report, snapshot};
+    use super::*;
+
+    fn shown(source: u16, fans: &[usize]) -> Snapshot {
+        let mut report = fan_report();
+        let put = |report: &mut [u8], at: usize, word: u16| {
+            report[at..at + 2].copy_from_slice(&word.to_be_bytes());
+        };
+        for index in 0..12 {
+            let block = 0x20C + 20 * index;
+            put(&mut report, block + 6, 10_000);
+            let on = fans.contains(&(index + 1));
+            put(&mut report, block + 0x10, if on { 0x5A } else { 0xFFFF });
+        }
+        put(&mut report, 0x6A4, source);
+        put(&mut report, 0x6A6, 2500);
+        for i in 0..16u16 {
+            let at = 0x6A8 + 2 * usize::from(i);
+            put(&mut report, at, 2000 + 400 * i);
+            put(&mut report, at + 32, 600 * i);
+        }
+        let mut shown = snapshot(&report);
+        shown.set_sources([Some(3000); SOURCE_COUNT]);
+        shown
+    }
+
+    #[test]
+    fn a_curve_follows_only_a_sensor_with_a_reading_and_goes_back() {
+        for fans in [&[][..], &[3], &[1, 3], &[6], &[3, 6, 7]] {
+            let mut shown = shown(0x12, fans);
+            let found = shown.curve_sources(3).unwrap();
+            let expected: Vec<u16> = (0x00..=0x0B)
+                .chain(0x10..=0x19)
+                .filter(|&to| to != 0x12)
+                .collect();
+            assert_eq!(found.iter().map(|c| c.to).collect::<Vec<_>>(), expected);
+            let change = found.into_iter().find(|c| c.to == 0x18).unwrap();
+            let edit = SourceEdit {
+                review: 1,
+                change,
+                fans_only: true,
+                slots_checked: true,
+            };
+            assert!(
+                shown
+                    .check_source(SourceEdit {
+                        fans_only: false,
+                        ..edit
+                    })
+                    .is_err()
+            );
+            let unchecked = shown.check_source(SourceEdit {
+                slots_checked: false,
+                ..edit
+            });
+            assert_eq!(unchecked.is_ok(), no_slots(&change.aquabus));
+            for wrong in [
+                SourceChange {
+                    from: 0x13,
+                    ..change
+                },
+                SourceChange { to: 0x12, ..change },
+                SourceChange { to: 0x0C, ..change },
+                SourceChange { to: 0x1A, ..change },
+                SourceChange { to: 0x2C, ..change },
+                SourceChange {
+                    to: CONTROLLER_NONE,
+                    ..change
+                },
+                SourceChange {
+                    outputs: [true; OUTPUT_COUNT],
+                    ..change
+                },
+                SourceChange { curve: 0, ..change },
+                SourceChange { curve: 5, ..change },
+            ] {
+                assert!(shown.check_source_change(wrong).is_err(), "{wrong:?}");
+            }
+            let original = shown.clone();
+            let undo = shown.apply_source(edit).unwrap();
+            assert!(shown.matches_source(change));
+            assert!(!original.matches_source(change));
+            for &fan in fans {
+                assert_eq!(shown.fan_control(fan as u8), shown.control_for(0x5A));
+            }
+            let mut silent = shown.clone();
+            let mut sources = [Some(3000); SOURCE_COUNT];
+            sources[0x12] = None;
+            silent.set_sources(sources);
+            assert_eq!(silent.check_source_change(undo).is_ok(), fans.is_empty());
+            assert!(
+                silent
+                    .curve_sources(3)
+                    .unwrap()
+                    .iter()
+                    .all(|c| c.to != 0x12)
+            );
+            shown
+                .apply_source(SourceEdit {
+                    change: undo,
+                    ..edit
+                })
+                .unwrap();
+            assert_eq!(shown, original);
+        }
+    }
+
+    #[test]
+    fn a_curve_can_leave_a_sensor_that_went_silent() {
+        let mut shown = shown(0x12, &[3]);
+        let mut sources = [Some(3000); SOURCE_COUNT];
+        sources[0x12] = None;
+        shown.set_sources(sources);
+        assert!(shown.curve_sources(3).unwrap().iter().any(|c| c.to == 0x07));
+    }
+
+    #[test]
+    fn an_empty_curve_gets_a_source_and_only_undo_removes_it() {
+        let mut empty = shown(CONTROLLER_NONE, &[]);
+        let change = empty.curve_sources(3).unwrap()[0];
+        assert_eq!((change.from, change.to), (CONTROLLER_NONE, 0x00));
+        let edit = SourceEdit {
+            review: 1,
+            change,
+            fans_only: true,
+            slots_checked: false,
+        };
+        let undo = empty.apply_source(edit).unwrap();
+        assert!(empty.check_source_change(undo).is_err());
+        empty.previous_source = Some(undo);
+        assert_eq!(empty.check_source_change(undo), Ok(()));
+        assert!(shown(CONTROLLER_NONE, &[3]).curve_sources(3).is_err());
+        assert!(shown(0x0C, &[]).curve_sources(3).is_err());
+        assert!(shown(0x0C, &[3]).curve_sources(3).is_err());
+    }
+}

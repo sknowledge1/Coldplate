@@ -9,8 +9,15 @@ import { SystemPage } from "system-page.slint";
 import { RgbpxPage } from "rgbpx-page.slint";
 import { OverviewPage } from "overview-page.slint";
 import { QuickViewPage } from "quick-view-page.slint";
-import { LogSettingsPage, AnalyzePage, ExportPage } from "log-pages.slint";
-import { VirtualSensorsPage, InputValuesPage, OutputActionsPage, GlobalProfilesPage, HotkeysPage } from "play-pages.slint";
+import { AnalyzePage } from "log-pages.slint";
+import { LogSettingsPage } from "automation/log-settings.slint";
+import { ExportPage } from "automation/exports.slint";
+import { InputValuesPage } from "automation/input-values.slint";
+import { VirtualSensorsPage } from "automation/virtual-sensors.slint";
+import { OutputActionsPage } from "automation/output-actions.slint";
+import { GlobalProfilesPage } from "automation/global-profiles.slint";
+import { HotkeysPage } from "automation/hotkeys.slint";
+import { TitleAdd } from "automation/parts.slint";
 import { SettingsPage, ServicePage, RemotePage, AudioVideoPage, AccountsPage, HelpPage, SortingPage } from "app-pages.slint";
 import { CollectorPage } from "collector-page.slint";
 import { MissingPage, OtherDevicePage } from "device-page.slint";
@@ -56,6 +63,7 @@ export enum Page {
     other-device,
     sorting,
     blank,
+    unplugged,
 }
 
 component EmptyState inherits Rectangle {
@@ -131,6 +139,61 @@ component EmptyState inherits Rectangle {
                         commands-text.copy();
                         commands-text.clear-selection();
                     }
+                }
+            }
+        }
+    }
+}
+
+component UnpluggedPage inherits Rectangle {
+    Rectangle {
+        x: Theme.page-margin;
+        y: Theme.page-margin;
+        width: parent.width - 2 * Theme.page-margin;
+        height: row.preferred-height;
+        border-radius: Theme.radius;
+        background: Theme.panel;
+        row := HorizontalLayout {
+            padding: 20px;
+            spacing: 20px;
+            VerticalLayout {
+                alignment: center;
+                Icon {
+                    width: 44px;
+                    height: 44px;
+                    icon: Icons.unplugged;
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 12px;
+                SelectableText {
+                    // i18n: {0} is the name of a device, such as "OCTO"
+                    text: @tr("{0} has no USB connection, or Linux does not see it.", App.device-name);
+                    font-size: 15px;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+                if Octo.octo-offers.length > 0: SelectableText {
+                    text: Octo.problem;
+                    font-size: 12px;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    Button {
+                        text: @tr("Remove Device from Coldplate");
+                        clicked => { Octo.remove-unplugged(); }
+                    }
+                }
+                SelectableText {
+                    // i18n: under the button that removes an unplugged device from the list
+                    text: @tr("Its description, profiles and rules stay stored. It is listed again once it is plugged in.");
+                    font-size: 12px;
+                    color: Theme.text-dim;
+                    wrap: word-wrap;
                 }
             }
         }
@@ -258,6 +321,8 @@ export component AppWindow inherits Window {
     in property <bool> own-title-bar;
     property <length> window-buttons-width: root.own-title-bar ? 3 * 24px + 2 * 6px + 16px : 0px;
     property <bool> log-wanted;
+    property <length> maintenance-width;
+    property <length> add-width;
     changed page => {
         if root.page != Page.settings { root.log-wanted = false; }
         if root.page != Page.collector { Collector.left(); }
@@ -266,6 +331,7 @@ export component AppWindow inherits Window {
         Play.selection-changed();
         Octo.stop-picking-override();
         Octo.cancel-octo-choice();
+        Octo.device-description-left();
         if root.page != Page.other-device { App.other-device-shown(); }
     }
 
@@ -286,6 +352,22 @@ export component AppWindow inherits Window {
     in-out property <bool> nav-open: true;
     in-out property <bool> data-log-open;
     in-out property <bool> device-open: Octo.connected || App.other-devices.length == 0;
+    private property <bool> unplugged: Octo.unplugged;
+    private property <int> times-lost: Octo.times-lost;
+    changed times-lost => { root.fold-device(); }
+    changed unplugged => {
+        if root.unplugged {
+            root.fold-device();
+        } else if root.page == Page.unplugged {
+            root.page = Page.blank;
+        }
+    }
+    function fold-device() {
+        root.device-open = false;
+        if root.is-device-page(root.page) {
+            root.page = Page.blank;
+        }
+    }
     in-out property <bool> automation-open;
     in-out property <bool> app-open;
 
@@ -323,6 +405,41 @@ export component AppWindow inherits Window {
         return device == title ? title : device + " · " + title;
     }
 
+    pure function add-label(page: Page) -> string {
+        // i18n: a screen reader's name for the button at the top right that adds an entry to the page
+        if page == Page.log-settings { return @tr("Add a Data Log"); }
+        // i18n: a screen reader's name for the button at the top right that adds an entry to the page
+        if page == Page.automatic-exports { return @tr("Add an Export"); }
+        // i18n: a screen reader's name for the button at the top right that adds an entry to the page
+        if page == Page.input-values && Play.inputs-running { return @tr("Add an Input Value"); }
+        // i18n: a screen reader's name for the button at the top right that adds an entry to the page
+        if page == Page.virtual-sensors && Play.sensors-running { return @tr("Add a Virtual Sensor"); }
+        // i18n: a screen reader's name for the button at the top right that adds an entry to the page
+        if page == Page.output-actions && Play.outputs-running { return @tr("Add an Output Action"); }
+        // i18n: a screen reader's name for the button at the top right that adds an entry to the page
+        if page == Page.global-profiles && Play.profiles-running { return @tr("Add a Profile"); }
+        // i18n: a screen reader's name for the button at the top right that adds an entry to the page
+        if page == Page.hotkeys && Play.hotkeys-running { return @tr("Add a Hotkey"); }
+        return "";
+    }
+    function add-entry() {
+        if root.page == Page.log-settings {
+            Data.add-log();
+        } else if root.page == Page.automatic-exports {
+            Data.add-export();
+        } else if root.page == Page.input-values {
+            Play.add-item(0);
+        } else if root.page == Page.virtual-sensors {
+            Play.add-item(1);
+        } else if root.page == Page.output-actions {
+            Play.add-item(2);
+        } else if root.page == Page.global-profiles {
+            Play.set-profile-setting("add", "");
+        } else if root.page == Page.hotkeys {
+            Play.set-hotkey-setting("hotkey-add", "");
+        }
+    }
+
     pure function page-title(page: Page) -> string {
         if page == Page.blank { return ""; }
         if page == Page.sorting { return @tr("Menu Order"); }
@@ -337,7 +454,7 @@ export component AppWindow inherits Window {
         if page == Page.rgbpx { return "RGBpx"; }
         if page == Page.alarms { return @tr("Alarm Settings"); }
         if page == Page.profiles { return @tr("Profiles"); }
-        if page == Page.system { return @tr("Settings"); }
+        if page == Page.system || page == Page.unplugged { return @tr("Settings"); }
         if page == Page.input-values { return @tr("Input Values"); }
         if page == Page.virtual-sensors { return @tr("Virtual Sensors"); }
         if page == Page.output-actions { return @tr("Output Actions"); }
@@ -541,13 +658,15 @@ export component AppWindow inherits Window {
                             spacing: 5px;
                             for device-place[place] in App.device-places: VerticalLayout {
                                 spacing: 5px;
-                                if device-place < 0: VerticalLayout {
+                                if device-place < 0 && (Octo.connected || !Octo.removed): VerticalLayout {
                                     spacing: 5px;
                                     NavHeader {
                                         text: App.device-name;
                                         pending: Octo.connected && (Octo.save-pending || Octo.save-held);
-                                        subtitle: App.separate-octo && Octo.connected ? Octo.serial : App.device-description;
-                                        expandable: true;
+                                        unplugged: Octo.unplugged;
+                                        selected: root.page == Page.unplugged;
+                                        subtitle: App.separate-octo && (Octo.connected || Octo.unplugged) ? Octo.serial : App.device-description;
+                                        expandable: !Octo.unplugged;
                                         expanded: root.device-open;
                                         sorting: root.page == Page.sorting;
                                         can-up: place > 0;
@@ -559,7 +678,11 @@ export component AppWindow inherits Window {
                                             App.move-device(place, 1);
                                         }
                                         clicked => {
-                                            root.device-open = !root.device-open;
+                                            if Octo.unplugged {
+                                                root.page = Page.unplugged;
+                                            } else {
+                                                root.device-open = !root.device-open;
+                                            }
                                         }
                                     }
 
@@ -849,9 +972,10 @@ export component AppWindow inherits Window {
                     }
                 }
 
+                property <length> tools-width: Play.maintenance ? root.maintenance-width + 3px : App.has-screenshots ? 58px : 24px;
                 Text {
                     x: 15px;
-                    width: parent.width - 100px - root.window-buttons-width;
+                    width: parent.width - root.window-buttons-width - (root.add-label(root.page) == "" ? 100px : parent.tools-width + root.add-width + 47px);
                     height: parent.height;
                     text: root.shown-title(root.page);
                     font-size: 20px;
@@ -890,6 +1014,17 @@ export component AppWindow inherits Window {
                     }
                 }
 
+                if root.add-label(root.page) != "": TitleAdd {
+                    init => { root.add-width = self.width; }
+                    changed width => { root.add-width = self.width; }
+                    short: Play.maintenance && parent.width - root.window-buttons-width < 780px;
+                    x: parent.width - self.width - 24px - parent.tools-width - root.window-buttons-width;
+                    y: 5px;
+                    label: root.add-label(root.page);
+                    enabled: Data.question == "" && (root.page != Page.global-profiles || Play.can-add-profile);
+                    clicked => { root.add-entry(); }
+                }
+
                 if root.own-title-bar: HorizontalLayout {
                     x: parent.width - self.width - 8px;
                     y: 6px;
@@ -926,9 +1061,12 @@ export component AppWindow inherits Window {
                 }
 
                 if Play.maintenance: maintenance-note := Rectangle {
+                    property <length> parent-width: parent.width - root.window-buttons-width;
                     x: parent.width - self.width - 15px - root.window-buttons-width;
                     y: 5px;
                     width: maintenance-row.preferred-width + 16px;
+                    init => { root.maintenance-width = self.width; }
+                    changed width => { root.maintenance-width = self.width; }
                     height: parent.height - 10px;
                     border-radius: 4px;
                     background: Theme.warning;
@@ -956,7 +1094,7 @@ export component AppWindow inherits Window {
                         }
 
                         SelectableText {
-                            text: @tr("Coldplate is in maintenance mode.");
+                            text: root.add-label(root.page) == "" || maintenance-note.parent-width >= 780px ? @tr("Coldplate is in maintenance mode.") : @tr("Maintenance Mode");
                             font-size: 12px;
                             color: Theme.on-warning;
                             vertical-alignment: center;
@@ -1010,6 +1148,7 @@ export component AppWindow inherits Window {
                         Octo.allow-access();
                     }
                 }
+                if root.page == Page.unplugged: UnpluggedPage { }
                 if root.page == Page.blank && !root.no-device-found: EmptyState {
                     // i18n: shown when the window starts without a page to open; the navigation is at the left
                     text: @tr("Choose a page on the left.");

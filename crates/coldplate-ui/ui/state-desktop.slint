@@ -207,6 +207,7 @@ export global Play {
     callback pick(id: string);
 
     in property <[ProfileRow]> profiles;
+    in property <bool> can-add-profile: true;
     in property <int> active-profile;
     in property <bool> profiles-automatic;
     in property <string> profile-status;
@@ -219,6 +220,8 @@ export global Play {
     callback set-rule-setting(key: string, value: string);
 
     in property <[PropRow]> hotkey-settings;
+    in property <int> hotkeys-added;
+    in property <int> hotkey-count;
     callback set-hotkey-setting(key: string, value: string);
     in property <string> switch-command;
 

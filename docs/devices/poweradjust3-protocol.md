@@ -14,17 +14,17 @@ driver's 50. Words are little-endian, 16 bits. Byte zero holds the ID.
 |---|---|---|
 | `0x01`, `0x03` | Fan controller, external temperature, 0.01 °C | 39.78, 24.74 °C |
 | `0x05`, `0x07` | Output current, mA, and voltage, 0.01 V | 120 mA, 11.93 V |
-| `0x09` | Flow, 0.01 l/h | 638.74 l/h |
+| `0x09` | Flow, unsigned 0.01 l/h | 638.74 l/h |
 | `0x0B` | Speed, rpm | 1300 rpm |
-| `0x0D` | Fan PWM per layout, unverified. % = byte × 100 / 255 **assumed** | 255 |
+| `0x0D` | Fan output, % = byte × 100 / 255 | 255 |
 | `0x21` | Firmware | 1010 |
 | `0x27` | Serial, one word | Omitted |
 | `0x29`–`0x2E` | Device key, private | Omitted |
 
-The driver marks temperature `0x7FFF` missing. **Assumed**: signed
-temperatures, missing `0x8000`. Zero speed and flow count.
-The driver divides flow by ten in `fan2_input` (dL/h): 63874 gives 6387.
-The scale and disconnected readings need checking.
+The Windows software confirms these scales on a simulated device, not hardware.
+It reads current, voltage and speed as signed, Coldplate as unsigned.
+Temperatures are signed, `0x7FFF` missing. **Assumed**: missing `0x8000`.
+Zero speed and flow count. Disconnected readings need checking. The driver divides flow by ten in `fan2_input`.
 
 Coldplate needs one matching interface, firmware ≥1000 and the
 [XT serial checks](aquastream-xt-protocol.md#how-coldplate-checks-a-report).
@@ -40,7 +40,7 @@ Writing zeros would erase the rest.
 
 ## Open questions
 
-Most of the settings layout, [output control](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/109) and byte `0x0D`.
-Before using its scale for new OCTO pump controls, compare it with three known
-output levels on hardware. Nothing tells Standard from Ultra, or a pump by its
+Most of the settings layout and [output control](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/109).
+Before using the output scale for OCTO pump controls, compare three known levels on
+hardware. Nothing tells Standard from Ultra, or a pump by its
 speed.

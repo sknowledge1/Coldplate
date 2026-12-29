@@ -1,12 +1,13 @@
 use coldplate_proto::aquaero::{
     CONTROLLER_CURVE, CONTROLLER_NONE, CONTROLLER_PID, CONTROLLER_PRESET, CONTROLLER_TWO_POINT,
-    Model, OUTPUT_COUNT, SettingsError, TARGET_MAX, TARGET_MIN, TemperatureSource, is_preset,
-    movable,
+    FAN_COUNT, Model, OUTPUT_COUNT, SettingsError, TARGET_MAX, TARGET_MIN, TemperatureSource,
+    is_curve, is_preset, movable,
 };
 use serde::{Deserialize, Serialize};
 
 use super::{Control, Mode, Snapshot, check_status};
 use crate::i18n::tr;
+use crate::{AQUAERO_CONTROLLER_SINCE, AQUAERO_FAN_MOVE_SINCE};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -76,6 +77,14 @@ impl Snapshot {
         })
     }
 
+    pub fn fan_control(&self, fan: u8) -> Option<Control> {
+        let index = usize::from(fan).checked_sub(1)?;
+        match index.checked_sub(OUTPUT_COUNT) {
+            None => Some(self.outputs[index].control),
+            Some(slot) => self.controllers.as_ref()?.aquabus?.get(slot).copied(),
+        }
+    }
+
     pub fn followers(&self, id: u16) -> ([bool; OUTPUT_COUNT], Vec<u8>) {
         let local = self.outputs.map(|o| control_id(o.control) == id);
         let bus = self
@@ -100,16 +109,20 @@ impl Snapshot {
         }
         let Some(index) = usize::from(change.output)
             .checked_sub(1)
-            .filter(|&i| i < OUTPUT_COUNT)
+            .filter(|&i| i < FAN_COUNT)
         else {
-            return Err(tr("Choose an aquaero output from 1 to 4."));
+            return Err(tr("Choose an aquaero fan from 1 to 12."));
         };
         let (from, to) = (change.from, change.to);
         if !movable(from) || !movable(to) || from == to || (is_preset(from) && is_preset(to)) {
             return Err(SettingsError::MoveDestination.to_string());
         }
-        if control_id(self.outputs[index].control) != from {
+        if self.fan_control(change.output).map(control_id) != Some(from) {
             return Err(SettingsError::MoveAssignment.to_string());
+        }
+        let by_curve = is_curve(to) || self.previous_controller == Some(change);
+        if index >= OUTPUT_COUNT && !by_curve {
+            return Err(SettingsError::MoveSlot.to_string());
         }
         let bus = self
             .controllers
@@ -122,7 +135,7 @@ impl Snapshot {
                 return Err(SettingsError::UnknownAssignment.to_string());
             }
             let id = control_id(control);
-            if slot >= OUTPUT_COUNT && (id == from || id == to) {
+            if slot >= OUTPUT_COUNT && !by_curve && (id == from || id == to) {
                 return Err(SettingsError::MoveAssignment.to_string());
             }
         }
@@ -135,14 +148,29 @@ impl Snapshot {
         }) {
             return Err(SettingsError::PresetMode.to_string());
         }
-        let fan = self.outputs[index];
-        if fan.min_power >= fan.max_power || fan.max_power > 10_000 {
-            return Err(SettingsError::PresetLimits.to_string());
+        if let Some(fan) = self.outputs.get(index) {
+            if fan.min_power >= fan.max_power || fan.max_power > 10_000 {
+                return Err(SettingsError::PresetLimits.to_string());
+            }
+        } else {
+            let moving = std::array::from_fn(|slot| slot + OUTPUT_COUNT == index);
+            self.check_slots(moving, SettingsError::MoveSlot)?;
         }
         if let Some(source) = self.destination_source(to)? {
             self.check_input(source)?;
         }
         Ok(())
+    }
+
+    pub fn move_since(&self, change: ControllerChange) -> u32 {
+        let slots = [change.from, change.to].map(|id| self.followers(id).1);
+        let on_virtual = matches!(self.control_for(change.to), Some(Control::Curve { source, .. })
+            if TemperatureSource::refuse_virtual(source).is_err());
+        if on_virtual || slots.iter().any(|slots| !slots.is_empty()) {
+            AQUAERO_FAN_MOVE_SINCE
+        } else {
+            AQUAERO_CONTROLLER_SINCE
+        }
     }
 
     pub fn destination_source(&self, to: u16) -> Result<Option<u16>, String> {
@@ -172,7 +200,6 @@ impl Snapshot {
                     }),
                 }
                 .check_fan_curve()
-                .and_then(|()| TemperatureSource::refuse_virtual(source))
                 .map_err(|e| e.to_string())?;
                 Ok(Some(source))
             }
@@ -184,11 +211,7 @@ impl Snapshot {
     }
 
     pub fn controller_destinations(&self, output: u8) -> Vec<(u16, Control)> {
-        let Some(from) = usize::from(output)
-            .checked_sub(1)
-            .and_then(|i| self.outputs.get(i))
-            .map(|o| control_id(o.control))
-        else {
+        let Some(from) = self.fan_control(output).map(control_id) else {
             return Vec::new();
         };
         (CONTROLLER_PID..CONTROLLER_TWO_POINT)
@@ -217,21 +240,27 @@ impl Snapshot {
         let control = self
             .control_for(change.to)
             .ok_or_else(|| SettingsError::MoveDestination.to_string())?;
-        self.outputs[usize::from(change.output - 1)].control = control;
+        let index = usize::from(change.output - 1);
+        let fan = std::array::from_fn(|i| i == index);
+        let slot = std::array::from_fn(|i| i + OUTPUT_COUNT == index);
+        self.follow((fan, slot), control);
         Ok(change.inverse())
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use coldplate_proto::aquaero::{
         SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, SOURCE_COUNT, STRUCTURE_VERSION, Settings,
     };
 
+    use super::super::{
+        PointField, SharedPointChange, SharedPointEdit, StartChange, StartEdit, idle,
+    };
     use super::*;
     use crate::AquaeroStatus;
 
-    fn snapshot(report: &[u8]) -> Snapshot {
+    pub(in crate::aquaero) fn snapshot(report: &[u8]) -> Snapshot {
         let status = AquaeroStatus {
             structure: STRUCTURE_VERSION,
             firmware: 2104,
@@ -243,7 +272,7 @@ mod tests {
         snapshot
     }
 
-    fn fan_report() -> [u8; SETTINGS_REPORT_LEN] {
+    pub(in crate::aquaero) fn fan_report() -> [u8; SETTINGS_REPORT_LEN] {
         let mut report = [0; SETTINGS_REPORT_LEN];
         report[0] = SETTINGS_REPORT_ID;
         report[1..3].copy_from_slice(&STRUCTURE_VERSION.to_be_bytes());
@@ -332,6 +361,173 @@ mod tests {
                 snapshot(&report).check_controller(fan_only),
                 Err(SettingsError::MoveAssignment.to_string())
             );
+        }
+    }
+
+    fn curve_report() -> [u8; SETTINGS_REPORT_LEN] {
+        let mut report = fan_report();
+        for (at, word) in [
+            (0x244, 0x40u16),
+            (0x59c, 0x10),
+            (0x59e, 3500),
+            (0x262, 10_000),
+            (0x26c, 0x59),
+            (0x276, 10_000),
+            (0x280, 0x59),
+        ] {
+            report[at..at + 2].copy_from_slice(&word.to_be_bytes());
+        }
+        for (curve, source) in [(0x660, 0x15u16), (0x6a4, 0x12)] {
+            report[curve..curve + 2].copy_from_slice(&source.to_be_bytes());
+            report[curve + 2..curve + 4].copy_from_slice(&2500u16.to_be_bytes());
+            for i in 0..16u16 {
+                let at = curve + 4 + 2 * usize::from(i);
+                report[at..at + 2].copy_from_slice(&(2000 + 400 * i).to_be_bytes());
+                report[at + 32..at + 34].copy_from_slice(&(1000 + 600 * i).to_be_bytes());
+            }
+        }
+        report
+    }
+
+    #[test]
+    fn an_aquabus_fan_moves_only_to_a_curve_and_its_way_back_is_the_last_change() {
+        let shown = snapshot(&curve_report());
+        let ids = |shown: &Snapshot, fan| {
+            let found = shown.controller_destinations(fan);
+            found.into_iter().map(|(id, _)| id).collect::<Vec<_>>()
+        };
+        assert_eq!(ids(&shown, 5), [0x5a]);
+        assert_eq!(ids(&shown, 3), [0x59, 0x5a]);
+        assert!(ids(&shown, 7).is_empty());
+        for fan in [0, 13] {
+            assert!(ids(&shown, fan).is_empty());
+        }
+        for (output, from) in [(5, 0x59), (3, 0x40)] {
+            let change = ControllerChange {
+                output,
+                from,
+                to: 0x5a,
+            };
+            let edit = ControllerEdit {
+                review: 1,
+                change,
+                fan_only: true,
+            };
+            assert_eq!(
+                shown.move_since(change),
+                if output == 5 {
+                    AQUAERO_FAN_MOVE_SINCE
+                } else {
+                    AQUAERO_CONTROLLER_SINCE
+                }
+            );
+            let mut moved = shown.clone();
+            let undo = moved.apply_controller(edit).unwrap();
+            assert_eq!(moved.fan_control(6), shown.fan_control(6));
+            assert_eq!(moved.fan_control(output), shown.control_for(0x5a));
+            moved.previous_controller = Some(undo);
+            let back = ControllerEdit {
+                change: undo,
+                ..edit
+            };
+            assert_eq!(moved.apply_controller(back), Ok(change));
+            moved.previous_controller = None;
+            assert_eq!(moved, shown);
+            let mut silent = shown.clone();
+            let mut sources = [Some(3000); SOURCE_COUNT];
+            sources[0x12] = None;
+            silent.set_sources(sources);
+            assert_eq!(
+                silent.check_controller(edit),
+                Err(SettingsError::TargetMissing.to_string())
+            );
+        }
+        let mut on_pid = curve_report();
+        on_pid[0x26c..0x26e].copy_from_slice(&[0, 0x40]);
+        let mut on_pid = snapshot(&on_pid);
+        let to_pid = ControllerChange {
+            output: 6,
+            from: 0x59,
+            to: 0x40,
+        };
+        assert_eq!(
+            on_pid.check_controller_change(to_pid),
+            Err(SettingsError::MoveSlot.to_string())
+        );
+        on_pid.previous_controller = Some(to_pid);
+        assert_eq!(on_pid.check_controller_change(to_pid), Ok(()));
+    }
+
+    #[test]
+    fn a_curve_no_fan_uses_needs_neither_a_reading_nor_a_source() {
+        let mut report = curve_report();
+        for source in [0x12u16, 0x18, 0xffff] {
+            report[0x6a4..0x6a6].copy_from_slice(&source.to_be_bytes());
+            let mut shown = snapshot(&report);
+            shown.set_sources([None; SOURCE_COUNT]);
+            let (outputs, aquabus) = shown.shared_curve_group(3).unwrap();
+            assert!(idle((outputs, aquabus)));
+            let point = SharedPointEdit {
+                review: 1,
+                change: SharedPointChange {
+                    outputs,
+                    aquabus,
+                    curve: 3,
+                    point: 8,
+                    hundredths: 5300,
+                },
+                fans_only: true,
+                slots_checked: false,
+            };
+            let start = StartEdit {
+                review: 1,
+                change: StartChange {
+                    outputs,
+                    aquabus,
+                    curve: 3,
+                    hundredths: 2400,
+                },
+                fans_only: true,
+                slots_checked: false,
+            };
+            let original = shown.clone();
+            let undo = shown.apply_shared_point(PointField::Output, point).unwrap();
+            assert_eq!(undo.hundredths, 5200);
+            assert!(shown.matches_shared_point(
+                PointField::Output,
+                point.change,
+                source,
+                Some(2500)
+            ));
+            shown
+                .apply_shared_point(
+                    PointField::Output,
+                    SharedPointEdit {
+                        change: undo,
+                        ..point
+                    },
+                )
+                .unwrap();
+            let undo = shown.apply_start(start).unwrap();
+            assert!(shown.matches_start(start.change, source));
+            shown
+                .apply_start(StartEdit {
+                    change: undo,
+                    ..start
+                })
+                .unwrap();
+            assert_eq!(shown, original);
+            let used = SharedPointChange {
+                curve: 2,
+                ..point.change
+            };
+            assert!(
+                shown
+                    .check_shared_point_change(PointField::Output, used)
+                    .is_err()
+            );
+            assert!(shown.shared_target_group(1).is_err());
+            assert!(shown.shared_target_group(2).is_err());
         }
     }
 }

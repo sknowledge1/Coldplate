@@ -3,6 +3,10 @@ import { PlotPoint, AxisTick, ChartData, LedBar, StripRow, FanLive, FanConfig, F
 export global Octo {
     in property <int> edit-session;
     in property <bool> connected;
+    in property <bool> unplugged;
+    in property <int> times-lost;
+    in property <bool> removed;
+    callback remove-unplugged();
     in property <string> problem: @tr("No OCTO is connected.");
     in property <bool> access-denied;
     in property <bool> allowing-access;
@@ -150,6 +154,8 @@ export global Octo {
 
     in property <string> device-description;
     callback set-device-description(text: string);
+    callback device-description-typed(text: string);
+    callback device-description-left();
 
     in property <string> supply;
     in property <string> total-power;
