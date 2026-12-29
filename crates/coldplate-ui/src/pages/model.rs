@@ -1234,7 +1234,7 @@ pub fn starter_leakshield(prefix: &str) -> Vec<Element> {
         &["minimum", "target", "maximum"][..],
         &["filled", "capacity", "volume-change"],
         &["pressure-change", "rpm", "flow"],
-        &["temp1", "temp2"],
+        &["pump-time"],
     ]
     .into_iter()
     .enumerate()

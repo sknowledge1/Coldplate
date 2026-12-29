@@ -5,6 +5,7 @@ use coldplate_ipc::rgbpx::{
     Control::{Colour as Fixed, Colours, Limits, Slider, Switch},
     SPEED, controls, random_replaces_colours,
 };
+use coldplate_ipc::values;
 use coldplate_ipc::{Edge, FanOverride, Request, ScreenArea, SoundSource, Unit};
 use coldplate_proto::octo::{
     CURVE_LIMIT, Effect, FIRST_STRIP_CHANNEL, FLAG_BRIGHTNESS_BY_SOURCE, FLAG_SPEED_BY_SOURCE, Hsv,
@@ -15,13 +16,14 @@ use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use super::props::{
     button_row, colour_row, heading_row, note_row, number_row, picker_row, scale_row, slider_row,
-    splice_props, switch_row, text_row, value_row,
+    switch_row, text_row, value_row,
 };
 use super::{Awaiting, Controller, sync, sync_props};
 use crate::pages::palette::Colour;
-use crate::{LedBar, Octo, PropRow, StripRow};
+use crate::{LedBar, Octo, PropRow, SourceChoice, StripRow};
 
 mod foreign;
+mod layout;
 mod panel;
 pub(super) mod preview;
 pub(super) use foreign::{code_name, foreign_note};
@@ -31,13 +33,17 @@ pub(super) struct Rgbpx {
     selected: Option<LedController>,
     panel: Option<panel::PanelEdit>,
     override_open: Option<usize>,
-    draft: Option<(usize, f64)>,
+    draft: Option<(usize, FanOverride)>,
+    linking: bool,
+    link_scale: bool,
     pub(super) picking: bool,
     strip_rows: Rc<VecModel<StripRow>>,
     bars: Rc<VecModel<LedBar>>,
     room: Rc<VecModel<bool>>,
     lanes: Rc<VecModel<i32>>,
     settings: Rc<VecModel<PropRow>>,
+    columns: layout::Columns,
+    sources: Rc<VecModel<SourceChoice>>,
     preview: Rc<VecModel<slint::Color>>,
     override_settings: Rc<VecModel<PropRow>>,
 }
@@ -49,6 +55,8 @@ impl Rgbpx {
         octo.set_strip_has_room(ModelRc::from(self.room.clone()));
         octo.set_strip_lanes(ModelRc::from(self.lanes.clone()));
         octo.set_led_settings(ModelRc::from(self.settings.clone()));
+        self.columns.attach(octo);
+        octo.set_led_sources(ModelRc::from(self.sources.clone()));
         octo.set_led_preview(ModelRc::from(self.preview.clone()));
         octo.set_strip_override_settings(ModelRc::from(self.override_settings.clone()));
     }
@@ -182,9 +190,7 @@ fn has_brightness_flag(effect: Effect) -> bool {
     !(effect == Effect::ColourSwitch || effect.follows_sound() || effect.follows_screen())
 }
 
-fn source_raws() -> Vec<i32> {
-    std::iter::once(LED_SOURCE_NONE).chain(0..=36).collect()
-}
+const SOURCES: std::ops::RangeInclusive<i32> = 0..=36;
 
 pub(super) fn shown_colour(colour: Hsv) -> Colour {
     let (red, green, blue) = colour.to_rgb();
@@ -616,13 +622,7 @@ impl Controller {
                     room[strip] = true;
                     continue;
                 }
-                let colour = record
-                    .colours
-                    .iter()
-                    .find(|colour| colour.value >= 64)
-                    .copied()
-                    .unwrap_or(record.colours[0]);
-                let colour = shown_colour(colour);
+                let colour = layout::bar_colour(controller);
                 bars.push(LedBar {
                     controller: controller.index() as i32,
                     strip: strip as i32,
@@ -682,27 +682,31 @@ impl Controller {
     }
 
     fn source_names(&self) -> Vec<String> {
-        let name = |slot: Option<NameSlot>| {
+        let name = |slot: Option<NameSlot>, unnamed: String| {
             slot.zip(self.names.as_ref())
                 .map(|(slot, names)| names.get(slot).trim().to_string())
-                .unwrap_or_default()
+                .filter(|name| !name.is_empty())
+                .unwrap_or(unnamed)
         };
-        source_raws()
-            .into_iter()
+        SOURCES
             .map(|raw| match raw {
-                LED_SOURCE_NONE => tr("None"),
                 0..=3 => name(
                     coldplate_proto::octo::TemperatureSensor::new(raw as usize)
                         .map(NameSlot::TemperatureSensor),
+                    trf("Sensor {0}", &[&(raw + 1)]),
                 ),
-                4 => name(Some(NameSlot::Flow)),
-                5..=20 => name(SoftwareSensor::new(raw as usize - 5).map(NameSlot::SoftwareSensor)),
+                4 => name(Some(NameSlot::Flow), tr("Flow")),
+                5..=20 => name(
+                    SoftwareSensor::new(raw as usize - 5).map(NameSlot::SoftwareSensor),
+                    trf("Software sensor {0}", &[&(raw - 4)]),
+                ),
                 _ => {
                     let fan = name(
                         usize::try_from(raw - 21)
                             .ok()
                             .and_then(|index| coldplate_proto::octo::Fan::new(index / 2))
                             .map(NameSlot::Fan),
+                        trf("Fan {0}", &[&((raw - 21) / 2 + 1)]),
                     );
                     if (raw - 21) % 2 == 0 {
                         // i18n: a data source of an LED controller: {0} is the name of a fan
@@ -714,6 +718,64 @@ impl Controller {
                 }
             })
             .collect()
+    }
+
+    fn led_source_reading(&self, raw: i32) -> (String, Option<f32>) {
+        let status = self.latest();
+        let number = status.and_then(|status| match raw {
+            0..=3 => coldplate_engine::fans::source_reading(status, raw)
+                .map(|value| f32::from(value) / 100.0),
+            5..=20 => {
+                let places = SoftwareSensor::new(raw as usize - 5)
+                    .and_then(|sensor| self.software_unit(sensor))
+                    .map_or(2, values::places_sent);
+                coldplate_engine::fans::source_reading(status, raw)
+                    .map(|value| f32::from(value) / 10_f32.powi(i32::from(places)))
+            }
+            4 => self.flow_reading.map(|flow| f32::from(flow) / 10.0),
+            21..=36 => {
+                let fan = status.fans[(raw - 21) as usize / 2];
+                Some(if (raw - 21) % 2 == 0 {
+                    f32::from(fan.rpm)
+                } else {
+                    f32::from(fan.power_centipercent) / 100.0
+                })
+            }
+            _ => None,
+        });
+        let text = match (raw, number) {
+            (21..=36, Some(number)) if (raw - 21) % 2 == 0 => format!("{number:.0} rpm"),
+            (21..=36, Some(number)) => format!("{number:.1} %"),
+            (21..=36, None) => super::NO_VALUE.to_string(),
+            _ => self.source_value(raw),
+        };
+        (text, number)
+    }
+
+    pub(super) fn refresh_led_source(&self) {
+        let Some(record) = self
+            .rgbpx
+            .selected
+            .and_then(|controller| self.rgbpx_record(controller))
+        else {
+            return;
+        };
+        let sources = SOURCES
+            .zip(self.source_names())
+            .map(|(raw, name)| SourceChoice {
+                raw,
+                name: name.into(),
+                value: self.led_source_reading(raw).0.into(),
+            })
+            .collect();
+        sync(&self.rgbpx.sources, sources);
+        let (text, number) = self.led_source_reading(i32::from(record.source));
+        if let Some(window) = self.window.upgrade() {
+            let octo = window.global::<Octo>();
+            octo.set_led_source_value(text.into());
+            octo.set_led_source_fed(number.is_some());
+            octo.set_led_source_now(number.unwrap_or_default());
+        }
     }
 
     fn source_span(&self, raw: i32) -> (i16, i16) {
@@ -746,6 +808,9 @@ impl Controller {
         }
         let Some(controller) = self.rgbpx.selected else {
             sync_props(&self.rgbpx.settings, Vec::new());
+            self.rgbpx
+                .columns
+                .show(None, Vec::new(), Vec::new(), Vec::new());
             return;
         };
         let Some(record) = self.rgbpx_record(controller) else {
@@ -758,73 +823,92 @@ impl Controller {
             sample.map_or_else(Vec::new, |effect| preview::colours(effect, &record)),
         );
         if let Some(window) = self.window.upgrade() {
-            window.global::<Octo>().set_led_preview_turn(
+            let octo = window.global::<Octo>();
+            octo.set_led_preview_turn(
                 sample.map_or(0.0, |effect| preview::turn_ms(effect, &record)),
             );
+            octo.set_led_preview_swing(
+                sample.map_or(0.0, |effect| preview::swing(effect, &record)),
+            );
         }
-        let mut rows = vec![heading_row(&effect.map_or_else(
-            || trf("Effect {0}", &[&record.effect]),
-            |effect| effect_name(effect).to_string(),
-        ))];
-        rows.push(PropRow {
-            maximum: MAX_NAME_LEN as i32,
-            ..text_row(
-                "name",
-                // i18n: the name of an LED controller
-                &tr("Name"),
-                &self.led_name(controller),
-            )
-        });
+        let mut head = vec![
+            heading_row(&effect.map_or_else(
+                || trf("Effect {0}", &[&record.effect]),
+                |effect| effect_name(effect).to_string(),
+            )),
+            PropRow {
+                maximum: MAX_NAME_LEN as i32,
+                ..text_row(
+                    "name",
+                    // i18n: the name of an LED controller
+                    &tr("Name"),
+                    &self.led_name(controller),
+                )
+            },
+        ];
+        let places = vec![
+            number_row(
+                "first",
+                &tr("First LED"),
+                f64::from(record.first_led) + 1.0,
+                1,
+                0,
+                (1.0, f64::from(STRIP_LEDS)),
+            ),
+            number_row(
+                "count",
+                &tr("Number of LEDs"),
+                f64::from(record.led_count),
+                1,
+                0,
+                (1.0, f64::from(STRIP_LEDS)),
+            ),
+        ];
+        let Some(effect) = effect else {
+            let main = vec![
+                head[1].clone(),
+                note_row(&tr(
+                    "Coldplate does not know this effect. It stays on the device as it is.",
+                )),
+            ];
+            sync_props(&self.rgbpx.settings, head);
+            self.rgbpx.columns.show(None, main, Vec::new(), places);
+            return;
+        };
         let names: Vec<&str> = Effect::ALL
             .iter()
             .map(|effect| effect_name(*effect))
             .collect();
-        if let Some(effect) = effect {
-            rows.push(picker_row(
-                "effect",
-                &tr("Effect"),
-                &names,
-                Effect::ALL
-                    .iter()
-                    .position(|known| *known == effect)
-                    .unwrap_or(0),
-            ));
-            rows.push(note_row(effect_description(effect)));
-        }
-        rows.push(number_row(
-            "first",
-            &tr("First LED"),
-            f64::from(record.first_led) + 1.0,
-            1,
-            0,
-            (1.0, f64::from(STRIP_LEDS)),
+        head.push(picker_row(
+            "effect",
+            &tr("Effect"),
+            &names,
+            Effect::ALL
+                .iter()
+                .position(|known| *known == effect)
+                .unwrap_or(0),
         ));
-        rows.push(number_row(
-            "count",
-            &tr("Number of LEDs"),
-            f64::from(record.led_count),
-            1,
-            0,
-            (1.0, f64::from(STRIP_LEDS)),
-        ));
-        let Some(effect) = effect else {
-            rows.push(note_row(&tr(
-                "Coldplate does not know this effect. It stays on the device as it is.",
-            )));
-            sync_props(&self.rgbpx.settings, rows);
-            return;
-        };
         let random = colours_are_random(&record, effect);
-        effect_rows(&record, effect, random, &mut rows);
+        let (mut main, mut side) = (Vec::new(), Vec::new());
+        effect_rows(&record, effect, random, &mut main);
+        if effect != Effect::ColourSwitch
+            && i32::from(record.source) != LED_SOURCE_NONE
+            && record.flag(FLAG_SPEED_BY_SOURCE)
+        {
+            main.retain(|row| row.label != label(SPEED));
+        }
         if effect.follows_screen() {
-            self.screen_rows(controller, &mut rows);
+            self.screen_rows(controller, &mut side);
+        } else if effect == Effect::SoundBars {
+            self.sound_rows(controller, &record, effect, &mut side);
+        } else if effect.follows_sound() {
+            self.sound_rows(controller, &record, effect, &mut main);
+        } else {
+            self.source_rows(&record, effect, &mut side);
         }
-        if effect.follows_sound() {
-            self.sound_rows(controller, &record, effect, &mut rows);
-        } else if !effect.follows_screen() {
-            self.source_rows(&record, effect, &mut rows);
-        }
-        splice_props(&self.rgbpx.settings, rows);
+        sync_props(&self.rgbpx.settings, head);
+        self.rgbpx.columns.show(Some(effect), main, side, places);
+        self.refresh_led_source();
     }
 
     fn screen_area(&self, controller: LedController) -> ScreenArea {
@@ -1047,20 +1131,20 @@ impl Controller {
     }
 
     fn source_rows(&self, record: &LedRecord, effect: Effect, rows: &mut Vec<PropRow>) {
-        let raws = source_raws();
-        let names = self.source_names();
-        let names: Vec<&str> = names.iter().map(String::as_str).collect();
         let source = i32::from(record.source);
-        let picker = picker_row(
-            "source",
-            &tr("Data source"),
-            &names,
-            raws.iter().position(|raw| *raw == source).unwrap_or(0),
-        );
-        match rows.iter().position(|row| row.key == "colour0" && row.on) {
-            Some(wheel) => rows.insert(wheel + 1, picker),
-            None => rows.extend([heading_row(&tr("Data Source")), picker]),
-        }
+        let name = if source == LED_SOURCE_NONE {
+            String::new()
+        } else {
+            usize::try_from(source)
+                .ok()
+                .and_then(|place| self.source_names().into_iter().nth(place))
+                .unwrap_or_else(|| trf("Source {0}", &[&source]))
+        };
+        rows.push(PropRow {
+            kind: layout::SOURCE,
+            number: source,
+            ..text_row("source", &tr("Data source"), &name)
+        });
         follow_rows(record, effect, rows);
     }
 
@@ -1314,10 +1398,14 @@ impl Controller {
                 self.refresh_led_settings();
                 return;
             }
+            "unfold" => {
+                self.rgbpx.columns.unfold();
+                self.refresh_led_settings();
+                return;
+            }
             "source" => {
-                let Some(raw) = whole
-                    .and_then(|place| usize::try_from(place).ok())
-                    .and_then(|place| source_raws().get(place).copied())
+                let Some(raw) =
+                    whole.filter(|raw| *raw == LED_SOURCE_NONE || SOURCES.contains(raw))
                 else {
                     return;
                 };
@@ -1331,10 +1419,16 @@ impl Controller {
                     self.source_span(raw)
                 };
                 record.source = raw as u16;
-                record.speed.from = from;
-                record.speed.to = to;
-                record.brightness.from = from;
-                record.brightness.to = to;
+                let keeps_ranges = matches!(
+                    record.known_effect(),
+                    Some(Effect::ColourSwitch | Effect::BarGraph)
+                );
+                if !keeps_ranges {
+                    record.speed.from = from;
+                    record.speed.to = to;
+                    record.brightness.from = from;
+                    record.brightness.to = to;
+                }
                 self.write_record(controller, &record);
             }
             _ => {
@@ -1375,7 +1469,18 @@ impl Controller {
             sync_props(&self.rgbpx.override_settings, Vec::new());
             return;
         };
-        let over = self.strip_override(strip);
+        if self.rgbpx.linking {
+            let rows = vec![
+                note_row(&tr(
+                    "Makes an input value from 0 to 2 in the automation, starting at 1, and links \
+                     the output scale to it. It can then be set from overview pages and the tray.",
+                )),
+                switch_row("make-scale", &tr("Output scale"), self.rgbpx.link_scale),
+            ];
+            sync_props(&self.rgbpx.override_settings, rows);
+            return;
+        }
+        let over = self.drafted_strip_override(strip);
         let mut rows = vec![
             note_row(&tr(
                 "The brightness of the strip is multiplied by the output scale while the \
@@ -1399,46 +1504,55 @@ impl Controller {
             if !over.scale_source.is_empty() {
                 rows.push(button_row("scale-clear", &tr("Take the Output Scale Away")));
             }
-            rows.push(note_row(&tr(
-                "Makes an input value from 0 to 2 in the automation, starting at 1, and links \
-                 the output scale to it. It can then be set from overview pages and the tray.",
-            )));
-            rows.push(button_row("make", &tr("Make an Input Value and Link It")));
         } else {
-            let scale = match self.rgbpx.draft {
-                Some((drafted, scale)) if drafted == strip => scale,
-                _ => over.output_scale,
-            };
-            rows.push(scale_row(scale));
-            rows.push(button_row("apply", &tr("Apply the Override")));
+            rows.push(scale_row(over.output_scale));
         }
-        rows.push(button_row("reset", &tr("Reset the Override")));
         sync_props(&self.rgbpx.override_settings, rows);
+    }
+
+    fn drafted_strip_override(&self, strip: usize) -> FanOverride {
+        match &self.rgbpx.draft {
+            Some((drafted, draft)) if *drafted == strip => draft.clone(),
+            _ => self.strip_override(strip),
+        }
     }
 
     pub(super) fn set_strip_override_setting(&mut self, key: &str, text: &str) {
         let Some(strip) = self.rgbpx.override_open else {
             return;
         };
-        let mut over = self.strip_override(strip);
-        if key == "scale" {
-            if let Ok(thousandths) = text.trim().parse::<f64>() {
-                self.rgbpx.draft = Some((strip, thousandths / 1000.0));
-            }
-            self.refresh_strip_override_settings();
-            return;
-        }
-        let draft = self.rgbpx.draft.take();
+        let mut over = self.drafted_strip_override(strip);
         match key {
-            "apply" => {
-                let Some((_, scale)) = draft.filter(|(drafted, _)| *drafted == strip) else {
-                    return;
-                };
-                over.output_scale = scale;
+            "open" => {
+                self.rgbpx.linking = text == "1";
+                self.rgbpx.link_scale = true;
+                self.rgbpx.draft = None;
+                self.refresh_strip_override_settings();
+                return;
             }
-            "source" => over.linked = text == "1",
-            "scale-clear" => over.scale_source.clear(),
-            "reset" => over = FanOverride::default(),
+            "apply" => {
+                self.rgbpx.draft = None;
+                self.send_strip_override(strip, over);
+                return;
+            }
+            "make-scale" => {
+                self.rgbpx.link_scale = text == "1";
+                self.refresh_strip_override_settings();
+                return;
+            }
+            "make" => {
+                if !self.rgbpx.link_scale {
+                    self.problem(&tr("Switch on at least one part to make an input for."));
+                    return;
+                }
+                self.send(
+                    Request::LinkStripOverride {
+                        strip: strip as u8 + 1,
+                    },
+                    Awaiting::Other,
+                );
+                return;
+            }
             "scale-source" => {
                 self.override_pick = None;
                 self.rgbpx.picking = true;
@@ -1448,18 +1562,18 @@ impl Controller {
                 self.refresh_rows();
                 return;
             }
-            "make" => {
-                self.send(
-                    Request::LinkStripOverride {
-                        strip: strip as u8 + 1,
-                    },
-                    Awaiting::Other,
-                );
-                return;
+            "scale" => {
+                if let Ok(thousandths) = text.trim().parse::<f64>() {
+                    over.output_scale = thousandths / 1000.0;
+                }
             }
+            "source" => over.linked = text == "1",
+            "scale-clear" => over.scale_source.clear(),
+            "reset" => over = FanOverride::default(),
             _ => return,
         }
-        self.send_strip_override(strip, over);
+        self.rgbpx.draft = Some((strip, over));
+        self.refresh_strip_override_settings();
     }
 
     fn send_strip_override(&mut self, strip: usize, over: FanOverride) {
@@ -1490,10 +1604,11 @@ impl Controller {
         if !self.override_can_follow(2, id) {
             return true;
         }
-        let mut over = self.strip_override(strip);
+        let mut over = self.drafted_strip_override(strip);
         over.linked = true;
         over.scale_source = id.to_string();
-        self.send_strip_override(strip, over);
+        self.rgbpx.draft = Some((strip, over));
+        self.refresh_strip_override_settings();
         true
     }
 }

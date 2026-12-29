@@ -1,4 +1,4 @@
-import { AxisTick, ChartData, Prim, PageElement, Swatch, PropRow, LevelRow, PageInfo, ValueRow, ItemRow, LogLine, ChartMark, BlockRow, WireRow, BlockKindRow, EventLogRow, ProfileRow, SpeedDisplay } from "state-shared.slint";
+import { AxisTick, ChartData, Prim, PageElement, Swatch, PropRow, LevelRow, PageInfo, ValueRow, SourceTile, ItemRow, LogLine, ChartMark, BlockRow, WireRow, BlockKindRow, EventLogRow, ProfileRow, SpeedDisplay } from "state-shared.slint";
 
 export struct PageView {
     x: length,
@@ -98,7 +98,9 @@ export global Data {
     callback clear-log();
     in property <[PropRow]> log-settings;
     callback set-log-setting(key: string, value: string);
-    callback toggle-logged(id: string);
+    in property <[SourceTile]> log-tiles;
+    callback add-logged(id: string);
+    callback remove-logged(id: string);
 
     in property <[Prim]> chart-prims;
     in property <length> plot-x;
@@ -161,6 +163,17 @@ export global Data {
     callback toggle-exported(id: string);
 }
 
+export global Sources {
+    in property <[ValueRow]> rows;
+    in property <string> marked;
+    in property <bool> can-keep;
+    callback open(kind: string);
+    callback close();
+    callback search(text: string);
+    callback toggle-folder(path: string);
+    callback mark(id: string);
+}
+
 export global Play {
     in property <[ItemRow]> inputs;
     in-out property <int> selected-input;
@@ -208,6 +221,7 @@ export global Play {
     callback pick(id: string);
 
     in property <[ProfileRow]> profiles;
+    in property <bool> can-add-profile: true;
     in property <int> active-profile;
     in property <bool> profiles-automatic;
     in property <string> profile-status;
@@ -220,6 +234,8 @@ export global Play {
     callback set-rule-setting(key: string, value: string);
 
     in property <[PropRow]> hotkey-settings;
+    in property <int> hotkeys-added;
+    in property <int> hotkey-count;
     callback set-hotkey-setting(key: string, value: string);
     in property <string> switch-command;
 

@@ -11,10 +11,17 @@ export component DeleteQuestion inherits DialogKeys {
     TouchArea { }
     FocusScope {
         width: Math.min(460px, parent.width - 40px);
-        height: question.preferred-height + 80px;
+        height: Math.min(question.preferred-height + 80px, parent.height - 20px);
         focus-on-click: false;
         focus-on-tab-navigation: false;
         key-pressed(event) => {
+            let page = list.height * 0.9;
+            let step = event.text == Key.DownArrow ? 40px : event.text == Key.UpArrow ? -40px
+                : event.text == Key.PageDown ? page : event.text == Key.PageUp ? -page : 0px;
+            if step != 0px {
+                list.content-y = -Math.clamp(step - list.content-y, 0px, Math.max(0px, list.content-height - list.height));
+                return accept;
+            }
             if event.text != Key.Tab && event.text != Key.Backtab {
                 return reject;
             }
@@ -32,15 +39,29 @@ export component DeleteQuestion inherits DialogKeys {
             border-color: Theme.frame;
             accessible-role: groupbox;
             accessible-label: root.text;
-            question := SelectableText {
+            list := Flickable {
                 x: 20px;
                 y: 20px;
                 width: parent.width - 40px;
-                height: self.preferred-height;
-                text: root.text;
-                font-size: 13px;
-                color: Theme.text;
-                wrap: word-wrap;
+                height: parent.height - 80px;
+                interactive: false;
+                content-height: question.preferred-height;
+                question := SelectableText {
+                    width: list.width;
+                    height: self.preferred-height;
+                    text: root.text;
+                    font-size: 13px;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+            }
+            if list.content-height > list.height + 1px: Rectangle {
+                x: parent.width - 10px;
+                y: list.y - list.content-y / list.content-height * list.height;
+                width: 4px;
+                height: list.height / list.content-height * list.height;
+                border-radius: 2px;
+                background: Theme.control;
             }
             HorizontalLayout {
                 x: parent.width - self.preferred-width - 20px;

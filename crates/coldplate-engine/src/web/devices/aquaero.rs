@@ -32,9 +32,12 @@ pub enum Change {
 
 type Group = ([bool; OUTPUT_COUNT], [bool; AQUABUS_FAN_COUNT]);
 
-fn one(output: u8) -> Group {
-    let outputs = std::array::from_fn(|index| index + 1 == usize::from(output));
-    (outputs, [false; AQUABUS_FAN_COUNT])
+fn one(fan: u8) -> Group {
+    let fan = usize::from(fan);
+    (
+        std::array::from_fn(|index| index + 1 == fan),
+        std::array::from_fn(|index| index + OUTPUT_COUNT + 1 == fan),
+    )
 }
 
 impl Change {
@@ -162,11 +165,12 @@ impl Held {
         else {
             return Err(not_here());
         };
-        let control = usize::from(*fan)
-            .checked_sub(1)
-            .and_then(|index| snapshot.outputs.get(index))
-            .ok_or_else(|| trf("There is no fan {0}.", &[fan]))?
-            .control;
+        let control = snapshot
+            .fan_control(*fan)
+            .ok_or_else(|| trf("There is no fan {0}.", &[fan]))?;
+        if usize::from(*fan) > OUTPUT_COUNT && !matches!(ask, Ask::Controller { .. }) {
+            return Err(not_here());
+        }
         let several = drives_several(snapshot, control);
         Ok(match (ask, control) {
             (Ask::Fan { key, value, .. }, Control::Preset { number, .. }) if key == "power" => {
@@ -454,7 +458,7 @@ impl Held {
             Change::SharedAssignment(change) => Change::SharedAssignment(change.inverse()),
             Change::Controller(change) => {
                 snapshot.destination_source(change.from).ok()?;
-                let control = snapshot.outputs.get(at(change.output.into())?)?.control;
+                let control = snapshot.fan_control(change.output)?;
                 Change::Controller(ControllerChange {
                     from: change.to,
                     to: control_id(control),
@@ -596,21 +600,26 @@ impl Held {
             .outputs
             .iter()
             .position(|output| control != Control::None && output.control == control);
-        let locked = leader.map(|index| {
+        let locked = match leader {
             // i18n: on the web page, for a fan on the aquabus of an aquaero; {0} is the name of another fan
-            trf(
+            Some(index) => trf(
                 "This fan uses the same controller as {0}. Change it there.",
                 &[&names.fan(index + 1)],
-            )
-        });
+            ),
+            None if control == Control::None => {
+                tr("Coldplate cannot move this fan. Choose its controller on the aquaero.")
+            }
+            None => tr("Change this controller under Controllers in the Coldplate window."),
+        };
         json!({
             "name": names.fan(number),
             "read": format!("fan{number}"),
+            "number": number,
             "pump": false,
             "mode": null,
             "control": control_id(control),
             "control_name": control_name(names, control),
-            "choices": [],
+            "choices": Self::choices(names, snapshot, number as u8, control),
             "shared": [],
             "locked": locked,
         })
