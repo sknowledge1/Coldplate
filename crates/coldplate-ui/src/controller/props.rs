@@ -19,6 +19,27 @@ pub fn heading_row(label: &str) -> PropRow {
     }
 }
 
+const TAB: &str = "tab";
+
+pub fn tab_row(label: &str) -> PropRow {
+    PropRow {
+        key: TAB.into(),
+        ..heading_row(label)
+    }
+}
+
+pub fn tabs(rows: Vec<PropRow>) -> Vec<(SharedString, Vec<PropRow>)> {
+    let mut tabs: Vec<(SharedString, Vec<PropRow>)> = Vec::new();
+    for row in rows {
+        if row.key == TAB {
+            tabs.push((row.label, Vec::new()));
+        } else if let Some((_, rows)) = tabs.last_mut() {
+            rows.push(row);
+        }
+    }
+    tabs
+}
+
 pub fn marked_heading_row(label: &str, holds: bool) -> PropRow {
     PropRow {
         on: true,

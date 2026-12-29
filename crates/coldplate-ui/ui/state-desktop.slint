@@ -12,12 +12,16 @@ export global Pages {
     in-out property <bool> editing;
     in property <int> selected: -1;
     in property <int> selected-count;
-    in property <string> selected-kind;
-    in property <string> selected-value;
     in property <[PropRow]> properties;
     in property <bool> selected-bound;
     in property <string> selected-source;
+    in property <string> selected-kind;
     in-out property <bool> settings-open;
+    in-out property <int> settings-tab;
+    in-out property <[string]> settings-tabs;
+    callback open-settings();
+    callback finish-settings(keep: bool);
+    callback show-settings-tab(tab: int);
     in property <[Swatch]> palette;
     in property <string> notice;
     callback dismiss-notice();

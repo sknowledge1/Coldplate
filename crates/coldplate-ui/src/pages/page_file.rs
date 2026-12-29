@@ -333,8 +333,8 @@ fn value_item(w: &mut Writer, look: &ValueLook) {
     w.colour("chartLineColor", look.line);
     let colours: Vec<(Colour, f32)> = match look.style {
         Style::Chart => vec![(look.area[0], 0.0), (look.area[1], 100.0)],
-        Style::Bar => vec![(look.line, look.low as f32)],
-        Style::Gauge => look
+        Style::Bar if look.bands.is_empty() => vec![(look.line, look.low as f32)],
+        Style::Bar | Style::Gauge => look
             .bands
             .iter()
             .map(|band| (band.colour, band.to))

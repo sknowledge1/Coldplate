@@ -3,7 +3,9 @@ use std::fmt::Write as _;
 use coldplate_ipc::i18n::trf;
 
 use super::drawing::{Align, Brush, Face, Motion, Prim, Shape};
-use super::model::{ChartRange, DIAL_SWEEP, NameLook, NumberLook, StatisticsPlace, ValueLook};
+use super::model::{
+    Band, ChartRange, DIAL_SWEEP, NameLook, NumberLook, StatisticsPlace, ValueLook,
+};
 use super::palette::Colour;
 
 pub const TITLE_BAR: f32 = 20.0;
@@ -523,6 +525,18 @@ fn bar_steps(upright: bool, (w, h): (f32, f32), fraction: f32) -> (String, Strin
     (lit, unlit)
 }
 
+pub fn bar_colour(look: &ValueLook, value: Option<f64>) -> Colour {
+    let value = value.unwrap_or(look.low) as f32;
+    let reaching = |band: &&Band| band.to >= value;
+    let highest = || look.bands.iter().max_by(|a, b| a.to.total_cmp(&b.to));
+    look.bands
+        .iter()
+        .filter(reaching)
+        .min_by(|a, b| a.to.total_cmp(&b.to))
+        .or_else(highest)
+        .map_or(look.line, |band| band.colour)
+}
+
 pub fn bar(look: &ValueLook, w: f32, h: f32, shown: &Shown, fraction: f32) -> BarPlan {
     let mut prims = Vec::new();
     let top = title_bar(look, (w, h), shown, false, &mut prims);
@@ -638,13 +652,15 @@ pub fn dial(look: &ValueLook, w: f32, h: f32, shown: &Shown, fraction: Option<f3
     let top = title_bar(look, (w, h), shown, true, &mut out);
     let (x, y, bw, mut bh) = statistics_block(look, shown, (0.0, top, w, h - top), &mut out);
     if look.show_title {
-        let line = (look.size * 1.3).min(bh * 0.4);
+        let wide = likely_width(shown.title.chars().count(), look.size);
+        let size = look.size * (bw / wide.max(1.0)).clamp(0.4, 1.0);
+        let line = (size * 1.3).min(bh * 0.4);
         bh -= line;
         out.push(styled(
             look,
             shown.title,
             (x, y + bh, bw, line),
-            look.size,
+            size,
             look.colour,
             (Align::Centre, Align::Centre),
         ));

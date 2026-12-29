@@ -1,9 +1,10 @@
 use coldplate_ipc::i18n::{tr, tr_later, tr_static, trc_static, trf};
 
 use super::super::props::{
-    button_row, choice_row, colour_row, heading_row, number_row, refusing, switch_row, text_row,
+    button_row, choice_row, colour_row, heading_row, number_row, refusing, switch_row, tab_row,
+    text_row,
 };
-use super::{DECIMALS, decimals_choice, decimals_from};
+use super::{RING_DECIMALS, decimals_choice, decimals_from};
 use crate::PropRow;
 use crate::pages::model::{ControlFace, LOG_CHART_REFRESH, RING_SWEEP, RingLook, whole_degrees};
 use crate::pages::palette::Colour;
@@ -143,12 +144,28 @@ fn set_stop(stops: &mut Vec<Stop>, prefix: &str, key: &str, typed: &Typed, high:
 }
 
 pub(super) fn ring_rows(look: &RingLook, rows: &mut Vec<PropRow>) {
-    rows.push(heading_row(&tr("Display")));
+    rows.push(heading_row(&tr("Value")));
     rows.push(choice_row(
         "decimals",
         &tr("Decimal places"),
-        &DECIMALS.map(tr_static),
-        decimals_choice(look.decimals),
+        &RING_DECIMALS.map(tr_static),
+        decimals_choice(look.decimals).min(RING_DECIMALS.len() - 1),
+    ));
+    rows.push(number_row(
+        "low",
+        &tr("From"),
+        look.low,
+        100,
+        2,
+        (-1.0e6, 1.0e6),
+    ));
+    rows.push(number_row(
+        "high",
+        &tr("To"),
+        look.high,
+        100,
+        2,
+        (-1.0e6, 1.0e6),
     ));
     rows.push(switch_row(
         "fixed-on",
@@ -171,6 +188,41 @@ pub(super) fn ring_rows(look: &RingLook, rows: &mut Vec<PropRow>) {
         // i18n: a switch: the ring moves to a new value instead of jumping
         &tr("Move to a new value"),
         look.animate,
+    ));
+
+    rows.push(tab_row(&tr("Texts")));
+    rows.push(heading_row(&tr("Name")));
+    rows.push(switch_row(
+        "show-title",
+        &tr("Show the name"),
+        look.show_title,
+    ));
+    rows.push(text_row(
+        "title",
+        &tr("Own name"),
+        look.title.as_deref().unwrap_or(""),
+    ));
+    rows.push(number_row(
+        "title-size",
+        &tr("Name font size"),
+        f64::from(look.title_size),
+        1,
+        0,
+        (6.0, 200.0),
+    ));
+    rows.push(colour_row(
+        "title-colour",
+        &tr("Name colour"),
+        look.title_colour,
+    ));
+    rows.push(number_row(
+        "title-offset",
+        // i18n: how far the middle of the name stands below the ring's centre, in pixels
+        &tr("Name below the centre"),
+        f64::from(look.title_offset),
+        1,
+        0,
+        (-1000.0, 1000.0),
     ));
 
     rows.push(heading_row(&tr("Value")));
@@ -241,57 +293,7 @@ pub(super) fn ring_rows(look: &RingLook, rows: &mut Vec<PropRow>) {
         (-100.0, 200.0),
     ));
 
-    rows.push(heading_row(&tr("Name")));
-    rows.push(switch_row(
-        "show-title",
-        &tr("Show the name"),
-        look.show_title,
-    ));
-    rows.push(text_row(
-        "title",
-        &tr("Own name"),
-        look.title.as_deref().unwrap_or(""),
-    ));
-    rows.push(number_row(
-        "title-size",
-        &tr("Name font size"),
-        f64::from(look.title_size),
-        1,
-        0,
-        (6.0, 200.0),
-    ));
-    rows.push(colour_row(
-        "title-colour",
-        &tr("Name colour"),
-        look.title_colour,
-    ));
-    rows.push(number_row(
-        "title-offset",
-        // i18n: how far the middle of the name stands below the ring's centre, in pixels
-        &tr("Name below the centre"),
-        f64::from(look.title_offset),
-        1,
-        0,
-        (-1000.0, 1000.0),
-    ));
-
     rows.push(heading_row(&tr("Range")));
-    rows.push(number_row(
-        "low",
-        &tr("From"),
-        look.low,
-        100,
-        2,
-        (-1.0e6, 1.0e6),
-    ));
-    rows.push(number_row(
-        "high",
-        &tr("To"),
-        look.high,
-        100,
-        2,
-        (-1.0e6, 1.0e6),
-    ));
     rows.push(switch_row(
         "show-range",
         &tr("Write the range"),
@@ -329,7 +331,8 @@ pub(super) fn ring_rows(look: &RingLook, rows: &mut Vec<PropRow>) {
         (0.0, 1000.0),
     ));
 
-    rows.push(heading_row(&tr("Ring")));
+    // i18n: a tab in the settings of a ring: its shape and colours
+    rows.push(tab_row(&tr("Visualisation")));
     rows.push(number_row(
         "thickness",
         &tr("Thickness"),
@@ -509,8 +512,20 @@ pub(super) fn set_ring(look: &mut RingLook, key: &str, text: &str) {
     }
 }
 
+pub(super) fn face_font_rows(face: &ControlFace, rows: &mut Vec<PropRow>) {
+    rows.push(heading_row(&tr("Font")));
+    rows.push(number_row(
+        "size",
+        &tr("Font size"),
+        f64::from(face.size),
+        1,
+        0,
+        (6.0, 200.0),
+    ));
+    rows.push(colour_row("colour", &tr("Text colour"), face.colour));
+}
+
 pub(super) fn face_rows(face: &ControlFace, rows: &mut Vec<PropRow>) {
-    rows.push(heading_row(&tr("Display")));
     rows.push(switch_row(
         "show-icon",
         &tr("Show the icon"),
@@ -536,15 +551,6 @@ pub(super) fn face_rows(face: &ControlFace, rows: &mut Vec<PropRow>) {
         &tr("Show the value"),
         face.show_value,
     ));
-    rows.push(number_row(
-        "size",
-        &tr("Font size"),
-        f64::from(face.size),
-        1,
-        0,
-        (6.0, 200.0),
-    ));
-    rows.push(colour_row("colour", &tr("Text colour"), face.colour));
 }
 
 pub(super) fn set_face(face: &mut ControlFace, key: &str, text: &str) -> bool {

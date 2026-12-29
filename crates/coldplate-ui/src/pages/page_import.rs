@@ -466,7 +466,7 @@ fn value_look(item: Xml) -> ValueLook {
             .filter(|reach| *reach > 0.0)
             .unwrap_or(defaults.smallest),
         minutes: number(item, "logTimespan")
-            .filter(|minutes| *minutes >= 1.0)
+            .filter(|minutes| *minutes >= 0.0)
             .map_or(defaults.minutes, |minutes| minutes.min(60.0) as u16),
         line: if style == Style::Bar {
             bar_colour

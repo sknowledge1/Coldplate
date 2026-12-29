@@ -630,7 +630,7 @@ impl Element {
                 look.statistics_size = within(look.statistics_size, 1.0, BIG, made.statistics_size);
                 look.axis_size = within(look.axis_size, 1.0, BIG, made.axis_size);
                 look.smallest = within64(look.smallest, f64::MIN_POSITIVE, 1e12, made.smallest);
-                look.minutes = look.minutes.clamp(1, 24 * 60);
+                look.minutes = look.minutes.min(24 * 60);
                 look.line_width = within(look.line_width, 0.0, BIG, made.line_width);
                 look.thickness = within(look.thickness, 2.0, FAR, made.thickness);
                 look.border_width = within(look.border_width, 0.0, BIG, made.border_width);
