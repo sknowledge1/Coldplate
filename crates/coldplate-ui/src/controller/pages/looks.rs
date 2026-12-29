@@ -4,9 +4,11 @@ use super::super::props::{
     button_row, choice_row, colour_row, heading_row, number_row, refusing, switch_row, tab_row,
     text_row,
 };
-use super::{RING_DECIMALS, decimals_choice, decimals_from};
+use super::{RING_DECIMALS, chosen_weight, decimals_choice, decimals_from, weight_row};
 use crate::PropRow;
-use crate::pages::model::{ControlFace, LOG_CHART_REFRESH, RING_SWEEP, RingLook, whole_degrees};
+use crate::pages::model::{
+    ControlFace, LOG_CHART_REFRESH, RING_SWEEP, RingLook, SERIES, whole_degrees,
+};
 use crate::pages::palette::Colour;
 use crate::pages::ring::{Blend, Cap, Stop};
 
@@ -77,13 +79,13 @@ impl Typed<'_> {
     }
 }
 
-fn stop_rows(
+pub(super) fn stop_rows(
     rows: &mut Vec<PropRow>,
     prefix: &str,
     stops: &[Stop],
     label: fn(usize) -> String,
-    add: &str,
-    remove: &str,
+    fewest: usize,
+    (add, remove): (&str, fn(usize) -> String),
 ) {
     for (index, stop) in stops.iter().enumerate() {
         rows.push(number_row(
@@ -99,46 +101,94 @@ fn stop_rows(
             "",
             stop.colour,
         ));
+        if stops.len() > fewest {
+            rows.push(button_row(
+                &format!("{prefix}{index}-remove"),
+                &remove(index + 1),
+            ));
+        }
     }
     rows.push(button_row(&format!("{prefix}-add"), add));
-    if stops.len() > 1 {
-        rows.push(button_row(&format!("{prefix}-remove"), remove));
-    }
 }
 
-fn set_stop(stops: &mut Vec<Stop>, prefix: &str, key: &str, typed: &Typed, high: f64) -> bool {
+pub(super) fn colour_buttons() -> (String, fn(usize) -> String) {
+    (tr("Add a Colour"), |number| {
+        // i18n: a button: {0} is the number of a colour in the list above it
+        trf("Remove Colour {0}", &[&number])
+    })
+}
+
+fn next_place(stops: &[Stop], (low, high): (f64, f64)) -> f64 {
+    let mut taken: Vec<f64> = stops.iter().map(|stop| stop.at).collect();
+    taken.sort_by(f64::total_cmp);
+    let Some(greatest) = taken.last().copied().filter(|greatest| *greatest >= high) else {
+        return high;
+    };
+    taken.insert(0, low.min(greatest));
+    taken.sort_by(f64::total_cmp);
+    let widest = taken
+        .windows(2)
+        .map(|pair| (pair[0], pair[1]))
+        .max_by(|a, b| (a.1 - a.0).total_cmp(&(b.1 - b.0)))
+        .filter(|(below, above)| above - below > 0.02);
+    let place = widest.map_or(greatest + 1.0, |(below, above)| f64::midpoint(below, above));
+    (place * 100.0).round() / 100.0
+}
+
+fn next_colour(stops: &[Stop], first: Colour) -> Colour {
+    let opaque = |colour: Colour| colour.0 | 0xFF00_0000;
+    let Some(like) = stops.last() else {
+        return first;
+    };
+    let new = SERIES
+        .iter()
+        .find(|offered| {
+            stops
+                .iter()
+                .all(|stop| opaque(stop.colour) != opaque(**offered))
+        })
+        .copied()
+        .unwrap_or(SERIES[stops.len() % SERIES.len()]);
+    Colour(new.0 & 0x00FF_FFFF | u32::from(like.colour.alpha()) << 24)
+}
+
+pub(super) fn set_stop(
+    stops: &mut Vec<Stop>,
+    prefix: &str,
+    key: &str,
+    text: &str,
+    range: (f64, f64),
+    first: Colour,
+) -> bool {
     let Some(rest) = key.strip_prefix(prefix) else {
         return false;
     };
-    match rest {
-        "-add" => {
-            let last = stops.last().copied();
-            stops.push(Stop {
-                at: last.map_or(high, |stop| stop.at.max(high)),
-                colour: last.map_or(Colour::WHITE, |stop| stop.colour),
-            });
+    if rest == "-add" {
+        let at = next_place(stops, range);
+        let colour = next_colour(stops, first);
+        let place = stops
+            .iter()
+            .position(|stop| stop.at > at)
+            .unwrap_or(stops.len());
+        stops.insert(place, Stop { at, colour });
+        return true;
+    }
+    let Some((index, what)) = rest
+        .split_once('-')
+        .and_then(|(index, what)| Some((index.parse::<usize>().ok()?, what)))
+        .filter(|(index, _)| *index < stops.len())
+    else {
+        return false;
+    };
+    let typed = Typed { text };
+    let stop = &mut stops[index];
+    match what {
+        "at" => stop.at = typed.hundredths().unwrap_or(stop.at),
+        "colour" => stop.colour = typed.colour().unwrap_or(stop.colour),
+        "remove" => {
+            stops.remove(index);
         }
-        "-remove" => {
-            if stops.len() > 1 {
-                stops.pop();
-            }
-        }
-        _ => {
-            let Some((index, what)) = rest
-                .split_once('-')
-                .and_then(|(index, what)| Some((index.parse::<usize>().ok()?, what)))
-            else {
-                return false;
-            };
-            let Some(stop) = stops.get_mut(index) else {
-                return false;
-            };
-            match what {
-                "at" => stop.at = typed.hundredths().unwrap_or(stop.at),
-                "colour" => stop.colour = typed.colour().unwrap_or(stop.colour),
-                _ => return false,
-            }
-        }
+        _ => return false,
     }
     true
 }
@@ -189,6 +239,17 @@ pub(super) fn ring_rows(look: &RingLook, rows: &mut Vec<PropRow>) {
         &tr("Move to a new value"),
         look.animate,
     ));
+    if look.animate {
+        rows.push(number_row(
+            "speed",
+            // i18n: how fast a ring moves to a new value, from 1 to 10
+            &tr("Speed of the movement"),
+            f64::from(look.speed),
+            1,
+            0,
+            (1.0, 10.0),
+        ));
+    }
 
     rows.push(tab_row(&tr("Texts")));
     rows.push(heading_row(&tr("Name")));
@@ -209,6 +270,11 @@ pub(super) fn ring_rows(look: &RingLook, rows: &mut Vec<PropRow>) {
         1,
         0,
         (6.0, 200.0),
+    ));
+    rows.push(weight_row(
+        "title-weight",
+        &tr("Name font weight"),
+        look.title_weight,
     ));
     rows.push(colour_row(
         "title-colour",
@@ -238,6 +304,11 @@ pub(super) fn ring_rows(look: &RingLook, rows: &mut Vec<PropRow>) {
         1,
         0,
         (6.0, 200.0),
+    ));
+    rows.push(weight_row(
+        "value-weight",
+        &tr("Value font weight"),
+        look.value_weight,
     ));
     rows.push(colour_row(
         "value-colour",
@@ -271,6 +342,11 @@ pub(super) fn ring_rows(look: &RingLook, rows: &mut Vec<PropRow>) {
         1,
         0,
         (6.0, 200.0),
+    ));
+    rows.push(weight_row(
+        "unit-weight",
+        &tr("Unit font weight"),
+        look.unit_weight,
     ));
     rows.push(colour_row(
         "unit-colour",
@@ -306,6 +382,11 @@ pub(super) fn ring_rows(look: &RingLook, rows: &mut Vec<PropRow>) {
         1,
         0,
         (6.0, 200.0),
+    ));
+    rows.push(weight_row(
+        "range-weight",
+        &tr("Range font weight"),
+        look.range_weight,
     ));
     rows.push(colour_row(
         "range-colour",
@@ -376,14 +457,15 @@ pub(super) fn ring_rows(look: &RingLook, rows: &mut Vec<PropRow>) {
             .position(|blend| *blend == look.blend)
             .unwrap_or(0),
     ));
+    let (add, remove) = colour_buttons();
     stop_rows(
         rows,
         "stop",
         &look.foreground(),
         // i18n: {0} numbers a colour of a ring; the row holds the value it belongs to
         |number| trf("Colour {0} at", &[&number]),
-        &tr("Add a Colour"),
-        &tr("Remove the Last Colour"),
+        1,
+        (&add, remove),
     );
     rows.push(switch_row(
         "show-track",
@@ -406,8 +488,11 @@ pub(super) fn ring_rows(look: &RingLook, rows: &mut Vec<PropRow>) {
             // i18n: {0} numbers a colour of the rest of a ring, the part the value
             // i18n: has not reached; the row holds the value it belongs to
             |number| trf("Rest colour {0} at", &[&number]),
-            &tr("Add a Colour for the Rest"),
-            &tr("Remove the Last Colour of the Rest"),
+            1,
+            (&tr("Add a Colour for the Rest"), |number| {
+                // i18n: a button: {0} numbers a colour of the rest of a ring
+                trf("Remove Rest Colour {0}", &[&number])
+            }),
         );
     }
 }
@@ -438,8 +523,14 @@ pub(super) fn set_ring(look: &mut RingLook, key: &str, text: &str) {
             }
         }
         "animate" => look.animate = typed.on(),
+        "speed" => {
+            look.speed = typed
+                .number()
+                .map_or(look.speed, |speed| speed.clamp(1.0, 10.0) as f32);
+        }
         "show-value" => look.show_value = typed.on(),
         "value-size" => look.value_size = size(look.value_size),
+        "value-weight" => look.value_weight = chosen_weight(typed.choice(), look.value_weight),
         "value-colour" => look.value_colour = typed.colour().unwrap_or(look.value_colour),
         "value-offset" => look.value_offset = offset(look.value_offset),
         "show-unit" => look.show_unit = typed.on(),
@@ -448,6 +539,7 @@ pub(super) fn set_ring(look: &mut RingLook, key: &str, text: &str) {
             look.unit = (!trimmed.is_empty()).then(|| trimmed.chars().take(20).collect());
         }
         "unit-size" => look.unit_size = size(look.unit_size),
+        "unit-weight" => look.unit_weight = chosen_weight(typed.choice(), look.unit_weight),
         "unit-colour" => look.unit_colour = typed.colour().unwrap_or(look.unit_colour),
         "unit-below" => look.unit_below = typed.choice() == Some(1),
         "unit-gap" => {
@@ -456,12 +548,14 @@ pub(super) fn set_ring(look: &mut RingLook, key: &str, text: &str) {
                 .map_or(look.unit_gap, |gap| gap.clamp(-100.0, 200.0) as f32);
         }
         "title-size" => look.title_size = size(look.title_size),
+        "title-weight" => look.title_weight = chosen_weight(typed.choice(), look.title_weight),
         "title-colour" => look.title_colour = typed.colour().unwrap_or(look.title_colour),
         "title-offset" => look.title_offset = offset(look.title_offset),
         "low" => look.low = typed.hundredths().unwrap_or(look.low),
         "high" => look.high = typed.hundredths().unwrap_or(look.high),
         "show-range" => look.show_range = typed.on(),
         "range-size" => look.range_size = size(look.range_size),
+        "range-weight" => look.range_weight = chosen_weight(typed.choice(), look.range_weight),
         "range-colour" => look.range_colour = typed.colour().unwrap_or(look.range_colour),
         "range-offset" => look.range_offset = offset(look.range_offset),
         "range-gap" => {
@@ -492,8 +586,9 @@ pub(super) fn set_ring(look: &mut RingLook, key: &str, text: &str) {
         }
         "show-track" => look.show_track = typed.on(),
         _ => {
+            let range = (look.low, look.high);
             let mut stops = look.foreground();
-            if set_stop(&mut stops, "stop", key, &typed, look.high) {
+            if set_stop(&mut stops, "stop", key, text, range, look.colour) {
                 look.stops = stops;
                 return;
             }
@@ -505,7 +600,7 @@ pub(super) fn set_ring(look: &mut RingLook, key: &str, text: &str) {
             } else {
                 look.track_stops.clone()
             };
-            if set_stop(&mut track, "track", key, &typed, look.high) {
+            if set_stop(&mut track, "track", key, text, range, look.track) {
                 look.track_stops = track;
             }
         }
@@ -522,6 +617,7 @@ pub(super) fn face_font_rows(face: &ControlFace, rows: &mut Vec<PropRow>) {
         0,
         (6.0, 200.0),
     ));
+    rows.push(weight_row("weight", &tr("Font weight"), face.weight));
     rows.push(colour_row("colour", &tr("Text colour"), face.colour));
 }
 
@@ -569,13 +665,14 @@ pub(super) fn set_face(face: &mut ControlFace, key: &str, text: &str) -> bool {
                 .number()
                 .map_or(face.size, |size| size.clamp(6.0, 200.0) as f32);
         }
+        "weight" => face.weight = chosen_weight(typed.choice(), face.weight),
         "colour" => face.colour = typed.colour().unwrap_or(face.colour),
         _ => return false,
     }
     true
 }
 
-pub(super) fn log_chart_rows(refresh: u32, background: bool, rows: &mut Vec<PropRow>) {
+pub(super) fn log_chart_rows(refresh: u32, rows: &mut Vec<PropRow>) {
     let names: Vec<&str> = REFRESHES.iter().map(|(_, name)| tr_static(name)).collect();
     rows.push(choice_row(
         "refresh-preset",
@@ -596,12 +693,15 @@ pub(super) fn log_chart_rows(refresh: u32, background: bool, rows: &mut Vec<Prop
         0,
         (f64::from(shortest), f64::from(longest)),
     ));
-    rows.push(switch_row(
+}
+
+pub(super) fn log_chart_background(background: bool) -> PropRow {
+    switch_row(
         "background",
         // i18n: a switch: a saved chart on a page stands on a card of its own
         &tr("Background"),
         background,
-    ));
+    )
 }
 
 pub(super) fn set_log_chart(refresh: &mut u32, background: &mut bool, key: &str, text: &str) {

@@ -3,10 +3,9 @@ use std::fmt::Write as _;
 use coldplate_ipc::i18n::trf;
 
 use super::drawing::{Align, Brush, Face, Motion, Prim, Shape};
-use super::model::{
-    Band, ChartRange, DIAL_SWEEP, NameLook, NumberLook, StatisticsPlace, ValueLook,
-};
+use super::model::{ChartRange, DIAL_SWEEP, NameLook, NumberLook, StatisticsPlace, ValueLook};
 use super::palette::Colour;
+use super::ring::{Blend, colour_at};
 
 pub const TITLE_BAR: f32 = 20.0;
 const TITLE_BAND: Colour = Colour::rgb(0x26_313D);
@@ -257,11 +256,14 @@ fn outline(w: f32, h: f32, commands: String, colour: Colour, width: f32) -> Prim
     }
 }
 
-fn face(look: &ValueLook) -> Face {
-    Face {
-        family: String::new(),
-        weight: look.weight,
+fn weighed(mut prim: Prim, weight: u16) -> Prim {
+    if let Shape::Text { face, .. } = &mut prim.shape {
+        *face = Face {
+            family: String::new(),
+            weight,
+        };
     }
+    prim
 }
 
 type Area = (f32, f32, f32, f32);
@@ -284,11 +286,7 @@ fn styled(
     colour: Colour,
     (across, down): (Align, Align),
 ) -> Prim {
-    let mut prim = words(text, area, size, colour, across, down);
-    if let Shape::Text { face: own, .. } = &mut prim.shape {
-        *own = face(look);
-    }
-    prim
+    weighed(words(text, area, size, colour, across, down), look.weight)
 }
 
 fn title_bar(
@@ -353,13 +351,16 @@ fn statistics_row(
     let mut left = x + MARGIN;
     for (text, chars) in texts.iter().zip(&chars) {
         let width = likely_width(*chars, size);
-        out.push(styled(
-            look,
-            text,
-            (left, y + h - row, width + spare.min(size), row),
-            size,
-            colour,
-            (Align::Start, Align::Centre),
+        out.push(weighed(
+            styled(
+                look,
+                text,
+                (left, y + h - row, width + spare.min(size), row),
+                size,
+                colour,
+                (Align::Start, Align::Centre),
+            ),
+            look.statistics_weight.unwrap_or(look.weight),
         ));
         left += width + spare;
     }
@@ -385,13 +386,16 @@ fn statistics_block(look: &ValueLook, shown: &Shown, area: Area, out: &mut Vec<P
             let cell = h / 4.0;
             let size = fitting(longest, look.statistics_size, (column - 4.0, cell));
             for (row, text) in texts.iter().enumerate() {
-                out.push(styled(
-                    look,
-                    text,
-                    (x + w - column, y + cell * row as f32, column - 4.0, cell),
-                    size,
-                    colour,
-                    (Align::Start, Align::Centre),
+                out.push(weighed(
+                    styled(
+                        look,
+                        text,
+                        (x + w - column, y + cell * row as f32, column - 4.0, cell),
+                        size,
+                        colour,
+                        (Align::Start, Align::Centre),
+                    ),
+                    look.statistics_weight.unwrap_or(look.weight),
                 ));
             }
             (x, y, (w - column).max(0.0), h)
@@ -462,13 +466,16 @@ pub fn number(look: &NumberLook, w: f32, h: f32, shown: &Shown) -> Vec<Prim> {
         Align::Stretch => Align::Start,
         other => other,
     };
-    vec![words(
-        &text,
-        (0.0, 0.0, w, h),
-        look.size,
-        look.colour,
-        place(look.align),
-        place(look.down),
+    vec![weighed(
+        words(
+            &text,
+            (0.0, 0.0, w, h),
+            look.size,
+            look.colour,
+            place(look.align),
+            place(look.down),
+        ),
+        look.weight,
     )]
 }
 
@@ -477,13 +484,16 @@ pub fn name(look: &NameLook, w: f32, h: f32, name: &str) -> Vec<Prim> {
         Align::Stretch => Align::Start,
         other => other,
     };
-    vec![words(
-        name,
-        (0.0, 0.0, w, h),
-        look.size,
-        look.colour,
-        fit(look.across),
-        fit(look.down),
+    vec![weighed(
+        words(
+            name,
+            (0.0, 0.0, w, h),
+            look.size,
+            look.colour,
+            fit(look.across),
+            fit(look.down),
+        ),
+        look.weight,
     )]
 }
 
@@ -526,15 +536,41 @@ fn bar_steps(upright: bool, (w, h): (f32, f32), fraction: f32) -> (String, Strin
 }
 
 pub fn bar_colour(look: &ValueLook, value: Option<f64>) -> Colour {
-    let value = value.unwrap_or(look.low) as f32;
-    let reaching = |band: &&Band| band.to >= value;
-    let highest = || look.bands.iter().max_by(|a, b| a.to.total_cmp(&b.to));
-    look.bands
+    let value = value.unwrap_or(look.low);
+    let highest = || look.stops.iter().max_by(|a, b| a.at.total_cmp(&b.at));
+    look.stops
         .iter()
-        .filter(reaching)
-        .min_by(|a, b| a.to.total_cmp(&b.to))
+        .filter(|stop| stop.at >= value)
+        .min_by(|a, b| a.at.total_cmp(&b.at))
         .or_else(highest)
-        .map_or(look.line, |band| band.colour)
+        .map_or(look.line, |stop| stop.colour)
+}
+
+pub fn chart_fill(look: &ValueLook, (low, high): (f64, f64)) -> Vec<(f32, Colour)> {
+    if look.stops.is_empty() {
+        return vec![
+            (0.0, look.area[usize::from(look.area_blend)]),
+            (1.0, look.area[0]),
+        ];
+    }
+    let span = (high - low).max(f64::MIN_POSITIVE);
+    let mut inside: Vec<f64> = look
+        .stops
+        .iter()
+        .map(|stop| stop.at)
+        .filter(|at| *at > low && *at < high)
+        .collect();
+    inside.sort_by(|a, b| b.total_cmp(a));
+    std::iter::once(high)
+        .chain(inside)
+        .chain([low])
+        .map(|at| {
+            (
+                ((high - at) / span) as f32,
+                colour_at(&look.stops, at, Blend::Gradient),
+            )
+        })
+        .collect()
 }
 
 pub fn bar(look: &ValueLook, w: f32, h: f32, shown: &Shown, fraction: f32) -> BarPlan {
@@ -1013,13 +1049,16 @@ pub fn chart(
             continue;
         };
         let y = plot_y + (1.0 - fraction) * plot_h;
-        prims.push(styled(
-            look,
-            &format!("{text} -"),
-            (x, y - label_size, plot_x - x - 1.0, label_size * 2.0),
-            label_size,
-            label_colour,
-            (Align::End, Align::Centre),
+        prims.push(weighed(
+            styled(
+                look,
+                &format!("{text} -"),
+                (x, y - label_size, plot_x - x - 1.0, label_size * 2.0),
+                label_size,
+                label_colour,
+                (Align::End, Align::Centre),
+            ),
+            look.axis_weight.unwrap_or(look.weight),
         ));
     }
     if x_row > 0.0 {
@@ -1033,13 +1072,16 @@ pub fn chart(
             }
             free_from[line] = left + width + label_size * 0.5;
             let below = plot_y + plot_h + 2.0 + line as f32 * label_size * 1.4;
-            prims.push(styled(
-                look,
-                text,
-                (left, below, width, label_size * 1.4 + 2.0),
-                label_size,
-                label_colour,
-                (Align::Centre, Align::Start),
+            prims.push(weighed(
+                styled(
+                    look,
+                    text,
+                    (left, below, width, label_size * 1.4 + 2.0),
+                    label_size,
+                    label_colour,
+                    (Align::Centre, Align::Start),
+                ),
+                look.axis_weight.unwrap_or(look.weight),
             ));
         }
     }
