@@ -1,3 +1,4 @@
+pub const AQUAERO_FAN_MOVE_SINCE: u32 = 78;
 pub const AQUAERO_NAMES_SINCE: u32 = 77;
 pub const AQUAERO_START_SINCE: u32 = 76;
 pub const AQUAERO_SOFTWARE_SINCE: u32 = 70;
