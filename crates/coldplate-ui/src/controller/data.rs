@@ -18,7 +18,7 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use super::props::{
     button_row, buttons_row, choice_row, colour_row, heading_row, note_row, number_row, picker_row,
-    refusing, switch_row, text_row,
+    refusing, splice_props, switch_row, text_row,
 };
 use super::times::time_row;
 use super::{Awaiting, Controller, VISIBLE_SAMPLES, sync, sync_props};
@@ -266,6 +266,8 @@ pub(super) struct DataState {
     export_tiles: Tiles,
     log_cards: Rc<VecModel<LogCard>>,
     csv_form: Rc<VecModel<PropRow>>,
+    // An open form or file dialog must not reach a new log through the ID of a deleted one.
+    dropped_logs: Vec<String>,
     log_tiles: Tiles,
     keep_later: HashMap<String, u64>,
     keep_refused: Option<Instant>,
@@ -425,6 +427,7 @@ impl DataState {
             export_tiles: Tiles::default(),
             log_cards: Rc::default(),
             csv_form: Rc::default(),
+            dropped_logs: Vec::new(),
             log_tiles: Tiles::default(),
             keep_later: HashMap::new(),
             keep_refused: None,
@@ -850,7 +853,7 @@ impl Controller {
             })
             .collect();
         sync(&self.data.log_cards, cards);
-        sync_props(&self.data.csv_form, self.data.csv.rows());
+        splice_props(&self.data.csv_form, self.data.csv.rows());
         self.refresh_lines();
         self.refresh_sources();
     }
@@ -921,6 +924,7 @@ impl Controller {
             .logs
             .iter()
             .map(|state| state.log.id.as_str())
+            .chain(self.data.dropped_logs.iter().map(String::as_str))
             .collect();
         log.id = free_id("log", &taken);
         if let Some(keep) = keep {
@@ -962,6 +966,7 @@ impl Controller {
     fn drop_log(&mut self, index: usize) {
         let dropped = self.data.logs.remove(index);
         self.data.keep_later.remove(&dropped.log.id);
+        self.data.dropped_logs.push(dropped.log.id);
         if let Some(window) = self.data_global() {
             let last = self.data.logs.len().saturating_sub(1);
             window
@@ -2710,11 +2715,16 @@ impl Controller {
                     let taken: Vec<&str> = others.iter().map(|other| other.id.as_str()).collect();
                     export.id = free_id("export", &taken);
                 }
-                let rows_kept = export.format == ExportFormat::Csv;
+                // A CSV file keeps its name in shared memory, so its rows can still be there.
+                let rows_kept = export.memory || export.format == ExportFormat::Csv;
                 (export.memory, export.format) = (memory, format);
                 let before = file_name(Path::new(&export.path));
                 let mut name = with_ending(&before, format, memory);
-                if rows_kept && !memory && !name.is_empty() && name == before {
+                if rows_kept
+                    && !memory
+                    && !name.is_empty()
+                    && !name.ends_with(export_ending(format))
+                {
                     name.push_str(export_ending(format));
                 }
                 let folder = export_folder(&export).or(own_folder.clone());
