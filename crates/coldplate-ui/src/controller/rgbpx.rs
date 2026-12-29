@@ -1545,7 +1545,7 @@ impl Controller {
                     Request::LinkStripOverride {
                         strip: strip as u8 + 1,
                     },
-                    Awaiting::Other,
+                    Awaiting::Linked,
                 );
                 return;
             }
@@ -1564,7 +1564,12 @@ impl Controller {
                 }
             }
             "source" => over.linked = text == "1",
-            "reset" => over = FanOverride::default(),
+            "reset" => {
+                over = FanOverride {
+                    linked: over.linked,
+                    ..FanOverride::default()
+                }
+            }
             _ => return,
         }
         self.rgbpx.draft = Some((strip, over));

@@ -73,12 +73,13 @@ impl Controller {
                 pumps.push(affected);
             }
             let route = match link.sensor {
-                // i18n: {0} is a software sensor name, {1} its number. The arrows show how to remove its source.
+                // i18n: {0} is a software sensor name, {1} its number, {2} the button “Take the Data Source Away”. The arrows show how to remove its source.
                 Some(sensor) => trf(
-                    "Check the fallback power first. Then choose Sensors → {0} (software sensor {1}) → Data source → None.",
+                    "Check the fallback power first. Then choose Sensors → {0} (software sensor {1}) → {2}.",
                     &[
                         &names.get(NameSlot::SoftwareSensor(sensor)),
                         &sensor.number(),
+                        &tr("Take the Data Source Away"),
                     ],
                 ),
                 // i18n: {0} identifies a fan output, {1} is a button such as “Take the Output Scale Away”
@@ -235,7 +236,12 @@ impl Controller {
             "input-source" if text == "remove" => over.input_source.clear(),
             "output-source" if text == "remove" => over.output_source.clear(),
             "scale-source" if text == "remove" => over.scale_source.clear(),
-            "reset" => over = FanOverride::default(),
+            "reset" => {
+                over = FanOverride {
+                    linked: over.linked,
+                    ..FanOverride::default()
+                }
+            }
             "input-source" | "output-source" | "scale-source" => {
                 self.rgbpx.picking = false;
                 self.override_pick = ["input-source", "output-source", "scale-source"]
@@ -285,7 +291,7 @@ impl Controller {
                     output_scale,
                     confirmed: true,
                 },
-                Awaiting::Other,
+                Awaiting::Linked,
             );
             return;
         }

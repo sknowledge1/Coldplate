@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
-import { Button, DialogKeys, IconButton, Numbers, SelectableText, TipLayer, Toggle } from "widgets.slint";
+import { Button, DialogKeys, IconButton, Numbers, SelectableText, Tip, TipLayer, Toggle } from "widgets.slint";
 import { Octo, PropRow } from "state.slint";
 import { PropLine } from "props.slint";
 import { SourcePanel } from "source-panel.slint";
@@ -44,7 +44,13 @@ export component OverrideDialog inherits Rectangle {
     in property <int> scope;
     out property <bool> is-open: dialog.is-open;
     property <bool> linking;
+    property <int> links-made: Octo.links-made;
     callback set(key: string, value: string);
+
+    changed links-made => {
+        // i18n: shown for a few seconds after input values were made for an override and linked to it
+        Tip.say(@tr("The input values are linked to the override."), root.absolute-position.x + root.width / 2 - 120px, root.absolute-position.y + root.height / 2, 0px);
+    }
 
     public function open(links: bool) {
         root.linking = links;

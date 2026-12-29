@@ -121,6 +121,7 @@ enum Awaiting {
     NameCopy,
     Settings,
     Override(usize),
+    Linked,
     Name,
     Play,
     Query(u32),
@@ -1422,6 +1423,7 @@ impl Controller {
                 awaiting,
                 Awaiting::Settings
                     | Awaiting::Override(_)
+                    | Awaiting::Linked
                     | Awaiting::Name
                     | Awaiting::Import
                     | Awaiting::NameCopy
@@ -2346,6 +2348,14 @@ impl Controller {
                         .cloned()
                         .unwrap_or_default();
                     self.refresh_override_settings();
+                }
+            }
+            Some(Awaiting::Linked) => {
+                if failure.is_none()
+                    && let Some(window) = self.window.upgrade()
+                {
+                    let octo = window.global::<Octo>();
+                    octo.set_links_made(octo.get_links_made().wrapping_add(1));
                 }
             }
             Some(Awaiting::Name) => {

@@ -526,7 +526,7 @@ impl Session {
                         tray: true,
                         ..InputControl::slider()
                     }],
-                    icon: String::new(),
+                    icon: "fan".to_string(),
                 });
             }
         }
