@@ -346,9 +346,9 @@ impl Controller {
         );
 
         let numbers = window.global::<crate::Numbers>();
-        numbers.on_curve_shape(|temperatures, powers| {
+        numbers.on_curve_shape(|temperatures, powers, otherwise| {
             let curve: Vec<(i32, i32)> = temperatures.iter().zip(powers.iter()).collect();
-            coldplate_ipc::curve::shape(&curve)
+            coldplate_ipc::curve::made_shape(&curve).unwrap_or(otherwise)
         });
 
         let models = Models {
@@ -2505,7 +2505,16 @@ impl Controller {
                 self.change_settings(&changes);
                 self.choose_curve_point(at);
             }
-            Ok(setting) => self.change_settings(&[(setting, value)]),
+            Ok(setting) => {
+                let ended = match setting {
+                    Setting::ChartMaximumSpeed(fan) => self.end_automatic_scale(fan),
+                    _ => None,
+                };
+                self.change_settings(&[(setting, value)]);
+                if let (Some(key), Some(undo)) = (ended, &mut self.fan_undo) {
+                    undo.ended_automatic_scale(key);
+                }
+            }
             Err(error) => self.problem(&error.to_string()),
         }
     }
@@ -3157,6 +3166,13 @@ impl Controller {
                 Awaiting::Other,
             );
         }
+    }
+
+    fn end_automatic_scale(&mut self, fan: Fan) -> Option<String> {
+        let scale = self.speed_scale(&format!("octo/fan{}/speed", fan.number()))?;
+        let key = scale.automatic.then(|| scale.key.clone())?;
+        self.set_speed_scale(&key, SpeedScaleAction::Manual);
+        Some(key)
     }
 
     fn speed_scale(&self, id: &str) -> Option<&SpeedScale> {

@@ -19,7 +19,36 @@ pub fn automatic(
     } else {
         step(from, to)
     };
-    spaced(from, step, low, high, shape)
+    counted(from, step, low, high, shape)
+}
+
+fn counted(from: i32, step: i32, low: i32, high: i32, shape: i32) -> ([(i32, i32); POINTS], i32) {
+    let parts = |value: i32| f64::from(value) / 100.0;
+    let cut = |value: f64| (value * 100.0) as i32;
+    let at = |index: usize| parts(from) + index as f64 * parts(step);
+    let points = std::array::from_fn(|index| {
+        let share = along(index, shape) * 100.0 * (parts(high - low) / 100.0);
+        let power = parts(low) + share;
+        // A cut fraction must not turn 1 % into 0 %, which stops a fan.
+        let power = if power < 1.0 - 1e-6 {
+            0
+        } else {
+            cut(power).clamp(100, 10_000)
+        };
+        (cut(at(index)), power)
+    });
+    (points, cut((at(1) + at(2)) / 2.0))
+}
+
+fn along(index: usize, shape: i32) -> f64 {
+    let shape = shape.clamp(*SHAPES.start(), *SHAPES.end());
+    let exponent = 1.0 + 0.07 * f64::from(shape.abs());
+    let x = index as f64 / (POINTS - 1) as f64;
+    if shape >= 0 {
+        x.powf(exponent)
+    } else {
+        1.0 - (1.0 - x).powf(exponent)
+    }
 }
 
 fn step(from: i32, to: i32) -> i32 {
@@ -33,17 +62,9 @@ fn step_below_highest(from: i32, to: i32) -> i32 {
 }
 
 fn spaced(from: i32, step: i32, low: i32, high: i32, shape: i32) -> ([(i32, i32); POINTS], i32) {
-    let last = (POINTS - 1) as i32;
-    let shape = shape.clamp(*SHAPES.start(), *SHAPES.end());
-    let exponent = 1.0 + 0.07 * f64::from(shape.abs());
     let mut points = [(0, 0); POINTS];
     for (index, point) in points.iter_mut().enumerate() {
-        let x = index as f64 / f64::from(last);
-        let along = if shape >= 0 {
-            x.powf(exponent)
-        } else {
-            1.0 - (1.0 - x).powf(exponent)
-        };
+        let along = along(index, shape);
         let power = f64::from(low) + f64::from(high - low) * along;
         let power = (power + 1e-6).floor().clamp(0.0, 10_000.0) as i32;
         let power = if power < 100 { 0 } else { power };
@@ -77,17 +98,20 @@ pub fn made(
     Ok(spaced(from, step_below_highest(from, to), low, high, shape))
 }
 
-pub fn shape(curve: &[(i32, i32)]) -> i32 {
-    let (Some(first), Some(last)) = (curve.first(), curve.last()) else {
-        return 0;
-    };
-    let step = (last.0 - first.0) / (POINTS - 1) as i32;
+pub fn made_shape(curve: &[(i32, i32)]) -> Option<i32> {
+    let (first, last) = (curve.first()?, curve.last()?);
+    let last_index = (POINTS - 1) as i32;
+    let step = (last.0 - first.0) / last_index;
+    let whole_step = (last.0 - first.0 + last_index / 2) / last_index;
     let mut shapes: Vec<i32> = SHAPES.collect();
     shapes.sort_by_key(|shape| shape.abs());
-    shapes
-        .into_iter()
-        .find(|&shape| spaced(first.0, step, first.1, last.1, shape).0 == curve)
-        .unwrap_or(0)
+    shapes.into_iter().find(|&shape| {
+        spaced(first.0, step, first.1, last.1, shape).0 == curve
+            || (first.0..=first.0 + 1).any(|from| {
+                (last.1..=last.1 + 1)
+                    .any(|high| counted(from, whole_step, first.1, high, shape).0 == curve)
+            })
+    })
 }
 
 pub fn with_point(curve: &[(i32, i32)], index: usize, point: (i32, i32)) -> Vec<(i32, i32)> {
@@ -158,7 +182,7 @@ mod tests {
         assert_eq!(
             temperatures(&curve),
             [
-                2700, 2790, 2880, 2970, 3060, 3150, 3240, 3330, 3420, 3510, 3600, 3690, 3780, 3870,
+                2700, 2790, 2880, 2970, 3060, 3150, 3240, 3329, 3420, 3510, 3600, 3690, 3779, 3870,
                 3960, 4050
             ],
             "the last point lies past the highest temperature"
@@ -171,6 +195,10 @@ mod tests {
                 9400, 10_000
             ]
         );
+    }
+
+    fn shape(curve: &[(i32, i32)]) -> i32 {
+        made_shape(curve).unwrap_or(0)
     }
 
     #[test]
@@ -189,6 +217,174 @@ mod tests {
         );
         assert_eq!(shape(&automatic(4000, 4000, 2000, 10_000, 20).0), 20);
         assert_eq!(shape(&automatic(4000, 4050, 2000, 10_000, 20).0), 20);
+    }
+
+    #[test]
+    fn ten_automatic_curves_match_the_recorded_ones_to_the_hundredth() {
+        let recorded = [
+            (
+                (2050, 4500, 0, 10000, 0),
+                2290,
+                [
+                    2050, 2210, 2370, 2530, 2690, 2850, 3010, 3170, 3329, 3490, 3650, 3810, 3970,
+                    4130, 4290, 4450,
+                ],
+                [
+                    0, 666, 1333, 2000, 2666, 3333, 4000, 4666, 5333, 6000, 6666, 7333, 8000, 8666,
+                    9333, 10000,
+                ],
+            ),
+            (
+                (2050, 4030, 0, 10000, 0),
+                2245,
+                [
+                    2050, 2180, 2310, 2440, 2570, 2700, 2830, 2960, 3090, 3220, 3350, 3479, 3610,
+                    3740, 3870, 4000,
+                ],
+                [
+                    0, 666, 1333, 2000, 2666, 3333, 4000, 4666, 5333, 6000, 6666, 7333, 8000, 8666,
+                    9333, 10000,
+                ],
+            ),
+            (
+                (2050, 4030, 2100, 10000, 0),
+                2245,
+                [
+                    2050, 2180, 2310, 2440, 2570, 2700, 2830, 2960, 3090, 3220, 3350, 3479, 3610,
+                    3740, 3870, 4000,
+                ],
+                [
+                    2100, 2626, 3153, 3679, 4206, 4733, 5260, 5786, 6313, 6840, 7366, 7893, 8420,
+                    8946, 9473, 10000,
+                ],
+            ),
+            (
+                (2050, 4030, 2100, 9000, 0),
+                2245,
+                [
+                    2050, 2180, 2310, 2440, 2570, 2700, 2830, 2960, 3090, 3220, 3350, 3479, 3610,
+                    3740, 3870, 4000,
+                ],
+                [
+                    2100, 2560, 3020, 3479, 3940, 4400, 4859, 5320, 5780, 6240, 6700, 7159, 7619,
+                    8080, 8540, 9000,
+                ],
+            ),
+            (
+                (2050, 4030, 2100, 9000, 15),
+                2245,
+                [
+                    2050, 2180, 2310, 2440, 2570, 2700, 2830, 2960, 3090, 3220, 3350, 3479, 3610,
+                    3740, 3870, 4000,
+                ],
+                [
+                    2100, 2126, 2210, 2354, 2559, 2825, 3154, 3546, 4001, 4521, 5105, 5753, 6467,
+                    7245, 8089, 9000,
+                ],
+            ),
+            (
+                (2050, 4030, 2100, 9000, 16),
+                2245,
+                [
+                    2050, 2180, 2310, 2440, 2570, 2700, 2830, 2960, 3090, 3220, 3350, 3479, 3610,
+                    3740, 3870, 4000,
+                ],
+                [
+                    2100, 2122, 2196, 2327, 2518, 2771, 3089, 3471, 3920, 4436, 5021, 5675, 6399,
+                    7194, 8061, 9000,
+                ],
+            ),
+            (
+                (2050, 4030, 2100, 9000, 30),
+                2245,
+                [
+                    2050, 2180, 2310, 2440, 2570, 2700, 2830, 2960, 3090, 3220, 3350, 3479, 3610,
+                    3740, 3870, 4000,
+                ],
+                [
+                    2100, 2101, 2113, 2146, 2214, 2328, 2502, 2749, 3082, 3516, 4063, 4738, 5554,
+                    6527, 7671, 9000,
+                ],
+            ),
+            (
+                (2050, 4030, 2100, 9000, -30),
+                2245,
+                [
+                    2050, 2180, 2310, 2440, 2570, 2700, 2830, 2960, 3090, 3220, 3350, 3479, 3610,
+                    3740, 3870, 4000,
+                ],
+                [
+                    2100, 3428, 4572, 5545, 6361, 7036, 7583, 8017, 8350, 8597, 8771, 8885, 8953,
+                    8986, 8998, 9000,
+                ],
+            ),
+            (
+                (2000, 4030, 2100, 9000, -30),
+                2210,
+                [
+                    2000, 2140, 2280, 2420, 2560, 2700, 2840, 2979, 3120, 3260, 3400, 3540, 3679,
+                    3820, 3959, 4100,
+                ],
+                [
+                    2100, 3428, 4572, 5545, 6361, 7036, 7583, 8017, 8350, 8597, 8771, 8885, 8953,
+                    8986, 8998, 9000,
+                ],
+            ),
+            (
+                (2000, 4500, 2100, 9000, -30),
+                2254,
+                [
+                    2000, 2170, 2340, 2510, 2680, 2850, 3020, 3190, 3360, 3529, 3700, 3870, 4040,
+                    4209, 4380, 4550,
+                ],
+                [
+                    2100, 3428, 4572, 5545, 6361, 7036, 7583, 8017, 8350, 8597, 8771, 8885, 8953,
+                    8986, 8998, 9000,
+                ],
+            ),
+        ];
+        for ((from, to, low, high, made), start, degrees, percents) in recorded {
+            let (curve, startup) = automatic(from, to, low, high, made);
+            let case = format!("{from} {to} {low} {high} {made}");
+            assert_eq!(temperatures(&curve), degrees, "{case}");
+            assert_eq!(powers(&curve), percents, "{case}");
+            assert_eq!(startup, start, "{case}");
+        }
+    }
+
+    #[test]
+    fn curves_made_before_and_after_the_exact_rounding_tell_their_shape() {
+        for from in (2000..=4000).step_by(130) {
+            for (low, high) in [(0, 10_000), (2100, 9000), (1700, 8300), (3000, 7100)] {
+                for made in SHAPES {
+                    let step = step(from, from + 1970);
+                    for curve in [
+                        spaced(from, step, low, high, made).0,
+                        counted(from, step, low, high, made).0,
+                    ] {
+                        assert_eq!(shape(&curve), made, "{from} {low} {high}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn one_percent_stays_one_percent_and_less_becomes_zero() {
+        assert_eq!(automatic(1000, 3000, 2900, 100, 0).0[15].1, 100);
+        assert_eq!(automatic(1000, 3000, 0, 300, 0).0[5].1, 100);
+        for low in (0..=10_000).step_by(100) {
+            for high in (0..=10_000).step_by(100) {
+                for made in [-30, -7, 0, 7, 30] {
+                    let (now, _) = automatic(1000, 3000, low, high, made);
+                    let (before, _) = spaced(1000, step(1000, 3000), low, high, made);
+                    for (now, before) in now.iter().zip(before) {
+                        assert_eq!(now.1 == 0, before.1 == 0, "{low} {high} {made}");
+                        assert!((before.1 - 1..=before.1).contains(&now.1));
+                    }
+                }
+            }
+        }
     }
 
     #[test]
@@ -217,9 +413,11 @@ mod tests {
     #[test]
     fn a_curve_whose_ends_meet_keeps_a_tenth_of_a_degree_between_its_points() {
         let (curve, startup) = automatic(4000, 4000, 0, 10_000, 0);
-        let expected: Vec<i32> = (0..16).map(|point| 4000 + 10 * point).collect();
-        assert_eq!(temperatures(&curve), expected);
-        assert_eq!(startup, 4015);
+        for (point, temperature) in temperatures(&curve).into_iter().enumerate() {
+            let even = 4000 + 10 * point as i32;
+            assert!((even - 1..=even).contains(&temperature), "{temperature}");
+        }
+        assert!((4014..=4015).contains(&startup));
         let (apart, _) = automatic(4000, 4050, 0, 10_000, 0);
         assert!(apart.iter().all(|point| point.0 == 4000));
         let (highest, _) = automatic(HIGHEST, HIGHEST, 0, 10_000, 0);

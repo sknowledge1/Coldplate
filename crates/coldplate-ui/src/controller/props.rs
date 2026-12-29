@@ -237,6 +237,14 @@ pub fn value_row(key: &str, label: &str, name: &str) -> PropRow {
     }
 }
 
+pub fn linked_row(key: &str, label: &str, path: &str, remove: &str) -> PropRow {
+    PropRow {
+        kind: 16,
+        choices: choices(&[remove]),
+        ..value_row(key, label, path)
+    }
+}
+
 pub fn long_text_row(key: &str, label: &str, text: &str) -> PropRow {
     PropRow {
         kind: 10,
