@@ -56,8 +56,7 @@ impl Controller {
             volume_change: text("volume-change").into(),
             pump: text("rpm").into(),
             flow: text("flow").into(),
-            temp1: text("temp1").into(),
-            temp2: text("temp2").into(),
+            pump_time: text("pump-time").into(),
         })
     }
 

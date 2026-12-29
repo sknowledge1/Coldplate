@@ -71,7 +71,7 @@ fn status(serial: Option<&str>) -> CommandResult {
     )?;
     let raw_mbar = |raw: u16| format!("{} mbar", decimal(i32::from(raw), 2));
     let mbar = |raw: i16| format!("{} mbar", decimal(i32::from(raw), 1));
-    let mut rows = vec![
+    let rows = [
         (
             // i18n: label of the LEAKSHIELD's firmware version
             tr("Firmware"),
@@ -109,15 +109,11 @@ fn status(serial: Option<&str>) -> CommandResult {
                 decimal(i32::from(status.pressure_change_decimillibar_per_minute), 1)
             ),
         ),
-    ];
-    for (index, temperature) in status.temperatures_centidegrees.iter().enumerate() {
-        rows.push((
-            // i18n: {0} is the number of one of the LEAKSHIELD's two temperature sensors, both on its electronics
-            trf("Electronics temperature {0}", &[&(index + 1)]),
-            given(temperature.map(|raw| format!("{} °C", decimal(i32::from(raw), 2)))),
-        ));
-    }
-    rows.extend([
+        (
+            // i18n: how long the LEAKSHIELD's own vacuum pump has run in a day, in seconds
+            tr("Daily pump time"),
+            format!("{} s", status.daily_pump_seconds),
+        ),
         // i18n: the pump speed the computer last sent to the LEAKSHIELD
         (tr("Pump speed received"), pump_text(&status)),
         // i18n: the flow the computer last sent to the LEAKSHIELD
@@ -135,7 +131,7 @@ fn status(serial: Option<&str>) -> CommandResult {
             tr("Fill level"),
             given(
                 status
-                    .fill_centipercent()
+                    .fill_centipercent
                     .map(|n| format!("{} %", decimal(i32::from(n), 2))),
             ),
         ),
@@ -159,7 +155,7 @@ fn status(serial: Option<&str>) -> CommandResult {
             tr("Air pressure correction (unverified)"),
             mbar(status.air_correction_decimillibar),
         ),
-    ]);
+    ];
 
     // i18n: printed by coldplatectl; {0} is a device node such as /dev/hidraw3
     let title = trf("LEAKSHIELD on {0}", &[&device.path().display()]);

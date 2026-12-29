@@ -163,6 +163,7 @@ export global App {
     callback review-aquaero-controller(number: int, value: string) -> string;
     callback review-aquaero-point(curve: int, point: int, temperature: bool, value: string) -> string;
     in property <bool> can-edit-aquaero-start;
+    in property <bool> can-move-aquaero-fan;
     callback review-aquaero-start(curve: int, value: string) -> string;
     in property <bool> can-name-aquaero;
     in property <[AquaeroName]> aquaero-names;
