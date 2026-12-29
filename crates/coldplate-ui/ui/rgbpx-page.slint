@@ -49,18 +49,20 @@ component StripHeader inherits Rectangle {
         }
     }
 
-    if !root.open: Rectangle {
+    Rectangle {
         x: -15px;
         y: -15px;
         width: root.width + 30px;
         height: root.height + 30px;
         border-radius: Theme.radius;
-        background: touch.has-hover ? Theme.tile : transparent;
+        background: touch.has-hover && !root.open ? Theme.tile : transparent;
         touch := TouchArea {
+            enabled: !root.open;
             mouse-cursor: pointer;
             clicked => { root.opened(); }
         }
         KeyFocus {
+            enabled: !root.open;
             ring-radius: Theme.radius;
             ring-gap: 0px;
             activate => { root.opened(); }
