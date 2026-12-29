@@ -102,6 +102,11 @@ export global Data {
     callback remove-logged(id: string);
 
     in property <[Prim]> chart-prims;
+    in property <[LogLine]> legend;
+    in property <length> legend-x;
+    in property <length> legend-y;
+    in property <length> legend-width;
+    in property <length> legend-height;
     in property <length> plot-x;
     in property <length> plot-y;
     in property <length> plot-width;
@@ -123,6 +128,9 @@ export global Data {
     in property <[ItemRow]> sources;
     in-out property <int> selected-source: -1;
     callback source-selected();
+    in property <bool> any-checked;
+    callback check-source(index: int);
+    callback chart-log(selected: bool, fresh: bool);
     in property <[PropRow]> source-settings;
     callback set-source-setting(key: string, value: string);
     callback export-source();
@@ -140,6 +148,7 @@ export global Data {
     in property <[PropRow]> line-settings;
     callback line-selected();
     callback set-line-setting(key: string, value: string);
+    callback toggle-line(index: int);
     callback remove-line(index: int);
 
     in property <[string]> charts;
