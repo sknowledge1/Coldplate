@@ -1,7 +1,7 @@
 use std::hash::{BuildHasher, RandomState};
 
 use coldplate_ipc::AquaeroStatus;
-use coldplate_ipc::aquaero::{Controllers, Names, Output, Snapshot};
+use coldplate_ipc::aquaero::{ControllerChange, Controllers, Names, Output, Snapshot};
 use coldplate_proto::aquaero::{
     self, OUTPUT_COUNT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, SOURCE_COUNT, STRUCTURE_VERSION,
     SettingsError,
@@ -62,7 +62,8 @@ fn a_fan_on_the_aquabus_shows_its_controller_and_where_to_change_it() {
     assert!(!reads.contains(&"fan7"));
     assert_eq!(fans[4]["mode"], Value::Null);
     assert!(fans[4]["locked"].as_str().unwrap().contains("Fan 1"));
-    assert_eq!(fans[5]["locked"], Value::Null);
+    assert!(fans[5]["locked"].as_str().unwrap().contains("Controllers"));
+    assert_eq!(fans[5]["number"], 6);
     assert!(fans[5]["control_name"].as_str().unwrap().contains('2'));
 }
 
@@ -120,6 +121,7 @@ struct Aquaero {
     report: Vec<u8>,
     connection: RandomState,
     sources: [Option<i16>; SOURCE_COUNT],
+    previous: Option<ControllerChange>,
     writes: usize,
 }
 
@@ -151,6 +153,7 @@ impl Aquaero {
             report,
             connection: RandomState::new(),
             sources: [Some(3100); SOURCE_COUNT],
+            previous: None,
             writes: 0,
         };
         bench.read_by(source);
@@ -172,6 +175,7 @@ impl Aquaero {
         let mut snapshot = Snapshot::read(status, &settings).unwrap();
         snapshot.writable = true;
         snapshot.set_sources(self.sources);
+        snapshot.previous_controller = self.previous;
         snapshot.revision = Some(self.connection.hash_one(&self.report));
         Event::AquaeroSettings {
             serial: Self::SERIAL.into(),
@@ -209,6 +213,12 @@ impl Aquaero {
                     Request::SetAquaeroPoint { query, edit, .. } => {
                         assert_eq!(edit.change.point, 2);
                         self.write(POINT_2_POWER, edit.change.hundredths);
+                        query
+                    }
+                    Request::SetAquaeroController { query, edit, .. } => {
+                        let block = 0x20C + 20 * usize::from(edit.change.output - 1);
+                        self.write(block + 0x10, edit.change.to);
+                        self.previous = Some(edit.change.inverse());
                         query
                     }
                     other => panic!("{other:?}"),
@@ -271,6 +281,29 @@ fn undo_puts_back_a_target_and_a_point_on_a_virtual_sensor_byte_for_byte() {
         assert_eq!(bench.ask(change)["ok"], true);
     }
     assert_eq!((bench.report, bench.writes), (untouched, 4));
+}
+
+#[test]
+fn an_aquabus_fan_leaves_a_shared_controller_for_a_curve_and_undo_brings_it_back() {
+    let mut bench = Aquaero::new(0x07);
+    for fan in [5, 6] {
+        let block = 0x20C + 20 * (fan - 1);
+        bench.report[block + 0x10..block + 0x12]
+            .copy_from_slice(&aquaero::CONTROLLER_PID.to_be_bytes());
+    }
+    let untouched = bench.report.clone();
+    bench.overheard();
+    let fan = &bench.view()["fans"][4];
+    assert_eq!(fan["choices"].as_array().unwrap().len(), 1);
+    assert_eq!(fan["choices"][0]["raw"], aquaero::CONTROLLER_CURVE);
+    let to = aquaero::CONTROLLER_CURVE;
+    let id = bench.ask(&Ask::Controller { fan: 5, to })["undo"].as_u64();
+    let mut moved = untouched.clone();
+    moved[0x26C..0x26E].copy_from_slice(&to.to_be_bytes());
+    assert_eq!((&bench.report, bench.writes), (&moved, 1));
+    let undo = Ask::Undo { id: id.unwrap() };
+    assert_eq!(bench.ask(&undo)["ok"], true);
+    assert_eq!((bench.report, bench.writes), (untouched, 2));
 }
 
 #[test]

@@ -18,6 +18,36 @@ pub(super) fn users(on_slot_8: Control) -> [SoftwareUsers; 8] {
     users
 }
 
+pub(super) fn follow_sources(setup: &mut AquaeroSettings) {
+    let Some(bank) = &mut setup.controllers else {
+        return;
+    };
+    let curves = (1..)
+        .zip(&bank.curves)
+        .map(|(number, curve)| Control::Curve {
+            number,
+            source: curve.source,
+            start: curve.start,
+        });
+    let pids = (1..).zip(&bank.targets).map(|(number, pid)| Control::Pid {
+        number,
+        source: pid.source,
+        target: pid.target,
+    });
+    let readers: Vec<Control> = pids.chain(curves).collect();
+    let fans = setup.outputs.iter().map(|output| output.control);
+    let fans: Vec<Control> = fans.chain(bank.aquabus.into_iter().flatten()).collect();
+    for (raw, users) in (0x10..).zip(bank.software_users.iter_mut().flatten()) {
+        let reads = |control: &Control| matches!(*control, Control::Pid { source, .. } | Control::Curve { source, .. } if source == raw);
+        users.controllers = readers.iter().copied().filter(reads).collect();
+        users.slots = (1..)
+            .zip(&fans)
+            .filter(|(_, control)| reads(control))
+            .map(|(slot, _)| slot)
+            .collect();
+    }
+}
+
 pub(super) fn rest(setup: &AquaeroSettings, shown: &mut SoftwareValues) {
     if let Some(stored) = &setup.controllers {
         shown[UNFED] = stored.software[UNFED].fallback;

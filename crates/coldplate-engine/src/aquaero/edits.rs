@@ -13,7 +13,7 @@ use coldplate_ipc::aquaero::{
 };
 use coldplate_ipc::i18n::trf;
 use coldplate_proto::aquaero::{
-    Controller, Group, OUTPUT_COUNT, OutputMode, SETTINGS_REPORT_LEN, Settings, Status,
+    Controller, FAN_COUNT, Group, OUTPUT_COUNT, OutputMode, SETTINGS_REPORT_LEN, Settings, Status,
 };
 
 pub(super) fn folder(root: &Path, serial: &str, status: Status) -> PathBuf {
@@ -298,7 +298,7 @@ fn reverse_controller(
     status: Status,
 ) -> Option<ControllerChange> {
     let model = status.writable_model().ok()?;
-    let index = (0..OUTPUT_COUNT).find(|&i| before.controller_id(i) != current.controller_id(i))?;
+    let index = (0..FAN_COUNT).find(|&i| before.controller_id(i) != current.controller_id(i))?;
     let (from, to) = (current.controller_id(index), before.controller_id(index));
     let restored = current.with_fan_controller(model, index, from, to).ok()?;
     (restored == *before).then_some(ControllerChange {
@@ -927,6 +927,58 @@ mod tests {
             );
             assert_eq!(fs::read(dir.join("original.bin")).unwrap(), bytes);
         }
+    }
+
+    #[test]
+    fn an_aquabus_fan_can_return_to_its_pid_after_a_restart_and_only_by_undo() {
+        let (status, blank, _) = reports(6000, 3);
+        let mut bytes = blank.as_report().to_vec();
+        for index in 0..12 {
+            let start = 0x21C + index * 20;
+            bytes[start..start + 2].fill(0xff);
+        }
+        bytes[0x59c..0x5a0].copy_from_slice(&[0, 0x10, 0x0d, 0xac]);
+        bytes[0x6a4..0x6a8].copy_from_slice(&[0, 0x12, 0x0b, 0xb8]);
+        for i in 0..16u16 {
+            let at = 0x6a8 + 2 * usize::from(i);
+            bytes[at..at + 2].copy_from_slice(&(2000 + 400 * i).to_be_bytes());
+            bytes[at + 32..at + 34].copy_from_slice(&(600 * i).to_be_bytes());
+        }
+        for block in [0x25c, 0x270] {
+            bytes[block + 6..block + 8].copy_from_slice(&10_000u16.to_be_bytes());
+            bytes[block + 0x10..block + 0x12].copy_from_slice(&[0, 0x40]);
+        }
+        let before = Settings::from_report(&bytes).unwrap();
+        let model = status.model().unwrap();
+        let after = before.with_fan_controller(model, 4, 0x40, 0x5a).unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let dir = folder(root.path(), "slot", status);
+        CONTROLLERS.keep(&dir, &before, &after, status).unwrap();
+        let mut shown = Snapshot::read(status.into(), &after).unwrap();
+        shown.writable = true;
+        shown.set_sources([Some(3000); coldplate_proto::aquaero::SOURCE_COUNT]);
+        let undo = ControllerChange {
+            output: 5,
+            from: 0x5a,
+            to: 0x40,
+        };
+        assert!(shown.check_controller_change(undo).is_err());
+        previous(&dir, &after, status, &mut shown);
+        assert_eq!(shown.previous_controller, Some(undo));
+        let request = Request::SetAquaeroController {
+            serial: String::new(),
+            query: 2,
+            edit: coldplate_ipc::aquaero::ControllerEdit {
+                review: 1,
+                change: undo,
+                fan_only: true,
+            },
+        };
+        let Ok(FanChange::Controller { index, from, to }) = checked(&request, &shown) else {
+            panic!("the undo of an aquabus fan is allowed");
+        };
+        let restored = after.with_fan_controller(model, index, from, to);
+        assert_eq!(restored.as_ref(), Ok(&before));
     }
 
     #[test]

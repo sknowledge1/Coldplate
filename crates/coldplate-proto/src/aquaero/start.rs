@@ -10,8 +10,7 @@ const START_OFFSET: usize = 2;
 
 impl Curve {
     pub fn start_range(&self) -> Result<RangeInclusive<i16>, SettingsError> {
-        self.check_fan_curve()?;
-        TemperatureSource::refuse_virtual(self.source)?;
+        self.check_shape()?;
         let end = |i: usize| {
             self.points[i]
                 .temperature
@@ -22,6 +21,11 @@ impl Curve {
             return Err(SettingsError::StartOutside);
         }
         Ok(range)
+    }
+
+    pub fn check_start_source(&self) -> Result<(), SettingsError> {
+        self.check_source()?;
+        TemperatureSource::refuse_virtual(self.source).map_err(|_| SettingsError::StartVirtual)
     }
 
     pub fn check_start(&self, hundredths: i16) -> Result<(), SettingsError> {
@@ -49,8 +53,11 @@ impl Settings {
             (false, Some((output, _)), None) => CurveFans::Single(output),
             _ => CurveFans::Shared(group.outputs),
         };
-        self.fan_curve(model, fans, curve)?
-            .check_start(hundredths)?;
+        let stored = self.fan_curve(model, fans, curve)?;
+        if group.slots().contains(&true) {
+            stored.check_start_source()?;
+        }
+        stored.check_start(hundredths)?;
         let offset = CURVE_START + CURVE_LEN * usize::from(curve - 1) + START_OFFSET;
         let mut after = self.clone();
         after.report[offset..offset + 2].copy_from_slice(&hundredths.to_be_bytes());

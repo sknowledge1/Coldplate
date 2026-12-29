@@ -23,8 +23,8 @@ through the last software sensor.
 |---|---|
 | `0x03` | Serial, two words |
 | `0x0D` | Firmware per kernel. [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) `9e2d677`, `Farbwerk360.cs`, reads bytes 21–22, giving 9 where `0x0D` gives 1022 |
-| `0x32 + 2n`, `0x3A + 2n` | Four physical and sixteen software temperatures, 0.01 °C, signed **assumed** per open-aqua and OCTO. Disconnected `0x7FFF`. Coldplate also drops `0x8000` |
-| 73 decimal onward | LibreHardwareMonitor reads colours here, over software sensors 8–16. Coldplate follows kernel and open-aqua pending hardware evidence |
+| `0x32 + 2n`, `0x3A + 2n` | Four physical and sixteen software temperatures, 0.01 °C. The Windows software (simulated) shows all signed, software ones plain. Missing `0x7FFF`, Coldplate also drops `0x8000` |
+| 73 decimal onward | LibreHardwareMonitor reads colours here, the Windows software, kernel and Coldplate software sensors 8–16. Hardware **open** |
 
 ## Settings report `0x03`
 
@@ -36,8 +36,8 @@ through the last software sensor.
 | `0x01` | Only `0x0001` accepted. Structure version **assumed** from OCTO's `0x0002` |
 | `0x03` | `02 00 A9`, unknown |
 | `0x08 + 2n` | Four signed offsets, 0.01 °C (kernel and open-aqua). Coldplate and kernel limit them to ±15 °C, the kernel without 200 ms spacing between transfers |
-| `0x10` | Brightness byte 0..255 of all four strips. Individual brightness unknown. For 50% Coldplate writes 127, aquacontrol 128, the Windows software's rounding is unknown |
-| `0x11` | Zero word. Possibly strip flags, by OCTO position alone |
+| `0x10` | Brightness byte 0..255 of all four strips. Individual brightness unknown. For 50% Coldplate writes 127, aquacontrol 128, the Windows software **open** (128 at 50.05%) |
+| `0x11` | Strip flags word, `0x0002` off (Windows software, simulated device) |
 | `0x13 + 70n` | Twenty LED controllers |
 | `0x58B + 3m` | Placement records |
 | `0x5C7` | 185 unknown bytes. aquacontrol has zeros up to `0x641`, then ten `FF FF 00 00 00 00` groups (last ends in `78`), then `00 01` |
