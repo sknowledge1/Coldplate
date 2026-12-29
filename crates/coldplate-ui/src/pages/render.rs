@@ -3,9 +3,7 @@ use std::fmt::Write as _;
 use coldplate_ipc::i18n::trf;
 
 use super::drawing::{Align, Brush, Face, Motion, Prim, Shape};
-use super::model::{
-    Band, ChartRange, DIAL_SWEEP, NameLook, NumberLook, StatisticsPlace, ValueLook,
-};
+use super::model::{ChartRange, DIAL_SWEEP, NameLook, NumberLook, StatisticsPlace, ValueLook};
 use super::palette::Colour;
 
 pub const TITLE_BAR: f32 = 20.0;
@@ -80,69 +78,105 @@ fn rectangle(x: f32, y: f32, w: f32, h: f32, colour: Colour) -> Prim {
     }
 }
 
-pub const FAN_MARGINS: (f32, f32) = (150.0, 54.0);
-const FAN_PLOT_TOP: f32 = 30.0;
+pub const FAN_PLOT: (f32, f32) = (54.0, 35.0);
+pub const FAN_MARGINS: (f32, f32) = (174.0, 62.0);
+const FAN_LEAST_SCALE: f32 = 1500.0;
+const FAN_LABEL_SIZE: f32 = 12.0;
 
-pub fn fan_words(
-    (w, h): (f32, f32),
-    title: &str,
-    value: &str,
-    scale: f32,
-    sides: [&str; 3],
-    percent: &str,
-    colour: Colour,
-) -> Vec<Prim> {
+pub fn fan_scale(statistics: Option<Statistics>) -> f32 {
+    statistics.map_or(FAN_LEAST_SCALE, |read| {
+        FAN_LEAST_SCALE.max(read.highest as f32)
+    })
+}
+
+pub struct FanCard<'a> {
+    pub title: &'a str,
+    pub value: &'a str,
+    pub scale: f32,
+    pub sides: [&'a str; 3],
+    pub percent: &'a str,
+    pub fraction: f32,
+    pub statistics: Option<Statistics>,
+    pub colour: Colour,
+}
+
+fn fan_statistics(statistics: Statistics, room: f32) -> Vec<String> {
+    let shown = Shown {
+        title: "",
+        number: "",
+        unit: "",
+        statistics: Some(statistics),
+        decimals: 1,
+    };
+    let plain = shown.statistics_texts();
+    let mut long = plain.clone();
+    long.iter_mut()
+        .take(3)
+        .for_each(|text| text.push_str(" rpm"));
+    let chars: usize = long.iter().map(|text| text.chars().count()).sum();
+    if likely_width(chars, FAN_STATISTICS_SIZE) + 24.0 <= room {
+        long
+    } else {
+        plain
+    }
+}
+
+const FAN_STATISTICS_SIZE: f32 = 11.0;
+
+pub fn fan_words((w, h): (f32, f32), card: &FanCard) -> Vec<Prim> {
     const INK: Colour = Colour::rgb(0xE9_EFF5);
-    let speed_x = (w - 188.0).max(0.0);
+    const BAR_WIDTH: f32 = 25.0;
+    let plot_right = w - FAN_MARGINS.0 + FAN_PLOT.0;
+    let speed_x = (plot_right - 100.0).max(0.0);
     let mut prims = vec![
         words(
-            title,
-            (8.0, 4.0, (speed_x - 16.0).max(0.0), 20.0),
-            14.0,
+            card.title,
+            (10.0, 5.0, (speed_x - 16.0).max(0.0), 26.0),
+            17.0,
             INK,
             Align::Start,
             Align::Start,
         ),
         words(
-            value,
-            (speed_x, 4.0, 82.0, 20.0),
-            14.0,
+            card.value,
+            (speed_x, 5.0, 100.0, 26.0),
+            17.0,
             INK,
             Align::End,
             Align::Start,
         ),
         words(
-            percent,
-            (w - 34.0, 5.0, 30.0, 14.0),
-            9.0,
-            colour,
+            card.percent,
+            (w - 48.0, 10.0, 46.0, 18.0),
+            12.0,
+            card.colour,
             Align::Centre,
             Align::Start,
         ),
     ];
-    for sixths in 1..6u8 {
-        let part = f32::from(sixths) / 6.0;
+    let plot_h = (h - FAN_MARGINS.1).max(1.0);
+    for mark in chart_marks((0.0, f64::from(card.scale)), plot_h, FAN_LABEL_SIZE) {
+        let fraction = mark as f32 / card.scale;
+        if !mark_labelled(fraction, plot_h, FAN_LABEL_SIZE) {
+            continue;
+        }
         prims.push(words(
-            &format!("{:.0}-", scale * part),
+            &format!("{}-", axis_text(mark, mark)),
             (
                 0.0,
-                FAN_PLOT_TOP + (1.0 - part) * (h - FAN_MARGINS.1) - 6.0,
-                44.0,
-                12.0,
+                FAN_PLOT.1 + (1.0 - fraction) * plot_h - 9.0,
+                FAN_PLOT.0 - 1.0,
+                18.0,
             ),
-            9.0,
-            INK,
+            FAN_LABEL_SIZE,
+            INK.faded(0.85),
             Align::End,
-            Align::Start,
+            Align::Centre,
         ));
     }
-    for (place, side) in sides.into_iter().enumerate() {
-        let area = (
-            w - 98.0,
-            8.0 + place as f32 * (h - 12.0) / 3.0,
-            60.0,
-            (h - 28.0) / 3.0,
-        );
+    let cell = (h - 30.0) / 3.0;
+    for (place, side) in card.sides.into_iter().enumerate() {
+        let area = (w - 110.0, 5.0 + place as f32 * (cell + 10.0), 60.0, cell);
         prims.push(rectangle(
             area.0,
             area.1,
@@ -150,7 +184,27 @@ pub fn fan_words(
             area.3,
             super::model::TILE,
         ));
-        prims.push(words(side, area, 11.0, INK, Align::Centre, Align::Centre));
+        prims.push(words(side, area, 12.0, INK, Align::Centre, Align::Centre));
+    }
+    let bar_h = (h - 49.0).max(1.0);
+    let (lit, unlit) = bar_steps(true, (BAR_WIDTH, bar_h), card.fraction);
+    for (commands, colour) in [(unlit, card.colour.faded(0.3)), (lit, card.colour)] {
+        if commands.is_empty() {
+            continue;
+        }
+        let mut steps = outline(BAR_WIDTH, bar_h, commands, colour, 0.0);
+        (steps.x, steps.y) = (w - 37.0, 34.0);
+        (steps.fill, steps.stroke) = (steps.stroke, None);
+        prims.push(steps);
+    }
+    if let Some(statistics) = card.statistics {
+        let area = (4.0, 0.0, plot_right, h - 3.0);
+        let look = ValueLook {
+            statistics_size: FAN_STATISTICS_SIZE,
+            ..ValueLook::default()
+        };
+        let texts = fan_statistics(statistics, area.2);
+        statistics_row(&look, &texts, area, INK.faded(0.7), &mut prims);
     }
     prims
 }
@@ -269,6 +323,47 @@ fn title_bar(
     band
 }
 
+fn statistics_row(
+    look: &ValueLook,
+    texts: &[String],
+    (x, y, w, h): Area,
+    colour: Colour,
+    out: &mut Vec<Prim>,
+) -> f32 {
+    const MARGIN: f32 = 6.0;
+    let chars: Vec<usize> = if texts.is_empty() {
+        vec![9; 4]
+    } else {
+        texts.iter().map(|text| text.chars().count()).collect()
+    };
+    let all: usize = chars.iter().sum();
+    let gaps = (chars.len().saturating_sub(1)) as f32;
+    let room = (w - 2.0 * MARGIN).max(1.0);
+    let wanted = likely_width(all, look.statistics_size) + gaps * look.statistics_size * 0.6;
+    let size = if wanted > room {
+        look.statistics_size * room / wanted
+    } else {
+        look.statistics_size
+    };
+    let row = (size * 1.4 + 4.0).min(h * 0.5);
+    let size = size.min(row / 1.2).max(1.0);
+    let spare = (room - likely_width(all, size)).max(0.0) / gaps.max(1.0);
+    let mut left = x + MARGIN;
+    for (text, chars) in texts.iter().zip(&chars) {
+        let width = likely_width(*chars, size);
+        out.push(styled(
+            look,
+            text,
+            (left, y + h - row, width + spare.min(size), row),
+            size,
+            colour,
+            (Align::Start, Align::Centre),
+        ));
+        left += width + spare;
+    }
+    row
+}
+
 fn statistics_block(look: &ValueLook, shown: &Shown, area: Area, out: &mut Vec<Prim>) -> Area {
     if !look.statistics {
         return area;
@@ -300,38 +395,7 @@ fn statistics_block(look: &ValueLook, shown: &Shown, area: Area, out: &mut Vec<P
             (x, y, (w - column).max(0.0), h)
         }
         StatisticsPlace::Bottom => {
-            const MARGIN: f32 = 6.0;
-            let chars: Vec<usize> = if texts.is_empty() {
-                vec![9; 4]
-            } else {
-                texts.iter().map(|text| text.chars().count()).collect()
-            };
-            let all: usize = chars.iter().sum();
-            let gaps = (chars.len().saturating_sub(1)) as f32;
-            let room = (w - 2.0 * MARGIN).max(1.0);
-            let wanted =
-                likely_width(all, look.statistics_size) + gaps * look.statistics_size * 0.6;
-            let size = if wanted > room {
-                look.statistics_size * room / wanted
-            } else {
-                look.statistics_size
-            };
-            let row = (size * 1.4 + 4.0).min(h * 0.5);
-            let size = size.min(row / 1.2).max(1.0);
-            let spare = (room - likely_width(all, size)).max(0.0) / gaps.max(1.0);
-            let mut left = x + MARGIN;
-            for (text, chars) in texts.iter().zip(&chars) {
-                let width = likely_width(*chars, size);
-                out.push(styled(
-                    look,
-                    text,
-                    (left, y + h - row, width + spare.min(size), row),
-                    size,
-                    colour,
-                    (Align::Start, Align::Centre),
-                ));
-                left += width + spare;
-            }
+            let row = statistics_row(look, &texts, area, colour, out);
             (x, y, w, (h - row).max(0.0))
         }
     }
@@ -429,8 +493,37 @@ pub struct BarPlan {
     pub prims: Vec<Prim>,
 }
 
-pub fn bar(look: &ValueLook, w: f32, h: f32, shown: &Shown, fraction: f32) -> BarPlan {
+fn bar_steps(upright: bool, (w, h): (f32, f32), fraction: f32) -> (String, String) {
     const STEP: f32 = 5.0;
+    let (mut lit, mut unlit) = (String::new(), String::new());
+    let length = if upright { h } else { w };
+    let count = (length / STEP).floor().max(1.0) as usize;
+    let pitch = length / count as f32;
+    let thickness = (pitch - 2.0).max(1.0);
+    let lit_count = (fraction.clamp(0.0, 1.0) * count as f32).round() as usize;
+    for step in 0..count {
+        let at = step as f32 * pitch;
+        let (commands, is_lit) = if upright {
+            (
+                format!("M0 {at:.1} h{w:.1} v{thickness:.1} h-{w:.1} Z "),
+                step >= count - lit_count,
+            )
+        } else {
+            (
+                format!("M{at:.1} 0 h{thickness:.1} v{h:.1} h-{thickness:.1} Z "),
+                step < lit_count,
+            )
+        };
+        if is_lit {
+            lit.push_str(&commands);
+        } else {
+            unlit.push_str(&commands);
+        }
+    }
+    (lit, unlit)
+}
+
+pub fn bar(look: &ValueLook, w: f32, h: f32, shown: &Shown, fraction: f32) -> BarPlan {
     let mut prims = Vec::new();
     let top = title_bar(look, (w, h), shown, false, &mut prims);
     let (x, y, bw, bh) = statistics_block(look, shown, (0.0, top, w, h - top), &mut prims);
@@ -518,37 +611,11 @@ pub fn bar(look: &ValueLook, w: f32, h: f32, shown: &Shown, fraction: f32) -> Ba
         });
     }
 
-    let (mut lit, mut unlit) = (String::new(), String::new());
-    if look.steps {
-        let length = if look.upright { bar.3 } else { bar.2 };
-        let count = (length / STEP).floor().max(1.0) as usize;
-        let pitch = length / count as f32;
-        let thickness = (pitch - 2.0).max(1.0);
-        let lit_count = (fraction.clamp(0.0, 1.0) * count as f32).round() as usize;
-        for step in 0..count {
-            let (commands, is_lit) = if look.upright {
-                let y = step as f32 * pitch;
-                (
-                    format!("M0 {y:.1} h{:.1} v{thickness:.1} h-{:.1} Z ", bar.2, bar.2),
-                    step >= count - lit_count,
-                )
-            } else {
-                let x = step as f32 * pitch;
-                (
-                    format!(
-                        "M{x:.1} 0 h{thickness:.1} v{:.1} h-{thickness:.1} Z ",
-                        bar.3
-                    ),
-                    step < lit_count,
-                )
-            };
-            if is_lit {
-                lit.push_str(&commands);
-            } else {
-                unlit.push_str(&commands);
-            }
-        }
-    }
+    let (lit, unlit) = if look.steps {
+        bar_steps(look.upright, (bar.2, bar.3), fraction)
+    } else {
+        Default::default()
+    };
     BarPlan {
         bar,
         lit,
@@ -665,19 +732,21 @@ fn dial_body(
         )
     };
     let band_width = look.band_width.clamp(1.0, scale * 0.9);
-    let first = look.bands.first().copied().unwrap_or(Band {
-        to: 0.0,
-        colour: Colour::rgb(0x00_00FF),
-    });
-    let to = fraction_of(f64::from(first.to)).clamp(0.0, 1.0);
-    if to > 0.0 {
-        out.push(outline(
-            w,
-            h,
-            arc(scale - band_width / 2.0, angle_of(0.0), angle_of(to)),
-            first.colour,
-            band_width,
-        ));
+    let mut bands = look.bands.clone();
+    bands.sort_by(|a, b| a.to.total_cmp(&b.to));
+    let mut from = 0.0;
+    for band in bands {
+        let to = fraction_of(f64::from(band.to)).clamp(0.0, 1.0);
+        if to > from {
+            out.push(outline(
+                w,
+                h,
+                arc(scale - band_width / 2.0, angle_of(from), angle_of(to)),
+                band.colour,
+                band_width,
+            ));
+            from = to;
+        }
     }
     if look.marker
         && let Some(Statistics {
@@ -753,24 +822,43 @@ pub struct ChartPlan {
     pub prims: Vec<Prim>,
 }
 
+const ROUND_STEPS: [f64; 5] = [1.0, 2.0, 2.5, 5.0, 10.0];
+const CHART_STEPS: [f64; 4] = [1.0, 2.5, 5.0, 10.0];
+
 pub fn axis_values(low: f64, high: f64, most: usize) -> Vec<f64> {
+    stepped(low, high, most as f64, &ROUND_STEPS)
+}
+
+fn chart_marks((low, high): (f64, f64), height: f32, label_size: f32) -> Vec<f64> {
+    const MOST: f64 = 6.0;
+    const LEAST_GAP: f32 = 22.0 / 12.0;
+    let room = f64::from(height / (label_size * LEAST_GAP).max(1.0));
+    stepped(low, high, room.clamp(1.0, MOST), &CHART_STEPS)
+}
+
+fn mark_labelled(fraction: f32, height: f32, label_size: f32) -> bool {
+    const HALF_LABEL: f32 = 0.8;
+    fraction.min(1.0 - fraction) * height >= label_size * HALF_LABEL
+}
+
+fn stepped(low: f64, high: f64, most: f64, factors: &[f64]) -> Vec<f64> {
     let span = high - low;
-    if span.is_nan() || span <= 0.0 || most == 0 {
+    if span.is_nan() || span <= 0.0 || most <= 0.0 {
         return Vec::new();
     }
-    let rough = span / most as f64;
+    let rough = span / most;
     let magnitude = 10f64.powf(rough.log10().floor());
-    let step = [1.0, 2.0, 2.5, 5.0, 10.0]
-        .into_iter()
+    let step = factors
+        .iter()
         .map(|factor| factor * magnitude)
-        .find(|step| span / step <= most as f64)
+        .find(|step| span / step <= most * (1.0 + 1e-6))
         .unwrap_or(span);
     if !step.is_finite() || step <= 0.0 {
         return Vec::new();
     }
     let first = (low / step).ceil();
     let mut values: Vec<f64> = Vec::new();
-    for index in 0..=most + 1 {
+    for index in 0..=most as usize + 1 {
         let value = (first + index as f64) * step;
         if !value.is_finite() || value > high + step * 1e-6 {
             break;
@@ -865,16 +953,15 @@ pub fn chart(
     let top = title_bar(look, (w, h), shown, true, &mut prims);
     let (x, y, bw, bh) = statistics_block(look, shown, (0.0, top, w, h - top), &mut prims);
     let x_row = if look.x_axis && look.x_labels && bh > 70.0 {
-        label_size * 1.4 + 2.0
+        label_size * if look.staggered { 2.8 } else { 1.4 } + 2.0
     } else {
         0.0
     };
     let plot_y = y + 6.0;
     let plot_h = (bh - 6.0 - x_row - 4.0).max(2.0);
 
-    let most = (plot_h / (label_size * 2.4)).floor().clamp(1.0, 8.0) as usize;
     let numbered = look.y_axis && look.y_labels && bw > 100.0;
-    let ticks = axis_values(low, high, most);
+    let ticks = chart_marks((low, high), plot_h, label_size);
     let step = ticks.get(1).map_or(1.0, |second| second - ticks[0]);
     let texts: Vec<String> = if numbered {
         ticks.iter().map(|value| axis_text(*value, step)).collect()
@@ -900,7 +987,10 @@ pub fn chart(
             continue;
         }
         y_ticks.push(fraction);
-        let Some(text) = texts.get(index) else {
+        let Some(text) = texts
+            .get(index)
+            .filter(|_| mark_labelled(fraction, plot_h, label_size))
+        else {
             continue;
         };
         let y = plot_y + (1.0 - fraction) * plot_h;
@@ -914,18 +1004,20 @@ pub fn chart(
         ));
     }
     if x_row > 0.0 {
-        let mut free_from = x;
-        for (fraction, text) in x_labels {
+        let mut free_from = [x; 2];
+        for (index, (fraction, text)) in x_labels.iter().enumerate() {
+            let line = if look.staggered { index % 2 } else { 0 };
             let width = likely_width(text.chars().count(), label_size) + 4.0;
             let left = plot_x + fraction * plot_w - width / 2.0;
-            if left < free_from || left + width > x + bw {
+            if left < free_from[line] || left + width > x + bw {
                 continue;
             }
-            free_from = left + width + label_size * 0.5;
+            free_from[line] = left + width + label_size * 0.5;
+            let below = plot_y + plot_h + 2.0 + line as f32 * label_size * 1.4;
             prims.push(styled(
                 look,
                 text,
-                (left, plot_y + plot_h + 2.0, width, x_row),
+                (left, below, width, label_size * 1.4 + 2.0),
                 label_size,
                 label_colour,
                 (Align::Centre, Align::Start),
