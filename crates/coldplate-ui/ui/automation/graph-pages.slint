@@ -1,105 +1,12 @@
-import { Theme } from "theme.slint";
-import { Icon, Icons } from "icons.slint";
-import { Button, FieldExit, KeyFocus, Notice, PlotPath, SelectableText, Slider, TextField } from "widgets.slint";
-import { PropList } from "props.slint";
-import { Data, Play, BlockRow, ItemRow } from "state.slint";
-import { DeleteQuestion } from "delete-question.slint";
-import { ValueTree } from "value-tree.slint";
-import { GlyphButton, ItemList } from "log-pages.slint";
-
-export component InputValuesPage inherits Rectangle {
-    clip: true;
-
-    HorizontalLayout {
-        padding: 10px;
-        padding-top: 6px;
-        spacing: 10px;
-
-        input-list := ItemList {
-            title: @tr("Input Values");
-            // i18n: a screen reader's name for the + above the list of input values
-            add-label: @tr("Add an Input Value");
-            // i18n: a screen reader's name for the × above the list of input values
-            delete-label: @tr("Delete the Input Value");
-            items: Play.inputs;
-            selected: Play.selected-input;
-            empty-text: @tr("An input value is a number you set by hand: with the slider here, with a control on an overview page, or from an output action. Press + to make one.");
-            select(index) => {
-                Play.selected-input = index;
-                Play.selection-changed();
-            }
-            add => {
-                Play.add-item(0);
-            }
-            delete => {
-                Play.delete-item(0);
-            }
-        }
-
-        if Play.inputs.length > 0: VerticalLayout {
-            spacing: 10px;
-            Rectangle {
-                height: 86px;
-                background: Theme.panel;
-                border-radius: Theme.radius;
-                SelectableText {
-                    x: 12px;
-                    y: 8px;
-                    width: self.preferred-width;
-                    height: self.preferred-height;
-                    text: @tr("Current Value");
-                    font-size: 13px;
-                    color: Theme.text;
-                }
-
-                input-slider := Slider {
-                    x: 12px;
-                    y: 44px;
-                    width: Math.min(520px, parent.width - 160px);
-                    label: @tr("Current Value");
-                    value-text: Play.input-text;
-                    value: Play.input-now;
-                    minimum: Play.input-low;
-                    maximum: Play.input-high;
-                    edited(value) => {
-                        Play.set-input-now(value);
-                    }
-                }
-
-                SelectableText {
-                    x: input-slider.x + input-slider.width + 16px;
-                    y: 40px;
-                    width: self.preferred-width;
-                    height: 28px;
-                    text: Play.input-text;
-                    font-size: 18px;
-                    color: Theme.text;
-                    vertical-alignment: center;
-                }
-            }
-
-            Rectangle {
-                background: Theme.panel;
-                border-radius: Theme.radius;
-                PropList {
-                    x: 12px;
-                    y: 8px;
-                    width: Math.min(600px, parent.width - 24px);
-                    height: parent.height - 16px;
-                    settings: Play.input-settings;
-                    label-width: 200px;
-                    set(key, value) => {
-                        Play.set-input-setting(key, value);
-                    }
-                }
-            }
-        }
-    }
-    if Data.question != "": DeleteQuestion {
-        text: Data.question;
-        answer(yes) => { Data.answer(yes); }
-    }
-}
+import { Theme } from "../theme.slint";
+import { Icon, Icons } from "../icons.slint";
+import { Button, FieldExit, KeyFocus, PlotPath, SelectableText, TextField } from "../widgets.slint";
+import { PropList } from "../props.slint";
+import { Data, Play, BlockRow, ItemRow } from "../state.slint";
+import { DeleteQuestion } from "../delete-question.slint";
+import { ValueTree } from "../value-tree.slint";
+import { SidePanel } from "../side-panel.slint";
+import { EmptyHint, GlyphButton } from "parts.slint";
 
 component Block inherits Rectangle {
     in property <BlockRow> block;
@@ -460,8 +367,9 @@ component BlockEditor inherits Rectangle {
     in property <string> empty-text;
     callback select(index: int);
 
-    property <int> side: Play.picking ? 3 : self.adding ? 1 : Play.block-title != "" ? 2 : 0;
-    property <bool> adding;
+    property <int> side: Play.picking ? 3 : Play.block-title != "" ? 2 : 0;
+    property <length> windows-width;
+    property <length> hint-height;
     property <bool> wiring;
     property <int> wire-from: -1;
     property <length> wire-x1;
@@ -479,24 +387,24 @@ component BlockEditor inherits Rectangle {
         Play.selection-changed();
     }
 
-    Rectangle {
+    if root.items.length == 0: EmptyHint {
         x: 10px;
         y: 6px;
+        width: parent.width - 20px;
+        text: root.empty-text;
+        init => { root.hint-height = self.height; }
+        changed height => { root.hint-height = self.height; }
+    }
+
+    Rectangle {
+        x: 10px;
+        y: root.items.length == 0 ? root.hint-height + 16px : 6px;
         width: parent.width - 20px;
         height: 62px;
         background: Theme.panel;
         border-radius: Theme.radius;
-        property <length> windows-width: root.kind == 1 ? windows-item.width + 8px : 0px;
-        property <length> file-x: add-item.x - 8px - self.windows-width - Math.max(import-item.width, export-item.width);
-        if root.items.length == 0: SelectableText {
-            x: 12px;
-            width: parent.file-x - 22px;
-            text: root.empty-text;
-            font-size: 12px;
-            color: Theme.text-dim;
-            vertical-alignment: center;
-            wrap: word-wrap;
-        }
+        property <length> last-x: self.width - 10px - Math.max(delete-item.width, root.windows-width);
+        property <length> file-x: self.last-x - 8px - Math.max(import-item.width, export-item.width);
         item-strip := Flickable {
             property <length> tile-width: Math.clamp(self.width / Math.max(1, root.items.length) - 6px, 150px, 300px);
             x: 6px;
@@ -520,7 +428,6 @@ component BlockEditor inherits Rectangle {
                 accessible-item-selectable: true;
                 accessible-item-selected: index == root.selected;
                 accessible-action-default => {
-                    root.adding = false;
                     root.select(index);
                 }
                 Text {
@@ -547,7 +454,6 @@ component BlockEditor inherits Rectangle {
 
                 tile-touch := TouchArea {
                     clicked => {
-                        root.adding = false;
                         root.select(index);
                     }
                 }
@@ -556,7 +462,6 @@ component BlockEditor inherits Rectangle {
                     ring-gap: -3px;
                     ring-radius: 4px;
                     activate => {
-                        root.adding = false;
                         root.select(index);
                     }
                 }
@@ -568,10 +473,7 @@ component BlockEditor inherits Rectangle {
             y: 6px;
             // i18n: button: reads something from a file
             text: @tr("Import…");
-            clicked => {
-                root.adding = false;
-                Play.import-item(root.kind);
-            }
+            clicked => { Play.import-item(root.kind); }
         }
 
         export-item := Button {
@@ -580,45 +482,26 @@ component BlockEditor inherits Rectangle {
             // i18n: button: writes something to a file
             text: @tr("Export…");
             enabled: root.items.length > 0;
-            clicked => {
-                root.adding = false;
-                Play.export-item(root.kind);
-            }
-        }
-
-        windows-item := Button {
-            x: add-item.x - 8px - self.width;
-            y: 33px;
-            visible: root.kind == 1;
-            // i18n: button: writes the virtual sensor to a file the Windows software reads; the Windows software is the device maker's own program
-            text: @tr("Export for the Windows Software…");
-            enabled: root.kind == 1 && root.items.length > 0;
-            clicked => {
-                root.adding = false;
-                Play.export-sensor-file();
-            }
-        }
-
-        add-item := Button {
-            x: parent.width - 98px;
-            y: 6px;
-            // i18n: button: makes a new virtual sensor or a new output action
-            text: @tr("Add");
-            clicked => {
-                root.adding = false;
-                Play.add-item(root.kind);
-            }
+            clicked => { Play.export-item(root.kind); }
         }
 
         delete-item := Button {
-            x: parent.width - 98px;
-            y: 33px;
+            x: parent.last-x;
+            y: 6px;
             text: @tr("Delete");
             enabled: root.items.length > 0;
-            clicked => {
-                root.adding = false;
-                Play.delete-item(root.kind);
-            }
+            clicked => { Play.delete-item(root.kind); }
+        }
+
+        if root.kind == 1: windows-item := Button {
+            x: parent.last-x;
+            y: 33px;
+            // i18n: button: writes the virtual sensor to a file the Windows software reads; the Windows software is the device maker's own program
+            text: @tr("Export for the Windows Software…");
+            enabled: root.items.length > 0;
+            init => { root.windows-width = self.width; }
+            changed width => { root.windows-width = self.width; }
+            clicked => { Play.export-sensor-file(); }
         }
     }
 
@@ -638,7 +521,6 @@ component BlockEditor inherits Rectangle {
 
             TouchArea {
                 clicked => {
-                    root.adding = false;
                     root.wire-from = -1;
                     Play.select-block(-1);
                 }
@@ -764,9 +646,9 @@ component BlockEditor inherits Rectangle {
             glyph-size: 17px;
             // i18n: a screen reader's name for the round + above the blocks, which shows the kinds of blocks to add
             label: @tr("Add a Block");
+            takes-focus: true;
             clicked => {
-                Play.select-block(-1);
-                root.adding = !root.adding;
+                chooser.show();
             }
         }
 
@@ -805,88 +687,6 @@ component BlockEditor inherits Rectangle {
         border-radius: Theme.radius;
         clip: true;
 
-        if root.side == 1: Flickable {
-            interactive: false;
-            content-height: kinds.preferred-height + 12px;
-            kinds := VerticalLayout {
-                padding: 10px;
-                spacing: 4px;
-                alignment: start;
-                for entry[index] in Play.block-kinds: VerticalLayout {
-                    spacing: 4px;
-                    if entry.group != "": SelectableText {
-                        text: entry.group;
-                        font-size: 13px;
-                        font-weight: 600;
-                        color: Theme.text;
-                        height: 24px;
-                        vertical-alignment: bottom;
-                    }
-                    kind-entry := Rectangle {
-                        height: 26px + description.preferred-height;
-                        border-radius: 3px;
-                        background: entry-touch.has-hover ? Theme.tile-hover : Theme.tile;
-                        accessible-role: button;
-                        accessible-label: entry.title;
-                        accessible-description: entry.description;
-                        accessible-action-default => {
-                            root.adding = false;
-                            Play.add-block(index);
-                        }
-                        Rectangle {
-                            x: 6px;
-                            y: 5px;
-                            width: 96px;
-                            height: 18px;
-                            border-radius: 3px;
-                            background: entry.colour;
-                            Text {
-                                text: entry.symbol;
-                                font-size: 10px;
-                                color: white;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                                accessible-role: none;
-                            }
-                        }
-
-                        Text {
-                            x: 110px;
-                            y: 5px;
-                            text: entry.title;
-                            font-size: 12px;
-                            color: Theme.text;
-                            accessible-role: none;
-                        }
-
-                        description := Text {
-                            x: 8px;
-                            y: 24px;
-                            width: parent.width - 16px;
-                            text: entry.description;
-                            font-size: 10px;
-                            color: Theme.text-dim;
-                            wrap: word-wrap;
-                            accessible-role: none;
-                        }
-
-                        entry-touch := TouchArea {
-                            clicked => {
-                                root.adding = false;
-                                Play.add-block(index);
-                            }
-                        }
-
-                        KeyFocus {
-                            activate => {
-                                root.adding = false;
-                                Play.add-block(index);
-                            }
-                        }
-                    }
-                }
-            }
-        }
         if root.side == 2: VerticalLayout {
             padding: 12px;
             spacing: 6px;
@@ -941,6 +741,102 @@ component BlockEditor inherits Rectangle {
             }
         }
     }
+
+    chooser := PopupWindow {
+        x: -root.absolute-position.x;
+        y: 0px;
+        width: root.absolute-position.x + root.width;
+        height: root.height;
+        close-policy: close-on-click-outside;
+        forward-focus: chooser-panel;
+        chooser-panel := SidePanel {
+            room: root.width;
+            title: @tr("Choose a Function");
+            back => { chooser.close(); }
+            Flickable {
+                interactive: false;
+                content-height: kinds.preferred-height + 12px;
+                kinds := VerticalLayout {
+                    padding: 12px;
+                    spacing: 4px;
+                    alignment: start;
+                    for entry[index] in Play.block-kinds: VerticalLayout {
+                        spacing: 4px;
+                        if entry.group != "": SelectableText {
+                            text: entry.group;
+                            font-size: 13px;
+                            font-weight: 600;
+                            color: Theme.text;
+                            height: 24px;
+                            vertical-alignment: bottom;
+                        }
+                        kind-entry := Rectangle {
+                            height: 26px + description.preferred-height;
+                            border-radius: 3px;
+                            background: entry-touch.has-hover ? Theme.tile-hover : Theme.field;
+                            accessible-role: button;
+                            accessible-label: entry.title;
+                            accessible-description: entry.description;
+                            accessible-action-default => {
+                                    chooser.close();
+                                    Play.add-block(index);
+                            }
+                            Rectangle {
+                                x: 6px;
+                                y: 5px;
+                                width: 96px;
+                                height: 18px;
+                                border-radius: 3px;
+                                background: entry.colour;
+                                Text {
+                                    text: entry.symbol;
+                                    font-size: 10px;
+                                    color: white;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                    accessible-role: none;
+                                }
+                            }
+
+                            Text {
+                                x: 110px;
+                                y: 5px;
+                                text: entry.title;
+                                font-size: 12px;
+                                color: Theme.text;
+                                accessible-role: none;
+                            }
+
+                            description := Text {
+                                x: 8px;
+                                y: 24px;
+                                width: parent.width - 16px;
+                                text: entry.description;
+                                font-size: 10px;
+                                color: Theme.text-dim;
+                                wrap: word-wrap;
+                                accessible-role: none;
+                            }
+
+                            entry-touch := TouchArea {
+                                clicked => {
+                                            chooser.close();
+                                    Play.add-block(index);
+                                }
+                            }
+
+                            KeyFocus {
+                                activate => {
+                                            chooser.close();
+                                    Play.add-block(index);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 export component VirtualSensorsPage inherits Rectangle {
@@ -948,7 +844,7 @@ export component VirtualSensorsPage inherits Rectangle {
         kind: 1;
         items: Play.sensors;
         selected: Play.selected-sensor;
-        empty-text: @tr("A virtual sensor is a value worked out from other values by blocks you wire together. Press Add to make one.");
+        empty-text: @tr("No virtual sensors yet.\nA virtual sensor is a value worked out from other values by blocks you wire together. Press + at the top right to make one.");
         select(index) => {
             Play.selected-sensor = index;
             Play.selection-changed();
@@ -965,250 +861,10 @@ export component OutputActionsPage inherits Rectangle {
         kind: 2;
         items: Play.actions;
         selected: Play.selected-action;
-        empty-text: @tr("An output action does something when its blocks say so: play a sound, notify you, switch a profile, start a program, send a message. Press Add to make one.");
+        empty-text: @tr("No output actions yet.\nAn output action does something when its blocks say so: play a sound, notify you, switch a profile, start a program, send a message. Press + at the top right to make one.");
         select(index) => {
             Play.selected-action = index;
             Play.selection-changed();
-        }
-    }
-}
-
-export component GlobalProfilesPage inherits Rectangle {
-    clip: true;
-    init => {
-        Play.profile-selected();
-    }
-
-    VerticalLayout {
-        padding: 10px;
-        padding-top: 6px;
-        spacing: 10px;
-
-        if Play.profile-status != "": Notice {
-            text: Play.profile-status;
-        }
-
-        Rectangle {
-            property <int> columns: Math.max(1, Math.floor((self.width - 24px + 8px) / 158px));
-            property <int> tile-rows: Math.ceil(Play.profiles.length / self.columns);
-            property <length> tiles-height: self.tile-rows * 42px;
-            height: Math.min(94px + self.tiles-height + profile-list.needed, root.height * 0.64);
-            background: Theme.panel;
-            border-radius: Theme.radius;
-            SelectableText {
-                x: 12px;
-                y: 8px;
-                width: self.preferred-width;
-                height: self.preferred-height;
-                text: @tr("Profile Settings");
-                font-size: 14px;
-                color: Theme.text;
-            }
-
-            for profile[index] in Play.profiles: profile-button := Rectangle {
-                x: 12px + Math.mod(index, parent.columns) * 158px;
-                y: 36px + Math.floor(index / parent.columns) * 42px;
-                width: 150px;
-                height: 34px;
-                border-radius: 4px;
-                background: profile.colour;
-                border-width: Play.selected-profile == index ? 2px : 0px;
-                border-color: Theme.bright;
-                opacity: profile-touch.has-hover ? 0.85 : 1;
-                accessible-role: list-item;
-                accessible-label: "\{index + 1} \{profile.name}";
-                // i18n: read out for the global profile that is active now
-                accessible-description: Play.active-profile == index + 1 ? @tr("Active now") : "";
-                accessible-item-selectable: true;
-                accessible-item-selected: Play.selected-profile == index;
-                accessible-action-default => {
-                    Play.selected-profile = index;
-                    Play.profile-selected();
-                }
-                Rectangle {
-                    x: 8px;
-                    y: 6px;
-                    width: 22px;
-                    height: 22px;
-                    border-radius: 11px;
-                    border-width: 2px;
-                    border-color: white;
-                    Text {
-                        text: "\{index + 1}";
-                        font-size: 12px;
-                        color: white;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-                }
-
-                if profile.icon != "": Icon {
-                    x: 36px;
-                    y: 7px;
-                    width: 20px;
-                    height: 20px;
-                    icon: profile.icon;
-                    colour: white;
-                }
-                Text {
-                    x: profile.icon != "" ? 62px : 38px;
-                    width: parent.width - self.x - 24px;
-                    text: profile.name;
-                    font-size: 13px;
-                    color: white;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
-
-                if Play.active-profile == index + 1: Rectangle {
-                    x: parent.width - 20px;
-                    y: 12px;
-                    width: 10px;
-                    height: 10px;
-                    border-radius: 5px;
-                    background: white;
-                }
-                profile-touch := TouchArea {
-                    clicked => {
-                        Play.selected-profile = index;
-                        Play.profile-selected();
-                    }
-                }
-
-                KeyFocus {
-                    ring-radius: 4px;
-                    activate => {
-                        Play.selected-profile = index;
-                        Play.profile-selected();
-                    }
-                }
-            }
-            switch-profile := Button {
-                x: 12px;
-                y: 36px + parent.tiles-height + 2px;
-                text: Play.active-profile == Play.selected-profile + 1 ? @tr("Load It Again") : @tr("Make It the Active Profile");
-                enabled: !Play.profiles-automatic;
-                clicked => {
-                    Play.switch-global(Play.selected-profile + 1);
-                }
-            }
-            if Play.profiles-automatic: Text {
-                x: switch-profile.x + switch-profile.width + 10px;
-                y: switch-profile.y;
-                width: parent.width - self.x - 12px;
-                height: switch-profile.height;
-                text: @tr("The rules choose the profile while they switch profiles.");
-                font-size: 11px;
-                color: Theme.text-dim;
-                vertical-alignment: center;
-                overflow: elide;
-            }
-
-            profile-list := PropList {
-                x: 12px;
-                y: 82px + parent.tiles-height;
-                width: Math.min(640px, parent.width - 24px);
-                height: parent.height - self.y - 8px;
-                settings: Play.profile-settings;
-                label-width: 240px;
-                set(key, value) => {
-                    Play.set-profile-setting(key, value);
-                }
-            }
-        }
-
-        Rectangle {
-            background: Theme.panel;
-            border-radius: Theme.radius;
-            SelectableText {
-                x: 12px;
-                y: 8px;
-                width: self.preferred-width;
-                height: self.preferred-height;
-                // i18n: heading: the conditions that make a global profile the active one
-                text: @tr("Rules");
-                font-size: 14px;
-                color: Theme.text;
-            }
-
-            if !Play.picking: PropList {
-                x: 12px;
-                y: 34px;
-                width: Math.min(760px, parent.width - 24px);
-                height: parent.height - 42px;
-                settings: Play.rule-settings;
-                label-width: 150px;
-                set(key, value) => {
-                    Play.set-rule-setting(key, value);
-                }
-            }
-            if Play.picking: VerticalLayout {
-                x: 12px;
-                y: 34px;
-                width: Math.min(560px, parent.width - 24px);
-                height: parent.height - 42px;
-                spacing: 6px;
-                HorizontalLayout {
-                    SelectableText {
-                        text: @tr("Choose the value the condition looks at");
-                        font-size: 12px;
-                        color: Theme.text;
-                        vertical-alignment: center;
-                    }
-
-                    Button {
-                        // i18n: button: closes the list of values without choosing another one
-                        text: @tr("Keep It");
-                        clicked => {
-                            Play.picking = false;
-                        }
-                    }
-                }
-
-                ValueTree {
-                    mode: 7;
-                }
-            }
-        }
-    }
-    if Data.question != "": DeleteQuestion {
-        text: Data.question;
-        answer(yes) => { Data.answer(yes); }
-    }
-}
-
-export component HotkeysPage inherits Rectangle {
-    clip: true;
-
-    VerticalLayout {
-        padding: 10px;
-        padding-top: 6px;
-        spacing: 10px;
-
-        Rectangle {
-            background: Theme.panel;
-            border-radius: Theme.radius;
-            SelectableText {
-                x: 12px;
-                y: 8px;
-                width: self.preferred-width;
-                height: self.preferred-height;
-                text: @tr("Hotkeys");
-                font-size: 14px;
-                color: Theme.text;
-            }
-
-            PropList {
-                x: 12px;
-                y: 34px;
-                width: Math.min(760px, parent.width - 24px);
-                height: parent.height - 42px;
-                settings: Play.hotkey-settings;
-                label-width: 170px;
-                set(key, value) => {
-                    Play.set-hotkey-setting(key, value);
-                }
-            }
         }
     }
 }

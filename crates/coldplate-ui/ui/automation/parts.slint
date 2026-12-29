@@ -1,0 +1,240 @@
+import { Theme } from "../theme.slint";
+import { Icon, Icons } from "../icons.slint";
+import { FocusRing, KeyFocus, ListKeys, Press, PressArea, SelectableText } from "../widgets.slint";
+import { ItemRow } from "../state.slint";
+
+export component GlyphButton inherits Rectangle {
+    in property <string> glyph;
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <bool> danger;
+    in property <brush> idle: Theme.tile;
+    in property <length> glyph-size: 16px;
+    in property <bool> takes-focus;
+    callback clicked;
+    border-radius: 3px;
+    opacity: root.enabled ? 1 : 0.4;
+    background: !touch.has-hover ? root.idle : root.danger ? Theme.danger-hover : Theme.selection;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        root.clicked();
+    }
+    Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: root.glyph-size;
+        height: root.glyph-size;
+        icon: root.glyph;
+        colour: touch.has-hover && !root.danger ? Theme.selection-text : Theme.text;
+    }
+
+    touch := TouchArea {
+        clicked => {
+            if root.takes-focus { keys.focus(); }
+            root.clicked();
+        }
+    }
+
+    keys := KeyFocus {
+        ring-radius: root.border-radius;
+        activate => {
+            root.clicked();
+        }
+    }
+}
+
+export component ItemList inherits Rectangle {
+    in property <string> title;
+    in property <[ItemRow]> items;
+    in property <int> selected;
+    in property <string> delete-label;
+    callback select(index: int);
+    callback delete();
+    width: 250px;
+    background: Theme.panel;
+    border-radius: Theme.radius;
+    clip: true;
+    accessible-role: groupbox;
+    accessible-label: root.title;
+
+    Rectangle {
+        y: 0px;
+        height: 30px;
+        background: Theme.panel-header;
+        SelectableText {
+            x: 12px;
+            width: self.preferred-width;
+            height: parent.height;
+            text: root.title;
+            font-size: 14px;
+            color: Theme.text;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+
+        delete-item := GlyphButton {
+            x: parent.width - 30px;
+            y: 4px;
+            width: 22px;
+            height: 22px;
+            glyph: Icons.close;
+            glyph-size: 15px;
+            danger: true;
+            label: root.delete-label;
+            enabled: root.selected >= 0 && root.selected < root.items.length;
+            clicked => {
+                root.delete();
+            }
+        }
+    }
+
+    Rectangle {
+        y: 34px;
+        height: parent.height - 38px;
+        accessible-role: list;
+        accessible-label: root.title;
+        accessible-delegate-focus: Math.max(0, item-keys.cursor);
+        item-flick := Flickable {
+            interactive: false;
+            content-height: root.items.length * 46px;
+            for item[index] in root.items: item-row := Rectangle {
+                y: index * 46px;
+                height: 44px;
+                background: index == root.selected ? Theme.nav-selected : row-touch.has-hover ? Theme.row-hover : transparent;
+                accessible-role: list-item;
+                accessible-label: item.name;
+                accessible-description: item.active ? item.detail : item.detail == "" ? @tr("Switched off")
+                    // i18n: read out for an entry of a list that is switched off; {} is what the entry shows below its name
+                    : @tr("{}, switched off", item.detail);
+                accessible-item-selectable: true;
+                accessible-item-selected: index == root.selected;
+                accessible-action-default => {
+                    root.select(index);
+                }
+                Rectangle {
+                    x: 0px;
+                    width: 3px;
+                    background: index == root.selected ? Theme.selection-line : transparent;
+                }
+
+                property <length> text-x: item.icon != "" ? 44px : 12px;
+                if item.icon != "": Icon {
+                    x: 12px;
+                    y: 10px;
+                    width: 24px;
+                    height: 24px;
+                    icon: item.icon;
+                    colour: item.active ? Theme.text : Theme.text-dim;
+                }
+                Text {
+                    x: parent.text-x;
+                    y: 5px;
+                    width: parent.width - self.x - 12px;
+                    text: item.name;
+                    font-size: 13px;
+                    color: item.active ? Theme.text : Theme.text-dim;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+
+                Text {
+                    x: parent.text-x;
+                    y: 24px;
+                    width: parent.width - self.x - 12px;
+                    text: item.detail;
+                    font-size: 11px;
+                    color: Theme.text-dim;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+
+                row-touch := TouchArea {
+                    clicked => {
+                        root.select(index);
+                    }
+                }
+
+                if item-keys.keyboard && index == item-keys.cursor: FocusRing {
+                    gap: -2px;
+                }
+            }
+        }
+
+        item-keys := ListKeys {
+            count: root.items.length;
+            selected: root.selected;
+            follow: true;
+            row-height: 46px;
+            view-height: item-flick.height;
+            viewport-y <=> item-flick.content-y;
+            chosen(index) => {
+                root.select(index);
+            }
+        }
+    }
+}
+
+export component EmptyHint inherits Rectangle {
+    in property <string> text;
+    height: hint.preferred-height + 20px;
+    background: Theme.panel;
+    border-radius: Theme.radius;
+    hint := SelectableText {
+        x: 12px;
+        y: 10px;
+        width: root.width - 24px;
+        height: self.preferred-height;
+        text: root.text;
+        font-size: 12px;
+        color: Theme.text;
+        wrap: word-wrap;
+    }
+}
+
+export component TitleAdd inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    callback clicked;
+    width: row.preferred-width + 12px;
+    height: 26px;
+    border-radius: 3px;
+    background: touch.has-hover ? Theme.tile-hover : transparent;
+    opacity: root.enabled ? 1 : 0.4;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        if root.enabled { root.clicked(); }
+    }
+    row := HorizontalLayout {
+        x: 6px;
+        width: self.preferred-width;
+        spacing: 6px;
+        Text {
+            // i18n: button at the top right of a page: makes a new entry there
+            text: @tr("Add");
+            font-size: 15px;
+            color: Theme.text;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        Icon {
+            width: 24px;
+            icon: Icons.plus-circle;
+        }
+    }
+    touch := PressArea {
+        enabled: root.enabled;
+        pointer-event(event) => {
+            Press.held = event.kind == PointerEventKind.down;
+            if event.kind == PointerEventKind.down { keys.focus(); }
+        }
+        landed => { root.clicked(); }
+    }
+    keys := KeyFocus {
+        enabled: root.enabled;
+        activate => { root.clicked(); }
+    }
+}

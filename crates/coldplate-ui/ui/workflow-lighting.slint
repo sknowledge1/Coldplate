@@ -1,8 +1,10 @@
 import { LedBar, PropRow, QuadroLight } from "state.slint";
-import { Button, DialogKeys, FieldExit, FocusRing, IconButton, KeyFocus, ListKeys, NumberField, Numbers, Panel, SelectableText, Slider, TextField, Toggle } from "widgets.slint";
+import { Button, FieldExit, FocusRing, IconButton, KeyFocus, ListKeys, NumberField, Numbers, Panel, SelectableText, Slider, TextField, Toggle } from "widgets.slint";
 import { Icons } from "icons.slint";
 import { ColourEditor } from "colour-editor.slint";
 import { Picker, PropList } from "props.slint";
+import { PageArea, SidePanel } from "side-panel.slint";
+export { PageArea }
 import { Theme } from "theme.slint";
 
 component Label inherits SelectableText {
@@ -440,13 +442,6 @@ export component Swatches inherits HorizontalLayout {
     }
 }
 
-export struct PageArea {
-    left: length,
-    right: length,
-    top: length,
-    bottom: length,
-}
-
 component Sample inherits HorizontalLayout {
     in property <[color]> pixels;
     spacing: 2px;
@@ -454,46 +449,6 @@ component Sample inherits HorizontalLayout {
         height: self.width;
         background: pixel;
         border-radius: 2px;
-    }
-}
-
-component SidePanel inherits DialogKeys {
-    in property <length> room;
-    in property <string> title;
-    callback back();
-    cancel => { root.back(); }
-    Rectangle {
-        background: Theme.shadow;
-        TouchArea {
-            clicked => { root.back(); }
-        }
-    }
-    Rectangle {
-        x: parent.width - self.width;
-        width: min(root.room, 450px);
-        background: Theme.popup;
-        TouchArea { }
-        VerticalLayout {
-            Rectangle {
-                height: 44px;
-                background: Theme.panel-header;
-                IconButton {
-                    x: 12px;
-                    width: 24px;
-                    height: 24px;
-                    icon: Icons.chevron-right;
-                    label: @tr("Back");
-                    clicked => { root.back(); }
-                }
-                Label {
-                    x: 48px;
-                    width: parent.width - 60px;
-                    text: root.title;
-                    font-size: 16px;
-                }
-            }
-            @children
-        }
     }
 }
 
@@ -731,7 +686,7 @@ export component ColourPanel inherits Rectangle {
                     y: editor.y + editor.height + 14px;
                     width: 32px;
                     height: 32px;
-                    icon: "M 2 12 A 10 10 0 1 1 22 12 A 10 10 0 1 1 2 12 Z M 10.5 17 L 18 9.5 L 16.5 8 L 10.5 14 L 7.5 11 L 6 12.5 Z";
+                    icon: Icons.tick-circle;
                     label: @tr("Keep the Colour");
                     takes-focus: true;
                     clicked => { root.leave(); }

@@ -170,9 +170,8 @@ impl Controller {
             rows.push(test);
             rows.push(button_row(&key("remove"), &tr("Remove This Hotkey")));
         }
-        rows.push(heading_row(""));
-        rows.push(button_row("hotkey-add", &tr("Add a Hotkey")));
         if !self.play.hotkeys.is_empty() {
+            rows.push(heading_row(""));
             rows.push(button_row(
                 "hotkey-bind",
                 &tr("Ask the Desktop for These Keys"),
@@ -197,9 +196,9 @@ impl Controller {
         )));
         sync_props(&self.play.hotkey_settings, rows);
         if let Some(window) = self.window.upgrade() {
-            window
-                .global::<Play>()
-                .set_switch_command(format!("{own} --switch-profile").into());
+            let play = window.global::<Play>();
+            play.set_hotkey_count(self.play.hotkeys.len() as i32);
+            play.set_switch_command(format!("{own} --switch-profile").into());
         }
     }
 
@@ -291,5 +290,11 @@ impl Controller {
         let hotkeys = hotkeys.clone();
         self.send(Request::SetHotkeys { hotkeys }, Awaiting::Play);
         self.refresh_hotkeys();
+        if key == "hotkey-add"
+            && let Some(window) = self.window.upgrade()
+        {
+            let play = window.global::<Play>();
+            play.set_hotkeys_added(play.get_hotkeys_added().wrapping_add(1));
+        }
     }
 }
