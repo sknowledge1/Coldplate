@@ -26,12 +26,11 @@ const UNIT_DECILITRES_PER_HOUR: u8 = 0x0C;
 
 const PUMP_RPM_OFFSET: usize = 101;
 const FLOW_OFFSET: usize = 111;
-const TEMPERATURE_1_OFFSET: usize = 265;
+const DAILY_PUMP_SECONDS_OFFSET: usize = 265;
 const RAW_PRESSURE_OFFSETS: [usize; 2] = [275, 279];
 const PRESSURE_AVERAGE_OFFSET: usize = 281;
 const AIR_CORRECTION_OFFSET: usize = 283;
 const PRESSURE_OFFSET: usize = 285;
-const TEMPERATURE_2_OFFSET: usize = 287;
 const PRESSURE_MIN_OFFSET: usize = 291;
 const PRESSURE_TARGET_OFFSET: usize = 293;
 const PRESSURE_MAX_OFFSET: usize = 295;
@@ -39,6 +38,7 @@ const PRESSURE_CHANGE_OFFSET: usize = 305;
 const VOLUME_CHANGE_OFFSET: usize = 307;
 const RESERVOIR_FILLED_OFFSET: usize = 311;
 const RESERVOIR_VOLUME_OFFSET: usize = 313;
+const FILL_LEVEL_OFFSET: usize = 315;
 
 const NO_VALUE: u16 = 0x7FFF;
 
@@ -55,23 +55,17 @@ pub struct Status {
     pub pressure_max_decimillibar: i16,
     pub pressure_change_decimillibar_per_minute: i16,
     pub volume_change_millilitres_per_hour: i16,
-    pub temperatures_centidegrees: [Option<i16>; 2],
+    pub daily_pump_seconds: u16,
     pub pump_rpm: Option<u16>,
     pub flow_decilitres_per_hour: Option<u16>,
     pub reservoir_filled_millilitres: u16,
     pub reservoir_volume_millilitres: u16,
+    pub fill_centipercent: Option<u16>,
 }
 
 impl Status {
     pub fn serial_number(&self) -> String {
         format!("{:05}-{:05}", self.serial.0, self.serial.1)
-    }
-
-    pub fn fill_centipercent(&self) -> Option<u16> {
-        let filled = u32::from(self.reservoir_filled_millilitres);
-        let capacity = u32::from(self.reservoir_volume_millilitres);
-        (capacity > 0 && filled <= capacity)
-            .then(|| ((filled * 10_000 + capacity / 2) / capacity) as u16)
     }
 
     pub fn parse(report: &[u8]) -> Result<Self, ReportError> {
@@ -91,12 +85,14 @@ impl Status {
             pressure_max_decimillibar: i16_at(PRESSURE_MAX_OFFSET),
             pressure_change_decimillibar_per_minute: i16_at(PRESSURE_CHANGE_OFFSET),
             volume_change_millilitres_per_hour: i16_at(VOLUME_CHANGE_OFFSET),
-            temperatures_centidegrees: [TEMPERATURE_1_OFFSET, TEMPERATURE_2_OFFSET]
-                .map(|offset| given(offset).map(|raw| raw as i16)),
+            daily_pump_seconds: u16_at(DAILY_PUMP_SECONDS_OFFSET),
             pump_rpm: given(PUMP_RPM_OFFSET),
             flow_decilitres_per_hour: given(FLOW_OFFSET),
             reservoir_filled_millilitres: u16_at(RESERVOIR_FILLED_OFFSET),
             reservoir_volume_millilitres: u16_at(RESERVOIR_VOLUME_OFFSET),
+            fill_centipercent: (report.len() >= FILL_LEVEL_OFFSET + 2)
+                .then(|| u16_at(FILL_LEVEL_OFFSET))
+                .filter(|&level| level <= 10_000),
         })
     }
 }
@@ -164,6 +160,36 @@ mod tests {
             feed_packet(Some(2400), Some(1505)).unwrap()[..],
             expected[..]
         );
+    }
+
+    #[test]
+    fn the_device_reports_its_fill_level_and_daily_pump_time() {
+        // firmware 1022, issue 68
+        let mut report = [0u8; 837];
+        report[0] = STATUS_REPORT_ID;
+        report[287..289].copy_from_slice(&1u16.to_be_bytes());
+        report[311..317].copy_from_slice(&[0x00, 0xAE, 0x01, 0xD6, 0x0C, 0x51]);
+        let status = Status::parse(&report).unwrap();
+        assert_eq!(status.reservoir_filled_millilitres, 174);
+        assert_eq!(status.reservoir_volume_millilitres, 470);
+        assert_eq!(status.fill_centipercent, Some(3153));
+        assert_eq!(status.daily_pump_seconds, 0);
+
+        report[265..267].copy_from_slice(&2837u16.to_be_bytes());
+        assert_eq!(Status::parse(&report).unwrap().daily_pump_seconds, 2837);
+        for (level, expected) in [
+            (0, Some(0)),
+            (10_000, Some(10_000)),
+            (10_001, None),
+            (NO_VALUE, None),
+        ] {
+            report[315..317].copy_from_slice(&level.to_be_bytes());
+            assert_eq!(Status::parse(&report).unwrap().fill_centipercent, expected);
+        }
+        for length in [STATUS_REPORT_MIN_LEN, FILL_LEVEL_OFFSET + 1] {
+            let short = Status::parse(&report[..length]).unwrap();
+            assert_eq!(short.fill_centipercent, None);
+        }
     }
 
     #[test]
