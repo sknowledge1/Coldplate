@@ -1,8 +1,9 @@
 use coldplate_ipc::aquaero::{
-    AssignmentChange, AssignmentEdit, Control, ControllerChange, ControllerEdit, PointChange,
-    PointEdit, PointField, PresetChange, PresetEdit, SharedAssignmentChange, SharedAssignmentEdit,
-    SharedPointChange, SharedPointEdit, SharedPresetChange, SharedPresetEdit, SharedTargetChange,
-    SharedTargetEdit, Snapshot, TargetChange, TargetEdit, control_id, source_name,
+    AssignmentChange, AssignmentEdit, Control, ControllerChange, ControllerEdit, Controllers,
+    Output, PointChange, PointEdit, PointField, PresetChange, PresetEdit, SharedAssignmentChange,
+    SharedAssignmentEdit, SharedPointChange, SharedPointEdit, SharedPresetChange, SharedPresetEdit,
+    SharedTargetChange, SharedTargetEdit, Snapshot, TargetChange, TargetEdit, control_id,
+    source_name,
 };
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Event, Request};
@@ -70,6 +71,13 @@ impl Change {
     }
 }
 
+#[derive(PartialEq)]
+pub struct Stored {
+    outputs: [Output; OUTPUT_COUNT],
+    controllers: Option<Box<Controllers>>,
+    revision: Option<u64>,
+}
+
 #[derive(Default)]
 pub struct Held(pub Option<Box<Snapshot>>);
 
@@ -128,7 +136,20 @@ fn group_names((outputs, slots): Group, but: usize) -> Vec<String> {
     local.chain(bus).collect()
 }
 
+fn drives_several(snapshot: &Snapshot, control: Control) -> bool {
+    let local = snapshot.outputs.iter().filter(|o| o.control == control);
+    local.count() > 1 || snapshot.aquabus_followers(control).contains(&true)
+}
+
 impl Held {
+    pub fn stored(&self) -> Option<Stored> {
+        self.0.as_deref().map(|snapshot| Stored {
+            outputs: snapshot.outputs,
+            controllers: snapshot.controllers.clone(),
+            revision: snapshot.revision,
+        })
+    }
+
     pub fn take(&mut self, event: &Event) -> Result<(), String> {
         if let Event::AquaeroSettings { result, .. } = event {
             self.0 = Some(result.as_ref().map_err(Clone::clone)?.clone());
@@ -149,45 +170,44 @@ impl Held {
             .and_then(|index| snapshot.outputs.get(index))
             .ok_or_else(|| trf("There is no fan {0}.", &[fan]))?
             .control;
+        let several = drives_several(snapshot, control);
         Ok(match (ask, control) {
             (Ask::Fan { key, value, .. }, Control::Preset { number, .. }) if key == "power" => {
                 let hundredths = u16::try_from(*value).map_err(|_| not_here())?;
-                match snapshot.preset_output(number) {
-                    Ok(output) => Change::Preset(PresetChange {
-                        output,
+                if several {
+                    let (outputs, aquabus) = snapshot.shared_preset_group(number)?;
+                    Change::SharedPreset(SharedPresetChange {
+                        outputs,
                         preset: number,
                         hundredths,
-                    }),
-                    Err(_) => {
-                        let (outputs, aquabus) = snapshot.shared_preset_group(number)?;
-                        Change::SharedPreset(SharedPresetChange {
-                            outputs,
-                            preset: number,
-                            hundredths,
-                            aquabus,
-                        })
-                    }
+                        aquabus,
+                    })
+                } else {
+                    Change::Preset(PresetChange {
+                        output: snapshot.preset_output(number)?,
+                        preset: number,
+                        hundredths,
+                    })
                 }
             }
             (Ask::Fan { key, value, .. }, Control::Pid { number, .. })
                 if key == "target-temperature" =>
             {
                 let hundredths = i16::try_from(*value).map_err(|_| not_here())?;
-                match snapshot.target_output(number) {
-                    Ok(output) => Change::Target(TargetChange {
-                        output,
+                if several {
+                    let (outputs, aquabus) = snapshot.shared_target_group(number)?;
+                    Change::SharedTarget(SharedTargetChange {
+                        outputs,
                         pid: number,
                         hundredths,
-                    }),
-                    Err(_) => {
-                        let (outputs, aquabus) = snapshot.shared_target_group(number)?;
-                        Change::SharedTarget(SharedTargetChange {
-                            outputs,
-                            pid: number,
-                            hundredths,
-                            aquabus,
-                        })
-                    }
+                        aquabus,
+                    })
+                } else {
+                    Change::Target(TargetChange {
+                        output: snapshot.target_output(number)?,
+                        pid: number,
+                        hundredths,
+                    })
                 }
             }
             (
@@ -210,29 +230,28 @@ impl Held {
                 };
                 let hundredths = u16::try_from(value).map_err(|_| not_here())?;
                 let point = u16::from(*point) + 1;
-                match snapshot.curve_output(number) {
-                    Ok(output) => Change::Point(
+                if several {
+                    let (outputs, aquabus) = snapshot.shared_curve_group(number)?;
+                    Change::SharedPoint(
+                        field,
+                        SharedPointChange {
+                            outputs,
+                            curve: number,
+                            point,
+                            hundredths,
+                            aquabus,
+                        },
+                    )
+                } else {
+                    Change::Point(
                         field,
                         PointChange {
-                            output,
+                            output: snapshot.curve_output(number)?,
                             curve: number,
                             point,
                             hundredths,
                         },
-                    ),
-                    Err(_) => {
-                        let (outputs, aquabus) = snapshot.shared_curve_group(number)?;
-                        Change::SharedPoint(
-                            field,
-                            SharedPointChange {
-                                outputs,
-                                curve: number,
-                                point,
-                                hundredths,
-                                aquabus,
-                            },
-                        )
-                    }
+                    )
                 }
             }
             (Ask::Controller { fan, to }, from) => Self::moved(snapshot, *fan, from, *to)?,
@@ -498,19 +517,14 @@ impl Held {
         let output = (index + 1) as u8;
         let control = snapshot.outputs[index].control;
         let bank = snapshot.controllers.as_deref();
+        let several = drives_several(snapshot, control);
         let group = match control {
-            Control::Preset { number, .. } => snapshot
-                .preset_output(number)
-                .map(one)
-                .or_else(|_| snapshot.shared_preset_group(number)),
-            Control::Pid { number, .. } => snapshot
-                .target_output(number)
-                .map(one)
-                .or_else(|_| snapshot.shared_target_group(number)),
-            Control::Curve { number, .. } => snapshot
-                .curve_output(number)
-                .map(one)
-                .or_else(|_| snapshot.shared_curve_group(number)),
+            Control::Preset { number, .. } if several => snapshot.shared_preset_group(number),
+            Control::Preset { number, .. } => snapshot.preset_output(number).map(one),
+            Control::Pid { number, .. } if several => snapshot.shared_target_group(number),
+            Control::Pid { number, .. } => snapshot.target_output(number).map(one),
+            Control::Curve { number, .. } if several => snapshot.shared_curve_group(number),
+            Control::Curve { number, .. } => snapshot.curve_output(number).map(one),
             _ => Err(tr(
                 "Coldplate only shows this controller. Choose another one to change this fan here.",
             )),
@@ -560,17 +574,16 @@ impl Held {
                     view["mode"] = Value::Null;
                 }
                 view["curve"] = json!(curve);
-                let shared = snapshot.curve_output(number).is_err();
                 view["ranges"] = (1..=16)
                     .map(|point| {
-                        let warmth = if shared {
+                        let warmth = if several {
                             snapshot.shared_point_temperature_range(number, point)
                         } else {
                             snapshot.point_temperature_range(number, point)
                         };
                         json!([
                             warmth.ok(),
-                            snapshot.point_power_range(number, point, shared).ok()
+                            snapshot.point_power_range(number, point, several).ok()
                         ])
                     })
                     .collect();

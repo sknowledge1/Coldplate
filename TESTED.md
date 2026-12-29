@@ -58,7 +58,7 @@ sent a speed command, without effect. Nothing else reached a real aquaero.
 | Timeout and fallback | Both changed on sensor 8, which nothing read, and survived a system restart. The timeouts of sensors 1 and 2, which two radiator fans follow, changed too. [**Restore Previous**](https://github.com/sknowledge1/Coldplate/issues/192#issuecomment-8158656891) worked. Simulated only: the fallback alone, an aquaero 5, undo after a restart. |
 | Virtual sensors | In [#144](docs/devices/aquaero-protocol.md#virtual-sensors-as-pid-sources) an owner changed PID sources on the front panel. Coldplate 0.7.0 showed both temperature differences and two fans responded, at idle and light use. No check after power removal. |
 | Controllers | Three [settings reports](docs/devices/aquaero-protocol.md#controllers-and-presets) supplied curves, PID controllers and their fans. The display needs a live check. |
-| Curve points and start, PID targets, fan assignments | Simulated only. Firmware limits, fan response, the wait after a restart and persistence need tests. |
+| Curve points and start, PID targets, fan assignments | Simulated only, also on virtual sensors. Losing a sensor, firmware limits, fan response, the wait after a restart and persistence need tests. |
 | Raw outputs, aquabus pumps | Channel order, units and relay state need a live test. No report had an aquabus pump. |
 
 ## Other devices

@@ -1,6 +1,7 @@
 use coldplate_proto::aquaero::{
     AQUABUS_FAN_COUNT, Controller, Controls, Model, OUTPUT_COUNT, OutputMode, SOURCE_COUNT,
     STRUCTURE_VERSION, Settings, SettingsError, TARGET_MAX, TARGET_MIN, TemperatureSource,
+    VIRTUAL_SENSOR_COUNT,
 };
 use coldplate_proto::versions::FIRST_RUNNING;
 use serde::{Deserialize, Serialize};
@@ -57,13 +58,15 @@ pub struct Snapshot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_shared_point_temperature: Option<SharedPointChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sources: Option<[Option<i16>; SOURCE_COUNT]>,
+    pub sources: Option<[Option<i16>; SOURCE_COUNT - VIRTUAL_SENSOR_COUNT]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_controller: Option<ControllerChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_software: Option<SoftwareChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_start: Option<StartChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub virtual_sources: Option<[Option<i16>; VIRTUAL_SENSOR_COUNT]>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -567,26 +570,42 @@ impl Snapshot {
             previous_controller: None,
             previous_software: None,
             previous_start: None,
+            virtual_sources: None,
         })
     }
 
     pub fn set_sources(&mut self, sources: [Option<i16>; SOURCE_COUNT]) {
         self.temperatures = Some(std::array::from_fn(|i| sources[i]));
-        self.sources = Some(sources);
+        let (listed, on_virtual) = sources.split_at(SOURCE_COUNT - VIRTUAL_SENSOR_COUNT);
+        self.sources = listed.try_into().ok();
+        self.virtual_sources = on_virtual.try_into().ok();
     }
 
     pub fn source_reading(&self, source: u16) -> Option<i16> {
         let index = usize::from(source);
         match &self.sources {
-            Some(sources) => sources.get(index).copied().flatten(),
+            Some(sources) => sources
+                .iter()
+                .chain(self.virtual_sources.iter().flatten())
+                .nth(index)
+                .copied()
+                .flatten(),
             None => self.temperatures.as_ref()?.get(index).copied().flatten(),
         }
         .filter(|&v| v != i16::MAX)
     }
 
     pub fn source_note(&self, source: u16, degrees: impl Fn(i16) -> String) -> Option<String> {
-        let Some(TemperatureSource::Software(number)) = TemperatureSource::from_raw(source) else {
-            return None;
+        let number = match TemperatureSource::from_raw(source)? {
+            TemperatureSource::Software(number) => number,
+            TemperatureSource::Virtual(number) => {
+                // i18n: {0} is the number of a virtual sensor of an aquaero
+                return Some(trf(
+                    "The aquaero calculates virtual sensor {0} itself. It is not known what the fans do when this sensor has no value.",
+                    &[&number],
+                ));
+            }
+            _ => return None,
         };
         let fallback = self
             .controllers
@@ -820,14 +839,16 @@ impl Snapshot {
     }
 
     pub fn check_input(&self, source: u16) -> Result<(), String> {
-        if self.sources.is_none()
-            && !matches!(
-                TemperatureSource::from_raw(source),
-                Some(TemperatureSource::Input(_))
-            )
-        {
+        let known = match TemperatureSource::from_raw(source) {
+            Some(TemperatureSource::Input(_)) => true,
+            Some(TemperatureSource::Virtual(_)) => {
+                self.sources.is_some() && self.virtual_sources.is_some()
+            }
+            _ => self.sources.is_some(),
+        };
+        if !known {
             return Err(tr(
-                "Update the Coldplate service to change a controller that reads an expansion input or software sensor.",
+                "Update the Coldplate service to change a controller that reads an expansion input, a software sensor or a virtual sensor.",
             ));
         }
         if self.source_reading(source).is_none() {
@@ -2005,7 +2026,7 @@ mod tests {
     }
 
     #[test]
-    fn a_target_reads_inputs_1_to_12_or_software_sensors_and_needs_their_reading() {
+    fn a_target_needs_a_confirmed_source_and_its_reading() {
         let mut report = [0; SETTINGS_REPORT_LEN];
         report[0] = SETTINGS_REPORT_ID;
         report[1..3].copy_from_slice(&STRUCTURE_VERSION.to_be_bytes());
@@ -2054,7 +2075,17 @@ mod tests {
                 );
             }
             let note = snapshot.source_note(source, |v| v.to_string());
-            assert_eq!(note.is_some(), (0x10..=0x17).contains(&source));
+            assert_eq!(note.is_some(), (0x10..=0x1B).contains(&source));
+            snapshot.set_sources([Some(3000); SOURCE_COUNT]);
+            let mut answer = serde_json::to_value(&snapshot).unwrap();
+            assert_eq!(answer["sources"].as_array().unwrap().len(), 24);
+            assert_eq!(answer["virtual_sources"].as_array().unwrap().len(), 4);
+            answer.as_object_mut().unwrap().remove("virtual_sources");
+            let mut snapshot: Snapshot = serde_json::from_value(answer).unwrap();
+            assert_eq!(
+                snapshot.check_target_change(change).is_ok(),
+                confirmed && source < 0x18
+            );
             if source == 0x10 {
                 let mut sources = [Some(3000); SOURCE_COUNT];
                 sources[0x10] = Some(5000);
@@ -2062,6 +2093,67 @@ mod tests {
                 let fed = snapshot.source_note(source, |v| v.to_string()).unwrap();
                 assert!(fed.contains("same"));
                 assert_ne!(note.as_deref(), Some(fed.as_str()));
+            }
+        }
+    }
+
+    #[test]
+    fn a_curve_on_virtual_sensor_1_or_2_changes_its_points_but_not_start() {
+        let mut report = curve_report();
+        let status = AquaeroStatus {
+            structure: STRUCTURE_VERSION,
+            firmware: 2104,
+            hardware: 6000,
+        };
+        let change = |point, hundredths| PointChange {
+            output: 1,
+            curve: 1,
+            point,
+            hundredths,
+        };
+        for source in 0x18u8..=0x1B {
+            report[0x61d] = source;
+            let settings = Settings::from_report(&report).unwrap();
+            let mut snapshot = Snapshot::read(status, &settings).unwrap();
+            snapshot.writable = true;
+            snapshot.set_sources([Some(300); SOURCE_COUNT]);
+            let confirmed = source < 0x1A;
+            for (result, name) in [
+                (snapshot.check_point_change(change(2, 601)), "output"),
+                (
+                    snapshot.check_point_temperature_change(change(2, 2201)),
+                    "temperature",
+                ),
+                (snapshot.curve_output(1).map(|_| ()), "curve"),
+            ] {
+                assert_eq!(result.is_ok(), confirmed, "{source:#x} {name}");
+            }
+            let start = StartChange {
+                outputs: [true, false, false, false],
+                curve: 1,
+                hundredths: 2100,
+                aquabus: Default::default(),
+            };
+            let refused = if confirmed {
+                SettingsError::VirtualSource
+            } else {
+                SettingsError::CurveSource
+            };
+            assert_eq!(snapshot.check_start_change(start), Err(refused.to_string()));
+            let curve = &snapshot.controllers.as_ref().unwrap().curves[0];
+            assert_eq!(curve.start_range(), None);
+            assert_eq!(curve.start_locked().is_some(), confirmed);
+            assert!(snapshot.destination_source(0x58).is_err());
+            for missing in [None, Some(i16::MAX)] {
+                let mut sources = [Some(300); SOURCE_COUNT];
+                sources[usize::from(source)] = missing;
+                snapshot.set_sources(sources);
+                assert!(snapshot.check_point_change(change(2, 601)).is_err());
+                assert!(
+                    snapshot
+                        .check_point_temperature_change(change(2, 2201))
+                        .is_err()
+                );
             }
         }
     }

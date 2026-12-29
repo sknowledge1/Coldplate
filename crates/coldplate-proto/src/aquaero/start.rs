@@ -1,6 +1,9 @@
 use std::ops::RangeInclusive;
 
-use super::{CURVE_LEN, CURVE_START, Curve, CurveFans, Group, Model, Settings, SettingsError};
+use super::{
+    CURVE_LEN, CURVE_START, Curve, CurveFans, Group, Model, Settings, SettingsError,
+    TemperatureSource,
+};
 
 pub const START_LIMITS: RangeInclusive<i16> = 0..=10_000;
 const START_OFFSET: usize = 2;
@@ -8,6 +11,7 @@ const START_OFFSET: usize = 2;
 impl Curve {
     pub fn start_range(&self) -> Result<RangeInclusive<i16>, SettingsError> {
         self.check_fan_curve()?;
+        TemperatureSource::refuse_virtual(self.source)?;
         let end = |i: usize| {
             self.points[i]
                 .temperature
