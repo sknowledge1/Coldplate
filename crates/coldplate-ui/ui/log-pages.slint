@@ -487,16 +487,16 @@ component SourceForm inherits VerticalLayout {
             chosen(text) => { Data.set-source-setting("latest", text); }
         }
     }
-    // i18n: the beginning of a stretch of time
     if Data.source.between: MomentFields {
+        // i18n: the beginning of a stretch of time
         label: @tr("From");
         key: "from";
         date: Data.source.from-date;
         time: Data.source.from-time;
         clock: Data.source.from-clock;
     }
-    // i18n: the end of a stretch of time
     if Data.source.between: MomentFields {
+        // i18n: the end of a stretch of time
         label: @tr("To");
         key: "to";
         date: Data.source.to-date;
