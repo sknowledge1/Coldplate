@@ -40,8 +40,6 @@ Since Linux 7.3.5 (`b7743c6dbe3a`) the driver turns down the sensor interface of
 some units. `0fa2474dd3d0` takes it back from 7.4-rc5
 ([H#114](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/114),
 [H#115](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/115)).
-Secure Boot refuses the external driver until its key is enrolled
-([H#111](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/111)).
 
 Reports in #13/#144, bytes including ID:
 
@@ -84,14 +82,18 @@ rpm.
 | `0x85` | Eight software sensors, kernel “Virtual sensor”. Unfed ones read their fallback (K/P/#13). |
 | `0x95` | Four virtual sensors (K, H#56). All missing in #13. In #144 the first went from −28.81 to 0.46 °C, matching input 1 minus input 11. Later [1 and 2 matched](#virtual-sensors-as-pid-sources) too. |
 | `0x9D` | Sixteen aquabus temperatures. H#77 matched D5 NEXT and high flow NEXT USB readings on 6 LT. All missing in #13/#144, even with a QUADRO feeding the expansion inputs. |
-| `0xBD` | Twelve fan amplifier temperatures (P). 1/2 and 3/4 formed equal pairs in #13/#144. #13 also had 7, others missing. H counts 20 aquabus sensors, so its 17–20 are amplifiers 1–4 (within 0.1 °C in #144), “Fan VRM” in its branch `aquaero-fan-vrm-temp`. |
+| `0xBD` | Twelve fan amplifier temperatures (P). 1/2 and 3/4 formed equal pairs in #13/#144. #13 also had 7, others missing. H counts 20 aquabus sensors, so its 17–20 are amplifiers 1–4 (within 0.1 °C in #144). |
 | `0xF9` | Fourteen flows (P). 1 and 2 are kernel `fan5_input/fan6_input`. 2 reads zero when disabled at settings `0x20B` (#13/#144). 3–14 are H aquabus flows 1–12: zero, then eleven missing in #144. #13's poweradjust was flow 5. |
 | `0x167 + 12(n−1)` | Fans 1–12: rpm, output, 0.01 V, mA, electrical 0.01 W, signed torque 0.01 Ncm (K first four, P, H). #13 saw 1–4 and poweradjust fan 7. Torque = power / (rpm × 2π / 60) within one step in #13/#144. |
 | `0x1F7 + 8(n−1)` | Six aquabus pumps: status byte, mode byte, rpm, 0.01 V, mA ([P](https://github.com/shred/pyquaero/blob/52f7cb0b1b065a573d5da45052306a2e402b1677/pyquaero/struct/struct1200.py#L147-L163)). All absent in #13/#144, `02 FF FFFF FFFF FFFF`. [H#77](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/77) locates only pump 1. Coldplate skips mode `FF` (offline), eight zero bytes and each `FFFF` word. Zero rpm is valid. |
-| `0x23F` | Three LED channels in [H order](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/blob/9ae7fd514d635f2d8bc5cdfefbbeecd4198641e9/re-docs/aquaero/aquaero5_sensors.hexpat#L21-L23). Its 5 and 6 read 10000, 0, then 3421 or 1577. Zero in #13/#144, even as the triplet at `0x31F` changed in #144. |
+| `0x23F` | Three LED channels in [H order](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/blob/9ae7fd514d635f2d8bc5cdfefbbeecd4198641e9/re-docs/aquaero/aquaero5_sensors.hexpat#L21-L23). Zero in #13/#144, even as `0x31F` changed in #144. |
 | `0x245` | Relay. Zero throughout, contact state unknown. |
 | `0x247` | Two power outputs. Both 10000 on H's 5, 5882 on its 6, zero in #13/#144, even with preset 3 at 3500 in #144. |
 | `0x2DF` | 32 [preset values](#controllers-and-presets) matching settings (H, #13) |
+
+On a simulated 5 the Windows software read temperatures `0xD5/E3`, a heat
+measurement `0x115..11F` (flow, two temperatures, difference, W, resistance), power
+`0x141` (W), fill level `0x145` (0.01%), pressure `0x163` (0.1 mbar).
 
 Records from `0x227` are unconfirmed, as are physical order, units and missing
 codes of the six words at `0x23F..24A`.
@@ -200,7 +202,6 @@ byte:
 - PID 1, `0x0010` to `0x0018`: fan 3 went from 100% to 20%.
 - PID 2, `0x0011` to `0x0019`: the QUADRO fan on aquabus slot 8 went from 100% to
   27.72%.
-- PID 3, `0x0010` to `0x0018`: no fan assigned.
 
 Setting virtual 2 to input 8 minus input 11 changed five bytes, from
 `FF FF FF FF FF FF 02` to `00 07 00 0A FF FF 03`. With input 11 at 25.68 °C,
@@ -219,8 +220,8 @@ aquaero 5, and any field after a loss of power.
 - [#144 capture](https://github.com/sknowledge1/Coldplate/issues/144#issuecomment-7479332010):
   the Windows software reportedly rewrote settings at startup, changing only the
   timestamp. Six preset 3 changes altered only preset and timestamp. Status
-  showed each before step 2, about 4.1 s later. No capture isolates a PID
-  or software sensor write.
+  showed each before step 2, about 4.1 s later. On a simulated 6 it wrote a PID
+  target and a sensor fallback alone.
 - Step 2: descriptors list `0x06` only as output. The Windows software used
   SET_REPORT `wValue 0x0206` for it and the clock, K/H send it as feature.
 - [open-aqua PR 28](https://github.com/lamba92/open-aqua/pull/28) (`d787af86d9`)

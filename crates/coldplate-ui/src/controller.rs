@@ -456,7 +456,7 @@ impl Controller {
             event_log_shown: None,
             login_folder: None,
             login_portal: None,
-            demo_telemetry: window.global::<App>().get_demo().then_some(true),
+            demo_telemetry: window.global::<App>().get_demo().then_some(false),
             config_folder: None,
             data_folder: None,
             screenshot_folder: None,
@@ -1089,6 +1089,8 @@ impl Controller {
         );
         connect!(c, play, on_copy_pairing, |this| this
             .ask_pairing(home_assistant::PairingUse::Copy));
+        connect!(c, play, on_copy_pairing_key, |this| this
+            .ask_pairing(home_assistant::PairingUse::CopyKey));
         connect!(c, play, on_show_pairing, |this| this
             .ask_pairing(home_assistant::PairingUse::Show));
         connect!(c, play, on_pairing_copied, |this| this.pairing_copied());

@@ -1,7 +1,6 @@
 # Credits
 
-Code, pictures and texts Coldplate took from other projects. Each keeps
-its own licence and copyright notice. See [allowed licences](CONTRIBUTING.md#licences)
+Borrowed work keeps its licence and copyright notice. See [allowed licences](CONTRIBUTING.md#licences)
 and [Coldplate's crate notices](THIRD-PARTY-NOTICES.md). The
 [device collector](https://github.com/sknowledge1/Coldplate_collector) keeps its own.
 
@@ -18,6 +17,7 @@ Ideas taken without their code:
 | Idea | From |
 |---|---|
 | Protected channels: `coldplatectl` asks for `--force` before changing a pump | aqdctl |
+| SMART units and wear | [smartmontools](https://github.com/smartmontools/smartmontools/blob/main/drivedb/drivedb.h), [CrystalDiskInfo](https://github.com/hiyohiyo/CrystalDiskInfo/blob/master/AtaSmart.cpp), [UDisks](https://storaged.org/udisks/2026/01/30/ATA-SMART-in-libblockdev-and-UDisks.html) and [libatasmart](https://0pointer.de/public/libatasmart-0.19.tar.xz) |
 | Sleep handling, and the alarm delay after waking | aquacontrol (raffaele-90) |
 | One-click udev rule install | open-aqua |
 | Group access in the udev rule for computers without a local seat | [liquidctl](https://github.com/liquidctl/liquidctl) |

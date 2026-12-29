@@ -987,6 +987,15 @@ export component RemotePage inherits Rectangle {
                         }
                     }
 
+                    copy-pairing-key := Button {
+                        // i18n: copies only the key for a Coldplate instance discovered by Home Assistant
+                        text: @tr("Copy Key");
+                        enabled: !Play.home-assistant-waiting;
+                        clicked => {
+                            Play.copy-pairing-key();
+                        }
+                    }
+
                     show-pairing := Button {
                         // i18n: a button; shows or hides the pairing string
                         text: Play.home-assistant-shown ? @tr("pairing string" => "Hide") : @tr("pairing string" => "Show");
@@ -1028,7 +1037,7 @@ export component RemotePage inherits Rectangle {
 
     property <int> copies: Play.home-assistant-copies;
     changed copies => {
-        pairing-text.select-all();
+        pairing-text.set-selection-offsets(Play.home-assistant-copy-start, pairing-text.text.character-count);
         pairing-text.copy();
         pairing-text.clear-selection();
         Play.pairing-copied();
