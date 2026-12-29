@@ -621,7 +621,7 @@ impl Element {
         self.w = within(self.w, 1.0, FAR, 100.0);
         self.h = within(self.h, 1.0, FAR, 100.0);
         self.opacity = within(self.opacity, 0.0, 1.0, 1.0);
-        self.grid = within(self.grid, 1.0, 100.0, GRID);
+        self.grid = within(self.grid, 1.0, MOST_GRID, GRID);
         match &mut self.look {
             Look::Value(look) => {
                 let made = ValueLook::default();
@@ -864,6 +864,8 @@ pub struct PagesFile {
     pub device_starters: BTreeSet<String>,
 }
 
+pub const MOST_GRID: f32 = 10_000.0;
+
 impl PagesFile {
     pub const VERSION: u32 = 1;
 
@@ -889,7 +891,7 @@ impl PagesFile {
         let unversioned = file.version < 1;
         for page in &mut file.pages {
             page.upgrade();
-            page.grid = within(page.grid, 1.0, 100.0, GRID);
+            page.grid = within(page.grid, 1.0, MOST_GRID, GRID);
             if unversioned {
                 page.elements
                     .iter_mut()

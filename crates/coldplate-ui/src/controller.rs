@@ -55,7 +55,7 @@ use coldplate_proto::octo::{
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use self::props::sync_props;
-pub use self::settings::{Design, login_choices, login_folder, own_login_files};
+pub use self::settings::{Design, DesktopPage, login_choices, login_folder, own_login_files};
 
 use crate::chart;
 use crate::client::{Backend, Incoming};

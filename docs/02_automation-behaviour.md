@@ -172,7 +172,7 @@ replacing anything. **Import Page replaces** the elements, name and grid,
 **Import Items** adds. Input values and virtual sensors can have other IDs
 elsewhere: check each source after an import.
 
-- Shift+arrow resizes, Shift+F10 opens the layer menu, Ctrl+D duplicates, Delete
+- Shift+arrow resizes, Shift+F10 opens the menu, Ctrl+D duplicates, Delete
   removes without asking. If focus is outside the selection, arrows, Shift+arrow
   and Delete first select only the focused element.
 - Deleting a device's starting page prevents its automatic return. **System** on

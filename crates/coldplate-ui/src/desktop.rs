@@ -164,6 +164,7 @@ impl OnDesktop {
         let child = coldplate_ipc::package::own_program(std::env::current_exe()?)
             .arg("--desktop")
             .arg(page)
+            .arg("--desktop-chosen")
             .stdin(Stdio::null())
             .spawn()?;
         self.running = Some((page.to_string(), child));
