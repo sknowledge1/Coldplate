@@ -17,6 +17,9 @@ pub(in crate::controller) fn colours(effect: Effect, record: &LedRecord) -> Vec<
     let parts = preview.limit_count().map_or(1, |(_, count)| count + 1);
     (0..LEDS)
         .map(|led| {
+            if effect == Effect::ColourGradient {
+                return gradient(preview, led);
+            }
             let i = led * 24 / LEDS;
             let band = (9..16).contains(&i);
             let hsv = match effect {
@@ -54,13 +57,37 @@ pub(in crate::controller) fn colours(effect: Effect, record: &LedRecord) -> Vec<
                 Effect::SoundFlash | Effect::SoundSlider | Effect::SoundShift => {
                     palette[1 + i / 12]
                 }
-                Effect::ColourGradient => palette[2 + led * parts / LEDS],
                 _ => palette[0],
             };
             let (red, green, blue) = hsv.to_rgb();
             Color::from_rgb_u8(red, green, blue)
         })
         .collect()
+}
+
+/// The first colour stays plain up to half the first limit; each further one is reached at its limit.
+fn gradient(record: &LedRecord, led: usize) -> Color {
+    let Some((limits, count)) = record.limit_count() else {
+        return Color::default();
+    };
+    let limit = |index: usize| f32::from(record.parameters[limits.first + index]);
+    let colour = |part: usize| {
+        let (red, green, blue) = record.colours[limits.first_colour + part].to_rgb();
+        Color::from_rgb_u8(red, green, blue)
+    };
+    let at = (led + 1) as f32 * 1000.0 / LEDS as f32;
+    let mut start = limit(0) / 2.0;
+    if at <= start {
+        return colour(0);
+    }
+    for part in 0..count {
+        let end = limit(part);
+        if at < end {
+            return colour(part + 1).mix(&colour(part), (at - start) / (end - start));
+        }
+        start = end;
+    }
+    colour(count)
 }
 
 pub(in crate::controller) fn ringed(effect: Effect) -> i32 {
