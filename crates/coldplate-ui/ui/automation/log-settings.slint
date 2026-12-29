@@ -74,6 +74,17 @@ export component LogSettingsPage inherits Rectangle {
                 VerticalLayout {
                     alignment: center;
                     Button {
+                        text: @tr("Duplicate Log");
+                        enabled: card.can-duplicate;
+                        takes-focus: true;
+                        clicked => {
+                            Data.set-log-setting(index, "duplicate", "");
+                        }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button {
                         text: @tr("Empty This Log");
                         takes-focus: true;
                         clicked => {
@@ -107,9 +118,6 @@ export component LogSettingsPage inherits Rectangle {
         source-panel := SourcePanel {
             room: root.width;
             kind: "log";
-            chosen(id) => {
-                Data.add-logged(Data.card, id);
-            }
             left => {
                 picker.close();
             }

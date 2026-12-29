@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use coldplate_engine::session::{MOST_NAME_LEN, MOST_OF_A_KIND};
 use coldplate_ipc::i18n::{tr, tr_later, tr_static, trf, trn};
 use coldplate_ipc::logfile::{self, LogFile};
 use coldplate_ipc::play::{duration_of, duration_text};
@@ -834,6 +835,7 @@ impl Controller {
                     keep: duration_text(keep).into(),
                     keep_choice: preset_at(&KEEP, keep),
                     note: log_note(state).into(),
+                    can_duplicate: self.data.logs.len() < MOST_OF_A_KIND,
                     tiles: self.data.log_tiles.of(index),
                 }
             })
@@ -857,7 +859,7 @@ impl Controller {
         }
     }
 
-    fn send_logs(&mut self) {
+    pub(super) fn send_logs(&mut self) {
         let logs = self
             .data
             .logs
@@ -869,21 +871,53 @@ impl Controller {
     }
 
     pub(super) fn add_log(&mut self) {
+        // i18n: the name a new log gets; {0} is a number
+        let name = trf("Log {0}", &[&(self.data.logs.len() + 1)]);
+        self.insert_log(
+            LogSet {
+                name,
+                ..LogSet::default()
+            },
+            None,
+        );
+    }
+
+    fn duplicate_log(&mut self, index: usize) {
+        if self.data.logs.len() >= MOST_OF_A_KIND {
+            return;
+        }
+        let mut copy = self.data.logs[index].log.clone();
+        let keep = self.data.keep_later.get(&copy.id).copied();
+        let names: Vec<_> = self
+            .data
+            .logs
+            .iter()
+            .map(|state| state.log.name.as_str())
+            .collect();
+        // Leave room for the dash and number that distinguish repeated copies.
+        let room = MOST_NAME_LEN - 1 - MOST_OF_A_KIND.to_string().len();
+        // i18n: {0} is the name of the data log being duplicated
+        let name: String = trf("Copy of {0}", &[&copy.name])
+            .chars()
+            .take(room)
+            .collect();
+        copy.name = free_id(name.trim_end(), &names);
+        self.insert_log(copy, keep);
+    }
+
+    fn insert_log(&mut self, mut log: LogSet, keep: Option<u64>) {
         let taken: Vec<&str> = self
             .data
             .logs
             .iter()
             .map(|state| state.log.id.as_str())
             .collect();
-        let id = free_id("log", &taken);
-        // i18n: the name a new log gets; {0} is a number
-        let name = trf("Log {0}", &[&(self.data.logs.len() + 1)]);
+        log.id = free_id("log", &taken);
+        if let Some(keep) = keep {
+            self.data.keep_later.insert(log.id.clone(), keep);
+        }
         self.data.logs.push(LogState {
-            log: LogSet {
-                id,
-                name,
-                ..LogSet::default()
-            },
+            log,
             since: None,
             logged: Vec::new(),
         });
@@ -944,6 +978,10 @@ impl Controller {
         let Some(index) = place(&self.data.logs, index) else {
             return;
         };
+        if key == "duplicate" {
+            self.duplicate_log(index);
+            return;
+        }
         let time = match key {
             "interval" => {
                 let (shortest, longest) = LOG_INTERVAL;
@@ -970,7 +1008,7 @@ impl Controller {
         let log = &mut self.data.logs[index].log;
         match key {
             "name" => {
-                let name: String = text.trim().chars().take(60).collect();
+                let name: String = text.trim().chars().take(MOST_NAME_LEN).collect();
                 if name.is_empty() {
                     return;
                 }
@@ -1006,25 +1044,14 @@ impl Controller {
             .map_or(-1, |window| window.global::<Data>().get_card())
     }
 
-    pub(super) fn log_sources(&self) -> Vec<String> {
-        card(&self.data.logs, self.chosen_card())
-            .map(|state| state.log.values.clone())
-            .unwrap_or_default()
+    pub(super) fn chosen_log(&self) -> Option<&LogSet> {
+        card(&self.data.logs, self.chosen_card()).map(|state| &state.log)
     }
 
     pub(super) fn export_sources(&self) -> Vec<String> {
         card(&self.data.exports, self.chosen_card())
             .map(|export| export.values.clone())
             .unwrap_or_default()
-    }
-
-    pub(super) fn add_logged(&mut self, index: i32, id: &str) {
-        let Some(index) = place(&self.data.logs, index) else {
-            return;
-        };
-        if add_value(&mut self.data.logs[index].log.values, id) {
-            self.send_logs();
-        }
     }
 
     pub(super) fn remove_logged(&mut self, index: i32, id: &str) {

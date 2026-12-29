@@ -763,19 +763,21 @@ impl Controller {
         connect!(c, data, on_clear_log, |this, index| this.clear_log(index));
         connect!(c, data, on_set_log_setting, |this, index, key, value| this
             .set_log_setting(index, &key, &value));
-        connect!(c, data, on_add_logged, |this, index, id| this
-            .add_logged(index, &id));
         connect!(c, data, on_remove_logged, |this, index, id| this
             .remove_logged(index, &id));
         let sources = window.global::<Sources>();
         connect!(c, sources, on_open, |this, kind| this
             .open_source_panel(&kind));
+        connect!(c, sources, on_keep, |this| this.keep_sources());
         connect!(c, sources, on_close, |this| this.close_source_panel());
         connect!(c, sources, on_search, |this, text| this
             .search_sources(&text));
         connect!(c, sources, on_toggle_folder, |this, key| this
             .toggle_source_folder(&key));
-        connect!(c, sources, on_mark, |this, id| this.mark_source(&id));
+        connect!(c, sources, on_mark, |this, index, range| this
+            .mark_source(index, range));
+        connect!(c, sources, on_mark_folder, |this, key, select| this
+            .mark_folder(&key, select));
         connect!(c, data, on_zoom_to, |this, x0, y0, x1, y1| this
             .zoom_to(x0, y0, x1, y1));
         connect!(c, data, on_zoom_reset, |this| this.zoom_reset());
