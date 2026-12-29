@@ -353,6 +353,7 @@ component MomentFields inherits Rectangle {
     in property <string> key;
     height: 25px;
     SelectableText {
+        x: 0px;
         width: 110px;
         text: root.label;
         font-size: 12px;
@@ -412,6 +413,7 @@ component SourceForm inherits VerticalLayout {
     if !Data.source.between: Rectangle {
         height: 50px;
         SelectableText {
+            x: 0px;
             width: 110px;
             text: @tr("Time range");
             font-size: 12px;
