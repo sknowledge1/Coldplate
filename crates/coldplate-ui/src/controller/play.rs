@@ -1839,7 +1839,15 @@ impl Controller {
         );
         let mut rows = Vec::new();
         if block.kind != Kind::Out {
-            rows.push(text_row("block-name", &tr("Name"), &block.name));
+            let name = match &block.kind {
+                Kind::Source { value, .. }
+                    if block.name.is_empty() && super::aquaero::slot(value).is_some() =>
+                {
+                    self.info(value).map_or("", |info| info.name.as_str())
+                }
+                _ => &block.name,
+            };
+            rows.push(text_row("block-name", &tr("Name"), name));
         }
         let seconds = |seconds: u32| {
             number_row(
