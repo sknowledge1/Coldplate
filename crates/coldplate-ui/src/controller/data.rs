@@ -2096,7 +2096,9 @@ impl Controller {
             "auto" => {
                 axis.auto = text == "1";
                 if !axis.auto
-                    && let Some(drawn) = self.data.figure.axes.get(tab - 2)
+                    && let Some((kind, _)) = axes.get(tab.wrapping_sub(2))
+                    && let Some(drawn) =
+                        self.data.figure.axes.iter().find(|axis| axis.unit == *kind)
                 {
                     (axis.low, axis.high) = (drawn.low, drawn.high);
                 }
