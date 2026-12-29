@@ -503,21 +503,33 @@ component SourceForm inherits VerticalLayout {
         time: Data.source.to-time;
         clock: Data.source.to-clock;
     }
-    if root.one: HorizontalLayout {
-        padding-top: 3px;
-        spacing: 6px;
-        alignment: start;
-        Button {
+    if root.one: Rectangle {
+        property <bool> wraps: add.width + to-file.width + delete.width + 12px > self.width;
+        height: self.wraps ? 59px : 28px;
+        add := Button {
+            x: 0px;
+            y: 3px;
+            width: self.preferred-width;
+            height: 25px;
             text: @tr("Add Data to Chart");
             takes-focus: true;
             clicked => { Data.set-source-setting("add", ""); }
         }
-        Button {
+        to-file := Button {
+            x: add.width + 6px;
+            y: 3px;
+            width: self.preferred-width;
+            height: 25px;
             text: @tr("Export Data");
             takes-focus: true;
             clicked => { Data.export-source(); }
         }
-        Button {
+        // Longer languages need a second row in a small window.
+        delete := Button {
+            x: parent.wraps ? 0px : to-file.x + to-file.width + 6px;
+            y: parent.wraps ? 34px : 3px;
+            width: self.preferred-width;
+            height: 25px;
             text: @tr("Delete Data");
             takes-focus: true;
             clicked => { Data.set-source-setting("delete", ""); }
