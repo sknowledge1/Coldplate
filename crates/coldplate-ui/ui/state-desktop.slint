@@ -287,11 +287,13 @@ export global Play {
     in property <bool> home-assistant-public;
     in property <string> home-assistant-heard;
     in property <string> home-assistant-pairing;
+    in property <int> home-assistant-copy-start;
     in property <int> home-assistant-copies;
     in property <bool> home-assistant-shown;
     in property <bool> home-assistant-waiting;
     callback set-home-assistant-setting(key: string, value: string);
     callback copy-pairing();
+    callback copy-pairing-key();
     callback show-pairing();
     callback pairing-copied();
     callback new-home-assistant-key();
