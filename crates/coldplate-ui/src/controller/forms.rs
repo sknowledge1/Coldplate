@@ -1,0 +1,336 @@
+use coldplate_ipc::graph::{Block, Graph, Kind, LONGEST_SPAN};
+use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::play::{MOST_DATA, MOST_DECIMALS};
+use coldplate_ipc::{Action, InputValue, OutputAction, Request, VirtualSensor};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+
+use super::Controller;
+use super::data::free_id;
+use super::props::{decimal_text, typed_decimal};
+use crate::Play;
+
+pub(super) enum Before {
+    Sensor(VirtualSensor),
+    Action(usize, OutputAction),
+}
+
+pub(super) fn wider_than_before(request: &Request) -> bool {
+    let long = |graph: &Graph| {
+        graph.blocks.iter().any(|block| {
+            matches!(
+                block.kind,
+                Kind::OnDelay { seconds } | Kind::OffDelay { seconds } if seconds > LONGEST_SPAN
+            )
+        })
+    };
+    match request {
+        Request::SetInputs { inputs } => inputs
+            .iter()
+            .any(|input: &InputValue| input.decimals >= MOST_DECIMALS),
+        Request::SetVirtualSensors { sensors } => sensors.iter().any(|sensor| long(&sensor.graph)),
+        Request::SetActions { actions } => actions.iter().any(|action| {
+            let listed = !matches!(action.action, Action::Email { .. } | Action::Mqtt { .. })
+                && !action.action.data().is_empty();
+            listed || long(&action.graph)
+        }),
+        _ => false,
+    }
+}
+
+impl Controller {
+    pub(super) fn decimal_set(
+        &mut self,
+        text: &str,
+        old: f64,
+        range: (f64, f64),
+        places: usize,
+    ) -> Option<f64> {
+        let number = typed_decimal(text, old, range, places);
+        if number.is_none() {
+            // i18n: {0} is the smallest and {1} the largest number a field takes
+            self.problem(&trf(
+                "This number can be {0} to {1}, so the old one stays.",
+                &[&decimal_text(range.0, 0), &decimal_text(range.1, 0)],
+            ));
+        }
+        number
+    }
+
+    fn show_form(&self, open: bool) {
+        if let Some(window) = self.window.upgrade() {
+            window.global::<Play>().set_form_open(open);
+        }
+    }
+
+    pub(super) fn open_form(&mut self, id: i32) {
+        if self.play.form.is_some() {
+            return;
+        }
+        let before = if self.editing_actions() {
+            self.selected_action()
+                .map(|index| Before::Action(index, self.play.actions[index].clone()))
+        } else {
+            self.selected_sensor()
+                .map(|index| Before::Sensor(self.play.sensors[index].clone()))
+        };
+        let Some(before) = before else {
+            return;
+        };
+        match id {
+            -1 => self.select_output(),
+            -2 => {}
+            id => self.play.selected_block = u32::try_from(id).ok(),
+        }
+        let known = |id| self.graph().is_some_and(|graph| graph.block(id).is_some());
+        if !self.play.selected_block.is_some_and(known) {
+            return;
+        }
+        self.play.chose_no_block = false;
+        self.play.form = Some(before);
+        self.refresh_blocks();
+        self.show_form(true);
+    }
+
+    pub(super) fn leave_form(&mut self) {
+        match self.play.form.take() {
+            Some(Before::Sensor(before)) => {
+                let known = |sensor: &&mut VirtualSensor| sensor.id == before.id;
+                if let Some(sensor) = self.play.sensors.iter_mut().find(known) {
+                    *sensor = before;
+                }
+            }
+            Some(Before::Action(index, before)) => {
+                if let Some(action) = self.play.actions.get_mut(index) {
+                    *action = before;
+                }
+            }
+            None => return,
+        }
+        self.show_form(false);
+        self.refresh_play();
+    }
+
+    pub(super) fn keep_form(&mut self) {
+        let changed = match self.play.form.take() {
+            Some(Before::Sensor(before)) => {
+                let known = |sensor: &&VirtualSensor| sensor.id == before.id;
+                self.play.sensors.iter().find(known) != Some(&before)
+            }
+            Some(Before::Action(index, before)) => self.play.actions.get(index) != Some(&before),
+            None => return,
+        };
+        self.show_form(false);
+        if changed {
+            self.send_edited();
+        } else {
+            self.refresh_play();
+        }
+    }
+
+    fn form_lost(&mut self) {
+        self.play.form = None;
+        self.show_form(false);
+        self.problem(&tr(
+            "This entry was deleted in another place, so its settings are closed.",
+        ));
+    }
+
+    pub(super) fn bring_sensors(&mut self, mut sensors: Vec<VirtualSensor>) {
+        let mut place = None;
+        if let Some(Before::Sensor(before)) = &mut self.play.form {
+            place = sensors.iter().position(|sensor| sensor.id == before.id);
+            let edited = self.play.sensors.iter().find(|s| s.id == before.id);
+            if let (Some(place), Some(edited)) = (place, edited) {
+                *before = std::mem::replace(&mut sensors[place], edited.clone());
+            } else {
+                self.form_lost();
+            }
+        }
+        self.play.sensors = sensors;
+        if let (Some(place), Some(window)) = (place, self.window.upgrade()) {
+            window.global::<Play>().set_selected_sensor(place as i32);
+        }
+    }
+
+    pub(super) fn bring_actions(&mut self, mut actions: Vec<OutputAction>) {
+        let mut place = None;
+        if let Some(Before::Action(index, before)) = &mut self.play.form {
+            let same = actions.len() == self.play.actions.len();
+            place = Some(*index)
+                .filter(|&index| same || actions.get(index) == Some(before))
+                .or_else(|| actions.iter().position(|action| action == before));
+            let edited = self.play.actions.get(*index);
+            if let (Some(place), Some(edited)) = (place, edited) {
+                *before = std::mem::replace(&mut actions[place], edited.clone());
+                *index = place;
+            } else {
+                self.form_lost();
+            }
+        }
+        self.play.actions = actions;
+        if let (Some(place), Some(window)) = (place, self.window.upgrade()) {
+            window.global::<Play>().set_selected_action(place as i32);
+        }
+    }
+
+    pub(super) fn form_source(&mut self, id: &str) {
+        if self.play.form.is_none() {
+            return;
+        }
+        let name = self.info(id).map(|info| info.name.clone());
+        let block = self.play.selected_block;
+        let actions = self.editing_actions();
+        let Some(block) = block.and_then(|id| self.graph_mut()?.block_mut(id)) else {
+            return;
+        };
+        match &mut block.kind {
+            Kind::Source { value, .. } => {
+                *value = id.to_string();
+                if block.name.is_empty() {
+                    block.name = name.unwrap_or_default().chars().take(40).collect();
+                }
+            }
+            Kind::Out if actions => {
+                let index = self.selected_action();
+                let data = index.and_then(|index| self.play.actions[index].action.data_mut());
+                if let Some(data) = data
+                    && data.len() < MOST_DATA
+                    && !data.iter().any(|known| known == id)
+                {
+                    data.push(id.to_string());
+                }
+            }
+            _ => return,
+        }
+        self.refresh_blocks();
+    }
+
+    pub(super) fn form_data(&self) -> Vec<String> {
+        self.selected_action()
+            .map(|index| self.play.actions[index].action.data().to_vec())
+            .unwrap_or_default()
+    }
+
+    pub(super) fn list_programs(&mut self) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let mut names: Vec<String> = coldplate_engine::effects::own_names()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|name| !name.is_empty())
+            .collect();
+        names.sort_by_key(|name| name.to_lowercase());
+        let names: Vec<SharedString> = names.into_iter().map(SharedString::from).collect();
+        window
+            .global::<Play>()
+            .set_programs(ModelRc::new(VecModel::from(names)));
+    }
+
+    pub(super) fn duplicate_block(&mut self) {
+        let Some(selected) = self.play.selected_block else {
+            return;
+        };
+        let Some(graph) = self.graph_mut() else {
+            return;
+        };
+        let Some(block) = graph
+            .block(selected)
+            .filter(|block| block.kind != Kind::Out)
+        else {
+            return;
+        };
+        let id = graph.free_id();
+        let twin = Block {
+            id,
+            x: block.x + 30.0,
+            y: block.y + 30.0,
+            ..block.clone()
+        };
+        graph.blocks.push(twin);
+        self.play.selected_block = Some(id);
+        self.send_edited();
+    }
+
+    pub(super) fn copy_item(&mut self, kind: i32) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let play = window.global::<Play>();
+        match kind {
+            0 => {
+                let Some(index) = self.selected_input() else {
+                    return;
+                };
+                let mut copy = self.play.inputs[index].clone();
+                copy.id = self.free_input_id();
+                self.play.inputs.push(copy);
+                play.set_selected_input(self.play.inputs.len() as i32 - 1);
+                self.send_inputs();
+            }
+            1 => {
+                let Some(index) = self.selected_sensor() else {
+                    return;
+                };
+                let mut copy = self.play.sensors[index].clone();
+                copy.id = self.free_sensor_id(&copy.graph);
+                self.play.sensors.push(copy);
+                play.set_selected_sensor(self.play.sensors.len() as i32 - 1);
+                self.select_output();
+                self.send_sensors();
+            }
+            _ => {
+                let Some(index) = self.selected_action() else {
+                    return;
+                };
+                let copy = self.play.actions[index].clone();
+                self.play.actions.push(copy);
+                play.set_selected_action(self.play.actions.len() as i32 - 1);
+                self.select_output();
+                self.send_actions();
+            }
+        }
+    }
+
+    pub(super) fn free_input_id(&self) -> String {
+        let named = serde_json::to_string(&(
+            &self.play.sensors,
+            &self.play.actions,
+            &self.play.profiles,
+            &self.play.hotkeys,
+            &self.overrides,
+            &self.host_sources,
+        ))
+        .unwrap_or_default();
+        let named = named.split("input/").skip(1).map(|rest| {
+            rest.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
+                .next()
+                .unwrap_or_default()
+        });
+        let inputs = self.play.inputs.iter().map(|input| input.id.as_str());
+        free_id("input", &inputs.chain(named).collect::<Vec<_>>())
+    }
+
+    pub(super) fn switch_item(&mut self, kind: i32, on: bool) {
+        match kind {
+            0 => {
+                if let Some(index) = self.selected_input() {
+                    self.play.inputs[index].active = on;
+                    self.send_inputs();
+                }
+            }
+            1 => {
+                if let Some(index) = self.selected_sensor() {
+                    self.play.sensors[index].active = on;
+                    self.send_sensors();
+                }
+            }
+            _ => {
+                if let Some(index) = self.selected_action() {
+                    self.play.actions[index].active = on;
+                    self.send_actions();
+                }
+            }
+        }
+    }
+}

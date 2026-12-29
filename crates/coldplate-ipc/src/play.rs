@@ -198,7 +198,7 @@ impl InputValue {
     }
 
     pub fn step(&self) -> f64 {
-        10f64.powi(-i32::from(self.decimals.min(4)))
+        10f64.powi(-i32::from(self.decimals.min(MOST_DECIMALS)))
     }
 
     fn range(&self) -> (f64, f64) {
@@ -446,6 +446,8 @@ pub enum Action {
         seconds: u32,
         #[serde(default, skip_serializing_if = "String::is_empty")]
         sound: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        data: Vec<String>,
     },
     Notification {
         title: String,
@@ -454,12 +456,18 @@ pub enum Action {
         seconds: u32,
         #[serde(default, skip_serializing_if = "String::is_empty")]
         sound: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        data: Vec<String>,
     },
     Log {
         text: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        data: Vec<String>,
     },
     Journal {
         text: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        data: Vec<String>,
     },
     SwitchProfile {
         profile: u8,
@@ -511,6 +519,16 @@ pub enum Payload {
 }
 
 pub const MOST_DATA: usize = 32;
+pub const MOST_DECIMALS: u8 = 5;
+const FINEST: f64 = 100_000.0;
+
+pub fn finely(value: f64) -> i64 {
+    (value * FINEST).round() as i64
+}
+
+pub fn from_fine(fine: i64) -> f64 {
+    fine as f64 / FINEST
+}
 
 pub fn new_mail_subject() -> String {
     // i18n: the subject a new e-mail action starts with; keep {name} as it is: it stands for the title of the action
@@ -536,6 +554,30 @@ impl Action {
         tr_later("Send an e-mail"),
         tr_later("Publish over MQTT"),
     ];
+
+    pub fn data(&self) -> &[String] {
+        match self {
+            Self::Popup { data, .. }
+            | Self::Notification { data, .. }
+            | Self::Log { data, .. }
+            | Self::Journal { data, .. }
+            | Self::Email { data, .. }
+            | Self::Mqtt { data, .. } => data,
+            _ => &[],
+        }
+    }
+
+    pub fn data_mut(&mut self) -> Option<&mut Vec<String>> {
+        match self {
+            Self::Popup { data, .. }
+            | Self::Notification { data, .. }
+            | Self::Log { data, .. }
+            | Self::Journal { data, .. }
+            | Self::Email { data, .. }
+            | Self::Mqtt { data, .. } => Some(data),
+            _ => None,
+        }
+    }
 
     pub fn kind(&self) -> usize {
         match self {
@@ -565,18 +607,22 @@ impl Action {
                 text: String::new(),
                 seconds: DISPLAY_SECONDS,
                 sound: String::new(),
+                data: Vec::new(),
             },
             3 => Self::Notification {
                 title: "Coldplate".to_string(),
                 text: String::new(),
                 seconds: DISPLAY_SECONDS,
                 sound: String::new(),
+                data: Vec::new(),
             },
             4 => Self::Log {
                 text: String::new(),
+                data: Vec::new(),
             },
             5 => Self::Journal {
                 text: String::new(),
+                data: Vec::new(),
             },
             6 => Self::SwitchProfile { profile: 1 },
             7 => Self::SetInput {

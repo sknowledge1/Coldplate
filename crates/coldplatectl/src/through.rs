@@ -771,6 +771,7 @@ pub(crate) mod octo_stream {
                     time: 1,
                     report: Some(hex::encode(&status)),
                     host: Vec::new(),
+                    fine: Default::default(),
                 }],
             },
         ];

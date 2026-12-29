@@ -10,6 +10,9 @@ pub use runner::{Runner, World};
 
 pub const MOST_BLOCKS: usize = 200;
 pub const LONGEST_SPAN: u32 = 3600;
+pub const LONGEST_DELAY: u32 = 86_399;
+pub const COMMENT_WIDTHS: (f32, f32) = (50.0, 2000.0);
+pub const COMMENT_HEIGHTS: (f32, f32) = (30.0, 1000.0);
 
 fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
@@ -218,7 +221,7 @@ impl Graph {
                         && points.iter().all(|(x, y)| x.is_finite() && y.is_finite())
                 }
                 Kind::Round { digits, .. } => *digits <= 6,
-                Kind::OnDelay { seconds } | Kind::OffDelay { seconds } => *seconds <= LONGEST_SPAN,
+                Kind::OnDelay { seconds } | Kind::OffDelay { seconds } => *seconds <= LONGEST_DELAY,
                 Kind::Comment {
                     text,
                     width,

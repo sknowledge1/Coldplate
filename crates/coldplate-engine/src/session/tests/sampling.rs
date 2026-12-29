@@ -722,11 +722,13 @@ fn a_new_virtual_sensor_does_not_start_with_the_memory_of_a_deleted_one() {
 
 #[test]
 fn an_accepted_input_value_is_the_one_its_next_sample_brings() {
-    use coldplate_ipc::values::Source;
+    use coldplate_ipc::{play::from_fine, values::Source};
 
     let mut f = fixture();
     let mut fine = boost();
     fine.decimals = 2;
+    let mut finest = boost();
+    finest.decimals = 5;
     let mut off = boost();
     off.active = false;
     for (input, asked, expected) in [
@@ -734,6 +736,7 @@ fn an_accepted_input_value_is_the_one_its_next_sample_brings() {
         (boost(), 130.0, Some(100.0)),
         (boost(), -5.0, Some(0.0)),
         (fine, 33.337, Some(33.34)),
+        (finest, 33.333_337, Some(33.333_34)),
         (off, 70.0, None),
     ] {
         let inputs = vec![input];
@@ -760,6 +763,8 @@ fn an_accepted_input_value_is_the_one_its_next_sample_brings() {
         let sampled = Source::parse("host/input/boost", &f.session.host_sensors, &[])
             .unwrap()
             .read(None, &sample.host);
+        let fine = sample.fine.get("boost").copied().map(from_fine);
+        let sampled = fine.or(sampled);
         assert_eq!(sampled, expected, "{asked}");
         assert_eq!(accepted.get("host/input/boost"), sampled, "{asked}");
     }

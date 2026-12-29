@@ -1529,6 +1529,7 @@ mod tests {
                 time,
                 report: None,
                 host: vec![Some(value)],
+                fine: Default::default(),
             })
         };
         let water = HostSensorInfo {

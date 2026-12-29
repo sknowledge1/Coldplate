@@ -964,6 +964,7 @@ mod tests {
             time: 1,
             report: Some(hex::encode(&status.to_report())),
             host: Vec::new(),
+            fine: Default::default(),
         }));
         let names = [tr("Power of all fans"), tr("Supply voltage")];
         assert_eq!(seen.topic("sensors")["totals"], json!(names));

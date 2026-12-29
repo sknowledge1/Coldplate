@@ -158,6 +158,7 @@ impl Controller {
     pub(super) fn open_source_panel(&mut self, kind: &str) {
         self.sources.taken = Some(match kind {
             "log" => self.log_sources(),
+            "output" => self.form_data(),
             _ => Vec::new(),
         });
         self.sources.search.clear();

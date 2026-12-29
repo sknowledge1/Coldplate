@@ -1260,7 +1260,7 @@ impl Session {
                 && input.maximum.is_finite()
                 && input.startup.is_finite()
                 && input.minimum < input.maximum
-                && input.decimals <= 4;
+                && input.decimals <= coldplate_ipc::play::MOST_DECIMALS;
             let controls_ok = input.controls.len() <= MOST_CONTROLS
                 && input.controls.iter().enumerate().all(|(place, control)| {
                     is_id(&control.id)

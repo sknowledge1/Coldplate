@@ -1960,6 +1960,7 @@ fn automation() -> Automation {
                 text: "The water is warmer than 45 °C.".into(),
                 seconds: coldplate_ipc::play::DISPLAY_SECONDS,
                 sound: String::new(),
+                data: Vec::new(),
             },
             category: Category::Warning,
             delay: 5,

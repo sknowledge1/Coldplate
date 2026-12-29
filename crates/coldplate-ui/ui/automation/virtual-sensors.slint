@@ -7,6 +7,8 @@ export component VirtualSensorsPage inherits Rectangle {
         kind: 1;
         items: Play.sensors;
         selected: Play.selected-sensor;
+        // i18n: a screen reader's name for the × beside the tiles
+        delete-label: @tr("Delete the Virtual Sensor");
         empty-text: @tr("No virtual sensors yet.\nA virtual sensor is a value worked out from other values by blocks you wire together. Press + at the top right to make one.");
         select(index) => {
             Play.selected-sensor = index;

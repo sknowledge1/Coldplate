@@ -1,11 +1,11 @@
 import { Theme } from "../theme.slint";
 import { Icon, Icons } from "../icons.slint";
 import { Button, FieldExit, KeyFocus, PlotPath, SelectableText, TextField } from "../widgets.slint";
-import { PropList } from "../props.slint";
 import { Play, BlockRow, ItemRow } from "../state.slint";
-import { ValueTree } from "../value-tree.slint";
 import { SidePanel } from "../side-panel.slint";
-import { EmptyHint, GlyphButton } from "parts.slint";
+import { BlockForm } from "block-form.slint";
+import { ItemStrip } from "item-strip.slint";
+import { EmptyHint, EntryMenu, GlyphButton } from "parts.slint";
 
 component Block inherits Rectangle {
     in property <BlockRow> block;
@@ -15,6 +15,7 @@ component Block inherits Rectangle {
     callback wire-let-go(x: length, y: length);
     callback wire-start();
     callback wire-end(port: int);
+    callback open-menu(x: length, y: length);
     property <int> edited-port: -1;
     property <int> returned-port: -1;
     property <length> symbol-width: symbol-measure.preferred-width;
@@ -88,14 +89,26 @@ component Block inherits Rectangle {
 
     body-touch := TouchArea {
         mouse-cursor: move;
-        exit := FieldExit { left => { Play.select-block(block.id); } }
+        exit := FieldExit {
+            left => {
+                Play.select-block(block.id);
+                block-keys.focus();
+            }
+        }
         pointer-event(event) => {
             if event.kind == PointerEventKind.down {
                 exit.leave();
             }
             if event.kind == PointerEventKind.up {
                 Play.move-finished();
+                if event.button == PointerEventButton.right {
+                    Play.select-block(block.id);
+                    root.open-menu(self.mouse-x, self.mouse-y);
+                }
             }
+        }
+        double-clicked => {
+            Play.open-form(block.id);
         }
         moved => {
             if self.pressed && !exit.leaving {
@@ -107,8 +120,19 @@ component Block inherits Rectangle {
     block-keys := KeyFocus {
         ring-radius: 4px;
         plane: true;
+        capture-key-pressed(event) => {
+            if event.text == Key.Delete && block.selected {
+                Play.delete-block();
+                return accept;
+            }
+            reject
+        }
         activate => {
-            Play.select-block(block.id);
+            if block.selected {
+                Play.open-form(block.id);
+            } else {
+                Play.select-block(block.id);
+            }
         }
         shift(dx, dy) => {
             if !block.selected {
@@ -364,18 +388,18 @@ export component BlockEditor inherits Rectangle {
     in property <[ItemRow]> items;
     in property <int> selected;
     in property <string> empty-text;
+    in property <string> delete-label;
     callback select(index: int);
 
-    property <int> side: Play.picking ? 3 : Play.block-title != "" ? 2 : 0;
-    property <length> windows-width;
     property <length> hint-height;
     property <bool> wiring;
+    property <bool> menu-out;
     property <int> wire-from: -1;
     property <length> wire-x1;
     property <length> wire-y1;
     property <length> wire-x2;
     property <length> wire-y2;
-    property <length> side-width: self.side == 0 ? 0px : 380px;
+    property <bool> shown: root.selected >= 0 && root.selected < root.items.length;
     clip: true;
     changed selected => {
         root.wire-from = -1;
@@ -395,119 +419,29 @@ export component BlockEditor inherits Rectangle {
         changed height => { root.hint-height = self.height; }
     }
 
-    Rectangle {
+    if root.items.length == 0: Button {
         x: 10px;
-        y: root.items.length == 0 ? root.hint-height + 16px : 6px;
+        y: root.hint-height + 16px;
+        // i18n: button: reads something from a file
+        text: @tr("Import…");
+        clicked => { Play.import-item(root.kind); }
+    }
+
+    if root.items.length > 0: ItemStrip {
+        x: 10px;
+        y: 6px;
         width: parent.width - 20px;
-        height: 62px;
-        background: Theme.panel;
-        border-radius: Theme.radius;
-        property <length> last-x: self.width - 10px - Math.max(delete-item.width, root.windows-width);
-        property <length> file-x: self.last-x - 8px - Math.max(import-item.width, export-item.width);
-        item-strip := Flickable {
-            property <length> tile-width: Math.clamp(self.width / Math.max(1, root.items.length) - 6px, 150px, 300px);
-            x: 6px;
-            width: parent.file-x - 12px;
-            interactive: false;
-            content-width: root.items.length * (self.tile-width + 6px);
-            for item[index] in root.items: item-tile := Rectangle {
-                x: index * (item-strip.tile-width + 6px);
-                y: 6px;
-                width: item-strip.tile-width;
-                height: 50px;
-                border-radius: 4px;
-                border-width: index == root.selected ? 2px : 0px;
-                border-color: Theme.selection-line;
-                background: tile-touch.has-hover ? Theme.tile-hover : Theme.tile;
-                accessible-role: list-item;
-                accessible-label: item.name;
-                accessible-description: item.active ? item.detail : item.detail == "" ? @tr("Switched off")
-                    // i18n: read out for an entry of a list that is switched off; {} is what the entry shows below its name
-                    : @tr("{}, switched off", item.detail);
-                accessible-item-selectable: true;
-                accessible-item-selected: index == root.selected;
-                accessible-action-default => {
-                    root.select(index);
-                }
-                Text {
-                    x: 10px;
-                    y: 6px;
-                    width: parent.width - 20px;
-                    text: item.name;
-                    font-size: 12px;
-                    color: item.active ? Theme.text : Theme.text-dim;
-                    overflow: elide;
-                    accessible-role: none;
-                }
-
-                Text {
-                    x: 10px;
-                    y: 26px;
-                    width: parent.width - 20px;
-                    text: item.detail;
-                    font-size: 12px;
-                    color: Theme.text;
-                    overflow: elide;
-                    accessible-role: none;
-                }
-
-                tile-touch := TouchArea {
-                    clicked => {
-                        root.select(index);
-                    }
-                }
-
-                KeyFocus {
-                    ring-gap: -3px;
-                    ring-radius: 4px;
-                    activate => {
-                        root.select(index);
-                    }
-                }
-            }
-        }
-
-        import-item := Button {
-            x: parent.file-x;
-            y: 6px;
-            // i18n: button: reads something from a file
-            text: @tr("Import…");
-            clicked => { Play.import-item(root.kind); }
-        }
-
-        export-item := Button {
-            x: parent.file-x;
-            y: 33px;
-            // i18n: button: writes something to a file
-            text: @tr("Export…");
-            enabled: root.items.length > 0;
-            clicked => { Play.export-item(root.kind); }
-        }
-
-        delete-item := Button {
-            x: parent.last-x;
-            y: 6px;
-            text: @tr("Delete");
-            enabled: root.items.length > 0;
-            clicked => { Play.delete-item(root.kind); }
-        }
-
-        if root.kind == 1: windows-item := Button {
-            x: parent.last-x;
-            y: 33px;
-            // i18n: button: writes the virtual sensor to a file the Windows software reads; the Windows software is the device maker's own program
-            text: @tr("Export for the Windows Software…");
-            enabled: root.items.length > 0;
-            init => { root.windows-width = self.width; }
-            changed width => { root.windows-width = self.width; }
-            clicked => { Play.export-sensor-file(); }
-        }
+        kind: root.kind;
+        items: root.items;
+        selected: root.selected;
+        delete-label: root.delete-label;
+        select(index) => { root.select(index); }
     }
 
     if root.items.length > 0: Rectangle {
         x: 10px;
         y: 76px;
-        width: parent.width - 20px - root.side-width;
+        width: parent.width - 20px;
         height: parent.height - 86px;
         background: Theme.panel;
         border-radius: Theme.radius;
@@ -559,6 +493,10 @@ export component BlockEditor inherits Rectangle {
             }
             for block in Play.blocks: block-box := Block {
                 block: block;
+                open-menu(x, y) => {
+                    root.menu-out = !block.has-output && block.comment == "";
+                    block-menu.open(Math.min(block.x + x + canvas.content-x, canvas.width - 240px), Math.min(block.y + y + canvas.content-y, canvas.height - 90px));
+                }
                 wire-from: root.wire-from;
                 wire-start => {
                     root.wire-from = root.wire-from == block.id ? -1 : block.id;
@@ -586,7 +524,7 @@ export component BlockEditor inherits Rectangle {
         if Play.notice != "": Rectangle {
             x: 12px;
             y: 8px;
-            width: Math.min(parent.width - 214px, 700px);
+            width: Math.min(parent.width - 94px, 700px);
             height: play-notice-text.preferred-height + 16px;
             border-radius: 4px;
             background: Theme.toast;
@@ -635,7 +573,18 @@ export component BlockEditor inherits Rectangle {
             }
         }
 
-        add-block := GlyphButton {
+        block-menu := EntryMenu {
+            // i18n: a screen reader's name for the menu of a block of a graph
+            label: @tr("Menu of the Block");
+            // i18n: an entry of a menu: makes a second block like this one
+            property <string> twice: @tr("Duplicate");
+            entries: root.menu-out ? [@tr("Settings")] : [@tr("Settings"), self.twice, @tr("Delete")];
+            chosen(index) => {
+                if index == 0 { Play.open-form(-2); } else if index == 1 { Play.duplicate-block(); } else { Play.delete-block(); }
+            }
+        }
+
+        if root.shown: add-block := GlyphButton {
             x: parent.width - 66px;
             y: 8px;
             width: 24px;
@@ -647,11 +596,12 @@ export component BlockEditor inherits Rectangle {
             label: @tr("Add a Block");
             takes-focus: true;
             clicked => {
+                root.open-group = [true, false, false, false];
                 chooser.show();
             }
         }
 
-        delete-block := GlyphButton {
+        if root.shown: delete-block := GlyphButton {
             x: parent.width - 36px;
             y: 8px;
             width: 24px;
@@ -665,79 +615,32 @@ export component BlockEditor inherits Rectangle {
                 Play.delete-block();
             }
         }
-
-        if root.kind == 2: run-button := Button {
-            x: parent.width - 190px;
-            y: 8px;
-            // i18n: button: runs the selected output action once, whatever its blocks say
-            text: @tr("Run It Now");
-            clicked => {
-                Play.run-action();
-            }
-        }
     }
 
-    if root.side != 0: Rectangle {
-        x: parent.width - root.side-width - 4px;
-        y: 76px;
-        width: root.side-width - 6px;
-        height: parent.height - 86px;
-        background: Theme.panel;
-        border-radius: Theme.radius;
-        clip: true;
+    property <bool> form-open: Play.form-open && Play.editing == root.kind;
+    changed form-open => {
+        if root.form-open { form.show(); } else { form.close(); }
+    }
+    property <[bool]> open-group: [true, false, false, false];
+    function place(kind: int) {
+        chooser.close();
+        Play.add-block(kind);
+    }
+    function remove-item() {
+        Play.leave-form();
+        Play.delete-item(root.kind);
+    }
 
-        if root.side == 2: VerticalLayout {
-            padding: 12px;
-            spacing: 6px;
-            SelectableText {
-                text: Play.block-title;
-                font-size: 14px;
-                color: Theme.text;
-            }
-
-            SelectableText {
-                text: Play.block-description;
-                font-size: 11px;
-                color: Theme.text-dim;
-                wrap: word-wrap;
-            }
-
-            Rectangle {
-                height: 1px;
-                background: Theme.line;
-            }
-
-            PropList {
-                settings: Play.block-settings;
-                label-width: 140px;
-                set(key, value) => {
-                    Play.set-block-setting(key, value);
-                }
-            }
-        }
-        if root.side == 3: VerticalLayout {
-            padding: 12px;
-            spacing: 6px;
-            HorizontalLayout {
-                SelectableText {
-                    text: @tr("Choose a Value");
-                    font-size: 14px;
-                    color: Theme.text;
-                    vertical-alignment: center;
-                }
-
-                Button {
-                    // i18n: button: closes the list of values without choosing another one
-                    text: @tr("Keep It");
-                    clicked => {
-                        Play.picking = false;
-                    }
-                }
-            }
-
-            ValueTree {
-                mode: 7;
-            }
+    form := PopupWindow {
+        x: -root.absolute-position.x;
+        y: 0px;
+        width: root.absolute-position.x + root.width;
+        height: root.height;
+        close-policy: no-auto-close;
+        forward-focus: form-panel;
+        form-panel := BlockForm {
+            room: root.width;
+            remove => { root.remove-item(); }
         }
     }
 
@@ -757,29 +660,51 @@ export component BlockEditor inherits Rectangle {
                 content-height: kinds.preferred-height + 12px;
                 kinds := VerticalLayout {
                     padding: 12px;
-                    spacing: 4px;
                     alignment: start;
                     for entry[index] in Play.block-kinds: VerticalLayout {
                         spacing: 4px;
-                        if entry.group != "": SelectableText {
-                            text: entry.group;
-                            font-size: 13px;
-                            font-weight: 600;
-                            color: Theme.text;
-                            height: 24px;
-                            vertical-alignment: bottom;
+                        padding-bottom: entry.group != "" || root.open-group[entry.place] ? 4px : 0px;
+                        if entry.group != "": group-head := Rectangle {
+                            height: 28px;
+                            border-radius: 3px;
+                            background: group-touch.has-hover ? Theme.row-hover : transparent;
+                            accessible-role: button;
+                            accessible-label: entry.group;
+                            accessible-expandable: true;
+                            accessible-expanded: root.open-group[entry.place];
+                            accessible-action-default => { self.fold(); }
+                            function fold() {
+                                root.open-group[entry.place] = !root.open-group[entry.place];
+                            }
+                            Path {
+                                x: 4px;
+                                y: 11px;
+                                width: 7px;
+                                height: 7px;
+                                commands: root.open-group[entry.place] ? "M0 0 L10 0 L5 8 Z" : "M0 0 L8 5 L0 10 Z";
+                                fill: Theme.text-dim;
+                                stroke-width: 0px;
+                            }
+                            Text {
+                                x: 18px;
+                                text: entry.group;
+                                font-size: 13px;
+                                font-weight: 600;
+                                color: Theme.text;
+                                vertical-alignment: center;
+                                accessible-role: none;
+                            }
+                            group-touch := TouchArea { clicked => { group-head.fold(); } }
+                            KeyFocus { activate => { group-head.fold(); } }
                         }
-                        kind-entry := Rectangle {
+                        if root.open-group[entry.place]: kind-entry := Rectangle {
                             height: 26px + description.preferred-height;
                             border-radius: 3px;
                             background: entry-touch.has-hover ? Theme.tile-hover : Theme.field;
                             accessible-role: button;
                             accessible-label: entry.title;
                             accessible-description: entry.description;
-                            accessible-action-default => {
-                                    chooser.close();
-                                    Play.add-block(index);
-                            }
+                            accessible-action-default => { root.place(index); }
                             Rectangle {
                                 x: 6px;
                                 y: 5px;
@@ -818,17 +743,11 @@ export component BlockEditor inherits Rectangle {
                             }
 
                             entry-touch := TouchArea {
-                                clicked => {
-                                            chooser.close();
-                                    Play.add-block(index);
-                                }
+                                clicked => { root.place(index); }
                             }
 
                             KeyFocus {
-                                activate => {
-                                            chooser.close();
-                                    Play.add-block(index);
-                                }
+                                activate => { root.place(index); }
                             }
                         }
                     }
