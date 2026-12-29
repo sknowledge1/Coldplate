@@ -4,6 +4,7 @@ import { Editors } from "controller-editors.slint";
 import { ControllerSpeed, OverflowWarning, TargetControl, TargetNote } from "controller-output.slint";
 import { SpeedScaleRow } from "speed-scale.slint";
 import { FanHistory, FollowLine, ModeTiles } from "fan-parts.slint";
+import { SimulationDialog } from "simulation-dialog.slint";
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
 import { OverrideDialog, OverrideIcons } from "override-dialog.slint";
@@ -43,7 +44,7 @@ component ChartMaximum inherits HorizontalLayout {
             HelpButton {
                 label: @tr("Top of the speed scale");
                 // i18n: about the saved maximum of a fan's speed bar and chart; "Automatic" and "Manual" are the choices of "Speed scale" in the Status section
-                text: @tr("The saved maximum of the speed bar and chart. It applies while the speed scale is Manual, and in Automatic until a peak is recorded. It does not limit the fan.");
+                text: @tr("The maximum of the speed bar and chart. A number entered here counts at once and sets the speed scale to Manual. It does not limit the fan.");
             }
         }
     }
@@ -53,6 +54,7 @@ component ChartMaximum inherits HorizontalLayout {
         label: @tr("Top of the speed scale");
         unit: "rpm";
         refuse-outside: true;
+        takes-same: Octo.speed-scale.automatic;
         width: 70px;
         value: root.value;
         minimum: 100;
@@ -324,7 +326,7 @@ export component FansPage inherits Rectangle {
         root.user-defined = false;
         if override-dialog.is-open { override-dialog.close(); }
         root.automatic-open = false;
-        root.simulation-open = false;
+        if simulation-dialog.is-open { simulation-dialog.close(); }
         Octo.picking-override = false;
         Octo.stop-picking-override();
     }
@@ -332,7 +334,6 @@ export component FansPage inherits Rectangle {
     property <int> auto-to: 4000;
     property <int> auto-low: 2000;
     property <int> auto-high: 10000;
-    property <int> auto-shape;
     property <bool> auto-edited;
     property <int> curve-end: Octo.curve-temperatures[Octo.curve-temperatures.length - 1];
     function open-automatic() {
@@ -341,14 +342,12 @@ export component FansPage inherits Rectangle {
         root.auto-to = Math.max(root.auto-from, Math.round(Octo.curve-temperatures[Octo.curve-temperatures.length - 1] / 10) * 10);
         root.auto-low = Math.round(Octo.curve-powers[0] / 100) * 100;
         root.auto-high = Math.round(Octo.curve-powers[Octo.curve-powers.length - 1] / 100) * 100;
-        root.auto-shape = Numbers.curve-shape(Octo.curve-temperatures, Octo.curve-powers);
+        Octo.auto-shape = Numbers.curve-shape(Octo.curve-temperatures, Octo.curve-powers, Octo.auto-shape);
     }
     function make-curve() {
         root.auto-edited = true;
-        Octo.make-curve(root.auto-from, root.auto-to, root.auto-low, root.auto-high, root.auto-shape);
+        Octo.make-curve(root.auto-from, root.auto-to, root.auto-low, root.auto-high, Octo.auto-shape);
     }
-    property <bool> simulation-open;
-    property <int> simulated: 5000;
 
     clip: true;
 
@@ -903,19 +902,29 @@ export component FansPage inherits Rectangle {
                                 shape-slider := Slider {
                                     divisions: self.maximum - self.minimum;
                                     label: @tr("Curve shape");
-                                    value: root.auto-shape;
+                                    value: Octo.auto-shape;
                                     minimum: -30;
                                     maximum: 30;
                                     edited(value) => {
-                                        root.auto-shape = value;
+                                        Octo.auto-shape = value;
                                         root.make-curve();
                                     }
                                 }
 
                                 Label {
                                     width: 26px;
-                                    text: root.auto-shape;
+                                    text: Octo.auto-shape;
                                     horizontal-alignment: right;
+                                }
+
+                                IconButton {
+                                    width: 25px;
+                                    height: 25px;
+                                    icon: Icons.renew;
+                                    // i18n: a button: replaces the points of a fan curve with the evenly made ones of the fields beside it
+                                    label: @tr("Put the Automatic Curve Back");
+                                    takes-focus: true;
+                                    clicked => { root.make-curve(); }
                                 }
                             }
 
@@ -1181,29 +1190,6 @@ export component FansPage inherits Rectangle {
                 explained: true;
             }
 
-            HorizontalLayout {
-                alignment: start;
-                pump-toggle := Toggle {
-                    // i18n: a switch on the page of a fan output; an output whose name says "pump" counts as one until it is switched off
-                    text: @tr("This output drives a pump");
-                    on: root.fan.pump;
-                    toggled(on) => {
-                        if Octo.alarm-question == "" { Octo.set-pump(root.index, on); }
-                    }
-                }
-            }
-
-            HorizontalLayout {
-                alignment: start;
-                copy-button := Button {
-                    // i18n: a button on the page of a fan output; it asks first, naming the profiles and any output that could run lower
-                    text: @tr("Copy to the Other Device Profiles\u{2026}");
-                    clicked => {
-                        Octo.copy-fan-to-profiles(root.index);
-                    }
-                }
-            }
-
             if root.fan.mode >= 3 && !Octo.speed-scale.automatic && Octo.speed-scale.key != "": ChartMaximum {
                 fan: root.index;
                 value: root.fan.chart-max;
@@ -1277,43 +1263,15 @@ export component FansPage inherits Rectangle {
                     text: @tr("Maximum power");
                 }
 
-                simulation-button := Button {
-                    text: root.simulation-open
-                        ? @tr("Close")
-                        // i18n: a button: shows what a controller output gives between the minimum and the maximum power, without changing anything
-                        : @tr("Try It\u{2026}");
-                    clicked => {
-                        root.simulation-open = !root.simulation-open;
-                    }
+                simulation-button := IconButton {
+                    width: 25px;
+                    height: 25px;
+                    icon: Icons.info;
+                    // i18n: a button: opens a dialog that shows what a controller output gives between the minimum and the maximum power, without changing anything
+                    label: @tr("Try the Power Range\u{2026}");
+                    takes-focus: true;
+                    clicked => { simulation-dialog.open(); }
                 }
-            }
-
-            if root.controlled && root.simulation-open: HorizontalLayout {
-                alignment: start;
-                spacing: 10px;
-                height: 25px;
-                Label {
-                    text: @tr("Controller output");
-                }
-
-                simulation-slider := UnitSlider {
-                    width: 200px;
-                    label: @tr("Controller output");
-                    unit: "%";
-                    decimals: 0;
-                    value: root.simulated;
-                    maximum: 10000;
-                    step: 100;
-                    edited(value) => {
-                        root.simulated = value;
-                    }
-                }
-            }
-
-            if root.controlled && root.simulation-open: simulation-text := Label {
-                wrap: word-wrap;
-                // i18n: {0} is a controller output, {1} what the fan is given for it, {2} and {3} the fan's minimum and maximum power, all in whole percent
-                text: @tr("{0} % from the controller gives the fan {1} %, within its range of {2} % to {3} %.", Math.round(root.simulated / 100), Math.round((root.fan.min-power + root.simulated * (root.fan.max-power - root.fan.min-power) / 10000) / 100), Math.round(root.fan.min-power / 100), Math.round(root.fan.max-power / 100));
             }
 
             if root.fan.can-stop: stop-notice := Notice {
@@ -1390,7 +1348,37 @@ export component FansPage inherits Rectangle {
                     }
                 }
             }
+
+            HorizontalLayout {
+                alignment: start;
+                pump-toggle := Toggle {
+                    // i18n: a switch on the page of a fan output; an output whose name says "pump" counts as one until it is switched off
+                    text: @tr("This output drives a pump");
+                    on: root.fan.pump;
+                    toggled(on) => {
+                        if Octo.alarm-question == "" { Octo.set-pump(root.index, on); }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                copy-button := Button {
+                    // i18n: a button on the page of a fan output; it asks first, naming the profiles and any output that could run lower
+                    text: @tr("Copy to the Other Device Profiles\u{2026}");
+                    clicked => {
+                        Octo.copy-fan-to-profiles(root.index);
+                    }
+                }
+            }
         }
+    }
+
+    simulation-dialog := SimulationDialog {
+        width: 100%;
+        height: 100%;
+        low: root.fan.min-power;
+        high: root.fan.max-power;
     }
 
     override-dialog := OverrideDialog {

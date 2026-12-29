@@ -534,13 +534,13 @@ T[i] = lowest + i × step                         i = 0..15
 x = i / 15                       k = 1 + 0.07 × abs(s)
 f = x^k for s >= 0, otherwise 1 − (1 − x)^k
 power[i] = low power + (high power − low power) × f
-startup = lowest + 1.5 × step
+startup = (T[1] + T[2]) / 2
 ```
 
-Truncate powers to 0.01%. **Anything below 1% becomes zero.** Equal
-temperatures use a 0.1 K step. Rounding can move the last point: 27..40 °C
-ends at 40.5 °C. Shapes 0, ±10, 24 and ±30 matched the Windows software.
-Coldplate shortens the step above 108.5 °C to stay within 110 °C.
+Cut °C and % calculated in floating point to 0.01: 33.3 becomes 33.29.
+This matched ten recorded curves exactly (simulated, shapes 0, 15, 16, ±30).
+**Anything below 1% becomes zero.** Equal temperatures use a 0.1 K step. Rounding can move the last point: 27..40 °C
+ends at 40.5 °C. Coldplate shortens the step above 108.5 °C to stay within 110 °C.
 
 ### Profiles
 

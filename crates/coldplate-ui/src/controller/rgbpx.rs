@@ -14,8 +14,8 @@ use coldplate_proto::octo::{
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use super::props::{
-    button_row, colour_row, heading_row, note_row, number_row, picker_row, scale_row, slider_row,
-    switch_row, text_row, value_row,
+    button_row, colour_row, heading_row, linked_row, note_row, number_row, picker_row, scale_row,
+    slider_row, switch_row, text_row,
 };
 use super::{Awaiting, Controller, sync, sync_props};
 use crate::pages::palette::Colour;
@@ -1410,16 +1410,12 @@ impl Controller {
             ),
         ];
         if over.linked {
-            let name = if over.scale_source.is_empty() {
-                "---".to_string()
-            } else {
-                self.info(&over.scale_source)
-                    .map_or_else(|| over.scale_source.clone(), |info| info.title.clone())
-            };
-            rows.push(value_row("scale-source", &tr("Output scale"), &name));
-            if !over.scale_source.is_empty() {
-                rows.push(button_row("scale-clear", &tr("Take the Output Scale Away")));
-            }
+            rows.push(linked_row(
+                "scale-source",
+                &tr("Output scale"),
+                &self.value_path(&over.scale_source),
+                &tr("Take the Output Scale Away"),
+            ));
         } else {
             rows.push(scale_row(over.output_scale));
         }
@@ -1469,6 +1465,7 @@ impl Controller {
                 );
                 return;
             }
+            "scale-source" if text == "remove" => over.scale_source.clear(),
             "scale-source" => {
                 self.override_pick = None;
                 self.rgbpx.picking = true;
@@ -1484,7 +1481,6 @@ impl Controller {
                 }
             }
             "source" => over.linked = text == "1",
-            "scale-clear" => over.scale_source.clear(),
             "reset" => over = FanOverride::default(),
             _ => return,
         }
