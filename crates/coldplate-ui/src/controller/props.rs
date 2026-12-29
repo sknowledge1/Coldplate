@@ -49,6 +49,17 @@ pub fn number_row(
     }
 }
 
+pub fn strict_row(
+    key: &str,
+    label: &str,
+    value: f64,
+    scale: i32,
+    decimals: i32,
+    range: (f64, f64),
+) -> PropRow {
+    refusing(number_row(key, label, value, scale, decimals, range))
+}
+
 pub const WIDE: (f64, f64) = (-9_999_999.0, 9_999_999.0);
 
 pub fn decimal_text(value: f64, places: usize) -> String {

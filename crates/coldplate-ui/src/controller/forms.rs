@@ -37,6 +37,11 @@ pub(super) fn wider_than_before(request: &Request) -> bool {
     }
 }
 
+fn limit_text(limit: f64) -> String {
+    let text = decimal_text(limit, usize::from(MOST_DECIMALS));
+    text.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
 impl Controller {
     pub(super) fn decimal_set(
         &mut self,
@@ -50,7 +55,7 @@ impl Controller {
             // i18n: {0} is the smallest and {1} the largest number a field takes
             self.problem(&trf(
                 "This number can be {0} to {1}, so the old one stays.",
-                &[&decimal_text(range.0, 0), &decimal_text(range.1, 0)],
+                &[&limit_text(range.0), &limit_text(range.1)],
             ));
         }
         number
@@ -87,6 +92,7 @@ impl Controller {
         }
         self.play.chose_no_block = false;
         self.play.form = Some(before);
+        self.play.left_actions.clear();
         self.refresh_blocks();
         self.show_form(true);
     }
@@ -283,7 +289,8 @@ impl Controller {
                 let Some(index) = self.selected_action() else {
                     return;
                 };
-                let copy = self.play.actions[index].clone();
+                let mut copy = self.play.actions[index].clone();
+                copy.active = false;
                 self.play.actions.push(copy);
                 play.set_selected_action(self.play.actions.len() as i32 - 1);
                 self.select_output();

@@ -19,8 +19,8 @@ use super::data::{Deletion, free_id};
 use super::forms::{Before, wider_than_before};
 use super::props::{
     WIDE, button_row, buttons_row, chart_row, choice_row, decimal_row, decimal_text, heading_row,
-    icon_chosen, icon_row, long_text_row, note_row, number_row, picker_row, slid_row, sound_row,
-    source_row, splice_props, switch_row, table_row, text_row, value_row,
+    icon_chosen, icon_row, long_text_row, note_row, picker_row, slid_row, sound_row, source_row,
+    splice_props, strict_row, switch_row, table_row, text_row, value_row,
 };
 use super::settings::UiSettings;
 use super::times::{RUN_AFTER, RUN_AGAIN, RUN_LIMIT, time_row, unnamed};
@@ -153,6 +153,7 @@ pub(super) struct PlayState {
     pub(super) selected_block: Option<u32>,
     pub(super) chose_no_block: bool,
     pub(super) form: Option<Before>,
+    pub(super) left_actions: Vec<Action>,
     pub(super) picking: Option<Pick>,
     pub(super) ui: UiSettings,
     pub(super) ui_path: Option<std::path::PathBuf>,
@@ -329,6 +330,7 @@ impl PlayState {
             selected_block: None,
             chose_no_block: false,
             form: None,
+            left_actions: Vec::new(),
             picking: None,
             ui,
             ui_path,
@@ -739,7 +741,7 @@ impl Controller {
             text_row("name", &tr("Name"), &input.name),
             icon_row("icon", &tr("Icon"), &input.icon),
             picker_row("unit", &tr("Unit"), &units, unit),
-            number_row(
+            strict_row(
                 "decimals",
                 &tr("Precision"),
                 f64::from(input.decimals),
@@ -1940,7 +1942,7 @@ impl Controller {
             rows.push(text_row("block-name", &tr("Name"), &block.name));
         }
         let seconds = |seconds: u32| {
-            number_row(
+            strict_row(
                 "seconds",
                 &tr("Timespan in s"),
                 f64::from(seconds),
@@ -2005,7 +2007,7 @@ impl Controller {
                     )));
                 }
                 rows.push(slid_row(
-                    number_row(
+                    strict_row(
                         "fallback-seconds",
                         &tr("Fallback time in s"),
                         f64::from(*fallback_seconds),
@@ -2021,7 +2023,7 @@ impl Controller {
                 // i18n: a heading in the settings of a data source block
                 rows.push(heading_row(&tr("Test")));
                 rows.push(decimal_row("test-value", &tr("Test value"), *test_value, 4));
-                rows.push(number_row(
+                rows.push(strict_row(
                     "test-seconds",
                     &tr("Test time in s"),
                     f64::from(*test_seconds),
@@ -2059,7 +2061,7 @@ impl Controller {
                 height,
             } => {
                 rows.push(long_text_row("comment", &tr("Comment"), text));
-                rows.push(number_row(
+                rows.push(strict_row(
                     "width",
                     &tr("Width in px"),
                     f64::from(*width),
@@ -2067,7 +2069,7 @@ impl Controller {
                     0,
                     (f64::from(COMMENT_WIDTHS.0), f64::from(COMMENT_WIDTHS.1)),
                 ));
-                rows.push(number_row(
+                rows.push(strict_row(
                     "height",
                     &tr("Height in px"),
                     f64::from(*height),
@@ -2077,7 +2079,7 @@ impl Controller {
                 ));
             }
             Kind::Round { digits, mode } => {
-                rows.push(number_row(
+                rows.push(strict_row(
                     "digits",
                     &tr("Decimal places"),
                     f64::from(*digits),
@@ -2160,11 +2162,11 @@ impl Controller {
                 damping,
             } => {
                 rows.push(seconds(*span));
-                let damping = number_row("damping", &tr("Damping"), *damping, 100, 2, (0.0, 100.0));
+                let damping = strict_row("damping", &tr("Damping"), *damping, 100, 2, (0.0, 100.0));
                 rows.push(slid_row(damping, 10_000));
             }
             Kind::OnDelay { seconds: delay } | Kind::OffDelay { seconds: delay } => {
-                rows.push(number_row(
+                rows.push(strict_row(
                     "seconds",
                     &tr("Delay in seconds"),
                     f64::from(*delay),
@@ -2504,7 +2506,7 @@ impl Controller {
         }
         if let Action::Popup { seconds, .. } | Action::Notification { seconds, .. } = &action.action
         {
-            rows.push(number_row(
+            rows.push(strict_row(
                 "display-seconds",
                 &tr("Display time in s"),
                 f64::from(*seconds),
@@ -2825,18 +2827,28 @@ impl Controller {
             ("action", _) => {
                 let kind = choice.unwrap_or(0);
                 if kind != action.action.kind() {
-                    let mut before = std::mem::replace(&mut action.action, Action::of_kind(kind));
-                    if let Some(told) = message_of(&mut before).filter(|told| !told.is_empty())
-                        && let Some(message) = message_of(&mut action.action)
+                    let left = &mut self.play.left_actions;
+                    let known = left.iter().find(|left| left.kind() == kind).cloned();
+                    let fresh = known.is_none();
+                    let next = known.unwrap_or_else(|| Action::of_kind(kind));
+                    let before = std::mem::replace(&mut action.action, next);
+                    left.retain(|left| left.kind() != before.kind());
+                    left.push(before);
+                    if let Some(message) = message_of(&mut action.action)
+                        && let Some(last) = left.iter_mut().rev().find_map(|left| {
+                            let data = left.data().to_vec();
+                            message_of(left).map(|told| (told.clone(), data))
+                        })
                     {
-                        *message = std::mem::take(told);
-                    }
-                    if let Some(listed) = before.data_mut()
-                        && let Some(data) = action.action.data_mut()
-                    {
-                        *data = std::mem::take(listed);
+                        if !fresh || !last.0.is_empty() {
+                            *message = last.0;
+                        }
+                        if let Some(data) = action.action.data_mut() {
+                            *data = last.1;
+                        }
                     }
                     match &mut action.action {
+                        _ if !fresh => {}
                         Action::Email { account, .. } => {
                             *account = mail.first().cloned().unwrap_or_default()
                         }

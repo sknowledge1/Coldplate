@@ -128,30 +128,33 @@ component Card inherits Rectangle {
             set(key, value) => { root.set(key, value); }
         }
         if card.kind == 0: Rectangle {
-            height: 28px;
+            property <bool> narrow: self.width < 330px;
+            height: self.narrow ? 52px : 28px;
             SelectableText {
                 x: 0px;
+                y: 0px;
                 width: 126px;
-                height: parent.height;
+                height: 28px;
                 text: @tr("Current value");
                 font-size: 12px;
                 color: Theme.text;
                 vertical-alignment: center;
             }
             Slider {
-                x: 134px;
-                y: 4px;
-                width: Math.max(60px, parent.width - 230px);
+                x: parent.narrow ? 0px : 134px;
+                y: parent.narrow ? 28px : 4px;
+                width: parent.narrow ? parent.width : parent.width - 142px - now.width;
                 label: @tr("Current value");
                 value-text: Play.input-text;
                 value: Play.input-now;
                 maximum: Play.input-steps;
                 edited(value) => { Play.set-input-now(value); }
             }
-            SelectableText {
-                x: parent.width - 88px;
-                width: 88px;
-                height: parent.height;
+            now := SelectableText {
+                x: parent.width - self.width;
+                y: 0px;
+                width: Math.max(88px, self.preferred-width);
+                height: 28px;
                 text: Play.input-text;
                 font-size: 13px;
                 color: Theme.text;
@@ -261,30 +264,30 @@ export component InputValuesPage inherits Rectangle {
             height: parent.height - 44px;
             interactive: false;
             content-height: settings.preferred-height + 8px;
+            property <bool> paired: self.width >= 500px;
             settings := VerticalLayout {
                 spacing: 4px;
                 alignment: start;
-                for index in 5: PropLine {
+                for index in settings-flick.paired ? 5 : Play.input-settings.length: PropLine {
                     setting: Play.input-settings[index];
                     label-width: 110px;
                     scope: Play.selected-input;
                     open-colour <=> root.open-icons;
                     set(key, value) => { Play.set-input-setting(key, value); }
                 }
-                for line in 2: HorizontalLayout {
+                for line in settings-flick.paired ? 2 : 0: HorizontalLayout {
                     spacing: 12px;
                     for side in 2: PropLine {
                         horizontal-stretch: 1;
                         min-width: 0px;
                         preferred-width: 0px;
                         setting: Play.input-settings[5 + 2 * line + side];
-                        property <length> room: (settings-flick.width - 12px) / 2 - 108px;
-                        label-width: side == 0 && self.room > 90px ? 110px : Math.max(70px, self.room);
+                        label-width: 110px;
                         scope: Play.selected-input;
                         set(key, value) => { Play.set-input-setting(key, value); }
                     }
                 }
-                for index in Math.max(0, Play.input-settings.length - 9): PropLine {
+                for index in settings-flick.paired ? Math.max(0, Play.input-settings.length - 9) : 0: PropLine {
                     setting: Play.input-settings[index + 9];
                     label-width: 110px;
                     scope: Play.selected-input;

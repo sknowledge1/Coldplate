@@ -328,7 +328,7 @@ impl DataLog {
         for value in values {
             row.push(',');
             if let Some(value) = value {
-                let text = format!("{value:.3}");
+                let text = format!("{value:.5}");
                 row.push_str(text.trim_end_matches('0').trim_end_matches('.'));
             }
         }

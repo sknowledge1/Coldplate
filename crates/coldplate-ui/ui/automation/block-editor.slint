@@ -1,3 +1,4 @@
+import { Tip } from "../tip.slint";
 import { Theme } from "../theme.slint";
 import { Icon, Icons } from "../icons.slint";
 import { Button, FieldExit, KeyFocus, PlotPath, SelectableText, TextField } from "../widgets.slint";
@@ -123,6 +124,11 @@ component Block inherits Rectangle {
         capture-key-pressed(event) => {
             if event.text == Key.Delete && block.selected {
                 Play.delete-block();
+                return accept;
+            }
+            if event.text == Key.Menu || (event.modifiers.shift && event.text == Key.F10) {
+                Play.select-block(block.id);
+                root.open-menu(20px, 20px);
                 return accept;
             }
             reject
@@ -619,7 +625,12 @@ export component BlockEditor inherits Rectangle {
 
     property <bool> form-open: Play.form-open && Play.editing == root.kind;
     changed form-open => {
-        if root.form-open { form.show(); } else { form.close(); }
+        if root.form-open {
+            form.show();
+        } else {
+            form.close();
+            Tip.clear();
+        }
     }
     property <[bool]> open-group: [true, false, false, false];
     function place(kind: int) {

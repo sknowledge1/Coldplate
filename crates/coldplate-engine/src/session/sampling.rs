@@ -2,8 +2,9 @@ use std::collections::{BTreeMap, HashSet};
 use std::time::Instant;
 
 use coldplate_ipc::i18n::trf;
+use coldplate_ipc::play::{finely, from_fine};
 use coldplate_ipc::values::{self, Source};
-use coldplate_ipc::{Event, InputValue, Modules, Sample, SensorScaling, Unit, hex};
+use coldplate_ipc::{Event, Modules, Sample, SensorScaling, Unit, hex};
 use coldplate_proto::octo::{
     Fan, SOFTWARE_SENSOR_LIMIT, STATUS_FIRMWARE_OFFSET as FIRMWARE_OFFSET, STATUS_REPORT_ID,
     STATUS_REPORT_LEN, Setting, Settings, SoftwareSensor, SoftwareSensorValue, Status, Temperature,
@@ -23,18 +24,12 @@ const PRUNE_INTERVAL: u64 = 180;
 pub(super) const MAINTENANCE_HOLD: u64 = 60;
 const VIRTUAL_LIMIT: f64 = 9.0e15;
 
-fn exact(inputs: &[InputValue], values: &[f64], id: &str, read: Option<f64>) -> Option<f64> {
+fn exact(fine: &BTreeMap<String, i64>, id: &str, read: Option<f64>) -> Option<f64> {
     let read = read?;
-    let Some(id) = id.strip_prefix("host/input/") else {
-        return Some(read);
-    };
-    let place = inputs.iter().position(|input| input.id == id);
-    Some(
-        place
-            .and_then(|place| values.get(place))
-            .copied()
-            .unwrap_or(read),
-    )
+    let fine = id
+        .strip_prefix("host/input/")
+        .and_then(|input| fine.get(input));
+    Some(fine.copied().map_or(read, from_fine))
 }
 
 pub(super) fn software_sensor_value(
@@ -140,6 +135,11 @@ impl Session {
         let unsafe_link = self.assistant.problem.is_some();
         let first_input = host.len();
         let inputs = self.push_inputs(&mut host, running);
+        self.fine_inputs = if running.inputs {
+            self.fine_now()
+        } else {
+            BTreeMap::new()
+        };
 
         let first_virtual = host.len();
         self.bring_last_virtual_values(&mut host, first_virtual, &reached);
@@ -330,14 +330,14 @@ impl Session {
         inputs
     }
 
-    fn fine_inputs(&self) -> BTreeMap<String, i64> {
+    fn fine_now(&self) -> BTreeMap<String, i64> {
         self.config
             .play
             .inputs
             .iter()
             .zip(&self.input_values)
             .filter(|(input, _)| input.active && input.decimals > 2)
-            .map(|(input, value)| (input.id.clone(), coldplate_ipc::play::finely(*value)))
+            .map(|(input, value)| (input.id.clone(), finely(*value)))
             .collect()
     }
 
@@ -407,7 +407,7 @@ impl Session {
                     let value =
                         Source::parse(id, &self.host_sensors, &self.config.software_sensors)
                             .and_then(|source| source.read(status.as_ref(), host));
-                    exact(&self.config.play.inputs, &self.input_values, id, value)
+                    exact(&self.fine_inputs, id, value)
                 };
                 if reached.missing(sensor, &read) {
                     host[slot] = None;
@@ -661,7 +661,7 @@ impl Session {
         let read = |id: &str| {
             let value = Source::parse(id, &self.host_sensors, &self.config.software_sensors)
                 .and_then(|source| source.read(status.as_ref(), host));
-            exact(&self.config.play.inputs, &self.input_values, id, value)
+            exact(&self.fine_inputs, id, value)
         };
         self.runtime.note_reads(&self.config.play, &read);
     }
@@ -689,7 +689,7 @@ impl Session {
             let read = |id: &str| {
                 let value = Source::parse(id, &self.host_sensors, &self.config.software_sensors)
                     .and_then(|source| source.read(status.as_ref(), host));
-                exact(&self.config.play.inputs, &self.input_values, id, value)
+                exact(&self.fine_inputs, id, value)
             };
             let mut actions = std::borrow::Cow::Borrowed(self.config.play.actions.as_slice());
             if unsafe_link {
@@ -744,7 +744,7 @@ impl Session {
             let read = |id: &str| {
                 let value = Source::parse(id, &self.host_sensors, &self.config.software_sensors)
                     .and_then(|source| source.read(status.as_ref(), host));
-                exact(&self.config.play.inputs, &self.input_values, id, value)
+                exact(&self.fine_inputs, id, value)
             };
             let mut profiles = std::borrow::Cow::Borrowed(&self.config.play.profiles);
             if unsafe_link {
@@ -817,11 +817,7 @@ impl Session {
             time,
             report: report.map(hex::encode),
             host,
-            fine: if running.inputs {
-                self.fine_inputs()
-            } else {
-                BTreeMap::new()
-            },
+            fine: self.fine_inputs.clone(),
         };
         self.history.push_back(sample.clone());
         while self.history.len() > HISTORY_LEN {
@@ -849,7 +845,7 @@ impl Session {
         let read = |id: &String| {
             let value = Source::parse(id, &self.host_sensors, &self.config.software_sensors)
                 .and_then(|source| source.read(status, host));
-            exact(&self.config.play.inputs, &self.input_values, id, value)
+            exact(&self.fine_inputs, id, value)
         };
         let prune = time >= self.prune_at || time + PRUNE_INTERVAL < self.prune_at;
         if prune {

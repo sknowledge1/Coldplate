@@ -77,10 +77,10 @@ Untested on fans and pumps.
 | Rate limit | Takes the first value whole. Zero means at once. |
 | Hysteresis | Starts off. Equal thresholds give 1 at or above the limit. |
 | On and off delay | The first second counts: 5 follows the change 4 s later. |
-| Input value | Blocks, rules, logs and exports use five decimals, the rest two. |
+| Input value | Blocks, rules, logs and exports use five decimals. |
 | Memory | Samples while S is positive and, except for lasting memory, on the first second. |
 
-Averages start afresh after a restart. Imported sensors start switched off: check
+A restart clears averages. Imported sensors start switched off: check
 every source, as IDs differ between computers.
 XML files of the Windows software lose what they cannot hold: °F and K can arrive
 as °C and other flow units as l/h with the number unchanged, unsupported blocks
@@ -91,6 +91,7 @@ give no value, unreadable settings take defaults, and a time of zero becomes 1.
 An action runs on a rise above 0. A positive constant runs once at start. A
 missing result or a value at or below 0 resets the trigger. A delay needs the
 output positive throughout. A fresh rise inside the limit is discarded.
+Copies start switched off.
 **Test Output** can fail later: check the output action log.
 
 ### After a service start or waking

@@ -211,8 +211,8 @@ impl InputValue {
 
     pub fn fitted(&self, value: f64) -> f64 {
         let (low, high) = self.range();
-        let step = self.step();
-        ((value.clamp(low, high) / step).round() * step).clamp(low, high)
+        let parts = 10f64.powi(i32::from(self.decimals.min(MOST_DECIMALS)));
+        ((value.clamp(low, high) * parts).round() / parts).clamp(low, high)
     }
 
     pub fn control(&self, id: &str) -> Option<&InputControl> {
