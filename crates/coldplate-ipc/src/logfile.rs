@@ -29,10 +29,10 @@ pub fn csv_column(name: &str, unit: &str) -> String {
     }
 }
 
-pub fn csv_heading(columns: impl IntoIterator<Item = String>) -> String {
+pub fn csv_heading(columns: impl IntoIterator<Item = impl AsRef<str>>) -> String {
     let mut text = String::from("time");
     for column in columns {
-        let _ = write!(text, ",\"{}\"", column.replace('"', "\"\""));
+        let _ = write!(text, ",\"{}\"", column.as_ref().replace('"', "\"\""));
     }
     text.push('\n');
     text
