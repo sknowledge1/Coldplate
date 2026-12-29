@@ -18,10 +18,11 @@ component ChangeReview inherits VerticalLayout {
     property <bool> bus: App.aquaero-setup.review-slots.length > 0;
     property <bool> point: App.aquaero-setup.review-point != 0;
     property <bool> start-review: App.aquaero-setup.review-start != "";
-    property <bool> target: !root.point && !root.start-review && App.aquaero-setup.review-source != "";
+    property <bool> source-review: App.aquaero-setup.review-curve-source;
+    property <bool> target: !root.point && !root.start-review && !root.source-review && App.aquaero-setup.review-source != "";
     property <bool> move: App.aquaero-setup.review-move;
     property <bool> warmer: App.aquaero-setup.review-temperature;
-    property <bool> missing-input: root.shared && (root.target || root.point || root.start-review) && App.aquaero-live-input == "";
+    property <bool> missing-input: root.shared && (root.target || root.point || root.start-review || (root.source-review && App.aquaero-setup.review-source != "")) && App.aquaero-live-input == "";
     property <bool> idle: !root.shared && App.aquaero-setup.review-output == 0;
     property <[int]> fans: root.shared || root.idle ? App.aquaero-setup.review-fans : [App.aquaero-setup.review-output];
     property <[float]> shares: [0.12, 0.14, 0.16, 0.19, 0.22, 0.17];
@@ -121,6 +122,7 @@ component ChangeReview inherits VerticalLayout {
     Warning {
         text: root.idle ? @tr("No fan uses this curve. An LED, power output or aquabus pump still may, and Coldplate cannot see that.")
             : root.move ? @tr("The fan can slow or stop at once. Check the wiring and both controllers. Not for pumps or other loads.")
+            : root.source-review ? @tr("The fans can slow or stop at once. Check the wiring and whether the points fit the new sensor. Not for pumps or other loads.")
             : root.assignment ? @tr("A fan can stall, even above 0 %. Check the wiring and both presets. Not for pumps or other loads.")
             : root.target || root.warmer || root.start-review ? @tr("A higher temperature can slow or stop a fan. Check the wiring and every assignment. Not for pumps or other loads.")
             : root.point || root.preset ? @tr("A fan can stall, even above 0 %. Check the wiring and every assignment. Not for pumps or other loads.")
@@ -140,6 +142,7 @@ component ChangeReview inherits VerticalLayout {
                 : root.shared && root.point && root.warmer ? @tr("Only these fans use the curve. The temperature is safe for all")
                 : root.shared && root.point ? @tr("Only these fans use the curve. The output is safe for all")
                 : root.start-review ? @tr("Only these fans use the curve. The temperature is safe for all")
+                : root.source-review ? @tr("Only these fans use the curve. The new source is safe for all")
                 : root.warmer ? @tr("This curve controls only this fan and the new temperature is safe for it")
                 : root.point ? @tr("This curve controls only this fan and the new output is safe for it")
                 : root.shared && root.target ? @tr("Only these fans use this PID controller. The target is safe for all of them")
@@ -227,6 +230,8 @@ component StoredCurve inherits Draft {
     property <int> temperature: -1;
     property <int> output: -1;
     property <int> start-draft: -1;
+    property <int> source-draft;
+    property <bool> sourced: !root.reviewing && root.curve.sources.names.length > 1;
     property <int> point: root.reviewing ? App.aquaero-setup.review-point : root.editable ? root.selected : 0;
     property <AquaeroPointLimit> temperature-limit: root.curve.temperature-points.points[root.selected - 1];
     property <AquaeroPointLimit> output-limit: root.curve.output-points.points[root.selected - 1];
@@ -247,11 +252,14 @@ component StoredCurve inherits Draft {
         root.temperature = -1;
         root.output = -1;
         root.start-draft = -1;
+        root.source-draft = 0;
         root.entry-problem = "";
         AquaeroDraft.changed = false;
     }
     review => {
-        if root.start-draft >= 0 {
+        if root.source-draft > 0 {
+            App.review-aquaero-source(root.number, root.curve.sources.numbers[root.source-draft]);
+        } else if root.start-draft >= 0 {
             root.entry-problem = App.review-aquaero-start(root.number, (root.start-draft / 100).to-fixed(2));
         } else if root.temperature >= 0 {
             root.entry-problem = App.review-aquaero-point(root.number, root.selected, true, (root.temperature / 100).to-fixed(2));
@@ -266,6 +274,32 @@ component StoredCurve inherits Draft {
         if root.reviewing { App.review-aquaero(0); }
     }
 
+    if root.sourced: HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Label { text: @tr("Source"); }
+        Picker {
+            width: 290px;
+            label: @tr("Curve source");
+            enabled: root.temperature < 0 && root.output < 0 && root.start-draft < 0;
+            choices: root.curve.sources.names;
+            details: root.curve.sources.details;
+            choice: root.source-draft;
+            chosen(index) => {
+                root.source-draft = index;
+                root.entry-problem = "";
+                AquaeroDraft.changed = index > 0;
+            }
+        }
+    }
+    if root.sourced: Label {
+        color: Theme.text-dim;
+        text: @tr("Only sensors with a reading are listed. To use one of Coldplate’s virtual sensors, first choose it for a software sensor under Software sensors.");
+    }
+    if !root.reviewing && root.curve.sources.problem != "": Label {
+        color: Theme.text-dim;
+        text: root.curve.sources.problem;
+    }
     HorizontalLayout {
         spacing: 24px;
         alignment: start;
@@ -279,7 +313,7 @@ component StoredCurve inherits Draft {
                 scope: root.number * 64;
                 limit: root.curve.start-limit;
                 draft: root.start-draft;
-                free: root.temperature < 0 && root.output < 0;
+                free: root.temperature < 0 && root.output < 0 && root.source-draft == 0;
                 edited(value) => {
                     root.start-draft = value == self.limit.value ? -1 : value;
                     root.entry-problem = "";
@@ -331,7 +365,7 @@ component StoredCurve inherits Draft {
                 scope: root.number * 64 + root.selected;
                 limit: root.temperature-limit;
                 draft: root.temperature;
-                free: root.output < 0 && root.start-draft < 0;
+                free: root.output < 0 && root.start-draft < 0 && root.source-draft == 0;
                 edited(value) => {
                     root.temperature = value == self.limit.value ? -1 : value;
                     root.entry-problem = "";
@@ -355,7 +389,7 @@ component StoredCurve inherits Draft {
                 scope: root.number * 64 + root.selected + 32;
                 limit: root.output-limit;
                 draft: root.output;
-                free: root.temperature < 0 && root.start-draft < 0;
+                free: root.temperature < 0 && root.start-draft < 0 && root.source-draft == 0;
                 edited(value) => {
                     root.output = value == self.limit.value ? -1 : value;
                     root.entry-problem = "";
@@ -370,12 +404,17 @@ component StoredCurve inherits Draft {
             if !root.output-limit.editable: Label { text: root.curve.rows[root.selected - 1].values[1]; }
         }
     }
-    if !root.reviewing && root.curve.outputs == "—" && (root.editable || root.starting): Label {
+    if !root.reviewing && root.curve.outputs == "—" && (root.editable || root.starting || root.sourced): Label {
         color: Theme.text-dim;
-        text: @tr("You can set up this curve now. To use it, choose it for a fan under Outputs.");
+        text: root.editable || root.starting ? @tr("You can set up this curve now. To use it, choose it for a fan under Outputs.")
+            : @tr("No fan uses this curve yet. You can choose its source now.");
     }
-    if !root.reviewing && root.curve.outputs != "—" && (root.editable || root.starting): Warning {
+    if !root.reviewing && root.curve.outputs != "—" && (root.editable || root.starting || root.sourced): Warning {
         text: @tr("Changes {}. Not for pumps or other loads.", root.curve.outputs);
+    }
+    if !root.device.aquaero-read-only && App.can-edit-aquaero-start && !App.can-edit-aquaero-source: Label {
+        color: Theme.text-dim;
+        text: @tr("Update the Coldplate service to choose the source of a curve.");
     }
     if !root.device.aquaero-read-only && App.can-edit-aquaero-point && !App.can-edit-aquaero-start: Label {
         color: Theme.text-dim;
@@ -1009,10 +1048,21 @@ export component AquaeroPages inherits VerticalLayout {
         min-height: 23px;
         restore => { App.review-aquaero-software(0, 0, 0); }
     }
+    if root.settings && root.idle && root.controllers && (App.aquaero-group == 0 || App.aquaero-group == AquaeroDraft.all-in-use) && App.aquaero-setup.undo-source > 0: DeviceStatus {
+        // i18n: {} is a curve's number
+        text: @tr("Curve {} can return to its previous source.", App.aquaero-setup.undo-source);
+        previous: !AquaeroDraft.changed;
+        min-height: 23px;
+        restore => {
+            App.aquaero-group = 0;
+            App.review-aquaero-source(0, 0);
+        }
+    }
     if root.settings && root.idle && root.controllers && (App.aquaero-group == 0 || App.aquaero-group == AquaeroDraft.all-in-use) && App.aquaero-setup.undo-start > 0: DeviceStatus {
         // i18n: {} is a curve's number
         text: @tr("Curve {} can return to its previous start temperature.", App.aquaero-setup.undo-start);
-        previous: true;
+        previous: !AquaeroDraft.changed;
+        min-height: 23px;
         restore => {
             App.aquaero-group = 0;
             App.review-aquaero-start(0, "");
@@ -1024,7 +1074,8 @@ export component AquaeroPages inherits VerticalLayout {
         text: self.temperature
             ? @tr("Curve {0}, point {1} can return to its previous temperature.", App.aquaero-setup.undo-curve, self.curve.temperature-points.undo-point)
             : @tr("Curve {0}, point {1} can return to its previous output.", App.aquaero-setup.undo-curve, self.curve.output-points.undo-point);
-        previous: true;
+        previous: !AquaeroDraft.changed;
+        min-height: 23px;
         restore => {
             App.aquaero-group = 0;
             App.review-aquaero-point(App.aquaero-setup.undo-curve, 0, self.temperature, "");

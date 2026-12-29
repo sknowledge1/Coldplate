@@ -14,6 +14,7 @@ mod feeds;
 mod moves;
 mod names;
 mod software;
+mod source;
 mod start;
 
 pub use aquabus::{BusFan, Followers, idle};
@@ -23,6 +24,7 @@ pub use feeds::{Feeds, Sent};
 pub use moves::{ControllerChange, ControllerEdit, control_id};
 pub use names::{LONGEST_NAME, Names, control_key, source_slot};
 pub use software::{SoftwareChange, SoftwareEdit};
+pub use source::{SourceChange, SourceEdit};
 pub use start::{StartChange, StartEdit, parse_start};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -67,6 +69,8 @@ pub struct Snapshot {
     pub previous_software: Option<SoftwareChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_start: Option<StartChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_source: Option<SourceChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub virtual_sources: Option<[Option<i16>; VIRTUAL_SENSOR_COUNT]>,
 }
@@ -572,6 +576,7 @@ impl Snapshot {
             previous_controller: None,
             previous_software: None,
             previous_start: None,
+            previous_source: None,
             virtual_sources: None,
         })
     }
@@ -618,13 +623,13 @@ impl Snapshot {
         Some(if self.source_reading(source) == Some(fallback) {
             // i18n: {0} is a software sensor's number, {1} a temperature such as 50.00 °C
             trf(
-                "Coldplate does not feed software sensor {0}. It reads the same as its stored fallback of {1}, so the controller may be acting on that fixed value.",
+                "Software sensor {0} reads the same as its stored fallback of {1}, so the controller may be acting on that fixed value.",
                 &[&number, &degrees(fallback)],
             )
         } else {
             // i18n: {0} is a software sensor's number, {1} a temperature such as 50.00 °C
             trf(
-                "Coldplate does not feed software sensor {0}. Its reading differs from its stored fallback of {1}.",
+                "The reading of software sensor {0} differs from its stored fallback of {1}.",
                 &[&number, &degrees(fallback)],
             )
         })
@@ -2110,7 +2115,7 @@ mod tests {
                 sources[0x10] = Some(5000);
                 snapshot.set_sources(sources);
                 let fed = snapshot.source_note(source, |v| v.to_string()).unwrap();
-                assert!(fed.contains("same"));
+                assert!(fed.contains("same") && !fed.contains("Coldplate"));
                 assert_ne!(note.as_deref(), Some(fed.as_str()));
             }
         }

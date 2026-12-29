@@ -2122,6 +2122,13 @@ impl Service {
                 } else {
                     false
                 };
+                if let Request::RemoveOcto { serial, .. } = &request
+                    && (self.instances.running(serial) || !Target::absent(serial))
+                {
+                    let message = crate::session::octo_still_here();
+                    self.hub.reply(client, &[Event::Failed { message }]);
+                    return;
+                }
                 if matches!(request, Request::FollowAquaero { .. }) && self.aquaero.busy() {
                     self.hub.reply(
                         client,

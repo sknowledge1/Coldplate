@@ -540,6 +540,39 @@ fn a_fan_moves_to_a_curve_or_pid_and_back_in_one_reviewed_report_each() {
         };
         check_report(status, &mut port, &unused, &started, start(2900));
         check_report(status, &mut port, &started, &unused, start(3000));
+        raw[curve + 2..curve + 4].copy_from_slice(&3000u16.to_be_bytes());
+        for used in [false, true] {
+            raw[curve..curve + 2].copy_from_slice(&[0, 0x12]);
+            raw[0x26C..0x26E].copy_from_slice(&[0, if used { 0x5A } else { 0x41 }]);
+            let on_software = Settings::from_report(&raw).unwrap();
+            raw[curve..curve + 2].copy_from_slice(&[0, 0x18]);
+            let on_virtual = Settings::from_report(&raw).unwrap();
+            let source = |from, to| FanChange::Source {
+                outputs: [false; OUTPUT_COUNT],
+                aquabus: std::array::from_fn(|slot| used && slot == 0),
+                curve: 3,
+                from,
+                to,
+            };
+            let (there, back) = (source(0x12, 0x18), source(0x18, 0x12));
+            check_report(status, &mut port, &on_software, &on_virtual, there);
+            check_report(status, &mut port, &on_virtual, &on_software, back);
+            if used {
+                check_source(status, &mut port, &on_software, &on_virtual, there, 0x18);
+                check_source(status, &mut port, &on_virtual, &on_software, back, 0x12);
+            }
+        }
+        let removed = FanChange::Source {
+            outputs: [false; OUTPUT_COUNT],
+            aquabus: [false; AQUABUS_FAN_COUNT],
+            curve: 3,
+            from: 0x12,
+            to: 0xFFFF,
+        };
+        raw[curve..curve + 2].copy_from_slice(&[0, 0x12]);
+        raw[0x26C..0x26E].copy_from_slice(&[0, 0x41]);
+        let with_source = Settings::from_report(&raw).unwrap();
+        check_report(status, &mut port, &with_source, &unused, removed);
     }
 }
 

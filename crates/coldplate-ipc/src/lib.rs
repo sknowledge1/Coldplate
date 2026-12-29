@@ -44,7 +44,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 pub use audio::{AUDIO_BANDS, Audio, AudioFilter, SoundSource};
-pub use choice::{OctoChoice, OverrideReset, Unfed};
+pub use choice::{OctoChoice, OctoRemoval, OverrideReset, Unfed};
 use i18n::{tr_static, trc, trf, trn};
 pub use play::{
     AccountKind, Accounts, Action, AutoRule, Category, Compare, ControlKind, Deed, FanOverride,
@@ -55,7 +55,7 @@ pub use play::{
 
 include!(concat!(env!("OUT_DIR"), "/messages.rs"));
 
-pub const PROTOCOL: u32 = 78;
+pub const PROTOCOL: u32 = 80;
 pub const CHANGED_NOTICE_SINCE: u32 = 54;
 pub const SPEED_SCALES_SINCE: u32 = 16;
 pub const HOME_CONTROL_SINCE: u32 = 7;

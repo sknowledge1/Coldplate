@@ -167,6 +167,10 @@ impl SavedChart {
 pub(super) enum Deletion {
     Item(i32, String),
     Profile(String),
+    Octo {
+        serial: String,
+        review: String,
+    },
     Stretch {
         log: String,
         value: String,
@@ -1373,6 +1377,7 @@ impl Controller {
                 return;
             }
             Some(Deletion::Profile(name)) => return self.set_profile_setting("remove", &name),
+            Some(Deletion::Octo { serial, review }) => return self.delete_octo(serial, review),
             Some(Deletion::Log(id)) => {
                 if let Some(index) = self.data.logs.iter().position(|state| state.log.id == id) {
                     self.drop_log(index);

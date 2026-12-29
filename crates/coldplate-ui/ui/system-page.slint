@@ -71,6 +71,9 @@ export component SystemPage inherits Rectangle {
                     width: Math.min(450px, root.inner-width - root.label-width);
                     label: @tr("Device description");
                     value: Octo.device-description;
+                    typed(text) => {
+                        Octo.device-description-typed(text);
+                    }
                     edited(text) => {
                         Octo.set-device-description(text);
                     }

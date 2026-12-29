@@ -685,6 +685,7 @@ impl Session {
                 port,
                 now,
             ),
+            Request::RemoveOcto { serial, review } => self.remove_octo(&serial, review.as_deref()),
             Request::FollowAquaero { serial, replacing } => {
                 self.follow_aquaero(serial, replacing.as_deref())
             }
@@ -712,7 +713,8 @@ impl Session {
             | Request::SetAquaeroPointTemperature { .. }
             | Request::SetAquaeroPoint { .. }
             | Request::SetAquaeroSoftware { .. }
-            | Request::SetAquaeroStart { .. } => Outcome::failed(tr("No aquaero is available.")),
+            | Request::SetAquaeroStart { .. }
+            | Request::SetAquaeroSource { .. } => Outcome::failed(tr("No aquaero is available.")),
             Request::ReadAquaero4Names { .. } | Request::SetAquaero4Names { .. } => {
                 Outcome::failed(tr("No aquaero 4 is available."))
             }

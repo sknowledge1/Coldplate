@@ -249,7 +249,7 @@ impl Snapshot {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use coldplate_proto::aquaero::{
         SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, SOURCE_COUNT, STRUCTURE_VERSION, Settings,
     };
@@ -260,7 +260,7 @@ mod tests {
     use super::*;
     use crate::AquaeroStatus;
 
-    fn snapshot(report: &[u8]) -> Snapshot {
+    pub(in crate::aquaero) fn snapshot(report: &[u8]) -> Snapshot {
         let status = AquaeroStatus {
             structure: STRUCTURE_VERSION,
             firmware: 2104,
@@ -272,7 +272,7 @@ mod tests {
         snapshot
     }
 
-    fn fan_report() -> [u8; SETTINGS_REPORT_LEN] {
+    pub(in crate::aquaero) fn fan_report() -> [u8; SETTINGS_REPORT_LEN] {
         let mut report = [0; SETTINGS_REPORT_LEN];
         report[0] = SETTINGS_REPORT_ID;
         report[1..3].copy_from_slice(&STRUCTURE_VERSION.to_be_bytes());

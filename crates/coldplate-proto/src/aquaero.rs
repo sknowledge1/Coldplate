@@ -11,6 +11,7 @@ use crate::hid_descriptor::{self, ReportKind};
 mod aquabus;
 mod moves;
 mod software;
+mod source;
 mod start;
 
 pub use aquabus::{AQUABUS_FAN_COUNT, BusFan, Group};
@@ -212,6 +213,8 @@ pub enum SettingsError {
     CurveAssignment,
     SharedCurveAssignment,
     CurveSource,
+    SourceChanged,
+    SourceUnchanged,
     CurveTemperatures,
     CurvePower,
     PointNumber,
@@ -378,6 +381,10 @@ impl fmt::Display for SettingsError {
             Self::CurveSource => tr(
                 "The curve must read temperature input 1 to 12, software sensor 1 to 8, or virtual sensor 1 or 2. The source numbers of inputs 13 to 16 and virtual sensors 3 and 4 are not confirmed.",
             ),
+            Self::SourceChanged => {
+                tr("The curve no longer reads the reviewed source. Read the settings again.")
+            }
+            Self::SourceUnchanged => tr("This curve already reads that source."),
             Self::CurveTemperatures => tr(
                 "Coldplate edits or uses a curve only while its start and points lie between 0 °C and 100 °C and each point is warmer than the last. Change this curve on the aquaero.",
             ),
@@ -742,6 +749,17 @@ enum CurveFans {
     Single(usize),
     Shared([bool; OUTPUT_COUNT]),
     Bus(Group),
+}
+
+impl From<Group> for CurveFans {
+    fn from(group: Group) -> Self {
+        let mut local = (0..).zip(group.outputs).filter(|(_, used)| *used);
+        match (group.aquabus.contains(&true), local.next(), local.next()) {
+            (true, ..) => Self::Bus(group),
+            (false, Some((output, _)), None) => Self::Single(output),
+            _ => Self::Shared(group.outputs),
+        }
+    }
 }
 
 impl Settings {
