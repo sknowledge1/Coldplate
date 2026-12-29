@@ -1,6 +1,6 @@
 import { PendingBar, Review } from "workflow-actions.slint";
 import { Theme } from "theme.slint";
-import { Panel, Button, PageScroll, SelectableText, Units } from "widgets.slint";
+import { Panel, Button, PageKeyScope, PageScroll, SelectableText, Units } from "widgets.slint";
 import { DeviceView } from "state.slint";
 import { FarbwerkUsbSensors, InputModeNote, RgbOutputs } from "farbwerk-usb.slint";
 import { FarbwerkBackups, FarbwerkSettings } from "farbwerk.slint";
@@ -174,10 +174,9 @@ export component OtherDevicePage inherits Rectangle {
         if root.farbwerk-view != DeviceView.details { scroller.show-from(0px); }
     }
 
-    page-start := FocusScope {
+    page-start := PageKeyScope {
         width: 0px;
         height: 0px;
-        focus-on-tab-navigation: false;
     }
 
     scroller := PageScroll {

@@ -184,7 +184,15 @@ impl Held {
     fn still(&self, undo: &Undo) -> bool {
         match (self, &undo.back) {
             (Self::Xt(held), Edit::FanPowerBack(to)) => held.can_go_back(&undo.wrote, *to),
+            (Self::Aquaero(held), _) if held.stored() != undo.left => false,
             (_, back) => self.back(back).as_ref() == Some(&undo.wrote),
+        }
+    }
+
+    fn stored(&self) -> Option<aquaero::Stored> {
+        match self {
+            Self::Aquaero(held) => held.stored(),
+            _ => None,
         }
     }
 
@@ -219,6 +227,7 @@ struct Undo {
     id: u64,
     back: Edit,
     wrote: Edit,
+    left: Option<aquaero::Stored>,
     modes: [Modes; 2],
 }
 
@@ -530,6 +539,7 @@ impl Unit {
                 id: counts.undo,
                 back,
                 wrote,
+                left: self.held.stored(),
                 modes: [remembered, self.modes],
             });
         }

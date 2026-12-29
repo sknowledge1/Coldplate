@@ -42,7 +42,7 @@ pub const AMPLIFIER_COUNT: usize = 12;
 pub const FLOW_COUNT: usize = 14;
 pub const FAN_COUNT: usize = 12;
 pub const PUMP_COUNT: usize = 6;
-pub const SOURCE_COUNT: usize = 24;
+pub const SOURCE_COUNT: usize = 28;
 const TEMPERATURE_START: usize = 0x65;
 const EXPANSION_TEMPERATURE_START: usize = 0x75;
 const SOFTWARE_SENSOR_START: usize = 0x85;
@@ -204,6 +204,7 @@ pub enum SettingsError {
     TargetAssignment,
     SharedTargetAssignment,
     TargetSource,
+    VirtualSource,
     TargetMissing,
     TargetValue,
     TargetUnchanged,
@@ -353,7 +354,10 @@ impl fmt::Display for SettingsError {
                 "Select all local fans assigned to this PID controller. At least two must be assigned, and no aquabus slot may use it.",
             ),
             Self::TargetSource => tr(
-                "The PID controller must read temperature input 1 to 12 or software sensor 1 to 8. The source numbers of inputs 13 to 16 and virtual sensors are not confirmed.",
+                "The PID controller must read temperature input 1 to 12, software sensor 1 to 8, or virtual sensor 1 or 2. The source numbers of inputs 13 to 16 and virtual sensors 3 and 4 are not confirmed.",
+            ),
+            Self::VirtualSource => tr(
+                "While a controller reads a virtual sensor, Coldplate changes only its target or its curve points. It leaves Start as it is and moves no fan to this controller.",
             ),
             Self::TargetMissing => tr("The controller's temperature source has no reading."),
             Self::TargetValue => tr(
@@ -367,7 +371,7 @@ impl fmt::Display for SettingsError {
                 "Select all local fans assigned to this curve. At least two must be assigned, and no aquabus slot may use it.",
             ),
             Self::CurveSource => tr(
-                "The curve must read temperature input 1 to 12 or software sensor 1 to 8. The source numbers of inputs 13 to 16 and virtual sensors are not confirmed.",
+                "The curve must read temperature input 1 to 12, software sensor 1 to 8, or virtual sensor 1 or 2. The source numbers of inputs 13 to 16 and virtual sensors 3 and 4 are not confirmed.",
             ),
             Self::CurveTemperatures => tr(
                 "The start and all point temperatures must be between 0 °C and 100 °C. Each point must be warmer than the last.",
@@ -645,7 +649,8 @@ impl Readings {
             .temperatures
             .iter()
             .chain(&self.expansion_temperatures)
-            .chain(&self.software_sensors);
+            .chain(&self.software_sensors)
+            .chain(&self.virtual_sensors);
         for (source, &value) in sources.iter_mut().zip(all) {
             *source = value;
         }
@@ -1397,8 +1402,17 @@ impl TemperatureSource {
     pub fn confirmed(raw: u16) -> bool {
         matches!(
             Self::from_raw(raw),
-            Some(Self::Input(_) | Self::Expansion(9..=12) | Self::Software(_))
+            Some(
+                Self::Input(_) | Self::Expansion(9..=12) | Self::Software(_) | Self::Virtual(1..=2)
+            )
         )
+    }
+
+    pub fn refuse_virtual(raw: u16) -> Result<(), SettingsError> {
+        match Self::from_raw(raw) {
+            Some(Self::Virtual(_)) => Err(SettingsError::VirtualSource),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -2058,7 +2072,7 @@ mod tests {
                 Err(SettingsError::TargetValue)
             );
         }
-        for source in [0x0Cu16, 0x0F, 0x18, 0x1B, 0x1C, 0x7FFF, 0xFFFF] {
+        for source in [0x0Cu16, 0x0F, 0x1A, 0x1B, 0x1C, 0x7FFF, 0xFFFF] {
             let mut altered = bytes.clone();
             altered[0x59C..0x59E].copy_from_slice(&source.to_be_bytes());
             let settings = Settings::from_report(&altered).unwrap();
@@ -2092,9 +2106,9 @@ mod tests {
     }
 
     #[test]
-    fn targets_and_points_on_inputs_1_to_12_and_software_sensors_write_what_a_local_input_writes() {
+    fn targets_and_points_on_every_confirmed_source_write_what_a_local_input_writes() {
         let model = Model::Aquaero6;
-        let accepted = (0x00u16..=0x0B).chain(0x10..=0x17);
+        let accepted = (0x00u16..=0x0B).chain(0x10..=0x19);
         for source in accepted {
             assert!(TemperatureSource::confirmed(source));
             let mut bytes = fan_target_report();
@@ -2113,6 +2127,8 @@ mod tests {
             let mut expected = bytes.clone();
             expected[0x642..0x644].copy_from_slice(&601u16.to_be_bytes());
             assert_eq!(after.as_report(), expected.as_slice());
+            let restored = after.with_fan_point(model, 3, 1, 2, 600).unwrap();
+            assert_eq!(restored.as_report(), bytes.as_slice());
             let after = before
                 .with_fan_point_temperature(model, 3, 1, 2, 2401)
                 .unwrap();
@@ -2121,7 +2137,7 @@ mod tests {
             assert_eq!(after.as_report(), expected.as_slice());
         }
         for source in (0x0Cu16..=0x0F)
-            .chain(0x18..=0x1B)
+            .chain(0x1A..=0x1B)
             .chain([0x1C, 0x7FFF, 0xFFFF])
         {
             assert!(!TemperatureSource::confirmed(source));
@@ -2229,7 +2245,7 @@ mod tests {
             (0x24E, 1999),
             (0x24E, 10_001),
             (0x59C, 0x0C),
-            (0x59C, 0x18),
+            (0x59C, 0x1A),
             (0x59E, 0x7FFF),
             (0x59E, 8001),
         ] {
@@ -2591,6 +2607,16 @@ mod tests {
                         .with_curve_start(model, group, curve, 2000),
                     Err(SettingsError::StartOutside)
                 );
+                for source in [0x18u16, 0x19] {
+                    let mut on_virtual = bytes.clone();
+                    on_virtual[offset - 2..offset].copy_from_slice(&source.to_be_bytes());
+                    assert_eq!(
+                        Settings::from_report(&on_virtual)
+                            .unwrap()
+                            .with_curve_start(model, group, curve, 2000),
+                        Err(SettingsError::VirtualSource)
+                    );
+                }
                 for wrong in [
                     Group {
                         outputs: group.outputs.map(|used| !used),
@@ -2826,7 +2852,7 @@ mod tests {
             (0x24C, 10_000),
             (0x24E, 10_001),
             (0x61C, 0x0F),
-            (0x61C, 0x18),
+            (0x61C, 0x1A),
             (0x61C, 0xFFFF),
             (0x61E, 0x7FFF),
             (0x61E, 10_001),
@@ -3257,6 +3283,11 @@ mod tests {
         );
         assert_eq!(readings.software_sensors, [Some(5000); 8]);
         assert_eq!(readings.virtual_sensors, [Some(-2881), none, none, none]);
+        let sources = readings.sources();
+        assert_eq!(sources[..8], readings.temperatures);
+        assert_eq!(sources[8..16], readings.expansion_temperatures);
+        assert_eq!(sources[16..24], readings.software_sensors);
+        assert_eq!(sources[24..], readings.virtual_sensors);
         assert_eq!(readings.aquabus_sensors, [none; 16]);
         let mut amplifiers = [None; AMPLIFIER_COUNT];
         amplifiers[..4].copy_from_slice(&[Some(2685), Some(2685), Some(2713), Some(2713)]);

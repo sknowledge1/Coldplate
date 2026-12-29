@@ -210,8 +210,7 @@ byte:
 Setting virtual 2 to input 8 minus input 11 changed five bytes, from
 `FF FF FF FF FF FF 02` to `00 07 00 0A FF FF 03`. With input 11 at 25.68 °C,
 virtual 1 gave 8.55 K from input 1 (34.23 °C), virtual 2 3.35 K from input 8
-(29.03 °C). Idle and light use only, no Coldplate writes, no check after power
-removal.
+(29.03 °C). Idle and light use, no Coldplate writes or power removal.
 
 ## Writing and saving
 
@@ -338,7 +337,7 @@ with a long item, push or pop is refused.
 | Change | Limits |
 |---|---|
 | Fan mode | DC/PWM, output 4 of a 5, 1–4 of a 6. **DC can stop a PWM fan or pump.** An unknown mode blocks all edits, speed control that output. |
-| Fan to another controller | Local fan between presets, PIDs and curves. Refuses two-point, `FFFF` and an aquabus slot on either PID or curve. A new PID or curve needs a reading and valid settings. |
+| Fan to another controller | Local fan between presets, PIDs and curves. Refuses two-point, `FFFF` and an aquabus slot on either PID or curve. A new PID or curve needs a reading, valid settings and no virtual sensor. |
 | Preset power | 0.01–100%. Acceptance without timestamp update unknown. |
 | PID target | 1–80 °C |
 | Curve output | Above 0%. Points 2–15 between neighbours. Point 1 up to point 2, only with Start at or below point 2's temperature. |
@@ -351,8 +350,9 @@ with a long item, push or pop is refused.
 - Controller changes need known assignments on all 12 slots, at most four local
   DC/PWM fans on the controller, 0% ≤ minimum < maximum ≤ 100% on each, and mode
   `00` or `02` on aquabus slots.
-- PID and curve edits need a live source `0x00..0B` or `0x10..17`. Inputs 13–16 and
-  virtual sensors stay read-only.
+- PID targets and curve points need a live source `0x00..0B` or `0x10..19`. Inputs
+  13–16 and virtual sensors 3 and 4 stay read-only, as does Start on all four.
+  A curve on one, and fans without its value, are unrecorded.
 - **Other outputs and pumps outside these slots cannot be checked.**
 - Coldplate compares the whole report before and after its backup, keeps the
   timestamp and unrelated bytes, sends `0x0B` once, compares all 2707 bytes and

@@ -1363,7 +1363,7 @@ impl Controller {
     }
 
     fn live_aquaero_input(&self, source: u16) -> Option<String> {
-        if let TemperatureSource::Virtual(_) = TemperatureSource::from_raw(source)? {
+        if !TemperatureSource::confirmed(source) {
             return None;
         }
         let value = self.aquaero_source_value(source)?;

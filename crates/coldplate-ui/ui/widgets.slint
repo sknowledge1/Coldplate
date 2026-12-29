@@ -94,7 +94,7 @@ export component KeyFocus inherits FocusScope {
             root.end(event.text == Key.End);
             return accept;
         }
-        reject
+        root.arrows && PageKeys.known(event) ? accept : reject
     }
     key-released(event) => {
         if root.plane && (event.text == Key.LeftArrow || event.text == Key.RightArrow || event.text == Key.UpArrow || event.text == Key.DownArrow) {
@@ -109,6 +109,28 @@ export component KeyFocus inherits FocusScope {
         radius: root.ring-radius;
         gap: root.ring-gap;
     }
+}
+
+export global PageKeys {
+    in-out property <bool> inside;
+    out property <int> asked;
+    out property <string> key;
+    public pure function known(event: KeyEvent) -> bool {
+        return !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta && !event.modifiers.shift
+            && (event.text == Key.UpArrow || event.text == Key.DownArrow || event.text == Key.PageUp || event.text == Key.PageDown || event.text == Key.Home || event.text == Key.End);
+    }
+    public function press(event: KeyEvent) -> EventResult {
+        if !root.known(event) { return reject; }
+        root.key = event.text;
+        root.asked += 1;
+        accept
+    }
+}
+
+export component PageKeyScope inherits FocusScope {
+    focus-on-click: false;
+    focus-on-tab-navigation: false;
+    key-pressed(event) => { PageKeys.press(event) }
 }
 
 export component FieldExit inherits FocusScope {
@@ -365,6 +387,7 @@ export component SelectableText inherits TouchArea {
     in property <TextWrap> wrap: no-wrap;
     in property <string> font-family;
     in property <length> letter-spacing;
+    in property <bool> own-keys;
     mouse-cursor: MouseCursor.text;
     accessible-role: AccessibleRole.text;
     accessible-label: root.text;
@@ -392,6 +415,7 @@ export component SelectableText inherits TouchArea {
         selection-background-color: Theme.selection;
         selection-foreground-color: Theme.selection-text;
         accessible-role: none;
+        key-pressed(event) => { PageKeys.inside && !root.own-keys ? PageKeys.press(event) : reject }
         changed has-focus => {
             if !self.has-focus {
                 self.clear-selection();
@@ -1959,12 +1983,35 @@ export component Notice inherits Rectangle {
     }
 }
 
-export component PageScroll inherits Rectangle {
+export component PageScroll inherits FocusScope {
     in property <length> shift;
+    property <int> asked: PageKeys.asked;
+    property <bool> inside: PageKeys.inside;
+    focus-on-click: false;
+    focus-on-tab-navigation: false;
 
     public function show-from(top: length) {
         flick.content-y = -Math.clamp(top, 0px, Math.max(0px, flick.content-height - flick.height));
     }
+
+    function turn(key: string) {
+        let step = key == Key.UpArrow || key == Key.DownArrow ? 40px : flick.height * 0.9;
+        root.show-from(key == Key.Home ? 0px : key == Key.End ? flick.content-height
+            : (key == Key.UpArrow || key == Key.PageUp ? -step : step) - flick.content-y);
+    }
+
+    capture-key-pressed(event) => {
+        PageKeys.inside = true;
+        reject
+    }
+    key-pressed(event) => {
+        if !PageKeys.known(event) { return reject; }
+        root.turn(event.text);
+        accept
+    }
+    init => { PageKeys.inside = false; }
+    changed inside => { PageKeys.inside = false; }
+    changed asked => { root.turn(PageKeys.key); }
 
     flick := Flickable {
         interactive: false;

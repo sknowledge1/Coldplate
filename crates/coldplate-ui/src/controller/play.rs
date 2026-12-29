@@ -2,14 +2,16 @@ use std::rc::Rc;
 
 use coldplate_ipc::graph::{Block, Graph, Group, Input, Kind, Missing, Rounding};
 use coldplate_ipc::i18n::{fill, tr, tr_static, trc, trc_static, trf};
+use coldplate_ipc::pumps::{Automated, Marks};
 use coldplate_ipc::{
     AccountKind, Accounts, Action, Category, ControlKind, GlobalProfileStatus, GlobalProfiles,
     Hotkey, InputControl, InputValue, OutputAction, Payload, Power, Press, Request,
     ServiceSettings, Unit, VirtualSensor,
 };
+use coldplate_proto::octo::{Fan, NameSlot};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
-use super::data::free_id;
+use super::data::{Deletion, free_id};
 use super::props::{
     button_row, choice_row, heading_row, icon_chosen, icon_row, long_text_row, note_row,
     number_row, picker_row, switch_row, text_row, value_row,
@@ -1080,7 +1082,72 @@ impl Controller {
         }
     }
 
+    pub(super) fn deletable(&self, kind: i32) -> Option<(&str, String)> {
+        match kind {
+            0 => self
+                .selected_input()
+                .map(|index| &self.play.inputs[index])
+                .map(|input| (input.name.as_str(), input.host_id())),
+            1 => self
+                .selected_sensor()
+                .map(|index| &self.play.sensors[index])
+                .map(|sensor| (sensor.name.as_str(), sensor.host_id())),
+            _ => None,
+        }
+    }
+
     pub(super) fn delete_item(&mut self, kind: i32) {
+        let question = self.deletable(kind).and_then(|(name, host)| {
+            let question = self.still_needed(name, |uses| uses.needing_value(&host))?;
+            Some((Deletion::Item(kind, host), question))
+        });
+        match question {
+            Some((deletion, question)) => self.ask_to_delete(deletion, &question),
+            None => self.drop_item(kind),
+        }
+    }
+
+    pub(super) fn still_needed(
+        &self,
+        name: &str,
+        needing: impl Fn(&Automated) -> (Vec<Fan>, Vec<String>),
+    ) -> Option<String> {
+        let octo = self.device.as_ref().zip(self.confirmed.as_ref());
+        let octo = octo.zip(self.names_confirmed.as_ref());
+        let uses = Automated {
+            octo: octo.map(|((device, settings), names)| {
+                let marks = Marks::new(settings, names, &self.pump_marks);
+                (device.serial.as_str(), marks)
+            }),
+            overrides: &self.confirmed_overrides,
+            feeds: &self.host_sources,
+            sensors: &self.play.sensors,
+            actions: &self.play.actions,
+            profiles: &self.play.profiles,
+        };
+        let (pumps, actions) = needing(&uses);
+        let pump = |fan: Fan| {
+            let name = octo.map(|(_, names)| names.get(NameSlot::Fan(fan)));
+            // i18n: something that needs what is about to be deleted; {0} is the name of a fan output, {1} its number
+            trf(
+                "pump {0} (output {1})",
+                &[&name.unwrap_or_default(), &fan.number()],
+            )
+        };
+        // i18n: something that needs what is about to be deleted; {0} is its name
+        let action = |name: String| trf("output action {0}", &[&name]);
+        let pumps = pumps.into_iter().map(pump);
+        let needing: Vec<String> = pumps.chain(actions.into_iter().map(action)).collect();
+        (!needing.is_empty()).then(|| {
+            // i18n: asked before deleting; {0} is the name of a virtual sensor, input value or global profile, {1} lists what needs it
+            trf(
+                "{0} is still needed by: {1}. Delete it anyway?",
+                &[&name, &needing.join(", ")],
+            )
+        })
+    }
+
+    pub(super) fn drop_item(&mut self, kind: i32) {
         let Some(window) = self.play_global() else {
             return;
         };

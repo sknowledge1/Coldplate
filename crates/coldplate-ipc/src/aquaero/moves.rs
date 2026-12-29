@@ -155,6 +155,7 @@ impl Snapshot {
                 if !TemperatureSource::confirmed(source) {
                     return Err(SettingsError::TargetSource.to_string());
                 }
+                TemperatureSource::refuse_virtual(source).map_err(|e| e.to_string())?;
                 if !target.is_some_and(|v| (TARGET_MIN..=TARGET_MAX).contains(&v)) {
                     return Err(SettingsError::TargetValue.to_string());
                 }
@@ -171,6 +172,7 @@ impl Snapshot {
                     }),
                 }
                 .check_fan_curve()
+                .and_then(|()| TemperatureSource::refuse_virtual(source))
                 .map_err(|e| e.to_string())?;
                 Ok(Some(source))
             }
@@ -308,6 +310,13 @@ mod tests {
             .map(|(id, _)| *id)
             .collect();
         assert_eq!(ids, [0x41]);
+        for source in 0x18..=0x1B {
+            let mut on_virtual = report;
+            on_virtual[0x5ad] = source;
+            let on_virtual = snapshot(&on_virtual);
+            assert!(on_virtual.check_controller(fan_only).is_err());
+            assert!(on_virtual.controller_destinations(3).is_empty());
+        }
         let mut sources = [Some(3000); SOURCE_COUNT];
         sources[0x11] = Some(i16::MAX);
         shown.set_sources(sources);
