@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
-import { IconButton, KeyFocus, ListKeys, PressArea } from "widgets.slint";
+import { IconButton, KeyFocus, ListKeys, Press, PressArea } from "widgets.slint";
 
 export component SensorPicker inherits Rectangle {
     in property <string> label;
@@ -106,6 +106,10 @@ export component SensorPicker inherits Rectangle {
     }
 
     touch := PressArea {
+        pointer-event(event) => {
+            Press.held = event.kind == PointerEventKind.down;
+            if event.kind == PointerEventKind.down { keys.focus(); }
+        }
         landed => { popup.show(); }
     }
     keys := KeyFocus {
