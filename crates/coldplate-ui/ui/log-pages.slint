@@ -6,6 +6,7 @@ import { Picker, PropList } from "props.slint";
 import { TimeField } from "time-field.slint";
 import { Data, LogLine } from "state.slint";
 import { PrimView } from "elements.slint";
+import { Check } from "value-tree.slint";
 import { GlyphButton } from "automation/parts.slint";
 
 component RangeButton inherits Rectangle {
@@ -49,10 +50,12 @@ component RangeButton inherits Rectangle {
 
 component PickList inherits Rectangle {
     in property <[LogLine]> lines;
+    in property <bool> statistics;
     in property <string> empty-text;
     in-out property <int> selected;
     callback chosen(index: int);
     callback remove(index: int);
+    callback check(index: int);
     background: Theme.sunken;
     border-radius: 3px;
     clip: true;
@@ -68,7 +71,7 @@ component PickList inherits Rectangle {
             height: 36px;
             background: index == root.selected ? Theme.nav-selected : pick-touch.has-hover ? Theme.row-hover : transparent;
             property <string> name: root.lines[index].name;
-            property <string> detail: root.lines[index].detail;
+            property <string> detail: root.statistics ? root.lines[index].statistics : root.lines[index].detail;
             accessible-role: list-item;
             accessible-label: pick-row.name;
             accessible-description: pick-row.detail;
@@ -85,15 +88,35 @@ component PickList inherits Rectangle {
                 }
             }
 
+            Check {
+                x: 8px;
+                y: 10px;
+                on: root.lines[index].shown;
+                label: @tr("Show {}", pick-row.name);
+                clicked => { root.check(index); }
+                KeyFocus {
+                    activate => { root.check(index); }
+                    changed has-focus => {
+                        if self.has-focus {
+                            let top = index * 38px + pick-flick.content-y;
+                            if top < 0px {
+                                pick-flick.content-y = -index * 38px;
+                            } else if top + 38px > pick-flick.height {
+                                pick-flick.content-y = pick-flick.height - (index + 1) * 38px;
+                            }
+                        }
+                    }
+                }
+            }
             Rectangle {
-                x: 10px;
+                x: 32px;
                 y: 9px;
                 width: 14px;
                 height: 4px;
                 background: root.lines[index].colour;
             }
             Text {
-                x: 32px;
+                x: 54px;
                 y: 3px;
                 width: parent.width - self.x - 34px;
                 text: pick-row.name;
@@ -104,7 +127,7 @@ component PickList inherits Rectangle {
             }
 
             Text {
-                x: 32px;
+                x: 54px;
                 y: 19px;
                 width: parent.width - self.x - 34px;
                 text: pick-row.detail;
@@ -253,6 +276,13 @@ component SourceList inherits Rectangle {
             row-touch := TouchArea {
                 clicked => { root.act(index); }
             }
+            Check {
+                x: row.log ? 20px : 38px;
+                y: 9px;
+                on: row.checked;
+                label: @tr("Select {}", row.name);
+                clicked => { Data.check-source(index); }
+            }
             if row.log: Path {
                 x: 4px;
                 y: 14px;
@@ -263,7 +293,7 @@ component SourceList inherits Rectangle {
                 stroke-width: 0px;
             }
             if !row.log: Icon {
-                x: 20px;
+                x: 62px;
                 y: 9px;
                 width: 16px;
                 height: 16px;
@@ -271,7 +301,7 @@ component SourceList inherits Rectangle {
                 colour: parent.marked ? Theme.selection-text : Theme.text-dim;
             }
             Text {
-                x: row.log ? 18px : 44px;
+                x: row.log ? 44px : 84px;
                 y: row.detail == "" ? 9px : 2px;
                 width: parent.width - self.x - 8px;
                 text: row.name;
@@ -281,7 +311,7 @@ component SourceList inherits Rectangle {
                 accessible-role: none;
             }
             if row.detail != "": Text {
-                x: 44px;
+                x: 84px;
                 y: 18px;
                 width: parent.width - self.x - 8px;
                 text: row.detail;
@@ -301,6 +331,13 @@ component SourceList inherits Rectangle {
         view-height: source-flick.height;
         viewport-y <=> source-flick.content-y;
         chosen(index) => { root.act(index); }
+        capture-key-pressed(event) => {
+            if event.text == " " && self.cursor >= 0 && self.cursor < Data.sources.length {
+                Data.check-source(self.cursor);
+                return accept;
+            }
+            reject
+        }
         side(by) => {
             if self.cursor >= 0 && self.cursor < Data.sources.length && Data.sources[self.cursor].log && Data.sources[self.cursor].open != (by > 0) {
                 root.act(self.cursor);
@@ -341,19 +378,26 @@ component MomentFields inherits Rectangle {
 }
 
 component SourceForm inherits VerticalLayout {
+    property <bool> one: Data.selected-source >= 0;
     alignment: start;
     spacing: 5px;
-    SelectableText {
+    if !root.one: SelectableText {
+        // i18n: {n} values are ticked in the list of all logs
+        text: @tr("{n} value selected" | "{n} values selected" % Data.checked-sources);
+        font-size: 14px;
+        color: Theme.text;
+    }
+    if root.one: SelectableText {
         text: Data.source.name;
         font-size: 14px;
         color: Theme.text;
     }
-    SelectableText {
+    if root.one: SelectableText {
         text: Data.source.device;
         font-size: 11px;
         color: Theme.text-dim;
     }
-    for text in [Data.source.period, Data.source.count]: SelectableText {
+    for text in root.one ? [Data.source.period, Data.source.count] : []: SelectableText {
         text: text;
         font-size: 12px;
         color: Theme.text;
@@ -399,7 +443,7 @@ component SourceForm inherits VerticalLayout {
         date: Data.source.to-date;
         time: Data.source.to-time;
     }
-    HorizontalLayout {
+    if root.one: HorizontalLayout {
         padding-top: 3px;
         spacing: 6px;
         alignment: start;
@@ -582,6 +626,66 @@ export component AnalyzePage inherits Rectangle {
                     }
                 }
 
+                if chart-touch.has-hover && Data.lines.length > 0: Rectangle {
+                    x: Data.plot-x + chart-touch.mouse-x;
+                    y: Data.plot-y;
+                    width: 1px;
+                    height: Data.plot-height;
+                    background: Theme.accent-line;
+                }
+                if Data.legend-height > 0px: Rectangle {
+                    x: Data.legend-x;
+                    y: Data.legend-y;
+                    width: Data.legend-width;
+                    height: Data.legend-height;
+                    border-radius: 4px;
+                    background: Theme.popup;
+                    border-color: Theme.field-border;
+                    border-width: 1px;
+                    legend-list := Flickable {
+                        y: 4px;
+                        height: parent.height - 8px;
+                        content-height: Data.legend.length * 30px;
+                        for entry[index] in Data.legend: Rectangle {
+                            y: index * 30px;
+                            height: 30px;
+                            Rectangle {
+                                x: 8px; y: 7px; width: 14px; height: 3px;
+                                background: entry.colour;
+                            }
+                            Text {
+                                x: 28px; y: 0px; width: parent.width - 34px; height: 16px;
+                                text: entry.name;
+                                font-size: 12px;
+                                color: Theme.text;
+                                overflow: elide;
+                            }
+                            Text {
+                                x: 28px; y: 14px; width: parent.width - 34px; height: 14px;
+                                text: entry.detail;
+                                font-size: 11px;
+                                color: Theme.text-dim;
+                                overflow: elide;
+                            }
+                        }
+                    }
+                    if legend-list.content-height > legend-list.height: Rectangle {
+                        x: parent.width - 5px;
+                        y: 4px - legend-list.content-y * legend-list.height / legend-list.content-height;
+                        width: 3px;
+                        height: legend-list.height * legend-list.height / legend-list.content-height;
+                        background: Theme.control;
+                    }
+                    legend-keys := ListKeys {
+                        enabled: legend-list.content-height > legend-list.height;
+                        count: Data.legend.length;
+                        row-height: 30px;
+                        view-height: legend-list.height;
+                        viewport-y <=> legend-list.content-y;
+                        if legend-keys.keyboard: FocusRing { gap: -2px; }
+                    }
+                }
+
                 if chart-touch.framing: Rectangle {
                     x: Data.plot-x + Math.min(chart-touch.start-x, chart-touch.mouse-x);
                     y: Data.plot-y + Math.min(chart-touch.start-y, chart-touch.mouse-y);
@@ -610,7 +714,7 @@ export component AnalyzePage inherits Rectangle {
             }
 
             HorizontalLayout {
-                x: (parent.width - self.preferred-width) / 2;
+                x: Math.max(8px, Math.min((parent.width - self.width) / 2, parent.width - self.width - (saved.visible ? 172px : 8px)));
                 y: parent.height - 31px;
                 width: self.preferred-width;
                 height: 26px;
@@ -674,6 +778,28 @@ export component AnalyzePage inherits Rectangle {
                     clicked => { Data.close-chart(); }
                 }
             }
+            saved := Picker {
+                x: parent.width - 160px;
+                y: parent.height - 31px;
+                visible: Data.charts.length > 0;
+                enabled: self.visible;
+                width: 148px;
+                list-width: 240px;
+                label: @tr("Saved Charts");
+                choices: Data.charts;
+                choice: -1;
+                chosen(index) => { Data.load-chart(index); }
+                Text {
+                    x: 8px;
+                    width: parent.width - 30px;
+                    text: saved.label;
+                    font-size: 11px;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+            }
         }
 
         Rectangle {
@@ -711,32 +837,85 @@ export component AnalyzePage inherits Rectangle {
                 }
             }
 
-            if root.tab == 0: Rectangle {
+            if root.tab == 0: sources := Rectangle {
+                property <bool> replacing;
                 y: 36px;
                 height: parent.height - 40px;
                 SourceList {
                     x: 12px;
                     width: Math.min(300px, parent.width * 0.42);
-                    height: parent.height - 4px;
+                    height: parent.height - 36px;
+                }
+                HorizontalLayout {
+                    x: 12px;
+                    y: parent.height - 28px;
+                    height: 23px;
+                    spacing: 6px;
+                    alignment: start;
+                    if !sources.replacing: Button {
+                        text: @tr("Add Selected");
+                        enabled: Data.checked-sources > 0;
+                        clicked => { Data.chart-checked(false); }
+                    }
+                    if !sources.replacing: Button {
+                        text: @tr("New Chart from Selected");
+                        enabled: Data.checked-sources > 0;
+                        clicked => {
+                            if Data.lines.length > 0 || Data.marks.length > 0 {
+                                sources.replacing = true;
+                            } else {
+                                Data.chart-checked(true);
+                            }
+                        }
+                    }
+                    if sources.replacing: Text {
+                        text: @tr("Discard unsaved chart changes?");
+                        color: Theme.text;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                    }
+                    if sources.replacing: Button {
+                        text: @tr("Cancel");
+                        clicked => { sources.replacing = false; }
+                    }
+                    if sources.replacing: Button {
+                        text: @tr("Replace Chart");
+                        clicked => {
+                            sources.replacing = false;
+                            Data.chart-checked(true);
+                        }
+                    }
                 }
                 Rectangle {
                     x: Math.min(300px, parent.width * 0.42) + 20px;
                     width: 1px;
-                    height: parent.height - 8px;
+                    height: parent.height - 40px;
                     background: Theme.field-border;
                 }
-                if Data.selected-source >= 0: SourceForm {
+                if Data.selected-source >= 0 || Data.checked-sources > 0: SourceForm {
                     x: Math.min(300px, parent.width * 0.42) + 34px;
                     y: 0px;
                     width: Math.min(440px, parent.width - self.x - 12px);
-                    height: parent.height;
+                    height: parent.height - 36px;
                 }
             }
 
             if root.tab == 1: Rectangle {
                 y: 36px;
                 height: parent.height - 40px;
-                HorizontalLayout {
+                if Data.setup-tabs.length > 4: Picker {
+                    x: 14px;
+                    y: 0px;
+                    width: 240px;
+                    label: @tr("Chart Setup");
+                    choices: Data.setup-tabs;
+                    choice: Data.setup-tab;
+                    chosen(index) => {
+                        Data.setup-tab = index;
+                        Data.setup-tab-chosen();
+                    }
+                }
+                if Data.setup-tabs.length <= 4: HorizontalLayout {
                     x: 14px;
                     y: 0px;
                     height: 23px;
@@ -765,15 +944,25 @@ export component AnalyzePage inherits Rectangle {
                 }
             }
 
-            if root.tab == 2: Rectangle {
+            if root.tab == 2: series-panel := Rectangle {
+                property <bool> statistics;
+                RangeButton {
+                    x: 14px;
+                    y: 0px;
+                    text: @tr("Range Statistics");
+                    selected: series-panel.statistics;
+                    clicked => { series-panel.statistics = !series-panel.statistics; }
+                }
                 y: 36px;
                 height: parent.height - 40px;
                 line-list := PickList {
                     x: 14px;
-                    y: 0px;
-                    width: Math.clamp(parent.width - 438px, 240px, 340px);
-                    height: parent.height - 4px;
+                    y: 30px;
+                    statistics: series-panel.statistics;
+                    width: self.statistics ? parent.width - 28px : Math.clamp(parent.width - 438px, 240px, 340px);
+                    height: parent.height - 34px;
                     lines: Data.lines;
+                    check(index) => { Data.toggle-line(index); }
                     selected <=> Data.selected-line;
                     empty-text: @tr("The chart has no series yet. Choose a value under Data Sources and add it to the chart.");
                     chosen => {
@@ -784,7 +973,7 @@ export component AnalyzePage inherits Rectangle {
                     }
                 }
 
-                PropList {
+                if !series-panel.statistics: PropList {
                     x: line-list.width + 30px;
                     y: 0px;
                     width: Math.min(520px, parent.width - line-list.width - 44px);

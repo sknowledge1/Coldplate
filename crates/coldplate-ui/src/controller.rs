@@ -784,6 +784,10 @@ impl Controller {
         connect!(c, data, on_close_chart, |this| this.close_chart());
         connect!(c, data, on_source_chosen, |this, index| this
             .source_chosen(index));
+        connect!(c, data, on_check_source, |this, index| this
+            .check_source(index));
+        connect!(c, data, on_chart_checked, |this, new| this
+            .chart_checked(new));
         connect!(c, data, on_set_source_setting, |this, key, value| this
             .set_source_setting(&key, &value));
         connect!(c, data, on_answer, |this, yes| this.answer(yes));
@@ -793,6 +797,8 @@ impl Controller {
         connect!(c, data, on_line_selected, |this| this.line_selected());
         connect!(c, data, on_set_line_setting, |this, key, value| this
             .set_line_setting(&key, &value));
+        connect!(c, data, on_toggle_line, |this, index| this
+            .toggle_line(index));
         connect!(c, data, on_remove_line, |this, index| this
             .remove_line(index));
         connect!(c, data, on_log_resized, |this, width, height| this

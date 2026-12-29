@@ -314,6 +314,7 @@ export struct ItemRow {
 
 export struct LogSource {
     log: bool,
+    checked: bool,
     open: bool,
     name: string,
     detail: string,
@@ -334,6 +335,8 @@ export struct LogSourceDetail {
 }
 
 export struct LogLine {
+    shown: bool,
+    statistics: string,
     name: string,
     detail: string,
     colour: color,
