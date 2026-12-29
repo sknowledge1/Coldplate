@@ -354,9 +354,8 @@ impl Session {
         (events, refused)
     }
 
-    pub(super) fn note_failures(&mut self) {
-        let shut_in = coldplate_ipc::sandbox::host_closed();
-        for failure in self.doer.failures() {
+    pub(super) fn note_failures(&mut self, failures: Vec<Failure>, shut_in: bool) {
+        for failure in failures {
             let category = match failure {
                 Failure::Programs => coldplate_ipc::Category::Warning,
                 _ => coldplate_ipc::Category::Error,
@@ -378,12 +377,13 @@ impl Session {
                         &[&text],
                     )
                 }
-                Failure::Command { command, .. } if shut_in => {
-                    // i18n: a line of the event log; {0} is a command line
+                Failure::Command { action, .. } if shut_in => {
+                    // i18n: a line of the event log; {0} is the name of an output action
                     trf(
-                        "The command {0} ended with an error. This Flatpak may not run commands outside its \
-                         sandbox, only programs inside it.",
-                        &[&in_quotes(&command)],
+                        "The command of output action {0} ended with an error. This Flatpak may not run \
+                         commands outside its sandbox, only programs inside it. To run other programs, \
+                         use the AppImage.",
+                        &[&in_quotes(&action)],
                     )
                 }
                 Failure::Command { action, .. } => {
