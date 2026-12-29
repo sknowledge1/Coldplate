@@ -786,6 +786,8 @@ impl Controller {
         connect!(c, data, on_close_chart, |this| this.close_chart());
         connect!(c, data, on_source_chosen, |this, index| this
             .source_chosen(index));
+        connect!(c, data, on_turn_calendar, |this, end, by| this
+            .turn_calendar(&end, by));
         connect!(c, data, on_check_source, |this, index| this
             .check_source(index));
         connect!(c, data, on_chart_checked, |this, new| this
@@ -3531,7 +3533,7 @@ pub fn clip_text(text: &str, length: i32) -> String {
         .collect()
 }
 
-const WEEKDAYS: [&str; 7] = [
+pub(crate) const WEEKDAYS: [&str; 7] = [
     // i18n: a day of the week, as a date names it
     tr_later("Monday"),
     // i18n: a day of the week, as a date names it

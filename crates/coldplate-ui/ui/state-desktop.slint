@@ -1,4 +1,4 @@
-import { AxisTick, ChartData, Prim, PageElement, Swatch, PropRow, LevelRow, PageInfo, ValueRow, LogCard, ExportCard, ItemRow, LogSource, LogSourceDetail, LogLine, ChartMark, BlockRow, WireRow, BlockKindRow, EventLogRow, ProfileRow, SpeedDisplay } from "state-shared.slint";
+import { AxisTick, ChartData, Prim, PageElement, Swatch, PropRow, LevelRow, PageInfo, ValueRow, LogCard, ExportCard, ItemRow, CalendarDay, LogSource, LogSourceDetail, LogLine, ChartMark, BlockRow, WireRow, BlockKindRow, EventLogRow, ProfileRow, SpeedDisplay } from "state-shared.slint";
 
 export struct PageView {
     x: length,
@@ -131,6 +131,10 @@ export global Data {
     callback check-source(index: int);
     callback chart-checked(fresh: bool);
     in property <LogSourceDetail> source;
+    in property <string> calendar-title;
+    in property <[string]> calendar-weekdays;
+    in property <[CalendarDay]> calendar-days;
+    callback turn-calendar(end: string, by: int);
     in property <[string]> latest-choices;
     in property <[string]> latest-names;
     callback set-source-setting(key: string, value: string);

@@ -3,8 +3,9 @@ import { Icon, Icons } from "icons.slint";
 import { DeleteQuestion } from "delete-question.slint";
 import { Button, FocusRing, IconButton, KeyFocus, ListKeys, SelectableText, TextField } from "widgets.slint";
 import { Picker, PropList } from "props.slint";
+import { Calendar, ClockLists } from "moment-pickers.slint";
 import { TimeField } from "time-field.slint";
-import { Data, LogLine } from "state.slint";
+import { ClockTime, Data, LogLine } from "state.slint";
 import { PrimView } from "elements.slint";
 import { Check } from "value-tree.slint";
 import { GlyphButton } from "automation/parts.slint";
@@ -351,6 +352,7 @@ component MomentFields inherits Rectangle {
     in property <string> date;
     in property <string> time;
     in property <string> key;
+    in property <ClockTime> clock;
     height: 25px;
     SelectableText {
         x: 0px;
@@ -369,12 +371,66 @@ component MomentFields inherits Rectangle {
         edited(text) => { Data.set-source-setting(root.key + "-date", text); }
     }
     TextField {
-        x: 220px;
+        x: 246px;
         width: 84px;
         // i18n: a screen reader's name for a field with a time of day; {} is "From" or "To"
         label: @tr("{}, time", root.label);
         value: root.time;
         edited(text) => { Data.set-source-setting(root.key + "-time", text); }
+    }
+    IconButton {
+        x: 217px;
+        width: 22px;
+        height: 25px;
+        icon: Icons.calendar;
+        // i18n: opens a calendar; {} is "From" or "To"
+        label: @tr("{}, choose a date", root.label);
+        takes-focus: true;
+        clicked => {
+            Data.turn-calendar(root.key, 0);
+            calendar.show();
+        }
+    }
+    IconButton {
+        x: 333px;
+        width: 22px;
+        height: 25px;
+        icon: Icons.clock;
+        // i18n: opens lists for hour, minute and second; {} is "From" or "To"
+        label: @tr("{}, choose a time", root.label);
+        takes-focus: true;
+        clicked => { clock-lists.show(); }
+    }
+    calendar := PopupWindow {
+        x: 114px;
+        y: -self.height - 2px;
+        width: 212px;
+        height: 194px;
+        close-policy: close-on-click-outside;
+        forward-focus: month;
+        month := Calendar {
+            title: Data.calendar-title;
+            weekdays: Data.calendar-weekdays;
+            days: Data.calendar-days;
+            turn(by) => { Data.turn-calendar(root.key, by); }
+            chosen(date) => {
+                Data.set-source-setting(root.key + "-date", date);
+                calendar.close();
+            }
+        }
+    }
+    clock-lists := PopupWindow {
+        x: 246px;
+        y: -self.height - 2px;
+        width: 152px;
+        height: 162px;
+        close-policy: close-on-click-outside;
+        ClockLists {
+            hour: root.clock.hour;
+            minute: root.clock.minute;
+            second: root.clock.second;
+            chosen(time) => { Data.set-source-setting(root.key + "-time", time); }
+        }
     }
 }
 
@@ -437,6 +493,7 @@ component SourceForm inherits VerticalLayout {
         key: "from";
         date: Data.source.from-date;
         time: Data.source.from-time;
+        clock: Data.source.from-clock;
     }
     // i18n: the end of a stretch of time
     if Data.source.between: MomentFields {
@@ -444,6 +501,7 @@ component SourceForm inherits VerticalLayout {
         key: "to";
         date: Data.source.to-date;
         time: Data.source.to-time;
+        clock: Data.source.to-clock;
     }
     if root.one: HorizontalLayout {
         padding-top: 3px;

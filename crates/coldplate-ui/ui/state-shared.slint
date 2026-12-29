@@ -321,7 +321,22 @@ export struct LogSource {
     detail: string,
 }
 
+export struct CalendarDay {
+    text: string,
+    date: string,
+    ready: bool,
+    chosen: bool,
+}
+
+export struct ClockTime {
+    hour: int,
+    minute: int,
+    second: int,
+}
+
 export struct LogSourceDetail {
+    from-clock: ClockTime,
+    to-clock: ClockTime,
     name: string,
     device: string,
     period: string,

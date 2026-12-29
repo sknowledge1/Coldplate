@@ -28,8 +28,8 @@ use crate::logchart::{
 use crate::pages::drawing::{self, Align, Brush, Motion, Shape};
 use crate::pages::palette::Colour;
 use crate::{
-    AxisTick, ChartData, ChartMark, Data, ExportCard, LogCard, LogLine, LogSource, LogSourceDetail,
-    Prim, PropRow, SourceTile, ValueRow,
+    AxisTick, CalendarDay, ChartData, ChartMark, ClockTime, Data, ExportCard, LogCard, LogLine,
+    LogSource, LogSourceDetail, Prim, PropRow, SourceTile, ValueRow,
 };
 
 mod health;
@@ -273,6 +273,8 @@ pub(super) struct DataState {
     sources: Rc<VecModel<LogSource>>,
     source: Option<(String, String)>,
     folded_logs: HashSet<String>,
+    /// The first day of the month the calendar shows.
+    month: chrono::NaiveDate,
     setup_tabs: Rc<VecModel<SharedString>>,
     setup_settings: Rc<VecModel<PropRow>>,
     lines: Rc<VecModel<LogLine>>,
@@ -337,16 +339,25 @@ pub(super) fn free_id(stem: &str, taken: &[&str]) -> String {
         .expect("there is always an unused number")
 }
 
+fn local(seconds: u64) -> Option<chrono::DateTime<chrono::Local>> {
+    let time = chrono::DateTime::from_timestamp(i64::try_from(seconds).ok()?, 0)?;
+    Some(time.with_timezone(&chrono::Local))
+}
+
 fn moment_text(seconds: u64) -> String {
-    i64::try_from(seconds)
-        .ok()
-        .and_then(|seconds| chrono::DateTime::from_timestamp(seconds, 0))
-        .map(|time| {
-            time.with_timezone(&chrono::Local)
-                .format("%Y-%m-%d %H:%M:%S")
-                .to_string()
-        })
+    local(seconds)
+        .map(|time| time.format("%Y-%m-%d %H:%M:%S").to_string())
         .unwrap_or_default()
+}
+
+fn clock_of(seconds: u64) -> ClockTime {
+    use chrono::Timelike as _;
+
+    local(seconds).map_or_else(ClockTime::default, |time| ClockTime {
+        hour: time.hour() as i32,
+        minute: time.minute() as i32,
+        second: time.second() as i32,
+    })
 }
 
 fn moment_of(text: &str) -> Option<u64> {
@@ -431,6 +442,7 @@ impl DataState {
             sources: Rc::default(),
             source: None,
             folded_logs: HashSet::new(),
+            month: chrono::NaiveDate::default(),
             setup_tabs: Rc::default(),
             setup_settings: Rc::default(),
             lines: Rc::default(),
@@ -1295,6 +1307,57 @@ impl Controller {
         });
     }
 
+    /// Only the days the source has readings of can be chosen.
+    pub(super) fn turn_calendar(&mut self, end: &str, by: i32) {
+        use chrono::Datelike as _;
+
+        let (Some(window), Query::Between { from, to }) =
+            (self.window.upgrade(), self.data.source_query)
+        else {
+            return;
+        };
+        let Some(chosen) = local(if end == "from" { from } else { to }).map(|t| t.date_naive())
+        else {
+            return;
+        };
+        let months = chrono::Months::new(by.unsigned_abs());
+        let month = if by == 0 {
+            chosen.with_day(1)
+        } else if by < 0 {
+            self.data.month.checked_sub_months(months)
+        } else {
+            self.data.month.checked_add_months(months)
+        };
+        let Some(month) = month else {
+            return;
+        };
+        self.data.month = month;
+        let day_of = |moment: Option<u64>| moment.and_then(local).map(|time| time.date_naive());
+        let (first, last) = self.data.held.map_or((None, None), |(first, last, _)| {
+            (day_of(first), day_of(last))
+        });
+        let before = i64::from(month.weekday().num_days_from_monday());
+        let days: Vec<CalendarDay> = (0..42)
+            .filter_map(|place| month.checked_add_signed(chrono::TimeDelta::days(place - before)))
+            .map(|day| CalendarDay {
+                text: day.day().to_string().into(),
+                date: day.to_string().into(),
+                ready: day.month() == month.month()
+                    && first.is_none_or(|first| first <= day)
+                    && last.is_none_or(|last| day <= last),
+                chosen: day == chosen,
+            })
+            .collect();
+        let names = super::WEEKDAYS.map(|name| {
+            let name: String = tr_static(name).chars().take(2).collect();
+            SharedString::from(name)
+        });
+        let data = window.global::<Data>();
+        data.set_calendar_title(month.format("%Y-%m").to_string().into());
+        data.set_calendar_weekdays(ModelRc::from(names.as_slice()));
+        data.set_calendar_days(ModelRc::from(days.as_slice()));
+    }
+
     fn source_detail(&self, value: Option<&str>) -> LogSourceDetail {
         let mut detail = LogSourceDetail {
             latest_choice: -1,
@@ -1336,6 +1399,7 @@ impl Controller {
             }
             Query::Between { from, to } => {
                 detail.between = true;
+                (detail.from_clock, detail.to_clock) = (clock_of(from), clock_of(to));
                 let parts = |moment: u64| {
                     let text = moment_text(moment);
                     let (date, time) = text.split_once(' ').unwrap_or_default();
