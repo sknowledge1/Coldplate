@@ -266,6 +266,7 @@ export component AppWindow inherits Window {
     property <length> window-buttons-width: root.own-title-bar ? 3 * 24px + 2 * 6px + 16px : 0px;
     property <bool> log-wanted;
     property <length> maintenance-width;
+    property <length> add-width;
     changed page => {
         if root.page != Page.settings { root.log-wanted = false; }
         if root.page != Page.collector { Collector.left(); }
@@ -895,7 +896,7 @@ export component AppWindow inherits Window {
                 property <length> tools-width: Play.maintenance ? root.maintenance-width + 3px : App.has-screenshots ? 58px : 24px;
                 Text {
                     x: 15px;
-                    width: parent.width - root.window-buttons-width - (root.add-label(root.page) == "" ? 100px : parent.tools-width + 114px);
+                    width: parent.width - root.window-buttons-width - (root.add-label(root.page) == "" ? 100px : parent.tools-width + root.add-width + 47px);
                     height: parent.height;
                     text: root.shown-title(root.page);
                     font-size: 20px;
@@ -935,6 +936,9 @@ export component AppWindow inherits Window {
                 }
 
                 if root.add-label(root.page) != "": TitleAdd {
+                    init => { root.add-width = self.width; }
+                    changed width => { root.add-width = self.width; }
+                    short: Play.maintenance && parent.width - root.window-buttons-width < 780px;
                     x: parent.width - self.width - 24px - parent.tools-width - root.window-buttons-width;
                     y: 5px;
                     label: root.add-label(root.page);

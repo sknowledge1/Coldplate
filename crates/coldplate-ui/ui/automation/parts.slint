@@ -195,6 +195,7 @@ export component EmptyHint inherits Rectangle {
 
 export component TitleAdd inherits Rectangle {
     in property <string> label;
+    in property <bool> short;
     in property <bool> enabled: true;
     callback clicked;
     width: row.preferred-width + 12px;
@@ -212,7 +213,7 @@ export component TitleAdd inherits Rectangle {
         x: 6px;
         width: self.preferred-width;
         spacing: 6px;
-        Text {
+        if !root.short: Text {
             // i18n: button at the top right of a page: makes a new entry there
             text: @tr("Add");
             font-size: 15px;
