@@ -15,6 +15,7 @@ WINDOW = {"coldplate-ui", "coldplate-views"}
 WINDOW_GIB = 8
 OTHER_GIB = 4
 RESERVE_GIB = 6
+MOST_BUILDS = 4
 NO_BUILD = {"about", "deny", "fetch", "metadata", "tree", "update"}
 SMALL = NO_BUILD | {"fuzz"}
 CHECKED = {"b", "build", "c", "check", "clippy"}
@@ -308,8 +309,7 @@ def take_cargo_slot(directory, command, window):
     cpus = {f"cpu{cpu}" for cpu in os.sched_getaffinity(0)}
     reserve = setting("COLDPLATE_CARGO_RESERVE_GIB", RESERVE_GIB, 0) * KIB_PER_GIB
     cost = setting("COLDPLATE_CARGO_BUILD_GIB", WINDOW_GIB if window else OTHER_GIB, 1) * KIB_PER_GIB
-    maximum = setting("COLDPLATE_CARGO_MAX_SLOTS", len(cpus), 1)
-    maximum = min(2, maximum)
+    maximum = min(MOST_BUILDS, setting("COLDPLATE_CARGO_MAX_SLOTS", MOST_BUILDS, 1))
     start = next_report = time.monotonic()
     ticket = None
     while True:

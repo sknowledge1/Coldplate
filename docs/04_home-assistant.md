@@ -2,10 +2,10 @@
 
 ## Switching it on
 
-On **Remote**, enable **Answer Home Assistant in this network**. Choose **Copy
-the Pairing String** and paste it into the
-[integration](https://github.com/sknowledge1/Coldplate_HA) on your LAN. Turn off
-the same switch to stop the API and discovery. Check it with
+On **Remote**, enable **Answer Home Assistant in this network**. If Home Assistant
+discovers Coldplate, choose **Copy Key**. Otherwise choose **Copy the Pairing
+String**. Paste into the [integration](https://github.com/sknowledge1/Coldplate_HA).
+Turn the switch off to stop the API and discovery. Check with
 `coldplatectl homeassistant status`.
 
 | Setting | Effect |

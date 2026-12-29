@@ -21,10 +21,18 @@ impl LogFile {
     }
 }
 
-pub fn csv_heading<'a>(names: impl IntoIterator<Item = &'a str>) -> String {
+pub fn csv_column(name: &str, unit: &str) -> String {
+    if unit.is_empty() {
+        name.to_string()
+    } else {
+        format!("{name} ({unit})")
+    }
+}
+
+pub fn csv_heading(columns: impl IntoIterator<Item = impl AsRef<str>>) -> String {
     let mut text = String::from("time");
-    for name in names {
-        let _ = write!(text, ",\"{}\"", name.replace('"', "\"\""));
+    for column in columns {
+        let _ = write!(text, ",\"{}\"", column.as_ref().replace('"', "\"\""));
     }
     text.push('\n');
     text

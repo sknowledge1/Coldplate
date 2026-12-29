@@ -15,10 +15,12 @@ use crate::PropRow;
 const SHOWN_FOR: Duration = Duration::from_secs(60);
 const LONGEST_NAME: usize = 60;
 pub(super) const NOTICE_COPIED: i32 = 3;
+const NOTICE_KEY_COPIED: i32 = 5;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum PairingUse {
     Copy,
+    CopyKey,
     Show,
 }
 
@@ -267,10 +269,23 @@ impl Controller {
             return;
         };
         let play = window.global::<crate::Play>();
+        // Keep the full string for Show. Only the clipboard selection changes.
+        let start = if given == PairingUse::CopyKey {
+            let Some((prefix, _)) = pairing.rsplit_once(':').filter(|(_, key)| {
+                key.len() == 32 && key.bytes().all(|byte| byte.is_ascii_hexdigit())
+            }) else {
+                self.problem(&tr("Cannot find the key in the pairing string."));
+                return;
+            };
+            prefix.len() + 1
+        } else {
+            0
+        };
         play.set_home_assistant_pairing(pairing.into());
         if given == PairingUse::Show {
             play.set_home_assistant_shown(true);
         } else {
+            play.set_home_assistant_copy_start(start as i32);
             play.set_home_assistant_copies(play.get_home_assistant_copies().wrapping_add(1));
         }
         let weak = window.as_weak();
@@ -300,10 +315,17 @@ impl Controller {
             play.set_home_assistant_pairing(SharedString::new());
             self.play.home_assistant.hide.stop();
         }
-        self.show_notice_text(
-            NOTICE_COPIED,
-            &tr("Paste it in Home Assistant when it adds Coldplate."),
-        );
+        if play.get_home_assistant_copy_start() > 0 {
+            self.show_notice_text(
+                NOTICE_KEY_COPIED,
+                &tr("Paste the key in Home Assistant. Keep it private."),
+            );
+        } else {
+            self.show_notice_text(
+                NOTICE_COPIED,
+                &tr("Paste it in Home Assistant when it adds Coldplate."),
+            );
+        }
     }
 
     pub(super) fn hide_pairing(&self) {

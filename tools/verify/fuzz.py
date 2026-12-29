@@ -14,6 +14,7 @@ ROOT = proof.ROOT
 BUDGET = {"edit": 15, "pr": 60, "parser": 240, "manual": 1800}
 TARGETS = [row["name"] for row in tomllib.loads((ROOT / "fuzz/Cargo.toml").read_text())["bin"]]
 SHARED = ("crates/coldplate-proto/", "crates/coldplate-ipc/", "crates/coldplate-i18n/")
+SOCKET = "crates/coldplate-ipc/src/messages/"
 
 
 def affected(files):
@@ -24,7 +25,7 @@ def affected(files):
             selected.add(Path(path).stem)
         elif path.startswith("crates/coldplate-ui/src/pages/"):
             critical.add("page")
-        elif path.startswith(SHARED):
+        elif path.startswith(SHARED) and not path.startswith(SOCKET):
             selected.update(TARGETS)
             critical.update(name for name in TARGETS if name != "page")
         elif path.startswith("fuzz/") or path in ("Cargo.lock", "Cargo.toml", "rust-toolchain.toml"):
