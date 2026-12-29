@@ -1517,6 +1517,9 @@ impl Controller {
         let Some(strip) = self.rgbpx.override_open else {
             return;
         };
+        if self.override_picking().is_some() {
+            return;
+        }
         let mut over = self.drafted_strip_override(strip);
         match key {
             "open" => {

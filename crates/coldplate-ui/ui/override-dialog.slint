@@ -131,7 +131,9 @@ export component OverrideDialog inherits Rectangle {
                         height: 20px;
                         icon: Icons.close;
                         label: @tr("Cancel");
-                        clicked => { dialog.close(); }
+                        clicked => {
+                            if !Octo.picking-override { dialog.close(); }
+                        }
                     }
                 }
                 Flickable {
@@ -201,7 +203,7 @@ export component OverrideDialog inherits Rectangle {
                                 icon: "M12 1 A11 11 0 1 1 12 23 A11 11 0 1 1 12 1 Z M5 12 L10 17 L19 8 L17 6 L10 13 L7 10 Z";
                                 takes-focus: true;
                                 clicked => {
-                                    if Numbers.refused-by-press { return; }
+                                    if Numbers.refused-by-press || Octo.picking-override { return; }
                                     root.set(root.linking ? "make" : "apply", "");
                                     dialog.close();
                                 }

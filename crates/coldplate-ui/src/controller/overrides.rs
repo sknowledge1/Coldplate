@@ -201,6 +201,9 @@ impl Controller {
             self.refresh_override_settings();
             return;
         }
+        if self.override_picking().is_some() {
+            return;
+        }
         let Some((fan, mut over)) = self.drafted_override() else {
             return;
         };

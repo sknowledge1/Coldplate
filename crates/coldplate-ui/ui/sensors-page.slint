@@ -84,6 +84,7 @@ export component SensorTile inherits Rectangle {
 
 component HostSource inherits HorizontalLayout {
     in property <SensorInfo> sensor;
+    in property <bool> choosing;
     property <bool> vacant: root.sensor.host-id == "";
     callback choose();
     spacing: 15px;
@@ -102,7 +103,9 @@ component HostSource inherits HorizontalLayout {
             icon: Icons.plus-circle;
             label: @tr("Change {}", @tr("Data source"));
             takes-focus: true;
-            clicked => { root.choose(); }
+            clicked => {
+                if !root.choosing { root.choose(); }
+            }
         }
     }
 
@@ -115,7 +118,9 @@ component HostSource inherits HorizontalLayout {
             // i18n: a button: the software sensor no longer gets its value from the data source beside it
             label: @tr("Take the Data Source Away");
             takes-focus: true;
-            clicked => { Octo.remove-host-source(root.sensor.number); }
+            clicked => {
+                if !root.choosing { Octo.remove-host-source(root.sensor.number); }
+            }
         }
     }
 }
@@ -206,6 +211,7 @@ export component FlowSensorPickers inherits VerticalLayout {
 
 export component SensorsPage inherits Rectangle {
     property <SensorInfo> sensor: Octo.sensors[Octo.selected-sensor];
+    property <int> fed-sensor;
 
     clip: true;
 
@@ -404,7 +410,11 @@ export component SensorsPage inherits Rectangle {
 
                     HostSource {
                         sensor: root.sensor;
-                        choose => { picker.show(); }
+                        choosing: picker.is-open;
+                        choose => {
+                            root.fed-sensor = root.sensor.number;
+                            picker.show();
+                        }
                     }
                 }
                 if root.sensor.kind == 2 && root.sensor.host-id != "": HorizontalLayout {
@@ -480,9 +490,9 @@ export component SensorsPage inherits Rectangle {
         forward-focus: source-panel;
         source-panel := SourcePanel {
             room: root.width;
-            kind: root.sensor.number;
+            kind: root.fed-sensor;
             title: @tr("Select data source");
-            chosen(id) => { Octo.set-host-source(root.sensor.number, id); }
+            chosen(id) => { Octo.set-host-source(root.fed-sensor, id); }
             left => { picker.close(); }
         }
     }
