@@ -487,7 +487,7 @@ impl Controller {
         self.window.upgrade()
     }
 
-    fn selected_log(&self) -> Option<usize> {
+    pub(super) fn selected_log(&self) -> Option<usize> {
         let window = self.window.upgrade()?;
         usize::try_from(window.global::<Data>().get_selected_log())
             .ok()
@@ -859,7 +859,7 @@ impl Controller {
         }
     }
 
-    fn send_logs(&mut self) {
+    pub(super) fn send_logs(&mut self) {
         let logs = self
             .data
             .logs
@@ -1042,17 +1042,6 @@ impl Controller {
         self.selected_log()
             .map(|index| self.data.logs[index].log.values.clone())
             .unwrap_or_default()
-    }
-
-    pub(super) fn add_logged(&mut self, id: &str) {
-        let Some(index) = self.selected_log() else {
-            return;
-        };
-        let values = &mut self.data.logs[index].log.values;
-        if !values.iter().any(|value| value == id) {
-            values.push(id.to_string());
-            self.send_logs();
-        }
     }
 
     pub(super) fn remove_logged(&mut self, id: &str) {
