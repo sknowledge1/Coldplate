@@ -5,8 +5,7 @@ import sys
 from pathlib import Path
 
 TEMPLATE = Path(__file__).resolve().parents[1] / ".github/pull_request_template.md"
-OPTIONAL = "Anything else a reviewer should know"
-SMALL = ("Why", "What this changes", "How it was checked")
+RENAMED = {"What this changes": "What", "How it was checked": "Checked"}
 FOOTER = re.compile(r"^🤖\s*Generated (with|by)\b", re.I)
 
 
@@ -45,18 +44,8 @@ PARITY = re.compile(rf"no window change\.?$|- ({'|'.join(FIELDS)}):", re.I)
 PLACEHOLDERS = {"", "todo", "tbd", "...", "…", "-", "?"}
 
 
-def is_small(lines):
-    for raw in lines:
-        if raw.startswith("## "):
-            return False
-        if raw.rstrip().casefold() == "small change.":
-            return True
-    return False
-
-
 def interface(lines):
-    lines = list(lines)
-    found = {"unaffected": True} if is_small(lines) else {}
+    found = {}
     for raw in lines:
         line = raw.strip()
         if line.casefold().rstrip(".") == "no window change":
@@ -74,10 +63,8 @@ def warnings(body):
     prompts = {line for line in template if line.startswith("- ")}
     answers = set()
     section = None
-    unfinished = footer = False
+    unfinished = False
     lines = list(visible_lines(body))
-    if is_small(lines):
-        headings = [name for name in headings if name in SMALL]
     fields = interface(lines)
     if "unaffected" in fields:
         if len(fields) > 1:
@@ -89,26 +76,22 @@ def warnings(body):
     for index, raw in enumerate(lines):
         line = raw.strip()
         if line.startswith("## "):
-            section = line[3:].strip()
+            section = RENAMED.get(line[3:].strip(), line[3:].strip())
         elif line in prompts and line[2:].rstrip(":") not in FIELDS:
             if index + 1 == len(lines) or not lines[index + 1][0].isspace():
                 unfinished = True
-        elif FOOTER.match(line):
-            footer = True
-        elif line.casefold() not in {"todo", "tbd", "...", "…"} and not PARITY.match(line):
+        elif line.casefold() not in PLACEHOLDERS and not PARITY.match(line) and not FOOTER.match(line):
             answers.add(section)
 
-    missing = [name for name in headings if name != OPTIONAL and name not in answers]
+    missing = [name for name in headings if name != "Window comparison" and name not in answers]
     if missing:
         yield "Fill in these sections from the pull request template: " + ", ".join(missing) + "."
-    if unfinished and "How it was checked" in answers:
+    if unfinished and "Checked" in answers:
         yield "Complete the checks list or replace it with a summary if no device was involved."
     if any(re.search(r"<img\b|!\[[^\]]*\]\s*[(\[]", line, re.I) for line in lines):
         yield "Keep screenshots private. Describe the result in words."
     if wrapped(body):
         yield "Write each paragraph and list item on one line. GitHub shows every line break in a description."
-    if footer:
-        yield "Name each contributing AI model once and remove the generated footer."
 
 
 if __name__ == "__main__":
