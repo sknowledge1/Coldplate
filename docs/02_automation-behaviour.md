@@ -172,9 +172,9 @@ replacing anything. **Import Page replaces** the elements, name and grid,
 **Import Items** adds. Input values and virtual sensors can have other IDs
 elsewhere: check each source after an import.
 
-- Shift+arrow resizes, Shift+F10 opens the menu, Ctrl+D duplicates, Delete
-  removes without asking. If focus is outside the selection, arrows, Shift+arrow
-  and Delete first select only the focused element.
+- Shift+arrow resizes, Enter opens settings, Shift+F10 the menu, Ctrl+D
+  duplicates, Delete removes without asking. With focus outside the selection,
+  arrows, Shift+arrow and Delete first select only the focused element.
 - Deleting a device's starting page prevents its automatic return. **System** on
   the device adds another, for the OCTO **Settings**.
 - A `.page` file holds a `ColdplateElement` per item, which other software may

@@ -3,8 +3,9 @@ import { Icon, Icons } from "icons.slint";
 import { Button, FieldExit, FocusRing, KeyFocus, SelectableText } from "widgets.slint";
 import { PropList } from "props.slint";
 import { PageElement, Pages, Data } from "state.slint";
-import { PageView } from "state-desktop.slint";
-import { ValueTree } from "value-tree.slint";
+import { GlyphButton } from "automation/parts.slint";
+import { AddElement } from "overview-add.slint";
+import { SourcePanel } from "source-panel.slint";
 import { ElementView } from "elements.slint";
 
 component MenuEntry inherits Rectangle {
@@ -75,44 +76,6 @@ component EdgeGrip inherits TouchArea {
     moved => {
         if self.pressed {
             Pages.resize-edges(self.index, self.edges, self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y);
-        }
-    }
-}
-
-component KindTile inherits Rectangle {
-    in property <string> text;
-    in property <bool> selected;
-    in property <bool> checkable;
-    callback clicked;
-    height: 24px;
-    border-radius: 3px;
-    background: root.selected ? Theme.selection : touch.has-hover ? Theme.tile-hover : Theme.tile;
-    accessible-role: button;
-    accessible-label: root.text;
-    accessible-checkable: root.checkable;
-    accessible-checked: root.selected;
-    accessible-action-default => {
-        root.clicked();
-    }
-    Text {
-        text: root.text;
-        font-size: 11px;
-        font-weight: root.selected ? 600 : 400;
-        color: root.selected ? Theme.selection-text : Theme.text;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        accessible-role: none;
-    }
-
-    touch := TouchArea {
-        clicked => {
-            root.clicked();
-        }
-    }
-
-    KeyFocus {
-        activate => {
-            root.clicked();
         }
     }
 }
@@ -208,7 +171,7 @@ export component OverviewPage inherits Rectangle {
 
     property <float> swing: (1 - Math.cos(root.phase * 360deg)) / 2;
     property <bool> arranging: Pages.editing && !root.shown-on-desktop;
-    property <length> panel-width: root.arranging ? 400px : 0px;
+    property <length> panel-width: root.arranging && Pages.settings-open ? 400px : 0px;
     property <bool> with-bars: !root.desktop-mode && !root.shown-on-desktop;
     property <length> free-width: root.width - root.panel-width;
     property <bool> filled: Pages.elements.length > 0;
@@ -243,22 +206,6 @@ export component OverviewPage inherits Rectangle {
     property <length> bar-height: 16px;
     property <length> editing-width: 3400px;
     property <length> editing-height: 2200px;
-    property <PageView> view: {
-        x: -canvas.content-x,
-        y: -canvas.content-y,
-        width: canvas.width,
-        height: root.height - root.bar-height,
-        locked-width: root.width,
-        page-width: Math.max(canvas.content-width, root.editing-width),
-        page-height: Math.max(canvas.content-height, root.editing-height),
-    };
-    changed view => {
-        Pages.view = root.view;
-    }
-    init => {
-        Pages.view = root.view;
-    }
-
     function scroll-to(x: length, y: length) {
         canvas.content-x = -clamp(x, 0px, Math.max(0px, canvas.content-width - canvas.width));
         canvas.content-y = -clamp(y, 0px, Math.max(0px, canvas.content-height - canvas.height));
@@ -437,7 +384,11 @@ export component OverviewPage inherits Rectangle {
                     focus-on-click: false;
                     key-pressed(event) => {
                         if event.text == " " || event.text == Key.Return {
-                            Pages.select(index, event.modifiers.control || event.modifiers.shift);
+                            if event.text == Key.Return && element.selected && Pages.selected-count == 1 && !event.modifiers.control && !event.modifiers.shift {
+                                Pages.settings-open = true;
+                            } else {
+                                Pages.select(index, event.modifiers.control || event.modifiers.shift);
+                            }
                             return accept;
                         }
                         if event.text == Key.Menu || (event.modifiers.shift && event.text == Key.F10) {
@@ -489,6 +440,10 @@ export component OverviewPage inherits Rectangle {
                         if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
                             Pages.edit-finished();
                         }
+                    }
+                    double-clicked => {
+                        Pages.select(index, false);
+                        Pages.settings-open = true;
                     }
                     moved => {
                         if self.pressed && !root.menu-open && !exit.leaving {
@@ -601,6 +556,47 @@ export component OverviewPage inherits Rectangle {
                         }
                     }
                 }
+            }
+        }
+
+        if root.arranging: GlyphButton {
+            x: Math.max(canvas.width - 52px, Pages.right-edge + 8px);
+            y: 12px;
+            width: 40px;
+            height: 40px;
+            border-radius: 20px;
+            idle: Card.text;
+            on-card: true;
+            glyph: Icons.plus;
+            glyph-size: 28px;
+            glyph-colour: Card.ground;
+            label: @tr("Add an Element");
+            clicked => {
+                Pages.select(-1, false);
+                add-popup.show();
+            }
+        }
+        if root.arranging && !root.filled: VerticalLayout {
+            x: canvas.width - 422px;
+            y: 16px;
+            width: 360px;
+            height: self.preferred-height;
+            spacing: 14px;
+            HorizontalLayout {
+                alignment: end;
+                Button {
+                    text: @tr("Import Page…");
+                    clicked => {
+                        Pages.import-page();
+                    }
+                }
+            }
+            SelectableText {
+                text: @tr("Import a page, or add an element with the plus.");
+                font-size: 15px;
+                color: Card.text-disabled;
+                horizontal-alignment: right;
+                wrap: word-wrap;
             }
         }
 
@@ -795,7 +791,7 @@ export component OverviewPage inherits Rectangle {
                     enabled: Pages.selected-count == 1;
                     chosen => {
                         root.menu-open = false;
-                        Pages.picking = false;
+                        Pages.settings-open = true;
                     }
                 }
 
@@ -804,7 +800,7 @@ export component OverviewPage inherits Rectangle {
                     enabled: Pages.selected-count == 1 && Pages.selected-bound;
                     chosen => {
                         root.menu-open = false;
-                        Pages.picking = true;
+                        source-popup.show();
                     }
                 }
 
@@ -866,6 +862,7 @@ export component OverviewPage inherits Rectangle {
                         root.menu-open = false;
                         Pages.select(-1, false);
                         Pages.place-next(root.menu-x + self.x + self.clicked-x - canvas.content-x, root.menu-y + self.y + self.clicked-y - canvas.content-y);
+                        add-popup.show();
                     }
                 }
 
@@ -936,215 +933,11 @@ export component OverviewPage inherits Rectangle {
         }
     }
 
-    if root.arranging: Rectangle {
+    if root.arranging && Pages.settings-open: Rectangle {
         x: parent.width - root.panel-width;
         width: root.panel-width;
         background: Theme.panel;
         TouchArea { }
-
-        if Pages.selected-count == 0: VerticalLayout {
-            padding: 12px;
-            spacing: 8px;
-            HorizontalLayout {
-                SelectableText {
-                    text: @tr("Add an Element");
-                    font-size: 15px;
-                    color: Theme.text;
-                    vertical-alignment: center;
-                }
-
-                done-button := Button {
-                    // i18n: button: ends the arranging of the page
-                    text: @tr("Done");
-                    clicked => {
-                        Pages.edit-finished();
-                        Pages.lock(Pages.current, true);
-                    }
-                }
-            }
-
-            SelectableText {
-                text: @tr("Choose how a value is shown, then press + next to the value.");
-                font-size: 11px;
-                color: Theme.text-dim;
-                wrap: word-wrap;
-            }
-
-            GridLayout {
-                spacing: 4px;
-                Row {
-                    kind-text := KindTile {
-                        // i18n: a kind of element to put on an overview page
-                        text: @tr("Text");
-                        checkable: true;
-                        selected: Pages.add-kind == 2;
-                        clicked => {
-                            Pages.add-kind = 2;
-                        }
-                    }
-
-                    kind-headline := KindTile {
-                        text: @tr("Headline");
-                        checkable: true;
-                        selected: Pages.add-kind == 4;
-                        clicked => {
-                            Pages.add-kind = 4;
-                        }
-                    }
-
-                    kind-bar := KindTile {
-                        text: @tr("Bar graph");
-                        checkable: true;
-                        selected: Pages.add-kind == 5;
-                        clicked => {
-                            Pages.add-kind = 5;
-                        }
-                    }
-
-                    kind-chart := KindTile {
-                        text: @tr("Chart");
-                        checkable: true;
-                        selected: Pages.add-kind == 1;
-                        clicked => {
-                            Pages.add-kind = 1;
-                        }
-                    }
-                }
-
-                Row {
-                    kind-gauge := KindTile {
-                        text: @tr("Gauge");
-                        checkable: true;
-                        selected: Pages.add-kind == 6;
-                        clicked => {
-                            Pages.add-kind = 6;
-                        }
-                    }
-
-                    kind-ring := KindTile {
-                        // i18n: a kind of element to put on an overview page
-                        text: @tr("Ring");
-                        checkable: true;
-                        selected: Pages.add-kind == 0;
-                        clicked => {
-                            Pages.add-kind = 0;
-                        }
-                    }
-
-                    kind-number := KindTile {
-                        // i18n: a kind of element to put on an overview page
-                        text: @tr("Number");
-                        checkable: true;
-                        selected: Pages.add-kind == 7;
-                        clicked => {
-                            Pages.add-kind = 7;
-                        }
-                    }
-
-                    kind-fan := KindTile {
-                        // i18n: a kind of element to put on an overview page
-                        text: @tr("Fan");
-                        checkable: true;
-                        selected: Pages.add-kind == 3;
-                        clicked => {
-                            Pages.add-kind = 3;
-                        }
-                    }
-                }
-
-                Row {
-                    kind-name := KindTile {
-                        // i18n: a kind of element to put on an overview page: the name of the value
-                        text: @tr("Name");
-                        checkable: true;
-                        selected: Pages.add-kind == 8;
-                        clicked => {
-                            Pages.add-kind = 8;
-                        }
-                    }
-
-                    kind-control := KindTile {
-                        // i18n: a kind of element to put on an overview page: something to set an input value with
-                        text: @tr("Control");
-                        checkable: true;
-                        selected: Pages.add-kind == 30;
-                        clicked => {
-                            Pages.add-kind = 30;
-                        }
-                    }
-                }
-            }
-
-            SelectableText {
-                text: @tr("Or something that shows no value:");
-                font-size: 11px;
-                color: Theme.text-dim;
-            }
-
-            GridLayout {
-                spacing: 4px;
-                Row {
-                    add-label := KindTile {
-                        // i18n: a kind of element to put on an overview page
-                        text: @tr("Text");
-                        clicked => {
-                            Pages.add-element(20, "");
-                        }
-                    }
-
-                    add-rectangle := KindTile {
-                        text: @tr("Rectangle");
-                        clicked => {
-                            Pages.add-element(21, "");
-                        }
-                    }
-
-                    add-circle := KindTile {
-                        text: @tr("Circle");
-                        clicked => {
-                            Pages.add-element(22, "");
-                        }
-                    }
-                }
-
-                Row {
-                    add-picture := KindTile {
-                        // i18n: a kind of element to put on an overview page
-                        text: @tr("Image");
-                        clicked => {
-                            Pages.add-element(23, "");
-                        }
-                    }
-
-                    add-panel := KindTile {
-                        // i18n: a kind of element to put on an overview page
-                        text: @tr("Panel");
-                        clicked => {
-                            Pages.add-element(24, "");
-                        }
-                    }
-
-                    add-log-chart := KindTile {
-                        // i18n: a kind of element to put on an overview page: a chart saved on the "Analysis" page
-                        text: @tr("Log chart");
-                        clicked => {
-                            Pages.add-element(25, "");
-                        }
-                    }
-                }
-            }
-
-            SelectableText {
-                text: @tr("Elements written in layout code come with imported page files and become drawings of these kinds.");
-                font-size: 11px;
-                color: Theme.text-dim;
-                wrap: word-wrap;
-            }
-
-            ValueTree {
-                mode: 3;
-            }
-        }
 
         if Pages.selected-count > 0: VerticalLayout {
             padding: 12px;
@@ -1161,8 +954,8 @@ export component OverviewPage inherits Rectangle {
                 close-settings := Button {
                     text: @tr("Back to the Page");
                     clicked => {
-                        Pages.picking = false;
-                        Pages.select(-1, false);
+                        Pages.settings-open = false;
+                        keys.focus();
                     }
                 }
             }
@@ -1249,10 +1042,9 @@ export component OverviewPage inherits Rectangle {
                 }
 
                 pick-value := Button {
-                    // i18n: one button: "Change…" opens the list of values to choose another one, "Keep It" closes the list without choosing
-                    text: Pages.picking ? @tr("Keep It") : @tr("Change…");
+                    text: @tr("Change…");
                     clicked => {
-                        Pages.picking = !Pages.picking;
+                        source-popup.show();
                     }
                 }
             }
@@ -1262,10 +1054,7 @@ export component OverviewPage inherits Rectangle {
                 background: Theme.line;
             }
 
-            if Pages.picking: ValueTree {
-                mode: 6;
-            }
-            if !Pages.picking && Pages.selected-count == 1: PropList {
+            if Pages.selected-count == 1: PropList {
                 settings: Pages.properties;
                 set(key, value) => {
                     if key == "choose-picture" {
@@ -1275,12 +1064,48 @@ export component OverviewPage inherits Rectangle {
                     }
                 }
             }
-            if !Pages.picking && Pages.selected-count > 1: SelectableText {
+            if Pages.selected-count > 1: SelectableText {
                 text: @tr("Drag to move them together, or use the arrow keys. Settings are shown for one element at a time.");
                 font-size: 12px;
                 color: Theme.text-dim;
                 wrap: word-wrap;
                 vertical-alignment: top;
+            }
+        }
+    }
+
+    add-popup := PopupWindow {
+        x: -root.absolute-position.x;
+        y: 0px;
+        width: root.absolute-position.x + root.width;
+        height: root.height;
+        close-policy: close-on-click-outside;
+        forward-focus: add-element;
+        add-element := AddElement {
+            room: root.width;
+            left => {
+                add-popup.close();
+                keys.focus();
+            }
+        }
+    }
+
+    source-popup := PopupWindow {
+        x: -root.absolute-position.x;
+        y: 0px;
+        width: root.absolute-position.x + root.width;
+        height: root.height;
+        close-policy: close-on-click-outside;
+        forward-focus: source-panel;
+        source-panel := SourcePanel {
+            room: root.width;
+            kind: Pages.selected-source;
+            chosen(id) => {
+                Pages.bind-selected(id);
+            }
+            left => {
+                source-popup.close();
+                keys.focus();
             }
         }
     }

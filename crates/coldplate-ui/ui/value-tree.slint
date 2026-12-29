@@ -1,36 +1,7 @@
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
 import { FocusRing, ListKeys, TextField } from "widgets.slint";
-import { Data, Octo, Pages, Play } from "state.slint";
-
-component MiniButton inherits Rectangle {
-    in property <string> icon;
-    in property <string> label;
-    callback clicked;
-    width: 20px;
-    height: 18px;
-    border-radius: 3px;
-    background: touch.has-hover ? Theme.selection : Theme.field;
-    accessible-role: button;
-    accessible-label: root.label;
-    accessible-action-default => {
-        root.clicked();
-    }
-    Icon {
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        width: 14px;
-        height: 14px;
-        icon: root.icon;
-        colour: touch.has-hover ? Theme.selection-text : Theme.text;
-    }
-
-    touch := TouchArea {
-        clicked => {
-            root.clicked();
-        }
-    }
-}
+import { Data, Octo, Play } from "state.slint";
 
 component Check inherits Rectangle {
     in property <bool> on;
@@ -82,14 +53,10 @@ export component ValueTree inherits Rectangle {
             Data.select(row.id);
         } else if root.mode == 2 {
             Data.toggle-exported(row.id);
-        } else if root.mode == 3 {
-            Pages.add-element(Pages.add-kind, row.id);
         } else if root.mode == 7 {
             Play.pick(row.id);
         } else if root.mode == 8 {
             Octo.pick-override(row.id);
-        } else if root.mode == 6 {
-            Pages.bind-selected(row.id);
         }
     }
 
@@ -174,8 +141,6 @@ export component ValueTree inherits Rectangle {
                                 Play.pick(row.id);
                             } else if root.mode == 8 {
                                 Octo.pick-override(row.id);
-                            } else if root.mode == 6 {
-                                Pages.bind-selected(row.id);
                             }
                         }
                     }
@@ -200,7 +165,7 @@ export component ValueTree inherits Rectangle {
                     }
                     Text {
                         x: 22px + row.depth * 14px;
-                        width: parent.width - self.x - (row.folder && row.value == "" ? 10px : root.mode == 3 ? 130px : 110px);
+                        width: parent.width - self.x - (row.folder && row.value == "" ? 10px : 110px);
                         height: parent.height;
                         text: row.name;
                         font-size: 12px;
@@ -213,7 +178,7 @@ export component ValueTree inherits Rectangle {
 
                     if !row.folder || row.value != "": Text {
                         x: 0px;
-                        width: parent.width - (root.mode == 3 ? 34px : 10px);
+                        width: parent.width - 10px;
                         height: parent.height;
                         text: row.value;
                         font-size: 12px;
@@ -221,16 +186,6 @@ export component ValueTree inherits Rectangle {
                         horizontal-alignment: right;
                         vertical-alignment: center;
                         accessible-role: none;
-                    }
-                    if !row.folder && root.mode == 3: add-value := MiniButton {
-                        x: parent.width - 26px;
-                        y: 2px;
-                        icon: Icons.plus;
-                        // i18n: a screen reader's name for the + beside a value in the editor of an overview page; {} is the value
-                        label: @tr("Add {} to the Page", row.name);
-                        clicked => {
-                            Pages.add-element(Pages.add-kind, row.id);
-                        }
                     }
                     if tree-keys.keyboard && index == tree-keys.cursor: FocusRing {
                         gap: -2px;
