@@ -1,5 +1,5 @@
 use coldplate_ipc::aquaero::{
-    Controllers, Snapshot, SoftwareChange, SoftwareEdit, software_state_name,
+    Controllers, Names, Snapshot, SoftwareChange, SoftwareEdit, software_state_name,
 };
 use coldplate_ipc::i18n::{tr, trf};
 use slint::{ComponentHandle, SharedString};
@@ -11,8 +11,11 @@ fn seconds(timeout: u16) -> String {
     trf("{0} s", &[&timeout])
 }
 
-pub(super) fn name(sensor: u8) -> String {
-    trf("Software sensor {0}", &[&sensor])
+pub(super) fn name(sensor: u8, names: &Names) -> String {
+    names.reading(
+        &format!("soft{sensor}"),
+        trf("Software sensor {0}", &[&sensor]),
+    )
 }
 
 pub(super) fn rows(
@@ -20,12 +23,13 @@ pub(super) fn rows(
     bank: &Controllers,
     editing: bool,
     fahrenheit: bool,
+    names: &Names,
 ) -> Vec<AquaeroController> {
     (1..)
         .zip(&bank.software)
         .enumerate()
         .map(|(index, (number, sensor))| {
-            let mut name = name(number);
+            let mut name = name(number, names);
             if sensor.state != 1 {
                 name = format!("{name}, {}", software_state_name(sensor.state));
             }
@@ -37,12 +41,12 @@ pub(super) fn rows(
                 let readers: Vec<_> = users
                     .virtual_sensors
                     .iter()
-                    .map(|n| trf("Virtual sensor {0}", &[n]))
+                    .map(|n| names.reading(&format!("virtual{n}"), trf("Virtual sensor {0}", &[n])))
                     .chain(
                         users
                             .controllers
                             .iter()
-                            .map(|&c| control_info(c, fahrenheit).0),
+                            .map(|&c| control_info(c, fahrenheit, names).0),
                     )
                     .collect();
                 values.push(if readers.is_empty() {
@@ -52,7 +56,7 @@ pub(super) fn rows(
                 });
                 AquaeroController {
                     unused: false,
-                    ..entry(name, &values, &users.slots)
+                    ..entry(name, &values, &users.slots, names)
                 }
             } else {
                 AquaeroController {
@@ -118,7 +122,7 @@ pub(super) fn review(snapshot: &Snapshot, change: SoftwareChange) -> Option<Vec<
     ])
 }
 
-pub(super) fn result(snapshot: &Snapshot, change: SoftwareChange) -> String {
+pub(super) fn result(snapshot: &Snapshot, change: SoftwareChange, names: &Names) -> String {
     let slots = snapshot
         .controllers
         .as_ref()
@@ -138,7 +142,12 @@ pub(super) fn result(snapshot: &Snapshot, change: SoftwareChange) -> String {
     // i18n: {0} is a software sensor's number, {1} a time such as "300 s", {2} a temperature, {3} lists fans
     trf(
         "Software sensor {0} reads back with a timeout of {1} and a fallback of {2}. Check {3} under Outputs. The settings may change after a restart.",
-        &[&change.sensor, &seconds, &degrees, &slot_names(slots)],
+        &[
+            &change.sensor,
+            &seconds,
+            &degrees,
+            &slot_names(slots, names),
+        ],
     )
 }
 

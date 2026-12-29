@@ -411,6 +411,38 @@ fn name_ok(name: &str) -> bool {
     !name.trim().is_empty() && name.chars().count() <= MOST_NAME_LEN
 }
 
+fn name_aquaeros(sensors: &mut [HostSensorInfo], config: &Config) {
+    if config.aquaero_names.is_empty() {
+        return;
+    }
+    let units: BTreeSet<String> = sensors
+        .iter()
+        .filter_map(|sensor| sensor.id.strip_prefix("aquaero-usb/")?.split_once('/'))
+        .map(|(unit, _)| unit.to_owned())
+        .collect();
+    let shared = match &config.service.aquaero {
+        Some(serial) => Some(crate::readings::serial_id(serial)),
+        None if units.len() == 1 => units.into_iter().next(),
+        None => None,
+    };
+    let names: BTreeMap<String, _> = config
+        .aquaero_names
+        .iter()
+        .map(|(serial, names)| (crate::readings::serial_id(serial), names))
+        .collect();
+    for sensor in sensors {
+        let place = match sensor.id.strip_prefix("aquaero-usb/") {
+            Some(rest) => rest.split_once('/'),
+            None => shared.as_deref().zip(sensor.id.strip_prefix("aquaero/")),
+        };
+        if let Some((unit, slot)) = place
+            && let Some(names) = names.get(unit)
+        {
+            sensor.name = names.reading(slot, std::mem::take(&mut sensor.name));
+        }
+    }
+}
+
 impl Session {
     pub fn new(
         mut config: Config,
@@ -645,6 +677,7 @@ impl Session {
 
     fn all_sensors(hardware: &[HostSensorInfo], config: &Config) -> Vec<HostSensorInfo> {
         let mut all = hardware.to_vec();
+        name_aquaeros(&mut all, config);
         all.extend(state_sensors());
         all.extend(service_sensors());
         all.extend(config.play.inputs.iter().map(|input| HostSensorInfo {
@@ -1546,6 +1579,7 @@ impl Session {
             Event::HostSensors {
                 sensors: self.host_sensors.clone(),
             },
+            self.aquaero_names_event(),
             self.software_sensors_event(),
             self.logs_event(),
             self.exports_event(),
@@ -1741,6 +1775,12 @@ impl Session {
             sources: self.config.software_sensors.to_vec(),
             scaling: self.config.software_scaling.to_vec(),
             units: self.software_units(),
+        }
+    }
+
+    fn aquaero_names_event(&self) -> Event {
+        Event::AquaeroNames {
+            names: self.config.aquaero_names.clone(),
         }
     }
 

@@ -277,6 +277,10 @@ impl Seen {
                 self.devices.seen(devices);
                 &["devices"]
             }
+            Event::AquaeroNames { names } => {
+                self.devices.named(names);
+                &["devices"]
+            }
             event if self.devices.overheard(event) => &["devices"],
             _ => &[],
         }

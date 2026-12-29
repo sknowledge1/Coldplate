@@ -8,6 +8,7 @@ import { Theme } from "theme.slint";
 import { ReadingGrid } from "device-readings.slint";
 import { AquaeroDraft, Label, Warning, Line, Cells, ControllerList, CurveCard, CurveChart, InUseCard } from "aquaero-parts.slint";
 import { AquaeroFeed } from "aquaero-feeds.slint";
+import { KeptHere, OwnNameField } from "aquaero-names.slint";
 
 component ChangeReview inherits VerticalLayout {
     in property <OtherDevice> device;
@@ -573,7 +574,7 @@ component StoredControllers inherits VerticalLayout {
     if root.group == 0: HorizontalLayout {
         spacing: 8px;
         for curve[i] in App.aquaero-setup.curves: CurveCard {
-            name: @tr("Curve {}", i + 1);
+            name: curve.name == "" ? @tr("Curve {}", i + 1) : "\{curve.name} (\{@tr("Curve {}", i + 1)})";
             curve: curve;
             selected: root.current == i;
             choose => {
@@ -810,6 +811,15 @@ component FanDetails inherits VerticalLayout {
         if root.fan.link != "": Label {
             text: root.fan.link;
             color: Theme.text-dim;
+        }
+        if !self.folded: VerticalLayout {
+            for row in App.aquaero-names: VerticalLayout {
+                if row.key == "fan\{root.fan.number}": OwnNameField {
+                    entry: row;
+                    shown: @tr("Name of {}", row.label);
+                }
+                if row.key == "fan\{root.fan.number}": KeptHere { }
+            }
         }
     }
     if root.reviewing: Panel {

@@ -201,7 +201,12 @@ impl Controller {
         let none = slint::SharedString::from("—");
         crate::FanReadings {
             number: number as i32,
-            name: self.channel_label(&format!("fan{number}"), &label).into(),
+            name: if device.aquaero {
+                self.aquaero_names(&device.serial).fan(number)
+            } else {
+                self.channel_label(&format!("fan{number}"), &label)
+            }
+            .into(),
             link: self
                 .aquabus_fan_link(device, number)
                 .unwrap_or_default()
@@ -344,6 +349,7 @@ impl Controller {
         self.show_facts(&app, selected.as_ref());
         self.show_quadro_feed(&app);
         self.show_aquaero_feed(&app);
+        self.show_aquaero_names(&app, selected.as_ref());
         let mut rows = Vec::new();
         let mut fans = BTreeMap::<usize, crate::FanReadings>::new();
         let mut aux = Vec::new();

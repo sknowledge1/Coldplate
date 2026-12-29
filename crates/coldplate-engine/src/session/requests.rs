@@ -386,6 +386,29 @@ impl Session {
         Outcome::done(self.description_event().into_iter().collect())
     }
 
+    fn set_aquaero_name(&mut self, serial: String, key: &str, name: &str) -> Outcome {
+        let here = self.seen.iter().any(|seen| {
+            seen.product == coldplate_proto::aquaero::USB_PRODUCT_ID && seen.serial == serial
+        });
+        if serial.is_empty() || !here {
+            return Outcome::failed(tr("This aquaero is no longer connected."));
+        }
+        let mut changed = self.config.clone();
+        let names = changed.aquaero_names.entry(serial.clone()).or_default();
+        if let Err(message) = names.set(key, name) {
+            return Outcome::failed(message);
+        }
+        if names.is_empty() {
+            changed.aquaero_names.remove(&serial);
+        }
+        if let Err(message) = self.commit(changed) {
+            return Outcome::failed(message);
+        }
+        let mut events = vec![self.aquaero_names_event()];
+        events.extend(self.sensors_changed());
+        Outcome::done(events)
+    }
+
     fn set_software_scaling(&mut self, sensor: u8, scaling: SensorScaling) -> Outcome {
         let Some(sensor) = SoftwareSensor::from_number(usize::from(sensor)) else {
             return Outcome::failed(trf("There is no software sensor {0}.", &[&sensor]));
@@ -642,6 +665,9 @@ impl Session {
             }
             Request::NewWebPassword => self.new_web_password(),
             Request::SetDeviceDescription { description } => self.set_description(description),
+            Request::SetAquaeroName { serial, key, name } => {
+                self.set_aquaero_name(serial, &key, &name)
+            }
             Request::RememberOcto {
                 serial,
                 replacing,

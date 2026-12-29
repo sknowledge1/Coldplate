@@ -6,7 +6,7 @@ import { LeakFeed, LeakReadings } from "state-leakshield.slint";
 import { HighFlowReadings, FlowMeterReadings, FlowVolume, FlowConfirmation, FlowAddress, FlowUsb, FlowSetup } from "state-highflow.slint";
 import { AmpinelReadings, Aquaero4Names, PoweradjustReadings } from "state-meters.slint";
 import { AquastreamReadings, XtSetup } from "state-aquastream.slint";
-import { AquaeroSetup } from "state-aquaero.slint";
+import { AquaeroName, AquaeroSetup } from "state-aquaero.slint";
 import { OtherDevice } from "state-devices.slint";
 
 export global App {
@@ -164,6 +164,9 @@ export global App {
     callback review-aquaero-point(curve: int, point: int, temperature: bool, value: string) -> string;
     in property <bool> can-edit-aquaero-start;
     callback review-aquaero-start(curve: int, value: string) -> string;
+    in property <bool> can-name-aquaero;
+    in property <[AquaeroName]> aquaero-names;
+    callback name-aquaero(serial: string, key: string, name: string);
     in property <bool> can-edit-aquaero-software;
     callback review-aquaero-software(sensor: int, fallback: int, timeout: int);
     callback apply-aquaero(fan-only: bool, slots-checked: bool);

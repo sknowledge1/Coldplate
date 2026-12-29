@@ -1,7 +1,7 @@
 use std::hash::{BuildHasher, RandomState};
 
 use coldplate_ipc::AquaeroStatus;
-use coldplate_ipc::aquaero::{Controllers, Output, Snapshot};
+use coldplate_ipc::aquaero::{Controllers, Names, Output, Snapshot};
 use coldplate_proto::aquaero::{
     self, OUTPUT_COUNT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, SOURCE_COUNT, STRUCTURE_VERSION,
     SettingsError,
@@ -49,7 +49,7 @@ fn a_fan_on_the_aquabus_shows_its_controller_and_where_to_change_it() {
         (7, PRESET_1),
     ]);
     let has = |slot: &str| slot != "fan7/speed";
-    let view = held.view(&has);
+    let view = held.view(&has, &Names::default());
     let fans = view["fans"].as_array().unwrap();
     let reads: Vec<&str> = fans
         .iter()
@@ -77,8 +77,38 @@ fn a_shared_preset_asks_about_every_fan_it_reaches() {
 
 #[test]
 fn a_controller_names_the_targets_an_aquaero_takes() {
-    let view = held(&[(1, aquaero::CONTROLLER_PID)]).view(&|_| true);
+    let view = held(&[(1, aquaero::CONTROLLER_PID)]).view(&|_| true, &Names::default());
     assert_eq!(view["fans"][0]["target_range"], json!([100, 8000]));
+}
+
+#[test]
+fn the_web_page_shows_the_own_names_of_the_right_aquaero() {
+    let mut names = Names::default();
+    for (key, name) in [("fan1", "GPU Fans"), ("temp1", "Water"), ("pid1", "Quiet")] {
+        names.set(key, name).unwrap();
+    }
+    let view = held(&[(1, aquaero::CONTROLLER_PID)]).view(&|_| true, &names);
+    let fan = &view["fans"][0];
+    assert_eq!(fan["name"], "GPU Fans (Fan 1)");
+    assert_eq!(fan["read"], "fan1");
+    assert_eq!(fan["source_name"], "Water (Temperature input 1)");
+    let control = fan["control_name"].as_str().unwrap();
+    assert!(control.starts_with("Quiet · Controller 1: Water (Temperature input 1)"));
+
+    let mut devices = Devices::default();
+    devices.named(&[("55555-00001".to_owned(), names)].into());
+    let product = aquaero::USB_PRODUCT_ID;
+    devices.seen(&[
+        seen("55555-00001", product, "aquaero"),
+        seen("55555-00002", product, "aquaero"),
+    ]);
+    let own = |devices: &Devices| -> Vec<String> {
+        let names = devices.units.iter().map(|unit| unit.own_names.fan(1));
+        names.collect()
+    };
+    assert_eq!(own(&devices), ["GPU Fans (Fan 1)", "Fan 1"]);
+    devices.named(&BTreeMap::new());
+    assert_eq!(own(&devices), ["Fan 1", "Fan 1"]);
 }
 
 const TARGET: usize = 0x59E;
@@ -196,7 +226,9 @@ impl Aquaero {
     }
 
     fn view(&self) -> Value {
-        self.devices.units[0].held.view(&|_| true)
+        self.devices.units[0]
+            .held
+            .view(&|_| true, &Names::default())
     }
 
     fn controls(&self) -> ([Output; OUTPUT_COUNT], Option<Box<Controllers>>) {

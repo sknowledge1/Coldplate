@@ -11,6 +11,7 @@ impl Service {
                 Request::SetLeakshieldFeed { .. }
                     | Request::SetQuadroFeeds { .. }
                     | Request::SetAquaeroFeeds { .. }
+                    | Request::SetAquaeroName { .. }
             ) {
                 self.hub.reply(
                     client,
