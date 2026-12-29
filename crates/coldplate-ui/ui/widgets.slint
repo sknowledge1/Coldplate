@@ -1315,6 +1315,7 @@ export component NumberField inherits Rectangle {
     in property <bool> enabled: true;
     in property <bool> on-card;
     in property <bool> refuse-outside;
+    in property <bool> marks-impossible;
     in property <string> label;
     in property <string> unit;
     in property <int> scope;
@@ -1324,6 +1325,7 @@ export component NumberField inherits Rectangle {
     property <int> replaced;
     property <string> refusal;
     property <int> ticket;
+    property <bool> impossible: root.marks-impossible && root.typing && !Numbers.typed(input.text, root.scale, root.decimals, root.minimum, root.maximum, root.refuse-outside).taken;
 
     pure function shown(raw: int) -> string {
         return (raw / root.scale).to-fixed(root.decimals);
@@ -1423,8 +1425,8 @@ export component NumberField inherits Rectangle {
     Rectangle {
         border-radius: 3px;
         border-width: input.has-focus ? 2px : 1px;
-        border-color: input.has-focus ? (root.on-card ? Card.accent-line : Theme.focus) : (root.on-card ? Card.field-border : Theme.field-border);
-        background: root.on-card ? Card.field : Theme.field;
+        border-color: root.impossible ? Theme.alarm-now : input.has-focus ? (root.on-card ? Card.accent-line : Theme.focus) : (root.on-card ? Card.field-border : Theme.field-border);
+        background: root.impossible ? Theme.problem : root.on-card ? Card.field : Theme.field;
         opacity: root.enabled ? 1 : 0.45;
 
         input := TextInput {
@@ -1432,7 +1434,7 @@ export component NumberField inherits Rectangle {
             width: parent.width - 24px;
             height: parent.height;
             font-size: 12px;
-            color: root.on-card ? Card.text : Theme.text;
+            color: root.impossible ? Theme.problem-text : root.on-card ? Card.text : Theme.text;
             vertical-alignment: center;
             single-line: true;
             enabled: root.enabled;
