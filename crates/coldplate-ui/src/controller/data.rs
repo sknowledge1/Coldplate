@@ -157,6 +157,7 @@ impl SavedChart {
                     } else {
                         Gaps::Hide
                     },
+                    follow_source: super::aquaero::slot(&value).map(|_| true),
                     value,
                 }
             })
@@ -1043,12 +1044,32 @@ impl Controller {
             .map_or_else(String::new, |info| info.title.clone())
     }
 
-    fn series_name(&self, series: &Series) -> String {
-        if series.name.is_empty() {
-            self.title_of(&series.value)
-        } else {
-            series.name.clone()
+    fn series_title<'a>(series: &'a Series, info: Option<&'a ValueInfo>) -> &'a str {
+        if let Some(info) = info
+            && (series.name.is_empty()
+                || series.follow_source.unwrap_or_else(|| {
+                    coldplate_engine::aquaero::was_reading_title(info, &series.name)
+                }))
+        {
+            return &info.title;
         }
+        if series.name.is_empty() {
+            &series.value
+        } else {
+            &series.name
+        }
+    }
+
+    fn series_name(&self, series: &Series) -> String {
+        Self::series_title(series, self.info(&series.value)).to_owned()
+    }
+
+    fn series_label<'a>(
+        &'a self,
+        series: &'a Series,
+        info: Option<&'a ValueInfo>,
+    ) -> logchart::Label<'a> {
+        self.chart_label(&series.value, Self::series_title(series, info), info)
     }
 
     fn chart_label<'a>(
@@ -1421,6 +1442,7 @@ impl Controller {
             log: log.to_string(),
             value: value.to_string(),
             name: self.known_title(value),
+            follow_source: super::aquaero::slot(value).map(|_| true),
             query,
             ..Series::default()
         });
@@ -1631,7 +1653,7 @@ impl Controller {
                 }));
                 Line {
                     series,
-                    label: self.chart_label(&series.value, &series.name, info),
+                    label: self.series_label(series, info),
                     data: read.get(index).and_then(Option::as_ref),
                     unit: info.map_or("", |info| info.unit),
                     decimals: info.map_or(2, |info| info.decimals),
@@ -1732,7 +1754,7 @@ impl Controller {
                     .map_or(series.log.as_str(), |state| state.log.name.as_str());
                 LogLine {
                     name: self
-                        .chart_label(&series.value, &series.name, self.info(&series.value))
+                        .series_label(series, self.info(&series.value))
                         .text()
                         .into(),
                     // i18n: where a series of a chart comes from and what it reads: {0} is a log, {1} a value, {2} a stretch of time
@@ -1994,7 +2016,10 @@ impl Controller {
         match key {
             "name" => {
                 let name: String = text.trim().chars().take(60).collect();
-                if !name.is_empty() {
+                if super::aquaero::slot(&series.value).is_some() {
+                    series.follow_source = Some(name.is_empty());
+                    series.name = name;
+                } else if !name.is_empty() {
                     series.name = name;
                 }
             }

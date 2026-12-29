@@ -72,6 +72,9 @@ pub struct Series {
     pub fill: bool,
     pub fill_colour: Option<Colour>,
     pub gaps: Gaps,
+    // With automatic names, keep the saved title for when the source is offline.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub follow_source: Option<bool>,
 }
 
 impl Default for Series {
@@ -86,6 +89,7 @@ impl Default for Series {
             fill: false,
             fill_colour: None,
             gaps: Gaps::Fill,
+            follow_source: None,
         }
     }
 }
