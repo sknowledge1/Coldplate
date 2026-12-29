@@ -76,6 +76,12 @@ pub struct UiSettings {
     pub log_window: bool,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub known_device: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub known_serial: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub known_description: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub device_removed: bool,
     pub check_updates: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub login_service: bool,
@@ -114,6 +120,9 @@ impl Default for UiSettings {
             start_delay: 0,
             log_window: true,
             known_device: String::new(),
+            known_serial: String::new(),
+            known_description: String::new(),
+            device_removed: false,
             check_updates: true,
             login_service: false,
             login_window: false,

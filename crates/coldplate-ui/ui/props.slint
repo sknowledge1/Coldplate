@@ -779,8 +779,11 @@ export component PropList inherits Rectangle {
     out property <length> needed: rows.preferred-height;
     callback set(key: string, value: string);
     property <string> open-colour;
+    public function show-end() {
+        flick.content-y = Math.min(0px, flick.height - rows.preferred-height);
+    }
 
-    Flickable {
+    flick := Flickable {
         interactive: false;
         content-height: rows.preferred-height;
         rows := VerticalLayout {
