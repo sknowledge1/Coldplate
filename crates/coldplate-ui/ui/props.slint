@@ -365,7 +365,7 @@ export component PropLine inherits Rectangle {
             root.set(setting.key, "\{value}");
         }
     }
-    if setting.kind == 1 && setting.on: Slider {
+    if setting.kind == 1 && setting.on && setting.refuse: Slider {
         x: root.at + 110px;
         y: 2px;
         width: Math.max(60px, parent.width - self.x) - 4px;
