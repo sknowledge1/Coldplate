@@ -4,7 +4,9 @@ use coldplate_ipc::i18n::{tr, tr_static};
 use coldplate_proto::quadro;
 use serde::{Deserialize, Serialize};
 
-use super::drawing::{Align, Compare, Condition, DEPTH, Kind, Motion, Node, Paint, Part, Track};
+use super::drawing::{
+    Align, Compare, Condition, DEPTH, Kind, Motion, Node, Paint, Part, Track, is_default,
+};
 use super::palette::Colour;
 use super::ring::{self, Blend, Cap, Stop};
 
@@ -502,10 +504,43 @@ pub struct Element {
         skip_serializing_if = "is_grid"
     )]
     pub grid: f32,
-    #[serde(rename = "device-units", default, skip_serializing_if = "is_no")]
-    pub device_units: bool,
+    #[serde(rename = "device-units", default, skip_serializing_if = "is_default")]
+    pub device_units: DeviceUnits,
     #[serde(flatten)]
     pub look: Look,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DeviceUnits {
+    #[default]
+    None,
+    Limits,
+    All,
+}
+
+impl Look {
+    fn convert(&mut self, value: impl Fn(f64) -> f64, factor: f64) {
+        match self {
+            Self::Value(look) => {
+                (look.low, look.high) = (value(look.low), value(look.high));
+                look.smallest *= factor;
+                look.major *= factor as f32;
+                look.minor *= factor as f32;
+                for band in &mut look.bands {
+                    band.to = value(f64::from(band.to)) as f32;
+                }
+            }
+            Self::Ring(look) => {
+                (look.low, look.high) = (value(look.low), value(look.high));
+                look.fixed = look.fixed.map(&value);
+                for stop in look.stops.iter_mut().chain(&mut look.track_stops) {
+                    stop.at = value(stop.at);
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 impl Element {
@@ -519,20 +554,33 @@ impl Element {
             opacity: 1.0,
             snap: true,
             grid: GRID,
-            device_units: false,
+            device_units: DeviceUnits::None,
             look,
         }
     }
 
     pub fn in_shown_units(&self, (factor, offset): (f64, f64)) -> Self {
         let mut shown = self.clone();
-        shown.device_units = false;
-        let coarser = factor < 1.0;
-        let (low, high, decimals) = match &mut shown.look {
-            Look::Value(look) => (&mut look.low, &mut look.high, &mut look.decimals),
-            Look::Ring(look) => (&mut look.low, &mut look.high, &mut look.decimals),
+        shown.look.convert(|value| value * factor + offset, factor);
+        shown
+    }
+
+    pub fn into_device_units(mut self, (factor, offset): (f64, f64)) -> Self {
+        let exact = |value: f64| (value * 1e6).round() / 1e6;
+        self.look
+            .convert(|value| exact((value - offset) / factor), 1.0 / factor);
+        self
+    }
+
+    pub fn with_shown_decimals(mut self, factor: f64) -> Self {
+        if factor >= 1.0 || self.device_units != DeviceUnits::All {
+            return self;
+        }
+        match &mut self.look {
+            Look::Value(look) => look.decimals = None,
+            Look::Ring(look) => look.decimals = None,
             Look::Drawing { node } => {
-                for child in node.children.iter_mut().filter(|_| coarser) {
+                for child in &mut node.children {
                     if let Kind::Text(text) = &mut child.kind {
                         for part in &mut text.parts {
                             if let Part::Number { decimals } = part {
@@ -541,17 +589,10 @@ impl Element {
                         }
                     }
                 }
-                return shown;
             }
-            _ => return shown,
-        };
-        for limit in [low, high] {
-            *limit = *limit * factor + offset;
+            _ => {}
         }
-        if coarser {
-            *decimals = None;
-        }
-        shown
+        self
     }
 
     pub fn snapped(&self, value: f32) -> f32 {
@@ -1374,15 +1415,18 @@ fn octo_large_tile(colour: Colour) -> Node {
 }
 
 fn octo_dial_words(decimals: u8) -> Node {
-    let line = |parts, top| {
-        Node::text(parts, 14.0)
+    let line = |parts, size, top| {
+        Node::text(parts, size)
             .at(Align::Centre, Align::Start)
             .with_margin(0.0, top, 0.0, 0.0)
     };
-    Node::panel(CARD).with_children(vec![
-        line(number_with_unit(Some(decimals)), 42.0),
-        line(vec![Part::Name], 63.0),
-    ])
+    Node {
+        children: vec![
+            line(number_with_unit(Some(decimals)), 14.0, 42.0),
+            line(vec![Part::Name], 11.0, 66.0),
+        ],
+        ..Node::default()
+    }
 }
 
 fn octo_ring(colour: Colour) -> RingLook {
@@ -1431,7 +1475,9 @@ pub fn starter_octo(left: f32, top: f32) -> Vec<Element> {
             value,
             look,
         );
-        element.device_units = matches!(value, "octo/sensor1" | "octo/sensor2" | "octo/flow");
+        if matches!(value, "octo/sensor1" | "octo/sensor2" | "octo/flow") {
+            element.device_units = DeviceUnits::All;
+        }
         elements.push(element);
     };
     let drawing = |node| Look::Drawing { node };
@@ -1485,8 +1531,9 @@ pub fn starter_octo(left: f32, top: f32) -> Vec<Element> {
         (780.0, "octo/supply", 1, supply),
     ] {
         let place = (10.0, y, 210.0, 100.0);
-        add(place, value, drawing(octo_dial_words(decimals)));
+        add(place, "", drawing(Node::panel(CARD)));
         add(place, value, look);
+        add(place, value, drawing(octo_dial_words(decimals)));
     }
 
     let water_chart = ValueLook {

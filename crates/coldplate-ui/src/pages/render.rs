@@ -962,9 +962,12 @@ pub fn chart(
 
     let numbered = look.y_axis && look.y_labels && bw > 100.0;
     let ticks = chart_marks((low, high), plot_h, label_size);
-    let step = ticks.get(1).map_or(1.0, |second| second - ticks[0]);
+    let step = ticks.get(1).map(|second| second - ticks[0]);
     let texts: Vec<String> = if numbered {
-        ticks.iter().map(|value| axis_text(*value, step)).collect()
+        ticks
+            .iter()
+            .map(|value| axis_text(*value, step.unwrap_or(*value)))
+            .collect()
     } else {
         Vec::new()
     };

@@ -29,9 +29,9 @@ use crate::pages::drawing::{
     self, Align, Bound, Brush, Kind as NodeKind, Motion, Node, Paint, Part, Shape,
 };
 use crate::pages::model::{
-    AQUAERO_ROWS, ChartRange, ControlFace, DIAL_SWEEP, Element, Exchange, Handle, Look, NameLook,
-    NumberLook, PageDef, PagesFile, RingLook, StatisticsPlace, Style, ValueLook, starter_ampinel,
-    starter_aquaero, starter_aquaero4, starter_farbwerk_usb, starter_farbwerk360,
+    AQUAERO_ROWS, ChartRange, ControlFace, DIAL_SWEEP, DeviceUnits, Element, Exchange, Handle,
+    Look, NameLook, NumberLook, PageDef, PagesFile, RingLook, StatisticsPlace, Style, ValueLook,
+    starter_ampinel, starter_aquaero, starter_aquaero4, starter_farbwerk_usb, starter_farbwerk360,
     starter_flow_meter, starter_high_flow_next, starter_high_flow_next_usb, starter_leakshield,
     starter_octo, starter_poweradjust3, starter_pump, starter_quadro, whole_degrees,
 };
@@ -44,7 +44,7 @@ use crate::{AxisTick, PageElement, PageInfo, Pages, Prim, PropRow, RingFace, Rin
 mod edit;
 
 pub(super) use edit::connect as connect_editing;
-const FAN_SECONDS: usize = 15 * 60;
+const FAN_SECONDS: usize = 15 * 60 - 1;
 const NO_VALUE: &str = "- - -";
 const MISSING: Color = Color::from_rgb_u8(0xB0, 0x78, 0x1E);
 
@@ -2772,18 +2772,25 @@ impl Controller {
         } else {
             text
         };
-        let shown = self.pages.pages[current]
+        let conversion = self.pages.pages[current]
             .elements
             .get(index)
-            .filter(|_| matches!(key, "low" | "high" | "decimals"))
-            .map(|element| self.shown_element(element).into_owned());
+            .and_then(|element| self.conversion_of(element));
         let Some(element) = self.pages.pages[current].elements.get_mut(index) else {
             return;
         };
-        if let Some(shown) = shown {
-            *element = shown;
+        let mut edited = match conversion {
+            Some(conversion) => element.in_shown_units(conversion),
+            None => element.clone(),
+        };
+        if key == "decimals" && edited.device_units == DeviceUnits::All {
+            edited.device_units = DeviceUnits::Limits;
         }
-        if set_property(element, key, text) {
+        if set_property(&mut edited, key, text) || edited.device_units != element.device_units {
+            *element = match conversion {
+                Some(conversion) => edited.into_device_units(conversion),
+                None => edited,
+            };
             if key == "path" {
                 self.pages.pictures.remove(text.trim());
             }
@@ -2811,8 +2818,11 @@ impl Controller {
             ));
             return;
         }
-        let mut element = self.shown_element(element).into_owned();
-        element.device_units &= element.value == id;
+        let mut element = element.clone();
+        if self.conversions.get(id) != self.conversions.get(&element.value) {
+            element = self.shown_element(&element).into_owned();
+            element.device_units = DeviceUnits::None;
+        }
         element.value = id.to_string();
         self.pages.pages[current].elements[index] = element;
         if let Some(window) = self.pages_global() {
@@ -3169,12 +3179,21 @@ impl Controller {
         labels
     }
 
+    fn conversion_of(&self, element: &Element) -> Option<(f64, f64)> {
+        self.conversions
+            .get(&element.value)
+            .copied()
+            .filter(|_| element.device_units != DeviceUnits::None)
+    }
+
     fn shown_element<'a>(&self, element: &'a Element) -> Cow<'a, Element> {
-        match self.conversions.get(&element.value) {
-            Some(&conversion) if element.device_units => {
-                Cow::Owned(element.in_shown_units(conversion))
-            }
-            _ => Cow::Borrowed(element),
+        match self.conversion_of(element) {
+            Some(conversion) => Cow::Owned(
+                element
+                    .in_shown_units(conversion)
+                    .with_shown_decimals(conversion.0),
+            ),
+            None => Cow::Borrowed(element),
         }
     }
 
