@@ -566,9 +566,15 @@ impl Element {
     }
 
     pub fn into_device_units(mut self, (factor, offset): (f64, f64)) -> Self {
-        let exact = |value: f64| (value * 1e6).round() / 1e6;
+        let exact = |value: f64| (value * 1e9).round() / 1e9;
         self.look
             .convert(|value| exact((value - offset) / factor), 1.0 / factor);
+        self
+    }
+
+    pub fn with_plain_limits(mut self) -> Self {
+        self.look
+            .convert(|value| (value * 100.0).round() / 100.0, 1.0);
         self
     }
 

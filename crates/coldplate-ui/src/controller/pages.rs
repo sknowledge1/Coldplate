@@ -2819,9 +2819,17 @@ impl Controller {
             return;
         }
         let mut element = element.clone();
-        if self.conversions.get(id) != self.conversions.get(&element.value) {
-            element = self.shown_element(&element).into_owned();
-            element.device_units = DeviceUnits::None;
+        let (before, after) = (
+            self.conversion_of(&element),
+            self.conversions.get(id).copied(),
+        );
+        if element.device_units != DeviceUnits::None && before != after {
+            if let Some(before) = before {
+                element = element.in_shown_units(before).with_plain_limits();
+            }
+            if let Some(after) = after {
+                element = element.into_device_units(after);
+            }
         }
         element.value = id.to_string();
         self.pages.pages[current].elements[index] = element;
@@ -3187,14 +3195,16 @@ impl Controller {
     }
 
     fn shown_element<'a>(&self, element: &'a Element) -> Cow<'a, Element> {
-        match self.conversion_of(element) {
-            Some(conversion) => Cow::Owned(
-                element
-                    .in_shown_units(conversion)
-                    .with_shown_decimals(conversion.0),
-            ),
-            None => Cow::Borrowed(element),
+        if element.device_units == DeviceUnits::None {
+            return Cow::Borrowed(element);
         }
+        let shown = match self.conversion_of(element) {
+            Some(conversion) => element
+                .in_shown_units(conversion)
+                .with_shown_decimals(conversion.0),
+            None => element.clone(),
+        };
+        Cow::Owned(shown.with_plain_limits())
     }
 
     fn draw_element(&self, element: &Element, now: &chrono::DateTime<chrono::Local>) -> Drawn {
