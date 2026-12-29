@@ -441,7 +441,7 @@ export component AppWindow inherits Window {
         } else if root.page == Page.global-profiles {
             Play.set-profile-setting("add", "");
         } else if root.page == Page.hotkeys {
-            Play.set-hotkey-setting("hotkey-add", "");
+            Play.open-hotkey(-1);
         }
     }
 

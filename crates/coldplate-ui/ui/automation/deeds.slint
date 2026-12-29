@@ -1,0 +1,208 @@
+import { Theme } from "../theme.slint";
+import { Icon, Icons } from "../icons.slint";
+import { IconButton, KeyFocus } from "../widgets.slint";
+import { SidePanel } from "../side-panel.slint";
+import { DeedTile, Play, ProfileRow } from "../state.slint";
+
+export component Mark inherits Rectangle {
+    in property <int> number;
+    in property <string> icon;
+    in property <color> colour: white;
+    width: 24px;
+    height: 24px;
+    if root.icon != "": Icon {
+        icon: root.icon;
+        colour: root.colour;
+    }
+    if root.icon == "" && root.number > 0: Rectangle {
+        border-radius: self.width / 2;
+        border-width: 2px;
+        border-color: root.colour;
+        Text {
+            text: root.number;
+            font-size: 12px;
+            color: root.colour;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
+component DeedFace inherits Rectangle {
+    in property <DeedTile> tile;
+    in property <bool> lit;
+    in property <length> spare: 10px;
+    property <color> ink: tile.plain ? Theme.text : white;
+    border-radius: 4px;
+    background: tile.plain ? (root.lit ? Theme.tile-hover : Theme.tile) : tile.colour;
+    Mark {
+        x: 12px;
+        number: tile.number;
+        icon: tile.icon == "desktop" ? Icons.monitor : tile.icon == "window" ? Icons.grid : tile.icon;
+        colour: root.ink;
+    }
+    Text {
+        x: 46px;
+        y: 7px;
+        width: parent.width - self.x - root.spare;
+        text: tile.name;
+        font-size: 13px;
+        color: root.ink;
+        overflow: elide;
+        accessible-role: none;
+    }
+    Text {
+        x: 46px;
+        y: 26px;
+        width: parent.width - self.x - 10px;
+        text: tile.detail;
+        font-size: 11px;
+        color: root.ink;
+        overflow: elide;
+        accessible-role: none;
+    }
+}
+
+export component DeedTiles inherits Rectangle {
+    in property <[DeedTile]> tiles;
+    in property <bool> fixed;
+    callback remove(index: int);
+    property <int> across: Math.max(1, Math.floor((root.width + 8px) / 238px));
+    height: Math.ceil(root.tiles.length / root.across) * 56px;
+    accessible-role: list;
+    for tile[index] in root.tiles: DeedFace {
+        x: Math.mod(index, root.across) * 238px;
+        y: Math.floor(index / root.across) * 56px;
+        width: Math.min(230px, root.width);
+        height: 48px;
+        tile: tile;
+        spare: root.fixed ? 10px : 32px;
+        accessible-role: list-item;
+        accessible-label: tile.name;
+        accessible-description: tile.detail;
+        if tile.missing: Rectangle {
+            border-radius: 4px;
+            border-width: 2px;
+            border-color: Theme.warning;
+        }
+        if !root.fixed: IconButton {
+            x: parent.width - 26px;
+            y: 4px;
+            width: 20px;
+            height: 20px;
+            icon: Icons.close;
+            colour: tile.plain ? Theme.text : white;
+            hover-colour: tile.plain ? Theme.bright : white;
+            // i18n: a screen reader's name for the × on an action; {} says what the action does
+            label: @tr("Remove {}", tile.name);
+            takes-focus: true;
+            clicked => { root.remove(index); }
+        }
+    }
+}
+
+component Choices inherits Flickable {
+    interactive: false;
+    vertical-stretch: 1;
+    content-height: list.preferred-height;
+    list := VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        alignment: start;
+        @children
+    }
+}
+
+component Choice inherits Rectangle {
+    in property <DeedTile> tile;
+    callback picked();
+    height: 48px;
+    accessible-role: button;
+    accessible-label: tile.name;
+    accessible-description: tile.detail;
+    accessible-action-default => { root.picked(); }
+    DeedFace {
+        tile: tile;
+        lit: touch.has-hover;
+        opacity: touch.has-hover && !tile.plain ? 0.85 : 1;
+    }
+    touch := TouchArea { clicked => { root.picked(); } }
+    KeyFocus {
+        ring-radius: 4px;
+        activate => { root.picked(); }
+    }
+}
+
+export component DeedPanel inherits SidePanel {
+    callback chosen(index: int);
+    // i18n: the heading of the list of things a hotkey or a global profile can do
+    title: @tr("Actions");
+    Choices {
+        for tile[index] in Play.deed-choices: VerticalLayout {
+            spacing: 8px;
+            if tile.group != "": Rectangle {
+                height: 24px;
+                Text {
+                    x: 0px;
+                    text: tile.group;
+                    font-size: 12px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+            }
+            Choice {
+                tile: tile;
+                picked => {
+                    root.chosen(index);
+                    root.back();
+                }
+            }
+        }
+    }
+}
+
+export component ProfilePanel inherits SidePanel {
+    callback chosen(index: int);
+    // i18n: the heading of the list of global profiles a rule can load
+    title: @tr("Choose a Profile");
+    Choices {
+        for profile[index] in Play.profiles: Choice {
+            tile: {
+                name: profile.name,
+                detail: @tr("Global profile"),
+                number: index + 1,
+                icon: profile.icon,
+                colour: profile.colour,
+            };
+            picked => { root.chosen(index); }
+        }
+    }
+}
+
+export global Conditions {
+    // i18n: the four kinds of condition a rule can have
+    out property <[string]> names: [@tr("Compare"), @tr("Program runs"), @tr("Time of day"), @tr("Interval")];
+    // i18n: below the four kinds of condition a rule can have, in the same order
+    out property <[string]> details: [@tr("Compares a value with a limit."), @tr("Checks whether programs are running."), @tr("Holds between two times of the day."), @tr("Holds for a stretch of time, again and again.")];
+    out property <[string]> icons: [Icons.compare, Icons.window, Icons.clock, Icons.cycle];
+}
+
+export component ConditionPanel inherits SidePanel {
+    callback chosen(kind: int);
+    // i18n: the heading of the kinds of condition a rule can have
+    title: @tr("Choose a Condition");
+    Choices {
+        for name[kind] in Conditions.names: Choice {
+            tile: {
+                name: name,
+                detail: Conditions.details[kind],
+                icon: Conditions.icons[kind],
+                plain: true,
+            };
+            picked => { root.chosen(kind); }
+        }
+    }
+}

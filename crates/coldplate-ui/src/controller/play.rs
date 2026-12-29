@@ -8,8 +8,8 @@ use coldplate_ipc::i18n::{fill, tr, tr_later, tr_static, trc, trc_static, trf};
 use coldplate_ipc::play::{MOST_DATA, MOST_DECIMALS};
 use coldplate_ipc::pumps::{Automated, Marks};
 use coldplate_ipc::{
-    AccountKind, Accounts, Action, Category, ControlKind, GlobalProfileStatus, GlobalProfiles,
-    Hotkey, InputControl, InputValue, OutputAction, Payload, Power, Press, Request,
+    AccountKind, Accounts, Action, Category, ControlKind, Deed, GlobalProfileStatus,
+    GlobalProfiles, Hotkey, InputControl, InputValue, OutputAction, Payload, Power, Press, Request,
     ServiceSettings, Unit, VirtualSensor,
 };
 use coldplate_proto::octo::{Fan, NameSlot};
@@ -20,15 +20,16 @@ use super::forms::{Before, wider_than_before};
 use super::props::{
     WIDE, button_row, buttons_row, chart_row, choice_row, decimal_row, decimal_text, heading_row,
     icon_chosen, icon_row, long_text_row, note_row, picker_row, slid_row, sound_row, source_row,
-    splice_props, strict_row, switch_row, table_row, text_row, value_row,
+    splice_props, strict_row, switch_row, table_row, text_row,
 };
-use super::settings::UiSettings;
+use super::settings::{HotkeyDraft, UiSettings};
 use super::times::{RUN_AFTER, RUN_AGAIN, RUN_LIMIT, time_row, unnamed};
 use super::{Awaiting, Controller, sync, sync_props};
 use crate::pages::palette::Colour;
 use crate::pages::{page_import, sensor_import};
 use crate::{
-    App, BlockKindRow, BlockRow, ControlCard, ItemRow, Play, PortRow, ProfileRow, PropRow, WireRow,
+    App, BlockKindRow, BlockRow, ControlCard, DeedTile, HotkeyCard, ItemRow, Play, PortRow,
+    ProfileRow, PropRow, RuleCard, WireRow,
 };
 
 const BLOCK_WIDTH: f32 = 180.0;
@@ -95,11 +96,6 @@ pub(super) fn outline(icon: &str) -> &'static str {
 
 type Outputs = Vec<Option<f32>>;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Pick {
-    Condition(usize, usize),
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Tested {
     Sending,
@@ -154,7 +150,6 @@ pub(super) struct PlayState {
     pub(super) chose_no_block: bool,
     pub(super) form: Option<Before>,
     pub(super) left_actions: Vec<Action>,
-    pub(super) picking: Option<Pick>,
     pub(super) ui: UiSettings,
     pub(super) ui_path: Option<std::path::PathBuf>,
 
@@ -171,6 +166,14 @@ pub(super) struct PlayState {
     pub(super) profile_settings: Rc<VecModel<PropRow>>,
     pub(super) rule_settings: Rc<VecModel<PropRow>>,
     pub(super) hotkey_settings: Rc<VecModel<PropRow>>,
+    pub(super) profile_deeds: Rc<VecModel<DeedTile>>,
+    pub(super) deed_choices: Rc<VecModel<DeedTile>>,
+    pub(super) deeds_listed: Vec<Deed>,
+    pub(super) rule_cards: Rc<VecModel<RuleCard>>,
+    pub(super) condition_rows: Vec<Vec<Rc<VecModel<PropRow>>>>,
+    pub(super) hotkey_cards: Rc<VecModel<HotkeyCard>>,
+    pub(super) hotkey_form: Rc<VecModel<PropRow>>,
+    pub(super) hotkey_draft: Option<HotkeyDraft>,
     pub(super) app_settings: Rc<VecModel<PropRow>>,
     pub(super) service_settings: Rc<VecModel<PropRow>>,
     pub(super) guard_settings: Rc<VecModel<PropRow>>,
@@ -181,6 +184,10 @@ pub(super) struct PlayState {
     pub(super) home_assistant_settings: Rc<VecModel<PropRow>>,
     pub(super) home_assistant: super::home_assistant::HomeAssistantShown,
     pub(super) account_settings: Rc<VecModel<PropRow>>,
+}
+
+pub(super) fn rgb(colour: u32) -> slint::Color {
+    color(Colour::rgb(colour))
 }
 
 fn color(colour: Colour) -> slint::Color {
@@ -331,7 +338,6 @@ impl PlayState {
             chose_no_block: false,
             form: None,
             left_actions: Vec::new(),
-            picking: None,
             ui,
             ui_path,
             input_rows: Rc::default(),
@@ -347,6 +353,14 @@ impl PlayState {
             profile_settings: Rc::default(),
             rule_settings: Rc::default(),
             hotkey_settings: Rc::default(),
+            profile_deeds: Rc::default(),
+            deed_choices: Rc::default(),
+            deeds_listed: Vec::new(),
+            rule_cards: Rc::default(),
+            condition_rows: Vec::new(),
+            hotkey_cards: Rc::default(),
+            hotkey_form: Rc::default(),
+            hotkey_draft: None,
             app_settings: Rc::default(),
             service_settings: Rc::default(),
             guard_settings: Rc::default(),
@@ -370,6 +384,11 @@ impl PlayState {
         play.set_profile_settings(ModelRc::from(state.profile_settings.clone()));
         play.set_rule_settings(ModelRc::from(state.rule_settings.clone()));
         play.set_hotkey_settings(ModelRc::from(state.hotkey_settings.clone()));
+        play.set_profile_deeds(ModelRc::from(state.profile_deeds.clone()));
+        play.set_deed_choices(ModelRc::from(state.deed_choices.clone()));
+        play.set_rules(ModelRc::from(state.rule_cards.clone()));
+        play.set_hotkeys(ModelRc::from(state.hotkey_cards.clone()));
+        play.set_hotkey_form(ModelRc::from(state.hotkey_form.clone()));
         play.set_app_settings(ModelRc::from(state.app_settings.clone()));
         play.set_service_settings(ModelRc::from(state.service_settings.clone()));
         play.set_guard_settings(ModelRc::from(state.guard_settings.clone()));
@@ -1095,8 +1114,6 @@ impl Controller {
             return;
         };
         let play = window.global::<Play>();
-        self.play.picking = None;
-        play.set_picking(false);
         play.set_notice(SharedString::new());
         match kind {
             0 => {
@@ -1228,8 +1245,6 @@ impl Controller {
             return;
         };
         let play = window.global::<Play>();
-        self.play.picking = None;
-        play.set_picking(false);
         play.set_notice(SharedString::new());
         match kind {
             0 => {
@@ -1391,8 +1406,6 @@ impl Controller {
             return Ok(());
         };
         let play = window.global::<Play>();
-        self.play.picking = None;
-        play.set_picking(false);
         let mut sensor = imported.sensor.clone();
         sensor.id = self.free_sensor_id(&sensor.graph);
         if sensor.name.trim().is_empty() {
@@ -1449,8 +1462,6 @@ impl Controller {
             return Ok(());
         };
         let play = window.global::<Play>();
-        self.play.picking = None;
-        play.set_picking(false);
         play.set_notice(SharedString::new());
         if kind == 0 {
             let mut input: InputValue = serde_json::from_value(value).map_err(unreadable)?;
@@ -1554,15 +1565,7 @@ impl Controller {
         self.dismiss_play_notice();
         self.play.chose_no_block = false;
         self.select_output();
-        self.stop_picking();
         self.refresh_play();
-    }
-
-    fn stop_picking(&mut self) {
-        self.play.picking = None;
-        if let Some(window) = self.play_global() {
-            window.global::<Play>().set_picking(false);
-        }
     }
 
     pub(super) fn select_output(&mut self) {
@@ -1572,25 +1575,7 @@ impl Controller {
             .map(|block| block.id);
     }
 
-    pub(super) fn automation_source_rows(
-        &self,
-        rows: &mut Vec<PropRow>,
-        key: &str,
-        label: &str,
-        value: &str,
-    ) {
-        if let Some(info) = self.info(value) {
-            rows.push(value_row(key, label, &info.title));
-        } else if value.is_empty() {
-            // i18n: in place of a data source that has not been chosen yet
-            rows.push(value_row(key, label, &tr("nothing yet")));
-        } else {
-            rows.push(value_row(key, label, &tr("Unavailable")));
-            rows.push(note_row(value));
-        }
-    }
-
-    fn block_source_name(&self, value: &str) -> String {
+    pub(super) fn block_source_name(&self, value: &str) -> String {
         if let Some(info) = self.info(value) {
             return info.title.clone();
         }
@@ -2990,19 +2975,6 @@ impl Controller {
         self.send_actions();
         if let Some(sound) = preview {
             self.send(Request::PlaySound { sound }, Awaiting::Other);
-        }
-    }
-
-    pub(super) fn pick(&mut self, value: &str) {
-        let picking = self.play.picking.take();
-        if let Some(window) = self.play_global() {
-            window.global::<Play>().set_picking(false);
-        }
-        match picking {
-            Some(Pick::Condition(rule, condition)) => {
-                self.condition_value_picked(rule, condition, value)
-            }
-            None => {}
         }
     }
 }

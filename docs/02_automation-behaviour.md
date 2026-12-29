@@ -130,12 +130,15 @@ blocked. Otherwise the default loads, unless set to keep the active one.
 loaded a device profile, the OCTO keeps those settings, even if the water gets
 warmer. Give the default profile an action that loads your usual device profile.
 
+**New rules count at once** with automatic switching on. A new **Time of day**
+holds all day.
+
 | Condition | Boundary |
 |---|---|
 | Compare | Ranges include both ends. A break resets the entry delay. Release delay and hysteresis are unmeasured. |
-| Time | Includes the start, excludes the end. Only the current weekday counts: Monday 22:00–06:00 covers Monday morning and evening, not Tuesday morning. |
-| Interval | Counts from when the profiles were loaded. Saving them restarts the rounds. |
-| Programs | Match by name, ignoring case, every 3 s. |
+| Time of day | Includes the start, excludes the end. Only the current weekday counts: Monday 22:00–06:00 covers Monday morning and evening, not Tuesday morning. |
+| Interval | Saving profiles restarts the rounds. |
+| Program runs | Matches by name, ignoring case, every 3 s. |
 
 **Waiting for an OCTO.** Only the device action waits. A newer choice, keeping
 found settings, a restore, an import or removing the action cancels it. A cleared
@@ -144,12 +147,11 @@ It Again**. An unconfirmed write never retries on reconnect.
 
 ## Hotkeys
 
-After adding a hotkey or changing its keys, choose **Ask the desktop for these
-keys** again. The desktop can keep old keys, which do nothing. Bind a command by
+After adding a hotkey or changing its keys, choose **Ask the Desktop for These
+Keys** again. The desktop can keep old keys, which do nothing. Bind a command by
 name, as changing the keys changes the ID. A press tries every action in order. A
 second press repeats those that worked. A hotkey from an old file can still load
-a device profile itself. To edit it, remove that action first. You cannot add it
-back.
+a device profile itself.
 
 ## E-mail and MQTT
 
