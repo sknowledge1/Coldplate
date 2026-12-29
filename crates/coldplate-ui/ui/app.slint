@@ -344,11 +344,18 @@ export component AppWindow inherits Window {
     in-out property <bool> data-log-open;
     in-out property <bool> device-open: Octo.connected || App.other-devices.length == 0;
     private property <bool> unplugged: Octo.unplugged;
+    private property <int> times-lost: Octo.times-lost;
+    changed times-lost => { root.fold-device(); }
     changed unplugged => {
         if root.unplugged {
-            root.device-open = false;
+            root.fold-device();
+        } else if root.page == Page.unplugged {
+            root.page = Page.blank;
         }
-        if root.unplugged ? root.is-device-page(root.page) : root.page == Page.unplugged {
+    }
+    function fold-device() {
+        root.device-open = false;
+        if root.is-device-page(root.page) {
             root.page = Page.blank;
         }
     }

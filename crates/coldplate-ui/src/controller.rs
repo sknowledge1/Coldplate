@@ -1461,6 +1461,7 @@ impl Controller {
         match event {
             Event::Device { device, connection } => {
                 self.got_device_event = true;
+                let lost = self.device.is_some() && device.is_none();
                 if self.octo_connection != Some(connection) || self.device != device {
                     self.forget_device();
                 }
@@ -1489,6 +1490,14 @@ impl Controller {
                 {
                     self.play.ui.known_device.clone_from(known);
                     self.save_ui();
+                }
+                if device.is_some() {
+                    self.device_problem = None;
+                } else if lost && let Some(window) = self.window.upgrade() {
+                    let octo = window.global::<Octo>();
+                    octo.set_problem(tr("No OCTO is connected.").into());
+                    octo.set_access_denied(false);
+                    octo.set_times_lost(octo.get_times_lost().wrapping_add(1));
                 }
                 self.device = device;
                 self.refresh_device_names();
