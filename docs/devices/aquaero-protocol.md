@@ -193,14 +193,13 @@ matched PID 1 and curve 2.
 
 ### Virtual sensors as PID sources
 
-In [#144's front panel tests](https://github.com/sknowledge1/Coldplate/issues/144#issuecomment-8004726800)
-(6 PRO, 2104, structure 1200) each change altered only the source word's low
-byte:
+In [#144's panel tests](https://github.com/sknowledge1/Coldplate/issues/144#issuecomment-8004726800)
+(6 PRO, 2104) each change altered only the source word:
 
 - PID 1, `0x0010` to `0x0018`: fan 3 went from 100% to 20%.
 - PID 2, `0x0011` to `0x0019`: the QUADRO fan on aquabus slot 8 went from 100% to
   27.72%.
-- PID 3, `0x0010` to `0x0018`: no fan assigned.
+- PID 3, `0x0010` to `0x0018`: no fan.
 
 Setting virtual 2 to input 8 minus input 11 changed five bytes, from
 `FF FF FF FF FF FF 02` to `00 07 00 0A FF FF 03`. With input 11 at 25.68 °C,
@@ -344,6 +343,7 @@ with a long item, push or pop is refused.
 | PID target | 1–80 °C |
 | Curve output | Above 0%. Points 2–15 between neighbours. Point 1 up to point 2, only with Start at or below point 2's temperature. |
 | Curve temperature | ≥0.40 °C from neighbours. Points 2–15 within 20–100 °C, staying on their side of Start. Point 16 within 28–100 °C, above Start, at 100%. Point 1 is fixed. |
+| Curve source | As below. `FFFF` only without a fan, back only by undo. |
 | Curve Start | Between points 1 and 16, as in every recording. On a virtual sensor only while no fan follows. What the Windows software allows is unknown. |
 | Software sensor | 30–3600 s, 0–100 °C, state `01` and a stored fallback |
 
@@ -352,8 +352,8 @@ with a long item, push or pop is refused.
 - Controller changes need known assignments on all 12 slots, at most four local
   DC/PWM fans on the controller, 0% ≤ minimum < maximum ≤ 100% on each, and mode
   `00` or `02` on aquabus slots.
-- PID targets and curves with a fan need a live source `0x00..0B` or `0x10..19`.
-  A curve no fan uses needs none. Virtual sensors without a value: unrecorded.
+- PID targets and curves with a fan need a live source `0x00..0B` or `0x10..19`,
+  other curves none. Virtual sensors without a value: unrecorded.
 - **Other outputs and pumps outside these slots cannot be checked.**
 - Coldplate compares the whole report before and after its backup, keeps the
   timestamp and unrelated bytes, sends `0x0B` once, compares all 2707 bytes and

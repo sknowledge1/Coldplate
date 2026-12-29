@@ -64,6 +64,7 @@ pub(super) fn edit_slots(edit: Edit) -> [bool; AQUABUS_FAN_COUNT] {
         Edit::SharedTarget { edit, .. } => edit.change.aquabus,
         Edit::SharedPoint { edit, .. } => edit.change.aquabus,
         Edit::Start { edit, .. } => edit.change.aquabus,
+        Edit::Source(edit) => edit.change.aquabus,
         Edit::Controller { edit, .. } => {
             std::array::from_fn(|i| i + OUTPUT_COUNT + 1 == usize::from(edit.change.output))
         }

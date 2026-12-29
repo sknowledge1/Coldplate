@@ -4,7 +4,7 @@ use coldplate_ipc::aquaero::{
     AssignmentChange, AssignmentEdit, Control, ControllerEdit, Mode, ModeChange, ModeEdit, Names,
     Output, PointChange, PointEdit, PointField, PresetEdit, SharedAssignmentEdit,
     SharedPointChange, SharedPointEdit, SharedPresetEdit, SharedTargetEdit, Snapshot, SoftwareEdit,
-    StartEdit, TargetEdit, control_id, idle, parse_point_temperature, parse_preset,
+    SourceEdit, StartEdit, TargetEdit, control_id, idle, parse_point_temperature, parse_preset,
 };
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::values::ValueInfo;
@@ -26,6 +26,7 @@ mod in_use;
 mod moves;
 pub(super) mod own_names;
 mod software;
+mod source;
 mod start;
 use crate::{
     App, AquaeroBank, AquaeroController, AquaeroCurve, AquaeroDestinations, AquaeroPointLimit,
@@ -706,6 +707,11 @@ fn stored_controllers(
                 fahrenheit,
             );
             AquaeroCurve {
+                sources: if !read_only && app.get_can_edit_aquaero_source() {
+                    source::choices(snapshot, (i + 1) as u16, curve.source, fahrenheit, names)
+                } else {
+                    AquaeroDestinations::default()
+                },
                 start_limit: start.limit,
                 start_note: start.note.into(),
                 start_position: start::position(curve, curve.start, high).unwrap_or(-1.0),
@@ -990,6 +996,7 @@ enum Edit {
         edit: StartEdit,
         source: u16,
     },
+    Source(SourceEdit),
 }
 
 impl Edit {
@@ -999,6 +1006,7 @@ impl Edit {
                 None
             }
             Self::Start { edit, .. } if idle((edit.change.outputs, edit.change.aquabus)) => None,
+            Self::Source(edit) => (!idle(edit.change.group())).then_some(edit.change.to),
             Self::SharedTarget { source, .. }
             | Self::SharedPoint { source, .. }
             | Self::Start { source, .. } => Some(source),
@@ -1044,6 +1052,7 @@ impl Edit {
             }
             Self::Software(_) => software::available(app),
             Self::Start { .. } => start::available(app),
+            Self::Source(_) => source::available(app),
         }
     }
 
@@ -1138,6 +1147,7 @@ impl Edit {
             }
             Self::Software(SoftwareEdit { change, .. }) => software::matches(snapshot, change),
             Self::Start { edit, source } => snapshot.matches_start(edit.change, source),
+            Self::Source(edit) => snapshot.matches_source(edit.change),
         }
     }
 
@@ -1148,6 +1158,7 @@ impl Edit {
             Self::SharedTarget { edit, .. } => edit.change.outputs,
             Self::SharedPoint { edit, .. } => edit.change.outputs,
             Self::Start { edit, .. } => edit.change.outputs,
+            Self::Source(edit) => edit.change.outputs,
             _ => return problem,
         };
         if idle((outputs, aquabus::edit_slots(self))) {
@@ -1271,6 +1282,7 @@ impl Edit {
                 software::result(snapshot, change, names)
             }
             Self::Start { edit, source } => start::result(edit.change, source, fahrenheit, names),
+            Self::Source(edit) => source::result(edit.change, names),
         };
         if let Some(source) = self.live_source()
             && let Err(missing) = snapshot.check_input(source)
@@ -1847,6 +1859,14 @@ impl Controller {
                     && (idle((edit.change.outputs, edit.change.aquabus))
                         || self.live_aquaero_input(*source).is_some())
             }
+            Edit::Source(edit) => {
+                edit.fans_only = fan_only;
+                edit.slots_checked = slots_checked;
+                edit.review == self.aquaero.query
+                    && snapshot.check_source(*edit).is_ok()
+                    && (idle(edit.change.group())
+                        || self.live_aquaero_input(edit.change.to).is_some())
+            }
         };
         if !valid {
             return;
@@ -1977,6 +1997,11 @@ impl Controller {
                 edit,
             },
             Some(Edit::Start { edit, .. }) => Request::SetAquaeroStart {
+                serial,
+                query,
+                edit,
+            },
+            Some(Edit::Source(edit)) => Request::SetAquaeroSource {
                 serial,
                 query,
                 edit,
@@ -2431,6 +2456,23 @@ impl Controller {
                 ];
                 (0, 0, changed)
             }
+            Some(Edit::Source(edit)) => {
+                let change = edit.change;
+                let Some(review) = source::review(snapshot, change, fahrenheit, names) else {
+                    return;
+                };
+                if !idle(change.group()) {
+                    let Some(input) = reading(change.to) else {
+                        return;
+                    };
+                    review_source = input;
+                }
+                review_note = review.note;
+                review_move_details = review.details;
+                review_curve = i32::from(change.curve);
+                review_fans.extend(shared_fans(change.outputs));
+                (0, 0, review.change)
+            }
             None => (0, 0, Default::default()),
         };
         let (review_slots, review_slot_details) =
@@ -2457,9 +2499,13 @@ impl Controller {
             .then(|| start::undo(snapshot))
             .flatten()
             .map(|c| c.curve);
+        let undo_source = (!unit.read_only && app.get_can_edit_aquaero_source())
+            .then(|| source::undo(snapshot))
+            .flatten()
+            .map(|c| c.curve);
         let mut setup =
             stored_controllers(snapshot, unit.read_only, fahrenheit, names, &app, extended);
-        if let Some(curve) = undo_start {
+        if let Some(curve) = undo_source.or(undo_start) {
             setup.first_curve = i32::from(curve) - 1;
         }
         if !unit.read_only && app.get_can_edit_aquaero_assignment() {
@@ -2508,6 +2554,8 @@ impl Controller {
             undo_target: undo_pid.map_or(0, i32::from),
             undo_software: software::undo(snapshot).map_or(0, |c| i32::from(c.sensor)),
             undo_start: undo_start.map_or(0, i32::from),
+            undo_source: undo_source.map_or(0, i32::from),
+            review_curve_source: matches!(self.aquaero.review, Some(Edit::Source(_))),
             review_source: review_source.into(),
             review_note: review_note.into(),
             review_start: review_start.into(),

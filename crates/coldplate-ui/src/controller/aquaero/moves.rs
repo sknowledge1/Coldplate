@@ -1,5 +1,5 @@
 use coldplate_ipc::AQUAERO_FAN_MOVE_SINCE;
-use coldplate_ipc::aquaero::{Control, ControllerChange, Names, Snapshot, control_id};
+use coldplate_ipc::aquaero::{Control, ControllerChange, Curve, Names, Snapshot, control_id};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::aquaero::movable;
 use slint::SharedString;
@@ -106,6 +106,21 @@ pub(super) fn change(snapshot: &Snapshot, output: u8, to: u16) -> Option<Control
     Some(change)
 }
 
+pub(super) fn points(curve: &Curve, fahrenheit: bool) -> String {
+    let points: Vec<String> = curve
+        .points
+        .iter()
+        .map(|p| {
+            let at = p
+                .temperature
+                .map_or_else(|| "—".to_owned(), |v| degrees(curve.source, v, fahrenheit));
+            format!("{at} → {}", percent(p.power))
+        })
+        .collect();
+    // i18n: {0} lists the curve's 16 points, each a temperature → output such as 20 °C → 30 %
+    trf("Points: {0}", &[&points.join(", ")])
+}
+
 pub(super) struct Review {
     pub(super) change: [String; 3],
     pub(super) groups: Vec<AquaeroRow>,
@@ -162,24 +177,13 @@ pub(super) fn review(
             .source_note(source, |v| degrees(source, v, fahrenheit))
             .unwrap_or_default();
     }
-    if let Control::Curve { number, source, .. } = to
+    if let Control::Curve { number, .. } = to
         && let Some(curve) = snapshot
             .controllers
             .as_deref()
             .and_then(|bank| bank.curves.get(usize::from(number).checked_sub(1)?))
     {
-        let points: Vec<String> = curve
-            .points
-            .iter()
-            .map(|p| {
-                let at = p
-                    .temperature
-                    .map_or_else(|| "—".to_owned(), |v| degrees(source, v, fahrenheit));
-                format!("{at} → {}", percent(p.power))
-            })
-            .collect();
-        // i18n: {0} lists the curve's 16 points, each a temperature → output such as 20 °C → 30 %
-        details.push(trf("Points: {0}", &[&points.join(", ")]));
+        details.push(points(curve, fahrenheit));
         if let Some(waiting) = start::move_note(snapshot, curve) {
             note = [waiting, note].join("\n").trim_end().to_owned();
         }
