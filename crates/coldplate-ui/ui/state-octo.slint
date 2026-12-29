@@ -53,6 +53,7 @@ export global Octo {
     in property <[AxisTick]> curve-x-ticks;
     in property <[int]> curve-temperatures;
     in property <[int]> curve-powers;
+    in-out property <int> auto-shape;
     in-out property <int> curve-selected: -1;
     in property <float> curve-start;
     in property <float> curve-now;
@@ -125,6 +126,14 @@ export global Octo {
     in property <[PropRow]> led-side;
     in property <[PropRow]> led-colours;
     in property <[PropRow]> led-places;
+    in property <[PropRow]> led-limits;
+    in property <[PropRow]> led-parts;
+    in property <[PropRow]> led-limit-ends;
+    in property <int> led-limit-low;
+    in property <int> led-limit-high;
+    in property <bool> led-limits-blend;
+    in property <bool> led-limits-most;
+    in property <bool> led-limits-crowded;
     in property <[PropRow]> led-speed-curve;
     in property <[PropRow]> led-brightness-curve;
     in property <[SourceChoice]> led-sources;
