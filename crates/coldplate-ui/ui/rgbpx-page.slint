@@ -179,7 +179,7 @@ component SourceLine inherits Rectangle {
     in property <PropRow> setting;
     in property <length> label-width;
     in property <PageArea> page;
-    property <bool> chosen: setting.text != "";
+    property <bool> chosen: setting.number != 65535;
     height: 33px;
     Label {
         x: 0px;
@@ -223,12 +223,13 @@ component SourceLine inherits Rectangle {
 component CurveEnd inherits HorizontalLayout {
     in property <PropRow> setting;
     in property <string> unit;
+    in property <string> about;
     spacing: 4px;
     NumberField {
         width: 62px;
         height: 24px;
         scope: Octo.led-selected;
-        label: setting.label;
+        label: root.about + ", " + setting.label;
         value: setting.number;
         scale: Math.max(1, setting.scale);
         decimals: setting.decimals;
@@ -247,7 +248,7 @@ component SourceCurve inherits Rectangle {
     property <float> low: 100 - root.ends[1].number / Math.max(1, root.ends[1].scale);
     property <float> high: 100 - root.ends[3].number / Math.max(1, root.ends[3].scale);
     property <float> now: root.from == root.to ? -1 : 5 + 90 * (Octo.led-source-now - root.from) / (root.to - root.from);
-    height: 176px;
+    height: 206px;
     for share in [0, 25, 50, 75, 100]: Label {
         x: 0px;
         y: plot.y + plot.height * (100 - share) / 100 - 8px;
@@ -267,8 +268,8 @@ component SourceCurve inherits Rectangle {
         Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
         AreaChart {
             label: root.label;
-            area: "M 5 100 L 5 \{root.low} L 95 \{root.high} L 95 100 Z";
-            line: "M 5 \{root.low} L 95 \{root.high}";
+            area: root.from == root.to ? "" : "M 5 100 L 5 \{root.low} L 95 \{root.high} L 95 100 Z";
+            line: root.from == root.to ? "" : "M 5 \{root.low} L 95 \{root.high}";
         }
         if Octo.led-source-fed && root.now >= 0 && root.now <= 100: Rectangle {
             x: root.now * parent.width / 100 - 1px;
@@ -290,13 +291,18 @@ component SourceCurve inherits Rectangle {
         x: plot.x;
         y: plot.y + plot.height + 22px;
         width: plot.width;
-        height: 24px;
-        spacing: 10px;
-        CurveEnd { setting: root.ends[0]; }
-        CurveEnd { setting: root.ends[1]; unit: "%"; }
+        height: 54px;
+        VerticalLayout {
+            spacing: 6px;
+            CurveEnd { setting: root.ends[0]; about: root.label; }
+            CurveEnd { setting: root.ends[1]; about: root.ends[0].label; unit: "%"; }
+        }
         Rectangle { }
-        CurveEnd { setting: root.ends[3]; unit: "%"; }
-        CurveEnd { setting: root.ends[2]; }
+        VerticalLayout {
+            spacing: 6px;
+            CurveEnd { setting: root.ends[2]; about: root.label; }
+            CurveEnd { setting: root.ends[3]; about: root.ends[2].label; unit: "%"; }
+        }
     }
 }
 

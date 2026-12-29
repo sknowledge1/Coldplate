@@ -24,6 +24,11 @@ export component SensorPicker inherits Rectangle {
     in-out property <bool> by-keys <=> keys.by-keys;
     property <int> cursor: -1;
 
+    function open-list() {
+        root.cursor = -1;
+        popup.show();
+    }
+
     height: root.compact ? 25px : 33px;
     width: root.bare ? 54px : root.compact ? 420px : root.vacant ? 116px : Math.min(root.most, row.preferred-width + 20px);
     border-radius: root.compact ? 3px : 8px;
@@ -36,8 +41,8 @@ export component SensorPicker inherits Rectangle {
     accessible-value: root.value == "" ? root.name : root.name + ", " + root.value;
     accessible-expandable: true;
     accessible-expanded: popup.is-open;
-    accessible-action-expand => { popup.show(); }
-    accessible-action-default => { popup.show(); }
+    accessible-action-expand => { root.open-list(); }
+    accessible-action-default => { root.open-list(); }
 
     if root.bare: Text {
         x: 0px;
@@ -110,11 +115,11 @@ export component SensorPicker inherits Rectangle {
             Press.held = event.kind == PointerEventKind.down;
             if event.kind == PointerEventKind.down { keys.focus(); }
         }
-        landed => { popup.show(); }
+        landed => { root.open-list(); }
     }
     keys := KeyFocus {
         ring-radius: root.border-radius;
-        activate => { popup.show(); }
+        activate => { root.open-list(); }
     }
 
     popup := PopupWindow {

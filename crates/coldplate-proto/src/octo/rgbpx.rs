@@ -848,14 +848,9 @@ impl LedRecord {
             (minimum + first).div_euclid(2)
         };
         self.parameters[limits.first] = halfway as i16;
-        let first = limits.first_colour + 1;
-        let end = (limits.first_colour + count + 1).min(COLOUR_COUNT - 1);
+        let first = limits.first_colour;
+        let end = (first + count + 1).min(COLOUR_COUNT - 1);
         self.colours.copy_within(first..end, first + 1);
-        self.colours[first] = if gradient {
-            self.colours[limits.first_colour]
-        } else {
-            Hsv::RED
-        };
         self.parameters[limits.count] = (count + 1) as i16;
         if gradient {
             let last = limits.first + count;
@@ -1018,6 +1013,32 @@ mod tests {
             hex(&bars),
             "00000f0d40a700000a0f0000006400640000006400ff000a0050000000020019002800c80000000000000000000000000005000000ff0000ffff0000ffff00ffffff0500ffff"
         );
+    }
+
+    #[test]
+    fn a_limit_added_and_taken_away_again_leaves_every_colour() {
+        for effect in [Effect::ColourSwitch, Effect::BarGraph, Effect::SoundBars] {
+            let mut record = effect.defaults(0, 0, 15);
+            let (limits, count) = record.limit_count().unwrap();
+            let parts = limits.first_colour..=limits.first_colour + count;
+            for index in parts.clone() {
+                record.colours[index] = Hsv {
+                    hue: 200 * (index as u16 + 1),
+                    saturation: 200,
+                    value: 150,
+                };
+            }
+            let before = record.clone();
+            assert!(record.add_limit());
+            assert_eq!(
+                record.colours[limits.first_colour],
+                record.colours[limits.first_colour + 1]
+            );
+            assert!(record.remove_limit());
+            assert_eq!(&record.colours[parts.clone()], &before.colours[parts]);
+            let used = limits.first..limits.first + count;
+            assert_eq!(&record.parameters[used.clone()], &before.parameters[used]);
+        }
     }
 
     #[test]

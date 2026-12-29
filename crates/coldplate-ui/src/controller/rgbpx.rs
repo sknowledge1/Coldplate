@@ -5,6 +5,7 @@ use coldplate_ipc::rgbpx::{
     Control::{Colour as Fixed, Colours, Limits, Slider, Switch},
     SPEED, controls, random_replaces_colours,
 };
+use coldplate_ipc::values;
 use coldplate_ipc::{Edge, FanOverride, Request, ScreenArea, SoundSource, Unit};
 use coldplate_proto::octo::{
     CURVE_LIMIT, Effect, FIRST_STRIP_CHANNEL, FLAG_BRIGHTNESS_BY_SOURCE, FLAG_SPEED_BY_SOURCE, Hsv,
@@ -681,25 +682,31 @@ impl Controller {
     }
 
     fn source_names(&self) -> Vec<String> {
-        let name = |slot: Option<NameSlot>| {
+        let name = |slot: Option<NameSlot>, unnamed: String| {
             slot.zip(self.names.as_ref())
                 .map(|(slot, names)| names.get(slot).trim().to_string())
-                .unwrap_or_default()
+                .filter(|name| !name.is_empty())
+                .unwrap_or(unnamed)
         };
         SOURCES
             .map(|raw| match raw {
                 0..=3 => name(
                     coldplate_proto::octo::TemperatureSensor::new(raw as usize)
                         .map(NameSlot::TemperatureSensor),
+                    trf("Sensor {0}", &[&(raw + 1)]),
                 ),
-                4 => name(Some(NameSlot::Flow)),
-                5..=20 => name(SoftwareSensor::new(raw as usize - 5).map(NameSlot::SoftwareSensor)),
+                4 => name(Some(NameSlot::Flow), tr("Flow")),
+                5..=20 => name(
+                    SoftwareSensor::new(raw as usize - 5).map(NameSlot::SoftwareSensor),
+                    trf("Software sensor {0}", &[&(raw - 4)]),
+                ),
                 _ => {
                     let fan = name(
                         usize::try_from(raw - 21)
                             .ok()
                             .and_then(|index| coldplate_proto::octo::Fan::new(index / 2))
                             .map(NameSlot::Fan),
+                        trf("Fan {0}", &[&((raw - 21) / 2 + 1)]),
                     );
                     if (raw - 21) % 2 == 0 {
                         // i18n: a data source of an LED controller: {0} is the name of a fan
@@ -716,8 +723,15 @@ impl Controller {
     fn led_source_reading(&self, raw: i32) -> (String, Option<f32>) {
         let status = self.latest();
         let number = status.and_then(|status| match raw {
-            0..=3 | 5..=20 => coldplate_engine::fans::source_reading(status, raw)
+            0..=3 => coldplate_engine::fans::source_reading(status, raw)
                 .map(|value| f32::from(value) / 100.0),
+            5..=20 => {
+                let places = SoftwareSensor::new(raw as usize - 5)
+                    .and_then(|sensor| self.software_unit(sensor))
+                    .map_or(2, values::places_sent);
+                coldplate_engine::fans::source_reading(status, raw)
+                    .map(|value| f32::from(value) / 10_f32.powi(i32::from(places)))
+            }
             4 => self.flow_reading.map(|flow| f32::from(flow) / 10.0),
             21..=36 => {
                 let fan = status.fans[(raw - 21) as usize / 2];
@@ -1126,10 +1140,14 @@ impl Controller {
 
     fn source_rows(&self, record: &LedRecord, effect: Effect, rows: &mut Vec<PropRow>) {
         let source = i32::from(record.source);
-        let name = usize::try_from(source)
-            .ok()
-            .and_then(|place| self.source_names().into_iter().nth(place))
-            .unwrap_or_default();
+        let name = if source == LED_SOURCE_NONE {
+            String::new()
+        } else {
+            usize::try_from(source)
+                .ok()
+                .and_then(|place| self.source_names().into_iter().nth(place))
+                .unwrap_or_else(|| trf("Source {0}", &[&source]))
+        };
         rows.push(PropRow {
             kind: layout::SOURCE,
             number: source,
