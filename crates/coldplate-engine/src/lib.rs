@@ -26,6 +26,7 @@ pub mod farbwerk360;
 pub mod farbwerk_usb;
 mod feature_status;
 pub mod guard;
+pub mod health;
 mod highflow;
 pub mod highflow_next;
 pub mod highflow_usb;

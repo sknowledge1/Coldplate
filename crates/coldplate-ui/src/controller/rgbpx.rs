@@ -15,13 +15,14 @@ use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use super::props::{
     button_row, colour_row, heading_row, note_row, number_row, picker_row, scale_row, slider_row,
-    splice_props, switch_row, text_row, value_row,
+    switch_row, text_row, value_row,
 };
 use super::{Awaiting, Controller, sync, sync_props};
 use crate::pages::palette::Colour;
 use crate::{LedBar, Octo, PropRow, StripRow};
 
 mod foreign;
+mod layout;
 mod panel;
 pub(super) mod preview;
 pub(super) use foreign::{code_name, foreign_note};
@@ -38,6 +39,7 @@ pub(super) struct Rgbpx {
     room: Rc<VecModel<bool>>,
     lanes: Rc<VecModel<i32>>,
     settings: Rc<VecModel<PropRow>>,
+    columns: layout::Columns,
     preview: Rc<VecModel<slint::Color>>,
     override_settings: Rc<VecModel<PropRow>>,
 }
@@ -49,6 +51,7 @@ impl Rgbpx {
         octo.set_strip_has_room(ModelRc::from(self.room.clone()));
         octo.set_strip_lanes(ModelRc::from(self.lanes.clone()));
         octo.set_led_settings(ModelRc::from(self.settings.clone()));
+        self.columns.attach(octo);
         octo.set_led_preview(ModelRc::from(self.preview.clone()));
         octo.set_strip_override_settings(ModelRc::from(self.override_settings.clone()));
     }
@@ -616,13 +619,7 @@ impl Controller {
                     room[strip] = true;
                     continue;
                 }
-                let colour = record
-                    .colours
-                    .iter()
-                    .find(|colour| colour.value >= 64)
-                    .copied()
-                    .unwrap_or(record.colours[0]);
-                let colour = shown_colour(colour);
+                let colour = layout::bar_colour(controller);
                 bars.push(LedBar {
                     controller: controller.index() as i32,
                     strip: strip as i32,
@@ -746,6 +743,9 @@ impl Controller {
         }
         let Some(controller) = self.rgbpx.selected else {
             sync_props(&self.rgbpx.settings, Vec::new());
+            self.rgbpx
+                .columns
+                .show(None, Vec::new(), Vec::new(), Vec::new());
             return;
         };
         let Some(record) = self.rgbpx_record(controller) else {
@@ -762,69 +762,77 @@ impl Controller {
                 sample.map_or(0.0, |effect| preview::turn_ms(effect, &record)),
             );
         }
-        let mut rows = vec![heading_row(&effect.map_or_else(
-            || trf("Effect {0}", &[&record.effect]),
-            |effect| effect_name(effect).to_string(),
-        ))];
-        rows.push(PropRow {
-            maximum: MAX_NAME_LEN as i32,
-            ..text_row(
-                "name",
-                // i18n: the name of an LED controller
-                &tr("Name"),
-                &self.led_name(controller),
-            )
-        });
+        let mut head = vec![
+            heading_row(&effect.map_or_else(
+                || trf("Effect {0}", &[&record.effect]),
+                |effect| effect_name(effect).to_string(),
+            )),
+            PropRow {
+                maximum: MAX_NAME_LEN as i32,
+                ..text_row(
+                    "name",
+                    // i18n: the name of an LED controller
+                    &tr("Name"),
+                    &self.led_name(controller),
+                )
+            },
+        ];
+        let places = vec![
+            number_row(
+                "first",
+                &tr("First LED"),
+                f64::from(record.first_led) + 1.0,
+                1,
+                0,
+                (1.0, f64::from(STRIP_LEDS)),
+            ),
+            number_row(
+                "count",
+                &tr("Number of LEDs"),
+                f64::from(record.led_count),
+                1,
+                0,
+                (1.0, f64::from(STRIP_LEDS)),
+            ),
+        ];
+        let Some(effect) = effect else {
+            let main = vec![
+                head[1].clone(),
+                note_row(&tr(
+                    "Coldplate does not know this effect. It stays on the device as it is.",
+                )),
+            ];
+            sync_props(&self.rgbpx.settings, head);
+            self.rgbpx.columns.show(None, main, Vec::new(), places);
+            return;
+        };
         let names: Vec<&str> = Effect::ALL
             .iter()
             .map(|effect| effect_name(*effect))
             .collect();
-        if let Some(effect) = effect {
-            rows.push(picker_row(
-                "effect",
-                &tr("Effect"),
-                &names,
-                Effect::ALL
-                    .iter()
-                    .position(|known| *known == effect)
-                    .unwrap_or(0),
-            ));
-            rows.push(note_row(effect_description(effect)));
-        }
-        rows.push(number_row(
-            "first",
-            &tr("First LED"),
-            f64::from(record.first_led) + 1.0,
-            1,
-            0,
-            (1.0, f64::from(STRIP_LEDS)),
+        head.push(picker_row(
+            "effect",
+            &tr("Effect"),
+            &names,
+            Effect::ALL
+                .iter()
+                .position(|known| *known == effect)
+                .unwrap_or(0),
         ));
-        rows.push(number_row(
-            "count",
-            &tr("Number of LEDs"),
-            f64::from(record.led_count),
-            1,
-            0,
-            (1.0, f64::from(STRIP_LEDS)),
-        ));
-        let Some(effect) = effect else {
-            rows.push(note_row(&tr(
-                "Coldplate does not know this effect. It stays on the device as it is.",
-            )));
-            sync_props(&self.rgbpx.settings, rows);
-            return;
-        };
         let random = colours_are_random(&record, effect);
-        effect_rows(&record, effect, random, &mut rows);
+        let (mut main, mut side) = (Vec::new(), Vec::new());
+        effect_rows(&record, effect, random, &mut main);
         if effect.follows_screen() {
-            self.screen_rows(controller, &mut rows);
+            self.screen_rows(controller, &mut side);
+        } else if effect == Effect::SoundBars {
+            self.sound_rows(controller, &record, effect, &mut side);
+        } else if effect.follows_sound() {
+            self.sound_rows(controller, &record, effect, &mut main);
+        } else {
+            self.source_rows(&record, effect, &mut side);
         }
-        if effect.follows_sound() {
-            self.sound_rows(controller, &record, effect, &mut rows);
-        } else if !effect.follows_screen() {
-            self.source_rows(&record, effect, &mut rows);
-        }
-        splice_props(&self.rgbpx.settings, rows);
+        sync_props(&self.rgbpx.settings, head);
+        self.rgbpx.columns.show(Some(effect), main, side, places);
     }
 
     fn screen_area(&self, controller: LedController) -> ScreenArea {
@@ -1051,16 +1059,12 @@ impl Controller {
         let names = self.source_names();
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
         let source = i32::from(record.source);
-        let picker = picker_row(
+        rows.push(picker_row(
             "source",
             &tr("Data source"),
             &names,
             raws.iter().position(|raw| *raw == source).unwrap_or(0),
-        );
-        match rows.iter().position(|row| row.key == "colour0" && row.on) {
-            Some(wheel) => rows.insert(wheel + 1, picker),
-            None => rows.extend([heading_row(&tr("Data Source")), picker]),
-        }
+        ));
         follow_rows(record, effect, rows);
     }
 

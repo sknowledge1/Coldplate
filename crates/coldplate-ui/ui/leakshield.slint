@@ -176,8 +176,8 @@ export component LeakReadingsPage inherits VerticalLayout {
                     }
                 }
             }
-            ValueBar { label-width: root.names; label: @tr("Electronics temperature 1"); value: root.data.temp1; }
-            ValueBar { label-width: root.names; label: @tr("Electronics temperature 2"); value: root.data.temp2; }
+            // i18n: how long the LEAKSHIELD's own vacuum pump has run in a day
+            ValueBar { label-width: root.names; label: @tr("Daily pump time"); value: root.data.pump-time; }
         }
     }
 }

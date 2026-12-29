@@ -12,7 +12,7 @@ use crate::usb_readings::{self, InputReport, Report, Row, Table};
 mod feed;
 pub use feed::Feeder;
 
-fn channels(s: &Status) -> [(&'static str, &'static str, Unit, Option<i64>); 17] {
+fn channels(s: &Status) -> [(&'static str, &'static str, Unit, Option<i64>); 16] {
     [
         (
             "pressure",
@@ -48,7 +48,7 @@ fn channels(s: &Status) -> [(&'static str, &'static str, Unit, Option<i64>); 17]
             "level",
             tr_later("Fill level"),
             Unit::Percent,
-            s.fill_centipercent().map(i64::from),
+            s.fill_centipercent.map(i64::from),
         ),
         (
             "capacity",
@@ -81,16 +81,11 @@ fn channels(s: &Status) -> [(&'static str, &'static str, Unit, Option<i64>); 17]
             s.flow_decilitres_per_hour.map(|v| i64::from(v) * 10),
         ),
         (
-            "temp1",
-            tr_later("Electronics temperature 1"),
-            Unit::Celsius,
-            s.temperatures_centidegrees[0].map(i64::from),
-        ),
-        (
-            "temp2",
-            tr_later("Electronics temperature 2"),
-            Unit::Celsius,
-            s.temperatures_centidegrees[1].map(i64::from),
+            "pump-time",
+            // i18n: how long the LEAKSHIELD's own vacuum pump has run in a day, in seconds
+            tr_later("Daily pump time"),
+            Unit::Second,
+            Some(i64::from(s.daily_pump_seconds) * 100),
         ),
         (
             "raw-pressure1",

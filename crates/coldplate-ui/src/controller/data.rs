@@ -28,6 +28,8 @@ use crate::pages::drawing::{self, Align, Brush, Motion, Shape};
 use crate::pages::palette::Colour;
 use crate::{AxisTick, ChartData, ChartMark, Data, ItemRow, LogLine, Prim, PropRow, ValueRow};
 
+mod health;
+
 const EXPORT_NAME: &str = "coldplate-values";
 const PATH_SEPARATOR: &str = "\u{1f}";
 const SHORTEST: u64 = 60;
@@ -187,6 +189,8 @@ pub(super) struct DataState {
     toggled: HashSet<String>,
     selected: Option<String>,
     chart_plot: (f32, f32),
+    health: health::Health,
+    drives: Vec<ValueInfo>,
 
     pub(super) logs: Vec<LogState>,
     pub(super) exports: Vec<ExportSet>,
@@ -343,6 +347,8 @@ impl DataState {
             toggled: HashSet::new(),
             selected: None,
             chart_plot: (0.0, 0.0),
+            health: health::Health::default(),
+            drives: Vec::new(),
             logs: Vec::new(),
             exports: Vec::new(),
             exports_confirmed: Vec::new(),
@@ -383,6 +389,7 @@ impl DataState {
             chart_names: Rc::default(),
         };
         data.set_rows(ModelRc::from(state.rows.clone()));
+        data.set_drive_health(ModelRc::from(state.health.details.clone()));
         data.set_chart_ticks(ModelRc::from(state.chart_ticks.clone()));
         data.set_logs(ModelRc::from(state.log_rows.clone()));
         data.set_exports(ModelRc::from(state.export_rows.clone()));
@@ -502,6 +509,7 @@ impl Controller {
     }
 
     pub(super) fn refresh_rows(&mut self) {
+        self.data.drives = self.health_rows();
         let search = &self.data.search;
         let logged: &[String] = self
             .selected_log()
@@ -513,14 +521,15 @@ impl Controller {
         let mut current: Vec<&str> = Vec::new();
         let picking = self.override_picking();
         let mut first = std::collections::HashMap::new();
-        for (index, info) in self.catalogue.iter().enumerate() {
+        let entries = self.catalogue.iter().chain(&self.data.drives);
+        for (index, info) in entries.clone().enumerate() {
             for depth in 0..info.path.len() {
                 first
                     .entry(info.path[..=depth].join(PATH_SEPARATOR))
                     .or_insert(index);
             }
         }
-        let mut ordered: Vec<_> = self.catalogue.iter().collect();
+        let mut ordered: Vec<_> = entries.collect();
         ordered.sort_by_key(|info| {
             (0..info.path.len())
                 .map(|depth| first[&info.path[..=depth].join(PATH_SEPARATOR)])
@@ -533,6 +542,7 @@ impl Controller {
             }
             let matches = search.is_empty()
                 || info.name.to_lowercase().contains(search)
+                || (info.id.starts_with("smart/") && "smart".contains(search))
                 || info
                     .path
                     .iter()
@@ -554,6 +564,19 @@ impl Controller {
                             open,
                             depth: depth as i32,
                             name: folder.as_str().into(),
+                            value: if depth == 2
+                                && self.data.drives.iter().any(|v| {
+                                    v.path == info.path
+                                        && self
+                                            .data
+                                            .health
+                                            .report(&v.id)
+                                            .is_some_and(health::warning)
+                                }) {
+                                tr("Warning").into()
+                            } else {
+                                SharedString::new()
+                            },
                             ..ValueRow::default()
                         });
                     }
@@ -565,7 +588,15 @@ impl Controller {
                     id: info.id.as_str().into(),
                     depth: info.path.len() as i32,
                     name: info.name.as_str().into(),
-                    value: self.value_text(info, self.reading(&info.id)).into(),
+                    value: if info.id.starts_with("smart/") {
+                        self.data
+                            .health
+                            .report(&info.id)
+                            .map_or_else(|| tr("Unavailable"), health::status)
+                    } else {
+                        self.value_text(info, self.reading(&info.id))
+                    }
+                    .into(),
                     logged: logged.contains(&info.id),
                     exported: exported.contains(&info.id),
                     fan: (info.id.starts_with("octo/fan")
@@ -595,6 +626,16 @@ impl Controller {
             return;
         };
         let data = window.global::<Data>();
+        if let Some(info) = self
+            .data
+            .drives
+            .iter()
+            .find(|v| Some(&v.id) == self.data.selected.as_ref())
+        {
+            self.show_health(&data, info);
+            return;
+        }
+        sync(&self.data.health.details, Vec::new());
         let Some(info) = self.data.selected.as_deref().and_then(|id| self.info(id)) else {
             data.set_selected(SharedString::new());
             data.set_quick_speed_scale(Default::default());
@@ -2367,11 +2408,10 @@ impl Controller {
                 }
             }
         }
-        let names: Vec<String> = series
-            .iter()
-            .map(|series| self.series_name(series))
-            .collect();
-        let mut text = logfile::csv_heading(names.iter().map(String::as_str));
+        let mut text = logfile::csv_heading(series.iter().map(|series| {
+            let unit = self.info(&series.value).map_or("", |info| info.unit);
+            logfile::csv_column(&self.series_name(series), unit)
+        }));
         for (time, values) in rows {
             let _ = write!(text, "{time}");
             for value in values {

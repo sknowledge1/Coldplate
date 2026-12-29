@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
 use coldplate_ipc::i18n::{tr, trf, trn};
-use coldplate_ipc::{ExportFormat, ExportSet, taking};
+use coldplate_ipc::{ExportFormat, ExportSet, logfile, taking};
 
 use super::in_quotes;
 use crate::events::EventLog;
@@ -481,13 +481,8 @@ impl Target {
             ExportFormat::Csv => {
                 let mut heading = String::from("time");
                 for (_, name, _, unit) in &rows {
-                    let column = if unit.is_empty() {
-                        name.clone()
-                    } else {
-                        format!("{name} ({unit})")
-                    };
                     heading.push(',');
-                    heading.push_str(&quoted(&column));
+                    heading.push_str(&quoted(&logfile::csv_column(name, unit)));
                 }
                 let mut row = time.to_string();
                 for (_, _, value, _) in &rows {

@@ -124,7 +124,7 @@ Read, bytes except the page mask and chart words.
 | `0x045 + 2i` | Recorded factory points 20/30/50/70/100/125/150/200/250/300 l/h. The Windows software offers 0..750 l/h (range unrecorded). Coldplate requires increasing points as seen, **assuming** interpolation. Other counts open |
 | `0x290` | Signed conductivity offset ±50.0 µS/cm, HighFlowNext reports 12.3 |
 | `0x292/294` | Conductivity for 100% (12.8 → 13.3) and 0% (50.0 → 50.5), read. Full point must stay lower |
-| `0x297/298` | HighFlowNext standby automatic power offset compensation: byte bit 0, damping word 0..10000 (comment says mW). Reports 0 and 616, aqdctl 150 |
+| `0x297/298` | HighFlowNext standby automatic power offset compensation: byte bit 0, damping word 0..10000 (comment says mW). Reports 0 and 616, aqdctl 150. The Windows software sets bit 0 (simulated) |
 
 ### RGBpx
 
@@ -151,7 +151,7 @@ Read, bytes except the page mask and chart words.
 | `0x29A` | Action byte, hex 80 buzzer, 40 internal red blink, 20 drop signal in modes 0..2 (mainboard can see fan stop). Bits 0..4 unknown |
 | `0x29B` | Enable byte, masks 1/2/4/8 flow/internal/external/quality. Upper nibble unknown |
 | `0x29D` | Startup suppression byte 5..100 s |
-| `0x29E/2A0/2A2/2A4` | Alarm below flow (0..1000 l/h), above internal/external (5..100 °C), below quality (5..100%, 0.01% steps). **Decoded** from the owner's 45 l/h, 40 °C, 45 °C, 30% in bit order. Ranges from the Windows software. No limit changes recorded |
+| `0x29E/2A0/2A2/2A4` | Alarm below flow (0..1000 l/h), above internal/external (5..100 °C), below quality (5..100%, 0.01% steps). **Decoded** from the owner's 45 l/h, 40 °C, 45 °C, 30% in bit order. Ranges from the Windows software. It wrote 55.0 l/h as 550 (simulated) |
 | `0x2A6` | Signal byte, six read modes below |
 
 An existing condition triggers immediately on enabling, as happened without
