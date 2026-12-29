@@ -66,8 +66,9 @@ Change one setting at a time.
   38 °C, `0x0F` always 0, meaning **open**. Features `0x03` (989 bytes), `0x05`
   (1028), `0x07` (12), `0x08` (3091), `0x09` (141), `0x0A` (71), output `0x04`
   (51). `0x03` and `0x08` end in the [OCTO checksum](octo-protocol.md#checksum),
-  `0x08` starts with 24-byte names (**inferred**). visioncli's (no licence, facts only) five
-  temperatures from `0x34` do not fit this recording.
+  `0x08` starts with 24-byte names (**inferred**). For a simulated one the Windows
+  software read signed slots and wrote daylight saving `0x69`, page visibility `0x6F`,
+  standby `0x346`, flow limit `0x34D` in `0x03`.
 - **aquaduct** mark II and III (`f0b8`), IV and V (`f002`):
   [family IDs](https://forums.aida64.com/topic/2458-new-lcd-device-support-aquaero/).
   Preserve the specific USB model name.
