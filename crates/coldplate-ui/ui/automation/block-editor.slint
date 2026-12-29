@@ -2,8 +2,7 @@ import { Theme } from "../theme.slint";
 import { Icon, Icons } from "../icons.slint";
 import { Button, FieldExit, KeyFocus, PlotPath, SelectableText, TextField } from "../widgets.slint";
 import { PropList } from "../props.slint";
-import { Data, Play, BlockRow, ItemRow } from "../state.slint";
-import { DeleteQuestion } from "../delete-question.slint";
+import { Play, BlockRow, ItemRow } from "../state.slint";
 import { ValueTree } from "../value-tree.slint";
 import { SidePanel } from "../side-panel.slint";
 import { EmptyHint, GlyphButton } from "parts.slint";
@@ -360,7 +359,7 @@ component Block inherits Rectangle {
     }
 }
 
-component BlockEditor inherits Rectangle {
+export component BlockEditor inherits Rectangle {
     in property <int> kind;
     in property <[ItemRow]> items;
     in property <int> selected;
@@ -835,36 +834,6 @@ component BlockEditor inherits Rectangle {
                     }
                 }
             }
-        }
-    }
-}
-
-export component VirtualSensorsPage inherits Rectangle {
-    sensor-editor := BlockEditor {
-        kind: 1;
-        items: Play.sensors;
-        selected: Play.selected-sensor;
-        empty-text: @tr("No virtual sensors yet.\nA virtual sensor is a value worked out from other values by blocks you wire together. Press + at the top right to make one.");
-        select(index) => {
-            Play.selected-sensor = index;
-            Play.selection-changed();
-        }
-    }
-    if Data.question != "": DeleteQuestion {
-        text: Data.question;
-        answer(yes) => { Data.answer(yes); }
-    }
-}
-
-export component OutputActionsPage inherits Rectangle {
-    action-editor := BlockEditor {
-        kind: 2;
-        items: Play.actions;
-        selected: Play.selected-action;
-        empty-text: @tr("No output actions yet.\nAn output action does something when its blocks say so: play a sound, notify you, switch a profile, start a program, send a message. Press + at the top right to make one.");
-        select(index) => {
-            Play.selected-action = index;
-            Play.selection-changed();
         }
     }
 }
