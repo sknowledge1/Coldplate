@@ -1373,12 +1373,16 @@ impl Controller {
             match self.data.held {
                 None => detail.period = tr("Reading the log…").into(),
                 Some((Some(first), Some(last), count)) => {
+                    let year = |moment| local(moment).map(|time| time.format("%Y").to_string());
+                    let [from, to] = [first, last].map(|moment| {
+                        if year(first) == year(last) {
+                            time_label(moment, true)
+                        } else {
+                            moment_text(moment)
+                        }
+                    });
                     // i18n: the first and the last time a value was logged, dates with a time of day
-                    detail.period = trf(
-                        "Available period: {0} – {1}",
-                        &[&time_label(first, true), &time_label(last, true)],
-                    )
-                    .into();
+                    detail.period = trf("Available period: {0} – {1}", &[&from, &to]).into();
                     // i18n: {0} is how many readings of a value a log holds
                     detail.count = trf("Data count: {0}", &[&count]).into();
                 }
