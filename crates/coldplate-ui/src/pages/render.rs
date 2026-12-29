@@ -801,7 +801,7 @@ fn dial_body(
     if let Some(fraction) = fraction {
         let angle = angle_of(fraction);
         let tip = on_circle(centre, scale + 1.0, angle);
-        let mut inner = radius * 0.35;
+        let mut inner = radius * 0.8;
         let mut foot = on_circle(centre, inner, angle);
         while foot.1 > h - 2.0 && inner < radius {
             inner += 2.0;

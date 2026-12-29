@@ -1428,8 +1428,8 @@ fn octo_dial_words(decimals: u8) -> Node {
     };
     Node {
         children: vec![
-            line(number_with_unit(Some(decimals)), 14.0, 42.0),
-            line(vec![Part::Name], 11.0, 66.0),
+            line(number_with_unit(Some(decimals)), 14.0, 54.0),
+            line(vec![Part::Name], 10.0, 80.0),
         ],
         ..Node::default()
     }

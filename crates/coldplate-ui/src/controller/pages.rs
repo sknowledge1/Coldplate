@@ -3103,6 +3103,7 @@ impl Controller {
         let current = self.current_page();
         let elements = &self.pages.pages[current].elements;
         pages.set_right_edge(elements.iter().map(|e| e.x + e.w).fold(0.0, f32::max));
+        pages.set_bottom_edge(elements.iter().map(|e| e.y + e.h).fold(0.0, f32::max));
         let lead = self.pages.selection.last().copied();
         let element = lead.and_then(|index| elements.get(index));
         pages.set_selected(lead.map_or(-1, |index| index as i32));
