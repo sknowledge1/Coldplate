@@ -19152,6 +19152,11 @@ msgstr "sonstige Bits {0}"
 msgid "output"
 msgstr "Ausgang"
 
+#. something that needs what is about to be deleted; {0} is its name
+#: crates/coldplate-ui/src/controller/play.rs
+msgid "output action {0}"
+msgstr "Ausgabeaktion {0}"
+
 #: crates/coldplate-proto/src/aquastream_xt/settings.rs
 msgid "output overload"
 msgstr "Ausgangsüberlastung"
@@ -19224,6 +19229,11 @@ msgstr "Pumpe"
 #: crates/coldplate-proto/src/aquastream_xt/settings.rs
 msgid "pump speed"
 msgstr "Pumpendrehzahl"
+
+#. something that needs what is about to be deleted; {0} is the name of a fan output, {1} its number
+#: crates/coldplate-ui/src/controller/play.rs
+msgid "pump {0} (output {1})"
+msgstr "Pumpe {0} (Ausgang {1})"
 
 #. explains the orange mark beside an alarm
 #: crates/coldplate-ui/ui/alarms-page.slint
@@ -20219,6 +20229,11 @@ msgstr "{0} ist für eine andere Version als {1} signiert. Die Aktualisierung wu
 #: crates/coldplate-engine/src/collector.rs
 msgid "{0} is signed for something other than collector {1}. The download was refused."
 msgstr "{0} ist nicht für Gerätesammler {1} signiert. Der Download wurde abgelehnt."
+
+#. asked before deleting; {0} is the name of a virtual sensor, input value or global profile, {1} lists what needs it
+#: crates/coldplate-ui/src/controller/play.rs
+msgid "{0} is still needed by: {1}. Delete it anyway?"
+msgstr "{0} wird noch gebraucht von: {1}. Trotzdem löschen?"
 
 #. why forgetting an alarm is asked about first; {0} is the name of a fan output
 #: crates/coldplate-engine/src/session/alarms.rs

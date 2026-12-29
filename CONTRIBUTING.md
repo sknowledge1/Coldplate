@@ -134,12 +134,7 @@ releases or uncertain coverage, use `--full`. While working on the window, name 
   issue before adding a command or an option.
 - **Tests** are required for changes to device writes, recorded protocol bytes and pump or
   restart safety. Use stand-ins for devices.
-- **No comments,** except `// i18n:` and `// SAFETY:`. Command help is written as clap
-  attributes.
-- **Titles** name the area, then what holds now, in at most 72 characters:
-  `Service: waits at a start`.
-- **Keep the description true** to the final diff. Credit each contributing AI model or tool
-  once.
+- **Credit** each contributing AI model or tool in the description.
 - **Screenshots stay private.** Only reviewed demo pictures for documentation belong in
   commits.
 - **Docs** state each thing once, in short sentences checked against the implementation.
@@ -201,7 +196,6 @@ Ship working features. What a person would not do is not taken care of.
 - **Cooling and settings take priority.** Keep credible risks of lost
   cooling or settings in the affected workflow open until checked.
   Block a confirmed risk in ordinary use even if main has it too.
-- **[Park](#what-gets-fixed) what a person would not meet.**
 - **One review** lists every blocker. One recheck covers those fixes.
   Of any new findings, fix only what
   [the reviewer's count](#what-gets-fixed) keeps.
@@ -209,11 +203,9 @@ Ship working features. What a person would not do is not taken care of.
 
 ## Looks, words and keys
 
-A user should consider Coldplate's window and the Windows software identical. They need not
-match pixel for pixel.
-
 - **The Windows software** decides pages and their layout, sections and their order, kinds of
-  control, the steps of a task, when a change applies and what shows meanwhile.
+  control, the steps of a task, when a change applies and what shows meanwhile. Pixels need not
+  match.
 - **The [KDE Human Interface Guidelines](https://develop.kde.org/hig/)** decide typeface,
   colours, capitalisation, keys and whatever it has no counterpart for. KDE wins over GNOME.
 - **Pictures, icons and texts** are your own or [licensed](#when-you-take-code-pictures-or-texts).
