@@ -20,22 +20,20 @@ Exactly 66 bytes.
 | `0x0D` | Fan controller temperature, 0.01 °C | 38.52 °C |
 | `0x0F`, `0x11` | External, coolant temperature, 0.01 °C | 18.75, 23.00 °C |
 | `0x13`, `0x15` | Pump speed, maximum, rpm = 45 000 000 / raw | 3846, 6000 rpm |
-| `0x1B` | Fan speed, rpm = 5 646 000 / raw | 0 rpm |
-| `0x1D` | Fan status, 4 means stopped | 4 |
+| `0x1B` | Fan speed, four bytes, rpm = 5 646 000 / raw, 0 from 300 000 (**assumed** limit) | 300 000 raw |
 | `0x1F` | Fan output, % = byte × 100 / 255 ([layout](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/blob/9ae7fd514d635f2d8bc5cdfefbbeecd4198641e9/re-docs/aquastreamxt/aquastreamxt_sensors.hexpat) agrees) | 0 % |
 | `0x32` | Firmware | 1017 |
 | `0x3A` | Serial, one word | Omitted |
 | `0x3C`–`0x41` | Device key, private | Omitted |
 
 Maximum pump frequency is 750 000 Hz / period at `0x15`.
-Fan status 4 means 0 rpm even with a nonzero period, otherwise a zero period
-is no reading. Fan output is independent.
-[PR 49](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/49) reports over 100 000 rpm near a stop.
-The driver marks temperature `0x7FFF` missing. **Assumed**: signed
-temperatures, missing `0x8000`.
-The manual, chapter 4, gives the fan output to the Advanced and Ultra editions
-and its controller to Ultra alone. No known byte tells the edition, readings
-by edition are **open**.
+A zero fan count is no reading. The Windows software reads four bytes
+(**decoded**): 21 rpm at 266 625, 0 at 300 000. Two, as in the driver, are wrong
+below 86 rpm. [PR 49](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/49) saw over 100 000 rpm near a stop,
+in the Windows software too, cause **open**.
+Missing temperature: `0x7FFF` (driver). **Assumed**: signed, missing `0x8000`.
+The manual, chapter 4, gives the fan output to Advanced and Ultra, its controller
+to Ultra alone. No known byte tells the edition.
 
 ## How Coldplate checks a report
 
