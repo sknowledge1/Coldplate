@@ -4,7 +4,9 @@ use coldplate_ipc::i18n::{tr, tr_static};
 use coldplate_proto::quadro;
 use serde::{Deserialize, Serialize};
 
-use super::drawing::{Align, Compare, Condition, DEPTH, Kind, Motion, Node, Paint, Part, Track};
+use super::drawing::{
+    Align, Compare, Condition, DEPTH, Kind, Motion, Node, Paint, Part, Track, is_default,
+};
 use super::palette::Colour;
 use super::ring::{self, Blend, Cap, Stop};
 
@@ -144,6 +146,8 @@ pub struct ValueLook {
     pub x_axis: bool,
     pub y_axis: bool,
     pub x_labels: bool,
+    #[serde(skip_serializing_if = "is_no")]
+    pub staggered: bool,
     pub y_labels: bool,
     pub axis: Colour,
     pub axis_size: f32,
@@ -198,6 +202,7 @@ impl Default for ValueLook {
             x_axis: true,
             y_axis: true,
             x_labels: false,
+            staggered: false,
             y_labels: true,
             axis: Colour::rgb(0xAC_ACAC),
             axis_size: 12.0,
@@ -499,8 +504,43 @@ pub struct Element {
         skip_serializing_if = "is_grid"
     )]
     pub grid: f32,
+    #[serde(rename = "device-units", default, skip_serializing_if = "is_default")]
+    pub device_units: DeviceUnits,
     #[serde(flatten)]
     pub look: Look,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DeviceUnits {
+    #[default]
+    None,
+    Limits,
+    All,
+}
+
+impl Look {
+    fn convert(&mut self, value: impl Fn(f64) -> f64, factor: f64) {
+        match self {
+            Self::Value(look) => {
+                (look.low, look.high) = (value(look.low), value(look.high));
+                look.smallest *= factor;
+                look.major *= factor as f32;
+                look.minor *= factor as f32;
+                for band in &mut look.bands {
+                    band.to = value(f64::from(band.to)) as f32;
+                }
+            }
+            Self::Ring(look) => {
+                (look.low, look.high) = (value(look.low), value(look.high));
+                look.fixed = look.fixed.map(&value);
+                for stop in look.stops.iter_mut().chain(&mut look.track_stops) {
+                    stop.at = value(stop.at);
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 impl Element {
@@ -514,8 +554,51 @@ impl Element {
             opacity: 1.0,
             snap: true,
             grid: GRID,
+            device_units: DeviceUnits::None,
             look,
         }
+    }
+
+    pub fn in_shown_units(&self, (factor, offset): (f64, f64)) -> Self {
+        let mut shown = self.clone();
+        shown.look.convert(|value| value * factor + offset, factor);
+        shown
+    }
+
+    pub fn into_device_units(mut self, (factor, offset): (f64, f64)) -> Self {
+        let exact = |value: f64| (value * 1e9).round() / 1e9;
+        self.look
+            .convert(|value| exact((value - offset) / factor), 1.0 / factor);
+        self
+    }
+
+    pub fn with_plain_limits(mut self) -> Self {
+        self.look
+            .convert(|value| (value * 100.0).round() / 100.0, 1.0);
+        self
+    }
+
+    pub fn with_shown_decimals(mut self, factor: f64) -> Self {
+        if factor >= 1.0 || self.device_units != DeviceUnits::All {
+            return self;
+        }
+        match &mut self.look {
+            Look::Value(look) => look.decimals = None,
+            Look::Ring(look) => look.decimals = None,
+            Look::Drawing { node } => {
+                for child in &mut node.children {
+                    if let Kind::Text(text) = &mut child.kind {
+                        for part in &mut text.parts {
+                            if let Part::Number { decimals } = part {
+                                *decimals = None;
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+        self
     }
 
     pub fn snapped(&self, value: f32) -> f32 {
@@ -920,7 +1003,7 @@ pub fn alarm_tile() -> Node {
         },
         fill: Some(Paint::Solid(TILE)),
         children: vec![
-            Node::text(vec![Part::Words(vec![tr("Alarms")])], 14.0)
+            Node::text(vec![Part::Words(vec![tr("Alarm state")])], 14.0)
                 .with_margin(10.0, 5.0, 0.0, 0.0),
             Node {
                 row: 1,
@@ -1284,105 +1367,249 @@ pub fn starter_quadro(prefix: &str) -> Vec<Element> {
     elements
 }
 
+fn octo_heading(value_at_end: bool, decimals: u8) -> Node {
+    const VALUE_AT: f32 = 140.0;
+    let mut value = Node::text(number_with_unit(Some(decimals)), 18.0)
+        .at(
+            if value_at_end {
+                Align::End
+            } else {
+                Align::Start
+            },
+            Align::Start,
+        )
+        .with_margin(0.0, 4.0, 10.0, 0.0);
+    value.column = 1;
+    let name = vec![Part::Name, Part::Words(vec!["  ".into()])];
+    let mut children = vec![Node::text(name, 18.0).with_margin(10.0, 4.0, 0.0, 0.0)];
+    if !value_at_end {
+        children.push(Node {
+            width: Some(VALUE_AT),
+            ..Node::default()
+        });
+    }
+    children.push(value);
+    Node {
+        kind: Kind::Grid {
+            rows: Vec::new(),
+            columns: vec![Track::Auto, Track::Share(1.0)],
+        },
+        fill: Some(Paint::Solid(CARD)),
+        children,
+        ..Node::default()
+    }
+}
+
+fn octo_large_tile(colour: Colour) -> Node {
+    let mut name = Node::text(vec![Part::Name], 14.0).with_margin(10.0, 5.0, 5.0, 0.0);
+    if let Kind::Text(text) = &mut name.kind {
+        text.wrap = true;
+    }
+    let mut value = Node::text(number_with_unit(Some(1)), 24.0)
+        .at(Align::End, Align::Start)
+        .with_margin(0.0, 5.0, 10.0, 0.0);
+    value.column = 1;
+    Node {
+        kind: Kind::Grid {
+            rows: Vec::new(),
+            columns: vec![Track::Share(1.0), Track::Auto],
+        },
+        fill: Some(Paint::Solid(colour)),
+        children: vec![name, value],
+        ..Node::default()
+    }
+}
+
+fn octo_dial_words(decimals: u8) -> Node {
+    let line = |parts, size, top| {
+        Node::text(parts, size)
+            .at(Align::Centre, Align::Start)
+            .with_margin(0.0, top, 0.0, 0.0)
+    };
+    Node {
+        children: vec![
+            line(number_with_unit(Some(decimals)), 14.0, 54.0),
+            line(vec![Part::Name], 10.0, 80.0),
+        ],
+        ..Node::default()
+    }
+}
+
+fn octo_ring(colour: Colour) -> RingLook {
+    RingLook {
+        low: 10.0,
+        high: 50.0,
+        decimals: Some(1),
+        colour,
+        track: Colour::rgb(0x55_616E),
+        blend: Blend::Single,
+        cap: Cap::Flat,
+        thickness: 15.0,
+        value_colour: colour,
+        value_offset: -8.0,
+        unit_colour: colour,
+        title_colour: colour,
+        title_offset: 20.0,
+        range_colour: colour,
+        range_offset: 51.0,
+        range_gap: 50.0,
+        ..RingLook::default()
+    }
+}
+
+fn octo_chart(colour: Colour, (low, high): (f64, f64)) -> ValueLook {
+    ValueLook {
+        style: Style::Chart,
+        show_title: false,
+        low,
+        high,
+        line: colour,
+        line_width: 3.0,
+        area: [colour.faded(0.2), colour.faded(0.45)],
+        ..ValueLook::default()
+    }
+}
+
 pub fn starter_octo(left: f32, top: f32) -> Vec<Element> {
+    const TEMPERATURE: (f64, f64) = (10.0, 50.0);
+    const FLOW: (f64, f64) = (0.0, 200.0);
+    let [water, second, flow] = [SERIES[5], SERIES[7], SERIES[1]];
     let mut elements = Vec::new();
     let mut add = |place: (f32, f32, f32, f32), value: &str, look: Look| {
-        elements.push(Element::new(
+        let mut element = Element::new(
             (left + place.0, top + place.1, place.2, place.3),
             value,
             look,
-        ));
+        );
+        if matches!(value, "octo/sensor1" | "octo/sensor2" | "octo/flow") {
+            element.device_units = DeviceUnits::All;
+        }
+        elements.push(element);
     };
+    let drawing = |node| Look::Drawing { node };
 
-    let readings = [
-        ("octo/sensor1", 1u8),
-        ("octo/sensor2", 1),
-        ("octo/flow", 0),
-        ("octo/total-power", 1),
-        ("octo/supply", 1),
-    ];
-    for (place, (value, decimals)) in readings.into_iter().enumerate() {
-        add(
-            (10.0 + 260.0 * place as f32, 10.0, 250.0, 110.0),
-            value,
-            Look::Value(ValueLook {
-                style: Style::Text,
-                decimals: Some(decimals),
-                size: 30.0,
-                colour: SERIES[place],
-                ..ValueLook::default()
-            }),
-        );
-    }
-    add(
-        (1310.0, 10.0, 165.0, 110.0),
-        "octo/profile",
-        Look::Drawing {
-            node: profile_tile(),
-        },
-    );
-    add(
-        (1485.0, 10.0, 165.0, 110.0),
-        "octo/alarm",
-        Look::Drawing { node: alarm_tile() },
-    );
-
-    let charts = [
-        ("octo/sensor1", (10.0, 130.0, 815.0, 300.0), SERIES[0]),
-        ("octo/sensor2", (835.0, 130.0, 400.0, 300.0), SERIES[1]),
-    ];
-    for (value, place, colour) in charts {
-        add(
-            place,
-            value,
-            Look::Value(ValueLook {
-                style: Style::Chart,
-                size: 16.0,
-                statistics: place.2 > 500.0,
-                low: 10.0,
-                high: 50.0,
-                line: colour,
-                line_width: 2.5,
-                area: [colour.faded(0.05), colour.faded(0.45)],
-                x_labels: true,
-                ..ValueLook::default()
-            }),
-        );
+    let flow_ring = RingLook {
+        low: FLOW.0,
+        high: FLOW.1,
+        decimals: Some(0),
+        track: Colour::rgb(0x5C_5140),
+        cap: Cap::Round,
+        thickness: 20.0,
+        sweep: 180.0,
+        value_size: 40.0,
+        value_offset: -21.0,
+        title_offset: 17.0,
+        show_range: false,
+        ..octo_ring(flow)
+    };
+    for (y, value, ring) in [
+        (10.0, "octo/sensor1", octo_ring(water)),
+        (230.0, "octo/sensor2", octo_ring(second)),
+        (450.0, "octo/flow", flow_ring),
+    ] {
+        add((10.0, y, 210.0, 210.0), "", drawing(Node::panel(CARD)));
+        add((20.0, y + 10.0, 190.0, 190.0), value, Look::Ring(ring));
     }
 
-    let lesser = [
-        "octo/sensor3",
-        "octo/sensor4",
-        "octo/soft1",
-        "octo/soft2",
-        "octo/soft3",
-        "octo/soft4",
-        "octo/soft5",
-        "octo/soft6",
-    ];
-    for (place, value) in lesser.into_iter().enumerate() {
-        let (column, row) = ((place % 2) as f32, (place / 2) as f32);
-        add(
-            (1245.0 + 207.5 * column, 130.0 + 77.5 * row, 197.5, 67.5),
-            value,
-            Look::Value(ValueLook {
-                style: Style::Text,
-                decimals: Some(1),
-                size: 20.0,
-                ..ValueLook::default()
-            }),
-        );
+    let dial = |low, high, major, bands: &[(f32, Colour)]| {
+        Look::Value(ValueLook {
+            style: Style::Gauge,
+            show_title: false,
+            background: Colour::TRANSPARENT,
+            low,
+            high,
+            major,
+            minor: major / 2.0,
+            bands: bands
+                .iter()
+                .map(|&(to, colour)| Band { to, colour })
+                .collect(),
+            band_width: 10.0,
+            marker: false,
+            ..ValueLook::default()
+        })
+    };
+    let (good, bad) = (SERIES[3], SERIES[2]);
+    let power = dial(0.0, 100.0, 20.0, &[(80.0, SERIES[0]), (100.0, bad)]);
+    let supply = dial(7.0, 15.0, 2.0, &[(9.9, bad), (13.0, good), (15.0, bad)]);
+    for (y, value, decimals, look) in [
+        (670.0, "octo/total-power", 0, power),
+        (780.0, "octo/supply", 1, supply),
+    ] {
+        let place = (10.0, y, 210.0, 100.0);
+        add(place, "", drawing(Node::panel(CARD)));
+        add(place, value, look);
+        add(place, value, drawing(octo_dial_words(decimals)));
     }
 
+    let water_chart = ValueLook {
+        x_labels: true,
+        staggered: true,
+        ..octo_chart(water, TEMPERATURE)
+    };
+    for (y, w, value, look) in [
+        (10.0, 430.0, "octo/sensor1", water_chart),
+        (
+            230.0,
+            430.0,
+            "octo/sensor2",
+            octo_chart(second, TEMPERATURE),
+        ),
+        (450.0, 210.0, "octo/flow", octo_chart(flow, FLOW)),
+    ] {
+        let heading = octo_heading(w < 300.0, 0);
+        add((230.0, y, w, 210.0), value, drawing(heading));
+        add((230.0, y + 30.0, w - 5.0, 180.0), value, Look::Value(look));
+    }
+
+    let ink = Colour::WHITE;
+    let curve = ValueLook {
+        background: Colour::TRANSPARENT,
+        range: ChartRange::AtLeast,
+        line_width: 2.0,
+        area: [ink.faded(0.1), ink.faded(0.35)],
+        x_axis: false,
+        y_axis: false,
+        grid: Colour::TRANSPARENT,
+        ..octo_chart(ink.faded(0.8), (0.0, 100.0))
+    };
+    for (x, y, value, colour) in [
+        (450.0, 450.0, "octo/sensor3", 0x00_77AD),
+        (450.0, 560.0, "octo/sensor4", 0x0F_5F39),
+        (230.0, 670.0, "octo/soft1", 0xA8_5C00),
+        (230.0, 780.0, "octo/soft2", 0x8E_2530),
+    ] {
+        let tile = octo_large_tile(Colour::rgb(colour));
+        add((x, y, 210.0, 100.0), value, drawing(tile));
+        let look = Look::Value(curve.clone());
+        add((x, y + 35.0, 210.0, 65.0), value, look);
+    }
+    for (x, y, value, colour) in [
+        (450.0, 670.0, "octo/soft3", 0x5B_3A8E),
+        (560.0, 670.0, "octo/soft4", 0x7A_6A1E),
+        (450.0, 780.0, "octo/soft5", 0x46_6F9E),
+        (560.0, 780.0, "octo/soft6", 0x8E_2530),
+    ] {
+        let tile = value_tile(Colour::rgb(colour), 11.0, Some(1));
+        add((x, y, 100.0, 100.0), value, drawing(tile));
+    }
+
+    let rows = [water, SERIES[3], flow, SERIES[6]];
     for fan in 0..8u8 {
-        let (column, row) = (f32::from(fan % 4), f32::from(fan / 4));
+        let (column, row) = (f32::from(fan % 2), f32::from(fan / 2));
         add(
-            (10.0 + 412.0 * column, 440.0 + 220.0 * row, 402.0, 210.0),
+            (670.0 + 440.0 * column, 10.0 + 220.0 * row, 430.0, 210.0),
             &format!("octo/fan{}/speed", fan + 1),
             Look::Fan {
-                colour: SERIES[usize::from(fan) % SERIES.len()],
+                colour: rows[usize::from(fan / 2)],
             },
         );
+    }
+    for (y, value, tile) in [
+        (10.0, "octo/profile", profile_tile()),
+        (120.0, "octo/alarm", alarm_tile()),
+    ] {
+        add((1550.0, y, 100.0, 100.0), value, drawing(tile));
     }
     elements
 }
