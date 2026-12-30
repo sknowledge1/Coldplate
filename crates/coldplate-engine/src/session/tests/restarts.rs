@@ -190,7 +190,7 @@ fn the_next_start_does_not_replace_settings_the_user_kept() {
         again[0x1b] += 1;
         sample_change(&mut f, 5, &again);
         assert_eq!(f.port.settings, kept, "saved {saved}");
-        f.port.settings = stored.clone();
+        f.port.settings = stored;
         again[0x1b] += 1;
         sample_change(&mut f, 8, &again);
         assert_eq!(f.port.settings, kept, "saved {saved}");

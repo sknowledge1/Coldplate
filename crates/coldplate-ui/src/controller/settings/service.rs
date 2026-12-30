@@ -2,7 +2,7 @@ use coldplate_ipc::RestartChoice;
 use coldplate_ipc::i18n::{tr, tr_static, trc, trf};
 use slint::ComponentHandle;
 
-use super::super::props::{button_row, note_row, number_row, picker_row, switch_row, with_help};
+use super::super::props::{note_row, number_row, picker_row, switch_row, with_help};
 use super::super::{Controller, sync_props};
 use crate::Play;
 
