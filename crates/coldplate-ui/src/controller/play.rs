@@ -17,6 +17,7 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use super::data::Deletion;
 use super::forms::{Before, LONGEST_COMMAND, new_id, wider_than_before};
+use super::glyphs::glyph;
 use super::props::{
     WIDE, button_row, buttons_row, chart_row, choice_row, decimal_row, decimal_text, heading_row,
     icon_chosen, icon_panel, icon_row, icon_steps, long_text_row, note_row, picked_row, picker_row,
@@ -432,6 +433,7 @@ fn block_kinds() -> ModelRc<BlockKindRow> {
                     .position(|group| *group == kind.group())
                     .unwrap_or(0) as i32,
                 symbol: kind.symbol().into(),
+                glyph: glyph(kind).into(),
                 title: kind.title().into(),
                 description: kind.description().into(),
                 colour: color(kind_colour(kind)),
@@ -997,9 +999,11 @@ impl Controller {
                 ControlKind::Button => trf("Button {0}", &[&input.name]),
                 // i18n: the name a new action starts with; {0} is the name of the input value it sets
                 ControlKind::Action => trf("Action {0}", &[&input.name]),
-                ControlKind::Slider | ControlKind::Dial | ControlKind::Number => {
-                    kind.name().to_string()
-                }
+                // i18n: the name a new control dial starts with; {0} is the name of the input value it sets
+                ControlKind::Dial => trf("Control dial {0}", &[&input.name]),
+                // i18n: the name a new numeric input starts with; {0} is the name of the input value it sets
+                ControlKind::Number => trf("Input {0}", &[&input.name]),
+                ControlKind::Slider => kind.name().to_string(),
             };
             input.controls.push(InputControl {
                 id,
@@ -1628,6 +1632,19 @@ impl Controller {
                 .position(|block| block.id == id)
                 .and_then(|position| values.get(position).copied().flatten())
         };
+        // The result is shown as everywhere else, with the unit chosen for it.
+        let out = self
+            .selected_sensor()
+            .filter(|_| !self.editing_actions())
+            .map(|index| format!("host/{}", self.play.sensors[index].host_id()))
+            .and_then(|id| Some((self.info(&id)?, id)));
+        let plain = |value: Option<f64>| value.map_or_else(|| "- - -".to_string(), number_text);
+        let shown = |block: &Block, value: Option<f64>| match &out {
+            Some((info, id)) if block.kind == Kind::Out => {
+                self.value_text(info, value.map(|value| self.converted(id, value)))
+            }
+            _ => plain(value),
+        };
         let mut rows = Vec::new();
         let mut wires = Vec::new();
         for (position, block) in graph.blocks.iter().enumerate() {
@@ -1642,7 +1659,12 @@ impl Controller {
                         Input::Fixed(number) => (Some(number), false),
                         Input::From { from } => (value_of(from).map(f64::from), true),
                     };
-                    let mut text = value.map_or_else(|| "- - -".to_string(), number_text);
+                    // A number typed here is edited as it is stored.
+                    let mut text = if wired {
+                        shown(block, value)
+                    } else {
+                        plain(value)
+                    };
                     if !port.unit.is_empty() {
                         text = format!("{text} {}", port.unit);
                     }
@@ -1671,16 +1693,12 @@ impl Controller {
                 w,
                 h,
                 symbol: block.kind.symbol().into(),
+                glyph: glyph(&block.kind).into(),
                 name: name.into(),
                 colour: color(kind_colour(&block.kind)),
                 ports: ModelRc::from(Rc::new(VecModel::from(ports))),
                 has_output: block.kind.has_output(),
-                output: output
-                    .map_or_else(
-                        || "- - -".to_string(),
-                        |value| number_text(f64::from(value)),
-                    )
-                    .into(),
+                output: shown(block, output.map(f64::from)).into(),
                 selected: self.play.selected_block == Some(block.id),
                 comment: match &block.kind {
                     Kind::Comment { text, .. } if text.is_empty() => " ".into(),
@@ -2104,7 +2122,7 @@ impl Controller {
                     trc("rounding", "Down"),
                     trc("rounding", "Up"),
                 ];
-                rows.push(choice_row(
+                rows.push(picker_row(
                     "mode",
                     &tr("Mode"),
                     &modes.each_ref().map(String::as_str),
@@ -2112,10 +2130,9 @@ impl Controller {
                 ));
             }
             Kind::Table { points, steps } => {
-                rows.push(choice_row(
+                rows.push(picker_row(
                     "steps",
-                    // i18n: what a table gives for an input that lies between two of its rows
-                    &tr("Between rows"),
+                    &tr("Mode"),
                     &[tr_static("Straight line"), tr_static("Steps")],
                     usize::from(*steps),
                 ));
