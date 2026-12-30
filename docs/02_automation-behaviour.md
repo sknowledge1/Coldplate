@@ -71,10 +71,11 @@ Untested on fans and pumps.
 
 | Block | Behaviour |
 |---|---|
+| Table | Beyond either end use the nearest endpoint. |
 | Peak, lowest, average, trend | Use the last T readings, at least two except for trend, which gives slope per second. |
 | Low pass | Average the middle third after sorting, then close 100 % minus damping of the gap each second. A step can take about T/3 to show. |
 | Rate limit | Takes the first value whole. Zero means at once. |
-| Hysteresis | Starts off. |
+| Hysteresis | Starts off. Equal thresholds give 1 at or above the limit. |
 | On and off delay | The first second counts: 5 follows the change 4 s later. |
 | Input value | Blocks, rules, logs and exports use five decimals. |
 | Memory | Samples while S is positive and, except for lasting memory, on the first second. |
