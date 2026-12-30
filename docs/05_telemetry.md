@@ -11,7 +11,7 @@ before the first report, run this before starting the service or window:
 
 | Package | Command |
 |---|---|
-| AppImage | `./Coldplate-0.11.0-x86_64.AppImage coldplatectl telemetry off` |
+| AppImage | `./Coldplate-0.11.1-x86_64.AppImage coldplatectl telemetry off` |
 | Flatpak | `flatpak run --command=coldplatectl io.github.sknowledge1.Coldplate telemetry off` |
 | Native | `coldplatectl telemetry off` |
 

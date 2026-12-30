@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fmt::Write as _;
 
 use serde::{Deserialize, Serialize};
@@ -77,17 +78,22 @@ pub fn csv_column(name: &str, unit: &str) -> String {
 pub fn unique_columns(
     columns: impl IntoIterator<Item = impl AsRef<str>>,
 ) -> impl Iterator<Item = String> {
-    let mut used = std::collections::HashSet::from([String::from("time")]);
+    let mut used = HashSet::from([String::from("time")]);
     columns.into_iter().map(move |name| {
-        let name = name.as_ref();
-        let mut column = name.to_owned();
-        let mut n = 2;
-        while !used.insert(column.clone()) {
-            column = format!("{name} #{n}");
-            n += 1;
-        }
+        let column = unique_column(name.as_ref(), &used);
+        used.insert(column.clone());
         column
     })
+}
+
+pub fn unique_column(name: &str, used: &HashSet<String>) -> String {
+    let mut column = name.to_owned();
+    let mut n = 2;
+    while used.contains(&column) {
+        column = format!("{name} #{n}");
+        n += 1;
+    }
+    column
 }
 
 pub fn csv_heading(columns: impl IntoIterator<Item = impl AsRef<str>>) -> String {

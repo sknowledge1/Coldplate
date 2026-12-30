@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.11.1] - 2026-12-30
+
+_After you changed the source of a software sensor, a fan that follows it through a virtual sensor could run too slowly or stand still for about 15 seconds; 0.1.0 to 0.11.0 have this fault, which was shown in 0.11.0 with a simulated OCTO._
+
+### Changed
+
+- Update zbus to 5.19.2 and zvariant to 5.15.2 (RUSTSEC-2026-0740, RUSTSEC-2026-0741) ([#837](https://github.com/sknowledge1/Coldplate/pull/837))
+
+### Fixed
+
+- Keep a software sensor's reading in its own unit after you change or remove its source ([#838](https://github.com/sknowledge1/Coldplate/pull/838))
+
 ## [0.11.0] - 2026-12-29
 
 _Check a pump's number before you leave its field, because a typo can now stop the pump, and if you still use USB values saved by 0.2.0 or older, check the fallback power before you update, choose those values again, also for shutdown actions, and set old flow limits and curves in l/h, a tenth of the old number._
@@ -421,6 +433,7 @@ _Settings move to `Coldplate` in the documents folder at the first start, and a 
 
 _First release._
 
+[0.11.1]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.11.1
 [0.11.0]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.11.0
 [0.10.0]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.10.0
 [0.9.0]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.9.0
