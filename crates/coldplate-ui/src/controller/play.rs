@@ -19,7 +19,7 @@ use super::data::Deletion;
 use super::forms::{Before, LONGEST_COMMAND, new_id, wider_than_before};
 use super::props::{
     WIDE, button_row, buttons_row, chart_row, choice_row, decimal_row, decimal_text, heading_row,
-    icon_chosen, icon_panel, icon_row, long_text_row, note_row, picked_row, picker_row, sound_row,
+    icon_chosen, icon_panel, icon_row, icon_steps, long_text_row, note_row, picked_row, picker_row, sound_row,
     source_row, splice_props, strict_row, switch_row, table_row, text_row, with_slider,
 };
 use super::settings::{HotkeyDraft, UiSettings};
@@ -154,6 +154,7 @@ pub(super) struct PlayState {
     block_values: (Vec<Outputs>, Vec<Outputs>),
     pub(super) selected_block: Option<u32>,
     pub(super) chose_no_block: bool,
+    pub(super) forms_opened: u64,
     pub(super) form: Option<Before>,
     pub(super) left_actions: Vec<Action>,
     pub(super) unchosen: bool,
@@ -343,6 +344,7 @@ impl PlayState {
             block_values: (Vec::new(), Vec::new()),
             selected_block: None,
             chose_no_block: false,
+            forms_opened: 0,
             form: None,
             left_actions: Vec::new(),
             unchosen: false,
@@ -407,6 +409,9 @@ impl PlayState {
         play.set_account_settings(ModelRc::from(state.account_settings.clone()));
         play.set_block_kinds(block_kinds());
         let (cells, lines) = icon_panel();
+        let (back, on) = icon_steps(&cells);
+        play.set_icon_back(ModelRc::new(VecModel::from(back)));
+        play.set_icon_on(ModelRc::new(VecModel::from(on)));
         play.set_icon_cells(ModelRc::new(VecModel::from(cells)));
         play.set_icon_lines(ModelRc::new(VecModel::from(lines)));
         state
@@ -2587,7 +2592,7 @@ impl Controller {
         if message_of(&mut action.action.clone()).is_none() {
             rows.push(note_row(&tr(
                 "This action does not show the message. It is noted in the event log when \
-                 \"Note each run\" is on.",
+                 \"Note each run\" is on here and \"Output Actions\" is on in the settings of the event log.",
             )));
         }
         if !matches!(action.action, Action::Journal { .. }) {

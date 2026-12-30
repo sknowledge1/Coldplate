@@ -254,6 +254,16 @@ fn an_older_window_cannot_clear_the_message_of_an_action_without_a_text_of_its_o
         let sent = vec![kept, note("Tell", &[], Graph::empty())];
         assert!(!sent_by_an_older_window(&mut f, &set(sent, 0)));
     }
+    for kind in 0..=12 {
+        let sent = vec![
+            OutputAction {
+                action: Action::of_kind(kind),
+                ..shutting_down("Stop", Graph::empty())
+            },
+            note("Tell", &[], Graph::empty()),
+        ];
+        assert!(!sent_by_an_older_window(&mut f, &set(sent, 0)), "{kind}");
+    }
     let without = vec![note("Tell", &[], Graph::empty())];
     assert!(sent_by_an_older_window(&mut f, &set(without, 0)));
 }

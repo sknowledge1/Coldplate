@@ -72,7 +72,7 @@ fn action_loses(kept: &OutputAction, new: &OutputAction) -> bool {
         .clone()
         .data_mut()
         .is_some_and(|data| data.is_empty());
-    let silent = new.message.is_empty() && !has_text(&new.action);
+    let silent = new.message.is_empty() && untold(&new.action);
     (sources && emptied)
         || (silent && !kept.message.is_empty())
         || graph_loses(&kept.graph, &new.graph)
@@ -91,16 +91,21 @@ fn graph_loses(kept: &Graph, new: &Graph) -> bool {
     })
 }
 
-fn has_text(action: &Action) -> bool {
-    matches!(
-        action,
-        Action::Popup { .. }
-            | Action::Notification { .. }
-            | Action::Log { .. }
-            | Action::Journal { .. }
-            | Action::Email { .. }
-            | Action::Mqtt { .. }
-    )
+/// The older window saves a newly chosen kind at once, before anyone types a text.
+fn untold(action: &Action) -> bool {
+    text_of(action) == text_of(&Action::of_kind(action.kind()))
+}
+
+fn text_of(action: &Action) -> Option<&str> {
+    match action {
+        Action::Popup { text, .. }
+        | Action::Notification { text, .. }
+        | Action::Log { text, .. }
+        | Action::Journal { text, .. }
+        | Action::Email { text, .. }
+        | Action::Mqtt { payload: text, .. } => Some(text.trim()),
+        _ => None,
+    }
 }
 
 fn knows_sources(action: &Action) -> bool {

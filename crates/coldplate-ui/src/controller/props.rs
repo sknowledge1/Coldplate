@@ -399,6 +399,20 @@ pub fn icon_panel() -> (Vec<SharedString>, Vec<i32>) {
     (outlines.collect(), lines)
 }
 
+/// For each cell the nearest one with an icon at or before it, and at or after it.
+pub fn icon_steps(cells: &[SharedString]) -> (Vec<i32>, Vec<i32>) {
+    let filled = |place: &usize| *place == 0 || !cells[*place].is_empty();
+    let near = |found: Option<usize>, place: usize| found.unwrap_or(place) as i32;
+    (0..cells.len())
+        .map(|place| {
+            (
+                near((0..=place).rev().find(filled), place),
+                near((place..cells.len()).find(filled), place),
+            )
+        })
+        .unzip()
+}
+
 pub fn icon_row(key: &str, label: &str, name: &str) -> PropRow {
     let place = icon_cells().iter().position(|known| *known == Some(name));
     let text = if name.is_empty() {

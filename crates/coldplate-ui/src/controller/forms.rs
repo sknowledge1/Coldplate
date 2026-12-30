@@ -54,13 +54,18 @@ pub(super) fn new_id(stem: &str) -> String {
 
 pub(super) const LONGEST_COMMAND: usize = 1000;
 
-/// A path as one word of a shell's command line.
+/// A path as one word of a shell's command line. The two names a run fills in
+/// are taken apart, so a file whose name holds one is still found.
 fn command_word(path: &str) -> String {
     let plain = |c: char| c.is_ascii_alphanumeric() || "/._-+".contains(c);
     if path.chars().all(plain) {
         return path.to_string();
     }
-    format!("'{}'", path.replace('\'', "'\\''"))
+    let quoted = path
+        .replace('\'', "'\\''")
+        .replace("{value}", "{''value}")
+        .replace("{name}", "{''name}");
+    format!("'{quoted}'")
 }
 
 impl Controller {
@@ -92,6 +97,7 @@ impl Controller {
         if self.play.form.is_some() {
             return;
         }
+        self.play.forms_opened += 1;
         let before = if self.editing_actions() {
             self.selected_action()
                 .map(|index| Before::Action(index, self.play.actions[index].clone()))
@@ -302,18 +308,19 @@ impl Controller {
         });
     }
 
-    /// The output action whose command line is open, if one is.
-    pub fn open_command(&self) -> Option<usize> {
+    /// The output action whose command line is open, if one is, and which opening
+    /// of the form that is.
+    pub fn open_command(&self) -> Option<(usize, u64)> {
         let index = self.selected_action()?;
         let open = self.window.upgrade()?.global::<Play>().get_form_open();
         let runs = matches!(
             self.play.actions.get(index)?.action,
             Action::RunCommand { .. }
         );
-        (open && runs).then_some(index)
+        (open && runs).then_some((index, self.play.forms_opened))
     }
 
-    pub fn program_chosen(&mut self, asked: usize, path: &std::path::Path) {
+    pub fn program_chosen(&mut self, asked: (usize, u64), path: &std::path::Path) {
         if self.open_command() != Some(asked) {
             return;
         }

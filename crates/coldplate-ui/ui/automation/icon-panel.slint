@@ -10,6 +10,7 @@ export component IconPanel inherits SidePanel {
     property <int> across: 6;
     property <length> pitch: 52px;
     property <length> column: (root.sheet-width - 24px) / root.across;
+    property <int> keyed: -1;
     property <length> sheet-width: min(root.room, 450px);
     title: @tr("Choose an Icon");
     forward-focus: cell-keys;
@@ -86,6 +87,13 @@ export component IconPanel inherits SidePanel {
             view-height: cell-flick.height;
             viewport-y <=> cell-flick.content-y;
             chosen(index) => { root.take(index); }
+            // Rows end early at the end of a group: the keys step over the empty places.
+            changed cursor => {
+                if self.cursor > 0 && Play.icon-cells[self.cursor] == "" {
+                    self.move(self.cursor == root.keyed + 1 ? Play.icon-on[self.cursor] : Play.icon-back[self.cursor]);
+                }
+                root.keyed = self.cursor;
+            }
         }
     }
 }
