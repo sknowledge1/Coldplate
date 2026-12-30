@@ -380,7 +380,7 @@ export component PropLine inherits Rectangle {
             root.set(setting.key, "\{value}");
         }
     }
-    if setting.kind == 1 && setting.on && root.width - root.at > 170px: Slider {
+    if setting.kind == 1 && setting.slider > 0 && root.width - root.at > 170px: Slider {
         x: root.at + 112px;
         y: 2px;
         width: Math.min(240px, parent.width - self.x - 8px);
@@ -388,7 +388,7 @@ export component PropLine inherits Rectangle {
         enabled: root.enabled;
         value: setting.number;
         minimum: setting.minimum;
-        maximum: setting.choice;
+        maximum: setting.slider;
         edited(value) => {
             root.set(setting.key, "\{value}");
         }

@@ -108,8 +108,7 @@ pub fn decimal_row(key: &str, label: &str, value: f64, places: usize) -> PropRow
 
 pub fn with_slider(row: PropRow, most: f64) -> PropRow {
     PropRow {
-        on: true,
-        choice: (most * f64::from(row.scale)).round() as i32,
+        slider: (most * f64::from(row.scale)).round() as i32,
         ..row
     }
 }
