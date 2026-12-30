@@ -7,6 +7,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use crate::pages::drawing::{Align, Brush, Face, Motion, Prim, Shape};
 use crate::pages::palette::Colour;
 use crate::pages::render::likely_width;
+use crate::region::{clock_text, day_halves, short_clock_text};
 
 pub const THICKNESS: (f32, f32) = (1.0, 8.0);
 pub const NEW_THICKNESS: f32 = 2.0;
@@ -615,15 +616,17 @@ fn time_step(span: f64, room: f64) -> u64 {
         .unwrap_or(90 * DAY)
 }
 
-fn time_mark(seconds: f64, step: u64, span: f64) -> String {
+fn time_mark(seconds: f64, step: u64, span: f64, halves: Option<&[String; 2]>) -> String {
+    use chrono::Timelike as _;
+
     let Some(time) = chrono::DateTime::from_timestamp(seconds.round() as i64, 0) else {
         return String::new();
     };
     let time = time.with_timezone(&chrono::Local);
     if step < 60 {
-        time.format("%H:%M:%S").to_string()
+        clock_text(time.num_seconds_from_midnight(), halves)
     } else {
-        label_of(&time, span > DAY as f64)
+        label_of(&time, span > DAY as f64, halves)
     }
 }
 
@@ -634,25 +637,30 @@ pub fn time_label(seconds: u64, with_date: bool) -> String {
     else {
         return String::new();
     };
-    label_of(&time.with_timezone(&chrono::Local), with_date)
+    label_of(
+        &time.with_timezone(&chrono::Local),
+        with_date,
+        day_halves().as_ref(),
+    )
 }
 
-pub fn label_of<Tz: chrono::TimeZone>(time: &chrono::DateTime<Tz>, with_date: bool) -> String
-where
-    Tz::Offset: std::fmt::Display,
-{
-    use chrono::Datelike as _;
+fn label_of(
+    time: &chrono::DateTime<chrono::Local>,
+    with_date: bool,
+    halves: Option<&[String; 2]>,
+) -> String {
+    use chrono::{Datelike as _, Timelike as _};
 
-    let clock = time.format("%H:%M");
+    let clock = short_clock_text(time.num_seconds_from_midnight(), halves);
     if with_date {
-        // i18n: a day with its time of day where room is short, as in "Nov 25 15:04":
+        // i18n: a day with its time of day where room is short, as in "Nov 25 15:04" or "Nov 25 3:04 PM":
         // i18n: {0} is the month, shortened, {1} the day of the month, {2} the time of day
         trf(
             "{0} {1} {2}",
             &[&short_month(time.month0()), &time.day(), &clock],
         )
     } else {
-        clock.to_string()
+        clock
     }
 }
 
@@ -1048,7 +1056,11 @@ pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figur
         |value: f64, low: f64, high: f64| (1.0 - (value - low) / (high - low)) as f32 * band_h;
 
     let span = to - from;
-    let step = time_step(span, (pw / 90.0) as f64);
+    let halves = day_halves();
+    // The names of the halves of the day are long in some languages.
+    let longest = halves.iter().flatten().map(|name| name.chars().count() + 1);
+    let slot = (likely_width(12 + longest.max().unwrap_or(0), 10.0) + 4.0).max(90.0);
+    let step = time_step(span, (pw / slot) as f64);
     let offset = chrono::DateTime::from_timestamp(from as i64, 0).map_or(0, |time| {
         use chrono::Offset as _;
         i64::from(
@@ -1170,7 +1182,7 @@ pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figur
     if time_axis.values {
         for time in marks_of(step) {
             let x = px + x_of(time);
-            let text = time_mark(time, step, span);
+            let text = time_mark(time, step, span, halves.as_ref());
             let half = likely_width(text.chars().count(), 10.0) / 2.0 + 2.0;
             let room_left = if ranges.is_empty() { pad } else { px };
             let room_right = if ranges.len() > 1 {
@@ -1183,7 +1195,7 @@ pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figur
             }
             prims.push(words_at(
                 &text,
-                (x - 50.0, py + ph + 3.0, 100.0, 14.0),
+                (x - slot / 2.0 - 5.0, py + ph + 3.0, slot + 10.0, 14.0),
                 10.0,
                 ink.text,
                 (Align::Centre, Align::Start),
@@ -1311,7 +1323,7 @@ pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figur
                 let x = x_of(*time);
                 figure.notes[index] = Some((px + x, py));
                 prims.push(block((px + x, py, 1.0, ph), Some(ink.mark), None));
-                let text = time_mark(*time, step.max(60), span);
+                let text = time_mark(*time, step.max(60), span, halves.as_ref());
                 let wide = likely_width(text.chars().count(), 10.0) + 8.0;
                 let mut tag = block(
                     (px + x - wide / 2.0, py + ph + 1.0, wide, 16.0),

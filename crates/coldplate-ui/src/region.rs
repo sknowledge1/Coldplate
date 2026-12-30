@@ -43,13 +43,22 @@ pub fn day_halves() -> Option<[String; 2]> {
 /// A time of day as people here write it. The end of the day is 24:00 everywhere.
 pub fn clock_text(seconds: u32, halves: Option<&[String; 2]>) -> String {
     let (hour, minute, second) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+    halved(hour, &format!("{minute:02}:{second:02}"), halves)
+}
+
+/// The same without the seconds, for where room is short.
+pub fn short_clock_text(seconds: u32, halves: Option<&[String; 2]>) -> String {
+    let (hour, minute) = (seconds / 3600, seconds / 60 % 60);
+    halved(hour, &format!("{minute:02}"), halves)
+}
+
+fn halved(hour: u32, rest: &str, halves: Option<&[String; 2]>) -> String {
     match halves {
-        Some(names) if seconds < DAY => {
-            let twelve = if hour % 12 == 0 { 12 } else { hour % 12 };
-            let half = &names[usize::from(hour >= 12)];
-            format!("{twelve}:{minute:02}:{second:02} {half}")
+        Some(names) if hour < 24 => {
+            let twelve = (hour + 11) % 12 + 1;
+            format!("{twelve}:{rest} {}", names[usize::from(hour >= 12)])
         }
-        _ => format!("{hour:02}:{minute:02}:{second:02}"),
+        _ => format!("{hour:02}:{rest}"),
     }
 }
 

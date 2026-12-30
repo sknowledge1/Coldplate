@@ -6,6 +6,7 @@ use crate::PropRow;
 use crate::i18n::tr;
 use crate::pages::icons;
 use crate::pages::palette::Colour;
+use crate::region;
 
 fn color(colour: Colour) -> slint::Color {
     slint::Color::from_argb_u8(colour.alpha(), colour.red(), colour.green(), colour.blue())
@@ -144,16 +145,14 @@ pub fn add_row(key: &str, label: &str, button: &str, opens: &str) -> PropRow {
     }
 }
 
-pub fn clock_row(key: &str, label: &str, seconds: u32) -> PropRow {
-    let (hours, minutes) = (seconds / 3600, seconds / 60 % 60);
+/// `ends` offers the end of the day too.
+pub fn clock_row(key: &str, label: &str, seconds: u32, ends: bool) -> PropRow {
+    let text = region::clock_text(seconds, region::day_halves().as_ref());
     PropRow {
         kind: 20,
         number: seconds as i32,
-        ..text_row(
-            key,
-            label,
-            &format!("{hours:02}:{minutes:02}:{:02}", seconds % 60),
-        )
+        refuse: !ends,
+        ..text_row(key, label, &text)
     }
 }
 

@@ -177,30 +177,43 @@ global Reading {
     }
 }
 
+struct RingAim {
+    at: float,
+    reading-of: string,
+    moves: bool,
+}
+
 export component RingElement inherits Rectangle {
     in property <PageElement> data;
     in property <float> fraction;
+    in property <bool> seen: true;
     accessible-role: progress-indicator;
     accessible-label: Reading.spoken(root.data);
     accessible-value: root.data.unit == "" ? root.data.value : root.data.value + " " + root.data.unit;
-    property <float> f: clamp(root.fraction, 0.0005, 1);
-    property <float> shown;
+    property <RingAim> aim: { at: clamp(root.fraction, 0.0005, 1), reading-of: data.ring.reading-of, moves: data.ring.animate && !Theme.still };
+    property <float> from;
+    property <float> to;
+    property <int> begun;
     property <bool> gliding;
-    animate shown {
-        duration: root.gliding && data.ring.animate && !Theme.still ? data.ring.glide : 0ms;
-        easing: ease-out;
-    }
+    property <string> shown-of;
+    property <duration> time;
+    property <float> shown: root.gliding && root.aim.moves ? root.from + (root.to - root.from) * Pages.glide-share(Pages.glide-beats, root.begun, root.time) : root.to;
     property <length> radius: Math.max(1px, Math.min(root.width, root.height) / 2 - data.thickness / 2);
     property <length> cy: root.height / 2;
     property <angle> whole: Math.min(data.sweep, 359.9deg);
     property <length> reach: Math.min(root.width, root.height) / 2 * (root.whole / 1rad);
 
     init => {
-        root.shown = root.f;
+        root.to = root.aim.at;
+        root.shown-of = root.aim.reading-of;
     }
-    changed f => {
-        root.gliding = Math.abs(root.f - root.shown) * root.reach > 2phx;
-        root.shown = root.f;
+    changed aim => {
+        root.from = root.shown;
+        root.to = root.aim.at;
+        root.begun = Pages.glide-begins();
+        root.time = data.ring.glide * Math.pow(Math.abs(root.to - root.from), 0.3);
+        root.gliding = root.aim.reading-of != "" && root.aim.reading-of == root.shown-of && root.aim.moves && root.seen && Math.abs(root.to - root.from) * root.reach > 2phx;
+        root.shown-of = root.aim.reading-of;
     }
 
     for part[index] in data.ring.track: RingArc {
@@ -807,6 +820,7 @@ component ElementBody inherits Rectangle {
     if data.kind == 0: RingElement {
         data: root.data;
         fraction: root.fraction;
+        seen: root.seen;
     }
     if data.kind == 1: ChartElement {
         data: root.data;
