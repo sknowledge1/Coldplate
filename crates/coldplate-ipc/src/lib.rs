@@ -56,7 +56,8 @@ pub use play::{
 
 include!(concat!(env!("OUT_DIR"), "/messages.rs"));
 
-pub const PROTOCOL: u32 = 81;
+pub const PROTOCOL: u32 = 82;
+pub const PAGE_RENAME_SINCE: u32 = 82;
 pub const AUTOMATION_VALUES_SINCE: u32 = 81;
 pub const CHANGED_NOTICE_SINCE: u32 = 54;
 pub const SPEED_SCALES_SINCE: u32 = 16;

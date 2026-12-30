@@ -975,6 +975,7 @@ impl Session {
             }
             Request::RemoveGlobalProfile { profile } => self.remove_global_profile(profile, now),
             Request::SetHotkeys { hotkeys } => self.set_hotkeys(hotkeys),
+            Request::RenameOverviewPage { from, to } => self.rename_overview_page(&from, &to),
             Request::PressHotkey { hotkey } => self.press_hotkey(&hotkey, port, now),
             Request::BindHotkeys => {
                 if self.config.play.hotkeys.is_empty() {

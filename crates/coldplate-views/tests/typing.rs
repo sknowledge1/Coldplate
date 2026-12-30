@@ -3,8 +3,8 @@ use std::rc::Rc;
 
 use coldplate_views::{
     App, AppWindow, BlockRow, Choice, D5Display, D5Setup, DeviceView, FanConfig, FanLive,
-    FlowPoint, FlowSetup, ItemRow, MeterAlarm, MeterChart, Numbers, Octo, OtherDevice, Page, Play,
-    Press, PropRow, TypedNumber,
+    FlowPoint, FlowSetup, ItemRow, MeterAlarm, MeterChart, Numbers, Octo, OtherDevice, Page,
+    PageInfo, Pages, Play, Press, PropRow, TypedNumber,
 };
 use i_slint_backend_testing::{ElementHandle, init_no_event_loop};
 use slint::platform::{Key, PointerEventButton, WindowEvent, update_timers_and_animations};
@@ -724,4 +724,44 @@ fn numbers_typed_one_after_another_all_count_on_the_meter() {
         ("flow.point2.rate", "200"),
     ];
     check(&edits, &expected);
+}
+
+#[test]
+fn a_page_name_is_finished_by_enter_or_a_click_elsewhere() {
+    let app = open();
+    let pages = app.global::<Pages>();
+    let page = PageInfo {
+        name: "Loop".into(),
+        unlocked: false,
+    };
+    pages.set_pages(ModelRc::from([page]));
+    pages.set_current(0);
+    let heard = Rc::new(RefCell::new(Vec::new()));
+    let seen = Rc::clone(&heard);
+    pages.on_rename_page(move |name| seen.borrow_mut().push(name.to_string()));
+    let seen = Rc::clone(&heard);
+    pages.on_edit_finished(move || seen.borrow_mut().push("finished".to_owned()));
+    show(&app, Page::OverviewSettings);
+
+    let field = at(&app, "Page name");
+    click(&app, field);
+    type_in(&app, "ab");
+    assert!(!heard.borrow().iter().any(|entry| entry == "finished"));
+    type_in(&app, &SharedString::from(Key::Return));
+    let count = || {
+        heard
+            .borrow()
+            .iter()
+            .filter(|entry| *entry == "finished")
+            .count()
+    };
+    assert_eq!(count(), 1, "{heard:?}");
+
+    type_in(&app, "c");
+    assert_eq!(count(), 1, "{heard:?}");
+    click(&app, LogicalPosition::new(900.0, 800.0));
+    assert_eq!(count(), 2, "{heard:?}");
+    click(&app, field);
+    click(&app, LogicalPosition::new(900.0, 800.0));
+    assert_eq!(count(), 2, "{heard:?}");
 }

@@ -7,8 +7,8 @@ linking cooling to a computer value, read what happens
 ## Virtual sensors and output actions
 
 Blocks run in wiring order. A loop reads the preceding second. Invalid
-arithmetic, like division by zero, gives 0. **Unavailable** means the source
-is missing from the list. A listed one can still lack a reading.
+arithmetic gives 0. **Unavailable**: not in the list. A listed source can still
+lack a reading.
 
 Only the tick saves these settings.
 
@@ -71,11 +71,10 @@ Untested on fans and pumps.
 
 | Block | Behaviour |
 |---|---|
-| Table | Beyond either end use the nearest endpoint. |
 | Peak, lowest, average, trend | Use the last T readings, at least two except for trend, which gives slope per second. |
 | Low pass | Average the middle third after sorting, then close 100 % minus damping of the gap each second. A step can take about T/3 to show. |
 | Rate limit | Takes the first value whole. Zero means at once. |
-| Hysteresis | Starts off. Equal thresholds give 1 at or above the limit. |
+| Hysteresis | Starts off. |
 | On and off delay | The first second counts: 5 follows the change 4 s later. |
 | Input value | Blocks, rules, logs and exports use five decimals. |
 | Memory | Samples while S is positive and, except for lasting memory, on the first second. |
@@ -174,15 +173,16 @@ copies. Changing the server or user name removes the password: enter it again.
 
 ## Overview pages
 
-**There is no undo.** Copy or export a page before deleting or replacing it.
-**Import Page replaces** the whole page, **Import Items** adds. Input values and
-virtual sensors can have other IDs elsewhere: check each source.
+**There is no undo.** Export a page before deleting or replacing it.
+**Import Page replaces** the page, **Import Items** adds. Virtual sensor and
+input IDs can differ elsewhere: check each source.
 
 - Shift+arrow resizes, Enter opens settings, Shift+F10 the menu, Ctrl+D
   duplicates, Delete removes without asking. Outside the selection, arrows and
-  Delete first select only the focused element.
-- Deleting a device's starting page prevents its automatic return. **System** on
-  the device adds another, for the OCTO **Settings**.
+  Delete first select the focused one.
+- Actions follow renamed, uniquely named pages.
+- A deleted starting page does not return. **System** on the device adds
+  another, for the OCTO **Settings**.
 - A `.page` file holds a `ColdplateElement` per item, which other software may
   ignore. One unit is one logical pixel. Drawings lose levels past 32.
 - **Clicks on a desktop page, right-clicks too, can activate icons hidden below
