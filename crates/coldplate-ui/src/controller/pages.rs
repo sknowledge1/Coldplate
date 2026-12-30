@@ -30,10 +30,11 @@ use crate::pages::drawing::{
 };
 use crate::pages::model::{
     AQUAERO_ROWS, ChartRange, ControlFace, DIAL_SWEEP, DeviceUnits, Element, Exchange, Handle,
-    Look, NameLook, NumberLook, PageDef, PagesFile, RingLook, StatisticsPlace, Style, ValueLook,
-    starter_ampinel, starter_aquaero, starter_aquaero4, starter_farbwerk_usb, starter_farbwerk360,
-    starter_flow_meter, starter_high_flow_next, starter_high_flow_next_usb, starter_leakshield,
-    starter_octo, starter_poweradjust3, starter_pump, starter_quadro, whole_degrees,
+    Look, MOST_GRID, NameLook, NumberLook, PageDef, PagesFile, RingLook, StatisticsPlace, Style,
+    ValueLook, starter_ampinel, starter_aquaero, starter_aquaero4, starter_farbwerk_usb,
+    starter_farbwerk360, starter_flow_meter, starter_high_flow_next, starter_high_flow_next_usb,
+    starter_leakshield, starter_octo, starter_poweradjust3, starter_pump, starter_quadro,
+    whole_degrees,
 };
 use crate::pages::palette::Colour;
 use crate::pages::render::{self, FAN_MARGINS, FAN_PLOT, FanCard, Shown};
@@ -243,10 +244,72 @@ impl Nested {
     }
 }
 
+struct PageList {
+    pages: Vec<PageDef>,
+    none: PageDef,
+}
+
+impl PageList {
+    fn labels(&self) -> Vec<String> {
+        let mut labels: Vec<String> = Vec::with_capacity(self.pages.len());
+        for page in &self.pages {
+            let mut label = page.name.clone();
+            let mut number = 2;
+            while labels.contains(&label)
+                || (number > 2 && self.pages.iter().any(|other| other.name == label))
+            {
+                label = format!("{} ({number})", page.name);
+                number += 1;
+            }
+            labels.push(label);
+        }
+        labels
+    }
+}
+
+impl From<Vec<PageDef>> for PageList {
+    fn from(pages: Vec<PageDef>) -> Self {
+        Self {
+            pages,
+            none: PageDef::new("", Vec::new()),
+        }
+    }
+}
+
+impl std::ops::Deref for PageList {
+    type Target = Vec<PageDef>;
+
+    fn deref(&self) -> &Vec<PageDef> {
+        &self.pages
+    }
+}
+
+impl std::ops::DerefMut for PageList {
+    fn deref_mut(&mut self) -> &mut Vec<PageDef> {
+        &mut self.pages
+    }
+}
+
+impl std::ops::Index<usize> for PageList {
+    type Output = PageDef;
+
+    fn index(&self, index: usize) -> &PageDef {
+        self.pages.get(index).unwrap_or(&self.none)
+    }
+}
+
+impl std::ops::IndexMut<usize> for PageList {
+    fn index_mut(&mut self, index: usize) -> &mut PageDef {
+        self.none = PageDef::new("", Vec::new());
+        self.pages.get_mut(index).unwrap_or(&mut self.none)
+    }
+}
+
 pub(super) struct PagesState {
     path: Option<PathBuf>,
     read_at: Option<std::time::SystemTime>,
-    pages: Vec<PageDef>,
+    pages: PageList,
+    place_next: Option<(f32, f32)>,
     starter_pending: bool,
     device_starters: BTreeSet<String>,
     device_codes: HashMap<String, String>,
@@ -264,7 +327,6 @@ pub(super) struct PagesState {
     element_model: Rc<VecModel<PageElement>>,
     property_model: Rc<VecModel<PropRow>>,
     clipboard: Vec<Element>,
-    page_settings: Rc<VecModel<PropRow>>,
     service_takes_values: bool,
     values_sent: Option<Vec<PageValues>>,
 }
@@ -395,21 +457,27 @@ impl PagesState {
                 ),
             })
         });
-        let stored = parsed.and_then(Result::ok).unwrap_or_default();
+        let emptied =
+            matches!(&parsed, Some(Ok(file)) if file.version > 0 && file.pages.is_empty());
+        let mut stored = parsed.and_then(Result::ok).unwrap_or_default();
+        for page in &mut stored.pages {
+            page.unlocked &= page.elements.is_empty();
+        }
         let can_start = can_start && newer_notice.is_none();
-        let starter_pending = can_start && stored.pages.is_empty();
+        let starter_pending = can_start && stored.pages.is_empty() && !emptied;
         let read_at = path
             .as_ref()
             .and_then(|path| fs::metadata(path).and_then(|file| file.modified()).ok());
         let state = Self {
             path,
             read_at,
-            pages: if stored.pages.is_empty() {
+            pages: PageList::from(if stored.pages.is_empty() && !emptied {
                 // i18n: the name the first overview page starts out with
                 vec![PageDef::new(&tr("Page"), Vec::new())]
             } else {
                 stored.pages
-            },
+            }),
+            place_next: None,
             starter_pending,
             device_starters: stored.device_starters,
             device_codes: HashMap::new(),
@@ -427,16 +495,18 @@ impl PagesState {
             element_model: Rc::default(),
             property_model: Rc::default(),
             clipboard: Vec::new(),
-            page_settings: Rc::default(),
             service_takes_values: false,
             values_sent: None,
         };
         pages.set_pages(ModelRc::from(state.page_model.clone()));
-        pages.set_page_settings(ModelRc::from(state.page_settings.clone()));
         pages.set_elements(ModelRc::from(state.element_model.clone()));
         pages.set_properties(ModelRc::from(state.property_model.clone()));
         pages.set_palette(ModelRc::from(Rc::new(VecModel::from(palette()))));
-        pages.set_current(state.opens_on().unwrap_or(0) as i32);
+        pages.set_current(if state.pages.is_empty() {
+            -1
+        } else {
+            state.opens_on().unwrap_or(0) as i32
+        });
         state
     }
 
@@ -472,7 +542,7 @@ impl PagesState {
         if fs::read_to_string(path).is_ok_and(|text| PagesFile::is_newer(&text)) {
             Config::keep_newer_file(path)?;
         }
-        let file = PagesFile::new(self.pages.clone(), self.device_starters.clone());
+        let file = PagesFile::new(self.pages.pages.clone(), self.device_starters.clone());
         let temporary = path.with_extension("json.tmp");
         fs::write(&temporary, serde_json::to_string_pretty(&file)?)?;
         fs::rename(temporary, path)?;
@@ -701,7 +771,7 @@ fn properties(element: &Element, charts: &[String], controls: &[InputControl]) -
             f64::from(element.grid),
             1,
             0,
-            (1.0, 100.0),
+            (1.0, f64::from(MOST_GRID)),
         ),
     ];
     match &element.look {
@@ -1258,7 +1328,7 @@ fn set_property(element: &mut Element, key: &str, text: &str) -> bool {
         ("x", Some(value)) => element.x = element.snapped(value as f32).max(0.0),
         ("y", Some(value)) => element.y = element.snapped(value as f32).max(0.0),
         ("snap", _) => element.snap = on,
-        ("grid", Some(value)) => element.grid = (value as f32).clamp(1.0, 100.0),
+        ("grid", Some(value)) => element.grid = (value as f32).clamp(1.0, MOST_GRID),
         ("w", Some(value)) => element.w = (value as f32).max(element.least().0),
         ("h", Some(value)) => element.h = (value as f32).max(element.least().1),
         ("opacity", Some(value)) => element.opacity = (value as f32 / 100.0).clamp(0.05, 1.0),
@@ -1822,14 +1892,12 @@ impl Controller {
         self.window.upgrade()
     }
 
-    fn current_page(&self) -> usize {
+    pub(super) fn current_page(&self) -> usize {
         let current = self
             .window
             .upgrade()
             .map_or(0, |window| window.global::<Pages>().get_current());
-        usize::try_from(current)
-            .unwrap_or(0)
-            .min(self.pages.pages.len().saturating_sub(1))
+        usize::try_from(current).unwrap_or(usize::MAX)
     }
 
     fn save_pages(&mut self) {
@@ -2399,6 +2467,7 @@ impl Controller {
     }
 
     fn clear_selection(&mut self) {
+        self.pages.place_next = None;
         self.pages.selection.clear();
         if let Some(window) = self.pages_global() {
             window.global::<Pages>().set_picking(false);
@@ -2420,12 +2489,8 @@ impl Controller {
     }
 
     pub(super) fn add_page(&mut self) {
-        let name = (1..)
-            // i18n: the name a new overview page starts out with; {0} is a number
-            .map(|number| trf("Page {0}", &[&number]))
-            .find(|name| self.pages.pages.iter().all(|page| &page.name != name))
-            .expect("there is always an unused number");
-        let mut page = PageDef::new(&name, Vec::new());
+        // i18n: the name a new overview page starts out with
+        let mut page = PageDef::new(&tr("Page"), Vec::new());
         page.unlocked = true;
         self.pages.requested_overview = None;
         self.pages.pages.push(page);
@@ -2440,20 +2505,24 @@ impl Controller {
     }
 
     pub(super) fn delete_page(&mut self) {
-        if self.pages.pages.len() <= 1 {
+        let current = self.current_page();
+        if current >= self.pages.pages.len() {
             return;
         }
-        let current = self.current_page();
+        let on_desktop = self.page_on_desktop();
         self.pages.requested_overview = None;
+        self.pages.invalidate_imports();
         self.pages.pages.remove(current);
         if let Some(window) = self.window.upgrade() {
-            let pages = window.global::<Pages>();
-            pages.set_current(current.min(self.pages.pages.len() - 1) as i32);
+            window.global::<Pages>().set_current(-1);
         }
         self.apply_lock();
         self.clear_selection();
         self.save_pages();
         self.refresh_pages();
+        self.follow_desktop_page(on_desktop, |index| {
+            (index != current).then(|| index - usize::from(index > current))
+        });
     }
 
     pub(super) fn rename_page(&mut self, name: &str) {
@@ -2462,9 +2531,11 @@ impl Controller {
             return;
         }
         let current = self.current_page();
+        let on_desktop = self.page_on_desktop();
         self.pages.pages[current].name = name.chars().take(40).collect();
         self.save_pages();
         self.refresh_pages();
+        self.follow_desktop_page(on_desktop, Some);
     }
 
     pub(super) fn move_page(&mut self, index: i32, by: i32) {
@@ -2478,21 +2549,27 @@ impl Controller {
         else {
             return;
         };
-        let current = self.current_page();
+        let on_desktop = self.page_on_desktop();
         self.pages.requested_overview = None;
         self.pages.pages.swap(from, to);
-        let follows = if current == from {
-            to
-        } else if current == to {
-            from
-        } else {
-            current
+        let follows = |index: usize| {
+            if index == from {
+                to
+            } else if index == to {
+                from
+            } else {
+                index
+            }
         };
         if let Some(window) = self.window.upgrade() {
-            window.global::<Pages>().set_current(follows as i32);
+            let pages = window.global::<Pages>();
+            if let Ok(current) = usize::try_from(pages.get_current()) {
+                pages.set_current(follows(current) as i32);
+            }
         }
         self.save_pages();
         self.refresh_pages();
+        self.follow_desktop_page(on_desktop, |index| Some(follows(index)));
     }
 
     fn fan_source(&self, value: &str) -> bool {
@@ -2560,18 +2637,20 @@ impl Controller {
         };
         let pages = window.global::<Pages>();
         let view = pages.get_view();
-        (element.x, element.y) = free_place(
-            elements,
-            (element.w, element.h),
-            Area {
-                left: view.x,
-                top: view.y,
-                right: view.x + view.width,
-                bottom: view.y + view.height,
-            },
-            view.locked_width,
-            (view.page_width, view.page_height),
-        );
+        (element.x, element.y) = self.pages.place_next.take().unwrap_or_else(|| {
+            free_place(
+                elements,
+                (element.w, element.h),
+                Area {
+                    left: view.x,
+                    top: view.y,
+                    right: view.x + view.width,
+                    bottom: view.y + view.height,
+                },
+                view.locked_width,
+                (view.page_width, view.page_height),
+            )
+        });
         element.grid = self.pages.pages[current].grid;
         self.pages.pages[current].elements.push(element);
         self.pages.selection = vec![self.pages.pages[current].elements.len() - 1];
@@ -2581,6 +2660,7 @@ impl Controller {
     }
 
     pub(super) fn select(&mut self, index: i32, extend: bool) {
+        self.pages.place_next = None;
         let count = self.pages.pages[self.current_page()].elements.len();
         let index = usize::try_from(index).ok().filter(|index| *index < count);
         let selection = &mut self.pages.selection;
@@ -2610,10 +2690,16 @@ impl Controller {
         let Some(leading) = elements.get(lead) else {
             return;
         };
-        let mut shift = (
+        let shift = (
             leading.snapped(leading.x + dx) - leading.x,
             leading.snapped(leading.y + dy) - leading.y,
         );
+        self.shift_selected(shift);
+    }
+
+    fn shift_selected(&mut self, mut shift: (f32, f32)) {
+        let current = self.current_page();
+        let elements = &mut self.pages.pages[current].elements;
         for &index in &self.pages.selection {
             if let Some(element) = elements.get(index) {
                 shift.0 = shift.0.max(-element.x);
@@ -2850,7 +2936,7 @@ impl Controller {
         } else {
             page.elements.clone()
         };
-        if elements.is_empty() {
+        if elements.is_empty() && selected_only {
             return None;
         }
         let name_of = |id: &str| self.value_info(id).map(|info| info.title.clone());
@@ -2921,9 +3007,10 @@ impl Controller {
             grid = Some(imported.page.grid);
             (imported.page.name, imported.page.elements, Some(remarks))
         };
-        if elements.is_empty() {
+        if elements.is_empty() && !replace {
             return Err(tr("The file has no elements in it."));
         }
+        let on_desktop = self.page_on_desktop();
         let current = self.current_page();
         let page = &mut self.pages.pages[current];
         if replace {
@@ -2948,6 +3035,7 @@ impl Controller {
         }
         self.save_pages();
         self.refresh_pages();
+        self.follow_desktop_page(on_desktop, Some);
         Ok(())
     }
 
@@ -2980,11 +3068,15 @@ impl Controller {
 
     pub fn page_name(&self, index: i32) -> Option<String> {
         let index = usize::try_from(index).ok()?;
-        Some(self.pages.pages.get(index)?.name.clone())
+        self.page_labels().into_iter().nth(index)
+    }
+
+    pub(super) fn page_labels(&self) -> Vec<String> {
+        self.pages.pages.labels()
     }
 
     pub fn show_page_named(&mut self, name: &str) -> bool {
-        let found = self.pages.pages.iter().position(|page| page.name == name);
+        let found = self.page_labels().iter().position(|label| label == name);
         if let Some(index) = found {
             self.show_page(index as i32);
         }
@@ -3004,23 +3096,21 @@ impl Controller {
         let Some(stored) = fs::read_to_string(&path)
             .ok()
             .and_then(|text| PagesFile::parse(&text).ok())
-            .filter(|file| !file.pages.is_empty())
         else {
             return;
         };
-        let looked_at = self
-            .pages
-            .pages
-            .get(self.current_page())
-            .map(|page| page.name.clone());
-        self.pages.pages = stored.pages;
+        let current = self.current_page();
+        let looked_at = self.page_labels().into_iter().nth(current);
+        self.pages.pages = stored.pages.into();
         self.pages.device_starters = stored.device_starters;
         self.pages.selection.clear();
         let index = looked_at
-            .and_then(|name| self.pages.pages.iter().position(|page| page.name == name))
-            .unwrap_or(0);
+            .and_then(|name| self.page_labels().iter().position(|label| *label == name))
+            .or_else(|| (current < self.pages.pages.len()).then_some(current));
         if let Some(window) = self.window.upgrade() {
-            window.global::<Pages>().set_current(index as i32);
+            window
+                .global::<Pages>()
+                .set_current(index.map_or(-1, |index| index as i32));
         }
         self.apply_lock();
         self.refresh_pages();

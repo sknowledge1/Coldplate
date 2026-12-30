@@ -8,7 +8,8 @@ use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::values::ValueInfo;
 use slint::{ComponentHandle, VecModel};
 
-use super::{Controller, Data, ItemRow, sync};
+use super::{Controller, Data, sync};
+use crate::ItemRow;
 
 type Drives = BTreeMap<String, Report>;
 

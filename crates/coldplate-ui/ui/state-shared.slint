@@ -316,7 +316,46 @@ export struct ItemRow {
     icon: string,
 }
 
+export struct LogSource {
+    log: bool,
+    checked: bool,
+    open: bool,
+    name: string,
+    detail: string,
+}
+
+export struct CalendarDay {
+    text: string,
+    date: string,
+    ready: bool,
+    chosen: bool,
+}
+
+export struct ClockTime {
+    hour: int,
+    minute: int,
+    second: int,
+}
+
+export struct LogSourceDetail {
+    from-clock: ClockTime,
+    to-clock: ClockTime,
+    name: string,
+    device: string,
+    period: string,
+    count: string,
+    between: bool,
+    latest: string,
+    latest-choice: int,
+    from-date: string,
+    from-time: string,
+    to-date: string,
+    to-time: string,
+}
+
 export struct LogLine {
+    dot-x: length,
+    dot-y: length,
     shown: bool,
     statistics: string,
     name: string,

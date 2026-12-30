@@ -707,7 +707,7 @@ pub fn import(file: &str, known: Known) -> Result<Imported, String> {
             .and_then(|names| known.value(kind, names))
     };
     if let Some(grid) = number(root, "GridSize").filter(|grid| *grid >= 1.0) {
-        imported.page.grid = grid.min(100.0) as f32;
+        imported.page.grid = grid.min(f64::from(super::model::MOST_GRID)) as f32;
     }
 
     let mut placed: Vec<(f64, usize, Element)> = Vec::new();
@@ -848,14 +848,14 @@ pub fn import(file: &str, known: Known) -> Result<Imported, String> {
             number(item, "Opacity").map_or(1.0, |opacity| opacity.clamp(0.0, 1.0) as f32);
         element.snap = flag(item, "SnapToGrid").unwrap_or(true);
         if let Some(grid) = number(item, "GridSize").filter(|grid| *grid >= 1.0) {
-            element.grid = grid.min(100.0) as f32;
+            element.grid = grid.min(f64::from(super::model::MOST_GRID)) as f32;
         }
         element.settle();
         placed.push((z_order, order, element));
     }
     placed.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
     imported.page.elements = placed.into_iter().map(|(_, _, element)| element).collect();
-    if imported.page.elements.is_empty() {
+    if imported.page.elements.is_empty() && imported.skipped > 0 {
         return Err(tr(
             "The page file has nothing on it that Coldplate can show.",
         ));
