@@ -122,6 +122,10 @@ enum Request {
     SetHotkeys {
         hotkeys: Vec<Hotkey>,
     },
+    RenameOverviewPage {
+        from: String,
+        to: String,
+    },
     PressHotkey {
         hotkey: String,
     },

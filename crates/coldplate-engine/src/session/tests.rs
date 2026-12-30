@@ -45,6 +45,7 @@ mod poweradjust;
 mod quieter;
 mod recovery;
 mod removal;
+mod renamed_page;
 mod requests;
 mod restarts;
 mod sampling;

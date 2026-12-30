@@ -1457,6 +1457,13 @@ fn main() -> Result<(), slint::PlatformError> {
             if remembers && let Some(window) = window.upgrade() {
                 placement::remember(window.window());
             }
+            CONTROLLER.with(|slot| {
+                if let Some(controller) = slot.borrow().as_ref()
+                    && let Ok(mut controller) = controller.try_borrow_mut()
+                {
+                    controller.edit_finished();
+                }
+            });
             let _ = slint::quit_event_loop();
             slint::CloseRequestResponse::HideWindow
         }
