@@ -33,6 +33,8 @@ pub(super) fn wider_than_before(request: &Request) -> bool {
                 && !action.action.data().is_empty();
             listed || !action.message.is_empty() || wider(&action.graph)
         }),
+        Request::SetExports { exports, .. } => exports.iter().any(|export| !export.layout.is_own()),
+        Request::ExportChart { .. } => true,
         _ => false,
     }
 }

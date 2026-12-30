@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
-use std::{fs, io};
 
 pub use coldplate_device::octo::Error as DeviceError;
 use coldplate_ipc::folders::Folders;
@@ -242,7 +242,7 @@ pub struct Session {
     put_backs: VecDeque<Instant>,
     forget_until: Option<Instant>,
     foreign_noted: Option<Instant>,
-    exporting: Vec<(std::path::PathBuf, std::thread::JoinHandle<io::Result<()>>)>,
+    exporting: Vec<requests::Running>,
     reads: LogReads,
     web: asks::WebState,
     mark: Option<String>,
@@ -755,9 +755,9 @@ impl Session {
         if !self.exporting.is_empty() {
             let message = crate::storage::late(self.exporting.len());
             self.note(&message);
-            for (path, _) in self.exporting.drain(..) {
+            for export in self.exporting.drain(..) {
                 events.push(Event::LogExported {
-                    path,
+                    path: export.give_up(),
                     problem: Some(message.clone()),
                 });
             }
@@ -1152,12 +1152,13 @@ impl Session {
     fn exports_done(&mut self) -> Vec<Event> {
         let mut events = Vec::new();
         let mut running = Vec::new();
-        for (path, thread) in std::mem::take(&mut self.exporting) {
-            if !thread.is_finished() {
-                running.push((path, thread));
+        for export in std::mem::take(&mut self.exporting) {
+            if !export.thread.is_finished() {
+                running.push(export);
                 continue;
             }
-            let problem = match thread.join() {
+            let path = export.path;
+            let problem = match export.thread.join() {
                 Ok(Ok(())) => None,
                 Ok(Err(error)) => Some(error.to_string()),
                 // i18n: why the readings of a value could not be written to a file

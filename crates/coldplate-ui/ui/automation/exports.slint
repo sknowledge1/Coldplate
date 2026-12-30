@@ -56,6 +56,24 @@ export component ExportPage inherits Rectangle {
                     }
                 }
             }
+            layout-row := Rectangle {
+                height: 25px;
+                CardLabel {
+                    x: 0px;
+                    // i18n: how the columns, names and times of an exported file are written
+                    text: @tr("File layout");
+                }
+                Picker {
+                    x: CardColumns.fields(layout-row.width);
+                    width: 300px;
+                    label: @tr("File layout");
+                    choices: Data.file-layouts;
+                    choice: card.layout;
+                    chosen(layout) => {
+                        Data.set-export-setting(index, "layout", "\{layout}");
+                    }
+                }
+            }
             SelectableText {
                 min-height: 32px;
                 text: card.about;

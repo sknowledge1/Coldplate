@@ -19,6 +19,7 @@ mod logchart;
 mod motion;
 mod pages;
 mod placement;
+mod region;
 mod screenshot;
 mod shortcuts;
 mod snapshot;
