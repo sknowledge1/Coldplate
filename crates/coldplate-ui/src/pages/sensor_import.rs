@@ -2,7 +2,7 @@ use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 
 use coldplate_ipc::graph::{
-    Block, Graph, Input, Kind, LONGEST_SPAN, MOST_BLOCKS, Missing, Rounding,
+    Block, Graph, Input, Kind, LONGEST_DELAY, LONGEST_SPAN, MOST_BLOCKS, Missing, Rounding,
 };
 use coldplate_ipc::i18n::{tr, trf, trn};
 use coldplate_ipc::values::held_unit;
@@ -271,8 +271,8 @@ fn kind_of(element: &str, parameters: &Parameters) -> Option<(Kind, bool)> {
         "GeneratorCount" => Kind::Counter,
         "Comment" => Kind::Comment {
             text: cut(parameters.words("comment"), 1000, 2000),
-            width: parameters.number("width", 180.0).clamp(60.0, 800.0) as f32,
-            height: parameters.number("height", 60.0).clamp(30.0, 600.0) as f32,
+            width: parameters.number("width", 180.0).clamp(50.0, 2000.0) as f32,
+            height: parameters.number("height", 60.0).clamp(30.0, 1000.0) as f32,
         },
         "Sum" => Kind::Add,
         "Subtract" => Kind::Subtract,
@@ -336,10 +336,10 @@ fn kind_of(element: &str, parameters: &Parameters) -> Option<(Kind, bool)> {
         "Memory" => Kind::Storage,
         "Trigger" => Kind::Trigger,
         "DelayOn" => Kind::OnDelay {
-            seconds: parameters.whole("delay", 1.0, 0.0, f64::from(LONGEST_SPAN)),
+            seconds: parameters.whole("delay", 1.0, 0.0, f64::from(LONGEST_DELAY)),
         },
         "DelayOff" => Kind::OffDelay {
-            seconds: parameters.whole("delay", 1.0, 0.0, f64::from(LONGEST_SPAN)),
+            seconds: parameters.whole("delay", 1.0, 0.0, f64::from(LONGEST_DELAY)),
         },
         _ => return None,
     };

@@ -826,6 +826,7 @@ mod tests {
             time: 10,
             report: None,
             units: vec![(1, Unit::Millibar), (16, Unit::Rpm)],
+            fine: Default::default(),
             host: vec![Some(5)],
         };
         let older = || OlderSample {

@@ -968,6 +968,7 @@ mod tests {
             report: Some(hex::encode(&status.to_report())),
             units: Vec::new(),
             host: Vec::new(),
+            fine: Default::default(),
         }));
         let names = [tr("Power of all fans"), tr("Supply voltage")];
         assert_eq!(seen.topic("sensors")["totals"], json!(names));

@@ -207,6 +207,7 @@ pub struct Session {
     automatic: exports::Automatic,
     runtime: Runtime,
     input_values: Vec<f64>,
+    fine_inputs: BTreeMap<String, i64>,
     virtual_last: Vec<Option<i64>>,
     reading: (Option<Status>, Vec<Option<i64>>),
     active_profile: u8,
@@ -536,6 +537,7 @@ impl Session {
             prune_at: 0,
             automatic: exports::Automatic::default(),
             input_values: start.input_values,
+            fine_inputs: BTreeMap::new(),
             active_profile: start.active_profile,
             pending_profiles: HashSet::new(),
             start_profile: start.start_profile,
@@ -1270,7 +1272,7 @@ impl Session {
                 && input.maximum.is_finite()
                 && input.startup.is_finite()
                 && input.minimum < input.maximum
-                && input.decimals <= 4;
+                && input.decimals <= coldplate_ipc::play::MOST_DECIMALS;
             let controls_ok = input.controls.len() <= MOST_CONTROLS
                 && input.controls.iter().enumerate().all(|(place, control)| {
                     is_id(&control.id)

@@ -206,8 +206,8 @@ impl Controller {
             "override" => self
                 .override_picking()
                 .is_some_and(|part| self.override_can_follow(part, id)),
-            "log" => true,
-            _ => self.host_id(id).is_some(),
+            sensor if sensor.parse::<usize>().is_ok() => self.host_id(id).is_some(),
+            _ => true,
         }
     }
 
@@ -228,6 +228,7 @@ impl Controller {
                     .map(|index| self.data.logs[index].log.id.clone());
                 self.log_sources()
             }
+            "output" => self.form_data(),
             "override" => self.override_followed().into_iter().collect(),
             sensor => sensor
                 .parse::<usize>()

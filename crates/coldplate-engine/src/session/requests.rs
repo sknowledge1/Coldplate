@@ -114,14 +114,18 @@ impl Session {
                     text,
                     seconds,
                     sound,
-                } => short(&[title, text, sound]) && *seconds <= 86_400,
+                    data,
+                } => short(&[title, text, sound]) && *seconds <= 86_400 && data_ok(data),
                 Action::Notification {
                     title,
                     text,
                     seconds,
                     sound,
-                } => short(&[title, text, sound]) && *seconds <= 86_400,
-                Action::Log { text } | Action::Journal { text } => short(&[text]),
+                    data,
+                } => short(&[title, text, sound]) && *seconds <= 86_400 && data_ok(data),
+                Action::Log { text, data } | Action::Journal { text, data } => {
+                    short(&[text]) && data_ok(data)
+                }
                 Action::SetInput {
                     input,
                     value,
