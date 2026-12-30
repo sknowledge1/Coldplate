@@ -569,6 +569,9 @@ pub struct LogSeries {
     pub values: Vec<Option<f32>>,
     #[serde(default)]
     pub rows: Vec<bool>,
+    /// Minimum, maximum and mean of the original readings in the requested range.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub statistics: Option<[f64; 3]>,
 }
 
 fn one() -> f64 {
