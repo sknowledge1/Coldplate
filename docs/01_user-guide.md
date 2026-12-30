@@ -204,8 +204,8 @@ submit it. Check it first.
 
 - A follower takes its leader's output and ignores its own limits and override.
   Choosing **Follow** in the window or browser copies limits, even onto a pump.
-- Another source for a software sensor drops multiplier and offset. Fans and pumps
-  following it react at once, without asking.
+- Another software sensor source drops multiplier and offset. Fans and pumps
+  following it can react at once, without a question.
 - After the OCTO starts, a curve counts as 0 % until its source reaches the
   startup temperature. An output can draw up to 25 W.
 - On a power preset an override's input offset also changes the output.
