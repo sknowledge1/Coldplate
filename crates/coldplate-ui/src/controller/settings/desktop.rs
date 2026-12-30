@@ -110,8 +110,8 @@ impl Controller {
     }
 
     fn page_gone(&mut self, page: &str) {
+        // i18n: an action or the desktop should show an overview page that was deleted or renamed; {0} is its name
         self.problem(&trf(
-            // i18n: an action or the desktop should show an overview page that was deleted or renamed; {0} is its name
             "The overview page “{0}” is no longer there.",
             &[&page],
         ));

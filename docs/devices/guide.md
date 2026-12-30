@@ -1,7 +1,8 @@
 # Before you change a device
 
-Warnings and limits the window cannot settle for you. Except on the OCTO and, for software sensors,
-one aquaero 6 PRO, **no change was ever tried on real hardware**. See [what was tested](../../TESTED.md).
+Warnings and limits the window cannot settle for you. Except on the OCTO and, for software sensors
+and curve points, one aquaero 6 PRO, **no change was tried on real hardware**.
+See [the tests](../../TESTED.md).
 
 - After a change on the device itself, or an unconfirmed one, choose **Read Again** and check cooling
   first. An unconfirmed change may persist after a restart.
@@ -15,7 +16,7 @@ one aquaero 6 PRO, **no change was ever tried on real hardware**. See [what was 
 
 ## aquaero 5 and 6
 
-[Protocol and tests](aquaero-protocol.md). Tried on hardware: software sensors only, on firmware 2104.
+[Protocol](aquaero-protocol.md). Tried on firmware 2104: software sensors, by one report curve points.
 
 - Change only outputs wired to fans. **Leave pumps and relays alone.** Check wiring and limits of each
   fan. DC can stop a PWM fan or pump, and low power can stall a fan.
