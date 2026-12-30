@@ -533,8 +533,12 @@ component Limits inherits VerticalLayout {
         if root.editing: RangeSlider {
             low: root.fan.min-power;
             high: root.fan.max-power;
-            low-edited(value) => { App.edit-setup(App.other-fan, "minimum-power", value); }
-            high-edited(value) => { App.edit-setup(App.other-fan, "maximum-power", value); }
+            scope: App.setup-session * 100 + App.other-fan * 20;
+            edited(low, high) => {
+                if high > root.fan.max-power { App.edit-setup(App.other-fan, "maximum-power", high); }
+                if low != root.fan.min-power { App.edit-setup(App.other-fan, "minimum-power", low); }
+                if high < root.fan.max-power { App.edit-setup(App.other-fan, "maximum-power", high); }
+            }
         }
         if !root.editing: Rectangle { }
         ControllerInput {
