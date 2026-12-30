@@ -1,10 +1,10 @@
 import { Theme, Card } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
 import { Button, FieldExit, FocusRing, KeyFocus, SelectableText } from "widgets.slint";
-import { PropList } from "props.slint";
 import { PageElement, Pages, Data } from "state.slint";
 import { GlyphButton } from "automation/parts.slint";
 import { AddElement } from "overview-add.slint";
+import { ElementSettings } from "overview-element.slint";
 import { SourcePanel } from "source-panel.slint";
 import { ElementView } from "elements.slint";
 
@@ -171,14 +171,12 @@ export component OverviewPage inherits Rectangle {
 
     property <float> swing: (1 - Math.cos(root.phase * 360deg)) / 2;
     property <bool> arranging: Pages.editing && !root.shown-on-desktop;
-    property <length> panel-width: root.arranging && Pages.settings-open ? 400px : 0px;
     property <bool> with-bars: !root.desktop-mode && !root.shown-on-desktop;
-    property <length> free-width: root.width - root.panel-width;
     property <bool> filled: Pages.elements.length > 0;
     property <length> page-right: root.arranging && root.filled ? Math.max(Pages.right-edge + root.plus-room, root.editing-width) : Pages.right-edge;
     property <length> page-bottom: Math.max(Pages.bottom-edge, root.arranging && root.filled ? root.editing-height : 0px);
-    property <bool> bar-below: root.with-bars && (root.page-right > root.free-width || (root.page-bottom > root.height && root.page-right > root.free-width - root.bar-height));
-    property <bool> bar-beside: root.with-bars && (root.page-bottom > root.height || (root.page-right > root.free-width && root.page-bottom > root.height - root.bar-height));
+    property <bool> bar-below: root.with-bars && (root.page-right > root.width || (root.page-bottom > root.height && root.page-right > root.width - root.bar-height));
+    property <bool> bar-beside: root.with-bars && (root.page-bottom > root.height || (root.page-right > root.width && root.page-bottom > root.height - root.bar-height));
     property <int> page-index: Pages.current;
     changed page-index => {
         canvas.content-x = 0px;
@@ -199,15 +197,23 @@ export component OverviewPage inherits Rectangle {
     changed page-bottom => { root.stay-inside(); }
     changed width => { root.stay-inside(); }
     changed height => { root.stay-inside(); }
+    property <bool> settings-open: Pages.settings-open;
+    property <bool> settings-on-left;
+    changed settings-open => {
+        if self.settings-open {
+            if Pages.selected-count == 1 {
+                root.reveal(Pages.elements[Pages.selected]);
+                root.settings-on-left = root.absolute-position.x + canvas.content-x + Pages.elements[Pages.selected].x + Pages.elements[Pages.selected].w / 2 > (root.absolute-position.x + root.width) / 2;
+            }
+            settings-popup.show();
+        } else {
+            settings-popup.close();
+            keys.focus();
+        }
+    }
     property <int> added: Pages.added;
     changed added => {
         root.reveal(Pages.elements[Pages.selected]);
-    }
-    property <bool> settings-open: root.arranging && Pages.settings-open;
-    changed settings-open => {
-        if self.settings-open && Pages.selected-count == 1 {
-            root.reveal(Pages.elements[Pages.selected]);
-        }
     }
     property <length> bar-height: 16px;
     property <length> plus-room: 60px;
@@ -229,14 +235,14 @@ export component OverviewPage inherits Rectangle {
     function open-menu(x: length, y: length, on-element: bool, by-keys: bool) {
         root.menu-by-keys = by-keys;
         root.menu-on-element = on-element;
-        root.menu-x = Math.max(0px, Math.min(x, root.width - root.panel-width - 210px));
+        root.menu-x = Math.max(0px, Math.min(x, root.width - 210px));
         root.menu-y = Math.max(0px, Math.min(y, root.height - root.menu-height - 10px));
         root.menu-open = true;
     }
 
     Rectangle {
         x: 0px;
-        width: parent.width - root.panel-width;
+        width: parent.width;
         background: root.shown-on-desktop ? Theme.window : Card.ground;
     }
 
@@ -264,7 +270,7 @@ export component OverviewPage inherits Rectangle {
             return reject;
         }
         if event.text == Key.Return && Pages.selected-count == 1 && !event.modifiers.control && !event.modifiers.shift {
-            Pages.settings-open = true;
+            Pages.open-settings();
             return accept;
         }
         if event.text == Key.Delete {
@@ -305,7 +311,7 @@ export component OverviewPage inherits Rectangle {
 
     keys := FocusScope {
         x: 0px;
-        width: parent.width - root.panel-width;
+        width: parent.width;
         focus-on-tab-navigation: root.arranging;
         key-pressed(event) => {
             root.arrange-key(event)
@@ -315,7 +321,7 @@ export component OverviewPage inherits Rectangle {
     canvas := Flickable {
         x: 0px;
         y: 0px;
-        width: root.free-width - (root.bar-beside ? root.bar-height : 0px);
+        width: root.width - (root.bar-beside ? root.bar-height : 0px);
         height: parent.height - (root.bar-below ? root.bar-height : 0px);
         visible: !root.shown-on-desktop;
         interactive: false;
@@ -396,7 +402,7 @@ export component OverviewPage inherits Rectangle {
                     key-pressed(event) => {
                         if event.text == " " || event.text == Key.Return {
                             if event.text == Key.Return && element.selected && Pages.selected-count == 1 && !event.modifiers.control && !event.modifiers.shift {
-                                Pages.settings-open = true;
+                                Pages.open-settings();
                             } else {
                                 Pages.select(index, event.modifiers.control || event.modifiers.shift);
                             }
@@ -454,7 +460,7 @@ export component OverviewPage inherits Rectangle {
                     }
                     double-clicked => {
                         Pages.select(index, false);
-                        Pages.settings-open = true;
+                        Pages.open-settings();
                     }
                     moved => {
                         if self.pressed && !root.menu-open && !exit.leaving {
@@ -685,7 +691,7 @@ export component OverviewPage inherits Rectangle {
     if Pages.notice != "": Rectangle {
         x: 20px;
         y: 12px;
-        width: Math.min(parent.width - root.panel-width - 40px, 900px);
+        width: Math.min(parent.width - 40px, 900px);
         height: notice-text.preferred-height + 16px;
         border-radius: 4px;
         background: Theme.toast;
@@ -802,7 +808,7 @@ export component OverviewPage inherits Rectangle {
                     enabled: Pages.selected-count == 1;
                     chosen => {
                         root.menu-open = false;
-                        Pages.settings-open = true;
+                        Pages.open-settings();
                     }
                 }
 
@@ -944,147 +950,6 @@ export component OverviewPage inherits Rectangle {
         }
     }
 
-    if root.arranging && Pages.settings-open: Rectangle {
-        x: parent.width - root.panel-width;
-        width: root.panel-width;
-        background: Theme.panel;
-        TouchArea { }
-
-        if Pages.selected-count > 0: VerticalLayout {
-            padding: 12px;
-            spacing: 8px;
-            HorizontalLayout {
-                SelectableText {
-                    // i18n: how many elements of an overview page are selected; shown for two or more
-                    text: Pages.selected-count > 1 ? @tr("{n} element" | "{n} elements" % Pages.selected-count) : Pages.selected-kind;
-                    font-size: 15px;
-                    color: Theme.text;
-                    vertical-alignment: center;
-                }
-
-                close-settings := Button {
-                    text: @tr("Back to the Page");
-                    clicked => {
-                        Pages.settings-open = false;
-                        keys.focus();
-                    }
-                }
-            }
-
-            HorizontalLayout {
-                alignment: start;
-                spacing: 6px;
-                duplicate-button := Button {
-                    text: @tr("Duplicate");
-                    clicked => {
-                        Pages.duplicate-selected();
-                    }
-                }
-
-                copy-button := Button {
-                    text: @tr("Copy");
-                    clicked => {
-                        Pages.copy-selected();
-                    }
-                }
-
-                remove-button := Button {
-                    text: @tr("Delete");
-                    clicked => {
-                        Pages.delete-selected();
-                    }
-                }
-            }
-
-            HorizontalLayout {
-                alignment: start;
-                spacing: 6px;
-                front-button := Button {
-                    text: @tr("To Front");
-                    clicked => {
-                        Pages.raise-selected();
-                    }
-                }
-
-                back-button := Button {
-                    text: @tr("To Back");
-                    clicked => {
-                        Pages.lower-selected();
-                    }
-                }
-            }
-
-            HorizontalLayout {
-                alignment: start;
-                spacing: 6px;
-                layer-up-button := Button {
-                    text: @tr("Up One Layer");
-                    clicked => {
-                        Pages.layer-selected(true);
-                    }
-                }
-
-                layer-down-button := Button {
-                    text: @tr("Down One Layer");
-                    clicked => {
-                        Pages.layer-selected(false);
-                    }
-                }
-            }
-
-            if Pages.selected-bound && Pages.selected-count == 1: HorizontalLayout {
-                spacing: 8px;
-                height: 25px;
-                SelectableText {
-                    // i18n: label; the name of the value the selected element shows follows it
-                    text: @tr("Shows");
-                    font-size: 12px;
-                    color: Theme.text;
-                    vertical-alignment: center;
-                }
-
-                Text {
-                    text: Pages.selected-value;
-                    font-size: 12px;
-                    color: Theme.text-dim;
-                    vertical-alignment: center;
-                    overflow: elide;
-                    horizontal-stretch: 1;
-                }
-
-                pick-value := Button {
-                    text: @tr("Change…");
-                    clicked => {
-                        source-popup.show();
-                    }
-                }
-            }
-
-            Rectangle {
-                height: 1px;
-                background: Theme.line;
-            }
-
-            if Pages.selected-count == 1: PropList {
-                settings: Pages.properties;
-                set(key, value) => {
-                    if key == "choose-picture" {
-                        Pages.choose-picture();
-                    } else {
-                        Pages.set-property(key, value);
-                    }
-                }
-            }
-            if Pages.selected-count > 1: SelectableText {
-                text: @tr("Drag to move them together, or use the arrow keys. Settings are shown for one element at a time.");
-                font-size: 12px;
-                color: Theme.text-dim;
-                wrap: word-wrap;
-                vertical-alignment: top;
-            }
-        }
-    }
-
     add-popup := PopupWindow {
         x: -root.absolute-position.x;
         y: 0px;
@@ -1098,6 +963,18 @@ export component OverviewPage inherits Rectangle {
                 add-popup.close();
                 keys.focus();
             }
+        }
+    }
+
+    settings-popup := PopupWindow {
+        x: -root.absolute-position.x;
+        y: 0px;
+        width: root.absolute-position.x + root.width;
+        height: root.height;
+        close-policy: no-auto-close;
+        forward-focus: element-settings;
+        element-settings := ElementSettings {
+            on-left: root.settings-on-left;
         }
     }
 

@@ -29,6 +29,7 @@ fn a_virtual_sensor_on_a_source_set_to_no_value_sends_nothing_while_it_is_missin
         handle(
             &mut f,
             Request::SetVirtualSensors {
+                protocol: PROTOCOL,
                 sensors: vec![sensor],
             },
         );
@@ -76,6 +77,7 @@ fn a_virtual_sensor_on_a_source_set_to_no_value_sends_nothing_while_it_is_missin
     handle(
         &mut f,
         Request::SetVirtualSensors {
+            protocol: PROTOCOL,
             sensors: vec![sensor],
         },
     );
@@ -796,6 +798,7 @@ fn switching_off_inputs_or_virtual_sensors_clears_only_their_software_sensor_slo
     handle(
         &mut f,
         Request::SetVirtualSensors {
+            protocol: PROTOCOL,
             sensors: vec![sensor],
         },
     );
@@ -997,7 +1000,14 @@ fn a_new_virtual_sensor_does_not_start_with_the_memory_of_a_deleted_one() {
     };
     let set = |f: &mut Fixture, ids: &[&str]| {
         let sensors = ids.iter().map(|id| sensor(id)).collect();
-        let reply = handle(f, Request::SetVirtualSensors { sensors }).reply;
+        let reply = handle(
+            f,
+            Request::SetVirtualSensors {
+                sensors,
+                protocol: PROTOCOL,
+            },
+        )
+        .reply;
         assert_eq!(reply.last(), Some(&Event::Done));
     };
     let at = |f: &mut Fixture, time, cpu| {
@@ -1095,7 +1105,13 @@ fn an_input_value_compares_as_typed_and_one_sample_holds_one_value_of_it() {
         graph: graph_of(vec![same, reading(3, "host/input/boost"), typed]),
     };
     let sensors = vec![sensor];
-    handle(&mut f, Request::SetVirtualSensors { sensors });
+    handle(
+        &mut f,
+        Request::SetVirtualSensors {
+            sensors,
+            protocol: PROTOCOL,
+        },
+    );
     for (time, decimals) in [(1, 1), (2, 2), (3, 5)] {
         let mut input = boost();
         input.decimals = decimals;
@@ -1127,7 +1143,14 @@ fn an_input_value_compares_as_typed_and_one_sample_holds_one_value_of_it() {
     };
     let actions = vec![action];
     assert_eq!(
-        handle(&mut f, Request::SetActions { actions }).reply,
+        handle(
+            &mut f,
+            Request::SetActions {
+                actions,
+                protocol: PROTOCOL
+            }
+        )
+        .reply,
         [Event::Done]
     );
     let mut seen = Vec::new();
@@ -1251,6 +1274,7 @@ fn a_held_reading_never_reaches_a_controller_with_the_unit_of_the_next_source() 
     handle(
         &mut f,
         Request::SetVirtualSensors {
+            protocol: PROTOCOL,
             sensors: vec![copy],
         },
     );
@@ -1382,6 +1406,7 @@ fn a_whole_number_has_a_unit_only_after_its_own_source_sent_it() {
     handle(
         &mut f,
         Request::SetVirtualSensors {
+            protocol: PROTOCOL,
             sensors: vec![
                 sensor("count", Unit::Number),
                 sensor("pressure", Unit::Millibar),
