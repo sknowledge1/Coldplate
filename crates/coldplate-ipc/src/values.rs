@@ -1,15 +1,17 @@
 use coldplate_proto::octo::{Fan, NameSlot, Names, SoftwareSensor, Status, TemperatureSensor};
 
 use crate::i18n::{tr, tr_static, trc_static, trf};
-use crate::{HostSensorInfo, Unit};
+use crate::{HostSensorInfo, Sample, Unit};
 
 pub const STATE_PREFIX: &str = "state/";
 pub const NO_VALUE: &str = "- - -";
+pub const WHOLE_NUMBER: u8 = 0;
+const NAMED_NUMBER: u8 = 0x80;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
     Temperature(TemperatureSensor),
-    Software(SoftwareSensor, u8),
+    Software(SoftwareSensor, Option<u8>),
     Flow,
     Supply,
     TotalPower,
@@ -109,8 +111,8 @@ impl Source {
         }
         if let Some(number) = rest.strip_prefix("soft") {
             let sensor = SoftwareSensor::from_number(number.parse().ok()?)?;
-            let places = feeding_unit(sensor, host, fed_by).map_or(2, places_sent);
-            return Some(Self::Software(sensor, places));
+            let code = feeding_unit(sensor, host, fed_by).map(unit_code);
+            return Some(Self::Software(sensor, code));
         }
         let (fan, key) = rest.strip_prefix("fan")?.split_once('/')?;
         let fan = Fan::from_number(fan.parse().ok()?)?;
@@ -149,9 +151,13 @@ impl Source {
         let status = status?;
         Some(match self {
             Self::Temperature(sensor) => f64::from(status.temperatures[sensor.index()]?.0) / 100.0,
-            Self::Software(sensor, places) => {
+            Self::Software(sensor, expected) => {
+                let code = status.software_units[sensor.index()];
+                if expected.is_some_and(|expected| expected != code) {
+                    return None;
+                }
                 f64::from(status.software_sensors[sensor.index()]?.0)
-                    / 10f64.powi(i32::from(places))
+                    / 10f64.powi(i32::from(places_held(code)))
             }
             Self::Flow => f64::from(status.flow_decilitres_per_hour) / 10.0,
             Self::Supply => f64::from(status.supply_centivolts) / 100.0,
@@ -219,6 +225,53 @@ pub fn places_sent(unit: Unit) -> u8 {
         1
     } else {
         0
+    }
+}
+
+pub fn code_sent(unit: Unit) -> u8 {
+    match held_unit(unit) {
+        Unit::Celsius => 3,
+        Unit::Rpm => 4,
+        Unit::Percent => 5,
+        Unit::LitrePerHour => 6,
+        Unit::Watt => 7,
+        _ => WHOLE_NUMBER,
+    }
+}
+
+pub fn places_held(code: u8) -> u8 {
+    match code {
+        2 | 3 | 5 => 2,
+        1 | 6 | 8 => 1,
+        _ => 0,
+    }
+}
+
+pub fn unit_code(unit: Unit) -> u8 {
+    match code_sent(unit) {
+        WHOLE_NUMBER => NAMED_NUMBER | unit as u8,
+        code => code,
+    }
+}
+
+pub fn unit_held(code: u8) -> Option<Unit> {
+    match code {
+        3 => Some(Unit::Celsius),
+        4 => Some(Unit::Rpm),
+        5 => Some(Unit::Percent),
+        6 => Some(Unit::LitrePerHour),
+        7 => Some(Unit::Watt),
+        _ => Unit::ALL
+            .into_iter()
+            .find(|unit| NAMED_NUMBER | *unit as u8 == code),
+    }
+}
+
+pub fn settle_units(status: &mut Status, sample: &Sample) {
+    for (number, unit) in &sample.units {
+        if let Some(sensor) = SoftwareSensor::from_number(*number) {
+            status.software_units[sensor.index()] = unit_code(*unit);
+        }
     }
 }
 
@@ -460,9 +513,17 @@ pub fn host_text(hundredths: Option<i64>, unit: Unit) -> String {
     format!("{number} {}", unit.symbol()).trim_end().to_string()
 }
 
-pub fn fed_text(raw: i16, unit: Unit) -> String {
-    let places = u32::from(places_sent(unit));
-    host_text(Some(i64::from(raw) * 10_i64.pow(2 - places)), unit)
+pub fn held_text(raw: i16, code: u8) -> String {
+    let places = places_held(code);
+    if let Some(unit) = unit_held(code) {
+        return host_text(
+            Some(i64::from(raw) * 10_i64.pow(2 - u32::from(places))),
+            unit,
+        );
+    }
+    let number = f64::from(raw) / 10f64.powi(i32::from(places));
+    let symbol = if code == 8 { " µS/cm" } else { "" };
+    format!("{number:.*}{symbol}", usize::from(places))
 }
 
 fn aquaero4_level(id: &str, unit: Unit) -> bool {
@@ -716,8 +777,85 @@ mod tests {
         ] {
             let raw = (fed * 10_f64.powi(places_sent(unit).into())) as i16;
             let hundredths = (fed * 100.0) as i64;
-            assert_eq!(fed_text(raw, unit), host_text(Some(hundredths), unit));
+            assert_eq!(
+                held_text(raw, unit_code(unit)),
+                host_text(Some(hundredths), unit)
+            );
         }
-        assert_eq!(fed_text(1505, Unit::LitrePerHour), "150.5 l/h");
+        assert_eq!(held_text(1505, 6), "150.5 l/h");
+    }
+
+    #[test]
+    fn a_held_reading_keeps_the_unit_the_device_reports_with_it() {
+        assert_eq!(held_text(1590, 4), "1590 rpm");
+        assert_eq!(held_text(5341, 3), "53.4 °C");
+        assert_eq!(held_text(1234, 5), "12.3 %");
+        assert_eq!(held_text(5342, 6), "534.2 l/h");
+        assert_eq!(held_text(45, 7), "45.0 W");
+        assert_eq!(held_text(123, 8), "12.3 µS/cm");
+        assert_eq!(held_text(1013, 0), "1013");
+        assert_eq!(held_text(1013, 99), "1013");
+        for unit in Unit::ALL {
+            assert_eq!(unit_held(unit_code(unit)), Some(held_unit(unit)));
+        }
+    }
+
+    #[test]
+    fn a_window_and_a_service_of_other_versions_read_each_others_samples() {
+        use crate::{Event, MOST_EVENT_LINE, read_message, write_message};
+
+        #[derive(Debug, PartialEq, serde::Deserialize)]
+        #[serde(
+            tag = "type",
+            rename_all = "kebab-case",
+            rename_all_fields = "kebab-case"
+        )]
+        enum Older {
+            Sample(OlderSample),
+            History { samples: Vec<OlderSample> },
+        }
+        #[derive(Debug, PartialEq, serde::Deserialize)]
+        struct OlderSample {
+            time: u64,
+            report: Option<String>,
+            host: Vec<Option<i64>>,
+        }
+
+        let sample = Sample {
+            octo_save_pending: false,
+            time: 10,
+            report: None,
+            units: vec![(1, Unit::Millibar), (16, Unit::Rpm)],
+            fine: Default::default(),
+            host: vec![Some(5)],
+        };
+        let older = || OlderSample {
+            time: 10,
+            report: None,
+            host: vec![Some(5)],
+        };
+        let history = Event::History {
+            samples: vec![sample.clone()],
+        };
+        for (event, expected) in [
+            (Event::Sample(sample), Older::Sample(older())),
+            (
+                history,
+                Older::History {
+                    samples: vec![older()],
+                },
+            ),
+        ] {
+            let mut line = Vec::new();
+            write_message(&mut line, &event).unwrap();
+            let read: Option<Event> = read_message(&line[..], MOST_EVENT_LINE).unwrap();
+            assert_eq!(read, Some(event));
+            let read: Option<Older> = read_message(&line[..], MOST_EVENT_LINE).unwrap();
+            assert_eq!(read, Some(expected));
+        }
+
+        let line = br#"{"type":"sample","time":10,"report":null,"host":[5]}"#;
+        let read: Option<Event> = read_message(&line[..], MOST_EVENT_LINE).unwrap();
+        assert!(matches!(read, Some(Event::Sample(sample)) if sample.units.is_empty()));
     }
 }

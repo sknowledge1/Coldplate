@@ -98,6 +98,17 @@ export component ItemStrip inherits Rectangle {
     property <length> tile-width: Math.clamp(strip.width / Math.max(1, root.items.length) - 6px, 170px, 300px);
     property <bool> active: root.chosen && root.items[root.selected].active;
 
+    property <length> spot: root.selected * (root.tile-width + 6px);
+    changed spot => { root.reveal(); }
+    changed width => { root.reveal(); }
+    init => { root.reveal(); }
+
+    function reveal() {
+        if root.chosen {
+            strip.content-x = Math.min(0px, Math.max(-root.spot, Math.min(strip.content-x, strip.width - root.spot - root.tile-width)));
+        }
+    }
+
     height: 62px;
     background: Theme.panel;
     border-radius: Theme.radius;

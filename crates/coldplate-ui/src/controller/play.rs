@@ -1151,6 +1151,7 @@ impl Controller {
                 play.set_editing(1);
                 self.select_output();
                 self.send_sensors();
+                self.open_form(-1);
             }
             _ => {
                 self.play.actions.push(OutputAction {
@@ -1169,6 +1170,7 @@ impl Controller {
                 play.set_editing(2);
                 self.select_output();
                 self.send_actions();
+                self.open_form(-1);
             }
         }
     }
@@ -1948,7 +1950,7 @@ impl Controller {
                 let known = self.info(value);
                 rows.push(source_row(
                     "source",
-                    &known.map_or_else(|| self.block_source_name(value), |info| info.title.clone()),
+                    &self.block_source_name(value),
                     &known.map_or_else(String::new, |info| info.path.join(" / ")),
                     known.is_none() && !value.is_empty(),
                     false,
@@ -2621,6 +2623,7 @@ impl Controller {
             return;
         }
         let number = text.trim().parse::<f64>().ok();
+        let known = self.automatic_name(id);
         let Some(block) = self.graph_mut().and_then(|graph| graph.block_mut(id)) else {
             return;
         };
@@ -2634,7 +2637,12 @@ impl Controller {
             (Kind::Process { name }, "process") => {
                 *name = sensor_import::cut(text.trim(), 100, 200)
             }
-            (Kind::Source { value, .. }, "source-do") if text == "1" => value.clear(),
+            (Kind::Source { value, .. }, "source-do") if text == "1" => {
+                value.clear();
+                if block.name == known {
+                    block.name.clear();
+                }
+            }
             (Kind::Comment { text: comment, .. }, "comment") => {
                 *comment = sensor_import::cut(text, 1000, 2000)
             }

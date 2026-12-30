@@ -289,6 +289,9 @@ impl Seen {
     fn sample(&mut self, sample: &Sample) {
         self.time = sample.time;
         self.status = status_of(sample);
+        if let Some(status) = &mut self.status {
+            values::settle_units(status, sample);
+        }
         self.host_values.clone_from(&sample.host);
         if let Some(status) = &self.status {
             self.history.push_back(Moment::new(sample.time, status));
@@ -383,19 +386,19 @@ impl Seen {
     }
 
     fn software_value(&self, sensor: SoftwareSensor) -> String {
-        let value = self
-            .status
+        let index = sensor.index();
+        self.status
             .as_ref()
-            .and_then(|status| status.software_sensors[sensor.index()]);
-        let unit = self
-            .host_of(sensor)
-            .map(|(_, host)| values::held_unit(host.unit));
-        match (value, unit) {
-            (Some(value), Some(Unit::Celsius)) => Self::temperature_text(Some(i32::from(value.0))),
-            (Some(value), Some(unit)) => values::fed_text(value.0, unit),
-            (Some(value), None) => format!("{:.1}", value.celsius()),
-            (None, _) => NO_VALUE.to_string(),
-        }
+            .and_then(|status| {
+                Some((
+                    status.software_sensors[index]?,
+                    status.software_units[index],
+                ))
+            })
+            .map_or_else(
+                || NO_VALUE.to_string(),
+                |(value, code)| values::held_text(value.0, code),
+            )
     }
 
     fn source_name(names: &Names, raw: i32) -> String {
@@ -963,6 +966,7 @@ mod tests {
             octo_save_pending: false,
             time: 1,
             report: Some(hex::encode(&status.to_report())),
+            units: Vec::new(),
             host: Vec::new(),
             fine: Default::default(),
         }));

@@ -1528,6 +1528,7 @@ mod tests {
                 octo_save_pending: false,
                 time,
                 report: None,
+                units: Vec::new(),
                 host: vec![Some(value)],
                 fine: Default::default(),
             })
