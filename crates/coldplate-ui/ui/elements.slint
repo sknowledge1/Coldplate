@@ -185,25 +185,26 @@ export component RingElement inherits Rectangle {
     accessible-label: Reading.spoken(root.data);
     accessible-value: root.data.unit == "" ? root.data.value : root.data.value + " " + root.data.unit;
     property <float> f: clamp(root.fraction, 0.0005, 1);
-    property <float> shown;
+    property <float> from;
+    property <float> to;
+    property <int> begun;
     property <bool> gliding;
-    property <float> swing;
-    animate shown {
-        duration: root.gliding ? data.ring.glide * Math.pow(root.swing, 0.3) : 0ms;
-        easing: ease-in-out-quad;
-    }
+    property <duration> time;
+    property <float> shown: root.gliding ? root.from + (root.to - root.from) * Pages.glide-share(Pages.glide-beats, root.begun, root.time) : root.to;
     property <length> radius: Math.max(1px, Math.min(root.width, root.height) / 2 - data.thickness / 2);
     property <length> cy: root.height / 2;
     property <angle> whole: Math.min(data.sweep, 359.9deg);
     property <length> reach: Math.min(root.width, root.height) / 2 * (root.whole / 1rad);
 
     init => {
-        root.shown = root.f;
+        root.to = root.f;
     }
     changed f => {
-        root.swing = Math.abs(root.f - root.shown);
-        root.gliding = data.ring.animate && root.seen && !Theme.still && root.swing * root.reach > 2phx;
-        root.shown = root.f;
+        root.from = root.shown;
+        root.to = root.f;
+        root.begun = Pages.glide-begins();
+        root.time = data.ring.glide * Math.pow(Math.abs(root.to - root.from), 0.3);
+        root.gliding = data.ring.animate && root.seen && !Theme.still && Math.abs(root.to - root.from) * root.reach > 2phx;
     }
 
     for part[index] in data.ring.track: RingArc {
