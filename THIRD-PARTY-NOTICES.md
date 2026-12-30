@@ -1414,7 +1414,7 @@ Used by, under each copyright line:
   - zbus-lockstep 0.5.2, https://github.com/luukvanderduim/zbus-lockstep
   - zbus-lockstep-macros 0.5.2, https://github.com/luukvanderduim/zbus-lockstep
   - zmij 1.0.23, https://github.com/dtolnay/zmij
-  - zvariant_utils 4.2.0, https://github.com/z-galaxy/zbus/
+  - zvariant_utils 4.2.1, https://github.com/z-galaxy/zbus/
 - Copyright (c) 2018 Tom Kaitchuck
   - ahash 0.8.12, https://github.com/tkaitchuck/ahash
 - Copyright (c) Individual contributors
@@ -1803,11 +1803,11 @@ Used by, under each copyright line:
 - Copyright 2019 YesLogic Pty. Ltd.; Copyright 2016 Manuel Reinhardt; Copyright 2014 Austin Bonander; Copyright 2013 The Servo Project Developers.
   - yeslogic-fontconfig-sys 6.0.1, https://github.com/yeslogic/fontconfig-rs
 - Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
-  - zbus 5.19.0, https://github.com/z-galaxy/zbus/
-  - zbus_macros 5.19.0, https://github.com/z-galaxy/zbus/
+  - zbus 5.19.2, https://github.com/z-galaxy/zbus/
+  - zbus_macros 5.19.2, https://github.com/z-galaxy/zbus/
   - zbus_names 4.3.5, https://github.com/z-galaxy/zbus/
   - zbus_xml 5.2.1, https://github.com/z-galaxy/zbus/
-  - zvariant 5.15.1, https://github.com/z-galaxy/zbus/
+  - zvariant 5.15.2, https://github.com/z-galaxy/zbus/
   - zvariant_derive 5.15.1, https://github.com/z-galaxy/zbus/
 - Copyright (c) 2026 Zeeshan Ali Khan & zcheapstr contributors
   - zcheapstr 1.2.0, https://github.com/z-galaxy/zcheapstr/
