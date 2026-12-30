@@ -200,6 +200,7 @@ impl Controller {
             })
             .collect();
         Some(move |controller: &mut Controller, path| {
+            let awaiting = Awaiting::LogExport(PathBuf::clone(&path));
             controller.send(
                 Request::ExportLogCsv {
                     log,
@@ -209,7 +210,7 @@ impl Controller {
                     columns,
                     time,
                 },
-                Awaiting::Other,
+                awaiting,
             );
         })
     }

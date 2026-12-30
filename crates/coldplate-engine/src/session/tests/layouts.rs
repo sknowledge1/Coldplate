@@ -17,7 +17,7 @@ fn windows_export(f: &mut Fixture, format: ExportFormat) -> PathBuf {
 }
 
 /// Changes the export as the window does.
-fn edit(f: &mut Fixture, change: impl FnOnce(&mut ExportSet)) {
+pub(super) fn edit(f: &mut Fixture, change: impl FnOnce(&mut ExportSet)) {
     let mut exports = f.session.config.exports.clone();
     change(&mut exports[0]);
     let request = Request::SetExports {
@@ -101,6 +101,23 @@ fn another_choice_of_sources_or_layout_keeps_the_rows_in_a_file_of_their_own() {
     edit(&mut f, |export| export.format = ExportFormat::Xml);
     export_seconds(&mut f, 8..=8);
     assert_eq!(read(&f._dir.path().join("values.csv.until-8")), recorded);
+}
+
+#[test]
+fn a_file_with_another_heading_waits_for_the_device_before_it_is_set_aside() {
+    for layout in [Layout::Windows, Layout::Coldplate] {
+        let mut f = fixture();
+        let path = csv_of_two_devices(&mut f);
+        f.session.config.exports[0].layout = layout;
+        std::fs::write(&path, "another\n").unwrap();
+        f.session.disconnected();
+        export_seconds(&mut f, 1..=2);
+        assert_eq!(read(&path), "another\n");
+        connect_again(&mut f);
+        export_seconds(&mut f, 3..=4);
+        assert_eq!(read(&f._dir.path().join("values.csv.until-3")), "another\n");
+        assert_eq!(csv_files(&f), 2);
+    }
 }
 
 #[test]

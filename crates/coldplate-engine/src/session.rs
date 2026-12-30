@@ -754,6 +754,7 @@ impl Session {
             let message = crate::storage::late(self.exporting.len());
             self.note(&message);
             for (path, _) in self.exporting.drain(..) {
+                let _ = std::fs::remove_file(requests::unfinished(&path));
                 events.push(Event::LogExported {
                     path,
                     problem: Some(message.clone()),

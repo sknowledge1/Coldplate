@@ -1174,7 +1174,7 @@ impl Session {
                     .map(|(log, read)| Ok((log, read.recv()?)))
                     .collect::<Result<Vec<_>, std::sync::mpsc::RecvError>>()
                     .map_err(|_| io::Error::other(crate::storage::stopped()))?;
-                write(&files, &written)
+                write_whole(&written, |path| write(&files, path))
             });
         match thread {
             Ok(thread) => {
@@ -1476,6 +1476,38 @@ impl Session {
     }
 }
 
+/// The file that is written until an export is whole.
+pub(super) fn unfinished(path: &std::path::Path) -> std::path::PathBuf {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    path.with_file_name(format!(".{name}.unfinished"))
+}
+
+/// Gives the file its name only once it is whole, and leaves nothing behind when writing fails.
+fn write_whole(
+    path: &std::path::Path,
+    write: impl FnOnce(&std::path::Path) -> io::Result<()>,
+) -> io::Result<()> {
+    let there = match fs::symlink_metadata(path) {
+        Ok(there) => Some(there.is_file()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error),
+    };
+    let beside = unfinished(path);
+    // A folder that takes no other file, a device or a link: the name has to be written itself.
+    if there == Some(false) || fs::File::create(&beside).is_err() {
+        let written = write(path);
+        if written.is_err() && there.is_none() {
+            let _ = fs::remove_file(path);
+        }
+        return written;
+    }
+    let written = write(&beside).and_then(|()| fs::rename(&beside, path));
+    if written.is_err() {
+        let _ = fs::remove_file(&beside);
+    }
+    written
+}
+
 struct Exported {
     log: String,
     value: String,
@@ -1525,5 +1557,27 @@ impl Exported {
             }
         }
         out.flush()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_export_that_fails_leaves_the_folder_as_it_was() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("log.csv");
+        let full = |path: &std::path::Path| {
+            fs::write(path, "half")?;
+            Err(io::Error::from(io::ErrorKind::StorageFull))
+        };
+        let names = || fs::read_dir(dir.path()).unwrap().count();
+        assert!(write_whole(&path, full).is_err());
+        assert_eq!(names(), 0);
+        write_whole(&path, |path| fs::write(path, "whole")).unwrap();
+        assert!(write_whole(&path, full).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "whole");
+        assert_eq!(names(), 1);
     }
 }

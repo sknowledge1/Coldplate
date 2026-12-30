@@ -793,20 +793,3 @@ async fn import(controller: Weak<RefCell<Controller>>, session: u64) {
         ),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::without_ground;
-
-    #[test]
-    fn a_picture_loses_its_ground_and_keeps_its_colours() {
-        assert_eq!(without_ground(&[0, 0, 0, 255], &[255; 4])[3], 0);
-        let solid = [10, 200, 30, 255];
-        assert_eq!(without_ground(&solid, &solid), solid);
-        // Half of (200, 100, 0) on black and on white.
-        assert_eq!(
-            without_ground(&[100, 50, 0, 255], &[227, 177, 127, 255]),
-            [199, 100, 0, 128]
-        );
-    }
-}

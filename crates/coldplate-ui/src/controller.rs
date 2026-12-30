@@ -133,6 +133,7 @@ enum Awaiting {
     Pairing,
     Lighting,
     Exports,
+    LogExport(PathBuf),
     Input(String, f64),
     Other,
 }
@@ -1342,6 +1343,7 @@ impl Controller {
 
     fn forget_requests(&mut self) {
         self.awaiting.clear();
+        self.no_source_exporting();
         self.accepted.clear();
         self.speed_scales.clear();
         if let Some(window) = self.window.upgrade() {
@@ -2423,6 +2425,11 @@ impl Controller {
             Some(Awaiting::Exports) => {
                 if failure.is_some() {
                     self.exports_refused();
+                }
+            }
+            Some(Awaiting::LogExport(path)) => {
+                if failure.is_none() {
+                    self.source_exporting(path);
                 }
             }
             Some(Awaiting::Input(id, value)) => {

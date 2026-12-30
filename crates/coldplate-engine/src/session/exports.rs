@@ -125,6 +125,8 @@ pub(super) struct Target {
     name: String,
     format: ExportFormat,
     layout: Layout,
+    /// Set up or changed since the service started, so a file with another heading makes way at once.
+    chosen: bool,
 }
 
 #[derive(Clone)]
@@ -252,6 +254,7 @@ impl Entry {
 pub(super) struct Automatic {
     queue: Option<Writer>,
     entries: HashMap<String, Entry>,
+    chosen: HashSet<String>,
     sequence: u64,
 }
 
@@ -278,6 +281,8 @@ impl Automatic {
     }
 
     pub(super) fn reconfigure(&mut self, old: &[ExportSet], new: &[ExportSet], events: &EventLog) {
+        let changed = new.iter().filter(|export| !old.contains(export));
+        self.chosen.extend(changed.map(|export| export.id.clone()));
         self.entries.retain(|id, entry| {
             entry.last = None;
             let unchanged = new
@@ -298,6 +303,7 @@ impl Automatic {
                 name: export.name.clone(),
                 format: export.format,
                 layout: export.layout,
+                chosen: self.chosen.contains(&export.id),
             });
             self.entries.insert(
                 export.id.clone(),
@@ -664,7 +670,9 @@ impl Target {
             }
         }
         if self.layout == Layout::Windows && self.format == ExportFormat::Csv {
-            return windows::append(&path, time, at, &rows, waits);
+            return windows::append(&path, time, at, &rows, |empty| {
+                waits && (empty || !self.chosen)
+            });
         }
         let quoted = |field: &str| {
             if field.contains([',', '"', '\n']) {
@@ -725,7 +733,10 @@ impl Target {
                 }
                 let first = first.trim_end_matches(['\r', '\n']);
                 let old = fields(&heading_cells(first, ','), &rows);
-                if waits && first.is_empty() && rows.iter().any(|row| row.column.labels().is_none())
+                if waits
+                    && (first.is_empty() || !self.chosen)
+                    && old.is_none()
+                    && rows.iter().any(|row| row.column.labels().is_none())
                 {
                     return Ok(Outcome::Waiting);
                 }

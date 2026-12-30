@@ -104,13 +104,16 @@ pub(super) fn append(
     time: u64,
     at: i64,
     rows: &[Row],
-    waits: bool,
+    waits: impl Fn(bool) -> bool,
 ) -> io::Result<Outcome> {
     let head = head_of(path)?;
-    if waits && head.is_empty() && rows.iter().any(|row| row.column.labels().is_none()) {
+    let old = values(&head, rows);
+    if waits(head.is_empty())
+        && old.is_none()
+        && rows.iter().any(|row| row.column.labels().is_none())
+    {
         return Ok(Outcome::Waiting);
     }
-    let old = values(&head, rows);
     if old.is_none() && !head.is_empty() {
         fs::rename(path, free_name(path, time))?;
     }

@@ -559,8 +559,7 @@ fn a_changed_choice_is_written_at_once_and_replaces_no_older_csv() {
     export_seconds(&mut f, 1..=1);
     let older = f._dir.path().join("values.csv.until-2");
     std::fs::write(&older, "older").unwrap();
-    f.session.automatic = Default::default();
-    f.session.config.exports[0].values.push("host/gone".into());
+    super::layouts::edit(&mut f, |export| export.values.push("host/gone".into()));
     export_seconds(&mut f, 2..=3);
     let text = std::fs::read_to_string(&path).unwrap();
     assert_eq!(text, "time,CPU load (%),host/gone\n2,40,\n3,40,\n");

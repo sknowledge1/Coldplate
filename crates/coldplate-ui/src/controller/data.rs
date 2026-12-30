@@ -242,6 +242,7 @@ pub(super) struct DataState {
     pub(super) exports: Vec<ExportSet>,
     exports_confirmed: Vec<ExportSet>,
     export_problems: BTreeMap<String, String>,
+    exporting: Vec<PathBuf>,
 
     chart: Chart,
     read: Vec<Option<LogSeries>>,
@@ -419,6 +420,7 @@ impl DataState {
             exports: Vec::new(),
             exports_confirmed: Vec::new(),
             export_problems: BTreeMap::new(),
+            exporting: Vec::new(),
             chart: Chart::default(),
             read: Vec::new(),
             asked: HashMap::new(),
@@ -1638,6 +1640,7 @@ impl Controller {
     }
 
     fn export_chart(&mut self, path: PathBuf, name: String, series: Vec<ChartSeries>) {
+        let awaiting = Awaiting::LogExport(path.clone());
         let request = Request::ExportChart {
             format: LogFile::of_name(&path.to_string_lossy()),
             path,
@@ -1645,7 +1648,7 @@ impl Controller {
             comma: crate::region::decimal_comma(),
             series,
         };
-        self.send(request, Awaiting::Other);
+        self.send(request, awaiting);
     }
 
     // Capture what is chosen before opening the file dialog.
@@ -1658,6 +1661,7 @@ impl Controller {
             if !layout.is_own() {
                 return controller.export_chart(path, series.name.clone(), vec![series]);
             }
+            let awaiting = Awaiting::LogExport(path.clone());
             let request = Request::ExportLogData {
                 time,
                 log: series.log,
@@ -1671,11 +1675,33 @@ impl Controller {
                 factor: series.factor,
                 offset: series.offset,
             };
-            controller.send(request, Awaiting::Other);
+            controller.send(request, awaiting);
         })
     }
 
+    /// A long export stays in sight until it is done.
+    pub(super) fn source_exporting(&mut self, path: PathBuf) {
+        self.data.exporting.push(path);
+        self.show_exporting();
+    }
+
+    pub(super) fn no_source_exporting(&mut self) {
+        self.data.exporting.clear();
+        self.show_exporting();
+    }
+
+    fn show_exporting(&self) {
+        let text = self.data.exporting.last().map_or_else(String::new, |path| {
+            crate::screenshot::shown(path).display().to_string()
+        });
+        if let Some(window) = self.window.upgrade() {
+            window.global::<crate::App>().set_exporting(text.into());
+        }
+    }
+
     pub(super) fn source_exported(&mut self, path: &std::path::Path, problem: Option<String>) {
+        self.data.exporting.retain(|running| running != path);
+        self.show_exporting();
         let path = crate::screenshot::shown(path);
         match problem {
             None => self.show_notice(super::settings::NOTICE_EXPORTED, &path),
