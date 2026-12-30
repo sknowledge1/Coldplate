@@ -1434,7 +1434,11 @@ export component NumberField inherits Rectangle {
             }
         }
     }
-    changed scope => {
+    changed scope => { root.renew(); }
+    changed scale => { root.renew(); }
+    changed decimals => { root.renew(); }
+
+    function renew() {
         root.typing = false;
         root.clear-refusal();
         input.text = root.shown(root.value);

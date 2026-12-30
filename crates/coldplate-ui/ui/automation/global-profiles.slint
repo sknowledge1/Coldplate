@@ -348,6 +348,7 @@ export component GlobalProfilesPage inherits Rectangle {
         Play.switch-global(Play.selected-profile + 1);
     }
     function set-rule(key: string, value: string) {
+        root.growing = -1;
         if value == "source" {
             root.condition = key;
             sources.show();
@@ -557,10 +558,9 @@ export component GlobalProfilesPage inherits Rectangle {
                         set(key, value) => { Play.set-rule-setting(key, value); }
                     }
                     for rule[index] in Play.rules: Rule {
-                        property <int> parts: rule.conditions.length;
                         rule: rule;
                         index: index;
-                        changed parts => {
+                        changed height => {
                             if root.growing == index {
                                 root.growing = -1;
                                 scroll.show-to(self.absolute-position.y + self.height);
@@ -574,7 +574,10 @@ export component GlobalProfilesPage inherits Rectangle {
                             root.rule = index;
                             kinds.show();
                         }
-                        set(key, value) => { root.set-rule(key, value); }
+                        set(key, value) => {
+                            root.rule = index;
+                            root.set-rule(key, value);
+                        }
                         act(what) => { Play.set-rule-setting("rule\{index}-\{what}", ""); }
                     }
                 }
@@ -684,7 +687,10 @@ export component GlobalProfilesPage inherits Rectangle {
         program-panel := ProgramPanel {
             room: root.width;
             typing: true;
-            chosen(program) => { Play.set-rule-setting(root.condition, program); }
+            chosen(program) => {
+                root.growing = root.rule;
+                Play.set-rule-setting(root.condition, program);
+            }
             back => { programs.close(); }
         }
     }
