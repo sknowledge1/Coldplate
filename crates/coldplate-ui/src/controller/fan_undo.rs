@@ -21,10 +21,13 @@ impl Controller {
             return;
         };
         let changes = fans::chart_changes(settings, fan, top);
+        let differs = changes.iter().any(|&(one, to)| settings.get(one) != to);
+        let last = self.fan_undo.take();
         let ended: Vec<(Fan, String)> = Fan::all()
             .filter(|&fan| changes.contains(&(Setting::ChartMaximumSpeed(fan), top)))
             .filter_map(|fan| Some((fan, self.end_automatic_scale(fan)?)))
             .collect();
+        self.fan_undo = last.filter(|_| differs || ended.is_empty());
         self.change_settings(&changes);
         let Some(settings) = self.shown.as_ref().filter(|_| !ended.is_empty()) else {
             return;
@@ -79,8 +82,10 @@ impl Controller {
         };
         let scales: Vec<String> = undo.automatic_scales().map(str::to_string).collect();
         self.change_settings(&back);
+        self.fan_undo = None;
         for key in scales {
             self.set_speed_scale(&key, SpeedScaleAction::Automatic);
         }
+        self.refresh_static();
     }
 }

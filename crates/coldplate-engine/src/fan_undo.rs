@@ -37,9 +37,18 @@ impl FanUndo {
                     .iter()
                     .all(|was| of(was.setting).is_some_and(|change| change.to == was.from));
             if undone {
-                return None;
+                return (!last.automatic_scales.is_empty()).then(|| Self {
+                    changes: Vec::new(),
+                    ..last
+                });
             }
-            let same = last.changes.iter().any(|was| of(was.setting).is_some());
+            let scales = last.automatic_scales.iter();
+            let same = last
+                .changes
+                .iter()
+                .map(|was| was.setting)
+                .chain(scales.map(|&(fan, _)| Setting::ChartMaximumSpeed(fan)))
+                .any(|setting| of(setting).is_some());
             if same && at.duration_since(last.at) < ONE_CHANGE {
                 let mut first = before.clone();
                 for (setting, value) in last.first() {
@@ -49,7 +58,7 @@ impl FanUndo {
                 automatic_scales = last.automatic_scales;
             }
         }
-        (!changes.is_empty()).then(|| Self {
+        (!changes.is_empty() || !automatic_scales.is_empty()).then(|| Self {
             profile: now.get(Setting::ActiveProfile),
             changes,
             at,
@@ -63,16 +72,18 @@ impl FanUndo {
         at: Instant,
         scales: Vec<(Fan, String)>,
     ) -> Self {
-        let step = step.unwrap_or_else(|| Self {
+        let mut step = step.unwrap_or_else(|| Self {
             profile: now.get(Setting::ActiveProfile),
             changes: Vec::new(),
             at,
             automatic_scales: Vec::new(),
         });
-        Self {
-            automatic_scales: scales,
-            ..step
+        for scale in scales {
+            if !step.automatic_scales.contains(&scale) {
+                step.automatic_scales.push(scale);
+            }
         }
+        step
     }
 
     pub fn automatic_scales(&self) -> impl Iterator<Item = &str> {
@@ -174,6 +185,21 @@ mod tests {
         let step = FanUndo::ended_automatic_scales(None, &start, Instant::now(), scales);
         assert!(step.offered(&start, three));
         assert!(!step.offered(&start, four));
+        assert_eq!(step.back(&start), Some(Vec::new()));
+        assert!(step.automatic_scales().eq(["scale"]));
+
+        let top = Setting::ChartMaximumSpeed(three);
+        let mut stepped = start.clone();
+        stepped.set(top, 2100).unwrap();
+        let step = FanUndo::after(Some(step), &start, &stepped, Instant::now()).unwrap();
+        assert_eq!(step.back(&stepped), Some(vec![(top, start.get(top))]));
+        assert!(step.automatic_scales().eq(["scale"]), "one quick change");
+
+        let step = FanUndo::after(Some(step), &stepped, &start, Instant::now()).unwrap();
+        assert!(
+            step.offered(&start, three),
+            "the speed is back, not the scale"
+        );
         assert_eq!(step.back(&start), Some(Vec::new()));
         assert!(step.automatic_scales().eq(["scale"]));
     }
