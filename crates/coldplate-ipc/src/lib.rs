@@ -47,10 +47,10 @@ pub use audio::{AUDIO_BANDS, Audio, AudioFilter, SoundSource};
 pub use choice::{OctoChoice, OctoRemoval, OverrideReset, Unfed};
 use i18n::{tr_static, trc, trf, trn};
 pub use play::{
-    AccountKind, Accounts, Action, AutoRule, Category, Compare, ControlKind, Deed, FanOverride,
-    GlobalProfile, GlobalProfileStatus, GlobalProfiles, HomeAssistant, Hotkey, InputControl,
-    InputValue, MailAccount, MqttAccount, OutputAction, Payload, Power, Press, ProcessNeed,
-    RuleCondition, Security, VirtualSensor, WhenNone,
+    AccountKind, Accounts, Action, AskedPage, AutoRule, Category, Compare, ControlKind, Deed,
+    FanOverride, GlobalProfile, GlobalProfileStatus, GlobalProfiles, HomeAssistant, Hotkey,
+    InputControl, InputValue, MailAccount, MqttAccount, OutputAction, Payload, Power, Press,
+    ProcessNeed, RuleCondition, Security, VirtualSensor, WhenNone,
 };
 
 include!(concat!(env!("OUT_DIR"), "/messages.rs"));
