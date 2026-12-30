@@ -156,6 +156,7 @@ pub(super) struct PlayState {
     pub(super) chose_no_block: bool,
     pub(super) form: Option<Before>,
     pub(super) left_actions: Vec<Action>,
+    pub(super) unchosen: bool,
     pub(super) ui: UiSettings,
     pub(super) ui_path: Option<std::path::PathBuf>,
 
@@ -344,6 +345,7 @@ impl PlayState {
             chose_no_block: false,
             form: None,
             left_actions: Vec::new(),
+            unchosen: false,
             ui,
             ui_path,
             input_rows: Rc::default(),
@@ -1931,6 +1933,7 @@ impl Controller {
         play.set_block_title(block.kind.title().into());
         play.set_form_symbol(block.kind.symbol().into());
         play.set_form_colour(color(kind_colour(&block.kind)));
+        play.set_form_ready(!self.play.unchosen);
         play.set_form_kind(match block.kind {
             Kind::Out if self.editing_actions() => 2,
             Kind::Out => 1,
@@ -2296,63 +2299,41 @@ impl Controller {
                     "profile",
                     &tr("Load profile"),
                     &names,
-                    usize::from(*profile).saturating_sub(1),
+                    if self.play.unchosen {
+                        usize::MAX
+                    } else {
+                        usize::from(*profile).saturating_sub(1)
+                    },
                 ));
+                self.unchosen_row(rows);
             }
             Action::SetInput {
                 input,
                 value,
                 control,
             } => {
-                let names: Vec<&str> = self
-                    .play
-                    .inputs
+                let choices = self.input_choices();
+                let names: Vec<&str> = choices.iter().map(|(_, name)| name.as_str()).collect();
+                let position = choices
                     .iter()
-                    .map(|input| input.name.as_str())
-                    .collect();
-                let position = self.play.inputs.iter().position(|known| &known.id == input);
+                    .position(|((id, action), _)| (id, action) == (input, control));
                 if names.is_empty() {
                     rows.push(note_row(&tr(
                         "There are no input values yet; make one on the Input Values page.",
                     )));
                 } else {
-                    rows.push(picker_row(
-                        "input",
-                        &tr("Input value"),
-                        &names,
-                        position.unwrap_or(usize::MAX),
-                    ));
-                    let runnable: Vec<&InputControl> = position
-                        .map(|position| {
-                            self.play.inputs[position]
-                                .controls
-                                .iter()
-                                .filter(|known| known.kind == ControlKind::Action)
-                                .collect()
-                        })
-                        .unwrap_or_default();
-                    // i18n: what an output action does to an input value; "it" is the input value
-                    let mut does = vec![tr("Sets it to a number")];
-                    does.extend(runnable.iter().map(|known| {
-                        // i18n: what an output action does to an input value: {0} is the name of one of the input value's actions
-                        trf("Runs its action \"{0}\"", &[&known.name])
-                    }));
-                    let does: Vec<&str> = does.iter().map(String::as_str).collect();
-                    let chosen = runnable
-                        .iter()
-                        .position(|known| &known.id == control)
-                        .map_or(0, |position| position + 1);
-                    rows.push(picker_row(
-                        "input-control",
-                        // i18n: the label of a list of what an output action does to an input value: "Sets it to a number", "Runs its action ..."
-                        &tr("Does"),
-                        &does,
-                        chosen,
-                    ));
-                    if chosen == 0 {
-                        // i18n: the label of a number: what an output action sets an input value to
-                        rows.push(decimal_row("input-value", &tr("Set it to"), *value, 5));
-                    }
+                    let position = position.unwrap_or(usize::MAX);
+                    rows.push(picker_row("input", &tr("Action"), &names, position));
+                    self.unchosen_row(rows);
+                }
+                if position.is_none() && !input.is_empty() {
+                    rows.push(note_row(&tr(
+                        "The input value or its action was deleted, so this does nothing.",
+                    )));
+                }
+                if position.is_some() && control.is_empty() {
+                    // i18n: the label of a number: what an output action sets an input value to
+                    rows.push(decimal_row("input-value", &tr("Set it to"), *value, 5));
                 }
             }
             Action::StartUnit { unit } => {
@@ -2381,8 +2362,12 @@ impl Controller {
             Action::Computer { what } => {
                 let offered = powers_offered(*what);
                 let names: Vec<&str> = offered.iter().map(|power| power_name(*power)).collect();
-                let position = offered.iter().position(|power| power == what).unwrap_or(0);
+                let position = offered
+                    .iter()
+                    .position(|power| power == what && !self.play.unchosen)
+                    .unwrap_or(usize::MAX);
                 rows.push(picker_row("power", &tr("System"), &names, position));
+                self.unchosen_row(rows);
                 let waiting = self
                     .selected_action()
                     .and_then(|index| self.play.waiting.get(index).cloned().flatten());
@@ -2497,6 +2482,37 @@ impl Controller {
              page Settings of Coldplate, under Event Log.",
         )));
         self.listed_rows(rows, action);
+    }
+
+    fn input_choices(&self) -> Vec<((String, String), String)> {
+        let inputs = &self.play.inputs;
+        let actions = inputs.iter().flat_map(|input| {
+            let actions = input.controls.iter();
+            let actions = actions.filter(|control| control.kind == ControlKind::Action);
+            actions.map(|action| {
+                (
+                    (input.id.clone(), action.id.clone()),
+                    format!("{} - {}", input.name, action.name),
+                )
+            })
+        });
+        let numbers = inputs.iter().map(|input| {
+            (
+                (input.id.clone(), String::new()),
+                // i18n: an entry in the list of what an output action does; {0} is the name of an input value
+                trf("Set \"{0}\" to a number", &[&input.name]),
+            )
+        });
+        actions.chain(numbers).collect()
+    }
+
+    fn unchosen_row(&self, rows: &mut Vec<PropRow>) {
+        if self.play.unchosen {
+            // i18n: shown under an empty list in the settings of an output action; the tick is the button that keeps the changes
+            rows.push(note_row(&tr(
+                "Choose an entry first. The tick that keeps the changes then appears.",
+            )));
+        }
     }
 
     fn message_rows(&self, rows: &mut Vec<PropRow>, action: &OutputAction) {
@@ -2820,26 +2836,7 @@ impl Controller {
             .iter()
             .map(|account| account.name.clone())
             .collect();
-        let inputs: Vec<String> = self
-            .play
-            .inputs
-            .iter()
-            .map(|input| input.id.clone())
-            .collect();
-        let runnable: std::collections::HashMap<&str, Vec<String>> = self
-            .play
-            .inputs
-            .iter()
-            .map(|input| {
-                let actions = input
-                    .controls
-                    .iter()
-                    .filter(|control| control.kind == ControlKind::Action)
-                    .map(|control| control.id.clone())
-                    .collect();
-                (input.id.as_str(), actions)
-            })
-            .collect();
+        let inputs = self.input_choices();
         let profile_count = self.play.profiles.profiles.len();
         let action = &mut self.play.actions[index];
         let seconds =
@@ -2856,7 +2853,9 @@ impl Controller {
                     let next = known.unwrap_or_else(|| Action::of_kind(kind));
                     let before = std::mem::replace(&mut action.action, next);
                     left.retain(|left| left.kind() != before.kind());
-                    left.push(before);
+                    if !std::mem::take(&mut self.play.unchosen) {
+                        left.push(before);
+                    }
                     if let Some(message) = message_of(&mut action.action)
                         && let Some(last) = left.iter_mut().rev().find_map(|left| {
                             let data = left.data().to_vec();
@@ -2878,8 +2877,9 @@ impl Controller {
                         Action::Mqtt { account, .. } => {
                             *account = mqtt.first().cloned().unwrap_or_default()
                         }
-                        Action::SetInput { input, .. } => {
-                            *input = inputs.first().cloned().unwrap_or_default()
+                        Action::SetInput { .. } => self.play.unchosen = !inputs.is_empty(),
+                        Action::SwitchProfile { .. } | Action::Computer { .. } => {
+                            self.play.unchosen = true
                         }
                         _ => {}
                     }
@@ -2944,24 +2944,16 @@ impl Controller {
                 | Action::Email { text: message, .. },
             ) => *message = text.chars().take(1500).collect(),
             ("profile", Action::SwitchProfile { profile }) => {
-                *profile = choice.map_or(*profile, |choice| {
-                    (choice + 1).clamp(1, profile_count) as u8
-                });
-            }
-            ("input", Action::SetInput { input, control, .. }) => {
-                if let Some(id) = choice.and_then(|choice| inputs.get(choice)) {
-                    if id != input {
-                        control.clear();
-                    }
-                    input.clone_from(id);
+                if let Some(choice) = choice {
+                    *profile = (choice + 1).clamp(1, profile_count) as u8;
+                    self.play.unchosen = false;
                 }
             }
-            ("input-control", Action::SetInput { input, control, .. }) => {
-                *control = choice
-                    .and_then(|choice| choice.checked_sub(1))
-                    .and_then(|place| runnable.get(input.as_str())?.get(place))
-                    .cloned()
-                    .unwrap_or_default();
+            ("input", Action::SetInput { input, control, .. }) => {
+                if let Some((chosen, _)) = choice.and_then(|choice| inputs.get(choice)) {
+                    (*input, *control) = chosen.clone();
+                    self.play.unchosen = false;
+                }
             }
             ("input-value", Action::SetInput { value, .. }) => {
                 *value = set_to;
@@ -2971,7 +2963,10 @@ impl Controller {
             }
             ("power", Action::Computer { what }) => {
                 let offered = powers_offered(*what);
-                *what = offered[choice.unwrap_or(0).min(offered.len() - 1)];
+                if let Some(power) = choice.and_then(|choice| offered.get(choice)) {
+                    *what = *power;
+                    self.play.unchosen = false;
+                }
             }
             ("account", Action::Email { account, .. }) => {
                 if let Some(name) = choice.and_then(|choice| mail.get(choice)) {

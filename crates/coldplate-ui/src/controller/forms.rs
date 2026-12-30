@@ -98,6 +98,7 @@ impl Controller {
         self.play.chose_no_block = false;
         self.play.form = Some(before);
         self.play.left_actions.clear();
+        self.play.unchosen = false;
         self.refresh_blocks();
         self.show_form(true);
     }
@@ -117,11 +118,15 @@ impl Controller {
             }
             None => return,
         }
+        self.play.unchosen = false;
         self.show_form(false);
         self.refresh_play();
     }
 
     pub(super) fn keep_form(&mut self) {
+        if self.play.unchosen {
+            return;
+        }
         let changed = match self.play.form.take() {
             Some(Before::Sensor(before)) => {
                 let known = |sensor: &&VirtualSensor| sensor.id == before.id;
@@ -140,6 +145,7 @@ impl Controller {
 
     fn form_lost(&mut self) {
         self.play.form = None;
+        self.play.unchosen = false;
         self.show_form(false);
         self.problem(&tr(
             "This entry was deleted in another place, so its settings are closed.",
