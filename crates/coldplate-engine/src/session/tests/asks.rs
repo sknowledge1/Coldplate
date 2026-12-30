@@ -154,13 +154,19 @@ fn stopped_follower() -> (Fixture, Settings) {
 }
 
 #[test]
-fn a_web_start_boost_reaches_the_followers_but_no_pump() {
+fn a_web_start_boost_or_limit_reaches_the_followers_but_no_pump() {
     let mut f = fixture();
     let [pump, follower, leader] = [1, 2, 3].map(|n| Fan::from_number(n).unwrap());
     for fan in [pump, follower] {
         f.port
             .settings
             .set_mode(fan, FanMode::Follows(leader))
+            .unwrap();
+    }
+    for fan in [pump, follower, leader] {
+        f.port
+            .settings
+            .set(Setting::MaximumPower(fan), 10_000)
             .unwrap();
     }
     f.port.names.set(NameSlot::Fan(pump), "Pump").unwrap();
@@ -174,6 +180,16 @@ fn a_web_start_boost_reaches_the_followers_but_no_pump() {
     assert_eq!(ask(&mut f, boost).outcome.reply, [Event::Done]);
     let boosted = [pump, follower, leader].map(|fan| f.port.settings.get(Setting::StartBoost(fan)));
     assert_eq!(boosted, [0, 1, 1]);
+    let highest = Setting::MaximumPower;
+    let before = f.port.settings.get(highest(pump));
+    let limit = Ask::Fan {
+        fan: 3,
+        key: "maximum-power".into(),
+        value: before - 1000,
+    };
+    assert_eq!(ask(&mut f, limit).outcome.reply, [Event::Done]);
+    let limited = [pump, follower, leader].map(|fan| f.port.settings.get(highest(fan)));
+    assert_eq!(limited, [before, before - 1000, before - 1000]);
 }
 
 #[test]

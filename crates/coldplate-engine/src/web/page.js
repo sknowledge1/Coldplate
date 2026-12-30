@@ -1707,7 +1707,7 @@ function rangePart(at) {
         ? null
         : flag(tr("Never go below the minimum"), "hold-minimum-power", "hold_min", fan.can_stop ? tr("This output can get 0 %. At 0 % some fans and pumps stop and others run at full power.") : ""),
     ],
-    boost: fan.start_boost === undefined ? null : flag(tr("Full power until it turns"), "start-boost", "start_boost"),
+    boost: fan.start_boost === undefined ? null : flag(tr("Use start boost"), "start-boost", "start_boost", tr("Full power until the fan shows a speed signal.")),
   };
 }
 

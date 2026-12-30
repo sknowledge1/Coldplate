@@ -234,6 +234,7 @@ pub struct Controller {
     pending: Vec<SettingChange>,
     pending_from: Option<Settings>,
     settings_in_flight: usize,
+    ended_scales: Vec<String>,
     names_in_flight: usize,
 
     history_plot: (f32, f32),
@@ -455,6 +456,7 @@ impl Controller {
             pending: Vec::new(),
             pending_from: None,
             settings_in_flight: 0,
+            ended_scales: Vec::new(),
             names_in_flight: 0,
             history_plot: (0.0, 0.0),
             history_drawn_for: None,
@@ -1460,6 +1462,7 @@ impl Controller {
         self.octo_view = self.octo_view.wrapping_add(1);
         self.pending.clear();
         self.settings_in_flight = 0;
+        self.ended_scales.clear();
         self.names_in_flight = 0;
         for awaiting in &mut self.awaiting {
             if matches!(
@@ -2370,6 +2373,7 @@ impl Controller {
                     self.pending.clear();
                 }
                 self.flush_settings();
+                self.settle_ended_scales(failure.is_some());
                 if self.settings_in_flight == 0 {
                     self.shown.clone_from(&self.confirmed);
                     self.refresh_static();
@@ -2541,16 +2545,20 @@ impl Controller {
                 self.change_settings(&changes);
                 self.choose_curve_point(at);
             }
-            Ok(setting) => {
-                let ended = match setting {
-                    Setting::ChartMaximumSpeed(fan) => self.end_automatic_scale(fan),
-                    _ => None,
-                };
-                self.change_settings(&[(setting, value)]);
-                if let (Some(key), Some(undo)) = (ended, &mut self.fan_undo) {
-                    undo.ended_automatic_scale(key);
+            Ok(Setting::MinimumPower(fan)) => {
+                if let Some(settings) = &self.shown {
+                    let high = settings.get(Setting::MaximumPower(fan));
+                    self.set_limits(fan, value, high);
                 }
             }
+            Ok(Setting::MaximumPower(fan)) => {
+                if let Some(settings) = &self.shown {
+                    let low = settings.get(Setting::MinimumPower(fan));
+                    self.set_limits(fan, low, value);
+                }
+            }
+            Ok(Setting::ChartMaximumSpeed(fan)) => self.set_chart_top(fan, value),
+            Ok(setting) => self.change_settings(&[(setting, value)]),
             Err(error) => self.problem(&error.to_string()),
         }
     }
@@ -2582,13 +2590,18 @@ impl Controller {
     }
 
     fn set_power_range(&mut self, fan: i32, low: i32, high: i32) {
-        let Some(fan) = fan_at(fan) else {
+        if let Some(fan) = fan_at(fan) {
+            self.set_limits(fan, low, high);
+        }
+    }
+
+    fn set_limits(&mut self, fan: Fan, low: i32, high: i32) {
+        let Some(settings) = &self.shown else {
             return;
         };
-        self.change_settings(&[
-            (Setting::MinimumPower(fan), low),
-            (Setting::MaximumPower(fan), high),
-        ]);
+        let pump = |other| guard::known_or_pump(&self.pump_marks, self.names.as_ref(), other);
+        let changes = fans::limit_changes(settings, fan, (low, high), pump);
+        self.change_settings(&changes);
     }
 
     fn set_controller_speed(&mut self, fan: i32, speed: i32) {
