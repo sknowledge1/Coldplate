@@ -1773,8 +1773,8 @@ impl Session {
         if let Err(message) = self.commit(changed) {
             return Outcome::failed(message);
         }
-        self.mark_named_pumps();
-        let mut events = vec![self.pump_marks_event()];
+        let mut events = self.mark_named_pumps();
+        events.push(self.pump_marks_event());
         events.extend(self.refresh_question());
         Outcome::done(events)
     }
