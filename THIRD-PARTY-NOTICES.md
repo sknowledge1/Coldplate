@@ -1013,14 +1013,14 @@ The GNU General Public License does not permit incorporating your program into p
 
 Used by:
 
-- coldplate-device 0.11.0, https://github.com/sknowledge1/Coldplate
-- coldplate-engine 0.11.0, https://github.com/sknowledge1/Coldplate
-- coldplate-i18n 0.11.0, https://github.com/sknowledge1/Coldplate
-- coldplate-ipc 0.11.0, https://github.com/sknowledge1/Coldplate
-- coldplate-proto 0.11.0, https://github.com/sknowledge1/Coldplate
-- coldplate-ui 0.11.0, https://github.com/sknowledge1/Coldplate
-- coldplate-views 0.11.0, https://github.com/sknowledge1/Coldplate
-- coldplatectl 0.11.0, https://github.com/sknowledge1/Coldplate
+- coldplate-device 0.11.1, https://github.com/sknowledge1/Coldplate
+- coldplate-engine 0.11.1, https://github.com/sknowledge1/Coldplate
+- coldplate-i18n 0.11.1, https://github.com/sknowledge1/Coldplate
+- coldplate-ipc 0.11.1, https://github.com/sknowledge1/Coldplate
+- coldplate-proto 0.11.1, https://github.com/sknowledge1/Coldplate
+- coldplate-ui 0.11.1, https://github.com/sknowledge1/Coldplate
+- coldplate-views 0.11.1, https://github.com/sknowledge1/Coldplate
+- coldplatectl 0.11.1, https://github.com/sknowledge1/Coldplate
 
 The text is the same as under “GNU General Public License v3.0 only” above.
 
@@ -1414,7 +1414,7 @@ Used by, under each copyright line:
   - zbus-lockstep 0.5.2, https://github.com/luukvanderduim/zbus-lockstep
   - zbus-lockstep-macros 0.5.2, https://github.com/luukvanderduim/zbus-lockstep
   - zmij 1.0.23, https://github.com/dtolnay/zmij
-  - zvariant_utils 4.2.0, https://github.com/z-galaxy/zbus/
+  - zvariant_utils 4.2.1, https://github.com/z-galaxy/zbus/
 - Copyright (c) 2018 Tom Kaitchuck
   - ahash 0.8.12, https://github.com/tkaitchuck/ahash
 - Copyright (c) Individual contributors
@@ -1803,11 +1803,11 @@ Used by, under each copyright line:
 - Copyright 2019 YesLogic Pty. Ltd.; Copyright 2016 Manuel Reinhardt; Copyright 2014 Austin Bonander; Copyright 2013 The Servo Project Developers.
   - yeslogic-fontconfig-sys 6.0.1, https://github.com/yeslogic/fontconfig-rs
 - Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
-  - zbus 5.19.0, https://github.com/z-galaxy/zbus/
-  - zbus_macros 5.19.0, https://github.com/z-galaxy/zbus/
+  - zbus 5.19.2, https://github.com/z-galaxy/zbus/
+  - zbus_macros 5.19.2, https://github.com/z-galaxy/zbus/
   - zbus_names 4.3.5, https://github.com/z-galaxy/zbus/
   - zbus_xml 5.2.1, https://github.com/z-galaxy/zbus/
-  - zvariant 5.15.1, https://github.com/z-galaxy/zbus/
+  - zvariant 5.15.2, https://github.com/z-galaxy/zbus/
   - zvariant_derive 5.15.1, https://github.com/z-galaxy/zbus/
 - Copyright (c) 2026 Zeeshan Ali Khan & zcheapstr contributors
   - zcheapstr 1.2.0, https://github.com/z-galaxy/zcheapstr/
