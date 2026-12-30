@@ -137,9 +137,6 @@ export component RangeSlider inherits Rectangle {
     property <int> sent-high;
     changed scope => { root.held = RangePart.none; }
 
-    function value-at(x: length) -> int {
-        return Math.clamp(Math.round((x - 5.5px) / root.travel * root.maximum / root.step) * root.step, 0, root.maximum);
-    }
     function send(low: int, high: int) {
         if low != root.sent-low || high != root.sent-high {
             root.sent-low = low;
@@ -160,15 +157,6 @@ export component RangeSlider inherits Rectangle {
         root.sent-high = root.high;
         root.held = on-low && on-high ? RangePart.either : on-low ? RangePart.low : on-high ? RangePart.high
             : x > low-x && x < high-x ? RangePart.both : RangePart.none;
-        if root.held == RangePart.none {
-            root.held = x < low-x ? RangePart.low : RangePart.high;
-            if root.held == RangePart.low {
-                root.from-low = root.value-at(x);
-            } else {
-                root.from-high = root.value-at(x);
-            }
-            root.send(root.from-low, root.from-high);
-        }
     }
     function drag(x: length) {
         if root.low != root.sent-low || root.high != root.sent-high {
