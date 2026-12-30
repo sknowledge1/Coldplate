@@ -16,10 +16,12 @@ builds share a queue. COLDPLATE_CARGO_LOCKS can name another directory.
 The queue starts as many builds as available RAM and idle CPUs allow.
 It keeps at least 2 GiB spare at launch. When Linux reports sustained
 memory pressure, new builds wait. Running programs can still use more RAM.
-The estimate starts at 13 GiB for a full window or package build and 4 GiB
-otherwise, including live previews. The queue samples compiler memory
-once a second. It allows 25% above the largest of the last eight observed
-peaks for that kind of build, rounded up to whole GiB, if that is higher.
+The estimate starts at 8 GiB for a debug build of the window, 13 GiB for a
+release or package build and 4 GiB otherwise, including live previews. The
+queue samples compiler memory once a second. It allows 25% above the largest
+of the last eight observed peaks for that kind of build, rounded up to whole
+GiB, if that is higher. With no other build running, the peak itself is enough.
+A request behind others then waits three seconds so that they can start first.
 Only resident compiler memory from active worktrees counts towards it.
 COLDPLATE_CARGO_BUILD_GIB replaces the estimate. COLDPLATE_CARGO_RESERVE_GIB
 can raise the reserve. COLDPLATE_CARGO_MAX_SLOTS sets an optional limit

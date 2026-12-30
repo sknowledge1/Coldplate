@@ -28,7 +28,7 @@ SELF_TESTED = {
 WINDOW_TEST = re.compile(r"^\s*#!?\[(?:cfg.*\b|(?:\w+::)*)test\b", re.M)
 APP = "packaging/io.github.sknowledge1.Coldplate"
 BUILT_IN = {
-    "crates/coldplate-ui/ui/": ("coldplate-views",),
+    "crates/coldplate-ui/ui/": ("coldplate-view-parts",),
     "crates/coldplate-ui/ui/icons.slint": ("coldplate-engine",),
     "crates/coldplate-ui/src/firmware.rs": ("coldplate-engine",),
     "packaging/udev/": ("coldplate-ipc", "coldplate-ui"),
@@ -105,7 +105,7 @@ def plan(files, *, full=False):
         if file in EVERY_CRATE:
             touched |= set(folders)
         elif file.startswith("lang/"):
-            touched.update(("coldplate-i18n", "coldplate-views"))
+            touched.update(("coldplate-i18n", "coldplate-view-parts"))
         for start, names in BUILT_IN.items():
             if file.startswith(start) and not file.endswith(".md"):
                 touched |= set(names) & set(folders)
@@ -124,7 +124,7 @@ def plan(files, *, full=False):
             ["tools/dev", "cargo", "clippy", "--locked", "--all-targets", *packages,
              "--", "-D", "warnings"]
         )
-        tested = [name for name in affected if name not in {"coldplate-ui", "coldplate-views"}]
+        tested = [name for name in affected if name not in {"coldplate-ui", "coldplate-views", "coldplate-view-parts"}]
         if tested:
             targets = (
                 ["--workspace", "--exclude", "coldplate-ui"]
@@ -170,13 +170,14 @@ def self_test():
             raise SystemExit(f"{name}: cargo test never builds this test. Move it with its code to a crate without Slint.")
     if plan([])[2] or plan(["README.md"]) != (set(), [], list(SMALL)):
         raise SystemExit("the small checks should run for every change")
-    for path in ("crates/coldplate-views/build.rs", "crates/coldplate-ui/ui/app.slint",
-                 "lang/de/LC_MESSAGES/coldplate-ui.po"):
+    for path in ("crates/coldplate-views/build.rs", "crates/coldplate-view-parts/parts.rs",
+                 "crates/coldplate-ui/ui/app.slint", "lang/de/LC_MESSAGES/coldplate-ui.po"):
+        source = "coldplate-views" if path.startswith("crates/coldplate-views/") else "coldplate-view-parts"
         touched, affected, checks = plan([path])
-        if "coldplate-views" not in touched or "coldplate-ui" not in affected:
+        if source not in touched or not {"coldplate-views", "coldplate-ui"}.issubset(affected):
             raise SystemExit(f"the views and window must be checked for {path}")
         for check in ("fmt", "clippy"):
-            if not any(cmd[:3] == ["tools/dev", "cargo", check] and "coldplate-views" in cmd for cmd in checks):
+            if not any(cmd[:3] == ["tools/dev", "cargo", check] and source in cmd for cmd in checks):
                 raise SystemExit(f"the views need {check} for {path}")
     commands = plan([], full=True)[2]
     if plan(["README.md"], full=True)[2] != commands:
@@ -204,7 +205,7 @@ def main():
         epilog=(
             "Uncommitted and untracked files count, and a renamed file under both its names. A changed "
             "crate brings the lints and tests of every crate that uses it. Changes under lang/ "
-            "count as coldplate-i18n and coldplate-views, "
+            "count as coldplate-i18n and coldplate-view-parts, "
             "a file a crate builds in from packaging/, assets/, tools/ or another crate as that crate, and Cargo.toml, Cargo.lock "
             "or clippy.toml bring every crate. fuzz/ and the code it reads bring the lints of the fuzz "
             "targets. The small checks read the whole tree every time. A tool's own test runs when the tool "

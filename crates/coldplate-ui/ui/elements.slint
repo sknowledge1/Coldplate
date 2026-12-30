@@ -187,7 +187,7 @@ export component RingElement inherits Rectangle {
     property <float> shown;
     property <bool> gliding;
     animate shown {
-        duration: root.gliding && data.ring.animate && !Theme.still ? 400ms : 0ms;
+        duration: root.gliding && data.ring.animate && !Theme.still ? data.ring.glide : 0ms;
         easing: ease-out;
     }
     property <length> radius: Math.max(1px, Math.min(root.width, root.height) / 2 - data.thickness / 2);
@@ -234,6 +234,7 @@ export component RingElement inherits Rectangle {
         value-text := SelectableText {
             text: data.value;
             font-size: data.size;
+            font-weight: data.ring.value-weight;
             color: data.ring.value-colour;
             accessible-role: none;
         }
@@ -241,6 +242,7 @@ export component RingElement inherits Rectangle {
         SelectableText {
             text: data.unit;
             font-size: data.ring.unit-size;
+            font-weight: data.ring.unit-weight;
             color: data.ring.unit-colour;
             vertical-alignment: bottom;
             accessible-role: none;
@@ -253,6 +255,7 @@ export component RingElement inherits Rectangle {
         value-line := SelectableText {
             text: data.value;
             font-size: data.size;
+            font-weight: data.ring.value-weight;
             color: data.ring.value-colour;
             horizontal-alignment: center;
             accessible-role: none;
@@ -261,6 +264,7 @@ export component RingElement inherits Rectangle {
         SelectableText {
             text: data.unit;
             font-size: data.ring.unit-size;
+            font-weight: data.ring.unit-weight;
             color: data.ring.unit-colour;
             horizontal-alignment: center;
             accessible-role: none;
@@ -273,6 +277,7 @@ export component RingElement inherits Rectangle {
         height: self.preferred-height;
         text: data.title;
         font-size: data.title-size;
+        font-weight: data.ring.title-weight;
         color: data.ring.title-colour;
         horizontal-alignment: center;
         accessible-role: none;
@@ -285,12 +290,14 @@ export component RingElement inherits Rectangle {
         SelectableText {
             text: data.low;
             font-size: data.ring.range-size;
+            font-weight: data.ring.range-weight;
             color: data.ring.range-colour;
         }
 
         SelectableText {
             text: data.high;
             font-size: data.ring.range-size;
+            font-weight: data.ring.range-weight;
             color: data.ring.range-colour;
         }
     }
@@ -330,7 +337,7 @@ export component ChartElement inherits Rectangle {
         made-width: data.plot-w;
         made-height: data.plot-h;
         pan: root.pan;
-        area-colour: @linear-gradient(180deg, data.area-high 0%, data.area-low 100%);
+        area-colour: data.area-fill;
         line-colour: data.line-colour;
         line-width: data.line-width;
     }
@@ -480,6 +487,7 @@ export component ControlElement inherits Rectangle {
                 Text {
                     text: data.title;
                     font-size: data.size;
+                    font-weight: data.weight;
                     color: data.colour;
                     overflow: elide;
                     horizontal-stretch: 1;
@@ -488,6 +496,7 @@ export component ControlElement inherits Rectangle {
                 Text {
                     text: data.text;
                     font-size: data.size;
+                    font-weight: data.weight;
                     color: data.colour;
                     horizontal-alignment: right;
                 }
@@ -534,6 +543,7 @@ export component ControlElement inherits Rectangle {
             Text {
                 text: data.title;
                 font-size: data.size;
+                font-weight: data.weight;
                 color: data.colour;
                 horizontal-alignment: center;
                 vertical-alignment: center;
@@ -543,6 +553,7 @@ export component ControlElement inherits Rectangle {
             if data.text != "": Text {
                 text: data.text;
                 font-size: data.size;
+                font-weight: data.weight;
                 color: data.colour;
                 vertical-alignment: center;
             }
@@ -590,6 +601,7 @@ export component ControlElement inherits Rectangle {
             width: parent.width - self.x - 54px;
             text: data.title;
             font-size: data.size;
+            font-weight: data.weight;
             color: data.colour;
             vertical-alignment: center;
             overflow: elide;
@@ -666,6 +678,7 @@ export component ControlElement inherits Rectangle {
             Text {
                 text: data.title;
                 font-size: data.size;
+                font-weight: data.weight;
                 color: data.colour;
                 horizontal-alignment: center;
                 overflow: elide;
@@ -684,6 +697,7 @@ export component ControlElement inherits Rectangle {
             Text {
                 text: data.text;
                 font-size: data.size;
+                font-weight: data.weight;
                 color: data.colour;
                 horizontal-alignment: center;
                 vertical-alignment: center;
@@ -751,6 +765,7 @@ export component ControlElement inherits Rectangle {
             if data.title != "": Text {
                 text: data.title;
                 font-size: data.size;
+                font-weight: data.weight;
                 color: data.colour;
                 overflow: elide;
             }
