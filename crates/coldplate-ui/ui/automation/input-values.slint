@@ -207,6 +207,7 @@ component Section inherits Rectangle {
     in property <string> glyph;
     in property <string> action;
     in property <bool> danger;
+    in property <bool> shown;
     in property <bool> enabled: true;
     callback pressed();
     background: Theme.panel;
@@ -229,7 +230,7 @@ component Section inherits Rectangle {
                 vertical-alignment: center;
                 accessible-role: none;
             }
-            GlyphButton {
+            if root.shown: GlyphButton {
                 x: parent.width - 32px;
                 y: 4px;
                 width: 24px;
@@ -308,16 +309,17 @@ export component InputValuesPage inherits Rectangle {
     scroll := PageScroll {
         y: 66px;
         height: parent.height - self.y;
-        visible: root.chosen;
+        visible: Play.inputs.length > 0;
 
-        if root.chosen: Section {
+        Section {
             title: @tr("Settings");
+            shown: root.chosen;
             glyph: Icons.close;
             danger: true;
             // i18n: a screen reader's name for the × above the settings of an input value
             action: @tr("Delete the Input Value");
             pressed => { Play.delete-item(0); }
-            HorizontalLayout {
+            if root.chosen: HorizontalLayout {
                 alignment: start;
                 settings := VerticalLayout {
                     property <bool> paired: root.fields >= 500px;
@@ -352,8 +354,9 @@ export component InputValuesPage inherits Rectangle {
             }
         }
 
-        if root.chosen: Section {
+        Section {
             title: @tr("User Controls");
+            shown: root.chosen;
             glyph: Icons.plus;
             // i18n: a screen reader's name for the + above the controls of an input value
             action: @tr("Add a Control");
@@ -367,7 +370,7 @@ export component InputValuesPage inherits Rectangle {
                     color: Theme.text-dim;
                     wrap: word-wrap;
                 }
-                for card[index] in Play.input-cards: Card {
+                for card[index] in root.chosen ? Play.input-cards : []: Card {
                     card: card;
                     fields: Math.min(560px, root.width - 74px);
                     open-icons <=> root.open-icons;

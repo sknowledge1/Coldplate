@@ -1136,6 +1136,7 @@ impl Controller {
                 play.set_editing(1);
                 self.select_output();
                 self.send_sensors();
+                self.open_form(-1);
             }
             _ => {
                 self.play.actions.push(OutputAction {
@@ -1154,6 +1155,7 @@ impl Controller {
                 play.set_editing(2);
                 self.select_output();
                 self.send_actions();
+                self.open_form(-1);
             }
         }
     }

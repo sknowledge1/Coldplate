@@ -80,7 +80,7 @@ pub struct Graph {
 impl Graph {
     pub fn empty() -> Self {
         Self {
-            blocks: vec![Block::new(1, Kind::Out, 600.0, 200.0)],
+            blocks: vec![Block::new(1, Kind::Out, 400.0, 200.0)],
         }
     }
 
