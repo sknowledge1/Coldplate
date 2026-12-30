@@ -63,6 +63,14 @@ export component CollectorPage inherits Rectangle {
                 }
 
                 if Collector.has-download: Button {
+                    width: 112px;
+                    // i18n: update the installed device collector, or show its update status
+                    text: Collector.checking ? @tr("Checking…") : Collector.current ? @tr("Up to Date") : @tr("Update");
+                    enabled: Collector.can-update;
+                    clicked => { Collector.update(); }
+                }
+
+                if Collector.has-download: Button {
                     text: @tr("Remove the Download");
                     enabled: Collector.can-remove;
                     clicked => { Collector.remove(); }
