@@ -1,4 +1,4 @@
-import { AxisTick, ChartData, Prim, PageElement, Swatch, PropRow, LevelRow, PageInfo, ValueRow, SourceTile, ItemRow, LogLine, ChartMark, BlockRow, WireRow, BlockKindRow, ControlCard, EventLogRow, ProfileRow, SpeedDisplay } from "state-shared.slint";
+import { AxisTick, ChartData, Prim, PageElement, Swatch, PropRow, LevelRow, PageInfo, ValueRow, LogCard, ExportCard, ItemRow, CalendarDay, LogSource, LogSourceDetail, LogLine, ChartMark, BlockRow, WireRow, BlockKindRow, ControlCard, EventLogRow, ProfileRow, SpeedDisplay } from "state-shared.slint";
 
 export struct PageView {
     x: length,
@@ -63,7 +63,8 @@ export global Pages {
     callback copy-page();
     callback paste();
     in property <bool> can-paste;
-    in property <[PropRow]> page-settings;
+    in property <bool> opens-at-start;
+    callback place-next(x: length, y: length);
     callback set-page-setting(key: string, value: string);
     in property <length> grid: 5px;
     callback control-used(index: int, hundredths: int);
@@ -90,16 +91,17 @@ export global Data {
     in property <[AxisTick]> chart-ticks;
     callback chart-resized(width: length, height: length);
 
-    in property <[ItemRow]> logs;
-    in-out property <int> selected-log;
-    callback log-selected();
     callback add-log();
-    callback delete-log();
-    callback clear-log();
-    in property <[PropRow]> log-settings;
-    callback set-log-setting(key: string, value: string);
-    in property <[SourceTile]> log-tiles;
-    callback remove-logged(id: string);
+    callback delete-log(index: int);
+    callback clear-log(index: int);
+    in property <[LogCard]> log-cards;
+    in property <[PropRow]> csv-form;
+    in property <int> logs-added;
+    in-out property <int> card;
+    in property <PropRow> interval-times;
+    in property <PropRow> keep-times;
+    callback set-log-setting(index: int, key: string, value: string);
+    callback remove-logged(index: int, id: string);
 
     in property <[Prim]> chart-prims;
     in property <[LogLine]> legend;
@@ -125,13 +127,19 @@ export global Data {
     callback refresh-log();
     callback close-chart();
 
-    in property <[ItemRow]> sources;
-    in-out property <int> selected-source: -1;
-    callback source-selected();
-    in property <bool> any-checked;
+    in property <[LogSource]> sources;
+    in property <int> selected-source: -1;
+    callback source-chosen(index: int);
+    in property <int> checked-sources;
     callback check-source(index: int);
-    callback chart-log(selected: bool, fresh: bool);
-    in property <[PropRow]> source-settings;
+    callback chart-checked(fresh: bool);
+    in property <LogSourceDetail> source;
+    in property <string> calendar-title;
+    in property <[string]> calendar-weekdays;
+    in property <[CalendarDay]> calendar-days;
+    callback turn-calendar(end: string, by: int);
+    in property <[string]> latest-choices;
+    in property <[string]> latest-names;
     callback set-source-setting(key: string, value: string);
     callback export-source();
     callback export-log-csv();
@@ -158,18 +166,17 @@ export global Data {
     callback load-chart(index: int);
     callback delete-chart(index: int);
     callback save-log();
-    callback save-log-xml();
     callback save-chart-picture(x: length, y: length, width: length, height: length);
 
-    in property <[ItemRow]> exports;
-    in-out property <int> selected-export;
-    callback export-selected();
+    in property <[ExportCard]> export-cards;
+    in property <[string]> export-types;
+    in property <int> exports-added;
     callback add-export();
-    callback delete-export();
-    in property <[PropRow]> export-settings;
-    callback set-export-setting(key: string, value: string);
-    callback choose-export-file();
-    callback toggle-exported(id: string);
+    callback delete-export(index: int);
+    callback set-export-setting(index: int, key: string, value: string);
+    callback choose-export-folder(index: int);
+    callback add-exported(index: int, id: string);
+    callback remove-exported(index: int, id: string);
 }
 
 export global Sources {

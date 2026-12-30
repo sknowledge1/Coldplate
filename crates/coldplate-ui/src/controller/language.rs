@@ -118,6 +118,7 @@ impl Controller {
         self.refresh_accounts();
         self.refresh_profiles_page();
         self.refresh_hotkeys();
+        self.refresh_card_texts();
         self.refresh_logs();
         self.refresh_chart_name();
         self.refresh_exports();

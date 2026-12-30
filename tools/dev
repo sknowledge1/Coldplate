@@ -13,13 +13,17 @@ through /run/host.
 tools/setup-dev-container.sh makes the container.
 With internal_use/locks in the main checkout, Cargo, AppImage and Flatpak
 builds share a queue. COLDPLATE_CARGO_LOCKS can name another directory.
-A full window or package build counts as 13 GiB. Other builds, including
-live previews, count as 4 GiB. COLDPLATE_CARGO_BUILD_GIB replaces that
-estimate. Only compiler memory already in RAM counts towards it.
-COLDPLATE_CARGO_RESERVE_GIB sets spare RAM (2 GiB). Each shared lock directory
-allows at most six concurrent builds, fewer while RAM or CPUs are short.
-Set COLDPLATE_CARGO_MAX_SLOTS=1 to wait until no other build runs. Values
-above six change nothing.
+The queue starts as many builds as available RAM and idle CPUs allow.
+It keeps at least 2 GiB spare at launch. When Linux reports sustained
+memory pressure, new builds wait. Running programs can still use more RAM.
+The estimate starts at 13 GiB for a full window or package build and 4 GiB
+otherwise, including live previews. The queue samples compiler memory
+once a second. It allows 25% above the largest of the last eight observed
+peaks for that kind of build, rounded up to whole GiB, if that is higher.
+Only resident compiler memory from active worktrees counts towards it.
+COLDPLATE_CARGO_BUILD_GIB replaces the estimate. COLDPLATE_CARGO_RESERVE_GIB
+can raise the reserve. COLDPLATE_CARGO_MAX_SLOTS sets an optional limit
+for this request. Set it to 1 to wait until no other build runs.
 Build, check, clippy and test --no-run commands for the same known debug
 folder wait there before taking a slot. Cargo run and fuzz commands keep
 their slot until they exit.

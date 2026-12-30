@@ -6,9 +6,9 @@ use std::rc::Rc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use coldplate_engine::session::{MOST_NAME_LEN, MOST_OF_A_KIND};
-use coldplate_ipc::i18n::{tr, tr_later, tr_static, trc, trf, trn};
+use coldplate_ipc::i18n::{tr, tr_later, tr_static, trf};
 use coldplate_ipc::logfile::{self, LogFile};
-use coldplate_ipc::play::{duration_of, duration_text};
+use coldplate_ipc::play::duration_text;
 use coldplate_ipc::values::{Source, ValueInfo};
 use coldplate_ipc::{
     ExportFormat, ExportSet, LOG_INTERVAL, LOG_KEEP, LogSeries, LogSet, LogState, Request,
@@ -17,8 +17,8 @@ use serde::{Deserialize, Serialize};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use super::props::{
-    button_row, buttons_row, colour_row, heading_row, note_row, number_row, picker_row, refusing,
-    switch_row, text_row,
+    button_row, colour_row, number_row, picker_row, refusing, slider_row, splice_props, switch_row,
+    text_row,
 };
 use super::times::time_row;
 use super::{Awaiting, Controller, VISIBLE_SAMPLES, sync, sync_props};
@@ -29,13 +29,27 @@ use crate::logchart::{
 use crate::pages::drawing::{self, Align, Brush, Motion, Shape};
 use crate::pages::palette::Colour;
 use crate::{
-    AxisTick, ChartData, ChartMark, Data, ItemRow, LogLine, Prim, PropRow, SourceTile, ValueRow,
+    AxisTick, CalendarDay, ChartData, ChartMark, ClockTime, Data, ExportCard, LogCard, LogLine,
+    LogSource, LogSourceDetail, Prim, PropRow, SourceTile, ValueRow,
 };
 
 mod csv;
 mod health;
 
 const EXPORT_NAME: &str = "coldplate-values";
+const MEMORY_FOLDER: &str = "/dev/shm";
+const EXPORT_TYPES: [(&str, bool, ExportFormat); 5] = [
+    (tr_later("XML File Export"), false, ExportFormat::Xml),
+    (tr_later("Json File Export"), false, ExportFormat::Json),
+    (tr_later("CSV Log File"), false, ExportFormat::Csv),
+    (tr_later("Shared Memory Export"), true, ExportFormat::Xml),
+    (
+        // i18n: an export type: the values are kept in the computer's memory for other programs, as JSON
+        tr_later("Shared Memory Export, JSON"),
+        true,
+        ExportFormat::Json,
+    ),
+];
 const PATH_SEPARATOR: &str = "\u{1f}";
 const SHORTEST: u64 = 60;
 const LONGEST: u64 = 400 * 86_400;
@@ -195,6 +209,24 @@ struct Chart {
 type LogGroup = ((String, u64, u64), Vec<usize>);
 type PageData = (u64, Vec<Option<LogSeries>>);
 
+#[derive(Default)]
+struct Tiles(Vec<Rc<VecModel<SourceTile>>>);
+
+impl Tiles {
+    fn show(&mut self, cards: Vec<Vec<SourceTile>>) {
+        self.0.resize_with(cards.len(), Rc::default);
+        for (model, tiles) in self.0.iter().zip(cards) {
+            sync(model, tiles);
+        }
+    }
+
+    fn of(&self, card: usize) -> ModelRc<SourceTile> {
+        self.0
+            .get(card)
+            .map_or_else(ModelRc::default, |model| ModelRc::from(model.clone()))
+    }
+}
+
 pub(super) struct DataState {
     search: String,
     toggled: HashSet<String>,
@@ -214,6 +246,7 @@ pub(super) struct DataState {
     asked: HashMap<usize, (u32, usize)>,
     view: View,
     canvas: (f32, f32),
+    // How far along the chart the pointer is, from 0 to 1.
     pointer: Option<f64>,
     legend: Rc<VecModel<LogLine>>,
     figure: Figure,
@@ -234,17 +267,22 @@ pub(super) struct DataState {
 
     rows: Rc<VecModel<ValueRow>>,
     chart_ticks: Rc<VecModel<AxisTick>>,
-    log_rows: Rc<VecModel<ItemRow>>,
-    export_rows: Rc<VecModel<ItemRow>>,
-    log_settings: Rc<VecModel<PropRow>>,
-    log_tiles: Rc<VecModel<SourceTile>>,
+    export_cards: Rc<VecModel<ExportCard>>,
+    export_tiles: Tiles,
+    log_cards: Rc<VecModel<LogCard>>,
+    csv_form: Rc<VecModel<PropRow>>,
+    // An open form or file dialog must not reach a new log through the ID of a deleted one.
+    dropped_logs: Vec<String>,
+    log_tiles: Tiles,
     keep_later: HashMap<String, u64>,
     keep_refused: Option<Instant>,
-    export_settings: Rc<VecModel<PropRow>>,
     chart_prims: Rc<VecModel<Prim>>,
     marks_model: Rc<VecModel<ChartMark>>,
-    sources: Rc<VecModel<ItemRow>>,
-    source_settings: Rc<VecModel<PropRow>>,
+    sources: Rc<VecModel<LogSource>>,
+    source: Option<(String, String)>,
+    folded_logs: HashSet<String>,
+    /// The first day of the month the calendar shows.
+    month: chrono::NaiveDate,
     setup_tabs: Rc<VecModel<SharedString>>,
     setup_settings: Rc<VecModel<PropRow>>,
     lines: Rc<VecModel<LogLine>>,
@@ -282,19 +320,18 @@ pub(super) fn round_up(value: f64) -> f64 {
         .unwrap_or(10.0 * magnitude)
 }
 
-fn span_choices(offered: &[(u64, &'static str)], set: u64) -> (Vec<String>, usize) {
-    let mut choices: Vec<String> = offered
-        .iter()
-        .map(|&(_, name)| tr_static(name).to_string())
-        .collect();
-    let chosen = offered
-        .iter()
-        .position(|(seconds, _)| *seconds == set)
-        .unwrap_or_else(|| {
-            choices.push(duration_text(set));
-            offered.len()
-        });
-    (choices, chosen)
+fn latest_chip(place: usize) -> String {
+    match place {
+        0 => "1h".to_string(),
+        1 => "8h".to_string(),
+        2 => "1d".to_string(),
+        // i18n: a button with a time, kept very short: one week
+        3 => tr("1w"),
+        4 => tr("1M"),
+        5 => tr("1Y"),
+        // i18n: a button, kept very short: everything the log holds
+        _ => tr("max"),
+    }
 }
 
 pub(super) fn free_id(stem: &str, taken: &[&str]) -> String {
@@ -310,16 +347,25 @@ pub(super) fn free_id(stem: &str, taken: &[&str]) -> String {
         .expect("there is always an unused number")
 }
 
+fn local(seconds: u64) -> Option<chrono::DateTime<chrono::Local>> {
+    let time = chrono::DateTime::from_timestamp(i64::try_from(seconds).ok()?, 0)?;
+    Some(time.with_timezone(&chrono::Local))
+}
+
 fn moment_text(seconds: u64) -> String {
-    i64::try_from(seconds)
-        .ok()
-        .and_then(|seconds| chrono::DateTime::from_timestamp(seconds, 0))
-        .map(|time| {
-            time.with_timezone(&chrono::Local)
-                .format("%Y-%m-%d %H:%M:%S")
-                .to_string()
-        })
+    local(seconds)
+        .map(|time| time.format("%Y-%m-%d %H:%M:%S").to_string())
         .unwrap_or_default()
+}
+
+fn clock_of(seconds: u64) -> ClockTime {
+    use chrono::Timelike as _;
+
+    local(seconds).map_or_else(ClockTime::default, |time| ClockTime {
+        hour: time.hour() as i32,
+        minute: time.minute() as i32,
+        second: time.second() as i32,
+    })
 }
 
 fn moment_of(text: &str) -> Option<u64> {
@@ -394,17 +440,20 @@ impl DataState {
             next_page_query: PAGE_QUERIES,
             rows: Rc::default(),
             chart_ticks: Rc::default(),
-            log_rows: Rc::default(),
-            export_rows: Rc::default(),
-            log_settings: Rc::default(),
-            log_tiles: Rc::default(),
+            export_cards: Rc::default(),
+            export_tiles: Tiles::default(),
+            log_cards: Rc::default(),
+            csv_form: Rc::default(),
+            dropped_logs: Vec::new(),
+            log_tiles: Tiles::default(),
             keep_later: HashMap::new(),
             keep_refused: None,
-            export_settings: Rc::default(),
             chart_prims: Rc::default(),
             marks_model: Rc::default(),
             sources: Rc::default(),
-            source_settings: Rc::default(),
+            source: None,
+            folded_logs: HashSet::new(),
+            month: chrono::NaiveDate::default(),
             setup_tabs: Rc::default(),
             setup_settings: Rc::default(),
             lines: Rc::default(),
@@ -414,16 +463,14 @@ impl DataState {
         data.set_rows(ModelRc::from(state.rows.clone()));
         data.set_drive_health(ModelRc::from(state.health.details.clone()));
         data.set_chart_ticks(ModelRc::from(state.chart_ticks.clone()));
-        data.set_logs(ModelRc::from(state.log_rows.clone()));
-        data.set_exports(ModelRc::from(state.export_rows.clone()));
-        data.set_log_settings(ModelRc::from(state.log_settings.clone()));
-        data.set_log_tiles(ModelRc::from(state.log_tiles.clone()));
-        data.set_export_settings(ModelRc::from(state.export_settings.clone()));
+        data.set_log_cards(ModelRc::from(state.log_cards.clone()));
+        data.set_csv_form(ModelRc::from(state.csv_form.clone()));
+        data.set_export_cards(ModelRc::from(state.export_cards.clone()));
+        card_texts(data);
         data.set_legend(ModelRc::from(state.legend.clone()));
         data.set_chart_prims(ModelRc::from(state.chart_prims.clone()));
         data.set_marks(ModelRc::from(state.marks_model.clone()));
         data.set_sources(ModelRc::from(state.sources.clone()));
-        data.set_source_settings(ModelRc::from(state.source_settings.clone()));
         data.set_setup_tabs(ModelRc::from(state.setup_tabs.clone()));
         data.set_setup_settings(ModelRc::from(state.setup_settings.clone()));
         data.set_lines(ModelRc::from(state.lines.clone()));
@@ -498,20 +545,6 @@ impl Controller {
         self.window.upgrade()
     }
 
-    pub(super) fn selected_log(&self) -> Option<usize> {
-        let window = self.window.upgrade()?;
-        usize::try_from(window.global::<Data>().get_selected_log())
-            .ok()
-            .filter(|index| *index < self.data.logs.len())
-    }
-
-    fn selected_export(&self) -> Option<usize> {
-        let window = self.window.upgrade()?;
-        usize::try_from(window.global::<Data>().get_selected_export())
-            .ok()
-            .filter(|index| *index < self.data.exports.len())
-    }
-
     pub(super) fn open_values(&mut self) {
         self.data.search.clear();
         self.data.toggled.clear();
@@ -536,9 +569,6 @@ impl Controller {
     pub(super) fn refresh_rows(&mut self) {
         self.data.drives = self.health_rows();
         let search = &self.data.search;
-        let exported: &[String] = self
-            .selected_export()
-            .map_or(&[], |index| &self.data.exports[index].values);
         let mut rows = Vec::new();
         let mut current: Vec<&str> = Vec::new();
         let picking = self.override_picking();
@@ -619,7 +649,6 @@ impl Controller {
                         self.value_text(info, self.reading(&info.id))
                     }
                     .into(),
-                    exported: exported.contains(&info.id),
                     fan: (info.id.starts_with("octo/fan")
                         || super::aquaero::slot(&info.id)
                             .is_some_and(|slot| slot.starts_with("fan"))
@@ -630,9 +659,27 @@ impl Controller {
             }
         }
         sync(&self.data.rows, rows);
-        let tiles = self.source_tiles(&self.log_sources());
-        sync(&self.data.log_tiles, tiles);
+        self.refresh_tiles();
         self.refresh_source_panel();
+    }
+
+    fn refresh_tiles(&mut self) {
+        let logs: Vec<Vec<String>> = self
+            .data
+            .logs
+            .iter()
+            .map(|state| state.log.values.clone())
+            .collect();
+        let exports: Vec<Vec<String>> = self
+            .data
+            .exports
+            .iter()
+            .map(|export| export.values.clone())
+            .collect();
+        let logs = logs.iter().map(|ids| self.source_tiles(ids)).collect();
+        let exports = exports.iter().map(|ids| self.source_tiles(ids)).collect();
+        self.data.log_tiles.show(logs);
+        self.data.export_tiles.show(exports);
     }
 
     pub(super) fn select_value(&mut self, id: &str) {
@@ -744,16 +791,7 @@ impl Controller {
 
     pub(super) fn logs_arrived(&mut self, logs: Vec<LogState>, csv: bool) {
         self.data.csv.available = csv;
-        let looked_at = self
-            .selected_log()
-            .map(|index| self.data.logs[index].log.id.clone());
         self.data.logs = logs;
-        if let Some(window) = self.data_global() {
-            let position = looked_at
-                .and_then(|id| self.data.logs.iter().position(|log| log.log.id == id))
-                .unwrap_or(0);
-            window.global::<Data>().set_selected_log(position as i32);
-        }
         self.refresh_logs();
         let demo = self
             .window
@@ -776,99 +814,42 @@ impl Controller {
     }
 
     pub(super) fn refresh_logs(&mut self) {
-        let rows = self
+        self.refresh_rows();
+        let cards = self
             .data
             .logs
             .iter()
-            .map(|state| {
+            .enumerate()
+            .map(|(index, state)| {
                 let log = &state.log;
-                let count = trn("{n} value", "{n} values", log.values.len(), &[]);
-                ItemRow {
+                let interval = u64::from(log.interval);
+                let keep = self.keep_time(log);
+                LogCard {
                     name: log.name.as_str().into(),
-                    detail: if log.active {
-                        // i18n: {0} is a span of time with its units ("10s", "1m 30s")
-                        // i18n: {1} says how many values are logged ("3 values")
-                        trf(
-                            "every {0} · {1}",
-                            &[&duration_text(u64::from(log.interval)), &count],
-                        )
-                    } else {
-                        // i18n: {0} says how many values the log holds ("3 values")
-                        trf("switched off · {0}", &[&count])
-                    }
-                    .into(),
                     active: log.active,
-                    icon: SharedString::new(),
+                    interval: duration_text(interval).into(),
+                    interval_choice: preset_at(&INTERVALS, interval),
+                    deletes: log.keep_seconds > 0,
+                    keep: duration_text(keep).into(),
+                    keep_choice: preset_at(&KEEP, keep),
+                    note: log_note(state).into(),
+                    can_duplicate: self.data.logs.len() < MOST_OF_A_KIND,
+                    can_export: self.data.csv.available,
+                    exports: self.data.csv.is_open_for(&log.id),
+                    tiles: self.data.log_tiles.of(index),
                 }
             })
             .collect();
-        sync(&self.data.log_rows, rows);
-        self.refresh_log_settings();
-        self.refresh_rows();
+        sync(&self.data.log_cards, cards);
+        splice_props(&self.data.csv_form, self.data.csv.rows());
         self.refresh_lines();
         self.refresh_sources();
     }
 
-    fn refresh_log_settings(&self) {
-        let mut settings = Vec::new();
-        if let Some(index) = self.selected_log() {
-            let state = &self.data.logs[index];
-            let log = &state.log;
-            if self.data.csv.available && self.data.csv.log.as_ref() == Some(&log.id) {
-                sync_props(&self.data.log_settings, self.data.csv.rows());
-                return;
-            }
-            settings.push(text_row("name", &tr("Name"), &log.name));
-            settings.push(switch_row("active", &tr("Log data"), log.active));
-            settings.push(time_row(
-                "interval",
-                // i18n: stands below "Log data" and carries it on
-                &tr("with interval"),
-                u64::from(log.interval),
-                &INTERVALS,
-            ));
-            settings.push(switch_row(
-                "delete",
-                // i18n: a switch: whether a log drops its readings once they reach the age set below
-                &tr("Delete data automatically"),
-                log.keep_seconds > 0,
-            ));
-            settings.push(time_row(
-                "keep",
-                // i18n: stands below "Delete data automatically" and carries it on
-                &tr("delete after"),
-                self.keep_time(log),
-                &KEEP,
-            ));
-            settings.push(note_row(&match state.since {
-                // i18n: {0} is a date with the time of day; shown while the log is switched off
-                Some(since) if !log.active => trf(
-                    "This log begins {0}. Logging is off.",
-                    &[&time_label(since, true)],
-                ),
-                // i18n: shown while a log that holds no readings is switched off
-                None if !log.active => tr("Nothing has been logged yet. Logging is off."),
-                // i18n: {0} is a date with the time of day
-                Some(since) => trf(
-                    "This log begins {0}. The service writes it, also while this window is closed.",
-                    &[&time_label(since, true)],
-                ),
-                None => tr(
-                    "Nothing has been logged yet. The service writes the log, also while this window is closed.",
-                ),
-            }));
-            let duplicate = button_row("duplicate", &tr("Duplicate Log"));
-            settings.push(if self.data.logs.len() < MOST_OF_A_KIND {
-                duplicate
-            } else {
-                refusing(duplicate)
-            });
-            settings.push(button_row("clear", &tr("Empty This Log")));
-            if self.data.csv.available {
-                settings.push(button_row("csv-open", &tr("Export Log as CSV…")));
-            }
+    pub(super) fn refresh_card_texts(&self) {
+        if let Some(window) = self.window.upgrade() {
+            card_texts(&window.global::<Data>());
         }
-        sync_props(&self.data.log_settings, settings);
     }
 
     fn keep_time(&self, log: &LogSet) -> u64 {
@@ -931,6 +912,7 @@ impl Controller {
             .logs
             .iter()
             .map(|state| state.log.id.as_str())
+            .chain(self.data.dropped_logs.iter().map(String::as_str))
             .collect();
         log.id = free_id("log", &taken);
         if let Some(keep) = keep {
@@ -942,9 +924,8 @@ impl Controller {
             logged: Vec::new(),
         });
         if let Some(window) = self.data_global() {
-            window
-                .global::<Data>()
-                .set_selected_log(self.data.logs.len() as i32 - 1);
+            let data = window.global::<Data>();
+            data.set_logs_added(data.get_logs_added().wrapping_add(1));
         }
         self.send_logs();
     }
@@ -956,11 +937,11 @@ impl Controller {
         }
     }
 
-    pub(super) fn delete_log(&mut self) {
-        let Some(index) = self.selected_log() else {
+    pub(super) fn delete_log(&mut self, index: i32) {
+        let Some(state) = card(&self.data.logs, index) else {
             return;
         };
-        let log = &self.data.logs[index].log;
+        let log = &state.log;
         // i18n: asked before deleting; {0} is the name of a data log
         let question = trf(
             "The log {0} and all its readings are deleted for good. Delete them?",
@@ -972,20 +953,15 @@ impl Controller {
     fn drop_log(&mut self, index: usize) {
         let dropped = self.data.logs.remove(index);
         self.data.keep_later.remove(&dropped.log.id);
-        if let Some(window) = self.data_global() {
-            let last = self.data.logs.len().saturating_sub(1);
-            window
-                .global::<Data>()
-                .set_selected_log(index.min(last) as i32);
-        }
+        self.data.dropped_logs.push(dropped.log.id);
         self.send_logs();
     }
 
-    pub(super) fn clear_log(&mut self) {
-        let Some(index) = self.selected_log() else {
+    pub(super) fn clear_log(&mut self, index: i32) {
+        let Some(state) = card(&self.data.logs, index) else {
             return;
         };
-        let log = &self.data.logs[index].log;
+        let log = &state.log;
         // i18n: asked before deleting; {0} is the name of a data log
         let question = trf(
             "All readings of the log {0} are deleted for good. Delete them?",
@@ -994,13 +970,14 @@ impl Controller {
         self.ask_to_delete(Deletion::Readings(log.id.clone()), &question);
     }
 
-    pub(super) fn set_log_setting(&mut self, key: &str, text: &str) {
-        if key.starts_with("csv-") {
-            return self.csv_setting(key, text);
-        }
-        let Some(index) = self.selected_log() else {
+    pub(super) fn set_log_setting(&mut self, index: i32, key: &str, text: &str) {
+        let Some(index) = place(&self.data.logs, index) else {
             return;
         };
+        if key.starts_with("csv-") {
+            self.csv_setting(index, key, text);
+            return;
+        }
         if key == "duplicate" {
             self.duplicate_log(index);
             return;
@@ -1061,14 +1038,24 @@ impl Controller {
         self.send_logs();
     }
 
-    pub(super) fn log_sources(&self) -> Vec<String> {
-        self.selected_log()
-            .map(|index| self.data.logs[index].log.values.clone())
+    fn chosen_card(&self) -> i32 {
+        self.window
+            .upgrade()
+            .map_or(-1, |window| window.global::<Data>().get_card())
+    }
+
+    pub(super) fn chosen_log(&self) -> Option<&LogSet> {
+        card(&self.data.logs, self.chosen_card()).map(|state| &state.log)
+    }
+
+    pub(super) fn export_sources(&self) -> Vec<String> {
+        card(&self.data.exports, self.chosen_card())
+            .map(|export| export.values.clone())
             .unwrap_or_default()
     }
 
-    pub(super) fn remove_logged(&mut self, id: &str) {
-        let Some(index) = self.selected_log() else {
+    pub(super) fn remove_logged(&mut self, index: i32, id: &str) {
+        let Some(index) = place(&self.data.logs, index) else {
             return;
         };
         self.data.logs[index].log.values.retain(|value| value != id);
@@ -1153,16 +1140,49 @@ impl Controller {
         self.data.logs.iter().find(|state| state.log.id == id)
     }
 
-    pub(super) fn log_selected(&mut self) {
-        self.refresh_logs();
-        self.source_selected();
+    fn selected_source(&self) -> Option<(usize, String)> {
+        let (log, value) = self.data.source.as_ref()?;
+        let log = self
+            .data
+            .logs
+            .iter()
+            .position(|state| &state.log.id == log)?;
+        self.values_of(log)
+            .contains(value)
+            .then(|| (log, value.clone()))
     }
 
-    fn selected_source(&self) -> Option<(usize, String)> {
-        let log = self.selected_log()?;
-        let window = self.window.upgrade()?;
-        let place = usize::try_from(window.global::<Data>().get_selected_source()).ok()?;
-        Some((log, self.values_of(log).get(place)?.clone()))
+    fn log_tree(&self) -> Vec<(usize, Option<String>)> {
+        let mut rows = Vec::new();
+        for (log, state) in self.data.logs.iter().enumerate() {
+            rows.push((log, None));
+            if !self.data.folded_logs.contains(&state.log.id) {
+                rows.extend(self.values_of(log).into_iter().map(|id| (log, Some(id))));
+            }
+        }
+        rows
+    }
+
+    pub(super) fn source_chosen(&mut self, index: i32) {
+        let rows = self.log_tree();
+        let Some((log, value)) = card(&rows, index) else {
+            return;
+        };
+        let log = self.data.logs[*log].log.id.clone();
+        if let Some(value) = value {
+            self.data.source = Some((log, value.clone()));
+            self.source_selected();
+            return;
+        }
+        if !self.data.folded_logs.remove(&log) {
+            // A value that is out of sight must not stay the one the buttons act on.
+            if self.data.source.as_ref().is_some_and(|(of, _)| *of == log) {
+                self.data.source = None;
+                self.data.held = None;
+            }
+            self.data.folded_logs.insert(log);
+        }
+        self.refresh_sources();
     }
 
     pub(super) fn source_selected(&mut self) {
@@ -1201,42 +1221,59 @@ impl Controller {
         self.refresh_sources();
     }
 
+    /// The row of a log checks or clears all of its values.
     pub(super) fn check_source(&mut self, index: i32) {
-        let Some(log) = self.selected_log() else {
+        let rows = self.log_tree();
+        let Some((log, value)) = card(&rows, index) else {
             return;
         };
-        let Some(id) = self.values_of(log).get(index as usize).cloned() else {
-            return;
+        let id = self.data.logs[*log].log.id.clone();
+        let values = match value {
+            Some(value) => vec![value.clone()],
+            None => self.values_of(*log),
         };
-        let key = (self.data.logs[log].log.id.clone(), id);
-        if !self.data.checked_sources.remove(&key) {
-            self.data.checked_sources.insert(key);
+        let keys = values.into_iter().map(|value| (id.clone(), value));
+        let keys: Vec<(String, String)> = keys.collect();
+        let checked = &mut self.data.checked_sources;
+        if keys.iter().all(|key| checked.contains(key)) {
+            checked.retain(|key| !keys.contains(key));
+        } else {
+            checked.extend(keys);
         }
         self.refresh_sources();
     }
 
-    pub(super) fn chart_log(&mut self, selected: bool, new: bool) {
-        let Some(log) = self.selected_log() else {
-            return;
-        };
-        let id = self.data.logs[log].log.id.clone();
-        let mut values = self.values_of(log);
-        let query = self.data.source_query;
-        values.retain(|value| {
-            (!selected
-                || self
-                    .data
+    fn checked_values(&self) -> Vec<(String, Vec<String>)> {
+        let checked = |(log, state): (usize, &LogState)| {
+            let id = state.log.id.clone();
+            let mut values = self.values_of(log);
+            values.retain(|value| {
+                self.data
                     .checked_sources
-                    .contains(&(id.clone(), value.clone())))
-                && (new
-                    || !self
+                    .contains(&(id.clone(), value.clone()))
+            });
+            (id, values)
+        };
+        let logs = self.data.logs.iter().enumerate().map(checked);
+        logs.filter(|(_, values)| !values.is_empty()).collect()
+    }
+
+    pub(super) fn chart_checked(&mut self, new: bool) {
+        let query = self.data.source_query;
+        let mut logs = self.checked_values();
+        if !new {
+            for (log, values) in &mut logs {
+                values.retain(|value| {
+                    !self
                         .data
                         .chart
                         .series
                         .iter()
-                        .any(|line| line.log == id && line.value == *value && line.query == query))
-        });
-        if values.is_empty() {
+                        .any(|line| line.log == *log && line.value == *value && line.query == query)
+                });
+            }
+        }
+        if logs.iter().all(|(_, values)| values.is_empty()) {
             self.problem(&tr(
                 "These values are already on the chart for this time range.",
             ));
@@ -1254,7 +1291,9 @@ impl Controller {
             self.data.chart.setup.stacked = true;
             self.data.chart.setup.legend_at.outside = true;
         }
-        self.add_series(&id, values, query);
+        for (log, values) in logs {
+            self.add_series(&log, values, query);
+        }
     }
 
     pub(super) fn refresh_sources(&mut self) {
@@ -1262,98 +1301,166 @@ impl Controller {
             return;
         };
         let data = window.global::<Data>();
-        let rows: Vec<ItemRow> = self.selected_log().map_or_else(Vec::new, |log| {
-            self.values_of(log)
-                .iter()
-                .map(|id| {
-                    let info = self.info(id);
-                    ItemRow {
-                        name: self.chart_label(id, "", info).text().into(),
-                        detail: info
-                            .and_then(|info| info.path.first())
-                            .map_or(id.as_str(), String::as_str)
-                            .into(),
-                        active: self
-                            .data
-                            .checked_sources
-                            .contains(&(self.data.logs[log].log.id.clone(), id.clone())),
-                        icon: SharedString::new(),
-                    }
-                })
-                .collect()
+        let chosen = self.selected_source();
+        let entries = self.log_tree();
+        let checked = self.checked_values();
+        let place = entries.iter().position(|(log, value)| {
+            chosen
+                .as_ref()
+                .is_some_and(|(at, id)| at == log && Some(id) == value.as_ref())
         });
-        data.set_any_checked(rows.iter().any(|row| row.active));
-        sync(&self.data.sources, rows);
-
-        let mut settings = Vec::new();
-        let selected = self.selected_source();
-        if let Some((_, value)) = &selected {
-            let info = self.info(value);
-            settings.push(heading_row(&self.title_of(value)));
-            if let Some(device) = info.and_then(|info| info.path.first()) {
-                // i18n: {0} is where a value comes from, such as OCTO or the computer
-                settings.push(note_row(&trf("From: {0}", &[device])));
-            }
-            match self.data.held {
-                None => settings.push(note_row(&tr("Reading the log…"))),
-                Some((Some(first), Some(last), count)) => {
-                    // i18n: the first and the last time a value was logged, {0} and {1} dates with a time of day, and how many readings there are
-                    settings.push(note_row(&trn(
-                        "Logged from {0} to {1}: {n} reading",
-                        "Logged from {0} to {1}: {n} readings",
-                        count as usize,
-                        &[&time_label(first, true), &time_label(last, true)],
-                    )));
+        let rows = entries
+            .iter()
+            .map(|(place, value)| {
+                let log = &self.data.logs[*place].log;
+                let Some(id) = value else {
+                    let count = checked
+                        .iter()
+                        .find(|(id, _)| *id == log.id)
+                        .map_or(0, |(_, values)| values.len());
+                    return LogSource {
+                        log: true,
+                        checked: count > 0 && count == self.values_of(*place).len(),
+                        open: !self.data.folded_logs.contains(&log.id),
+                        name: log.name.as_str().into(),
+                        ..LogSource::default()
+                    };
+                };
+                let info = self.info(id);
+                LogSource {
+                    checked: self
+                        .data
+                        .checked_sources
+                        .contains(&(log.id.clone(), id.clone())),
+                    name: self.chart_label(id, "", info).text().into(),
+                    detail: info
+                        .map_or_else(|| id.clone(), |info| info.path.join(" / "))
+                        .into(),
+                    ..LogSource::default()
                 }
-                Some(_) => settings.push(note_row(&tr("Nothing of it has been logged yet."))),
-            }
+            })
+            .collect();
+        sync(&self.data.sources, rows);
+        let count = checked
+            .iter()
+            .map(|(_, values)| values.len())
+            .sum::<usize>();
+        data.set_checked_sources(count as i32);
+        data.set_source(self.source_detail(chosen.as_ref()));
+        data.set_selected_source(if chosen.is_some() {
+            place.map_or(i32::MAX, |place| place as i32)
         } else {
-            data.set_selected_source(-1);
-            settings.push(note_row(&tr("Tick values to add them together. Select a name to inspect, export or delete its readings.")));
+            -1
+        });
+    }
+
+    /// Only the days the source has readings of can be chosen.
+    pub(super) fn turn_calendar(&mut self, end: &str, by: i32) {
+        use chrono::Datelike as _;
+
+        let (Some(window), Query::Between { from, to }) =
+            (self.window.upgrade(), self.data.source_query)
+        else {
+            return;
+        };
+        let Some(chosen) = local(if end == "from" { from } else { to }).map(|t| t.date_naive())
+        else {
+            return;
+        };
+        let months = chrono::Months::new(by.unsigned_abs());
+        let month = if by == 0 {
+            chosen.with_day(1)
+        } else if by < 0 {
+            self.data.month.checked_sub_months(months)
+        } else {
+            self.data.month.checked_add_months(months)
+        };
+        let Some(month) = month else {
+            return;
+        };
+        self.data.month = month;
+        let day_of = |moment: Option<u64>| moment.and_then(local).map(|time| time.date_naive());
+        let (first, last) = self.data.held.map_or((None, None), |(first, last, _)| {
+            (day_of(first), day_of(last))
+        });
+        let before = i64::from(month.weekday().num_days_from_monday());
+        let days: Vec<CalendarDay> = (0..42)
+            .filter_map(|place| month.checked_add_signed(chrono::TimeDelta::days(place - before)))
+            .map(|day| CalendarDay {
+                text: day.day().to_string().into(),
+                date: day.to_string().into(),
+                ready: day.month() == month.month()
+                    && first.is_none_or(|first| first <= day)
+                    && last.is_none_or(|last| day <= last),
+                chosen: day == chosen,
+            })
+            .collect();
+        let names = super::WEEKDAYS.map(|name| {
+            let name: String = tr_static(name).chars().take(2).collect();
+            SharedString::from(name)
+        });
+        let data = window.global::<Data>();
+        data.set_calendar_title(month.format("%Y-%m").to_string().into());
+        data.set_calendar_weekdays(ModelRc::from(names.as_slice()));
+        data.set_calendar_days(ModelRc::from(days.as_slice()));
+    }
+
+    fn source_detail(&self, chosen: Option<&(usize, String)>) -> LogSourceDetail {
+        let mut detail = LogSourceDetail {
+            latest_choice: -1,
+            ..LogSourceDetail::default()
+        };
+        if let Some((log, value)) = chosen {
+            detail.name = self.title_of(value).into();
+            let log = &self.data.logs[*log].log.name;
+            let device = self.info(value).and_then(|info| info.path.first());
+            detail.device = device
+                .map_or_else(|| log.clone(), |device| format!("{log} · {device}"))
+                .into();
+            match self.data.held {
+                None => detail.period = tr("Reading the log…").into(),
+                Some((Some(first), Some(last), count)) => {
+                    let year = |moment| local(moment).map(|time| time.format("%Y").to_string());
+                    let [from, to] = [first, last].map(|moment| {
+                        if year(first) == year(last) {
+                            time_label(moment, true)
+                        } else {
+                            moment_text(moment)
+                        }
+                    });
+                    // i18n: the first and the last time a value was logged, dates with a time of day
+                    detail.period = trf("Available period: {0} – {1}", &[&from, &to]).into();
+                    // i18n: {0} is how many readings of a value a log holds
+                    detail.count = trf("Data count: {0}", &[&count]).into();
+                }
+                Some(_) => detail.period = tr("Nothing of it has been logged yet.").into(),
+            }
         }
-        let between = matches!(self.data.source_query, Query::Between { .. });
-        settings.push(picker_row(
-            "kind",
-            // i18n: what stretch of a value is read: the latest data, or between two times
-            &tr("Read"),
-            &[
-                tr("Latest data").as_str(),
-                tr("Data from time range").as_str(),
-            ],
-            usize::from(between),
-        ));
         match self.data.source_query {
             Query::Latest { seconds } => {
-                let (choices, chosen) = span_choices(&logchart::LATEST, seconds);
-                let choices: Vec<&str> = choices.iter().map(String::as_str).collect();
-                settings.push(picker_row("latest", &tr("Time range"), &choices, chosen));
-                if seconds > 0 {
-                    settings.push(text_row(
-                        "latest-span",
-                        // i18n: a field for any stretch of time, typed with units: d days, h hours, m minutes, s seconds
-                        &tr("any, such as 2d 4h"),
-                        &duration_text(seconds),
-                    ));
-                }
+                let place = logchart::LATEST
+                    .iter()
+                    .position(|(span, _)| *span == seconds);
+                detail.latest_choice = place.map_or(-1, |place| place as i32);
+                detail.latest = if seconds == 0 {
+                    latest_chip(logchart::LATEST.len() - 1).into()
+                } else {
+                    duration_text(seconds).into()
+                };
             }
             Query::Between { from, to } => {
-                // i18n: the beginning of a stretch of time, typed as 2026-11-26 18:28:34
-                settings.push(text_row("from", &tr("From"), &moment_text(from)));
-                // i18n: the end of a stretch of time, typed as 2026-11-26 18:28:34
-                settings.push(text_row("to", &tr("To"), &moment_text(to)));
+                detail.between = true;
+                (detail.from_clock, detail.to_clock) = (clock_of(from), clock_of(to));
+                let parts = |moment: u64| {
+                    let text = moment_text(moment);
+                    let (date, time) = text.split_once(' ').unwrap_or_default();
+                    (date.into(), time.into())
+                };
+                (detail.from_date, detail.from_time) = parts(from);
+                (detail.to_date, detail.to_time) = parts(to);
             }
         }
-        if selected.is_some() {
-            settings.push(buttons_row(
-                "do",
-                &[
-                    tr("Add Data to Chart").as_str(),
-                    tr("Export Data").as_str(),
-                    tr("Delete Data").as_str(),
-                ],
-            ));
-        }
-        sync_props(&self.data.source_settings, settings);
+        detail
     }
 
     pub(super) fn set_source_setting(&mut self, key: &str, text: &str) {
@@ -1377,60 +1484,65 @@ impl Controller {
                 };
             }
             "latest" => {
-                let Some(&(seconds, _)) = text
-                    .parse::<usize>()
-                    .ok()
-                    .and_then(|choice| logchart::LATEST.get(choice))
-                else {
-                    return;
+                let place = match text.strip_prefix('#') {
+                    Some(place) => place.parse::<usize>().ok(),
+                    None => (0..logchart::LATEST.len()).find(|&at| latest_chip(at) == text.trim()),
                 };
-                self.data.source_query = Query::Latest { seconds };
-            }
-            "latest-span" => {
-                if let Some(seconds) = duration_of(text).filter(|seconds| *seconds > 0) {
-                    self.data.source_query = Query::Latest {
-                        seconds: seconds.min(LONGEST * 10),
-                    };
+                let preset = place.and_then(|place| logchart::LATEST.get(place));
+                let seconds = match preset {
+                    Some((seconds, _)) => Some(*seconds),
+                    None => self.time_set(text, &[], (1, LONGEST * 10)),
+                };
+                if let Some(seconds) = seconds {
+                    self.data.source_query = Query::Latest { seconds };
                 }
             }
-            "from" | "to" => {
+            "from-date" | "from-time" | "to-date" | "to-time" => {
                 let Query::Between { from, to } = current else {
                     return;
                 };
-                if let Some(time) = moment_of(text) {
-                    self.data.source_query = if key == "from" {
-                        Query::Between { from: time, to }
-                    } else {
-                        Query::Between { from, to: time }
-                    };
-                }
+                let (end, part) = key.split_once('-').unwrap_or_default();
+                let before = moment_text(if end == "from" { from } else { to });
+                let (date, time) = before.split_once(' ').unwrap_or_default();
+                let typed = if part == "date" {
+                    format!("{} {time}", text.trim())
+                } else {
+                    format!("{date} {}", text.trim())
+                };
+                let Some(moment) = moment_of(&typed) else {
+                    self.problem(&tr(
+                        "This date or time cannot be read, so the old one stays. Write them such as 2026-11-26 and 18:28.",
+                    ));
+                    self.refresh_sources();
+                    return;
+                };
+                self.data.source_query = if end == "from" {
+                    Query::Between { from: moment, to }
+                } else {
+                    Query::Between { from, to: moment }
+                };
             }
-            "do" if selected.is_none() => return,
-            "do" if text == "0" => {
+            "add" => {
                 let Some((log, value)) = selected else { return };
                 let id = self.data.logs[log].log.id.clone();
                 self.add_series(&id, vec![value], current);
                 return;
             }
-            "do" if text == "1" => {
-                if let Some(window) = self.window.upgrade() {
-                    window.global::<Data>().invoke_export_source();
-                }
-                return;
-            }
-            "do" if text == "2" => {
+            "delete" => {
                 let Some((log, value)) = selected else { return };
                 let (from, to) = self.source_stretch();
-                // i18n: asked before deleting: {0} is the name of a value, {1} and {2} are dates with a time of day
+                let log = &self.data.logs[log].log;
+                // i18n: asked before deleting: {0} is the name of a value, {1} the name of its log, {2} and {3} are dates with a time of day
                 let question = trf(
-                    "The readings of {0} from {1} to {2} are deleted for good; the other values of the log stay. Delete them?",
+                    "The readings of {0} in the log {1} from {2} to {3} are deleted for good; the other values of the log stay. Delete them?",
                     &[
                         &self.title_of(&value),
-                        &time_label(from, true),
-                        &time_label(to, true),
+                        &log.name,
+                        &moment_text(from),
+                        &moment_text(to),
                     ],
                 );
-                let log = self.data.logs[log].log.id.clone();
+                let log = log.id.clone();
                 let stretch = Deletion::Stretch {
                     log,
                     value,
@@ -1467,28 +1579,33 @@ impl Controller {
         })
     }
 
-    pub fn export_source(&mut self, path: &str) {
-        let Some((log, value)) = self.selected_source() else {
-            return;
-        };
+    // Capture what is chosen before opening the file dialog.
+    pub fn prepare_source_export(&self) -> Option<impl FnOnce(&mut Controller, PathBuf) + use<>> {
+        let (log, value) = self.selected_source()?;
         let (from, to) = self.source_stretch();
         let (factor, offset) = self.conversions.get(&value).copied().unwrap_or((1.0, 0.0));
-        let request = Request::ExportLogData {
-            time: self.data.csv.time,
-            log: self.data.logs[log].log.id.clone(),
-            value: value.clone(),
-            from,
-            to,
-            path: PathBuf::from(path),
-            format: LogFile::of_name(path),
-            name: self.title_of(&value),
-            unit: self
-                .info(&value)
-                .map_or_else(String::new, |info| info.unit.to_string()),
-            factor,
-            offset,
-        };
-        self.send(request, Awaiting::Other);
+        let time = self.data.csv.time;
+        let log = self.data.logs[log].log.id.clone();
+        let name = self.title_of(&value);
+        let unit = self
+            .info(&value)
+            .map_or_else(String::new, |info| info.unit.to_string());
+        Some(move |controller: &mut Controller, path: PathBuf| {
+            let request = Request::ExportLogData {
+                time,
+                log,
+                value,
+                from,
+                to,
+                format: LogFile::of_name(&path.to_string_lossy()),
+                path,
+                name,
+                unit,
+                factor,
+                offset,
+            };
+            controller.send(request, Awaiting::Other);
+        })
     }
 
     pub(super) fn source_exported(&mut self, path: &std::path::Path, problem: Option<String>) {
@@ -1543,7 +1660,8 @@ impl Controller {
             },
             Awaiting::Other,
         );
-        self.source_selected();
+        self.data.source = None;
+        self.refresh_sources();
         let again: Vec<usize> = (0..self.data.chart.series.len())
             .filter(|&index| {
                 let series = &self.data.chart.series[index];
@@ -1828,7 +1946,7 @@ impl Controller {
                 width.max(1.0),
                 height.max(1.0),
                 self.analysis_ink(),
-                self.data.pointer,
+                self.pointer_time(),
                 false,
             ),
             dark,
@@ -1920,6 +2038,7 @@ impl Controller {
                     )
                     .into(),
                     colour: color(self.line_colour(index, series, dark)),
+                    ..LogLine::default()
                 }
             })
             .collect();
@@ -1939,17 +2058,16 @@ impl Controller {
         {
             let (colour, series) = series;
             settings.push(text_row("name", &tr("Name"), &self.series_name(&series)));
-            settings.push(refusing(number_row(
-                "thickness",
-                &tr("Line thickness"),
-                f64::from(series.thickness),
-                10,
-                1,
-                (
-                    f64::from(logchart::THICKNESS.0),
-                    f64::from(logchart::THICKNESS.1),
-                ),
-            )));
+            let tenths = |thickness: f32| (thickness * 10.0).round() as i32;
+            settings.push(PropRow {
+                scale: 10,
+                ..slider_row(
+                    "thickness",
+                    &tr("Line thickness"),
+                    tenths(series.thickness),
+                    (tenths(logchart::THICKNESS.0), tenths(logchart::THICKNESS.1)),
+                )
+            });
             settings.push(colour_row("colour", &tr("Colour"), colour));
             settings.push(switch_row("fill", &tr("Fill chart"), series.fill));
             if series.fill {
@@ -2119,7 +2237,7 @@ impl Controller {
 
     pub(super) fn set_setup_setting(&mut self, key: &str, text: &str) {
         if key == "csv-time" {
-            return self.csv_setting(key, text);
+            return self.set_csv_time(text);
         }
         let tab = self
             .window
@@ -2332,10 +2450,8 @@ impl Controller {
 
     fn refresh_legend(&self) {
         let width = self.data.figure.legend.2;
-        if width == 0.0 {
-            return;
-        }
         let dark = self.dark();
+        let pointer = self.pointer_time();
         let rows = self
             .data
             .chart
@@ -2346,16 +2462,24 @@ impl Controller {
             .map(|(i, line)| {
                 let info = self.info(&line.value);
                 let label = self.series_label(line, info);
-                let reading = self.data.read[i]
+                let unit = info.map_or("", |info| info.unit);
+                let point = self.data.read[i]
                     .as_ref()
-                    .and_then(|read| logchart::value_at(read, self.data.pointer));
+                    .and_then(|read| logchart::point_at(read, pointer));
+                let dot = point.filter(|_| pointer.is_some()).and_then(|point| {
+                    let kind = logchart::unit_kind(unit);
+                    self.data.figure.place_of(&kind, point)
+                });
+                let (dot_x, dot_y) = dot.unwrap_or((-100.0, -100.0));
                 let (name, detail) = label.legend(
-                    reading,
+                    point.map(|(_, value)| value as f32),
                     info.map_or(2, |i| i.decimals),
-                    info.map_or("", |i| i.unit),
+                    unit,
                     width,
                 );
                 LogLine {
+                    dot_x,
+                    dot_y,
                     name: name.into(),
                     detail: detail.into(),
                     colour: color(self.line_colour(i, line, dark)),
@@ -2366,8 +2490,14 @@ impl Controller {
         sync(&self.data.legend, rows);
     }
 
+    fn pointer_time(&self) -> Option<f64> {
+        self.data
+            .pointer
+            .map(|along| self.data.figure.time_at(along))
+    }
+
     pub(super) fn pointer_at(&mut self, along: f32) {
-        let pointer = (along >= 0.0).then(|| self.data.figure.time_at(f64::from(along)));
+        let pointer = (along >= 0.0).then(|| f64::from(along));
         if pointer != self.data.pointer {
             self.data.pointer = pointer;
             self.refresh_legend();
@@ -2691,11 +2821,12 @@ impl Controller {
         }
     }
 
-    pub fn log_csv(&self) -> Option<String> {
+    pub fn chart_is_empty(&self) -> bool {
+        self.data.chart.series.is_empty()
+    }
+
+    pub fn log_csv(&self) -> String {
         let series = &self.data.chart.series;
-        if series.is_empty() {
-            return None;
-        }
         let mut rows: BTreeMap<u64, Vec<Option<f32>>> = BTreeMap::new();
         for (index, read) in self.data.read.iter().enumerate() {
             let Some(read) = read else { continue };
@@ -2724,14 +2855,11 @@ impl Controller {
             }
             text.push('\n');
         }
-        Some(text)
+        text
     }
 
-    pub fn log_xml(&self) -> Option<String> {
+    pub fn log_xml(&self) -> String {
         let series = &self.data.chart.series;
-        if series.is_empty() {
-            return None;
-        }
         let (from, to) = self.data.figure.time;
         let mut text = logfile::xml_begin(from as u64, to as u64);
         for (series, read) in series.iter().zip(&self.data.read) {
@@ -2755,7 +2883,7 @@ impl Controller {
             text.push_str(logfile::XML_SERIES_END);
         }
         text.push_str(logfile::XML_END);
-        Some(text)
+        text
     }
 
     pub(super) fn exports_arrived(
@@ -2773,148 +2901,66 @@ impl Controller {
     }
 
     fn show_exports(&mut self, exports: Vec<ExportSet>) {
-        let looked_at = self
-            .selected_export()
-            .map(|index| self.data.exports[index].id.clone());
         self.data.exports = exports;
-        if let Some(window) = self.data_global() {
-            let position = looked_at
-                .and_then(|id| self.data.exports.iter().position(|export| export.id == id))
-                .unwrap_or(0);
-            window.global::<Data>().set_selected_export(position as i32);
-        }
         self.refresh_exports();
     }
 
     pub(super) fn refresh_exports(&mut self) {
-        let rows = self
+        self.refresh_tiles();
+        let cards = self
             .data
             .exports
             .iter()
-            .map(|export| ItemRow {
-                name: export.name.as_str().into(),
-                detail: match (export.file(), export.active) {
-                    (None, _) => tr("no file chosen yet"),
-                    (Some(_), false) => tr("switched off"),
-                    (Some(file), true) => match self.data.export_problems.get(&export.id) {
-                        // i18n: {0} is what the system said went wrong
-                        Some(problem) => trf("cannot be written: {0}", &[problem]),
-                        None => crate::screenshot::shown(&file).display().to_string(),
+            .enumerate()
+            .map(|(index, export)| {
+                let path = Path::new(&export.path);
+                let interval = u64::from(export.interval);
+                ExportCard {
+                    name: export.name.as_str().into(),
+                    r#type: export_type(export),
+                    about: about_export(export).into(),
+                    file: file_name(path).into(),
+                    folder: if export.memory {
+                        MEMORY_FOLDER.into()
+                    } else {
+                        path.parent()
+                            .map_or_else(String::new, |folder| folder.display().to_string())
+                            .into()
                     },
+                    memory: export.memory,
+                    warning: self.export_warning(export).into(),
+                    active: export.active,
+                    interval: duration_text(interval).into(),
+                    interval_choice: preset_at(&INTERVALS, interval),
+                    tiles: self.data.export_tiles.of(index),
                 }
-                .into(),
-                active: export.active && export.file().is_some(),
-                icon: SharedString::new(),
             })
             .collect();
-        sync(&self.data.export_rows, rows);
+        sync(&self.data.export_cards, cards);
+        self.refresh_source_panel();
+    }
 
-        let mut settings = Vec::new();
-        if let Some(index) = self.selected_export() {
-            let export = &self.data.exports[index];
-            let kind = match (export.memory, export.format) {
-                (false, ExportFormat::Xml) => 0,
-                (false, ExportFormat::Json) => 1,
-                (false, ExportFormat::Csv) => 2,
-                (true, ExportFormat::Json) => 4,
-                (true, _) => 3,
-            };
-            settings.push(text_row("name", &tr("Name"), &export.name));
-            settings.push(switch_row(
-                "active",
-                // i18n: a switch: whether the values are written out
-                &trc("switch", "Export"),
-                export.active,
-            ));
-            settings.push(picker_row(
-                "type",
-                // i18n: followed by the kind of file, such as "File, XML"
-                &tr("Written as"),
-                &[
-                    tr_static("File, XML"),
-                    tr_static("Json File Export"),
-                    tr_static("CSV Log File"),
-                    tr_static("Shared memory, XML"),
-                    tr_static("Shared memory, JSON"),
-                ],
-                kind,
-            ));
-            if export.memory {
-                settings.push(text_row("path", &tr("File name"), &export.path));
-                settings.push(note_row(&match export.file() {
-                    // i18n: {0} is the file with its folder
-                    Some(file) => trf(
-                        "Kept in the computer's memory as {0}; other programs read it from there.",
-                        &[&file.display()],
-                    ),
-                    // i18n: {0} is a folder
-                    None => trf(
-                        "Give the export a file name; it is kept in the computer's memory under {0}.",
-                        &[&"/dev/shm"],
-                    ),
-                }));
-            } else if crate::screenshot::sandboxed() {
-                settings.push(text_row("path", &tr("File"), &export.path));
-                settings.push(button_row("choose", &tr("Choose the Folder…")));
-                settings.push(note_row(&tr(
-                    "In the Flatpak, Coldplate writes only into its own folder and into a folder chosen with the button.",
-                )));
-                let file = export.file().unwrap_or_default();
-                let shown = crate::screenshot::shown(&file);
-                if shown != file {
-                    // i18n: {0} is the file with its folder
-                    settings.push(note_row(&trf(
-                        "Other programs find the file at {0}.",
-                        &[&shown.display()],
-                    )));
-                }
-            } else {
-                settings.push(text_row("path", &tr("File"), &export.path));
-                settings.push(button_row("choose", &tr("Choose the File…")));
-                let file = export.file().unwrap_or_default();
-                let shown = crate::screenshot::shown(&file);
-                if shown != file {
-                    // i18n: {0} is the file with its folder
-                    settings.push(note_row(&trf(
-                        "This folder was chosen in the Flatpak. The file is written to {0}.",
-                        &[&shown.display()],
-                    )));
-                }
-            }
-            settings.push(time_row(
-                "interval",
-                &tr("Interval"),
-                u64::from(export.interval),
-                &INTERVALS,
-            ));
-            let sharing = self
-                .data
-                .exports
-                .iter()
-                .find(|other| other.id != export.id && other.shares_file(export));
-            if let Some(other) = sharing {
-                // i18n: {0} is the name of another automatic export
-                settings.push(note_row(&trf(
-                    "Export “{0}” uses the same file. Only the last of them in the list writes to it. Choose another file for one of them.",
-                    &[&other.name],
-                )));
-            } else if let Some(problem) = self.data.export_problems.get(&export.id) {
-                // i18n: {0} is what the system said went wrong
-                settings.push(note_row(&trf(
-                    "The file cannot be written: {0}. A folder that is not there is not made; the export is tried again at its next time.",
-                    &[problem],
-                )));
-            }
-            settings.push(note_row(&if export.format == ExportFormat::Csv {
-                tr(
-                    "A CSV log file gets a new row each time. The other types are replaced, so the file always holds the newest values only.",
-                )
-            } else {
-                tr("The file is replaced each time, so it always holds the newest values only.")
-            }));
+    fn export_warning(&self, export: &ExportSet) -> String {
+        let sharing = self
+            .data
+            .exports
+            .iter()
+            .find(|other| other.id != export.id && other.shares_file(export));
+        if let Some(other) = sharing {
+            // i18n: {0} is the name of another automatic export
+            trf(
+                "Export “{0}” uses the same file. Only the last of them in the list writes to it. Choose another file for one of them.",
+                &[&other.name],
+            )
+        } else if let Some(problem) = self.data.export_problems.get(&export.id) {
+            // i18n: {0} is what the system said went wrong
+            trf(
+                "The file cannot be written: {0}. A folder that is not there is not made; the export is tried again at its next time.",
+                &[problem],
+            )
+        } else {
+            String::new()
         }
-        sync_props(&self.data.export_settings, settings);
-        self.refresh_rows();
     }
 
     fn send_exports(&mut self) {
@@ -2930,41 +2976,33 @@ impl Controller {
             .iter()
             .map(|export| export.id.as_str())
             .collect();
-        let id = free_id("export", &taken);
+        let id = free_id(ExportSet::UNTYPED, &taken);
         // i18n: the name a new export gets; {0} is a number
         let name = trf("Export {0}", &[&(self.data.exports.len() + 1)]);
-        let format = ExportSet::default().format;
         let path = self
             .own_export_folder()
-            .map(|folder| own_export_path(&folder, format, &self.data.exports))
-            .unwrap_or_default();
+            .map_or_else(PathBuf::new, |folder| {
+                folder.join(own_export_name("", &self.data.exports))
+            });
         self.data.exports.push(ExportSet {
             id,
             name,
-            path,
-            format,
+            path: path.to_string_lossy().into_owned(),
+            active: false,
             ..ExportSet::default()
         });
         if let Some(window) = self.data_global() {
-            window
-                .global::<Data>()
-                .set_selected_export(self.data.exports.len() as i32 - 1);
+            let data = window.global::<Data>();
+            data.set_exports_added(data.get_exports_added().wrapping_add(1));
         }
         self.send_exports();
     }
 
-    pub(super) fn delete_export(&mut self) {
-        let Some(index) = self.selected_export() else {
-            return;
-        };
-        self.data.exports.remove(index);
-        if let Some(window) = self.data_global() {
-            let last = self.data.exports.len().saturating_sub(1);
-            window
-                .global::<Data>()
-                .set_selected_export(index.min(last) as i32);
+    pub(super) fn delete_export(&mut self, index: i32) {
+        if let Some(index) = place(&self.data.exports, index) {
+            self.data.exports.remove(index);
+            self.send_exports();
         }
-        self.send_exports();
     }
 
     fn own_export_folder(&self) -> Option<PathBuf> {
@@ -2973,21 +3011,18 @@ impl Controller {
         Some(folder)
     }
 
-    pub(super) fn set_export_setting(&mut self, key: &str, text: &str) {
-        let Some(index) = self.selected_export() else {
+    pub fn set_export_setting(&mut self, index: i32, key: &str, text: &str) {
+        let Some(index) = place(&self.data.exports, index) else {
             return;
-        };
-        let own_folder = if key == "type" {
-            self.own_export_folder()
-        } else {
-            None
         };
         let interval = (key == "interval")
             .then(|| self.time_set(text, &INTERVALS, (1, 3600)))
             .flatten();
+        let own_folder = matches!(key, "type" | "file")
+            .then(|| self.own_export_folder())
+            .flatten();
         let mut others = self.data.exports.clone();
-        others.remove(index);
-        let export = &mut self.data.exports[index];
+        let mut export = others.remove(index);
         match key {
             "name" => {
                 let name: String = text.trim().chars().take(60).collect();
@@ -2996,44 +3031,87 @@ impl Controller {
                 }
                 export.name = name;
             }
+            // An older version would write a JSON file for an active export without a type.
+            "active" if text == "1" && !export.typed() => {
+                self.problem(&tr("Choose the export type first."));
+                self.refresh_exports();
+                return;
+            }
             "active" => export.active = text == "1",
             "type" => {
-                let was_own = own_folder
-                    .as_deref()
-                    .is_some_and(|folder| is_own_export(folder, &export.path, export.format));
-                let before = (export.memory, export.format);
-                (export.memory, export.format) = match text {
-                    "0" => (false, ExportFormat::Xml),
-                    "2" => (false, ExportFormat::Csv),
-                    "3" => (true, ExportFormat::Xml),
-                    "4" => (true, ExportFormat::Json),
-                    _ => (false, ExportFormat::Json),
+                let Some(&(_, memory, format)) = text
+                    .parse::<usize>()
+                    .ok()
+                    .and_then(|place| EXPORT_TYPES.get(place))
+                else {
+                    return;
                 };
-                if before == (export.memory, export.format) {
+                if export.typed() && (export.memory, export.format) == (memory, format) {
                     return;
                 }
-                if before.0 != export.memory {
-                    export.path.clear();
+                if !export.typed() {
+                    let taken: Vec<&str> = others.iter().map(|other| other.id.as_str()).collect();
+                    export.id = free_id("export", &taken);
                 }
-                if !export.memory
-                    && (export.path.is_empty() || was_own)
-                    && let Some(folder) = own_folder
+                // A CSV file keeps its name in shared memory, so its rows can still be there.
+                let rows_kept = export.memory || export.format == ExportFormat::Csv;
+                (export.memory, export.format) = (memory, format);
+                let before = file_name(Path::new(&export.path));
+                let mut name = with_ending(&before, format, memory);
+                if rows_kept
+                    && !memory
+                    && !name.is_empty()
+                    && !name.ends_with(export_ending(format))
                 {
-                    export.path = own_export_path(&folder, export.format, &others);
+                    name.push_str(export_ending(format));
                 }
+                let folder = export_folder(&export).or(own_folder.clone());
+                let taken = |name: &str| {
+                    let path = folder.as_deref().map(|folder| folder.join(name));
+                    others.iter().any(|other| {
+                        !other.memory && path.as_deref() == Some(Path::new(&other.path))
+                    })
+                };
+                if name.is_empty() || (folder == own_folder && taken(&name)) {
+                    name = own_export_name(export_ending(format), &others);
+                }
+                export.path = joined(folder.as_deref(), &name);
             }
-            "path" if !export.memory => {
-                let home = std::env::var_os("HOME").map(PathBuf::from);
-                let Some(path) = full_path(text, home.as_deref()) else {
+            "file" => {
+                let name = text.trim();
+                if name.contains('/') {
                     self.problem(&tr(
-                        "Give a full path, such as ~/Documents/Coldplate/values.json",
+                        "Give only the name of the file here. Its folder goes into the field below.",
                     ));
                     self.refresh_exports();
                     return;
+                }
+                if name.is_empty() {
+                    return;
+                }
+                let name = if export.memory || !export.typed() || name.contains('.') {
+                    name.to_string()
+                } else {
+                    format!("{name}{}", export_ending(export.format))
                 };
-                export.path = path.chars().take(1000).collect();
+                let folder = export_folder(&export).or(own_folder);
+                export.path = joined(folder.as_deref(), &name);
             }
-            "path" => export.path = text.trim().chars().take(1000).collect(),
+            "folder" => {
+                let home = std::env::var_os("HOME").map(PathBuf::from);
+                let Some(folder) = full_path(text, home.as_deref()) else {
+                    self.problem(&tr("Give a full path, such as ~/Documents/Coldplate"));
+                    self.refresh_exports();
+                    return;
+                };
+                let name = match file_name(Path::new(&export.path)) {
+                    name if name.is_empty() => {
+                        own_export_name(export_ending(export.format), &others)
+                    }
+                    name => name,
+                };
+                export.path = joined(Some(&folder), &name);
+            }
             "interval" => {
                 let Some(seconds) = interval else {
                     return;
@@ -3042,41 +3120,168 @@ impl Controller {
             }
             _ => return,
         }
+        self.data.exports[index] = export;
         self.send_exports();
     }
 
-    pub fn set_export_path(&mut self, path: &str) {
-        self.set_export_setting("path", path);
+    pub fn export_folder(&self, index: i32) -> Option<PathBuf> {
+        card(&self.data.exports, index).and_then(export_folder)
     }
 
-    pub fn export_file_name(&self) -> String {
-        let format = self
-            .selected_export()
-            .map_or(ExportFormat::Json, |index| self.data.exports[index].format);
-        let ending = export_ending(format);
-        self.export_file_name_kept()
-            .filter(|name| name.ends_with(ending))
-            .unwrap_or_else(|| format!("{EXPORT_NAME}{ending}"))
-    }
-
-    pub fn export_file_name_kept(&self) -> Option<String> {
-        let file = self.data.exports[self.selected_export()?].file()?;
-        Some(file.file_name()?.to_string_lossy().into_owned())
-    }
-
-    pub(super) fn toggle_exported(&mut self, id: &str) {
-        let Some(index) = self.selected_export() else {
+    pub(super) fn add_exported(&mut self, index: i32, id: &str) {
+        let Some(index) = place(&self.data.exports, index) else {
             return;
         };
-        let values = &mut self.data.exports[index].values;
-        match values.iter().position(|value| value == id) {
-            Some(position) => {
-                values.remove(position);
-            }
-            None => values.push(id.to_string()),
+        if add_value(&mut self.data.exports[index].values, id) {
+            self.send_exports();
         }
+    }
+
+    pub(super) fn remove_exported(&mut self, index: i32, id: &str) {
+        let Some(index) = place(&self.data.exports, index) else {
+            return;
+        };
+        self.data.exports[index].values.retain(|value| value != id);
         self.send_exports();
     }
+}
+
+fn card_texts(data: &Data) {
+    data.set_interval_times(time_row("", "", 0, &INTERVALS));
+    data.set_keep_times(time_row("", "", 0, &KEEP));
+    let types: Vec<SharedString> = EXPORT_TYPES
+        .iter()
+        .map(|(name, ..)| tr_static(name).into())
+        .collect();
+    let chips = |text: fn(usize) -> String| {
+        let texts = (0..logchart::LATEST.len()).map(|place| text(place).into());
+        ModelRc::from(texts.collect::<Vec<SharedString>>().as_slice())
+    };
+    data.set_latest_choices(chips(latest_chip));
+    data.set_latest_names(chips(|place| {
+        tr_static(logchart::LATEST[place].1).to_string()
+    }));
+    data.set_export_types(ModelRc::from(types.as_slice()));
+}
+
+fn place<T>(cards: &[T], index: i32) -> Option<usize> {
+    usize::try_from(index)
+        .ok()
+        .filter(|index| *index < cards.len())
+}
+
+fn card<T>(cards: &[T], index: i32) -> Option<&T> {
+    cards.get(usize::try_from(index).ok()?)
+}
+
+fn add_value(values: &mut Vec<String>, id: &str) -> bool {
+    let new = !values.iter().any(|value| value == id);
+    if new {
+        values.push(id.to_string());
+    }
+    new
+}
+
+fn preset_at(presets: &[(u64, &str)], seconds: u64) -> i32 {
+    presets
+        .iter()
+        .position(|(preset, _)| *preset == seconds)
+        .map_or(-1, |place| place as i32)
+}
+
+fn log_note(state: &LogState) -> String {
+    match state.since {
+        // i18n: {0} is a date with the time of day; shown while the log is switched off
+        Some(since) if !state.log.active => trf(
+            "This log begins {0}. Logging is off.",
+            &[&time_label(since, true)],
+        ),
+        // i18n: shown while a log that holds no readings is switched off
+        None if !state.log.active => tr("Nothing has been logged yet. Logging is off."),
+        // i18n: {0} is a date with the time of day
+        Some(since) => trf(
+            "This log begins {0}. The service writes it, also while this window is closed.",
+            &[&time_label(since, true)],
+        ),
+        None => tr(
+            "Nothing has been logged yet. The service writes the log, also while this window is closed.",
+        ),
+    }
+}
+
+fn export_type(export: &ExportSet) -> i32 {
+    if !export.typed() {
+        return -1;
+    }
+    EXPORT_TYPES
+        .iter()
+        .position(|(_, memory, format)| *memory == export.memory && *format == export.format)
+        .map_or(3, |place| place as i32)
+}
+
+fn about_export(export: &ExportSet) -> String {
+    if !export.typed() {
+        return tr("Choose the export type first.");
+    }
+    if export.memory {
+        let file = export
+            .file()
+            .unwrap_or_else(|| PathBuf::from(MEMORY_FOLDER));
+        // i18n: {0} is the file with its folder
+        return trf(
+            "Kept in the computer's memory as {0}; other programs read it from there. It is replaced each time, so it always holds the newest values only.",
+            &[&file.display()],
+        );
+    }
+    let mut about = if export.format == ExportFormat::Csv {
+        tr("A new row is added to the end of the file each time.")
+    } else {
+        tr("The file is replaced each time, so it always holds the newest values only.")
+    };
+    let mut add = |line: String| {
+        about.push('\n');
+        about.push_str(&line);
+    };
+    let sandboxed = crate::screenshot::sandboxed();
+    if sandboxed {
+        add(tr(
+            "In the Flatpak, Coldplate writes only into its own folder and into a folder chosen with the button.",
+        ));
+    }
+    let file = export.file().unwrap_or_default();
+    let shown = crate::screenshot::shown(&file);
+    if shown != file {
+        add(if sandboxed {
+            // i18n: {0} is the file with its folder
+            trf("Other programs find the file at {0}.", &[&shown.display()])
+        } else {
+            // i18n: {0} is the file with its folder
+            trf(
+                "This folder was chosen in the Flatpak. The file is written to {0}.",
+                &[&shown.display()],
+            )
+        });
+    }
+    about
+}
+
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
+}
+
+fn export_folder(export: &ExportSet) -> Option<PathBuf> {
+    Path::new(&export.path)
+        .parent()
+        .filter(|folder| folder.is_absolute())
+        .map(Path::to_path_buf)
+}
+
+fn joined(folder: Option<&Path>, name: &str) -> String {
+    folder
+        .map_or_else(|| PathBuf::from(name), |folder| folder.join(name))
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn export_ending(format: ExportFormat) -> &'static str {
@@ -3087,46 +3292,35 @@ fn export_ending(format: ExportFormat) -> &'static str {
     }
 }
 
-fn own_export_path(folder: &Path, format: ExportFormat, others: &[ExportSet]) -> String {
-    let ending = export_ending(format);
+fn with_ending(name: &str, format: ExportFormat, memory: bool) -> String {
+    let stem = [".xml", ".csv", ".json"]
+        .iter()
+        .find_map(|ending| name.strip_suffix(ending));
+    match stem {
+        Some(stem) => format!("{stem}{}", export_ending(format)),
+        None if memory || name.is_empty() || name.contains('.') => name.to_string(),
+        None => format!("{name}{}", export_ending(format)),
+    }
+}
+
+fn own_export_name(ending: &str, others: &[ExportSet]) -> String {
     let taken: Vec<String> = others
         .iter()
-        .filter_map(ExportSet::file)
-        .filter(|file| file.parent() == Some(folder))
-        .filter_map(|file| Some(file.file_name()?.to_str()?.strip_suffix(ending)?.to_owned()))
+        .filter_map(|other| {
+            let stem = Path::new(&other.path).file_stem()?;
+            Some(stem.to_string_lossy().into_owned())
+        })
         .collect();
     let taken: Vec<&str> = taken.iter().map(String::as_str).collect();
-    folder
-        .join(format!("{}{ending}", free_id(EXPORT_NAME, &taken)))
-        .to_string_lossy()
-        .into_owned()
+    format!("{}{ending}", free_id(EXPORT_NAME, &taken))
 }
 
-fn is_own_export(folder: &Path, path: &str, format: ExportFormat) -> bool {
-    let path = Path::new(path);
-    let number = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .and_then(|name| name.strip_prefix(EXPORT_NAME))
-        .and_then(|name| name.strip_suffix(export_ending(format)));
-    path.parent() == Some(folder)
-        && number.is_some_and(|number| {
-            number.is_empty()
-                || number
-                    .strip_prefix('-')
-                    .is_some_and(|number| number.parse::<u32>().is_ok())
-        })
-}
-
-fn full_path(text: &str, home: Option<&Path>) -> Option<String> {
+fn full_path(text: &str, home: Option<&Path>) -> Option<PathBuf> {
     let text = text.trim();
-    if text.is_empty() {
-        return Some(String::new());
-    }
     let path = match text.strip_prefix("~/") {
         Some(rest) => home?.join(rest),
+        None if text == "~" => home?.to_path_buf(),
         None => PathBuf::from(text),
     };
-    path.is_absolute()
-        .then(|| path.to_string_lossy().into_owned())
+    path.is_absolute().then_some(path)
 }

@@ -58,7 +58,7 @@ use coldplate_proto::octo::{
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use self::props::sync_props;
-pub use self::settings::{Design, login_choices, login_folder, own_login_files};
+pub use self::settings::{Design, DesktopPage, login_choices, login_folder, own_login_files};
 
 use crate::chart;
 use crate::client::{Backend, Incoming};
@@ -759,14 +759,13 @@ impl Controller {
         connect!(c, data, on_select, |this, id| this.select_value(&id));
         connect!(c, data, on_chart_resized, |this, width, height| this
             .quick_chart_resized(width, height));
-        connect!(c, data, on_log_selected, |this| this.log_selected());
         connect!(c, data, on_add_log, |this| this.add_log());
-        connect!(c, data, on_delete_log, |this| this.delete_log());
-        connect!(c, data, on_clear_log, |this| this.clear_log());
-        connect!(c, data, on_set_log_setting, |this, key, value| this
-            .set_log_setting(&key, &value));
-        connect!(c, data, on_remove_logged, |this, id| this
-            .remove_logged(&id));
+        connect!(c, data, on_delete_log, |this, index| this.delete_log(index));
+        connect!(c, data, on_clear_log, |this, index| this.clear_log(index));
+        connect!(c, data, on_set_log_setting, |this, index, key, value| this
+            .set_log_setting(index, &key, &value));
+        connect!(c, data, on_remove_logged, |this, index, id| this
+            .remove_logged(index, &id));
         let sources = window.global::<Sources>();
         connect!(c, sources, on_open, |this, kind| this
             .open_source_panel(&kind));
@@ -787,11 +786,14 @@ impl Controller {
         connect!(c, data, on_pan, |this, dx, dy| this.pan(dx, dy));
         connect!(c, data, on_pointer_at, |this, x| this.pointer_at(x));
         connect!(c, data, on_close_chart, |this| this.close_chart());
+        connect!(c, data, on_source_chosen, |this, index| this
+            .source_chosen(index));
+        connect!(c, data, on_turn_calendar, |this, end, by| this
+            .turn_calendar(&end, by));
         connect!(c, data, on_check_source, |this, index| this
             .check_source(index));
-        connect!(c, data, on_chart_log, |this, selected, new| this
-            .chart_log(selected, new));
-        connect!(c, data, on_source_selected, |this| this.source_selected());
+        connect!(c, data, on_chart_checked, |this, new| this
+            .chart_checked(new));
         connect!(c, data, on_set_source_setting, |this, key, value| this
             .set_source_setting(&key, &value));
         connect!(c, data, on_answer, |this, yes| this.answer(yes));
@@ -816,13 +818,16 @@ impl Controller {
         connect!(c, data, on_load_chart, |this, index| this.load_chart(index));
         connect!(c, data, on_delete_chart, |this, index| this
             .delete_chart(index));
-        connect!(c, data, on_export_selected, |this| this.refresh_exports());
         connect!(c, data, on_add_export, |this| this.add_export());
-        connect!(c, data, on_delete_export, |this| this.delete_export());
-        connect!(c, data, on_set_export_setting, |this, key, value| this
-            .set_export_setting(&key, &value));
-        connect!(c, data, on_toggle_exported, |this, id| this
-            .toggle_exported(&id));
+        connect!(c, data, on_delete_export, |this, index| this
+            .delete_export(index));
+        connect!(c, data, on_set_export_setting, |this, index, key, value| {
+            this.set_export_setting(index, &key, &value)
+        });
+        connect!(c, data, on_add_exported, |this, index, id| this
+            .add_exported(index, &id));
+        connect!(c, data, on_remove_exported, |this, index, id| this
+            .remove_exported(index, &id));
 
         let pages = window.global::<Pages>();
         connect!(c, pages, on_show, |this, index| this.show_page(index));
@@ -3562,7 +3567,7 @@ pub fn clip_text(text: &str, length: i32) -> String {
         .collect()
 }
 
-const WEEKDAYS: [&str; 7] = [
+pub(crate) const WEEKDAYS: [&str; 7] = [
     // i18n: a day of the week, as a date names it
     tr_later("Monday"),
     // i18n: a day of the week, as a date names it

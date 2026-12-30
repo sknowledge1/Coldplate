@@ -2,8 +2,8 @@ use std::cell::RefCell;
 use std::fs;
 use std::rc::{Rc, Weak};
 
-use coldplate_ipc::folders::Folders;
 use coldplate_ipc::i18n::{tr, tr_later, trf};
+use coldplate_ipc::logfile::LogFile;
 use coldplate_proto::octo::Backup;
 use slint::ComponentHandle as _;
 
@@ -89,12 +89,6 @@ pub fn install(window: &AppWindow, controller: &Rc<RefCell<Controller>>) {
             let _ = slint::spawn_local(save_log(controller.clone()));
         }
     });
-    data.on_save_log_xml({
-        let controller = Rc::downgrade(controller);
-        move || {
-            let _ = slint::spawn_local(save_log_xml(controller.clone()));
-        }
-    });
     data.on_save_chart_picture({
         let controller = Rc::downgrade(controller);
         let window = window.as_weak();
@@ -119,10 +113,10 @@ pub fn install(window: &AppWindow, controller: &Rc<RefCell<Controller>>) {
             let _ = slint::spawn_local(export_source(controller.clone()));
         }
     });
-    data.on_choose_export_file({
+    data.on_choose_export_folder({
         let controller = Rc::downgrade(controller);
-        move || {
-            let _ = slint::spawn_local(choose_export_file(controller.clone()));
+        move |index| {
+            let _ = slint::spawn_local(choose_export_folder(controller.clone(), index));
         }
     });
 
@@ -375,47 +369,31 @@ async fn choose_picture(controller: Weak<RefCell<Controller>>) {
 }
 
 async fn save_log(controller: Weak<RefCell<Controller>>) {
-    let text = controller
-        .upgrade()
-        .and_then(|controller| controller.borrow().log_csv());
-    let Some(text) = text else {
-        report(&controller, &tr("There is no log data to save yet."));
-        return;
-    };
-    let chosen = rfd::AsyncFileDialog::new()
-        .set_title(tr("Save Shown Data"))
-        .set_file_name("coldplate-log.csv")
-        // i18n: a kind of file in a file dialog: values in rows and columns
-        .add_filter(tr("Table"), &["csv"])
-        .save_file()
-        .await;
-    if let Some(file) = chosen
-        && let Err(error) = file.write(text.as_bytes()).await
-    {
-        report(
-            &controller,
-            &trf("Cannot write {0}: {1}", &[&file.file_name(), &error]),
-        );
-    }
-}
-
-async fn save_log_xml(controller: Weak<RefCell<Controller>>) {
-    let text = controller
-        .upgrade()
-        .and_then(|controller| controller.borrow().log_xml());
-    let Some(text) = text else {
+    // The chart can change while the dialog is open: save what was shown before.
+    let shown = controller.upgrade().and_then(|controller| {
+        let controller = controller.borrow();
+        (!controller.chart_is_empty()).then(|| (controller.log_csv(), controller.log_xml()))
+    });
+    let Some((csv, xml)) = shown else {
         report(&controller, &tr("There is no log data to save yet."));
         return;
     };
     let chosen = rfd::AsyncFileDialog::new()
         .set_title(tr("Export Shown Data"))
-        .set_file_name("coldplate-log.xml")
+        .set_file_name("coldplate-log.csv")
+        // i18n: a kind of file in a file dialog: values in rows and columns
+        .add_filter(tr("Table"), &["csv"])
         .add_filter("XML", &["xml"])
         .save_file()
         .await;
-    if let Some(file) = chosen
-        && let Err(error) = file.write(text.as_bytes()).await
-    {
+    let Some(file) = chosen else {
+        return;
+    };
+    let text = match LogFile::of_name(&file.file_name()) {
+        LogFile::Csv => csv,
+        LogFile::Xml => xml,
+    };
+    if let Err(error) = file.write(text.as_bytes()).await {
         report(
             &controller,
             &trf("Cannot write {0}: {1}", &[&file.file_name(), &error]),
@@ -442,10 +420,12 @@ async fn export_log_csv(controller: Weak<RefCell<Controller>>) {
 }
 
 async fn export_source(controller: Weak<RefCell<Controller>>) {
-    let Some(name) = controller
-        .upgrade()
-        .and_then(|controller| controller.borrow().source_file_name())
-    else {
+    let Some((name, export)) = controller.upgrade().and_then(|controller| {
+        let controller = controller.borrow();
+        controller
+            .source_file_name()
+            .zip(controller.prepare_source_export())
+    }) else {
         return;
     };
     let chosen = rfd::AsyncFileDialog::new()
@@ -458,8 +438,7 @@ async fn export_source(controller: Weak<RefCell<Controller>>) {
         .save_file()
         .await;
     if let (Some(file), Some(controller)) = (chosen, controller.upgrade()) {
-        let path = file.path().to_string_lossy().into_owned();
-        controller.borrow_mut().export_source(&path);
+        export(&mut controller.borrow_mut(), file.path().to_owned());
     }
 }
 
@@ -528,47 +507,22 @@ async fn save_chart_picture(
     }
 }
 
-async fn choose_export_folder(controller: Weak<RefCell<Controller>>) {
-    let Some(name) = controller.upgrade().map(|controller| {
-        let controller = controller.borrow();
-        controller
-            .export_file_name_kept()
-            .unwrap_or_else(|| controller.export_file_name())
-    }) else {
-        return;
-    };
+async fn choose_export_folder(controller: Weak<RefCell<Controller>>, index: i32) {
+    let folder = controller
+        .upgrade()
+        .and_then(|controller| controller.borrow().export_folder(index))
+        .filter(|folder| !crate::screenshot::sandboxed() && folder.is_dir())
+        .or_else(coldplate_ipc::folders::documents);
     // i18n: the title of a folder dialog: where an automatic export writes its file
     let mut dialog = rfd::AsyncFileDialog::new().set_title(tr("Export Folder"));
-    if let Some(folder) = coldplate_ipc::folders::documents() {
+    if let Some(folder) = folder {
         dialog = dialog.set_directory(folder);
     }
     if let (Some(folder), Some(controller)) = (dialog.pick_folder().await, controller.upgrade()) {
-        let path = folder.path().join(name).to_string_lossy().into_owned();
-        controller.borrow_mut().set_export_path(&path);
-    }
-}
-
-async fn choose_export_file(controller: Weak<RefCell<Controller>>) {
-    if crate::screenshot::sandboxed() {
-        return choose_export_folder(controller).await;
-    }
-    let name = controller
-        .upgrade()
-        .map(|controller| controller.borrow().export_file_name())
-        .unwrap_or_default();
-    let mut dialog = rfd::AsyncFileDialog::new()
-        // i18n: the title of a file dialog: where an automatic export writes its file
-        .set_title(tr("Export File"))
-        .set_file_name(name);
-    if let Some(folder) = Folders::current().map(|folders| folders.exports)
-        && std::fs::create_dir_all(&folder).is_ok()
-    {
-        dialog = dialog.set_directory(&folder);
-    }
-    let chosen = dialog.save_file().await;
-    if let (Some(file), Some(controller)) = (chosen, controller.upgrade()) {
-        let path = file.path().to_string_lossy().into_owned();
-        controller.borrow_mut().set_export_path(&path);
+        let path = folder.path().to_string_lossy().into_owned();
+        controller
+            .borrow_mut()
+            .set_export_setting(index, "folder", &path);
     }
 }
 

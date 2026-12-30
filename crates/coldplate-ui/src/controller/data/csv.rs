@@ -5,10 +5,8 @@ use coldplate_ipc::i18n::tr;
 use coldplate_ipc::logfile::{CsvColumn, CsvTime};
 use slint::ComponentHandle as _;
 
-use super::{
-    Awaiting, Controller, Data, PropRow, buttons_row, heading_row, moment_of, moment_text,
-    note_row, now, picker_row, switch_row, text_row,
-};
+use super::super::props::{buttons_row, heading_row, note_row, picker_row, switch_row, text_row};
+use super::{Awaiting, Controller, Data, PropRow, moment_of, moment_text, now};
 
 #[derive(Default)]
 pub(super) struct CsvSettings {
@@ -20,6 +18,10 @@ pub(super) struct CsvSettings {
 }
 
 impl CsvSettings {
+    pub(super) fn is_open_for(&self, log: &str) -> bool {
+        self.available && self.log.as_deref() == Some(log)
+    }
+
     pub(super) fn time_row(&self) -> PropRow {
         picker_row(
             "csv-time",
@@ -57,20 +59,24 @@ impl CsvSettings {
 }
 
 impl Controller {
-    pub(super) fn csv_setting(&mut self, key: &str, text: &str) {
+    pub(super) fn set_csv_time(&mut self, text: &str) {
+        self.data.csv.time = match text {
+            "1" => CsvTime::Iso8601,
+            "2" => CsvTime::Local,
+            _ => CsvTime::Unix,
+        };
+        self.refresh_setup();
+        self.refresh_logs();
+    }
+
+    pub(super) fn csv_setting(&mut self, index: usize, key: &str, text: &str) {
         if key == "csv-time" {
-            self.data.csv.time = match text {
-                "1" => CsvTime::Iso8601,
-                "2" => CsvTime::Local,
-                _ => CsvTime::Unix,
-            };
-            self.refresh_setup();
-            self.refresh_log_settings();
+            return self.set_csv_time(text);
+        }
+        let open = self.data.csv.is_open_for(&self.data.logs[index].log.id);
+        if !open && key != "csv-open" {
             return;
         }
-        let Some(index) = self.selected_log() else {
-            return;
-        };
         let state = &self.data.logs[index];
         let csv = &mut self.data.csv;
         match key {
@@ -100,17 +106,18 @@ impl Controller {
             "csv-save" => csv.log = None,
             _ => return,
         }
-        self.refresh_log_settings();
+        self.refresh_logs();
     }
 
     // Capture the log, range and column identities before opening the file chooser.
     pub fn prepare_log_csv(&mut self) -> Option<impl FnOnce(&mut Controller, PathBuf) + use<>> {
-        let index = self.selected_log()?;
         let csv = &self.data.csv;
-        let log = csv.log.clone()?;
-        if !csv.available || log != self.data.logs[index].log.id {
-            return None;
-        }
+        let log = csv.log.clone().filter(|_| csv.available)?;
+        let index = self
+            .data
+            .logs
+            .iter()
+            .position(|state| state.log.id == log)?;
         let (from, to) = if let Some((start, end)) = &csv.range {
             let (Some(from), Some(to)) = (moment_of(start), moment_of(end)) else {
                 self.problem(&tr("Enter both local times as YYYY-MM-DD HH:MM:SS."));
