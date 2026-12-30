@@ -204,7 +204,7 @@ fn color(colour: Colour) -> slint::Color {
 }
 
 fn powers_offered(now: Power) -> Vec<Power> {
-    let mut offered = vec![Power::ShutDown, Power::Restart];
+    let mut offered = vec![Power::Restart, Power::ShutDown];
     if !offered.contains(&now) {
         offered.push(now);
     }
@@ -2118,22 +2118,20 @@ impl Controller {
                     Rounding::Up => 2,
                 };
                 let modes = [
-                    trc("rounding", "Nearest"),
-                    trc("rounding", "Down"),
-                    trc("rounding", "Up"),
+                    tr_static("Normal (Round up and down)"),
+                    tr_static("Rounding down"),
+                    tr_static("Rounding up"),
                 ];
-                rows.push(picker_row(
-                    "mode",
-                    &tr("Mode"),
-                    &modes.each_ref().map(String::as_str),
-                    mode,
-                ));
+                rows.push(picker_row("mode", &tr("Mode"), &modes, mode));
             }
             Kind::Table { points, steps } => {
                 rows.push(picker_row(
                     "steps",
                     &tr("Mode"),
-                    &[tr_static("Straight line"), tr_static("Steps")],
+                    &[
+                        tr_static("Interpolate linear"),
+                        tr_static("Do not interpolate"),
+                    ],
                     usize::from(*steps),
                 ));
                 rows.push(note_row(if *steps {
