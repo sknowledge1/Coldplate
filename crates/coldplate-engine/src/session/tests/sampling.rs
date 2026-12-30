@@ -722,11 +722,13 @@ fn a_new_virtual_sensor_does_not_start_with_the_memory_of_a_deleted_one() {
 
 #[test]
 fn an_accepted_input_value_is_the_one_its_next_sample_brings() {
-    use coldplate_ipc::values::Source;
+    use coldplate_ipc::{play::from_fine, values::Source};
 
     let mut f = fixture();
     let mut fine = boost();
     fine.decimals = 2;
+    let mut finest = boost();
+    finest.decimals = 5;
     let mut off = boost();
     off.active = false;
     for (input, asked, expected) in [
@@ -734,6 +736,7 @@ fn an_accepted_input_value_is_the_one_its_next_sample_brings() {
         (boost(), 130.0, Some(100.0)),
         (boost(), -5.0, Some(0.0)),
         (fine, 33.337, Some(33.34)),
+        (finest, 33.333_337, Some(33.333_34)),
         (off, 70.0, None),
     ] {
         let inputs = vec![input];
@@ -760,9 +763,100 @@ fn an_accepted_input_value_is_the_one_its_next_sample_brings() {
         let sampled = Source::parse("host/input/boost", &f.session.host_sensors, &[])
             .unwrap()
             .read(None, &sample.host);
+        let fine = sample.fine.get("boost").copied().map(from_fine);
+        let sampled = fine.or(sampled);
         assert_eq!(sampled, expected, "{asked}");
         assert_eq!(accepted.get("host/input/boost"), sampled, "{asked}");
     }
+}
+
+#[test]
+fn an_input_value_compares_as_typed_and_one_sample_holds_one_value_of_it() {
+    use coldplate_ipc::play::finely;
+
+    let mut f = fixture();
+    let mut same = Block::new(2, Kind::Equal, 0.0, 0.0);
+    same.set_input(0, Input::From { from: 3 });
+    same.set_input(1, Input::From { from: 4 });
+    let typed = Block::new(4, Kind::Constant { value: 0.3 }, 0.0, 0.0);
+    let sensor = VirtualSensor {
+        id: "same".into(),
+        name: "Same".into(),
+        active: true,
+        unit: Unit::Number,
+        keep: false,
+        graph: graph_of(vec![same, reading(3, "host/input/boost"), typed]),
+    };
+    let sensors = vec![sensor];
+    handle(&mut f, Request::SetVirtualSensors { sensors });
+    for (time, decimals) in [(1, 1), (2, 2), (3, 5)] {
+        let mut input = boost();
+        input.decimals = decimals;
+        assert_eq!(input.fitted(0.3), 0.3);
+        let inputs = vec![input];
+        handle(&mut f, Request::SetInputs { inputs });
+        let set = Request::SetInput {
+            id: "boost".into(),
+            value: 0.3,
+        };
+        assert_eq!(handle(&mut f, set).reply, [Event::Done]);
+        sample_report(&mut f, time, &status_report());
+        let place = |f: &Fixture, id: &str| {
+            let sensors = &f.session.host_sensors;
+            sensors.iter().position(|sensor| sensor.id == id).unwrap()
+        };
+        let same = place(&f, "virtual/same");
+        assert_eq!(f.session.reading.1[same], Some(100), "{decimals}");
+    }
+
+    let on = Block::new(2, Kind::Constant { value: 1.0 }, 0.0, 0.0);
+    let action = OutputAction {
+        action: Action::SetInput {
+            input: "boost".into(),
+            value: 7.123_45,
+            control: String::new(),
+        },
+        ..shutting_down("Sets", graph_of(vec![on]))
+    };
+    let actions = vec![action];
+    assert_eq!(
+        handle(&mut f, Request::SetActions { actions }).reply,
+        [Event::Done]
+    );
+    let mut seen = Vec::new();
+    for time in 4..60 {
+        let events = sample_report(&mut f, time, &status_report());
+        let Some(Event::Sample(sample)) = events.first() else {
+            panic!("no sample");
+        };
+        let input = |sensor: &HostSensorInfo| sensor.id == "input/boost";
+        let place = f.session.host_sensors.iter().position(input).unwrap();
+        let fine = sample.fine["boost"];
+        assert_eq!(sample.host[place], Some((fine + 500) / 1000), "{time}");
+        if seen.last() != Some(&fine) {
+            seen.push(fine);
+        }
+    }
+    assert_eq!(seen, [finely(0.3), finely(7.123_45)]);
+}
+
+#[test]
+fn a_log_file_keeps_five_decimals() {
+    let f = fixture();
+    let folder = f.config_path.parent().unwrap().join("five-decimals");
+    let mut log = crate::datalog::DataLog::new(folder);
+    let columns = ["host/input/boost".to_string(), "octo/flow".to_string()];
+    log.record(1, 1, &columns, &[Some(25.123_45), Some(0.1)])
+        .unwrap();
+    let mut read = Vec::new();
+    for column in &columns {
+        log.readings(column, 0, 9, |time, value| {
+            read.push((time, value));
+            Ok(())
+        })
+        .unwrap();
+    }
+    assert_eq!(read, [(1, 25.123_45), (1, 0.1)]);
 }
 
 #[test]
@@ -817,4 +911,202 @@ fn a_refused_input_value_changes_nothing_and_the_last_client_to_set_one_wins() {
     assert!(matches!(reply.as_slice(), [Event::Failed { .. }]));
     f.session.config.service.modules.inputs = true;
     assert_eq!(sampled(&mut f, 3)[at], Some(3000));
+}
+
+fn soft1_holds(raw: i16, unit: u8) -> Vec<u8> {
+    let mut report = status_report();
+    report[0x45..0x47].copy_from_slice(&raw.to_be_bytes());
+    report[0x65] = unit;
+    report
+}
+
+#[test]
+fn a_held_reading_never_reaches_a_controller_with_the_unit_of_the_next_source() {
+    let mut f = fixture();
+    let mut source = reading(2, "octo/soft1");
+    if let Kind::Source {
+        missing,
+        fallback_seconds,
+        ..
+    } = &mut source.kind
+    {
+        *missing = Missing::NoValue;
+        *fallback_seconds = 2;
+    }
+    let copy = VirtualSensor {
+        id: "copy".into(),
+        name: "Copy".into(),
+        active: true,
+        unit: Unit::Celsius,
+        keep: false,
+        graph: graph_of(vec![source]),
+    };
+    handle(
+        &mut f,
+        Request::SetVirtualSensors {
+            sensors: vec![copy],
+        },
+    );
+    feed(&mut f, 1, "hwmon/board/fan1");
+    feed(&mut f, 2, "virtual/copy");
+    let send = |f: &mut Fixture, time: u64, report: &[u8], host: Vec<Option<i64>>| {
+        f.session
+            .sample(time, Some(report), host, Some(&mut f.port))
+            .unwrap();
+        f.port.sent.last().unwrap()[1]
+    };
+    let celsius = |raw| Some(SoftwareSensorValue::Temperature(Temperature(raw)));
+    send(&mut f, 1, &status_report(), vec![None; 4]);
+    feed(&mut f, 1, "hwmon/cpu/temp1");
+    for time in 2..6 {
+        assert_eq!(
+            send(&mut f, time, &soft1_holds(1590, 4), vec![None; 4]),
+            None,
+            "1590 rpm is not 15.9 °C"
+        );
+    }
+    assert_eq!(
+        send(&mut f, 6, &soft1_holds(5341, 3), vec![None; 4]),
+        celsius(5341)
+    );
+    feed(&mut f, 1, "hwmon/board/fan1");
+    assert_eq!(
+        send(&mut f, 7, &soft1_holds(5341, 3), vec![None; 4]),
+        celsius(5341),
+        "the last good value is kept for one sample"
+    );
+    assert_eq!(
+        send(&mut f, 8, &soft1_holds(5341, 3), vec![None; 4]),
+        None,
+        "53.41 °C is not 5341 rpm"
+    );
+}
+
+#[test]
+fn a_reading_with_an_unexpected_unit_code_stays_while_its_source_keeps_sending() {
+    for code in [0, 3, 6, 9, 200] {
+        let mut f = fixture();
+        feed(&mut f, 1, "hwmon/board/fan1");
+        let step = |f: &mut Fixture, time: u64, fan: Option<i64>| {
+            let events = f
+                .session
+                .sample(
+                    time,
+                    Some(&soft1_holds(1590, code)),
+                    vec![None, None, None, fan],
+                    Some(&mut f.port),
+                )
+                .unwrap();
+            let units = events.into_iter().find_map(|event| match event {
+                Event::Sample(sample) => Some(sample.units),
+                _ => None,
+            });
+            let source = Source::parse(
+                "octo/soft1",
+                &f.session.host_sensors,
+                &f.session.config.software_sensors,
+            );
+            let read = source.unwrap().read(f.session.reading.0.as_ref(), &[]);
+            (read, units.unwrap().first().map(|(_, unit)| *unit))
+        };
+        let rpm = Some(159_000);
+        step(&mut f, 1, rpm);
+        assert_eq!(step(&mut f, 2, rpm).0, None, "code {code}, not sure yet");
+        for time in 3..40 {
+            let missing = time % 5 == 0;
+            assert_eq!(
+                step(&mut f, time, rpm.filter(|_| !missing)),
+                (Some(1590.0), Some(Unit::Rpm)),
+                "code {code}"
+            );
+        }
+        feed(&mut f, 1, "hwmon/cpu/temp1");
+        assert_eq!(step(&mut f, 40, None), (None, Some(Unit::Rpm)));
+        handle(
+            &mut f,
+            Request::SetSoftwareSensor {
+                sensor: 1,
+                source: None,
+                confirmed: false,
+            },
+        );
+        assert_eq!(step(&mut f, 41, None), (None, Some(Unit::Rpm)));
+    }
+}
+
+#[test]
+fn a_value_another_program_sent_keeps_the_unit_the_octo_reports() {
+    let mut f = fixture();
+    f.session
+        .sample(
+            1,
+            Some(&soft1_holds(5341, 3)),
+            vec![None; 4],
+            Some(&mut f.port),
+        )
+        .unwrap();
+    let read = Source::parse("octo/soft1", &[], &[])
+        .unwrap()
+        .read(f.session.reading.0.as_ref(), &[]);
+    assert_eq!(read, Some(53.41));
+}
+
+#[test]
+fn a_whole_number_has_a_unit_only_after_its_own_source_sent_it() {
+    let mut f = fixture();
+    let sensor = |id: &str, unit| VirtualSensor {
+        id: id.into(),
+        name: id.into(),
+        active: true,
+        unit,
+        keep: false,
+        graph: graph_of(vec![reading(
+            2,
+            &format!(
+                "host/{}",
+                if id == "count" {
+                    "cpu/load"
+                } else {
+                    "hwmon/cpu/temp1"
+                }
+            ),
+        )]),
+    };
+    handle(
+        &mut f,
+        Request::SetVirtualSensors {
+            sensors: vec![
+                sensor("count", Unit::Number),
+                sensor("pressure", Unit::Millibar),
+            ],
+        },
+    );
+    let step = |f: &mut Fixture, time: u64, host: Vec<Option<i64>>| {
+        let events = f
+            .session
+            .sample(time, Some(&soft1_holds(12, 0)), host, Some(&mut f.port))
+            .unwrap();
+        let unit = events.into_iter().find_map(|event| match event {
+            Event::Sample(sample) => sample.units.first().map(|(_, unit)| *unit),
+            _ => None,
+        });
+        let known = f.session.reading.0.as_ref().unwrap().software_sensors[0].is_some();
+        (unit, known)
+    };
+    let load = || vec![None, None, Some(1200), None];
+    let pressure = || vec![Some(101_300), None, None, None];
+    feed(&mut f, 1, "virtual/count");
+    assert_eq!(step(&mut f, 1, load()).0, None);
+    assert_eq!(step(&mut f, 2, load()), (None, false));
+    assert_eq!(step(&mut f, 3, load()), (Some(Unit::Number), true));
+
+    feed(&mut f, 1, "virtual/pressure");
+    let held = step(&mut f, 4, pressure());
+    assert_eq!(
+        held,
+        (Some(Unit::Number), false),
+        "nothing in mbar was sent yet"
+    );
+    assert_eq!(step(&mut f, 5, pressure()), (None, false));
+    assert_eq!(step(&mut f, 6, pressure()), (Some(Unit::Millibar), true));
 }

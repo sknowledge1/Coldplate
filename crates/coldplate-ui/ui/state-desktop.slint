@@ -1,4 +1,4 @@
-import { AxisTick, ChartData, Prim, PageElement, Swatch, PropRow, LevelRow, PageInfo, ValueRow, SourceTile, ItemRow, LogLine, ChartMark, BlockRow, WireRow, BlockKindRow, EventLogRow, ProfileRow, SpeedDisplay } from "state-shared.slint";
+import { AxisTick, ChartData, Prim, PageElement, Swatch, PropRow, LevelRow, PageInfo, ValueRow, SourceTile, ItemRow, LogLine, ChartMark, BlockRow, WireRow, BlockKindRow, ControlCard, EventLogRow, ProfileRow, SpeedDisplay } from "state-shared.slint";
 
 export global Pages {
     in property <[PageInfo]> pages;
@@ -93,10 +93,14 @@ export global Data {
     in property <[PropRow]> log-settings;
     callback set-log-setting(key: string, value: string);
     in property <[SourceTile]> log-tiles;
-    callback add-logged(id: string);
     callback remove-logged(id: string);
 
     in property <[Prim]> chart-prims;
+    in property <[LogLine]> legend;
+    in property <length> legend-x;
+    in property <length> legend-y;
+    in property <length> legend-width;
+    in property <length> legend-height;
     in property <length> plot-x;
     in property <length> plot-y;
     in property <length> plot-width;
@@ -118,9 +122,13 @@ export global Data {
     in property <[ItemRow]> sources;
     in-out property <int> selected-source: -1;
     callback source-selected();
+    in property <bool> any-checked;
+    callback check-source(index: int);
+    callback chart-log(selected: bool, fresh: bool);
     in property <[PropRow]> source-settings;
     callback set-source-setting(key: string, value: string);
     callback export-source();
+    callback export-log-csv();
     in property <string> question;
     callback answer(yes: bool);
 
@@ -135,6 +143,7 @@ export global Data {
     in property <[PropRow]> line-settings;
     callback line-selected();
     callback set-line-setting(key: string, value: string);
+    callback toggle-line(index: int);
     callback remove-line(index: int);
 
     in property <[string]> charts;
@@ -160,12 +169,16 @@ export global Data {
 export global Sources {
     in property <[ValueRow]> rows;
     in property <string> marked;
+    in property <int> count;
+    in property <int> limit;
     in property <bool> can-keep;
     callback open(kind: string);
+    callback keep();
     callback close();
     callback search(text: string);
     callback toggle-folder(path: string);
-    callback mark(id: string);
+    callback mark(index: int, range: bool);
+    callback mark-folder(key: string, select: bool);
 }
 
 export global Play {
@@ -173,11 +186,12 @@ export global Play {
     in-out property <int> selected-input;
     in property <[PropRow]> input-settings;
     callback set-input-setting(key: string, value: string);
+    in property <[ControlCard]> input-cards;
     in property <int> input-now;
-    in property <int> input-low;
-    in property <int> input-high;
+    in property <int> input-steps: 100;
     in property <string> input-text;
     callback set-input-now(steps: int);
+    callback add-control(kind: int);
 
     in property <[ItemRow]> sensors;
     in-out property <int> selected-sensor;
@@ -186,6 +200,8 @@ export global Play {
     in-out property <int> editing: 1;
     callback selection-changed();
     callback add-item(kind: int);
+    callback copy-item(kind: int);
+    callback switch-item(kind: int, on: bool);
     callback delete-item(kind: int);
     callback export-item(kind: int);
     callback export-sensor-file();
@@ -193,6 +209,17 @@ export global Play {
     in property <string> notice;
     callback dismiss-notice();
     callback run-action();
+
+    in property <bool> form-open;
+    in property <int> form-kind;
+    in property <string> form-symbol;
+    in property <color> form-colour;
+    in property <[string]> programs;
+    callback open-form(block: int);
+    callback keep-form();
+    callback leave-form();
+    callback form-source(id: string);
+    callback list-programs();
 
     in property <[BlockRow]> blocks;
     in property <[WireRow]> wires;
@@ -203,6 +230,7 @@ export global Play {
     callback move-block(id: int, x: length, y: length);
     callback move-finished();
     callback delete-block();
+    callback duplicate-block();
     callback wire-dropped(from: int, x: length, y: length);
     callback wire(from: int, id: int, port: int);
     callback unwire(id: int, port: int);

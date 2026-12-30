@@ -2,8 +2,9 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use coldplate_engine::session::MOST_VALUES;
 use coldplate_ipc::values::ValueInfo;
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use super::{Controller, sync};
 use crate::i18n::tr;
@@ -28,9 +29,11 @@ const SEPARATOR: &str = "\u{1f}";
 pub(super) struct SourcePanel {
     kind: String,
     taken: Option<Vec<String>>,
+    log: Option<String>,
+    marked: String,
     search: String,
     toggled: HashSet<String>,
-    marked: String,
+    anchor: Option<String>,
     rows: Rc<VecModel<ValueRow>>,
     known: HashMap<String, SourceTile>,
 }
@@ -77,13 +80,10 @@ fn time_place(id: &str) -> usize {
     })
 }
 
-fn rows(
-    catalogue: &[ValueInfo],
-    taken: &[String],
+fn ordered_matches<'a>(
+    catalogue: &'a [ValueInfo],
     search: &str,
-    toggled: &HashSet<String>,
-    text: impl Fn(&ValueInfo) -> String,
-) -> Vec<ValueRow> {
+) -> impl Iterator<Item = (Vec<String>, &'a ValueInfo)> {
     let mut placed: Vec<_> = catalogue
         .iter()
         .map(|info| (place(info), info))
@@ -118,19 +118,36 @@ fn rows(
             .collect::<Vec<_>>()
     });
 
+    placed.into_iter().map(|((_, path), info)| (path, info))
+}
+
+fn rows(
+    catalogue: &[ValueInfo],
+    taken: &[String],
+    search: &str,
+    toggled: &HashSet<String>,
+    text: impl Fn(&ValueInfo) -> String,
+) -> Vec<ValueRow> {
     let mut rows = Vec::new();
+    // A folder is selected only if every matching descendant is, even when folded.
+    let mut folders = Vec::new();
+    let taken: HashSet<_> = taken.iter().collect();
     let mut current: Vec<String> = Vec::new();
-    for ((_, path), info) in placed {
+    for (path, info) in ordered_matches(catalogue, search) {
+        let picked = taken.contains(&info.id);
         let mut visible = true;
         for (depth, folder) in path.iter().enumerate() {
-            let id = key(&path[..=depth]);
+            let id = path[..=depth].join(SEPARATOR);
             let open = !search.is_empty() || (depth == 0) != toggled.contains(&id);
             if current.get(depth) != Some(folder) {
                 current.truncate(depth);
                 current.push(folder.clone());
                 if visible {
+                    folders.truncate(depth);
+                    folders.push(rows.len());
                     rows.push(ValueRow {
                         id: id.into(),
+                        picked: true,
                         folder: true,
                         open,
                         depth: depth as i32,
@@ -138,6 +155,9 @@ fn rows(
                         ..ValueRow::default()
                     });
                 }
+            }
+            if visible && !picked {
+                rows[folders[depth]].picked = false;
             }
             visible &= open;
         }
@@ -148,7 +168,7 @@ fn rows(
                 depth: path.len() as i32,
                 name: info.name.as_str().into(),
                 value: text(info).into(),
-                picked: taken.contains(&info.id),
+                picked,
                 ..ValueRow::default()
             });
         }
@@ -173,6 +193,16 @@ fn names(catalogue: &[ValueInfo]) -> Vec<ValueInfo> {
         .collect()
 }
 
+fn set_values(values: &mut Vec<String>, ids: impl IntoIterator<Item = String>, select: bool) {
+    if select {
+        let mut seen: HashSet<_> = values.iter().cloned().collect();
+        values.extend(ids.into_iter().filter(|id| seen.insert(id.clone())));
+    } else {
+        let removed: HashSet<_> = ids.into_iter().collect();
+        values.retain(|id| !removed.contains(id));
+    }
+}
+
 impl Controller {
     fn offered_sources(&self) -> Cow<'_, [ValueInfo]> {
         let only = |keep: &dyn Fn(&str) -> bool| {
@@ -188,14 +218,22 @@ impl Controller {
     }
 
     pub(super) fn open_source_panel(&mut self, kind: &str) {
+        self.sources.log = None;
+        self.sources.marked.clear();
         self.sources.taken = Some(match kind {
-            "log" => self.log_sources(),
+            "log" => {
+                self.sources.log = self
+                    .selected_log()
+                    .map(|index| self.data.logs[index].log.id.clone());
+                self.log_sources()
+            }
+            "output" => self.form_data(),
             _ => Vec::new(),
         });
         self.sources.kind = kind.to_string();
         self.sources.search.clear();
         self.sources.toggled.clear();
-        self.sources.marked.clear();
+        self.sources.anchor = None;
         self.refresh_source_panel();
     }
 
@@ -205,6 +243,7 @@ impl Controller {
     }
 
     pub(super) fn search_sources(&mut self, text: &str) {
+        self.sources.anchor = None;
         self.sources.search = text.trim().to_lowercase();
         if self.sources.search.is_empty() {
             self.sources.toggled.clear();
@@ -222,9 +261,68 @@ impl Controller {
         self.refresh_source_panel();
     }
 
-    pub(super) fn mark_source(&mut self, id: &str) {
-        self.sources.marked = id.to_string();
+    pub(super) fn mark_source(&mut self, index: i32, range: bool) {
+        let panel = &mut self.sources;
+        let Some(values) = &mut panel.taken else {
+            return;
+        };
+        let index = index as usize;
+        let Some(row) = panel.rows.row_data(index).filter(|row| !row.folder) else {
+            return;
+        };
+        if panel.log.is_none() {
+            panel.marked = row.id.to_string();
+            self.refresh_source_panel();
+            return;
+        }
+        let anchor = panel.anchor.as_ref().filter(|_| range).and_then(|id| {
+            panel
+                .rows
+                .iter()
+                .enumerate()
+                .find(|(_, row)| !row.folder && row.id == *id)
+        });
+        if let Some((start, anchor)) = anchor {
+            let ids = (start.min(index)..=start.max(index))
+                .filter_map(|i| panel.rows.row_data(i))
+                .filter(|row| !row.folder)
+                .map(|row| row.id.to_string());
+            set_values(values, ids, anchor.picked);
+        } else {
+            panel.anchor = Some(row.id.to_string());
+            set_values(values, [row.id.to_string()], !row.picked);
+        }
         self.refresh_source_panel();
+    }
+
+    pub(super) fn mark_folder(&mut self, key: &str, select: bool) {
+        let panel = &mut self.sources;
+        let Some(values) = &mut panel.taken else {
+            return;
+        };
+        panel.anchor = None;
+        let folder: Vec<_> = key.split(SEPARATOR).map(str::to_owned).collect();
+        let ids = ordered_matches(&self.catalogue, &panel.search)
+            .filter(|(path, _)| key.is_empty() || path.starts_with(&folder))
+            .map(|(_, info)| info.id.clone());
+        set_values(values, ids, select);
+        self.refresh_source_panel();
+    }
+
+    fn changed_log(&self, values: &[String]) -> Option<usize> {
+        let id = self.sources.log.as_ref()?;
+        let index = self.selected_log()?;
+        let log = &self.data.logs[index].log;
+        (&log.id == id && values.len() <= MOST_VALUES && values != log.values).then_some(index)
+    }
+
+    pub(super) fn keep_sources(&mut self) {
+        if let Some(values) = self.sources.taken.take()
+            && let Some(index) = self.changed_log(&values)
+        {
+            self.data.logs[index].log.values = values;
+            self.send_logs();
+        }
     }
 
     pub(super) fn refresh_source_panel(&self) {
@@ -242,12 +340,18 @@ impl Controller {
                 _ => self.value_text(info, self.reading(&info.id)),
             },
         );
-        let marked = shown
-            .iter()
-            .find(|row| !row.folder && row.id == *panel.marked);
         let sources = window.global::<Sources>();
-        sources.set_can_keep(marked.is_some_and(|row| !row.picked));
-        sources.set_marked(panel.marked.as_str().into());
+        if panel.log.is_some() {
+            sources.set_count(taken.len() as i32);
+            sources.set_limit(MOST_VALUES as i32);
+            sources.set_can_keep(self.changed_log(taken).is_some());
+        } else {
+            let marked = shown
+                .iter()
+                .find(|row| !row.folder && row.id == *panel.marked);
+            sources.set_can_keep(marked.is_some_and(|row| !row.picked));
+            sources.set_marked(panel.marked.as_str().into());
+        }
         sync(&panel.rows, shown);
     }
 

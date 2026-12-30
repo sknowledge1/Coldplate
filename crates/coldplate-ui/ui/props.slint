@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
-import { Button, FocusRing, HelpButton, IconButton, KeyFocus, ListKeys, NumberField, PressArea, SelectableText, Slider, TextField, Toggle } from "widgets.slint";
+import { Button, FocusRing, HelpButton, IconButton, KeyFocus, ListKeys, NumberField, PlotPath, PressArea, SelectableText, Slider, TextField, Toggle } from "widgets.slint";
 import { ColourEditor, Swatches } from "colour-editor.slint";
 import { PropRow, Pages } from "state.slint";
 import { Chips, TimeField } from "time-field.slint";
@@ -248,6 +248,59 @@ export component Picker inherits Rectangle {
     }
 }
 
+component DecimalField inherits FocusScope {
+    in property <string> value;
+    in property <string> label;
+    in property <int> scope;
+    callback edited(text: string);
+    height: 25px;
+    focus-on-click: false;
+    focus-on-tab-navigation: false;
+    forward-focus: field;
+
+    function step(text: string) {
+        root.focus();
+        field.focus();
+        root.edited(text);
+    }
+
+    capture-key-pressed(event) => {
+        if !root.enabled || event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
+            return reject;
+        }
+        if event.text == Key.UpArrow || event.text == Key.DownArrow || event.text == Key.PageUp || event.text == Key.PageDown {
+            root.step(event.text == Key.UpArrow ? "up 1" : event.text == Key.DownArrow ? "down 1" : event.text == Key.PageUp ? "up 10" : "down 10");
+            return accept;
+        }
+        reject
+    }
+
+    field := TextField {
+        width: parent.width;
+        end-room: 14px;
+        label: root.label;
+        enabled: root.enabled;
+        scope: root.scope;
+        value: root.value;
+        edited(text) => { root.edited(text); }
+    }
+    for up in [true, false]: arrow := TouchArea {
+        x: parent.width - 18px;
+        y: up ? 1px : parent.height / 2;
+        width: 17px;
+        height: (parent.height - 2px) / 2;
+        enabled: root.enabled;
+        clicked => { root.step(up ? "up 1" : "down 1"); }
+        Path {
+            width: 10px;
+            height: 6px;
+            commands: up ? "M0 7 L5 0 L10 7 Z" : "M0 0 L10 0 L5 7 Z";
+            fill: arrow.has-hover ? Theme.bright : Theme.text-dim;
+            stroke-width: 0px;
+        }
+    }
+}
+
 export component PropLine inherits Rectangle {
     in property <PropRow> setting;
     in property <bool> lights;
@@ -262,6 +315,8 @@ export component PropLine inherits Rectangle {
     property <bool> beside: root.side-panel && !setting.on;
     property <length> at: root.label-width + 4px;
     property <int> icons-across: Math.max(1, Math.floor((root.width - root.at) / 30px));
+    property <bool> drawn: setting.kind == 8 && setting.on && setting.details.length > 0;
+    property <length> picker-width: Math.min(260px, root.width - root.at - (setting.on && !root.drawn ? 80px : 0px));
     property <int> swatch-cursor;
     property <int> colour-edits;
     property <string> colour-key: setting.on ? "-" + setting.key : setting.key;
@@ -271,8 +326,8 @@ export component PropLine inherits Rectangle {
     property <bool> colour-wide: root.width - root.at >= root.colour-width;
     property <length> colour-height: root.lights ? (root.colour-ring ? 312px : 287px) : root.colour-wide ? 226px : 226px + 8 * 19px;
     property <bool> time-below: setting.kind == 14 && root.width - root.at < setting.choices.length * 31px;
-    property <bool> labelled: setting.kind != 0 && setting.kind != 6 && setting.kind != 7;
-    height: setting.kind == 7 ? note.preferred-height + 6px : setting.kind == 10 ? 92px : setting.kind == 8 && setting.on ? 48px : setting.kind == 16 ? Math.max(36px, path.preferred-height + 20px) : root.colour-open ? root.colour-height : setting.kind == 14 ? (root.time-below ? 80px : 54px) : setting.kind == 11 && root.open-colour == setting.key ? 30px + Math.ceil(setting.choices.length / root.icons-across) * 30px : Math.max(26px, label-text.height + 2px);
+    property <bool> labelled: setting.kind != 0 && setting.kind != 6 && setting.kind != 7 && (setting.kind < 16 || setting.kind == 19);
+    height: setting.kind == 7 ? note.preferred-height + 6px : setting.kind == 16 ? 46px : setting.kind == 18 ? 130px : setting.kind == 10 ? 92px : root.drawn ? 48px : setting.kind == 19 ? Math.max(36px, path.preferred-height + 20px) : root.colour-open ? root.colour-height : setting.kind == 14 ? (root.time-below ? 80px : 54px) : setting.kind == 11 && root.open-colour == setting.key ? 30px + Math.ceil(setting.choices.length / root.icons-across) * 30px : Math.max(26px, label-text.height + 2px);
 
     function toggle-colour() {
         root.open-colour = root.open-colour == root.colour-key ? "" : root.colour-key;
@@ -335,10 +390,10 @@ export component PropLine inherits Rectangle {
             root.set(setting.key, "\{value}");
         }
     }
-    if setting.kind == 1 && setting.on && root.width - root.at > 170px: Slider {
+    if setting.kind == 1 && setting.on: Slider {
         x: root.at + 112px;
         y: 2px;
-        width: Math.min(240px, parent.width - self.x - 8px);
+        width: clamp(parent.width - self.x - 8px, 60px, 240px);
         label: setting.label;
         enabled: root.enabled;
         value: setting.number;
@@ -346,6 +401,108 @@ export component PropLine inherits Rectangle {
         maximum: setting.choice;
         edited(value) => {
             root.set(setting.key, "\{value}");
+        }
+    }
+    if setting.kind == 15: DecimalField {
+        x: root.at;
+        y: 0px;
+        width: Math.min(130px, parent.width - root.at);
+        label: setting.label;
+        enabled: root.enabled;
+        scope: root.scope;
+        value: setting.text;
+        edited(text) => {
+            root.set(setting.key, text);
+        }
+    }
+    if setting.kind == 16: Rectangle {
+        y: 2px;
+        height: 42px;
+        border-radius: 3px;
+        background: Theme.tile;
+        accessible-role: groupbox;
+        accessible-label: setting.label;
+        accessible-description: setting.text;
+        Text {
+            x: 8px;
+            y: 6px;
+            width: parent.width - 44px;
+            text: setting.label;
+            font-size: 12px;
+            color: Theme.text;
+            overflow: elide;
+            accessible-role: none;
+        }
+        Text {
+            x: 8px;
+            y: 24px;
+            width: parent.width - 44px;
+            text: setting.text;
+            font-size: 10px;
+            color: setting.on ? Theme.warning : Theme.text-dim;
+            overflow: elide;
+            accessible-role: none;
+        }
+    }
+    if setting.kind == 17: DecimalField {
+        x: 0px;
+        y: 0px;
+        width: (parent.width - 40px) / 2;
+        // i18n: a screen reader's name for a field in a row of a table function; {} is the row's number
+        label: @tr("Row {} input", setting.label);
+        enabled: root.enabled;
+        scope: root.scope;
+        value: setting.choices[0];
+        edited(text) => {
+            root.set(setting.key + "-in", text);
+        }
+    }
+    if setting.kind == 17: DecimalField {
+        x: (parent.width - 40px) / 2 + 6px;
+        y: 0px;
+        width: (parent.width - 40px) / 2;
+        // i18n: a screen reader's name for a field in a row of a table function; {} is the row's number
+        label: @tr("Row {} output", setting.label);
+        enabled: root.enabled;
+        scope: root.scope;
+        value: setting.choices[1];
+        edited(text) => {
+            root.set(setting.key + "-out", text);
+        }
+    }
+    if (setting.kind == 16 || setting.kind == 17) && !setting.refuse: IconButton {
+        x: parent.width - 26px;
+        y: setting.kind == 16 ? 12px : 1px;
+        width: 22px;
+        height: 22px;
+        icon: Icons.close;
+        // i18n: a screen reader's name for the × on a data source or on a row of a table; {} is its name or number
+        label: @tr("Remove {}", setting.label);
+        takes-focus: true;
+        enabled: root.enabled;
+        clicked => {
+            root.set(setting.key + "-remove", "");
+        }
+    }
+    if setting.kind == 18: Rectangle {
+        y: 4px;
+        height: 122px;
+        background: Theme.sunken;
+        border-width: 1px;
+        border-color: Theme.field-border;
+        accessible-role: image;
+        accessible-label: setting.label;
+        PlotPath {
+            x: 8px;
+            y: 8px;
+            width: parent.width - 16px;
+            height: parent.height - 16px;
+            made-width: 1000;
+            made-height: 1000;
+            commands: setting.text;
+            stroke: Theme.accent-line;
+            stroke-width: 2px;
+            fill: transparent;
         }
     }
     if setting.kind == 2: prop-text := TextField {
@@ -517,7 +674,7 @@ export component PropLine inherits Rectangle {
         y: root.time-below ? 26px : 0px;
         width: parent.width - self.x;
         label: setting.label;
-        enabled: root.enabled;
+        enabled: root.enabled && !setting.refuse;
         scope: root.scope;
         presets: setting.choices;
         names: setting.details;
@@ -568,15 +725,26 @@ export component PropLine inherits Rectangle {
     if setting.kind == 8: prop-picker := Picker {
         x: root.at;
         y: 0px;
-        width: Math.min(260px, parent.width - root.at);
+        width: root.picker-width;
         label: setting.label;
         enabled: root.enabled;
         choices: setting.choices;
         details: setting.details;
-        drawn: setting.on;
+        drawn: root.drawn;
         choice: setting.choice;
         chosen(index) => {
             root.set(setting.key, "\{index}");
+        }
+    }
+    if setting.kind == 8 && setting.on && !root.drawn: Button {
+        x: root.at + root.picker-width + 8px;
+        y: 0px;
+        // i18n: a button that plays the sound chosen beside it
+        text: @tr("Play");
+        enabled: root.enabled;
+        takes-focus: true;
+        clicked => {
+            root.set(setting.key + "-play", "");
         }
     }
     if setting.kind == 9: Rectangle {
@@ -607,17 +775,17 @@ export component PropLine inherits Rectangle {
         }
     }
     path := SelectableText {
-        visible: setting.kind == 16;
+        visible: setting.kind == 19;
         x: root.at;
         y: 16px;
         width: parent.width - root.at - 80px;
         height: self.preferred-height;
-        text: setting.kind != 16 ? "" : setting.text == "" ? "---" : setting.text;
+        text: setting.kind != 19 ? "" : setting.text == "" ? "---" : setting.text;
         font-size: 12px;
         color: Theme.text;
         wrap: word-wrap;
     }
-    if setting.kind == 16: HorizontalLayout {
+    if setting.kind == 19: HorizontalLayout {
         x: root.at;
         y: 0px;
         width: parent.width - root.at;

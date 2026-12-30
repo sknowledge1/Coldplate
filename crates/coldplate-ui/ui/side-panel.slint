@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
-import { DialogKeys, IconButton, SelectableText } from "widgets.slint";
+import { DialogKeys, IconButton, SelectableText, TipLayer } from "widgets.slint";
 
 export struct PageArea {
     left: length,
@@ -77,4 +77,5 @@ export component SidePanel inherits DialogKeys {
             }
         }
     }
+    TipLayer { }
 }

@@ -70,6 +70,50 @@ pub fn number_row(
     }
 }
 
+pub fn strict_row(
+    key: &str,
+    label: &str,
+    value: f64,
+    scale: i32,
+    decimals: i32,
+    range: (f64, f64),
+) -> PropRow {
+    refusing(number_row(key, label, value, scale, decimals, range))
+}
+
+pub const WIDE: (f64, f64) = (-9_999_999.0, 9_999_999.0);
+
+pub fn decimal_text(value: f64, places: usize) -> String {
+    let text = format!("{value:.places$}");
+    match text.strip_prefix('-') {
+        Some(rest) if rest.chars().all(|c| c == '0' || c == '.') => rest.to_string(),
+        _ => text,
+    }
+}
+
+pub fn typed_decimal(text: &str, old: f64, range: (f64, f64), places: usize) -> Option<f64> {
+    let (low, high) = range;
+    let by = match text.split_once(' ') {
+        Some(("up", by)) => by.parse::<f64>().ok(),
+        Some(("down", by)) => by.parse::<f64>().ok().map(|by| -by),
+        _ => None,
+    };
+    if let Some(by) = by {
+        return Some((old + by).clamp(low, high));
+    }
+    let number: f64 = text.trim().replace(',', ".").parse().ok()?;
+    let unit = 10f64.powi(places as i32);
+    let number = (number * unit).round() / unit;
+    (low..=high).contains(&number).then_some(number)
+}
+
+pub fn decimal_row(key: &str, label: &str, value: f64, places: usize) -> PropRow {
+    PropRow {
+        kind: 15,
+        ..text_row(key, label, &decimal_text(value, places))
+    }
+}
+
 pub fn with_slider(row: PropRow, most: f64) -> PropRow {
     PropRow {
         on: true,
@@ -90,6 +134,44 @@ pub fn drawn_picker_row(
         on: true,
         details: choices(drawings),
         ..choice_row(key, label, among, choice)
+    }
+}
+
+pub fn sound_row(key: &str, label: &str, among: &[&str], choice: usize) -> PropRow {
+    PropRow {
+        on: true,
+        ..picker_row(key, label, among, choice)
+    }
+}
+
+pub fn source_row(key: &str, name: &str, place: &str, missing: bool, removable: bool) -> PropRow {
+    PropRow {
+        kind: 16,
+        on: missing,
+        refuse: !removable,
+        ..text_row(key, name, place)
+    }
+}
+
+pub fn table_row(place: usize, (input, output): (f64, f64), removable: bool) -> PropRow {
+    let numbers = [input, output].map(|number| decimal_text(number, 4));
+    let label = (place + 1).to_string();
+    PropRow {
+        kind: 17,
+        refuse: !removable,
+        ..choice_row(
+            &format!("point{place}"),
+            &label,
+            &numbers.each_ref().map(String::as_str),
+            0,
+        )
+    }
+}
+
+pub fn chart_row(label: &str, commands: &str) -> PropRow {
+    PropRow {
+        kind: 18,
+        ..text_row("", label, commands)
     }
 }
 
@@ -239,7 +321,7 @@ pub fn value_row(key: &str, label: &str, name: &str) -> PropRow {
 
 pub fn linked_row(key: &str, label: &str, path: &str, remove: &str) -> PropRow {
     PropRow {
-        kind: 16,
+        kind: 19,
         choices: choices(&[remove]),
         ..value_row(key, label, path)
     }

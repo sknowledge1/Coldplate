@@ -197,6 +197,7 @@ impl Session {
 
     pub(super) fn logs_event(&self) -> Event {
         Event::Logs {
+            csv: true,
             logs: self
                 .config
                 .logs
