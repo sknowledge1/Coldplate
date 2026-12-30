@@ -953,11 +953,12 @@ def main():
         if len(sys.argv) < 4:
             sys.exit("usage: cargo-slots.py --package DIRECTORY COMMAND [ARG ...]")
         sys.exit(run_package(Path(sys.argv[2]), sys.argv[3:]))
-    if len(sys.argv) == 4 and sys.argv[1] in ("--save-deps", "--seed", "--seed-live"):
+    if len(sys.argv) == 4 and sys.argv[1] in ("--save-deps", "--save-live-deps", "--seed", "--seed-live"):
         root, cache = map(Path, sys.argv[2:])
-        if sys.argv[1] == "--save-deps":
+        if sys.argv[1] in ("--save-deps", "--save-live-deps"):
             try:
-                print(f"tools/dev: saved {cargo_cache.publish(root, cache)} dependencies", file=sys.stderr)
+                count = cargo_cache.publish(root, cache, live=sys.argv[1] == "--save-live-deps")
+                print(f"tools/dev: saved {count} dependencies", file=sys.stderr)
             except ValueError as error:
                 sys.exit(f"tools/dev: {error}")
         else:

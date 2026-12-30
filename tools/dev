@@ -32,26 +32,26 @@ their slot until they exit.
 The package scripts use --package to run podman or flatpak-builder on the
 host and hold one place until the command exits.
 
-A Cargo build, check, clippy, run or test that names the window with
--p coldplate-ui or -p coldplate-views uses Slint's live preview. The program
-is then target/live/debug/coldplate. It needs far less RAM and time to
-build, and a running window shows saved .slint files at once. It starts
-more slowly. COLDPLATE_CARGO_LIVE=0 makes the normal build, in
-target/debug. A merge, page pictures and measurements need that one or a
-release build. COLDPLATE_CARGO_LIVE=1 also takes commands without -p.
+For local work on the window, name its package (-p coldplate-ui or
+-p coldplate-views), its Cargo.toml or --bin coldplate. Builds, checks,
+clippy and runs then use Slint's live preview in target/live/debug.
+It starts more slowly but shows saved .slint files at once. The same
+goes for tests of the views package. Whole workspace commands stay on
+the full build. Set COLDPLATE_CARGO_LIVE=1 to request preview, or 0
+for the full build needed for merges, pictures and measurements.
 
 Development builds keep line tables as the only debug information.
 CARGO_PROFILE_DEV_DEBUG=2 restores all of it, COLDPLATE_CARGO_LEAN=1 omits
 it. Release builds stay as they are. On a roadmap/ branch, Cargo builds
 without incremental compilation unless CARGO_INCREMENTAL=1 is set.
 With shared slots, COLDPLATE_CARGO_TIMING=1 reports queue and command time
-separately (GNU time). Use --save-deps after a trusted debug build into an
-empty target/ on a reflink filesystem. Fresh worktrees reuse those
-dependencies automatically, unless a build asks for other debug information.
-Set COLDPLATE_CARGO_SEED=0 to skip.
+separately (GNU time). After a trusted build in a fresh folder on a
+reflink filesystem, use --save-deps for full builds or --save-live-deps
+for preview. Fresh previews prefer matching preview dependencies and
+can also reuse full ones. Set COLDPLATE_CARGO_SEED=0 to skip reuse.
 
   tools/dev cargo clippy -p coldplate-ui
-  tools/dev cargo run -p coldplate-ui -- --demo
+  tools/dev cargo run --bin coldplate -- --demo
   COLDPLATE_CARGO_LIVE=0 tools/dev cargo build -p coldplate-ui
   COLDPLATE_CARGO_LEAN=1 tools/dev cargo test --workspace --exclude coldplate-ui
   tools/dev cargo test --workspace --exclude coldplate-ui
@@ -131,20 +131,24 @@ if [[ $command == test && $line =~ \ (-p|--package)[\ =]?coldplate-ui\  &&
     echo "tools/dev: the window has no tests, so this would pass without looking at it. Run cargo clippy -p coldplate-ui and look at the page" >&2
     exit 2
 fi
-if [[ -z ${COLDPLATE_CARGO_LIVE:-} && -z ${CARGO_TARGET_DIR:-}${CARGO_BUILD_TARGET_DIR:-} &&
-      $line =~ \ (-p|--package)[\ =]?coldplate-(ui|views)\  && ! $line =~ $own_folder && ! $line =~ \ --config[\ =] &&
+window_package=' (-p[ =]?|--package[ =])coldplate-(ui|views) '
+window_manifest=' --manifest-path[ =](\./)?crates/coldplate-(ui|views)/Cargo\.toml '
+custom_folder=${CARGO_TARGET_DIR:-}${CARGO_BUILD_TARGET_DIR:-}${CARGO_BUILD_BUILD_DIR:-}
+if [[ -z ${COLDPLATE_CARGO_LIVE:-}$custom_folder && ! $line =~ $own_folder &&
+      ! $line =~ \ --(config|workspace|all|exclude)[\ =] &&
+      ( $line =~ $window_package || $line =~ $window_manifest || $line =~ \ --bin[\ =]coldplate\  ) &&
       $command =~ ^(build|check|clippy|run|test)$ ]]; then
     COLDPLATE_CARGO_LIVE=1
-    echo "tools/dev: live preview build in target/live/debug. COLDPLATE_CARGO_LIVE=0 makes the normal build" >&2
 fi
 live=0
 if [[ ${COLDPLATE_CARGO_LIVE:-0} == 1 && $command =~ ^(build|check|clippy|run|test)$ ]] &&
     python3 -B "$root/tools/cargo-slots.py" --window "$@"; then
-    if [[ -n ${CARGO_TARGET_DIR:-} || " $* " =~ $own_folder ]]; then
+    if [[ -n $custom_folder || $line =~ $own_folder ]]; then
         echo "tools/dev: live preview has its own target folder and no release build. Unset COLDPLATE_CARGO_LIVE" >&2
         exit 2
     fi
     live=1
+    echo "tools/dev: live preview build in target/live/debug. COLDPLATE_CARGO_LIVE=0 makes the normal build" >&2
     words=()
     while [[ $1 != cargo ]]; do words+=("$1"); shift; done
     words+=("$1"); shift
@@ -155,16 +159,16 @@ fi
 export COLDPLATE_CARGO_LIVE=$live
 
 take_cargo_slot=()
-if [[ "$1" == --save-deps || $needs_slot == 1 ]]; then
+if [[ $1 == --save-deps || $1 == --save-live-deps || $needs_slot == 1 ]]; then
     find_locks
     slots=(python3 -B "$root/tools/cargo-slots.py")
     cache="$locks/cargo-cache"
-    if [[ "$1" == --save-deps ]]; then
+    if [[ $1 == --save-deps || $1 == --save-live-deps ]]; then
         if [[ -z "$locks" || ! -d "$locks" || $# -ne 1 ]]; then
-            echo "tools/dev: --save-deps needs shared Cargo slots and no arguments" >&2
+            echo "tools/dev: $1 needs shared Cargo slots and no arguments" >&2
             exit 2
         fi
-        exec "${slots[@]}" --save-deps "$root" "$cache"
+        exec "${slots[@]}" "$1" "$root" "$cache"
     fi
     if [[ ${COLDPLATE_CARGO_LEAN:-0} == 1 ]]; then
         export CARGO_PROFILE_DEV_DEBUG=${CARGO_PROFILE_DEV_DEBUG:-0}
@@ -182,7 +186,8 @@ if [[ "$1" == --save-deps || $needs_slot == 1 ]]; then
     if [[ $debug != line-tables-only || ${CARGO_PROFILE_TEST_DEBUG:-$debug} != "$debug" ||
           $line == *" cargo +"* || $line == *" --config"[\ =]* || $line == *" CARGO_PROFILE_"* ]]; then
         mark="$root/target/debug/.coldplate-debug"
-        if [[ $ordinary == 1 && -e "$mark" ]]; then echo mixed > "$mark"; fi
+        if [[ $live == 1 ]]; then mark="$root/target/live/debug/.coldplate-debug"; fi
+        if [[ ( $ordinary == 1 || $live == 1 ) && -e "$mark" ]]; then echo mixed > "$mark"; fi
     elif [[ -n "$locks" && ${COLDPLATE_CARGO_SEED:-1} == 1 ]]; then
         if [[ $live == 1 ]]; then
             if [[ ! -e "$root/target/live/debug" ]]; then "${slots[@]}" --seed-live "$root" "$cache"; fi

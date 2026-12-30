@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -26,6 +27,7 @@ const SEPARATOR: &str = "\u{1f}";
 
 #[derive(Default)]
 pub(super) struct SourcePanel {
+    kind: String,
     taken: Option<Vec<String>>,
     log: Option<String>,
     marked: String,
@@ -174,6 +176,23 @@ fn rows(
     rows
 }
 
+fn names(catalogue: &[ValueInfo]) -> Vec<ValueInfo> {
+    catalogue
+        .iter()
+        .filter(|info| {
+            !["/alarm", "/profile"]
+                .iter()
+                .any(|end| info.id.ends_with(end))
+        })
+        .cloned()
+        .map(|mut info| {
+            info.path.push(std::mem::take(&mut info.name));
+            info.name = tr("Name");
+            info
+        })
+        .collect()
+}
+
 fn set_values(values: &mut Vec<String>, ids: impl IntoIterator<Item = String>, select: bool) {
     if select {
         let mut seen: HashSet<_> = values.iter().cloned().collect();
@@ -185,6 +204,19 @@ fn set_values(values: &mut Vec<String>, ids: impl IntoIterator<Item = String>, s
 }
 
 impl Controller {
+    fn offered_sources(&self) -> Cow<'_, [ValueInfo]> {
+        let only = |keep: &dyn Fn(&str) -> bool| {
+            let kept = self.catalogue.iter().filter(|info| keep(&info.id));
+            Cow::Owned(kept.cloned().collect())
+        };
+        match self.sources.kind.as_str() {
+            "name" => Cow::Owned(names(&self.catalogue)),
+            "fan" => only(&|id| self.fan_source(id)),
+            "input" => only(&|id| id.starts_with("host/input/")),
+            _ => Cow::Borrowed(&self.catalogue),
+        }
+    }
+
     pub(super) fn open_source_panel(&mut self, kind: &str) {
         self.sources.log = None;
         self.sources.marked.clear();
@@ -199,6 +231,7 @@ impl Controller {
             "output" => self.form_data(),
             _ => Vec::new(),
         });
+        self.sources.kind = kind.to_string();
         self.sources.search.clear();
         self.sources.toggled.clear();
         self.sources.anchor = None;
@@ -303,11 +336,14 @@ impl Controller {
         };
         let panel = &self.sources;
         let shown = rows(
-            &self.catalogue,
+            &self.offered_sources(),
             taken,
             &panel.search,
             &panel.toggled,
-            |info| self.value_text(info, self.reading(&info.id)),
+            |info| match panel.kind.as_str() {
+                "name" => String::new(),
+                _ => self.value_text(info, self.reading(&info.id)),
+            },
         );
         let sources = window.global::<Sources>();
         if panel.log.is_some() {
