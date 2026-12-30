@@ -180,6 +180,7 @@ global Reading {
 struct RingAim {
     at: float,
     reading-of: string,
+    moves: bool,
 }
 
 export component RingElement inherits Rectangle {
@@ -189,14 +190,14 @@ export component RingElement inherits Rectangle {
     accessible-role: progress-indicator;
     accessible-label: Reading.spoken(root.data);
     accessible-value: root.data.unit == "" ? root.data.value : root.data.value + " " + root.data.unit;
-    property <RingAim> aim: { at: clamp(root.fraction, 0.0005, 1), reading-of: data.ring.reading-of };
+    property <RingAim> aim: { at: clamp(root.fraction, 0.0005, 1), reading-of: data.ring.reading-of, moves: data.ring.animate && !Theme.still };
     property <float> from;
     property <float> to;
     property <int> begun;
     property <bool> gliding;
     property <string> shown-of;
     property <duration> time;
-    property <float> shown: root.gliding && data.ring.animate && !Theme.still ? root.from + (root.to - root.from) * Pages.glide-share(Pages.glide-beats, root.begun, root.time) : root.to;
+    property <float> shown: root.gliding && root.aim.moves ? root.from + (root.to - root.from) * Pages.glide-share(Pages.glide-beats, root.begun, root.time) : root.to;
     property <length> radius: Math.max(1px, Math.min(root.width, root.height) / 2 - data.thickness / 2);
     property <length> cy: root.height / 2;
     property <angle> whole: Math.min(data.sweep, 359.9deg);
@@ -211,7 +212,7 @@ export component RingElement inherits Rectangle {
         root.to = root.aim.at;
         root.begun = Pages.glide-begins();
         root.time = data.ring.glide * Math.pow(Math.abs(root.to - root.from), 0.3);
-        root.gliding = root.aim.reading-of != "" && root.aim.reading-of == root.shown-of && data.ring.animate && root.seen && Math.abs(root.to - root.from) * root.reach > 2phx;
+        root.gliding = root.aim.reading-of != "" && root.aim.reading-of == root.shown-of && root.aim.moves && root.seen && Math.abs(root.to - root.from) * root.reach > 2phx;
         root.shown-of = root.aim.reading-of;
     }
 

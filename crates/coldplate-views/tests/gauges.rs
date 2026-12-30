@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use coldplate_views::{App, AppWindow, Octo, Page, PageElement, PageInfo, Pages, RingFace};
 use i_slint_backend_testing::{ElementHandle, init_no_event_loop, mock_elapsed_time};
-use slint::{ComponentHandle, LogicalSize, Model, ModelRc, VecModel};
+use slint::{ComponentHandle, LogicalSize, Model, ModelRc, SharedString, VecModel};
 
 const LOW: f32 = 10.0;
 const HIGH: f32 = 50.0;
@@ -74,10 +74,12 @@ impl Watched {
         self.rows.set_vec(vec![steps[0].clone()]);
         self.settle();
         for step in &steps[1..] {
-            self.asked.set(0);
             self.rows.set_row_data(0, step.clone());
             self.settle();
         }
+        let pages = self.app.global::<Pages>();
+        pages.set_glide_beats(pages.get_glide_beats() + 1);
+        self.asked.set(0);
         let mut nudged = self.rows.row_data(0).expect("the gauge");
         nudged.fraction += 0.001;
         self.rows.set_row_data(0, nudged);
@@ -92,7 +94,7 @@ impl Watched {
 #[test]
 fn a_gauge_moves_slowly_only_between_two_readings_of_the_same_source() {
     let watched = Watched::new();
-    let water = |reading| gauge("water 10 50", reading);
+    let water = |reading| gauge("0 water 10 50", reading);
     let slow = |steps: &[PageElement]| watched.last_step_moves_slowly(steps);
 
     assert!(slow(&[water(Some(20.0)), water(Some(40.0))]));
@@ -104,9 +106,30 @@ fn a_gauge_moves_slowly_only_between_two_readings_of_the_same_source() {
     assert!(!slow(&[water(None), water(Some(40.0))]));
     assert!(!slow(&[water(Some(40.0)), water(None)]));
     assert!(!slow(&[water(Some(10.0)), water(None), water(Some(40.0))]));
-    assert!(!slow(&[water(Some(20.0)), gauge("fan 10 50", Some(40.0))]));
-    assert!(!slow(&[water(Some(20.0)), gauge("water 0 50", Some(40.0))]));
+    assert!(!slow(&[
+        water(Some(20.0)),
+        gauge("0 fan 10 50", Some(40.0))
+    ]));
+    assert!(!slow(&[
+        water(Some(20.0)),
+        gauge("0 water 0 50", Some(40.0))
+    ]));
     let mut still = water(Some(40.0));
     still.ring.animate = false;
-    assert!(!slow(&[water(Some(20.0)), still]));
+    assert!(!slow(&[water(Some(20.0)), still.clone()]));
+    assert!(!slow(&[
+        water(Some(20.0)),
+        water(Some(40.0)),
+        still,
+        water(Some(40.0))
+    ]));
+    let other_page = gauge("1 water 10 50", Some(40.0));
+    assert!(!slow(&[water(Some(20.0)), other_page.clone()]));
+    assert!(!slow(&[water(Some(20.0)), water(Some(40.0)), other_page]));
+    let own_number = |number| {
+        let mut own = water(Some(number));
+        own.ring.reading_of = SharedString::new();
+        own
+    };
+    assert!(!slow(&[own_number(20.0), own_number(40.0)]));
 }
