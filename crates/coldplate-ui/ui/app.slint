@@ -20,6 +20,7 @@ import { OutputActionsPage } from "automation/output-actions.slint";
 import { GlobalProfilesPage } from "automation/global-profiles.slint";
 import { HotkeysPage } from "automation/hotkeys.slint";
 import { TitleAdd } from "automation/parts.slint";
+import { ProfileSwitcher } from "automation/profile-switcher.slint";
 import { SettingsPage, ServicePage, RemotePage, AudioVideoPage, AccountsPage, HelpPage, SortingPage } from "app-pages.slint";
 import { CollectorPage } from "collector-page.slint";
 import { MissingPage, OtherDevicePage } from "device-page.slint";
@@ -331,6 +332,8 @@ export component AppWindow inherits Window {
     property <bool> log-wanted;
     property <length> maintenance-width;
     property <length> add-width;
+    property <bool> switching-profile;
+    property <bool> has-switcher: Play.profiles-running && Play.profiles.length > 0;
     changed page => {
         if root.page != Page.settings { root.log-wanted = false; }
         if root.page != Page.collector { Collector.left(); }
@@ -990,10 +993,10 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                property <length> tools-width: Play.maintenance ? root.maintenance-width + 3px : App.has-screenshots ? 58px : 24px;
+                property <length> tools-width: Play.maintenance ? root.maintenance-width + 3px : (App.has-screenshots ? 58px : 24px) + (root.has-switcher ? 34px : 0px);
                 Text {
                     x: 15px;
-                    width: parent.width - root.window-buttons-width - (root.add-label(root.page) == "" ? 100px : parent.tools-width + root.add-width + 47px);
+                    width: parent.width - root.window-buttons-width - (root.add-label(root.page) == "" ? parent.tools-width + 42px : parent.tools-width + root.add-width + 47px);
                     height: parent.height;
                     text: root.shown-title(root.page);
                     font-size: 20px;
@@ -1029,6 +1032,16 @@ export component AppWindow inherits Window {
                         clicked => {
                             App.take-screenshot();
                         }
+                    }
+                    if root.has-switcher: IconButton {
+                        width: 24px;
+                        icon: Icons.layers;
+                        // i18n: a screen reader's name for the button at the top right that opens the list of global profiles; {} is the active one
+                        label: @tr("Global Profile: {}", Play.active-profile > 0 && Play.active-profile <= Play.profiles.length ? Play.profiles[Play.active-profile - 1].name : "–");
+                        colour: Play.active-profile > 0 && Play.active-profile <= Play.profiles.length ? Play.profiles[Play.active-profile - 1].colour : Theme.text-dim;
+                        hover-colour: self.colour;
+                        takes-focus: true;
+                        clicked => { root.switching-profile = true; }
                     }
                 }
 
@@ -1488,6 +1501,15 @@ export component AppWindow inherits Window {
                     y: -parent.absolute-position.y;
                     width: root.width;
                     height: root.height;
+                }
+
+                if root.switching-profile && root.has-switcher: ProfileSwitcher {
+                    x: -parent.absolute-position.x;
+                    y: -parent.absolute-position.y;
+                    width: root.width;
+                    height: root.height;
+                    room: root.width;
+                    back => { root.switching-profile = false; }
                 }
 
                 if Octo.alarm-question != "": DialogKeys {

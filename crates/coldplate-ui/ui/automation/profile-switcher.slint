@@ -1,0 +1,54 @@
+import { Theme } from "../theme.slint";
+import { SelectableText, Toggle } from "../widgets.slint";
+import { SidePanel } from "../side-panel.slint";
+import { Play } from "../state.slint";
+import { Choice, Choices } from "deeds.slint";
+
+export component ProfileSwitcher inherits SidePanel {
+    // i18n: the heading of the panel behind the button that shows the active global profile at the top right
+    title: @tr("Global Profiles");
+    init => { self.focus(); }
+    Rectangle {
+        height: 48px;
+        Toggle {
+            x: 14px;
+            y: 16px;
+            // i18n: a switch: the rules of the page Global Profiles choose the profile
+            text: @tr("Let the rules switch profiles");
+            on: Play.profiles-automatic;
+            toggled(on) => { Play.set-rule-setting("automatic", on ? "1" : "0"); }
+        }
+    }
+    if Play.profiles-automatic: Rectangle {
+        height: note.preferred-height + 8px;
+        note := SelectableText {
+            x: 14px;
+            y: 0px;
+            width: parent.width - 28px;
+            height: self.preferred-height;
+            text: @tr("The rules choose the profile while they switch profiles.");
+            font-size: 11px;
+            color: Theme.text-dim;
+            wrap: word-wrap;
+        }
+    }
+    Choices {
+        for profile[index] in Play.profiles: Choice {
+            tile: {
+                name: profile.name,
+                // i18n: beside the global profile that is active now
+                detail: index + 1 == Play.active-profile ? @tr("Active now") : @tr("Global profile"),
+                number: index + 1,
+                icon: profile.icon,
+                // Greyed, not see-through: white words on a pale tile cannot be read.
+                colour: Play.profiles-automatic && index + 1 != Play.active-profile ? profile.colour.mix(#59636f, 30%) : profile.colour,
+            };
+            enabled: !Play.profiles-automatic;
+            chosen: index + 1 == Play.active-profile;
+            picked => {
+                root.back();
+                Play.switch-global(index + 1);
+            }
+        }
+    }
+}

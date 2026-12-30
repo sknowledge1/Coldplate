@@ -103,7 +103,7 @@ export component DeedTiles inherits Rectangle {
     }
 }
 
-component Choices inherits Flickable {
+export component Choices inherits Flickable {
     interactive: false;
     vertical-stretch: 1;
     content-height: list.preferred-height;
@@ -115,23 +115,39 @@ component Choices inherits Flickable {
     }
 }
 
-component Choice inherits Rectangle {
+export component Choice inherits Rectangle {
     in property <DeedTile> tile;
+    in property <bool> enabled: true;
+    in property <bool> chosen;
     callback picked();
+    function pick() { if root.enabled { root.picked(); } }
     height: 48px;
     accessible-role: button;
     accessible-label: tile.name;
     accessible-description: tile.detail;
-    accessible-action-default => { root.picked(); }
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.pick(); }
     DeedFace {
         tile: tile;
         lit: touch.has-hover;
         opacity: touch.has-hover && !tile.plain ? 0.85 : 1;
     }
-    touch := TouchArea { clicked => { root.picked(); } }
+    if root.chosen: Rectangle {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: 6px;
+        border-width: 2px;
+        border-color: Theme.selection-line;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.pick(); }
+    }
     KeyFocus {
         ring-radius: 4px;
-        activate => { root.picked(); }
+        activate => { root.pick(); }
     }
 }
 
