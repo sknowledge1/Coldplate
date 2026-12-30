@@ -114,7 +114,7 @@ enum Command {
         confirm: bool,
     },
     #[command(
-        about = "Review OCTO settings that differ from the active profile: keep them or put it back"
+        about = "Review OCTO settings Coldplate did not write: keep them or put the ones from before back"
     )]
     SettingsRecovery {
         #[arg(value_enum)]

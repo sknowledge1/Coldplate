@@ -653,6 +653,12 @@ pub struct ChangedNotice {
     pub pumps: Vec<PumpFloor>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub firmware: Option<(u16, u16)>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub last: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lowers: Vec<PumpFloor>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tops: Vec<PumpFloor>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -661,10 +667,43 @@ pub struct ShownNotice {
     pub notice: ChangedNotice,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct ReplacedSettings {
+    pub profile: u8,
+    pub report: String,
+}
+
 impl ChangedNotice {
+    pub fn is_shown_as(&self, shown: &Self) -> bool {
+        let older = Self {
+            last: false,
+            lowers: Vec::new(),
+            tops: Vec::new(),
+            ..self.clone()
+        };
+        *self == *shown || older == *shown
+    }
+
     pub fn text(&self, name: &dyn Fn(u8) -> String) -> String {
         let count = self.differences as usize;
-        let mut text = if self.restarted {
+        let mut text = if self.last && self.restarted {
+            // i18n: {n} is how many settings of the device differ from the ones before
+            trn(
+                "The OCTO restarted and came up with other settings than before: {n} setting differs.",
+                "The OCTO restarted and came up with other settings than before: {n} settings differ.",
+                count,
+                &[],
+            )
+        } else if self.last {
+            // i18n: {n} is how many settings of the device differ from the ones before
+            trn(
+                "Something other than Coldplate changed {n} setting of the OCTO.",
+                "Something other than Coldplate changed {n} settings of the OCTO.",
+                count,
+                &[],
+            )
+        } else if self.restarted {
             // i18n: {0} is the number of a device profile, {n} how many settings differ from it
             trn(
                 "The OCTO restarted and came up with other settings than profile {0}: {n} setting differs.",
@@ -688,6 +727,14 @@ impl ChangedNotice {
         }
         for pump in &self.pumps {
             text.push(' ');
+            if self.last {
+                // i18n: {0} is the name of a pump output, {1} and {2} powers in percent
+                text.push_str(&trf(
+                    "With them {0} can run at {1} %, before it kept at least {2} %.",
+                    &[&name(pump.fan), &percent(pump.lowest), &percent(pump.kept)],
+                ));
+                continue;
+            }
             // i18n: {0} is the name of a pump output, {1} and {2} powers in percent, {3} the number of a device profile
             text.push_str(&trf(
                 "With them {0} can run at {1} %, below the {2} % that profile {3} keeps it at.",
@@ -699,8 +746,32 @@ impl ChangedNotice {
                 ],
             ));
         }
+        for line in top_lines(&self.tops, name) {
+            text.push(' ');
+            text.push_str(&line);
+        }
+        for pump in &self.lowers {
+            text.push(' ');
+            // i18n: a warning before old settings are written back; {0} is the name of a pump output, {1} and {2} powers in percent
+            text.push_str(&trf(
+                "Putting the old ones back lets {0} go down to {1} %. Now it keeps at least {2} %.",
+                &[&name(pump.fan), &percent(pump.lowest), &percent(pump.kept)],
+            ));
+        }
         text
     }
+}
+
+pub fn top_lines(tops: &[PumpFloor], name: &dyn Fn(u8) -> String) -> Vec<String> {
+    tops.iter()
+        .map(|pump| {
+            // i18n: a warning before old settings are written back; {0} is the name of a pump output, {1} and {2} powers in percent
+            trf(
+                "With the old ones {0} reaches at most {1} %. Now it can reach {2} %.",
+                &[&name(pump.fan), &percent(pump.lowest), &percent(pump.kept)],
+            )
+        })
+        .collect()
 }
 
 fn percent(hundredths: i32) -> String {

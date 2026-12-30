@@ -154,13 +154,19 @@ fn stopped_follower() -> (Fixture, Settings) {
 }
 
 #[test]
-fn a_web_start_boost_reaches_the_followers_but_no_pump() {
+fn a_web_start_boost_or_limit_reaches_the_followers_but_no_pump() {
     let mut f = fixture();
     let [pump, follower, leader] = [1, 2, 3].map(|n| Fan::from_number(n).unwrap());
     for fan in [pump, follower] {
         f.port
             .settings
             .set_mode(fan, FanMode::Follows(leader))
+            .unwrap();
+    }
+    for fan in [pump, follower, leader] {
+        f.port
+            .settings
+            .set(Setting::MaximumPower(fan), 10_000)
             .unwrap();
     }
     f.port.names.set(NameSlot::Fan(pump), "Pump").unwrap();
@@ -174,6 +180,16 @@ fn a_web_start_boost_reaches_the_followers_but_no_pump() {
     assert_eq!(ask(&mut f, boost).outcome.reply, [Event::Done]);
     let boosted = [pump, follower, leader].map(|fan| f.port.settings.get(Setting::StartBoost(fan)));
     assert_eq!(boosted, [0, 1, 1]);
+    let highest = Setting::MaximumPower;
+    let before = f.port.settings.get(highest(pump));
+    let limit = Ask::Fan {
+        fan: 3,
+        key: "maximum-power".into(),
+        value: before - 1000,
+    };
+    assert_eq!(ask(&mut f, limit).outcome.reply, [Event::Done]);
+    let limited = [pump, follower, leader].map(|fan| f.port.settings.get(highest(fan)));
+    assert_eq!(limited, [before, before - 1000, before - 1000]);
 }
 
 #[test]
@@ -350,6 +366,30 @@ fn a_profile_that_slows_a_pump_asks_and_undo_asks_once_too() {
     assert_eq!((undone.undo, f.port.settings.get(power)), (None, 4000));
     let again = ask(&mut f, Ask::Undo { id }).outcome.reply;
     assert!(matches!(again[..], [Event::Failed { .. }]));
+}
+
+#[test]
+fn undo_of_a_switch_cannot_be_undone_again_past_the_pump_question() {
+    let (mut f, power) = pump_profiles("Pump");
+    let device = f.session.device.as_mut().unwrap();
+    device
+        .profiles
+        .save(1, device.settings.as_report())
+        .unwrap();
+    let mut saved = device.settings.clone();
+    saved.set(power, 7000).unwrap();
+    device.profiles.save(1, saved.as_report()).unwrap();
+    let switch = Ask::SwitchProfile {
+        profile: 2,
+        alarm_now: false,
+    };
+    assert_eq!(ask(&mut f, switch.clone()).switches, Some(2));
+    f.confirmed(switch);
+    assert_eq!(f.port.settings.get(power), 4000);
+    let restored = ask(&mut f, Ask::RestoreReplaced);
+    assert_eq!(restored.outcome.reply, [Event::Done]);
+    assert_eq!(f.port.settings.get(power), 8000);
+    assert_eq!(restored.undo, None);
 }
 
 #[test]

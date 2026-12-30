@@ -39,6 +39,7 @@ mod assistant;
 mod connection;
 mod exports;
 mod feeds;
+mod last;
 mod logs;
 mod loops;
 mod older_window;
@@ -118,6 +119,7 @@ struct Device {
     told: Option<Vec<PumpFloor>>,
     save_at: Option<saves::Due>,
     save_marker: saves::Marker,
+    last: last::Last,
     save_held: bool,
     observed_at: Option<(u32, u32)>,
     held_by_change: Option<[u8; 32]>,
@@ -1710,7 +1712,11 @@ impl Session {
             marks.insert(fan, true);
         }
         match self.commit(changed) {
-            Ok(_) => vec![self.pump_marks_event()],
+            Ok(_) => {
+                let mut events = vec![self.pump_marks_event()];
+                events.extend(self.refresh_question());
+                events
+            }
             Err(message) => {
                 let outputs = named
                     .iter()
@@ -1768,8 +1774,10 @@ impl Session {
         if let Err(message) = self.commit(changed) {
             return Outcome::failed(message);
         }
-        self.mark_named_pumps();
-        Outcome::done(vec![self.pump_marks_event()])
+        let mut events = self.mark_named_pumps();
+        events.push(self.pump_marks_event());
+        events.extend(self.refresh_question());
+        Outcome::done(events)
     }
 
     fn save_config(&self, config: &Config) -> Result<(), String> {

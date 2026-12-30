@@ -32,15 +32,18 @@ fn apply(
     }
 }
 
-pub(super) fn label(field: FanField) -> String {
+pub(super) fn label(channel: Channel, field: FanField) -> String {
     match field {
         FanField::Mode => tr("Mode"),
         FanField::Power => tr("Power preset"),
         FanField::Minimum => tr("Minimum power"),
         FanField::Maximum => tr("Maximum power"),
         FanField::Fallback => tr("Fallback power"),
+        FanField::ChartMaximum if channel == Channel::Fan => {
+            tr("Maximum fan speed for bar graph and chart")
+        }
         FanField::ChartMaximum => tr("Top of the speed scale"),
-        FanField::StartBoost => tr("Full power until it turns"),
+        FanField::StartBoost => tr("Use start boost"),
         FanField::HoldMinimum => tr("Never go below the minimum"),
         FanField::Target => tr("Target temperature"),
         FanField::FactorP
@@ -81,7 +84,7 @@ pub(super) fn differences(
             let (from, to) = (key.get_on(channel, before), key.get_on(channel, after));
             let text = |value| setup_value(key, value).unwrap_or_default().into();
             D5FanChange {
-                label: label(key).into(),
+                label: label(channel, key).into(),
                 mode: key == FanField::Mode,
                 temperature: key.temperature(),
                 flow: key == FanField::Flow,
