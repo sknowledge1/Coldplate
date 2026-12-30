@@ -1,0 +1,190 @@
+//! Automatic exports that are laid out as the Windows software writes them.
+
+use std::path::Path;
+
+use coldplate_ipc::logfile::Layout;
+
+use super::sampling::{csv_files, csv_of_two_devices, export_seconds};
+use super::*;
+
+const SERIAL: &str = "809041962";
+
+fn windows_export(f: &mut Fixture, format: ExportFormat) -> PathBuf {
+    let path = csv_of_two_devices(f);
+    f.session.config.exports[0].format = format;
+    f.session.config.exports[0].layout = Layout::Windows;
+    path
+}
+
+/// Changes the export as the window does.
+fn edit(f: &mut Fixture, change: impl FnOnce(&mut ExportSet)) {
+    let mut exports = f.session.config.exports.clone();
+    change(&mut exports[0]);
+    let request = Request::SetExports {
+        exports,
+        protocol: PROTOCOL,
+    };
+    assert_eq!(handle(f, request).reply, [Event::Done]);
+}
+
+fn read(path: &Path) -> String {
+    std::fs::read_to_string(path).unwrap()
+}
+
+/// The lines of a file whose every line ends with a semicolon and CRLF.
+fn cells(text: &str) -> Vec<Vec<&str>> {
+    assert!(text.ends_with(";\r\n"), "{text:?}");
+    let lines = text.split_terminator("\r\n");
+    lines
+        .map(|line| line.strip_suffix(';').unwrap().split(';').collect())
+        .collect()
+}
+
+#[test]
+fn a_csv_has_three_head_lines_and_goes_on_after_a_restart() {
+    let mut f = fixture();
+    let path = windows_export(&mut f, ExportFormat::Csv);
+    export_seconds(&mut f, 1..=2);
+    f.session.automatic = Default::default();
+    export_seconds(&mut f, 3..=3);
+    f.session.disconnected();
+    f.session.automatic = Default::default();
+    export_seconds(&mut f, 4..=4);
+    connect_again(&mut f);
+    export_seconds(&mut f, 5..=5);
+    let text = read(&path);
+    let lines = cells(&text);
+    let sensor = format!("octo:{SERIAL}:data\\temperatures\\0");
+    assert_eq!(lines[0], ["Identifier", &sensor, "host/cpu/load"]);
+    assert_eq!(lines[1][0], "Time");
+    assert_eq!(lines[1][2], "CPU load");
+    assert_eq!(lines[2], ["DATETIME", "TEMPERATURE_C", "PERCENT"]);
+    let rows = &lines[3..];
+    let times: Vec<_> = rows.iter().map(|row| row[0]).collect();
+    let second = |second| format!("1970-01-01 00:00:0{second},000");
+    assert_eq!(times, (1..=5).map(second).collect::<Vec<_>>());
+    let there: Vec<_> = rows.iter().map(|row| row[1] != "NaN").collect();
+    assert_eq!(there, [true, true, true, false, true]);
+    assert!(rows.iter().all(|row| row[2] == "40"));
+    assert_eq!(csv_files(&f), 1);
+}
+
+#[test]
+fn another_choice_of_sources_or_layout_keeps_the_rows_in_a_file_of_their_own() {
+    let mut f = fixture();
+    let path = csv_of_two_devices(&mut f);
+    export_seconds(&mut f, 1..=2);
+    let own = read(&path);
+    assert!(own.starts_with("time,"));
+    edit(&mut f, |export| export.layout = Layout::Windows);
+    export_seconds(&mut f, 3..=4);
+    assert_eq!(read(&f._dir.path().join("values.csv.until-3")), own);
+    let recorded = read(&path);
+    assert_eq!(cells(&recorded).len(), 5);
+
+    edit(&mut f, |export| export.values.truncate(1));
+    export_seconds(&mut f, 5..=5);
+    assert_eq!(read(&f._dir.path().join("values.csv.until-5")), recorded);
+    let recorded = read(&path);
+    assert_eq!(cells(&recorded).len(), 4);
+
+    edit(&mut f, |export| export.layout = Layout::Coldplate);
+    export_seconds(&mut f, 6..=6);
+    assert_eq!(read(&f._dir.path().join("values.csv.until-6")), recorded);
+    assert!(read(&path).starts_with("time,"));
+    assert_eq!(csv_files(&f), 4);
+
+    // The rows are also kept when the export becomes a file of another kind.
+    edit(&mut f, |export| export.layout = Layout::Windows);
+    export_seconds(&mut f, 7..=7);
+    let recorded = read(&path);
+    edit(&mut f, |export| export.format = ExportFormat::Xml);
+    export_seconds(&mut f, 8..=8);
+    assert_eq!(read(&f._dir.path().join("values.csv.until-8")), recorded);
+}
+
+#[test]
+fn names_with_signs_of_the_file_do_not_break_its_columns() {
+    let mut f = fixture();
+    let path = windows_export(&mut f, ExportFormat::Csv);
+    f.session.config.exports[0].values = vec!["host/hwmon/cpu/temp1".into()];
+    f.session.host_sensors[0].name = "A;B \"q\"".into();
+    export_seconds(&mut f, 1..=1);
+    f.session.automatic = Default::default();
+    export_seconds(&mut f, 2..=2);
+    let text = read(&path);
+    assert!(text.contains("\r\nTime;\"A;B \"\"q\"\"\";\r\n"), "{text}");
+    assert_eq!(text.lines().count(), 5);
+    assert_eq!(csv_files(&f), 1);
+}
+
+#[test]
+fn xml_and_json_name_the_device_and_the_place_of_every_value() {
+    let mut f = fixture();
+    let path = windows_export(&mut f, ExportFormat::Xml);
+    f.session.config.exports[0].name = "A & B".into();
+    export_seconds(&mut f, 1..=1);
+    let text = read(&path);
+    assert!(
+        text.starts_with("\u{feff}<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n<LogDataExport ")
+    );
+    assert!(text.contains("<Name>A &amp; B</Name>\r\n  <ExportTime>1970-01-01T00:00:01.000+00:00</ExportTime>\r\n  <Logdata>\r\n"));
+    let load = "      <t>1970-01-01T00:00:01.000</t>\r\n      <value>40</value>\r\n      \
+        <name>CPU load</name>\r\n      <unit>%</unit>\r\n      <valueType>PERCENT</valueType>\r\n";
+    assert!(text.contains(load), "{text}");
+    let device = format!(
+        "      <device>OCTO</device>\r\n      \
+         <DataSourcePath>octo:{SERIAL}:data\\temperatures\\0</DataSourcePath>\r\n"
+    );
+    assert!(text.contains(&device), "{text}");
+    assert!(text.ends_with("    </LogDataSet>\r\n  </Logdata>\r\n</LogDataExport>"));
+
+    f.session.disconnected();
+    edit(&mut f, |export| export.format = ExportFormat::Json);
+    export_seconds(&mut f, 2..=12);
+    let text = read(&path);
+    assert!(text.contains("\"Name\": \"A \\u0026 B\""), "{text}");
+    let json: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let points = json["Logdata"].as_array().unwrap();
+    assert_eq!(points[0]["value"], "NaN");
+    assert_eq!(points[0]["t"], "0001-01-01T00:00:00.000");
+    assert_eq!(points[1]["value"], 40);
+    assert_eq!(points[1]["valueType"], "PERCENT");
+    assert_eq!(points[1]["DataSourcePath"], "host/cpu/load");
+}
+
+#[test]
+fn an_export_from_before_the_choice_keeps_its_file_and_its_place_in_the_settings() {
+    let mut f = fixture();
+    csv_of_two_devices(&mut f);
+    let stored = f.session.config.exports.clone();
+    let saved = serde_json::to_string(&stored).unwrap();
+    assert!(!saved.contains("layout"), "{saved}");
+    let mut edited: Vec<ExportSet> = serde_json::from_str(&saved).unwrap();
+    assert_eq!(edited, stored);
+    edited[0].interval = 5;
+    let request = Request::SetExports {
+        exports: edited,
+        protocol: PROTOCOL,
+    };
+    assert_eq!(handle(&mut f, request).reply, [Event::Done]);
+    assert_eq!(f.session.config.exports[0].layout, Layout::Coldplate);
+}
+
+#[test]
+fn an_older_window_cannot_take_the_layout_away() {
+    let mut f = fixture();
+    windows_export(&mut f, ExportFormat::Csv);
+    let stored = f.session.config.exports.clone();
+    let ask = |f: &mut Fixture, exports: Vec<ExportSet>, protocol| {
+        handle(f, Request::SetExports { exports, protocol }).reply
+    };
+    let mut lost = stored.clone();
+    lost[0].layout = Layout::Coldplate;
+    let reply = ask(&mut f, lost.clone(), 0);
+    assert!(matches!(&reply[..], [Event::Failed { message }] if message.contains("older")));
+    assert_eq!(f.session.config.exports, stored);
+    assert_eq!(ask(&mut f, lost, PROTOCOL), [Event::Done]);
+    f.session.config.exports = stored;
+    assert_eq!(ask(&mut f, Vec::new(), 0), [Event::Done]);
+}

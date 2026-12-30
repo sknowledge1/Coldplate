@@ -163,6 +163,9 @@ export global Data {
 
     in property <[ExportCard]> export-cards;
     in property <[string]> export-types;
+    in property <[string]> file-layouts;
+    // 1 and 2 while a picture of the chart is taken on black and on white.
+    in property <int> picture-ground;
     in property <int> exports-added;
     callback add-export();
     callback delete-export(index: int);

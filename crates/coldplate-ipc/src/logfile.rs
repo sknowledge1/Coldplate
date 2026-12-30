@@ -1,6 +1,8 @@
 use std::collections::HashSet;
 use std::fmt::Write as _;
 
+pub mod recorded;
+
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -22,6 +24,21 @@ impl LogFile {
     }
 }
 
+/// How a file is laid out. An export saved before there was a choice keeps Coldplate's own layout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Layout {
+    #[default]
+    Coldplate,
+    Windows,
+}
+
+impl Layout {
+    pub fn is_own(&self) -> bool {
+        *self == Self::Coldplate
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum CsvTime {
@@ -29,6 +46,19 @@ pub enum CsvTime {
     Unix,
     Iso8601,
     Local,
+}
+
+/// One line of a chart: every reading of a value of a log in a stretch of time.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ChartSeries {
+    pub log: String,
+    pub value: String,
+    pub name: String,
+    pub unit: String,
+    pub from: u64,
+    pub to: u64,
+    pub factor: f64,
+    pub offset: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

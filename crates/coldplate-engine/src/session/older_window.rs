@@ -1,6 +1,6 @@
 use coldplate_ipc::graph::{Graph, Kind};
 use coldplate_ipc::i18n::tr;
-use coldplate_ipc::{AUTOMATION_VALUES_SINCE, Action, OutputAction, VirtualSensor};
+use coldplate_ipc::{AUTOMATION_VALUES_SINCE, Action, ExportSet, OutputAction, VirtualSensor};
 
 /// An older window sends whole lists back without the values it does not know.
 pub(super) fn too_old(protocol: u32) -> bool {
@@ -19,6 +19,15 @@ pub(super) fn sensors_lose(stored: &[VirtualSensor], sent: &[VirtualSensor]) -> 
     stored.iter().any(|kept| {
         sent.iter()
             .any(|new| new.id == kept.id && graph_loses(&kept.graph, &new.graph))
+    })
+}
+
+pub(super) fn exports_lose(stored: &[ExportSet], sent: &[ExportSet]) -> bool {
+    stored.iter().any(|kept| {
+        !kept.layout.is_own()
+            && sent
+                .iter()
+                .any(|new| new.id == kept.id && new.layout.is_own())
     })
 }
 

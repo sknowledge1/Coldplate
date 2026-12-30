@@ -7,7 +7,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use coldplate_engine::session::{MOST_NAME_LEN, MOST_OF_A_KIND};
 use coldplate_ipc::i18n::{tr, tr_later, tr_static, trf};
-use coldplate_ipc::logfile::{self, LogFile};
+use coldplate_ipc::logfile::{self, ChartSeries, Layout, LogFile};
 use coldplate_ipc::play::duration_text;
 use coldplate_ipc::values::{Source, ValueInfo};
 use coldplate_ipc::{
@@ -50,6 +50,8 @@ const EXPORT_TYPES: [(&str, bool, ExportFormat); 5] = [
         ExportFormat::Json,
     ),
 ];
+// i18n: about an automatic export that is laid out as the Windows software writes it
+const IN_WORLD_TIME: &str = tr_later("Its times are in UTC, as the Windows software writes them.");
 const PATH_SEPARATOR: &str = "\u{1f}";
 const SHORTEST: u64 = 60;
 const LONGEST: u64 = 400 * 86_400;
@@ -1572,37 +1574,102 @@ impl Controller {
             .map(|c| if c.is_alphanumeric() { c } else { '-' })
             .collect();
         let title = title.trim_matches('-');
-        Some(if title.is_empty() {
-            "coldplate-log.csv".to_string()
+        let ending = if self.file_layout().is_own() {
+            "csv"
         } else {
-            format!("coldplate-{title}.csv")
+            "xml"
+        };
+        Some(if title.is_empty() {
+            format!("coldplate-log.{ending}")
+        } else {
+            format!("coldplate-{title}.{ending}")
         })
+    }
+
+    pub fn file_layout(&self) -> Layout {
+        self.data.csv.layout
+    }
+
+    // Capture what is shown before opening the file dialog.
+    pub fn prepare_chart_export(&self) -> impl FnOnce(&mut Controller, PathBuf) + use<> {
+        let now = now();
+        let series = self
+            .data
+            .chart
+            .series
+            .iter()
+            .filter_map(|series| {
+                let since = self.log_named(&series.log)?.since;
+                let stretch = series.query.stretch(now, since);
+                Some(self.chart_series(
+                    &series.log,
+                    &series.value,
+                    self.series_name(series),
+                    stretch,
+                ))
+            })
+            .collect();
+        let name = self.data.chart.setup.title.clone();
+        move |controller: &mut Controller, path: PathBuf| {
+            controller.export_chart(path, name, series);
+        }
+    }
+
+    fn chart_series(
+        &self,
+        log: &str,
+        value: &str,
+        name: String,
+        (from, to): (u64, u64),
+    ) -> ChartSeries {
+        let (factor, offset) = self.conversions.get(value).copied().unwrap_or((1.0, 0.0));
+        ChartSeries {
+            log: log.to_string(),
+            value: value.to_string(),
+            name,
+            unit: self
+                .info(value)
+                .map_or_else(String::new, |info| info.unit.to_string()),
+            from,
+            to,
+            factor,
+            offset,
+        }
+    }
+
+    fn export_chart(&mut self, path: PathBuf, name: String, series: Vec<ChartSeries>) {
+        let request = Request::ExportChart {
+            format: LogFile::of_name(&path.to_string_lossy()),
+            path,
+            name,
+            comma: crate::region::decimal_comma(),
+            series,
+        };
+        self.send(request, Awaiting::Other);
     }
 
     // Capture what is chosen before opening the file dialog.
     pub fn prepare_source_export(&self) -> Option<impl FnOnce(&mut Controller, PathBuf) + use<>> {
         let (log, value) = self.selected_source()?;
-        let (from, to) = self.source_stretch();
-        let (factor, offset) = self.conversions.get(&value).copied().unwrap_or((1.0, 0.0));
-        let time = self.data.csv.time;
         let log = self.data.logs[log].log.id.clone();
-        let name = self.title_of(&value);
-        let unit = self
-            .info(&value)
-            .map_or_else(String::new, |info| info.unit.to_string());
+        let series = self.chart_series(&log, &value, self.title_of(&value), self.source_stretch());
+        let (time, layout) = (self.data.csv.time, self.file_layout());
         Some(move |controller: &mut Controller, path: PathBuf| {
+            if !layout.is_own() {
+                return controller.export_chart(path, series.name.clone(), vec![series]);
+            }
             let request = Request::ExportLogData {
                 time,
-                log,
-                value,
-                from,
-                to,
+                log: series.log,
+                value: series.value,
+                from: series.from,
+                to: series.to,
                 format: LogFile::of_name(&path.to_string_lossy()),
                 path,
-                name,
-                unit,
-                factor,
-                offset,
+                name: series.name,
+                unit: series.unit,
+                factor: series.factor,
+                offset: series.offset,
             };
             controller.send(request, Awaiting::Other);
         })
@@ -2224,7 +2291,7 @@ impl Controller {
                     0,
                     (0.0, 600.0),
                 )));
-                rows.push(self.data.csv.time_row());
+                rows.extend(self.data.csv.file_rows());
             }
             1 => axis_rows(&mut rows, &setup.time_axis, None),
             tab => {
@@ -2236,8 +2303,10 @@ impl Controller {
     }
 
     pub(super) fn set_setup_setting(&mut self, key: &str, text: &str) {
-        if key == "csv-time" {
-            return self.set_csv_time(text);
+        match key {
+            "csv-time" => return self.set_csv_time(text),
+            "file-layout" => return self.set_file_layout(text),
+            _ => {}
         }
         let tab = self
             .window
@@ -2919,6 +2988,7 @@ impl Controller {
                     name: export.name.as_str().into(),
                     r#type: export_type(export),
                     about: about_export(export).into(),
+                    layout: csv::layout_place(export.layout) as i32,
                     file: file_name(path).into(),
                     folder: if export.memory {
                         MEMORY_FOLDER.into()
@@ -2965,7 +3035,8 @@ impl Controller {
 
     fn send_exports(&mut self) {
         let exports = self.data.exports.clone();
-        self.send(Request::SetExports { exports }, Awaiting::Exports);
+        let protocol = coldplate_ipc::PROTOCOL;
+        self.send(Request::SetExports { exports, protocol }, Awaiting::Exports);
         self.refresh_exports();
     }
 
@@ -2989,6 +3060,7 @@ impl Controller {
             name,
             path: path.to_string_lossy().into_owned(),
             active: false,
+            layout: Layout::Windows,
             ..ExportSet::default()
         });
         if let Some(window) = self.data_global() {
@@ -3038,6 +3110,12 @@ impl Controller {
                 return;
             }
             "active" => export.active = text == "1",
+            "layout" => {
+                let Some(layout) = csv::layout_at(text) else {
+                    return;
+                };
+                export.layout = layout;
+            }
             "type" => {
                 let Some(&(_, memory, format)) = text
                     .parse::<usize>()
@@ -3162,6 +3240,8 @@ fn card_texts(data: &Data) {
         tr_static(logchart::LATEST[place].1).to_string()
     }));
     data.set_export_types(ModelRc::from(types.as_slice()));
+    let layouts = csv::layouts().map(|(_, name)| SharedString::from(name));
+    data.set_file_layouts(ModelRc::from(layouts.as_slice()));
 }
 
 fn place<T>(cards: &[T], index: i32) -> Option<usize> {
@@ -3228,10 +3308,15 @@ fn about_export(export: &ExportSet) -> String {
             .file()
             .unwrap_or_else(|| PathBuf::from(MEMORY_FOLDER));
         // i18n: {0} is the file with its folder
-        return trf(
+        let mut about = trf(
             "Kept in the computer's memory as {0}; other programs read it from there. It is replaced each time, so it always holds the newest values only.",
             &[&file.display()],
         );
+        if !export.layout.is_own() {
+            about.push('\n');
+            about.push_str(tr_static(IN_WORLD_TIME));
+        }
+        return about;
     }
     let mut about = if export.format == ExportFormat::Csv {
         tr("A new row is added to the end of the file each time.")
@@ -3242,6 +3327,9 @@ fn about_export(export: &ExportSet) -> String {
         about.push('\n');
         about.push_str(&line);
     };
+    if !export.layout.is_own() {
+        add(tr_static(IN_WORLD_TIME).to_string());
+    }
     let sandboxed = crate::screenshot::sandboxed();
     if sandboxed {
         add(tr(

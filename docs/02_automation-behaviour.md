@@ -191,17 +191,18 @@ virtual sensors can have other IDs elsewhere: check each source.
 
 ## Logs
 
-In **Log Settings**, **Export Log as CSV** keeps every sample. Set local time
-limits. Choose Unix seconds, ISO 8601 (UTC) or local timestamps.
-Optional sensor IDs survive renaming.
+In **Log Settings**, **Export Log as CSV** keeps all samples. Set
+local time limits. Choose Unix, ISO 8601 or local timestamps.
+Sensor IDs survive renaming.
 
 Empty fields mean missing readings, dashes deleted ones. Chart lines can
-cross gaps. Before sharing, check for names, messages, payloads and partial
+cross gaps. Before sharing, check for names, messages, payloads and
 serial numbers.
 
 ## Automatic exports
 
-Units stay as measured. The service creates subfolders only under
-`exports`. Changed headings move old CSVs aside, missing devices
-do not. Crashes and full queues lose writes. Check Exports and the event log.
-If exports share a file, only the last writes.
+Units stay as measured. New exports match the Windows software's, in UTC.
+**File layout** offers Coldplate's, kept by earlier ones. Subfolders
+come only under `exports`. Changed headings move old CSVs aside, missing devices
+do not. Crashes and full queues lose rows. See Exports and the event log.
+Sharing a file, only the last export writes.

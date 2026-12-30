@@ -46,6 +46,16 @@ enum Request {
     },
     SetExports {
         exports: Vec<ExportSet>,
+        #[serde(default)]
+        protocol: u32,
+    },
+    ExportChart {
+        path: PathBuf,
+        format: logfile::LogFile,
+        name: String,
+        /// Whether a CSV writes 12,5 instead of 12.5.
+        comma: bool,
+        series: Vec<logfile::ChartSeries>,
     },
     QueryLog {
         query: u32,

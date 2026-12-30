@@ -372,9 +372,15 @@ async fn save_log(controller: Weak<RefCell<Controller>>) {
     // The chart can change while the dialog is open: save what was shown before.
     let shown = controller.upgrade().and_then(|controller| {
         let controller = controller.borrow();
-        (!controller.chart_is_empty()).then(|| (controller.log_csv(), controller.log_xml()))
+        (!controller.chart_is_empty()).then(|| {
+            let own = controller.file_layout().is_own();
+            (
+                own.then(|| (controller.log_csv(), controller.log_xml())),
+                controller.prepare_chart_export(),
+            )
+        })
     });
-    let Some((csv, xml)) = shown else {
+    let Some((own, export)) = shown else {
         report(&controller, &tr("There is no log data to save yet."));
         return;
     };
@@ -387,6 +393,12 @@ async fn save_log(controller: Weak<RefCell<Controller>>) {
         .save_file()
         .await;
     let Some(file) = chosen else {
+        return;
+    };
+    let Some((csv, xml)) = own else {
+        if let Some(controller) = controller.upgrade() {
+            export(&mut controller.borrow_mut(), file.path().to_owned());
+        }
         return;
     };
     let text = match LogFile::of_name(&file.file_name()) {
@@ -428,41 +440,54 @@ async fn export_source(controller: Weak<RefCell<Controller>>) {
     }) else {
         return;
     };
-    let chosen = rfd::AsyncFileDialog::new()
+    // The kind that the name has stands first, since the dialog starts with it.
+    let mut kinds = [(tr("Table"), "csv"), ("XML".to_string(), "xml")];
+    if name.ends_with(".xml") {
+        kinds.reverse();
+    }
+    let mut dialog = rfd::AsyncFileDialog::new()
         // i18n: the title of a file dialog: where the readings of one logged value are written
         .set_title(tr("Export Data"))
-        .set_file_name(name)
-        // i18n: a kind of file in a file dialog: values in rows and columns
-        .add_filter(tr("Table"), &["csv"])
-        .add_filter("XML", &["xml"])
-        .save_file()
-        .await;
+        .set_file_name(name);
+    for (kind, ending) in kinds {
+        dialog = dialog.add_filter(kind, &[ending]);
+    }
+    let chosen = dialog.save_file().await;
     if let (Some(file), Some(controller)) = (chosen, controller.upgrade()) {
         export(&mut controller.borrow_mut(), file.path().to_owned());
     }
 }
 
+/// The picture has no background. What shines through is found by taking it on black and on white.
 fn chart_picture(window: &AppWindow, part: (f32, f32, f32, f32)) -> Result<Vec<u8>, String> {
-    let picture = window
-        .window()
-        .take_snapshot()
-        .map_err(|error| error.to_string())?;
+    let data = window.global::<Data>();
+    let on = |ground| {
+        data.set_picture_ground(ground);
+        window.window().take_snapshot()
+    };
+    let pictures = (on(1), on(2));
+    data.set_picture_ground(0);
+    let dark = pictures.0.map_err(|error| error.to_string())?;
+    let light = pictures.1.map_err(|error| error.to_string())?;
     let scale = window.window().scale_factor();
     let (x, y, width, height) = part;
-    let left = ((x * scale).round().max(0.0) as u32).min(picture.width());
-    let top = ((y * scale).round().max(0.0) as u32).min(picture.height());
-    let wide = ((width * scale).round().max(0.0) as u32).min(picture.width() - left);
-    let high = ((height * scale).round().max(0.0) as u32).min(picture.height() - top);
-    if wide == 0 || high == 0 {
+    let left = ((x * scale).round().max(0.0) as u32).min(dark.width());
+    let top = ((y * scale).round().max(0.0) as u32).min(dark.height());
+    let wide = ((width * scale).round().max(0.0) as u32).min(dark.width() - left);
+    let high = ((height * scale).round().max(0.0) as u32).min(dark.height() - top);
+    if wide == 0 || high == 0 || dark.size() != light.size() {
         // i18n: what went wrong, said after "Cannot take the picture:"
         return Err(tr("there is no chart to save yet"));
     }
-    let row_length = picture.width() as usize * 4;
-    let bytes = picture.as_bytes();
+    let row_length = dark.width() as usize * 4;
     let mut cut = Vec::with_capacity(wide as usize * high as usize * 4);
     for row in top..top + high {
         let start = row as usize * row_length + left as usize * 4;
-        cut.extend_from_slice(&bytes[start..start + wide as usize * 4]);
+        let row = start..start + wide as usize * 4;
+        let (dark, light) = (&dark.as_bytes()[row.clone()], &light.as_bytes()[row]);
+        for (dark, light) in dark.chunks_exact(4).zip(light.chunks_exact(4)) {
+            cut.extend(without_ground(dark, light));
+        }
     }
     let mut file = Vec::new();
     let mut encoder = png::Encoder::new(&mut file, wide, high);
@@ -473,6 +498,21 @@ fn chart_picture(window: &AppWindow, part: (f32, f32, f32, f32)) -> Result<Vec<u
         .and_then(|mut writer| writer.write_image_data(&cut))
         .map_err(|error| error.to_string())?;
     Ok(file)
+}
+
+/// The colour and opacity of a point that looks like this on black and on white.
+fn without_ground(dark: &[u8], light: &[u8]) -> [u8; 4] {
+    let through = (0..3)
+        .map(|part| light[part].saturating_sub(dark[part]))
+        .max()
+        .unwrap_or(0);
+    let alpha = u32::from(255 - through);
+    let colour = |part: usize| {
+        (u32::from(dark[part]) * 255 + alpha / 2)
+            .checked_div(alpha)
+            .map_or(0, |colour| colour.min(255) as u8)
+    };
+    [colour(0), colour(1), colour(2), alpha as u8]
 }
 
 async fn save_chart_picture(
@@ -751,5 +791,22 @@ async fn import(controller: Weak<RefCell<Controller>>, session: u64) {
             // i18n: {0} is the name of a file, {1} what is wrong with it
             &trf("Cannot import {0}: {1}.", &[&file.file_name(), &error]),
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::without_ground;
+
+    #[test]
+    fn a_picture_loses_its_ground_and_keeps_its_colours() {
+        assert_eq!(without_ground(&[0, 0, 0, 255], &[255; 4])[3], 0);
+        let solid = [10, 200, 30, 255];
+        assert_eq!(without_ground(&solid, &solid), solid);
+        // Half of (200, 100, 0) on black and on white.
+        assert_eq!(
+            without_ground(&[100, 50, 0, 255], &[227, 177, 127, 255]),
+            [199, 100, 0, 128]
+        );
     }
 }

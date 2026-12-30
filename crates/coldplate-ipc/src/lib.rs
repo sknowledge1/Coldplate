@@ -262,6 +262,8 @@ pub struct ExportSet {
     pub memory: bool,
     pub interval: u32,
     pub format: ExportFormat,
+    #[serde(skip_serializing_if = "logfile::Layout::is_own")]
+    pub layout: logfile::Layout,
     pub values: Vec<String>,
 }
 
@@ -276,6 +278,7 @@ impl Default for ExportSet {
             memory: false,
             interval: 10,
             format: ExportFormat::Json,
+            layout: logfile::Layout::Coldplate,
             values: Vec::new(),
         }
     }

@@ -1243,6 +1243,7 @@ export component AppWindow inherits Window {
                 }
 
                 if App.notice != "": screenshot-notice := Rectangle {
+                    visible: Data.picture-ground == 0;
                     x: App.notice-kind == 2 ? 12px : parent.width - self.width - 12px;
                     y: App.notice-kind == 2 ? parent.height - self.height - 12px : 4px;
                     width: Math.min(parent.width - 24px, Math.max(notice-title.preferred-width, notice-path.preferred-width) + 24px);

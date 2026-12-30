@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use coldplate_ipc::i18n::trf;
 use coldplate_ipc::play::{finely, from_fine};
 use coldplate_ipc::values::{self, Source};
-use coldplate_ipc::{Event, Modules, Sample, SensorScaling, Unit, hex, logfile};
+use coldplate_ipc::{Event, Modules, Sample, SensorScaling, Unit, hex};
 use coldplate_proto::octo::{
     Fan, NameSlot, SOFTWARE_SENSOR_LIMIT, STATUS_FIRMWARE_OFFSET as FIRMWARE_OFFSET,
     STATUS_REPORT_ID, STATUS_REPORT_LEN, Setting, Settings, SoftwareSensor, SoftwareSensorValue,
@@ -25,6 +25,7 @@ const HISTORY_LEN: usize = 900;
 const PRUNE_INTERVAL: u64 = 180;
 pub(super) const MAINTENANCE_HOLD: u64 = 60;
 const OCTO_HOLDS_VALUES: Duration = Duration::from_millis(15_500);
+const OCTO: &str = "OCTO";
 const VIRTUAL_LIMIT: f64 = 9.0e15;
 
 fn exact(fine: &BTreeMap<String, i64>, id: &str, read: Option<f64>) -> Option<f64> {
@@ -956,13 +957,26 @@ impl Session {
             .as_ref()
             .zip(folder.as_deref())
             .map(|(device, folder)| (folder, &device.names));
+        let serial = self
+            .device
+            .as_ref()
+            .map(|device| device.info.serial.clone());
         let mut labels: exports::Labels =
             values::catalogue(&self.host_sensors, device, &self.config.software_sensors)
                 .into_iter()
                 .rev()
                 .map(|info| {
                     let label = exports::Label {
-                        column: Column::Known(logfile::csv_column(&info.title, info.unit)),
+                        column: Column::Known {
+                            name: info.title.clone(),
+                            unit: info.unit,
+                        },
+                        device: if info.id.starts_with("octo/") {
+                            OCTO.to_string()
+                        } else {
+                            info.path.first().cloned().unwrap_or_default()
+                        },
+                        serial: serial.clone().filter(|_| info.id.starts_with("octo/")),
                         name: info.title,
                         unit: info.unit,
                     };
@@ -982,14 +996,15 @@ impl Session {
                 .and_then(|status| match status.software_units[sensor.index()] {
                     values::WHOLE_NUMBER => Some(""),
                     code => values::unit_held(code).map(Unit::symbol),
-                })
-                .map(|unit| logfile::csv_column(&name, unit));
+                });
             let id = format!("octo/soft{}", sensor.number());
             labels
                 .entry(id.clone())
                 .or_insert(exports::Label {
                     name: id,
                     unit: "",
+                    device: OCTO.to_string(),
+                    serial: serial.clone(),
                     column: Column::Missing,
                 })
                 .column = Column::Unfed { name, held };

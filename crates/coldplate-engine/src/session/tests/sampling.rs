@@ -236,7 +236,8 @@ fn a_stalled_automatic_export_leaves_sensor_packets_and_the_sleep_save_running()
         handle(
             &mut f,
             Request::SetExports {
-                exports: vec![export]
+                exports: vec![export],
+                protocol: PROTOCOL,
             }
         )
         .reply
@@ -284,8 +285,16 @@ fn two_active_exports_cannot_share_a_file() {
     };
     let first = export("sensor1", "Panel");
     let second = export("sensor2", "Sheet");
-    let ask =
-        |f: &mut Fixture, exports: Vec<ExportSet>| handle(f, Request::SetExports { exports }).reply;
+    let ask = |f: &mut Fixture, exports: Vec<ExportSet>| {
+        handle(
+            f,
+            Request::SetExports {
+                exports,
+                protocol: PROTOCOL,
+            },
+        )
+        .reply
+    };
     assert_eq!(ask(&mut f, vec![first.clone()]), [Event::Done]);
     let reply = ask(&mut f, vec![first.clone(), second.clone()]);
     assert!(
@@ -337,7 +346,7 @@ fn two_active_exports_cannot_share_a_file() {
 }
 
 /// A CSV export of an OCTO sensor and a sensor of the computer, one row a second.
-fn csv_of_two_devices(f: &mut Fixture) -> PathBuf {
+pub(super) fn csv_of_two_devices(f: &mut Fixture) -> PathBuf {
     let path = f._dir.path().join("values.csv");
     f.session.config.exports = vec![ExportSet {
         path: path.display().to_string(),
@@ -349,7 +358,7 @@ fn csv_of_two_devices(f: &mut Fixture) -> PathBuf {
     path
 }
 
-fn export_seconds(f: &mut Fixture, seconds: std::ops::RangeInclusive<u64>) {
+pub(super) fn export_seconds(f: &mut Fixture, seconds: std::ops::RangeInclusive<u64>) {
     for second in seconds {
         if f.session.device.is_some() {
             let report = later(&status_report(), second as u32, None);
@@ -366,7 +375,7 @@ fn export_seconds(f: &mut Fixture, seconds: std::ops::RangeInclusive<u64>) {
     }
 }
 
-fn csv_files(f: &Fixture) -> usize {
+pub(super) fn csv_files(f: &Fixture) -> usize {
     let files = std::fs::read_dir(f._dir.path()).unwrap();
     let names = files.map(|file| file.unwrap().file_name().into_string().unwrap());
     names.filter(|name| name.contains(".csv")).count()
@@ -631,7 +640,14 @@ fn an_export_writes_no_file_before_it_has_a_type() {
     };
     for (second, id, written) in [(1, "untyped", false), (2, "export", true)] {
         let exports = vec![export(id)];
-        let reply = handle(&mut f, Request::SetExports { exports }).reply;
+        let reply = handle(
+            &mut f,
+            Request::SetExports {
+                exports,
+                protocol: PROTOCOL,
+            },
+        )
+        .reply;
         assert_eq!(reply, [Event::Done]);
         sample_report(
             &mut f,

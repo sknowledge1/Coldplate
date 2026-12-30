@@ -36,6 +36,7 @@ mod copies;
 mod feeds;
 mod firmware;
 mod holds;
+mod layouts;
 mod loops;
 mod older_window;
 mod overrides;

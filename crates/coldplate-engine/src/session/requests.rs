@@ -1072,7 +1072,22 @@ impl Session {
                     file.write(files, from, to, path, format, time)
                 })
             }
-            Request::SetExports { exports } => self.set_exports(exports),
+            Request::ExportChart {
+                path,
+                format,
+                name,
+                comma,
+                series,
+            } => self.export_chart(path, series, move |logs, path, series| {
+                crate::datalog::export_chart(logs, path, format, &name, comma, series)
+            }),
+            Request::SetExports { exports, protocol }
+                if older_window::too_old(protocol)
+                    && older_window::exports_lose(&self.config.exports, &exports) =>
+            {
+                Outcome::failed(older_window::refusal())
+            }
+            Request::SetExports { exports, .. } => self.set_exports(exports),
             request => return Continue(request),
         })
     }
@@ -1085,12 +1100,47 @@ impl Session {
         path: std::path::PathBuf,
         write: impl FnOnce(&LogFiles, &std::path::Path) -> io::Result<()> + Send + 'static,
     ) -> Outcome {
-        if !self.logs.contains(log) {
-            return Outcome::failed(tr("There is no such data log."));
-        };
         if to < from {
             return Outcome::failed(tr("That is not a stretch of the log."));
         }
+        self.export_logs(vec![log.to_string()], path, move |logs, path| {
+            logs.first().map_or(Ok(()), |(_, files)| write(files, path))
+        })
+    }
+
+    fn export_chart(
+        &mut self,
+        path: std::path::PathBuf,
+        series: Vec<logfile::ChartSeries>,
+        write: impl FnOnce(
+            &[(String, LogFiles)],
+            &std::path::Path,
+            &[logfile::ChartSeries],
+        ) -> io::Result<()>
+        + Send
+        + 'static,
+    ) -> Outcome {
+        if series.iter().any(|one| one.to < one.from) {
+            return Outcome::failed(tr("That is not a stretch of the log."));
+        }
+        let mut logs: Vec<String> = Vec::new();
+        for one in &series {
+            if !logs.contains(&one.log) {
+                logs.push(one.log.clone());
+            }
+        }
+        self.export_logs(logs, path, move |logs, path| write(logs, path, &series))
+    }
+
+    fn export_logs(
+        &mut self,
+        logs: Vec<String>,
+        path: std::path::PathBuf,
+        write: impl FnOnce(&[(String, LogFiles)], &std::path::Path) -> io::Result<()> + Send + 'static,
+    ) -> Outcome {
+        if logs.is_empty() || logs.iter().any(|log| !self.logs.contains(log)) {
+            return Outcome::failed(tr("There is no such data log."));
+        };
         if !path.is_absolute() {
             return Outcome::failed(trf(
                 "Cannot write {0}: {1}",
@@ -1108,16 +1158,21 @@ impl Session {
                 "An export is already writing this file or two exports are running. Try again when one finishes.",
             ));
         }
-        let files = match self.logs.read(log) {
-            Ok(files) => files,
-            Err(message) => return Outcome::failed(message),
-        };
+        let mut files = Vec::new();
+        for log in logs {
+            match self.logs.read(&log) {
+                Ok(read) => files.push((log, read)),
+                Err(message) => return Outcome::failed(message),
+            }
+        }
         let written = path.clone();
         let thread = std::thread::Builder::new()
             .name(EXPORT_THREAD.into())
             .spawn(move || {
                 let files = files
-                    .recv()
+                    .into_iter()
+                    .map(|(log, read)| Ok((log, read.recv()?)))
+                    .collect::<Result<Vec<_>, std::sync::mpsc::RecvError>>()
                     .map_err(|_| io::Error::other(crate::storage::stopped()))?;
                 write(&files, &written)
             });
@@ -1442,10 +1497,7 @@ impl Exported {
         use std::io::Write as _;
         let mut out = io::BufWriter::new(fs::File::create(path)?);
         let (factor, offset) = self.scale;
-        let shown = |reading: f64| {
-            let text = format!("{:.3}", reading * factor + offset);
-            text.trim_end_matches('0').trim_end_matches('.').to_string()
-        };
+        let shown = |reading: f64| crate::datalog::shown(reading * factor + offset);
         match format {
             LogFile::Csv => {
                 out.write_all(
