@@ -132,6 +132,7 @@ export component RangeSlider inherits Rectangle {
     property <int> from-low;
     property <int> from-high;
     property <length> from-x;
+    property <length> last-x;
     property <int> sent-low;
     property <int> sent-high;
     changed scope => { root.held = RangePart.none; }
@@ -154,6 +155,7 @@ export component RangeSlider inherits Rectangle {
         root.from-low = root.low;
         root.from-high = root.high;
         root.from-x = x;
+        root.last-x = x;
         root.sent-low = root.low;
         root.sent-high = root.high;
         root.held = on-low && on-high ? RangePart.either : on-low ? RangePart.low : on-high ? RangePart.high
@@ -169,6 +171,14 @@ export component RangeSlider inherits Rectangle {
         }
     }
     function drag(x: length) {
+        if root.low != root.sent-low || root.high != root.sent-high {
+            root.from-low = root.low;
+            root.from-high = root.high;
+            root.from-x = root.last-x;
+            root.sent-low = root.low;
+            root.sent-high = root.high;
+        }
+        root.last-x = x;
         let by = Math.round((x - root.from-x) / root.travel * root.maximum / root.step) * root.step;
         if root.held == RangePart.either && by != 0 {
             root.held = by < 0 ? RangePart.low : RangePart.high;
