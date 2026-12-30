@@ -19,8 +19,8 @@ use super::data::Deletion;
 use super::forms::{Before, LONGEST_COMMAND, new_id, wider_than_before};
 use super::props::{
     WIDE, button_row, buttons_row, chart_row, choice_row, decimal_row, decimal_text, heading_row,
-    icon_chosen, icon_panel, icon_row, icon_steps, long_text_row, note_row, picked_row, picker_row, sound_row,
-    source_row, splice_props, strict_row, switch_row, table_row, text_row, with_slider,
+    icon_chosen, icon_panel, icon_row, icon_steps, long_text_row, note_row, picked_row, picker_row,
+    sound_row, source_row, splice_props, strict_row, switch_row, table_row, text_row, with_slider,
 };
 use super::settings::{HotkeyDraft, UiSettings};
 use super::times::{RUN_AFTER, RUN_AGAIN, RUN_LIMIT, time_row, unnamed};

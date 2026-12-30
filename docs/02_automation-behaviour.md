@@ -48,8 +48,7 @@ profile, also rules, hotkeys and output actions.
 ### Testing a data source
 
 **Tests are live.** Every action and controller downstream sees the test value,
-including actions that shut down the computer. Only its timer ends a
-test, not closing the window.
+including shutdown actions. Only its timer ends a test, not closing the window.
 
 ### Examples of failure modes
 
@@ -95,7 +94,7 @@ output positive throughout. A fresh rise inside the limit is discarded.
 Copies start switched off.
 **Test Output** can fail later: check the output action log.
 Sounds, input changes, profile switches, commands, units and computer actions
-show no message. Theirs is only noted in that log, with **Note each run** on.
+only note their message there, with **Note each run** on.
 
 ### After a service start or waking
 
@@ -120,8 +119,7 @@ can run as soon as it is switched on again.
 
 **Maintenance mode** pauses input values, virtual sensors, output actions, global
 profiles and hotkeys. Check fallback power before using it.
-For 60 s after it ends, output actions calculate without acting, and a rise in
-that minute is used up.
+For 60 s after it ends, output actions do not act, and a rise then is used up.
 
 ## Global profiles
 
@@ -160,8 +158,7 @@ unlocks it.
 ## E-mail and MQTT
 
 Passwords are stored in clear text in `accounts.json`. Protect backups and synced
-copies. Changing the server or user name removes the password, and messages can
-fail until you enter it.
+copies. Changing the server or user name removes the password: enter it again.
 
 - **Tests really send.** MQTT tests go to `coldplate/test`.
 - Automatic mail uses TLS on port 465 and STARTTLS elsewhere if offered. Without
@@ -187,7 +184,7 @@ virtual sensors can have other IDs elsewhere: check each source.
 - Deleting a device's starting page prevents its automatic return. **System** on
   the device adds another, for the OCTO **Settings**.
 - A `.page` file holds a `ColdplateElement` per item, which other software may
-  ignore. One unit is one logical pixel. Drawings lose levels beyond 32.
+  ignore. One unit is one logical pixel. Drawings lose levels past 32.
 - **Clicks on a desktop page, right-clicks too, can activate icons hidden below
   it.**
 
