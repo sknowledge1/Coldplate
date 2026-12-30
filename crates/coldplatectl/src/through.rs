@@ -371,7 +371,11 @@ impl Seen {
             .report
             .as_deref()
             .and_then(hex::decode)
-            .and_then(|report| Status::parse(&report).ok());
+            .and_then(|report| Status::parse(&report).ok())
+            .map(|mut status| {
+                values::settle_units(&mut status, sample);
+                status
+            });
         Source::parse(&info.id, &self.host, &self.fed_by)?.read(status.as_ref(), &sample.host)
     }
 }
@@ -770,6 +774,7 @@ pub(crate) mod octo_stream {
                     octo_save_pending: false,
                     time: 1,
                     report: Some(hex::encode(&status)),
+                    units: Vec::new(),
                     host: Vec::new(),
                     fine: Default::default(),
                 }],

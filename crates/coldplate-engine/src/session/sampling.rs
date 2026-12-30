@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, HashSet};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use coldplate_ipc::i18n::trf;
 use coldplate_ipc::play::{finely, from_fine};
@@ -22,6 +22,7 @@ use crate::play::Runtime;
 const HISTORY_LEN: usize = 900;
 const PRUNE_INTERVAL: u64 = 180;
 pub(super) const MAINTENANCE_HOLD: u64 = 60;
+const OCTO_HOLDS_VALUES: Duration = Duration::from_millis(15_500);
 const VIRTUAL_LIMIT: f64 = 9.0e15;
 
 fn exact(fine: &BTreeMap<String, i64>, id: &str, read: Option<f64>) -> Option<f64> {
@@ -119,7 +120,11 @@ impl Session {
             return Ok(Vec::new());
         }
         self.remember_start(time);
-        let status = report.and_then(|report| Status::parse(report).ok());
+        let mut status = report.and_then(|report| Status::parse(report).ok());
+        let units = status
+            .as_mut()
+            .map(|status| self.units_held(status, now))
+            .unwrap_or_default();
         let failures = self.doer.failures();
         self.note_failures(failures, coldplate_ipc::sandbox::host_closed());
 
@@ -233,7 +238,7 @@ impl Session {
             events.push(read);
         }
         self.save_state_when_due(time, stored_changed, now);
-        self.keep_in_history(time, report, host, running, &mut events);
+        self.keep_in_history(time, report, units, host, running, &mut events);
         self.tell_holds(&mut events);
         Ok(events)
     }
@@ -550,9 +555,58 @@ impl Session {
             )]
             port.send_software_sensors(&values)?;
             sent = values.map(|value| value.is_some());
+            self.note_sent_units(&values, now);
         }
         self.sent_software = sent;
         Ok(())
+    }
+
+    fn note_sent_units(
+        &mut self,
+        values: &[Option<SoftwareSensorValue>; SoftwareSensor::COUNT],
+        now: Instant,
+    ) {
+        for (sensor, value) in SoftwareSensor::all().zip(values) {
+            let Some(code) = value.map(SoftwareSensorValue::unit) else {
+                continue;
+            };
+            let unit =
+                values::feeding_unit(sensor, &self.host_sensors, &self.config.software_sensors)
+                    .map(values::held_unit)
+                    .filter(|unit| values::code_sent(*unit) == code)
+                    .or_else(|| values::unit_held(code));
+            let last = &mut self.sent_units[sensor.index()];
+            last.held = unit.filter(|unit| last.sent.is_some_and(|(sent, _)| sent == *unit));
+            last.sent = unit.map(|unit| (unit, now));
+        }
+    }
+
+    fn units_held(&mut self, status: &mut Status, now: Instant) -> Vec<(usize, Unit)> {
+        let mut units = Vec::new();
+        let chosen = self.software_units();
+        for (sensor, chosen) in SoftwareSensor::all().zip(chosen) {
+            let index = sensor.index();
+            let last = &mut self.sent_units[index];
+            let Some((_, at)) = last.sent else {
+                continue;
+            };
+            if now.saturating_duration_since(at) > OCTO_HOLDS_VALUES {
+                *last = Default::default();
+                continue;
+            }
+            let code = &mut status.software_units[index];
+            if let Some(unit) = last.held
+                && *code != values::unit_code(unit)
+            {
+                *code = values::unit_code(unit);
+                units.push((sensor.number(), unit));
+            }
+            let fed = self.config.software_sensors[index].as_ref().and(chosen);
+            if fed.map(values::unit_code) != Some(*code) {
+                status.software_sensors[index] = None;
+            }
+        }
+        units
     }
 
     #[expect(
@@ -805,6 +859,7 @@ impl Session {
         &mut self,
         time: u64,
         report: Option<&[u8]>,
+        units: Vec<(usize, Unit)>,
         host: Vec<Option<i64>>,
         running: Modules,
         events: &mut Vec<Event>,
@@ -816,6 +871,7 @@ impl Session {
                 .is_some_and(|device| device.save_at.is_some()),
             time,
             report: report.map(hex::encode),
+            units,
             host,
             fine: self.fine_inputs.clone(),
         };
