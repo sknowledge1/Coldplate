@@ -44,6 +44,7 @@ fn with_pump() -> Fixture {
 
 fn mirror(id: &str) -> Request {
     Request::SetVirtualSensors {
+        protocol: PROTOCOL,
         sensors: vec![VirtualSensor {
             id: "mirror".into(),
             name: "Scale".into(),
@@ -190,12 +191,15 @@ fn changing_a_pump_input_waits_for_the_unplugged_octo() {
 fn a_spare_poweradjust_block_only_counts_when_wired_to_the_output() {
     let mut f = with_pump();
     let graph = |from| {
-        let Request::SetVirtualSensors { mut sensors } = mirror("host/cpu/load") else {
+        let Request::SetVirtualSensors { mut sensors, .. } = mirror("host/cpu/load") else {
             unreachable!()
         };
         sensors[0].graph.blocks.push(reading(3, OUTPUT));
         sensors[0].graph.blocks[0].set_input(0, Input::From { from });
-        Request::SetVirtualSensors { sensors }
+        Request::SetVirtualSensors {
+            sensors,
+            protocol: PROTOCOL,
+        }
     };
     assert_eq!(handle(&mut f, graph(2)).reply, [Event::Done]);
     assert_eq!(
@@ -351,6 +355,7 @@ fn feed(source: &str) -> coldplate_ipc::quadro::Feed {
 fn action(action: Action, id: &str) -> Request {
     let trigger = graph_of(vec![reading(2, id)]);
     Request::SetActions {
+        protocol: PROTOCOL,
         actions: vec![OutputAction {
             action,
             ..shutting_down("Quiet", trigger)
@@ -436,11 +441,14 @@ fn ask(f: &mut Fixture, request: Request) -> Outcome {
 }
 
 fn celsius(id: &str) -> Request {
-    let Request::SetVirtualSensors { mut sensors } = mirror(id) else {
+    let Request::SetVirtualSensors { mut sensors, .. } = mirror(id) else {
         unreachable!()
     };
     sensors[0].unit = Unit::Celsius;
-    Request::SetVirtualSensors { sensors }
+    Request::SetVirtualSensors {
+        sensors,
+        protocol: PROTOCOL,
+    }
 }
 
 #[test]
