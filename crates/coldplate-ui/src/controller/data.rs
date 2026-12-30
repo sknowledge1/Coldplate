@@ -32,6 +32,7 @@ use crate::{
     AxisTick, ChartData, ChartMark, Data, ItemRow, LogLine, Prim, PropRow, SourceTile, ValueRow,
 };
 
+mod csv;
 mod health;
 
 const EXPORT_NAME: &str = "coldplate-values";
@@ -203,6 +204,7 @@ pub(super) struct DataState {
     drives: Vec<ValueInfo>,
 
     pub(super) logs: Vec<LogState>,
+    csv: csv::CsvSettings,
     pub(super) exports: Vec<ExportSet>,
     exports_confirmed: Vec<ExportSet>,
     export_problems: BTreeMap<String, String>,
@@ -365,6 +367,7 @@ impl DataState {
             health: health::Health::default(),
             drives: Vec::new(),
             logs: Vec::new(),
+            csv: csv::CsvSettings::default(),
             exports: Vec::new(),
             exports_confirmed: Vec::new(),
             export_problems: BTreeMap::new(),
@@ -739,7 +742,8 @@ impl Controller {
         sync(&self.data.chart_ticks, ticks);
     }
 
-    pub(super) fn logs_arrived(&mut self, logs: Vec<LogState>) {
+    pub(super) fn logs_arrived(&mut self, logs: Vec<LogState>, csv: bool) {
+        self.data.csv.available = csv;
         let looked_at = self
             .selected_log()
             .map(|index| self.data.logs[index].log.id.clone());
@@ -799,11 +803,21 @@ impl Controller {
             })
             .collect();
         sync(&self.data.log_rows, rows);
+        self.refresh_log_settings();
+        self.refresh_rows();
+        self.refresh_lines();
+        self.refresh_sources();
+    }
 
+    fn refresh_log_settings(&self) {
         let mut settings = Vec::new();
         if let Some(index) = self.selected_log() {
             let state = &self.data.logs[index];
             let log = &state.log;
+            if self.data.csv.available && self.data.csv.log.as_ref() == Some(&log.id) {
+                sync_props(&self.data.log_settings, self.data.csv.rows());
+                return;
+            }
             settings.push(text_row("name", &tr("Name"), &log.name));
             settings.push(switch_row("active", &tr("Log data"), log.active));
             settings.push(time_row(
@@ -850,11 +864,11 @@ impl Controller {
                 refusing(duplicate)
             });
             settings.push(button_row("clear", &tr("Empty This Log")));
+            if self.data.csv.available {
+                settings.push(button_row("csv-open", &tr("Export Log as CSV…")));
+            }
         }
         sync_props(&self.data.log_settings, settings);
-        self.refresh_rows();
-        self.refresh_lines();
-        self.refresh_sources();
     }
 
     fn keep_time(&self, log: &LogSet) -> u64 {
@@ -981,6 +995,9 @@ impl Controller {
     }
 
     pub(super) fn set_log_setting(&mut self, key: &str, text: &str) {
+        if key.starts_with("csv-") {
+            return self.csv_setting(key, text);
+        }
         let Some(index) = self.selected_log() else {
             return;
         };
@@ -1457,6 +1474,7 @@ impl Controller {
         let (from, to) = self.source_stretch();
         let (factor, offset) = self.conversions.get(&value).copied().unwrap_or((1.0, 0.0));
         let request = Request::ExportLogData {
+            time: self.data.csv.time,
             log: self.data.logs[log].log.id.clone(),
             value: value.clone(),
             from,
@@ -2088,6 +2106,7 @@ impl Controller {
                     0,
                     (0.0, 600.0),
                 )));
+                rows.push(self.data.csv.time_row());
             }
             1 => axis_rows(&mut rows, &setup.time_axis, None),
             tab => {
@@ -2099,6 +2118,9 @@ impl Controller {
     }
 
     pub(super) fn set_setup_setting(&mut self, key: &str, text: &str) {
+        if key == "csv-time" {
+            return self.csv_setting(key, text);
+        }
         let tab = self
             .window
             .upgrade()
@@ -2690,7 +2712,10 @@ impl Controller {
             logfile::csv_column(&self.series_name(series), unit)
         }));
         for (time, values) in rows {
-            let _ = write!(text, "{time}");
+            text.push_str(&coldplate_engine::datalog::csv_time(
+                time,
+                self.data.csv.time,
+            ));
             for value in values {
                 text.push(',');
                 if let Some(value) = value {
