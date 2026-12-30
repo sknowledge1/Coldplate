@@ -175,10 +175,9 @@ fail until you enter it.
 
 ## Overview pages
 
-**There is no undo.** Choose **Copy Page** or export the page before deleting or
-replacing anything. **Import Page replaces** the elements, name and grid,
-**Import Items** adds. Input values and virtual sensors can have other IDs
-elsewhere: check each source after an import.
+**There is no undo.** Copy or export a page before deleting or replacing it.
+**Import Page replaces** the whole page, **Import Items** adds. Input values and
+virtual sensors can have other IDs elsewhere: check each source.
 
 - Shift+arrow resizes, Enter opens settings, Shift+F10 the menu, Ctrl+D
   duplicates, Delete removes without asking. Outside the selection, arrows and
