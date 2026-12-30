@@ -566,6 +566,7 @@ fn the_start_profile_loads_before_an_output_action_of_the_same_sample() {
         handle(
             &mut f,
             Request::SetActions {
+                protocol: PROTOCOL,
                 actions: vec![switching],
             },
         )
@@ -621,6 +622,7 @@ fn the_rules_act_after_the_output_actions_of_the_same_sample() {
         handle(
             &mut f,
             Request::SetActions {
+                protocol: PROTOCOL,
                 actions: vec![lower],
             },
         )
@@ -724,7 +726,13 @@ fn keeps_a_rule_over_a_hand_over(on_virtual: bool) {
     let mut config = f.session.config.clone();
     config.play.profiles = profiles.clone();
     config.play.sensors = sensors.clone();
-    handle(&mut f, Request::SetVirtualSensors { sensors });
+    handle(
+        &mut f,
+        Request::SetVirtualSensors {
+            sensors,
+            protocol: PROTOCOL,
+        },
+    );
     handle(&mut f, Request::SetGlobalProfiles { profiles });
     let sample = |f: &mut Fixture, time, load| {
         f.session

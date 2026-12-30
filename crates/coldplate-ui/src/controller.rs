@@ -68,6 +68,7 @@ use crate::{
 };
 
 const HISTORY_LEN: usize = 900;
+const LONGEST_HISTORY: usize = 3600;
 pub const VISIBLE_SAMPLES: usize = 600;
 const SOURCE_NONE: i32 = 0xFFFF;
 const CURVE_TOP: f32 = 105.0;
@@ -579,6 +580,8 @@ impl Controller {
         );
         connect!(c, octo, on_set_fan, |this, fan, key, value| this
             .set_by_name(&format!("fan{}.{key}", fan + 1), value));
+        connect!(c, octo, on_set_power_range, |this, fan, low, high| this
+            .set_power_range(fan, low, high));
         connect!(c, octo, on_set_name, |this, slot, name| this
             .set_name(&slot, &name));
         connect!(c, octo, on_set_controller_speed, |this, fan, speed| this
@@ -856,6 +859,11 @@ impl Controller {
             .set_element_property(&key, &value));
         connect!(c, pages, on_bind_selected, |this, id| this
             .bind_selected(&id));
+        connect!(c, pages, on_open_settings, |this| this.open_settings());
+        connect!(c, pages, on_finish_settings, |this, keep| this
+            .finish_settings(keep));
+        connect!(c, pages, on_show_settings_tab, |this, tab| this
+            .show_settings_tab(tab));
         connect!(c, pages, on_dismiss_notice, |this| this.dismiss_notice());
         connect!(c, pages, on_control_used, |this, index, hundredths| this
             .control_used(index, hundredths));
@@ -1730,9 +1738,7 @@ impl Controller {
                 self.accepted.clear();
                 self.flow_reading = self.latest().map(|status| status.flow_decilitres_per_hour);
                 self.check_device_pages();
-                while self.history.len() > HISTORY_LEN {
-                    self.history.pop_front();
-                }
+                self.trim_history();
                 self.refresh_live();
                 self.follow_d5_coolant();
                 self.follow_event_log();
@@ -2050,9 +2056,7 @@ impl Controller {
                     self.flow_reading = self.latest().map(|status| status.flow_decilitres_per_hour);
                 }
                 self.check_device_pages();
-                while self.history.len() > HISTORY_LEN {
-                    self.history.pop_front();
-                }
+                self.trim_history();
                 self.refresh_live();
             }
             Event::HostSensors { sensors } => {
@@ -2574,6 +2578,16 @@ impl Controller {
             Awaiting::Name,
         );
         self.refresh_static();
+    }
+
+    fn set_power_range(&mut self, fan: i32, low: i32, high: i32) {
+        let Some(fan) = fan_at(fan) else {
+            return;
+        };
+        self.change_settings(&[
+            (Setting::MinimumPower(fan), low),
+            (Setting::MaximumPower(fan), high),
+        ]);
     }
 
     fn set_controller_speed(&mut self, fan: i32, speed: i32) {

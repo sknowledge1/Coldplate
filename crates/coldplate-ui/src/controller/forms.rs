@@ -5,7 +5,6 @@ use coldplate_ipc::{Action, InputValue, OutputAction, Request, VirtualSensor};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use super::Controller;
-use super::data::free_id;
 use super::props::{decimal_text, typed_decimal};
 use crate::Play;
 
@@ -15,23 +14,24 @@ pub(super) enum Before {
 }
 
 pub(super) fn wider_than_before(request: &Request) -> bool {
-    let long = |graph: &Graph| {
-        graph.blocks.iter().any(|block| {
-            matches!(
-                block.kind,
-                Kind::OnDelay { seconds } | Kind::OffDelay { seconds } if seconds > LONGEST_SPAN
-            )
+    let wider = |graph: &Graph| {
+        graph.blocks.iter().any(|block| match &block.kind {
+            Kind::OnDelay { seconds } | Kind::OffDelay { seconds } => *seconds > LONGEST_SPAN,
+            Kind::Process { name } => !name.is_empty() || !block.name.is_empty(),
+            _ => false,
         })
     };
     match request {
         Request::SetInputs { inputs } => inputs
             .iter()
             .any(|input: &InputValue| input.decimals >= MOST_DECIMALS),
-        Request::SetVirtualSensors { sensors } => sensors.iter().any(|sensor| long(&sensor.graph)),
-        Request::SetActions { actions } => actions.iter().any(|action| {
+        Request::SetVirtualSensors { sensors, .. } => {
+            sensors.iter().any(|sensor| wider(&sensor.graph))
+        }
+        Request::SetActions { actions, .. } => actions.iter().any(|action| {
             let listed = !matches!(action.action, Action::Email { .. } | Action::Mqtt { .. })
                 && !action.action.data().is_empty();
-            listed || long(&action.graph)
+            listed || wider(&action.graph)
         }),
         _ => false,
     }
@@ -44,6 +44,12 @@ fn renamable(id: &str) -> bool {
 fn limit_text(limit: f64) -> String {
     let text = decimal_text(limit, usize::from(MOST_DECIMALS));
     text.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+/// Output actions, device settings, pages and files keep naming what was
+/// deleted, so an ID is never given out twice.
+pub(super) fn new_id(stem: &str) -> String {
+    format!("{stem}-{:016x}", coldplate_engine::random_number())
 }
 
 impl Controller {
@@ -97,6 +103,7 @@ impl Controller {
         self.play.chose_no_block = false;
         self.play.form = Some(before);
         self.play.left_actions.clear();
+        self.play.unchosen = false;
         self.refresh_blocks();
         self.show_form(true);
     }
@@ -116,11 +123,15 @@ impl Controller {
             }
             None => return,
         }
+        self.play.unchosen = false;
         self.show_form(false);
         self.refresh_play();
     }
 
     pub(super) fn keep_form(&mut self) {
+        if self.play.unchosen {
+            return;
+        }
         let changed = match self.play.form.take() {
             Some(Before::Sensor(before)) => {
                 let known = |sensor: &&VirtualSensor| sensor.id == before.id;
@@ -139,6 +150,7 @@ impl Controller {
 
     fn form_lost(&mut self) {
         self.play.form = None;
+        self.play.unchosen = false;
         self.show_form(false);
         self.problem(&tr(
             "This entry was deleted in another place, so its settings are closed.",
@@ -287,7 +299,7 @@ impl Controller {
                     return;
                 };
                 let mut copy = self.play.inputs[index].clone();
-                copy.id = self.free_input_id();
+                copy.id = new_id("input");
                 self.play.inputs.push(copy);
                 play.set_selected_input(self.play.inputs.len() as i32 - 1);
                 self.send_inputs();
@@ -297,7 +309,7 @@ impl Controller {
                     return;
                 };
                 let mut copy = self.play.sensors[index].clone();
-                copy.id = self.free_sensor_id(&copy.graph);
+                copy.id = new_id("sensor");
                 self.play.sensors.push(copy);
                 play.set_selected_sensor(self.play.sensors.len() as i32 - 1);
                 self.select_output();
@@ -315,25 +327,6 @@ impl Controller {
                 self.send_actions();
             }
         }
-    }
-
-    pub(super) fn free_input_id(&self) -> String {
-        let named = serde_json::to_string(&(
-            &self.play.sensors,
-            &self.play.actions,
-            &self.play.profiles,
-            &self.play.hotkeys,
-            &self.overrides,
-            &self.host_sources,
-        ))
-        .unwrap_or_default();
-        let named = named.split("input/").skip(1).map(|rest| {
-            rest.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
-                .next()
-                .unwrap_or_default()
-        });
-        let inputs = self.play.inputs.iter().map(|input| input.id.as_str());
-        free_id("input", &inputs.chain(named).collect::<Vec<_>>())
     }
 
     pub(super) fn switch_item(&mut self, kind: i32, on: bool) {

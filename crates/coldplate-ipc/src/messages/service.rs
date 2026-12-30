@@ -70,9 +70,13 @@ enum Request {
     },
     SetVirtualSensors {
         sensors: Vec<VirtualSensor>,
+        #[serde(default)]
+        protocol: u32,
     },
     SetActions {
         actions: Vec<OutputAction>,
+        #[serde(default)]
+        protocol: u32,
     },
     RunAction {
         index: u32,

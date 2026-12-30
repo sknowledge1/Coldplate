@@ -50,7 +50,14 @@ fn a_remote_reading_expires_through_two_virtual_sensors_even_with_fallbacks() {
         })
         .to_vec();
     assert_eq!(
-        handle(&mut f, Request::SetVirtualSensors { sensors }).reply,
+        handle(
+            &mut f,
+            Request::SetVirtualSensors {
+                sensors,
+                protocol: PROTOCOL
+            }
+        )
+        .reply,
         vec![Event::Done]
     );
     assert_eq!(feed(&mut f, 1, "virtual/two").reply, vec![Event::Done]);
@@ -646,6 +653,7 @@ fn an_unsafe_link_stops_an_output_action_that_sets_an_input_an_override_follows(
             handle(
                 &mut f,
                 Request::SetActions {
+                    protocol: PROTOCOL,
                     actions: vec![raise]
                 }
             )

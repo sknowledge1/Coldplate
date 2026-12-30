@@ -16,6 +16,7 @@ fn a_shutdown_action_waits_the_alert_delay_after_the_service_starts() {
         handle(
             &mut f,
             Request::SetActions {
+                protocol: PROTOCOL,
                 actions: vec![shutting_down("Always", always)],
             },
         );
@@ -55,6 +56,7 @@ fn after_maintenance_mode_a_shutdown_action_waits_a_minute_whichever_way_the_clo
         handle(
             &mut f,
             Request::SetActions {
+                protocol: PROTOCOL,
                 actions: vec![shutting_down("Too warm", warm)],
             },
         );
@@ -99,6 +101,7 @@ fn a_shutdown_action_does_not_run_on_a_value_never_read_since_the_service_starte
         handle(
             &mut f,
             Request::SetVirtualSensors {
+                protocol: PROTOCOL,
                 sensors: vec![sensor],
             },
         );
@@ -111,7 +114,13 @@ fn a_shutdown_action_does_not_run_on_a_value_never_read_since_the_service_starte
         for action in &mut actions {
             action.delay = delay;
         }
-        handle(&mut f, Request::SetActions { actions });
+        handle(
+            &mut f,
+            Request::SetActions {
+                actions,
+                protocol: PROTOCOL,
+            },
+        );
         for second in 0..40 {
             f.session
                 .sample(1000 + second, None, vec![None; 4], None)
@@ -161,6 +170,7 @@ fn a_profile_switch_from_an_output_writes_only_when_actions_are_on() {
     handle(
         &mut f,
         Request::SetActions {
+            protocol: PROTOCOL,
             actions: vec![switching],
         },
     );
@@ -190,6 +200,7 @@ fn an_output_action_run_by_hand_loads_its_device_profile_only_while_output_actio
     handle(
         &mut f,
         Request::SetActions {
+            protocol: PROTOCOL,
             actions: vec![switching],
         },
     );
@@ -276,6 +287,7 @@ fn a_message_lists_its_data_sources_and_keeps_them_across_a_restart() {
         ),
     ];
     let set = Request::SetActions {
+        protocol: PROTOCOL,
         actions: actions.clone(),
     };
     assert_eq!(handle(&mut f, set).reply, [Event::Done]);
@@ -293,5 +305,54 @@ fn a_message_lists_its_data_sources_and_keeps_them_across_a_restart() {
         assert!(first.ends_with(before), "{line}");
         assert!(list.contains("34.0"), "{line}");
         assert!(list.ends_with("host/gone: - - -"), "{line}");
+    }
+}
+
+#[test]
+fn an_action_whose_profile_or_input_was_deleted_can_still_be_changed_and_deleted() {
+    let mut f = fixture();
+    let mut profiles = GlobalProfiles::default();
+    profiles.profiles.push(profiles.profiles[0].clone());
+    let never = graph_of(vec![Block::new(2, Kind::Constant { value: 0.0 }, 0.0, 0.0)]);
+    let raise = Action::SetInput {
+        input: "boost".into(),
+        value: 50.0,
+        control: String::new(),
+    };
+    let mut actions = [Action::SwitchProfile { profile: 5 }, raise].map(|action| {
+        let named = shutting_down("Before", never.clone());
+        OutputAction { action, ..named }
+    });
+    for request in [
+        Request::SetGlobalProfiles { profiles },
+        Request::SetInputs {
+            inputs: vec![boost()],
+        },
+        Request::SetActions {
+            protocol: PROTOCOL,
+            actions: actions.to_vec(),
+        },
+        Request::RemoveGlobalProfile { profile: 5 },
+        Request::SetInputs { inputs: vec![] },
+    ] {
+        assert_eq!(handle(&mut f, request).reply, vec![Event::Done]);
+    }
+    actions[0].action = Action::None;
+    assert_eq!(f.session.config.play.actions, actions);
+
+    let refused = handle(&mut f, Request::RunAction { index: 1 }).reply;
+    assert!(matches!(refused[..], [Event::Failed { .. }]), "{refused:?}");
+
+    for action in &mut actions {
+        action.name = "After".into();
+        action.active = false;
+    }
+    for left in [&actions[..], &actions[1..], &[]] {
+        let request = Request::SetActions {
+            protocol: PROTOCOL,
+            actions: left.to_vec(),
+        };
+        assert_eq!(handle(&mut f, request).reply, vec![Event::Done]);
+        assert_eq!(f.session.config.play.actions, left);
     }
 }

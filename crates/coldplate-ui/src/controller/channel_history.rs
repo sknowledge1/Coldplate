@@ -1,6 +1,8 @@
 use slint::{ComponentHandle, Model, SharedString, VecModel};
 
-use super::{Controller, HISTORY_LEN, VISIBLE_SAMPLES, history_step, history_ticks, sync};
+use super::{
+    Controller, HISTORY_LEN, LONGEST_HISTORY, VISIBLE_SAMPLES, history_step, history_ticks, sync,
+};
 use crate::{App, AxisTick, ChartData, DeviceView, chart};
 
 const POWER_SECONDS: usize = 5 * 60;
@@ -109,6 +111,13 @@ impl Controller {
         Some(shown.map_or_else(Vec::new, |(_, info)| {
             last_seconds(POWER_SECONDS, times.zip(self.readings(&info.id)).rev())
         }))
+    }
+
+    pub(super) fn trim_history(&mut self) {
+        let kept = self.longest_look_back().clamp(HISTORY_LEN, LONGEST_HISTORY);
+        while self.history.len() > kept {
+            self.history.pop_front();
+        }
     }
 
     pub(super) fn last_readings(&self, id: &str, seconds: usize) -> Readings {
