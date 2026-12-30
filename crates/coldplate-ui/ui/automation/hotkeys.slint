@@ -1,55 +1,204 @@
 import { Theme } from "../theme.slint";
-import { SelectableText } from "../widgets.slint";
+import { Tip } from "../tip.slint";
+import { Icons } from "../icons.slint";
+import { Button, PageScroll, Panel, SelectableText } from "../widgets.slint";
 import { PropList } from "../props.slint";
-import { Play } from "../state.slint";
-import { EmptyHint } from "parts.slint";
+import { SidePanel } from "../side-panel.slint";
+import { HotkeyCard, Play } from "../state.slint";
+import { DeedPanel, DeedTiles } from "deeds.slint";
+import { EmptyHint, GlyphButton } from "parts.slint";
 
-export component HotkeysPage inherits Rectangle {
-    property <length> hint-space;
-    property <int> added: Play.hotkeys-added;
+component Card inherits Rectangle {
+    in property <HotkeyCard> card;
+    callback open();
+    callback add();
+    callback set(what: string, value: string);
+    property <bool> locked: card.unlock != "";
+    height: content.preferred-height;
+    background: Theme.panel;
+    border-radius: Theme.radius;
     clip: true;
-    changed added => { list.show-end(); }
-
-    if Play.hotkey-count == 0: hint := EmptyHint {
-        x: 10px;
-        y: 6px;
-        width: parent.width - 20px;
-        text: @tr("No hotkeys yet.\nPress + at the top right to make one.");
-        init => { root.hint-space = self.height + 10px; }
-        changed height => { root.hint-space = self.height + 10px; }
-    }
-
-    VerticalLayout {
-        y: Play.hotkey-count == 0 ? root.hint-space : 0px;
-        height: parent.height - self.y;
-        padding: 10px;
-        padding-top: 6px;
-        spacing: 10px;
-
+    accessible-role: groupbox;
+    accessible-label: card.name;
+    content := VerticalLayout {
         Rectangle {
-            background: Theme.panel;
-            border-radius: Theme.radius;
+            height: 32px;
+            background: Theme.panel-header;
             SelectableText {
                 x: 12px;
-                y: 8px;
-                width: self.preferred-width;
-                height: self.preferred-height;
-                text: @tr("Hotkeys");
+                width: parent.width - 84px;
+                height: parent.height;
+                text: card.name;
                 font-size: 14px;
                 color: Theme.text;
+                vertical-alignment: center;
             }
-
-            list := PropList {
-                x: 12px;
-                y: 34px;
-                width: Math.min(760px, parent.width - 24px);
-                height: parent.height - 42px;
-                settings: Play.hotkey-settings;
-                label-width: 170px;
-                set(key, value) => {
-                    Play.set-hotkey-setting(key, value);
+            if !root.locked: GlyphButton {
+                x: parent.width - 64px;
+                y: 4px;
+                width: 24px;
+                height: 24px;
+                border-radius: 12px;
+                idle: transparent;
+                glyph: Icons.gear;
+                // i18n: a screen reader's name for the gear on a hotkey, which opens its name and keys; {} is the hotkey
+                label: @tr("Change {}", card.name);
+                takes-focus: true;
+                clicked => { root.open(); }
+            }
+            GlyphButton {
+                x: parent.width - 34px;
+                y: 4px;
+                width: 24px;
+                height: 24px;
+                border-radius: 12px;
+                idle: transparent;
+                glyph: Icons.close;
+                danger: true;
+                // i18n: a screen reader's name for the × on a hotkey; {} is the hotkey
+                label: @tr("Delete {}", card.name);
+                clicked => { root.set("remove", ""); }
+            }
+        }
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+            SelectableText {
+                // i18n: on the card of a hotkey; {} is its keys, such as Alt + F1
+                text: @tr("Hotkey: {}", card.keys);
+                font-size: 12px;
+                color: Theme.text;
+            }
+            if card.note != "": SelectableText {
+                text: card.note;
+                font-size: 11px;
+                color: Theme.text-dim;
+                wrap: word-wrap;
+            }
+            Rectangle {
+                height: 24px;
+                SelectableText {
+                    x: 0px;
+                    width: self.preferred-width;
+                    height: parent.height;
+                    text: @tr("Actions");
+                    font-size: 12px;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                }
+                if !root.locked: GlyphButton {
+                    x: parent.width - 22px;
+                    width: 24px;
+                    height: 24px;
+                    border-radius: 12px;
+                    glyph: Icons.plus;
+                    glyph-size: 17px;
+                    // i18n: a screen reader's name for the + beside the actions of a hotkey or a global profile
+                    label: @tr("Add an Action");
+                    enabled: card.deeds.length < 16;
+                    takes-focus: true;
+                    clicked => { root.add(); }
                 }
             }
+            if card.deeds.length > 0: DeedTiles {
+                tiles: card.deeds;
+                fixed: root.locked;
+                remove(index) => { root.set("do\{index}-remove", ""); }
+            }
+            HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                Button {
+                    text: @tr("Test: Do What This Hotkey Does");
+                    enabled: card.saved && card.deeds.length > 0;
+                    clicked => { root.set("test", ""); }
+                }
+                if root.locked: Button {
+                    text: card.unlock;
+                    clicked => { root.set("direct", ""); }
+                }
+            }
+        }
+    }
+}
+
+export component HotkeysPage inherits Rectangle {
+    property <int> added: Play.hotkeys-added;
+    property <int> chosen;
+    clip: true;
+    init => { Play.leave-hotkey(); }
+    changed added => { scroll.show-from((Play.hotkeys.length - 1) * 130px); }
+
+    scroll := PageScroll {
+        if Play.hotkeys.length == 0: EmptyHint {
+            text: @tr("No hotkeys yet.\nPress + at the top right to make one.");
+        }
+        for card[index] in Play.hotkeys: Card {
+            card: card;
+            open => { Play.open-hotkey(index); }
+            add => {
+                root.chosen = index;
+                Play.list-deeds(true);
+                actions.show();
+            }
+            set(what, value) => { Play.set-hotkey-setting("hotkey\{index}-\{what}", value); }
+        }
+        Panel {
+            // i18n: the heading of how the desktop hands out the keys of the hotkeys
+            title: @tr("Keys and the Desktop");
+            keys-list := PropList {
+                height: self.needed;
+                settings: Play.hotkey-settings;
+                set(key, value) => { Play.set-hotkey-setting(key, value); }
+            }
+        }
+    }
+
+    property <bool> open: Play.hotkey-open;
+    changed open => {
+        if root.open {
+            form.show();
+        } else {
+            form.close();
+            Tip.clear();
+        }
+    }
+    form := PopupWindow {
+        x: -root.absolute-position.x;
+        y: 0px;
+        width: root.absolute-position.x + root.width;
+        height: root.height;
+        close-policy: no-auto-close;
+        forward-focus: form-panel;
+        form-panel := SidePanel {
+            room: root.width;
+            // i18n: the heading of the panel with the name and keys of one hotkey
+            title: @tr("Hotkey");
+            keep-label: @tr("Keep the Changes");
+            back => { Play.leave-hotkey(); }
+            keep => { Play.keep-hotkey(); }
+            VerticalLayout {
+                padding: 12px;
+                PropList {
+                    vertical-stretch: 1;
+                    settings: Play.hotkey-form;
+                    label-width: 130px;
+                    set(key, value) => { Play.set-hotkey-form(key, value); }
+                }
+            }
+        }
+    }
+    actions := PopupWindow {
+        x: -root.absolute-position.x;
+        y: 0px;
+        width: root.absolute-position.x + root.width;
+        height: root.height;
+        close-policy: close-on-click-outside;
+        forward-focus: action-panel;
+        action-panel := DeedPanel {
+            room: root.width;
+            chosen(index) => { Play.set-hotkey-setting("hotkey\{root.chosen}-do-add", "\{index}"); }
+            back => { actions.close(); }
         }
     }
 }
