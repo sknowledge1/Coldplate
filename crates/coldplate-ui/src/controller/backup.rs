@@ -1,6 +1,6 @@
 use coldplate_engine::guard::{import_floors, lowered_power, unseen_floor};
 use coldplate_engine::profiles::moves_to;
-use coldplate_ipc::i18n::tr;
+use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::octo::{Alarm, Change, Review};
 use coldplate_ipc::{PumpFloor, Request, hex};
 use coldplate_proto::octo::{Backup, OVERRIDE_CHANNELS, Override, Status};
@@ -171,6 +171,32 @@ impl Controller {
             },
             Awaiting::Import,
         );
+    }
+
+    pub(super) fn undo_switch(&mut self) {
+        let (Some(replaced), Some(device)) = (&self.replaced, &self.device) else {
+            return;
+        };
+        let Some(settings) = hex::decode(&replaced.report)
+            .and_then(|report| coldplate_proto::octo::Settings::from_report(&report).ok())
+        else {
+            return;
+        };
+        self.offer_import(Backup {
+            serial: device.serial.clone(),
+            firmware: device.firmware,
+            time: String::new(),
+            // i18n: the title of settings that a profile switch replaced; {0} is the number of a device profile
+            title: trf(
+                "Settings that were not saved in profile {0}",
+                &[&replaced.profile],
+            ),
+            comment: String::new(),
+            made_with: String::new(),
+            settings,
+            names: None,
+        });
+        self.confirm_import(false);
     }
 
     pub(super) fn retry_save(&mut self) {

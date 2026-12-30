@@ -1407,6 +1407,8 @@ export component AppWindow inherits Window {
                                 text: Octo.state-recovery == 3 ? @tr("Review Alarms")
                                     : Octo.state-recovery > 0 ? @tr("Read Again")
                                     : Octo.recover-alarm ? @tr("Switch It Back On")
+                                    // i18n: a button: write the settings the device had before back to it
+                                    : Octo.changed-profile == 0 ? @tr("Put Settings Back")
                                     // i18n: a button: write the device's stored profile, given by its number, back to it
                                     : @tr("Put Profile {0} Back", Octo.changed-profile);
                                 clicked => {
@@ -1483,7 +1485,7 @@ export component AppWindow inherits Window {
                     height: root.height;
                 }
 
-                if root.page == Page.system && Octo.connected && Octo.import-offered: ImportDialog {
+                if (root.page == Page.system || root.page == Page.profiles) && Octo.connected && Octo.import-offered: ImportDialog {
                     x: -parent.absolute-position.x;
                     y: -parent.absolute-position.y;
                     width: root.width;

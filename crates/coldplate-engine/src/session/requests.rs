@@ -1232,12 +1232,15 @@ impl Session {
         let replaces = matches!(request, Request::WriteSettings { .. });
         let mut warned = None;
         let mut passed = None;
+        let mut unsaved = None;
         let answer = if let Request::SwitchProfile {
-            profile, alarm_now, ..
+            profile,
+            alarm_now,
+            put_back,
         } = request
         {
-            let restoring = self.restoring_profile(profile);
-            let next = match self.switch_settings(device, profile, restoring) {
+            let restoring = put_back.is_some() || self.restoring_profile(profile);
+            let next = match self.switch_settings(device, profile, restoring, put_back.as_ref()) {
                 Ok(next) => next,
                 Err(message) => {
                     return Outcome {
@@ -1249,11 +1252,14 @@ impl Session {
             if let Some(next) = &next {
                 let risks = alarms_raised_at_once(&before, next, self.reading.0.as_ref());
                 let slowed = self.pumps_slowed(device, next);
-                if restoring || alarm_now {
+                let told = put_back
+                    .as_ref()
+                    .is_some_and(|shown| shown.notice.lowers == slowed);
+                if alarm_now || (restoring && (told || slowed.is_empty())) {
                     warned = Some((profile, risks));
                 } else if !(risks.is_empty() && slowed.is_empty()) {
                     let mut lines = guard::lowered_power(&slowed, &device.names);
-                    if !risks.is_empty() {
+                    if !risks.is_empty() && !restoring {
                         // i18n: a line of the question before a device profile is loaded; the alarms follow
                         lines.push(tr("This profile would act on the signal output at once."));
                         lines.extend(risks.iter().map(ToString::to_string));
@@ -1287,6 +1293,8 @@ impl Session {
             if let Some(next) = next {
                 if restoring {
                     passed = device.lift_change_hold(&mut self.held_saves);
+                } else {
+                    unsaved = Self::unsaved_before(device, &next);
                 }
                 Self::write_settings(device, port, next, Keeping::Needed)
                     .map_err(|error| error.recover(self, port, passed.take(), &mut back))
@@ -1318,7 +1326,11 @@ impl Session {
                     events = self.passed_change_hold(wrote, events);
                 }
                 if switches {
+                    if wrote {
+                        self.keep_last();
+                    }
                     events.extend(self.set_changed_notice(None, now));
+                    events.extend(self.note_replaced(unsaved.filter(|_| wrote)));
                 }
                 Outcome::done(events)
             }

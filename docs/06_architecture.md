@@ -1,7 +1,7 @@
 # How Coldplate is put together
 
 The window `coldplate`, web page and Home Assistant reach devices through
-the service `coldplated`. `coldplatectl` can also read devices directly and write
+the service `coldplated`. `coldplatectl` can also read directly and write
 where no service is needed.
 
 ## Which part does what
@@ -38,8 +38,7 @@ where no service is needed.
   before the next starts. Sleep and stop come next. Other controllers have
   their own workers and queues.
 - A disconnect, a new selection or a successful open cancels edits received
-  earlier, even if serial and reports match. It covers the socket, web page,
-  Home Assistant, tray and hotkeys.
+  earlier from anywhere, even if serial and reports match.
 - Before claiming an OCTO, check the serial on HID interface 1, listen
   read-only for a full running status, then check again on the writable handle.
 - Suspend edits and saves at once on an invalid status. Stop sending after
@@ -52,8 +51,7 @@ where no service is needed.
 
 ## Reports travel whole
 
-Each JSON message is one line on a Unix socket. Reports travel as
-hexadecimal. A setting uses its `coldplatectl get` name and raw integer.
+Each JSON message is one line on a Unix socket, reports in hexadecimal. A setting uses its `coldplatectl get` name and raw integer.
 
 - Check `hello` against the operation's `*_SINCE` constant in
   [the messages](../crates/coldplate-ipc/src/lib.rs) before offering it.
@@ -101,8 +99,7 @@ entry there. Raw writes are private to `coldplate-device`.
 
 ### Who may write when
 
-Kernel locks on the device file. A crash releases them, and a conflict
-fails busy without waiting.
+Kernel locks on the device file. A crash frees them, conflicts fail at once.
 
 | Lock | Holder | Effect |
 |---|---|---|
@@ -110,25 +107,24 @@ fails busy without waiting.
 | Shared reservation (open file description lock, byte 0) | The service's readers, feeds and write jobs | A direct write is refused. |
 | Exclusive reservation, same byte | A direct `coldplatectl` write, from before it reads pump marks to its last check | The service neither reads, feeds nor writes that device. It retries every 5 s. |
 
-The OCTO listener, direct reads and feature status workers take no
-reservation. A direct write that hangs keeps its reservation: that device then
-has no software sensor feed. A direct write refuses a device file outside
-devtmpfs, such as a container's own `/dev`. Versions before these locks take
-no reservation.
+The OCTO listener, direct reads, feature status workers and old versions take
+no reservation. A hanging direct write keeps its own: that device then has no
+software sensor feed. A direct write refuses a device file outside devtmpfs,
+such as a container's own `/dev`.
 
 ### OCTO edits, profiles and backups
 
 - **Pumps.** Marks in `engine.toml` follow serial and output. An unmarked name
-  containing “pump” counts as a pump. A rename that would end this marks it
+  with “pump” counts as one. A rename that would end this marks it
   first or is refused. Protection extends to the fan a pump follows.
 - **Answers.** The service checks each answer a client sends against the
   device, both reports, names, marks and current risks. The questions are in
   [`asks.rs`](../crates/coldplate-engine/src/session/asks.rs). An immediate
   signal output risk always needs its own answer. An override that could slow a pump
   is refused without `confirmed`. Imports, restores and
-  profile loads have their own checks.
+  profile loads have own checks.
 - **Imports.** Refuse wrong formats, missing data and bad checksums. Another
-  serial or firmware only warns. A checksum cannot prove origin. Count a curve
+  serial or firmware only warns. Count a curve
   without minimum hold as zero at startup. Write settings, then names once,
   keeping slot 25 and unknown bytes. Read back each write.
 - **Copies.** Before each write the service copies the old report to
@@ -141,16 +137,19 @@ no reservation.
   differs or a transfer is uncertain, hold the save for **Retry Save** and
   refuse unrelated edits. A restart of the OCTO drops saves pending from
   before it. Only settings have a status checksum, and it can lag.
-- **Profiles.** Confirmed edits update the active profile. Selecting it again
-  writes nothing unless a restart question waits. Then it restores the whole
-  profile. An answer is bound to the serial, settings and names it was read with.
+- **Profiles.** Only the save button changes one. Selecting the active one
+  writes nothing unless a question waits. A switch keeps unsaved
+  settings in `octo-<serial>.replaced` for **Undo**.
+- **Last settings.** `octo-<serial>.last` holds the report after each accepted
+  write. A restart question freezes it. It needs `last_kept` in the state, which
+  older versions drop. An answer fits only the serial, settings and names read.
 
 ### Other controllers
 
 A review belongs to one client and one fresh report. Check identity and that
-report under the device lock. Keep the original bytes before writing. Verify
-before saving. Never replay a write on reconnect. Offer undo only if firmware
-and the whole current report match and the change reverses exactly. A synced
+report under the device lock. Keep the original bytes. Verify before saving.
+Never replay a write on reconnect. Offer undo only if firmware and the whole
+report match and the change reverses exactly. A synced
 `.pending` pair precedes the write, verification promotes it. After a write a
 save goes on without its window. LEAKSHIELD is only fed: nothing persists.
 Each [device page](devices) has its own rules.
@@ -160,23 +159,23 @@ Each [device page](devices) has its own rules.
 [The guard](../crates/coldplate-engine/src/guard.rs) tracks starts, uptime and
 checksums per serial. A restart or unexpected settings need two consistent
 reports. Then read settings and names together, resend overrides and software
-values, and compare with the stored active profile. Keep differing settings in
-`found/` first. Ask, restore or leave alone as set. After three automatic
-restores in ten minutes, ask. The question survives a restart of the service.
+values, and compare with the last settings, else the active profile. Copy
+them to `found/` first if they differ. Ask, restore or do nothing as set. Always
+ask after three restores in ten minutes, before lowering a pump, or if the
+profile may be old. A service restart keeps the question.
 
 ### Alarm and state recovery
 
-**Forget** switches one alarm off for a moment. Record serial, alarm and
-expected settings synchronously first. Hold saves, and check again when it
+**Forget** switches one alarm off for a moment. First record serial, alarm and
+expected settings. Hold saves, and check again when it
 clears, after five seconds, before another write, on sleep, stop and
 reconnect. Record each attempt to re-enable before it. Never repeat an
-uncertain attempt automatically. Settings, names, profiles, saves and
-switching OCTOs wait until two matching reads show the alarm on or the user
-decides.
+uncertain attempt unasked. Edits, profiles, saves and switching OCTOs wait
+until two matching reads show the alarm on or the user decides.
 
 Only a missing state file means first start. Damage or lost access holds
-writes, saves and automatic profile loads until the user decides. A reset
-keeps the damaged bytes.
+writes, saves and profile loads until the user decides. A reset keeps the
+damaged bytes.
 
 ## What the computer measures
 
@@ -186,7 +185,7 @@ automation to them. Prefer a unique device identity: a name cannot identify a
 chip. Drive monitoring can keep disks awake. The kernel driver reads
 temperatures below 0 °C unsigned, so 650.36 °C is −5 °C
 ([issue 116](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/116)).
-Coldplate corrects its chips.
+Coldplate corrects it.
 
 `host/aquaero-usb/<id>/` follows one aquaero serial. `host/aquaero/` and edits
 follow the chosen unit. Never remap history between units.

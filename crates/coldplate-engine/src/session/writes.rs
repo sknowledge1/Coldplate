@@ -2,10 +2,9 @@ use std::path::Path;
 
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::octo::EditReview;
-use coldplate_ipc::{Deed, Event, PumpFloor, Request, SettingChange, hex, is_pump};
+use coldplate_ipc::{Deed, Event, PumpFloor, Request, SettingChange, ShownNotice, hex, is_pump};
 use coldplate_proto::octo::{AlarmRisk, Fan, NameSlot, Setting, Settings, Status};
 
-use super::saves::{Keep, fingerprint};
 use super::{Device, Port, Session, WRITTEN_KEPT};
 use crate::effects::{Note, Shown};
 use crate::events::EventLog;
@@ -15,7 +14,6 @@ use crate::profiles::{self, PROFILE_COUNT};
 #[derive(Clone, Copy)]
 pub(super) enum Keeping<'a> {
     Needed,
-    InProfile(&'a Keep),
     TemporaryAlarm,
     Tried(&'a EventLog),
 }
@@ -38,7 +36,7 @@ pub(super) fn keep_before(
     };
     match keeping {
         // i18n: why an OCTO write is refused; {0} says what went wrong
-        Keeping::Needed | Keeping::InProfile(_) | Keeping::TemporaryAlarm => Err(trf(
+        Keeping::Needed | Keeping::TemporaryAlarm => Err(trf(
             "Could not keep a copy of what the OCTO holds now. Nothing was written. {0}",
             &[&error],
         )),
@@ -130,55 +128,14 @@ impl Session {
             .device
             .as_mut()
             .ok_or_else(|| tr("No OCTO is connected."))?;
-        let keep = Self::kept_profile(device, &settings);
-        let keeping = keep.as_ref().map_or(Keeping::Needed, Keeping::InProfile);
-        Self::write_settings(device, port, settings, keeping)
+        Self::write_settings(device, port, settings, Keeping::Needed)
             .map_err(|error| error.recover(self, port, None, events))?;
-        self.keep_in_profile(keep.as_ref());
+        self.keep_last();
         let device = self
             .device
             .as_ref()
             .ok_or_else(|| tr("No OCTO is connected."))?;
         Ok(Self::settings_events(device))
-    }
-
-    pub(super) fn kept_profile(device: &Device, next: &Settings) -> Option<Keep> {
-        let active = device.settings.get(Setting::ActiveProfile);
-        if next.get(Setting::ActiveProfile) != active || *next == device.settings {
-            return None;
-        }
-        let profile = u8::try_from(active)
-            .ok()
-            .filter(|profile| (1..=PROFILE_COUNT).contains(profile))?;
-        let stored = Self::profile_print(device, profile)?;
-        (stored == fingerprint(device.settings.as_report())).then(|| Keep {
-            profile,
-            stored,
-            settings: fingerprint(next.as_report()),
-        })
-    }
-
-    fn profile_print(device: &Device, profile: u8) -> Option<[u8; 32]> {
-        let stored = Settings::from_report(&device.profiles.load(profile).ok()??).ok()?;
-        Some(fingerprint(Self::as_profile(&stored, profile).as_report()))
-    }
-
-    pub(super) fn keep_in_profile(&mut self, keep: Option<&Keep>) {
-        let (Some(keep), Some(device)) = (keep, self.device.as_ref()) else {
-            return;
-        };
-        if keep.settings != fingerprint(device.settings.as_report())
-            || Self::profile_print(device, keep.profile) != Some(keep.stored)
-        {
-            return;
-        }
-        if let Err(error) = device
-            .profiles
-            .save(keep.profile, device.settings.as_report())
-        {
-            let line = trf("Cannot save the profile: {0}", &[&error]);
-            self.events.note(&line);
-        }
     }
 
     pub(super) fn edited_settings(
@@ -362,17 +319,21 @@ impl Session {
         device: &Device,
         profile: u8,
         restoring: bool,
+        shown: Option<&ShownNotice>,
     ) -> Result<Option<Settings>, String> {
         if !restoring
             && self
                 .unresolved_profile()
-                .is_none_or(|notice| notice.profile != profile)
+                .is_none_or(|notice| !notice.last && notice.profile != profile)
             && device.settings.get(Setting::ActiveProfile) == i32::from(profile)
         {
             Self::check_profile(profile)?;
             return Ok(None);
         }
-        let next = Self::stored_profile(device, profile)?;
+        let next = match (shown, self.unresolved_profile()) {
+            (Some(_), Some(notice)) => self.wanted_back(device, notice)?,
+            _ => Self::stored_profile(device, profile)?,
+        };
         if restoring {
             self.check_recovery_sources(&next)?;
         } else {
@@ -433,12 +394,10 @@ impl Session {
                 keeping,
             )
             .map_err(WriteFailure::Rejected)?;
-            let keep = match keeping {
-                Keeping::InProfile(keep) => Some(keep),
-                _ => None,
-            };
             if !matches!(keeping, Keeping::TemporaryAlarm) {
-                device.stage_save(keep).map_err(WriteFailure::Rejected)?;
+                device
+                    .stage_save(Some(&settings))
+                    .map_err(WriteFailure::Rejected)?;
             }
             #[expect(
                 clippy::disallowed_methods,

@@ -274,14 +274,8 @@ fn the_answer_that_puts_a_profile_back_is_refused_when_no_copy_can_be_kept() {
     f.session.connected(&mut f.port, octo()).unwrap();
     no_room_for_copies(&f);
     f.port.log.clear();
-    let outcome = handle(
-        &mut f,
-        Request::SwitchProfile {
-            profile: notice.profile,
-            alarm_now: false,
-            put_back: None,
-        },
-    );
+    let request = put_back_shown(&f, notice.profile);
+    let outcome = handle(&mut f, request);
     assert!(
         matches!(&outcome.reply[..], [Event::Failed { message }] if message.contains("Nothing was written")),
         "{:?}",

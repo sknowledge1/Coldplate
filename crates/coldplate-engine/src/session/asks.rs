@@ -3,14 +3,16 @@ use std::time::Instant;
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::octo::EditReview;
 use coldplate_ipc::pumps::{Marks, Toggle, confirm_feed, follows_set_power, reads_set_power};
-use coldplate_ipc::{Deed, Event, FanOverride, Request, SettingChange, WebPage, is_pump};
+use coldplate_ipc::{
+    Deed, Event, FanOverride, Request, SettingChange, ShownNotice, WebPage, is_pump,
+};
 use coldplate_proto::octo::{Fan, FanMode, NameSlot, Override, Setting, alarms_raised_at_once};
 use serde::Deserialize;
 
 use super::undo::{Holds, Undo};
 use super::{Device, Outcome, Port, Session};
 use crate::web::PageAsk;
-use crate::{curve, fans};
+use crate::{curve, fans, guard};
 
 const MOST_PROFILE_NAME: usize = 40;
 const PROFILE: &str = "profile";
@@ -136,6 +138,7 @@ pub enum Ask {
     },
     KeepSettings,
     PutBack,
+    RestoreReplaced,
     Undo {
         id: u64,
     },
@@ -576,10 +579,17 @@ impl Session {
                 Some(notice) => plain(Request::SwitchProfile {
                     profile: notice.profile,
                     alarm_now: false,
-                    put_back: None,
+                    put_back: self.device.as_ref().map(|device| ShownNotice {
+                        serial: device.info.serial.clone(),
+                        notice: notice.clone(),
+                    }),
                 }),
                 None => refused(tr("The OCTO has the settings of its profile.")),
             },
+            Ask::RestoreReplaced => self
+                .replaced_changes()
+                .map(|request| (vec![request], None))
+                .or_else(refused),
             Ask::Source { .. } | Ask::Controller { .. } | Ask::Trim { .. } | Ask::Undo { .. } => {
                 refused(tr("The web page does not change this setting."))
             }
@@ -758,6 +768,23 @@ impl Session {
         mut port: Option<&mut dyn Port>,
         now: Instant,
     ) -> (Asked, Option<Vec<Request>>) {
+        let answered = ask.pump_edit.as_deref() == Some(PROFILE);
+        if matches!(ask.action, Ask::RestoreReplaced)
+            && !answered
+            && let Some(device) = &self.device
+            && let Some(replaced) = device.last.replaced(&device.settings)
+        {
+            let slowed = self.pumps_slowed(device, &replaced.settings);
+            if !slowed.is_empty() {
+                let asked = Asked {
+                    outcome: Outcome::done(Vec::new()),
+                    question: guard::lowered_power(&slowed, &device.names),
+                    switches: u8::try_from(replaced.settings.get(Setting::ActiveProfile)).ok(),
+                    ..Asked::default()
+                };
+                return (asked, None);
+            }
+        }
         let found = match undo {
             Some(undo) => Ok((undo.back.clone(), None)),
             None => self.requests_for(ask.action),
@@ -766,7 +793,6 @@ impl Session {
             Ok(found) => found,
             Err(asked) => return (*asked, None),
         };
-        let answered = ask.pump_edit.as_deref() == Some(PROFILE);
         let back = requests
             .iter()
             .map(|request| self.way_back(request))

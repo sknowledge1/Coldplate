@@ -255,6 +255,9 @@ mod tests {
                 kept: 3000,
             }],
             firmware: None,
+            last: false,
+            lowers: Vec::new(),
+            tops: Vec::new(),
         }
     }
 

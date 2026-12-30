@@ -39,6 +39,7 @@ mod assistant;
 mod connection;
 mod exports;
 mod feeds;
+mod last;
 mod logs;
 mod loops;
 mod older_window;
@@ -118,6 +119,7 @@ struct Device {
     told: Option<Vec<PumpFloor>>,
     save_at: Option<saves::Due>,
     save_marker: saves::Marker,
+    last: last::Last,
     save_held: bool,
     observed_at: Option<(u32, u32)>,
     held_by_change: Option<[u8; 32]>,

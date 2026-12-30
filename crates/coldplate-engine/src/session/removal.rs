@@ -175,7 +175,10 @@ impl Session {
             self.hotkeys_event(),
             self.home_assistant_event(),
         ]);
-        if let Err(error) = ProfileStore::new(&self.folders.profiles, serial).remove() {
+        let removed = ProfileStore::new(&self.folders.profiles, serial)
+            .remove()
+            .and_then(|()| super::last::Last::remove(&self.folders, serial));
+        if let Err(error) = removed {
             // i18n: {0} says what went wrong
             let message = trf(
                 "The description and the actions of this OCTO are deleted, but not all of its device profiles: {0}",

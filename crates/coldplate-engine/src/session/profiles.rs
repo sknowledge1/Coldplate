@@ -6,7 +6,8 @@ use coldplate_ipc::{
     Action, ChangedNotice, Deed, DeviceInfo, Event, GlobalProfiles, RestartChoice, ShownNotice,
 };
 use coldplate_proto::octo::{
-    CurvePoint, Fan, NameSlot, Names, Setting, Settings, Status, alarms_raised_at_once,
+    CurvePoint, Fan, NameSlot, Names, Setting, Settings, Status, TemperatureSensor,
+    alarms_raised_at_once,
 };
 
 use super::writes::Keeping;
@@ -264,7 +265,8 @@ impl Session {
         if device.save_held
             || device.save_at.is_some()
             || self.parked_saves.contains_key(&device.info.serial)
-            || device.settings.get(Setting::ActiveProfile) != i32::from(notice.profile)
+            || (!notice.last
+                && device.settings.get(Setting::ActiveProfile) != i32::from(notice.profile))
         {
             return;
         }
@@ -331,10 +333,13 @@ impl Session {
         };
         if device.info.serial == shown.serial
             && self.answer_matches(device)
-            && self.changed_notice() == Some(&shown.notice)
+            && self
+                .changed_notice()
+                .is_some_and(|notice| notice.is_shown_as(&shown.notice))
             && profile.is_none_or(|profile| {
                 profile == shown.notice.profile
-                    && device.settings.get(Setting::ActiveProfile) == i32::from(profile)
+                    && (self.changed_notice().is_some_and(|notice| notice.last)
+                        || device.settings.get(Setting::ActiveProfile) == i32::from(profile))
             })
         {
             return Ok(());
@@ -375,12 +380,16 @@ impl Session {
         }
         seen.notice.clone_from(&notice);
         self.state.touch(now);
+        if notice.is_none() {
+            self.keep_last();
+        }
         vec![Event::DeviceChanged { notice }]
     }
 
-    pub(super) fn compare_with_profile(
+    pub(super) fn compare_with_last(
         &mut self,
         seen: guard::Seen,
+        before: Option<u16>,
         status: &Status,
         port: &mut dyn Port,
         now: Instant,
@@ -390,12 +399,19 @@ impl Session {
             return Vec::new();
         };
         let active = device.settings.get(Setting::ActiveProfile);
-        let stored = u8::try_from(active)
-            .ok()
-            .filter(|profile| (1..=PROFILE_COUNT).contains(profile))
-            .and_then(|profile| Some((profile, device.profiles.load(profile).ok().flatten()?)))
-            .and_then(|(profile, report)| Some((profile, Settings::from_report(&report).ok()?)));
-        let Some((profile, mut stored)) = stored else {
+        let kept = device.last.settings().cloned();
+        let last = kept.is_some();
+        let stored = kept.or_else(|| {
+            let profile = u8::try_from(active)
+                .ok()
+                .filter(|profile| (1..=PROFILE_COUNT).contains(profile))?;
+            let report = device.profiles.load(profile).ok().flatten()?;
+            Some(Self::as_profile(
+                &Settings::from_report(&report).ok()?,
+                profile,
+            ))
+        });
+        let Some(stored) = stored else {
             // i18n: a line of the event log; {0} is the number the device gives as its active profile
             self.events.note(&trf(
                 "The OCTO has settings Coldplate did not write, with profile {0}, which Coldplate does \
@@ -404,14 +420,70 @@ impl Session {
             ));
             return Vec::new();
         };
-        let _ = stored.set(Setting::ActiveProfile, active);
+        let profile = u8::try_from(stored.get(Setting::ActiveProfile)).unwrap_or_default();
         if stored == device.settings {
-            // i18n: a line of the event log; {0} is the number of a device profile
-            self.events.note(&trf(
-                "The OCTO has settings Coldplate did not write; they are those of profile {0}.",
-                &[&profile],
-            ));
-            return self.set_changed_notice(None, now);
+            let line = if last {
+                // i18n: a line of the event log after the device restarted or its settings were read again
+                tr("The OCTO still has the settings Coldplate knows.")
+            } else {
+                // i18n: a line of the event log; {0} is the number of a device profile
+                trf(
+                    "The OCTO has settings Coldplate did not write; they are those of profile {0}.",
+                    &[&profile],
+                )
+            };
+            self.events.note(&line);
+            let events = self.set_changed_notice(None, now);
+            self.keep_last();
+            return events;
+        }
+        let known = last || before == Some(stored.checksum());
+        let lowers = self.pumps_slowed(device, &stored);
+        let parts = |fan| {
+            fan_settings(fan)
+                .chain(TemperatureSensor::all().map(Setting::TemperatureOffset))
+                .collect()
+        };
+        let pump_marks = self.config.pump_marks.get(&device.info.serial);
+        let pumps = Fan::all().filter(|fan| {
+            let mark = pump_marks.and_then(|marks| marks.get(&(fan.number() as u8)).copied());
+            coldplate_ipc::is_pump(mark, &device.names.get(NameSlot::Fan(*fan)))
+        });
+        let (mut tops, mut slower) = (Vec::new(), !lowers.is_empty());
+        let mut pump_lines = Vec::new();
+        for fan in pumps {
+            let (lowest, kept) = (
+                guard::highest_output(&stored, fan),
+                guard::highest_output(&device.settings, fan),
+            );
+            if lowest < kept {
+                tops.push(coldplate_ipc::PumpFloor {
+                    fan: fan.number() as u8,
+                    lowest,
+                    kept,
+                });
+            }
+            let own = |settings: &Settings| {
+                let root = guard::leader(settings, fan).map(|(root, _)| root);
+                let values = |fan| {
+                    fan_settings(fan)
+                        .map(|one| settings.get(one))
+                        .collect::<Vec<_>>()
+                };
+                (settings.get(Setting::Mode(fan)), root, root.map(values))
+            };
+            if own(&device.settings) != own(&stored) {
+                // i18n: a line of the event log; {0} is the name of a pump output, {1} and {2} are powers such as "30 %" or "20 to 95 %"
+                pump_lines.push(trf(
+                    "Putting the settings back changed {0}: it can now run at {2}, before at {1}.",
+                    &[
+                        &in_quotes(&device.names.get(NameSlot::Fan(fan))),
+                        &guard::power_span(&device.settings, fan),
+                        &guard::power_span(&stored, fan),
+                    ],
+                ));
+            }
+            slower |= !last && !guard::never_slower(&device.settings, &stored, fan, &parts);
         }
         let serial = device.info.serial.clone();
         match profiles::keep_found(&self.folders.found, &serial, device.settings.as_report()) {
@@ -436,6 +508,9 @@ impl Session {
                 marks.and_then(|marks| marks.get(&fan).copied())
             }),
             firmware: seen.firmware_changed,
+            last,
+            lowers,
+            tops,
         };
         let waiting = self.unresolved_profile().is_some();
         let names = device.names.clone();
@@ -478,6 +553,21 @@ impl Session {
                 self.ask_about(notice, &said, now)
             }
             RestartChoice::PutBack if waiting => self.ask_about(notice, &said, now),
+            RestartChoice::PutBack if slower => {
+                // i18n: a line of the event log
+                self.events.note(&tr(
+                    "Putting the OCTO's settings back could slow a pump, so Coldplate asks first.",
+                ));
+                self.ask_about(notice, &said, now)
+            }
+            RestartChoice::PutBack if !known => {
+                // i18n: a line of the event log; {0} is the number of a device profile
+                self.events.note(&trf(
+                    "Coldplate cannot tell whether profile {0} holds the last settings of the OCTO, so it asks first.",
+                    &[&profile],
+                ));
+                self.ask_about(notice, &said, now)
+            }
             RestartChoice::PutBack => {
                 let mut back = self.alarms_back(port);
                 if self.alarms_pending() {
@@ -495,16 +585,30 @@ impl Session {
                     Err(events) => {
                         back.extend(events);
                         back.extend(self.ask_about(notice, &said, now));
-                        // i18n: a line of the event log and a notification; {0} is the number of a device profile
-                        trf(
-                            "Profile {0} could not be put back on the OCTO.",
-                            &[&profile],
-                        )
+                        if last {
+                            // i18n: a line of the event log and a notification
+                            tr("The settings from before could not be put back on the OCTO.")
+                        } else {
+                            // i18n: a line of the event log and a notification; {0} is the number of a device profile
+                            trf(
+                                "Profile {0} could not be put back on the OCTO.",
+                                &[&profile],
+                            )
+                        }
                     }
                     Ok(events) => {
                         back.extend(events);
-                        // i18n: a line of the event log and a notification; {0} is the number of a device profile
-                        trf("Profile {0} was put back on the OCTO.", &[&profile])
+                        for pump in &pump_lines {
+                            self.events
+                                .note_as(coldplate_ipc::Category::Warning.name(), pump);
+                        }
+                        if last {
+                            // i18n: a line of the event log and a notification
+                            tr("The settings from before were put back on the OCTO.")
+                        } else {
+                            // i18n: a line of the event log and a notification; {0} is the number of a device profile
+                            trf("Profile {0} was put back on the OCTO.", &[&profile])
+                        }
                     }
                 };
                 self.events.note(&line);
@@ -552,14 +656,23 @@ impl Session {
         if self.unresolved_profile().is_some() {
             return self.set_changed_notice(Some(notice), now);
         }
+        let text = if notice.last {
+            // i18n: a notification; {0} is whole sentences on how the device's settings differ from before
+            trf(
+                "{0} Open Coldplate to put the settings from before back or keep the new ones.",
+                &[&said],
+            )
+        } else {
+            // i18n: a notification; {0} is whole sentences on how the device's settings differ from its profile, {1} the profile's number
+            trf(
+                "{0} Open Coldplate to put profile {1} back or keep them.",
+                &[&said, &notice.profile],
+            )
+        };
         self.doer.notify(&Note {
             source: "device-settings",
             title: &tr("The OCTO had other settings"),
-            // i18n: a notification; {0} is whole sentences on how the device's settings differ from its profile, {1} the profile's number
-            text: &trf(
-                "{0} Open Coldplate to put profile {1} back or keep them.",
-                &[&said, &notice.profile],
-            ),
+            text: &text,
             category: coldplate_ipc::Category::Warning,
             marked: false,
             shown: Shown::Stays,
@@ -588,6 +701,7 @@ impl Session {
                     events = self.passed_change_hold(wrote, events);
                 }
                 self.warn_profile_alarms(profile, &risks);
+                self.keep_last();
                 events.extend(self.set_changed_notice(None, now));
                 Ok(events)
             }
@@ -628,6 +742,12 @@ impl Session {
             names: (1..=PROFILE_COUNT)
                 .map(|profile| device.profiles.name(profile))
                 .collect(),
+            replaced: device.last.replaced(&device.settings).map(|replaced| {
+                coldplate_ipc::ReplacedSettings {
+                    profile: replaced.settings.get(Setting::ActiveProfile) as u8,
+                    report: coldplate_ipc::hex::encode(replaced.settings.as_report()),
+                }
+            }),
         }
     }
 

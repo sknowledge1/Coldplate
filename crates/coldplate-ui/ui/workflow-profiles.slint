@@ -273,6 +273,8 @@ export component ProfileList inherits VerticalLayout {
     in property <[ProfileInfo]> profiles;
     in property <int> active-profile;
     in property <bool> profile-modified;
+    in property <int> replaced-profile;
+    callback undo-switch();
     in property <string> hint;
     in property <int> name-limit: 64;
     callback choose(int);
@@ -313,6 +315,23 @@ export component ProfileList inherits VerticalLayout {
                 text: root.hint;
             }
 
+            if root.replaced-profile > 0: HorizontalLayout {
+                spacing: 12px;
+                Notice {
+                    horizontal-stretch: 1;
+                    // i18n: above the device profiles after a switch, beside the button Undo; {} is the number of a profile
+                    text: @tr("The switch replaced settings that were not saved in profile {}.", root.replaced-profile);
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: @tr("Undo");
+                        clicked => { root.undo-switch(); }
+                    }
+                }
+            }
+
             if root.profile-modified: Notice {
                 warning: true;
                 // i18n: {} is the number of a profile, 1 to 4
@@ -335,6 +354,8 @@ export component ProfileEditor inherits Rectangle {
     in property <[ProfileInfo]> profiles;
     in property <int> active-profile;
     in property <bool> profile-modified;
+    in property <int> replaced-profile;
+    callback undo-switch();
     callback choose(int);
     callback rename(int, string);
     callback save(int);
@@ -346,6 +367,8 @@ export component ProfileEditor inherits Rectangle {
             profiles: root.profiles;
             active-profile: root.active-profile;
             profile-modified: root.profile-modified;
+            replaced-profile: root.replaced-profile;
+            undo-switch => { root.undo-switch(); }
             // i18n: “Load device profile” is the action “Load device profile {0}” without its number
             hint: @tr("To let a global profile load one of these, give it a “Load device profile” action in Automation → Global Profiles.");
             page-width: root.absolute-position.x + root.width;

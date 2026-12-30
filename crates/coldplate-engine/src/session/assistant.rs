@@ -975,6 +975,7 @@ impl Session {
                                 .map_err(|message| ("write-failed", message))?;
                             self.raise_before_write(&next, port);
                             let device = self.device.as_mut().ok_or_else(unavailable)?;
+                            let unsaved = Self::unsaved_before(device, &next);
                             match Self::write_settings(
                                 device,
                                 port,
@@ -990,6 +991,8 @@ impl Session {
                                 }
                             }
                             device.owe_save(now);
+                            self.keep_last();
+                            events.extend(self.note_replaced(unsaved));
                         }
                     }
                     self.start_profile = None;

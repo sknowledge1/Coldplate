@@ -532,6 +532,7 @@ impl Session {
         match result {
             Ok(_) => {
                 self.resume_save(&mut events);
+                self.keep_last();
                 Outcome::done(events)
             }
             Err(message) => {

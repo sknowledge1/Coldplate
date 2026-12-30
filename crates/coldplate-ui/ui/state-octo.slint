@@ -105,6 +105,8 @@ export global Octo {
 
     in property <int> active-profile;
     in property <bool> profile-modified;
+    in property <int> replaced-profile;
+    callback undo-switch();
     in property <[ProfileInfo]> profiles;
 
     in property <int> led-brightness;
