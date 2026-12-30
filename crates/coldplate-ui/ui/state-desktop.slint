@@ -1,4 +1,4 @@
-import { AxisTick, ChartData, Prim, PageElement, Swatch, PropRow, LevelRow, PageInfo, ValueRow, SourceTile, ItemRow, LogLine, ChartMark, BlockRow, WireRow, BlockKindRow, ControlCard, EventLogRow, ProfileRow, SpeedDisplay } from "state-shared.slint";
+import { AxisTick, ChartData, Prim, PageElement, Swatch, PropRow, LevelRow, PageInfo, ValueRow, SourceTile, ItemRow, LogLine, ChartMark, BlockRow, WireRow, BlockKindRow, ControlCard, DeedTile, RuleCard, HotkeyCard, EventLogRow, ProfileRow, SpeedDisplay } from "state-shared.slint";
 
 export global Pages {
     in property <[PageInfo]> pages;
@@ -239,8 +239,6 @@ export global Play {
     in property <string> block-description;
     in property <[PropRow]> block-settings;
     callback set-block-setting(key: string, value: string);
-    in-out property <bool> picking;
-    callback pick(id: string);
 
     in property <[ProfileRow]> profiles;
     in property <bool> can-add-profile: true;
@@ -251,13 +249,25 @@ export global Play {
     callback profile-selected();
     callback switch-global(profile: int);
     in property <[PropRow]> profile-settings;
+    in property <PropRow> profile-icon;
+    in property <PropRow> profile-colour;
+    in property <[DeedTile]> profile-deeds;
     callback set-profile-setting(key: string, value: string);
     in property <[PropRow]> rule-settings;
     callback set-rule-setting(key: string, value: string);
+    in property <[RuleCard]> rules;
+    in property <[DeedTile]> deed-choices;
+    callback list-deeds(for-hotkey: bool);
 
     in property <[PropRow]> hotkey-settings;
     in property <int> hotkeys-added;
-    in property <int> hotkey-count;
+    in property <[HotkeyCard]> hotkeys;
+    in property <bool> hotkey-open;
+    in property <[PropRow]> hotkey-form;
+    callback open-hotkey(index: int);
+    callback set-hotkey-form(key: string, value: string);
+    callback keep-hotkey();
+    callback leave-hotkey();
     callback set-hotkey-setting(key: string, value: string);
     in property <string> switch-command;
 
