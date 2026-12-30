@@ -429,7 +429,7 @@ fn value_look(item: Xml) -> ValueLook {
     };
     let bar_colour = first;
     let blends = matches!(style, Style::Chart | Style::Bar);
-    let stops = if blends && bands.iter().any(|band| band.colour != first) {
+    let stops = if blends && bands.len() > 1 {
         bands
             .iter()
             .map(|band| Stop {

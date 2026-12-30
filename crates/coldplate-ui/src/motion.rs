@@ -46,7 +46,7 @@ fn install_glide(window: &AppWindow) {
     let timer = Timer::default();
     pages.on_glide_share(move |_, begun, time| {
         let passed = i64::from(now().wrapping_sub(begun));
-        if passed >= time {
+        if passed < 0 || passed >= time {
             return 1.0;
         }
         if !timer.running() {

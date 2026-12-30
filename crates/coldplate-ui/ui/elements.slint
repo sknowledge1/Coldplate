@@ -190,7 +190,7 @@ export component RingElement inherits Rectangle {
     property <int> begun;
     property <bool> gliding;
     property <duration> time;
-    property <float> shown: root.gliding ? root.from + (root.to - root.from) * Pages.glide-share(Pages.glide-beats, root.begun, root.time) : root.to;
+    property <float> shown: root.gliding && !Theme.still ? root.from + (root.to - root.from) * Pages.glide-share(Pages.glide-beats, root.begun, root.time) : root.to;
     property <length> radius: Math.max(1px, Math.min(root.width, root.height) / 2 - data.thickness / 2);
     property <length> cy: root.height / 2;
     property <angle> whole: Math.min(data.sweep, 359.9deg);
@@ -204,7 +204,7 @@ export component RingElement inherits Rectangle {
         root.to = root.f;
         root.begun = Pages.glide-begins();
         root.time = data.ring.glide * Math.pow(Math.abs(root.to - root.from), 0.3);
-        root.gliding = data.ring.animate && root.seen && !Theme.still && Math.abs(root.to - root.from) * root.reach > 2phx;
+        root.gliding = data.ring.animate && root.seen && Math.abs(root.to - root.from) * root.reach > 2phx;
     }
 
     for part[index] in data.ring.track: RingArc {

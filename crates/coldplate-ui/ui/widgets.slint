@@ -619,6 +619,8 @@ export component NavItem inherits Rectangle {
     property <bool> cut: root.two-lines && whole.preferred-height > 34px;
     property <int> ticket;
 
+    changed text => { Tip.leave(root.ticket); }
+
     height: 40px;
     background: root.selected ? Theme.nav-selected : touch.has-hover ? Theme.nav-hover : transparent;
     accessible-role: list-item;
