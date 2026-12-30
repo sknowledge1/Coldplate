@@ -181,6 +181,7 @@ virtual sensors can have other IDs elsewhere: check each source.
 - Shift+arrow resizes, Enter opens settings, Shift+F10 the menu, Ctrl+D
   duplicates, Delete removes without asking. Outside the selection, arrows and
   Delete first select only the focused element.
+- Actions follow renamed pages with unique names.
 - Deleting a device's starting page prevents its automatic return. **System** on
   the device adds another, for the OCTO **Settings**.
 - A `.page` file holds a `ColdplateElement` per item, which other software may
