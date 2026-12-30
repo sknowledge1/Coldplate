@@ -38,49 +38,10 @@ fn num(value: impl Into<f64>) -> String {
 }
 
 pub fn connection(value: &str) -> String {
-    let octo = |path: String| format!("octo:0:data\\{path}");
-    let numbered = |rest: &str, prefix: &str| {
-        rest.strip_prefix(prefix)?
-            .parse::<usize>()
-            .ok()
-            .filter(|number| *number >= 1)
-            .map(|number| number - 1)
-    };
-    if let Some(rest) = value.strip_prefix("octo/") {
-        let path = match rest {
-            "flow" => Some("flow".to_string()),
-            "total-power" => Some("power".to_string()),
-            "supply" => Some("vcc".to_string()),
-            "total-current" => Some("current".to_string()),
-            "profile" => Some("currentProfile".to_string()),
-            "alarm" => Some("alarm\\alarmLevel".to_string()),
-            _ => {
-                if let Some(index) = numbered(rest, "sensor") {
-                    Some(format!("temperatures\\{index}"))
-                } else if let Some(index) = numbered(rest, "soft") {
-                    Some(format!("sensors\\{index}"))
-                } else if let Some((fan, key)) = rest.split_once('/') {
-                    let key = match key {
-                        "speed" => Some("speed"),
-                        "output" => Some("power"),
-                        "voltage" => Some("voltage"),
-                        "current" => Some("current"),
-                        "power" => Some("performance"),
-                        _ => None,
-                    };
-                    numbered(fan, "fan")
-                        .zip(key)
-                        .map(|(index, key)| format!("fans\\{index}\\{key}"))
-                } else {
-                    None
-                }
-            }
-        };
-        if let Some(path) = path {
-            return octo(path);
-        }
-    }
-    format!("coldplate:0:{value}")
+    coldplate_ipc::logfile::recorded::octo_path(value).map_or_else(
+        || format!("coldplate:0:{value}"),
+        |path| format!("octo:0:data\\{path}"),
+    )
 }
 
 pub(super) struct Writer {
@@ -488,7 +449,10 @@ fn control_item(w: &mut Writer, face: &ControlFace) {
 
 fn stand_in(element: &Element) -> String {
     let (ground, words) = match &element.look {
-        Look::Drawing { node } => {
+        Look::Drawing {
+            code: Some(code), ..
+        } => return code.text.clone(),
+        Look::Drawing { node, .. } => {
             let ground = match &node.fill {
                 Some(Paint::Solid(colour)) => *colour,
                 _ => Colour::TRANSPARENT,

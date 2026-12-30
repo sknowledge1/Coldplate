@@ -1,7 +1,7 @@
 use coldplate_ipc::graph::{Graph, Kind};
 use coldplate_ipc::i18n::tr;
 use coldplate_ipc::{
-    AUTOMATION_VALUES_SINCE, Action, InputValue, OutputAction, Unit, VirtualSensor,
+    AUTOMATION_VALUES_SINCE, Action, ExportSet, InputValue, OutputAction, Unit, VirtualSensor,
 };
 
 /// An older window sends whole lists back without the values it does not know.
@@ -127,4 +127,13 @@ fn as_seen(action: &OutputAction) -> OutputAction {
         }
     }
     seen
+}
+
+pub(super) fn exports_lose(stored: &[ExportSet], sent: &[ExportSet]) -> bool {
+    stored.iter().any(|kept| {
+        !kept.layout.is_own()
+            && sent
+                .iter()
+                .any(|new| new.id == kept.id && new.layout.is_own())
+    })
 }

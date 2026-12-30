@@ -601,7 +601,10 @@ impl Controller {
             && self.protocol < coldplate_ipc::AUTOMATION_VALUES_SINCE
             && wider_than_before(request)
         {
-            self.play_refused();
+            match kind {
+                Awaiting::Exports => self.exports_refused(),
+                _ => self.play_refused(),
+            }
             self.problem(&tr(
                 "The running Coldplate service is older than this window and cannot store this. \
                  Nothing was changed. Restart the service, then try again.",

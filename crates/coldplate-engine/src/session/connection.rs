@@ -264,7 +264,9 @@ impl Session {
             );
         }
         let observed_at = port.opened_at();
+        let mut ours = false;
         if interrupted && let Some(record) = save_marker.for_device(&info) {
+            ours = record.wrote(&settings);
             let history = &mut self.state.stored.devices;
             if let Some((starts, uptime)) = record.observed_at {
                 let last = history.entry(info.serial.clone()).or_insert_with(|| {
@@ -282,7 +284,8 @@ impl Session {
                 && let Some(notice) = history
                     .get(&info.serial)
                     .and_then(|last| last.notice.as_ref())
-                && settings.get(Setting::ActiveProfile) == i32::from(notice.profile)
+                && (notice.last
+                    || settings.get(Setting::ActiveProfile) == i32::from(notice.profile))
             {
                 self.profile_answers.insert(
                     info.serial.clone(),
@@ -290,7 +293,14 @@ impl Session {
                 );
             }
         }
+        let trusted = self
+            .state
+            .stored
+            .devices
+            .get(&info.serial)
+            .is_some_and(|seen| seen.last_kept);
         self.device = Some(Device {
+            last: super::last::Last::new(&self.folders, &info.serial, trusted, &settings),
             save_marker,
             observed_at,
             save_held: self.held_saves.contains(&info.serial),
@@ -306,6 +316,9 @@ impl Session {
             recovered_reports: false,
             kept: self.folders.before_write.clone(),
         });
+        if ours {
+            self.keep_last();
+        }
         self.observe_alarm(&mut Vec::new());
         self.resume_save(&mut Vec::new());
         self.resume_question();
@@ -476,6 +489,7 @@ impl Session {
         let serial = device.info.serial.clone();
         let mut last = self.state.stored.devices.get(&serial).cloned();
         let kept_firmware = last.as_ref().map(|last| last.firmware);
+        let before = last.as_ref().map(|last| last.checksum);
         let pending = self.restart_pending;
         let Some((seen, keep)) =
             guard::look(&mut last, &mut self.restart_pending, status, &|checksum| {
@@ -612,8 +626,10 @@ impl Session {
             ));
         }
         if (seen.restarted || seen.other_settings) && !self.state.holds_settings() {
-            events.extend(self.compare_with_profile(seen, status, port, now));
+            events.extend(self.compare_with_last(seen, before, status, port, now));
             self.unchecked_starts.remove(&serial);
+        } else {
+            self.seed_last();
         }
         Ok(events)
     }

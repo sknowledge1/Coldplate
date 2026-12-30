@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::io;
 use std::rc::Rc;
 use std::sync::RwLockReadGuard;
 use std::time::Duration;
@@ -36,6 +37,7 @@ mod copies;
 mod feeds;
 mod firmware;
 mod holds;
+mod layouts;
 mod loops;
 mod older_window;
 mod overrides;
@@ -555,6 +557,23 @@ fn backup(f: &Fixture) -> (Settings, Names) {
         names.set(slot, &format!("Slot {index}")).unwrap();
     }
     (settings, names)
+}
+
+fn put_back_shown(f: &Fixture, profile: u8) -> Request {
+    let notice = f.session.changed_notice().cloned();
+    Request::SwitchProfile {
+        profile,
+        alarm_now: false,
+        put_back: notice.map(|notice| coldplate_ipc::ShownNotice {
+            serial: octo().serial,
+            notice,
+        }),
+    }
+}
+
+fn last_settings(f: &mut Fixture, settings: &Settings) {
+    let device = f.session.device.as_mut().unwrap();
+    device.last.keep(settings).unwrap();
 }
 
 fn switch_to(f: &mut Fixture, profile: u8) {

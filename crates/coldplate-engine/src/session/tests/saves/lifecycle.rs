@@ -370,11 +370,7 @@ fn recheck_original(apply: bool) {
         let request = if apply {
             import(&f, &f.port.settings, None)
         } else {
-            Request::SwitchProfile {
-                profile: 1,
-                alarm_now: false,
-                put_back: None,
-            }
+            put_back_shown(&f, 1)
         };
         let device = f.session.device.as_ref().unwrap();
         f.port.settings = device.owed_settings().unwrap().clone();

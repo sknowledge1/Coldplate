@@ -184,7 +184,7 @@ edits, an OCTO restart pending saves.
 
 | If you see | What to do |
 |---|---|
-| Settings differ from the active profile | Check pumps and alarms. **Keep** leaves the device as found. **Put Profile N Back** replaces its settings. An alarm in the profile can act on the signal output at once. Without the window, use `coldplatectl settings-recovery`. |
+| The OCTO has other settings than before | Check pumps and alarms. **Keep** leaves them. **Put Settings Back** writes the last ones. An alarm in them can act on the signal output at once. Without the window, use `coldplatectl settings-recovery`. |
 | Repeated changes | **Service** sets whether to ask, restore or do nothing. Automatic restores can operate the signal output at once. |
 | An alarm may still be off | **Forget** switches an alarm off for a moment. If it stays off, choose **Switch It Back On** or **Leave It Off**, or use `coldplatectl alarm-recovery`. Leaving it off can hide a cooling failure. |
 | Unreadable state | Restore access or a good `state/state.json`, then **Read Again**. |
@@ -194,11 +194,11 @@ edits, an OCTO restart pending saves.
 
 **Testing a data source is live** and can trigger a shutdown. See
 [automation](02_automation-behaviour.md) for profiles, alerts, logs and exports.
-A dash means no value. Zero can be a real reading. Check the cooling if a
+A dash means no value. Zero can be real. Check the cooling if a
 powered fan shows no speed. After every change, check cooling and the affected
 outputs. If a save is uncertain, check the device and choose
 **Read Again** before retrying. **Help → Report a Bug** sends nothing until you
-submit it. Check the text first.
+submit it. Check it first.
 
 ### OCTO
 
@@ -206,14 +206,14 @@ submit it. Check the text first.
   Choosing **Follow** in the window or browser copies limits, even onto a pump.
 - After the OCTO starts, a curve counts as 0 % until its source reaches the
   startup temperature. An output can draw up to 25 W.
-- **Undo** takes back the last setting changed on this fan's page. Any later
-  change on the fan pages ends it.
+- **Undo** on a fan's page takes back its last change.
 - On a power preset an override's input offset also changes the output.
-- A profile also holds calibration, alarms and signal output.
+- A profile holds calibration, alarms and signal output too.
+- Only **Save Device Settings Into This Profile** and copying fans to profiles
+  change stored ones. Loading replaces unsaved changes, **Undo** restores them.
 - Loading a profile through the tray, a rule or a hotkey does not ask about
-  pumps. The event log names them. **Put Profile N Back** does neither. Check
-  for lower power before copying fan settings between profiles. The speed alarm
-  switch stays separate.
+  pumps. The event log names them. Check for lower power before copying fans
+  to profiles. The speed alarm switch stays separate.
 - On firmware 1020 the OCTO's own flow and the Linux reading differ by a factor
   of ten. Which is right is not confirmed. Compare with a known flow before
   setting an alarm.

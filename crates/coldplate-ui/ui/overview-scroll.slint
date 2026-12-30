@@ -1,0 +1,86 @@
+import { Theme, Card } from "theme.slint";
+import { KeyFocus } from "widgets.slint";
+
+export component ScrollStrip inherits Rectangle {
+    in property <bool> down;
+    in property <bool> on-window;
+    in property <length> at;
+    in property <length> shown;
+    in property <length> whole;
+    callback scroll(offset: length);
+
+    property <length> extent: Math.max(1px, root.whole - root.shown);
+    property <length> long: root.down ? root.height : root.width;
+    property <length> thumb-long: Math.max(24px, root.shown / root.whole * root.long);
+    property <length> thumb-at: root.at / root.extent * root.travel;
+    property <length> travel: Math.max(1px, root.long - root.thumb-long);
+    property <length> step: 40px;
+    background: root.on-window ? Theme.field : Card.field;
+
+    function scroll-to(offset: length) {
+        root.scroll(clamp(offset, 0px, root.extent));
+    }
+
+    accessible-role: slider;
+    accessible-label: root.down ? @tr("Scroll vertically") : @tr("Scroll horizontally");
+    accessible-value: round(root.at / 1px);
+    accessible-value-minimum: 0;
+    accessible-value-maximum: root.extent / 1px;
+    accessible-value-step: root.step / 1px;
+    accessible-action-increment => {
+        root.scroll-to(root.at + root.step);
+    }
+    accessible-action-decrement => {
+        root.scroll-to(root.at - root.step);
+    }
+
+    Rectangle {
+        x: root.down ? (parent.width - self.width) / 2 : root.thumb-at;
+        y: root.down ? root.thumb-at : (parent.height - self.height) / 2;
+        width: root.down ? 10px : root.thumb-long;
+        height: root.down ? root.thumb-long : 10px;
+        border-radius: 5px;
+        background: touch.dragging || touch.has-hover || scroll-keys.keyboard ? (root.on-window ? Theme.control-hover : Card.handle-hover) : root.on-window ? Theme.control : Card.track;
+    }
+
+    touch := TouchArea {
+        property <bool> dragging;
+        property <length> start;
+        property <length> mouse: root.down ? self.mouse-y : self.mouse-x;
+        property <length> pressed-at: root.down ? self.pressed-y : self.pressed-x;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                scroll-keys.focus();
+                self.start = root.at;
+                self.dragging = self.mouse >= root.thumb-at && self.mouse <= root.thumb-at + root.thumb-long;
+                if !self.dragging {
+                    root.scroll-to(self.start + (self.mouse < root.thumb-at ? -root.long : root.long));
+                }
+            } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                self.dragging = false;
+            }
+        }
+        moved => {
+            if self.pressed && self.dragging {
+                root.scroll-to(self.start + (self.mouse - self.pressed-at) / root.travel * root.extent);
+            }
+        }
+    }
+
+    scroll-keys := KeyFocus {
+        arrows: true;
+        list-order: root.down;
+        ends: true;
+        on-card: !root.on-window;
+        ring-gap: -2px;
+        step(by) => {
+            root.scroll-to(root.at + by * root.step);
+        }
+        page(by) => {
+            root.scroll-to(root.at - by * root.long);
+        }
+        end(last) => {
+            root.scroll-to(last ? root.extent : 0px);
+        }
+    }
+}

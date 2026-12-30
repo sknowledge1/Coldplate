@@ -333,11 +333,27 @@ def editing(visit):
     visit.becomes("a sensor takes a name", "S.topics.sensors.sensors[0].name === 'Loop'")
     visit.back("S.topics.sensors.sensors[0].name === 'Water Temperature'")
     visit.view("#/profiles")
-    page.tap(".pair:nth-of-type(3) .ed")
+    page.tap(".pair:nth-child(3 of .pair) .ed")
     visit.type('.more input[aria-label="Name"]', "Night")
     visit.becomes("a device profile takes a name", "S.topics.profiles.profiles[2].name === 'Night'")
     visit.type('.more input[aria-label="Name"]', "")
     visit.becomes("and gets its own back", "S.topics.profiles.profiles[2].own_name === ''")
+    active = "S.topics.profiles.active"
+    visit.view("#/fans")
+    kept = visit.topic("fans.fans[3].power")
+    visit.pull(visit.fan("octo/4"), 0.2)
+    visit.becomes("a change leaves the device profile as it is", f"{OCTO}[3].power !== {kept} && S.topics.profiles.modified")
+    unsaved = visit.topic("fans.fans[3].power")
+    visit.view("#/profiles")
+    visit.becomes("and the page says so", "document.querySelector('#app').textContent.includes('differ from profile 2')")
+    visit.still("the active profile loads nothing", "fans.fans[3].power", lambda: page.tap(".pair:nth-child(2 of .pair) .sr"))
+    page.tap(".pair:nth-child(3 of .pair) .sr")
+    visit.agree("a device profile that slows the pump asks first", "profiles.active")
+    visit.becomes("the switch names what it replaced", f"{active} === 3 && S.topics.profiles.replaced === 2 && document.querySelector('[role=status].ask button')")
+    page.tap("[role=status].ask button")
+    visit.becomes("Undo brings the unsaved change back", f"{active} === 2 && {OCTO}[3].power === {unsaved} && !S.topics.profiles.replaced")
+    page.js("[...document.querySelectorAll('#app button')].filter((one) => one.textContent.trim() === 'Save Device Settings Into This Profile')[0].click()")
+    visit.becomes("saving ends the difference", "!S.topics.profiles.modified")
 
 
 def keyboard(visit):

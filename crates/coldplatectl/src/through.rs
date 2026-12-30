@@ -275,9 +275,19 @@ impl<R: BufRead, W: io::Write> Service<R, W> {
     pub(crate) fn ask(&mut self, request: &Request) -> CommandResult {
         write_message(&mut self.writer, request)?;
         let until = Instant::now() + SERVICE_TIMEOUT;
+        let mut asked = None;
         loop {
             match self.next(until)? {
-                Event::Done => return Ok(()),
+                Event::ProfileAlarms { risks, .. } => asked = Some(risks.join("\n")),
+                Event::Done => {
+                    return asked.map_or(Ok(()), |risks| {
+                        Err(format!(
+                            "nothing was written, the Coldplate service asks first:\n{risks}\n\
+                             Review it again, or answer in the window or on the web page."
+                        )
+                        .into())
+                    });
+                }
                 Event::Failed { message } => return Err(refusal(&message)),
                 _ => {}
             }
@@ -724,6 +734,34 @@ mod tests {
             writer: Vec::new(),
         };
         assert!(service.current_octo().is_err());
+    }
+
+    #[test]
+    fn a_question_from_the_service_is_no_success() {
+        let ask = |events: &[Event]| {
+            let mut answers = Vec::new();
+            for event in events {
+                write_message(&mut answers, event).unwrap();
+            }
+            let mut service = Service {
+                reader: Cursor::new(answers),
+                writer: Vec::new(),
+            };
+            let request = Request::SwitchProfile {
+                profile: 1,
+                alarm_now: false,
+                put_back: None,
+            };
+            service.ask(&request).map_err(|error| error.to_string())
+        };
+        assert_eq!(ask(&[Event::Done]), Ok(()));
+        let question = Event::ProfileAlarms {
+            profile: 1,
+            risks: vec!["Pump: can go down to 60 %".into()],
+        };
+        let refused = ask(&[question, Event::Done]).unwrap_err();
+        assert!(refused.contains("nothing was written"), "{refused}");
+        assert!(refused.contains("Pump: can go down to 60 %"), "{refused}");
     }
 }
 
