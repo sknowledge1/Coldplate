@@ -480,9 +480,12 @@ impl Target {
             }
             ExportFormat::Csv => {
                 let mut heading = String::from("time");
-                for (_, name, _, unit) in &rows {
+                let names = rows
+                    .iter()
+                    .map(|(_, name, _, unit)| logfile::csv_column(name, unit));
+                for name in logfile::unique_columns(names) {
                     heading.push(',');
-                    heading.push_str(&quoted(&logfile::csv_column(name, unit)));
+                    heading.push_str(&quoted(&name));
                 }
                 let mut row = time.to_string();
                 for (_, _, value, _) in &rows {
