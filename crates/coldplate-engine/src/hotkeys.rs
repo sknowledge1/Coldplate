@@ -162,6 +162,12 @@ pub fn trigger(keys: &str) -> String {
             "DOWN" => "Down",
             "PAUSE" => "Pause",
             "PRINT" => "Print",
+            "KP_MULTIPLY" => "KP_Multiply",
+            "KP_ADD" => "KP_Add",
+            "KP_SEPARATOR" => "KP_Separator",
+            "KP_SUBTRACT" => "KP_Subtract",
+            "KP_DECIMAL" => "KP_Decimal",
+            "KP_DIVIDE" => "KP_Divide",
             _ => key,
         }
         .to_string(),
@@ -605,5 +611,25 @@ impl Worker {
             )));
         }
         (self.report)(Report::Bound(all_taken));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::trigger;
+
+    #[test]
+    fn the_keys_of_the_number_pad_get_the_names_the_desktop_knows() {
+        for (stored, asked) in [
+            ("KP_MULTIPLY", "KP_Multiply"),
+            ("KP_ADD", "KP_Add"),
+            ("KP_SEPARATOR", "KP_Separator"),
+            ("KP_SUBTRACT", "KP_Subtract"),
+            ("KP_DECIMAL", "KP_Decimal"),
+            ("KP_DIVIDE", "KP_Divide"),
+            ("KP_7", "KP_7"),
+        ] {
+            assert_eq!(trigger(&format!("SUPER+{stored}")), format!("LOGO+{asked}"));
+        }
     }
 }

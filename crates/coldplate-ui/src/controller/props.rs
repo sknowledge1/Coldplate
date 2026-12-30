@@ -19,14 +19,6 @@ pub fn heading_row(label: &str) -> PropRow {
     }
 }
 
-pub fn marked_heading_row(label: &str, holds: bool) -> PropRow {
-    PropRow {
-        on: true,
-        choice: i32::from(holds),
-        ..heading_row(label)
-    }
-}
-
 pub fn number_row(
     key: &str,
     label: &str,
@@ -114,6 +106,42 @@ pub fn source_row(key: &str, name: &str, place: &str, missing: bool, removable: 
         on: missing,
         refuse: !removable,
         ..text_row(key, name, place)
+    }
+}
+
+pub fn read_row(key: &str, name: &str, place: &str, reading: Option<String>) -> PropRow {
+    PropRow {
+        help: reading.as_deref().unwrap_or_default().into(),
+        ..source_row(key, name, place, reading.is_none(), false)
+    }
+}
+
+pub fn add_row(key: &str, label: &str, button: &str, opens: &str) -> PropRow {
+    PropRow {
+        kind: 19,
+        help: opens.into(),
+        ..text_row(key, label, button)
+    }
+}
+
+pub fn clock_row(key: &str, label: &str, seconds: u32) -> PropRow {
+    let (hours, minutes) = (seconds / 3600, seconds / 60 % 60);
+    PropRow {
+        kind: 20,
+        number: seconds as i32,
+        ..text_row(
+            key,
+            label,
+            &format!("{hours:02}:{minutes:02}:{:02}", seconds % 60),
+        )
+    }
+}
+
+pub fn days_row(key: &str, label: &str, names: &[&str], days: u8) -> PropRow {
+    PropRow {
+        kind: 21,
+        number: i32::from(days),
+        ..choice_row(key, label, names, 0)
     }
 }
 
@@ -285,7 +313,7 @@ pub fn value_row(key: &str, label: &str, name: &str) -> PropRow {
 
 pub fn linked_row(key: &str, label: &str, path: &str, remove: &str) -> PropRow {
     PropRow {
-        kind: 19,
+        kind: 22,
         choices: choices(&[remove]),
         ..value_row(key, label, path)
     }

@@ -17,7 +17,7 @@ WINDOW = {"coldplate-ui", "coldplate-views"}
 WINDOW_GIB = 13
 OTHER_GIB = 4
 RESERVE_GIB = 2
-NO_BUILD = {"about", "deny", "fetch", "metadata", "tree", "update"}
+NO_BUILD = {"--list", "about", "deny", "fetch", "metadata", "tree", "update"}
 SMALL = NO_BUILD | {"fuzz"}
 CHECKED = {"b", "build", "c", "check", "clippy"}
 LAYER = """mount -o remount,bind,ro=recursive / && mount -t tmpfs tmpfs /mnt && mkdir /mnt/changes /mnt/work &&
@@ -391,12 +391,25 @@ def try_slot(directory, cost, maximum, admit, ticket=None, *, sampled_at=None):
         return slot, held, ahead
 
 
+def timed_cargo(start):
+    # tools/dev runs timeout inside the container, after taking a turn.
+    if len(start) < 3 or not start[-2].isdecimal():
+        return start
+    if start[-3] == "timeout":
+        return [*start[:-3], "cargo"]
+    flag, _, seconds = start[-3].partition("=")
+    if len(start) >= 4 and start[-4] == "timeout" and flag == "--kill-after" and seconds.isdecimal():
+        return [*start[:-4], "cargo"]
+    return start
+
+
 def build_folder(root, command):
     start, rest = split_cargo(command)
     if not rest or rest[0] not in CHECKED | {"test", "t"}:
         return None
     if start[-1] != "cargo" or os.getenv("CARGO_BUILD_TARGET"):
         return None
+    start = timed_cargo(start)
     if start != ["cargo"] and (len(start) < 3 or start[-3] != "_" or Path(start[-2]).resolve() != root):
         return None
     flags = rest[:rest.index("--")] if "--" in rest else rest
@@ -568,6 +581,14 @@ def folder_test(directory):
         for words in ("build", "check", "clippy -- -D warnings", "test --no-run"):
             if build_folder(directory, ["_", str(directory), "cargo", *words.split()]) != own:
                 raise SystemExit(f"lost shared build folder for {words}")
+        for options in ([], ["--kill-after=10"]):
+            timed = ["_", str(directory), "timeout", *options, "900", *build]
+            if build_folder(directory, timed) != own:
+                raise SystemExit("a timed build bypassed its shared folder")
+            if build_folder(directory, [*timed, "--target-dir", "elsewhere"]) is not None:
+                raise SystemExit("a timed build with its own target took the shared folder")
+        if build_folder(directory, ["_", str(directory), "env", "900", *build]) is not None:
+            raise SystemExit("treated another wrapper as timeout")
     line = folder_line(directory, own)
     with folder_turn(directory, own), folder_turn(directory, other):
         second = join_queue(line, 1, 0, 1)
@@ -756,6 +777,11 @@ def self_test():
             raise SystemExit(f"wrong turn for {cost} GiB with {room} GiB, {held} held, {ahead} ahead")
     with TemporaryDirectory() as root, ExitStack() as stack:
         directory = Path(root).resolve()
+        # Preparing licence notices lists installed commands without compiling.
+        # Listing tests still builds them. Only the former can run without locks.
+        probe = [sys.executable, "-B", __file__, directory / "missing", "true", "cargo"]
+        if not succeeds([*probe, "--list"]) or succeeds([*probe, "test", "--", "--list"]):
+            raise SystemExit("wrong queue choice for listing Cargo commands or tests")
         package_test(directory)
         adaptive_test(directory)
         folder_test(directory)

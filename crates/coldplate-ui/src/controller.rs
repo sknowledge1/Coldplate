@@ -900,7 +900,6 @@ impl Controller {
             .set_port(id, port, &text));
         connect!(c, play, on_set_block_setting, |this, key, value| this
             .set_block_setting(&key, &value));
-        connect!(c, play, on_pick, |this, id| this.pick(&id));
         connect!(c, play, on_profile_selected, |this| this
             .refresh_profiles_page());
         connect!(c, play, on_switch_global, |this, profile| this
@@ -911,6 +910,14 @@ impl Controller {
             .set_rule_setting(&key, &value));
         connect!(c, play, on_set_hotkey_setting, |this, key, value| this
             .set_hotkey_setting(&key, &value));
+        connect!(c, play, on_list_deeds, |this, for_hotkey| this
+            .list_deeds(for_hotkey));
+        connect!(c, play, on_open_hotkey, |this, index| this
+            .open_hotkey(index));
+        connect!(c, play, on_set_hotkey_form, |this, key, value| this
+            .set_hotkey_form(&key, &value));
+        connect!(c, play, on_keep_hotkey, |this| this.keep_hotkey());
+        connect!(c, play, on_leave_hotkey, |this| this.leave_hotkey());
         connect!(c, play, on_set_app_setting, |this, key, value| this
             .set_app_setting(&key, &value));
         connect!(c, app, on_move_device, |this, place, by| this
@@ -3174,6 +3181,7 @@ impl Controller {
         self.refresh_curve_now();
         self.refresh_history();
         self.refresh_play();
+        self.refresh_rule_readings();
         self.refresh_rows();
         self.refresh_quick_view();
         self.refresh_elements();

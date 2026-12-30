@@ -7,9 +7,10 @@ Coldplate read two 6 PRO: #13 (firmware 2009, poweradjust 3 on aquabus) and
 [#144](https://github.com/sknowledge1/Coldplate/issues/144) (2104, QUADRO). It
 wrote to one real aquaero, a 6 PRO on 2104:
 [software sensor values](#tried-on-a-real-aquaero),
-[their timeout and fallback](#writing-and-saving) and, in an earlier build, the
+[their timeout and fallback](#writing-and-saving), by its owner's report
+[curve points](../../TESTED.md#aquaero-5-and-6) and, in an earlier build, the
 [speed command](#report-0x06-commands), without effect. Every other write was
-tried on simulated devices only.
+only simulated.
 
 ## Sources
 
@@ -213,8 +214,9 @@ K and #144 show feature `0x0B` as step 1, then `06 00 02 00 00 00 00` as step 2,
 the likely save. **Coldplate sends step 1 alone.** On one 6 PRO with 2104
 ([#192](#tried-on-a-real-aquaero)) the timeout and fallback of software sensor 8
 read back and survived a system restart, and the timeouts of sensors 1 and 2 went
-from 300 to 60 s. **Open:** every other field (simulated only), other firmware, an
-aquaero 5, and any field after a loss of power.
+from 300 to 60 s. **Open:** [curve points](../../TESTED.md#aquaero-5-and-6) after a
+restart, all other fields (simulated only), other firmware, an aquaero 5 and
+power loss.
 
 - [#144 capture](https://github.com/sknowledge1/Coldplate/issues/144#issuecomment-7479332010):
   the Windows software reportedly rewrote settings at startup, changing only the

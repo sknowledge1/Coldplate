@@ -1,0 +1,86 @@
+import { Theme } from "../theme.slint";
+import { FocusRing, ListKeys, TextField } from "../widgets.slint";
+import { SidePanel } from "../side-panel.slint";
+import { Play } from "../state.slint";
+
+export component ProgramPanel inherits SidePanel {
+    in property <bool> typing;
+    callback chosen(program: string);
+    // i18n: the heading of a list of the programs that run now
+    title: @tr("Choose a Program");
+    function pick(index: int) {
+        root.chosen(Play.programs[index]);
+        root.back();
+    }
+    property <string> written;
+    // i18n: a screen reader's name for the tick that takes a program name typed by hand
+    keep-label: root.typing ? @tr("Use This Program") : "";
+    keep-ready: root.written != "";
+    keep => {
+        if root.written != "" {
+            root.chosen(root.written);
+            root.back();
+        }
+    }
+    if root.typing: Rectangle {
+        height: 44px;
+        TextField {
+            x: 12px;
+            y: 12px;
+            width: parent.width - 24px;
+            // i18n: a field for the name of a program that is not in the list of running programs
+            label: @tr("Name of another program");
+            live: true;
+            edited(text) => { root.written = text; }
+            accepted => { root.keep(); }
+            if root.written == "": Text {
+                x: 6px;
+                width: parent.width - 12px;
+                height: parent.height;
+                text: @tr("Name of another program");
+                font-size: 12px;
+                color: Theme.text-dim;
+                vertical-alignment: center;
+                overflow: elide;
+                accessible-role: none;
+            }
+        }
+    }
+    Rectangle {
+        vertical-stretch: 1;
+        accessible-role: list;
+        accessible-label: root.title;
+        accessible-delegate-focus: Math.max(0, program-keys.cursor);
+        program-list := Flickable {
+            interactive: false;
+            content-height: Play.programs.length * 26px;
+            for program[index] in Play.programs: Rectangle {
+                y: index * 26px;
+                height: 26px;
+                background: program-touch.has-hover ? Theme.row-hover : transparent;
+                accessible-role: list-item;
+                accessible-label: program;
+                accessible-action-default => { root.pick(index); }
+                Text {
+                    x: 14px;
+                    width: parent.width - 28px;
+                    text: program;
+                    font-size: 12px;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+                program-touch := TouchArea { clicked => { root.pick(index); } }
+                if program-keys.keyboard && index == program-keys.cursor: FocusRing { gap: -2px; }
+            }
+        }
+        program-keys := ListKeys {
+            count: Play.programs.length;
+            row-height: 26px;
+            view-height: program-list.height;
+            viewport-y <=> program-list.content-y;
+            chosen(index) => { root.pick(index); }
+        }
+    }
+}
