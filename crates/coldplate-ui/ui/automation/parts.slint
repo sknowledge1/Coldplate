@@ -243,3 +243,83 @@ export component TitleAdd inherits Rectangle {
         activate => { root.clicked(); }
     }
 }
+
+export component EntryMenu inherits Rectangle {
+    in property <string> label;
+    in property <[string]> entries;
+    in property <int> off: -1;
+    callback chosen(index: int);
+    property <length> at-x;
+    property <length> at-y;
+    property <int> cursor;
+    x: 0px;
+    y: 0px;
+    width: 0px;
+    height: 0px;
+
+    public function open(x: length, y: length) {
+        root.at-x = x;
+        root.at-y = y;
+        root.cursor = 0;
+        list.show();
+    }
+    function pick(index: int) {
+        if index != root.off {
+            list.close();
+            root.chosen(index);
+        }
+    }
+
+    list := PopupWindow {
+        x: root.at-x;
+        y: root.at-y;
+        width: 230px;
+        height: root.entries.length * 26px + 2px;
+        close-policy: close-on-click-outside;
+        forward-focus: list-keys;
+        Rectangle {
+            background: Theme.popup;
+            border-width: 1px;
+            border-color: Theme.field-border;
+            accessible-role: AccessibleRole.list;
+            accessible-label: root.label;
+            accessible-delegate-focus: Math.max(0, root.cursor);
+            for text[index] in root.entries: Rectangle {
+                x: 1px;
+                y: 1px + index * 26px;
+                width: parent.width - 2px;
+                height: 26px;
+                property <bool> usable: index != root.off;
+                property <bool> lit: self.usable && (touch.has-hover || index == root.cursor);
+                background: self.lit ? Theme.selection : transparent;
+                accessible-role: list-item;
+                accessible-label: text;
+                accessible-enabled: self.usable;
+                accessible-action-default => { root.pick(index); }
+                Text {
+                    x: 10px;
+                    width: parent.width - 16px;
+                    text: text;
+                    font-size: 12px;
+                    color: parent.lit ? Theme.selection-text : parent.usable ? Theme.text : Theme.text-disabled;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+                touch := TouchArea {
+                    changed has-hover => { if self.has-hover { root.cursor = index; } }
+                    clicked => { root.pick(index); }
+                }
+            }
+            list-keys := ListKeys {
+                count: root.entries.length;
+                cursor <=> root.cursor;
+                escapes: true;
+                row-height: 26px;
+                view-height: parent.height;
+                chosen(index) => { root.pick(index); }
+                escape => { list.close(); }
+            }
+        }
+    }
+}

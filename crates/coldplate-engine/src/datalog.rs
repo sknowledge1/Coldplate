@@ -1,3 +1,6 @@
+mod csv;
+pub use csv::csv_time;
+
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -146,8 +149,9 @@ impl LogFiles {
         let mut sums = vec![vec![0f64; steps]; values.len()];
         let mut counts = vec![vec![0u32; steps]; values.len()];
         let mut rows = vec![vec![false; steps]; values.len()];
-
+        let mut statistics = vec![(f64::INFINITY, f64::NEG_INFINITY, 0.0, 0u64); values.len()];
         let end = from.saturating_add(step.saturating_mul(steps as u64));
+
         let files = files_in(&self.dir).unwrap_or_default();
         for (started, path) in &files {
             if !holds_some(*started, from, to) {
@@ -177,13 +181,15 @@ impl LogFiles {
                 let Some(time) = fields.next().and_then(|field| field.parse::<u64>().ok()) else {
                     continue;
                 };
-                if time < from || time >= end {
+                if time < from || (time >= end && time > to) {
                     continue;
                 }
                 let bucket = ((time - from) / step) as usize;
                 if !wanted {
                     for rows in &mut rows {
-                        rows[bucket] = true;
+                        if time < end {
+                            rows[bucket] = true;
+                        }
                     }
                     continue;
                 }
@@ -192,12 +198,23 @@ impl LogFiles {
                     let field = place
                         .and_then(|place| place.checked_sub(1))
                         .and_then(|place| fields.get(place));
-                    if field != Some(&DELETED) {
+                    if time < end && field != Some(&DELETED) {
                         rows[series][bucket] = true;
                     }
                     if let Some(value) = field.and_then(|field| field.parse::<f64>().ok()) {
-                        sums[series][bucket] += value;
-                        counts[series][bucket] += 1;
+                        if time < end {
+                            sums[series][bucket] += value;
+                            counts[series][bucket] += 1;
+                        }
+                        // The source selection includes both endpoints, without bucket padding.
+                        if time > to {
+                            continue;
+                        }
+                        let (min, max, sum, count) = &mut statistics[series];
+                        *min = min.min(value);
+                        *max = max.max(value);
+                        *sum += value;
+                        *count += 1;
                     }
                 }
             }
@@ -217,6 +234,10 @@ impl LogFiles {
                     })
                     .collect(),
                 rows: rows[series].clone(),
+                statistics: {
+                    let (min, max, sum, count) = statistics[series];
+                    (count > 0).then(|| [min, max, sum / count as f64])
+                },
             })
             .collect();
         Some(series)
@@ -328,7 +349,7 @@ impl DataLog {
         for value in values {
             row.push(',');
             if let Some(value) = value {
-                let text = format!("{value:.3}");
+                let text = format!("{value:.5}");
                 row.push_str(text.trim_end_matches('0').trim_end_matches('.'));
             }
         }
@@ -566,5 +587,32 @@ impl DataLog {
             fs::rename(&written, path)?;
         }
         Ok(gone)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn range_statistics_keep_peaks_and_skip_missing_readings() -> io::Result<()> {
+        let folder = tempfile::tempdir()?;
+        let mut log = DataLog::new(folder.path().to_owned());
+        let columns: Vec<_> = (0..44).map(|i| format!("sensor-{i}")).collect();
+        for (time, reading) in [(0, 5.), (2, 20.), (4, 80.), (6, 20.), (8, 200.)] {
+            let mut values = vec![None; columns.len()];
+            values[43] = Some(reading);
+            values[0] = (time != 4).then_some(time as f64);
+            log.record(time, 2, &columns, &values)?;
+        }
+        let series = log
+            .files_to_read()
+            .query(&columns, 2, 6, 1, &AtomicBool::new(false))
+            .ok_or_else(|| io::Error::other("cancelled"))?;
+        assert_eq!(series[43].values, [Some(50.)]);
+        assert_eq!(series[43].statistics, Some([20., 80., 40.]));
+        assert_eq!(series[0].statistics, Some([2., 6., 4.]));
+        assert_eq!(series[1].statistics, None);
+        Ok(())
     }
 }

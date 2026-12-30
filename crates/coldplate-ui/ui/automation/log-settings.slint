@@ -89,9 +89,6 @@ export component LogSettingsPage inherits Rectangle {
         source-panel := SourcePanel {
             room: root.width;
             kind: "log";
-            chosen(id) => {
-                Data.add-logged(id);
-            }
             left => {
                 picker.close();
             }

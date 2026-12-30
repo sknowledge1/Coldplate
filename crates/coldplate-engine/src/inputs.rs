@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use coldplate_ipc::play::InputValue;
+use coldplate_ipc::play::{InputValue, finely, from_fine};
 
 #[derive(Default)]
 pub struct Accepted(BTreeMap<String, f64>);
@@ -10,7 +10,7 @@ impl Accepted {
         let Some(input) = inputs.iter().find(|input| input.id == id && input.active) else {
             return false;
         };
-        let sampled = (input.fitted(value) * 100.0).round() / 100.0;
+        let sampled = from_fine(finely(input.fitted(value)));
         self.0.insert(id.to_string(), sampled) != Some(sampled)
     }
 

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use coldplate_engine::session::{MOST_NAME_LEN, MOST_OF_A_KIND};
 use coldplate_ipc::i18n::{tr, tr_later, tr_static, trc, trf, trn};
 use coldplate_ipc::logfile::{self, LogFile};
 use coldplate_ipc::play::{duration_of, duration_text};
@@ -16,8 +17,8 @@ use serde::{Deserialize, Serialize};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use super::props::{
-    button_row, buttons_row, choice_row, colour_row, heading_row, note_row, number_row, picker_row,
-    refusing, switch_row, text_row,
+    button_row, buttons_row, colour_row, heading_row, note_row, number_row, picker_row, refusing,
+    switch_row, text_row,
 };
 use super::times::time_row;
 use super::{Awaiting, Controller, VISIBLE_SAMPLES, sync, sync_props};
@@ -31,6 +32,7 @@ use crate::{
     AxisTick, ChartData, ChartMark, Data, ItemRow, LogLine, Prim, PropRow, SourceTile, ValueRow,
 };
 
+mod csv;
 mod health;
 
 const EXPORT_NAME: &str = "coldplate-values";
@@ -151,12 +153,14 @@ impl SavedChart {
                     }),
                     colour: look.map(|look| look.colour),
                     fill: look.is_some_and(|look| look.fill),
+                    hidden: false,
                     fill_colour: None,
                     gaps: if self.connect_gaps.unwrap_or(false) {
                         Gaps::Fill
                     } else {
                         Gaps::Hide
                     },
+                    follow_source: super::aquaero::slot(&value).map(|_| true),
                     value,
                 }
             })
@@ -188,6 +192,7 @@ struct Chart {
     marks: Vec<Mark>,
 }
 
+type LogGroup = ((String, u64, u64), Vec<usize>);
 type PageData = (u64, Vec<Option<LogSeries>>);
 
 pub(super) struct DataState {
@@ -199,6 +204,7 @@ pub(super) struct DataState {
     drives: Vec<ValueInfo>,
 
     pub(super) logs: Vec<LogState>,
+    csv: csv::CsvSettings,
     pub(super) exports: Vec<ExportSet>,
     exports_confirmed: Vec<ExportSet>,
     export_problems: BTreeMap<String, String>,
@@ -209,8 +215,10 @@ pub(super) struct DataState {
     view: View,
     canvas: (f32, f32),
     pointer: Option<f64>,
+    legend: Rc<VecModel<LogLine>>,
     figure: Figure,
     source_query: Query,
+    checked_sources: HashSet<(String, String)>,
     held: Option<(Option<u64>, Option<u64>, u64)>,
     held_query: u32,
     deleting: Option<Deletion>,
@@ -359,6 +367,7 @@ impl DataState {
             health: health::Health::default(),
             drives: Vec::new(),
             logs: Vec::new(),
+            csv: csv::CsvSettings::default(),
             exports: Vec::new(),
             exports_confirmed: Vec::new(),
             export_problems: BTreeMap::new(),
@@ -368,8 +377,10 @@ impl DataState {
             view: View::default(),
             canvas: (0.0, 0.0),
             pointer: None,
+            legend: Rc::default(),
             figure: Figure::default(),
             source_query: Query::default(),
+            checked_sources: HashSet::new(),
             held: None,
             held_query: 0,
             deleting: None,
@@ -408,6 +419,7 @@ impl DataState {
         data.set_log_settings(ModelRc::from(state.log_settings.clone()));
         data.set_log_tiles(ModelRc::from(state.log_tiles.clone()));
         data.set_export_settings(ModelRc::from(state.export_settings.clone()));
+        data.set_legend(ModelRc::from(state.legend.clone()));
         data.set_chart_prims(ModelRc::from(state.chart_prims.clone()));
         data.set_marks(ModelRc::from(state.marks_model.clone()));
         data.set_sources(ModelRc::from(state.sources.clone()));
@@ -486,7 +498,7 @@ impl Controller {
         self.window.upgrade()
     }
 
-    fn selected_log(&self) -> Option<usize> {
+    pub(super) fn selected_log(&self) -> Option<usize> {
         let window = self.window.upgrade()?;
         usize::try_from(window.global::<Data>().get_selected_log())
             .ok()
@@ -730,7 +742,8 @@ impl Controller {
         sync(&self.data.chart_ticks, ticks);
     }
 
-    pub(super) fn logs_arrived(&mut self, logs: Vec<LogState>) {
+    pub(super) fn logs_arrived(&mut self, logs: Vec<LogState>, csv: bool) {
+        self.data.csv.available = csv;
         let looked_at = self
             .selected_log()
             .map(|index| self.data.logs[index].log.id.clone());
@@ -751,9 +764,7 @@ impl Controller {
             let Some(log) = self.data.logs.first().map(|state| state.log.id.clone()) else {
                 return;
             };
-            for value in self.values_of(0) {
-                self.add_series(&log, &value, Query::default());
-            }
+            self.add_series(&log, self.values_of(0), Query::default());
             let name = self.data.logs[0].log.name.clone();
             if self.data.charts.iter().all(|saved| saved.name != name) {
                 self.data
@@ -792,11 +803,21 @@ impl Controller {
             })
             .collect();
         sync(&self.data.log_rows, rows);
+        self.refresh_log_settings();
+        self.refresh_rows();
+        self.refresh_lines();
+        self.refresh_sources();
+    }
 
+    fn refresh_log_settings(&self) {
         let mut settings = Vec::new();
         if let Some(index) = self.selected_log() {
             let state = &self.data.logs[index];
             let log = &state.log;
+            if self.data.csv.available && self.data.csv.log.as_ref() == Some(&log.id) {
+                sync_props(&self.data.log_settings, self.data.csv.rows());
+                return;
+            }
             settings.push(text_row("name", &tr("Name"), &log.name));
             settings.push(switch_row("active", &tr("Log data"), log.active));
             settings.push(time_row(
@@ -836,12 +857,18 @@ impl Controller {
                     "Nothing has been logged yet. The service writes the log, also while this window is closed.",
                 ),
             }));
+            let duplicate = button_row("duplicate", &tr("Duplicate Log"));
+            settings.push(if self.data.logs.len() < MOST_OF_A_KIND {
+                duplicate
+            } else {
+                refusing(duplicate)
+            });
             settings.push(button_row("clear", &tr("Empty This Log")));
+            if self.data.csv.available {
+                settings.push(button_row("csv-open", &tr("Export Log as CSV…")));
+            }
         }
         sync_props(&self.data.log_settings, settings);
-        self.refresh_rows();
-        self.refresh_lines();
-        self.refresh_sources();
     }
 
     fn keep_time(&self, log: &LogSet) -> u64 {
@@ -852,7 +879,7 @@ impl Controller {
         }
     }
 
-    fn send_logs(&mut self) {
+    pub(super) fn send_logs(&mut self) {
         let logs = self
             .data
             .logs
@@ -864,21 +891,53 @@ impl Controller {
     }
 
     pub(super) fn add_log(&mut self) {
+        // i18n: the name a new log gets; {0} is a number
+        let name = trf("Log {0}", &[&(self.data.logs.len() + 1)]);
+        self.insert_log(
+            LogSet {
+                name,
+                ..LogSet::default()
+            },
+            None,
+        );
+    }
+
+    fn duplicate_log(&mut self, index: usize) {
+        if self.data.logs.len() >= MOST_OF_A_KIND {
+            return;
+        }
+        let mut copy = self.data.logs[index].log.clone();
+        let keep = self.data.keep_later.get(&copy.id).copied();
+        let names: Vec<_> = self
+            .data
+            .logs
+            .iter()
+            .map(|state| state.log.name.as_str())
+            .collect();
+        // Leave room for the dash and number that distinguish repeated copies.
+        let room = MOST_NAME_LEN - 1 - MOST_OF_A_KIND.to_string().len();
+        // i18n: {0} is the name of the data log being duplicated
+        let name: String = trf("Copy of {0}", &[&copy.name])
+            .chars()
+            .take(room)
+            .collect();
+        copy.name = free_id(name.trim_end(), &names);
+        self.insert_log(copy, keep);
+    }
+
+    fn insert_log(&mut self, mut log: LogSet, keep: Option<u64>) {
         let taken: Vec<&str> = self
             .data
             .logs
             .iter()
             .map(|state| state.log.id.as_str())
             .collect();
-        let id = free_id("log", &taken);
-        // i18n: the name a new log gets; {0} is a number
-        let name = trf("Log {0}", &[&(self.data.logs.len() + 1)]);
+        log.id = free_id("log", &taken);
+        if let Some(keep) = keep {
+            self.data.keep_later.insert(log.id.clone(), keep);
+        }
         self.data.logs.push(LogState {
-            log: LogSet {
-                id,
-                name,
-                ..LogSet::default()
-            },
+            log,
             since: None,
             logged: Vec::new(),
         });
@@ -936,9 +995,16 @@ impl Controller {
     }
 
     pub(super) fn set_log_setting(&mut self, key: &str, text: &str) {
+        if key.starts_with("csv-") {
+            return self.csv_setting(key, text);
+        }
         let Some(index) = self.selected_log() else {
             return;
         };
+        if key == "duplicate" {
+            self.duplicate_log(index);
+            return;
+        }
         let time = match key {
             "interval" => {
                 let (shortest, longest) = LOG_INTERVAL;
@@ -965,7 +1031,7 @@ impl Controller {
         let log = &mut self.data.logs[index].log;
         match key {
             "name" => {
-                let name: String = text.trim().chars().take(60).collect();
+                let name: String = text.trim().chars().take(MOST_NAME_LEN).collect();
                 if name.is_empty() {
                     return;
                 }
@@ -1001,17 +1067,6 @@ impl Controller {
             .unwrap_or_default()
     }
 
-    pub(super) fn add_logged(&mut self, id: &str) {
-        let Some(index) = self.selected_log() else {
-            return;
-        };
-        let values = &mut self.data.logs[index].log.values;
-        if !values.iter().any(|value| value == id) {
-            values.push(id.to_string());
-            self.send_logs();
-        }
-    }
-
     pub(super) fn remove_logged(&mut self, id: &str) {
         let Some(index) = self.selected_log() else {
             return;
@@ -1043,12 +1098,32 @@ impl Controller {
             .map_or_else(String::new, |info| info.title.clone())
     }
 
-    fn series_name(&self, series: &Series) -> String {
-        if series.name.is_empty() {
-            self.title_of(&series.value)
-        } else {
-            series.name.clone()
+    fn series_title<'a>(series: &'a Series, info: Option<&'a ValueInfo>) -> &'a str {
+        if let Some(info) = info
+            && (series.name.is_empty()
+                || series.follow_source.unwrap_or_else(|| {
+                    coldplate_engine::aquaero::was_reading_title(info, &series.name)
+                }))
+        {
+            return &info.title;
         }
+        if series.name.is_empty() {
+            &series.value
+        } else {
+            &series.name
+        }
+    }
+
+    fn series_name(&self, series: &Series) -> String {
+        Self::series_title(series, self.info(&series.value)).to_owned()
+    }
+
+    fn series_label<'a>(
+        &'a self,
+        series: &'a Series,
+        info: Option<&'a ValueInfo>,
+    ) -> logchart::Label<'a> {
+        self.chart_label(&series.value, Self::series_title(series, info), info)
     }
 
     fn chart_label<'a>(
@@ -1126,12 +1201,68 @@ impl Controller {
         self.refresh_sources();
     }
 
+    pub(super) fn check_source(&mut self, index: i32) {
+        let Some(log) = self.selected_log() else {
+            return;
+        };
+        let Some(id) = self.values_of(log).get(index as usize).cloned() else {
+            return;
+        };
+        let key = (self.data.logs[log].log.id.clone(), id);
+        if !self.data.checked_sources.remove(&key) {
+            self.data.checked_sources.insert(key);
+        }
+        self.refresh_sources();
+    }
+
+    pub(super) fn chart_log(&mut self, selected: bool, new: bool) {
+        let Some(log) = self.selected_log() else {
+            return;
+        };
+        let id = self.data.logs[log].log.id.clone();
+        let mut values = self.values_of(log);
+        let query = self.data.source_query;
+        values.retain(|value| {
+            (!selected
+                || self
+                    .data
+                    .checked_sources
+                    .contains(&(id.clone(), value.clone())))
+                && (new
+                    || !self
+                        .data
+                        .chart
+                        .series
+                        .iter()
+                        .any(|line| line.log == id && line.value == *value && line.query == query))
+        });
+        if values.is_empty() {
+            self.problem(&tr(
+                "These values are already on the chart for this time range.",
+            ));
+            return;
+        }
+        if new {
+            self.data.chart = Chart::default();
+            self.data.asked.clear();
+            self.data.read.clear();
+            self.data.view = View::default();
+            self.data.named = false;
+            self.refresh_chart_name();
+        }
+        if self.data.chart.series.is_empty() {
+            self.data.chart.setup.stacked = true;
+            self.data.chart.setup.legend_at.outside = true;
+        }
+        self.add_series(&id, values, query);
+    }
+
     pub(super) fn refresh_sources(&mut self) {
         let Some(window) = self.window.upgrade() else {
             return;
         };
         let data = window.global::<Data>();
-        let rows = self.selected_log().map_or_else(Vec::new, |log| {
+        let rows: Vec<ItemRow> = self.selected_log().map_or_else(Vec::new, |log| {
             self.values_of(log)
                 .iter()
                 .map(|id| {
@@ -1142,44 +1273,46 @@ impl Controller {
                             .and_then(|info| info.path.first())
                             .map_or(id.as_str(), String::as_str)
                             .into(),
-                        active: true,
+                        active: self
+                            .data
+                            .checked_sources
+                            .contains(&(self.data.logs[log].log.id.clone(), id.clone())),
                         icon: SharedString::new(),
                     }
                 })
                 .collect()
         });
+        data.set_any_checked(rows.iter().any(|row| row.active));
         sync(&self.data.sources, rows);
 
         let mut settings = Vec::new();
-        let Some((_, value)) = self.selected_source() else {
-            data.set_selected_source(-1);
-            settings.push(note_row(&tr(
-                "Choose a value of the log on the left: what the log holds of it is shown here, and it can be added to the chart, exported to a file or deleted.",
-            )));
-            sync_props(&self.data.source_settings, settings);
-            return;
-        };
-        let info = self.info(&value);
-        settings.push(heading_row(&self.title_of(&value)));
-        if let Some(device) = info.and_then(|info| info.path.first()) {
-            // i18n: {0} is where a value comes from, such as OCTO or the computer
-            settings.push(note_row(&trf("From: {0}", &[device])));
-        }
-        match self.data.held {
-            None => settings.push(note_row(&tr("Reading the log…"))),
-            Some((Some(first), Some(last), count)) => {
-                // i18n: the first and the last time a value was logged, {0} and {1} dates with a time of day, and how many readings there are
-                settings.push(note_row(&trn(
-                    "Logged from {0} to {1}: {n} reading",
-                    "Logged from {0} to {1}: {n} readings",
-                    count as usize,
-                    &[&time_label(first, true), &time_label(last, true)],
-                )));
+        let selected = self.selected_source();
+        if let Some((_, value)) = &selected {
+            let info = self.info(value);
+            settings.push(heading_row(&self.title_of(value)));
+            if let Some(device) = info.and_then(|info| info.path.first()) {
+                // i18n: {0} is where a value comes from, such as OCTO or the computer
+                settings.push(note_row(&trf("From: {0}", &[device])));
             }
-            Some(_) => settings.push(note_row(&tr("Nothing of it has been logged yet."))),
+            match self.data.held {
+                None => settings.push(note_row(&tr("Reading the log…"))),
+                Some((Some(first), Some(last), count)) => {
+                    // i18n: the first and the last time a value was logged, {0} and {1} dates with a time of day, and how many readings there are
+                    settings.push(note_row(&trn(
+                        "Logged from {0} to {1}: {n} reading",
+                        "Logged from {0} to {1}: {n} readings",
+                        count as usize,
+                        &[&time_label(first, true), &time_label(last, true)],
+                    )));
+                }
+                Some(_) => settings.push(note_row(&tr("Nothing of it has been logged yet."))),
+            }
+        } else {
+            data.set_selected_source(-1);
+            settings.push(note_row(&tr("Tick values to add them together. Select a name to inspect, export or delete its readings.")));
         }
         let between = matches!(self.data.source_query, Query::Between { .. });
-        settings.push(choice_row(
+        settings.push(picker_row(
             "kind",
             // i18n: what stretch of a value is read: the latest data, or between two times
             &tr("Read"),
@@ -1210,21 +1343,21 @@ impl Controller {
                 settings.push(text_row("to", &tr("To"), &moment_text(to)));
             }
         }
-        settings.push(buttons_row(
-            "do",
-            &[
-                tr("Add Data to Chart").as_str(),
-                tr("Export Data").as_str(),
-                tr("Delete Data").as_str(),
-            ],
-        ));
+        if selected.is_some() {
+            settings.push(buttons_row(
+                "do",
+                &[
+                    tr("Add Data to Chart").as_str(),
+                    tr("Export Data").as_str(),
+                    tr("Delete Data").as_str(),
+                ],
+            ));
+        }
         sync_props(&self.data.source_settings, settings);
     }
 
     pub(super) fn set_source_setting(&mut self, key: &str, text: &str) {
-        let Some((log, value)) = self.selected_source() else {
-            return;
-        };
+        let selected = self.selected_source();
         let held = self.data.held.unwrap_or_default();
         let current = self.data.source_query;
         match key {
@@ -1272,9 +1405,11 @@ impl Controller {
                     };
                 }
             }
+            "do" if selected.is_none() => return,
             "do" if text == "0" => {
+                let Some((log, value)) = selected else { return };
                 let id = self.data.logs[log].log.id.clone();
-                self.add_series(&id, &value, current);
+                self.add_series(&id, vec![value], current);
                 return;
             }
             "do" if text == "1" => {
@@ -1284,6 +1419,7 @@ impl Controller {
                 return;
             }
             "do" if text == "2" => {
+                let Some((log, value)) = selected else { return };
                 let (from, to) = self.source_stretch();
                 // i18n: asked before deleting: {0} is the name of a value, {1} and {2} are dates with a time of day
                 let question = trf(
@@ -1338,6 +1474,7 @@ impl Controller {
         let (from, to) = self.source_stretch();
         let (factor, offset) = self.conversions.get(&value).copied().unwrap_or((1.0, 0.0));
         let request = Request::ExportLogData {
+            time: self.data.csv.time,
             log: self.data.logs[log].log.id.clone(),
             value: value.clone(),
             from,
@@ -1416,20 +1553,24 @@ impl Controller {
         self.query_lines(again);
     }
 
-    pub(super) fn add_series(&mut self, log: &str, value: &str, query: Query) {
-        self.data.chart.series.push(Series {
-            log: log.to_string(),
-            value: value.to_string(),
-            name: self.known_title(value),
-            query,
-            ..Series::default()
-        });
-        self.data.read.push(None);
-        let index = self.data.chart.series.len() - 1;
-        if let Some(window) = self.window.upgrade() {
-            window.global::<Data>().set_selected_line(index as i32);
+    fn add_series(&mut self, log: &str, values: Vec<String>, query: Query) {
+        let start = self.data.chart.series.len();
+        for value in values {
+            self.data.chart.series.push(Series {
+                log: log.to_string(),
+                name: self.known_title(&value),
+                follow_source: super::aquaero::slot(&value).map(|_| true),
+                value,
+                query,
+                ..Series::default()
+            });
+            self.data.read.push(None);
         }
-        self.query_lines([index]);
+        let end = self.data.chart.series.len();
+        if let Some(window) = self.window.upgrade() {
+            window.global::<Data>().set_selected_line(end as i32 - 1);
+        }
+        self.query_lines(start..end);
         self.refresh_lines();
     }
 
@@ -1438,7 +1579,7 @@ impl Controller {
         series: &[Series],
         lines: impl IntoIterator<Item = usize>,
         now: u64,
-    ) -> BTreeMap<(String, u64, u64), Vec<usize>> {
+    ) -> Vec<LogGroup> {
         let mut groups: BTreeMap<_, Vec<usize>> = BTreeMap::new();
         for line in lines {
             let Some(series) = series.get(line) else {
@@ -1453,7 +1594,14 @@ impl Controller {
                 .or_default()
                 .push(line);
         }
-        groups
+        // A log can still hold old columns in addition to its 256 current ones.
+        let mut requests = Vec::new();
+        for (key, lines) in groups {
+            for chunk in lines.chunks(256) {
+                requests.push((key.clone(), chunk.to_vec()));
+            }
+        }
+        requests
     }
 
     fn query_lines(&mut self, lines: impl IntoIterator<Item = usize>) {
@@ -1519,6 +1667,14 @@ impl Controller {
     pub(super) fn log_data_arrived(&mut self, query: u32, mut series: Vec<LogSeries>) {
         for one in &mut series {
             if let Some(&(factor, offset)) = self.conversions.get(&one.value) {
+                if let Some(statistics) = &mut one.statistics {
+                    for value in statistics.iter_mut() {
+                        *value = *value * factor + offset;
+                    }
+                    if factor < 0.0 {
+                        statistics.swap(0, 1);
+                    }
+                }
                 for value in one.values.iter_mut().flatten() {
                     *value = (f64::from(*value) * factor + offset) as f32;
                 }
@@ -1620,6 +1776,7 @@ impl Controller {
             .series
             .iter()
             .enumerate()
+            .filter(|(_, series)| !series.hidden)
             .map(|(index, series)| {
                 let info = self.info(&series.value);
                 let state = self.log_named(&series.log);
@@ -1631,7 +1788,7 @@ impl Controller {
                 }));
                 Line {
                     series,
-                    label: self.chart_label(&series.value, &series.name, info),
+                    label: self.series_label(series, info),
                     data: read.get(index).and_then(Option::as_ref),
                     unit: info.map_or("", |info| info.unit),
                     decimals: info.map_or(2, |info| info.decimals),
@@ -1687,13 +1844,27 @@ impl Controller {
         data.set_plot_y(y);
         data.set_plot_width(w);
         data.set_plot_height(h);
+        let (x, y, w, h) = figure.legend;
+        data.set_legend_x(x);
+        data.set_legend_y(y);
+        data.set_legend_width(w);
+        data.set_legend_height(h);
         let series = &self.data.chart.series;
         let empty = if series.is_empty() {
             tr("Choose a value under Data Sources and add it to the chart.")
-        } else if self.data.read.iter().all(|read| {
-            read.as_ref()
-                .is_some_and(|read| read.values.iter().all(Option::is_none))
-        }) {
+        } else if series.iter().all(|line| line.hidden) {
+            tr("All series are hidden. Show a series under Data Series.")
+        } else if self
+            .data
+            .read
+            .iter()
+            .zip(series)
+            .filter(|(_, line)| !line.hidden)
+            .all(|(read, _)| {
+                read.as_ref()
+                    .is_some_and(|read| read.values.iter().all(Option::is_none))
+            })
+        {
             tr("Nothing was logged in this stretch.")
         } else {
             String::new()
@@ -1722,6 +1893,7 @@ impl Controller {
             .collect();
         sync(&self.data.marks_model, marks);
         self.data.figure = figure;
+        self.refresh_legend();
 
         let lines = series
             .iter()
@@ -1731,8 +1903,10 @@ impl Controller {
                     .log_named(&series.log)
                     .map_or(series.log.as_str(), |state| state.log.name.as_str());
                 LogLine {
+                    statistics: self.range_statistics(index, series).into(),
+                    shown: !series.hidden,
                     name: self
-                        .chart_label(&series.value, &series.name, self.info(&series.value))
+                        .series_label(series, self.info(&series.value))
                         .text()
                         .into(),
                     // i18n: where a series of a chart comes from and what it reads: {0} is a log, {1} a value, {2} a stretch of time
@@ -1800,6 +1974,31 @@ impl Controller {
         }
         sync_props(&self.data.line_settings, settings);
         self.refresh_setup();
+    }
+
+    fn range_statistics(&self, index: usize, line: &Series) -> String {
+        let range = query_text(line.query);
+        let Some([min, max, mean]) = self
+            .data
+            .read
+            .get(index)
+            .and_then(|read| read.as_ref()?.statistics)
+        else {
+            return trf("{0} · No statistics available", &[&range]);
+        };
+        let info = self.info(&line.value);
+        let format = |value| {
+            logchart::with_unit(
+                value,
+                info.map_or(2, |i| i.decimals),
+                info.map_or("", |i| i.unit),
+            )
+        };
+        // i18n: {0} is the series' time range, followed by statistics of the original readings
+        trf(
+            "{0} · Minimum {1} · Maximum {2} · Average {3}",
+            &[&range, &format(min), &format(max), &format(mean)],
+        )
     }
 
     fn value_axes(&self) -> Vec<(String, String)> {
@@ -1886,6 +2085,7 @@ impl Controller {
         match tab {
             0 => {
                 rows.push(text_row("title", &tr("Chart title"), &setup.title));
+                rows.push(switch_row("stacked", &tr("Stack by unit"), setup.stacked));
                 rows.push(switch_row("legend", &tr("Show legend"), setup.legend));
                 let places: Vec<&str> = (0..logchart::LEGEND_PLACES.len())
                     .map(logchart::legend_place_name)
@@ -1897,6 +2097,16 @@ impl Controller {
                     &places,
                     setup.legend_at.place(),
                 ));
+                rows.push(refusing(number_row(
+                    "legend-width",
+                    // i18n: width of the chart legend in logical pixels
+                    &tr("Legend width (0 for auto)"),
+                    f64::from(setup.legend_width),
+                    1,
+                    0,
+                    (0.0, 600.0),
+                )));
+                rows.push(self.data.csv.time_row());
             }
             1 => axis_rows(&mut rows, &setup.time_axis, None),
             tab => {
@@ -1908,6 +2118,9 @@ impl Controller {
     }
 
     pub(super) fn set_setup_setting(&mut self, key: &str, text: &str) {
+        if key == "csv-time" {
+            return self.csv_setting(key, text);
+        }
         let tab = self
             .window
             .upgrade()
@@ -1924,6 +2137,12 @@ impl Controller {
             0 => {
                 match key {
                     "title" => setup.title = text.trim().chars().take(120).collect(),
+                    "stacked" => setup.stacked = text == "1",
+                    "legend-width" => {
+                        if let Ok(width) = text.parse::<u16>() {
+                            setup.legend_width = width.min(600);
+                        }
+                    }
                     "legend" => setup.legend = text == "1",
                     "legend-at" => {
                         if let Some(at) = text
@@ -1953,7 +2172,9 @@ impl Controller {
             "auto" => {
                 axis.auto = text == "1";
                 if !axis.auto
-                    && let Some(drawn) = self.data.figure.axes.get(tab - 2)
+                    && let Some((kind, _)) = axes.get(tab.wrapping_sub(2))
+                    && let Some(drawn) =
+                        self.data.figure.axes.iter().find(|axis| axis.unit == *kind)
                 {
                     (axis.low, axis.high) = (drawn.low, drawn.high);
                 }
@@ -1994,7 +2215,10 @@ impl Controller {
         match key {
             "name" => {
                 let name: String = text.trim().chars().take(60).collect();
-                if !name.is_empty() {
+                if super::aquaero::slot(&series.value).is_some() {
+                    series.follow_source = Some(name.is_empty());
+                    series.name = name;
+                } else if !name.is_empty() {
                     series.name = name;
                 }
             }
@@ -2019,6 +2243,13 @@ impl Controller {
             _ => {}
         }
         self.refresh_lines();
+    }
+
+    pub(super) fn toggle_line(&mut self, index: i32) {
+        if let Some(line) = self.data.chart.series.get_mut(index as usize) {
+            line.hidden = !line.hidden;
+            self.refresh_lines();
+        }
     }
 
     pub(super) fn remove_line(&mut self, index: i32) {
@@ -2051,6 +2282,9 @@ impl Controller {
             .iter()
             .enumerate()
             .filter_map(|(place, axis)| {
+                if self.data.chart.setup.stacked && figure.axes.len() > 1 {
+                    return Some((axis.unit.clone(), (axis.low, axis.high)));
+                }
                 let low = figure.value_at(place, bottom)?;
                 let high = figure.value_at(place, top)?;
                 (high > low).then(|| (axis.unit.clone(), (low, high)))
@@ -2096,11 +2330,47 @@ impl Controller {
         self.refresh_lines();
     }
 
+    fn refresh_legend(&self) {
+        let width = self.data.figure.legend.2;
+        if width == 0.0 {
+            return;
+        }
+        let dark = self.dark();
+        let rows = self
+            .data
+            .chart
+            .series
+            .iter()
+            .enumerate()
+            .filter(|(_, line)| !line.hidden)
+            .map(|(i, line)| {
+                let info = self.info(&line.value);
+                let label = self.series_label(line, info);
+                let reading = self.data.read[i]
+                    .as_ref()
+                    .and_then(|read| logchart::value_at(read, self.data.pointer));
+                let (name, detail) = label.legend(
+                    reading,
+                    info.map_or(2, |i| i.decimals),
+                    info.map_or("", |i| i.unit),
+                    width,
+                );
+                LogLine {
+                    name: name.into(),
+                    detail: detail.into(),
+                    colour: color(self.line_colour(i, line, dark)),
+                    ..LogLine::default()
+                }
+            })
+            .collect();
+        sync(&self.data.legend, rows);
+    }
+
     pub(super) fn pointer_at(&mut self, along: f32) {
         let pointer = (along >= 0.0).then(|| self.data.figure.time_at(f64::from(along)));
         if pointer != self.data.pointer {
             self.data.pointer = pointer;
-            self.refresh_lines();
+            self.refresh_legend();
         }
     }
 
@@ -2111,42 +2381,48 @@ impl Controller {
             .map_or(0, |window| window.global::<Data>().get_tool());
         let figure = &self.data.figure;
         let time = figure.time_at(f64::from(x));
-        let value = figure.value_at(0, f64::from(y));
+        let axis = figure
+            .axes
+            .iter()
+            .rposition(|axis| axis.top > 0.0 && axis.top <= y * figure.plot.3)
+            .unwrap_or(0);
+        let unit = figure.axes.get(axis).map(|axis| axis.unit.clone());
+        let value = figure.value_at(axis, f64::from(y));
         match tool {
-            2 => self.data.chart.marks.push(Mark::Across { level: y, value }),
+            2 => self.data.chart.marks.push(Mark::Across {
+                level: y,
+                value,
+                unit,
+            }),
             3 => self.data.chart.marks.push(Mark::Down { time }),
             4 => self.data.chart.marks.push(Mark::Note {
                 time,
+                unit,
                 level: y,
                 value,
                 // i18n: what a new note on a chart says until it is written over
                 text: tr("Note"),
             }),
             5 => {
-                let (_, _, width, height) = figure.plot;
-                let (from, to) = figure.time;
-                let click = (x * width, y * height);
-                let across = |level: f32, value: Option<f64>| match (value, figure.axes.first()) {
-                    (Some(value), Some(axis)) => {
-                        (1.0 - (value - axis.low) / (axis.high - axis.low)) as f32 * height
-                    }
-                    _ => level * height,
-                };
-                let down = |time: f64| ((time - from) / (to - from)) as f32 * width;
-                let distance = |mark: &Mark| match mark {
-                    Mark::Across { level, value } => (across(*level, *value) - click.1).abs(),
-                    Mark::Down { time } => (down(*time) - click.0).abs(),
-                    Mark::Note {
-                        time, level, value, ..
-                    } => (down(*time) - click.0).hypot(across(*level, *value) - click.1),
-                };
+                let (left, top, width, height) = figure.plot;
                 let nearest = self
                     .data
                     .chart
                     .marks
                     .iter()
+                    .zip(&figure.notes)
                     .enumerate()
-                    .map(|(index, mark)| (index, distance(mark)))
+                    .filter_map(|(index, (mark, position))| {
+                        let (mx, my) = (*position)?;
+                        let dx = mx - left - x * width;
+                        let dy = my - top - y * height;
+                        let distance = match mark {
+                            Mark::Across { .. } => dy.abs(),
+                            Mark::Down { .. } => dx.abs(),
+                            Mark::Note { .. } => dx.hypot(dy),
+                        };
+                        Some((index, distance))
+                    })
                     .min_by(|a, b| a.1.total_cmp(&b.1));
                 if let Some((index, distance)) = nearest
                     && distance < 8.0
@@ -2436,7 +2712,10 @@ impl Controller {
             logfile::csv_column(&self.series_name(series), unit)
         }));
         for (time, values) in rows {
-            let _ = write!(text, "{time}");
+            text.push_str(&coldplate_engine::datalog::csv_time(
+                time,
+                self.data.csv.time,
+            ));
             for value in values {
                 text.push(',');
                 if let Some(value) = value {

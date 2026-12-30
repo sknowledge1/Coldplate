@@ -61,9 +61,9 @@ pub use asks::{Ask, Asked};
 
 pub const EXPORT_THREAD: &str = "coldplate-export";
 pub const LOG_READ_THREAD: &str = "coldplate-log-read";
-const MOST_VALUES: usize = 256;
-const MOST_OF_A_KIND: usize = 64;
-const MOST_NAME_LEN: usize = 60;
+pub const MOST_VALUES: usize = 256;
+pub const MOST_OF_A_KIND: usize = 64;
+pub const MOST_NAME_LEN: usize = 60;
 const MOST_CONTROLS: usize = 16;
 const MOST_DEEDS: usize = 16;
 const SHUTDOWN_GUARD: u64 = 600;
@@ -100,6 +100,12 @@ pub trait Port {
     fn holders(&mut self) -> Vec<String> {
         Vec::new()
     }
+}
+
+#[derive(Clone, Copy, Default)]
+struct SentUnit {
+    sent: Option<(Unit, Instant)>,
+    held: Option<Unit>,
 }
 
 struct Device {
@@ -182,6 +188,7 @@ pub struct Session {
     listening: OctoChecks,
     overrides_held_noted: bool,
     sent_software: [bool; SoftwareSensor::COUNT],
+    sent_units: [SentUnit; SoftwareSensor::COUNT],
     looped: BTreeSet<String>,
     not_taken: [u8; SoftwareSensor::COUNT],
     not_taken_noted: bool,
@@ -200,6 +207,7 @@ pub struct Session {
     automatic: exports::Automatic,
     runtime: Runtime,
     input_values: Vec<f64>,
+    fine_inputs: BTreeMap<String, i64>,
     virtual_last: Vec<Option<i64>>,
     reading: (Option<Status>, Vec<Option<i64>>),
     active_profile: u8,
@@ -498,6 +506,7 @@ impl Session {
             listening: OctoChecks::default(),
             overrides_held_noted: false,
             sent_software: [false; SoftwareSensor::COUNT],
+            sent_units: Default::default(),
             looped: BTreeSet::new(),
             not_taken: [0; SoftwareSensor::COUNT],
             not_taken_noted: false,
@@ -528,6 +537,7 @@ impl Session {
             prune_at: 0,
             automatic: exports::Automatic::default(),
             input_values: start.input_values,
+            fine_inputs: BTreeMap::new(),
             active_profile: start.active_profile,
             pending_profiles: HashSet::new(),
             start_profile: start.start_profile,
@@ -1262,7 +1272,7 @@ impl Session {
                 && input.maximum.is_finite()
                 && input.startup.is_finite()
                 && input.minimum < input.maximum
-                && input.decimals <= 4;
+                && input.decimals <= coldplate_ipc::play::MOST_DECIMALS;
             let controls_ok = input.controls.len() <= MOST_CONTROLS
                 && input.controls.iter().enumerate().all(|(place, control)| {
                     is_id(&control.id)
