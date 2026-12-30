@@ -43,8 +43,6 @@ pub(super) struct Rgbpx {
     lanes: Rc<VecModel<i32>>,
     settings: Rc<VecModel<PropRow>>,
     columns: layout::Columns,
-    waiting: [Option<LedRecord>; LedController::COUNT],
-    profile: i32,
     sources: Rc<VecModel<SourceChoice>>,
     preview: Rc<VecModel<slint::Color>>,
     override_settings: Rc<VecModel<PropRow>>,
@@ -573,20 +571,6 @@ pub(super) fn effect_edits(
     Some(vec![(field, value)])
 }
 
-fn waits_for_source(chosen: Option<&LedRecord>, now: &LedRecord) -> bool {
-    chosen.is_some_and(|chosen| {
-        now.known_effect() == Some(Effect::ColourSwitch)
-            && i32::from(now.source) == LED_SOURCE_NONE
-            && *now
-                == LedRecord {
-                    strip: now.strip,
-                    first_led: now.first_led,
-                    led_count: now.led_count,
-                    ..chosen.clone()
-                }
-    })
-}
-
 impl Controller {
     pub(super) fn rgbpx_record(&self, controller: LedController) -> Option<LedRecord> {
         self.shown
@@ -627,14 +611,6 @@ impl Controller {
             .is_some_and(|controller| !settings.led_record(controller).present())
         {
             self.rgbpx.selected = None;
-        }
-        let profile = settings.get(Setting::ActiveProfile);
-        let switched = std::mem::replace(&mut self.rgbpx.profile, profile) != profile;
-        for controller in LedController::all() {
-            let waiting = &mut self.rgbpx.waiting[controller.index()];
-            if switched || !waits_for_source(waiting.as_ref(), &settings.led_record(controller)) {
-                *waiting = None;
-            }
         }
         let mut bars = Vec::new();
         let mut lanes = vec![0; STRIP_COUNT];
@@ -926,7 +902,7 @@ impl Controller {
             ));
         }
         let (mut main, mut side) = (Vec::new(), Vec::new());
-        let waiting = waits_for_source(self.rgbpx.waiting[controller.index()].as_ref(), &record);
+        let waiting = effect == Effect::ColourSwitch && i32::from(record.source) == LED_SOURCE_NONE;
         if let Some(window) = self.window.upgrade() {
             window
                 .global::<Octo>()
@@ -1357,7 +1333,6 @@ impl Controller {
                 if record.known_effect() != Some(effect) {
                     let fresh = effect.defaults(record.strip, record.first_led, record.led_count);
                     self.write_record(controller, &fresh);
-                    self.rgbpx.waiting[controller.index()] = Some(fresh);
                 }
             }
             "first" => {
@@ -1475,7 +1450,6 @@ impl Controller {
                     record.brightness.to = to;
                 }
                 self.write_record(controller, &record);
-                self.rgbpx.waiting[controller.index()] = (raw == LED_SOURCE_NONE).then_some(record);
             }
             _ => {
                 if let Some(changes) = effect_edits(&record, key, text) {
