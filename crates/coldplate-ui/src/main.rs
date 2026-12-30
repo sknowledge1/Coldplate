@@ -1367,7 +1367,7 @@ fn main() -> Result<(), slint::PlatformError> {
         };
         let put = Rc::new(put);
         if !demo && !choice::held_back() {
-            let saved = controller.borrow().desktop_page();
+            let saved = controller.borrow_mut().desktop_page_at_start();
             if let Some(page) = saved {
                 put(Some(page));
             }

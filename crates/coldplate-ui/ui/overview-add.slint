@@ -1,0 +1,191 @@
+import { Theme } from "theme.slint";
+import { Icon, Icons } from "icons.slint";
+import { FocusRing, ListKeys } from "widgets.slint";
+import { SidePanel } from "side-panel.slint";
+import { SourcePanel } from "source-panel.slint";
+import { Pages } from "state.slint";
+
+struct ElementType {
+    kind: int,
+    name: string,
+    source: string,
+}
+
+component Stroke inherits Path {
+    in property <color> colour: Theme.text;
+    width: 100%;
+    height: 100%;
+    viewbox-width: 160;
+    viewbox-height: 80;
+    fill: transparent;
+    stroke: root.colour;
+    stroke-width: 2px;
+}
+
+component Words inherits Text {
+    font-size: 24px;
+    color: Theme.text;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+    accessible-role: none;
+}
+
+component TypePicture inherits Rectangle {
+    in property <int> kind;
+    width: 160px;
+    height: 80px;
+    if root.kind == 2: Stroke { commands: "M 12 40 L 12 6 M 8 11 L 12 5 L 16 11 M 12 40 L 148 40 M 143 36 L 149 40 L 143 44 M 13 38 C 22 8 40 14 60 16 S 110 8 144 14"; }
+    if root.kind == 2: Stroke { commands: "M 18 76 A 27 27 0 0 1 72 76 M 45 76 L 34 58 M 22 63 L 27 66 M 45 49 L 45 55 M 68 63 L 63 66"; }
+    if root.kind == 2: Stroke {
+        fill: Theme.text;
+        stroke-width: 0px;
+        commands: "M 100 76 L 100 62 L 107 62 L 107 76 Z M 110 76 L 110 54 L 117 54 L 117 76 Z M 120 76 L 120 48 L 127 48 L 127 76 Z M 130 76 L 130 58 L 137 58 L 137 76 Z";
+    }
+    if root.kind == 2: Words {
+        x: 70px;
+        y: 18px;
+        text: "25 °C";
+        font-size: 16px;
+    }
+    if root.kind == 7: Words { text: "25 °C"; font-size: 30px; }
+    if root.kind == 8: Words { text: @tr("Name"); font-size: 30px; }
+    if root.kind == 25: Stroke { commands: "M 12 68 L 12 8 M 8 14 L 12 7 L 16 14 M 12 68 L 148 68 M 143 64 L 149 68 L 143 72 M 14 60 C 26 14 40 18 56 24 S 80 34 90 20 S 120 14 144 14"; }
+    if root.kind == 25: Stroke { commands: "M 14 40 L 36 40 L 36 54 L 62 54 L 62 34 L 92 34 L 92 50 L 118 50 L 118 38 L 144 38"; }
+    if root.kind == 24: Words { x: 6px; width: 74px; text: "</>"; }
+    if root.kind == 24: Stroke { commands: "M 92 34 L 122 34 L 122 64 L 92 64 Z M 76 58 A 14 14 0 1 1 104 58 A 14 14 0 1 1 76 58 Z M 134 10 L 148 34 L 120 34 Z"; }
+    if root.kind == 0: Stroke { stroke-width: 7px; commands: "M 58 66 A 32 32 0 1 1 102 66"; }
+    if root.kind == 0: Words { text: "26"; }
+    if root.kind == 30: Stroke {
+        stroke-width: 5px;
+        commands: "M 44 6 L 44 36 M 44 52 L 44 74 M 80 6 L 80 14 M 80 30 L 80 74 M 116 6 L 116 46 M 116 62 L 116 74";
+    }
+    if root.kind == 30: Stroke {
+        fill: Theme.text;
+        commands: "M 30 39 L 58 39 L 58 49 L 30 49 Z M 66 17 L 94 17 L 94 27 L 66 27 Z M 102 49 L 130 49 L 130 59 L 102 59 Z";
+    }
+    if root.kind == 3: Icon {
+        width: 52px;
+        height: 52px;
+        icon: Icons.fan;
+    }
+    if root.kind == 20: Words { text: "Abc"; font-size: 30px; }
+    if root.kind == 21: Stroke { commands: "M 44 18 L 116 18 L 116 62 L 44 62 Z"; }
+    if root.kind == 22: Stroke { commands: "M 54 40 A 26 26 0 1 1 106 40 A 26 26 0 1 1 54 40 Z"; }
+    if root.kind == 23: Stroke { commands: "M 44 14 L 116 14 L 116 66 L 44 66 Z M 44 58 L 66 36 L 84 54 L 96 42 L 116 60 M 92 28 A 6 6 0 1 1 104 28 A 6 6 0 1 1 92 28 Z"; }
+}
+
+component TypePanel inherits SidePanel {
+    callback chosen(type: ElementType);
+    in property <[ElementType]> types;
+    property <length> pitch: 134px;
+    title: @tr("Choose a Type");
+    forward-focus: tile-keys;
+
+    Rectangle {
+        vertical-stretch: 1;
+        accessible-role: list;
+        accessible-label: root.title;
+        accessible-delegate-focus: Math.max(0, tile-keys.cursor);
+        accessible-item-count: root.types.length;
+
+        tile-flick := Flickable {
+            interactive: false;
+            content-height: Math.ceil(root.types.length / 2) * root.pitch + 12px;
+            for type[index] in root.types: Rectangle {
+                property <length> column: (parent.width - 36px) / 2;
+                x: 12px + Math.mod(index, 2) * (self.column + 12px);
+                y: 12px + Math.floor(index / 2) * root.pitch;
+                width: self.column;
+                height: root.pitch - 8px;
+                accessible-role: list-item;
+                accessible-label: type.name;
+                accessible-item-index: index;
+                accessible-action-default => { root.chosen(type); }
+                Rectangle {
+                    y: 0px;
+                    height: 98px;
+                    border-width: 1px;
+                    border-radius: 3px;
+                    border-color: tile-touch.has-hover ? Theme.accent : Theme.text-dim;
+                    background: tile-touch.has-hover ? Theme.row-hover : transparent;
+                    TypePicture { kind: type.kind; }
+                    if tile-keys.keyboard && index == tile-keys.cursor: FocusRing { }
+                }
+                Text {
+                    y: 102px;
+                    width: parent.width;
+                    text: type.name;
+                    font-size: 12px;
+                    color: Theme.text;
+                    horizontal-alignment: center;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+                tile-touch := TouchArea {
+                    clicked => { root.chosen(type); }
+                }
+            }
+        }
+
+        tile-keys := ListKeys {
+            count: root.types.length;
+            columns: 2;
+            row-height: root.pitch;
+            view-height: tile-flick.height;
+            viewport-y <=> tile-flick.content-y;
+            chosen(index) => { root.chosen(root.types[index]); }
+        }
+    }
+}
+
+export component AddElement inherits Rectangle {
+    in property <length> room;
+    callback left();
+    property <ElementType> type;
+    property <bool> asks-source;
+
+    forward-focus: types;
+
+    types := TypePanel {
+        visible: !root.asks-source;
+        room: root.room;
+        types: [
+            // i18n: a kind of element to put on an overview page: a value with its name, as text, bar, chart or needle dial
+            { kind: 2, name: @tr("Detailed data"), source: "page" },
+            // i18n: a kind of element to put on an overview page: only the number and unit of a value
+            { kind: 7, name: @tr("Single value"), source: "page" },
+            // i18n: a kind of element to put on an overview page: the name of a value
+            { kind: 8, name: @tr("Name"), source: "name" },
+            // i18n: a kind of element to put on an overview page: a chart saved on the "Analyze data" page
+            { kind: 25, name: @tr("Log data chart"), source: "" },
+            // i18n: a kind of element to put on an overview page: a drawing of one's own
+            { kind: 24, name: @tr("User defined"), source: "" },
+            // i18n: a kind of element to put on an overview page: a ring that fills up with a value
+            { kind: 0, name: @tr("Gauge"), source: "page" },
+            // i18n: a kind of element to put on an overview page: a slider, button or switch that sets an input value
+            { kind: 30, name: @tr("Input"), source: "" },
+            { kind: 3, name: @tr("Fan"), source: "fan" },
+            { kind: 20, name: @tr("Text"), source: "" },
+            { kind: 21, name: @tr("Rectangle"), source: "" },
+            { kind: 22, name: @tr("Circle"), source: "" },
+            { kind: 23, name: @tr("Image"), source: "" },
+        ];
+        back => { root.left(); }
+        chosen(type) => {
+            root.type = type;
+            if type.source == "" {
+                Pages.add-element(type.kind, "");
+                root.left();
+            } else {
+                root.asks-source = true;
+            }
+        }
+    }
+    if root.asks-source: SourcePanel {
+        room: root.room;
+        kind: root.type.source;
+        init => { self.focus(); }
+        chosen(id) => { Pages.add-element(root.type.kind, id); }
+        left => { root.left(); }
+    }
+}
