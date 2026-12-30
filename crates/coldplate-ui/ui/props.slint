@@ -480,7 +480,7 @@ export component PropLine inherits Rectangle {
         // i18n: a screen reader's name for the × on a data source or on a row of a table; {} is its name or number
         label: @tr("Remove {}", setting.label);
         takes-focus: true;
-        tip: setting.kind == 17 && setting.refuse ? @tr("A table needs at least two rows.") : self.label;
+        why-off: setting.refuse ? @tr("A table needs at least two rows.") : "";
         enabled: root.enabled && !setting.refuse;
         clicked => {
             root.set(setting.key + "-remove", "");

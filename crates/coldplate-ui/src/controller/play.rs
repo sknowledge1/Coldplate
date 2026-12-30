@@ -1633,11 +1633,14 @@ impl Controller {
         let out = self
             .selected_sensor()
             .filter(|_| !self.editing_actions())
-            .map(|index| self.play.sensors[index].host_id())
-            .and_then(|id| self.info(&format!("host/{id}")));
+            .map(|index| format!("host/{}", self.play.sensors[index].host_id()))
+            .and_then(|id| Some((self.info(&id)?, id)));
+        let plain = |value: Option<f64>| value.map_or_else(|| "- - -".to_string(), number_text);
         let shown = |block: &Block, value: Option<f64>| match &out {
-            Some(info) if block.kind == Kind::Out => self.value_text(info, value),
-            _ => value.map_or_else(|| "- - -".to_string(), number_text),
+            Some((info, id)) if block.kind == Kind::Out => {
+                self.value_text(info, value.map(|value| self.converted(id, value)))
+            }
+            _ => plain(value),
         };
         let mut rows = Vec::new();
         let mut wires = Vec::new();
@@ -1653,7 +1656,12 @@ impl Controller {
                         Input::Fixed(number) => (Some(number), false),
                         Input::From { from } => (value_of(from).map(f64::from), true),
                     };
-                    let mut text = shown(block, value);
+                    // A number typed here is edited as it is stored.
+                    let mut text = if wired {
+                        shown(block, value)
+                    } else {
+                        plain(value)
+                    };
                     if !port.unit.is_empty() {
                         text = format!("{text} {}", port.unit);
                     }

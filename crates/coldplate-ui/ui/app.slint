@@ -332,8 +332,8 @@ export component AppWindow inherits Window {
     property <bool> log-wanted;
     property <length> maintenance-width;
     property <length> add-width;
-    property <bool> switching-profile;
     property <bool> has-switcher: Play.profiles-running && Play.profiles.length > 0;
+    changed has-switcher => { if !root.has-switcher { switcher.close(); } }
     changed page => {
         if root.page != Page.settings { root.log-wanted = false; }
         if root.page != Page.collector { Collector.left(); }
@@ -1041,7 +1041,7 @@ export component AppWindow inherits Window {
                         colour: Play.active-profile > 0 && Play.active-profile <= Play.profiles.length ? Play.profiles[Play.active-profile - 1].colour : Theme.text-dim;
                         hover-colour: self.colour;
                         takes-focus: true;
-                        clicked => { root.switching-profile = true; }
+                        clicked => { switcher.show(); }
                     }
                 }
 
@@ -1503,15 +1503,6 @@ export component AppWindow inherits Window {
                     height: root.height;
                 }
 
-                if root.switching-profile && root.has-switcher: ProfileSwitcher {
-                    x: -parent.absolute-position.x;
-                    y: -parent.absolute-position.y;
-                    width: root.width;
-                    height: root.height;
-                    room: root.width;
-                    back => { root.switching-profile = false; }
-                }
-
                 if Octo.alarm-question != "": DialogKeys {
                     x: -parent.absolute-position.x;
                     y: -parent.absolute-position.y;
@@ -1675,6 +1666,19 @@ export component AppWindow inherits Window {
             }
         }
         KeyReturn { back => { choice-first.show-focus(); } }
+    }
+
+    switcher := PopupWindow {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        close-policy: no-auto-close;
+        forward-focus: switcher-panel;
+        switcher-panel := ProfileSwitcher {
+            room: root.width;
+            back => { switcher.close(); }
+        }
     }
 
     TipLayer { }

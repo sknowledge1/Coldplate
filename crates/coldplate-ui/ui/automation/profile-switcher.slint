@@ -7,7 +7,6 @@ import { Choice, Choices } from "deeds.slint";
 export component ProfileSwitcher inherits SidePanel {
     // i18n: the heading of the panel behind the button that shows the active global profile at the top right
     title: @tr("Global Profiles");
-    init => { self.focus(); }
     Rectangle {
         height: 48px;
         Toggle {
@@ -26,7 +25,7 @@ export component ProfileSwitcher inherits SidePanel {
             y: 0px;
             width: parent.width - 28px;
             height: self.preferred-height;
-            text: @tr("The rules choose the profile while they switch profiles.");
+            text: @tr("Switch this off to choose a profile yourself.");
             font-size: 11px;
             color: Theme.text-dim;
             wrap: word-wrap;

@@ -3,7 +3,7 @@ use coldplate_ipc::graph::Kind;
 /// Lines on a square of 24, drawn beside the formula in a block's heading.
 pub(super) fn glyph(kind: &Kind) -> &'static str {
     match kind {
-        Kind::Comment { .. } => "",
+        Kind::Comment { .. } => "M4 5 L20 5 L20 16 L11 16 L7 20 L7 16 L4 16 Z",
         Kind::Source { .. } => "M9 4 L20 4 L20 20 L9 20 M3 12 L14 12 M10 8 L14 12 L10 16",
         Kind::Constant { .. } => {
             "M4 8 C4.500 5.500 6 5 8 5 L20 5 M9 5 L9 19 M16 5 L16 16 C16 19 18 19.500 20 18"

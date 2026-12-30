@@ -146,6 +146,7 @@ export component Choice inherits Rectangle {
         clicked => { root.pick(); }
     }
     KeyFocus {
+        enabled: root.enabled;
         ring-radius: 4px;
         activate => { root.pick(); }
     }
