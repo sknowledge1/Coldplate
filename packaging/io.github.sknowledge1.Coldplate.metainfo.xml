@@ -120,6 +120,14 @@
     <lang percentage="100">de</lang>
   </languages>
   <releases>
+    <release version="0.11.1" date="2026-12-30" type="development">
+      <description>
+        <p>After you changed the source of a software sensor, a fan that follows it through a virtual sensor could run too slowly or stand still for about 15 seconds. The OCTO can keep the last reading that long, and Coldplate could read it in the wrong unit, for example 1590 rpm as 15.9 °C. The reading now keeps its own unit, and one that does not fit the new source counts as missing. Versions 0.1.0 to 0.11.0 have this fault. It was shown in 0.11.0 with a simulated OCTO.</p>
+        <p xml:lang="de">Nachdem Sie die Quelle eines Softwaresensors geändert hatten, konnte ein Lüfter, der ihm über einen virtuellen Sensor folgt, etwa 15 Sekunden lang zu langsam laufen oder stillstehen. So lange kann das OCTO den letzten Messwert behalten, und Coldplate konnte ihn in der falschen Einheit lesen, zum Beispiel 1590 rpm als 15,9 °C. Der Messwert behält jetzt seine eigene Einheit, und einer, der nicht zur neuen Quelle passt, gilt als fehlend. Die Versionen 0.1.0 bis 0.11.0 haben diesen Fehler. Gezeigt wurde er in 0.11.0 mit einem simulierten OCTO.</p>
+        <p>The libraries zbus and zvariant are updated to 5.19.2 and 5.15.2. Nothing else has changed since 0.11.0. This version was tried with simulated devices only.</p>
+        <p xml:lang="de">Die Bibliotheken zbus und zvariant sind auf 5.19.2 und 5.15.2 aktualisiert. Sonst hat sich seit 0.11.0 nichts geändert. Diese Version wurde nur mit simulierten Geräten ausprobiert.</p>
+      </description>
+    </release>
     <release version="0.11.0" date="2026-12-29" type="development">
       <description>
         <p>The window now changes an OCTO pump at once, without a question about the pump. So does the web page, also for a D5 NEXT and for QUADRO outputs named as pumps. A mistyped number can slow or stop a pump, so look at it before you press Enter or leave the field. Undo takes back the last setting on an OCTO fan's page.</p>
