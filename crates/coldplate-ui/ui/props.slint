@@ -285,11 +285,12 @@ export component PropLine inherits Rectangle {
     in property <int> scope;
     in-out property <string> open-colour;
     in property <bool> side-panel;
+    in property <bool> bare;
     callback set(key: string, value: string);
     callback open-panel();
 
     property <bool> beside: root.side-panel && !setting.on;
-    property <length> at: root.label-width + 4px;
+    property <length> at: root.bare ? 0px : root.label-width + 4px;
     property <int> icons-across: Math.max(1, Math.floor((root.width - root.at) / 30px));
     property <length> picker-width: Math.min(260px, root.width - root.at - (setting.on ? 80px : 0px));
     property <int> swatch-cursor;
@@ -301,8 +302,8 @@ export component PropLine inherits Rectangle {
     property <bool> colour-wide: root.width - root.at >= root.colour-width;
     property <length> colour-height: root.lights ? (root.colour-ring ? 312px : 287px) : root.colour-wide ? 226px : 226px + 8 * 19px;
     property <bool> time-below: setting.kind == 14 && root.width - root.at < setting.choices.length * 31px;
-    property <bool> labelled: setting.kind != 0 && setting.kind != 6 && setting.kind != 7 && (setting.kind < 16 || setting.kind > 18);
-    height: setting.kind == 7 ? note.preferred-height + 6px : setting.kind == 16 ? (setting.text == "" ? 30px : 46px) : setting.kind == 21 ? 26px + 4 * 24px : setting.kind == 18 ? 130px : setting.kind == 10 ? 92px : setting.kind == 22 ? Math.max(36px, path.preferred-height + 20px) : root.colour-open ? root.colour-height : setting.kind == 14 ? (root.time-below ? 80px : 54px) : setting.kind == 11 && root.open-colour == setting.key ? 30px + Math.ceil(setting.choices.length / root.icons-across) * 30px : Math.max(26px, label-text.height + 2px);
+    property <bool> labelled: !root.bare && setting.kind != 0 && setting.kind != 6 && setting.kind != 7 && (setting.kind < 16 || setting.kind > 18);
+    height: setting.kind == 7 ? note.preferred-height + 6px : setting.kind == 16 ? (setting.text == "" ? 30px : setting.help != "" ? 59px : 46px) : setting.kind == 21 ? (root.bare ? 0px : 26px) + 4 * 24px : setting.kind == 18 ? 130px : setting.kind == 10 ? 92px : setting.kind == 22 ? Math.max(36px, path.preferred-height + 20px) : root.colour-open ? root.colour-height : setting.kind == 14 ? (root.time-below ? 80px : 54px) : setting.kind == 11 && root.open-colour == setting.key ? 30px + Math.ceil(setting.choices.length / root.icons-across) * 30px : Math.max(26px, label-text.height + 2px);
 
     function toggle-colour() {
         root.open-colour = root.open-colour == root.colour-key ? "" : root.colour-key;
@@ -381,7 +382,7 @@ export component PropLine inherits Rectangle {
     }
     if setting.kind == 16: Rectangle {
         y: 2px;
-        height: setting.text == "" ? 26px : 42px;
+        height: parent.height - 4px;
         border-radius: 3px;
         background: Theme.tile;
         accessible-role: groupbox;
@@ -409,9 +410,11 @@ export component PropLine inherits Rectangle {
         Text {
             x: 8px;
             y: 24px;
-            width: parent.width - 44px;
+            width: parent.width - (setting.refuse ? 16px : 44px);
+            height: setting.help != "" ? 28px : self.preferred-height;
             text: setting.text;
             font-size: 10px;
+            wrap: setting.help != "" ? word-wrap : no-wrap;
             color: setting.on ? Theme.warning : Theme.text-dim;
             overflow: elide;
             accessible-role: none;
@@ -486,7 +489,7 @@ export component PropLine inherits Rectangle {
         accessible-label: setting.label;
         for day[index] in setting.choices: Toggle {
             x: Math.mod(index, 2) * 150px;
-            y: 26px + Math.floor(index / 2) * 24px;
+            y: (root.bare ? 0px : 26px) + Math.floor(index / 2) * 24px;
             text: day;
             enabled: root.enabled;
             on: Math.mod(Math.floor(setting.number / Math.pow(2, index)), 2) == 1;

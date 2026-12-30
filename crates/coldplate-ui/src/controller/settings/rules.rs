@@ -207,6 +207,16 @@ fn interval_rows(rows: &mut Vec<PropRow>, key: impl Fn(&str) -> String, times: [
     )));
 }
 
+fn condition_card(kind: i32, rows: &Rc<VecModel<PropRow>>) -> ConditionCard {
+    let is_source = |row: &PropRow| matches!(row.kind, 16 | 19);
+    ConditionCard {
+        kind,
+        sources: rows.iter().take_while(is_source).count() as i32,
+        notes: rows.iter().filter(|row| row.kind == 7).count() as i32,
+        rows: ModelRc::from(rows.clone()),
+    }
+}
+
 impl Controller {
     fn compare_rows(
         &self,
@@ -238,7 +248,8 @@ impl Controller {
                 || tr("This value is not there now"),
                 |info| info.path.join(" / "),
             );
-            let name = self.block_source_name(value);
+            let name =
+                known.map_or_else(|| self.block_source_name(value), |info| info.name.clone());
             rows.push(read_row(
                 &key("source"),
                 &name,
@@ -370,6 +381,13 @@ impl Controller {
             for (model, (_, rows)) in models.zip(rows.into_iter().flatten()) {
                 splice_props(model, rows);
             }
+            for (cards, models) in conditions.iter().zip(&self.play.condition_rows) {
+                for (place, model) in models.iter().enumerate() {
+                    if let Some(card) = cards.row_data(place) {
+                        cards.set_row_data(place, condition_card(card.kind, model));
+                    }
+                }
+            }
         } else {
             self.play.condition_rows.clear();
             for rows in rows {
@@ -378,10 +396,7 @@ impl Controller {
                     .map(|(kind, rows)| (kind, Rc::new(VecModel::from(rows))))
                     .unzip();
                 let cards = kinds.into_iter().zip(&models);
-                let cards = cards.map(|(kind, rows)| ConditionCard {
-                    kind,
-                    rows: ModelRc::from(rows.clone()),
-                });
+                let cards = cards.map(|(kind, rows)| condition_card(kind, rows));
                 conditions.push(ModelRc::from(Rc::new(VecModel::from_iter(cards))));
                 self.play.condition_rows.push(models);
             }

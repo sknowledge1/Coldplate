@@ -4,7 +4,7 @@ import { Button, DialogKeys, IconButton, KeyFocus, Notice, PageScroll, Panel, Se
 import { PropLine, PropList } from "../props.slint";
 import { SidePanel } from "../side-panel.slint";
 import { SourcePanel } from "../source-panel.slint";
-import { ConditionCard, Data, Play, ProfileRow, RuleCard } from "../state.slint";
+import { ConditionCard, Data, Play, ProfileRow, PropRow, RuleCard } from "../state.slint";
 import { DeleteQuestion } from "../delete-question.slint";
 import { ConditionPanel, Conditions, DeedPanel, DeedTiles, Mark, ProfilePanel } from "deeds.slint";
 import { EntryMenu, GlyphButton } from "parts.slint";
@@ -89,12 +89,42 @@ component HeadButton inherits IconButton {
     takes-focus: true;
 }
 
+component Field inherits VerticalLayout {
+    in property <PropRow> setting;
+    callback set(key: string, value: string);
+    width: setting.kind == 14 ? Math.max(150px, setting.choices.length * 31px) : setting.kind == 21 ? 260px : setting.kind == 8 ? 190px : setting.kind == 20 ? 132px : Math.max(100px, name.preferred-width);
+    name := SelectableText {
+        height: 20px;
+        text: setting.label;
+        font-size: 12px;
+        color: Theme.text;
+        vertical-alignment: center;
+    }
+    PropLine {
+        bare: true;
+        setting: setting;
+        set(key, value) => { root.set(key, value); }
+    }
+}
+
+component Notes inherits VerticalLayout {
+    in property <ConditionCard> card;
+    for place in card.notes: PropLine {
+        setting: card.rows[card.rows.length - card.notes + place];
+    }
+}
+
 component Condition inherits Rectangle {
     in property <ConditionCard> card;
+    in property <int> mark;
     callback set(key: string, value: string);
     callback remove();
     property <bool> narrow: self.width < 620px;
     property <length> at: root.narrow ? 16px : 250px;
+    property <length> room: self.width - root.at - 42px;
+    property <bool> stacked: root.room < 500px;
+    property <length> beside: card.sources == 0 || root.stacked ? 0px : 250px;
+    property <int> fields: card.rows.length - card.sources - card.notes;
     height: Math.max(56px, (root.narrow ? 52px : 8px) + rows.preferred-height + 8px);
     accessible-role: groupbox;
     accessible-label: Conditions.names[card.kind];
@@ -102,7 +132,7 @@ component Condition inherits Rectangle {
         x: 16px;
         y: 12px;
         icon: Conditions.icons[card.kind];
-        colour: Theme.text;
+        colour: root.mark == 1 ? Theme.met : root.mark == 2 ? Theme.not-met : Theme.text;
     }
     SelectableText {
         x: 52px;
@@ -126,13 +156,41 @@ component Condition inherits Rectangle {
     rows := VerticalLayout {
         x: root.at;
         y: root.narrow ? 52px : 8px;
-        width: Math.min(520px, parent.width - self.x - 48px);
+        width: root.room;
         height: self.preferred-height;
-        spacing: 2px;
-        for setting in card.rows: PropLine {
-            setting: setting;
-            label-width: 150px;
-            set(key, value) => { root.set(key, value); }
+        spacing: 4px;
+        if card.kind == 3: Notes {
+            card: card;
+        }
+        Rectangle {
+            height: root.stacked ? sources.preferred-height + fields.preferred-height + (card.sources > 0 ? 6px : 0px) : Math.max(sources.preferred-height, fields.preferred-height);
+            sources := VerticalLayout {
+                x: 0px;
+                y: 0px;
+                width: Math.min(240px, root.room);
+                height: self.preferred-height;
+                spacing: 2px;
+                for place in card.sources: PropLine {
+                    setting: card.rows[place];
+                    label-width: 110px;
+                    set(key, value) => { root.set(key, value); }
+                }
+            }
+            fields := FlexboxLayout {
+                x: root.beside;
+                y: root.stacked && card.sources > 0 ? sources.height + 6px : 0px;
+                width: root.room - root.beside;
+                height: self.preferred-height;
+                spacing-horizontal: 10px;
+                spacing-vertical: 6px;
+                for place in root.fields: Field {
+                    setting: card.rows[card.sources + place];
+                    set(key, value) => { root.set(key, value); }
+                }
+            }
+        }
+        if card.kind != 3: Notes {
+            card: card;
         }
     }
     GlyphButton {
@@ -170,23 +228,14 @@ component Rule inherits Rectangle {
         Rectangle {
             height: 36px;
             background: rule.colour;
-            if rule.mark != 0: Rectangle {
-                x: 6px;
-                width: 14px;
-                height: 14px;
-                border-radius: 7px;
-                border-width: 2px;
-                border-color: root.ink;
-                background: rule.mark == 1 ? Theme.met : Theme.not-met;
-            }
             Mark {
-                x: 28px;
+                x: 10px;
                 number: rule.profile;
                 icon: rule.icon;
                 colour: root.ink;
             }
             Text {
-                x: 62px;
+                x: 44px;
                 width: parent.width - self.x - 156px;
                 text: rule.name;
                 font-size: 14px;
@@ -262,10 +311,18 @@ component Rule inherits Rectangle {
             }
             Condition {
                 card: card;
+                mark: rule.mark;
                 set(key, value) => { root.set(key, value); }
                 remove => { root.act("cond\{place}-remove"); }
             }
         }
+    }
+    if rule.mark == 1: Rectangle {
+        x: 4px;
+        y: 44px;
+        width: 4px;
+        height: parent.height - 52px;
+        background: Theme.met;
     }
 }
 

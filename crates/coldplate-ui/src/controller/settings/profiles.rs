@@ -101,8 +101,8 @@ impl Controller {
         let mut rules = vec![
             note_row(&tr(
                 "The first rule in the list whose conditions all hold decides which profile is loaded; when none \
-                 does, the choice below decides. A green dot marks a rule that holds now, a red one a rule that \
-                 does not, and no dot a rule that was not looked at.",
+                 does, the choice below decides. Green marks a rule that holds now, red one that does \
+                 not. A rule without either was not looked at.",
             )),
             switch_row(
                 "automatic",
