@@ -425,6 +425,18 @@ fn value_look(item: Xml) -> ValueLook {
         defaults.area
     };
     let bar_colour = first;
+    let blends = matches!(style, Style::Chart | Style::Bar);
+    let stops = if blends && bands.iter().any(|band| band.colour != first) {
+        bands
+            .iter()
+            .map(|band| Stop {
+                at: f64::from(band.to),
+                colour: band.colour,
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     ValueLook {
         style,
         title: (text(item, "TitleSource") != Some("datasource"))
@@ -505,7 +517,7 @@ fn value_look(item: Xml) -> ValueLook {
         } else {
             Vec::new()
         },
-        stops: Vec::new(),
+        stops,
         band_width: gauge
             .and_then(|gauge| number(gauge, "IndicatorHeight"))
             .map_or(defaults.band_width, |width| width as f32),

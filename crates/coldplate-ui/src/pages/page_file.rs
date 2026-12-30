@@ -303,7 +303,8 @@ fn value_item(w: &mut Writer, look: &ValueLook) {
             .iter()
             .map(|stop| (stop.colour, stop.at as f32))
             .collect(),
-        Style::Chart => vec![(look.area[0], 0.0), (look.area[1], 100.0)],
+        Style::Chart if look.area_blend => vec![(look.area[0], 0.0), (look.area[1], 100.0)],
+        Style::Chart => vec![(look.area[0], 0.0)],
         Style::Bar => vec![(look.line, look.low as f32)],
         Style::Gauge => look
             .bands
