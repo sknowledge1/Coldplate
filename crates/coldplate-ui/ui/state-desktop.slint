@@ -218,6 +218,7 @@ export global Play {
 
     in property <bool> form-open;
     in property <int> form-kind;
+    in property <bool> form-ready: true;
     in property <string> form-symbol;
     in property <color> form-colour;
     in property <[string]> programs;
@@ -380,6 +381,10 @@ export global Collector {
     in property <string> action;
     in property <bool> action-enabled;
     in property <bool> has-download;
+    in property <bool> checking;
+    in property <bool> current;
+    in property <bool> can-update;
+    callback update();
     in property <bool> can-remove;
     callback shown();
     callback left();

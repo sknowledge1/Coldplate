@@ -166,6 +166,7 @@ export global Octo {
 
     callback set(name: string, value: int);
     callback set-fan(fan: int, key: string, value: int);
+    callback set-power-range(fan: int, low: int, high: int);
     callback set-name(slot: string, name: string);
     callback set-controller-speed(fan: int, speed: int);
     callback set-host-source(sensor: int, id: string);
