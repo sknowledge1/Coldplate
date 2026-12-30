@@ -15,8 +15,8 @@ use coldplate_ipc::{
 use coldplate_proto::octo::{Fan, NameSlot};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
-use super::data::{Deletion, free_id};
-use super::forms::{Before, wider_than_before};
+use super::data::Deletion;
+use super::forms::{Before, new_id, wider_than_before};
 use super::props::{
     WIDE, button_row, buttons_row, chart_row, choice_row, decimal_row, decimal_text, heading_row,
     icon_chosen, icon_row, long_text_row, note_row, picker_row, sound_row, source_row,
@@ -974,12 +974,7 @@ impl Controller {
                 ControlKind::Button => "button",
                 ControlKind::Action => "action",
             };
-            let taken: Vec<&str> = input
-                .controls
-                .iter()
-                .map(|control| control.id.as_str())
-                .collect();
-            let id = free_id(stem, &taken);
+            let id = new_id(stem);
             let name = match kind {
                 // i18n: the name a new button starts with; {0} is the name of the input value it sets
                 ControlKind::Button => trf("Button {0}", &[&input.name]),
@@ -1123,7 +1118,7 @@ impl Controller {
         play.set_notice(SharedString::new());
         match kind {
             0 => {
-                let id = self.free_input_id();
+                let id = new_id("input");
                 self.play.inputs.push(InputValue {
                     id,
                     name: fill(
@@ -1145,7 +1140,7 @@ impl Controller {
                 self.send_inputs();
             }
             1 => {
-                let id = self.free_sensor_id(&Graph::empty());
+                let id = new_id("sensor");
                 self.play.sensors.push(VirtualSensor {
                     id,
                     // i18n: the name a new virtual sensor starts with; {0} is a number
@@ -1297,32 +1292,6 @@ impl Controller {
         }
     }
 
-    pub(super) fn free_sensor_id(&self, graph: &Graph) -> String {
-        let named = serde_json::to_string(&(
-            &self.play.inputs,
-            &self.play.sensors,
-            &self.play.actions,
-            &self.play.profiles,
-            &self.play.hotkeys,
-            &self.overrides,
-            &self.host_sources,
-            graph,
-        ))
-        .unwrap_or_default();
-        let taken: Vec<&str> = self
-            .play
-            .sensors
-            .iter()
-            .map(|sensor| sensor.id.as_str())
-            .chain(named.split("virtual/").skip(1).map(|rest| {
-                rest.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
-                    .next()
-                    .unwrap_or_default()
-            }))
-            .collect();
-        free_id("sensor", &taken)
-    }
-
     pub fn item_export(&self, kind: i32) -> Option<(String, String)> {
         let (mark, name, fallback, value) = if kind == 0 {
             let input = &self.play.inputs[self.selected_input()?];
@@ -1417,7 +1386,7 @@ impl Controller {
         };
         let play = window.global::<Play>();
         let mut sensor = imported.sensor.clone();
-        sensor.id = self.free_sensor_id(&sensor.graph);
+        sensor.id = new_id("sensor");
         if sensor.name.trim().is_empty() {
             // i18n: the name a new virtual sensor starts with; {0} is a number
             sensor.name = trf("Sensor {0}", &[&(self.play.sensors.len() + 1)]);
@@ -1475,7 +1444,7 @@ impl Controller {
         play.set_notice(SharedString::new());
         if kind == 0 {
             let mut input: InputValue = serde_json::from_value(value).map_err(unreadable)?;
-            input.id = self.free_input_id();
+            input.id = new_id("input");
             self.play.inputs.push(input);
             play.set_selected_input(self.play.inputs.len() as i32 - 1);
             self.send_inputs();
@@ -1484,7 +1453,7 @@ impl Controller {
             if let Some(problem) = sensor.graph.problem() {
                 return Err(problem);
             }
-            sensor.id = self.free_sensor_id(&sensor.graph);
+            sensor.id = new_id("sensor");
             sensor.active = false;
             sensor.keep = false;
             self.play.sensors.push(sensor);
