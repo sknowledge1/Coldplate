@@ -342,6 +342,7 @@ component SourceCurve inherits Rectangle {
 component LimitBar inherits VerticalLayout {
     callback pick-colour(place: int);
     property <int> controller: Octo.led-selected;
+    init => { root.part = 0; }
     changed controller => { root.part = 0; }
     in property <bool> wheel;
     in-out property <int> part;
