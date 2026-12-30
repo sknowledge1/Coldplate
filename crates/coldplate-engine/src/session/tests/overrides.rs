@@ -425,6 +425,7 @@ fn an_override_linked_to_a_virtual_sensor_gets_its_neutral_number_while_virtual_
     handle(
         &mut f,
         Request::SetVirtualSensors {
+            protocol: PROTOCOL,
             sensors: vec![sensor],
         },
     );

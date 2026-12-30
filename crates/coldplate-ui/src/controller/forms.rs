@@ -15,23 +15,24 @@ pub(super) enum Before {
 }
 
 pub(super) fn wider_than_before(request: &Request) -> bool {
-    let long = |graph: &Graph| {
-        graph.blocks.iter().any(|block| {
-            matches!(
-                block.kind,
-                Kind::OnDelay { seconds } | Kind::OffDelay { seconds } if seconds > LONGEST_SPAN
-            )
+    let wider = |graph: &Graph| {
+        graph.blocks.iter().any(|block| match &block.kind {
+            Kind::OnDelay { seconds } | Kind::OffDelay { seconds } => *seconds > LONGEST_SPAN,
+            Kind::Process { name } => !name.is_empty() || !block.name.is_empty(),
+            _ => false,
         })
     };
     match request {
         Request::SetInputs { inputs } => inputs
             .iter()
             .any(|input: &InputValue| input.decimals >= MOST_DECIMALS),
-        Request::SetVirtualSensors { sensors } => sensors.iter().any(|sensor| long(&sensor.graph)),
-        Request::SetActions { actions } => actions.iter().any(|action| {
+        Request::SetVirtualSensors { sensors, .. } => {
+            sensors.iter().any(|sensor| wider(&sensor.graph))
+        }
+        Request::SetActions { actions, .. } => actions.iter().any(|action| {
             let listed = !matches!(action.action, Action::Email { .. } | Action::Mqtt { .. })
                 && !action.action.data().is_empty();
-            listed || long(&action.graph)
+            listed || wider(&action.graph)
         }),
         _ => false,
     }
