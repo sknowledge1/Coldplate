@@ -121,6 +121,8 @@ export global Octo {
     in property <bool> screen-sharing;
     in property <[int]> screen-area;
     in property <[PropRow]> led-settings;
+    in property <[PropRow]> led-top;
+    in property <bool> led-parts-open;
     in property <[PropRow]> led-wheel;
     in property <[PropRow]> led-main;
     in property <[PropRow]> led-side;
@@ -164,6 +166,7 @@ export global Octo {
 
     callback set(name: string, value: int);
     callback set-fan(fan: int, key: string, value: int);
+    callback set-power-range(fan: int, low: int, high: int);
     callback set-name(slot: string, name: string);
     callback set-controller-speed(fan: int, speed: int);
     callback set-host-source(sensor: int, id: string);

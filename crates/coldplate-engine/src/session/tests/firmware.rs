@@ -118,6 +118,7 @@ fn after_one_odd_status_report_no_request_reaches_the_device() {
     handle(
         &mut f,
         Request::SetActions {
+            protocol: PROTOCOL,
             actions: vec![switching],
         },
     );

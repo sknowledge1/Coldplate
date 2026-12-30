@@ -336,6 +336,29 @@ fn a_signed_release_is_downloaded_once_and_a_newer_one_replaces_it() {
 }
 
 #[test]
+fn checking_leaves_the_download_alone_until_update_is_chosen() {
+    let bench = Bench::new();
+    bench.github.offer(&[offered("0.7.0", SEVEN)]);
+    bench.get().unwrap();
+    assert!(bench.collector.available().unwrap().is_none());
+    bench.github.offer(&[offered("0.8.0", EIGHT)]);
+    let update = bench.collector.available().unwrap().unwrap();
+    assert_eq!(bench.versions(), ["0.7.0"]);
+    assert_eq!(bench.github.programs.load(Ordering::Relaxed), 1);
+
+    bench.github.stop();
+    assert!(bench.collector.available().is_err());
+    assert!(bench.collector.update(&update, |_| {}).is_err());
+    assert_eq!(bench.versions(), ["0.7.0"]);
+
+    bench.github.offer(&[offered("0.8.0", EIGHT)]);
+    let ready = bench.collector.update(&update, |_| {}).unwrap();
+    assert_eq!(ready.version, Some(Version::new(0, 8, 0)));
+    assert!(bench.collector.available().unwrap().is_none());
+    assert_eq!(bench.versions(), ["0.8.0"]);
+}
+
+#[test]
 fn a_release_that_fails_a_check_is_never_kept() {
     let bench = Bench::new();
     let mut altered = offered("0.7.0", SEVEN);

@@ -17,7 +17,18 @@ const NOTICES: Duration = Duration::from_secs(60);
 const AGAIN: Duration = Duration::from_secs(10);
 
 #[derive(Default)]
+enum Check {
+    #[default]
+    Unknown,
+    Looking(Instant),
+    Current,
+    Available(engine::Update),
+    Failed(String),
+}
+
+#[derive(Default)]
 struct Seen {
+    check: Check,
     step: Option<Step>,
     removing: bool,
     kept: Option<String>,
@@ -74,11 +85,14 @@ fn show_seen(window: &AppWindow, seen: &Seen) {
     };
     let about = match offer {
         _ if named.is_some() => String::new(),
-        Offer::Download if demo && seen.kept.is_none() => tr(
+        Offer::Download if demo => tr(
             "With sample data Coldplate downloads nothing. Start it without --demo to download the collector.",
         ),
+        Offer::Download if seen.kept.is_none() => tr(
+            "Coldplate downloads the collector from GitHub. It sends no device information for this.",
+        ),
         Offer::Download => tr(
-            "Coldplate downloads the collector from GitHub and looks for a newer version each time you open it. Nothing about your devices is sent for this.",
+            "Coldplate checks GitHub for updates here and when you open the collector. Update installs the latest version without opening it. These checks send no device information.",
         ),
         Offer::NoProgram => tr(
             "There is no collector download for this processor. The collector's page has its source.",
@@ -109,11 +123,47 @@ fn show_seen(window: &AppWindow, seen: &Seen) {
     page.set_action(action.into());
     page.set_action_enabled(!busy && (!demo || named.is_some() || seen.kept.is_some()));
     page.set_has_download(downloads && seen.kept.is_some());
+    page.set_checking(matches!(seen.check, Check::Looking(_)));
+    page.set_current(matches!(seen.check, Check::Current));
+    page.set_can_update(!busy && matches!(seen.check, Check::Available(_)));
     page.set_can_remove(!busy && !demo && !seen.unfinished && seen.open == 0);
     page.set_unfinished(seen.unfinished);
-    page.set_problem(seen.problem.as_str().into());
+    let problem = match &seen.check {
+        Check::Failed(message) if seen.problem.is_empty() => message,
+        _ => &seen.problem,
+    };
+    page.set_problem(problem.as_str().into());
     page.set_note(note.into());
     page.set_wanted(wanted.map_or("", |wanted| &wanted.shown).into());
+}
+
+fn shown(window: &AppWindow) {
+    look(window);
+    if is_demo(window) || !window.global::<crate::Collector>().get_has_download() {
+        return;
+    }
+    if SEEN.with_borrow(|seen| {
+        seen.removing || seen.step.is_some() || matches!(seen.check, Check::Looking(_))
+    }) {
+        return;
+    }
+    let started = Instant::now();
+    change(window, |seen| seen.check = Check::Looking(started));
+    let weak = window.as_weak();
+    thread::spawn(move || {
+        let result = engine::Collector::own().and_then(|collector| collector.available());
+        let _ = weak.upgrade_in_event_loop(move |window| {
+            change(&window, |seen| {
+                if matches!(seen.check, Check::Looking(at) if at == started) {
+                    seen.check = match result {
+                        Ok(Some(update)) => Check::Available(update),
+                        Ok(None) => Check::Current,
+                        Err(problem) => Check::Failed(problem),
+                    };
+                }
+            });
+        });
+    });
 }
 
 pub fn look(window: &AppWindow) {
@@ -207,11 +257,23 @@ fn get(demo: bool, step: impl FnMut(Step)) -> Result<Ready, String> {
     }
 }
 
+fn update(window: &AppWindow) {
+    let update = SEEN.with_borrow_mut(|seen| std::mem::take(&mut seen.check));
+    if let Check::Available(update) = update {
+        fetch(window, Some(update));
+    }
+}
+
 pub fn open(window: &AppWindow) {
+    fetch(window, None);
+}
+
+fn fetch(window: &AppWindow, update: Option<engine::Update>) {
     if SEEN.with_borrow(|seen| seen.step.is_some() || seen.removing) {
         return;
     }
     change(window, |seen| {
+        seen.check = Check::Unknown;
         seen.step = Some(Step::Looking);
         seen.problem.clear();
         seen.failed = false;
@@ -220,12 +282,33 @@ pub fn open(window: &AppWindow) {
     let demo = is_demo(window);
     let weak = window.as_weak();
     thread::spawn(move || {
-        let ready = get(demo, |step| {
+        let progress = |step| {
             let _ = weak.upgrade_in_event_loop(move |window| {
                 change(&window, |seen| seen.step = Some(step));
             });
-        });
-        let _ = weak.upgrade_in_event_loop(move |window| start(&window, ready));
+        };
+        if let Some(update) = update {
+            let result =
+                engine::Collector::own().and_then(|collector| collector.update(&update, progress));
+            let _ = weak.upgrade_in_event_loop(move |window| {
+                change(&window, |seen| {
+                    seen.step = None;
+                    match result {
+                        Ok(ready) => {
+                            seen.kept = ready.version.map(|version| version.to_string());
+                            seen.check = Check::Current;
+                        }
+                        Err(problem) => {
+                            seen.problem = problem;
+                            seen.check = Check::Available(update);
+                        }
+                    }
+                });
+            });
+        } else {
+            let ready = get(demo, progress);
+            let _ = weak.upgrade_in_event_loop(move |window| start(&window, ready));
+        }
     });
 }
 
@@ -284,6 +367,9 @@ fn start(window: &AppWindow, ready: Result<Ready, String>) {
         seen.unfinished = false;
         seen.started_old = problem.is_some();
         seen.problem = problem.unwrap_or_default();
+        if version.is_some() && !seen.started_old && !is_demo(window) {
+            seen.check = Check::Current;
+        }
         if let Some(version) = version {
             seen.kept = Some(version.to_string());
         }
@@ -313,6 +399,7 @@ pub fn remove(window: &AppWindow) {
         return;
     };
     change(window, |seen| {
+        seen.check = Check::Unknown;
         seen.removing = true;
         seen.problem.clear();
         seen.failed = false;
@@ -341,9 +428,10 @@ pub fn connect(window: &AppWindow) {
             }
         }
     };
-    page.on_shown(on(look));
+    page.on_shown(on(shown));
     page.on_left(on(left));
     page.on_open(on(open));
+    page.on_update(on(update));
     page.on_remove(on(remove));
 }
 
