@@ -1,7 +1,11 @@
 use std::rc::Rc;
 
-use coldplate_ipc::graph::{Block, Graph, Group, Input, Kind, Missing, Rounding};
-use coldplate_ipc::i18n::{fill, tr, tr_static, trc, trc_static, trf};
+use coldplate_ipc::graph::{
+    Block, COMMENT_HEIGHTS, COMMENT_WIDTHS, Graph, Group, Input, Kind, LONGEST_DELAY, LONGEST_SPAN,
+    Missing, Rounding,
+};
+use coldplate_ipc::i18n::{fill, tr, tr_later, tr_static, trc, trc_static, trf};
+use coldplate_ipc::play::{MOST_DATA, MOST_DECIMALS};
 use coldplate_ipc::pumps::{Automated, Marks};
 use coldplate_ipc::{
     AccountKind, Accounts, Action, Category, ControlKind, GlobalProfileStatus, GlobalProfiles,
@@ -12,16 +16,20 @@ use coldplate_proto::octo::{Fan, NameSlot};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use super::data::{Deletion, free_id};
+use super::forms::{Before, wider_than_before};
 use super::props::{
-    button_row, choice_row, heading_row, icon_chosen, icon_row, long_text_row, note_row,
-    number_row, picker_row, splice_props, switch_row, text_row, value_row,
+    WIDE, button_row, buttons_row, chart_row, choice_row, decimal_row, decimal_text, heading_row,
+    icon_chosen, icon_row, long_text_row, note_row, picker_row, slid_row, sound_row, source_row,
+    splice_props, strict_row, switch_row, table_row, text_row, value_row,
 };
 use super::settings::UiSettings;
 use super::times::{RUN_AFTER, RUN_AGAIN, RUN_LIMIT, time_row, unnamed};
 use super::{Awaiting, Controller, sync, sync_props};
 use crate::pages::palette::Colour;
 use crate::pages::{page_import, sensor_import};
-use crate::{App, BlockKindRow, BlockRow, ItemRow, Play, PortRow, ProfileRow, PropRow, WireRow};
+use crate::{
+    App, BlockKindRow, BlockRow, ControlCard, ItemRow, Play, PortRow, ProfileRow, PropRow, WireRow,
+};
 
 const BLOCK_WIDTH: f32 = 180.0;
 const HEAD: f32 = 26.0;
@@ -33,6 +41,11 @@ const MOST_CONTROLS: usize = 16;
 
 const SENSOR_MARK: &str = "virtual-sensor";
 const ACTION_MARK: &str = "output-action";
+const INPUT_MARK: &str = "input-value";
+const INPUT_RANGE: (f64, f64) = (-1.0e6, 1.0e6);
+const SLIDER_STEPS: f64 = 1.0e6;
+const FIRST_REPEAT: u32 = 60;
+const FALLBACK_SLIDER: i32 = 120;
 
 fn named_aquaero(info: &coldplate_ipc::values::ValueInfo) -> bool {
     super::aquaero::slot(&info.id)
@@ -90,9 +103,7 @@ type Outputs = Vec<Option<f32>>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Pick {
-    Block(u32),
     Condition(usize, usize),
-    Data(Option<usize>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -145,8 +156,10 @@ pub(super) struct PlayState {
     fired: Vec<Option<u64>>,
     waiting: Vec<Option<String>>,
     block_values: (Vec<Outputs>, Vec<Outputs>),
-    selected_block: Option<u32>,
-    chose_no_block: bool,
+    pub(super) selected_block: Option<u32>,
+    pub(super) chose_no_block: bool,
+    pub(super) form: Option<Before>,
+    pub(super) left_actions: Vec<Action>,
     pub(super) picking: Option<Pick>,
     pub(super) ui: UiSettings,
     pub(super) ui_path: Option<std::path::PathBuf>,
@@ -158,6 +171,8 @@ pub(super) struct PlayState {
     wires: Rc<VecModel<WireRow>>,
     block_settings: Rc<VecModel<PropRow>>,
     input_settings: Rc<VecModel<PropRow>>,
+    input_cards: Rc<VecModel<ControlCard>>,
+    card_rows: Vec<Rc<VecModel<PropRow>>>,
     pub(super) profile_rows: Rc<VecModel<ProfileRow>>,
     pub(super) profile_settings: Rc<VecModel<PropRow>>,
     pub(super) rule_settings: Rc<VecModel<PropRow>>,
@@ -260,9 +275,10 @@ fn number_text(value: f64) -> String {
 
 fn block_size(block: &Block) -> (f32, f32) {
     match &block.kind {
-        Kind::Comment { width, height, .. } => {
-            (width.clamp(60.0, 800.0), height.clamp(30.0, 600.0))
-        }
+        Kind::Comment { width, height, .. } => (
+            width.clamp(COMMENT_WIDTHS.0, COMMENT_WIDTHS.1),
+            height.clamp(COMMENT_HEIGHTS.0, COMMENT_HEIGHTS.1),
+        ),
         kind => (
             BLOCK_WIDTH,
             HEAD + ROW * kind.ports().len().max(1) as f32 + FOOT,
@@ -319,6 +335,8 @@ impl PlayState {
             block_values: (Vec::new(), Vec::new()),
             selected_block: None,
             chose_no_block: false,
+            form: None,
+            left_actions: Vec::new(),
             picking: None,
             ui,
             ui_path,
@@ -329,6 +347,8 @@ impl PlayState {
             wires: Rc::default(),
             block_settings: Rc::default(),
             input_settings: Rc::default(),
+            input_cards: Rc::default(),
+            card_rows: Vec::new(),
             profile_rows: Rc::default(),
             profile_settings: Rc::default(),
             rule_settings: Rc::default(),
@@ -350,6 +370,7 @@ impl PlayState {
         play.set_blocks(ModelRc::from(state.blocks.clone()));
         play.set_wires(ModelRc::from(state.wires.clone()));
         play.set_block_settings(ModelRc::from(state.block_settings.clone()));
+        play.set_input_cards(ModelRc::from(state.input_cards.clone()));
         play.set_input_settings(ModelRc::from(state.input_settings.clone()));
         play.set_profiles(ModelRc::from(state.profile_rows.clone()));
         play.set_profile_settings(ModelRc::from(state.profile_settings.clone()));
@@ -377,6 +398,10 @@ fn block_kinds() -> ModelRc<BlockKindRow> {
             group = Some(kind.group());
             BlockKindRow {
                 group: heading.unwrap_or("").into(),
+                place: Group::LISTED
+                    .iter()
+                    .position(|group| *group == kind.group())
+                    .unwrap_or(0) as i32,
                 symbol: kind.symbol().into(),
                 title: kind.title().into(),
                 description: kind.description().into(),
@@ -406,25 +431,25 @@ impl Controller {
             .filter(|index| *index < count)
     }
 
-    fn selected_input(&self) -> Option<usize> {
+    pub(super) fn selected_input(&self) -> Option<usize> {
         self.selected_index(|play| play.get_selected_input(), self.play.inputs.len())
     }
 
-    fn selected_sensor(&self) -> Option<usize> {
+    pub(super) fn selected_sensor(&self) -> Option<usize> {
         self.selected_index(|play| play.get_selected_sensor(), self.play.sensors.len())
     }
 
-    fn selected_action(&self) -> Option<usize> {
+    pub(super) fn selected_action(&self) -> Option<usize> {
         self.selected_index(|play| play.get_selected_action(), self.play.actions.len())
     }
 
-    fn editing_actions(&self) -> bool {
+    pub(super) fn editing_actions(&self) -> bool {
         self.window
             .upgrade()
             .is_some_and(|window| window.global::<Play>().get_editing() == 2)
     }
 
-    fn graph(&self) -> Option<&Graph> {
+    pub(super) fn graph(&self) -> Option<&Graph> {
         if self.editing_actions() {
             self.selected_action()
                 .map(|index| &self.play.actions[index].graph)
@@ -444,7 +469,7 @@ impl Controller {
         }
     }
 
-    fn graph_mut(&mut self) -> Option<&mut Graph> {
+    pub(super) fn graph_mut(&mut self) -> Option<&mut Graph> {
         if self.editing_actions() {
             let index = self.selected_action()?;
             Some(&mut self.play.actions[index].graph)
@@ -476,7 +501,7 @@ impl Controller {
 
     pub(super) fn virtual_sensors_arrived(&mut self, sensors: Vec<VirtualSensor>) {
         self.play.confirmed.sensors.clone_from(&sensors);
-        self.play.sensors = sensors;
+        self.bring_sensors(sensors);
         self.refresh_poweradjust_warning();
         self.refresh_home_assistant();
         self.refresh_play();
@@ -484,7 +509,7 @@ impl Controller {
 
     pub(super) fn actions_arrived(&mut self, actions: Vec<OutputAction>, fired: Vec<Option<u64>>) {
         self.play.confirmed.actions.clone_from(&actions);
-        self.play.actions = actions;
+        self.bring_actions(actions);
         self.play.fired = fired;
         self.refresh_play();
     }
@@ -544,6 +569,17 @@ impl Controller {
 
     pub(super) fn held_back(&mut self, request: &Request, kind: &Awaiting) -> bool {
         if self.settings_arrived
+            && self.protocol < coldplate_ipc::AUTOMATION_VALUES_SINCE
+            && wider_than_before(request)
+        {
+            self.play_refused();
+            self.problem(&tr(
+                "The running Coldplate service is older than this window and cannot store this. \
+                 Nothing was changed. Restart the service, then try again.",
+            ));
+            return true;
+        }
+        if self.settings_arrived
             || !matches!(
                 request,
                 Request::SetLogs { .. }
@@ -601,13 +637,14 @@ impl Controller {
 
     pub(super) fn play_refused(&mut self) {
         let confirmed = &self.play.confirmed;
+        let (sensors, actions) = (confirmed.sensors.clone(), confirmed.actions.clone());
         self.play.inputs.clone_from(&confirmed.inputs);
-        self.play.sensors.clone_from(&confirmed.sensors);
-        self.play.actions.clone_from(&confirmed.actions);
         self.play.profiles.clone_from(&confirmed.profiles);
         self.play.hotkeys.clone_from(&confirmed.hotkeys);
         self.play.service.clone_from(&confirmed.service);
         self.play.accounts.clone_from(&confirmed.accounts);
+        self.bring_sensors(sensors);
+        self.bring_actions(actions);
         self.refresh_play();
         self.refresh_profiles_page();
         self.refresh_hotkeys();
@@ -623,6 +660,17 @@ impl Controller {
         }
     }
 
+    fn input_text(&self, input: &InputValue) -> String {
+        let value = self.reading_raw(&format!("host/{}", input.host_id()));
+        let number = value.map_or_else(
+            || "- - -".to_string(),
+            |value| decimal_text(value, usize::from(input.decimals)),
+        );
+        format!("{number} {}", input.unit.symbol())
+            .trim_end()
+            .to_string()
+    }
+
     fn refresh_inputs(&mut self) {
         let inputs = self
             .play
@@ -630,7 +678,7 @@ impl Controller {
             .iter()
             .map(|input| ItemRow {
                 name: input.name.as_str().into(),
-                detail: self.value_of(&format!("host/{}", input.host_id())),
+                detail: self.input_text(input).into(),
                 active: input.active,
                 icon: outline(&input.icon).into(),
             })
@@ -681,76 +729,55 @@ impl Controller {
         let play = window.global::<Play>();
         let Some(index) = self.selected_input() else {
             sync_props(&self.play.input_settings, Vec::new());
+            self.show_cards(Vec::new());
             return;
         };
         let input = &self.play.inputs[index];
+        let now = self
+            .reading_raw(&format!("host/{}", input.host_id()))
+            .unwrap_or(input.startup);
         let units: Vec<&str> = Unit::ALL.iter().map(|unit| unit.name()).collect();
         let unit = Unit::ALL
             .iter()
             .position(|unit| *unit == input.unit)
             .unwrap_or(0);
-        let places = i32::from(input.decimals.min(3));
-        let mut rows = vec![
-            switch_row("active", &tr("In use"), input.active),
+        let places = usize::from(input.decimals.min(MOST_DECIMALS));
+        let rows = vec![
+            switch_row("active", &tr("Active"), input.active),
             text_row("name", &tr("Name"), &input.name),
             icon_row("icon", &tr("Icon"), &input.icon),
             picker_row("unit", &tr("Unit"), &units, unit),
-            choice_row(
+            strict_row(
                 "decimals",
                 &tr("Precision"),
-                &["0", "1", "2", "3"],
-                usize::from(input.decimals.min(3)),
+                f64::from(input.decimals),
+                1,
+                0,
+                (0.0, f64::from(MOST_DECIMALS)),
             ),
-            number_row(
-                "minimum",
-                &tr("Minimum"),
-                input.minimum,
-                1000,
-                places,
-                (-1.0e6, 1.0e6),
-            ),
-            number_row(
-                "maximum",
-                &tr("Maximum"),
-                input.maximum,
-                1000,
-                places,
-                (-1.0e6, 1.0e6),
-            ),
-            number_row(
-                "startup",
-                &tr("Startup value"),
-                input.startup,
-                1000,
-                places,
-                (-1.0e6, 1.0e6),
-            ),
+            decimal_row("minimum", &tr("Minimum"), input.minimum, places),
+            decimal_row("maximum", &tr("Maximum"), input.maximum, places),
+            decimal_row("startup", &tr("Startup value"), input.startup, places),
             switch_row(
                 "restore",
                 &tr("Keep the value across restarts"),
                 input.restore,
             ),
+            decimal_row("now", &tr("Current value"), now, places),
             // i18n: {0} is the name the user gave the input value
             note_row(&trf(
                 "In blocks, on overview pages and in logs this is the value \"{0}\" under Input Values.",
                 &[&input.name],
             )),
-            heading_row(&tr("User Controls")),
-            note_row(&tr(
-                "A control can be placed on an overview page and listed in the tray icon's menu. An action \
-                 has no face: hotkeys, output actions and global profiles run it.",
-            )),
         ];
         let presses: Vec<&str> = Press::ALL.iter().map(|press| press.name()).collect();
+        let mut cards = Vec::new();
         for (place, control) in input.controls.iter().enumerate() {
             let key = |what: &str| format!("ctl{place}-{what}");
-            // i18n: a heading: {0} is a kind of control, such as "Slider", {1} the name the user gave the control
-            rows.push(heading_row(&trf(
-                "{0}: {1}",
-                &[&control.kind.name(), &control.name],
-            )));
-            rows.push(text_row(&key("name"), &tr("Name"), &control.name));
-            rows.push(icon_row(&key("icon"), &tr("Icon"), &control.icon));
+            let mut rows = vec![
+                text_row(&key("name"), &tr("Name"), &control.name),
+                icon_row(&key("icon"), &tr("Icon"), &control.icon),
+            ];
             if control.kind.presses() {
                 let press = Press::ALL
                     .iter()
@@ -763,13 +790,11 @@ impl Controller {
                     press,
                 ));
                 if control.press != Press::Reset {
-                    rows.push(number_row(
+                    rows.push(decimal_row(
                         &key("value"),
                         &tr("Value"),
                         control.value,
-                        1000,
                         places,
-                        (-1.0e6, 1.0e6),
                     ));
                 }
                 rows.push(button_row(
@@ -778,39 +803,60 @@ impl Controller {
                     &trf("Test: {0}", &[&control.name]),
                 ));
             }
+            if control.kind == ControlKind::Number {
+                rows.push(decimal_row(&key("now"), &tr("Current value"), now, places));
+            }
             rows.push(switch_row(
                 &key("tray"),
                 &tr("List in the tray menu"),
                 control.tray,
             ));
-            rows.push(button_row(&key("remove"), &tr("Remove This Control")));
+            cards.push((control.kind, rows));
         }
-        if input.controls.len() < MOST_CONTROLS {
-            // i18n: the first entry of the list of kinds of control, shown until one is chosen
-            let choose = tr("Choose a kind");
-            let mut kinds = vec![choose.as_str()];
-            kinds.extend(ControlKind::ALL.iter().map(|kind| kind.name()));
-            rows.push(heading_row(""));
-            rows.push(picker_row("ctl-add", &tr("Add a control"), &kinds, 0));
-        }
-        sync_props(&self.play.input_settings, rows);
-
-        let step = input.step();
-        let now = self
-            .reading_raw(&format!("host/{}", input.host_id()))
-            .unwrap_or(input.startup);
-        play.set_input_low((input.minimum / step).round() as i32);
-        play.set_input_high((input.maximum / step).round() as i32);
-        play.set_input_now((now / step).round() as i32);
-        let decimals = usize::from(input.decimals);
-        play.set_input_text(
-            format!("{now:.decimals$} {}", input.unit.symbol())
-                .trim_end()
-                .into(),
-        );
+        let (steps, text) = (slider_steps(input), self.input_text(input));
+        let share = (now - input.minimum) / (input.maximum - input.minimum);
+        splice_props(&self.play.input_settings, rows);
+        self.show_cards(cards);
+        play.set_input_steps(steps as i32);
+        play.set_input_now((share * steps).round() as i32);
+        play.set_input_text(text.into());
     }
 
-    fn send_inputs(&mut self) {
+    fn show_cards(&mut self, cards: Vec<(ControlKind, Vec<PropRow>)>) {
+        let kind_of = |kind: ControlKind| {
+            ControlKind::ALL
+                .iter()
+                .position(|known| *known == kind)
+                .unwrap_or(0) as i32
+        };
+        let shown = &self.play.input_cards;
+        let same = shown.row_count() == cards.len()
+            && shown
+                .iter()
+                .zip(&cards)
+                .all(|(card, (kind, _))| card.kind == kind_of(*kind));
+        if same {
+            for (model, (_, rows)) in self.play.card_rows.iter().zip(cards) {
+                splice_props(model, rows);
+            }
+            return;
+        }
+        let mut models = Vec::new();
+        let mut made = Vec::new();
+        for (kind, rows) in cards {
+            let model = Rc::new(VecModel::from(rows));
+            made.push(ControlCard {
+                kind: kind_of(kind),
+                title: kind.name().into(),
+                rows: ModelRc::from(model.clone()),
+            });
+            models.push(model);
+        }
+        self.play.card_rows = models;
+        self.play.input_cards.set_vec(made);
+    }
+
+    pub(super) fn send_inputs(&mut self) {
         let inputs = self.play.inputs.clone();
         self.send(Request::SetInputs { inputs }, Awaiting::Play);
         self.refresh_play();
@@ -820,13 +866,38 @@ impl Controller {
         let Some(index) = self.selected_input() else {
             return;
         };
-        let thousandths = text.parse::<f64>().ok().map(|value| value / 1000.0);
+        if key == "now" || (key.starts_with("ctl") && key.ends_with("-now")) {
+            let input = self.play.inputs[index].clone();
+            let id = format!("host/{}", input.host_id());
+            let now = self.reading_raw(&id).unwrap_or(input.startup);
+            let range = (input.minimum, input.maximum);
+            match self.decimal_set(text, now, range, usize::from(input.decimals)) {
+                Some(value) => self.send_input(input.id, value),
+                None => self.refresh_inputs(),
+            }
+            return;
+        }
         if key.starts_with("ctl") {
             if self.set_control_setting(index, key, text) {
                 self.send_inputs();
             }
             return;
         }
+        let input = &self.play.inputs[index];
+        let places = usize::from(input.decimals);
+        let old = match key {
+            "minimum" => Some(input.minimum),
+            "maximum" => Some(input.maximum),
+            "startup" => Some(input.startup),
+            _ => None,
+        };
+        let number = match old {
+            Some(old) => match self.decimal_set(text, old, INPUT_RANGE, places) {
+                Some(number) => number,
+                None => return,
+            },
+            None => 0.0,
+        };
         let input = &mut self.play.inputs[index];
         match key {
             "active" => input.active = text == "1",
@@ -847,11 +918,11 @@ impl Controller {
             "decimals" => {
                 input.decimals = text
                     .parse::<u8>()
-                    .map_or(input.decimals, |decimals| decimals.min(3))
+                    .map_or(input.decimals, |decimals| decimals.min(MOST_DECIMALS))
             }
-            "minimum" => input.minimum = thousandths.unwrap_or(input.minimum),
-            "maximum" => input.maximum = thousandths.unwrap_or(input.maximum),
-            "startup" => input.startup = thousandths.unwrap_or(input.startup),
+            "minimum" => input.minimum = number,
+            "maximum" => input.maximum = number,
+            "startup" => input.startup = number,
             "restore" => input.restore = text == "1",
             "icon" => {
                 let Some(icon) = icon_chosen(text) else {
@@ -868,19 +939,14 @@ impl Controller {
         self.send_inputs();
     }
 
-    fn set_control_setting(&mut self, index: usize, key: &str, text: &str) -> bool {
-        let input = &mut self.play.inputs[index];
-        if key == "ctl-add" {
-            let Some(kind) = text
-                .parse::<usize>()
-                .ok()
-                .and_then(|choice| choice.checked_sub(1))
-                .and_then(|choice| ControlKind::ALL.get(choice).copied())
-            else {
-                return false;
-            };
+    pub(super) fn add_control(&mut self, kind: i32) {
+        let kind = usize::try_from(kind)
+            .ok()
+            .and_then(|kind| ControlKind::ALL.get(kind).copied());
+        if let (Some(kind), Some(index)) = (kind, self.selected_input()) {
+            let input = &mut self.play.inputs[index];
             if input.controls.len() >= MOST_CONTROLS {
-                return false;
+                return;
             }
             let stem = match kind {
                 ControlKind::Slider => "slider",
@@ -913,8 +979,11 @@ impl Controller {
                 tray: false,
                 icon: String::new(),
             });
-            return true;
+            self.send_inputs();
         }
+    }
+
+    fn set_control_setting(&mut self, index: usize, key: &str, text: &str) -> bool {
         let Some((place, what)) = key
             .strip_prefix("ctl")
             .and_then(|rest| rest.split_once('-'))
@@ -922,9 +991,23 @@ impl Controller {
         else {
             return false;
         };
-        let Some(control) = input.controls.get_mut(place) else {
+        let Some(old) = self.play.inputs[index]
+            .controls
+            .get(place)
+            .map(|control| control.value)
+        else {
             return false;
         };
+        let mut number = old;
+        if what == "value" {
+            let places = usize::from(self.play.inputs[index].decimals);
+            match self.decimal_set(text, old, INPUT_RANGE, places) {
+                Some(value) => number = value,
+                None => return false,
+            }
+        }
+        let input = &mut self.play.inputs[index];
+        let control = &mut input.controls[place];
         match what {
             "name" => {
                 let name: String = text.trim().chars().take(60).collect();
@@ -940,11 +1023,7 @@ impl Controller {
                     .and_then(|choice| Press::ALL.get(choice).copied())
                     .unwrap_or(control.press);
             }
-            "value" => {
-                control.value = text
-                    .parse::<f64>()
-                    .map_or(control.value, |thousandths| thousandths / 1000.0);
-            }
+            "value" => control.value = number,
             "tray" => control.tray = text == "1",
             "icon" => {
                 let Some(icon) = icon_chosen(text) else {
@@ -983,7 +1062,9 @@ impl Controller {
             return;
         };
         let input = &self.play.inputs[index];
-        let (id, value) = (input.id.clone(), f64::from(steps) * input.step());
+        let share = f64::from(steps) / slider_steps(input);
+        let value = input.fitted(input.minimum + share * (input.maximum - input.minimum));
+        let id = input.id.clone();
         self.send_input(id, value);
     }
 
@@ -1025,13 +1106,7 @@ impl Controller {
         play.set_notice(SharedString::new());
         match kind {
             0 => {
-                let taken: Vec<&str> = self
-                    .play
-                    .inputs
-                    .iter()
-                    .map(|input| input.id.as_str())
-                    .collect();
-                let id = free_id("input", &taken);
+                let id = self.free_input_id();
                 self.play.inputs.push(InputValue {
                     id,
                     name: fill(
@@ -1040,14 +1115,14 @@ impl Controller {
                         &[&(self.play.inputs.len() + 1)],
                     ),
                     active: true,
-                    unit: Unit::Percent,
-                    decimals: 0,
+                    unit: Unit::Number,
+                    decimals: 1,
                     minimum: 0.0,
                     maximum: 100.0,
                     startup: 0.0,
-                    restore: true,
+                    restore: false,
                     controls: vec![InputControl::slider()],
-                    icon: String::new(),
+                    icon: "slider".to_string(),
                 });
                 play.set_selected_input(self.play.inputs.len() as i32 - 1);
                 self.send_inputs();
@@ -1059,7 +1134,7 @@ impl Controller {
                     // i18n: the name a new virtual sensor starts with; {0} is a number
                     name: trf("Sensor {0}", &[&(self.play.sensors.len() + 1)]),
                     active: true,
-                    unit: Unit::Celsius,
+                    unit: Unit::Number,
                     keep: false,
                     graph: Graph::empty(),
                 });
@@ -1067,6 +1142,7 @@ impl Controller {
                 play.set_editing(1);
                 self.select_output();
                 self.send_sensors();
+                self.open_form(-1);
             }
             _ => {
                 self.play.actions.push(OutputAction {
@@ -1085,6 +1161,7 @@ impl Controller {
                 play.set_editing(2);
                 self.select_output();
                 self.send_actions();
+                self.open_form(-1);
             }
         }
     }
@@ -1168,7 +1245,7 @@ impl Controller {
                     return;
                 };
                 self.play.inputs.remove(index);
-                play.set_selected_input(index.min(self.play.inputs.len().saturating_sub(1)) as i32);
+                play.set_selected_input(-1);
                 self.send_inputs();
             }
             1 => {
@@ -1176,9 +1253,7 @@ impl Controller {
                     return;
                 };
                 self.play.sensors.remove(index);
-                play.set_selected_sensor(
-                    index.min(self.play.sensors.len().saturating_sub(1)) as i32
-                );
+                play.set_selected_sensor(-1);
                 self.select_output();
                 self.send_sensors();
             }
@@ -1187,9 +1262,7 @@ impl Controller {
                     return;
                 };
                 self.play.actions.remove(index);
-                play.set_selected_action(
-                    index.min(self.play.actions.len().saturating_sub(1)) as i32
-                );
+                play.set_selected_action(-1);
                 self.select_output();
                 self.send_actions();
             }
@@ -1207,7 +1280,7 @@ impl Controller {
         }
     }
 
-    fn free_sensor_id(&self, graph: &Graph) -> String {
+    pub(super) fn free_sensor_id(&self, graph: &Graph) -> String {
         let named = serde_json::to_string(&(
             &self.play.inputs,
             &self.play.sensors,
@@ -1234,7 +1307,15 @@ impl Controller {
     }
 
     pub fn item_export(&self, kind: i32) -> Option<(String, String)> {
-        let (mark, name, fallback, value) = if kind == 1 {
+        let (mark, name, fallback, value) = if kind == 0 {
+            let input = &self.play.inputs[self.selected_input()?];
+            (
+                INPUT_MARK,
+                &input.name,
+                input.id.as_str(),
+                serde_json::to_value(input).ok()?,
+            )
+        } else if kind == 1 {
             let sensor = &self.play.sensors[self.selected_sensor()?];
             (
                 SENSOR_MARK,
@@ -1350,7 +1431,10 @@ impl Controller {
         {
             return self.import_sensor_file(text);
         }
-        let (mark, wrong) = if kind == 1 {
+        let (mark, wrong) = if kind == 0 {
+            // i18n: what is wrong with a file chosen for import, a sentence of its own
+            (INPUT_MARK, tr("This file holds no input value."))
+        } else if kind == 1 {
             // i18n: what is wrong with a file chosen for import, a sentence of its own
             (SENSOR_MARK, tr("This file holds no virtual sensor."))
         } else {
@@ -1376,7 +1460,13 @@ impl Controller {
         self.play.picking = None;
         play.set_picking(false);
         play.set_notice(SharedString::new());
-        if kind == 1 {
+        if kind == 0 {
+            let mut input: InputValue = serde_json::from_value(value).map_err(unreadable)?;
+            input.id = self.free_input_id();
+            self.play.inputs.push(input);
+            play.set_selected_input(self.play.inputs.len() as i32 - 1);
+            self.send_inputs();
+        } else if kind == 1 {
             let mut sensor: VirtualSensor = serde_json::from_value(value).map_err(unreadable)?;
             if let Some(problem) = sensor.graph.problem() {
                 return Err(problem);
@@ -1409,6 +1499,15 @@ impl Controller {
             return;
         };
         let request = if self.editing_actions() {
+            let out = |known: &Block| known.kind == Kind::Out;
+            if self
+                .graph()
+                .and_then(|graph| graph.block(block))
+                .is_some_and(out)
+            {
+                self.run_action();
+                return;
+            }
             let Some(index) = self.selected_action() else {
                 return;
             };
@@ -1430,19 +1529,27 @@ impl Controller {
         self.send(request, Awaiting::Other);
     }
 
-    fn send_sensors(&mut self) {
+    pub(super) fn send_sensors(&mut self) {
+        if self.play.form.is_some() {
+            self.refresh_play();
+            return;
+        }
         let sensors = self.play.sensors.clone();
         self.send(Request::SetVirtualSensors { sensors }, Awaiting::Play);
         self.refresh_play();
     }
 
-    fn send_actions(&mut self) {
+    pub(super) fn send_actions(&mut self) {
+        if self.play.form.is_some() {
+            self.refresh_play();
+            return;
+        }
         let actions = self.play.actions.clone();
         self.send(Request::SetActions { actions }, Awaiting::Play);
         self.refresh_play();
     }
 
-    fn send_edited(&mut self) {
+    pub(super) fn send_edited(&mut self) {
         if self.editing_actions() {
             self.send_actions();
         } else {
@@ -1451,6 +1558,7 @@ impl Controller {
     }
 
     pub(super) fn play_selection_changed(&mut self) {
+        self.leave_form();
         self.dismiss_play_notice();
         self.play.chose_no_block = false;
         self.select_output();
@@ -1465,7 +1573,7 @@ impl Controller {
         }
     }
 
-    fn select_output(&mut self) {
+    pub(super) fn select_output(&mut self) {
         self.play.selected_block = self
             .graph()
             .and_then(|graph| graph.blocks.iter().find(|block| block.kind == Kind::Out))
@@ -1600,7 +1708,8 @@ impl Controller {
                     Kind::Comment { text, .. } => text.as_str().into(),
                     _ => SharedString::new(),
                 },
-                testable: matches!(block.kind, Kind::Source { .. }),
+                testable: matches!(block.kind, Kind::Source { .. })
+                    || (block.kind == Kind::Out && self.editing_actions()),
             });
             for index in 0..block.kind.ports().len() {
                 let Input::From { from } = block.input(index) else {
@@ -1651,7 +1760,6 @@ impl Controller {
     pub(super) fn select_block(&mut self, id: i32) {
         self.play.selected_block = u32::try_from(id).ok();
         self.play.chose_no_block = self.play.selected_block.is_none();
-        self.stop_picking();
         self.refresh_blocks();
     }
 
@@ -1678,10 +1786,13 @@ impl Controller {
             })
             .find(|&(x, y)| !taken(x, y))
             .unwrap_or((40.0, 40.0));
+        let source = matches!(kind, Kind::Source { .. });
         graph.blocks.push(Block::new(id, kind, x, y));
-        self.stop_picking();
         self.play.selected_block = Some(id);
         self.send_edited();
+        if source {
+            self.open_form(id as i32);
+        }
     }
 
     pub(super) fn move_block(&mut self, id: i32, x: f32, y: f32) {
@@ -1725,8 +1836,8 @@ impl Controller {
             return;
         }
         graph.remove(id);
-        self.stop_picking();
         self.play.selected_block = None;
+        self.play.chose_no_block = true;
         self.send_edited();
     }
 
@@ -1819,6 +1930,7 @@ impl Controller {
         let selected = self
             .play
             .selected_block
+            .filter(|_| self.play.form.is_some())
             .and_then(|id| self.graph()?.block(id))
             .cloned();
         let Some(block) = selected else {
@@ -1827,6 +1939,13 @@ impl Controller {
             return;
         };
         play.set_block_title(block.kind.title().into());
+        play.set_form_symbol(block.kind.symbol().into());
+        play.set_form_colour(color(kind_colour(&block.kind)));
+        play.set_form_kind(match block.kind {
+            Kind::Out if self.editing_actions() => 2,
+            Kind::Out => 1,
+            _ => 0,
+        });
         play.set_block_description(
             if block.kind == Kind::Out && self.editing_actions() {
                 tr_static("Send output when the input is greater than zero.")
@@ -1850,13 +1969,13 @@ impl Controller {
             rows.push(text_row("block-name", &tr("Name"), name));
         }
         let seconds = |seconds: u32| {
-            number_row(
+            strict_row(
                 "seconds",
                 &tr("Timespan in s"),
                 f64::from(seconds),
                 1,
                 0,
-                (1.0, 3600.0),
+                (1.0, f64::from(LONGEST_SPAN)),
             )
         };
         match &block.kind {
@@ -1868,7 +1987,23 @@ impl Controller {
                 test_seconds,
                 missing,
             } => {
-                self.automation_source_rows(&mut rows, "source", &tr("Data source"), value);
+                let known = self.info(value);
+                rows.push(source_row(
+                    "source",
+                    &self.block_source_name(value),
+                    &known.map_or_else(String::new, |info| info.path.join(" / ")),
+                    known.is_none() && !value.is_empty(),
+                    false,
+                ));
+                rows.push(buttons_row(
+                    "source-do",
+                    &[
+                        // i18n: a button: opens the list of values a data source function can read
+                        tr_static("Select Data Source"),
+                        // i18n: a button: takes the value away from a data source function again
+                        tr_static("Delete Data Source"),
+                    ],
+                ));
                 let no_value = *missing == Missing::NoValue;
                 rows.push(choice_row(
                     "missing",
@@ -1898,40 +2033,24 @@ impl Controller {
                          \"greater than 60\" hold and \"less than 30\" fail.",
                     )));
                 }
-                rows.push(number_row(
-                    "fallback-seconds",
-                    &tr("Fallback time in s"),
-                    f64::from(*fallback_seconds),
-                    1,
-                    0,
-                    (0.0, 3600.0),
+                rows.push(slid_row(
+                    strict_row(
+                        "fallback-seconds",
+                        &tr("Fallback time in s"),
+                        f64::from(*fallback_seconds),
+                        1,
+                        0,
+                        (0.0, 3600.0),
+                    ),
+                    FALLBACK_SLIDER,
                 ));
                 if !no_value {
-                    rows.push(number_row(
-                        "fallback",
-                        &tr("Fallback value"),
-                        *fallback,
-                        1000,
-                        3,
-                        (-1.0e6, 1.0e6),
-                    ));
+                    rows.push(decimal_row("fallback", &tr("Fallback value"), *fallback, 4));
                 }
                 // i18n: a heading in the settings of a data source block
                 rows.push(heading_row(&tr("Test")));
-                rows.push(note_row(&tr(
-                    "For the test time, the block gives the test value instead of its real \
-                     value. Start the test here or by clicking the block's symbol. It keeps \
-                     running when the window is closed.",
-                )));
-                rows.push(number_row(
-                    "test-value",
-                    &tr("Test value"),
-                    *test_value,
-                    1000,
-                    3,
-                    (-1.0e6, 1.0e6),
-                ));
-                rows.push(number_row(
+                rows.push(decimal_row("test-value", &tr("Test value"), *test_value, 4));
+                rows.push(strict_row(
                     "test-seconds",
                     &tr("Test time in s"),
                     f64::from(*test_seconds),
@@ -1939,42 +2058,29 @@ impl Controller {
                     0,
                     (1.0, 3600.0),
                 ));
-                rows.push(button_row("test", &tr("Start the Test")));
+                rows.push(note_row(&tr(
+                    "For the test time, the block gives the test value instead of its real \
+                     value. A click on the block's symbol starts the test. It keeps running \
+                     when the window is closed.",
+                )));
             }
             Kind::Constant { value } => {
-                rows.push(number_row(
-                    "value",
-                    &tr("Output value"),
-                    *value,
-                    1000,
-                    3,
-                    (-1.0e6, 1.0e6),
-                ));
+                rows.push(decimal_row("value", &tr("Output value"), *value, 4));
             }
             Kind::Process { name } => {
                 rows.push(text_row("process", &tr("Process name"), name));
+                if std::env::var_os("FLATPAK_ID").is_none() {
+                    // i18n: a button: opens a list of the programs that run now, to choose one from
+                    rows.push(button_row("process-pick", &tr("Change…")));
+                }
                 rows.push(note_row(&tr(
                     "The name of the program as the system lists it, for example \"steam\" or \"blender\". \
                      Installed as a Flatpak, Coldplate cannot see the programs that run outside it.",
                 )));
             }
             Kind::Random { minimum, maximum } | Kind::Limit { minimum, maximum } => {
-                rows.push(number_row(
-                    "minimum",
-                    &tr("Minimum"),
-                    *minimum,
-                    1000,
-                    3,
-                    (-1.0e6, 1.0e6),
-                ));
-                rows.push(number_row(
-                    "maximum",
-                    &tr("Maximum"),
-                    *maximum,
-                    1000,
-                    3,
-                    (-1.0e6, 1.0e6),
-                ));
+                rows.push(decimal_row("minimum", &tr("Minimum"), *minimum, 4));
+                rows.push(decimal_row("maximum", &tr("Maximum"), *maximum, 4));
             }
             Kind::Comment {
                 text,
@@ -1982,25 +2088,25 @@ impl Controller {
                 height,
             } => {
                 rows.push(long_text_row("comment", &tr("Comment"), text));
-                rows.push(number_row(
+                rows.push(strict_row(
                     "width",
                     &tr("Width in px"),
                     f64::from(*width),
                     1,
                     0,
-                    (60.0, 800.0),
+                    (f64::from(COMMENT_WIDTHS.0), f64::from(COMMENT_WIDTHS.1)),
                 ));
-                rows.push(number_row(
+                rows.push(strict_row(
                     "height",
                     &tr("Height in px"),
                     f64::from(*height),
                     1,
                     0,
-                    (30.0, 600.0),
+                    (f64::from(COMMENT_HEIGHTS.0), f64::from(COMMENT_HEIGHTS.1)),
                 ));
             }
             Kind::Round { digits, mode } => {
-                rows.push(number_row(
+                rows.push(strict_row(
                     "digits",
                     &tr("Decimal places"),
                     f64::from(*digits),
@@ -2042,30 +2148,17 @@ impl Controller {
                         "Each row turns an input into an output; between rows the value is read off a straight line.",
                     )
                 }));
-                for (index, (input, output)) in points.iter().enumerate() {
-                    rows.push(number_row(
-                        &format!("point{index}-in"),
-                        // i18n: the input of a table's row; {0} is the row's number. The row's output follows it under "output"
-                        &trf("Row {0} input", &[&(index + 1)]),
-                        *input,
-                        1000,
-                        3,
-                        (-1.0e6, 1.0e6),
-                    ));
-                    rows.push(number_row(
-                        &format!("point{index}-out"),
-                        // i18n: the output of a table's row, right after "Row {0} input"
-                        &tr("output"),
-                        *output,
-                        1000,
-                        3,
-                        (-1.0e6, 1.0e6),
-                    ));
+                // i18n: the heading of the two columns of a table: a number that comes in and the number given for it
+                rows.push(heading_row(&tr("Input value and output value")));
+                for (index, point) in points.iter().enumerate() {
+                    rows.push(table_row(index, *point, points.len() > 2));
                 }
                 rows.push(button_row("point-add", &tr("Add a Row")));
-                if points.len() > 2 {
-                    rows.push(button_row("point-remove", &tr("Remove the Last Row")));
-                }
+                rows.push(chart_row(
+                    // i18n: a screen reader's name for the small chart below the rows of a table
+                    &tr("Chart of the table"),
+                    &table_line(points, *steps),
+                ));
             }
             Kind::Peak { seconds: span }
             | Kind::Lowest { seconds: span }
@@ -2078,7 +2171,7 @@ impl Controller {
                     // i18n: how much a rate limit block's output may fall each second
                     ("fall", tr("Fall per second"), *fall),
                 ] {
-                    rows.push(number_row(key, &label, number, 1000, 3, (0.0, 1.0e6)));
+                    rows.push(decimal_row(key, &label, number, 4));
                 }
             }
             Kind::Hysteresis { on, off } => {
@@ -2088,7 +2181,7 @@ impl Controller {
                     // i18n: the input at which a hysteresis block turns 0 again
                     ("off", tr("Off threshold"), *off),
                 ] {
-                    rows.push(number_row(key, &label, number, 1000, 3, (-1.0e6, 1.0e6)));
+                    rows.push(decimal_row(key, &label, number, 4));
                 }
             }
             Kind::LowPass {
@@ -2096,23 +2189,17 @@ impl Controller {
                 damping,
             } => {
                 rows.push(seconds(*span));
-                rows.push(number_row(
-                    "damping",
-                    &tr("Damping"),
-                    *damping,
-                    1,
-                    0,
-                    (0.0, 100.0),
-                ));
+                let damping = strict_row("damping", &tr("Damping"), *damping, 100, 2, (0.0, 100.0));
+                rows.push(slid_row(damping, 10_000));
             }
             Kind::OnDelay { seconds: delay } | Kind::OffDelay { seconds: delay } => {
-                rows.push(number_row(
+                rows.push(strict_row(
                     "seconds",
                     &tr("Delay in seconds"),
                     f64::from(*delay),
                     1,
                     0,
-                    (0.0, 3600.0),
+                    (0.0, f64::from(LONGEST_DELAY)),
                 ));
             }
             Kind::Out => self.out_rows(&mut rows),
@@ -2125,19 +2212,20 @@ impl Controller {
         // i18n: the heading of the values an output action sends with its message
         rows.push(heading_row(&tr("Data Sources")));
         for (place, id) in data.iter().enumerate() {
-            let name = self
-                .info(id)
-                .map_or_else(|| id.clone(), |info| info.title.clone());
-            // i18n: the label of one of the values an output action sends; {0} counts from 1
-            let label = trf("Value {0}", &[&(place + 1)]);
-            rows.push(value_row(&format!("data{place}"), &label, &name));
-            rows.push(button_row(
-                &format!("data{place}-remove"),
-                // i18n: a button: take this value away from what an output action sends
-                &tr("Remove This Value"),
+            let known = self.info(id);
+            rows.push(source_row(
+                &format!("data{place}"),
+                &known.map_or_else(|| id.clone(), |info| info.title.clone()),
+                &known.map_or_else(
+                    // i18n: below the ID of a data source whose sensor or device is not there at the moment
+                    || tr("This value is not there now"),
+                    |info| info.path.join(" / "),
+                ),
+                known.is_none(),
+                true,
             ));
         }
-        if data.len() < coldplate_ipc::play::MOST_DATA {
+        if data.len() < MOST_DATA {
             // i18n: a button: choose one more value for an output action to send with its message
             rows.push(button_row("data-add", &tr("Add a Data Source")));
         }
@@ -2179,32 +2267,6 @@ impl Controller {
             action.action.kind(),
         ));
         rows.push(switch_row("active", &tr("Active"), action.active));
-        if action.action != Action::None {
-            rows.push(picker_row(
-                "category",
-                // i18n: the label of the choice among Information, Success, Warning and Error
-                &tr("Category"),
-                &Category::ALL.map(Category::name),
-                Category::ALL
-                    .iter()
-                    .position(|category| *category == action.category)
-                    .unwrap_or(0),
-            ));
-        }
-        rows.push(text_row("name", &tr("Title"), &action.name));
-        let sound_rows = |rows: &mut Vec<PropRow>, key: &str, sound: &str| {
-            rows.push(picker_row(
-                key,
-                &tr("Sound"),
-                &sound_names(),
-                sound_place(sound),
-            ));
-            // i18n: a button that plays the sound chosen above
-            rows.push(button_row(&format!("{key}-play"), &tr("Play")));
-        };
-        let message_sound = |rows: &mut Vec<PropRow>, sound: &str| {
-            sound_rows(rows, "message-sound", sound);
-        };
         let mail: Vec<&str> = self
             .play
             .accounts
@@ -2226,69 +2288,12 @@ impl Controller {
                 .unwrap_or(usize::MAX)
         };
         match &action.action {
-            Action::None => {}
-            Action::Sound { sound } => sound_rows(rows, "sound", sound),
-            Action::Popup {
-                title,
-                text,
-                seconds,
-                sound,
-            } => {
-                rows.push(text_row("title", &tr("Heading"), title));
-                rows.push(long_text_row("text", &tr("Message"), text));
-                rows.push(number_row(
-                    "display-seconds",
-                    &tr("Display time in s"),
-                    f64::from(*seconds),
-                    1,
-                    0,
-                    (0.0, 86_400.0),
-                ));
-                rows.push(note_row(&tr(
-                    "The message is marked with the category's colour and stays on the screen \
-                     for the display time; with 0 it stays until it is dismissed.",
-                )));
-                message_sound(rows, sound);
-            }
-            Action::Notification {
-                title,
-                text,
-                seconds,
-                sound,
-            } => {
-                rows.push(text_row("title", &tr("Heading"), title));
-                rows.push(long_text_row("text", &tr("Message"), text));
-                rows.push(number_row(
-                    "display-seconds",
-                    &tr("Display time in s"),
-                    f64::from(*seconds),
-                    1,
-                    0,
-                    (0.0, 86_400.0),
-                ));
-                rows.push(note_row(&tr(
-                    "The notification is taken away after the display time; with 0 it is left until it is \
-                     dismissed. An Error is critical for the desktop, the other categories are normal.",
-                )));
-                message_sound(rows, sound);
-            }
-            Action::Log { text } => rows.push(long_text_row("text", &tr("Message"), text)),
-            Action::Journal { text } => {
-                rows.push(long_text_row("text", &tr("Message"), text));
-                rows.push(note_row(&tr(
-                    "The message goes into the system's log, the journal, under the name \
-                     coldplate and at the level of the category, with the title of the action. \
-                     journalctl -t coldplate shows it.",
-                )));
-                if coldplate_ipc::sandbox::host_closed()
-                    && !std::path::Path::new("/run/systemd/journal/socket").exists()
-                {
-                    rows.push(note_row(&tr(
-                        "This Flatpak finds no journal and may not start programs outside its sandbox, \
-                         so the message cannot reach the system's log.",
-                    )));
-                }
-            }
+            Action::None
+            | Action::Sound { .. }
+            | Action::Popup { .. }
+            | Action::Notification { .. }
+            | Action::Log { .. }
+            | Action::Journal { .. } => {}
             Action::SwitchProfile { profile } => {
                 let names: Vec<&str> = self
                     .play
@@ -2355,15 +2360,8 @@ impl Controller {
                         chosen,
                     ));
                     if chosen == 0 {
-                        rows.push(number_row(
-                            "input-value",
-                            // i18n: the label of a number: what an output action sets an input value to
-                            &tr("Set it to"),
-                            *value,
-                            1000,
-                            3,
-                            (-1.0e6, 1.0e6),
-                        ));
+                        // i18n: the label of a number: what an output action sets an input value to
+                        rows.push(decimal_row("input-value", &tr("Set it to"), *value, 5));
                     }
                 }
             }
@@ -2415,9 +2413,7 @@ impl Controller {
                 account,
                 to,
                 to_name,
-                subject,
-                text,
-                data,
+                ..
             } => {
                 if mail.is_empty() {
                     rows.push(note_row(&tr(
@@ -2431,24 +2427,16 @@ impl Controller {
                         chosen(&mail, account),
                     ));
                 }
-                rows.push(text_row("to", &tr("Email address"), to));
                 // i18n: the name an e-mail is addressed to, beside the address
                 rows.push(text_row("to-name", &tr("Recipient name"), to_name));
-                rows.push(text_row("subject", &tr("Subject"), subject));
-                rows.push(long_text_row("text", &tr("Message"), text));
-                self.data_rows(rows, data);
-                rows.push(note_row(&tr(
-                    "Under the message the e-mail lists each data source with its value and unit, \
-                     after the line \u{201c}Sensors:\u{201d}.",
-                )));
+                rows.push(text_row("to", &tr("Email address"), to));
             }
             Action::Mqtt {
                 account,
                 topic,
-                payload,
                 retain,
                 form,
-                data,
+                ..
             } => {
                 if mqtt.is_empty() {
                     rows.push(note_row(&tr(
@@ -2463,7 +2451,6 @@ impl Controller {
                     ));
                 }
                 rows.push(text_row("topic", &tr("MQTT topic"), topic));
-                rows.push(text_row("payload", &tr("Message"), payload));
                 rows.push(choice_row(
                     "form",
                     // i18n: the label of what an MQTT message carries
@@ -2479,15 +2466,6 @@ impl Controller {
                         Payload::Text => 1,
                     },
                 ));
-                if *form == Payload::Json {
-                    self.data_rows(rows, data);
-                    rows.push(note_row(&tr(
-                        "The message is published as one line of JSON: \
-                         {\"Id\":…,\"Topic\":…,\"Title\":…,\"Message\":…,\"Data\":[…]}, with the title of \
-                         the action as Id and Title, and in Data each data source with its Name, Id, Unit \
-                         and Value; a value that cannot be read is \"NaN\".",
-                    )));
-                }
                 rows.push(switch_row(
                     "retain",
                     &tr("The server keeps the message"),
@@ -2495,20 +2473,7 @@ impl Controller {
                 ));
             }
         }
-        if !matches!(
-            action.action,
-            Action::None
-                | Action::Sound { .. }
-                | Action::StartUnit { .. }
-                | Action::Computer { .. }
-                | Action::SwitchProfile { .. }
-                | Action::SetInput { .. }
-        ) {
-            // i18n: {value} and {name} are what the user types into a text: keep both exactly as they are
-            rows.push(note_row(&tr(
-                "In texts, {value} stands for the number at the trigger and {name} for the title.",
-            )));
-        }
+        self.message_rows(rows, action);
         rows.push(time_row(
             "delay",
             // i18n: the label of a span of time: how long an output action waits before it runs
@@ -2523,21 +2488,150 @@ impl Controller {
             u64::from(action.limit),
             &unnamed(&RUN_LIMIT),
         ));
+        let again = action.repeat > 0;
         // i18n: a switch: whether an output action runs again while its condition holds
-        rows.push(switch_row("again", &tr("Repeat output"), action.repeat > 0));
-        if action.repeat > 0 {
-            rows.push(time_row(
+        rows.push(switch_row("again", &tr("Repeat output"), again));
+        let repeat = if again { action.repeat } else { FIRST_REPEAT };
+        rows.push(PropRow {
+            refuse: !again,
+            ..time_row(
                 "repeat",
                 &tr("Interval"),
-                u64::from(action.repeat),
+                u64::from(repeat),
                 &unnamed(&RUN_AGAIN),
+            )
+        });
+        rows.push(switch_row("log", &tr("Note each run"), action.log));
+        rows.push(note_row(&tr(
+            "The runs are noted in the event log of the output actions. Its settings are on the \
+             page Settings of Coldplate, under Event Log.",
+        )));
+        self.listed_rows(rows, action);
+    }
+
+    fn message_rows(&self, rows: &mut Vec<PropRow>, action: &OutputAction) {
+        rows.push(picker_row(
+            "category",
+            // i18n: the label of the choice among Information, Success, Warning and Error
+            &tr("Category"),
+            &Category::ALL.map(Category::name),
+            Category::ALL
+                .iter()
+                .position(|category| *category == action.category)
+                .unwrap_or(0),
+        ));
+        if let Action::Sound { sound }
+        | Action::Popup { sound, .. }
+        | Action::Notification { sound, .. } = &action.action
+        {
+            rows.push(sound_row(
+                "sound",
+                &tr("Sound"),
+                &sound_names(),
+                sound_place(sound),
             ));
         }
-        rows.push(switch_row("log", &tr("Note each run"), action.log));
+        if let Action::Popup { seconds, .. } | Action::Notification { seconds, .. } = &action.action
+        {
+            rows.push(strict_row(
+                "display-seconds",
+                &tr("Display time in s"),
+                f64::from(*seconds),
+                1,
+                0,
+                (0.0, 86_400.0),
+            ));
+            rows.push(note_row(tr_static(
+                if matches!(action.action, Action::Popup { .. }) {
+                    tr_later(
+                        "The message is marked with the category's colour and stays on the screen \
+                         for the display time; with 0 it stays until it is dismissed.",
+                    )
+                } else {
+                    tr_later(
+                        "The notification is taken away after the display time; with 0 it is left until it is \
+                         dismissed. An Error is critical for the desktop, the other categories are normal.",
+                    )
+                },
+            )));
+        }
+        rows.push(text_row("name", &tr("Title"), &action.name));
+        match &action.action {
+            Action::Popup { title, text, .. } | Action::Notification { title, text, .. } => {
+                rows.push(text_row("title", &tr("Heading"), title));
+                rows.push(long_text_row("text", &tr("Message"), text));
+            }
+            Action::Log { text, .. } | Action::Journal { text, .. } => {
+                rows.push(long_text_row("text", &tr("Message"), text));
+            }
+            Action::Email { subject, text, .. } => {
+                rows.push(text_row("subject", &tr("Subject"), subject));
+                rows.push(long_text_row("text", &tr("Message"), text));
+            }
+            Action::Mqtt { payload, .. } => {
+                rows.push(text_row("payload", &tr("Message"), payload));
+            }
+            Action::RunCommand { .. } => {}
+            _ => return,
+        }
+        // i18n: {value} and {name} are what the user types into a text: keep both exactly as they are
+        rows.push(note_row(&tr(
+            "In texts, {value} stands for the number at the trigger and {name} for the title.",
+        )));
+        if !matches!(action.action, Action::Journal { .. }) {
+            return;
+        }
+        rows.push(note_row(&tr(
+            "The message goes into the system's log, the journal, under the name \
+             coldplate and at the level of the category, with the title of the action. \
+             journalctl -t coldplate shows it.",
+        )));
+        if coldplate_ipc::sandbox::host_closed()
+            && !std::path::Path::new("/run/systemd/journal/socket").exists()
+        {
+            rows.push(note_row(&tr(
+                "This Flatpak finds no journal and may not start programs outside its sandbox, \
+                 so the message cannot reach the system's log.",
+            )));
+        }
+    }
+
+    fn listed_rows(&self, rows: &mut Vec<PropRow>, action: &OutputAction) {
+        let data = action.action.data();
+        match &action.action {
+            Action::Popup { .. }
+            | Action::Notification { .. }
+            | Action::Log { .. }
+            | Action::Journal { .. }
+            | Action::Email { .. } => {
+                self.data_rows(rows, data);
+                rows.push(note_row(&tr(
+                    "Under the message stands each data source with its value and unit, \
+                     after the line \u{201c}Sensors:\u{201d}.",
+                )));
+            }
+            Action::Mqtt {
+                form: Payload::Json,
+                ..
+            } => {
+                self.data_rows(rows, data);
+                rows.push(note_row(&tr(
+                    "The message is published as one line of JSON: \
+                     {\"Id\":…,\"Topic\":…,\"Title\":…,\"Message\":…,\"Data\":[…]}, with the title of \
+                     the action as Id and Title, and in Data each data source with its Name, Id, Unit \
+                     and Value; a value that cannot be read is \"NaN\".",
+                )));
+            }
+            _ => {}
+        }
     }
 
     pub(super) fn set_block_setting(&mut self, key: &str, text: &str) {
-        let Some(id) = self.play.selected_block else {
+        let Some(id) = self
+            .play
+            .selected_block
+            .filter(|_| self.play.form.is_some())
+        else {
             return;
         };
         let editing_actions = self.editing_actions();
@@ -2553,19 +2647,23 @@ impl Controller {
             }
             return;
         }
-        if key == "test" {
-            self.test_block(id as i32);
-            return;
-        }
-        if key == "source" {
-            self.play.picking = Some(Pick::Block(id));
-            if let Some(window) = self.play_global() {
-                window.global::<Play>().set_picking(true);
+        let decimal = self
+            .graph_mut()
+            .and_then(|graph| decimal_of(&mut graph.block_mut(id)?.kind, key))
+            .map(|(number, range)| (*number, range));
+        if let Some((old, range)) = decimal {
+            if let Some(value) = self.decimal_set(text, old, range, 4)
+                && let Some((number, _)) = self
+                    .graph_mut()
+                    .and_then(|graph| decimal_of(&mut graph.block_mut(id)?.kind, key))
+            {
+                *number = value;
             }
+            self.refresh_blocks();
             return;
         }
         let number = text.trim().parse::<f64>().ok();
-        let thousandths = number.map(|value| value / 1000.0);
+        let known = self.automatic_name(id);
         let Some(block) = self.graph_mut().and_then(|graph| graph.block_mut(id)) else {
             return;
         };
@@ -2576,24 +2674,25 @@ impl Controller {
         }
         let whole = |from: f64, to: f64| number.map(|value| value.clamp(from, to));
         match (&mut block.kind, key) {
-            (Kind::Constant { value }, "value") => *value = thousandths.unwrap_or(*value),
             (Kind::Process { name }, "process") => {
                 *name = sensor_import::cut(text.trim(), 100, 200)
             }
-            (Kind::Random { minimum, .. } | Kind::Limit { minimum, .. }, "minimum") => {
-                *minimum = thousandths.unwrap_or(*minimum);
-            }
-            (Kind::Random { maximum, .. } | Kind::Limit { maximum, .. }, "maximum") => {
-                *maximum = thousandths.unwrap_or(*maximum);
+            (Kind::Source { value, .. }, "source-do") if text == "1" => {
+                value.clear();
+                if block.name == known {
+                    block.name.clear();
+                }
             }
             (Kind::Comment { text: comment, .. }, "comment") => {
                 *comment = sensor_import::cut(text, 1000, 2000)
             }
             (Kind::Comment { width, .. }, "width") => {
-                *width = whole(60.0, 800.0).map_or(*width, |w| w as f32)
+                *width = whole(f64::from(COMMENT_WIDTHS.0), f64::from(COMMENT_WIDTHS.1))
+                    .map_or(*width, |w| w as f32)
             }
             (Kind::Comment { height, .. }, "height") => {
-                *height = whole(30.0, 600.0).map_or(*height, |h| h as f32)
+                *height = whole(f64::from(COMMENT_HEIGHTS.0), f64::from(COMMENT_HEIGHTS.1))
+                    .map_or(*height, |h| h as f32)
             }
             (Kind::Round { digits, .. }, "digits") => {
                 *digits = whole(0.0, 6.0).map_or(*digits, |d| d as u8)
@@ -2613,9 +2712,6 @@ impl Controller {
             ) => {
                 *fallback_seconds = whole(0.0, 3600.0).map_or(*fallback_seconds, |s| s as u32);
             }
-            (Kind::Source { fallback, .. }, "fallback") => {
-                *fallback = thousandths.unwrap_or(*fallback);
-            }
             (Kind::Source { missing, .. }, "missing") => {
                 *missing = if text == "1" {
                     Missing::NoValue
@@ -2623,45 +2719,23 @@ impl Controller {
                     Missing::Fallback
                 };
             }
-            (Kind::Rate { rise, .. }, "rise") => {
-                *rise = thousandths.map_or(*rise, |value| value.clamp(0.0, 1.0e6));
-            }
-            (Kind::Rate { fall, .. }, "fall") => {
-                *fall = thousandths.map_or(*fall, |value| value.clamp(0.0, 1.0e6));
-            }
-            (Kind::Hysteresis { on, .. }, "on") => *on = thousandths.unwrap_or(*on),
-            (Kind::Hysteresis { off, .. }, "off") => *off = thousandths.unwrap_or(*off),
-            (Kind::Source { test_value, .. }, "test-value") => {
-                *test_value = thousandths.unwrap_or(*test_value);
-            }
             (Kind::Source { test_seconds, .. }, "test-seconds") => {
                 *test_seconds = whole(1.0, 3600.0).map_or(*test_seconds, |s| s as u32);
             }
             (Kind::Table { steps, .. }, "steps") => *steps = text == "1",
             (Kind::Table { points, .. }, "point-add") => {
-                let last = points.last().copied().unwrap_or((0.0, 0.0));
                 if points.len() < 64 {
-                    points.push((last.0 + 10.0, last.1));
-                }
-            }
-            (Kind::Table { points, .. }, "point-remove") => {
-                if points.len() > 2 {
-                    points.pop();
+                    points.push((0.0, 0.0));
                 }
             }
             (Kind::Table { points, .. }, key) => {
-                let parsed = key
+                let place = key
                     .strip_prefix("point")
-                    .and_then(|rest| rest.split_once('-'))
-                    .and_then(|(index, what)| Some((index.parse::<usize>().ok()?, what)));
-                if let (Some((index, what)), Some(value)) = (parsed, thousandths)
-                    && let Some(point) = points.get_mut(index)
+                    .and_then(|rest| rest.strip_suffix("-remove"))
+                    .and_then(|place| place.parse::<usize>().ok());
+                if let Some(place) = place.filter(|place| points.len() > 2 && *place < points.len())
                 {
-                    if what == "in" {
-                        point.0 = value;
-                    } else {
-                        point.1 = value;
-                    }
+                    points.remove(place);
                 }
             }
             (
@@ -2673,10 +2747,12 @@ impl Controller {
                 "seconds",
             ) => *seconds = whole(1.0, 3600.0).map_or(*seconds, |s| s as u32),
             (Kind::OnDelay { seconds } | Kind::OffDelay { seconds }, "seconds") => {
-                *seconds = whole(0.0, 3600.0).map_or(*seconds, |s| s as u32);
+                *seconds = whole(0.0, f64::from(LONGEST_DELAY)).map_or(*seconds, |s| s as u32);
             }
             (Kind::LowPass { damping, .. }, "damping") => {
-                *damping = whole(0.0, 100.0).unwrap_or(*damping);
+                *damping = number.map_or(*damping, |hundredths| {
+                    (hundredths / 100.0).clamp(0.0, 100.0)
+                });
             }
             _ => return,
         }
@@ -2713,6 +2789,17 @@ impl Controller {
     fn set_action_setting(&mut self, key: &str, text: &str) {
         let Some(index) = self.selected_action() else {
             return;
+        };
+        let old = match self.play.actions[index].action {
+            Action::SetInput { value, .. } if key == "input-value" => Some(value),
+            _ => None,
+        };
+        let set_to = match old {
+            Some(old) => match self.decimal_set(text, old, WIDE, usize::from(MOST_DECIMALS)) {
+                Some(value) => value,
+                None => return,
+            },
+            None => 0.0,
         };
         let number = text.trim().parse::<f64>().ok();
         let choice = text.trim().parse::<usize>().ok();
@@ -2773,8 +2860,28 @@ impl Controller {
             ("action", _) => {
                 let kind = choice.unwrap_or(0);
                 if kind != action.action.kind() {
-                    action.action = Action::of_kind(kind);
+                    let left = &mut self.play.left_actions;
+                    let known = left.iter().find(|left| left.kind() == kind).cloned();
+                    let fresh = known.is_none();
+                    let next = known.unwrap_or_else(|| Action::of_kind(kind));
+                    let before = std::mem::replace(&mut action.action, next);
+                    left.retain(|left| left.kind() != before.kind());
+                    left.push(before);
+                    if let Some(message) = message_of(&mut action.action)
+                        && let Some(last) = left.iter_mut().rev().find_map(|left| {
+                            let data = left.data().to_vec();
+                            message_of(left).map(|told| (told.clone(), data))
+                        })
+                    {
+                        if !fresh || !last.0.is_empty() {
+                            *message = last.0;
+                        }
+                        if let Some(data) = action.action.data_mut() {
+                            *data = last.1;
+                        }
+                    }
                     match &mut action.action {
+                        _ if !fresh => {}
                         Action::Email { account, .. } => {
                             *account = mail.first().cloned().unwrap_or_default()
                         }
@@ -2799,7 +2906,7 @@ impl Controller {
             ("delay", _) => action.delay = time,
             ("limit", _) => action.limit = time,
             ("repeat", _) => action.repeat = time,
-            ("again", _) => action.repeat = if text == "1" { 60 } else { 0 },
+            ("again", _) => action.repeat = if text == "1" { FIRST_REPEAT } else { 0 },
             ("log", _) => action.log = text == "1",
             ("category", _) => {
                 if let Some(category) = choice.and_then(|choice| Category::ALL.get(choice)) {
@@ -2811,7 +2918,7 @@ impl Controller {
                 Action::Popup { seconds: shown, .. } | Action::Notification { seconds: shown, .. },
             ) => *shown = seconds(*shown),
             (
-                "message-sound" | "sound",
+                "sound",
                 Action::Popup { sound, .. }
                 | Action::Notification { sound, .. }
                 | Action::Sound { sound },
@@ -2825,7 +2932,7 @@ impl Controller {
                 preview = Some(sound.clone());
             }
             (
-                "message-sound-play" | "sound-play",
+                "sound-play",
                 Action::Popup { sound, .. }
                 | Action::Notification { sound, .. }
                 | Action::Sound { sound },
@@ -2842,8 +2949,8 @@ impl Controller {
                 "text",
                 Action::Popup { text: message, .. }
                 | Action::Notification { text: message, .. }
-                | Action::Log { text: message }
-                | Action::Journal { text: message }
+                | Action::Log { text: message, .. }
+                | Action::Journal { text: message, .. }
                 | Action::Email { text: message, .. },
             ) => *message = text.chars().take(1500).collect(),
             ("profile", Action::SwitchProfile { profile }) => {
@@ -2867,7 +2974,7 @@ impl Controller {
                     .unwrap_or_default();
             }
             ("input-value", Action::SetInput { value, .. }) => {
-                *value = number.map_or(*value, |v| v / 1000.0)
+                *value = set_to;
             }
             ("command", Action::RunCommand { command }) => {
                 *command = text.trim().chars().take(1000).collect()
@@ -2899,30 +3006,16 @@ impl Controller {
                     _ => return,
                 }
             }
-            (key, Action::Email { data, .. } | Action::Mqtt { data, .. })
-                if key.starts_with("data") =>
-            {
-                let slot = key.strip_prefix("data").unwrap_or_default();
-                if let Some(place) = slot.strip_suffix("-remove") {
-                    match place.parse::<usize>() {
-                        Ok(place) if place < data.len() => {
-                            data.remove(place);
-                        }
-                        _ => return,
+            (key, chosen) if key.starts_with("data") => {
+                let place = key
+                    .strip_prefix("data")
+                    .and_then(|rest| rest.strip_suffix("-remove"))
+                    .and_then(|place| place.parse::<usize>().ok());
+                match (place, chosen.data_mut()) {
+                    (Some(place), Some(data)) if place < data.len() => {
+                        data.remove(place);
                     }
-                } else {
-                    let pick = match slot {
-                        "-add" => Pick::Data(None),
-                        place => match place.parse::<usize>() {
-                            Ok(place) if place < data.len() => Pick::Data(Some(place)),
-                            _ => return,
-                        },
-                    };
-                    self.play.picking = Some(pick);
-                    if let Some(window) = self.play_global() {
-                        window.global::<Play>().set_picking(true);
-                    }
-                    return;
+                    _ => return,
                 }
             }
             _ => return,
@@ -2933,42 +3026,15 @@ impl Controller {
         }
     }
 
-    fn data_picked(&mut self, slot: Option<usize>, value: &str) {
-        let Some(index) = self.selected_action() else {
-            return;
-        };
-        let (Action::Email { data, .. } | Action::Mqtt { data, .. }) =
-            &mut self.play.actions[index].action
-        else {
-            return;
-        };
-        match slot {
-            Some(place) if place < data.len() => data[place] = value.to_string(),
-            None if data.len() < coldplate_ipc::play::MOST_DATA => data.push(value.to_string()),
-            _ => return,
-        }
-        self.send_actions();
-    }
-
     pub(super) fn pick(&mut self, value: &str) {
         let picking = self.play.picking.take();
         if let Some(window) = self.play_global() {
             window.global::<Play>().set_picking(false);
         }
         match picking {
-            Some(Pick::Block(id)) => {
-                let Some(block) = self.graph_mut().and_then(|graph| graph.block_mut(id)) else {
-                    return;
-                };
-                if let Kind::Source { value: source, .. } = &mut block.kind {
-                    *source = value.to_string();
-                }
-                self.send_edited();
-            }
             Some(Pick::Condition(rule, condition)) => {
                 self.condition_value_picked(rule, condition, value)
             }
-            Some(Pick::Data(slot)) => self.data_picked(slot, value),
             None => {}
         }
     }
@@ -2990,4 +3056,82 @@ fn file_stem(name: &str, fallback: &str) -> String {
     } else {
         stem
     }
+}
+
+fn slider_steps(input: &InputValue) -> f64 {
+    ((input.maximum - input.minimum) / input.step())
+        .round()
+        .clamp(1.0, SLIDER_STEPS)
+}
+
+fn decimal_of<'a>(kind: &'a mut Kind, key: &str) -> Option<(&'a mut f64, (f64, f64))> {
+    let positive = (0.0, WIDE.1);
+    Some(match (kind, key) {
+        (Kind::Constant { value }, "value") => (value, WIDE),
+        (Kind::Random { minimum, .. } | Kind::Limit { minimum, .. }, "minimum") => (minimum, WIDE),
+        (Kind::Random { maximum, .. } | Kind::Limit { maximum, .. }, "maximum") => (maximum, WIDE),
+        (Kind::Source { fallback, .. }, "fallback") => (fallback, WIDE),
+        (Kind::Source { test_value, .. }, "test-value") => (test_value, WIDE),
+        (Kind::Rate { rise, .. }, "rise") => (rise, positive),
+        (Kind::Rate { fall, .. }, "fall") => (fall, positive),
+        (Kind::Hysteresis { on, .. }, "on") => (on, WIDE),
+        (Kind::Hysteresis { off, .. }, "off") => (off, WIDE),
+        (Kind::Table { points, .. }, key) => {
+            let (place, side) = key.strip_prefix("point")?.split_once('-')?;
+            let point = points.get_mut(place.parse::<usize>().ok()?)?;
+            match side {
+                "in" => (&mut point.0, WIDE),
+                "out" => (&mut point.1, WIDE),
+                _ => return None,
+            }
+        }
+        _ => return None,
+    })
+}
+
+fn message_of(action: &mut Action) -> Option<&mut String> {
+    match action {
+        Action::Popup { text, .. }
+        | Action::Notification { text, .. }
+        | Action::Log { text, .. }
+        | Action::Journal { text, .. }
+        | Action::Email { text, .. }
+        | Action::Mqtt { payload: text, .. } => Some(text),
+        _ => None,
+    }
+}
+
+fn table_line(points: &[(f64, f64)], steps: bool) -> String {
+    use std::fmt::Write as _;
+    let mut sorted = points.to_vec();
+    sorted.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let span = |of: fn(&(f64, f64)) -> f64| {
+        let low = sorted.iter().map(of).fold(f64::MAX, f64::min);
+        let high = sorted.iter().map(of).fold(f64::MIN, f64::max);
+        (low, high - low)
+    };
+    let (across, up) = (span(|point| point.0), span(|point| point.1));
+    let at = |value: f64, (low, wide): (f64, f64)| {
+        if wide > 0.0 {
+            (value - low) / wide * 1000.0
+        } else {
+            500.0
+        }
+    };
+    let mut line = String::new();
+    let mut last = None;
+    for point in &sorted {
+        let (x, y) = (at(point.0, across), 1000.0 - at(point.1, up));
+        let _ = match last {
+            None if across.1 > 0.0 => write!(line, "M{x:.1} {y:.1}"),
+            None => write!(line, "M0 {y:.1} L{x:.1} {y:.1}"),
+            Some(before) if steps => write!(line, " L{x:.1} {before:.1} L{x:.1} {y:.1}"),
+            Some(_) => write!(line, " L{x:.1} {y:.1}"),
+        };
+        last = Some(y);
+    }
+    if let Some(y) = last.filter(|_| across.1 <= 0.0) {
+        let _ = write!(line, " L1000 {y:.1}");
+    }
+    line
 }

@@ -140,7 +140,7 @@ fn a_typed_value_counts_before_the_click_that_follows_it() {
 }
 
 #[test]
-fn a_typed_value_stays_with_its_block() {
+fn a_typed_value_counts_before_its_block_is_kept() {
     let app = open();
     let play = app.global::<Play>();
     let block = |id: i32, name: &str| BlockRow {
@@ -161,20 +161,39 @@ fn a_typed_value_stays_with_its_block() {
     play.set_block_title("In".into());
     play.set_block_settings(ModelRc::from([number()].as_slice()));
     let heard = Rc::new(RefCell::new(Vec::new()));
-    let seen = Rc::clone(&heard);
-    play.on_select_block(move |id| seen.borrow_mut().push(format!("block {id}")));
+    for (kept, asked) in [(true, "kept"), (false, "left")] {
+        let seen = Rc::clone(&heard);
+        let listen = move || seen.borrow_mut().push(asked.to_string());
+        if kept {
+            play.on_keep_form(listen);
+        } else {
+            play.on_leave_form(listen);
+        }
+    }
     let seen = Rc::clone(&heard);
     play.on_set_block_setting(move |_, value| seen.borrow_mut().push(value.to_string()));
     show(&app, Page::VirtualSensors);
 
-    let (field, second) = (at(&app, "Number"), at(&app, "In second"));
-    click(&app, field);
-    type_in(&app, "42");
-    click(&app, second);
-    assert_eq!(
-        heard.borrow_mut().drain(..).collect::<Vec<_>>(),
-        ["42", "block 2"]
-    );
+    play.set_form_open(true);
+    update_timers_and_animations();
+    // Places in the panel count from its own top. It ends with the window, 12 px below the tick.
+    let tick = ElementHandle::find_by_accessible_label(&app, "Keep the Changes").last();
+    let tick = tick.expect("the tick");
+    let top = 1000.0 - (tick.absolute_position().y + tick.size().height + 12.0);
+
+    for (typed, button, asked) in [("42", "Keep the Changes", "kept"), ("43", "Back", "left")] {
+        let [field, button] = ["Number", button].map(|label| {
+            let place = at(&app, label);
+            LogicalPosition::new(place.x, place.y + top)
+        });
+        click(&app, field);
+        type_in(&app, typed);
+        click(&app, button);
+        assert_eq!(
+            heard.borrow_mut().drain(..).collect::<Vec<_>>(),
+            [typed, asked]
+        );
+    }
 }
 
 #[test]

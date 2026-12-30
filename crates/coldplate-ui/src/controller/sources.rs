@@ -195,6 +195,7 @@ impl Controller {
                     .map(|index| self.data.logs[index].log.id.clone());
                 self.log_sources()
             }
+            "output" => self.form_data(),
             _ => Vec::new(),
         });
         self.sources.search.clear();
