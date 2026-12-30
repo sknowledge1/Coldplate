@@ -163,6 +163,7 @@ fn a_held_fan_with_a_linked_offset_runs_at_the_power_asked_for() {
     handle(
         &mut f,
         Request::SetInputs {
+            protocol: PROTOCOL,
             inputs: vec![boost()],
         },
     );

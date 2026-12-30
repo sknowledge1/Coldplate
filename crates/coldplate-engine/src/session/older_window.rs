@@ -1,6 +1,8 @@
 use coldplate_ipc::graph::{Graph, Kind};
 use coldplate_ipc::i18n::tr;
-use coldplate_ipc::{AUTOMATION_VALUES_SINCE, Action, OutputAction, VirtualSensor};
+use coldplate_ipc::{
+    AUTOMATION_VALUES_SINCE, Action, InputValue, OutputAction, Unit, VirtualSensor,
+};
 
 /// An older window sends whole lists back without the values it does not know.
 pub(super) fn too_old(protocol: u32) -> bool {
@@ -15,10 +17,24 @@ pub(super) fn refusal() -> String {
     )
 }
 
-pub(super) fn sensors_lose(stored: &[VirtualSensor], sent: &[VirtualSensor]) -> bool {
+pub(super) fn inputs_lose(stored: &[InputValue], sent: &[InputValue]) -> bool {
     stored.iter().any(|kept| {
         sent.iter()
-            .any(|new| new.id == kept.id && graph_loses(&kept.graph, &new.graph))
+            .any(|new| new.id == kept.id && unit_loses(kept.unit, new.unit))
+    })
+}
+
+/// An older window sees a unit it does not know as a plain number.
+fn unit_loses(kept: Unit, new: Unit) -> bool {
+    kept.newer_name().is_some() && new == Unit::Rational
+}
+
+pub(super) fn sensors_lose(stored: &[VirtualSensor], sent: &[VirtualSensor]) -> bool {
+    stored.iter().any(|kept| {
+        sent.iter().any(|new| {
+            new.id == kept.id
+                && (unit_loses(kept.unit, new.unit) || graph_loses(&kept.graph, &new.graph))
+        })
     })
 }
 
@@ -56,7 +72,10 @@ fn action_loses(kept: &OutputAction, new: &OutputAction) -> bool {
         .clone()
         .data_mut()
         .is_some_and(|data| data.is_empty());
-    (sources && emptied) || graph_loses(&kept.graph, &new.graph)
+    let silent = new.message.is_empty() && !has_text(&new.action);
+    (sources && emptied)
+        || (silent && !kept.message.is_empty())
+        || graph_loses(&kept.graph, &new.graph)
 }
 
 fn graph_loses(kept: &Graph, new: &Graph) -> bool {
@@ -72,12 +91,25 @@ fn graph_loses(kept: &Graph, new: &Graph) -> bool {
     })
 }
 
+fn has_text(action: &Action) -> bool {
+    matches!(
+        action,
+        Action::Popup { .. }
+            | Action::Notification { .. }
+            | Action::Log { .. }
+            | Action::Journal { .. }
+            | Action::Email { .. }
+            | Action::Mqtt { .. }
+    )
+}
+
 fn knows_sources(action: &Action) -> bool {
     matches!(action, Action::Email { .. } | Action::Mqtt { .. })
 }
 
 fn as_seen(action: &OutputAction) -> OutputAction {
     let mut seen = action.clone();
+    seen.message.clear();
     if !knows_sources(&seen.action)
         && let Some(data) = seen.action.data_mut()
     {

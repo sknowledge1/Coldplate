@@ -94,6 +94,8 @@ missing result or a value at or below 0 resets the trigger. A delay needs the
 output positive throughout. A fresh rise inside the limit is discarded.
 Copies start switched off.
 **Test Output** can fail later: check the output action log.
+Sounds, input changes, profile switches, commands, units and computer actions
+show no message. Theirs is only noted in that log, with **Note each run** on.
 
 ### After a service start or waking
 

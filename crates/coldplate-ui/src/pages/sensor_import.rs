@@ -61,8 +61,8 @@ const UNITS: [(u32, Unit); 34] = [
     (53, Unit::Millibar),
     (54, Unit::Bar),
     (55, Unit::Times),
-    (56, Unit::Megabyte),
-    (57, Unit::Gigabyte),
+    (56, Unit::MegabyteDecimal),
+    (57, Unit::GigabyteDecimal),
     (64, Unit::MegabytePerSecond),
     (66, Unit::Kelvin),
 ];

@@ -200,3 +200,60 @@ fn this_window_can_clear_a_program_and_the_sources() {
         }
     }
 }
+
+#[test]
+fn an_older_window_cannot_change_a_unit_it_does_not_know_to_a_plain_number() {
+    let mut f = fixture();
+    let in_unit = |unit| {
+        let input = InputValue { unit, ..boost() };
+        let sensor = VirtualSensor {
+            unit,
+            ..sensor("runs", Graph::empty())
+        };
+        let inputs = vec![input];
+        let sensors = vec![sensor];
+        [
+            Request::SetInputs {
+                inputs,
+                protocol: PROTOCOL,
+            },
+            Request::SetVirtualSensors {
+                sensors,
+                protocol: PROTOCOL,
+            },
+        ]
+    };
+    for unit in Unit::ALL {
+        for (stored, seen) in in_unit(unit).iter().zip(in_unit(Unit::Rational)) {
+            assert_eq!(handle(&mut f, stored.clone()).reply[0], Event::Done);
+            let known = unit.newer_name().is_none();
+            assert_eq!(sent_by_an_older_window(&mut f, &seen), known, "{unit:?}");
+        }
+        for chosen in in_unit(Unit::Celsius) {
+            assert!(sent_by_an_older_window(&mut f, &chosen));
+        }
+    }
+}
+
+#[test]
+fn an_older_window_cannot_clear_the_message_of_an_action_without_a_text_of_its_own() {
+    let mut f = fixture();
+    let set = |actions, protocol| Request::SetActions { actions, protocol };
+    let plain = shutting_down("Stop", Graph::empty());
+    let stored = OutputAction {
+        message: "It is too hot".into(),
+        ..plain.clone()
+    };
+    let send = set(vec![stored, note("Tell", &[], Graph::empty())], PROTOCOL);
+    assert_eq!(handle(&mut f, send).reply, [Event::Done]);
+    let renamed = OutputAction {
+        name: "Halt".into(),
+        ..plain.clone()
+    };
+    for kept in [plain, renamed] {
+        let sent = vec![kept, note("Tell", &[], Graph::empty())];
+        assert!(!sent_by_an_older_window(&mut f, &set(sent, 0)));
+    }
+    let without = vec![note("Tell", &[], Graph::empty())];
+    assert!(sent_by_an_older_window(&mut f, &set(without, 0)));
+}

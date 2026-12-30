@@ -1,0 +1,91 @@
+import { Theme } from "../theme.slint";
+import { Icon } from "../icons.slint";
+import { FocusRing, ListKeys } from "../widgets.slint";
+import { SidePanel } from "../side-panel.slint";
+import { Play } from "../state.slint";
+
+export component IconPanel inherits SidePanel {
+    in property <int> chosen;
+    callback pick(index: int);
+    property <int> across: 6;
+    property <length> pitch: 52px;
+    property <length> column: (root.sheet-width - 24px) / root.across;
+    property <length> sheet-width: min(root.room, 450px);
+    title: @tr("Choose an Icon");
+    forward-focus: cell-keys;
+
+    function take(index: int) {
+        if index == 0 || Play.icon-cells[index] != "" {
+            root.pick(index);
+        }
+    }
+
+    Rectangle {
+        vertical-stretch: 1;
+        accessible-role: list;
+        accessible-label: root.title;
+        accessible-delegate-focus: Math.max(0, cell-keys.cursor);
+
+        cell-flick := Flickable {
+            interactive: false;
+            content-height: Math.ceil(Play.icon-cells.length / root.across) * root.pitch + 12px;
+            for row in Play.icon-lines: Rectangle {
+                x: 12px;
+                y: row * root.pitch + 1px;
+                width: parent.width - 24px;
+                height: 1px;
+                background: Theme.text-dim;
+            }
+            for outline[index] in Play.icon-cells: cell := Rectangle {
+                property <bool> there: index == 0 || outline != "";
+                x: 12px + Math.mod(index, root.across) * root.column;
+                y: Math.floor(index / root.across) * root.pitch + 6px;
+                width: root.column - 4px;
+                height: root.pitch - 8px;
+                visible: self.there;
+                border-radius: 3px;
+                background: index == root.chosen ? Theme.selection : cell-touch.has-hover ? Theme.row-hover : transparent;
+                if cell.there: Rectangle {
+                    accessible-role: list-item;
+                    // i18n: a screen reader's name for an icon to choose; {} counts the icons from 1
+                    accessible-label: index == 0 ? @tr("No Icon") : @tr("Icon {}", index);
+                    accessible-item-index: index;
+                    accessible-item-selectable: true;
+                    accessible-item-selected: index == root.chosen;
+                    accessible-action-default => { root.take(index); }
+                }
+                if index > 0 && cell.there: Icon {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    width: 28px;
+                    height: 28px;
+                    icon: outline;
+                    colour: index == root.chosen ? Theme.selection-text : Theme.text;
+                }
+                if index == 0: Text {
+                    text: "–";
+                    font-size: 16px;
+                    color: index == root.chosen ? Theme.selection-text : Theme.text-dim;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+                if cell-keys.keyboard && index == cell-keys.cursor: FocusRing { }
+                cell-touch := TouchArea {
+                    enabled: cell.there;
+                    clicked => { root.take(index); }
+                }
+            }
+        }
+
+        cell-keys := ListKeys {
+            count: Play.icon-cells.length;
+            selected: root.chosen;
+            columns: root.across;
+            row-height: root.pitch;
+            view-height: cell-flick.height;
+            viewport-y <=> cell-flick.content-y;
+            chosen(index) => { root.take(index); }
+        }
+    }
+}

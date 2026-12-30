@@ -203,8 +203,7 @@ impl Controller {
                             item.unit = text
                                 .parse::<usize>()
                                 .ok()
-                                .and_then(|i| Unit::ALL.get(i))
-                                .copied()
+                                .and_then(|i| Unit::from_home_assistant().nth(i))
                                 .unwrap_or_default()
                         }
                         "ha-low" => {
@@ -484,14 +483,13 @@ impl Controller {
                         rows.push(note_row(&trf("Value ID: {0}", &[&item.id])));
                     }
                     rows.push(text_row("ha-source-name", &tr("Name"), &item.name));
-                    let units: Vec<_> = Unit::ALL.iter().map(|u| u.name()).collect();
+                    let units: Vec<_> = Unit::from_home_assistant().map(Unit::name).collect();
                     rows.push(choice_row(
                         "ha-source-unit",
                         &tr("Unit"),
                         &units,
-                        Unit::ALL
-                            .iter()
-                            .position(|u| *u == item.unit)
+                        Unit::from_home_assistant()
+                            .position(|u| u == item.unit)
                             .unwrap_or_default(),
                     ));
                     rows.push(number_row(

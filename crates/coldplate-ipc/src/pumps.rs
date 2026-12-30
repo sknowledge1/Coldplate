@@ -660,6 +660,7 @@ mod tests {
             active: true,
             graph: graph("host/virtual/hot"),
             action,
+            message: String::new(),
             category,
             delay: 0,
             limit: 0,
