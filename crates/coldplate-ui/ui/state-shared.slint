@@ -289,6 +289,8 @@ export struct ItemRow {
 }
 
 export struct LogLine {
+    shown: bool,
+    statistics: string,
     name: string,
     detail: string,
     colour: color,
@@ -328,8 +330,15 @@ export struct WireRow {
     commands: string,
 }
 
+export struct ControlCard {
+    kind: int,
+    title: string,
+    rows: [PropRow],
+}
+
 export struct BlockKindRow {
     group: string,
+    place: int,
     symbol: string,
     title: string,
     description: string,

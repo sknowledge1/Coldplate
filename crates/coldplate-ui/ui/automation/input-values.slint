@@ -1,100 +1,432 @@
 import { Theme } from "../theme.slint";
-import { SelectableText, Slider } from "../widgets.slint";
-import { PropList } from "../props.slint";
-import { Data, Play } from "../state.slint";
+import { Icon, Icons } from "../icons.slint";
+import { Button, KeyFocus, PageScroll, SelectableText, Slider } from "../widgets.slint";
+import { PropLine } from "../props.slint";
+import { ControlCard, Data, Play } from "../state.slint";
 import { DeleteQuestion } from "../delete-question.slint";
-import { EmptyHint, ItemList } from "parts.slint";
+import { SidePanel } from "../side-panel.slint";
+import { ItemStrip } from "item-strip.slint";
+import { EmptyHint, GlyphButton } from "parts.slint";
+
+component Dial inherits Rectangle {
+    in property <int> value;
+    in property <int> maximum: 100;
+    in property <string> label;
+    in property <string> value-text;
+    callback edited(value: int);
+    property <angle> turn: 270deg * Math.clamp(root.value / Math.max(1, root.maximum), 0, 1) - 135deg;
+    property <int> step: Math.max(1, Math.round(root.maximum / 100));
+
+    function move(by: int) {
+        root.edited(Math.clamp(root.value + by, 0, root.maximum));
+    }
+    function point(x: length, y: length) {
+        let across = x - root.width / 2;
+        let down = y - root.height / 2;
+        if Math.abs(across / 1px) + Math.abs(down / 1px) > 6 {
+            let turned = Math.atan2(across / 1px, -down / 1px);
+            root.edited(Math.round((Math.clamp(turned, -135deg, 135deg) + 135deg) / 270deg * root.maximum));
+        }
+    }
+
+    width: 92px;
+    height: 92px;
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-value: root.value;
+    accessible-description: root.value-text;
+    accessible-value-minimum: 0;
+    accessible-value-maximum: root.maximum;
+    accessible-value-step: 1;
+    accessible-action-increment => { root.move(1); }
+    accessible-action-decrement => { root.move(-1); }
+
+    Rectangle {
+        border-radius: self.width / 2;
+        border-width: 2px;
+        border-color: Theme.field-border;
+        background: Theme.field;
+        Rectangle {
+            x: parent.width / 2 + Math.sin(root.turn) * 34px - 5px;
+            y: parent.height / 2 - Math.cos(root.turn) * 34px - 5px;
+            width: 10px;
+            height: 10px;
+            border-radius: 5px;
+            background: Theme.accent-line;
+        }
+        Text {
+            width: parent.width - 28px;
+            text: root.value-text;
+            font-size: 12px;
+            color: Theme.text;
+            horizontal-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+    }
+    TouchArea {
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                keys.focus();
+                root.point(self.mouse-x, self.mouse-y);
+            }
+        }
+        moved => { if self.pressed { root.point(self.mouse-x, self.mouse-y); } }
+    }
+    keys := KeyFocus {
+        ring-radius: 46px;
+        arrows: true;
+        ends: true;
+        step(by) => { root.move(by); }
+        page(by) => { root.move(by * root.step * 10); }
+        end(last) => { root.edited(last ? root.maximum : 0); }
+    }
+}
+
+component Card inherits Rectangle {
+    in property <ControlCard> card;
+    in property <length> fields;
+    in-out property <string> open-icons;
+    callback set(key: string, value: string);
+    callback remove();
+    property <bool> sets: card.kind < 2;
+    height: content.preferred-height;
+    border-radius: 4px;
+    background: Theme.tile;
+    accessible-role: groupbox;
+    accessible-label: card.title;
+
+    content := VerticalLayout {
+        padding: 10px;
+        spacing: 4px;
+        Rectangle {
+            height: 24px;
+            SelectableText {
+                x: 0px;
+                width: parent.width - 30px;
+                height: parent.height;
+                text: card.title;
+                font-size: 13px;
+                color: Theme.text;
+                vertical-alignment: center;
+            }
+            GlyphButton {
+                x: parent.width - 22px;
+                width: 22px;
+                height: 22px;
+                idle: transparent;
+                glyph: Icons.close;
+                danger: true;
+                // i18n: a screen reader's name for the × on the card of a control; {} is the control
+                label: @tr("Remove {}", card.title);
+                clicked => { root.remove(); }
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            VerticalLayout {
+                width: root.fields;
+                spacing: 4px;
+                for index in root.sets ? card.rows.length - 1 : card.rows.length: PropLine {
+                    setting: card.rows[index];
+                    label-width: 130px;
+                    scope: Play.selected-input;
+                    open-colour <=> root.open-icons;
+                    set(key, value) => { root.set(key, value); }
+                }
+                if card.kind == 0: Rectangle {
+                    property <bool> narrow: self.width < 330px;
+                    height: self.narrow ? 52px : 28px;
+                    SelectableText {
+                        x: 0px;
+                        y: 0px;
+                        width: 126px;
+                        height: 28px;
+                        text: @tr("Current value");
+                        font-size: 12px;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                    }
+                    Slider {
+                        x: parent.narrow ? 0px : 134px;
+                        y: parent.narrow ? 28px : 4px;
+                        width: parent.narrow ? parent.width : parent.width - 142px - now.width;
+                        label: @tr("Current value");
+                        value-text: Play.input-text;
+                        value: Play.input-now;
+                        maximum: Play.input-steps;
+                        edited(value) => { Play.set-input-now(value); }
+                    }
+                    now := SelectableText {
+                        x: parent.width - self.width;
+                        y: 0px;
+                        width: Math.max(88px, self.preferred-width);
+                        height: 28px;
+                        text: Play.input-text;
+                        font-size: 13px;
+                        color: Theme.text;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                    }
+                }
+                if card.kind == 1: Rectangle {
+                    height: 96px;
+                    SelectableText {
+                        x: 0px;
+                        y: 0px;
+                        width: 126px;
+                        height: 24px;
+                        text: @tr("Current value");
+                        font-size: 12px;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                    }
+                    Dial {
+                        x: 134px;
+                        y: 2px;
+                        label: @tr("Current value");
+                        value-text: Play.input-text;
+                        value: Play.input-now;
+                        maximum: Play.input-steps;
+                        edited(value) => { Play.set-input-now(value); }
+                    }
+                }
+                if root.sets: PropLine {
+                    setting: card.rows[card.rows.length - 1];
+                    label-width: 130px;
+                    scope: Play.selected-input;
+                    set(key, value) => { root.set(key, value); }
+                }
+            }
+        }
+    }
+}
+
+component Section inherits Rectangle {
+    in property <string> title;
+    in property <string> glyph;
+    in property <string> action;
+    in property <bool> danger;
+    in property <bool> shown;
+    in property <bool> enabled: true;
+    callback pressed();
+    background: Theme.panel;
+    border-radius: Theme.radius;
+    accessible-role: groupbox;
+    accessible-label: root.title;
+    VerticalLayout {
+        Rectangle {
+            height: 32px;
+            background: Theme.panel-header;
+            border-top-left-radius: Theme.radius;
+            border-top-right-radius: Theme.radius;
+            SelectableText {
+                x: 12px;
+                width: self.preferred-width;
+                height: parent.height;
+                text: root.title;
+                font-size: 14px;
+                color: Theme.text;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+            if root.shown: GlyphButton {
+                x: parent.width - 32px;
+                y: 4px;
+                width: 24px;
+                height: 24px;
+                border-radius: 12px;
+                glyph: root.glyph;
+                glyph-size: root.danger ? 16px : 17px;
+                label: root.action;
+                danger: root.danger;
+                enabled: root.enabled;
+                takes-focus: !root.danger;
+                clicked => { root.pressed(); }
+            }
+        }
+        VerticalLayout {
+            padding: 12px;
+            padding-top: 8px;
+            @children
+        }
+    }
+}
 
 export component InputValuesPage inherits Rectangle {
     clip: true;
+    property <length> hint-height;
+    property <bool> chosen: Play.selected-input >= 0 && Play.selected-input < Play.inputs.length;
+    property <string> open-icons;
+    property <length> fields: Math.min(560px, self.width - 54px);
+    property <int> cards: Play.input-cards.length;
+    property <bool> adding;
+    property <bool> growing;
+    changed cards => {
+        if root.adding {
+            root.adding = false;
+            root.growing = true;
+        }
+    }
+    Timer {
+        interval: 50ms;
+        running: root.growing;
+        triggered => {
+            root.growing = false;
+            scroll.show-from(100000px);
+        }
+    }
 
     if Play.inputs.length == 0: EmptyHint {
         x: 10px;
         y: 6px;
         width: parent.width - 20px;
         text: @tr("No input values yet.\nPress + at the top right to make one: a number you set by hand, here, with a control on an overview page or from an output action.");
+        init => { root.hint-height = self.height; }
+        changed height => { root.hint-height = self.height; }
     }
-    if Play.inputs.length > 0: HorizontalLayout {
-        padding: 10px;
-        padding-top: 6px;
-        spacing: 10px;
+    if Play.inputs.length == 0: Button {
+        x: 10px;
+        y: root.hint-height + 16px;
+        // i18n: button: reads something from a file
+        text: @tr("Import…");
+        clicked => { Play.import-item(0); }
+    }
 
-        input-list := ItemList {
-            title: @tr("Input Values");
-            // i18n: a screen reader's name for the × above the list of input values
-            delete-label: @tr("Delete the Input Value");
-            items: Play.inputs;
-            selected: Play.selected-input;
-            select(index) => {
-                Play.selected-input = index;
-                Play.selection-changed();
-            }
-            delete => {
-                Play.delete-item(0);
-            }
+    if Play.inputs.length > 0: ItemStrip {
+        x: 15px;
+        y: 6px;
+        width: parent.width - 30px;
+        kind: 0;
+        items: Play.inputs;
+        selected: Play.selected-input;
+        select(index) => {
+            Play.selected-input = index;
+            Play.selection-changed();
         }
+    }
 
-        VerticalLayout {
-            spacing: 10px;
-            Rectangle {
-                height: 86px;
-                background: Theme.panel;
-                border-radius: Theme.radius;
-                SelectableText {
-                    x: 12px;
-                    y: 8px;
-                    width: self.preferred-width;
-                    height: self.preferred-height;
-                    text: @tr("Current Value");
-                    font-size: 13px;
-                    color: Theme.text;
-                }
+    scroll := PageScroll {
+        y: 66px;
+        height: parent.height - self.y;
+        visible: Play.inputs.length > 0;
 
-                input-slider := Slider {
-                    x: 12px;
-                    y: 44px;
-                    width: Math.min(520px, parent.width - 160px);
-                    label: @tr("Current Value");
-                    value-text: Play.input-text;
-                    value: Play.input-now;
-                    minimum: Play.input-low;
-                    maximum: Play.input-high;
-                    edited(value) => {
-                        Play.set-input-now(value);
+        Section {
+            title: @tr("Settings");
+            shown: root.chosen;
+            glyph: Icons.close;
+            danger: true;
+            // i18n: a screen reader's name for the × above the settings of an input value
+            action: @tr("Delete the Input Value");
+            pressed => { Play.delete-item(0); }
+            if root.chosen: HorizontalLayout {
+                alignment: start;
+                settings := VerticalLayout {
+                    property <bool> paired: root.fields >= 500px;
+                    width: root.fields;
+                    spacing: 4px;
+                    for index in settings.paired ? 5 : Play.input-settings.length: PropLine {
+                        setting: Play.input-settings[index];
+                        label-width: 110px;
+                        scope: Play.selected-input;
+                        open-colour <=> root.open-icons;
+                        set(key, value) => { Play.set-input-setting(key, value); }
                     }
-                }
-
-                SelectableText {
-                    x: input-slider.x + input-slider.width + 16px;
-                    y: 40px;
-                    width: self.preferred-width;
-                    height: 28px;
-                    text: Play.input-text;
-                    font-size: 18px;
-                    color: Theme.text;
-                    vertical-alignment: center;
-                }
-            }
-
-            Rectangle {
-                background: Theme.panel;
-                border-radius: Theme.radius;
-                PropList {
-                    x: 12px;
-                    y: 8px;
-                    width: Math.min(600px, parent.width - 24px);
-                    height: parent.height - 16px;
-                    settings: Play.input-settings;
-                    label-width: 200px;
-                    set(key, value) => {
-                        Play.set-input-setting(key, value);
+                    for line in settings.paired ? 2 : 0: HorizontalLayout {
+                        spacing: 12px;
+                        for side in 2: PropLine {
+                            horizontal-stretch: 1;
+                            min-width: 0px;
+                            preferred-width: 0px;
+                            setting: Play.input-settings[5 + 2 * line + side];
+                            label-width: 110px;
+                            scope: Play.selected-input;
+                            set(key, value) => { Play.set-input-setting(key, value); }
+                        }
+                    }
+                    for index in settings.paired ? Math.max(0, Play.input-settings.length - 9) : 0: PropLine {
+                        setting: Play.input-settings[index + 9];
+                        label-width: 110px;
+                        scope: Play.selected-input;
+                        set(key, value) => { Play.set-input-setting(key, value); }
                     }
                 }
             }
         }
+
+        Section {
+            title: @tr("User Controls");
+            shown: root.chosen;
+            glyph: Icons.plus;
+            // i18n: a screen reader's name for the + above the controls of an input value
+            action: @tr("Add a Control");
+            enabled: Play.input-cards.length < 16;
+            pressed => { chooser.show(); }
+            VerticalLayout {
+                spacing: 8px;
+                SelectableText {
+                    text: @tr("A control can be placed on an overview page and listed in the tray icon's menu. An action has no face: hotkeys, output actions and global profiles run it.");
+                    font-size: 11px;
+                    color: Theme.text-dim;
+                    wrap: word-wrap;
+                }
+                for card[index] in root.chosen ? Play.input-cards : []: Card {
+                    card: card;
+                    fields: Math.min(560px, root.width - 74px);
+                    open-icons <=> root.open-icons;
+                    set(key, value) => { Play.set-input-setting(key, value); }
+                    remove => { Play.set-input-setting("ctl" + index + "-remove", ""); }
+                }
+            }
+        }
     }
+
     if Data.question != "": DeleteQuestion {
         text: Data.question;
         answer(yes) => { Data.answer(yes); }
+    }
+
+    chooser := PopupWindow {
+        x: -root.absolute-position.x;
+        y: 0px;
+        width: root.absolute-position.x + root.width;
+        height: root.height;
+        close-policy: close-on-click-outside;
+        forward-focus: chooser-panel;
+        chooser-panel := SidePanel {
+            room: root.width;
+            // i18n: the heading of the list of controls an input value can get
+            title: @tr("User Control");
+            back => { chooser.close(); }
+            VerticalLayout {
+                padding: 12px;
+                spacing: 6px;
+                alignment: start;
+                // i18n: kinds of control for an input value
+                for name[index] in [@tr("Slider"), @tr("Control dial"), @tr("Numeric input"), @tr("Button"), @tr("Action")]: Rectangle {
+                    height: 34px;
+                    border-radius: 3px;
+                    background: kind-touch.has-hover ? Theme.tile-hover : Theme.field;
+                    accessible-role: button;
+                    accessible-label: name;
+                    accessible-action-default => { self.pick(); }
+                    function pick() {
+                        root.adding = true;
+                        chooser.close();
+                        Play.add-control(index);
+                    }
+                    Text {
+                        x: 12px;
+                        text: name;
+                        font-size: 13px;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                        accessible-role: none;
+                    }
+                    kind-touch := TouchArea { clicked => { parent.pick(); } }
+                    KeyFocus { activate => { parent.pick(); } }
+                }
+            }
+        }
     }
 }

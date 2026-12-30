@@ -107,6 +107,12 @@ pub fn install(window: &AppWindow, controller: &Rc<RefCell<Controller>>) {
             let _ = slint::spawn_local(save_chart_picture(controller.clone(), picture));
         }
     });
+    data.on_export_log_csv({
+        let controller = Rc::downgrade(controller);
+        move || {
+            let _ = slint::spawn_local(export_log_csv(controller.clone()));
+        }
+    });
     data.on_export_source({
         let controller = Rc::downgrade(controller);
         move || {
@@ -239,7 +245,10 @@ fn read_text(file: &rfd::FileHandle) -> Result<String, String> {
 }
 
 fn item_filter(kind: i32) -> String {
-    if kind == 1 {
+    if kind == 0 {
+        // i18n: a kind of file in a file dialog
+        tr("Input value files")
+    } else if kind == 1 {
         // i18n: a kind of file in a file dialog
         tr("Virtual sensor files")
     } else {
@@ -256,7 +265,9 @@ async fn export_item(controller: Weak<RefCell<Controller>>, kind: i32) {
         return;
     };
     let chosen = rfd::AsyncFileDialog::new()
-        .set_title(if kind == 1 {
+        .set_title(if kind == 0 {
+            tr("Export Input Value")
+        } else if kind == 1 {
             tr("Export Virtual Sensor")
         } else {
             tr("Export Output Action")
@@ -316,7 +327,9 @@ async fn export_sensor(controller: Weak<RefCell<Controller>>) {
 
 async fn import_item(controller: Weak<RefCell<Controller>>, kind: i32) {
     let chosen = rfd::AsyncFileDialog::new()
-        .set_title(if kind == 1 {
+        .set_title(if kind == 0 {
+            tr("Import Input Value")
+        } else if kind == 1 {
             tr("Import Virtual Sensor")
         } else {
             tr("Import Output Action")
@@ -407,6 +420,24 @@ async fn save_log_xml(controller: Weak<RefCell<Controller>>) {
             &controller,
             &trf("Cannot write {0}: {1}", &[&file.file_name(), &error]),
         );
+    }
+}
+
+async fn export_log_csv(controller: Weak<RefCell<Controller>>) {
+    let Some(save) = controller
+        .upgrade()
+        .and_then(|c| c.borrow_mut().prepare_log_csv())
+    else {
+        return;
+    };
+    let chosen = rfd::AsyncFileDialog::new()
+        .set_title(tr("Export Log as CSV"))
+        .set_file_name("coldplate-log.csv")
+        .add_filter(tr("Table"), &["csv"])
+        .save_file()
+        .await;
+    if let (Some(file), Some(controller)) = (chosen, controller.upgrade()) {
+        save(&mut controller.borrow_mut(), file.path().to_owned());
     }
 }
 
