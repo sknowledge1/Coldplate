@@ -85,6 +85,7 @@ pub fn look(
             || last.firmware != status.firmware
     });
     let before = last.take();
+    let last_kept = before.as_ref().is_some_and(|before| before.last_kept);
     let uptime = match (&before, follows) {
         (None, _) => uptime,
         (Some(_), Some(follows)) if seen.restarted => follows.uptime,
@@ -97,6 +98,7 @@ pub fn look(
         checksum,
         firmware: status.firmware,
         notice: before.and_then(|before| before.notice),
+        last_kept,
     });
     Some((seen, worth_keeping))
 }
@@ -255,6 +257,100 @@ pub fn import_floors(
             })
         })
         .collect()
+}
+
+pub fn highest_output(settings: &Settings, fan: Fan) -> i32 {
+    highest_under(settings, fan, &[Override::NONE; OVERRIDE_CHANNELS])
+}
+
+fn highest_under(settings: &Settings, fan: Fan, held: &[Override; OVERRIDE_CHANNELS]) -> i32 {
+    let Some((fan, mode)) = leader(settings, fan) else {
+        return 10_000;
+    };
+    let over = &held[fan.index()];
+    let get = |setting: Setting| settings.get(setting);
+    let (minimum, maximum) = (
+        get(Setting::MinimumPower(fan)),
+        get(Setting::MaximumPower(fan)),
+    );
+    let fallback = get(Setting::FallbackPower(fan));
+    match mode {
+        FanMode::PowerPreset => overridden(
+            get(Setting::PowerPreset(fan)) + i32::from(over.input_offset),
+            over,
+        ),
+        FanMode::TargetTemperature => maximum.max(minimum).max(fallback),
+        FanMode::Curve => {
+            let peak = CurvePoint::all()
+                .map(|point| get(Setting::CurvePower(fan, point)))
+                .max()
+                .unwrap_or(10_000);
+            let peak = overridden(peak, over);
+            (minimum + peak * (maximum - minimum) / 10_000)
+                .max(minimum)
+                .max(fallback)
+        }
+        FanMode::Follows(_) | FanMode::Unknown(_) => 10_000,
+    }
+}
+
+pub fn top_lowered(
+    now: &Settings,
+    kept: &Settings,
+    fan: Fan,
+    held: &[[Override; OVERRIDE_CHANNELS]],
+) -> Option<PumpFloor> {
+    held.iter()
+        .chain([&[Override::NONE; OVERRIDE_CHANNELS]])
+        .map(|held| {
+            (
+                highest_under(now, fan, held),
+                highest_under(kept, fan, held),
+            )
+        })
+        .filter(|(lowest, kept)| lowest < kept)
+        .min_by_key(|(lowest, _)| *lowest)
+        .map(|(lowest, kept)| PumpFloor {
+            fan: fan.number() as u8,
+            lowest,
+            kept,
+        })
+}
+
+pub fn power_span(settings: &Settings, fan: Fan) -> String {
+    let percent = |raw: i32| (f64::from(raw) / 100.0).round() as i32;
+    let (low, high) = (
+        percent(lowest_output(settings, fan)),
+        percent(highest_output(settings, fan)),
+    );
+    if low == high {
+        format!("{low} %")
+    } else {
+        // i18n: a range of powers in percent, such as "20 to 95 %"
+        trf("{0} to {1} %", &[&low, &high])
+    }
+}
+
+pub fn never_slower(
+    now: &Settings,
+    next: &Settings,
+    fan: Fan,
+    parts: &dyn Fn(Fan) -> Vec<Setting>,
+    overrides: &dyn Fn(Fan) -> bool,
+) -> bool {
+    let (Some((before, _)), Some((after, _))) = (leader(now, fan), leader(next, fan)) else {
+        return false;
+    };
+    if !overrides(before)
+        && !overrides(after)
+        && lowest_output(next, fan) >= highest_output(now, fan)
+    {
+        return true;
+    }
+    before == after
+        && parts(before)
+            .into_iter()
+            .all(|setting| now.get(setting) == next.get(setting))
 }
 
 pub fn unseen_floor(shown: &[PumpFloor], floors: &[PumpFloor]) -> bool {

@@ -60,11 +60,11 @@ export component SpeedTop inherits VerticalLayout {
         height: 25px;
         HorizontalLayout {
             spacing: 6px;
-            Label { text: @tr("Top of the speed scale"); }
+            Label { text: @tr("Maximum fan speed for bar graph and chart"); }
             VerticalLayout {
                 alignment: center;
                 HelpButton {
-                    label: @tr("Top of the speed scale");
+                    label: @tr("Maximum fan speed for bar graph and chart");
                     // i18n: about the end of a fan's speed bar and chart; "Automatic" is the switch beside it
                     text: @tr("The end of the speed bar and chart. With Automatic on, it follows the highest sustained speed. A number entered here switches Automatic off. It does not limit the fan.");
                 }
@@ -73,7 +73,7 @@ export component SpeedTop inherits VerticalLayout {
         NumberField {
             width: 70px;
             scope: root.scope;
-            label: @tr("Top of the speed scale");
+            label: @tr("Maximum fan speed for bar graph and chart");
             unit: "rpm";
             enabled: root.enabled;
             refuse-outside: true;

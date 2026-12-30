@@ -28,11 +28,11 @@ export { AquaeroCurve, AquaeroRow, AquaeroSetup }
 import { RingStretch, RingFace, Updates, Collector, Choice } from "state.slint";
 import { SpeedDisplay, DeviceView, FlowConfirmation, DeviceReading, FanInput, FanSetup, SensorSetup, ChannelName, QuadroLight } from "state.slint";
 export { SpeedDisplay, DeviceView, FlowConfirmation, DeviceReading, FanInput, FanSetup, SensorSetup, ChannelName, QuadroLight }
-import { Play, ItemRow, ChartMark, PortRow, BlockRow, WireRow, BlockKindRow, ProfileRow } from "state.slint";
+import { Play, ItemRow, ChartMark, PortRow, BlockRow, WireRow, BlockKindRow, UnitRow, ProfileRow } from "state.slint";
 import { App, OtherDevice, PageKind, FanReadings, Octo, Pages, Data, PlotPoint, AxisTick, ChartData, FanLive, FanConfig, FollowChoice, SensorInfo, SourceChoice, HostSensor, ProfileInfo, ImportOffer, PageElement, Prim, PropRow, Swatch, PageInfo, ValueRow, SourceTile, Sources, LogLine, LevelRow } from "state.slint";
 import { DeleteQuestion } from "delete-question.slint";
 
-export { Play, ItemRow, ChartMark, PortRow, BlockRow, WireRow, BlockKindRow, ProfileRow }
+export { Play, ItemRow, ChartMark, PortRow, BlockRow, WireRow, BlockKindRow, UnitRow, ProfileRow }
 export { App, OtherDevice, FanReadings, Octo, Pages, Data, PlotPoint, AxisTick, ChartData, FanLive, FanConfig, FollowChoice, SensorInfo, SourceChoice, HostSensor, ProfileInfo, ImportOffer, PageElement, Prim, PropRow, Swatch, PageInfo, ValueRow, SourceTile, Sources, LogLine, LevelRow }
 export { RingStretch, RingFace, Updates, Collector, Choice }
 export { TextLimit }
@@ -1242,9 +1242,10 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                if App.notice != "": screenshot-notice := Rectangle {
-                    x: App.notice-kind == 2 ? 12px : parent.width - self.width - 12px;
-                    y: App.notice-kind == 2 ? parent.height - self.height - 12px : 4px;
+                if App.notice != "" || App.exporting != "": screenshot-notice := Rectangle {
+                    visible: Data.picture-ground == 0;
+                    x: App.notice != "" && App.notice-kind == 2 ? 12px : parent.width - self.width - 12px;
+                    y: App.notice != "" && App.notice-kind == 2 ? parent.height - self.height - 12px : 4px;
                     width: Math.min(parent.width - 24px, Math.max(notice-title.preferred-width, notice-path.preferred-width) + 24px);
                     height: notice-column.preferred-height + 16px;
                     border-radius: 4px;
@@ -1256,7 +1257,9 @@ export component AppWindow inherits Window {
                         height: parent.height - 16px;
                         spacing: 2px;
                         notice-title := SelectableText {
-                            text: App.notice-kind == 1 ? @tr("Readings exported")
+                            // i18n: a note with the name of a file, while the readings of a log are written to it
+                            text: App.notice == "" ? @tr("Exporting readings…")
+                                : App.notice-kind == 1 ? @tr("Readings exported")
                                 : App.notice-kind == 2 ? @tr("Zoom")
                                 : App.notice-kind == 3 ? @tr("Pairing string copied")
                                 : App.notice-kind == 4 ? @tr("aquaero settings")
@@ -1269,7 +1272,7 @@ export component AppWindow inherits Window {
                         }
 
                         notice-path := Text {
-                            text: App.notice;
+                            text: App.notice != "" ? App.notice : App.exporting;
                             font-size: 12px;
                             color: Theme.notice-text;
                             overflow: elide;
@@ -1279,8 +1282,9 @@ export component AppWindow inherits Window {
                 }
 
                 if App.tray-note != "": tray-toast := Rectangle {
+                    visible: Data.picture-ground == 0;
                     x: parent.width - self.width - 12px;
-                    y: App.notice != "" && App.notice-kind != 2 ? 70px : 4px;
+                    y: (App.notice != "" ? App.notice-kind != 2 : App.exporting != "") ? 70px : 4px;
                     width: Math.min(parent.width - 24px, 420px);
                     height: tray-column.preferred-height + 16px;
                     border-radius: 4px;
@@ -1407,6 +1411,8 @@ export component AppWindow inherits Window {
                                 text: Octo.state-recovery == 3 ? @tr("Review Alarms")
                                     : Octo.state-recovery > 0 ? @tr("Read Again")
                                     : Octo.recover-alarm ? @tr("Switch It Back On")
+                                    // i18n: a button: write the settings the device had before back to it
+                                    : Octo.changed-profile == 0 ? @tr("Put Settings Back")
                                     // i18n: a button: write the device's stored profile, given by its number, back to it
                                     : @tr("Put Profile {0} Back", Octo.changed-profile);
                                 clicked => {
@@ -1483,7 +1489,7 @@ export component AppWindow inherits Window {
                     height: root.height;
                 }
 
-                if root.page == Page.system && Octo.connected && Octo.import-offered: ImportDialog {
+                if (root.page == Page.system || root.page == Page.profiles) && Octo.connected && Octo.import-offered: ImportDialog {
                     x: -parent.absolute-position.x;
                     y: -parent.absolute-position.y;
                     width: root.width;

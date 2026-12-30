@@ -133,6 +133,7 @@ enum Awaiting {
     Pairing,
     Lighting,
     Exports,
+    LogExport(PathBuf),
     Input(String, f64),
     Other,
 }
@@ -206,6 +207,7 @@ pub struct Controller {
     profiles_saved: Vec<Option<u64>>,
     profile_names: Vec<String>,
     profile_matches: bool,
+    replaced: Option<coldplate_ipc::ReplacedSettings>,
     pump_marks: Vec<Option<bool>>,
     sound_sources: Vec<coldplate_ipc::SoundSource>,
     sound_extra: Vec<[coldplate_ipc::SoundSource; 3]>,
@@ -215,6 +217,7 @@ pub struct Controller {
     state_recovery: Option<coldplate_ipc::state::Recovery>,
     name_copies: Option<name_copies::Copies>,
     import_offer: Option<coldplate_proto::octo::Backup>,
+    undoes_switch: Option<coldplate_proto::octo::Settings>,
     import_review: Option<backup::ImportReview>,
     can_import: bool,
     protocol: u32,
@@ -234,6 +237,7 @@ pub struct Controller {
     pending: Vec<SettingChange>,
     pending_from: Option<Settings>,
     settings_in_flight: usize,
+    ended_scales: Vec<String>,
     names_in_flight: usize,
 
     history_plot: (f32, f32),
@@ -428,6 +432,7 @@ impl Controller {
             profiles_saved: Vec::new(),
             profile_names: Vec::new(),
             profile_matches: true,
+            replaced: None,
             pump_marks: Vec::new(),
             sound_sources: Vec::new(),
             sound_extra: Vec::new(),
@@ -437,6 +442,7 @@ impl Controller {
             state_recovery: None,
             name_copies: None,
             import_offer: None,
+            undoes_switch: None,
             import_review: None,
             can_import: false,
             protocol: 0,
@@ -455,6 +461,7 @@ impl Controller {
             pending: Vec::new(),
             pending_from: None,
             settings_in_flight: 0,
+            ended_scales: Vec::new(),
             names_in_flight: 0,
             history_plot: (0.0, 0.0),
             history_drawn_for: None,
@@ -643,6 +650,7 @@ impl Controller {
             }
         });
         connect!(c, octo, on_put_profile_back, |this| this.put_profile_back());
+        connect!(c, octo, on_undo_switch, |this| this.undo_switch());
         connect!(c, octo, on_keep_device_settings, |this| {
             if let (Some(device), Some(notice)) = (&this.device, &this.changed_notice) {
                 let request =
@@ -900,6 +908,7 @@ impl Controller {
         connect!(c, play, on_leave_form, |this| this.leave_form());
         connect!(c, play, on_form_source, |this, id| this.form_source(&id));
         connect!(c, play, on_list_programs, |this| this.list_programs());
+        connect!(c, play, on_list_units, |this| this.list_units());
         connect!(c, play, on_duplicate_block, |this| this.duplicate_block());
         connect!(c, play, on_add_block, |this, kind| this.add_block(kind));
         connect!(c, play, on_select_block, |this, id| this.select_block(id));
@@ -1353,6 +1362,7 @@ impl Controller {
 
     fn forget_requests(&mut self) {
         self.awaiting.clear();
+        self.no_source_exporting();
         self.accepted.clear();
         self.speed_scales.clear();
         if let Some(window) = self.window.upgrade() {
@@ -1468,6 +1478,7 @@ impl Controller {
         self.octo_view = self.octo_view.wrapping_add(1);
         self.pending.clear();
         self.settings_in_flight = 0;
+        self.ended_scales.clear();
         self.names_in_flight = 0;
         for awaiting in &mut self.awaiting {
             if matches!(
@@ -1501,6 +1512,7 @@ impl Controller {
         self.profiles_saved.clear();
         self.profile_names.clear();
         self.profile_matches = true;
+        self.replaced = None;
         self.refresh_service_settings();
         self.refresh_profiles();
         self.description.clear();
@@ -2118,14 +2130,12 @@ impl Controller {
                 saved,
                 device_matches_active,
                 names,
+                replaced,
             } => {
                 self.profiles_saved = saved;
                 self.profile_names = names;
-                let changed = self.profile_matches != device_matches_active;
                 self.profile_matches = device_matches_active;
-                if changed {
-                    self.refresh_service_settings();
-                }
+                self.replaced = replaced;
                 self.refresh_profiles();
                 self.refresh_profiles_page();
             }
@@ -2264,16 +2274,29 @@ impl Controller {
             // i18n: {0} is the number of a fan output, when its name is not known
             _ => trf("output {0}", &[&fan]),
         };
-        // i18n: {0} is the active profile number and {1} is the Keep button label
-        let choices = trf(
-            "Putting profile {0} back replaces the current settings on the OCTO. \
-             An alarm in the profile can act on the signal output at once. \
-             Selecting the active profile now also puts it back. \
-             Choose “{1}” to leave the current settings unchanged.",
-            &[&notice.profile, &tr("Keep")],
-        );
+        let choices = if notice.last {
+            // i18n: {0} is the Keep button label
+            trf(
+                "Putting the settings back replaces the current ones on the OCTO. \
+                 An alarm in them can act on the signal output at once. \
+                 Choose “{0}” to leave the current settings unchanged.",
+                &[&tr("Keep")],
+            )
+        } else {
+            // i18n: {0} is the active profile number and {1} is the Keep button label
+            trf(
+                "Putting profile {0} back replaces the current settings on the OCTO. \
+                 An alarm in the profile can act on the signal output at once. \
+                 Choose “{1}” to leave the current settings unchanged.",
+                &[&notice.profile, &tr("Keep")],
+            )
+        };
         octo.set_changed_notice(format!("{}\n{choices}", notice.text(&name)).into());
-        octo.set_changed_profile(i32::from(notice.profile));
+        octo.set_changed_profile(if notice.last {
+            0
+        } else {
+            i32::from(notice.profile)
+        });
     }
 
     fn answered(&mut self, failure: Option<String>) {
@@ -2378,6 +2401,7 @@ impl Controller {
                     self.pending.clear();
                 }
                 self.flush_settings();
+                self.settle_ended_scales(failure.is_some());
                 if self.settings_in_flight == 0 {
                     self.shown.clone_from(&self.confirmed);
                     self.refresh_static();
@@ -2434,6 +2458,11 @@ impl Controller {
             Some(Awaiting::Exports) => {
                 if failure.is_some() {
                     self.exports_refused();
+                }
+            }
+            Some(Awaiting::LogExport(path)) => {
+                if failure.is_none() {
+                    self.source_exporting(path);
                 }
             }
             Some(Awaiting::Input(id, value)) => {
@@ -2549,16 +2578,20 @@ impl Controller {
                 self.change_settings(&changes);
                 self.choose_curve_point(at);
             }
-            Ok(setting) => {
-                let ended = match setting {
-                    Setting::ChartMaximumSpeed(fan) => self.end_automatic_scale(fan),
-                    _ => None,
-                };
-                self.change_settings(&[(setting, value)]);
-                if let (Some(key), Some(undo)) = (ended, &mut self.fan_undo) {
-                    undo.ended_automatic_scale(key);
+            Ok(Setting::MinimumPower(fan)) => {
+                if let Some(settings) = &self.shown {
+                    let high = settings.get(Setting::MaximumPower(fan));
+                    self.set_limits(fan, value, high);
                 }
             }
+            Ok(Setting::MaximumPower(fan)) => {
+                if let Some(settings) = &self.shown {
+                    let low = settings.get(Setting::MinimumPower(fan));
+                    self.set_limits(fan, low, value);
+                }
+            }
+            Ok(Setting::ChartMaximumSpeed(fan)) => self.set_chart_top(fan, value),
+            Ok(setting) => self.change_settings(&[(setting, value)]),
             Err(error) => self.problem(&error.to_string()),
         }
     }
@@ -2590,13 +2623,18 @@ impl Controller {
     }
 
     fn set_power_range(&mut self, fan: i32, low: i32, high: i32) {
-        let Some(fan) = fan_at(fan) else {
+        if let Some(fan) = fan_at(fan) {
+            self.set_limits(fan, low, high);
+        }
+    }
+
+    fn set_limits(&mut self, fan: Fan, low: i32, high: i32) {
+        let Some(settings) = &self.shown else {
             return;
         };
-        self.change_settings(&[
-            (Setting::MinimumPower(fan), low),
-            (Setting::MaximumPower(fan), high),
-        ]);
+        let pump = |other| guard::known_or_pump(&self.pump_marks, self.names.as_ref(), other);
+        let changes = fans::limit_changes(settings, fan, (low, high), pump);
+        self.change_settings(&changes);
     }
 
     fn set_controller_speed(&mut self, fan: i32, speed: i32) {
@@ -3397,6 +3435,11 @@ impl Controller {
         window
             .global::<Octo>()
             .set_profile_modified(!self.profile_matches);
+        window.global::<Octo>().set_replaced_profile(
+            self.replaced
+                .as_ref()
+                .map_or(0, |replaced| i32::from(replaced.profile)),
+        );
     }
 }
 

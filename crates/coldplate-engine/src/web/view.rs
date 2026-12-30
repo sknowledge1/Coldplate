@@ -54,6 +54,7 @@ pub struct Seen {
     units: Vec<Option<Unit>>,
     saved: Vec<Option<u64>>,
     profile_matches: bool,
+    replaced: Option<u8>,
     profile_names: Vec<String>,
     global: Option<(GlobalProfiles, u8)>,
     pub(super) profiles_running: bool,
@@ -199,9 +200,11 @@ impl Seen {
                 saved,
                 device_matches_active,
                 names,
+                replaced,
             } => {
                 self.saved.clone_from(saved);
                 self.profile_matches = *device_matches_active;
+                self.replaced = replaced.as_ref().map(|replaced| replaced.profile);
                 self.profile_names.clone_from(names);
                 &["profiles"]
             }
@@ -656,6 +659,7 @@ impl Seen {
         json!({
             "active": settings.get(Setting::ActiveProfile),
             "modified": !self.profile_matches,
+            "replaced": self.replaced,
             "profiles": profiles,
         })
     }
@@ -729,7 +733,7 @@ impl Seen {
             (Some(names), Some(fan)) => names.get(NameSlot::Fan(fan)),
             _ => trf("output {0}", &[&fan]),
         };
-        json!({ "text": notice.text(&name), "profile": notice.profile })
+        json!({ "text": notice.text(&name), "profile": notice.profile, "last": notice.last })
     }
 
     fn live_view(&self) -> Value {

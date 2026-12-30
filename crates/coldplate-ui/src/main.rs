@@ -19,10 +19,12 @@ mod logchart;
 mod motion;
 mod pages;
 mod placement;
+mod region;
 mod screenshot;
 mod shortcuts;
 mod snapshot;
 mod taskbar;
+mod units;
 mod update;
 
 use std::cell::RefCell;

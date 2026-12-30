@@ -578,6 +578,9 @@ export component AnalyzePage inherits Rectangle {
                 changed height => {
                     Data.log-resized(self.width, self.height);
                 }
+                Rectangle {
+                    background: Data.picture-ground == 0 ? transparent : Data.picture-ground == 1 ? #000000 : #ffffff;
+                }
                 for prim in Data.chart-prims: PrimView {
                     prim: prim;
                 }

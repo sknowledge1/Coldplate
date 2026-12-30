@@ -1,4 +1,4 @@
-import { AxisTick, ChartData, Prim, PageElement, Swatch, PropRow, LevelRow, PageInfo, ValueRow, LogCard, ExportCard, ItemRow, CalendarDay, LogSource, LogSourceDetail, LogLine, ChartMark, BlockRow, WireRow, BlockKindRow, ControlCard, DeedTile, RuleCard, HotkeyCard, EventLogRow, ProfileRow, SpeedDisplay } from "state-shared.slint";
+import { AxisTick, ChartData, Prim, PageElement, Swatch, PropRow, LevelRow, PageInfo, ValueRow, LogCard, ExportCard, ItemRow, CalendarDay, LogSource, LogSourceDetail, LogLine, ChartMark, BlockRow, WireRow, BlockKindRow, UnitRow, ControlCard, DeedTile, RuleCard, HotkeyCard, EventLogRow, ProfileRow, SpeedDisplay } from "state-shared.slint";
 
 export global Pages {
     in property <[PageInfo]> pages;
@@ -181,6 +181,9 @@ export global Data {
 
     in property <[ExportCard]> export-cards;
     in property <[string]> export-types;
+    in property <[string]> file-layouts;
+    // 1 and 2 while a picture of the chart is taken on black and on white.
+    in property <int> picture-ground;
     in property <int> exports-added;
     callback add-export();
     callback delete-export(index: int);
@@ -245,6 +248,10 @@ export global Play {
     callback leave-form();
     callback form-source(id: string);
     callback list-programs();
+    in property <[UnitRow]> units;
+    in property <bool> units-looking;
+    callback list-units();
+    callback choose-program();
 
     in property <[BlockRow]> blocks;
     in property <[WireRow]> wires;
@@ -274,6 +281,10 @@ export global Play {
     callback profile-selected();
     callback switch-global(profile: int);
     in property <[PropRow]> profile-settings;
+    in property <[string]> icon-cells;
+    in property <[int]> icon-lines;
+    in property <[int]> icon-back;
+    in property <[int]> icon-on;
     in property <PropRow> profile-icon;
     in property <PropRow> profile-colour;
     in property <[DeedTile]> profile-deeds;

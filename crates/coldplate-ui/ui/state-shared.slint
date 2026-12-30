@@ -306,6 +306,7 @@ export struct LogCard {
 export struct ExportCard {
     name: string,
     type: int,
+    layout: int,
     about: string,
     file: string,
     folder: string,
@@ -409,6 +410,11 @@ export struct ControlCard {
     kind: int,
     title: string,
     rows: [PropRow],
+}
+
+export struct UnitRow {
+    name: string,
+    description: string,
 }
 
 export struct BlockKindRow {

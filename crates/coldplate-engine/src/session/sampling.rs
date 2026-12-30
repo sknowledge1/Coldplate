@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use coldplate_ipc::i18n::trf;
 use coldplate_ipc::play::{finely, from_fine};
 use coldplate_ipc::values::{self, Source};
-use coldplate_ipc::{Event, Modules, Sample, SensorScaling, Unit, hex, logfile};
+use coldplate_ipc::{Event, Modules, Sample, SensorScaling, Unit, hex};
 use coldplate_proto::octo::{
     Fan, NameSlot, SOFTWARE_SENSOR_LIMIT, STATUS_FIRMWARE_OFFSET as FIRMWARE_OFFSET,
     STATUS_REPORT_ID, STATUS_REPORT_LEN, Setting, Settings, SoftwareSensor, SoftwareSensorValue,
@@ -929,7 +929,7 @@ impl Session {
             let in_use = self
                 .exporting
                 .iter()
-                .any(|(writing, _)| writing == &target.path)
+                .any(|export| export.path == target.path)
                 || self.config.exports[index + 1..]
                     .iter()
                     .any(|later| later.shares_file(export));
@@ -945,6 +945,19 @@ impl Session {
         changed
     }
 
+    /// The values that are numbers with decimals and have no unit of their own.
+    pub(super) fn decimal_values(&self) -> HashSet<String> {
+        let host = self.host_sensors.iter();
+        let host = host
+            .filter(|sensor| sensor.unit == Unit::Rational)
+            .map(|sensor| format!("host/{}", sensor.id));
+        let fed = SoftwareSensor::all()
+            .zip(self.feeding_units())
+            .filter(|(_, unit)| *unit == Some(Unit::Rational))
+            .map(|(sensor, _)| format!("octo/soft{}", sensor.number()));
+        host.chain(fed).collect()
+    }
+
     fn export_labels(&self, status: Option<&Status>) -> exports::Labels {
         let folder = self.device.as_ref().map(|device| {
             let serial = &device.info.serial;
@@ -956,13 +969,30 @@ impl Session {
             .as_ref()
             .zip(folder.as_deref())
             .map(|(device, folder)| (folder, &device.names));
+        let serial = self
+            .device
+            .as_ref()
+            .map(|device| device.info.serial.clone());
+        let decimal = self.decimal_values();
         let mut labels: exports::Labels =
             values::catalogue(&self.host_sensors, device, &self.config.software_sensors)
                 .into_iter()
                 .rev()
                 .map(|info| {
+                    // The Windows software calls every value of a fan by the name of the fan.
+                    let title = if info.id.starts_with("octo/fan") {
+                        info.path.last().unwrap_or(&info.title)
+                    } else {
+                        &info.title
+                    };
                     let label = exports::Label {
-                        column: Column::Known(logfile::csv_column(&info.title, info.unit)),
+                        title: title.clone(),
+                        decimal: decimal.contains(&info.id),
+                        column: Column::Known {
+                            name: info.title.clone(),
+                            unit: info.unit,
+                        },
+                        serial: serial.clone().filter(|_| info.id.starts_with("octo/")),
                         name: info.title,
                         unit: info.unit,
                     };
@@ -982,14 +1012,16 @@ impl Session {
                 .and_then(|status| match status.software_units[sensor.index()] {
                     values::WHOLE_NUMBER => Some(""),
                     code => values::unit_held(code).map(Unit::symbol),
-                })
-                .map(|unit| logfile::csv_column(&name, unit));
+                });
             let id = format!("octo/soft{}", sensor.number());
             labels
                 .entry(id.clone())
                 .or_insert(exports::Label {
+                    title: id.clone(),
+                    decimal: false,
                     name: id,
                     unit: "",
+                    serial: serial.clone(),
                     column: Column::Missing,
                 })
                 .column = Column::Unfed { name, held };

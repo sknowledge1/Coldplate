@@ -326,6 +326,7 @@ fn an_action_whose_profile_or_input_was_deleted_can_still_be_changed_and_deleted
     for request in [
         Request::SetGlobalProfiles { profiles },
         Request::SetInputs {
+            protocol: PROTOCOL,
             inputs: vec![boost()],
         },
         Request::SetActions {
@@ -333,7 +334,10 @@ fn an_action_whose_profile_or_input_was_deleted_can_still_be_changed_and_deleted
             actions: actions.to_vec(),
         },
         Request::RemoveGlobalProfile { profile: 5 },
-        Request::SetInputs { inputs: vec![] },
+        Request::SetInputs {
+            protocol: PROTOCOL,
+            inputs: vec![],
+        },
     ] {
         assert_eq!(handle(&mut f, request).reply, vec![Event::Done]);
     }
@@ -355,4 +359,62 @@ fn an_action_whose_profile_or_input_was_deleted_can_still_be_changed_and_deleted
         assert_eq!(handle(&mut f, request).reply, vec![Event::Done]);
         assert_eq!(f.session.config.play.actions, left);
     }
+}
+
+#[test]
+fn the_message_of_an_action_without_a_text_of_its_own_is_only_noted_in_the_log() {
+    let mut f = fixture();
+    let never = graph_of(vec![Block::new(2, Kind::Constant { value: 0.0 }, 0.0, 0.0)]);
+    let told = |name: &str, action, message: &str, log| OutputAction {
+        action,
+        message: message.into(),
+        log,
+        ..shutting_down(name, never.clone())
+    };
+    let sound = || Action::Sound {
+        sound: "Beep".into(),
+    };
+    let actions = vec![
+        told("Plays", sound(), "{name} at {value}", true),
+        told("Notes", Action::None, "Only noted", true),
+        told("Bare", sound(), "", true),
+        told("Quiet", sound(), "Not noted", false),
+    ];
+    let set = |actions: &[OutputAction]| Request::SetActions {
+        protocol: PROTOCOL,
+        actions: actions.to_vec(),
+    };
+    assert_eq!(handle(&mut f, set(&actions)).reply, [Event::Done]);
+    let stored = Config::load_or_default(&f.config_path).unwrap();
+    assert_eq!(stored.play.actions, actions);
+    sample_report(&mut f, 1, &status_report());
+    f.done.borrow_mut().clear();
+    for index in 0..4 {
+        handle(&mut f, Request::RunAction { index });
+    }
+    let done = f.done.borrow().clone();
+    assert_eq!(done.len(), 3, "{done:?}");
+    assert!(!done.iter().any(|line| line.contains("noted")), "{done:?}");
+    let file = f.session.folders.events.join("events-outputs.log");
+    let log = fs::read_to_string(file).unwrap();
+    for (name, message) in [("Plays", "Plays at "), ("Notes", "Only noted")] {
+        let noted =
+            |line: &str| line.contains(&format!("\"{name}\" runs (")) && line.contains(message);
+        assert!(log.lines().any(noted), "{log}");
+    }
+    assert!(
+        log.trim_end()
+            .lines()
+            .any(|line| line.contains("\"Bare\"") && line.ends_with(')')),
+        "{log}"
+    );
+    assert!(!log.contains("Quiet"), "{log}");
+
+    let mut long = actions;
+    long[0].message = "x".repeat(2001);
+    let refused = handle(&mut f, set(&long)).reply;
+    assert!(
+        matches!(&refused[..], [Event::Failed { .. }]),
+        "{refused:?}"
+    );
 }

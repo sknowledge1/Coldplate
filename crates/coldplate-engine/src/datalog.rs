@@ -1,4 +1,6 @@
+mod chart;
 mod csv;
+pub(crate) use chart::{ChartFile, shown};
 pub use csv::csv_time;
 
 use std::fs::{self, File, OpenOptions};

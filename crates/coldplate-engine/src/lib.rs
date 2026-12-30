@@ -55,6 +55,7 @@ pub mod server;
 pub mod session;
 pub mod sleep;
 pub mod sounds;
+mod stamp;
 pub mod state;
 mod storage;
 mod threads;

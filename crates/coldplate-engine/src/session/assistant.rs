@@ -351,18 +351,22 @@ impl Session {
             .profiles
             .get(usize::from(key).checked_sub(1).ok_or_else(bad_profile)?)
             .ok_or_else(bad_profile)?;
-        let mut proposed = None;
+        let (mut proposed, mut chosen) = (None, false);
         reached.hosts.insert(GLOBAL_PROFILE.into());
         reached.hosts.insert("state/octo/profile".into());
         for deed in &item.actions {
             match deed {
-                Deed::DeviceProfile { profile, serial } if proposed.is_none() => {
+                Deed::DeviceProfile { profile, serial } if !chosen => {
+                    chosen = true;
                     let device = self.device.as_ref().ok_or_else(unavailable)?;
                     if !serial.is_empty() && serial != &device.info.serial {
                         return Err(unavailable());
                     }
                     let active = u8::try_from(device.settings.get(Setting::ActiveProfile))
                         .map_err(|_| unavailable())?;
+                    if active == *profile {
+                        continue;
+                    }
                     let baseline = Self::profile_settings(device, active)?;
                     let next = Self::profile_settings(device, *profile)?;
                     for before in [&device.settings, &baseline] {
@@ -975,6 +979,7 @@ impl Session {
                                 .map_err(|message| ("write-failed", message))?;
                             self.raise_before_write(&next, port);
                             let device = self.device.as_mut().ok_or_else(unavailable)?;
+                            let unsaved = Self::unsaved_before(device, &next);
                             match Self::write_settings(
                                 device,
                                 port,
@@ -990,6 +995,8 @@ impl Session {
                                 }
                             }
                             device.owe_save(now);
+                            self.keep_last();
+                            events.extend(self.note_replaced(unsaved));
                         }
                     }
                     self.start_profile = None;

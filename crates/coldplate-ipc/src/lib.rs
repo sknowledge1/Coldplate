@@ -32,6 +32,7 @@ pub mod state;
 pub mod taking;
 pub mod telemetry;
 pub mod udev;
+mod unit_field;
 pub mod values;
 
 use std::collections::BTreeMap;
@@ -262,6 +263,8 @@ pub struct ExportSet {
     pub memory: bool,
     pub interval: u32,
     pub format: ExportFormat,
+    #[serde(skip_serializing_if = "logfile::Layout::is_own")]
+    pub layout: logfile::Layout,
     pub values: Vec<String>,
 }
 
@@ -276,6 +279,7 @@ impl Default for ExportSet {
             memory: false,
             interval: 10,
             format: ExportFormat::Json,
+            layout: logfile::Layout::Coldplate,
             values: Vec::new(),
         }
     }
@@ -649,6 +653,12 @@ pub struct ChangedNotice {
     pub pumps: Vec<PumpFloor>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub firmware: Option<(u16, u16)>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub last: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lowers: Vec<PumpFloor>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tops: Vec<PumpFloor>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -657,10 +667,43 @@ pub struct ShownNotice {
     pub notice: ChangedNotice,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct ReplacedSettings {
+    pub profile: u8,
+    pub report: String,
+}
+
 impl ChangedNotice {
+    pub fn is_shown_as(&self, shown: &Self) -> bool {
+        let older = Self {
+            last: false,
+            lowers: Vec::new(),
+            tops: Vec::new(),
+            ..self.clone()
+        };
+        *self == *shown || older == *shown
+    }
+
     pub fn text(&self, name: &dyn Fn(u8) -> String) -> String {
         let count = self.differences as usize;
-        let mut text = if self.restarted {
+        let mut text = if self.last && self.restarted {
+            // i18n: {n} is how many settings of the device differ from the ones before
+            trn(
+                "The OCTO restarted and came up with other settings than before: {n} setting differs.",
+                "The OCTO restarted and came up with other settings than before: {n} settings differ.",
+                count,
+                &[],
+            )
+        } else if self.last {
+            // i18n: {n} is how many settings of the device differ from the ones before
+            trn(
+                "Something other than Coldplate changed {n} setting of the OCTO.",
+                "Something other than Coldplate changed {n} settings of the OCTO.",
+                count,
+                &[],
+            )
+        } else if self.restarted {
             // i18n: {0} is the number of a device profile, {n} how many settings differ from it
             trn(
                 "The OCTO restarted and came up with other settings than profile {0}: {n} setting differs.",
@@ -684,6 +727,14 @@ impl ChangedNotice {
         }
         for pump in &self.pumps {
             text.push(' ');
+            if self.last {
+                // i18n: {0} is the name of a pump output, {1} and {2} powers in percent
+                text.push_str(&trf(
+                    "With them {0} can run at {1} %, before it kept at least {2} %.",
+                    &[&name(pump.fan), &percent(pump.lowest), &percent(pump.kept)],
+                ));
+                continue;
+            }
             // i18n: {0} is the name of a pump output, {1} and {2} powers in percent, {3} the number of a device profile
             text.push_str(&trf(
                 "With them {0} can run at {1} %, below the {2} % that profile {3} keeps it at.",
@@ -695,8 +746,32 @@ impl ChangedNotice {
                 ],
             ));
         }
+        for line in top_lines(&self.tops, name) {
+            text.push(' ');
+            text.push_str(&line);
+        }
+        for pump in &self.lowers {
+            text.push(' ');
+            // i18n: a warning before old settings are written back; {0} is the name of a pump output, {1} and {2} powers in percent
+            text.push_str(&trf(
+                "Putting the old ones back lets {0} go down to {1} %. Now it keeps at least {2} %.",
+                &[&name(pump.fan), &percent(pump.lowest), &percent(pump.kept)],
+            ));
+        }
         text
     }
+}
+
+pub fn top_lines(tops: &[PumpFloor], name: &dyn Fn(u8) -> String) -> Vec<String> {
+    tops.iter()
+        .map(|pump| {
+            // i18n: a warning before old settings are written back; {0} is the name of a pump output, {1} and {2} powers in percent
+            trf(
+                "With the old ones {0} reaches at most {1} %. Now it can reach {2} %.",
+                &[&name(pump.fan), &percent(pump.lowest), &percent(pump.kept)],
+            )
+        })
+        .collect()
 }
 
 fn percent(hundredths: i32) -> String {
@@ -1098,6 +1173,7 @@ impl SeenDevice {
 pub struct HostSensorInfo {
     pub id: String,
     pub name: String,
+    #[serde(flatten, with = "unit_field")]
     pub unit: Unit,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub folder: Vec<String>,
@@ -1141,10 +1217,40 @@ pub enum Unit {
     Bar,
     Times,
     Gigabyte,
+    // Versions up to 0.11.1 stop at a unit they do not know. They read these as a
+    // plain number, and `unit_field` keeps the name beside it.
+    #[serde(rename(serialize = "rational"))]
+    MegabyteDecimal,
+    #[serde(rename(serialize = "rational"))]
+    GigabyteDecimal,
+    #[serde(rename(serialize = "rational"))]
+    Terabyte,
+    #[serde(rename(serialize = "rational"))]
+    KilobytePerSecond,
+    #[serde(rename(serialize = "rational"))]
+    RelativeHumidity,
+    #[serde(rename(serialize = "rational"))]
+    Ohm,
+    #[serde(rename(serialize = "rational"))]
+    Kilohm,
+    #[serde(rename(serialize = "rational"))]
+    Megohm,
+    #[serde(rename(serialize = "rational"))]
+    Millimetre,
+    #[serde(rename(serialize = "rational"))]
+    Centimetre,
+    #[serde(rename(serialize = "rational"))]
+    Metre,
+    #[serde(rename(serialize = "rational"))]
+    Kilometre,
+    #[serde(rename(serialize = "rational"))]
+    Litre,
+    #[serde(rename(serialize = "rational"))]
+    MicrosiemensPerCentimetre,
 }
 
 impl Unit {
-    pub const ALL: [Self; 34] = [
+    pub const ALL: [Self; 48] = [
         Self::Number,
         Self::Rational,
         Self::Celsius,
@@ -1176,10 +1282,52 @@ impl Unit {
         Self::Millibar,
         Self::Bar,
         Self::Times,
+        Self::MegabyteDecimal,
+        Self::GigabyteDecimal,
+        Self::Terabyte,
         Self::Megabyte,
         Self::Gigabyte,
         Self::MegabytePerSecond,
+        Self::KilobytePerSecond,
+        Self::RelativeHumidity,
+        Self::Ohm,
+        Self::Kilohm,
+        Self::Megohm,
+        Self::Millimetre,
+        Self::Centimetre,
+        Self::Metre,
+        Self::Kilometre,
+        Self::Litre,
+        Self::MicrosiemensPerCentimetre,
     ];
+
+    /// The units Home Assistant can send. It learns them by name.
+    pub fn from_home_assistant() -> impl Iterator<Item = Self> {
+        Self::ALL
+            .into_iter()
+            .filter(|unit| unit.newer_name().is_none())
+    }
+
+    /// The name of a unit that versions up to 0.11.1 do not know.
+    pub fn newer_name(self) -> Option<&'static str> {
+        Some(match self {
+            Self::MegabyteDecimal => "megabyte-decimal",
+            Self::GigabyteDecimal => "gigabyte-decimal",
+            Self::Terabyte => "terabyte",
+            Self::KilobytePerSecond => "kilobyte-per-second",
+            Self::RelativeHumidity => "relative-humidity",
+            Self::Ohm => "ohm",
+            Self::Kilohm => "kilohm",
+            Self::Megohm => "megohm",
+            Self::Millimetre => "millimetre",
+            Self::Centimetre => "centimetre",
+            Self::Metre => "metre",
+            Self::Kilometre => "kilometre",
+            Self::Litre => "litre",
+            Self::MicrosiemensPerCentimetre => "microsiemens-per-centimetre",
+            _ => return None,
+        })
+    }
 
     pub fn symbol(self) -> &'static str {
         match self {
@@ -1216,6 +1364,20 @@ impl Unit {
             Self::Bar => "bar",
             Self::Times => "x",
             Self::Gigabyte => "GiB",
+            Self::MegabyteDecimal => "MB",
+            Self::GigabyteDecimal => "GB",
+            Self::Terabyte => "TB",
+            Self::KilobytePerSecond => "kB/s",
+            Self::RelativeHumidity => "%Rh",
+            Self::Ohm => "Ohm",
+            Self::Kilohm => "kOhm",
+            Self::Megohm => "MOhm",
+            Self::Millimetre => "mm",
+            Self::Centimetre => "cm",
+            Self::Metre => "m",
+            Self::Kilometre => "km",
+            Self::Litre => "l",
+            Self::MicrosiemensPerCentimetre => "µS/cm",
         }
     }
 
@@ -1225,6 +1387,8 @@ impl Unit {
             Self::Number => tr_static("integer"),
             // i18n: a unit to choose for a value: a number with decimals and no unit
             Self::Rational => tr_static("rational number"),
+            // i18n: a unit to choose for a value: a length of one metre; "m" alone is the minute
+            Self::Metre => tr_static("metre"),
             other => other.symbol(),
         }
     }
@@ -1238,7 +1402,7 @@ impl Unit {
             Self::Watt => (1, 500.0),
             Self::Volt => (2, 13.0),
             Self::Megahertz => (0, 6000.0),
-            Self::Megabyte => (0, 65536.0),
+            Self::Megabyte | Self::MegabyteDecimal => (0, 65536.0),
             Self::Number => (0, 10.0),
             Self::Rational | Self::Times => (2, 10.0),
             Self::Ampere => (2, 10.0),
@@ -1258,7 +1422,15 @@ impl Unit {
             Self::Gigahertz => (2, 6.0),
             Self::Hour => (1, 24.0),
             Self::Day => (1, 31.0),
-            Self::Gigabyte => (1, 64.0),
+            Self::Gigabyte | Self::GigabyteDecimal => (1, 64.0),
+            Self::Terabyte | Self::Megohm | Self::Metre | Self::Litre => (2, 10.0),
+            Self::KilobytePerSecond
+            | Self::Ohm
+            | Self::Millimetre
+            | Self::MicrosiemensPerCentimetre => (0, 1000.0),
+            Self::RelativeHumidity | Self::Kilohm | Self::Centimetre | Self::Kilometre => {
+                (1, 100.0)
+            }
         }
     }
 }

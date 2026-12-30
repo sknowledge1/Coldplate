@@ -29,19 +29,12 @@ struct Changed {
     written_names: [u8; 32],
 }
 
-#[derive(Clone, Serialize, Deserialize)]
-pub(super) struct Keep {
-    pub(super) profile: u8,
-    pub(super) stored: [u8; 32],
-    pub(super) settings: [u8; 32],
-}
-
 #[derive(Serialize, Deserialize)]
 pub(super) struct Pending {
     device: DeviceInfo,
     pub(super) observed_at: Option<(u32, u32)>,
     changed: Option<Changed>,
-    pub(super) keep: Option<Keep>,
+    wrote: Option<[u8; 32]>,
 }
 
 impl Pending {
@@ -50,6 +43,10 @@ impl Pending {
             .as_ref()
             .filter(|change| change.found_settings == fingerprint(settings.as_report()))
             .map(|change| change.written_names)
+    }
+
+    pub(super) fn wrote(&self, settings: &Settings) -> bool {
+        self.wrote == Some(fingerprint(settings.as_report()))
     }
 }
 
@@ -145,8 +142,8 @@ pub(super) struct HeldChange {
 }
 
 impl Device {
-    pub(super) fn stage_save(&self, keep: Option<&Keep>) -> Result<(), String> {
-        self.record_save(self.observed_at, None, keep)
+    pub(super) fn stage_save(&self, next: Option<&Settings>) -> Result<(), String> {
+        self.record_save(self.observed_at, None, next)
             .map_err(|error| {
                 // i18n: {0} explains why a file could not be created before an OCTO change
                 trf(
@@ -160,13 +157,13 @@ impl Device {
         &self,
         observed_at: Option<(u32, u32)>,
         changed: Option<Changed>,
-        keep: Option<&Keep>,
+        next: Option<&Settings>,
     ) -> io::Result<()> {
         self.save_marker.store(&Pending {
             device: self.info.clone(),
             observed_at,
             changed,
-            keep: keep.cloned(),
+            wrote: next.map(|next| fingerprint(next.as_report())),
         })
     }
 
@@ -430,14 +427,12 @@ impl Session {
     pub(super) fn saved_profile(&mut self, now: Instant) -> Vec<Event> {
         if let Some(notice) = self.unresolved_profile()
             && let Some(device) = &self.device
-            && device.settings.get(Setting::ActiveProfile) == i32::from(notice.profile)
-            && matches!(
-                Self::profiles_event(device),
-                Event::Profiles {
-                    device_matches_active: true,
-                    ..
-                }
-            )
+            && if notice.last {
+                device.last.settings() == Some(&device.settings)
+            } else {
+                device.settings.get(Setting::ActiveProfile) == i32::from(notice.profile)
+                    && Self::matches_profile(device)
+            }
         {
             return self.set_changed_notice(None, now);
         }

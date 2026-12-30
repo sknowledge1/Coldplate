@@ -204,7 +204,7 @@ impl Session {
         events
     }
 
-    fn apply_device_profile(
+    pub(super) fn apply_device_profile(
         &mut self,
         profile: u8,
         port: &mut dyn Port,
@@ -228,11 +228,15 @@ impl Session {
             .device
             .as_mut()
             .ok_or_else(|| tr("No OCTO is connected."))?;
-        let events = match Self::write_settings(device, port, next, Keeping::Tried(&self.events)) {
-            Ok(events) => events,
-            Err(error) => return Err(error.recover(self, port, None, recovery)),
-        };
+        let unsaved = Self::unsaved_before(device, &next);
+        let mut events =
+            match Self::write_settings(device, port, next, Keeping::Tried(&self.events)) {
+                Ok(events) => events,
+                Err(error) => return Err(error.recover(self, port, None, recovery)),
+            };
         device.owe_save(now);
+        self.keep_last();
+        events.extend(self.note_replaced(unsaved));
         self.note_pumps_slowed(profile, &slowed.unwrap_or_default());
         self.warn_profile_alarms(profile, &risks);
         Ok(events)

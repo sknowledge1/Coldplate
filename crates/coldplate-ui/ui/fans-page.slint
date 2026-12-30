@@ -8,7 +8,7 @@ import { SimulationDialog } from "simulation-dialog.slint";
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
 import { OverrideDialog, OverrideIcons } from "override-dialog.slint";
-import { FieldExit, IconButton, Expander, Panel, FanTile, ValueBar, NumberField, Numbers, Press, TextField, Toggle, Graduations, Slider, UnitSlider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, SelectableText } from "widgets.slint";
+import { FieldExit, HelpButton, IconButton, Expander, Panel, FanTile, ValueBar, NumberField, Numbers, Press, TextField, Toggle, Graduations, Slider, UnitSlider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, SelectableText } from "widgets.slint";
 import { Octo, FanConfig, FanLive } from "state.slint";
 
 component OctoInput inherits ControllerInput {
@@ -318,7 +318,8 @@ export component FansPage inherits Rectangle {
     property <length> room: root.width - 2 * Theme.page-margin - 30px;
     property <bool> controlled: root.fan.mode == 1 || root.fan.mode == 2;
     property <bool> manual-open;
-    property <int> point-index: Math.max(0, Octo.curve-selected);
+    property <int> point-index: Octo.curve-selected;
+    property <bool> point-chosen: root.point-index >= 0;
     property <bool> automatic-open;
     property <bool> user-defined;
     changed index => {
@@ -467,8 +468,8 @@ export component FansPage inherits Rectangle {
 
         if root.live.boosting && root.live.no-speed && !root.fan.pump: boost-stuck-notice := Notice {
             warning: true;
-            // i18n: shown while the start boost holds a fan output at full power and the device has seen no speed signal for 5 seconds; "Full power until it turns" is the name of the start boost's switch on this page
-            text: @tr("No speed signal for 5 seconds: the start boost keeps this output at full power. For a fan without a speed wire, switch off \"Full power until it turns\".");
+            // i18n: shown while the start boost holds a fan output at full power and the device has seen no speed signal for 5 seconds; "Use start boost" is the name of the start boost's switch on this page
+            text: @tr("No speed signal for 5 seconds: the start boost keeps this output at full power. For a fan without a speed wire, switch off \"Use start boost\".");
         }
 
         if root.live.boosting && (!root.live.no-speed || root.fan.pump): boost-notice := Notice {
@@ -742,7 +743,7 @@ export component FansPage inherits Rectangle {
                         }
 
                         for point[place] in Octo.curve-points: Rectangle {
-                            property <bool> chosen: place == Octo.curve-selected || (root.manual-open && place == root.point-index);
+                            property <bool> chosen: place == root.point-index;
                             x: point.x * parent.width - (self.chosen ? 7px : 4px);
                             y: point.y * parent.height - (self.chosen ? 7px : 4px);
                             width: self.chosen ? 14px : 8px;
@@ -1048,8 +1049,8 @@ export component FansPage inherits Rectangle {
                                     // i18n: a screen reader's name for the button "<" that shows the curve point before
                                     accessible-label: @tr("Previous Point");
                                     // i18n: {0} is the number of the curve point shown, {1} how many there are
-                                    accessible-description: @tr("Point {0} of {1}", root.point-index + 1, Octo.curve-temperatures.length);
-                                    enabled: root.point-index > 0;
+                                    accessible-description: root.point-chosen ? @tr("Point {0} of {1}", root.point-index + 1, Octo.curve-temperatures.length) : "";
+                                    enabled: root.point-index != 0;
                                     clicked => {
                                         Octo.curve-selected = Math.max(root.point-index - 1, 0);
                                     }
@@ -1064,9 +1065,10 @@ export component FansPage inherits Rectangle {
                                     point-temperature := NumberField {
                                         scope: root.index * 100 + root.point-index;
                                         label: @tr("Temperature");
+                                        enabled: root.point-chosen;
                                         unit: Units.temperature-unit;
                                         refuse-outside: true;
-                                        value: Units.temperature(Octo.curve-temperatures[root.point-index]);
+                                        value: root.point-chosen ? Units.temperature(Octo.curve-temperatures[root.point-index]) : 0;
                                         scale: 100;
                                         decimals: 1;
                                         step: 100;
@@ -1087,9 +1089,10 @@ export component FansPage inherits Rectangle {
                                     point-power := NumberField {
                                         scope: root.index * 100 + root.point-index;
                                         label: @tr("Controller output");
+                                        enabled: root.point-chosen;
                                         unit: "%";
                                         refuse-outside: true;
-                                        value: Octo.curve-powers[root.point-index];
+                                        value: root.point-chosen ? Octo.curve-powers[root.point-index] : 0;
                                         scale: 100;
                                         decimals: 1;
                                         step: 100;
@@ -1107,7 +1110,7 @@ export component FansPage inherits Rectangle {
                                         // i18n: a screen reader's name for the button ">" that shows the next curve point
                                         accessible-label: @tr("Next Point");
                                         // i18n: {0} is the number of the curve point shown, {1} how many there are
-                                        accessible-description: @tr("Point {0} of {1}", root.point-index + 1, Octo.curve-temperatures.length);
+                                        accessible-description: root.point-chosen ? @tr("Point {0} of {1}", root.point-index + 1, Octo.curve-temperatures.length) : "";
                                         enabled: root.point-index < Octo.curve-temperatures.length - 1;
                                         clicked => {
                                             Octo.curve-selected = Math.min(root.point-index + 1, Octo.curve-temperatures.length - 1);
@@ -1193,11 +1196,19 @@ export component FansPage inherits Rectangle {
 
             if root.fan.mode < 3: HorizontalLayout {
                 alignment: start;
+                spacing: 6px;
                 boost-toggle := Toggle {
-                    text: @tr("Full power until it turns");
+                    text: @tr("Use start boost");
                     on: root.fan.start-boost;
                     toggled(on) => {
                         Octo.set-fan(root.index, "start-boost", on ? 1 : 0);
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    HelpButton {
+                        label: @tr("Use start boost");
+                        text: @tr("Full power until the fan shows a speed signal.");
                     }
                 }
             }

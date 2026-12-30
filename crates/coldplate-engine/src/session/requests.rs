@@ -2,6 +2,8 @@ use std::collections::HashSet;
 use std::fs;
 use std::io;
 use std::ops::ControlFlow::{self, Break, Continue};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
 use coldplate_ipc::i18n::{tr, trf, trn};
@@ -12,7 +14,7 @@ use coldplate_ipc::{
     AccountKind, Accounts, Action, AudioFilter, Deed, Event, Hotkey, OutputAction, Request,
     SensorScaling, ServiceSettings, i18n,
 };
-use coldplate_proto::octo::{MAX_NAME_LEN, NameSlot, SoftwareSensor, alarms_raised_at_once};
+use coldplate_proto::octo::{Fan, MAX_NAME_LEN, NameSlot, SoftwareSensor, alarms_raised_at_once};
 
 use super::older_window;
 use super::scheduling::Chosen;
@@ -22,7 +24,7 @@ use super::{
     EXPORT_THREAD, MOST_DEEDS, MOST_NAME_LEN, MOST_OF_A_KIND, MOST_VALUES, OctoBinding, Outcome,
     Port, Session, in_quotes, lend, name_ok, octo_changed_message,
 };
-use crate::datalog::LogFiles;
+use crate::datalog::{ChartFile, LogFiles};
 use crate::effects::{Errand, Mail, Message};
 use crate::guard;
 use crate::logread::Read;
@@ -151,7 +153,7 @@ impl Session {
             };
             let times_ok =
                 action.delay <= 86_400 && action.limit <= 86_400 && action.repeat <= 86_400;
-            if !action_ok || !times_ok {
+            if !action_ok || !times_ok || !short(&[&action.message]) {
                 // i18n: {0} is the name of what is not set up sensibly
                 return Outcome::failed(trf(
                     "{0} is not set up sensibly.",
@@ -859,7 +861,13 @@ impl Session {
         now: Instant,
     ) -> ControlFlow<Outcome, Request> {
         Break(match request {
-            Request::SetInputs { inputs } => self.set_inputs(inputs),
+            Request::SetInputs { inputs, protocol }
+                if older_window::too_old(protocol)
+                    && older_window::inputs_lose(&self.config.play.inputs, &inputs) =>
+            {
+                Outcome::failed(older_window::refusal())
+            }
+            Request::SetInputs { inputs, .. } => self.set_inputs(inputs),
             Request::SetInput { id, value } => match self.set_input(&id, value, now) {
                 Ok(()) => Outcome::done(Vec::new()),
                 Err(message) => Outcome::failed(message),
@@ -1072,7 +1080,34 @@ impl Session {
                     file.write(files, from, to, path, format, time)
                 })
             }
-            Request::SetExports { exports } => self.set_exports(exports),
+            Request::ExportChart {
+                path,
+                format,
+                name,
+                layout,
+                time,
+                comma,
+                series,
+            } => {
+                let file = ChartFile {
+                    format,
+                    layout,
+                    time,
+                    name,
+                    comma,
+                    decimal: self.decimal_values(),
+                };
+                self.export_chart(path, series, move |logs, path, series| {
+                    file.write(logs, path, series)
+                })
+            }
+            Request::SetExports { exports, protocol }
+                if older_window::too_old(protocol)
+                    && older_window::exports_lose(&self.config.exports, &exports) =>
+            {
+                Outcome::failed(older_window::refusal())
+            }
+            Request::SetExports { exports, .. } => self.set_exports(exports),
             request => return Continue(request),
         })
     }
@@ -1085,12 +1120,47 @@ impl Session {
         path: std::path::PathBuf,
         write: impl FnOnce(&LogFiles, &std::path::Path) -> io::Result<()> + Send + 'static,
     ) -> Outcome {
-        if !self.logs.contains(log) {
-            return Outcome::failed(tr("There is no such data log."));
-        };
         if to < from {
             return Outcome::failed(tr("That is not a stretch of the log."));
         }
+        self.export_logs(vec![log.to_string()], path, move |logs, path| {
+            logs.first().map_or(Ok(()), |(_, files)| write(files, path))
+        })
+    }
+
+    fn export_chart(
+        &mut self,
+        path: std::path::PathBuf,
+        series: Vec<logfile::ChartSeries>,
+        write: impl FnOnce(
+            &[(String, LogFiles)],
+            &std::path::Path,
+            &[logfile::ChartSeries],
+        ) -> io::Result<()>
+        + Send
+        + 'static,
+    ) -> Outcome {
+        if series.iter().any(|one| one.to < one.from) {
+            return Outcome::failed(tr("That is not a stretch of the log."));
+        }
+        let mut logs: Vec<String> = Vec::new();
+        for one in &series {
+            if !logs.contains(&one.log) {
+                logs.push(one.log.clone());
+            }
+        }
+        self.export_logs(logs, path, move |logs, path| write(logs, path, &series))
+    }
+
+    fn export_logs(
+        &mut self,
+        logs: Vec<String>,
+        path: std::path::PathBuf,
+        write: impl FnOnce(&[(String, LogFiles)], &std::path::Path) -> io::Result<()> + Send + 'static,
+    ) -> Outcome {
+        if logs.is_empty() || logs.iter().any(|log| !self.logs.contains(log)) {
+            return Outcome::failed(tr("There is no such data log."));
+        };
         if !path.is_absolute() {
             return Outcome::failed(trf(
                 "Cannot write {0}: {1}",
@@ -1102,28 +1172,39 @@ impl Session {
         }
         if self.exporting.len() >= 2
             || self.automatic.writing(&path)
-            || self.exporting.iter().any(|(writing, _)| writing == &path)
+            || self.exporting.iter().any(|export| export.path == path)
         {
             return Outcome::failed(tr(
                 "An export is already writing this file or two exports are running. Try again when one finishes.",
             ));
         }
-        let files = match self.logs.read(log) {
-            Ok(files) => files,
-            Err(message) => return Outcome::failed(message),
-        };
+        let mut files = Vec::new();
+        for log in logs {
+            match self.logs.read(&log) {
+                Ok(read) => files.push((log, read)),
+                Err(message) => return Outcome::failed(message),
+            }
+        }
         let written = path.clone();
+        let unfinished = Unfinished::default();
+        let writing = Arc::clone(&unfinished);
         let thread = std::thread::Builder::new()
             .name(EXPORT_THREAD.into())
             .spawn(move || {
                 let files = files
-                    .recv()
+                    .into_iter()
+                    .map(|(log, read)| Ok((log, read.recv()?)))
+                    .collect::<Result<Vec<_>, std::sync::mpsc::RecvError>>()
                     .map_err(|_| io::Error::other(crate::storage::stopped()))?;
-                write(&files, &written)
+                write_whole(&written, &writing, |path| write(&files, path))
             });
         match thread {
             Ok(thread) => {
-                self.exporting.push((path, thread));
+                self.exporting.push(Running {
+                    path,
+                    thread,
+                    unfinished,
+                });
                 Outcome::done(Vec::new())
             }
             Err(error) => Outcome::failed(trf(
@@ -1232,12 +1313,16 @@ impl Session {
         let replaces = matches!(request, Request::WriteSettings { .. });
         let mut warned = None;
         let mut passed = None;
+        let mut unsaved = None;
+        let mut pump_lines = Vec::new();
         let answer = if let Request::SwitchProfile {
-            profile, alarm_now, ..
+            profile,
+            alarm_now,
+            put_back,
         } = request
         {
-            let restoring = self.restoring_profile(profile);
-            let next = match self.switch_settings(device, profile, restoring) {
+            let restoring = put_back.is_some();
+            let next = match self.switch_settings(device, profile, put_back.as_ref()) {
                 Ok(next) => next,
                 Err(message) => {
                     return Outcome {
@@ -1246,14 +1331,43 @@ impl Session {
                     };
                 }
             };
+            if next.is_none()
+                && self
+                    .unresolved_profile()
+                    .is_some_and(|notice| notice.last || notice.profile == profile)
+            {
+                // The question about other settings stays until it is answered.
+                back.extend(Self::settings_events(device));
+                back.extend(self.show_question_again(now));
+                return Outcome::done(back);
+            }
             if let Some(next) = &next {
                 let risks = alarms_raised_at_once(&before, next, self.reading.0.as_ref());
                 let slowed = self.pumps_slowed(device, next);
-                if restoring || alarm_now {
+                let tops = if restoring {
+                    self.pump_tops(device, next)
+                } else {
+                    Vec::new()
+                };
+                let told = put_back.as_ref().is_some_and(|shown| {
+                    !guard::unseen_floor(&shown.notice.lowers, &slowed)
+                        && !guard::unseen_floor(&shown.notice.tops, &tops)
+                });
+                if alarm_now || told {
+                    pump_lines = if restoring {
+                        self.pumps_put_back(device, next)
+                    } else {
+                        Vec::new()
+                    };
                     warned = Some((profile, risks));
-                } else if !(risks.is_empty() && slowed.is_empty()) {
+                } else if restoring || !(risks.is_empty() && slowed.is_empty()) {
                     let mut lines = guard::lowered_power(&slowed, &device.names);
-                    if !risks.is_empty() {
+                    lines.extend(coldplate_ipc::top_lines(&tops, &|fan| {
+                        Fan::from_number(usize::from(fan))
+                            .map(|fan| device.names.get(NameSlot::Fan(fan)))
+                            .unwrap_or_default()
+                    }));
+                    if !risks.is_empty() && !restoring {
                         // i18n: a line of the question before a device profile is loaded; the alarms follow
                         lines.push(tr("This profile would act on the signal output at once."));
                         lines.extend(risks.iter().map(ToString::to_string));
@@ -1287,6 +1401,8 @@ impl Session {
             if let Some(next) = next {
                 if restoring {
                     passed = device.lift_change_hold(&mut self.held_saves);
+                } else {
+                    unsaved = Self::unsaved_before(device, &next);
                 }
                 Self::write_settings(device, port, next, Keeping::Needed)
                     .map_err(|error| error.recover(self, port, passed.take(), &mut back))
@@ -1308,6 +1424,10 @@ impl Session {
                     device.owe_save(now);
                     self.renew_question(&before, &names);
                 }
+                for line in pump_lines.iter().filter(|_| wrote) {
+                    self.events
+                        .note_as(coldplate_ipc::Category::Warning.name(), line);
+                }
                 if let Some((profile, risks)) = warned.filter(|_| wrote) {
                     self.warn_profile_alarms(profile, &risks);
                 }
@@ -1318,7 +1438,11 @@ impl Session {
                     events = self.passed_change_hold(wrote, events);
                 }
                 if switches {
+                    if wrote {
+                        self.keep_last();
+                    }
                     events.extend(self.set_changed_notice(None, now));
+                    events.extend(self.note_replaced(unsaved.filter(|_| wrote)));
                 }
                 Outcome::done(events)
             }
@@ -1421,6 +1545,81 @@ impl Session {
     }
 }
 
+/// An export that a thread of its own writes.
+pub(super) struct Running {
+    pub(super) path: PathBuf,
+    pub(super) thread: std::thread::JoinHandle<io::Result<()>>,
+    unfinished: Unfinished,
+}
+
+impl Running {
+    /// Leaves nothing behind when the service cannot wait for the end.
+    pub(super) fn give_up(self) -> PathBuf {
+        if let Some(beside) = &*self
+            .unfinished
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+        {
+            let _ = fs::remove_file(beside);
+        }
+        self.path
+    }
+}
+
+/// The file that is written until an export is whole.
+type Unfinished = Arc<Mutex<Option<PathBuf>>>;
+
+/// Makes a new file in the folder of `path`, and never touches one that is there.
+fn beside(path: &Path) -> io::Result<PathBuf> {
+    for number in 1..100 {
+        let new = path.with_file_name(format!(".coldplate-export-{number}.unfinished"));
+        match fs::File::create_new(&new) {
+            Ok(_) => return Ok(new),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Err(io::ErrorKind::AlreadyExists.into())
+}
+
+/// Gives the file its name only once it is whole. When that fails, what was there stays as it was.
+fn write_whole(
+    path: &Path,
+    unfinished: &Unfinished,
+    write: impl FnOnce(&Path) -> io::Result<()>,
+) -> io::Result<()> {
+    // Behind a link, the file itself is replaced and the link stays.
+    let there = match fs::symlink_metadata(path) {
+        Ok(_) => Some(fs::canonicalize(path)?),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error),
+    };
+    let old = there.as_ref().map(fs::metadata).transpose()?;
+    let path = there.as_deref().unwrap_or(path);
+    if old.as_ref().is_some_and(|old| !old.is_file()) {
+        // A device or a pipe holds nothing that could be lost.
+        return write(path);
+    }
+    if old.is_some() {
+        // A file that must not be written must not be replaced either.
+        fs::OpenOptions::new().write(true).open(path)?;
+    }
+    let new = beside(path)?;
+    *unfinished.lock().unwrap_or_else(PoisonError::into_inner) = Some(new.clone());
+    let written = write(&new).and_then(|()| {
+        if let Some(old) = old {
+            fs::set_permissions(&new, old.permissions())?;
+        }
+        fs::rename(&new, path)
+    });
+    let mut unfinished = unfinished.lock().unwrap_or_else(PoisonError::into_inner);
+    *unfinished = None;
+    if written.is_err() {
+        let _ = fs::remove_file(&new);
+    }
+    written
+}
+
 struct Exported {
     log: String,
     value: String,
@@ -1442,10 +1641,7 @@ impl Exported {
         use std::io::Write as _;
         let mut out = io::BufWriter::new(fs::File::create(path)?);
         let (factor, offset) = self.scale;
-        let shown = |reading: f64| {
-            let text = format!("{:.3}", reading * factor + offset);
-            text.trim_end_matches('0').trim_end_matches('.').to_string()
-        };
+        let shown = |reading: f64| crate::datalog::shown(reading * factor + offset);
         match format {
             LogFile::Csv => {
                 out.write_all(
@@ -1473,5 +1669,53 @@ impl Exported {
             }
         }
         out.flush()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_export_that_fails_leaves_the_folder_as_it_was() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("log.csv");
+        let strange = dir.path().join(".coldplate-export-1.unfinished");
+        fs::write(&strange, "not ours").unwrap();
+        let save = |path: &Path, text: &str, works: bool| {
+            write_whole(path, &Unfinished::default(), |path| {
+                fs::write(path, text)?;
+                if works {
+                    Ok(())
+                } else {
+                    Err(io::ErrorKind::StorageFull.into())
+                }
+            })
+        };
+        let names = || fs::read_dir(dir.path()).unwrap().count();
+        assert!(save(&path, "half", false).is_err());
+        assert_eq!(names(), 1);
+        save(&path, "whole", true).unwrap();
+        assert!(save(&path, "half", false).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "whole");
+
+        let link = dir.path().join("link.csv");
+        std::os::unix::fs::symlink("log.csv", &link).unwrap();
+        assert!(save(&link, "half", false).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "whole");
+        save(&link, "new", true).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "new");
+        assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
+        assert_eq!(fs::read_to_string(&strange).unwrap(), "not ours");
+        assert_eq!(names(), 3);
+
+        let mut access = fs::metadata(&path).unwrap().permissions();
+        access.set_readonly(true);
+        fs::set_permissions(&path, access).unwrap();
+        // The root user may write it all the same.
+        if fs::OpenOptions::new().write(true).open(&path).is_err() {
+            assert!(save(&path, "other", true).is_err());
+            assert_eq!(fs::read_to_string(&path).unwrap(), "new");
+        }
     }
 }

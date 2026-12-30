@@ -78,6 +78,7 @@ FURNISHED = [
         (1, "mode", 2), (1, "source", 0), (2, "mode", 2), (2, "source", 0), (3, "mode", 3), (4, "mode", 0), (4, "power", 3500),
         (5, "mode", 0), (5, "power", 3800), (6, "mode", 1), (6, "source", 0), (6, "target-temperature", 3500), (7, "mode", 0),
         (7, "power", 6400), (8, "mode", 0), (8, "power", 0))),
+    {"do": "save-profile", "profile": 2},
 ]
 
 

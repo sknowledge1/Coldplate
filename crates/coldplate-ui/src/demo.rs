@@ -1966,6 +1966,7 @@ fn automation() -> Automation {
                 sound: String::new(),
                 data: Vec::new(),
             },
+            message: String::new(),
             category: Category::Warning,
             delay: 5,
             limit: 60,
