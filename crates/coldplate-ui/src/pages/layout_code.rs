@@ -1,31 +1,12 @@
 use coldplate_ipc::i18n::{tr, trf};
-use serde::{Deserialize, Serialize};
 
 use super::drawing::{DEPTH, Kind, Node};
+use super::model::{LayoutCode, MOST_CODE};
 use super::palette::Colour;
 use super::xaml::{self, Defaults};
 
-pub const MOST_CODE: usize = 65_536;
 const XML: &str = "http://www.w3.org/XML/1998/namespace";
 const FAULT: Colour = Colour::rgb(0xC6_2828);
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "kebab-case")]
-pub struct LayoutCode {
-    pub text: String,
-    pub size: f32,
-    pub colour: Colour,
-}
-
-impl Default for LayoutCode {
-    fn default() -> Self {
-        Self {
-            text: String::new(),
-            size: 22.0,
-            colour: Colour::WHITE,
-        }
-    }
-}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Answer {

@@ -5,11 +5,10 @@ use coldplate_ipc::{InputValue, VirtualSensor};
 use roxmltree::{Document, Node as Xml};
 
 use super::drawing::Align;
-use super::layout_code::{LayoutCode, MOST_CODE};
 use super::model::{
-    Band, ChartRange, ControlFace, DIAL_SWEEP, Element, Handle, LOG_CHART_REFRESH, Look, NameLook,
-    NumberLook, PageDef, RING_SWEEP, RingLook, StatisticsPlace, Style, ValueLook, value_tile,
-    whole_degrees,
+    Band, ChartRange, ControlFace, DIAL_SWEEP, Element, Handle, LOG_CHART_REFRESH, LayoutCode,
+    Look, MOST_CODE, NameLook, NumberLook, PageDef, RING_SWEEP, RingLook, StatisticsPlace, Style,
+    ValueLook, value_tile, whole_degrees,
 };
 use super::palette::Colour;
 use super::ring::{Blend, Cap, Stop};

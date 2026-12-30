@@ -7,9 +7,28 @@ use serde::{Deserialize, Serialize};
 use super::drawing::{
     Align, Compare, Condition, DEPTH, Kind, Motion, Node, Paint, Part, Track, is_default,
 };
-use super::layout_code::{LayoutCode, MOST_CODE};
 use super::palette::Colour;
 use super::ring::{self, Blend, Cap, Stop};
+
+pub const MOST_CODE: usize = 65_536;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct LayoutCode {
+    pub text: String,
+    pub size: f32,
+    pub colour: Colour,
+}
+
+impl Default for LayoutCode {
+    fn default() -> Self {
+        Self {
+            text: String::new(),
+            size: 22.0,
+            colour: Colour::WHITE,
+        }
+    }
+}
 
 fn one() -> f32 {
     1.0

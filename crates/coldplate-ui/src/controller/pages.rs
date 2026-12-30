@@ -31,14 +31,14 @@ use crate::chart;
 use crate::pages::drawing::{
     self, Align, Bound, Brush, Kind as NodeKind, Motion, Node, Paint, Part, Shape,
 };
-use crate::pages::layout_code::{self, LayoutCode};
+use crate::pages::layout_code;
 use crate::pages::model::{
     AQUAERO_ROWS, Band, CARD, ChartRange, ControlFace, DIAL_SWEEP, DeviceUnits, Element, Exchange,
-    Handle, Look, MOST_GRID, NameLook, NumberLook, PageDef, PagesFile, RingLook, StatisticsPlace,
-    Style, ValueLook, starter_ampinel, starter_aquaero, starter_aquaero4, starter_farbwerk_usb,
-    starter_farbwerk360, starter_flow_meter, starter_high_flow_next, starter_high_flow_next_usb,
-    starter_leakshield, starter_octo, starter_poweradjust3, starter_pump, starter_quadro,
-    whole_degrees,
+    Handle, LayoutCode, Look, MOST_GRID, NameLook, NumberLook, PageDef, PagesFile, RingLook,
+    StatisticsPlace, Style, ValueLook, starter_ampinel, starter_aquaero, starter_aquaero4,
+    starter_farbwerk_usb, starter_farbwerk360, starter_flow_meter, starter_high_flow_next,
+    starter_high_flow_next_usb, starter_leakshield, starter_octo, starter_poweradjust3,
+    starter_pump, starter_quadro, whole_degrees,
 };
 use crate::pages::palette::Colour;
 use crate::pages::render::{self, FAN_MARGINS, FAN_PLOT, FanCard, Shown};

@@ -146,7 +146,7 @@ fuzz_target!(|input: (&str, u8, &str, &str)| {
         let _ = imported.remarks();
     }
     let drawn = layout_code::read(
-        &layout_code::LayoutCode {
+        &model::LayoutCode {
             text: text.to_owned(),
             ..Default::default()
         },

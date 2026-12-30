@@ -5,8 +5,8 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use super::super::Controller;
 use crate::Pages;
-use crate::pages::layout_code::{self, Answer, LayoutCode, MOST_CODE};
-use crate::pages::model::{Element, Look};
+use crate::pages::layout_code::{self, Answer};
+use crate::pages::model::{Element, LayoutCode, Look, MOST_CODE};
 
 const MOST_STEPS: usize = 100;
 const ONE_STEP: Duration = Duration::from_millis(700);
