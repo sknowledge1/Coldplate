@@ -381,6 +381,10 @@ export global Collector {
     in property <string> action;
     in property <bool> action-enabled;
     in property <bool> has-download;
+    in property <bool> checking;
+    in property <bool> current;
+    in property <bool> can-update;
+    callback update();
     in property <bool> can-remove;
     callback shown();
     callback left();
