@@ -2538,16 +2538,25 @@ impl Controller {
                 self.change_settings(&changes);
                 self.choose_curve_point(at);
             }
-            Ok(setting) => {
-                let ended = match setting {
-                    Setting::ChartMaximumSpeed(fan) => self.end_automatic_scale(fan),
-                    _ => None,
+            Ok(Setting::ChartMaximumSpeed(fan)) => {
+                let Some(settings) = &self.shown else {
+                    return;
                 };
-                self.change_settings(&[(setting, value)]);
-                if let (Some(key), Some(undo)) = (ended, &mut self.fan_undo) {
-                    undo.ended_automatic_scale(key);
+                let changes = fans::chart_changes(settings, fan, value);
+                let ended: Vec<String> = Fan::all()
+                    .filter(|&fan| {
+                        changes
+                            .iter()
+                            .any(|(setting, _)| *setting == Setting::ChartMaximumSpeed(fan))
+                    })
+                    .filter_map(|fan| self.end_automatic_scale(fan))
+                    .collect();
+                self.change_settings(&changes);
+                if let (false, Some(undo)) = (ended.is_empty(), &mut self.fan_undo) {
+                    undo.ended_automatic_scales(ended);
                 }
             }
+            Ok(setting) => self.change_settings(&[(setting, value)]),
             Err(error) => self.problem(&error.to_string()),
         }
     }

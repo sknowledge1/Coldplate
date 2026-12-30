@@ -130,6 +130,13 @@ pub fn boost_changes(
         .collect()
 }
 
+pub fn chart_changes(settings: &Settings, fan: Fan, top: i32) -> Vec<(Setting, i32)> {
+    Fan::all()
+        .filter(|&other| other == fan || settings.mode(other) == FanMode::Follows(fan))
+        .map(|other| (Setting::ChartMaximumSpeed(other), top))
+        .collect()
+}
+
 pub fn trimmed(
     settings: &Settings,
     names: &Names,
@@ -421,5 +428,27 @@ mod tests {
                 (Setting::StartBoost(other), 1)
             ]
         );
+    }
+
+    #[test]
+    fn the_top_of_the_chart_goes_to_a_leader_and_all_its_followers() {
+        let mut settings = settings_with(2, 0, 3000, 8000);
+        let fan = |number| Fan::from_number(number).unwrap();
+        for follower in [1, 6, 7] {
+            settings
+                .set_mode(fan(follower), FanMode::Follows(fan(3)))
+                .unwrap();
+        }
+        let tops = |number| {
+            let changes = chart_changes(&settings, fan(number), 1500);
+            let changed = |(setting, top)| match setting {
+                Setting::ChartMaximumSpeed(fan) if top == 1500 => fan.number(),
+                other => panic!("{other:?}"),
+            };
+            changes.into_iter().map(changed).collect::<Vec<_>>()
+        };
+        assert_eq!(tops(3), [1, 3, 6, 7]);
+        assert_eq!(tops(6), [6]);
+        assert_eq!(tops(8), [8]);
     }
 }

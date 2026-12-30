@@ -11,7 +11,7 @@ pub struct FanUndo {
     profile: i32,
     changes: Vec<Difference>,
     at: Instant,
-    automatic_scale: Option<String>,
+    automatic_scales: Vec<String>,
 }
 
 impl FanUndo {
@@ -22,7 +22,7 @@ impl FanUndo {
         at: Instant,
     ) -> Option<Self> {
         let mut changes = before.differences(now);
-        let mut automatic_scale = None;
+        let mut automatic_scales = Vec::new();
         let on_fan_pages = |change: &Difference| {
             fan_of(change.setting).is_some() && !matches!(change.setting, Setting::FanSpeedAlarm(_))
         };
@@ -46,23 +46,23 @@ impl FanUndo {
                     first.set(setting, value).ok()?;
                 }
                 changes = first.differences(now);
-                automatic_scale = last.automatic_scale;
+                automatic_scales = last.automatic_scales;
             }
         }
         (!changes.is_empty()).then(|| Self {
             profile: now.get(Setting::ActiveProfile),
             changes,
             at,
-            automatic_scale,
+            automatic_scales,
         })
     }
 
-    pub fn ended_automatic_scale(&mut self, key: String) {
-        self.automatic_scale = Some(key);
+    pub fn ended_automatic_scales(&mut self, keys: Vec<String>) {
+        self.automatic_scales = keys;
     }
 
-    pub fn automatic_scale(&self) -> Option<&str> {
-        self.automatic_scale.as_deref()
+    pub fn automatic_scales(&self) -> &[String] {
+        &self.automatic_scales
     }
 
     fn holds(&self, settings: &Settings) -> bool {
@@ -134,9 +134,9 @@ mod tests {
 
         let step = FanUndo::after(None, &start, &half, at);
         let mut step = step.unwrap();
-        step.ended_automatic_scale("scale".to_string());
+        step.ended_automatic_scales(vec!["scale".to_string()]);
         let step = FanUndo::after(Some(step), &half, &more, soon).unwrap();
-        assert_eq!(step.automatic_scale(), Some("scale"));
+        assert_eq!(step.automatic_scales(), ["scale"]);
         assert_eq!(step.first(), [(power, start.get(power))]);
         assert!(step.offered(&more, fan));
         assert!(!step.offered(&more, Fan::from_number(4).unwrap()));
@@ -145,7 +145,10 @@ mod tests {
         assert!(!step.offered(&other_profile, fan));
 
         let step = FanUndo::after(Some(step), &more, &most, later).unwrap();
-        assert_eq!(step.automatic_scale(), None, "a later change keeps Manual");
+        assert!(
+            step.automatic_scales().is_empty(),
+            "a later change keeps Manual"
+        );
         assert_eq!(step.first(), [(power, 6200)]);
         assert!(FanUndo::after(Some(step), &most, &more, later + ONE_CHANGE).is_none());
     }

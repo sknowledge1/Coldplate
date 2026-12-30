@@ -39,9 +39,9 @@ impl Controller {
         let Some(back) = undo.back(settings) else {
             return;
         };
-        let scale = undo.automatic_scale().map(str::to_string);
+        let scales = undo.automatic_scales().to_vec();
         self.change_settings(&back);
-        if let Some(key) = scale {
+        for key in scales {
             self.set_speed_scale(&key, SpeedScaleAction::Automatic);
         }
     }
