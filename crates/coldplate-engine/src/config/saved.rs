@@ -106,3 +106,22 @@ fn an_older_version_keeps_a_copy_of_the_data_sources_of_alerts() {
     let kept = Config::newer_copy(&path).join("automation.json");
     assert_eq!(fs::read_to_string(kept).unwrap(), newer);
 }
+
+#[test]
+fn a_program_watched_by_a_sensor_and_an_action_is_there_after_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("engine.toml");
+    fs::write(&path, ENGINE).unwrap();
+    fs::write(Config::automation_path(&path), AUTOMATION).unwrap();
+    let mut config = Config::load(&path).unwrap();
+    let kind = Kind::Process {
+        name: "firefox".to_string(),
+    };
+    let mut watched = Block::new(9, kind, 40.0, 200.0);
+    watched.name = "Browser".to_string();
+    let play = &mut config.play;
+    play.sensors[0].graph.blocks.push(watched.clone());
+    play.actions[0].graph.blocks.push(watched);
+    config.save(&path).unwrap();
+    assert_eq!(Config::load(&path).unwrap().play, config.play);
+}
