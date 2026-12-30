@@ -34,7 +34,6 @@ pub(super) struct SourcePanel {
     toggled: HashSet<String>,
     anchor: Option<String>,
     rows: Rc<VecModel<ValueRow>>,
-    known: HashMap<String, SourceTile>,
 }
 
 impl SourcePanel {
@@ -366,31 +365,25 @@ impl Controller {
         sync(&panel.rows, shown);
     }
 
-    pub(super) fn source_tiles(&mut self, ids: &[String]) -> Vec<SourceTile> {
+    pub(super) fn source_tiles(&self, ids: &[String]) -> Vec<SourceTile> {
         ids.iter()
             .map(|id| {
-                let found = self.info(id).map(|info| {
-                    let (_, path) = place(info);
-                    SourceTile {
-                        id: id.into(),
-                        name: info.name.as_str().into(),
-                        device: path.first().map(Into::into).unwrap_or_default(),
-                        path: path.get(1..).unwrap_or_default().join(" / ").into(),
-                        missing: false,
-                    }
-                });
-                if let Some(tile) = found {
-                    self.sources.known.insert(id.clone(), tile.clone());
-                    return tile;
-                }
-                let known = self.sources.known.get(id).cloned();
-                SourceTile {
-                    missing: true,
-                    ..known.unwrap_or_else(|| SourceTile {
+                let found = self.info(id);
+                let Some(info) = found.or_else(|| self.gone.get(id)) else {
+                    return SourceTile {
                         id: id.into(),
                         name: id.into(),
+                        missing: true,
                         ..SourceTile::default()
-                    })
+                    };
+                };
+                let (_, path) = place(info);
+                SourceTile {
+                    id: id.into(),
+                    name: info.name.as_str().into(),
+                    device: path.first().map(Into::into).unwrap_or_default(),
+                    path: path.get(1..).unwrap_or_default().join(" / ").into(),
+                    missing: found.is_none(),
                 }
             })
             .collect()

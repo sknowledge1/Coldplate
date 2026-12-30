@@ -1508,7 +1508,7 @@ impl Controller {
             rows.push(linked_row(
                 "scale-source",
                 &tr("Output scale"),
-                &self.value_path(&over.scale_source),
+                self.value_path(&over.scale_source),
                 &tr("Take the Output Scale Away"),
             ));
         } else {

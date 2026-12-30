@@ -35,7 +35,7 @@ mod times;
 mod web;
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -244,6 +244,7 @@ pub struct Controller {
     models: Models,
 
     catalogue: Vec<ValueInfo>,
+    gone: HashMap<String, ValueInfo>,
     unlisted: Vec<ValueInfo>,
     conversions: HashMap<String, (f64, f64)>,
     events_folder: Option<PathBuf>,
@@ -461,6 +462,7 @@ impl Controller {
             held_axis: None,
             models,
             catalogue: Vec::new(),
+            gone: HashMap::new(),
             unlisted: Vec::new(),
             conversions: HashMap::new(),
             events_folder: None,
@@ -2912,7 +2914,14 @@ impl Controller {
             (Some(folder), Some(names)) => Some((folder, names)),
             _ => None,
         };
-        self.catalogue = values::catalogue(&self.host_sensors, named, &self.host_sources);
+        let catalogue = values::catalogue(&self.host_sensors, named, &self.host_sources);
+        let present: HashSet<&str> = catalogue.iter().map(|info| info.id.as_str()).collect();
+        for info in self.catalogue.drain(..) {
+            if !present.contains(info.id.as_str()) {
+                self.gone.insert(info.id.clone(), info);
+            }
+        }
+        self.catalogue = catalogue;
         self.unlisted = values::unlisted_software_sensors(named, &self.host_sources);
         self.apply_units();
         self.make_starter_page();
@@ -3058,7 +3067,16 @@ impl Controller {
         for sensor in SoftwareSensor::all() {
             let slot = NameSlot::SoftwareSensor(sensor);
             let value = self.software_value(sensor);
-            let host = self.host_of(sensor).map(|(_, host)| host);
+            let host_id = self
+                .host_sources
+                .get(sensor.index())
+                .and_then(Option::as_deref)
+                .unwrap_or_default();
+            let (host_path, host_missing) = if host_id.is_empty() {
+                (String::new(), false)
+            } else {
+                self.value_path(&Self::host_value_id(host_id))
+            };
             let scaling = self
                 .host_scaling
                 .get(sensor.index())
@@ -3080,15 +3098,9 @@ impl Controller {
                 number: sensor.number() as i32,
                 name: names.get(slot).into(),
                 value: value.into(),
-                host_id: self
-                    .host_sources
-                    .get(sensor.index())
-                    .and_then(Option::as_deref)
-                    .unwrap_or_default()
-                    .into(),
-                host_path: host.map_or_else(SharedString::new, |host| {
-                    self.value_path(&Self::host_value_id(&host.id)).into()
-                }),
+                host_id: host_id.into(),
+                host_path: host_path.into(),
+                host_missing,
                 scale: thousandths(scaling.scale),
                 shift: thousandths(scaling.offset),
                 ..SensorInfo::default()

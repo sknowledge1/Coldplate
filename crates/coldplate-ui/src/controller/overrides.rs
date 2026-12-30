@@ -160,7 +160,7 @@ impl Controller {
                 rows.push(linked_row(
                     &format!("{key}-source"),
                     &tr(part),
-                    &self.value_path(source),
+                    self.value_path(source),
                     &tr(take_away),
                 ));
             }
@@ -311,17 +311,16 @@ impl Controller {
         self.refresh_override_settings();
     }
 
-    pub(super) fn value_path(&self, id: &str) -> String {
-        self.info(id).map_or_else(
-            || id.to_string(),
-            |info| {
-                let computer = tr("This computer");
-                let (_, path) = super::sources::place(info);
-                let folders = path.iter().filter(|folder| **folder != computer);
-                let parts: Vec<&str> = folders.chain([&info.name]).map(String::as_str).collect();
-                parts.join("/")
-            },
-        )
+    pub(super) fn value_path(&self, id: &str) -> (String, bool) {
+        let found = self.info(id);
+        let path = found.or_else(|| self.gone.get(id)).map(|info| {
+            let computer = tr("This computer");
+            let (_, path) = super::sources::place(info);
+            let folders = path.iter().filter(|folder| **folder != computer);
+            let parts: Vec<&str> = folders.chain([&info.name]).map(String::as_str).collect();
+            parts.join("/")
+        });
+        (path.unwrap_or_default(), found.is_none() && !id.is_empty())
     }
 
     pub(super) fn override_picking(&self) -> Option<usize> {

@@ -88,11 +88,18 @@ component HostSource inherits HorizontalLayout {
     property <bool> vacant: root.sensor.host-id == "";
     callback choose();
     spacing: 15px;
-    Label {
+    VerticalLayout {
         horizontal-stretch: root.vacant ? 0 : 1;
-        text: root.vacant ? "---"
-            : root.sensor.host-path == "" ? @tr("Source unavailable") : root.sensor.host-path;
-        wrap: root.vacant ? no-wrap : word-wrap;
+        alignment: center;
+        if root.vacant || root.sensor.host-path != "": Label {
+            text: root.vacant ? "---" : root.sensor.host-path;
+            wrap: root.vacant ? no-wrap : word-wrap;
+        }
+        if root.sensor.host-missing: Label {
+            text: @tr("Source unavailable");
+            font-size: root.sensor.host-path == "" ? 12px : 11px;
+            color: Theme.warning;
+        }
     }
 
     VerticalLayout {
