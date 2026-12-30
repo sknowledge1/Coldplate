@@ -391,12 +391,25 @@ def try_slot(directory, cost, maximum, admit, ticket=None, *, sampled_at=None):
         return slot, held, ahead
 
 
+def timed_cargo(start):
+    # tools/dev runs timeout inside the container, after taking a turn.
+    if len(start) < 3 or not start[-2].isdecimal():
+        return start
+    if start[-3] == "timeout":
+        return [*start[:-3], "cargo"]
+    flag, _, seconds = start[-3].partition("=")
+    if len(start) >= 4 and start[-4] == "timeout" and flag == "--kill-after" and seconds.isdecimal():
+        return [*start[:-4], "cargo"]
+    return start
+
+
 def build_folder(root, command):
     start, rest = split_cargo(command)
     if not rest or rest[0] not in CHECKED | {"test", "t"}:
         return None
     if start[-1] != "cargo" or os.getenv("CARGO_BUILD_TARGET"):
         return None
+    start = timed_cargo(start)
     if start != ["cargo"] and (len(start) < 3 or start[-3] != "_" or Path(start[-2]).resolve() != root):
         return None
     flags = rest[:rest.index("--")] if "--" in rest else rest
@@ -568,6 +581,14 @@ def folder_test(directory):
         for words in ("build", "check", "clippy -- -D warnings", "test --no-run"):
             if build_folder(directory, ["_", str(directory), "cargo", *words.split()]) != own:
                 raise SystemExit(f"lost shared build folder for {words}")
+        for options in ([], ["--kill-after=10"]):
+            timed = ["_", str(directory), "timeout", *options, "900", *build]
+            if build_folder(directory, timed) != own:
+                raise SystemExit("a timed build bypassed its shared folder")
+            if build_folder(directory, [*timed, "--target-dir", "elsewhere"]) is not None:
+                raise SystemExit("a timed build with its own target took the shared folder")
+        if build_folder(directory, ["_", str(directory), "env", "900", *build]) is not None:
+            raise SystemExit("treated another wrapper as timeout")
     line = folder_line(directory, own)
     with folder_turn(directory, own), folder_turn(directory, other):
         second = join_queue(line, 1, 0, 1)
