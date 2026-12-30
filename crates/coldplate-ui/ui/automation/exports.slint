@@ -141,9 +141,6 @@ export component ExportPage inherits Rectangle {
         source-panel := SourcePanel {
             room: root.width;
             kind: "export";
-            chosen(id) => {
-                Data.add-exported(Data.card, id);
-            }
             left => {
                 picker.close();
             }

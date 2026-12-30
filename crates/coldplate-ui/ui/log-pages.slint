@@ -1,11 +1,11 @@
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
 import { DeleteQuestion } from "delete-question.slint";
-import { Button, FocusRing, IconButton, KeyFocus, ListKeys, SelectableText, TextField } from "widgets.slint";
+import { Button, FocusRing, HelpButton, IconButton, KeyFocus, ListKeys, SelectableText, TextField } from "widgets.slint";
 import { Picker, PropList } from "props.slint";
-import { Calendar, ClockLists } from "moment-pickers.slint";
+import { Calendar, ClockPanel } from "moment-pickers.slint";
 import { TimeField } from "time-field.slint";
-import { ClockTime, Data, LogLine } from "state.slint";
+import { Data, LogLine } from "state.slint";
 import { PrimView } from "elements.slint";
 import { Check } from "value-tree.slint";
 import { GlyphButton } from "automation/parts.slint";
@@ -352,7 +352,7 @@ component MomentFields inherits Rectangle {
     in property <string> date;
     in property <string> time;
     in property <string> key;
-    in property <ClockTime> clock;
+    in property <int> clock;
     height: 25px;
     SelectableText {
         x: 0px;
@@ -396,7 +396,7 @@ component MomentFields inherits Rectangle {
         width: 22px;
         height: 25px;
         icon: Icons.clock;
-        // i18n: opens lists for hour, minute and second; {} is "From" or "To"
+        // i18n: opens a clock; {} is "From" or "To"
         label: @tr("{}, choose a time", root.label);
         takes-focus: true;
         clicked => { clock-lists.show(); }
@@ -422,14 +422,15 @@ component MomentFields inherits Rectangle {
     clock-lists := PopupWindow {
         x: 151px;
         y: -self.height - 2px;
-        width: 152px;
-        height: 162px;
+        width: clock-panel.needed-width;
+        height: clock-panel.needed-height;
         close-policy: close-on-click-outside;
-        ClockLists {
-            hour: root.clock.hour;
-            minute: root.clock.minute;
-            second: root.clock.second;
-            chosen(time) => { Data.set-source-setting(root.key + "-time", time); }
+        forward-focus: clock-panel;
+        clock-panel := ClockPanel {
+            time: root.clock;
+            seconds: true;
+            chosen(time) => { Data.set-source-setting(root.key + "-clock", time); }
+            left => { clock-lists.close(); }
         }
     }
 }
@@ -1070,41 +1071,13 @@ export component AnalyzePage inherits Rectangle {
             if root.tab == 3: Rectangle {
                 y: 36px;
                 height: parent.height - 40px;
-                chart-note := SelectableText {
-                    x: 14px;
-                    y: 0px;
-                    width: parent.width - 28px;
-                    height: self.preferred-height;
-                    // i18n: "Log chart" is the element the editor of an overview page offers for it
-                    text: @tr("A saved chart keeps its series with the stretch each reads, their looks, the setup of the chart and its axes, and the lines and notes put on it. Loading it reads the data again. Saved charts can be put on overview pages as \"Log chart\".");
-                    font-size: 11px;
-                    color: Theme.text-dim;
-                    wrap: word-wrap;
-                }
-
                 chart-row := Rectangle {
                     x: 14px;
-                    y: chart-note.preferred-height + 8px;
+                    y: 0px;
                     width: Math.min(560px, parent.width - 28px);
                     height: 25px;
-                    SelectableText {
-                        x: 0px;
-                        width: 90px;
-                        text: @tr("Chart name");
-                        font-size: 12px;
-                        color: Theme.text;
-                        vertical-alignment: center;
-                    }
-                    TextField {
-                        x: 94px;
-                        width: parent.width - 156px;
-                        label: @tr("Chart name");
-                        live: true;
-                        value: Data.chart-name;
-                        edited(text) => { Data.chart-name = text; }
-                    }
                     IconButton {
-                        x: parent.width - 54px;
+                        x: 0px;
                         width: 25px;
                         height: 25px;
                         icon: Icons.save;
@@ -1116,7 +1089,7 @@ export component AnalyzePage inherits Rectangle {
                         }
                     }
                     IconButton {
-                        x: parent.width - 25px;
+                        x: 29px;
                         width: 25px;
                         height: 25px;
                         icon: Icons.folder;
@@ -1124,6 +1097,28 @@ export component AnalyzePage inherits Rectangle {
                         label: @tr("Load the Chosen Chart");
                         enabled: root.saved >= 0 && root.saved < Data.charts.length;
                         clicked => { Data.load-chart(root.saved); }
+                    }
+                    name-label := SelectableText {
+                        x: 62px;
+                        width: self.preferred-width;
+                        text: @tr("Chart name");
+                        font-size: 12px;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                    }
+                    TextField {
+                        x: name-label.x + name-label.width + 8px;
+                        width: parent.width - self.x - 26px;
+                        label: @tr("Chart name");
+                        live: true;
+                        value: Data.chart-name;
+                        edited(text) => { Data.chart-name = text; }
+                    }
+                    HelpButton {
+                        x: parent.width - self.width;
+                        label: @tr("Chart name");
+                        // i18n: "Log chart" is the element the editor of an overview page offers for it
+                        text: @tr("A saved chart keeps its series with the stretch each reads, their looks, the setup of the chart and its axes, and the lines and notes put on it. Loading it reads the data again. Saved charts can be put on overview pages as \"Log chart\".");
                     }
                 }
 

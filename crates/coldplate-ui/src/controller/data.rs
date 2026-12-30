@@ -28,8 +28,8 @@ use crate::logchart::{
 use crate::pages::drawing::{self, Align, Brush, Motion, Shape};
 use crate::pages::palette::Colour;
 use crate::{
-    AxisTick, CalendarDay, ChartData, ChartMark, ClockTime, Data, ExportCard, LogCard, LogLine,
-    LogSource, LogSourceDetail, Prim, PropRow, SourceTile, ValueRow,
+    AxisTick, CalendarDay, ChartData, ChartMark, Data, ExportCard, LogCard, LogLine, LogSource,
+    LogSourceDetail, Prim, PropRow, SourceTile, ValueRow,
 };
 
 mod csv;
@@ -162,7 +162,7 @@ impl SavedChart {
                     query: Query::Latest {
                         seconds: self.span.unwrap_or(3600).clamp(SHORTEST, LONGEST),
                     },
-                    thickness: look.map_or(logchart::NEW_THICKNESS, |look| {
+                    thickness: look.map_or(logchart::OLD_THICKNESS, |look| {
                         look.thickness
                             .clamp(logchart::THICKNESS.0, logchart::THICKNESS.1)
                     }),
@@ -360,14 +360,27 @@ fn moment_text(seconds: u64) -> String {
         .unwrap_or_default()
 }
 
-fn clock_of(seconds: u64) -> ClockTime {
+/// The time of day in seconds since midnight.
+fn clock_of(seconds: u64) -> u32 {
     use chrono::Timelike as _;
 
-    local(seconds).map_or_else(ClockTime::default, |time| ClockTime {
-        hour: time.hour() as i32,
-        minute: time.minute() as i32,
-        second: time.second() as i32,
-    })
+    local(seconds).map_or(0, |time| time.num_seconds_from_midnight())
+}
+
+/// A span with every unit below its largest one, such as "1d 0h 0m 0s".
+fn whole_span(seconds: u64) -> String {
+    let parts = [
+        (seconds / 86_400, "d"),
+        (seconds / 3600 % 24, "h"),
+        (seconds / 60 % 60, "m"),
+        (seconds % 60, "s"),
+    ];
+    let first = parts.iter().position(|(count, _)| *count > 0).unwrap_or(3);
+    let texts = parts[first..].iter();
+    texts
+        .map(|(count, unit)| format!("{count}{unit}"))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn moment_of(text: &str) -> Option<u64> {
@@ -830,10 +843,10 @@ impl Controller {
                 LogCard {
                     name: log.name.as_str().into(),
                     active: log.active,
-                    interval: duration_text(interval).into(),
+                    interval: whole_span(interval).into(),
                     interval_choice: preset_at(&INTERVALS, interval),
                     deletes: log.keep_seconds > 0,
-                    keep: duration_text(keep).into(),
+                    keep: whole_span(keep).into(),
                     keep_choice: preset_at(&KEEP, keep),
                     note: log_note(state).into(),
                     can_duplicate: self.data.logs.len() < MOST_OF_A_KIND,
@@ -1051,10 +1064,8 @@ impl Controller {
         card(&self.data.logs, self.chosen_card()).map(|state| &state.log)
     }
 
-    pub(super) fn export_sources(&self) -> Vec<String> {
+    pub(super) fn chosen_export(&self) -> Option<&ExportSet> {
         card(&self.data.exports, self.chosen_card())
-            .map(|export| export.values.clone())
-            .unwrap_or_default()
     }
 
     pub(super) fn remove_logged(&mut self, index: i32, id: &str) {
@@ -1453,10 +1464,12 @@ impl Controller {
             }
             Query::Between { from, to } => {
                 detail.between = true;
-                (detail.from_clock, detail.to_clock) = (clock_of(from), clock_of(to));
+                (detail.from_clock, detail.to_clock) = (clock_of(from) as i32, clock_of(to) as i32);
+                let halves = crate::region::day_halves();
                 let parts = |moment: u64| {
                     let text = moment_text(moment);
-                    let (date, time) = text.split_once(' ').unwrap_or_default();
+                    let (date, _) = text.split_once(' ').unwrap_or_default();
+                    let time = crate::region::clock_text(clock_of(moment), halves.as_ref());
                     (date.into(), time.into())
                 };
                 (detail.from_date, detail.from_time) = parts(from);
@@ -1500,7 +1513,7 @@ impl Controller {
                     self.data.source_query = Query::Latest { seconds };
                 }
             }
-            "from-date" | "from-time" | "to-date" | "to-time" => {
+            "from-date" | "from-time" | "from-clock" | "to-date" | "to-time" | "to-clock" => {
                 let Query::Between { from, to } = current else {
                     return;
                 };
@@ -1510,7 +1523,15 @@ impl Controller {
                 let typed = if part == "date" {
                     format!("{} {time}", text.trim())
                 } else {
-                    format!("{date} {}", text.trim())
+                    let time = if part == "clock" {
+                        text.parse().ok()
+                    } else {
+                        let halves = crate::region::day_halves();
+                        crate::region::read_clock(text, halves.as_ref())
+                    };
+                    time.map_or_else(String::new, |time| {
+                        format!("{date} {}", crate::region::clock_text(time, None))
+                    })
                 };
                 let Some(moment) = moment_of(&typed) else {
                     self.problem(&tr(
@@ -2966,7 +2987,7 @@ impl Controller {
                     memory: export.memory,
                     warning: self.export_warning(export).into(),
                     active: export.active,
-                    interval: duration_text(interval).into(),
+                    interval: whole_span(interval).into(),
                     interval_choice: preset_at(&INTERVALS, interval),
                     tiles: self.data.export_tiles.of(index),
                 }
@@ -2999,7 +3020,7 @@ impl Controller {
         }
     }
 
-    fn send_exports(&mut self) {
+    pub(super) fn send_exports(&mut self) {
         let exports = self.data.exports.clone();
         let protocol = coldplate_ipc::PROTOCOL;
         self.send(Request::SetExports { exports, protocol }, Awaiting::Exports);
@@ -3172,15 +3193,6 @@ impl Controller {
         card(&self.data.exports, index).and_then(export_folder)
     }
 
-    pub(super) fn add_exported(&mut self, index: i32, id: &str) {
-        let Some(index) = place(&self.data.exports, index) else {
-            return;
-        };
-        if add_value(&mut self.data.exports[index].values, id) {
-            self.send_exports();
-        }
-    }
-
     pub(super) fn remove_exported(&mut self, index: i32, id: &str) {
         let Some(index) = place(&self.data.exports, index) else {
             return;
@@ -3206,6 +3218,13 @@ fn card_texts(data: &Data) {
         tr_static(logchart::LATEST[place].1).to_string()
     }));
     data.set_export_types(ModelRc::from(types.as_slice()));
+    let halves = crate::region::day_halves().unwrap_or_default();
+    let halves: Vec<SharedString> = halves
+        .iter()
+        .filter(|name| !name.is_empty())
+        .map(Into::into)
+        .collect();
+    data.set_day_halves(ModelRc::from(halves.as_slice()));
     let layouts = csv::layouts().map(|(_, name)| SharedString::from(name));
     data.set_file_layouts(ModelRc::from(layouts.as_slice()));
 }
@@ -3218,14 +3237,6 @@ fn place<T>(cards: &[T], index: i32) -> Option<usize> {
 
 fn card<T>(cards: &[T], index: i32) -> Option<&T> {
     cards.get(usize::try_from(index).ok()?)
-}
-
-fn add_value(values: &mut Vec<String>, id: &str) -> bool {
-    let new = !values.iter().any(|value| value == id);
-    if new {
-        values.push(id.to_string());
-    }
-    new
 }
 
 fn preset_at(presets: &[(u64, &str)], seconds: u64) -> i32 {

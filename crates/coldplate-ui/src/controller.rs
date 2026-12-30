@@ -835,8 +835,6 @@ impl Controller {
         connect!(c, data, on_set_export_setting, |this, index, key, value| {
             this.set_export_setting(index, &key, &value)
         });
-        connect!(c, data, on_add_exported, |this, index, id| this
-            .add_exported(index, &id));
         connect!(c, data, on_remove_exported, |this, index, id| this
             .remove_exported(index, &id));
 
