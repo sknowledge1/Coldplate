@@ -14,6 +14,7 @@ use coldplate_ipc::{
 };
 use coldplate_proto::octo::{MAX_NAME_LEN, NameSlot, SoftwareSensor, alarms_raised_at_once};
 
+use super::older_window;
 use super::scheduling::Chosen;
 use super::selection;
 use super::writes::{Keeping, NOT_FOR_A_DEVICE};
@@ -869,8 +870,20 @@ impl Session {
                     Err(message) => Outcome::failed(message),
                 }
             }
-            Request::SetVirtualSensors { sensors } => self.set_virtual_sensors(sensors),
-            Request::SetActions { actions } => self.set_actions(actions),
+            Request::SetVirtualSensors { sensors, protocol }
+                if older_window::too_old(protocol)
+                    && older_window::sensors_lose(&self.config.play.sensors, &sensors) =>
+            {
+                Outcome::failed(older_window::refusal())
+            }
+            Request::SetVirtualSensors { sensors, .. } => self.set_virtual_sensors(sensors),
+            Request::SetActions { actions, protocol }
+                if older_window::too_old(protocol)
+                    && older_window::actions_lose(&self.config.play.actions, &actions) =>
+            {
+                Outcome::failed(older_window::refusal())
+            }
+            Request::SetActions { actions, .. } => self.set_actions(actions),
             Request::PlaySound { sound } => {
                 if crate::sounds::NAMES.contains(&crate::sounds::current(&sound)) {
                     let action = Action::Sound {

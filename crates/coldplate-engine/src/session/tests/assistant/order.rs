@@ -20,7 +20,14 @@ fn a_remote_reading_arrives_and_expires_in_any_order_of_virtual_sensors() {
     })
     .to_vec();
     assert_eq!(
-        handle(&mut f, Request::SetVirtualSensors { sensors }).reply,
+        handle(
+            &mut f,
+            Request::SetVirtualSensors {
+                sensors,
+                protocol: PROTOCOL
+            }
+        )
+        .reply,
         [Event::Done]
     );
     assert_eq!(feed(&mut f, 1, "virtual/last").reply, [Event::Done]);
