@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use coldplate_ipc::i18n::trf;
@@ -6,12 +6,14 @@ use coldplate_ipc::play::{finely, from_fine};
 use coldplate_ipc::values::{self, Source};
 use coldplate_ipc::{Event, Modules, Sample, SensorScaling, Unit, hex};
 use coldplate_proto::octo::{
-    Fan, SOFTWARE_SENSOR_LIMIT, STATUS_FIRMWARE_OFFSET as FIRMWARE_OFFSET, STATUS_REPORT_ID,
-    STATUS_REPORT_LEN, Setting, Settings, SoftwareSensor, SoftwareSensorValue, Status, Temperature,
+    Fan, NameSlot, SOFTWARE_SENSOR_LIMIT, STATUS_FIRMWARE_OFFSET as FIRMWARE_OFFSET,
+    STATUS_REPORT_ID, STATUS_REPORT_LEN, Setting, Settings, SoftwareSensor, SoftwareSensorValue,
+    Status, Temperature,
 };
 use coldplate_proto::versions::{self, Look, OCTO_OVERRIDE_FROM};
 
 use super::assistant::Reached;
+use super::exports::Column;
 use super::scheduling::Chosen;
 use super::{
     DeviceError, Port, SHUTDOWN_GUARD, SLEEP_GAP, SOFTWARE_SOURCE_FIRST, Session, exports, lend,
@@ -920,18 +922,18 @@ impl Session {
             if !export.active {
                 continue;
             }
-            let Some(target) = self.automatic.due(export, time) else {
+            let Some((target, waits)) = self.automatic.due(export, time) else {
                 continue;
             };
-            let labels = labels.get_or_insert_with(|| self.export_labels());
+            let labels = labels.get_or_insert_with(|| self.export_labels(status));
             let in_use = self
                 .exporting
                 .iter()
-                .any(|(writing, _)| writing == &target.path)
+                .any(|export| export.path == target.path)
                 || self.config.exports[index + 1..]
                     .iter()
                     .any(|later| later.shares_file(export));
-            let snapshot = exports::Snapshot::capture(time, export, labels, read);
+            let snapshot = exports::Snapshot::capture(time, export, labels, waits, read);
             changed |= self.automatic.submit(
                 target,
                 snapshot,
@@ -943,7 +945,17 @@ impl Session {
         changed
     }
 
-    fn export_labels(&self) -> exports::Labels {
+    /// The unit of every value of the computer and of every software sensor that is fed.
+    pub(super) fn held_units(&self) -> HashMap<String, Unit> {
+        let host = self.host_sensors.iter();
+        let host = host.map(|sensor| (format!("host/{}", sensor.id), sensor.unit));
+        let fed = SoftwareSensor::all()
+            .zip(self.feeding_units())
+            .filter_map(|(sensor, unit)| Some((format!("octo/soft{}", sensor.number()), unit?)));
+        host.chain(fed).collect()
+    }
+
+    fn export_labels(&self, status: Option<&Status>) -> exports::Labels {
         let folder = self.device.as_ref().map(|device| {
             let serial = &device.info.serial;
             let description = self.config.descriptions.get(serial);
@@ -954,11 +966,66 @@ impl Session {
             .as_ref()
             .zip(folder.as_deref())
             .map(|(device, folder)| (folder, &device.names));
-        values::catalogue(&self.host_sensors, device, &self.config.software_sensors)
-            .into_iter()
-            .rev()
-            .map(|info| (info.id, (info.title, info.unit)))
-            .collect()
+        let serial = self
+            .device
+            .as_ref()
+            .map(|device| device.info.serial.clone());
+        let held = self.held_units();
+        let mut labels: exports::Labels =
+            values::catalogue(&self.host_sensors, device, &self.config.software_sensors)
+                .into_iter()
+                .rev()
+                .map(|info| {
+                    // The Windows software calls every value of a fan by the name of the fan.
+                    let title = if info.id.starts_with("octo/fan") {
+                        info.path.last().unwrap_or(&info.title)
+                    } else {
+                        &info.title
+                    };
+                    let label = exports::Label {
+                        title: title.clone(),
+                        held: held.get(&info.id).copied(),
+                        column: Column::Known {
+                            name: info.title.clone(),
+                            unit: info.unit,
+                        },
+                        serial: serial.clone().filter(|_| info.id.starts_with("octo/")),
+                        name: info.title,
+                        unit: info.unit,
+                    };
+                    (info.id, label)
+                })
+                .collect();
+        let Some(device) = &self.device else {
+            return labels;
+        };
+        for (sensor, unit) in SoftwareSensor::all().zip(self.feeding_units()) {
+            if unit.is_some() {
+                continue;
+            }
+            let name = device.names.get(NameSlot::SoftwareSensor(sensor));
+            let held = status
+                .filter(|status| status.software_sensors[sensor.index()].is_some())
+                .and_then(|status| match status.software_units[sensor.index()] {
+                    values::WHOLE_NUMBER => Some(Unit::Number),
+                    code => values::unit_held(code),
+                });
+            let id = format!("octo/soft{}", sensor.number());
+            let label = labels.entry(id.clone()).or_insert(exports::Label {
+                title: id.clone(),
+                held: None,
+                name: id,
+                unit: "",
+                serial: serial.clone(),
+                column: Column::Missing,
+            });
+            label.held = held;
+            label.column = Column::Unfed {
+                name,
+                held: held.map(Unit::symbol),
+            };
+        }
+        labels
     }
 
     fn software_sensor_values(

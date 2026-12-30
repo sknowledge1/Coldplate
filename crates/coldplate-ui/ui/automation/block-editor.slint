@@ -6,7 +6,7 @@ import { Play, BlockRow, ItemRow } from "../state.slint";
 import { SidePanel } from "../side-panel.slint";
 import { BlockForm } from "block-form.slint";
 import { ItemStrip } from "item-strip.slint";
-import { EmptyHint, EntryMenu, GlyphButton } from "parts.slint";
+import { EmptyHint, EntryMenu, GlyphButton, LineGlyph } from "parts.slint";
 
 component Block inherits Rectangle {
     in property <BlockRow> block;
@@ -19,7 +19,7 @@ component Block inherits Rectangle {
     callback open-menu(x: length, y: length);
     property <int> edited-port: -1;
     property <int> returned-port: -1;
-    property <length> symbol-width: symbol-measure.preferred-width;
+    property <length> symbol-width: symbol-measure.preferred-width + 20px;
 
     x: block.x;
     y: block.y;
@@ -65,8 +65,13 @@ component Block inherits Rectangle {
             y: 0px;
             height: 24px;
             background: #00000038;
+            LineGlyph {
+                x: 7px;
+                y: 4px;
+                commands: block.glyph;
+            }
             Text {
-                x: 8px;
+                x: 28px;
                 height: parent.height;
                 text: block.symbol;
                 font-size: 12px;
@@ -474,7 +479,7 @@ export component BlockEditor inherits Rectangle {
                 made-height: canvas.content-height / 1px;
                 commands: wire.commands;
                 stroke: Theme.wire;
-                stroke-width: 2px;
+                stroke-width: 3px;
                 fill: transparent;
             }
             if root.wiring: PlotPath {
@@ -485,7 +490,7 @@ export component BlockEditor inherits Rectangle {
                 made-width: canvas.content-width / 1px;
                 made-height: canvas.content-height / 1px;
                 stroke: Theme.bright;
-                stroke-width: 2px;
+                stroke-width: 3px;
                 fill: transparent;
                 MoveTo {
                     x: root.wire-x1 / 1px;
@@ -709,7 +714,7 @@ export component BlockEditor inherits Rectangle {
                             KeyFocus { activate => { group-head.fold(); } }
                         }
                         if root.open-group[entry.place]: kind-entry := Rectangle {
-                            height: 26px + description.preferred-height;
+                            height: 60px + description.preferred-height;
                             border-radius: 3px;
                             background: entry-touch.has-hover ? Theme.tile-hover : Theme.field;
                             accessible-role: button;
@@ -718,36 +723,42 @@ export component BlockEditor inherits Rectangle {
                             accessible-action-default => { root.place(index); }
                             Rectangle {
                                 x: 6px;
-                                y: 5px;
-                                width: 96px;
-                                height: 18px;
-                                border-radius: 3px;
+                                y: 6px;
+                                width: parent.width - 12px;
+                                height: 24px;
+                                border-radius: 4px;
                                 background: entry.colour;
+                                LineGlyph {
+                                    x: 7px;
+                                    y: 4px;
+                                    commands: entry.glyph;
+                                }
                                 Text {
+                                    x: 30px;
                                     text: entry.symbol;
-                                    font-size: 10px;
+                                    font-size: 11px;
                                     color: white;
-                                    horizontal-alignment: center;
                                     vertical-alignment: center;
                                     accessible-role: none;
                                 }
                             }
 
                             Text {
-                                x: 110px;
-                                y: 5px;
+                                x: 8px;
+                                y: 35px;
                                 text: entry.title;
                                 font-size: 12px;
+                                font-weight: 600;
                                 color: Theme.text;
                                 accessible-role: none;
                             }
 
                             description := Text {
                                 x: 8px;
-                                y: 24px;
+                                y: 53px;
                                 width: parent.width - 16px;
                                 text: entry.description;
-                                font-size: 10px;
+                                font-size: 11px;
                                 color: Theme.text-dim;
                                 wrap: word-wrap;
                                 accessible-role: none;

@@ -279,7 +279,9 @@ export component IconButton inherits Rectangle {
     in property <brush> hover-colour: Theme.bright;
     in property <bool> checkable;
     in property <bool> checked;
-    in property <string> tip: root.label;
+    // A button that is off still says why, by pointer and by keys.
+    in property <string> why-off;
+    in property <string> tip: root.enabled || root.why-off == "" ? root.label : root.why-off;
     in property <bool> takes-focus;
     out property <bool> keyboard: keys.keyboard;
     property <int> ticket;
@@ -293,6 +295,7 @@ export component IconButton inherits Rectangle {
 
     accessible-role: button;
     accessible-label: root.label;
+    accessible-description: root.enabled ? "" : root.why-off;
     accessible-enabled: root.enabled;
     accessible-checkable: root.checkable;
     accessible-checked: root.checked;
@@ -308,7 +311,7 @@ export component IconButton inherits Rectangle {
     }
 
     touch := PressArea {
-        enabled: root.enabled;
+        enabled: root.enabled || root.why-off != "";
         changed has-hover => {
             if self.has-hover {
                 root.ticket = Tip.point(root.tip, root.absolute-position.x, root.absolute-position.y, root.height, false, false);
@@ -323,13 +326,15 @@ export component IconButton inherits Rectangle {
             }
         }
         landed => {
-            Tip.clear();
-            root.clicked();
+            if root.enabled {
+                Tip.clear();
+                root.clicked();
+            }
         }
     }
 
     keys := KeyFocus {
-        enabled: root.enabled;
+        enabled: root.enabled || root.why-off != "";
         changed keyboard => {
             if self.keyboard {
                 root.ticket = Tip.point(root.tip, root.absolute-position.x, root.absolute-position.y, root.height, false, true);
@@ -338,7 +343,7 @@ export component IconButton inherits Rectangle {
             }
         }
         activate => {
-            root.clicked();
+            if root.enabled { root.clicked(); }
         }
     }
 }
@@ -608,6 +613,8 @@ export component NavItem inherits Rectangle {
     callback desktop-clicked;
     callback up-clicked;
     callback down-clicked;
+    callback dragged;
+    property <bool> dragging;
 
     height: 40px;
     background: root.selected ? Theme.nav-selected : touch.has-hover ? Theme.nav-hover : transparent;
@@ -622,8 +629,21 @@ export component NavItem inherits Rectangle {
     }
 
     touch := PressArea {
+        moved => {
+            if root.page-buttons && !root.sorting && !root.dragging && self.pressed && Math.abs(self.mouse-y - self.pressed-y) > 8px {
+                root.dragging = true;
+                root.dragged();
+            }
+        }
+        changed pressed => {
+            if self.pressed {
+                root.dragging = false;
+            }
+        }
         landed => {
-            exit.leave();
+            if !root.dragging {
+                exit.leave();
+            }
         }
     }
 
@@ -1434,7 +1454,11 @@ export component NumberField inherits Rectangle {
             }
         }
     }
-    changed scope => {
+    changed scope => { root.renew(); }
+    changed scale => { root.renew(); }
+    changed decimals => { root.renew(); }
+
+    function renew() {
         root.typing = false;
         root.clear-refusal();
         input.text = root.shown(root.value);
@@ -1563,12 +1587,16 @@ export component TextField inherits Rectangle {
     callback typed(text: string);
     callback left();
     callback accepted();
+    callback settled();
     property <bool> typing;
     property <int> drafted;
 
     function commit() {
         if root.live {
-            root.typing = false;
+            if root.typing {
+                root.typing = false;
+                root.settled();
+            }
             return;
         }
         if root.typing && root.drafted == root.scope && input.text != root.value {
@@ -2040,6 +2068,13 @@ export component PageScroll inherits FocusScope {
 
     public function show-from(top: length) {
         flick.content-y = -Math.clamp(top, 0px, Math.max(0px, flick.content-height - flick.height));
+    }
+
+    public function show-to(bottom: length) {
+        let beyond = bottom - root.absolute-position.y - root.height;
+        if beyond > 0px {
+            root.show-from(beyond + 20px - flick.content-y);
+        }
     }
 
     function turn(key: string) {

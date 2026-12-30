@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
-use std::{fs, io};
 
 pub use coldplate_device::octo::Error as DeviceError;
 use coldplate_ipc::folders::Folders;
@@ -39,8 +39,10 @@ mod assistant;
 mod connection;
 mod exports;
 mod feeds;
+mod last;
 mod logs;
 mod loops;
+mod older_window;
 mod overrides;
 mod profiles;
 mod recovery;
@@ -117,6 +119,7 @@ struct Device {
     told: Option<Vec<PumpFloor>>,
     save_at: Option<saves::Due>,
     save_marker: saves::Marker,
+    last: last::Last,
     save_held: bool,
     observed_at: Option<(u32, u32)>,
     held_by_change: Option<[u8; 32]>,
@@ -239,7 +242,7 @@ pub struct Session {
     put_backs: VecDeque<Instant>,
     forget_until: Option<Instant>,
     foreign_noted: Option<Instant>,
-    exporting: Vec<(std::path::PathBuf, std::thread::JoinHandle<io::Result<()>>)>,
+    exporting: Vec<requests::Running>,
     reads: LogReads,
     web: asks::WebState,
     mark: Option<String>,
@@ -752,9 +755,9 @@ impl Session {
         if !self.exporting.is_empty() {
             let message = crate::storage::late(self.exporting.len());
             self.note(&message);
-            for (path, _) in self.exporting.drain(..) {
+            for export in self.exporting.drain(..) {
                 events.push(Event::LogExported {
-                    path,
+                    path: export.give_up(),
                     problem: Some(message.clone()),
                 });
             }
@@ -1149,12 +1152,13 @@ impl Session {
     fn exports_done(&mut self) -> Vec<Event> {
         let mut events = Vec::new();
         let mut running = Vec::new();
-        for (path, thread) in std::mem::take(&mut self.exporting) {
-            if !thread.is_finished() {
-                running.push((path, thread));
+        for export in std::mem::take(&mut self.exporting) {
+            if !export.thread.is_finished() {
+                running.push(export);
                 continue;
             }
-            let problem = match thread.join() {
+            let path = export.path;
+            let problem = match export.thread.join() {
                 Ok(Ok(())) => None,
                 Ok(Err(error)) => Some(error.to_string()),
                 // i18n: why the readings of a value could not be written to a file
@@ -1708,7 +1712,11 @@ impl Session {
             marks.insert(fan, true);
         }
         match self.commit(changed) {
-            Ok(_) => vec![self.pump_marks_event()],
+            Ok(_) => {
+                let mut events = vec![self.pump_marks_event()];
+                events.extend(self.refresh_question());
+                events
+            }
             Err(message) => {
                 let outputs = named
                     .iter()
@@ -1766,8 +1774,10 @@ impl Session {
         if let Err(message) = self.commit(changed) {
             return Outcome::failed(message);
         }
-        self.mark_named_pumps();
-        Outcome::done(vec![self.pump_marks_event()])
+        let mut events = self.mark_named_pumps();
+        events.push(self.pump_marks_event());
+        events.extend(self.refresh_question());
+        Outcome::done(events)
     }
 
     fn save_config(&self, config: &Config) -> Result<(), String> {

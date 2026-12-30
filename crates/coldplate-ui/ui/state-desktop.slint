@@ -1,14 +1,4 @@
-import { AxisTick, ChartData, Prim, PageElement, Swatch, PropRow, LevelRow, PageInfo, ValueRow, LogCard, ExportCard, ItemRow, LogLine, ChartMark, BlockRow, WireRow, BlockKindRow, ControlCard, EventLogRow, ProfileRow, SpeedDisplay } from "state-shared.slint";
-
-export struct PageView {
-    x: length,
-    y: length,
-    width: length,
-    height: length,
-    locked-width: length,
-    page-width: length,
-    page-height: length,
-}
+import { AxisTick, ChartData, Prim, PageElement, Swatch, PropRow, LevelRow, PageInfo, ValueRow, LogCard, ExportCard, ItemRow, CalendarDay, LogSource, LogSourceDetail, LogLine, ChartMark, BlockRow, WireRow, BlockKindRow, UnitRow, ControlCard, DeedTile, RuleCard, HotkeyCard, EventLogRow, ProfileRow, SpeedDisplay } from "state-shared.slint";
 
 export global Pages {
     in property <[PageInfo]> pages;
@@ -18,17 +8,38 @@ export global Pages {
     in property <[PageElement]> elements;
     in property <length> right-edge;
     in property <length> bottom-edge;
-    in-out property <PageView> view;
     in property <int> added;
     in-out property <bool> editing;
     in property <int> selected: -1;
     in property <int> selected-count;
-    in property <string> selected-kind;
-    in property <string> selected-value;
     in property <[PropRow]> properties;
     in property <bool> selected-bound;
-    in-out property <bool> picking;
-    in-out property <int> add-kind: 2;
+    in property <string> selected-source;
+    in property <string> selected-kind;
+    in-out property <bool> settings-open;
+    in-out property <int> settings-tab;
+    in-out property <[string]> settings-tabs;
+    callback open-settings();
+    callback finish-settings(keep: bool);
+    callback show-settings-tab(tab: int);
+    in property <bool> has-code;
+    in property <bool> code-shown;
+    in-out property <string> code;
+    in property <string> code-lines;
+    in property <bool> can-undo-code;
+    in property <bool> can-redo-code;
+    in-out property <string> code-answer;
+    in property <bool> code-faulty;
+    in property <[string]> code-examples;
+    in property <[string]> code-pieces;
+    in property <int> code-shapes;
+    callback edit-code(text: string);
+    callback undo-code() -> int;
+    callback redo-code() -> int;
+    callback check-code();
+    callback tidy-code(at: int) -> int;
+    callback load-code-example(index: int) -> int;
+    callback insert-code(piece: int, from: int, to: int) -> int;
     in property <[Swatch]> palette;
     in property <string> notice;
     callback dismiss-notice();
@@ -63,7 +74,8 @@ export global Pages {
     callback copy-page();
     callback paste();
     in property <bool> can-paste;
-    in property <[PropRow]> page-settings;
+    in property <bool> opens-at-start;
+    callback place-next(x: length, y: length);
     callback set-page-setting(key: string, value: string);
     in property <length> grid: 5px;
     callback control-used(index: int, hundredths: int);
@@ -90,9 +102,6 @@ export global Data {
     in property <[AxisTick]> chart-ticks;
     callback chart-resized(width: length, height: length);
 
-    in property <[ItemRow]> logs;
-    in-out property <int> selected-log;
-    callback log-selected();
     callback add-log();
     callback delete-log(index: int);
     callback clear-log(index: int);
@@ -129,13 +138,21 @@ export global Data {
     callback refresh-log();
     callback close-chart();
 
-    in property <[ItemRow]> sources;
-    in-out property <int> selected-source: -1;
-    callback source-selected();
-    in property <bool> any-checked;
+    in property <[LogSource]> sources;
+    in property <int> selected-source: -1;
+    callback source-chosen(index: int);
+    in property <int> checked-sources;
     callback check-source(index: int);
-    callback chart-log(selected: bool, fresh: bool);
-    in property <[PropRow]> source-settings;
+    callback chart-checked(fresh: bool);
+    in property <LogSourceDetail> source;
+    // AM and PM where a clock has twelve hours, otherwise nothing.
+    in property <[string]> day-halves;
+    in property <string> calendar-title;
+    in property <[string]> calendar-weekdays;
+    in property <[CalendarDay]> calendar-days;
+    callback turn-calendar(end: string, by: int);
+    in property <[string]> latest-choices;
+    in property <[string]> latest-names;
     callback set-source-setting(key: string, value: string);
     callback export-source();
     callback export-log-csv();
@@ -162,17 +179,18 @@ export global Data {
     callback load-chart(index: int);
     callback delete-chart(index: int);
     callback save-log();
-    callback save-log-xml();
     callback save-chart-picture(x: length, y: length, width: length, height: length);
 
     in property <[ExportCard]> export-cards;
     in property <[string]> export-types;
+    in property <[string]> file-layouts;
+    // 1 and 2 while a picture of the chart is taken on black and on white.
+    in property <int> picture-ground;
     in property <int> exports-added;
     callback add-export();
     callback delete-export(index: int);
     callback set-export-setting(index: int, key: string, value: string);
     callback choose-export-folder(index: int);
-    callback add-exported(index: int, id: string);
     callback remove-exported(index: int, id: string);
 }
 
@@ -222,6 +240,7 @@ export global Play {
 
     in property <bool> form-open;
     in property <int> form-kind;
+    in property <bool> form-ready: true;
     in property <string> form-symbol;
     in property <color> form-colour;
     in property <[string]> programs;
@@ -230,6 +249,10 @@ export global Play {
     callback leave-form();
     callback form-source(id: string);
     callback list-programs();
+    in property <[UnitRow]> units;
+    in property <bool> units-looking;
+    callback list-units();
+    callback choose-program();
 
     in property <[BlockRow]> blocks;
     in property <[WireRow]> wires;
@@ -249,8 +272,6 @@ export global Play {
     in property <string> block-description;
     in property <[PropRow]> block-settings;
     callback set-block-setting(key: string, value: string);
-    in-out property <bool> picking;
-    callback pick(id: string);
 
     in property <[ProfileRow]> profiles;
     in property <bool> can-add-profile: true;
@@ -261,13 +282,29 @@ export global Play {
     callback profile-selected();
     callback switch-global(profile: int);
     in property <[PropRow]> profile-settings;
+    in property <[string]> icon-cells;
+    in property <[int]> icon-lines;
+    in property <[int]> icon-back;
+    in property <[int]> icon-on;
+    in property <PropRow> profile-icon;
+    in property <PropRow> profile-colour;
+    in property <[DeedTile]> profile-deeds;
     callback set-profile-setting(key: string, value: string);
     in property <[PropRow]> rule-settings;
     callback set-rule-setting(key: string, value: string);
+    in property <[RuleCard]> rules;
+    in property <[DeedTile]> deed-choices;
+    callback list-deeds(for-hotkey: bool);
 
     in property <[PropRow]> hotkey-settings;
     in property <int> hotkeys-added;
-    in property <int> hotkey-count;
+    in property <[HotkeyCard]> hotkeys;
+    in property <bool> hotkey-open;
+    in property <[PropRow]> hotkey-form;
+    callback open-hotkey(index: int);
+    callback set-hotkey-form(key: string, value: string);
+    callback keep-hotkey();
+    callback leave-hotkey();
     callback set-hotkey-setting(key: string, value: string);
     in property <string> switch-command;
 
@@ -374,6 +411,10 @@ export global Collector {
     in property <string> action;
     in property <bool> action-enabled;
     in property <bool> has-download;
+    in property <bool> checking;
+    in property <bool> current;
+    in property <bool> can-update;
+    callback update();
     in property <bool> can-remove;
     callback shown();
     callback left();

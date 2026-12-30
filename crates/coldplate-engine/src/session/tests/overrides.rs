@@ -187,6 +187,7 @@ fn an_override_from_a_percentage_scales_by_its_share() {
     handle(
         &mut f,
         Request::SetInputs {
+            protocol: PROTOCOL,
             inputs: vec![level],
         },
     );
@@ -303,7 +304,13 @@ fn a_linked_override_is_held_to_the_typed_ranges() {
     big.unit = Unit::Number;
     big.minimum = -1000.0;
     big.maximum = 1000.0;
-    handle(&mut f, Request::SetInputs { inputs: vec![big] });
+    handle(
+        &mut f,
+        Request::SetInputs {
+            protocol: PROTOCOL,
+            inputs: vec![big],
+        },
+    );
     let settings = FanOverride {
         linked: true,
         input_source: "host/input/big".into(),
@@ -373,6 +380,7 @@ fn an_override_linked_to_an_input_follows_it_while_inputs_are_off() {
     handle(
         &mut f,
         Request::SetInputs {
+            protocol: PROTOCOL,
             inputs: vec![input("level")],
         },
     );
@@ -425,6 +433,7 @@ fn an_override_linked_to_a_virtual_sensor_gets_its_neutral_number_while_virtual_
     handle(
         &mut f,
         Request::SetVirtualSensors {
+            protocol: PROTOCOL,
             sensors: vec![sensor],
         },
     );

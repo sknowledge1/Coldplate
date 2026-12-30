@@ -7,8 +7,8 @@ linking cooling to a computer value, read what happens
 ## Virtual sensors and output actions
 
 Blocks run in wiring order. A loop reads the preceding second. Invalid
-arithmetic, like division by zero, gives 0. **Unavailable** means the source
-is missing from the list. A listed one can still lack a reading.
+arithmetic gives 0. **Unavailable**: not in the list. A listed source can still
+lack a reading.
 
 Only the tick saves these settings.
 
@@ -38,7 +38,8 @@ missing virtual sensor applies its own fallback.
 | Profile comparison | The condition fails. |
 
 Deleting an input value, virtual sensor or global profile asks if an OCTO
-pump or a warning, error, shutdown, restart or sleep action needs it.
+pump or a warning, error, shutdown, restart or sleep action needs it. For a
+profile, also rules, hotkeys and output actions.
 
 **Highest or lowest value:** wire the reading and a **Lasting memory** block to
 **Maximum** or **Minimum**, that to A of the block, and set its S to 1. Choose
@@ -47,8 +48,7 @@ pump or a warning, error, shutdown, restart or sleep action needs it.
 ### Testing a data source
 
 **Tests are live.** Every action and controller downstream sees the test value,
-including actions that shut down the computer. Only its timer ends a
-test, not closing the window.
+including shutdown actions. Only its timer ends a test, not closing the window.
 
 ### Examples of failure modes
 
@@ -71,11 +71,10 @@ Untested on fans and pumps.
 
 | Block | Behaviour |
 |---|---|
-| Table | Beyond either end use the nearest endpoint. |
 | Peak, lowest, average, trend | Use the last T readings, at least two except for trend, which gives slope per second. |
 | Low pass | Average the middle third after sorting, then close 100 % minus damping of the gap each second. A step can take about T/3 to show. |
 | Rate limit | Takes the first value whole. Zero means at once. |
-| Hysteresis | Starts off. Equal thresholds give 1 at or above the limit. |
+| Hysteresis | Starts off. |
 | On and off delay | The first second counts: 5 follows the change 4 s later. |
 | Input value | Blocks, rules, logs and exports use five decimals. |
 | Memory | Samples while S is positive and, except for lasting memory, on the first second. |
@@ -93,6 +92,8 @@ missing result or a value at or below 0 resets the trigger. A delay needs the
 output positive throughout. A fresh rise inside the limit is discarded.
 Copies start switched off.
 **Test Output** can fail later: check the output action log.
+Sounds, input changes, profile switches, commands, units and computer actions
+only note their message there, with **Note each run** on.
 
 ### After a service start or waking
 
@@ -117,25 +118,27 @@ can run as soon as it is switched on again.
 
 **Maintenance mode** pauses input values, virtual sensors, output actions, global
 profiles and hotkeys. Check fallback power before using it.
-For 60 s after it ends, output actions calculate without acting, and a rise in
-that minute is used up.
+For 60 s after it ends, output actions do not act, and a rise then is used up.
 
 ## Global profiles
 
-Loading the active profile does nothing without **Load It Again**. With automatic
-switching on, the first rule whose conditions all hold wins and manual choices are
-blocked. Otherwise the default loads, unless set to keep the active one.
+With automatic switching on, the first rule whose conditions all hold wins and
+manual choices are blocked. Otherwise the default loads, unless set to keep the
+active one.
 
 **A default profile without a device action writes nothing.** After a rule that
 loaded a device profile, the OCTO keeps those settings, even if the water gets
 warmer. Give the default profile an action that loads your usual device profile.
 
+**New rules count at once** if switching is on. **Time of day** starts as
+all day.
+
 | Condition | Boundary |
 |---|---|
-| Compare | Ranges include both ends. A break resets the entry delay. Release delay and hysteresis are unmeasured. |
-| Time | Includes the start, excludes the end. Only the current weekday counts: Monday 22:00–06:00 covers Monday morning and evening, not Tuesday morning. |
-| Interval | Counts from when the profiles were loaded. Saving them restarts the rounds. |
-| Programs | Match by name, ignoring case, every 3 s. |
+| Compare | Ranges include both ends. A break resets the entry delay. Release delay and hysteresis: unmeasured. |
+| Time of day | Includes the start, excludes the end. Only the current weekday counts: Monday 22:00–06:00 covers Monday morning and evening. |
+| Interval | Counts from the last save or service start. |
+| Program runs | By name, ignoring case, every 3 s. |
 
 **Waiting for an OCTO.** Only the device action waits. A newer choice, keeping
 found settings, a restore, an import or removing the action cancels it. A cleared
@@ -144,18 +147,17 @@ It Again**. An unconfirmed write never retries on reconnect.
 
 ## Hotkeys
 
-After adding a hotkey or changing its keys, choose **Ask the desktop for these
-keys** again. The desktop can keep old keys, which do nothing. Bind a command by
-name, as changing the keys changes the ID. A press tries every action in order. A
-second press repeats those that worked. A hotkey from an old file can still load
-a device profile itself. To edit it, remove that action first. You cannot add it
-back.
+After adding a hotkey or changing its keys, choose **Ask the Desktop for These
+Keys**. The desktop can keep old keys, which do nothing. For a command,
+type your own name: one made from keys changes with them.
+A press tries every action in order, a second repeats those that worked. A
+hotkey from an old file can still load a device profile. Removing that action
+unlocks it.
 
 ## E-mail and MQTT
 
 Passwords are stored in clear text in `accounts.json`. Protect backups and synced
-copies. Changing the server or user name removes the password, and messages can
-fail until you enter it.
+copies. Changing the server or user name removes the password: enter it again.
 
 - **Tests really send.** MQTT tests go to `coldplate/test`.
 - Automatic mail uses TLS on port 465 and STARTTLS elsewhere if offered. Without
@@ -171,34 +173,34 @@ fail until you enter it.
 
 ## Overview pages
 
-**There is no undo.** Choose **Copy Page** or export the page before deleting or
-replacing anything. **Import Page replaces** the elements, name and grid,
-**Import Items** adds. Input values and virtual sensors can have other IDs
-elsewhere: check each source after an import.
+**There is no undo.** Export a page before deleting or replacing it.
+**Import Page replaces** the page, **Import Items** adds. Virtual sensor and
+input IDs can differ elsewhere: check each source.
 
-- Shift+arrow resizes, Shift+F10 opens the layer menu, Ctrl+D duplicates, Delete
-  removes without asking. If focus is outside the selection, arrows, Shift+arrow
-  and Delete first select only the focused element.
-- Deleting a device's starting page prevents its automatic return. **System** on
-  the device adds another, for the OCTO **Settings**.
+- Shift+arrow resizes, Enter opens settings, Shift+F10 the menu, Ctrl+D
+  duplicates, Delete removes without asking. Outside the selection, arrows and
+  Delete first select the focused one.
+- Actions follow renamed, uniquely named pages.
+- A deleted starting page does not return. **System** on the device adds
+  another, for the OCTO **Settings**.
 - A `.page` file holds a `ColdplateElement` per item, which other software may
-  ignore. One unit is one logical pixel. Drawings lose levels beyond 32.
+  ignore. One unit is one logical pixel. Drawings lose levels past 32.
 - **Clicks on a desktop page, right-clicks too, can activate icons hidden below
   it.**
 
 ## Logs
 
-In **Log Settings**, **Export Log as CSV** keeps every sample. Set local time
-limits. Choose Unix seconds, ISO 8601 (UTC) or local timestamps.
-Optional sensor IDs survive renaming.
+In **Log Settings**, **Export Log as CSV** keeps all samples.
+Choose Unix, ISO 8601 or local timestamps. Sensor IDs survive renaming.
 
 Empty fields mean missing readings, dashes deleted ones. Chart lines can
-cross gaps. Before sharing, check for names, messages, payloads and partial
+cross gaps. Before sharing, check names, messages, payloads and
 serial numbers.
 
 ## Automatic exports
 
-Units stay as measured. The service creates subfolders only under
-`exports`. Changed headings move old CSVs aside. Crashes and
-full queues lose writes. Check Exports and the event log. If exports share
-a file, only the last writes.
+Units stay as measured. New exports match the Windows software's, in UTC.
+**File layout** offers Coldplate's, kept by earlier ones. Subfolders:
+only under `exports`. Changed headings, not missing devices, move old CSVs
+aside. Crashes and full queues lose rows. See the event log.
+Exports sharing a file: only the last writes.

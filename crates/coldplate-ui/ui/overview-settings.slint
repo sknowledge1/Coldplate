@@ -1,0 +1,134 @@
+import { Theme } from "theme.slint";
+import { Button, PageScroll, Panel, SelectableText, TextField, Toggle } from "widgets.slint";
+import { Pages } from "state.slint";
+
+component Line inherits HorizontalLayout {
+    in property <string> label;
+    height: 25px;
+    spacing: 8px;
+    SelectableText {
+        width: 130px;
+        text: root.label;
+        font-size: 12px;
+        color: Theme.text;
+        vertical-alignment: center;
+    }
+
+    @children
+}
+
+export component OverviewSettingsPage inherits Rectangle {
+    callback deleted();
+    property <int> name-visits;
+    property <int> grid-visits;
+    property <string> grid: Pages.grid / 1px;
+    clip: true;
+
+    PageScroll {
+        Panel {
+            title: @tr("Overview Page");
+            Line {
+                label: @tr("Page name");
+                TextField {
+                    horizontal-stretch: 1;
+                    label: @tr("Page name");
+                    live: true;
+                    max-length: 40;
+                    scope: root.name-visits + Pages.current * 100000;
+                    value: Pages.current >= 0 ? Pages.pages[Pages.current].name : "";
+                    edited(text) => {
+                        Pages.rename-page(text);
+                    }
+                    left => {
+                        root.name-visits += 1;
+                    }
+                    settled => {
+                        Pages.edit-finished();
+                    }
+                }
+            }
+
+            Line {
+                label: @tr("Delete page");
+                Button {
+                    text: @tr("Delete");
+                    clicked => {
+                        Pages.delete-page();
+                        root.deleted();
+                    }
+                }
+
+                Rectangle { }
+            }
+
+            Line {
+                label: @tr("Grid size");
+                TextField {
+                    width: 80px;
+                    label: @tr("Grid size");
+                    live: true;
+                    scope: root.grid-visits + Pages.current * 100000;
+                    value: root.grid;
+                    edited(text) => {
+                        Pages.set-page-setting("grid", text);
+                        if text != "" && text != "-" && text != root.grid {
+                            root.grid-visits += 1;
+                        }
+                    }
+                    left => {
+                        root.grid-visits += 1;
+                    }
+                }
+
+                Rectangle { }
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                Toggle {
+                    text: @tr("Open this page at start");
+                    on: Pages.opens-at-start;
+                    toggled(on) => {
+                        Pages.set-page-setting("autoload", on ? "1" : "0");
+                    }
+                }
+            }
+        }
+
+        Panel {
+            title: @tr("Import and Export");
+            HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                Button {
+                    text: @tr("Import Page…");
+                    clicked => {
+                        Pages.import-page();
+                    }
+                }
+
+                Button {
+                    text: @tr("Export Page…");
+                    clicked => {
+                        Pages.export-page();
+                    }
+                }
+
+                Button {
+                    text: @tr("Copy Page");
+                    enabled: Pages.elements.length > 0;
+                    clicked => {
+                        Pages.copy-page();
+                    }
+                }
+            }
+
+            if Pages.notice != "": SelectableText {
+                text: Pages.notice;
+                font-size: 12px;
+                color: Theme.text-dim;
+                wrap: word-wrap;
+            }
+        }
+    }
+}

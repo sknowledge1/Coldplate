@@ -9,6 +9,7 @@ import { SystemPage } from "system-page.slint";
 import { ExportDialog, ImportDialog } from "transfer-dialogs.slint";
 import { RgbpxPage } from "rgbpx-page.slint";
 import { OverviewPage } from "overview-page.slint";
+import { OverviewSettingsPage } from "overview-settings.slint";
 import { QuickViewPage } from "quick-view-page.slint";
 import { AnalyzePage } from "log-pages.slint";
 import { LogSettingsPage } from "automation/log-settings.slint";
@@ -19,6 +20,7 @@ import { OutputActionsPage } from "automation/output-actions.slint";
 import { GlobalProfilesPage } from "automation/global-profiles.slint";
 import { HotkeysPage } from "automation/hotkeys.slint";
 import { TitleAdd } from "automation/parts.slint";
+import { ProfileSwitcher } from "automation/profile-switcher.slint";
 import { SettingsPage, ServicePage, RemotePage, AudioVideoPage, AccountsPage, HelpPage, SortingPage } from "app-pages.slint";
 import { CollectorPage } from "collector-page.slint";
 import { MissingPage, OtherDevicePage } from "device-page.slint";
@@ -27,11 +29,11 @@ export { AquaeroCurve, AquaeroRow, AquaeroSetup }
 import { RingStretch, RingFace, Updates, Collector, Choice } from "state.slint";
 import { SpeedDisplay, DeviceView, FlowConfirmation, DeviceReading, FanInput, FanSetup, SensorSetup, ChannelName, QuadroLight } from "state.slint";
 export { SpeedDisplay, DeviceView, FlowConfirmation, DeviceReading, FanInput, FanSetup, SensorSetup, ChannelName, QuadroLight }
-import { Play, ItemRow, ChartMark, PortRow, BlockRow, WireRow, BlockKindRow, ProfileRow } from "state.slint";
+import { Play, ItemRow, ChartMark, PortRow, BlockRow, WireRow, BlockKindRow, UnitRow, ProfileRow } from "state.slint";
 import { App, OtherDevice, PageKind, FanReadings, Octo, Pages, Data, PlotPoint, AxisTick, ChartData, FanLive, FanConfig, FollowChoice, SensorInfo, SourceChoice, ProfileInfo, ImportOffer, PageElement, Prim, PropRow, Swatch, PageInfo, ValueRow, SourceTile, Sources, LogLine, LevelRow } from "state.slint";
 import { DeleteQuestion } from "delete-question.slint";
 
-export { Play, ItemRow, ChartMark, PortRow, BlockRow, WireRow, BlockKindRow, ProfileRow }
+export { Play, ItemRow, ChartMark, PortRow, BlockRow, WireRow, BlockKindRow, UnitRow, ProfileRow }
 export { App, OtherDevice, FanReadings, Octo, Pages, Data, PlotPoint, AxisTick, ChartData, FanLive, FanConfig, FollowChoice, SensorInfo, SourceChoice, ProfileInfo, ImportOffer, PageElement, Prim, PropRow, Swatch, PageInfo, ValueRow, SourceTile, Sources, LogLine, LevelRow }
 export { RingStretch, RingFace, Updates, Collector, Choice }
 export { TextLimit }
@@ -40,6 +42,7 @@ export { Numbers, Press, TypedNumber, Units }
 
 export enum Page {
     overview,
+    overview-settings,
     quick-view,
     analyze-data,
     log-settings,
@@ -329,6 +332,8 @@ export component AppWindow inherits Window {
     property <bool> log-wanted;
     property <length> maintenance-width;
     property <length> add-width;
+    property <bool> has-switcher: Play.profiles-running && Play.profiles.length > 0;
+    changed has-switcher => { if !root.has-switcher { switcher.close(); } }
     changed page => {
         if root.page != Page.settings { root.log-wanted = false; }
         if root.page != Page.collector { Collector.left(); }
@@ -386,6 +391,7 @@ export component AppWindow inherits Window {
     pure function is-device-page(page: Page) -> bool {
         return page == Page.sensors || page == Page.fans || page == Page.rgbpx || page == Page.alarms || page == Page.profiles || page == Page.system;
     }
+    property <Page> sorted-from: Page.settings;
     function edit-page(index: int, locked: bool) {
         root.page = Page.overview;
         Pages.edit-finished();
@@ -393,7 +399,7 @@ export component AppWindow inherits Window {
             Pages.show(index);
         }
         Pages.lock(index, locked);
-        Pages.picking = false;
+        Pages.settings-open = false;
         Pages.select(-1, false);
     }
 
@@ -442,14 +448,16 @@ export component AppWindow inherits Window {
         } else if root.page == Page.global-profiles {
             Play.set-profile-setting("add", "");
         } else if root.page == Page.hotkeys {
-            Play.set-hotkey-setting("hotkey-add", "");
+            Play.open-hotkey(-1);
         }
     }
 
     pure function page-title(page: Page) -> string {
         if page == Page.blank { return ""; }
         if page == Page.sorting { return @tr("Menu Order"); }
-        if page == Page.overview { return Pages.pages[Pages.current].name; }
+        if page == Page.overview { return Pages.current < 0 ? "" : Pages.pages[Pages.current].name; }
+        // i18n: the heading of the page with the name and grid of an overview page
+        if page == Page.overview-settings { return @tr("Overview Page Settings"); }
         if page == Page.quick-view { return @tr("Quick View"); }
         if page == Page.analyze-data { return @tr("Analysis"); }
         if page == Page.log-settings { return @tr("Log Settings"); }
@@ -552,6 +560,7 @@ export component AppWindow inherits Window {
             width: 263px;
             Rectangle { background: Theme.nav; }
             Flickable {
+                mouse-drag-pan-enabled: false;
                 content-height: nav-column.preferred-height;
                 accessible-role: list;
                 accessible-label: @tr("Navigation");
@@ -583,7 +592,7 @@ export component AppWindow inherits Window {
                                 text: entry.name;
                                 icon: Icons.grid;
                                 page-buttons: true;
-                                selected: root.page == Page.overview && Pages.current == index;
+                                selected: (root.page == Page.overview || root.page == Page.overview-settings) && Pages.current == index;
                                 unlocked: entry.unlocked;
                                 on-desktop: Pages.desktop-page == index;
                                 sorting: root.page == Page.sorting;
@@ -606,7 +615,13 @@ export component AppWindow inherits Window {
                                     root.edit-page(index, entry.unlocked);
                                 }
                                 edit-clicked => {
-                                    root.edit-page(index, false);
+                                    Pages.edit-finished();
+                                    Pages.show(index);
+                                    root.page = Page.overview-settings;
+                                }
+                                dragged => {
+                                    root.sorted-from = root.page;
+                                    root.page = Page.sorting;
                                 }
                             }
                         }
@@ -978,10 +993,10 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                property <length> tools-width: Play.maintenance ? root.maintenance-width + 3px : App.has-screenshots ? 58px : 24px;
+                property <length> tools-width: Play.maintenance ? root.maintenance-width + 3px : (App.has-screenshots ? 58px : 24px) + (root.has-switcher ? 34px : 0px);
                 Text {
                     x: 15px;
-                    width: parent.width - root.window-buttons-width - (root.add-label(root.page) == "" ? 100px : parent.tools-width + root.add-width + 47px);
+                    width: parent.width - root.window-buttons-width - (root.add-label(root.page) == "" ? parent.tools-width + 42px : parent.tools-width + root.add-width + 47px);
                     height: parent.height;
                     text: root.shown-title(root.page);
                     font-size: 20px;
@@ -1017,6 +1032,16 @@ export component AppWindow inherits Window {
                         clicked => {
                             App.take-screenshot();
                         }
+                    }
+                    if root.has-switcher: IconButton {
+                        width: 24px;
+                        icon: Icons.layers;
+                        // i18n: a screen reader's name for the button at the top right that opens the list of global profiles; {} is the active one
+                        label: @tr("Global Profile: {}", Play.active-profile > 0 && Play.active-profile <= Play.profiles.length ? Play.profiles[Play.active-profile - 1].name : "–");
+                        colour: Play.active-profile > 0 && Play.active-profile <= Play.profiles.length ? Play.profiles[Play.active-profile - 1].colour : Theme.text-dim;
+                        hover-colour: self.colour;
+                        takes-focus: true;
+                        clicked => { switcher.show(); }
                     }
                 }
 
@@ -1138,7 +1163,12 @@ export component AppWindow inherits Window {
                     bench: root.bench;
                     phase: root.phase;
                     desktop-mode: root.desktop-mode;
-                    shown-on-desktop: !root.desktop-mode && Pages.desktop-page == Pages.current;
+                    shown-on-desktop: !root.desktop-mode && Pages.current >= 0 && Pages.desktop-page == Pages.current;
+                }
+                if root.page == Page.overview-settings: OverviewSettingsPage {
+                    deleted => {
+                        root.page = Page.overview;
+                    }
                 }
                 if root.page == Page.quick-view: QuickViewPage { }
                 if root.page == Page.analyze-data: AnalyzePage { }
@@ -1155,9 +1185,12 @@ export component AppWindow inherits Window {
                     }
                 }
                 if root.page == Page.unplugged: UnpluggedPage { }
-                if root.page == Page.blank && !root.no-device-found: EmptyState {
-                    // i18n: shown when the window starts without a page to open; the navigation is at the left
-                    text: @tr("Choose a page on the left.");
+                if (root.page == Page.blank && !root.no-device-found) || (root.page == Page.overview && !root.desktop-mode && Pages.pages.length == 0): EmptyState {
+                    text: Pages.pages.length == 0
+                        // i18n: shown when every overview page was deleted; the button with the plus is in the navigation at the left
+                        ? @tr("There is no overview page. Add one with the plus next to “Overview Pages”.")
+                        // i18n: shown when the window starts without a page to open; the navigation is at the left
+                        : @tr("Choose a page on the left.");
                 }
                 if root.page == Page.input-values && Play.inputs-running: InputValuesPage { }
                 if root.page == Page.virtual-sensors && Play.sensors-running: VirtualSensorsPage { }
@@ -1209,7 +1242,8 @@ export component AppWindow inherits Window {
                 if root.page == Page.other-device && App.other-view == DeviceView.missing: MissingPage { }
                 if root.page == Page.sorting: SortingPage {
                     done => {
-                        root.page = Page.settings;
+                        root.page = root.sorted-from;
+                        root.sorted-from = Page.settings;
                     }
                 }
                 if root.page == Page.help: HelpPage {
@@ -1221,9 +1255,10 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                if App.notice != "": screenshot-notice := Rectangle {
-                    x: App.notice-kind == 2 ? 12px : parent.width - self.width - 12px;
-                    y: App.notice-kind == 2 ? parent.height - self.height - 12px : 4px;
+                if App.notice != "" || App.exporting != "": screenshot-notice := Rectangle {
+                    visible: Data.picture-ground == 0;
+                    x: App.notice != "" && App.notice-kind == 2 ? 12px : parent.width - self.width - 12px;
+                    y: App.notice != "" && App.notice-kind == 2 ? parent.height - self.height - 12px : 4px;
                     width: Math.min(parent.width - 24px, Math.max(notice-title.preferred-width, notice-path.preferred-width) + 24px);
                     height: notice-column.preferred-height + 16px;
                     border-radius: 4px;
@@ -1235,7 +1270,9 @@ export component AppWindow inherits Window {
                         height: parent.height - 16px;
                         spacing: 2px;
                         notice-title := SelectableText {
-                            text: App.notice-kind == 1 ? @tr("Readings exported")
+                            // i18n: a note with the name of a file, while the readings of a log are written to it
+                            text: App.notice == "" ? @tr("Exporting readings…")
+                                : App.notice-kind == 1 ? @tr("Readings exported")
                                 : App.notice-kind == 2 ? @tr("Zoom")
                                 : App.notice-kind == 3 ? @tr("Pairing string copied")
                                 : App.notice-kind == 4 ? @tr("aquaero settings")
@@ -1248,7 +1285,7 @@ export component AppWindow inherits Window {
                         }
 
                         notice-path := Text {
-                            text: App.notice;
+                            text: App.notice != "" ? App.notice : App.exporting;
                             font-size: 12px;
                             color: Theme.notice-text;
                             overflow: elide;
@@ -1258,8 +1295,9 @@ export component AppWindow inherits Window {
                 }
 
                 if App.tray-note != "": tray-toast := Rectangle {
+                    visible: Data.picture-ground == 0;
                     x: parent.width - self.width - 12px;
-                    y: App.notice != "" && App.notice-kind != 2 ? 70px : 4px;
+                    y: (App.notice != "" ? App.notice-kind != 2 : App.exporting != "") ? 70px : 4px;
                     width: Math.min(parent.width - 24px, 420px);
                     height: tray-column.preferred-height + 16px;
                     border-radius: 4px;
@@ -1386,6 +1424,8 @@ export component AppWindow inherits Window {
                                 text: Octo.state-recovery == 3 ? @tr("Review Alarms")
                                     : Octo.state-recovery > 0 ? @tr("Read Again")
                                     : Octo.recover-alarm ? @tr("Switch It Back On")
+                                    // i18n: a button: write the settings the device had before back to it
+                                    : Octo.changed-profile == 0 ? @tr("Put Settings Back")
                                     // i18n: a button: write the device's stored profile, given by its number, back to it
                                     : @tr("Put Profile {0} Back", Octo.changed-profile);
                                 clicked => {
@@ -1462,7 +1502,7 @@ export component AppWindow inherits Window {
                     height: root.height;
                 }
 
-                if root.page == Page.system && Octo.connected && Octo.import-offered: ImportDialog {
+                if (root.page == Page.system || root.page == Page.profiles) && Octo.connected && Octo.import-offered: ImportDialog {
                     x: -parent.absolute-position.x;
                     y: -parent.absolute-position.y;
                     width: root.width;
@@ -1632,6 +1672,19 @@ export component AppWindow inherits Window {
             }
         }
         KeyReturn { back => { choice-first.show-focus(); } }
+    }
+
+    switcher := PopupWindow {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        close-policy: no-auto-close;
+        forward-focus: switcher-panel;
+        switcher-panel := ProfileSwitcher {
+            room: root.width;
+            back => { switcher.close(); }
+        }
     }
 
     TipLayer { }

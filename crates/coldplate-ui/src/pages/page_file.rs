@@ -38,49 +38,10 @@ fn num(value: impl Into<f64>) -> String {
 }
 
 pub fn connection(value: &str) -> String {
-    let octo = |path: String| format!("octo:0:data\\{path}");
-    let numbered = |rest: &str, prefix: &str| {
-        rest.strip_prefix(prefix)?
-            .parse::<usize>()
-            .ok()
-            .filter(|number| *number >= 1)
-            .map(|number| number - 1)
-    };
-    if let Some(rest) = value.strip_prefix("octo/") {
-        let path = match rest {
-            "flow" => Some("flow".to_string()),
-            "total-power" => Some("power".to_string()),
-            "supply" => Some("vcc".to_string()),
-            "total-current" => Some("current".to_string()),
-            "profile" => Some("currentProfile".to_string()),
-            "alarm" => Some("alarm\\alarmLevel".to_string()),
-            _ => {
-                if let Some(index) = numbered(rest, "sensor") {
-                    Some(format!("temperatures\\{index}"))
-                } else if let Some(index) = numbered(rest, "soft") {
-                    Some(format!("sensors\\{index}"))
-                } else if let Some((fan, key)) = rest.split_once('/') {
-                    let key = match key {
-                        "speed" => Some("speed"),
-                        "output" => Some("power"),
-                        "voltage" => Some("voltage"),
-                        "current" => Some("current"),
-                        "power" => Some("performance"),
-                        _ => None,
-                    };
-                    numbered(fan, "fan")
-                        .zip(key)
-                        .map(|(index, key)| format!("fans\\{index}\\{key}"))
-                } else {
-                    None
-                }
-            }
-        };
-        if let Some(path) = path {
-            return octo(path);
-        }
-    }
-    format!("coldplate:0:{value}")
+    coldplate_ipc::logfile::recorded::octo_path(value).map_or_else(
+        || format!("coldplate:0:{value}"),
+        |path| format!("octo:0:data\\{path}"),
+    )
 }
 
 pub(super) struct Writer {
@@ -150,8 +111,8 @@ impl Writer {
         }
     }
 
-    fn font(&mut self, tag: &str, size: f32, colour: Colour) {
-        self.styled_font(tag, &Font::plain(size, colour));
+    fn font(&mut self, tag: &str, size: f32, colour: Colour, weight: u16) {
+        self.styled_font(tag, &Font::plain(size, colour, weight));
     }
 
     fn styled_font(&mut self, tag: &str, font: &Font) {
@@ -180,12 +141,12 @@ struct Font<'a> {
 }
 
 impl Font<'_> {
-    fn plain(size: f32, colour: Colour) -> Self {
+    fn plain(size: f32, colour: Colour, weight: u16) -> Self {
         Self {
             size,
             colour,
             family: "",
-            weight: 400,
+            weight,
         }
     }
 }
@@ -237,28 +198,32 @@ fn item_kind(element: &Element) -> (&'static str, &'static str, Font<'_>) {
         Look::Ring(look) => (
             "SettingsGauge",
             "Gauge",
-            Font::plain(look.value_size, look.value_colour),
+            Font::plain(look.value_size, look.value_colour, look.value_weight),
         ),
         Look::Number(look) => (
             "SettingsSingleValue",
             "SingleValue",
-            Font::plain(look.size, look.colour),
+            Font::plain(look.size, look.colour, look.weight),
         ),
-        Look::Name(look) => ("SettingsName", "Name", Font::plain(look.size, look.colour)),
+        Look::Name(look) => (
+            "SettingsName",
+            "Name",
+            Font::plain(look.size, look.colour, look.weight),
+        ),
         Look::LogChart { .. } => (
             "SettingsLogData",
             "LogData",
-            Font::plain(22.0, Colour::WHITE),
+            Font::plain(22.0, Colour::WHITE, 400),
         ),
         Look::Control { face, .. } => (
             "SettingsInputControl",
             "InputControl",
-            Font::plain(face.size, face.colour),
+            Font::plain(face.size, face.colour, face.weight),
         ),
         Look::Fan { .. } | Look::Drawing { .. } => (
             "SettingsXamlItem",
             "XamlControl",
-            Font::plain(22.0, Colour::WHITE),
+            Font::plain(22.0, Colour::WHITE, 400),
         ),
     }
 }
@@ -300,6 +265,7 @@ fn value_item(w: &mut Writer, look: &ValueLook) {
         "fontStatistic",
         look.statistics_size,
         look.statistics_colour.unwrap_or(look.colour),
+        look.statistics_weight.unwrap_or(look.weight),
     );
     w.value(
         "BarOrientation",
@@ -332,6 +298,11 @@ fn value_item(w: &mut Writer, look: &ValueLook) {
     w.value("chartLineWidth", &num(look.line_width));
     w.colour("chartLineColor", look.line);
     let colours: Vec<(Colour, f32)> = match look.style {
+        Style::Chart | Style::Bar if !look.stops.is_empty() => look
+            .stops
+            .iter()
+            .map(|stop| (stop.colour, stop.at as f32))
+            .collect(),
         Style::Chart => vec![(look.area[0], 0.0), (look.area[1], 100.0)],
         Style::Bar => vec![(look.line, look.low as f32)],
         Style::Gauge => look
@@ -377,6 +348,7 @@ fn value_item(w: &mut Writer, look: &ValueLook) {
         "ChartAxisFont",
         look.axis_size,
         look.axis_text.unwrap_or(look.axis),
+        look.axis_weight.unwrap_or(look.weight),
     );
     w.colour("ChartAxisColor", look.axis);
     w.flag("ChartShowXAxis", look.x_axis);
@@ -395,15 +367,30 @@ fn ring_item(w: &mut Writer, look: &RingLook) {
     w.flag("OverrideValue", look.fixed.is_some());
     w.value("CurrentValue", &num(look.fixed.unwrap_or(0.0)));
     w.flag("ShowTitle", look.show_title);
-    w.font("TitleFont", look.title_size, look.title_colour);
+    w.font(
+        "TitleFont",
+        look.title_size,
+        look.title_colour,
+        look.title_weight,
+    );
     w.value("Title", look.title.as_deref().unwrap_or(""));
     w.flag("TitleNameFromSource", look.title.is_none());
     w.value("TitleOffset", &ring_offset(look.title_offset));
     w.flag("ShowValue", look.show_value);
-    w.font("ValueFont", look.value_size, look.value_colour);
+    w.font(
+        "ValueFont",
+        look.value_size,
+        look.value_colour,
+        look.value_weight,
+    );
     w.value("ValueOffset", &ring_offset(look.value_offset));
     w.flag("ShowUnit", look.show_unit);
-    w.font("UnitFont", look.unit_size, look.unit_colour);
+    w.font(
+        "UnitFont",
+        look.unit_size,
+        look.unit_colour,
+        look.unit_weight,
+    );
     w.value("UnitText", look.unit.as_deref().unwrap_or(""));
     w.flag("UnitFromSource", look.unit.is_none());
     w.value(
@@ -412,7 +399,12 @@ fn ring_item(w: &mut Writer, look: &RingLook) {
     );
     w.value("UnitOffset", &num(look.unit_gap));
     w.flag("ShowMinMax", look.show_range);
-    w.font("MinMaxFont", look.range_size, look.range_colour);
+    w.font(
+        "MinMaxFont",
+        look.range_size,
+        look.range_colour,
+        look.range_weight,
+    );
     w.value("MinMaxOffset", &ring_offset(look.range_offset));
     w.value("MinMaxDistance", &num(look.range_gap));
     w.flag("GaugeSingleColorMode", look.blend == Blend::Single);
@@ -457,7 +449,10 @@ fn control_item(w: &mut Writer, face: &ControlFace) {
 
 fn stand_in(element: &Element) -> String {
     let (ground, words) = match &element.look {
-        Look::Drawing { node } => {
+        Look::Drawing {
+            code: Some(code), ..
+        } => return code.text.clone(),
+        Look::Drawing { node, .. } => {
             let ground = match &node.fill {
                 Some(Paint::Solid(colour)) => *colour,
                 _ => Colour::TRANSPARENT,

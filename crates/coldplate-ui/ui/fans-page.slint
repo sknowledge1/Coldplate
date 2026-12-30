@@ -2,7 +2,7 @@ import { ControllerInput, PowerSlider } from "controller-controls.slint";
 import { SensorPicker } from "controller-source.slint";
 import { Editors } from "controller-editors.slint";
 import { ControllerSpeed, OverflowWarning, TargetControl, TargetNote } from "controller-output.slint";
-import { SpeedScaleRow } from "speed-scale.slint";
+import { SpeedTop } from "speed-scale.slint";
 import { FanHistory, FollowLine, ModeTiles } from "fan-parts.slint";
 import { SimulationDialog } from "simulation-dialog.slint";
 import { Theme } from "theme.slint";
@@ -24,50 +24,6 @@ component Label inherits SelectableText {
     font-size: 12px;
     color: Theme.text;
     vertical-alignment: center;
-}
-
-component ChartMaximum inherits HorizontalLayout {
-    in property <int> fan;
-    in property <int> value;
-    in property <bool> explained;
-    alignment: start;
-    spacing: 15px;
-    height: 25px;
-    HorizontalLayout {
-        spacing: 6px;
-        Label {
-            text: @tr("Top of the speed scale");
-        }
-
-        if root.explained: VerticalLayout {
-            alignment: center;
-            HelpButton {
-                label: @tr("Top of the speed scale");
-                // i18n: about the saved maximum of a fan's speed bar and chart; "Automatic" and "Manual" are the choices of "Speed scale" in the Status section
-                text: @tr("The maximum of the speed bar and chart. A number entered here counts at once and sets the speed scale to Manual. It does not limit the fan.");
-            }
-        }
-    }
-
-    NumberField {
-        scope: root.fan;
-        label: @tr("Top of the speed scale");
-        unit: "rpm";
-        refuse-outside: true;
-        takes-same: Octo.speed-scale.automatic;
-        width: 70px;
-        value: root.value;
-        minimum: 100;
-        maximum: 20000;
-        step: 100;
-        edited(value) => {
-            Octo.set-fan(root.fan, "chart-maximum-speed", value);
-        }
-    }
-
-    if root.explained: Label {
-        text: "rpm";
-    }
 }
 
 component OverrideRow inherits Rectangle {
@@ -159,6 +115,8 @@ component SourcePicker inherits SensorPicker {
     chosen(index) => { Octo.set-fan(root.fan, "source", Octo.sources[index].raw); }
 }
 
+enum RangePart { none, low, high, both, either }
+
 export component RangeSlider inherits Rectangle {
     in property <int> low;
     in property <int> high;
@@ -166,30 +124,70 @@ export component RangeSlider inherits Rectangle {
     in property <int> step: 100;
     in property <int> divisions;
     in property <bool> enabled: true;
-    callback low-edited(value: int);
-    callback high-edited(value: int);
+    in property <int> scope;
+    callback edited(low: int, high: int);
 
     property <length> travel: self.width - 11px;
-    property <bool> moving-high;
+    property <RangePart> held;
+    property <int> from-low;
+    property <int> from-high;
+    property <length> from-x;
+    property <length> last-x;
+    property <int> sent-low;
+    property <int> sent-high;
+    changed scope => { root.held = RangePart.none; }
 
-    function value-at(x: length) -> int {
-        return Math.clamp(Math.round((x - 5.5px) / root.travel * root.maximum / root.step) * root.step, 0, root.maximum);
+    function send(low: int, high: int) {
+        if low != root.sent-low || high != root.sent-high {
+            root.sent-low = low;
+            root.sent-high = high;
+            root.edited(low, high);
+        }
     }
-    function move(x: length) {
-        if root.moving-high {
-            root.high-edited(Math.max(root.value-at(x), root.low));
-        } else {
-            root.low-edited(Math.min(root.value-at(x), root.high));
+    function press(x: length) {
+        let low-x = root.travel * root.low / root.maximum;
+        let high-x = root.travel * root.high / root.maximum;
+        let on-low = x >= low-x && x <= low-x + 11px;
+        let on-high = x >= high-x && x <= high-x + 11px;
+        root.from-low = root.low;
+        root.from-high = root.high;
+        root.from-x = x;
+        root.last-x = x;
+        root.sent-low = root.low;
+        root.sent-high = root.high;
+        root.held = on-low && on-high ? RangePart.either : on-low ? RangePart.low : on-high ? RangePart.high
+            : x > low-x && x < high-x ? RangePart.both : RangePart.none;
+    }
+    function drag(x: length) {
+        if root.low != root.sent-low || root.high != root.sent-high {
+            root.from-low = root.low;
+            root.from-high = root.high;
+            root.from-x = root.last-x;
+            root.sent-low = root.low;
+            root.sent-high = root.high;
+        }
+        root.last-x = x;
+        let by = Math.round((x - root.from-x) / root.travel * root.maximum / root.step) * root.step;
+        if root.held == RangePart.either && by != 0 {
+            root.held = by < 0 ? RangePart.low : RangePart.high;
+        }
+        if root.held == RangePart.low {
+            root.send(Math.clamp(root.from-low + by, 0, root.from-high), root.from-high);
+        } else if root.held == RangePart.high {
+            root.send(root.from-low, Math.clamp(root.from-high + by, root.from-low, root.maximum));
+        } else if root.held == RangePart.both {
+            let shift = Math.clamp(by, -root.from-low, root.maximum - root.from-high);
+            root.send(root.from-low + shift, root.from-high + shift);
         }
     }
     pure function spoken(value: int) -> string {
         return (value / 100).to-fixed(root.step < 100 ? 1 : 0);
     }
     function set-low(value: int) {
-        if root.enabled { root.low-edited(Math.min(Math.clamp(value, 0, root.maximum), root.high)); }
+        if root.enabled { root.edited(Math.min(Math.clamp(value, 0, root.maximum), root.high), root.high); }
     }
     function set-high(value: int) {
-        if root.enabled { root.high-edited(Math.max(Math.clamp(value, 0, root.maximum), root.low)); }
+        if root.enabled { root.edited(root.low, Math.max(Math.clamp(value, 0, root.maximum), root.low)); }
     }
 
     height: 20px;
@@ -296,13 +294,14 @@ export component RangeSlider inherits Rectangle {
         pointer-event(event) => {
             Press.held = event.kind == PointerEventKind.down;
             if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
-                root.moving-high = Math.abs(root.value-at(self.mouse-x) - root.high) < Math.abs(root.value-at(self.mouse-x) - root.low);
-                root.move(self.mouse-x);
+                root.press(self.mouse-x);
+            } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                root.held = RangePart.none;
             }
         }
         moved => {
             if self.pressed {
-                root.move(self.mouse-x);
+                root.drag(self.mouse-x);
             }
         }
     }
@@ -319,7 +318,8 @@ export component FansPage inherits Rectangle {
     property <length> room: root.width - 2 * Theme.page-margin - 30px;
     property <bool> controlled: root.fan.mode == 1 || root.fan.mode == 2;
     property <bool> manual-open;
-    property <int> point-index: Math.max(0, Octo.curve-selected);
+    property <int> point-index: Octo.curve-selected;
+    property <bool> point-chosen: root.point-index >= 0;
     property <bool> automatic-open;
     property <bool> user-defined;
     changed index => {
@@ -464,15 +464,12 @@ export component FansPage inherits Rectangle {
                     resized(width, height) => { Octo.fan-history-resized(width, height); }
                 }
             }
-            if Octo.speed-scale.key != "": SpeedScaleRow {
-                scale: Octo.speed-scale;
-            }
         }
 
         if root.live.boosting && root.live.no-speed && !root.fan.pump: boost-stuck-notice := Notice {
             warning: true;
-            // i18n: shown while the start boost holds a fan output at full power and the device has seen no speed signal for 5 seconds; "Full power until it turns" is the name of the start boost's switch on this page
-            text: @tr("No speed signal for 5 seconds: the start boost keeps this output at full power. For a fan without a speed wire, switch off \"Full power until it turns\".");
+            // i18n: shown while the start boost holds a fan output at full power and the device has seen no speed signal for 5 seconds; "Use start boost" is the name of the start boost's switch on this page
+            text: @tr("No speed signal for 5 seconds: the start boost keeps this output at full power. For a fan without a speed wire, switch off \"Use start boost\".");
         }
 
         if root.live.boosting && (!root.live.no-speed || root.fan.pump): boost-notice := Notice {
@@ -746,7 +743,7 @@ export component FansPage inherits Rectangle {
                         }
 
                         for point[place] in Octo.curve-points: Rectangle {
-                            property <bool> chosen: place == Octo.curve-selected || (root.manual-open && place == root.point-index);
+                            property <bool> chosen: place == root.point-index;
                             x: point.x * parent.width - (self.chosen ? 7px : 4px);
                             y: point.y * parent.height - (self.chosen ? 7px : 4px);
                             width: self.chosen ? 14px : 8px;
@@ -1052,8 +1049,8 @@ export component FansPage inherits Rectangle {
                                     // i18n: a screen reader's name for the button "<" that shows the curve point before
                                     accessible-label: @tr("Previous Point");
                                     // i18n: {0} is the number of the curve point shown, {1} how many there are
-                                    accessible-description: @tr("Point {0} of {1}", root.point-index + 1, Octo.curve-temperatures.length);
-                                    enabled: root.point-index > 0;
+                                    accessible-description: root.point-chosen ? @tr("Point {0} of {1}", root.point-index + 1, Octo.curve-temperatures.length) : "";
+                                    enabled: root.point-index != 0;
                                     clicked => {
                                         Octo.curve-selected = Math.max(root.point-index - 1, 0);
                                     }
@@ -1068,9 +1065,10 @@ export component FansPage inherits Rectangle {
                                     point-temperature := NumberField {
                                         scope: root.index * 100 + root.point-index;
                                         label: @tr("Temperature");
+                                        enabled: root.point-chosen;
                                         unit: Units.temperature-unit;
                                         refuse-outside: true;
-                                        value: Units.temperature(Octo.curve-temperatures[root.point-index]);
+                                        value: root.point-chosen ? Units.temperature(Octo.curve-temperatures[root.point-index]) : 0;
                                         scale: 100;
                                         decimals: 1;
                                         step: 100;
@@ -1091,9 +1089,10 @@ export component FansPage inherits Rectangle {
                                     point-power := NumberField {
                                         scope: root.index * 100 + root.point-index;
                                         label: @tr("Controller output");
+                                        enabled: root.point-chosen;
                                         unit: "%";
                                         refuse-outside: true;
-                                        value: Octo.curve-powers[root.point-index];
+                                        value: root.point-chosen ? Octo.curve-powers[root.point-index] : 0;
                                         scale: 100;
                                         decimals: 1;
                                         step: 100;
@@ -1111,7 +1110,7 @@ export component FansPage inherits Rectangle {
                                         // i18n: a screen reader's name for the button ">" that shows the next curve point
                                         accessible-label: @tr("Next Point");
                                         // i18n: {0} is the number of the curve point shown, {1} how many there are
-                                        accessible-description: @tr("Point {0} of {1}", root.point-index + 1, Octo.curve-temperatures.length);
+                                        accessible-description: root.point-chosen ? @tr("Point {0} of {1}", root.point-index + 1, Octo.curve-temperatures.length) : "";
                                         enabled: root.point-index < Octo.curve-temperatures.length - 1;
                                         clicked => {
                                             Octo.curve-selected = Math.min(root.point-index + 1, Octo.curve-temperatures.length - 1);
@@ -1184,24 +1183,32 @@ export component FansPage inherits Rectangle {
                 }
             }
 
-            if root.fan.mode < 3: ChartMaximum {
-                fan: root.index;
-                value: root.fan.chart-max;
-                explained: true;
-            }
-
-            if root.fan.mode >= 3 && !Octo.speed-scale.automatic && Octo.speed-scale.key != "": ChartMaximum {
-                fan: root.index;
-                value: root.fan.chart-max;
+            if root.fan.mode < 3 || Octo.speed-scale.key != "": SpeedTop {
+                scale: Octo.speed-scale;
+                saved: root.fan.chart-max;
+                scope: root.index;
+                minimum: 100;
+                maximum: 20000;
+                edited(value) => {
+                    Octo.set-fan(root.index, "chart-maximum-speed", value);
+                }
             }
 
             if root.fan.mode < 3: HorizontalLayout {
                 alignment: start;
+                spacing: 6px;
                 boost-toggle := Toggle {
-                    text: @tr("Full power until it turns");
+                    text: @tr("Use start boost");
                     on: root.fan.start-boost;
                     toggled(on) => {
                         Octo.set-fan(root.index, "start-boost", on ? 1 : 0);
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    HelpButton {
+                        label: @tr("Use start boost");
+                        text: @tr("Full power until the fan shows a speed signal.");
                     }
                 }
             }
@@ -1236,12 +1243,8 @@ export component FansPage inherits Rectangle {
                     low: root.fan.min-power;
                     high: root.fan.max-power;
                     divisions: 20;
-                    low-edited(value) => {
-                        Octo.set-fan(root.index, "minimum-power", value);
-                    }
-                    high-edited(value) => {
-                        Octo.set-fan(root.index, "maximum-power", value);
-                    }
+                    scope: root.index;
+                    edited(low, high) => { Octo.set-power-range(root.index, low, high); }
                 }
 
                 max-field := NumberField {

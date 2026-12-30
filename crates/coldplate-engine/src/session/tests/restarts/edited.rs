@@ -163,9 +163,6 @@ fn an_import_of_another_profile_can_be_kept_and_a_later_switch_still_confirms_al
             assert_eq!(handle(&mut f, request).reply, [Event::Done]);
             assert!(f.session.unresolved_profile().is_none());
         } else {
-            let request = answer(&f, false);
-            let reply = handle(&mut f, request).reply;
-            assert!(matches!(reply[..], [Event::Failed { .. }]));
             let switch = Request::SwitchProfile {
                 profile: 1,
                 alarm_now: false,
@@ -179,5 +176,12 @@ fn an_import_of_another_profile_can_be_kept_and_a_later_switch_still_confirms_al
         }
         assert_eq!(f.port.settings, other);
         assert!(f.port.log.is_empty());
+        if !keep {
+            let last = f.session.device.as_ref().unwrap().last.settings().cloned();
+            let request = answer(&f, false);
+            assert_eq!(handle(&mut f, request).reply, [Event::Done]);
+            assert_eq!(Some(&f.port.settings), last.as_ref());
+            assert_ne!(f.port.settings, other);
+        }
     }
 }

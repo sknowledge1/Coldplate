@@ -26,18 +26,71 @@ pub enum Input {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(from = "StoredBlock", into = "StoredBlock")]
 pub struct Block {
     pub id: u32,
-    #[serde(flatten)]
     pub kind: Kind,
-    #[serde(default)]
     pub x: f32,
-    #[serde(default)]
     pub y: f32,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub inputs: Vec<Input>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct StoredBlock {
+    id: u32,
+    #[serde(flatten)]
+    kind: Kind,
+    #[serde(default)]
+    x: f32,
+    #[serde(default)]
+    y: f32,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    name: String,
+    // Up to 0.11.1 the program of a process block was its `name` too, and one
+    // with a title could not be saved. Its title therefore has a word of its own.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    title: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    inputs: Vec<Input>,
+}
+
+impl From<Block> for StoredBlock {
+    fn from(block: Block) -> Self {
+        let (name, title) = match block.kind {
+            Kind::Process { .. } => (String::new(), block.name),
+            _ => (block.name, String::new()),
+        };
+        Self {
+            id: block.id,
+            kind: block.kind,
+            x: block.x,
+            y: block.y,
+            name,
+            title,
+            inputs: block.inputs,
+        }
+    }
+}
+
+impl From<StoredBlock> for Block {
+    fn from(stored: StoredBlock) -> Self {
+        let (mut kind, mut name) = (stored.kind, stored.name);
+        if let Kind::Process { name: program } = &mut kind {
+            if program.is_empty() && stored.title.is_empty() {
+                *program = name;
+            }
+            name = stored.title;
+        }
+        Self {
+            id: stored.id,
+            kind,
+            x: stored.x,
+            y: stored.y,
+            name,
+            inputs: stored.inputs,
+        }
+    }
 }
 
 impl Block {
@@ -323,5 +376,73 @@ impl Graph {
             }
         }
         order
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Unit;
+    use crate::play::{OutputAction, VirtualSensor};
+
+    #[test]
+    fn a_process_block_keeps_its_program_and_its_title() {
+        for (program, title) in [
+            ("firefox", ""),
+            ("firefox", "Browser"),
+            ("", "Browser"),
+            ("", ""),
+        ] {
+            let kind = Kind::Process {
+                name: program.to_string(),
+            };
+            let mut block = Block::new(2, kind, 1.0, 2.0);
+            block.name = title.to_string();
+            let text = serde_json::to_string(&block).unwrap();
+            assert!(!text.contains("\"name\""), "{text}");
+            assert_eq!(serde_json::from_str::<Block>(&text).unwrap(), block);
+        }
+    }
+
+    #[test]
+    fn a_program_goes_through_an_exported_sensor_and_action() {
+        let kind = Kind::Process {
+            name: "firefox".to_string(),
+        };
+        let mut block = Block::new(2, kind, 1.0, 2.0);
+        block.name = "Browser".to_string();
+        let mut graph = Graph::empty();
+        graph.blocks.push(block);
+        let sensor = VirtualSensor {
+            id: "a".to_string(),
+            name: "Runs".to_string(),
+            active: true,
+            unit: Unit::default(),
+            keep: false,
+            graph: graph.clone(),
+        };
+        let file = serde_json::to_value(&sensor).unwrap().to_string();
+        assert_eq!(
+            serde_json::from_str::<VirtualSensor>(&file).unwrap(),
+            sensor
+        );
+        let mut action: OutputAction = serde_json::from_str(r#"{"name": "Tell"}"#).unwrap();
+        action.graph = graph;
+        let file = serde_json::to_value(&action).unwrap().to_string();
+        assert_eq!(serde_json::from_str::<OutputAction>(&file).unwrap(), action);
+    }
+
+    #[test]
+    fn blocks_from_older_files_still_open() {
+        let read = |text: &str| serde_json::from_str::<Block>(text).unwrap();
+        let program = |name: &str| Kind::Process {
+            name: name.to_string(),
+        };
+        let empty = read(r#"{"id": 2, "kind": "process", "name": "", "x": 1.0}"#);
+        assert_eq!(empty, Block::new(2, program(""), 1.0, 0.0));
+        let exported = read(r#"{"id": 2, "kind": "process", "name": "firefox"}"#);
+        assert_eq!(exported, Block::new(2, program("firefox"), 0.0, 0.0));
+        let titled = read(r#"{"id": 2, "kind": "constant", "value": 3.0, "name": "Limit"}"#);
+        assert_eq!(titled.name, "Limit");
     }
 }

@@ -6,8 +6,8 @@
 
 **Independent Linux fan and pump control for compatible Aqua Computer hardware.**
 
-[![Download AppImage](docs/badges/download-appimage.svg)](https://github.com/sknowledge1/Coldplate/releases/download/v0.11.0/Coldplate-0.11.0-x86_64.AppImage)
-[![Download Flatpak](docs/badges/download-flatpak.svg)](https://github.com/sknowledge1/Coldplate/releases/download/v0.11.0/Coldplate-0.11.0.flatpak)
+[![Download AppImage](docs/badges/download-appimage.svg)](https://github.com/sknowledge1/Coldplate/releases/download/v0.11.1/Coldplate-0.11.1-x86_64.AppImage)
+[![Download Flatpak](docs/badges/download-flatpak.svg)](https://github.com/sknowledge1/Coldplate/releases/download/v0.11.1/Coldplate-0.11.1.flatpak)
 
 [![Licence: GPL-3.0-or-later](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
 [![Platform: Linux](https://img.shields.io/badge/platform-Linux-informational)](#install)
@@ -86,19 +86,19 @@ weekly. [Opt out before launch](docs/05_telemetry.md#how-to-turn-it-off) or in
 
 ## Install
 
-Download the 0.11.0 beta above or from the
+Download the 0.11.1 beta above or from the
 [Releases page](https://github.com/sknowledge1/Coldplate/releases).
 
 ```sh
-chmod +x Coldplate-0.11.0-x86_64.AppImage && ./Coldplate-0.11.0-x86_64.AppImage
+chmod +x Coldplate-0.11.1-x86_64.AppImage && ./Coldplate-0.11.1-x86_64.AppImage
 # or
-flatpak install --user Coldplate-0.11.0.flatpak
+flatpak install --user Coldplate-0.11.1.flatpak
 ```
 
-Allow access to the device once (asks for your password):
+Run this once to set up device access (password needed):
 
 ```sh
-./Coldplate-0.11.0-x86_64.AppImage --install-udev-rule
+./Coldplate-0.11.1-x86_64.AppImage --install-udev-rule
 ```
 
 <details>

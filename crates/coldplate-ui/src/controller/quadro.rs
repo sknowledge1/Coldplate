@@ -11,7 +11,7 @@ use coldplate_ipc::quadro::{
     AquabusReview, EffectCopy, Restore, Target, changes, changes_animation, made_curve, preview,
     with_curve_temperature,
 };
-use coldplate_ipc::{Request, hex};
+use coldplate_ipc::{Request, SpeedScaleAction, hex};
 use coldplate_proto::quadro::{
     CurvePoint, Fan, LedField, NameSlot, Names, Setting, Settings, TemperatureSensor,
 };
@@ -94,11 +94,11 @@ fn description(setting: Setting, settings: &Settings, names: Option<&Names>) -> 
         Mode(f) => (f, tr("Mode")),
         Source(f) => (f, tr("Controller source")),
         HoldMinimumPower(f) => (f, tr("Never go below the minimum")),
-        StartBoost(f) => (f, tr("Full power until it turns")),
+        StartBoost(f) => (f, tr("Use start boost")),
         MinimumPower(f) => (f, tr("Minimum power")),
         MaximumPower(f) => (f, tr("Maximum power")),
         FallbackPower(f) => (f, tr("Fallback power")),
-        ChartMaximumSpeed(f) => (f, tr("Top of the speed scale")),
+        ChartMaximumSpeed(f) => (f, tr("Maximum fan speed for bar graph and chart")),
         PowerPreset(f) => (f, tr("Output power")),
         TargetTemperature(f) => (f, tr("Target temperature")),
         FactorP(f) => (f, tr("Factor P")),
@@ -808,6 +808,12 @@ impl Controller {
         let Ok(setting) = format!("fan{}.{field}", fan.number()).parse::<Setting>() else {
             return;
         };
+        if let Setting::ChartMaximumSpeed(fan) = setting
+            && let Some(readings) = app.get_other_fans().row_data(fan.index())
+            && readings.speed_scale.automatic
+        {
+            self.set_speed_scale(&readings.speed_scale.key, SpeedScaleAction::Manual);
+        }
         let Setting::CurveTemperature(fan, point) = setting else {
             return self.set_setup(&app, setting, value);
         };

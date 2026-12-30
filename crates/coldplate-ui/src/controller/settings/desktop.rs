@@ -1,7 +1,9 @@
-use coldplate_ipc::i18n::tr;
+use coldplate_ipc::AskedPage;
+use coldplate_ipc::i18n::{tr, trf};
 use slint::{ComponentHandle, Model};
 
 use super::super::Controller;
+use super::UiSettings;
 use crate::{Pages, collector, icon};
 
 pub(super) fn tray_note() -> String {
@@ -63,21 +65,65 @@ fn bug_form(version: &str, desktop: &str) -> String {
     )
 }
 
+pub struct DesktopPage {
+    name: String,
+    known: bool,
+}
+
+impl DesktopPage {
+    pub fn new(name: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            known: false,
+        }
+    }
+
+    fn follow(&mut self, chosen: String) -> bool {
+        self.known |= chosen == self.name;
+        if self.known && !chosen.is_empty() {
+            self.name = chosen;
+        }
+        self.known
+    }
+}
+
 impl Controller {
     pub(in crate::controller) fn show_page_asked(&mut self, page: &str, desktop: bool) {
-        if desktop {
-            if let Some(put) = &self.desktop {
-                put(Some(page.to_string()).filter(|page| !page.is_empty()));
+        let position = match AskedPage::of(page, &self.page_names()) {
+            AskedPage::Missing => {
+                self.page_gone(page);
+                return;
             }
-            return;
-        }
-        let Some(position) = self.page_names().iter().position(|name| name == page) else {
-            return;
+            AskedPage::At(position) if !desktop => position,
+            AskedPage::Close if !desktop => return,
+            asked => {
+                if let Some(put) = &self.desktop {
+                    put((asked != AskedPage::Close).then(|| page.to_string()));
+                }
+                return;
+            }
         };
         if let Some(window) = self.window.upgrade() {
             window.set_page(crate::Page::Overview);
         }
         self.show_page(position as i32);
+    }
+
+    fn page_gone(&mut self, page: &str) {
+        // i18n: an action or the desktop should show an overview page that was deleted or renamed; {0} is its name
+        self.problem(&trf(
+            "The overview page “{0}” is no longer there.",
+            &[&page],
+        ));
+    }
+
+    pub fn desktop_page_at_start(&mut self) -> Option<String> {
+        let page = self.desktop_page()?;
+        if self.page_on_desktop().is_none() {
+            self.page_gone(&page);
+            return None;
+        }
+        Some(page)
     }
 
     pub fn set_changes_desktop(&mut self) {
@@ -111,6 +157,54 @@ impl Controller {
             .map_or(-1, |index| index as i32);
         if let Some(window) = self.window.upgrade() {
             window.global::<Pages>().set_desktop_page(index);
+        }
+    }
+
+    pub(in crate::controller) fn page_on_desktop(&self) -> Option<usize> {
+        let page = self.desktop_page()?;
+        self.page_names().iter().position(|name| *name == page)
+    }
+
+    pub fn follow_desktop_choice(&mut self, shown: &mut DesktopPage) {
+        let Some(chosen) = self
+            .play
+            .ui_path
+            .as_ref()
+            .and_then(|path| std::fs::read_to_string(path).ok())
+            .and_then(|text| serde_json::from_str::<UiSettings>(&text).ok())
+            .map(|ui| ui.desktop_page)
+        else {
+            return;
+        };
+        if !shown.follow(chosen) {
+            return;
+        }
+        let place = self
+            .page_names()
+            .iter()
+            .position(|name| *name == shown.name);
+        if let Some(index) = place
+            && index != self.current_page()
+        {
+            self.show_page(index as i32);
+        }
+    }
+
+    pub(in crate::controller) fn follow_desktop_page(
+        &mut self,
+        was: Option<usize>,
+        now: impl FnOnce(usize) -> Option<usize>,
+    ) {
+        let Some(was) = was else {
+            return;
+        };
+        match now(was).and_then(|index| self.page_names().into_iter().nth(index)) {
+            Some(page) => self.set_desktop_page(Some(&page)),
+            None => {
+                if let Some(put) = &self.desktop {
+                    put(None);
+                }
+            }
         }
     }
 

@@ -9,7 +9,9 @@ use crate::pages::palette::Colour;
 use crate::pages::render::likely_width;
 
 pub const THICKNESS: (f32, f32) = (1.0, 8.0);
-pub const NEW_THICKNESS: f32 = 1.5;
+pub const NEW_THICKNESS: f32 = 2.0;
+/// The thickness of a series that was saved without one.
+pub const OLD_THICKNESS: f32 = 1.5;
 const HOUR: u64 = 3600;
 const DAY: u64 = 86_400;
 pub const LATEST: [(u64, &str); 7] = [
@@ -68,6 +70,7 @@ pub struct Series {
     pub name: String,
     pub hidden: bool,
     pub query: Query,
+    #[serde(default = "old_thickness")]
     pub thickness: f32,
     pub colour: Option<Colour>,
     pub fill: bool,
@@ -76,6 +79,10 @@ pub struct Series {
     // With automatic names, keep the saved title for when the source is offline.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub follow_source: Option<bool>,
+}
+
+fn old_thickness() -> f32 {
+    OLD_THICKNESS
 }
 
 impl Default for Series {
@@ -420,6 +427,20 @@ pub struct Figure {
 }
 
 impl Figure {
+    /// Where a point of a line with this unit is drawn, if it is in sight.
+    pub fn place_of(&self, unit: &str, (time, value): (f64, f64)) -> Option<(f32, f32)> {
+        let axis = self.axes.iter().find(|axis| axis.unit == unit)?;
+        let along = (time - self.time.0) / (self.time.1 - self.time.0);
+        let down = (axis.high - value) / (axis.high - axis.low);
+        ((0.0..=1.0).contains(&along) && (0.0..=1.0).contains(&down)).then(|| {
+            let (x, y, width, _) = self.plot;
+            (
+                x + along as f32 * width,
+                y + axis.top + down as f32 * axis.height,
+            )
+        })
+    }
+
     pub fn time_at(&self, along: f64) -> f64 {
         self.time.0 + along * (self.time.1 - self.time.0)
     }
@@ -787,21 +808,24 @@ fn area_commands(points: &[(f32, f32)], base: f32, height: f32) -> String {
     commands
 }
 
-pub fn value_at(series: &LogSeries, time: Option<f64>) -> Option<f32> {
-    let Some(time) = time else {
-        return series.values.iter().rev().flatten().next().copied();
-    };
+/// The logged point nearest to a time, or the last one.
+pub fn point_at(series: &LogSeries, time: Option<f64>) -> Option<(f64, f64)> {
     let step = series.step.max(1) as f64;
-    let place = ((time - series.start as f64) / step).floor();
+    let start = series.start as f64;
+    let point = |index: usize| {
+        let value = series.values.get(index).copied().flatten()?;
+        Some((start + (index as f64 + 0.5) * step, f64::from(value)))
+    };
+    let Some(time) = time else {
+        return (0..series.values.len()).rev().find_map(point);
+    };
+    let place = ((time - start) / step).floor();
     if place < -2.0 || place > series.values.len() as f64 + 1.0 {
         return None;
     }
-    let place = place as i64;
-    [0, -1, 1, -2, 2].into_iter().find_map(|off| {
-        usize::try_from(place + off)
-            .ok()
-            .and_then(|index| series.values.get(index).copied().flatten())
-    })
+    [0, -1, 1, -2, 2]
+        .into_iter()
+        .find_map(|off| usize::try_from(place as i64 + off).ok().and_then(point))
 }
 
 pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figure {
@@ -857,7 +881,10 @@ pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figur
     let legend_rows: Vec<(String, String, Colour)> = lines
         .iter()
         .map(|line| {
-            let reading = line.data.and_then(|data| value_at(data, ask.pointer));
+            let reading = line
+                .data
+                .and_then(|data| point_at(data, ask.pointer))
+                .map(|(_, value)| value as f32);
             let (name, value) = line
                 .label
                 .legend(reading, line.decimals, line.unit, legend_width);

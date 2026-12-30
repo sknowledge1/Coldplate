@@ -1,13 +1,11 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use coldplate_ipc::i18n::tr;
 use slint::ComponentHandle;
 
 use super::super::Controller;
-use super::super::props::{number_row, switch_row, sync_props};
 use crate::Pages;
-use crate::pages::model::Element;
+use crate::pages::model::{Element, MOST_GRID};
 
 const LEFT: i32 = 1;
 const TOP: i32 = 2;
@@ -45,6 +43,7 @@ pub(in crate::controller) fn connect(controller: &Rc<RefCell<Controller>>, pages
     connect!(c, pages, on_paste, |this| this.paste());
     connect!(c, pages, on_lock, |this, index, locked| this
         .lock_page(index, locked));
+    connect!(c, pages, on_place_next, |this, x, y| this.place_next(x, y));
     connect!(c, pages, on_set_page_setting, |this, key, value| this
         .set_page_setting(&key, &value));
     if let Ok(mut this) = controller.try_borrow_mut() {
@@ -162,9 +161,6 @@ impl Controller {
                 self.pages.selection.push(index);
             }
         }
-        if let Some(window) = self.window.upgrade() {
-            window.global::<Pages>().set_picking(false);
-        }
         self.refresh_elements();
     }
 
@@ -186,17 +182,8 @@ impl Controller {
     }
 
     pub(super) fn nudge_selected(&mut self, dx: i32, dy: i32) {
-        let current = self.current_page();
-        let Some(lead) = self
-            .pages
-            .selection
-            .last()
-            .and_then(|index| self.pages.pages[current].elements.get(*index))
-        else {
-            return;
-        };
-        let step = if lead.snap { lead.grid } else { 1.0 };
-        self.move_selected(dx as f32 * step, dy as f32 * step);
+        let step = self.pages.pages[self.current_page()].grid;
+        self.shift_selected((dx as f32 * step, dy as f32 * step));
         self.edit_finished();
     }
 
@@ -262,6 +249,7 @@ impl Controller {
     }
 
     pub(super) fn copy_page(&mut self) {
+        self.page_name_settled();
         let copied = self.pages.pages[self.current_page()].elements.clone();
         self.fill_clipboard(copied);
     }
@@ -270,39 +258,31 @@ impl Controller {
         if self.pages.clipboard.is_empty() {
             return;
         }
-        for element in &mut self.pages.clipboard {
-            element.x += PASTE_OFFSET;
-            element.y += PASTE_OFFSET;
-        }
         let current = self.current_page();
         let elements = &mut self.pages.pages[current].elements;
         let first = elements.len();
-        elements.extend(self.pages.clipboard.iter().cloned());
+        elements.extend(self.pages.clipboard.iter().cloned().map(|mut element| {
+            element.x += PASTE_OFFSET;
+            element.y += PASTE_OFFSET;
+            element
+        }));
         self.pages.selection = (first..elements.len()).collect();
-        if let Some(window) = self.window.upgrade() {
-            window.global::<Pages>().set_picking(false);
-        }
         self.save_pages();
         self.refresh_elements();
     }
 
+    pub(super) fn place_next(&mut self, x: f32, y: f32) {
+        let grid = self.pages.pages[self.current_page()].grid;
+        let on_grid = |place: f32| ((place / grid).round() * grid).max(0.0);
+        self.pages.place_next = Some((on_grid(x), on_grid(y)));
+    }
+
     pub(super) fn refresh_page_settings(&mut self) {
         let page = &self.pages.pages[self.current_page()];
-        let rows = vec![
-            number_row(
-                "grid",
-                &tr("Grid size"),
-                f64::from(page.grid),
-                1,
-                0,
-                (1.0, 100.0),
-            ),
-            switch_row("autoload", &tr("Open this page at start"), page.autoload),
-        ];
-        let grid = page.grid;
-        sync_props(&self.pages.page_settings, rows);
         if let Some(window) = self.window.upgrade() {
-            window.global::<Pages>().set_grid(grid);
+            let pages = window.global::<Pages>();
+            pages.set_grid(page.grid);
+            pages.set_opens_at_start(page.autoload);
         }
     }
 
@@ -310,21 +290,11 @@ impl Controller {
         let current = self.current_page();
         match key {
             "grid" => {
-                let Some(grid) = text
-                    .trim()
-                    .parse::<f32>()
-                    .ok()
-                    .map(|grid| grid.round().clamp(1.0, 100.0))
-                else {
+                let digits: String = text.chars().filter(char::is_ascii_digit).collect();
+                let Some(grid) = digits.parse::<f32>().ok().filter(|grid| *grid >= 1.0) else {
                     return;
                 };
-                let page = &mut self.pages.pages[current];
-                for element in &mut page.elements {
-                    if (element.grid - page.grid).abs() < f32::EPSILON {
-                        element.grid = grid;
-                    }
-                }
-                page.grid = grid;
+                self.pages.pages[current].grid = grid.min(MOST_GRID);
             }
             "autoload" => {
                 let on = text.trim() == "1";

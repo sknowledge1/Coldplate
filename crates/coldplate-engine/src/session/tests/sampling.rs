@@ -29,6 +29,7 @@ fn a_virtual_sensor_on_a_source_set_to_no_value_sends_nothing_while_it_is_missin
         handle(
             &mut f,
             Request::SetVirtualSensors {
+                protocol: PROTOCOL,
                 sensors: vec![sensor],
             },
         );
@@ -76,6 +77,7 @@ fn a_virtual_sensor_on_a_source_set_to_no_value_sends_nothing_while_it_is_missin
     handle(
         &mut f,
         Request::SetVirtualSensors {
+            protocol: PROTOCOL,
             sensors: vec![sensor],
         },
     );
@@ -234,7 +236,8 @@ fn a_stalled_automatic_export_leaves_sensor_packets_and_the_sleep_save_running()
         handle(
             &mut f,
             Request::SetExports {
-                exports: vec![export]
+                exports: vec![export],
+                protocol: PROTOCOL,
             }
         )
         .reply
@@ -280,10 +283,18 @@ fn two_active_exports_cannot_share_a_file() {
         values: vec![format!("octo/{id}")],
         ..Default::default()
     };
-    let first = export("temp1", "Panel");
-    let second = export("temp2", "Sheet");
-    let ask =
-        |f: &mut Fixture, exports: Vec<ExportSet>| handle(f, Request::SetExports { exports }).reply;
+    let first = export("sensor1", "Panel");
+    let second = export("sensor2", "Sheet");
+    let ask = |f: &mut Fixture, exports: Vec<ExportSet>| {
+        handle(
+            f,
+            Request::SetExports {
+                exports,
+                protocol: PROTOCOL,
+            },
+        )
+        .reply
+    };
     assert_eq!(ask(&mut f, vec![first.clone()]), [Event::Done]);
     let reply = ask(&mut f, vec![first.clone(), second.clone()]);
     assert!(
@@ -314,7 +325,7 @@ fn two_active_exports_cannot_share_a_file() {
             .problems()
             .into_keys()
             .collect::<Vec<_>>(),
-        ["temp1"]
+        ["sensor1"]
     );
     let elsewhere = ExportSet {
         path: f._dir.path().join("other.csv").display().to_string(),
@@ -334,6 +345,288 @@ fn two_active_exports_cannot_share_a_file() {
     assert_eq!(names.filter(|name| name.contains(".csv")).count(), 2);
 }
 
+/// A CSV export of an OCTO sensor and a sensor of the computer, one row a second.
+pub(super) fn csv_of_two_devices(f: &mut Fixture) -> PathBuf {
+    let path = f._dir.path().join("values.csv");
+    f.session.config.exports = vec![ExportSet {
+        path: path.display().to_string(),
+        interval: 1,
+        format: ExportFormat::Csv,
+        values: vec!["octo/sensor1".into(), "host/cpu/load".into()],
+        ..Default::default()
+    }];
+    path
+}
+
+pub(super) fn export_seconds(f: &mut Fixture, seconds: std::ops::RangeInclusive<u64>) {
+    for second in seconds {
+        if f.session.device.is_some() {
+            let report = later(&status_report(), second as u32, None);
+            sample_report(f, second, &report);
+        } else {
+            f.session
+                .sample(second, None, vec![Some(4000); 4], None)
+                .unwrap();
+        }
+        while f.session.automatic.busy() {
+            f.session.automatic.completed(&f.session.events);
+            std::thread::yield_now();
+        }
+    }
+}
+
+pub(super) fn csv_files(f: &Fixture) -> usize {
+    let files = std::fs::read_dir(f._dir.path()).unwrap();
+    let names = files.map(|file| file.unwrap().file_name().into_string().unwrap());
+    names.filter(|name| name.contains(".csv")).count()
+}
+
+#[test]
+fn a_csv_export_goes_on_with_its_file_while_a_device_is_missing() {
+    let mut f = fixture();
+    let path = csv_of_two_devices(&mut f);
+    export_seconds(&mut f, 1..=2);
+    let before = std::fs::read_to_string(&path).unwrap();
+    f.session.disconnected();
+    f.session.automatic = Default::default();
+    export_seconds(&mut f, 3..=30);
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.starts_with(&before));
+    assert_eq!(text.lines().count(), 1 + 30);
+    assert!(text.ends_with("\n30,,40\n"), "{text}");
+    connect_again(&mut f);
+    export_seconds(&mut f, 31..=32);
+    assert_eq!(std::fs::read_to_string(&path).unwrap().lines().count(), 33);
+    assert_eq!(csv_files(&f), 1);
+
+    // Another sensor, a new name or a new unit still begins a file.
+    f.session.config.exports[0].values[1] = "host/hwmon/cpu/temp1".into();
+    export_seconds(&mut f, 33..=33);
+    assert_eq!(csv_files(&f), 2);
+    f.session.host_sensors[0].name = "Water block".into();
+    export_seconds(&mut f, 34..=34);
+    assert_eq!(csv_files(&f), 3);
+    f.session.host_sensors[0].unit = Unit::Percent;
+    export_seconds(&mut f, 35..=35);
+    assert_eq!(csv_files(&f), 4);
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("Water block (%)"), "{text}");
+}
+
+#[test]
+fn a_new_csv_export_waits_ten_seconds_for_a_missing_device() {
+    let mut f = fixture();
+    let path = csv_of_two_devices(&mut f);
+    f.session.disconnected();
+    export_seconds(&mut f, 1..=10);
+    assert!(!path.exists());
+    export_seconds(&mut f, 11..=12);
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(text, "time,octo/sensor1,CPU load (%)\n11,,40\n12,,40\n");
+    connect_again(&mut f);
+    export_seconds(&mut f, 13..=13);
+    // The IDs stay in the first file. The real names begin another, once.
+    assert_eq!(csv_files(&f), 2);
+    let kept = f._dir.path().join("values.csv.until-13");
+    assert_eq!(std::fs::read_to_string(kept).unwrap(), text);
+    f.session.disconnected();
+    f.session.automatic = Default::default();
+    export_seconds(&mut f, 14..=15);
+    assert_eq!(std::fs::read_to_string(&path).unwrap().lines().count(), 4);
+    assert_eq!(csv_files(&f), 2);
+
+    std::fs::remove_file(&path).unwrap();
+    f.session.disconnected();
+    f.session.automatic = Default::default();
+    export_seconds(&mut f, 16..=17);
+    connect_again(&mut f);
+    // Also with a long interval the first row comes as soon as the device is there.
+    f.session.config.exports[0].interval = 60;
+    export_seconds(&mut f, 18..=19);
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(text.lines().count(), 2, "{text}");
+    assert!(text.lines().nth(1).unwrap().starts_with("18,"));
+}
+
+#[test]
+fn a_sensor_that_came_late_never_mixes_two_units_in_one_csv_column() {
+    let mut f = fixture();
+    let path = csv_of_two_devices(&mut f);
+    f.session.config.exports[0].values = vec!["host/hwmon/cpu/temp1".into()];
+    let all = f.session.host_sensors.clone();
+    f.session.host_sensors[0].id = "gone".into();
+    export_seconds(&mut f, 1..=11);
+    let read = || std::fs::read_to_string(&path).unwrap();
+    assert_eq!(read(), "time,host/hwmon/cpu/temp1\n11,\n");
+    f.session.host_sensors = all;
+    export_seconds(&mut f, 12..=12);
+    assert!(read().contains("°C)") && read().ends_with("\n12,40\n"));
+    // The unit changes while the service is off.
+    f.session.automatic = Default::default();
+    f.session.host_sensors[0].unit = Unit::Percent;
+    export_seconds(&mut f, 13..=13);
+    assert!(read().contains("(%)") && !read().contains("°C"));
+    assert_eq!(read().lines().count(), 2);
+    assert_eq!(csv_files(&f), 3);
+}
+
+#[test]
+fn the_first_json_or_xml_waits_ten_seconds_at_most_for_a_missing_device() {
+    for format in [ExportFormat::Json, ExportFormat::Xml] {
+        let mut f = fixture();
+        let path = csv_of_two_devices(&mut f);
+        f.session.config.exports[0].format = format;
+        f.session.config.exports[0].interval = 60;
+        std::fs::write(&path, "older").unwrap();
+        let read = || std::fs::read_to_string(&path).unwrap();
+        let celsius = |f: &mut Fixture, second: u32| {
+            let mut report = later(&status_report(), second, None);
+            report[0x3D..0x3F].copy_from_slice(&3500i16.to_be_bytes());
+            sample_report(f, u64::from(second), &report);
+            while f.session.automatic.busy() {
+                f.session.automatic.completed(&f.session.events);
+                std::thread::yield_now();
+            }
+        };
+        f.session.disconnected();
+        export_seconds(&mut f, 1..=3);
+        assert_eq!(read(), "older");
+        connect_again(&mut f);
+        celsius(&mut f, 4);
+        assert!(read().contains("35") && read().contains("40"), "{}", read());
+
+        // One that stays away holds the others up only once.
+        f.session.disconnected();
+        f.session.automatic = Default::default();
+        std::fs::write(&path, "older").unwrap();
+        export_seconds(&mut f, 5..=14);
+        assert_eq!(read(), "older");
+        export_seconds(&mut f, 15..=15);
+        assert!(read().contains("octo/sensor1") && read().contains("40"));
+        assert_eq!(csv_files(&f), 1);
+    }
+}
+
+#[test]
+fn a_sensor_lost_after_the_first_json_does_not_hold_the_next_up() {
+    for format in [ExportFormat::Json, ExportFormat::Xml] {
+        let mut f = fixture();
+        let path = csv_of_two_devices(&mut f);
+        f.session.config.exports[0].format = format;
+        f.session.config.exports[0].values =
+            vec!["host/hwmon/cpu/temp1".into(), "host/cpu/load".into()];
+        let read = || std::fs::read_to_string(&path).unwrap();
+        export_seconds(&mut f, 1001..=1002);
+        assert!(read().contains("1002"));
+        f.session.host_sensors[0].id = "gone".into();
+        export_seconds(&mut f, 1003..=1003);
+        assert!(read().contains("1003"), "{}", read());
+    }
+}
+
+#[test]
+fn csv_rows_are_kept_when_the_export_becomes_json_or_xml() {
+    for (format, values) in [
+        (ExportFormat::Json, vec!["host/cpu/load".into()]),
+        (ExportFormat::Json, vec![]),
+        (ExportFormat::Xml, vec![]),
+    ] {
+        let mut f = fixture();
+        let path = csv_of_two_devices(&mut f);
+        f.session.config.exports[0].values = values;
+        export_seconds(&mut f, 1..=2);
+        let rows = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(rows.lines().count(), 3);
+        f.session.automatic = Default::default();
+        f.session.config.exports[0].format = format;
+        export_seconds(&mut f, 3..=4);
+        assert!(
+            std::fs::read_to_string(&path)
+                .unwrap()
+                .starts_with(['{', '<'])
+        );
+        let kept = f._dir.path().join("values.csv.until-3");
+        assert_eq!(std::fs::read_to_string(kept).unwrap(), rows);
+        assert_eq!(csv_files(&f), 2);
+    }
+}
+
+#[test]
+fn a_changed_choice_is_written_at_once_and_replaces_no_older_csv() {
+    let mut f = fixture();
+    let path = csv_of_two_devices(&mut f);
+    f.session.config.exports[0].values = vec!["host/cpu/load".into()];
+    export_seconds(&mut f, 1..=1);
+    let older = f._dir.path().join("values.csv.until-2");
+    std::fs::write(&older, "older").unwrap();
+    super::layouts::edit(&mut f, |export| export.values.push("host/gone".into()));
+    export_seconds(&mut f, 2..=3);
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(text, "time,CPU load (%),host/gone\n2,40,\n3,40,\n");
+    assert_eq!(std::fs::read_to_string(older).unwrap(), "older");
+    assert!(f._dir.path().join("values.csv.until-2-2").exists());
+}
+
+#[test]
+fn a_held_software_sensor_value_goes_only_under_its_own_unit() {
+    let mut f = fixture();
+    let path = csv_of_two_devices(&mut f);
+    f.session.config.exports[0].values = vec!["octo/soft1".into()];
+    f.session.config.software_sensors[0] = Some("hwmon/gone".into());
+    let read = || std::fs::read_to_string(&path).unwrap();
+    let mut second = 0;
+    let mut held = |f: &mut Fixture, value: i16, code: u8| {
+        second += 1;
+        let mut report = later(&status_report(), second, None);
+        report[0x45..0x47].copy_from_slice(&value.to_be_bytes());
+        report[0x65] = code;
+        sample_report(f, u64::from(second), &report);
+        while f.session.automatic.busy() {
+            f.session.automatic.completed(&f.session.events);
+            std::thread::yield_now();
+        }
+    };
+    let name = SoftwareSensor::from_number(1).unwrap();
+    let names = &f.session.device.as_ref().unwrap().names;
+    let name = names.get(NameSlot::SoftwareSensor(name));
+
+    std::fs::write(&path, format!("time,{name} (%)\n0,25\n")).unwrap();
+    held(&mut f, 3500, 3);
+    held(&mut f, 7500, 5);
+    assert_eq!(read(), format!("time,{name} (%)\n0,25\n1,\n2,75\n"));
+    assert_eq!(csv_files(&f), 1);
+
+    std::fs::write(&path, "time,Pump (%)\n0,25\n").unwrap();
+    held(&mut f, 3500, 3);
+    held(&mut f, 7500, 5);
+    assert_eq!(read(), format!("time,{name} (°C)\n3,35\n4,\n"));
+    assert_eq!(csv_files(&f), 2);
+}
+
+#[test]
+fn a_csv_heading_with_equal_names_stays_the_same_whichever_device_is_missing() {
+    let mut f = fixture();
+    let path = csv_of_two_devices(&mut f);
+    f.session.host_sensors[0].name = "Water, \"left\"".into();
+    f.session.host_sensors[1].name = "Water, \"left\"".into();
+    f.session.config.exports[0].values = vec![
+        "host/hwmon/cpu/temp1".into(),
+        "host/nvidia/gpu0/temperature".into(),
+    ];
+    export_seconds(&mut f, 1..=1);
+    let all = f.session.host_sensors.clone();
+    for (second, missing) in [(2, 0), (3, 1)] {
+        f.session.host_sensors[missing].id = "gone".into();
+        export_seconds(&mut f, second..=second);
+        f.session.host_sensors = all.clone();
+    }
+    export_seconds(&mut f, 4..=4);
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(text.lines().count(), 5, "{text}");
+    assert!(text.contains(" #2"), "{text}");
+    assert_eq!(csv_files(&f), 1);
+}
+
 #[test]
 fn an_export_writes_no_file_before_it_has_a_type() {
     let mut f = fixture();
@@ -346,7 +639,14 @@ fn an_export_writes_no_file_before_it_has_a_type() {
     };
     for (second, id, written) in [(1, "untyped", false), (2, "export", true)] {
         let exports = vec![export(id)];
-        let reply = handle(&mut f, Request::SetExports { exports }).reply;
+        let reply = handle(
+            &mut f,
+            Request::SetExports {
+                exports,
+                protocol: PROTOCOL,
+            },
+        )
+        .reply;
         assert_eq!(reply, [Event::Done]);
         sample_report(
             &mut f,
@@ -513,6 +813,7 @@ fn switching_off_inputs_or_virtual_sensors_clears_only_their_software_sensor_slo
     handle(
         &mut f,
         Request::SetVirtualSensors {
+            protocol: PROTOCOL,
             sensors: vec![sensor],
         },
     );
@@ -532,6 +833,7 @@ fn switching_off_inputs_or_virtual_sensors_clears_only_their_software_sensor_slo
     handle(
         &mut f,
         Request::SetInputs {
+            protocol: PROTOCOL,
             inputs: vec![level],
         },
     );
@@ -624,6 +926,7 @@ fn an_input_told_to_keep_its_value_after_it_was_set_has_it_after_a_restart() {
         let reply = handle(
             f,
             Request::SetInputs {
+                protocol: PROTOCOL,
                 inputs: vec![input],
             },
         );
@@ -675,14 +978,21 @@ fn a_new_input_does_not_wake_up_with_the_value_of_a_deleted_one() {
     kept.restore = true;
     let inputs = vec![kept];
     set(Request::SetInputs {
+        protocol: PROTOCOL,
         inputs: inputs.clone(),
     });
     set(Request::SetInput {
         id: "boost".into(),
         value: 80.0,
     });
-    set(Request::SetInputs { inputs: vec![] });
-    set(Request::SetInputs { inputs });
+    set(Request::SetInputs {
+        protocol: PROTOCOL,
+        inputs: vec![],
+    });
+    set(Request::SetInputs {
+        protocol: PROTOCOL,
+        inputs,
+    });
     assert_eq!(f.session.input_values, [10.0]);
     f.session.finish(Some(&mut f.port));
     let state = State::load(Some(f.session.folders.state.clone()));
@@ -714,7 +1024,14 @@ fn a_new_virtual_sensor_does_not_start_with_the_memory_of_a_deleted_one() {
     };
     let set = |f: &mut Fixture, ids: &[&str]| {
         let sensors = ids.iter().map(|id| sensor(id)).collect();
-        let reply = handle(f, Request::SetVirtualSensors { sensors }).reply;
+        let reply = handle(
+            f,
+            Request::SetVirtualSensors {
+                sensors,
+                protocol: PROTOCOL,
+            },
+        )
+        .reply;
         assert_eq!(reply.last(), Some(&Event::Done));
     };
     let at = |f: &mut Fixture, time, cpu| {
@@ -765,6 +1082,7 @@ fn an_accepted_input_value_is_the_one_its_next_sample_brings() {
     ] {
         let inputs = vec![input];
         let set = Request::SetInputs {
+            protocol: PROTOCOL,
             inputs: inputs.clone(),
         };
         assert_eq!(handle(&mut f, set).reply.last(), Some(&Event::Done));
@@ -812,13 +1130,25 @@ fn an_input_value_compares_as_typed_and_one_sample_holds_one_value_of_it() {
         graph: graph_of(vec![same, reading(3, "host/input/boost"), typed]),
     };
     let sensors = vec![sensor];
-    handle(&mut f, Request::SetVirtualSensors { sensors });
+    handle(
+        &mut f,
+        Request::SetVirtualSensors {
+            sensors,
+            protocol: PROTOCOL,
+        },
+    );
     for (time, decimals) in [(1, 1), (2, 2), (3, 5)] {
         let mut input = boost();
         input.decimals = decimals;
         assert_eq!(input.fitted(0.3), 0.3);
         let inputs = vec![input];
-        handle(&mut f, Request::SetInputs { inputs });
+        handle(
+            &mut f,
+            Request::SetInputs {
+                protocol: PROTOCOL,
+                inputs,
+            },
+        );
         let set = Request::SetInput {
             id: "boost".into(),
             value: 0.3,
@@ -844,7 +1174,14 @@ fn an_input_value_compares_as_typed_and_one_sample_holds_one_value_of_it() {
     };
     let actions = vec![action];
     assert_eq!(
-        handle(&mut f, Request::SetActions { actions }).reply,
+        handle(
+            &mut f,
+            Request::SetActions {
+                actions,
+                protocol: PROTOCOL
+            }
+        )
+        .reply,
         [Event::Done]
     );
     let mut seen = Vec::new();
@@ -887,6 +1224,7 @@ fn a_log_file_keeps_five_decimals() {
 fn a_refused_input_value_changes_nothing_and_the_last_client_to_set_one_wins() {
     let mut f = fixture();
     let set = Request::SetInputs {
+        protocol: PROTOCOL,
         inputs: vec![boost()],
     };
     assert_eq!(handle(&mut f, set).reply.last(), Some(&Event::Done));
@@ -968,6 +1306,7 @@ fn a_held_reading_never_reaches_a_controller_with_the_unit_of_the_next_source() 
     handle(
         &mut f,
         Request::SetVirtualSensors {
+            protocol: PROTOCOL,
             sensors: vec![copy],
         },
     );
@@ -1099,6 +1438,7 @@ fn a_whole_number_has_a_unit_only_after_its_own_source_sent_it() {
     handle(
         &mut f,
         Request::SetVirtualSensors {
+            protocol: PROTOCOL,
             sensors: vec![
                 sensor("count", Unit::Number),
                 sensor("pressure", Unit::Millibar),

@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 SLOT = "current-line-tables-only"
+LIVE_SLOT = "live-line-tables-only"
 MARK = ".coldplate-debug"
 
 
@@ -23,11 +24,11 @@ def copy(paths, destination):
     subprocess.run(["cp", "-a", "--reflink=always", "--", *paths, destination], check=True)
 
 
-def publish(root, cache):
-    debug = root / "target/debug"
+def publish(root, cache, live=False):
+    debug = root / ("target/live/debug" if live else "target/debug")
     if not (debug / MARK).is_file() or (debug / MARK).read_text() != "line-tables-only":
-        raise ValueError("target/debug may hold builds with other debug information, dependencies not saved. "
-                         "Remove target/ and build again to save them")
+        raise ValueError(f"{debug.relative_to(root)} may hold builds with other debug information. "
+                         "Build in a fresh folder before saving dependencies")
     packages = tomllib.loads((root / "Cargo.lock").read_text())["package"]
     registry = {p["name"] for p in packages if p.get("source", "").startswith("registry+")}
     registry -= {p["name"] for p in packages if "source" not in p}
@@ -35,7 +36,7 @@ def publish(root, cache):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         paths = [p for p in (debug / "build").iterdir() if p.name in registry and p.is_dir() and not p.is_symlink()]
         if not paths:
-            raise ValueError("no compiled registry dependencies in target/debug/build")
+            raise ValueError(f"no compiled registry dependencies in {debug.relative_to(root)}/build")
         cache.mkdir(mode=0o700, parents=True, exist_ok=True)
         with TemporaryDirectory(dir=cache) as temporary:
             stage = Path(temporary)
@@ -43,7 +44,7 @@ def publish(root, cache):
             (stage / "new/key").write_text(key(root))
             with (cache / "lock").open("a") as gate:
                 fcntl.flock(gate, fcntl.LOCK_EX)
-                current = cache / SLOT
+                current = cache / (LIVE_SLOT if live else SLOT)
                 if current.exists():
                     if current.is_symlink() or not (current / "key").is_file():
                         raise ValueError("refusing to replace an unknown cache directory")
@@ -61,8 +62,13 @@ def seed(root, cache, live=False):
         if (cache / "lock").exists():
             gate = stack.enter_context((cache / "lock").open("r"))
             fcntl.flock(gate, fcntl.LOCK_SH)
-            current = cache / SLOT
-            found = (current / "key").is_file() and (current / "key").read_text() == key(root)
+            expected = key(root)
+            # A full build lacks some preview dependencies but supplies the common ones.
+            for name in ((LIVE_SLOT, SLOT) if live else (SLOT,)):
+                current = cache / name
+                if (current / "key").is_file() and (current / "key").read_text() == expected:
+                    found = True
+                    break
         with TemporaryDirectory(dir=root) as temporary:
             stage = Path(temporary) / "debug"
             if found:
@@ -130,6 +136,20 @@ def wrapper_test(temporary):
         ("cargo build -p coldplate-ui", {}, True),
         ("cargo clippy --locked --all-targets --package=coldplate-views -- -D warnings", {}, True),
         ("cargo run -p coldplate-ui -- --demo", {}, True),
+        ("cargo b --locked --bin coldplate", {}, True),
+        ("cargo run --bin=coldplate -- --demo", {}, True),
+        ("cargo c --manifest-path crates/coldplate-ui/Cargo.toml", {}, True),
+        ("cargo clippy --manifest-path=./crates/coldplate-views/Cargo.toml", {}, True),
+        ("cargo build --bin coldplated", {}, False),
+        ("cargo build --bin coldplatectl", {}, False),
+        ("cargo build --bin coldplate", {"COLDPLATE_CARGO_LIVE": "0"}, False),
+        ("cargo build --bin coldplate", {"CARGO_BUILD_BUILD_DIR": "elsewhere"}, False),
+        ("cargo build --release --bin coldplate", {}, False),
+        ("cargo run --bin coldplate --profile release", {}, False),
+        ("cargo build --bin coldplate --target-dir elsewhere", {}, False),
+        ("cargo test --workspace -p coldplate-views", {}, False),
+        ("cargo check --all --bin coldplate", {}, False),
+        ("cargo clippy -- -D warnings --bin coldplate", {}, False),
         ("cargo build -p coldplate-ui", {"COLDPLATE_CARGO_LIVE": "0"}, False),
         ("cargo build -p coldplate-ui", {"CARGO_TARGET_DIR": "elsewhere"}, False),
         ("cargo build --release -p coldplate-ui", {}, False),
@@ -267,5 +287,19 @@ def self_test():
                 raise SystemExit("wrong dependencies in seed")
             if sorted(p.name for p in cache.iterdir()) != [SLOT, "lock"]:
                 raise SystemExit("wrong cache layout")
+            # A trusted preview has extra Slint dependencies. Only other previews use them.
+            preview = other / "target/live/debug"
+            (preview / ".cargo-build-lock").touch()
+            (preview / "build/dep/artifact").write_text("preview")
+            publish(other, cache, live=True)
+            shutil.rmtree(other / "target")
+            if not seed(other, cache, live=True) or (preview / "build/dep/artifact").read_text() != "preview":
+                raise SystemExit("did not prefer the preview dependencies")
+            if not seed(other, cache) or (built / "dep/artifact").read_text() != "dep":
+                raise SystemExit("preview dependencies replaced the full build")
+            shutil.rmtree(other / "target/live")
+            (cache / LIVE_SLOT / "key").write_text("out of date")
+            if not seed(other, cache, live=True) or (preview / "build/dep/artifact").read_text() != "dep":
+                raise SystemExit("did not fall back to matching full dependencies")
         wrapper_test(root / "wrapper")
     print("Cargo dependency snapshot, lock, selection and reuse: fine")

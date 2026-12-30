@@ -1,4 +1,7 @@
+use std::collections::HashSet;
 use std::fmt::Write as _;
+
+pub mod recorded;
 
 use serde::{Deserialize, Serialize};
 
@@ -21,6 +24,21 @@ impl LogFile {
     }
 }
 
+/// How a file is laid out. An export saved before there was a choice keeps Coldplate's own layout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Layout {
+    #[default]
+    Coldplate,
+    Windows,
+}
+
+impl Layout {
+    pub fn is_own(&self) -> bool {
+        *self == Self::Coldplate
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum CsvTime {
@@ -28,6 +46,19 @@ pub enum CsvTime {
     Unix,
     Iso8601,
     Local,
+}
+
+/// One line of a chart: every reading of a value of a log in a stretch of time.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ChartSeries {
+    pub log: String,
+    pub value: String,
+    pub name: String,
+    pub unit: String,
+    pub from: u64,
+    pub to: u64,
+    pub factor: f64,
+    pub offset: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -77,17 +108,22 @@ pub fn csv_column(name: &str, unit: &str) -> String {
 pub fn unique_columns(
     columns: impl IntoIterator<Item = impl AsRef<str>>,
 ) -> impl Iterator<Item = String> {
-    let mut used = std::collections::HashSet::from([String::from("time")]);
+    let mut used = HashSet::from([String::from("time")]);
     columns.into_iter().map(move |name| {
-        let name = name.as_ref();
-        let mut column = name.to_owned();
-        let mut n = 2;
-        while !used.insert(column.clone()) {
-            column = format!("{name} #{n}");
-            n += 1;
-        }
+        let column = unique_column(name.as_ref(), &used);
+        used.insert(column.clone());
         column
     })
+}
+
+pub fn unique_column(name: &str, used: &HashSet<String>) -> String {
+    let mut column = name.to_owned();
+    let mut n = 2;
+    while used.contains(&column) {
+        column = format!("{name} #{n}");
+        n += 1;
+    }
+    column
 }
 
 pub fn csv_heading(columns: impl IntoIterator<Item = impl AsRef<str>>) -> String {

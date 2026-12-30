@@ -15,29 +15,34 @@ use coldplate_proto::{
     ampinel, aquaero, aquaero4, aquastream, aquastream_xt, d5next, farbwerk_usb, farbwerk360,
     highflow, highflow_usb, leakshield, poweradjust3, quadro,
 };
+use i_slint_core::graphics::{GradientStop, LinearGradientBrush};
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
+mod code;
 mod looks;
 
+use self::code::CodeDraft;
 use super::props::{
-    button_row, choice_row, colour_row, heading_row, number_row, picker_row, refusing, switch_row,
-    text_row,
+    button_row, choice_row, colour_row, drawn_picker_row, heading_row, number_row, picker_row,
+    refusing, switch_row, tab_row, tabs, text_row, with_slider,
 };
 use super::{Awaiting, Controller, sync, sync_props};
 use crate::chart;
 use crate::pages::drawing::{
     self, Align, Bound, Brush, Kind as NodeKind, Motion, Node, Paint, Part, Shape,
 };
+use crate::pages::layout_code;
 use crate::pages::model::{
-    AQUAERO_ROWS, ChartRange, ControlFace, DIAL_SWEEP, DeviceUnits, Element, Exchange, Handle,
-    Look, NameLook, NumberLook, PageDef, PagesFile, RingLook, StatisticsPlace, Style, ValueLook,
-    starter_ampinel, starter_aquaero, starter_aquaero4, starter_farbwerk_usb, starter_farbwerk360,
-    starter_flow_meter, starter_high_flow_next, starter_high_flow_next_usb, starter_leakshield,
-    starter_octo, starter_poweradjust3, starter_pump, starter_quadro, whole_degrees,
+    AQUAERO_ROWS, Band, CARD, ChartRange, ControlFace, DIAL_SWEEP, DeviceUnits, Element, Exchange,
+    Handle, LayoutCode, Look, MOST_GRID, NameLook, NumberLook, PageDef, PagesFile, RingLook,
+    StatisticsPlace, Style, ValueLook, starter_ampinel, starter_aquaero, starter_aquaero4,
+    starter_farbwerk_usb, starter_farbwerk360, starter_flow_meter, starter_high_flow_next,
+    starter_high_flow_next_usb, starter_leakshield, starter_octo, starter_poweradjust3,
+    starter_pump, starter_quadro, whole_degrees,
 };
 use crate::pages::palette::Colour;
 use crate::pages::render::{self, FAN_MARGINS, FAN_PLOT, FanCard, Shown};
-use crate::pages::ring::{self, Cap};
+use crate::pages::ring::{self, Cap, Stop};
 use crate::pages::{icons, page_import};
 use crate::{AxisTick, PageElement, PageInfo, Pages, Prim, PropRow, RingFace, RingStretch, Swatch};
 
@@ -243,10 +248,79 @@ impl Nested {
     }
 }
 
+struct PageList {
+    pages: Vec<PageDef>,
+    none: PageDef,
+}
+
+struct Renaming {
+    index: usize,
+    was: String,
+    alone: bool,
+}
+
+impl PageList {
+    fn labels(&self) -> Vec<String> {
+        let mut labels: Vec<String> = Vec::with_capacity(self.pages.len());
+        for page in &self.pages {
+            let mut label = page.name.clone();
+            let mut number = 2;
+            while labels.contains(&label)
+                || (number > 2 && self.pages.iter().any(|other| other.name == label))
+            {
+                label = format!("{} ({number})", page.name);
+                number += 1;
+            }
+            labels.push(label);
+        }
+        labels
+    }
+}
+
+impl From<Vec<PageDef>> for PageList {
+    fn from(pages: Vec<PageDef>) -> Self {
+        Self {
+            pages,
+            none: PageDef::new("", Vec::new()),
+        }
+    }
+}
+
+impl std::ops::Deref for PageList {
+    type Target = Vec<PageDef>;
+
+    fn deref(&self) -> &Vec<PageDef> {
+        &self.pages
+    }
+}
+
+impl std::ops::DerefMut for PageList {
+    fn deref_mut(&mut self) -> &mut Vec<PageDef> {
+        &mut self.pages
+    }
+}
+
+impl std::ops::Index<usize> for PageList {
+    type Output = PageDef;
+
+    fn index(&self, index: usize) -> &PageDef {
+        self.pages.get(index).unwrap_or(&self.none)
+    }
+}
+
+impl std::ops::IndexMut<usize> for PageList {
+    fn index_mut(&mut self, index: usize) -> &mut PageDef {
+        self.none = PageDef::new("", Vec::new());
+        self.pages.get_mut(index).unwrap_or(&mut self.none)
+    }
+}
+
 pub(super) struct PagesState {
     path: Option<PathBuf>,
     read_at: Option<std::time::SystemTime>,
-    pages: Vec<PageDef>,
+    pages: PageList,
+    place_next: Option<(f32, f32)>,
+    settings: Option<ElementSettings>,
     starter_pending: bool,
     device_starters: BTreeSet<String>,
     device_codes: HashMap<String, String>,
@@ -256,6 +330,8 @@ pub(super) struct PagesState {
     newer_notice: Option<String>,
     starter_blocks: usize,
     unsaved: bool,
+    renaming: Option<Renaming>,
+    rename_refused: bool,
     import_session: u64,
     selection: Vec<usize>,
     nested: Vec<Nested>,
@@ -264,7 +340,6 @@ pub(super) struct PagesState {
     element_model: Rc<VecModel<PageElement>>,
     property_model: Rc<VecModel<PropRow>>,
     clipboard: Vec<Element>,
-    page_settings: Rc<VecModel<PropRow>>,
     service_takes_values: bool,
     values_sent: Option<Vec<PageValues>>,
 }
@@ -322,6 +397,14 @@ struct Drawn {
     x_ticks: Vec<AxisTick>,
     ring: Vec<RingStretch>,
     track: Vec<RingStretch>,
+}
+
+fn upwards(stops: &[(f32, Colour)]) -> slint::Brush {
+    let stops = stops.iter().map(|(position, colour)| GradientStop {
+        position: *position,
+        color: color(*colour),
+    });
+    slint::Brush::LinearGradient(LinearGradientBrush::new(180.0, stops))
 }
 
 fn ring_stretches(stretches: Vec<ring::Stretch>) -> Vec<RingStretch> {
@@ -395,21 +478,28 @@ impl PagesState {
                 ),
             })
         });
-        let stored = parsed.and_then(Result::ok).unwrap_or_default();
+        let emptied =
+            matches!(&parsed, Some(Ok(file)) if file.version > 0 && file.pages.is_empty());
+        let mut stored = parsed.and_then(Result::ok).unwrap_or_default();
+        for page in &mut stored.pages {
+            page.unlocked &= page.elements.is_empty();
+        }
         let can_start = can_start && newer_notice.is_none();
-        let starter_pending = can_start && stored.pages.is_empty();
+        let starter_pending = can_start && stored.pages.is_empty() && !emptied;
         let read_at = path
             .as_ref()
             .and_then(|path| fs::metadata(path).and_then(|file| file.modified()).ok());
         let state = Self {
             path,
             read_at,
-            pages: if stored.pages.is_empty() {
+            pages: PageList::from(if stored.pages.is_empty() && !emptied {
                 // i18n: the name the first overview page starts out with
                 vec![PageDef::new(&tr("Page"), Vec::new())]
             } else {
                 stored.pages
-            },
+            }),
+            place_next: None,
+            settings: None,
             starter_pending,
             device_starters: stored.device_starters,
             device_codes: HashMap::new(),
@@ -419,6 +509,8 @@ impl PagesState {
             newer_notice,
             starter_blocks: 1,
             unsaved: false,
+            renaming: None,
+            rename_refused: false,
             import_session: 0,
             selection: Vec::new(),
             nested: Vec::new(),
@@ -427,16 +519,18 @@ impl PagesState {
             element_model: Rc::default(),
             property_model: Rc::default(),
             clipboard: Vec::new(),
-            page_settings: Rc::default(),
             service_takes_values: false,
             values_sent: None,
         };
         pages.set_pages(ModelRc::from(state.page_model.clone()));
-        pages.set_page_settings(ModelRc::from(state.page_settings.clone()));
         pages.set_elements(ModelRc::from(state.element_model.clone()));
         pages.set_properties(ModelRc::from(state.property_model.clone()));
         pages.set_palette(ModelRc::from(Rc::new(VecModel::from(palette()))));
-        pages.set_current(state.opens_on().unwrap_or(0) as i32);
+        pages.set_current(if state.pages.is_empty() {
+            -1
+        } else {
+            state.opens_on().unwrap_or(0) as i32
+        });
         state
     }
 
@@ -472,7 +566,7 @@ impl PagesState {
         if fs::read_to_string(path).is_ok_and(|text| PagesFile::is_newer(&text)) {
             Config::keep_newer_file(path)?;
         }
-        let file = PagesFile::new(self.pages.clone(), self.device_starters.clone());
+        let file = PagesFile::new(self.pages.pages.clone(), self.device_starters.clone());
         let temporary = path.with_extension("json.tmp");
         fs::write(&temporary, serde_json::to_string_pretty(&file)?)?;
         fs::rename(temporary, path)?;
@@ -586,8 +680,16 @@ impl PagesState {
     }
 }
 
+const MOST_MINUTES: f64 = 60.0;
+const LIGHT_BACKGROUND: Colour = Colour::rgb(0xF5_F5F5);
+const DARK_BACKGROUND: Colour = Colour::rgb(0x2C_3A49);
+// i18n: where the name on an element comes from: its data source, or typed in here
+const TITLES: [&str; 2] = [tr_later("Automatic"), tr_later("User defined")];
+// i18n: the background of an element: the usual one, or a colour chosen here
+const BACKGROUNDS: [&str; 2] = [tr_later("Default"), tr_later("User defined")];
 // i18n: how many decimal places: as many as the value itself asks for
-const DECIMALS: [&str; 5] = [tr_later("Auto"), "0", "1", "2", "3"];
+const DECIMALS: [&str; 7] = [tr_later("Auto"), "0", "1", "2", "3", "4", "5"];
+const RING_DECIMALS: [&str; 5] = [DECIMALS[0], "0", "1", "2", "3"];
 // i18n: where a text stands in the room it has
 const ALIGNS: [&str; 3] = [tr_later("Left"), tr_later("Centre"), tr_later("Right")];
 // i18n: where a text stands in the room it has, from top to bottom
@@ -625,6 +727,17 @@ fn weight_choice(weight: u16) -> usize {
         .min_by_key(|(_, offered)| offered.abs_diff(weight))
         .map_or(1, |(place, _)| place)
 }
+fn weight_row(key: &str, label: &str, weight: u16) -> PropRow {
+    choice_row(key, label, &weight_names(), weight_choice(weight))
+}
+
+fn chosen_weight(choice: Option<usize>, current: u16) -> u16 {
+    choice
+        .and_then(|choice| WEIGHTS.get(choice))
+        .copied()
+        .unwrap_or(current)
+}
+
 const HANDLES: [&str; 4] = [
     // i18n: a kind of control on a page
     tr_later("Slider"),
@@ -637,11 +750,11 @@ const HANDLES: [&str; 4] = [
 ];
 
 fn decimals_choice(decimals: Option<u8>) -> usize {
-    decimals.map_or(0, |decimals| usize::from(decimals.min(3)) + 1)
+    decimals.map_or(0, |decimals| usize::from(decimals.min(5)) + 1)
 }
 
 fn decimals_from(choice: usize) -> Option<u8> {
-    choice.checked_sub(1).map(|decimals| decimals.min(3) as u8)
+    choice.checked_sub(1).map(|decimals| decimals.min(5) as u8)
 }
 
 fn sole_text(node: &Node) -> Option<&drawing::Text> {
@@ -672,8 +785,57 @@ fn solid(paint: &Option<Paint>) -> Colour {
     }
 }
 
-fn properties(element: &Element, charts: &[String], controls: &[InputControl]) -> Vec<PropRow> {
+struct ElementSettings {
+    index: usize,
+    before: Element,
+    draft: Option<Element>,
+    code: CodeDraft,
+}
+
+const CODE: &str = "layout-code";
+
+fn code_tab(rows: &mut Vec<PropRow>) {
+    // i18n: a tab with the written description of a drawing
+    rows.push(tab_row(&tr("Layout Code")));
+    rows.push(PropRow {
+        key: CODE.into(),
+        ..heading_row("")
+    });
+}
+
+fn style_drawing(style: Style) -> &'static str {
+    match style {
+        Style::Headline => "M2 12 H58 V24 H2 Z M7 18 H24 M42 18 H53",
+        Style::Text => {
+            "M2 2 H58 V34 H2 Z M2 9 H58 \
+             M20 16 H27 V21.5 H20 V27 H27 M40 16 H33 V21.5 H40 V27 H33"
+        }
+        Style::Bar => {
+            "M2 2 H58 V34 H2 Z M2 9 H58 M8 14 V29 H52 V14 \
+             M8 17 H36 V26 H8 M8 20 H36 M8 23 H36"
+        }
+        Style::Chart => {
+            "M2 2 H58 V34 H2 Z M2 9 H58 M8 13 V30 H54 \
+             M10 26 L18 21 L26 24 L36 15 L44 21 L53 17"
+        }
+        Style::Gauge => {
+            "M2 2 H58 V34 H2 Z M2 9 H58 M14 30 A16 16 0 0 1 46 30 \
+             M30 30 L37 18 M14 30 H17 M46 30 H43 M30 14 V17 M19 19 L21 21"
+        }
+    }
+}
+
+struct OfferedInput {
+    value: String,
+    control: String,
+    name: String,
+}
+
+fn properties(element: &Element, charts: &[String], inputs: &[OfferedInput]) -> Vec<PropRow> {
+    let (add, remove) = looks::colour_buttons();
+    let buttons = (add.as_str(), remove);
     let mut rows = vec![
+        tab_row(&tr("Settings")),
         heading_row(&tr("Place")),
         number_row("x", &tr("Left"), f64::from(element.x), 1, 0, (0.0, 6000.0)),
         number_row("y", &tr("Top"), f64::from(element.y), 1, 0, (0.0, 6000.0)),
@@ -686,13 +848,16 @@ fn properties(element: &Element, charts: &[String], controls: &[InputControl]) -
             0,
             (5.0, 4000.0),
         ),
-        number_row(
-            "opacity",
-            &tr("Opacity (%)"),
-            f64::from(element.opacity) * 100.0,
-            1,
-            0,
-            (5.0, 100.0),
+        with_slider(
+            number_row(
+                "opacity",
+                &tr("Opacity (%)"),
+                f64::from(element.opacity) * 100.0,
+                1,
+                0,
+                (10.0, 100.0),
+            ),
+            100.0,
         ),
         switch_row("snap", &tr("Snap to the grid"), element.snap),
         number_row(
@@ -701,7 +866,7 @@ fn properties(element: &Element, charts: &[String], controls: &[InputControl]) -
             f64::from(element.grid),
             1,
             0,
-            (1.0, 100.0),
+            (1.0, f64::from(MOST_GRID)),
         ),
     ];
     match &element.look {
@@ -711,31 +876,9 @@ fn properties(element: &Element, charts: &[String], controls: &[InputControl]) -
                 .position(|style| *style == look.style)
                 .unwrap_or(0);
             let names: Vec<&str> = Style::ALL.iter().map(|style| style.name()).collect();
-            rows.push(heading_row(&tr("Display")));
-            rows.push(choice_row("style", &tr("Style"), &names, style));
-            rows.push(switch_row(
-                "show-title",
-                &tr("Show the name"),
-                look.show_title,
-            ));
-            rows.push(text_row(
-                "title",
-                &tr("Own name"),
-                look.title.as_deref().unwrap_or(""),
-            ));
-            rows.push(choice_row(
-                "decimals",
-                &tr("Decimal places"),
-                &DECIMALS.map(tr_static),
-                decimals_choice(look.decimals),
-            ));
             if look.style != Style::Headline {
-                rows.push(choice_row(
-                    "weight",
-                    &tr("Font weight"),
-                    &weight_names(),
-                    weight_choice(look.weight),
-                ));
+                rows.push(heading_row(&tr("Font")));
+                rows.push(weight_row("weight", &tr("Font weight"), look.weight));
                 rows.push(number_row(
                     "size",
                     &tr("Font size"),
@@ -745,42 +888,65 @@ fn properties(element: &Element, charts: &[String], controls: &[InputControl]) -
                     (6.0, 200.0),
                 ));
                 rows.push(colour_row("colour", &tr("Text colour"), look.colour));
-                rows.push(colour_row("background", &tr("Background"), look.background));
-                value_rows(look, &mut rows);
             }
-            match look.style {
-                Style::Chart => {
-                    rows.push(heading_row(&tr("Chart")));
-                    rows.push(number_row(
+            rows.push(tab_row(&tr("Display")));
+            rows.push(drawn_picker_row(
+                "style",
+                &tr("Style"),
+                &names,
+                &Style::ALL.map(style_drawing),
+                style,
+            ));
+            rows.push(switch_row(
+                "show-title",
+                &tr("Show the name"),
+                look.show_title,
+            ));
+            rows.push(choice_row(
+                "title-from",
+                &tr("Name"),
+                &TITLES.map(tr_static),
+                usize::from(look.title.is_some()),
+            ));
+            if let Some(title) = &look.title {
+                rows.push(text_row("title", &tr("Own name"), title));
+            }
+            rows.push(choice_row(
+                "decimals",
+                &tr("Decimal places"),
+                &DECIMALS.map(tr_static),
+                decimals_choice(look.decimals),
+            ));
+            if look.style != Style::Headline {
+                rows.push(with_slider(
+                    number_row(
                         "minutes",
+                        // i18n: how far back the chart and the statistics of an element look
                         &tr("Minutes shown"),
                         f64::from(look.minutes),
                         1,
                         0,
-                        (1.0, 15.0),
-                    ));
+                        (0.0, MOST_MINUTES),
+                    ),
+                    MOST_MINUTES,
+                ));
+            }
+            match look.style {
+                Style::Chart => {
+                    rows.push(tab_row(look.style.name()));
+                    range_rows(look, &mut rows);
                     rows.push(colour_row("line", &tr("Line"), look.line));
-                    rows.push(number_row(
-                        "line-width",
-                        &tr("Line width"),
-                        f64::from(look.line_width),
-                        10,
-                        1,
-                        (0.5, 10.0),
+                    rows.push(with_slider(
+                        number_row(
+                            "line-width",
+                            &tr("Line width"),
+                            f64::from(look.line_width),
+                            10,
+                            1,
+                            (1.0, 8.0),
+                        ),
+                        8.0,
                     ));
-                    rows.push(colour_row("area-low", &tr("Fill"), look.area[0]));
-                    rows.push(switch_row(
-                        "area-blend",
-                        &tr("Blend the fill upwards"),
-                        look.area_blend,
-                    ));
-                    if look.area_blend {
-                        rows.push(colour_row(
-                            "area-high",
-                            &tr("Fill at the top"),
-                            look.area[1],
-                        ));
-                    }
                     // i18n: the line at the side of a chart that its values are read off
                     rows.push(switch_row("y-axis", &tr("Value axis"), look.y_axis));
                     if look.y_axis {
@@ -812,16 +978,47 @@ fn properties(element: &Element, charts: &[String], controls: &[InputControl]) -
                         0,
                         (6.0, 100.0),
                     ));
+                    rows.push(weight_row(
+                        "axis-weight",
+                        &tr("Font weight of the axes"),
+                        look.axis_weight.unwrap_or(look.weight),
+                    ));
                     rows.push(colour_row(
                         "axis-text",
                         &tr("Text of the axes"),
                         look.axis_text.unwrap_or_else(|| look.colour.faded(0.85)),
                     ));
                     rows.push(colour_row("grid", &tr("Grid lines"), look.grid));
+                    rows.push(tab_row(&tr("Colours")));
+                    if look.stops.is_empty() {
+                        rows.push(colour_row("area-low", &tr("Fill"), look.area[0]));
+                        rows.push(switch_row(
+                            "area-blend",
+                            &tr("Blend the fill upwards"),
+                            look.area_blend,
+                        ));
+                        if look.area_blend {
+                            rows.push(colour_row(
+                                "area-high",
+                                &tr("Fill at the top"),
+                                look.area[1],
+                            ));
+                        }
+                    }
+                    looks::stop_rows(
+                        &mut rows,
+                        "stop",
+                        &look.stops,
+                        // i18n: {0} numbers a colour of a chart's fill; the row holds
+                        // i18n: the value that colour stands at
+                        |number| trf("Colour {0} at", &[&number]),
+                        0,
+                        buttons,
+                    );
                 }
                 Style::Bar => {
-                    rows.push(heading_row(&tr("Bar")));
-                    rows.push(colour_row("line", &tr("Bar colour"), look.line));
+                    rows.push(tab_row(look.style.name()));
+                    range_rows(look, &mut rows);
                     rows.push(switch_row("upright", &tr("Standing"), look.upright));
                     rows.push(switch_row("steps", &tr("In steps"), look.steps));
                     rows.push(switch_row(
@@ -829,22 +1026,28 @@ fn properties(element: &Element, charts: &[String], controls: &[InputControl]) -
                         &tr("Write the value"),
                         look.bar_value,
                     ));
-                    rows.push(number_row(
-                        "thickness",
-                        &tr("Thickness"),
-                        f64::from(look.thickness),
-                        1,
-                        0,
-                        (2.0, 1000.0),
+                    rows.push(with_slider(
+                        number_row(
+                            "thickness",
+                            &tr("Thickness"),
+                            f64::from(look.thickness),
+                            1,
+                            0,
+                            (3.0, f64::from(element.h).max(3.0)),
+                        ),
+                        f64::from(element.h).max(3.0),
                     ));
                     rows.push(colour_row("border", &tr("Outline"), look.border));
-                    rows.push(number_row(
-                        "border-width",
-                        &tr("Outline width"),
-                        f64::from(look.border_width),
-                        1,
-                        0,
-                        (0.0, 50.0),
+                    rows.push(with_slider(
+                        number_row(
+                            "border-width",
+                            &tr("Outline width"),
+                            f64::from(look.border_width),
+                            1,
+                            0,
+                            (0.0, 25.0),
+                        ),
+                        25.0,
                     ));
                     rows.push(colour_row(
                         "bar-back",
@@ -852,9 +1055,15 @@ fn properties(element: &Element, charts: &[String], controls: &[InputControl]) -
                         &tr("Unlit part"),
                         look.bar_back,
                     ));
+                    rows.push(tab_row(&tr("Colours")));
+                    if look.stops.is_empty() {
+                        rows.push(colour_row("line", &tr("Bar colour"), look.line));
+                    }
+                    looks::stop_rows(&mut rows, "stop", &look.stops, reaching, 0, buttons);
                 }
                 Style::Gauge => {
-                    rows.push(heading_row(&tr("Dial")));
+                    rows.push(tab_row(look.style.name()));
+                    range_rows(look, &mut rows);
                     rows.push(refusing(number_row(
                         "sweep",
                         &tr("Angle"),
@@ -911,30 +1120,36 @@ fn properties(element: &Element, charts: &[String], controls: &[InputControl]) -
                             (1.0, 50.0),
                         ));
                     }
-                    for (index, band) in look.bands.iter().enumerate() {
-                        rows.push(number_row(
-                            &format!("band{index}-to"),
-                            // i18n: {0} numbers a colour of a dial; the row holds
-                            // i18n: the value that colour reaches up to
-                            &trf("Colour {0} up to", &[&(index + 1)]),
-                            f64::from(band.to),
-                            100,
-                            2,
-                            (-1.0e6, 1.0e6),
-                        ));
-                        rows.push(colour_row(&format!("band{index}-colour"), "", band.colour));
-                    }
-                    rows.push(button_row("band-add", &tr("Add a Colour")));
-                    if !look.bands.is_empty() {
-                        rows.push(button_row("band-remove", &tr("Remove the Last Colour")));
-                    }
+                    rows.push(tab_row(&tr("Colours")));
+                    looks::stop_rows(
+                        &mut rows,
+                        "band",
+                        &stops_of(&look.bands),
+                        reaching,
+                        0,
+                        buttons,
+                    );
                 }
                 Style::Headline | Style::Text => {}
+            }
+            if look.style != Style::Headline {
+                value_rows(look, &mut rows);
             }
         }
         Look::Ring(look) => looks::ring_rows(look, &mut rows),
         Look::Number(look) => {
-            rows.push(heading_row(&tr("Display")));
+            rows.push(heading_row(&tr("Font")));
+            rows.push(number_row(
+                "size",
+                &tr("Font size"),
+                f64::from(look.size),
+                1,
+                0,
+                (6.0, 200.0),
+            ));
+            rows.push(weight_row("weight", &tr("Font weight"), look.weight));
+            rows.push(colour_row("colour", &tr("Colour"), look.colour));
+            rows.push(tab_row(&tr("Display")));
             rows.push(choice_row(
                 "decimals",
                 &tr("Decimal places"),
@@ -947,15 +1162,6 @@ fn properties(element: &Element, charts: &[String], controls: &[InputControl]) -
                 look.show_value,
             ));
             rows.push(switch_row("unit", &tr("Write the unit"), look.unit));
-            rows.push(number_row(
-                "size",
-                &tr("Font size"),
-                f64::from(look.size),
-                1,
-                0,
-                (6.0, 200.0),
-            ));
-            rows.push(colour_row("colour", &tr("Colour"), look.colour));
             rows.push(choice_row(
                 "align",
                 &tr("Placed"),
@@ -970,7 +1176,7 @@ fn properties(element: &Element, charts: &[String], controls: &[InputControl]) -
             ));
         }
         Look::Name(look) => {
-            rows.push(heading_row(&tr("Display")));
+            rows.push(heading_row(&tr("Font")));
             rows.push(number_row(
                 "size",
                 &tr("Font size"),
@@ -979,7 +1185,9 @@ fn properties(element: &Element, charts: &[String], controls: &[InputControl]) -
                 0,
                 (6.0, 200.0),
             ));
+            rows.push(weight_row("weight", &tr("Font weight"), look.weight));
             rows.push(colour_row("colour", &tr("Colour"), look.colour));
+            rows.push(tab_row(&tr("Display")));
             rows.push(choice_row(
                 "align",
                 &tr("Placed"),
@@ -994,7 +1202,7 @@ fn properties(element: &Element, charts: &[String], controls: &[InputControl]) -
             ));
         }
         Look::Fan { colour } => {
-            rows.push(heading_row(&tr("Display")));
+            rows.push(tab_row(&tr("Display")));
             rows.push(colour_row("colour", &tr("Colour"), *colour));
         }
         Look::LogChart {
@@ -1002,8 +1210,9 @@ fn properties(element: &Element, charts: &[String], controls: &[InputControl]) -
             refresh,
             background,
         } => {
-            rows.push(heading_row(&tr("Display")));
-            looks::log_chart_rows(*refresh, *background, &mut rows);
+            rows.push(looks::log_chart_background(*background));
+            rows.push(tab_row(&tr("Display")));
+            looks::log_chart_rows(*refresh, &mut rows);
             if charts.is_empty() {
                 rows.push(super::props::note_row(&tr(
                     "There are no saved charts yet. Make one on the \"Analyze data\" page and \
@@ -1031,25 +1240,30 @@ fn properties(element: &Element, charts: &[String], controls: &[InputControl]) -
                 Handle::Switch => 2,
                 Handle::Field => 3,
             };
-            rows.push(heading_row(&tr("Control")));
-            let offered = offered_controls(controls, control);
-            let used = offered.iter().position(|known| &known.id == control);
-            if !offered.is_empty() {
-                let mut among = vec![tr("A control of its own")];
-                among.extend(
-                    offered
-                        .iter()
-                        .map(|known| format!("{} ({})", known.name, known.kind.name())),
-                );
-                let among: Vec<&str> = among.iter().map(String::as_str).collect();
+            looks::face_font_rows(face, &mut rows);
+            rows.push(tab_row(&tr("Display")));
+            if inputs.is_empty() {
+                rows.push(super::props::note_row(&tr(
+                    "There are no input values yet. Make one on the \"Input Values\" page.",
+                )));
+            } else {
+                let names: Vec<&str> = inputs.iter().map(|input| input.name.as_str()).collect();
+                let chosen = inputs
+                    .iter()
+                    .position(|input| input.value == element.value && input.control == *control)
+                    .unwrap_or(usize::MAX);
                 rows.push(picker_row(
-                    "uses",
-                    &tr("Uses"),
-                    &among,
-                    used.map_or(0, |place| place + 1),
+                    "input",
+                    // i18n: a list of the input values and their controls
+                    &tr("Input value and control"),
+                    &names,
+                    chosen,
                 ));
             }
-            if used.is_none() {
+            let used = inputs
+                .iter()
+                .any(|input| !input.control.is_empty() && input.control == *control);
+            if !used {
                 rows.push(choice_row(
                     "handle",
                     &tr("Kind"),
@@ -1058,7 +1272,7 @@ fn properties(element: &Element, charts: &[String], controls: &[InputControl]) -
                 ));
             }
             rows.push(text_row("label", &tr("Label"), label));
-            if used.is_none() && *handle == Handle::Button {
+            if !used && *handle == Handle::Button {
                 rows.push(number_row(
                     "to",
                     &tr("Sets the value to"),
@@ -1070,8 +1284,9 @@ fn properties(element: &Element, charts: &[String], controls: &[InputControl]) -
             }
             looks::face_rows(face, &mut rows);
         }
-        Look::Drawing { node } => {
-            rows.push(heading_row(&tr("Display")));
+        Look::Drawing { code: Some(_), .. } => code_tab(&mut rows),
+        Look::Drawing { node, .. } => {
+            rows.push(tab_row(&tr("Display")));
             match &node.kind {
                 NodeKind::Text(text) => {
                     let words = match text.parts.first() {
@@ -1149,13 +1364,19 @@ fn properties(element: &Element, charts: &[String], controls: &[InputControl]) -
                     }
                 }
             }
+            if matches!(
+                node.kind,
+                NodeKind::Layer | NodeKind::Grid { .. } | NodeKind::Stack { .. }
+            ) {
+                code_tab(&mut rows);
+            }
         }
     }
     rows
 }
 
 fn value_rows(look: &ValueLook, rows: &mut Vec<PropRow>) {
-    rows.push(heading_row(&tr("Statistics")));
+    rows.push(tab_row(&tr("Statistics")));
     rows.push(switch_row(
         "statistics",
         &tr("Highest, lowest, average"),
@@ -1180,16 +1401,39 @@ fn value_rows(look: &ValueLook, rows: &mut Vec<PropRow>) {
             0,
             (6.0, 200.0),
         ));
+        rows.push(weight_row(
+            "statistics-weight",
+            &tr("Font weight"),
+            look.statistics_weight.unwrap_or(look.weight),
+        ));
         rows.push(colour_row(
             "statistics-colour",
             &tr("Colour"),
             look.statistics_colour.unwrap_or(look.colour),
         ));
     }
-    if !matches!(look.style, Style::Bar | Style::Chart | Style::Gauge) {
-        return;
-    }
-    rows.push(heading_row(&tr("Range")));
+    rows.push(tab_row(&tr("Background")));
+    rows.push(choice_row(
+        "background-from",
+        &tr("Background"),
+        &BACKGROUNDS.map(tr_static),
+        usize::from(look.background != CARD),
+    ));
+    rows.push(colour_row("background", &tr("Colour"), look.background));
+    rows.push(with_slider(
+        number_row(
+            "background-opacity",
+            &tr("Opacity (%)"),
+            f64::from(look.background.alpha()) / 2.55,
+            1,
+            0,
+            (0.0, 100.0),
+        ),
+        100.0,
+    ));
+}
+
+fn range_rows(look: &ValueLook, rows: &mut Vec<PropRow>) {
     let fixed = look.style != Style::Chart || look.range == ChartRange::Manual;
     if look.style == Style::Chart {
         let range = match look.range {
@@ -1243,6 +1487,38 @@ fn value_rows(look: &ValueLook, rows: &mut Vec<PropRow>) {
     }
 }
 
+fn reaching(number: usize) -> String {
+    // i18n: {0} numbers a colour of a dial or a bar; the row holds
+    // i18n: the value that colour reaches up to
+    trf("Colour {0} up to", &[&number])
+}
+
+fn stops_of(bands: &[Band]) -> Vec<Stop> {
+    bands
+        .iter()
+        .map(|band| Stop {
+            at: f64::from(band.to),
+            colour: band.colour,
+        })
+        .collect()
+}
+
+fn readable_ground(ink: Colour) -> Colour {
+    let light = 0.2126 * f32::from(ink.red())
+        + 0.7152 * f32::from(ink.green())
+        + 0.0722 * f32::from(ink.blue());
+    if light > 110.0 {
+        DARK_BACKGROUND
+    } else {
+        LIGHT_BACKGROUND
+    }
+}
+
+fn shown_range(text: &str) -> Option<(f64, f64)> {
+    let (low, high) = text.split_once(' ')?;
+    Some((low.parse().ok()?, high.parse().ok()?))
+}
+
 fn set_property(element: &mut Element, key: &str, text: &str) -> bool {
     let before = element.clone();
     let number = text.trim().parse::<f64>().ok();
@@ -1258,10 +1534,10 @@ fn set_property(element: &mut Element, key: &str, text: &str) -> bool {
         ("x", Some(value)) => element.x = element.snapped(value as f32).max(0.0),
         ("y", Some(value)) => element.y = element.snapped(value as f32).max(0.0),
         ("snap", _) => element.snap = on,
-        ("grid", Some(value)) => element.grid = (value as f32).clamp(1.0, 100.0),
+        ("grid", Some(value)) => element.grid = (value as f32).clamp(1.0, MOST_GRID),
         ("w", Some(value)) => element.w = (value as f32).max(element.least().0),
         ("h", Some(value)) => element.h = (value as f32).max(element.least().1),
-        ("opacity", Some(value)) => element.opacity = (value as f32 / 100.0).clamp(0.05, 1.0),
+        ("opacity", Some(value)) => element.opacity = (value as f32 / 100.0).clamp(0.1, 1.0),
         _ => match &mut element.look {
             Look::Value(look) => match key {
                 "style" => {
@@ -1270,7 +1546,10 @@ fn set_property(element: &mut Element, key: &str, text: &str) -> bool {
                     }
                 }
                 "show-title" => look.show_title = on,
-                "title" => look.title = own_title(text),
+                "title-from" => {
+                    look.title = (choice == Some(1)).then(|| look.title.take().unwrap_or_default());
+                }
+                "title" => look.title = Some(own_title(text).unwrap_or_default()),
                 "decimals" => look.decimals = choice.and_then(decimals_from),
                 "size" => {
                     look.size = number
@@ -1278,12 +1557,29 @@ fn set_property(element: &mut Element, key: &str, text: &str) -> bool {
                         .clamp(6.0, 200.0)
                 }
                 "colour" => look.colour = colour.unwrap_or(look.colour),
-                "weight" => {
-                    if let Some(weight) = choice.and_then(|choice| WEIGHTS.get(choice)) {
-                        look.weight = *weight;
-                    }
+                "weight" => look.weight = chosen_weight(choice, look.weight),
+                "statistics-weight" => {
+                    let current = look.statistics_weight.unwrap_or(look.weight);
+                    look.statistics_weight = Some(chosen_weight(choice, current));
+                }
+                "axis-weight" => {
+                    let current = look.axis_weight.unwrap_or(look.weight);
+                    look.axis_weight = Some(chosen_weight(choice, current));
                 }
                 "background" => look.background = colour.unwrap_or(look.background),
+                "background-from" => {
+                    if choice == Some(0) {
+                        look.background = CARD;
+                    } else if look.background == CARD {
+                        look.background = readable_ground(look.colour);
+                    }
+                }
+                "background-opacity" => {
+                    if let Some(percent) = number {
+                        let alpha = (percent.clamp(0.0, 100.0) * 2.55).round() as u32;
+                        look.background = Colour(look.background.0 & 0x00FF_FFFF | alpha << 24);
+                    }
+                }
                 "statistics" => look.statistics = on,
                 "statistics-place" => {
                     look.statistics_place = match choice {
@@ -1321,25 +1617,26 @@ fn set_property(element: &mut Element, key: &str, text: &str) -> bool {
                 "thickness" => {
                     look.thickness = number
                         .map_or(look.thickness, |size| size as f32)
-                        .clamp(2.0, 1000.0)
+                        .clamp(3.0, element.h.max(3.0))
                 }
                 "border" => look.border = colour.unwrap_or(look.border),
                 "border-width" => {
                     look.border_width = number
                         .map_or(look.border_width, |width| width as f32)
-                        .clamp(0.0, 50.0)
+                        .clamp(0.0, 25.0)
                 }
                 "bar-back" => look.bar_back = colour.unwrap_or(look.bar_back),
                 "low" => look.low = hundredths.unwrap_or(look.low),
                 "high" => look.high = hundredths.unwrap_or(look.high),
                 "grow" => look.grow = on,
                 "minutes" => {
-                    look.minutes = number.map_or(look.minutes, |m| m.clamp(1.0, 15.0) as u16)
+                    look.minutes =
+                        number.map_or(look.minutes, |m| m.clamp(0.0, MOST_MINUTES) as u16)
                 }
                 "line" => look.line = colour.unwrap_or(look.line),
                 "line-width" => {
                     look.line_width =
-                        number.map_or(look.line_width, |w| (w / 10.0).clamp(0.5, 10.0) as f32);
+                        number.map_or(look.line_width, |w| (w / 10.0).clamp(1.0, 8.0) as f32);
                 }
                 "area-low" => look.area[0] = colour.unwrap_or(look.area[0]),
                 "area-high" => look.area[1] = colour.unwrap_or(look.area[1]),
@@ -1368,27 +1665,22 @@ fn set_property(element: &mut Element, key: &str, text: &str) -> bool {
                 }
                 "major" => look.major = hundredths.map_or(look.major, |step| step.max(0.0) as f32),
                 "minor" => look.minor = hundredths.map_or(look.minor, |step| step.max(0.0) as f32),
-                "band-add" => {
-                    let to = look.bands.last().map_or(look.high as f32, |band| band.to);
-                    look.bands.push(crate::pages::model::Band {
-                        to,
-                        colour: look.line,
-                    });
-                }
-                "band-remove" => {
-                    look.bands.pop();
-                }
                 _ => {
-                    let band = key
-                        .strip_prefix("band")
-                        .and_then(|rest| rest.split_once('-'))
-                        .and_then(|(index, what)| {
-                            Some((look.bands.get_mut(index.parse::<usize>().ok()?)?, what))
-                        });
-                    match band {
-                        Some((band, "to")) => band.to = hundredths.map_or(band.to, |to| to as f32),
-                        Some((band, "colour")) => band.colour = colour.unwrap_or(band.colour),
-                        _ => {}
+                    let range = shown_range(text).unwrap_or((look.low, look.high));
+                    let first = match look.style {
+                        Style::Chart => look.area[0],
+                        _ => look.line,
+                    };
+                    let mut bands = stops_of(&look.bands);
+                    if looks::set_stop(&mut look.stops, "stop", key, text, range, first) {
+                    } else if looks::set_stop(&mut bands, "band", key, text, range, first) {
+                        look.bands = bands
+                            .into_iter()
+                            .map(|stop| Band {
+                                to: stop.at as f32,
+                                colour: stop.colour,
+                            })
+                            .collect();
                     }
                 }
             },
@@ -1400,6 +1692,7 @@ fn set_property(element: &mut Element, key: &str, text: &str) -> bool {
                 "size" => {
                     look.size = number.map_or(look.size, |size| size.clamp(6.0, 200.0) as f32)
                 }
+                "weight" => look.weight = chosen_weight(choice, look.weight),
                 "colour" => look.colour = colour.unwrap_or(look.colour),
                 "align" => {
                     look.align =
@@ -1415,6 +1708,7 @@ fn set_property(element: &mut Element, key: &str, text: &str) -> bool {
                 "size" => {
                     look.size = number.map_or(look.size, |size| size.clamp(6.0, 200.0) as f32)
                 }
+                "weight" => look.weight = chosen_weight(choice, look.weight),
                 "colour" => look.colour = colour.unwrap_or(look.colour),
                 "align" => {
                     look.across =
@@ -1446,10 +1740,9 @@ fn set_property(element: &mut Element, key: &str, text: &str) -> bool {
                 handle,
                 to,
                 label,
-                control,
+                control: _,
                 face,
             } => match key {
-                "uses" => *control = text.trim().to_string(),
                 "handle" => {
                     *handle = [
                         Handle::Slider,
@@ -1464,7 +1757,7 @@ fn set_property(element: &mut Element, key: &str, text: &str) -> bool {
                     looks::set_face(face, key, text);
                 }
             },
-            Look::Drawing { node } => {
+            Look::Drawing { node, .. } => {
                 let paint = |colour: Option<Colour>, current: &Option<Paint>| match colour {
                     Some(colour) if colour.alpha() == 0 => None,
                     Some(colour) => Some(Paint::Solid(colour)),
@@ -1546,118 +1839,30 @@ fn set_property(element: &mut Element, key: &str, text: &str) -> bool {
     *element != before
 }
 
-#[derive(Clone, Copy)]
-struct Area {
-    left: f32,
-    top: f32,
-    right: f32,
-    bottom: f32,
-}
-
-fn free_place(
-    elements: &[Element],
-    (w, h): (f32, f32),
-    view: Area,
-    locked_width: f32,
-    (page_width, page_height): (f32, f32),
-) -> (f32, f32) {
-    const GAP: f32 = 10.0;
-    const TILE: f32 = 110.0;
-    let free = |x: f32, y: f32| {
-        elements.iter().all(|other| {
-            x + w + GAP <= other.x
-                || other.x + other.w + GAP <= x
-                || y + h + GAP <= other.y
-                || other.y + other.h + GAP <= y
-        })
-    };
-    let right = elements.iter().map(|e| e.x + e.w).fold(0.0, f32::max);
-    let left = view.left.min((right - locked_width).max(0.0));
-    let locked = Area {
-        left,
-        right: left + locked_width,
-        ..view
-    };
-    let beside = Area {
-        right: page_width,
-        ..locked
-    };
-    let page = Area {
-        left: 0.0,
-        top: 0.0,
-        right: page_width,
-        bottom: page_height,
-    };
-    for (area, step, by_column) in [
-        (view, TILE, false),
-        (view, GAP, false),
-        (locked, TILE, false),
-        (locked, GAP, false),
-        (beside, GAP, true),
-        (page, TILE, false),
-        (page, GAP, false),
-    ] {
-        let places = |from: f32, size: f32, to: f32| {
-            let first = ((from - GAP) / step).ceil().max(0.0);
-            (0..)
-                .map(move |place: u32| GAP + step * (first + place as f32))
-                .take_while(move |place| place + size <= to)
-        };
-        let across = places(area.left, w, area.right);
-        let down = places(area.top, h, area.bottom);
-        let found = if by_column {
-            across
-                .flat_map(|x| down.clone().map(move |y| (x, y)))
-                .find(|&(x, y)| free(x, y))
-        } else {
-            down.flat_map(|y| across.clone().map(move |x| (x, y)))
-                .find(|&(x, y)| free(x, y))
-        };
-        if let Some(place) = found {
-            return place;
-        }
-    }
-    (right + GAP, GAP)
-}
-
 fn new_element(kind: i32, value: &str, colour: Colour) -> Option<Element> {
-    let value_look = |style: Style| ValueLook {
-        style,
-        line: colour,
-        area: [colour.faded(0.45), colour.faded(0.45)],
-        area_blend: false,
-        range: ChartRange::AtLeast,
-        ..ValueLook::default()
-    };
     let (size, look) = match kind {
-        0 => ((190.0, 190.0), Look::Ring(RingLook::coloured())),
-        1 => ((430.0, 210.0), {
-            let mut look = value_look(Style::Chart);
-            look.size = 16.0;
-            Look::Value(look)
-        }),
-        2 => ((210.0, 100.0), {
-            let mut look = value_look(Style::Text);
-            look.background = colour;
-            Look::Value(look)
+        0 => ((230.0, 230.0), Look::Ring(RingLook::coloured())),
+        2 => ((250.0, 150.0), {
+            Look::Value(ValueLook {
+                line: colour,
+                area: [colour.faded(0.45), colour.faded(0.45)],
+                area_blend: false,
+                range: ChartRange::AtLeast,
+                decimals: Some(1),
+                statistics: true,
+                ..ValueLook::default()
+            })
         }),
         3 => ((430.0, 210.0), Look::Fan { colour }),
-        4 => ((280.0, 20.0), {
-            let mut look = value_look(Style::Headline);
-            look.size = 14.0;
-            Look::Value(look)
-        }),
-        5 => ((280.0, 100.0), {
-            let mut look = value_look(Style::Bar);
-            look.size = 14.0;
-            Look::Value(look)
-        }),
-        6 => ((280.0, 150.0), {
-            let mut look = value_look(Style::Gauge);
-            look.size = 14.0;
-            Look::Value(look)
-        }),
-        7 => ((100.0, 30.0), Look::Number(NumberLook::default())),
+        7 => (
+            (150.0, 50.0),
+            Look::Number(NumberLook {
+                decimals: Some(1),
+                size: 22.0,
+                down: Align::Start,
+                ..NumberLook::default()
+            }),
+        ),
         8 => ((150.0, 50.0), Look::Name(NameLook::default())),
         20 => (
             (200.0, 40.0),
@@ -1670,6 +1875,7 @@ fn new_element(kind: i32, value: &str, colour: Colour) -> Option<Element> {
                     node.down = Align::Centre;
                     node
                 },
+                code: None,
             },
         ),
         21 => (
@@ -1680,6 +1886,7 @@ fn new_element(kind: i32, value: &str, colour: Colour) -> Option<Element> {
                     fill: Some(Paint::Solid(colour)),
                     ..Node::default()
                 },
+                code: None,
             },
         ),
         22 => (
@@ -1690,6 +1897,7 @@ fn new_element(kind: i32, value: &str, colour: Colour) -> Option<Element> {
                     fill: Some(Paint::Solid(colour)),
                     ..Node::default()
                 },
+                code: None,
             },
         ),
         23 => (
@@ -1701,12 +1909,17 @@ fn new_element(kind: i32, value: &str, colour: Colour) -> Option<Element> {
                     },
                     ..Node::default()
                 },
+                code: None,
             },
         ),
         24 => (
-            (210.0, 210.0),
+            (250.0, 150.0),
             Look::Drawing {
-                node: Node::panel(crate::pages::model::CARD),
+                node: Node::panel(CARD),
+                code: Some(LayoutCode {
+                    text: layout_code::START.to_string(),
+                    ..LayoutCode::default()
+                }),
             },
         ),
         25 => (
@@ -1822,14 +2035,12 @@ impl Controller {
         self.window.upgrade()
     }
 
-    fn current_page(&self) -> usize {
+    pub(super) fn current_page(&self) -> usize {
         let current = self
             .window
             .upgrade()
             .map_or(0, |window| window.global::<Pages>().get_current());
-        usize::try_from(current)
-            .unwrap_or(0)
-            .min(self.pages.pages.len().saturating_sub(1))
+        usize::try_from(current).unwrap_or(usize::MAX)
     }
 
     fn save_pages(&mut self) {
@@ -2399,13 +2610,13 @@ impl Controller {
     }
 
     fn clear_selection(&mut self) {
+        self.pages.place_next = None;
         self.pages.selection.clear();
-        if let Some(window) = self.pages_global() {
-            window.global::<Pages>().set_picking(false);
-        }
+        self.close_settings();
     }
 
     pub(super) fn show_page(&mut self, index: i32) {
+        self.page_name_settled();
         self.pages.requested_overview = None;
         if let Some(window) = self.window.upgrade() {
             let pages = window.global::<Pages>();
@@ -2420,12 +2631,9 @@ impl Controller {
     }
 
     pub(super) fn add_page(&mut self) {
-        let name = (1..)
-            // i18n: the name a new overview page starts out with; {0} is a number
-            .map(|number| trf("Page {0}", &[&number]))
-            .find(|name| self.pages.pages.iter().all(|page| &page.name != name))
-            .expect("there is always an unused number");
-        let mut page = PageDef::new(&name, Vec::new());
+        self.page_name_settled();
+        // i18n: the name a new overview page starts out with
+        let mut page = PageDef::new(&tr("Page"), Vec::new());
         page.unlocked = true;
         self.pages.requested_overview = None;
         self.pages.pages.push(page);
@@ -2440,20 +2648,25 @@ impl Controller {
     }
 
     pub(super) fn delete_page(&mut self) {
-        if self.pages.pages.len() <= 1 {
+        self.pages.renaming = None;
+        let current = self.current_page();
+        if current >= self.pages.pages.len() {
             return;
         }
-        let current = self.current_page();
+        let on_desktop = self.page_on_desktop();
         self.pages.requested_overview = None;
+        self.pages.invalidate_imports();
         self.pages.pages.remove(current);
         if let Some(window) = self.window.upgrade() {
-            let pages = window.global::<Pages>();
-            pages.set_current(current.min(self.pages.pages.len() - 1) as i32);
+            window.global::<Pages>().set_current(-1);
         }
         self.apply_lock();
         self.clear_selection();
         self.save_pages();
         self.refresh_pages();
+        self.follow_desktop_page(on_desktop, |index| {
+            (index != current).then(|| index - usize::from(index > current))
+        });
     }
 
     pub(super) fn rename_page(&mut self, name: &str) {
@@ -2462,12 +2675,82 @@ impl Controller {
             return;
         }
         let current = self.current_page();
+        let on_desktop = self.page_on_desktop();
+        let renaming = self.pages.renaming.as_ref();
+        if renaming.is_none_or(|renaming| renaming.index != current) {
+            self.page_name_settled();
+            let was = self.pages.pages[current].name.clone();
+            self.pages.renaming = Some(Renaming {
+                index: current,
+                alone: self.only_page_called(current, &was),
+                was,
+            });
+        }
         self.pages.pages[current].name = name.chars().take(40).collect();
         self.save_pages();
         self.refresh_pages();
+        self.follow_desktop_page(on_desktop, Some);
+    }
+
+    fn only_page_called(&self, index: usize, name: &str) -> bool {
+        let pages = self.pages.pages.iter().map(|page| page.name.as_str());
+        let mut both = pages.zip(self.page_labels()).enumerate();
+        both.all(|(at, (own, label))| {
+            if at == index {
+                label == name
+            } else {
+                own != name && label != name
+            }
+        })
+    }
+
+    pub(super) fn page_name_settled(&mut self) {
+        let Some(renaming) = self.pages.renaming.take() else {
+            return;
+        };
+        let Some(now) = self.pages.pages.get(renaming.index) else {
+            return;
+        };
+        let now = now.name.clone();
+        if renaming.was == now
+            || !renaming.alone
+            || !self.only_page_called(renaming.index, &now)
+            || !self.settings_arrived
+            || self.protocol < coldplate_ipc::PAGE_RENAME_SINCE
+        {
+            return;
+        }
+        if let Err(error) = self.pages.save() {
+            self.problem(&trf("Cannot save the overview pages: {0}", &[&error]));
+            self.pages.renaming = Some(renaming);
+            return;
+        }
+        self.pages.rename_refused = false;
+        self.send(
+            Request::RenameOverviewPage {
+                from: renaming.was,
+                to: now,
+            },
+            Awaiting::PageRename,
+        );
+    }
+
+    pub(super) fn page_rename_answered(&mut self, refused: bool) {
+        self.pages.rename_refused |= refused;
+    }
+
+    pub fn page_rename_waits(&self) -> bool {
+        let rename = |awaiting: &Awaiting| matches!(awaiting, Awaiting::PageRename);
+        self.awaiting.iter().any(rename)
+    }
+
+    pub fn page_rename_refused(&mut self) -> bool {
+        std::mem::take(&mut self.pages.rename_refused)
     }
 
     pub(super) fn move_page(&mut self, index: i32, by: i32) {
+        self.page_name_settled();
+        self.pages.renaming = None;
         let count = self.pages.pages.len();
         let Some(from) = usize::try_from(index).ok().filter(|from| *from < count) else {
             return;
@@ -2478,24 +2761,30 @@ impl Controller {
         else {
             return;
         };
-        let current = self.current_page();
+        let on_desktop = self.page_on_desktop();
         self.pages.requested_overview = None;
         self.pages.pages.swap(from, to);
-        let follows = if current == from {
-            to
-        } else if current == to {
-            from
-        } else {
-            current
+        let follows = |index: usize| {
+            if index == from {
+                to
+            } else if index == to {
+                from
+            } else {
+                index
+            }
         };
         if let Some(window) = self.window.upgrade() {
-            window.global::<Pages>().set_current(follows as i32);
+            let pages = window.global::<Pages>();
+            if let Ok(current) = usize::try_from(pages.get_current()) {
+                pages.set_current(follows(current) as i32);
+            }
         }
         self.save_pages();
         self.refresh_pages();
+        self.follow_desktop_page(on_desktop, |index| Some(follows(index)));
     }
 
-    fn fan_source(&self, value: &str) -> bool {
+    pub(super) fn fan_source(&self, value: &str) -> bool {
         match Source::parse(value, &self.host_sensors, &self.host_sources) {
             Some(Source::Fan(_, FanValue::Speed)) => true,
             Some(Source::Host(index)) => {
@@ -2517,13 +2806,6 @@ impl Controller {
         if matches!(element.look, Look::Fan { .. }) && !self.fan_source(value) {
             self.problem(&tr(
                 "Choose a fan speed from an OCTO, QUADRO or poweradjust 3, or a pump or fan speed from a D5 NEXT, aquastream or aquaero. For aquaero, choose a folder with a device code.",
-            ));
-            return;
-        }
-        if matches!(element.look, Look::Control { .. }) && !value.starts_with("host/input/") {
-            self.problem(&tr(
-                "A control sets an input value; choose one for it. Input values are made on the \
-                 \"Input Values\" page of the automation.",
             ));
             return;
         }
@@ -2559,28 +2841,135 @@ impl Controller {
             return;
         };
         let pages = window.global::<Pages>();
-        let view = pages.get_view();
-        (element.x, element.y) = free_place(
-            elements,
-            (element.w, element.h),
-            Area {
-                left: view.x,
-                top: view.y,
-                right: view.x + view.width,
-                bottom: view.y + view.height,
-            },
-            view.locked_width,
-            (view.page_width, view.page_height),
-        );
+        (element.x, element.y) = self.pages.place_next.take().unwrap_or_default();
         element.grid = self.pages.pages[current].grid;
-        self.pages.pages[current].elements.push(element);
-        self.pages.selection = vec![self.pages.pages[current].elements.len() - 1];
+        self.pages.pages[current].elements.push(element.clone());
+        let index = self.pages.pages[current].elements.len() - 1;
+        self.pages.selection = vec![index];
+        self.pages.settings = Some(ElementSettings {
+            index,
+            code: CodeDraft::of(&element),
+            before: element.clone(),
+            draft: Some(element),
+        });
+        self.start_code();
+        pages.set_settings_tab(0);
         self.save_pages();
         self.refresh_elements();
+        pages.set_settings_open(true);
         pages.set_added(pages.get_added().wrapping_add(1));
     }
 
+    pub(super) fn open_settings(&mut self) {
+        let current = self.current_page();
+        let [index] = self.pages.selection[..] else {
+            return;
+        };
+        let Some(element) = self.pages.pages[current].elements.get(index) else {
+            return;
+        };
+        self.pages.settings = Some(ElementSettings {
+            index,
+            code: CodeDraft::of(element),
+            before: element.clone(),
+            draft: None,
+        });
+        self.start_code();
+        self.show_settings_tab(0);
+        if let Some(window) = self.pages_global() {
+            let pages = window.global::<Pages>();
+            pages.set_settings_open(true);
+        }
+    }
+
+    pub(super) fn finish_settings(&mut self, keep: bool) {
+        if keep {
+            self.take_code();
+        }
+        let settings = self.pages.settings.take();
+        self.close_settings();
+        let Some(settings) = settings else {
+            return;
+        };
+        let element = match (keep, settings.draft) {
+            (true, Some(draft)) => Some(draft),
+            (false, None) => Some(settings.before),
+            _ => None,
+        };
+        let current = self.current_page();
+        if let Some(element) = element
+            && let Some(place) = self.pages.pages[current].elements.get_mut(settings.index)
+            && *place != element
+        {
+            *place = element;
+            self.pages.unsaved = true;
+            self.refresh_elements();
+        }
+        self.edit_finished();
+    }
+
+    fn close_settings(&mut self) {
+        self.pages.settings = None;
+        if let Some(window) = self.pages_global() {
+            window.global::<Pages>().set_settings_open(false);
+        }
+    }
+
+    fn edited_element(&self) -> Option<&Element> {
+        if let Some(draft) = self
+            .pages
+            .settings
+            .as_ref()
+            .and_then(|it| it.draft.as_ref())
+        {
+            return Some(draft);
+        }
+        let index = self.pages.selection.last()?;
+        self.pages.pages[self.current_page()].elements.get(*index)
+    }
+
+    fn store_edited(&mut self, element: Element) {
+        if let Some(draft) = self
+            .pages
+            .settings
+            .as_mut()
+            .and_then(|it| it.draft.as_mut())
+        {
+            *draft = element;
+            self.refresh_properties();
+            return;
+        }
+        let current = self.current_page();
+        let Some(place) = self
+            .pages
+            .selection
+            .last()
+            .and_then(|index| self.pages.pages[current].elements.get_mut(*index))
+        else {
+            return;
+        };
+        let bound = place.value != element.value;
+        *place = element;
+        if self.pages.settings.is_some() {
+            self.pages.unsaved = true;
+            if bound {
+                self.send_page_values();
+            }
+        } else {
+            self.save_pages();
+        }
+        self.refresh_elements();
+    }
+
+    pub(super) fn show_settings_tab(&mut self, tab: i32) {
+        if let Some(window) = self.pages_global() {
+            window.global::<Pages>().set_settings_tab(tab);
+        }
+        self.refresh_properties();
+    }
+
     pub(super) fn select(&mut self, index: i32, extend: bool) {
+        self.pages.place_next = None;
         let count = self.pages.pages[self.current_page()].elements.len();
         let index = usize::try_from(index).ok().filter(|index| *index < count);
         let selection = &mut self.pages.selection;
@@ -2595,9 +2984,6 @@ impl Controller {
                 }
             }
         }
-        if let Some(window) = self.pages_global() {
-            window.global::<Pages>().set_picking(false);
-        }
         self.refresh_elements();
     }
 
@@ -2610,10 +2996,16 @@ impl Controller {
         let Some(leading) = elements.get(lead) else {
             return;
         };
-        let mut shift = (
+        let shift = (
             leading.snapped(leading.x + dx) - leading.x,
             leading.snapped(leading.y + dy) - leading.y,
         );
+        self.shift_selected(shift);
+    }
+
+    fn shift_selected(&mut self, mut shift: (f32, f32)) {
+        let current = self.current_page();
+        let elements = &mut self.pages.pages[current].elements;
         for &index in &self.pages.selection {
             if let Some(element) = elements.get(index) {
                 shift.0 = shift.0.max(-element.x);
@@ -2733,52 +3125,35 @@ impl Controller {
     }
 
     pub(super) fn set_element_property(&mut self, key: &str, text: &str) {
-        let current = self.current_page();
-        let Some(&index) = self.pages.selection.last() else {
+        let Some(element) = self.edited_element().cloned() else {
             return;
         };
-        let used;
-        let text = if key == "uses" {
-            let element = self.pages.pages[current].elements.get(index);
-            let controls = element
-                .map(|element| self.controls_of(&element.value))
-                .unwrap_or_default();
-            let chosen = match element.map(|element| &element.look) {
-                Some(Look::Control { control, .. }) => control.as_str(),
-                _ => "",
-            };
-            used = text
-                .trim()
-                .parse::<usize>()
-                .ok()
-                .and_then(|place| place.checked_sub(1))
-                .and_then(|place| offered_controls(&controls, chosen).get(place).copied())
-                .map_or_else(String::new, |control| control.id.clone());
-            used.as_str()
-        } else {
-            text
-        };
-        let chart;
-        let text = if key == "chart" {
-            chart = text
-                .trim()
-                .parse::<usize>()
-                .ok()
-                .and_then(|place| self.data.chart_names().into_iter().nth(place));
-            match &chart {
-                Some(name) => name.as_str(),
-                None => return,
+        let chosen = text.trim().parse::<usize>().ok();
+        let text = match key {
+            "input" => {
+                let offered = self.offered_inputs(&element);
+                let Some(input) = chosen.and_then(|at| offered.into_iter().nth(at)) else {
+                    return;
+                };
+                let mut element = element;
+                if let Look::Control { control, .. } = &mut element.look {
+                    *control = input.control;
+                }
+                self.bind(element, &input.value);
+                return;
             }
-        } else {
-            text
+            "stop-add" => self
+                .chart_range_shown(&element)
+                .map_or_else(String::new, |(low, high)| format!("{low} {high}")),
+            "chart" => {
+                match chosen.and_then(|place| self.data.chart_names().into_iter().nth(place)) {
+                    Some(name) => name,
+                    None => return,
+                }
+            }
+            _ => text.to_string(),
         };
-        let conversion = self.pages.pages[current]
-            .elements
-            .get(index)
-            .and_then(|element| self.conversion_of(element));
-        let Some(element) = self.pages.pages[current].elements.get_mut(index) else {
-            return;
-        };
+        let conversion = self.conversion_of(&element);
         let mut edited = match conversion {
             Some(conversion) => element.in_shown_units(conversion),
             None => element.clone(),
@@ -2786,16 +3161,14 @@ impl Controller {
         if key == "decimals" && edited.device_units == DeviceUnits::All {
             edited.device_units = DeviceUnits::Limits;
         }
-        if set_property(&mut edited, key, text) || edited.device_units != element.device_units {
-            *element = match conversion {
-                Some(conversion) => edited.into_device_units(conversion),
-                None => edited,
-            };
+        if set_property(&mut edited, key, &text) || edited.device_units != element.device_units {
             if key == "path" {
                 self.pages.pictures.remove(text.trim());
             }
-            self.save_pages();
-            self.refresh_elements();
+            self.store_edited(match conversion {
+                Some(conversion) => edited.into_device_units(conversion),
+                None => edited,
+            });
         }
     }
 
@@ -2804,21 +3177,33 @@ impl Controller {
         self.set_element_property("path", path);
     }
 
+    fn chart_range_shown(&self, element: &Element) -> Option<(f64, f64)> {
+        let shown = self.shown_element(element);
+        let Look::Value(look) = &shown.look else {
+            return None;
+        };
+        if look.style != Style::Chart {
+            return None;
+        }
+        let history = self.readings(&element.value);
+        let visible = (usize::from(look.minutes) * 60).max(1);
+        let window = &history[history.len().saturating_sub(visible)..];
+        Some(render::chart_range(look, window))
+    }
+
     pub(super) fn bind_selected(&mut self, id: &str) {
-        let current = self.current_page();
-        let Some(&index) = self.pages.selection.last() else {
-            return;
-        };
-        let Some(element) = self.pages.pages[current].elements.get(index) else {
-            return;
-        };
+        if let Some(element) = self.edited_element().cloned() {
+            self.bind(element, id);
+        }
+    }
+
+    fn bind(&mut self, mut element: Element, id: &str) {
         if matches!(element.look, Look::Fan { .. }) && !self.fan_source(id) {
             self.problem(&tr(
                 "Choose a fan speed from an OCTO, QUADRO or poweradjust 3, or a pump or fan speed from a D5 NEXT, aquastream or aquaero. For aquaero, choose a folder with a device code.",
             ));
             return;
         }
-        let mut element = element.clone();
         let (before, after) = (
             self.conversion_of(&element),
             self.conversions.get(id).copied(),
@@ -2832,12 +3217,7 @@ impl Controller {
             }
         }
         element.value = id.to_string();
-        self.pages.pages[current].elements[index] = element;
-        if let Some(window) = self.pages_global() {
-            window.global::<Pages>().set_picking(false);
-        }
-        self.save_pages();
-        self.refresh_elements();
+        self.store_edited(element);
     }
 
     pub fn page_export(&self, selected_only: bool) -> Option<(String, String)> {
@@ -2850,7 +3230,7 @@ impl Controller {
         } else {
             page.elements.clone()
         };
-        if elements.is_empty() {
+        if elements.is_empty() && selected_only {
             return None;
         }
         let name_of = |id: &str| self.value_info(id).map(|info| info.title.clone());
@@ -2891,6 +3271,8 @@ impl Controller {
     }
 
     pub fn import_page_text(&mut self, text: &str, replace: bool) -> Result<(), String> {
+        self.page_name_settled();
+        self.pages.renaming = None;
         let trimmed = text.trim_start_matches('\u{feff}').trim_start();
         let mut grid = None;
         let (name, elements, remarks) = if trimmed.starts_with('{') {
@@ -2921,9 +3303,10 @@ impl Controller {
             grid = Some(imported.page.grid);
             (imported.page.name, imported.page.elements, Some(remarks))
         };
-        if elements.is_empty() {
+        if elements.is_empty() && !replace {
             return Err(tr("The file has no elements in it."));
         }
+        let on_desktop = self.page_on_desktop();
         let current = self.current_page();
         let page = &mut self.pages.pages[current];
         if replace {
@@ -2948,6 +3331,7 @@ impl Controller {
         }
         self.save_pages();
         self.refresh_pages();
+        self.follow_desktop_page(on_desktop, Some);
         Ok(())
     }
 
@@ -2957,7 +3341,8 @@ impl Controller {
         }
     }
 
-    pub(super) fn edit_finished(&mut self) {
+    pub fn edit_finished(&mut self) {
+        self.page_name_settled();
         if self.pages.unsaved {
             self.save_pages();
         }
@@ -2980,11 +3365,15 @@ impl Controller {
 
     pub fn page_name(&self, index: i32) -> Option<String> {
         let index = usize::try_from(index).ok()?;
-        Some(self.pages.pages.get(index)?.name.clone())
+        self.page_labels().into_iter().nth(index)
+    }
+
+    pub(super) fn page_labels(&self) -> Vec<String> {
+        self.pages.pages.labels()
     }
 
     pub fn show_page_named(&mut self, name: &str) -> bool {
-        let found = self.pages.pages.iter().position(|page| page.name == name);
+        let found = self.page_labels().iter().position(|label| label == name);
         if let Some(index) = found {
             self.show_page(index as i32);
         }
@@ -3004,23 +3393,22 @@ impl Controller {
         let Some(stored) = fs::read_to_string(&path)
             .ok()
             .and_then(|text| PagesFile::parse(&text).ok())
-            .filter(|file| !file.pages.is_empty())
         else {
             return;
         };
-        let looked_at = self
-            .pages
-            .pages
-            .get(self.current_page())
-            .map(|page| page.name.clone());
-        self.pages.pages = stored.pages;
+        let current = self.current_page();
+        let looked_at = self.page_labels().into_iter().nth(current);
+        self.pages.pages = stored.pages.into();
         self.pages.device_starters = stored.device_starters;
+        self.close_settings();
         self.pages.selection.clear();
         let index = looked_at
-            .and_then(|name| self.pages.pages.iter().position(|page| page.name == name))
-            .unwrap_or(0);
+            .and_then(|name| self.page_labels().iter().position(|label| *label == name))
+            .or_else(|| (current < self.pages.pages.len()).then_some(current));
         if let Some(window) = self.window.upgrade() {
-            window.global::<Pages>().set_current(index as i32);
+            window
+                .global::<Pages>()
+                .set_current(index.map_or(-1, |index| index as i32));
         }
         self.apply_lock();
         self.refresh_pages();
@@ -3110,36 +3498,44 @@ impl Controller {
         pages.set_selected_count(self.pages.selection.len() as i32);
         let Some(element) = element else {
             self.pages.property_model.set_vec(Vec::new());
-            pages.set_selected_kind(SharedString::new());
+            self.close_settings();
             return;
         };
-        pages.set_selected_kind(element.description().into());
-        let bound = !matches!(&element.look, Look::Drawing { node } if !node.uses_value())
+        let bound = !matches!(&element.look, Look::Drawing { node, .. } if !node.uses_value())
             && !matches!(element.look, Look::LogChart { .. });
         pages.set_selected_bound(bound);
-        let title = self.value_info(&element.value).map_or_else(
-            || {
-                if element.value.is_empty() {
-                    // i18n: stands where the value an element shows is named
-                    tr("nothing yet")
-                } else {
-                    let title = self.missing_aquaero_title(&element.value);
-                    // i18n: {0} is the name or ID of a value that nothing gives right now
-                    trf(
-                        "{0} (not there now)",
-                        &[&title.as_deref().unwrap_or(&element.value)],
-                    )
-                }
-            },
-            |info| info.title.clone(),
+        pages.set_selected_source(
+            match element.look {
+                Look::Name(_) => "name",
+                Look::Fan { .. } => "fan",
+                Look::Control { .. } => "input",
+                _ => "page",
+            }
+            .into(),
         );
-        pages.set_selected_value(title.into());
-        let rows = properties(
-            &self.shown_element(element),
+        if self.pages.settings.is_none() {
+            return;
+        }
+        let edited = self.edited_element().unwrap_or(element);
+        pages.set_selected_kind(edited.description().into());
+        let mut tabs = tabs(properties(
+            &self.shown_element(edited),
             &self.data.chart_names(),
-            &self.controls_of(&element.value),
-        );
-        sync_props(&self.pages.property_model, rows);
+            &self.offered_inputs(edited),
+        ));
+        let tab = usize::try_from(pages.get_settings_tab())
+            .unwrap_or(0)
+            .min(tabs.len() - 1);
+        pages.set_settings_tab(tab as i32);
+        let names: Vec<SharedString> = tabs.iter().map(|(name, _)| name.clone()).collect();
+        if pages.get_settings_tabs().iter().ne(names.iter().cloned()) {
+            pages.set_settings_tabs(ModelRc::new(VecModel::from(names)));
+        }
+        let is_code = |rows: &[PropRow]| rows.first().is_some_and(|row| row.key == CODE);
+        pages.set_has_code(tabs.iter().any(|(_, rows)| is_code(rows)));
+        pages.set_code_shown(is_code(&tabs[tab].1));
+        self.show_code();
+        sync_props(&self.pages.property_model, tabs.swap_remove(tab).1);
     }
 
     fn time_labels(
@@ -3302,6 +3698,11 @@ impl Controller {
                         Cap::Triangle => 2,
                     },
                     animate: look.animate,
+                    glide: (1200.0 / look.speed.max(1.0)) as i64,
+                    value_weight: i32::from(look.value_weight),
+                    unit_weight: i32::from(look.unit_weight),
+                    title_weight: i32::from(look.title_weight),
+                    range_weight: i32::from(look.range_weight),
                     value_colour: color(look.value_colour),
                     value_offset: inside(look.value_offset, look.value_size),
                     unit_size: look.unit_size,
@@ -3344,7 +3745,7 @@ impl Controller {
             Look::Value(look) => {
                 let title = look.title.as_deref().unwrap_or(name);
                 let text = number(look.decimals);
-                let visible = (usize::from(look.minutes.max(1)) * 60).min(super::HISTORY_LEN);
+                let visible = (usize::from(look.minutes) * 60).clamp(1, super::LONGEST_HISTORY);
                 let marked = look.style == Style::Gauge && look.marker;
                 let needs_history = look.style == Style::Chart || look.statistics || marked;
                 let history = if needs_history {
@@ -3395,7 +3796,7 @@ impl Controller {
                         (row.plot_x, row.plot_y, row.plot_w, row.plot_h) = plan.bar;
                         row.line = plan.lit.into();
                         row.area = plan.unlit.into();
-                        row.line_colour = color(look.line);
+                        row.line_colour = color(render::bar_colour(look, reading));
                         row.track = color(look.bar_back);
                         row.background = slint::Brush::SolidColor(color(look.background));
                     }
@@ -3456,8 +3857,7 @@ impl Controller {
                         row.plot_h = plot_h;
                         row.line_colour = color(look.line);
                         row.line_width = look.line_width;
-                        row.area_low = color(look.area[0]);
-                        row.area_high = color(look.area[usize::from(look.area_blend)]);
+                        row.area_fill = upwards(&render::chart_fill(look, (plan.low, plan.high)));
                         row.axis_colour = color(look.axis);
                         row.x_axis = look.x_axis;
                         row.y_axis = look.y_axis;
@@ -3491,7 +3891,7 @@ impl Controller {
                 drawn.row.kind = 9;
                 drawn.prims = self.log_chart_prims(chart, w, h, *background);
             }
-            Look::Drawing { node } => {
+            Look::Drawing { node, .. } => {
                 let bound = Bound {
                     name,
                     value: reading,
@@ -3521,6 +3921,8 @@ impl Controller {
                     (None, Handle::Switch) => 12,
                 };
                 row.title = match (face.show_name, label.is_empty(), used) {
+                    // i18n: stands on a control of an overview page until an input value is chosen for it
+                    _ if element.value.is_empty() => tr("No input value chosen").into(),
                     (false, _, _) => SharedString::new(),
                     (true, false, _) => label.as_str().into(),
                     (true, true, Some(used)) if used.kind.presses() => used.name.as_str().into(),
@@ -3543,6 +3945,7 @@ impl Controller {
                 row.icon_size = face.icon_size;
                 row.colour = color(face.colour);
                 row.size = face.size;
+                row.weight = i32::from(face.weight);
                 row.background = slint::Brush::SolidColor(color(crate::pages::model::TILE));
                 let (low, high, step) = self.input_range(&element.value);
                 row.control_low = (low * 100.0).round() as i32;
@@ -3637,6 +4040,43 @@ impl Controller {
                 colour,
             },
         );
+    }
+
+    pub(super) fn longest_look_back(&self) -> usize {
+        let minutes = self.pages.pages.iter().flat_map(|page| &page.elements);
+        minutes
+            .chain(self.pages.settings.iter().map(|settings| &settings.before))
+            .filter_map(|element| match &element.look {
+                Look::Value(look) => Some(usize::from(look.minutes) * 60),
+                _ => None,
+            })
+            .max()
+            .unwrap_or(0)
+    }
+
+    fn offered_inputs(&self, element: &Element) -> Vec<OfferedInput> {
+        let used = match &element.look {
+            Look::Control { control, .. } => control.as_str(),
+            _ => return Vec::new(),
+        };
+        let mut offered = Vec::new();
+        for input in &self.play.inputs {
+            let value = format!("host/input/{}", input.id);
+            offered.push(OfferedInput {
+                value: value.clone(),
+                control: String::new(),
+                // i18n: an input value on an overview page with a control chosen there; {0} is its name
+                name: trf("{0} - a control of its own", &[&input.name]),
+            });
+            for control in offered_controls(&input.controls, used) {
+                offered.push(OfferedInput {
+                    value: value.clone(),
+                    control: control.id.clone(),
+                    name: format!("{} - {}", input.name, control.name),
+                });
+            }
+        }
+        offered
     }
 
     fn controls_of(&self, value: &str) -> Vec<InputControl> {

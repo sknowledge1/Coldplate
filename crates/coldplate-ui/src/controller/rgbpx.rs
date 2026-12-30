@@ -803,6 +803,7 @@ impl Controller {
             let octo = window.global::<Octo>();
             octo.set_screen_sharing(self.sharing_screen);
             octo.set_screen_area(ModelRc::default());
+            octo.set_led_parts_open(false);
         }
         let Some(controller) = self.rgbpx.selected else {
             sync_props(&self.rgbpx.settings, Vec::new());
@@ -901,7 +902,15 @@ impl Controller {
             ));
         }
         let (mut main, mut side) = (Vec::new(), Vec::new());
-        effect_rows(&record, effect, random, &mut main);
+        let waiting = effect == Effect::ColourSwitch && i32::from(record.source) == LED_SOURCE_NONE;
+        if let Some(window) = self.window.upgrade() {
+            window
+                .global::<Octo>()
+                .set_led_parts_open(effect == Effect::ColourSwitch && !waiting);
+        }
+        if !waiting {
+            effect_rows(&record, effect, random, &mut main);
+        }
         if effect != Effect::ColourSwitch
             && i32::from(record.source) != LED_SOURCE_NONE
             && record.flag(FLAG_SPEED_BY_SOURCE)

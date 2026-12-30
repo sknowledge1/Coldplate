@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.11.0"
+version = "0.11.1"
 edition = "2024"
 rust-version = "1.95"
 license = "GPL-3.0-or-later"
@@ -40,4 +40,7 @@ overflow-checks = false
 debug = "line-tables-only"
 
 [profile.dev.package.coldplate-views]
+debug = false
+
+[profile.dev.package.coldplate-view-parts]
 debug = false

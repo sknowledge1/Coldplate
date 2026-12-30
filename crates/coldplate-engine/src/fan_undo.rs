@@ -11,7 +11,7 @@ pub struct FanUndo {
     profile: i32,
     changes: Vec<Difference>,
     at: Instant,
-    automatic_scale: Option<String>,
+    automatic_scales: Vec<(Fan, String)>,
 }
 
 impl FanUndo {
@@ -22,7 +22,7 @@ impl FanUndo {
         at: Instant,
     ) -> Option<Self> {
         let mut changes = before.differences(now);
-        let mut automatic_scale = None;
+        let mut automatic_scales = Vec::new();
         let on_fan_pages = |change: &Difference| {
             fan_of(change.setting).is_some() && !matches!(change.setting, Setting::FanSpeedAlarm(_))
         };
@@ -37,32 +37,57 @@ impl FanUndo {
                     .iter()
                     .all(|was| of(was.setting).is_some_and(|change| change.to == was.from));
             if undone {
-                return None;
+                return (!last.automatic_scales.is_empty()).then(|| Self {
+                    changes: Vec::new(),
+                    ..last
+                });
             }
-            let same = last.changes.iter().any(|was| of(was.setting).is_some());
+            let scales = last.automatic_scales.iter();
+            let same = last
+                .changes
+                .iter()
+                .map(|was| was.setting)
+                .chain(scales.map(|&(fan, _)| Setting::ChartMaximumSpeed(fan)))
+                .any(|setting| of(setting).is_some());
             if same && at.duration_since(last.at) < ONE_CHANGE {
                 let mut first = before.clone();
                 for (setting, value) in last.first() {
                     first.set(setting, value).ok()?;
                 }
                 changes = first.differences(now);
-                automatic_scale = last.automatic_scale;
+                automatic_scales = last.automatic_scales;
             }
         }
-        (!changes.is_empty()).then(|| Self {
+        (!changes.is_empty() || !automatic_scales.is_empty()).then(|| Self {
             profile: now.get(Setting::ActiveProfile),
             changes,
             at,
-            automatic_scale,
+            automatic_scales,
         })
     }
 
-    pub fn ended_automatic_scale(&mut self, key: String) {
-        self.automatic_scale = Some(key);
+    pub fn ended_automatic_scales(
+        step: Option<Self>,
+        now: &Settings,
+        at: Instant,
+        scales: Vec<(Fan, String)>,
+    ) -> Self {
+        let mut step = step.unwrap_or_else(|| Self {
+            profile: now.get(Setting::ActiveProfile),
+            changes: Vec::new(),
+            at,
+            automatic_scales: Vec::new(),
+        });
+        for scale in scales {
+            if !step.automatic_scales.contains(&scale) {
+                step.automatic_scales.push(scale);
+            }
+        }
+        step
     }
 
-    pub fn automatic_scale(&self) -> Option<&str> {
-        self.automatic_scale.as_deref()
+    pub fn automatic_scales(&self) -> impl Iterator<Item = &str> {
+        self.automatic_scales.iter().map(|(_, key)| key.as_str())
     }
 
     fn holds(&self, settings: &Settings) -> bool {
@@ -90,10 +115,9 @@ impl FanUndo {
     }
 
     pub fn offered(&self, settings: &Settings, fan: Fan) -> bool {
-        self.changes
-            .iter()
-            .any(|change| fan_of(change.setting) == Some(fan))
-            && self.back(settings).is_some()
+        let changed = self.changes.iter().filter_map(|c| fan_of(c.setting));
+        let scaled = self.automatic_scales.iter().map(|&(scaled, _)| scaled);
+        changed.chain(scaled).any(|touched| touched == fan) && self.back(settings).is_some()
     }
 }
 
@@ -133,10 +157,10 @@ mod tests {
         let later = soon + ONE_CHANGE;
 
         let step = FanUndo::after(None, &start, &half, at);
-        let mut step = step.unwrap();
-        step.ended_automatic_scale("scale".to_string());
+        let scales = vec![(fan, "scale".to_string())];
+        let step = FanUndo::ended_automatic_scales(step, &half, at, scales);
         let step = FanUndo::after(Some(step), &half, &more, soon).unwrap();
-        assert_eq!(step.automatic_scale(), Some("scale"));
+        assert!(step.automatic_scales().eq(["scale"]));
         assert_eq!(step.first(), [(power, start.get(power))]);
         assert!(step.offered(&more, fan));
         assert!(!step.offered(&more, Fan::from_number(4).unwrap()));
@@ -145,9 +169,39 @@ mod tests {
         assert!(!step.offered(&other_profile, fan));
 
         let step = FanUndo::after(Some(step), &more, &most, later).unwrap();
-        assert_eq!(step.automatic_scale(), None, "a later change keeps Manual");
+        assert!(
+            step.automatic_scales().next().is_none(),
+            "a later change keeps Manual"
+        );
         assert_eq!(step.first(), [(power, 6200)]);
         assert!(FanUndo::after(Some(step), &most, &more, later + ONE_CHANGE).is_none());
+    }
+
+    #[test]
+    fn an_ended_automatic_scale_alone_can_be_undone() {
+        let [three, four] = [3, 4].map(|number| Fan::from_number(number).unwrap());
+        let start = blank();
+        let scales = vec![(three, "scale".to_string())];
+        let step = FanUndo::ended_automatic_scales(None, &start, Instant::now(), scales);
+        assert!(step.offered(&start, three));
+        assert!(!step.offered(&start, four));
+        assert_eq!(step.back(&start), Some(Vec::new()));
+        assert!(step.automatic_scales().eq(["scale"]));
+
+        let top = Setting::ChartMaximumSpeed(three);
+        let mut stepped = start.clone();
+        stepped.set(top, 2100).unwrap();
+        let step = FanUndo::after(Some(step), &start, &stepped, Instant::now()).unwrap();
+        assert_eq!(step.back(&stepped), Some(vec![(top, start.get(top))]));
+        assert!(step.automatic_scales().eq(["scale"]), "one quick change");
+
+        let step = FanUndo::after(Some(step), &stepped, &start, Instant::now()).unwrap();
+        assert!(
+            step.offered(&start, three),
+            "the speed is back, not the scale"
+        );
+        assert_eq!(step.back(&start), Some(Vec::new()));
+        assert!(step.automatic_scales().eq(["scale"]));
     }
 
     #[test]

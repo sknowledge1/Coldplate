@@ -19,12 +19,25 @@ pub fn heading_row(label: &str) -> PropRow {
     }
 }
 
-pub fn marked_heading_row(label: &str, holds: bool) -> PropRow {
+const TAB: &str = "tab";
+
+pub fn tab_row(label: &str) -> PropRow {
     PropRow {
-        on: true,
-        choice: i32::from(holds),
+        key: TAB.into(),
         ..heading_row(label)
     }
+}
+
+pub fn tabs(rows: Vec<PropRow>) -> Vec<(SharedString, Vec<PropRow>)> {
+    let mut tabs: Vec<(SharedString, Vec<PropRow>)> = Vec::new();
+    for row in rows {
+        if row.key == TAB {
+            tabs.push((row.label, Vec::new()));
+        } else if let Some((_, rows)) = tabs.last_mut() {
+            rows.push(row);
+        }
+    }
+    tabs
 }
 
 pub fn number_row(
@@ -93,10 +106,9 @@ pub fn decimal_row(key: &str, label: &str, value: f64, places: usize) -> PropRow
     }
 }
 
-pub fn slid_row(row: PropRow, most: i32) -> PropRow {
+pub fn with_slider(row: PropRow, most: f64) -> PropRow {
     PropRow {
-        on: true,
-        choice: most,
+        slider: (most * f64::from(row.scale)).round() as i32,
         ..row
     }
 }
@@ -114,6 +126,42 @@ pub fn source_row(key: &str, name: &str, place: &str, missing: bool, removable: 
         on: missing,
         refuse: !removable,
         ..text_row(key, name, place)
+    }
+}
+
+pub fn read_row(key: &str, name: &str, place: &str, reading: Option<String>) -> PropRow {
+    PropRow {
+        help: reading.as_deref().unwrap_or_default().into(),
+        ..source_row(key, name, place, reading.is_none(), false)
+    }
+}
+
+pub fn add_row(key: &str, label: &str, button: &str, opens: &str) -> PropRow {
+    PropRow {
+        kind: 19,
+        help: opens.into(),
+        ..text_row(key, label, button)
+    }
+}
+
+pub fn clock_row(key: &str, label: &str, seconds: u32) -> PropRow {
+    let (hours, minutes) = (seconds / 3600, seconds / 60 % 60);
+    PropRow {
+        kind: 20,
+        number: seconds as i32,
+        ..text_row(
+            key,
+            label,
+            &format!("{hours:02}:{minutes:02}:{:02}", seconds % 60),
+        )
+    }
+}
+
+pub fn days_row(key: &str, label: &str, names: &[&str], days: u8) -> PropRow {
+    PropRow {
+        kind: 21,
+        number: i32::from(days),
+        ..choice_row(key, label, names, 0)
     }
 }
 
@@ -136,6 +184,21 @@ pub fn chart_row(label: &str, commands: &str) -> PropRow {
     PropRow {
         kind: 18,
         ..text_row("", label, commands)
+    }
+}
+
+pub fn drawn_picker_row(
+    key: &str,
+    label: &str,
+    among: &[&str],
+    drawings: &[&str],
+    choice: usize,
+) -> PropRow {
+    PropRow {
+        kind: 8,
+        on: true,
+        details: choices(drawings),
+        ..choice_row(key, label, among, choice)
     }
 }
 
@@ -174,6 +237,14 @@ pub fn text_row(key: &str, label: &str, text: &str) -> PropRow {
         kind: 2,
         text: text.into(),
         ..PropRow::default()
+    }
+}
+
+/// A text with a button beside it, which reports `key` with `-pick` added.
+pub fn picked_row(key: &str, label: &str, text: &str, button: &str) -> PropRow {
+    PropRow {
+        details: choices(&[button]),
+        ..text_row(key, label, text)
     }
 }
 
@@ -286,7 +357,7 @@ pub fn value_row(key: &str, label: &str, name: &str) -> PropRow {
 pub fn linked_row(key: &str, label: &str, source: (String, bool), remove: &str) -> PropRow {
     let (path, missing) = source;
     PropRow {
-        kind: 19,
+        kind: 22,
         on: missing,
         choices: choices(&[remove]),
         ..value_row(key, label, &path)
@@ -300,28 +371,70 @@ pub fn long_text_row(key: &str, label: &str, text: &str) -> PropRow {
     }
 }
 
+const ICONS_ACROSS: usize = 6;
+
+/// The cells of the icon panel. The first takes the icon away, each group
+/// starts a row, and `None` fills up the last row of a group.
+fn icon_cells() -> Vec<Option<&'static str>> {
+    let mut cells = vec![Some("")];
+    for group in icons::GROUPS {
+        cells.extend(group.iter().copied().map(Some));
+        cells.resize(cells.len().next_multiple_of(ICONS_ACROSS), None);
+    }
+    cells
+}
+
+pub fn icon_panel() -> (Vec<SharedString>, Vec<i32>) {
+    let cells = icon_cells();
+    let outlines = cells.iter().map(|name| match name {
+        None | Some("") => SharedString::new(),
+        Some(name) => icons::commands(name).into(),
+    });
+    let mut row = 0;
+    let mut lines = Vec::new();
+    for (index, group) in icons::GROUPS.iter().enumerate() {
+        if index > 0 {
+            lines.push(row as i32);
+        }
+        row += (group.len() + usize::from(index == 0)).div_ceil(ICONS_ACROSS);
+    }
+    (outlines.collect(), lines)
+}
+
+/// For each cell the nearest one with an icon at or before it, and at or after it.
+pub fn icon_steps(cells: &[SharedString]) -> (Vec<i32>, Vec<i32>) {
+    let filled = |place: &usize| *place == 0 || !cells[*place].is_empty();
+    let near = |found: Option<usize>, place: usize| found.unwrap_or(place) as i32;
+    (0..cells.len())
+        .map(|place| {
+            (
+                near((0..=place).rev().find(filled), place),
+                near((place..cells.len()).find(filled), place),
+            )
+        })
+        .unzip()
+}
+
 pub fn icon_row(key: &str, label: &str, name: &str) -> PropRow {
-    let mut outlines = vec![""];
-    outlines.extend(icons::names().map(icons::commands));
-    let choice = icons::names()
-        .position(|known| known == name)
-        .map_or(0, |place| place + 1);
+    let place = icon_cells().iter().position(|known| *known == Some(name));
+    let text = if name.is_empty() {
+        ""
+    } else {
+        icons::commands(name)
+    };
     PropRow {
         key: key.into(),
         label: label.into(),
         kind: 11,
-        choices: choices(&outlines),
-        choice: choice as i32,
-        text: outlines[choice].into(),
+        choice: place.map_or(-1, |place| place as i32),
+        text: text.into(),
         ..PropRow::default()
     }
 }
 
 pub fn icon_chosen(text: &str) -> Option<String> {
-    match text.trim().parse::<usize>().ok()? {
-        0 => Some(String::new()),
-        place => icons::names().nth(place - 1).map(str::to_string),
-    }
+    let place = text.trim().parse::<usize>().ok()?;
+    icon_cells().get(place)?.map(str::to_string)
 }
 
 pub fn same(a: &PropRow, b: &PropRow) -> bool {

@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::io;
 use std::rc::Rc;
 use std::sync::RwLockReadGuard;
 use std::time::Duration;
@@ -9,7 +10,7 @@ use coldplate_ipc::graph::{Block, Graph, Input, Kind, Missing};
 use coldplate_ipc::octo::{Change, Review};
 use coldplate_ipc::{
     Category, ChangedNotice, ExportFormat, FanOverride, InputControl, MailAccount, MqttAccount,
-    OutputAction, Power, Request, RestartChoice, SensorScaling, SoundSource,
+    OutputAction, PROTOCOL, Power, Request, RestartChoice, SensorScaling, SoundSource,
 };
 use coldplate_proto::checksum::seal_report;
 use coldplate_proto::octo::{
@@ -36,12 +37,15 @@ mod copies;
 mod feeds;
 mod firmware;
 mod holds;
+mod layouts;
 mod loops;
+mod older_window;
 mod overrides;
 mod poweradjust;
 mod quieter;
 mod recovery;
 mod removal;
+mod renamed_page;
 mod requests;
 mod restarts;
 mod sampling;
@@ -168,6 +172,7 @@ struct FakePort {
     fail_names: bool,
     lose_names_reply: bool,
     unplug_after_settings: bool,
+    opened: Option<(u32, u32)>,
     statuses: VecDeque<Status>,
     echo: Option<Status>,
 }
@@ -209,6 +214,7 @@ impl FakePort {
             fail_names: false,
             lose_names_reply: false,
             unplug_after_settings: false,
+            opened: None,
             statuses: VecDeque::new(),
             echo: None,
         }
@@ -223,6 +229,10 @@ fn clock_refusal() -> DeviceError {
 }
 
 impl Port for FakePort {
+    fn opened_at(&self) -> Option<(u32, u32)> {
+        self.opened
+    }
+
     fn read_settings(&mut self) -> Result<Settings, DeviceError> {
         if self.fail_reads {
             return Err(DeviceError::Io(io::Error::other("the read failed")));
@@ -550,6 +560,23 @@ fn backup(f: &Fixture) -> (Settings, Names) {
     (settings, names)
 }
 
+fn put_back_shown(f: &Fixture, profile: u8) -> Request {
+    let notice = f.session.changed_notice().cloned();
+    Request::SwitchProfile {
+        profile,
+        alarm_now: false,
+        put_back: notice.map(|notice| coldplate_ipc::ShownNotice {
+            serial: octo().serial,
+            notice,
+        }),
+    }
+}
+
+fn last_settings(f: &mut Fixture, settings: &Settings) {
+    let device = f.session.device.as_mut().unwrap();
+    device.last.keep(settings).unwrap();
+}
+
 fn switch_to(f: &mut Fixture, profile: u8) {
     let outcome = handle(
         f,
@@ -663,6 +690,7 @@ fn shutting_down(name: &str, graph: Graph) -> OutputAction {
         action: Action::Computer {
             what: Power::ShutDown,
         },
+        message: String::new(),
         category: Category::Information,
         delay: 0,
         limit: 0,

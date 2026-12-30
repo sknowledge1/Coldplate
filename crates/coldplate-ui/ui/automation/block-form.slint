@@ -1,8 +1,10 @@
 import { Theme } from "../theme.slint";
-import { FocusRing, ListKeys, SelectableText } from "../widgets.slint";
+import { SelectableText } from "../widgets.slint";
 import { PropList } from "../props.slint";
 import { Play } from "../state.slint";
 import { SidePanel } from "../side-panel.slint";
+import { ProgramPanel } from "program-panel.slint";
+import { UnitPanel } from "unit-panel.slint";
 import { SourcePanel } from "../source-panel.slint";
 
 export component BlockForm inherits SidePanel {
@@ -11,6 +13,7 @@ export component BlockForm inherits SidePanel {
     title: @tr("Settings");
     // i18n: a screen reader's name for the tick that keeps the changes made in a panel
     keep-label: @tr("Keep the Changes");
+    keep-ready: Play.form-ready;
     remove-label: Play.form-kind == 1 ? @tr("Delete the Virtual Sensor") : Play.form-kind == 2 ? @tr("Delete the Output Action") : "";
     back => { Play.leave-form(); }
     keep => { Play.keep-form(); }
@@ -76,52 +79,24 @@ export component BlockForm inherits SidePanel {
                 height: root.height;
                 close-policy: no-auto-close;
                 forward-focus: program-panel;
-                program-panel := SidePanel {
+                program-panel := ProgramPanel {
                     room: root.room;
-                    // i18n: the heading of a list of the programs that run now
-                    title: @tr("Choose a Program");
+                    chosen(program) => { Play.set-block-setting("process", program); }
                     back => { programs.close(); }
-                    Rectangle {
-                        vertical-stretch: 1;
-                        accessible-role: list;
-                        accessible-label: program-panel.title;
-                        accessible-delegate-focus: Math.max(0, program-keys.cursor);
-                        function pick(index: int) {
-                            Play.set-block-setting("process", Play.programs[index]);
-                            programs.close();
-                        }
-                        program-list := Flickable {
-                            interactive: false;
-                            content-height: Play.programs.length * 26px;
-                            for program[index] in Play.programs: Rectangle {
-                                y: index * 26px;
-                                height: 26px;
-                                background: program-touch.has-hover ? Theme.row-hover : transparent;
-                                accessible-role: list-item;
-                                accessible-label: program;
-                                accessible-action-default => { pick(index); }
-                                Text {
-                                    x: 14px;
-                                    width: parent.width - 28px;
-                                    text: program;
-                                    font-size: 12px;
-                                    color: Theme.text;
-                                    vertical-alignment: center;
-                                    overflow: elide;
-                                    accessible-role: none;
-                                }
-                                program-touch := TouchArea { clicked => { pick(index); } }
-                                if program-keys.keyboard && index == program-keys.cursor: FocusRing { gap: -2px; }
-                            }
-                        }
-                        program-keys := ListKeys {
-                            count: Play.programs.length;
-                            row-height: 26px;
-                            view-height: program-list.height;
-                            viewport-y <=> program-list.content-y;
-                            chosen(index) => { pick(index); }
-                        }
-                    }
+                }
+            }
+
+            units := PopupWindow {
+                x: root.absolute-position.x - line.absolute-position.x;
+                y: root.absolute-position.y - line.absolute-position.y;
+                width: root.width;
+                height: root.height;
+                close-policy: no-auto-close;
+                forward-focus: unit-panel;
+                unit-panel := UnitPanel {
+                    room: root.room;
+                    chosen(unit) => { Play.set-block-setting("unit", unit); }
+                    back => { units.close(); }
                 }
             }
         }
@@ -136,6 +111,11 @@ export component BlockForm inherits SidePanel {
                 } else if key == "process-pick" {
                     Play.list-programs();
                     programs.show();
+                } else if key == "unit-pick" {
+                    Play.list-units();
+                    units.show();
+                } else if key == "command-pick" {
+                    Play.choose-program();
                 } else {
                     Play.set-block-setting(key, value);
                 }

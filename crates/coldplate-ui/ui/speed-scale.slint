@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Button, SelectableText } from "widgets.slint";
+import { Button, HelpButton, NumberField, SelectableText, Toggle } from "widgets.slint";
 import { Picker } from "props.slint";
 import { App, SpeedDisplay } from "state.slint";
 
@@ -8,7 +8,7 @@ component Label inherits SelectableText {
     vertical-alignment: center;
 }
 
-export component SpeedPeak inherits HorizontalLayout {
+component SpeedPeak inherits HorizontalLayout {
     in property <SpeedDisplay> scale;
     spacing: 12px;
     alignment: start;
@@ -26,14 +26,13 @@ export component SpeedPeak inherits HorizontalLayout {
 
 export component SpeedScaleRow inherits HorizontalLayout {
     in property <SpeedDisplay> scale;
-    in property <bool> recent;
     spacing: 12px;
     alignment: start;
     Label { text: @tr("Speed scale"); }
     Picker {
         label: @tr("Speed scale");
-        width: root.recent ? 162px : 128px;
-        choices: [@tr("Automatic"), root.recent ? @tr("Recent readings") : @tr("Manual")];
+        width: 162px;
+        choices: [@tr("Automatic"), @tr("Recent readings")];
         choice: root.scale.automatic ? 0 : 1;
         chosen(index) => { App.set-speed-scale(root.scale.key, index == 0); }
     }
@@ -42,4 +41,61 @@ export component SpeedScaleRow inherits HorizontalLayout {
         font-weight: 600;
     }
     SpeedPeak { scale: root.scale; }
+}
+
+export component SpeedTop inherits VerticalLayout {
+    in property <SpeedDisplay> scale;
+    in property <int> saved;
+    in property <int> scope;
+    in property <bool> enabled: true;
+    in property <int> minimum;
+    in property <int> maximum;
+    property <bool> learning: root.scale.key != "" && root.scale.automatic;
+    callback edited(value: int);
+
+    spacing: 10px;
+    HorizontalLayout {
+        alignment: start;
+        spacing: 15px;
+        height: 25px;
+        HorizontalLayout {
+            spacing: 6px;
+            Label { text: @tr("Maximum fan speed for bar graph and chart"); }
+            VerticalLayout {
+                alignment: center;
+                HelpButton {
+                    label: @tr("Maximum fan speed for bar graph and chart");
+                    // i18n: about the end of a fan's speed bar and chart; "Automatic" is the switch beside it
+                    text: @tr("The end of the speed bar and chart. With Automatic on, it follows the highest sustained speed. A number entered here switches Automatic off. It does not limit the fan.");
+                }
+            }
+        }
+        NumberField {
+            width: 70px;
+            scope: root.scope;
+            label: @tr("Maximum fan speed for bar graph and chart");
+            unit: "rpm";
+            enabled: root.enabled;
+            refuse-outside: true;
+            takes-same: root.learning;
+            value: root.learning ? root.scale.top : root.saved;
+            minimum: root.minimum;
+            maximum: root.maximum;
+            step: 100;
+            edited(value) => { root.edited(value); }
+        }
+        Label { text: "rpm"; }
+        if root.scale.key != "": VerticalLayout {
+            alignment: center;
+            Toggle {
+                text: @tr("Automatic");
+                on: root.scale.automatic;
+                toggled(on) => { App.set-speed-scale(root.scale.key, on); }
+            }
+        }
+    }
+    if root.learning: SpeedPeak {
+        height: 25px;
+        scale: root.scale;
+    }
 }

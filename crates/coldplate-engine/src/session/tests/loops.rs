@@ -31,6 +31,7 @@ fn echo(sources: &[&str]) -> Request {
     out.inputs = vec![Input::From { from: 10 }];
     blocks.extend([most, out]);
     Request::SetVirtualSensors {
+        protocol: PROTOCOL,
         sensors: vec![VirtualSensor {
             id: "echo".into(),
             name: "Echo".into(),

@@ -1,5 +1,7 @@
 use super::*;
+mod early;
 mod edited;
+mod last;
 mod rechecked;
 
 fn sample_change(f: &mut Fixture, time: u64, report: &[u8]) -> Vec<Event> {
@@ -67,14 +69,8 @@ fn a_device_that_started_again_with_other_settings_than_its_profile_is_asked_abo
     assert_eq!(notice_in(&events), None);
     assert_eq!(f.done.borrow().len(), 1);
 
-    let outcome = handle(
-        &mut f,
-        Request::SwitchProfile {
-            profile: 1,
-            alarm_now: false,
-            put_back: None,
-        },
-    );
+    let answer = put_back_shown(&f, 1);
+    let outcome = handle(&mut f, answer);
     assert_eq!(outcome.reply, [Event::Done]);
     assert_eq!(notice_in(&outcome.broadcast), Some(None));
     assert_eq!(f.port.settings.get(Setting::PowerPreset(pump())), 3000);
@@ -157,7 +153,7 @@ fn a_restart_puts_no_profile_back_when_the_choice_is_nothing() {
 }
 
 #[test]
-fn the_next_start_replaces_kept_settings_unless_they_are_saved_into_the_profile() {
+fn the_next_start_does_not_replace_settings_the_user_kept() {
     for saved in [false, true] {
         let mut f = fixture();
         let stored = f.port.settings.clone();
@@ -187,8 +183,11 @@ fn the_next_start_replaces_kept_settings_unless_they_are_saved_into_the_profile(
         let mut again = after_restart();
         again[0x1b] += 1;
         sample_change(&mut f, 5, &again);
-        let expected = if saved { &kept } else { &stored };
-        assert_eq!(&f.port.settings, expected, "saved {saved}");
+        assert_eq!(f.port.settings, kept, "saved {saved}");
+        f.port.settings = stored;
+        again[0x1b] += 1;
+        sample_change(&mut f, 8, &again);
+        assert_eq!(f.port.settings, kept, "saved {saved}");
     }
 }
 
@@ -198,64 +197,23 @@ fn stored(f: &Fixture, profile: u8) -> Settings {
 }
 
 #[test]
-fn a_change_goes_into_the_active_profile_only_while_the_device_holds_it() {
-    let mut f = fixture();
-    let fan8 = Setting::PowerPreset(Fan::from_number(8).unwrap());
-    sample_report(&mut f, 1, &before_restart());
-    handle(&mut f, set("fan8.power", 500));
-    let in_2 = stored(&f, 2);
-    assert_eq!(stored(&f, 1).get(fan8), 500);
-    assert_eq!(in_2.get(fan8), 0);
-
-    handle(&mut f, set("profile", 3));
-    assert_eq!(stored(&f, 1).get(fan8), 500);
-    assert_eq!(stored(&f, 3).get(fan8), 0);
-    handle(&mut f, set("fan8.power", 600));
-    assert_eq!(
-        stored(&f, 3).get(fan8),
-        0,
-        "profile 3 was not on the device"
-    );
-
-    handle(
-        &mut f,
-        Request::SwitchProfile {
-            profile: 2,
-            alarm_now: false,
-            put_back: None,
-        },
-    );
-    f.session.save_now(&mut f.port).unwrap();
-    assert_eq!(f.port.log.last().unwrap(), "save");
-    assert_eq!(stored(&f, 2), in_2);
-    let mut theirs = f.port.settings.clone();
-    theirs.set(Setting::PowerPreset(pump()), 2000).unwrap();
-    f.port.settings = theirs.clone();
-    sample_change(
-        &mut f,
-        2,
-        &later(&before_restart(), 2, Some(theirs.checksum())),
-    );
-    handle(&mut f, set("fan8.power", 700));
-    assert_eq!(fan8_power(&f.port), 700);
-    assert_eq!(stored(&f, 2), in_2, "settings from elsewhere stay out");
-}
-
-#[test]
-fn an_import_goes_into_the_active_profile_and_a_forgotten_alarm_stays_on_in_it() {
+fn changes_and_imports_leave_every_stored_profile_alone() {
     let mut f = fan8_alarm_raised_earlier();
+    let all = |f: &Fixture| [1, 2, 3, 4].map(|profile| stored(f, profile));
+    let before = all(&f);
     let (settings, names) = backup(&f);
     let request = import(&f, &settings, Some(&names));
     assert_eq!(handle(&mut f, request).reply, [Event::Done]);
-    assert_eq!(stored(&f, 1), settings);
-
     let start = f.start;
     forget_fan8(&mut f, false, start);
-    assert_eq!(alarm_flags(&f.port), [0x00, 0x00]);
-    assert_eq!(stored(&f, 1), settings);
     handle(&mut f, set("fan8.power", 900));
-    assert_eq!(alarm_flags(&f.port), [0x00, 0x80]);
+    f.session.save_now(&mut f.port).unwrap();
+    assert_eq!(f.port.log.last().unwrap(), "save");
+    assert_eq!(all(&f), before);
+
+    handle(&mut f, Request::SaveProfile { profile: 1 });
     assert_eq!(stored(&f, 1), f.port.settings);
+    assert_eq!(all(&f)[1..], before[1..]);
 }
 
 #[test]
@@ -561,14 +519,8 @@ fn a_restart_before_the_save_drops_it_and_the_restart_answer_is_written() {
         .unwrap();
     assert!(events.is_empty(), "{events:?}");
     assert!(f.port.log.is_empty(), "{:?}", f.port.log);
-    let outcome = handle(
-        &mut f,
-        Request::SwitchProfile {
-            profile: 1,
-            alarm_now: false,
-            put_back: None,
-        },
-    );
+    let request = put_back_shown(&f, 1);
+    let outcome = handle(&mut f, request);
     assert_eq!(outcome.reply, [Event::Done]);
     assert_eq!(f.port.settings.get(Setting::PowerPreset(pump())), 3000);
 }

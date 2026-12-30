@@ -2,24 +2,73 @@ use std::path::PathBuf;
 
 use coldplate_ipc::Request;
 use coldplate_ipc::i18n::tr;
-use coldplate_ipc::logfile::{CsvColumn, CsvTime};
+use coldplate_ipc::logfile::{CsvColumn, CsvTime, Layout};
 use slint::ComponentHandle as _;
 
-use super::{
-    Awaiting, Controller, Data, PropRow, buttons_row, heading_row, moment_of, moment_text,
-    note_row, now, picker_row, switch_row, text_row,
-};
+use super::super::props::{buttons_row, heading_row, note_row, picker_row, switch_row, text_row};
+use super::{Awaiting, Controller, Data, PropRow, moment_of, moment_text, now};
 
-#[derive(Default)]
 pub(super) struct CsvSettings {
     pub available: bool,
     pub log: Option<String>,
     pub time: CsvTime,
+    /// How the two exports of the Analysis page are laid out.
+    pub layout: Layout,
     ids: bool,
     range: Option<(String, String)>,
 }
 
+impl Default for CsvSettings {
+    fn default() -> Self {
+        Self {
+            available: false,
+            log: None,
+            time: CsvTime::default(),
+            layout: Layout::Windows,
+            ids: false,
+            range: None,
+        }
+    }
+}
+
+/// The choice between the two layouts of a file.
+pub(super) fn layouts() -> [(Layout, String); 2] {
+    [
+        // i18n: a file is laid out as the manufacturer's Windows software writes it
+        (Layout::Windows, tr("Like the Windows software")),
+        (Layout::Coldplate, "Coldplate".to_string()),
+    ]
+}
+
+pub(super) fn layout_place(layout: Layout) -> usize {
+    layouts()
+        .iter()
+        .position(|(one, _)| *one == layout)
+        .unwrap_or(0)
+}
+
+pub(super) fn layout_at(text: &str) -> Option<Layout> {
+    let place = text.parse::<usize>().ok()?;
+    layouts().get(place).map(|(layout, _)| *layout)
+}
+
 impl CsvSettings {
+    /// The rows of the chart setup.
+    pub(super) fn file_rows(&self) -> Vec<PropRow> {
+        let names = layouts().map(|(_, name)| name);
+        let mut rows = vec![picker_row(
+            "file-layout",
+            // i18n: how the columns, names and times of an exported file are written
+            &tr("File layout"),
+            &names.each_ref().map(String::as_str),
+            layout_place(self.layout),
+        )];
+        if self.layout.is_own() {
+            rows.push(self.time_row());
+        }
+        rows
+    }
+
     pub(super) fn is_open_for(&self, log: &str) -> bool {
         self.available && self.log.as_deref() == Some(log)
     }
@@ -61,6 +110,13 @@ impl CsvSettings {
 }
 
 impl Controller {
+    pub(super) fn set_file_layout(&mut self, text: &str) {
+        if let Some(layout) = layout_at(text) {
+            self.data.csv.layout = layout;
+        }
+        self.refresh_setup();
+    }
+
     pub(super) fn set_csv_time(&mut self, text: &str) {
         self.data.csv.time = match text {
             "1" => CsvTime::Iso8601,
@@ -144,6 +200,7 @@ impl Controller {
             })
             .collect();
         Some(move |controller: &mut Controller, path| {
+            let awaiting = Awaiting::LogExport(PathBuf::clone(&path));
             controller.send(
                 Request::ExportLogCsv {
                     log,
@@ -153,7 +210,7 @@ impl Controller {
                     columns,
                     time,
                 },
-                Awaiting::Other,
+                awaiting,
             );
         })
     }

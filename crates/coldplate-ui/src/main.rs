@@ -19,10 +19,12 @@ mod logchart;
 mod motion;
 mod pages;
 mod placement;
+mod region;
 mod screenshot;
 mod shortcuts;
 mod snapshot;
 mod taskbar;
+mod units;
 mod update;
 
 use std::cell::RefCell;
@@ -122,6 +124,8 @@ struct Cli {
         help = "Show one overview page, given by its name, on the desktop behind every other window"
     )]
     desktop: Option<String>,
+    #[arg(long, hide = true, requires = "desktop")]
+    desktop_chosen: bool,
     #[arg(long, help = "Save a picture of the window to this PNG file and exit")]
     snapshot: Option<PathBuf>,
     #[arg(
@@ -347,6 +351,7 @@ enum StartPage {
 thread_local! {
     static CONTROLLER: RefCell<Option<Rc<RefCell<Controller>>>> = const { RefCell::new(None) };
     static WINDOW: RefCell<Option<slint::Weak<AppWindow>>> = const { RefCell::new(None) };
+    static LEAVING: slint::Timer = slint::Timer::default();
 }
 
 fn start_updates(
@@ -439,6 +444,32 @@ fn collect(cli: &Cli) -> ! {
     .run()
 }
 
+fn leave(controller: &Rc<RefCell<Controller>>) -> bool {
+    controller.borrow_mut().edit_finished();
+    if !controller.borrow().page_rename_waits() {
+        let _ = slint::quit_event_loop();
+        return true;
+    }
+    let controller = Rc::downgrade(controller);
+    let latest = Instant::now() + Duration::from_secs(3);
+    let look = Duration::from_millis(20);
+    LEAVING.with(|timer| {
+        timer.start(slint::TimerMode::Repeated, look, move || {
+            let Some(controller) = controller.upgrade() else {
+                return;
+            };
+            if controller.borrow().page_rename_waits() && Instant::now() < latest {
+                return;
+            }
+            LEAVING.with(slint::Timer::stop);
+            if !controller.borrow_mut().page_rename_refused() {
+                let _ = slint::quit_event_loop();
+            }
+        });
+    });
+    false
+}
+
 fn hear(heard: shortcuts::Heard) {
     use shortcuts::{Action, Heard};
     let window = WINDOW.with(|slot| slot.borrow().as_ref().and_then(slint::Weak::upgrade));
@@ -451,7 +482,7 @@ fn hear(heard: shortcuts::Heard) {
         };
         match heard {
             Heard::Action(Action::Quit) => {
-                let _ = slint::quit_event_loop();
+                leave(&controller);
             }
             Heard::Action(Action::CloseWindow) => {
                 window
@@ -1280,6 +1311,12 @@ fn main() -> Result<(), slint::PlatformError> {
         }
         window.set_page(Page::Overview);
         let started_by = std::os::unix::process::parent_id();
+        let mut shown = cli
+            .desktop_chosen
+            .then(|| controller::DesktopPage::new(page));
+        if let Some(shown) = &mut shown {
+            controller.borrow_mut().follow_desktop_choice(shown);
+        }
         let follow = slint::Timer::default();
         follow.start(
             slint::TimerMode::Repeated,
@@ -1293,6 +1330,9 @@ fn main() -> Result<(), slint::PlatformError> {
                         && let Ok(mut controller) = controller.try_borrow_mut()
                     {
                         controller.reload_pages();
+                        if let Some(shown) = &mut shown {
+                            controller.follow_desktop_choice(shown);
+                        }
                         controller.follow_language();
                         controller.follow_design();
                     }
@@ -1356,7 +1396,7 @@ fn main() -> Result<(), slint::PlatformError> {
         };
         let put = Rc::new(put);
         if !demo && !choice::held_back() {
-            let saved = controller.borrow().desktop_page();
+            let saved = controller.borrow_mut().desktop_page_at_start();
             if let Some(page) = saved {
                 put(Some(page));
             }
@@ -1384,7 +1424,8 @@ fn main() -> Result<(), slint::PlatformError> {
                     return;
                 }
                 let page = controller.borrow().page_name(index);
-                let there = on_desktop.borrow_mut().page().map(str::to_string);
+                let runs = on_desktop.borrow_mut().page().is_some();
+                let there = controller.borrow().desktop_page().filter(|_| runs);
                 put(page.filter(|page| Some(page) != there.as_ref()));
             }
         });
@@ -1442,6 +1483,10 @@ fn main() -> Result<(), slint::PlatformError> {
         move || {
             if remembers && let Some(window) = window.upgrade() {
                 placement::remember(window.window());
+            }
+            let controller = CONTROLLER.with(|slot| slot.borrow().as_ref().map(Rc::clone));
+            if controller.is_some_and(|controller| !leave(&controller)) {
+                return slint::CloseRequestResponse::KeepWindowShown;
             }
             let _ = slint::quit_event_loop();
             slint::CloseRequestResponse::HideWindow

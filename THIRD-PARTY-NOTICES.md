@@ -11,7 +11,7 @@ with its own copyright lines above it. This file is written by
 - Unicode License v3 (Unicode-3.0): 26
 - Apache License 2.0 (Apache-2.0): 20
 - GNU General Public License v3.0 only (GPL-3.0-only): 12
-- GNU General Public License v3.0 or later (GPL-3.0-or-later): 8
+- GNU General Public License v3.0 or later (GPL-3.0-or-later): 9
 - BSD 3-Clause "New" or "Revised" License (BSD-3-Clause): 6
 - ISC License (ISC): 6
 - zlib License (Zlib): 2
@@ -1013,14 +1013,15 @@ The GNU General Public License does not permit incorporating your program into p
 
 Used by:
 
-- coldplate-device 0.11.0, https://github.com/sknowledge1/Coldplate
-- coldplate-engine 0.11.0, https://github.com/sknowledge1/Coldplate
-- coldplate-i18n 0.11.0, https://github.com/sknowledge1/Coldplate
-- coldplate-ipc 0.11.0, https://github.com/sknowledge1/Coldplate
-- coldplate-proto 0.11.0, https://github.com/sknowledge1/Coldplate
-- coldplate-ui 0.11.0, https://github.com/sknowledge1/Coldplate
-- coldplate-views 0.11.0, https://github.com/sknowledge1/Coldplate
-- coldplatectl 0.11.0, https://github.com/sknowledge1/Coldplate
+- coldplate-device 0.11.1, https://github.com/sknowledge1/Coldplate
+- coldplate-engine 0.11.1, https://github.com/sknowledge1/Coldplate
+- coldplate-i18n 0.11.1, https://github.com/sknowledge1/Coldplate
+- coldplate-ipc 0.11.1, https://github.com/sknowledge1/Coldplate
+- coldplate-proto 0.11.1, https://github.com/sknowledge1/Coldplate
+- coldplate-ui 0.11.1, https://github.com/sknowledge1/Coldplate
+- coldplate-view-parts 0.11.1, https://github.com/sknowledge1/Coldplate
+- coldplate-views 0.11.1, https://github.com/sknowledge1/Coldplate
+- coldplatectl 0.11.1, https://github.com/sknowledge1/Coldplate
 
 The text is the same as under “GNU General Public License v3.0 only” above.
 

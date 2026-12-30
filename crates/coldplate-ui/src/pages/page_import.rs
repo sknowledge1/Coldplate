@@ -6,9 +6,9 @@ use roxmltree::{Document, Node as Xml};
 
 use super::drawing::Align;
 use super::model::{
-    Band, ChartRange, ControlFace, DIAL_SWEEP, Element, Handle, LOG_CHART_REFRESH, Look, NameLook,
-    NumberLook, PageDef, RING_SWEEP, RingLook, StatisticsPlace, Style, ValueLook, value_tile,
-    whole_degrees,
+    Band, ChartRange, ControlFace, DIAL_SWEEP, Element, Handle, LOG_CHART_REFRESH, LayoutCode,
+    Look, MOST_CODE, NameLook, NumberLook, PageDef, RING_SWEEP, RingLook, StatisticsPlace, Style,
+    ValueLook, value_tile, whole_degrees,
 };
 use super::palette::Colour;
 use super::ring::{Blend, Cap, Stop};
@@ -308,7 +308,6 @@ fn fonts_set_apart(node: Xml, names: &[&str]) -> bool {
     names.iter().any(|name| {
         let style = child(node, name).and_then(|font| text(font, "st"));
         !font_family(node, name).is_empty()
-            || font_weight(node, name) != 400
             || style.is_some_and(|style| !style.eq_ignore_ascii_case("Normal"))
     })
 }
@@ -453,6 +452,9 @@ fn value_look(item: Xml) -> ValueLook {
         statistics_size: statistics_font
             .as_ref()
             .map_or(defaults.statistics_size, |font| font.size),
+        statistics_weight: statistics_font
+            .is_some()
+            .then_some(font_weight(item, "fontStatistic")),
         statistics_colour: statistics_font.as_ref().map(|font| font.colour),
         low,
         high: if high > low { high } else { low + 1.0 },
@@ -466,7 +468,7 @@ fn value_look(item: Xml) -> ValueLook {
             .filter(|reach| *reach > 0.0)
             .unwrap_or(defaults.smallest),
         minutes: number(item, "logTimespan")
-            .filter(|minutes| *minutes >= 1.0)
+            .filter(|minutes| *minutes >= 0.0)
             .map_or(defaults.minutes, |minutes| minutes.min(60.0) as u16),
         line: if style == Style::Bar {
             bar_colour
@@ -485,6 +487,9 @@ fn value_look(item: Xml) -> ValueLook {
         axis_size: axis_font
             .as_ref()
             .map_or(defaults.axis_size, |font| font.size),
+        axis_weight: axis_font
+            .is_some()
+            .then_some(font_weight(item, "ChartAxisFont")),
         axis_text: Some(axis),
         grid: colour(item, "ChartValueGridColor").unwrap_or(defaults.grid),
         upright: text(item, "BarOrientation") == Some("Vertical"),
@@ -500,6 +505,7 @@ fn value_look(item: Xml) -> ValueLook {
         } else {
             Vec::new()
         },
+        stops: Vec::new(),
         band_width: gauge
             .and_then(|gauge| number(gauge, "IndicatorHeight"))
             .map_or(defaults.band_width, |width| width as f32),
@@ -591,6 +597,7 @@ fn ring_look(item: Xml) -> RingLook {
         value_size: value_font
             .as_ref()
             .map_or(defaults.value_size, |font| font.size),
+        value_weight: font_weight(item, "ValueFont"),
         value_colour: value_font
             .as_ref()
             .map_or(defaults.value_colour, |font| font.colour),
@@ -600,6 +607,7 @@ fn ring_look(item: Xml) -> RingLook {
         unit_size: unit_font
             .as_ref()
             .map_or(defaults.unit_size, |font| font.size),
+        unit_weight: font_weight(item, "UnitFont"),
         unit_colour: unit_font
             .as_ref()
             .map_or(defaults.unit_colour, |font| font.colour),
@@ -608,6 +616,7 @@ fn ring_look(item: Xml) -> RingLook {
         title_size: title_font
             .as_ref()
             .map_or(defaults.title_size, |font| font.size),
+        title_weight: font_weight(item, "TitleFont"),
         title_colour: title_font
             .as_ref()
             .map_or(defaults.title_colour, |font| font.colour),
@@ -616,6 +625,7 @@ fn ring_look(item: Xml) -> RingLook {
         range_size: range_font
             .as_ref()
             .map_or(defaults.range_size, |font| font.size),
+        range_weight: font_weight(item, "MinMaxFont"),
         range_colour: range_font
             .as_ref()
             .map_or(defaults.range_colour, |font| font.colour),
@@ -632,6 +642,7 @@ fn number_look(item: Xml) -> NumberLook {
     NumberLook {
         decimals: number(item, "numberPrecision").map(|decimals| decimals.clamp(0.0, 6.0) as u8),
         size: font.as_ref().map_or(defaults.size, |font| font.size),
+        weight: font_weight(item, "font"),
         colour: font.as_ref().map_or(defaults.colour, |font| font.colour),
         unit: flag(item, "showUnit").unwrap_or(true),
         show_value: flag(item, "showValue").unwrap_or(true),
@@ -673,6 +684,7 @@ fn name_look(item: Xml) -> NameLook {
     let (across, down) = nine_places(text(item, "text_aligment").unwrap_or(""));
     NameLook {
         size: font.as_ref().map_or(defaults.size, |font| font.size),
+        weight: font_weight(item, "font"),
         colour: font.as_ref().map_or(defaults.colour, |font| font.colour),
         across,
         down,
@@ -707,7 +719,7 @@ pub fn import(file: &str, known: Known) -> Result<Imported, String> {
             .and_then(|names| known.value(kind, names))
     };
     if let Some(grid) = number(root, "GridSize").filter(|grid| *grid >= 1.0) {
-        imported.page.grid = grid.min(100.0) as f32;
+        imported.page.grid = grid.min(f64::from(super::model::MOST_GRID)) as f32;
     }
 
     let mut placed: Vec<(f64, usize, Element)> = Vec::new();
@@ -805,6 +817,7 @@ pub fn import(file: &str, known: Known) -> Result<Imported, String> {
                         show_name: flag(item, "ShowName").unwrap_or(defaults.show_name),
                         show_value: flag(item, "ShowValue").unwrap_or(defaults.show_value),
                         size: font.as_ref().map_or(defaults.size, |font| font.size),
+                        weight: font_weight(item, "font"),
                         colour: font.as_ref().map_or(defaults.colour, |font| font.colour),
                     },
                 }
@@ -815,17 +828,27 @@ pub fn import(file: &str, known: Known) -> Result<Imported, String> {
                     size: font.as_ref().map_or(12.0, |font| font.size),
                     colour: Colour::WHITE,
                 };
-                let code = text(item, "xamlCode").unwrap_or("");
-                match xaml::translate(code, defaults) {
+                let code = child(item, "xamlCode")
+                    .and_then(|child| child.text())
+                    .unwrap_or("");
+                match xaml::translate(code.trim(), defaults) {
                     Ok(read) if xaml::draws_something(&read.node) => {
                         imported.approximate += usize::from(read.approximate);
                         imported.pictures.extend(read.pictures);
-                        Look::Drawing { node: read.node }
+                        Look::Drawing {
+                            node: read.node,
+                            code: (code.len() <= MOST_CODE).then(|| LayoutCode {
+                                text: code.to_string(),
+                                size: defaults.size,
+                                colour: defaults.colour,
+                            }),
+                        }
                     }
                     _ if bound => {
                         imported.approximate += 1;
                         Look::Drawing {
                             node: value_tile(Colour::rgb(0x13_222D), 12.0, None),
+                            code: None,
                         }
                     }
                     _ => {
@@ -848,14 +871,14 @@ pub fn import(file: &str, known: Known) -> Result<Imported, String> {
             number(item, "Opacity").map_or(1.0, |opacity| opacity.clamp(0.0, 1.0) as f32);
         element.snap = flag(item, "SnapToGrid").unwrap_or(true);
         if let Some(grid) = number(item, "GridSize").filter(|grid| *grid >= 1.0) {
-            element.grid = grid.min(100.0) as f32;
+            element.grid = grid.min(f64::from(super::model::MOST_GRID)) as f32;
         }
         element.settle();
         placed.push((z_order, order, element));
     }
     placed.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
     imported.page.elements = placed.into_iter().map(|(_, _, element)| element).collect();
-    if imported.page.elements.is_empty() {
+    if imported.page.elements.is_empty() && imported.skipped > 0 {
         return Err(tr(
             "The page file has nothing on it that Coldplate can show.",
         ));

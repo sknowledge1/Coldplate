@@ -13,7 +13,7 @@ use coldplate_proto::octo::{
 use coldplate_proto::versions::OCTO_OVERRIDE_FROM;
 
 use super::profiles::fan_settings;
-use super::{Config, Outcome, Port, Session};
+use super::{Config, Device, Outcome, Port, Session};
 use crate::fans;
 
 #[derive(PartialEq)]
@@ -229,6 +229,21 @@ impl Session {
             own.output_offset = (own.output_offset + added).clamp(-most, most);
         }
         overrides
+    }
+
+    pub(super) fn overrides_at_work(&self, device: &Device) -> [[Override; OVERRIDE_CHANNELS]; 2] {
+        let status = self.reading.0.as_ref();
+        let held = self
+            .overrides_unseen
+            .or(status.map(Status::overrides))
+            .unwrap_or_default();
+        // A device that just started holds none until the next sample sends them again.
+        let wanted = if device.info.firmware < OCTO_OVERRIDE_FROM {
+            held
+        } else {
+            self.overrides_with(&device.settings, status, &|id| self.read_last(id))
+        };
+        [held, wanted]
     }
 
     pub(super) fn raise_before_write(&mut self, next: &Settings, port: &mut dyn Port) {
@@ -512,9 +527,10 @@ impl Session {
             }
             let id = FanOverride::input_id(number, part);
             if !inputs.iter().any(|input| input.id == id) {
+                let name = format!("OCTO.{fan_name}.{title}");
                 inputs.push(InputValue {
                     id,
-                    name: format!("OCTO.{fan_name}.{title}"),
+                    name: name.clone(),
                     active: true,
                     unit,
                     decimals,
@@ -523,6 +539,8 @@ impl Session {
                     startup,
                     restore: false,
                     controls: vec![InputControl {
+                        name,
+                        icon: "fan".to_string(),
                         tray: true,
                         ..InputControl::slider()
                     }],
@@ -554,9 +572,10 @@ impl Session {
         if !inputs.iter().any(|input| input.id == id) {
             // i18n: one of the two LED strips of a device; {0} is 1 or 2
             let strip_name = trf("Strip {0}", &[&number]);
+            let name = format!("OCTO.{strip_name}.{}", tr("Output scale"));
             inputs.push(InputValue {
                 id: id.clone(),
-                name: format!("OCTO.{strip_name}.{}", tr("Output scale")),
+                name: name.clone(),
                 active: true,
                 unit: Unit::Number,
                 decimals: 2,
@@ -565,6 +584,8 @@ impl Session {
                 startup: 1.0,
                 restore: false,
                 controls: vec![InputControl {
+                    name,
+                    icon: "sun".to_string(),
                     tray: true,
                     ..InputControl::slider()
                 }],

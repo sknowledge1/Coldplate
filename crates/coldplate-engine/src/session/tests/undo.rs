@@ -163,6 +163,7 @@ fn a_held_fan_with_a_linked_offset_runs_at_the_power_asked_for() {
     handle(
         &mut f,
         Request::SetInputs {
+            protocol: PROTOCOL,
             inputs: vec![boost()],
         },
     );
@@ -277,12 +278,14 @@ fn a_profile_switch_can_be_undone_while_the_settings_are_as_it_left_them() {
     let place = |f: &Fixture| (get(f, "profile"), fan8_power(&f.port));
     hold(&mut f, 8, 3000);
     let earlier = set(&mut f, 1, "power", 4000);
+    ask(&mut f, Ask::SaveProfile { profile: 1 });
     let there = ask(&mut f, switch(2));
     assert_eq!(place(&f), (2, 7000));
     assert!(undo(&mut f, &there));
     assert_eq!(place(&f), (1, 3000));
     assert!(undo(&mut f, &earlier));
 
+    ask(&mut f, Ask::SaveProfile { profile: 1 });
     let there = ask(&mut f, switch(2));
     confirmed_set(&mut f, "fan8.power", 8000);
     assert!(!undo(&mut f, &there));
@@ -455,6 +458,7 @@ fn a_profile_switch_whose_former_profile_was_saved_over_offers_no_way_back() {
     let mut f = fixture();
     two_profiles(&mut f);
     hold(&mut f, 8, 3000);
+    ask(&mut f, Ask::SaveProfile { profile: 1 });
     let there = ask(&mut f, switch(2));
     ask(&mut f, Ask::SaveProfile { profile: 1 });
     assert!(!undo(&mut f, &there));

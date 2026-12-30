@@ -1,24 +1,70 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
-use std::io::{self, Write as _};
+use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
 use coldplate_ipc::i18n::{tr, trf, trn};
-use coldplate_ipc::{ExportFormat, ExportSet, logfile, taking};
+use coldplate_ipc::logfile::{Layout, recorded};
+use coldplate_ipc::{ExportFormat, ExportSet, Unit, logfile, taking};
 
 use super::in_quotes;
 use crate::events::EventLog;
 use crate::storage::{self, Queue};
-use crate::threads;
+use crate::{stamp, threads};
 
-pub(super) type Labels = HashMap<String, (String, &'static str)>;
-type Row = (String, String, Option<f64>, &'static str);
+mod windows;
+
+/// How long the first write of an export waits for sensors that are still missing.
+const HEADING_WAIT: u64 = 10;
+
+/// The names and units of the sensors that are there.
+pub(super) type Labels = HashMap<String, Label>;
+
+pub(super) struct Label {
+    pub name: String,
+    pub unit: &'static str,
+    /// The serial number of an OCTO.
+    pub serial: Option<String>,
+    /// What the Windows software calls this value, and the unit it is held in.
+    pub title: String,
+    pub held: Option<Unit>,
+    pub column: Column,
+}
+
+/// What is known about a sensor's CSV column.
+#[derive(Clone)]
+pub(super) enum Column {
+    Known {
+        name: String,
+        unit: &'static str,
+    },
+    /// Nothing feeds this software sensor now. The OCTO may still hold a value in a unit of its own.
+    Unfed {
+        name: String,
+        held: Option<&'static str>,
+    },
+    Missing,
+}
+
+struct Row {
+    id: String,
+    name: String,
+    value: Option<f64>,
+    unit: &'static str,
+    serial: Option<String>,
+    title: String,
+    held: Option<Unit>,
+    column: Column,
+}
 
 pub(super) struct Snapshot {
     time: u64,
+    /// The same moment in milliseconds.
+    at: i64,
     rows: Vec<Row>,
+    waits: bool,
 }
 
 impl Snapshot {
@@ -26,19 +72,32 @@ impl Snapshot {
         time: u64,
         export: &ExportSet,
         labels: &Labels,
+        waits: bool,
         read: impl Fn(&String) -> Option<f64>,
     ) -> Self {
         let rows = export
             .values
             .iter()
             .map(|id| {
-                let (name, unit) = labels
-                    .get(id)
-                    .map_or((id, ""), |(name, unit)| (name, *unit));
-                (id.clone(), name.clone(), read(id), unit)
+                let label = labels.get(id);
+                Row {
+                    id: id.clone(),
+                    name: label.map_or(id, |label| &label.name).clone(),
+                    value: read(id),
+                    unit: label.map_or("", |label| label.unit),
+                    serial: label.and_then(|label| label.serial.clone()),
+                    title: label.map_or(id, |label| &label.title).clone(),
+                    held: label.and_then(|label| label.held),
+                    column: label.map_or(Column::Missing, |label| label.column.clone()),
+                }
             })
             .collect();
-        Self { time, rows }
+        Self {
+            time,
+            at: stamp::now_near(time),
+            rows,
+            waits,
+        }
     }
 
     fn bytes(&self, target: &Target) -> usize {
@@ -53,7 +112,13 @@ impl Snapshot {
             + self
                 .rows
                 .iter()
-                .map(|(id, name, ..)| id.capacity() + name.capacity())
+                .map(|row| {
+                    row.id.capacity()
+                        + row.name.capacity()
+                        + row.title.capacity()
+                        + row.serial.as_ref().map_or(0, String::capacity)
+                        + row.column.capacity()
+                })
                 .sum::<usize>()
     }
 }
@@ -63,6 +128,9 @@ pub(super) struct Target {
     pub(super) path: PathBuf,
     name: String,
     format: ExportFormat,
+    layout: Layout,
+    /// Set up or changed since the service started, so a file with another heading makes way at once.
+    chosen: bool,
 }
 
 #[derive(Clone)]
@@ -75,17 +143,24 @@ enum Job {
     Flush(Instant),
 }
 
+enum Outcome {
+    Written,
+    /// Nothing was written yet, because a sensor is still missing.
+    Waiting,
+    Flushed(Instant),
+}
+
 impl Job {
-    fn run(self, folder: &Path) -> io::Result<Instant> {
+    fn run(self, folder: &Path) -> io::Result<Outcome> {
         if let Self::Write { target, slot, .. } = self {
             let snapshot = slot
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .take()
                 .ok_or_else(|| io::Error::other(storage::stopped()))?;
-            target.write(folder, snapshot)?;
+            return target.write(folder, snapshot);
         }
-        Ok(Instant::now())
+        Ok(Outcome::Flushed(Instant::now()))
     }
 
     fn replace(
@@ -115,7 +190,7 @@ impl Job {
     }
 }
 
-type Writer = Queue<Job, Job, io::Result<Instant>>;
+type Writer = Queue<Job, Job, io::Result<Outcome>>;
 
 enum Submission {
     Queued,
@@ -124,6 +199,8 @@ enum Submission {
 
 struct Entry {
     target: Arc<Target>,
+    since: u64,
+    written: bool,
     last: Option<u64>,
     problem: Option<String>,
     skipped: usize,
@@ -181,6 +258,7 @@ impl Entry {
 pub(super) struct Automatic {
     queue: Option<Writer>,
     entries: HashMap<String, Entry>,
+    chosen: HashSet<String>,
     sequence: u64,
 }
 
@@ -207,6 +285,8 @@ impl Automatic {
     }
 
     pub(super) fn reconfigure(&mut self, old: &[ExportSet], new: &[ExportSet], events: &EventLog) {
+        let changed = new.iter().filter(|export| !old.contains(export));
+        self.chosen.extend(changed.map(|export| export.id.clone()));
         self.entries.retain(|id, entry| {
             entry.last = None;
             let unchanged = new
@@ -219,18 +299,22 @@ impl Automatic {
         });
     }
 
-    pub(super) fn due(&mut self, export: &ExportSet, time: u64) -> Option<Arc<Target>> {
+    pub(super) fn due(&mut self, export: &ExportSet, time: u64) -> Option<(Arc<Target>, bool)> {
         if !self.entries.contains_key(&export.id) {
             let target = Arc::new(Target {
                 id: export.id.clone(),
                 path: export.file()?,
                 name: export.name.clone(),
                 format: export.format,
+                layout: export.layout,
+                chosen: self.chosen.contains(&export.id),
             });
             self.entries.insert(
                 export.id.clone(),
                 Entry {
                     target,
+                    since: time,
+                    written: false,
                     last: None,
                     problem: None,
                     skipped: 0,
@@ -246,7 +330,11 @@ impl Automatic {
             return None;
         }
         entry.last = Some(time);
-        Some(Arc::clone(&entry.target))
+        let waits = !entry.written
+            && time
+                .checked_sub(entry.since)
+                .is_some_and(|passed| passed < HEADING_WAIT);
+        Some((Arc::clone(&entry.target), waits))
     }
 
     pub(super) fn busy(&self) -> bool {
@@ -325,7 +413,7 @@ impl Automatic {
             let result = result.and_then(|outcome| outcome.map_err(|e| e.to_string()));
             match job {
                 Job::Flush(deadline) => match result {
-                    Ok(at) if at > deadline => events.note(&tr(
+                    Ok(Outcome::Flushed(at)) if at > deadline => events.note(&tr(
                         "Automatic exports finished flushing after their deadline.",
                     )),
                     Ok(_) => {}
@@ -338,7 +426,14 @@ impl Automatic {
                         && Arc::ptr_eq(&entry.target, &target)
                     {
                         changed |= match result {
-                            Ok(_) => entry.written(sequence, events),
+                            Ok(Outcome::Waiting) => {
+                                entry.last = None;
+                                false
+                            }
+                            Ok(_) => {
+                                entry.written = true;
+                                entry.written(sequence, events)
+                            }
                             Err(error) => entry.failed(error, events),
                         };
                     } else if let Err(error) = result {
@@ -420,9 +515,146 @@ fn xml_text(text: &str) -> String {
         .replace('"', "&quot;")
 }
 
+impl Column {
+    fn capacity(&self) -> usize {
+        match self {
+            Self::Known { name, .. } | Self::Unfed { name, .. } => name.capacity(),
+            Self::Missing => 0,
+        }
+    }
+
+    /// The name and the unit, once both are known.
+    fn labels(&self) -> Option<(&str, &'static str)> {
+        match self {
+            Self::Known { name, unit }
+            | Self::Unfed {
+                name,
+                held: Some(unit),
+            } => Some((name, unit)),
+            Self::Unfed { held: None, .. } | Self::Missing => None,
+        }
+    }
+
+    fn text(&self) -> Option<String> {
+        self.labels()
+            .map(|(name, unit)| logfile::csv_column(name, unit))
+    }
+
+    fn is(&self, cell: &str, used: &HashSet<String>) -> bool {
+        self.text()
+            .is_some_and(|column| cell == logfile::unique_column(&column, used))
+    }
+}
+
+impl Row {
+    /// A sensor without a known unit goes under its ID until its real name begins a new file.
+    fn heading(&self) -> String {
+        self.column.text().unwrap_or_else(|| self.id.clone())
+    }
+
+    fn goes_under(&self, cell: &str, used: &HashSet<String>) -> bool {
+        match &self.column {
+            Column::Known { .. } => self.column.is(cell, used),
+            Column::Unfed { name, held } => {
+                (held.is_none() && cell == self.id)
+                    || cell.strip_prefix(name.as_str()).is_some_and(|rest| {
+                        rest.is_empty() || rest.starts_with(" (") || rest.starts_with(" #")
+                    })
+            }
+            Column::Missing => true,
+        }
+    }
+}
+
+fn heading_cells(line: &str, between: char) -> Vec<String> {
+    let mut cells = vec![String::new()];
+    let mut quoted = false;
+    let mut begins = true;
+    let mut signs = line.chars().peekable();
+    while let Some(sign) = signs.next() {
+        match sign {
+            '"' if quoted && signs.next_if_eq(&'"').is_some() => {}
+            '"' if quoted => {
+                quoted = false;
+                continue;
+            }
+            // Only a sign at the start of a field puts it in quotes. Any other belongs to a name.
+            '"' if begins => {
+                quoted = true;
+                begins = false;
+                continue;
+            }
+            sign if sign == between && !quoted => {
+                cells.push(String::new());
+                begins = true;
+                continue;
+            }
+            _ => {}
+        }
+        begins = false;
+        if let Some(cell) = cells.last_mut() {
+            cell.push(sign);
+        }
+    }
+    cells
+}
+
+/// The fields of these sensors for a CSV file with this heading, or none if it is another
+/// heading. A missing sensor counts as unchanged. A value never goes under another name or unit.
+fn fields(cells: &[String], rows: &[Row]) -> Option<Vec<Option<f64>>> {
+    let (time, cells) = cells.split_first()?;
+    if time != "time" || cells.len() != rows.len() {
+        return None;
+    }
+    let mut used = HashSet::from([time.clone()]);
+    cells
+        .iter()
+        .zip(rows)
+        .map(|(cell, row)| {
+            let same = row.goes_under(cell, &used);
+            let value = row.value.filter(|_| row.column.is(cell, &used));
+            used.insert(cell.clone());
+            same.then_some(value)
+        })
+        .collect()
+}
+
+/// Whether an export wrote CSV rows to this file before its type changed. A file that cannot be
+/// read is replaced as ever, and a pipe is not opened, because that could stop all exports.
+fn holds_csv(path: &Path) -> bool {
+    let mut start = Vec::new();
+    let recorded = recorded::IDENTIFIER.as_bytes();
+    fs::metadata(path).is_ok_and(|file| file.is_file())
+        && fs::File::open(path).is_ok_and(|file| {
+            file.take(recorded.len() as u64)
+                .read_to_end(&mut start)
+                .is_ok()
+        })
+        && (start.starts_with(b"time,") || start.starts_with(b"time\n") || start == recorded)
+}
+
+fn free_name(path: &Path, time: u64) -> PathBuf {
+    (1u32..)
+        .map(|n| {
+            let mut kept = path.as_os_str().to_owned();
+            kept.push(format!(".until-{time}"));
+            if n > 1 {
+                kept.push(format!("-{n}"));
+            }
+            PathBuf::from(kept)
+        })
+        .find(|kept| fs::symlink_metadata(kept).is_err())
+        .unwrap_or_else(|| path.to_path_buf())
+}
+
 impl Target {
-    fn write(&self, folder: &Path, snapshot: Snapshot) -> io::Result<()> {
-        let Snapshot { time, rows } = snapshot;
+    fn write(&self, folder: &Path, snapshot: Snapshot) -> io::Result<Outcome> {
+        let Snapshot {
+            time,
+            at,
+            rows,
+            waits,
+        } = snapshot;
         let path = &self.path;
         if !path.is_absolute() {
             return Err(io::Error::new(
@@ -441,6 +673,20 @@ impl Target {
         } else {
             crate::portal::outside(path)
         };
+        if self.format != ExportFormat::Csv {
+            let missing = |row: &Row| row.value.is_none() || row.column.labels().is_none();
+            if waits && rows.iter().any(missing) {
+                return Ok(Outcome::Waiting);
+            }
+            if holds_csv(&path) {
+                fs::rename(&path, free_name(&path, time))?;
+            }
+        }
+        if self.layout == Layout::Windows && self.format == ExportFormat::Csv {
+            return windows::append(&path, time, at, &rows, |empty| {
+                waits && (empty || !self.chosen)
+            });
+        }
         let quoted = |field: &str| {
             if field.contains([',', '"', '\n']) {
                 format!("\"{}\"", field.replace('"', "\"\""))
@@ -449,10 +695,13 @@ impl Target {
             }
         };
         let text = match self.format {
+            ExportFormat::Json | ExportFormat::Xml if self.layout == Layout::Windows => {
+                windows::whole(&self.name, self.format, at, &rows)
+            }
             ExportFormat::Json => {
                 let values: Vec<serde_json::Value> = rows
                     .iter()
-                    .map(|(id, name, value, unit)| {
+                    .map(|Row { id, name, value, unit, .. }| {
                         serde_json::json!({"id": id, "name": name, "value": value, "unit": unit})
                     })
                     .collect();
@@ -466,7 +715,14 @@ impl Target {
                 let mut text = format!(
                     "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<coldplate time=\"{time}\">\n"
                 );
-                for (id, name, value, unit) in &rows {
+                for Row {
+                    id,
+                    name,
+                    value,
+                    unit,
+                    ..
+                } in &rows
+                {
                     let value = value.map_or_else(String::new, |value| value.to_string());
                     text.push_str(&format!(
                         "  <value id=\"{}\" name=\"{}\" unit=\"{}\">{value}</value>\n",
@@ -479,21 +735,6 @@ impl Target {
                 text
             }
             ExportFormat::Csv => {
-                let mut heading = String::from("time");
-                let names = rows
-                    .iter()
-                    .map(|(_, name, _, unit)| logfile::csv_column(name, unit));
-                for name in logfile::unique_columns(names) {
-                    heading.push(',');
-                    heading.push_str(&quoted(&name));
-                }
-                let mut row = time.to_string();
-                for (_, _, value, _) in &rows {
-                    row.push(',');
-                    if let Some(value) = value {
-                        row.push_str(&value.to_string());
-                    }
-                }
                 use std::io::BufRead as _;
                 let mut first = String::new();
                 match fs::File::open(&path) {
@@ -503,21 +744,45 @@ impl Target {
                     Err(error) if error.kind() == io::ErrorKind::NotFound => {}
                     Err(error) => return Err(error),
                 }
-                let same_heading = first.trim_end_matches(['\r', '\n']) == heading;
-                if !same_heading && !first.is_empty() {
-                    let mut kept = path.as_os_str().to_owned();
-                    kept.push(format!(".until-{time}"));
-                    fs::rename(&path, kept)?;
+                let first = first.trim_end_matches(['\r', '\n']);
+                let old = fields(&heading_cells(first, ','), &rows);
+                if waits
+                    && (first.is_empty() || !self.chosen)
+                    && old.is_none()
+                    && rows.iter().any(|row| row.column.labels().is_none())
+                {
+                    return Ok(Outcome::Waiting);
+                }
+                if old.is_none() && !first.is_empty() {
+                    fs::rename(&path, free_name(&path, time))?;
                 }
                 let mut file = fs::OpenOptions::new()
                     .create(true)
                     .append(true)
                     .open(&path)?;
-                if !same_heading {
+                let values = if let Some(values) = old {
+                    values
+                } else {
+                    let mut heading = String::from("time");
+                    for name in logfile::unique_columns(rows.iter().map(Row::heading)) {
+                        heading.push(',');
+                        heading.push_str(&quoted(&name));
+                    }
                     writeln!(file, "{heading}")?;
+                    rows.iter()
+                        .map(|row| row.value.filter(|_| row.column.labels().is_some()))
+                        .collect()
+                };
+                let mut row = time.to_string();
+                for value in values {
+                    row.push(',');
+                    if let Some(value) = value {
+                        row.push_str(&value.to_string());
+                    }
                 }
                 writeln!(file, "{row}")?;
-                return file.sync_data();
+                file.sync_data()?;
+                return Ok(Outcome::Written);
             }
         };
         let mut temporary = path.as_os_str().to_owned();
@@ -526,6 +791,7 @@ impl Target {
         file.write_all(text.as_bytes())?;
         file.sync_data()?;
         drop(file);
-        fs::rename(&temporary, path)
+        fs::rename(&temporary, path)?;
+        Ok(Outcome::Written)
     }
 }

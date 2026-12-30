@@ -2,7 +2,7 @@
 
 What the window does not tell you. This page follows the newest code on
 `main`. For your version, open it at its tag, such as
-[0.11.0](https://github.com/sknowledge1/Coldplate/blob/v0.11.0/docs/01_user-guide.md).
+[0.11.1](https://github.com/sknowledge1/Coldplate/blob/v0.11.1/docs/01_user-guide.md).
 Check [what has been tested](../TESTED.md) before changing real hardware.
 
 [Access](#access-to-the-device) ·
@@ -101,7 +101,7 @@ login start and choose **Quit Coldplate**. Copy the unit to
 `~/.config/systemd/user/`, adjust it, then run
 `systemctl --user enable --now coldplated`.
 
-- **AppImage:** `ExecStart=/path/to/Coldplate-0.11.0-x86_64.AppImage coldplated run`
+- **AppImage:** `ExecStart=/path/to/Coldplate-0.11.1-x86_64.AppImage coldplated run`
 - **Flatpak:** `ExecStart=flatpak run --command=coldplated io.github.sknowledge1.Coldplate run`
   and `Type=simple`. Remove `WatchdogSec` and `Restart`. Stop it with **Quit
   Coldplate** or **Stop**: `systemctl stop` does not reach it.
@@ -184,7 +184,7 @@ edits, an OCTO restart pending saves.
 
 | If you see | What to do |
 |---|---|
-| Settings differ from the active profile | Check pumps and alarms. **Keep** leaves the device as found. **Put Profile N Back** replaces its settings. An alarm in the profile can act on the signal output at once. Without the window, use `coldplatectl settings-recovery`. |
+| The OCTO has other settings than before | Check pumps and alarms. **Keep** leaves them. **Put Settings Back** writes the last ones. An alarm in them can act on the signal output at once. Without the window, use `coldplatectl settings-recovery`. |
 | Repeated changes | **Service** sets whether to ask, restore or do nothing. Automatic restores can operate the signal output at once. |
 | An alarm may still be off | **Forget** switches an alarm off for a moment. If it stays off, choose **Switch It Back On** or **Leave It Off**, or use `coldplatectl alarm-recovery`. Leaving it off can hide a cooling failure. |
 | Unreadable state | Restore access or a good `state/state.json`, then **Read Again**. |
@@ -194,11 +194,11 @@ edits, an OCTO restart pending saves.
 
 **Testing a data source is live** and can trigger a shutdown. See
 [automation](02_automation-behaviour.md) for profiles, alerts, logs and exports.
-A dash means no value. Zero can be a real reading. Check the cooling if a
+A dash means no value. Zero can be real. Check the cooling if a
 powered fan shows no speed. After every change, check cooling and the affected
 outputs. If a save is uncertain, check the device and choose
 **Read Again** before retrying. **Help → Report a Bug** sends nothing until you
-submit it. Check the text first.
+submit it. Check it first.
 
 ### OCTO
 
@@ -206,14 +206,14 @@ submit it. Check the text first.
   Choosing **Follow** in the window or browser copies limits, even onto a pump.
 - After the OCTO starts, a curve counts as 0 % until its source reaches the
   startup temperature. An output can draw up to 25 W.
-- **Undo** takes back the last setting changed on this fan's page. Any later
-  change on the fan pages ends it.
+- **Undo** on a fan's page takes back its last change.
 - On a power preset an override's input offset also changes the output.
-- A profile also holds calibration, alarms and signal output.
+- A profile holds calibration, alarms and signal output too.
+- Only **Save Device Settings Into This Profile** and copying fans to profiles
+  change stored ones. Loading replaces unsaved changes, **Undo** restores them.
 - Loading a profile through the tray, a rule or a hotkey does not ask about
-  pumps. The event log names them. **Put Profile N Back** does neither. Check
-  for lower power before copying fan settings between profiles. The speed alarm
-  switch stays separate.
+  pumps. The event log names them. Check for lower power before copying fans
+  to profiles. The speed alarm switch stays separate.
 - On firmware 1020 the OCTO's own flow and the Linux reading differ by a factor
   of ten. Which is right is not confirmed. Compare with a known flow before
   setting an alarm.
@@ -285,7 +285,7 @@ still match the last save.
 ## The command line
 
 `coldplatectl` helps with diagnosis, recovery without a window and scripts.
-Start it with `./Coldplate-0.11.0-x86_64.AppImage coldplatectl` or
+Start it with `./Coldplate-0.11.1-x86_64.AppImage coldplatectl` or
 `flatpak run --command=coldplatectl io.github.sknowledge1.Coldplate`. Each
 command explains itself with `--help`. `coldplatectl service` exits with 0 with an
 OCTO, 1 without one, 2 without the service. With several of one model, put
@@ -393,11 +393,12 @@ disables all checks (Flatpak: `flatpak override --env`).
   is not installed by itself again.
 - Versions up to 0.7.0 need **Download**, then **Restart and Install**, or the
   new Flatpak bundle.
-- AppImageUpdate skips the signature check. After it, or after downloading a file
-  by hand, switch each start option in use off and on again. Otherwise the old
-  file still starts.
-- Older versions keep only settings they understand. The newer one offers its
-  copy from `newer-settings` once and keeps the other set under `kept`.
+- AppImageUpdate skips the signature check. After it, or a download by hand,
+  switch each start option in use off and on again. Otherwise the old file still
+  starts.
+- Older versions keep only settings they know. The newer one offers its copy from
+  `newer-settings` once and keeps the other set under `kept`. For overview pages,
+  close Coldplate and copy `pages.json` back.
 
 ## Accessibility
 

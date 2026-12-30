@@ -155,6 +155,11 @@ export struct RingFace {
     track: [RingStretch],
     cap: int,
     animate: bool,
+    glide: duration,
+    value-weight: int,
+    unit-weight: int,
+    title-weight: int,
+    range-weight: int,
     value-colour: color,
     value-offset: length,
     unit-size: length,
@@ -176,6 +181,7 @@ export struct PageElement {
     w: length,
     h: length,
     opacity: float,
+    weight: int,
     selected: bool,
     title: string,
     value: string,
@@ -200,6 +206,7 @@ export struct PageElement {
     line-width: length,
     area-low: color,
     area-high: color,
+    area-fill: brush,
     axis-colour: color,
     grid-colour: color,
     x-axis: bool,
@@ -240,6 +247,7 @@ export struct PropRow {
     step: int,
     minimum: int,
     maximum: int,
+    slider: int,
     refuse: bool,
     text: string,
     on: bool,
@@ -297,6 +305,7 @@ export struct LogCard {
 export struct ExportCard {
     name: string,
     type: int,
+    layout: int,
     about: string,
     file: string,
     folder: string,
@@ -315,7 +324,40 @@ export struct ItemRow {
     icon: string,
 }
 
+export struct LogSource {
+    log: bool,
+    checked: bool,
+    open: bool,
+    name: string,
+    detail: string,
+}
+
+export struct CalendarDay {
+    text: string,
+    date: string,
+    ready: bool,
+    chosen: bool,
+}
+
+export struct LogSourceDetail {
+    from-clock: int,
+    to-clock: int,
+    name: string,
+    device: string,
+    period: string,
+    count: string,
+    between: bool,
+    latest: string,
+    latest-choice: int,
+    from-date: string,
+    from-time: string,
+    to-date: string,
+    to-time: string,
+}
+
 export struct LogLine {
+    dot-x: length,
+    dot-y: length,
     shown: bool,
     statistics: string,
     name: string,
@@ -343,6 +385,7 @@ export struct BlockRow {
     w: length,
     h: length,
     symbol: string,
+    glyph: string,
     name: string,
     colour: color,
     ports: [PortRow],
@@ -363,10 +406,16 @@ export struct ControlCard {
     rows: [PropRow],
 }
 
+export struct UnitRow {
+    name: string,
+    description: string,
+}
+
 export struct BlockKindRow {
     group: string,
     place: int,
     symbol: string,
+    glyph: string,
     title: string,
     description: string,
     colour: color,
@@ -383,6 +432,42 @@ export struct ProfileRow {
     name: string,
     colour: color,
     icon: string,
+}
+
+export struct DeedTile {
+    name: string,
+    detail: string,
+    number: int,
+    icon: string,
+    colour: color,
+    plain: bool,
+    missing: bool,
+    group: string,
+}
+
+export struct ConditionCard {
+    kind: int,
+    sources: int,
+    notes: int,
+    rows: [PropRow],
+}
+
+export struct RuleCard {
+    profile: int,
+    name: string,
+    colour: color,
+    icon: string,
+    mark: int,
+    conditions: [ConditionCard],
+}
+
+export struct HotkeyCard {
+    name: string,
+    keys: string,
+    saved: bool,
+    note: string,
+    unlock: string,
+    deeds: [DeedTile],
 }
 
 export struct SpeedDisplay {

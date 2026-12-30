@@ -8,27 +8,29 @@ use coldplate_ipc::i18n::{fill, tr, tr_later, tr_static, trc, trc_static, trf};
 use coldplate_ipc::play::{MOST_DATA, MOST_DECIMALS};
 use coldplate_ipc::pumps::{Automated, Marks};
 use coldplate_ipc::{
-    AccountKind, Accounts, Action, Category, ControlKind, GlobalProfileStatus, GlobalProfiles,
-    Hotkey, InputControl, InputValue, OutputAction, Payload, Power, Press, Request,
+    AccountKind, Accounts, Action, Category, ControlKind, Deed, GlobalProfileStatus,
+    GlobalProfiles, Hotkey, InputControl, InputValue, OutputAction, Payload, Power, Press, Request,
     ServiceSettings, Unit, VirtualSensor,
 };
 use coldplate_proto::octo::{Fan, NameSlot};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
-use super::data::{Deletion, free_id};
-use super::forms::{Before, wider_than_before};
+use super::data::Deletion;
+use super::forms::{Before, LONGEST_COMMAND, new_id, wider_than_before};
+use super::glyphs::glyph;
 use super::props::{
     WIDE, button_row, buttons_row, chart_row, choice_row, decimal_row, decimal_text, heading_row,
-    icon_chosen, icon_row, long_text_row, note_row, picker_row, slid_row, sound_row, source_row,
-    splice_props, strict_row, switch_row, table_row, text_row, value_row,
+    icon_chosen, icon_panel, icon_row, icon_steps, long_text_row, note_row, picked_row, picker_row,
+    sound_row, source_row, splice_props, strict_row, switch_row, table_row, text_row, with_slider,
 };
-use super::settings::UiSettings;
+use super::settings::{HotkeyDraft, UiSettings};
 use super::times::{RUN_AFTER, RUN_AGAIN, RUN_LIMIT, time_row, unnamed};
 use super::{Awaiting, Controller, sync, sync_props};
 use crate::pages::palette::Colour;
 use crate::pages::{page_import, sensor_import};
 use crate::{
-    App, BlockKindRow, BlockRow, ControlCard, ItemRow, Play, PortRow, ProfileRow, PropRow, WireRow,
+    App, BlockKindRow, BlockRow, ControlCard, DeedTile, HotkeyCard, ItemRow, Play, PortRow,
+    ProfileRow, PropRow, RuleCard, WireRow,
 };
 
 const BLOCK_WIDTH: f32 = 180.0;
@@ -45,7 +47,7 @@ const INPUT_MARK: &str = "input-value";
 const INPUT_RANGE: (f64, f64) = (-1.0e6, 1.0e6);
 const SLIDER_STEPS: f64 = 1.0e6;
 const FIRST_REPEAT: u32 = 60;
-const FALLBACK_SLIDER: i32 = 120;
+const FALLBACK_SLIDER: f64 = 120.0;
 
 fn named_aquaero(info: &coldplate_ipc::values::ValueInfo) -> bool {
     super::aquaero::slot(&info.id)
@@ -101,11 +103,6 @@ pub(super) fn outline(icon: &str) -> &'static str {
 
 type Outputs = Vec<Option<f32>>;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Pick {
-    Condition(usize, usize),
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Tested {
     Sending,
@@ -142,7 +139,7 @@ pub(super) struct PlayState {
     pub(super) sensors: Vec<VirtualSensor>,
     pub(super) actions: Vec<OutputAction>,
     pub(super) profiles: GlobalProfiles,
-    pub(super) profiles_pause: slint::Timer,
+    pub(super) profile_colour: Option<Colour>,
     pub(super) active_profile: u8,
     pub(super) profile_status: Option<GlobalProfileStatus>,
     pub(super) hotkeys: Vec<Hotkey>,
@@ -158,9 +155,10 @@ pub(super) struct PlayState {
     block_values: (Vec<Outputs>, Vec<Outputs>),
     pub(super) selected_block: Option<u32>,
     pub(super) chose_no_block: bool,
+    pub(super) forms_opened: u64,
     pub(super) form: Option<Before>,
     pub(super) left_actions: Vec<Action>,
-    pub(super) picking: Option<Pick>,
+    pub(super) unchosen: bool,
     pub(super) ui: UiSettings,
     pub(super) ui_path: Option<std::path::PathBuf>,
 
@@ -177,6 +175,14 @@ pub(super) struct PlayState {
     pub(super) profile_settings: Rc<VecModel<PropRow>>,
     pub(super) rule_settings: Rc<VecModel<PropRow>>,
     pub(super) hotkey_settings: Rc<VecModel<PropRow>>,
+    pub(super) profile_deeds: Rc<VecModel<DeedTile>>,
+    pub(super) deed_choices: Rc<VecModel<DeedTile>>,
+    pub(super) deeds_listed: Vec<Deed>,
+    pub(super) rule_cards: Rc<VecModel<RuleCard>>,
+    pub(super) condition_rows: Vec<Vec<Rc<VecModel<PropRow>>>>,
+    pub(super) hotkey_cards: Rc<VecModel<HotkeyCard>>,
+    pub(super) hotkey_form: Rc<VecModel<PropRow>>,
+    pub(super) hotkey_draft: Option<HotkeyDraft>,
     pub(super) app_settings: Rc<VecModel<PropRow>>,
     pub(super) service_settings: Rc<VecModel<PropRow>>,
     pub(super) guard_settings: Rc<VecModel<PropRow>>,
@@ -187,6 +193,10 @@ pub(super) struct PlayState {
     pub(super) home_assistant_settings: Rc<VecModel<PropRow>>,
     pub(super) home_assistant: super::home_assistant::HomeAssistantShown,
     pub(super) account_settings: Rc<VecModel<PropRow>>,
+}
+
+pub(super) fn rgb(colour: u32) -> slint::Color {
+    color(Colour::rgb(colour))
 }
 
 fn color(colour: Colour) -> slint::Color {
@@ -319,7 +329,7 @@ impl PlayState {
             sensors: Vec::new(),
             actions: Vec::new(),
             profiles: GlobalProfiles::default(),
-            profiles_pause: slint::Timer::default(),
+            profile_colour: None,
             active_profile: 0,
             profile_status: None,
             hotkeys: Vec::new(),
@@ -335,9 +345,10 @@ impl PlayState {
             block_values: (Vec::new(), Vec::new()),
             selected_block: None,
             chose_no_block: false,
+            forms_opened: 0,
             form: None,
             left_actions: Vec::new(),
-            picking: None,
+            unchosen: false,
             ui,
             ui_path,
             input_rows: Rc::default(),
@@ -353,6 +364,14 @@ impl PlayState {
             profile_settings: Rc::default(),
             rule_settings: Rc::default(),
             hotkey_settings: Rc::default(),
+            profile_deeds: Rc::default(),
+            deed_choices: Rc::default(),
+            deeds_listed: Vec::new(),
+            rule_cards: Rc::default(),
+            condition_rows: Vec::new(),
+            hotkey_cards: Rc::default(),
+            hotkey_form: Rc::default(),
+            hotkey_draft: None,
             app_settings: Rc::default(),
             service_settings: Rc::default(),
             guard_settings: Rc::default(),
@@ -376,6 +395,11 @@ impl PlayState {
         play.set_profile_settings(ModelRc::from(state.profile_settings.clone()));
         play.set_rule_settings(ModelRc::from(state.rule_settings.clone()));
         play.set_hotkey_settings(ModelRc::from(state.hotkey_settings.clone()));
+        play.set_profile_deeds(ModelRc::from(state.profile_deeds.clone()));
+        play.set_deed_choices(ModelRc::from(state.deed_choices.clone()));
+        play.set_rules(ModelRc::from(state.rule_cards.clone()));
+        play.set_hotkeys(ModelRc::from(state.hotkey_cards.clone()));
+        play.set_hotkey_form(ModelRc::from(state.hotkey_form.clone()));
         play.set_app_settings(ModelRc::from(state.app_settings.clone()));
         play.set_service_settings(ModelRc::from(state.service_settings.clone()));
         play.set_guard_settings(ModelRc::from(state.guard_settings.clone()));
@@ -385,6 +409,12 @@ impl PlayState {
         play.set_home_assistant_settings(ModelRc::from(state.home_assistant_settings.clone()));
         play.set_account_settings(ModelRc::from(state.account_settings.clone()));
         play.set_block_kinds(block_kinds());
+        let (cells, lines) = icon_panel();
+        let (back, on) = icon_steps(&cells);
+        play.set_icon_back(ModelRc::new(VecModel::from(back)));
+        play.set_icon_on(ModelRc::new(VecModel::from(on)));
+        play.set_icon_cells(ModelRc::new(VecModel::from(cells)));
+        play.set_icon_lines(ModelRc::new(VecModel::from(lines)));
         state
     }
 }
@@ -403,6 +433,7 @@ fn block_kinds() -> ModelRc<BlockKindRow> {
                     .position(|group| *group == kind.group())
                     .unwrap_or(0) as i32,
                 symbol: kind.symbol().into(),
+                glyph: glyph(kind).into(),
                 title: kind.title().into(),
                 description: kind.description().into(),
                 colour: color(kind_colour(kind)),
@@ -541,9 +572,7 @@ impl Controller {
     ) {
         if self.play.profile_status.is_none() || self.play.confirmed.profiles != profiles {
             self.play.confirmed.profiles.clone_from(&profiles);
-            if !self.play.profiles_pause.running() {
-                self.play.profiles = profiles;
-            }
+            self.play.profiles = profiles;
             self.refresh_home_assistant();
         }
         self.play.active_profile = active;
@@ -572,7 +601,10 @@ impl Controller {
             && self.protocol < coldplate_ipc::AUTOMATION_VALUES_SINCE
             && wider_than_before(request)
         {
-            self.play_refused();
+            match kind {
+                Awaiting::Exports => self.exports_refused(),
+                _ => self.play_refused(),
+            }
             self.problem(&tr(
                 "The running Coldplate service is older than this window and cannot store this. \
                  Nothing was changed. Restart the service, then try again.",
@@ -858,7 +890,13 @@ impl Controller {
 
     pub(super) fn send_inputs(&mut self) {
         let inputs = self.play.inputs.clone();
-        self.send(Request::SetInputs { inputs }, Awaiting::Play);
+        self.send(
+            Request::SetInputs {
+                inputs,
+                protocol: coldplate_ipc::PROTOCOL,
+            },
+            Awaiting::Play,
+        );
         self.refresh_play();
     }
 
@@ -955,20 +993,17 @@ impl Controller {
                 ControlKind::Button => "button",
                 ControlKind::Action => "action",
             };
-            let taken: Vec<&str> = input
-                .controls
-                .iter()
-                .map(|control| control.id.as_str())
-                .collect();
-            let id = free_id(stem, &taken);
+            let id = new_id(stem);
             let name = match kind {
                 // i18n: the name a new button starts with; {0} is the name of the input value it sets
                 ControlKind::Button => trf("Button {0}", &[&input.name]),
                 // i18n: the name a new action starts with; {0} is the name of the input value it sets
                 ControlKind::Action => trf("Action {0}", &[&input.name]),
-                ControlKind::Slider | ControlKind::Dial | ControlKind::Number => {
-                    kind.name().to_string()
-                }
+                // i18n: the name a new control dial starts with; {0} is the name of the input value it sets
+                ControlKind::Dial => trf("Control dial {0}", &[&input.name]),
+                // i18n: the name a new numeric input starts with; {0} is the name of the input value it sets
+                ControlKind::Number => trf("Input {0}", &[&input.name]),
+                ControlKind::Slider => kind.name().to_string(),
             };
             input.controls.push(InputControl {
                 id,
@@ -1101,12 +1136,10 @@ impl Controller {
             return;
         };
         let play = window.global::<Play>();
-        self.play.picking = None;
-        play.set_picking(false);
         play.set_notice(SharedString::new());
         match kind {
             0 => {
-                let id = self.free_input_id();
+                let id = new_id("input");
                 self.play.inputs.push(InputValue {
                     id,
                     name: fill(
@@ -1128,7 +1161,7 @@ impl Controller {
                 self.send_inputs();
             }
             1 => {
-                let id = self.free_sensor_id(&Graph::empty());
+                let id = new_id("sensor");
                 self.play.sensors.push(VirtualSensor {
                     id,
                     // i18n: the name a new virtual sensor starts with; {0} is a number
@@ -1151,6 +1184,7 @@ impl Controller {
                     active: true,
                     graph: Graph::empty(),
                     action: Action::None,
+                    message: String::new(),
                     category: Category::Information,
                     delay: 0,
                     limit: 0,
@@ -1182,7 +1216,7 @@ impl Controller {
 
     pub(super) fn delete_item(&mut self, kind: i32) {
         let question = self.deletable(kind).and_then(|(name, host)| {
-            let question = self.still_needed(name, |uses| uses.needing_value(&host))?;
+            let question = self.still_needed(name, |uses| uses.needing_value(&host), Vec::new())?;
             Some((Deletion::Item(kind, host), question))
         });
         match question {
@@ -1195,6 +1229,7 @@ impl Controller {
         &self,
         name: &str,
         needing: impl Fn(&Automated) -> (Vec<Fan>, Vec<String>),
+        others: Vec<String>,
     ) -> Option<String> {
         let octo = self.device.as_ref().zip(self.confirmed.as_ref());
         let octo = octo.zip(self.names_confirmed.as_ref());
@@ -1221,7 +1256,8 @@ impl Controller {
         // i18n: something that needs what is about to be deleted; {0} is its name
         let action = |name: String| trf("output action {0}", &[&name]);
         let pumps = pumps.into_iter().map(pump);
-        let needing: Vec<String> = pumps.chain(actions.into_iter().map(action)).collect();
+        let actions = actions.into_iter().map(action);
+        let needing: Vec<String> = pumps.chain(others).chain(actions).collect();
         (!needing.is_empty()).then(|| {
             // i18n: asked before deleting; {0} is the name of a virtual sensor, input value or global profile, {1} lists what needs it
             trf(
@@ -1236,8 +1272,6 @@ impl Controller {
             return;
         };
         let play = window.global::<Play>();
-        self.play.picking = None;
-        play.set_picking(false);
         play.set_notice(SharedString::new());
         match kind {
             0 => {
@@ -1278,32 +1312,6 @@ impl Controller {
                 Awaiting::Other,
             );
         }
-    }
-
-    pub(super) fn free_sensor_id(&self, graph: &Graph) -> String {
-        let named = serde_json::to_string(&(
-            &self.play.inputs,
-            &self.play.sensors,
-            &self.play.actions,
-            &self.play.profiles,
-            &self.play.hotkeys,
-            &self.overrides,
-            &self.host_sources,
-            graph,
-        ))
-        .unwrap_or_default();
-        let taken: Vec<&str> = self
-            .play
-            .sensors
-            .iter()
-            .map(|sensor| sensor.id.as_str())
-            .chain(named.split("virtual/").skip(1).map(|rest| {
-                rest.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
-                    .next()
-                    .unwrap_or_default()
-            }))
-            .collect();
-        free_id("sensor", &taken)
     }
 
     pub fn item_export(&self, kind: i32) -> Option<(String, String)> {
@@ -1399,10 +1407,8 @@ impl Controller {
             return Ok(());
         };
         let play = window.global::<Play>();
-        self.play.picking = None;
-        play.set_picking(false);
         let mut sensor = imported.sensor.clone();
-        sensor.id = self.free_sensor_id(&sensor.graph);
+        sensor.id = new_id("sensor");
         if sensor.name.trim().is_empty() {
             // i18n: the name a new virtual sensor starts with; {0} is a number
             sensor.name = trf("Sensor {0}", &[&(self.play.sensors.len() + 1)]);
@@ -1457,12 +1463,10 @@ impl Controller {
             return Ok(());
         };
         let play = window.global::<Play>();
-        self.play.picking = None;
-        play.set_picking(false);
         play.set_notice(SharedString::new());
         if kind == 0 {
             let mut input: InputValue = serde_json::from_value(value).map_err(unreadable)?;
-            input.id = self.free_input_id();
+            input.id = new_id("input");
             self.play.inputs.push(input);
             play.set_selected_input(self.play.inputs.len() as i32 - 1);
             self.send_inputs();
@@ -1471,7 +1475,7 @@ impl Controller {
             if let Some(problem) = sensor.graph.problem() {
                 return Err(problem);
             }
-            sensor.id = self.free_sensor_id(&sensor.graph);
+            sensor.id = new_id("sensor");
             sensor.active = false;
             sensor.keep = false;
             self.play.sensors.push(sensor);
@@ -1535,7 +1539,13 @@ impl Controller {
             return;
         }
         let sensors = self.play.sensors.clone();
-        self.send(Request::SetVirtualSensors { sensors }, Awaiting::Play);
+        self.send(
+            Request::SetVirtualSensors {
+                sensors,
+                protocol: coldplate_ipc::PROTOCOL,
+            },
+            Awaiting::Play,
+        );
         self.refresh_play();
     }
 
@@ -1545,7 +1555,13 @@ impl Controller {
             return;
         }
         let actions = self.play.actions.clone();
-        self.send(Request::SetActions { actions }, Awaiting::Play);
+        self.send(
+            Request::SetActions {
+                actions,
+                protocol: coldplate_ipc::PROTOCOL,
+            },
+            Awaiting::Play,
+        );
         self.refresh_play();
     }
 
@@ -1562,15 +1578,7 @@ impl Controller {
         self.dismiss_play_notice();
         self.play.chose_no_block = false;
         self.select_output();
-        self.stop_picking();
         self.refresh_play();
-    }
-
-    fn stop_picking(&mut self) {
-        self.play.picking = None;
-        if let Some(window) = self.play_global() {
-            window.global::<Play>().set_picking(false);
-        }
     }
 
     pub(super) fn select_output(&mut self) {
@@ -1580,32 +1588,7 @@ impl Controller {
             .map(|block| block.id);
     }
 
-    pub(super) fn automation_source_rows(
-        &self,
-        rows: &mut Vec<PropRow>,
-        key: &str,
-        label: &str,
-        value: &str,
-    ) {
-        if let Some(info) = self.info(value) {
-            if named_aquaero(info)
-                && let Some(device) = info.path.last()
-            {
-                rows.push(value_row(key, label, device));
-                rows.push(note_row(&info.name));
-            } else {
-                rows.push(value_row(key, label, &info.title));
-            }
-        } else if value.is_empty() {
-            // i18n: in place of a data source that has not been chosen yet
-            rows.push(value_row(key, label, &tr("nothing yet")));
-        } else {
-            rows.push(value_row(key, label, &tr("Unavailable")));
-            rows.push(note_row(value));
-        }
-    }
-
-    fn block_source_name(&self, value: &str) -> String {
+    pub(super) fn block_source_name(&self, value: &str) -> String {
         if let Some(info) = self.info(value) {
             if named_aquaero(info) {
                 let device = self.reading_code(value).unwrap_or("aquaero");
@@ -1649,6 +1632,19 @@ impl Controller {
                 .position(|block| block.id == id)
                 .and_then(|position| values.get(position).copied().flatten())
         };
+        // The result is shown as everywhere else, with the unit chosen for it.
+        let out = self
+            .selected_sensor()
+            .filter(|_| !self.editing_actions())
+            .map(|index| format!("host/{}", self.play.sensors[index].host_id()))
+            .and_then(|id| Some((self.info(&id)?, id)));
+        let plain = |value: Option<f64>| value.map_or_else(|| "- - -".to_string(), number_text);
+        let shown = |block: &Block, value: Option<f64>| match &out {
+            Some((info, id)) if block.kind == Kind::Out => {
+                self.value_text(info, value.map(|value| self.converted(id, value)))
+            }
+            _ => plain(value),
+        };
         let mut rows = Vec::new();
         let mut wires = Vec::new();
         for (position, block) in graph.blocks.iter().enumerate() {
@@ -1663,7 +1659,12 @@ impl Controller {
                         Input::Fixed(number) => (Some(number), false),
                         Input::From { from } => (value_of(from).map(f64::from), true),
                     };
-                    let mut text = value.map_or_else(|| "- - -".to_string(), number_text);
+                    // A number typed here is edited as it is stored.
+                    let mut text = if wired {
+                        shown(block, value)
+                    } else {
+                        plain(value)
+                    };
                     if !port.unit.is_empty() {
                         text = format!("{text} {}", port.unit);
                     }
@@ -1692,16 +1693,12 @@ impl Controller {
                 w,
                 h,
                 symbol: block.kind.symbol().into(),
+                glyph: glyph(&block.kind).into(),
                 name: name.into(),
                 colour: color(kind_colour(&block.kind)),
                 ports: ModelRc::from(Rc::new(VecModel::from(ports))),
                 has_output: block.kind.has_output(),
-                output: output
-                    .map_or_else(
-                        || "- - -".to_string(),
-                        |value| number_text(f64::from(value)),
-                    )
-                    .into(),
+                output: shown(block, output.map(f64::from)).into(),
                 selected: self.play.selected_block == Some(block.id),
                 comment: match &block.kind {
                     Kind::Comment { text, .. } if text.is_empty() => " ".into(),
@@ -1941,6 +1938,7 @@ impl Controller {
         play.set_block_title(block.kind.title().into());
         play.set_form_symbol(block.kind.symbol().into());
         play.set_form_colour(color(kind_colour(&block.kind)));
+        play.set_form_ready(!self.play.unchosen);
         play.set_form_kind(match block.kind {
             Kind::Out if self.editing_actions() => 2,
             Kind::Out => 1,
@@ -2033,7 +2031,7 @@ impl Controller {
                          \"greater than 60\" hold and \"less than 30\" fail.",
                     )));
                 }
-                rows.push(slid_row(
+                rows.push(with_slider(
                     strict_row(
                         "fallback-seconds",
                         &tr("Fallback time in s"),
@@ -2124,7 +2122,7 @@ impl Controller {
                     trc("rounding", "Down"),
                     trc("rounding", "Up"),
                 ];
-                rows.push(choice_row(
+                rows.push(picker_row(
                     "mode",
                     &tr("Mode"),
                     &modes.each_ref().map(String::as_str),
@@ -2132,10 +2130,9 @@ impl Controller {
                 ));
             }
             Kind::Table { points, steps } => {
-                rows.push(choice_row(
+                rows.push(picker_row(
                     "steps",
-                    // i18n: what a table gives for an input that lies between two of its rows
-                    &tr("Between rows"),
+                    &tr("Mode"),
                     &[tr_static("Straight line"), tr_static("Steps")],
                     usize::from(*steps),
                 ));
@@ -2190,7 +2187,7 @@ impl Controller {
             } => {
                 rows.push(seconds(*span));
                 let damping = strict_row("damping", &tr("Damping"), *damping, 100, 2, (0.0, 100.0));
-                rows.push(slid_row(damping, 10_000));
+                rows.push(with_slider(damping, 100.0));
             }
             Kind::OnDelay { seconds: delay } | Kind::OffDelay { seconds: delay } => {
                 rows.push(strict_row(
@@ -2306,68 +2303,57 @@ impl Controller {
                     "profile",
                     &tr("Load profile"),
                     &names,
-                    usize::from(*profile).saturating_sub(1),
+                    if self.play.unchosen {
+                        usize::MAX
+                    } else {
+                        usize::from(*profile).saturating_sub(1)
+                    },
                 ));
+                self.unchosen_row(rows);
             }
             Action::SetInput {
                 input,
                 value,
                 control,
             } => {
-                let names: Vec<&str> = self
-                    .play
-                    .inputs
+                let choices = self.input_choices();
+                let names: Vec<&str> = choices.iter().map(|(_, name)| name.as_str()).collect();
+                let position = choices
                     .iter()
-                    .map(|input| input.name.as_str())
-                    .collect();
-                let position = self.play.inputs.iter().position(|known| &known.id == input);
+                    .position(|((id, action), _)| (id, action) == (input, control));
                 if names.is_empty() {
                     rows.push(note_row(&tr(
                         "There are no input values yet; make one on the Input Values page.",
                     )));
                 } else {
-                    rows.push(picker_row(
-                        "input",
-                        &tr("Input value"),
-                        &names,
-                        position.unwrap_or(usize::MAX),
-                    ));
-                    let runnable: Vec<&InputControl> = position
-                        .map(|position| {
-                            self.play.inputs[position]
-                                .controls
-                                .iter()
-                                .filter(|known| known.kind == ControlKind::Action)
-                                .collect()
-                        })
-                        .unwrap_or_default();
-                    // i18n: what an output action does to an input value; "it" is the input value
-                    let mut does = vec![tr("Sets it to a number")];
-                    does.extend(runnable.iter().map(|known| {
-                        // i18n: what an output action does to an input value: {0} is the name of one of the input value's actions
-                        trf("Runs its action \"{0}\"", &[&known.name])
-                    }));
-                    let does: Vec<&str> = does.iter().map(String::as_str).collect();
-                    let chosen = runnable
-                        .iter()
-                        .position(|known| &known.id == control)
-                        .map_or(0, |position| position + 1);
-                    rows.push(picker_row(
-                        "input-control",
-                        // i18n: the label of a list of what an output action does to an input value: "Sets it to a number", "Runs its action ..."
-                        &tr("Does"),
-                        &does,
-                        chosen,
-                    ));
-                    if chosen == 0 {
-                        // i18n: the label of a number: what an output action sets an input value to
-                        rows.push(decimal_row("input-value", &tr("Set it to"), *value, 5));
-                    }
+                    let position = position.unwrap_or(usize::MAX);
+                    rows.push(picker_row("input", &tr("Action"), &names, position));
+                    self.unchosen_row(rows);
+                }
+                if position.is_none() && !input.is_empty() {
+                    rows.push(note_row(&tr(
+                        "The input value or its action was deleted, so this does nothing.",
+                    )));
+                }
+                if input.is_empty() && !names.is_empty() && !self.play.unchosen {
+                    rows.push(note_row(&tr(
+                        "No input value is chosen, so this does nothing.",
+                    )));
+                }
+                if position.is_some() && control.is_empty() {
+                    // i18n: the label of a number: what an output action sets an input value to
+                    rows.push(decimal_row("input-value", &tr("Set it to"), *value, 5));
                 }
             }
             Action::StartUnit { unit } => {
                 // i18n: a unit of systemd, such as a service or a timer
-                rows.push(text_row("unit", &trc("systemd", "Unit"), unit));
+                let label = trc("systemd", "Unit");
+                rows.push(if coldplate_ipc::sandbox::host_closed() {
+                    text_row("unit", &label, unit)
+                } else {
+                    // i18n: a button beside a text field: opens a list of the systemd units to choose one from
+                    picked_row("unit", &label, unit, &tr("Choose Unit"))
+                });
                 rows.push(note_row(&if coldplate_ipc::sandbox::host_closed() {
                     tr(
                         "The name of a unit of your systemd, for example backup.service or \
@@ -2383,16 +2369,31 @@ impl Controller {
                 }));
             }
             Action::RunCommand { command } => {
-                rows.push(text_row("command", &tr("Command line"), command));
-                rows.push(note_row(&tr(
-                    "A command line, run by the service. Installed as a Flatpak, Coldplate can only start what is inside its own sandbox.",
-                )));
+                rows.push(picked_row(
+                    "command",
+                    &tr("Command line"),
+                    command,
+                    // i18n: a button beside a text field: opens the desktop's file dialog
+                    &tr("Choose Program"),
+                ));
+                rows.push(note_row(&if coldplate_ipc::sandbox::host_closed() {
+                    tr(
+                        "A command line, run by the service. This Flatpak may not start programs \
+                         outside its sandbox, so only what is inside it can run.",
+                    )
+                } else {
+                    tr("A command line, run by the service, also from the Flatpak.")
+                }));
             }
             Action::Computer { what } => {
                 let offered = powers_offered(*what);
                 let names: Vec<&str> = offered.iter().map(|power| power_name(*power)).collect();
-                let position = offered.iter().position(|power| power == what).unwrap_or(0);
+                let position = offered
+                    .iter()
+                    .position(|power| power == what && !self.play.unchosen)
+                    .unwrap_or(usize::MAX);
                 rows.push(picker_row("power", &tr("System"), &names, position));
+                self.unchosen_row(rows);
                 let waiting = self
                     .selected_action()
                     .and_then(|index| self.play.waiting.get(index).cloned().flatten());
@@ -2509,6 +2510,37 @@ impl Controller {
         self.listed_rows(rows, action);
     }
 
+    fn input_choices(&self) -> Vec<((String, String), String)> {
+        let inputs = &self.play.inputs;
+        let actions = inputs.iter().flat_map(|input| {
+            let actions = input.controls.iter();
+            let actions = actions.filter(|control| control.kind == ControlKind::Action);
+            actions.map(|action| {
+                (
+                    (input.id.clone(), action.id.clone()),
+                    format!("{} - {}", input.name, action.name),
+                )
+            })
+        });
+        let numbers = inputs.iter().map(|input| {
+            (
+                (input.id.clone(), String::new()),
+                // i18n: an entry in the list of what an output action does; {0} is the name of an input value
+                trf("Set \"{0}\" to a number", &[&input.name]),
+            )
+        });
+        actions.chain(numbers).collect()
+    }
+
+    fn unchosen_row(&self, rows: &mut Vec<PropRow>) {
+        if self.play.unchosen {
+            // i18n: shown under an empty list in the settings of an output action; the tick is the button that keeps the changes
+            rows.push(note_row(&tr(
+                "Choose an entry first. The tick that keeps the changes then appears.",
+            )));
+        }
+    }
+
     fn message_rows(&self, rows: &mut Vec<PropRow>, action: &OutputAction) {
         rows.push(picker_row(
             "category",
@@ -2571,13 +2603,18 @@ impl Controller {
             Action::Mqtt { payload, .. } => {
                 rows.push(text_row("payload", &tr("Message"), payload));
             }
-            Action::RunCommand { .. } => {}
-            _ => return,
+            _ => rows.push(long_text_row("text", &tr("Message"), &action.message)),
         }
         // i18n: {value} and {name} are what the user types into a text: keep both exactly as they are
         rows.push(note_row(&tr(
             "In texts, {value} stands for the number at the trigger and {name} for the title.",
         )));
+        if message_of(&mut action.action.clone()).is_none() {
+            rows.push(note_row(&tr(
+                "This action does not show the message. It is noted in the event log when \
+                 \"Note each run\" is on here and \"Output Actions\" is on in the settings of the event log.",
+            )));
+        }
         if !matches!(action.action, Action::Journal { .. }) {
             return;
         }
@@ -2830,26 +2867,7 @@ impl Controller {
             .iter()
             .map(|account| account.name.clone())
             .collect();
-        let inputs: Vec<String> = self
-            .play
-            .inputs
-            .iter()
-            .map(|input| input.id.clone())
-            .collect();
-        let runnable: std::collections::HashMap<&str, Vec<String>> = self
-            .play
-            .inputs
-            .iter()
-            .map(|input| {
-                let actions = input
-                    .controls
-                    .iter()
-                    .filter(|control| control.kind == ControlKind::Action)
-                    .map(|control| control.id.clone())
-                    .collect();
-                (input.id.as_str(), actions)
-            })
-            .collect();
+        let inputs = self.input_choices();
         let profile_count = self.play.profiles.profiles.len();
         let action = &mut self.play.actions[index];
         let seconds =
@@ -2864,21 +2882,30 @@ impl Controller {
                     let known = left.iter().find(|left| left.kind() == kind).cloned();
                     let fresh = known.is_none();
                     let next = known.unwrap_or_else(|| Action::of_kind(kind));
-                    let before = std::mem::replace(&mut action.action, next);
+                    let mut before = std::mem::replace(&mut action.action, next);
+                    let told = match message_of(&mut before) {
+                        Some(text) => text.clone(),
+                        None => std::mem::take(&mut action.message),
+                    };
                     left.retain(|left| left.kind() != before.kind());
-                    left.push(before);
-                    if let Some(message) = message_of(&mut action.action)
-                        && let Some(last) = left.iter_mut().rev().find_map(|left| {
-                            let data = left.data().to_vec();
-                            message_of(left).map(|told| (told.clone(), data))
-                        })
-                    {
-                        if !fresh || !last.0.is_empty() {
-                            *message = last.0;
+                    if !std::mem::take(&mut self.play.unchosen) {
+                        left.push(before);
+                    }
+                    let sources = left.iter_mut().rev().find_map(|left| {
+                        let data = left.data().to_vec();
+                        message_of(left).map(|_| data)
+                    });
+                    match message_of(&mut action.action) {
+                        Some(message) => {
+                            if !fresh || !told.is_empty() {
+                                *message = told;
+                            }
+                            if let (Some(data), Some(sources)) = (action.action.data_mut(), sources)
+                            {
+                                *data = sources;
+                            }
                         }
-                        if let Some(data) = action.action.data_mut() {
-                            *data = last.1;
-                        }
+                        None => action.message = told,
                     }
                     match &mut action.action {
                         _ if !fresh => {}
@@ -2888,9 +2915,9 @@ impl Controller {
                         Action::Mqtt { account, .. } => {
                             *account = mqtt.first().cloned().unwrap_or_default()
                         }
-                        Action::SetInput { input, .. } => {
-                            *input = inputs.first().cloned().unwrap_or_default()
-                        }
+                        Action::SetInput { .. }
+                        | Action::SwitchProfile { .. }
+                        | Action::Computer { .. } => self.play.unchosen = true,
                         _ => {}
                     }
                 }
@@ -2953,35 +2980,42 @@ impl Controller {
                 | Action::Journal { text: message, .. }
                 | Action::Email { text: message, .. },
             ) => *message = text.chars().take(1500).collect(),
-            ("profile", Action::SwitchProfile { profile }) => {
-                *profile = choice.map_or(*profile, |choice| {
-                    (choice + 1).clamp(1, profile_count) as u8
-                });
+            (
+                "text",
+                Action::None
+                | Action::Sound { .. }
+                | Action::SwitchProfile { .. }
+                | Action::SetInput { .. }
+                | Action::RunCommand { .. }
+                | Action::StartUnit { .. }
+                | Action::Computer { .. },
+            ) => {
+                action.message = text.chars().take(1500).collect();
             }
-            ("input", Action::SetInput { input, control, .. }) => {
-                if let Some(id) = choice.and_then(|choice| inputs.get(choice)) {
-                    if id != input {
-                        control.clear();
-                    }
-                    input.clone_from(id);
+            ("profile", Action::SwitchProfile { profile }) => {
+                if let Some(choice) = choice {
+                    *profile = (choice + 1).clamp(1, profile_count) as u8;
+                    self.play.unchosen = false;
                 }
             }
-            ("input-control", Action::SetInput { input, control, .. }) => {
-                *control = choice
-                    .and_then(|choice| choice.checked_sub(1))
-                    .and_then(|place| runnable.get(input.as_str())?.get(place))
-                    .cloned()
-                    .unwrap_or_default();
+            ("input", Action::SetInput { input, control, .. }) => {
+                if let Some((chosen, _)) = choice.and_then(|choice| inputs.get(choice)) {
+                    (*input, *control) = chosen.clone();
+                    self.play.unchosen = false;
+                }
             }
             ("input-value", Action::SetInput { value, .. }) => {
                 *value = set_to;
             }
             ("command", Action::RunCommand { command }) => {
-                *command = text.trim().chars().take(1000).collect()
+                *command = text.trim().chars().take(LONGEST_COMMAND).collect()
             }
             ("power", Action::Computer { what }) => {
                 let offered = powers_offered(*what);
-                *what = offered[choice.unwrap_or(0).min(offered.len() - 1)];
+                if let Some(power) = choice.and_then(|choice| offered.get(choice)) {
+                    *what = *power;
+                    self.play.unchosen = false;
+                }
             }
             ("account", Action::Email { account, .. }) => {
                 if let Some(name) = choice.and_then(|choice| mail.get(choice)) {
@@ -3023,19 +3057,6 @@ impl Controller {
         self.send_actions();
         if let Some(sound) = preview {
             self.send(Request::PlaySound { sound }, Awaiting::Other);
-        }
-    }
-
-    pub(super) fn pick(&mut self, value: &str) {
-        let picking = self.play.picking.take();
-        if let Some(window) = self.play_global() {
-            window.global::<Play>().set_picking(false);
-        }
-        match picking {
-            Some(Pick::Condition(rule, condition)) => {
-                self.condition_value_picked(rule, condition, value)
-            }
-            None => {}
         }
     }
 }
