@@ -921,7 +921,12 @@ pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figur
     }
     let time_axis = &setup.time_axis;
     let time_title = time_axis.title.clone().unwrap_or_default();
-    if time_axis.values {
+    let marked = marks
+        .iter()
+        .any(|mark| matches!(mark, Mark::Down { time } if (from..=to).contains(time)));
+    // The label of a vertical line needs the room of the values, also without them.
+    let time_room = time_axis.values || marked;
+    if time_room {
         bottom -= time_h + 4.0;
     }
     if !time_title.is_empty() {
@@ -1196,7 +1201,7 @@ pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figur
         }
     }
     if !time_title.is_empty() {
-        let y = py + ph + if time_axis.values { time_h + 6.0 } else { 3.0 };
+        let y = py + ph + if time_room { time_h + 6.0 } else { 3.0 };
         prims.push(words_at(
             &time_title,
             (px, y, pw, 15.0),
