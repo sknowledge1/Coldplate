@@ -97,29 +97,74 @@ fn within_a_control(code: &str) -> Result<Option<String>, String> {
         .then(|| format!("<UserControl>{}</UserControl>", &code[root.range()])))
 }
 
+fn new_line(depth: usize) -> String {
+    format!("\n{}", "   ".repeat(depth))
+}
+
+fn opening_tag(whole: &str) -> &str {
+    let mut quote = None;
+    for (at, letter) in whole.char_indices() {
+        match (quote, letter) {
+            (None, '>') => return &whole[..=at],
+            (None, '"' | '\'') => quote = Some(letter),
+            (Some(open), _) if open == letter => quote = None,
+            _ => {}
+        }
+    }
+    whole
+}
+
+fn tidied_tag(tag: &str, depth: usize, out: &mut String) {
+    let inner = tag.trim_start_matches('<').trim_end_matches('>');
+    let (inner, end) = match inner.strip_suffix('/') {
+        Some(inner) => (inner, " />"),
+        None => (inner, ">"),
+    };
+    let (name, mut rest) = inner
+        .split_once(|letter: char| letter.is_ascii_whitespace())
+        .unwrap_or((inner, ""));
+    out.push('<');
+    out.push_str(name);
+    while let Some((key, after)) = rest.split_once('=') {
+        let value = after.trim_start();
+        let closing = value
+            .chars()
+            .next()
+            .and_then(|quote| Some(value[1..].find(quote)? + 2));
+        let Some(closing) = closing else { break };
+        out.push_str(&new_line(depth + 1));
+        out.push_str(key.trim());
+        out.push('=');
+        out.push_str(&value[..closing]);
+        rest = &value[closing..];
+    }
+    out.push_str(end);
+}
+
 fn tidied(code: &str, node: roxmltree::Node, depth: usize, out: &mut String) {
     let whole = &code[node.range()];
+    if !node.is_element() || depth > DEPTH {
+        out.push_str(whole);
+        return;
+    }
+    let tag = opening_tag(whole);
+    tidied_tag(tag, depth, out);
     let blank = |child: &roxmltree::Node| {
         child.is_text() && code[child.range()].bytes().all(|b| b.is_ascii_whitespace())
     };
     let inside: Vec<_> = node.children().filter(|child| !blank(child)).collect();
     let keeps_spaces = node.attribute((XML, "space")) == Some("preserve");
     let words = inside.iter().any(roxmltree::Node::is_text);
-    let (Some(first), Some(last)) = (node.first_child(), node.last_child()) else {
-        out.push_str(whole);
+    let last = node.last_child();
+    let Some(last) = last.filter(|_| !(inside.is_empty() || words || keeps_spaces)) else {
+        out.push_str(&whole[tag.len()..]);
         return;
     };
-    if inside.is_empty() || words || keeps_spaces || depth > DEPTH {
-        out.push_str(whole);
-        return;
-    }
-    let line = |depth: usize| format!("\n{}", "  ".repeat(depth));
-    out.push_str(&code[node.range().start..first.range().start]);
     for child in inside {
-        out.push_str(&line(depth + 1));
+        out.push_str(&new_line(depth + 1));
         tidied(code, child, depth + 1, out);
     }
-    out.push_str(&line(depth));
+    out.push_str(&new_line(depth));
     out.push_str(&code[last.range().end..node.range().end]);
 }
 
