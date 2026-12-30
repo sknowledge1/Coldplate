@@ -1,4 +1,5 @@
-use coldplate_ipc::i18n::tr;
+use coldplate_ipc::AskedPage;
+use coldplate_ipc::i18n::{tr, trf};
 use slint::{ComponentHandle, Model};
 
 use super::super::Controller;
@@ -88,19 +89,41 @@ impl DesktopPage {
 
 impl Controller {
     pub(in crate::controller) fn show_page_asked(&mut self, page: &str, desktop: bool) {
-        if desktop {
-            if let Some(put) = &self.desktop {
-                put(Some(page.to_string()).filter(|page| !page.is_empty()));
+        let position = match AskedPage::of(page, &self.page_names()) {
+            AskedPage::Missing => {
+                self.page_gone(page);
+                return;
             }
-            return;
-        }
-        let Some(position) = self.page_names().iter().position(|name| name == page) else {
-            return;
+            AskedPage::At(position) if !desktop => position,
+            AskedPage::Close if !desktop => return,
+            asked => {
+                if let Some(put) = &self.desktop {
+                    put((asked != AskedPage::Close).then(|| page.to_string()));
+                }
+                return;
+            }
         };
         if let Some(window) = self.window.upgrade() {
             window.set_page(crate::Page::Overview);
         }
         self.show_page(position as i32);
+    }
+
+    fn page_gone(&mut self, page: &str) {
+        // i18n: an action or the desktop should show an overview page that was deleted or renamed; {0} is its name
+        self.problem(&trf(
+            "The overview page “{0}” is no longer there.",
+            &[&page],
+        ));
+    }
+
+    pub fn desktop_page_at_start(&mut self) -> Option<String> {
+        let page = self.desktop_page()?;
+        if self.page_on_desktop().is_none() {
+            self.page_gone(&page);
+            return None;
+        }
+        Some(page)
     }
 
     pub fn set_changes_desktop(&mut self) {

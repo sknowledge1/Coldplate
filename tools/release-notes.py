@@ -33,7 +33,7 @@ def downloads(version):
     flatpak = f"Coldplate-{version}.flatpak"
     sums = f"Coldplate-{version}-SHA256SUMS"
     return "\n".join([
-        f"- `{image}`: make it executable and run it; `--install-udev-rule` allows access to the device once."
+        f"- `{image}`: make it executable and run it. Run it once with `--install-udev-rule` to set up device access."
         " It updates itself.",
         f"- `{flatpak}`: `flatpak install --user {flatpak}`.",
         f"- `{image}.zsync`: for AppImageUpdate.",

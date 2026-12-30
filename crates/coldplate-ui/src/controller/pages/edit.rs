@@ -161,9 +161,6 @@ impl Controller {
                 self.pages.selection.push(index);
             }
         }
-        if let Some(window) = self.window.upgrade() {
-            window.global::<Pages>().set_picking(false);
-        }
         self.refresh_elements();
     }
 
@@ -269,9 +266,6 @@ impl Controller {
             element
         }));
         self.pages.selection = (first..elements.len()).collect();
-        if let Some(window) = self.window.upgrade() {
-            window.global::<Pages>().set_picking(false);
-        }
         self.save_pages();
         self.refresh_elements();
     }

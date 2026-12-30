@@ -742,7 +742,12 @@ fn solid(paint: &Option<Paint>) -> Colour {
     }
 }
 
-fn properties(element: &Element, charts: &[String], controls: &[InputControl]) -> Vec<PropRow> {
+fn properties(
+    element: &Element,
+    charts: &[String],
+    inputs: &[(String, String)],
+    controls: &[InputControl],
+) -> Vec<PropRow> {
     let mut rows = vec![
         heading_row(&tr("Place")),
         number_row("x", &tr("Left"), f64::from(element.x), 1, 0, (0.0, 6000.0)),
@@ -782,7 +787,7 @@ fn properties(element: &Element, charts: &[String], controls: &[InputControl]) -
                 .unwrap_or(0);
             let names: Vec<&str> = Style::ALL.iter().map(|style| style.name()).collect();
             rows.push(heading_row(&tr("Display")));
-            rows.push(choice_row("style", &tr("Style"), &names, style));
+            rows.push(picker_row("style", &tr("Style"), &names, style));
             rows.push(switch_row(
                 "show-title",
                 &tr("Show the name"),
@@ -1102,6 +1107,18 @@ fn properties(element: &Element, charts: &[String], controls: &[InputControl]) -
                 Handle::Field => 3,
             };
             rows.push(heading_row(&tr("Control")));
+            if inputs.is_empty() {
+                rows.push(super::props::note_row(&tr(
+                    "There are no input values yet. Make one on the \"Input Values\" page.",
+                )));
+            } else {
+                let names: Vec<&str> = inputs.iter().map(|(_, name)| name.as_str()).collect();
+                let chosen = inputs
+                    .iter()
+                    .position(|(id, _)| *id == element.value)
+                    .unwrap_or(usize::MAX);
+                rows.push(picker_row("input", &tr("Input value"), &names, chosen));
+            }
             let offered = offered_controls(controls, control);
             let used = offered.iter().position(|known| &known.id == control);
             if !offered.is_empty() {
@@ -1616,118 +1633,30 @@ fn set_property(element: &mut Element, key: &str, text: &str) -> bool {
     *element != before
 }
 
-#[derive(Clone, Copy)]
-struct Area {
-    left: f32,
-    top: f32,
-    right: f32,
-    bottom: f32,
-}
-
-fn free_place(
-    elements: &[Element],
-    (w, h): (f32, f32),
-    view: Area,
-    locked_width: f32,
-    (page_width, page_height): (f32, f32),
-) -> (f32, f32) {
-    const GAP: f32 = 10.0;
-    const TILE: f32 = 110.0;
-    let free = |x: f32, y: f32| {
-        elements.iter().all(|other| {
-            x + w + GAP <= other.x
-                || other.x + other.w + GAP <= x
-                || y + h + GAP <= other.y
-                || other.y + other.h + GAP <= y
-        })
-    };
-    let right = elements.iter().map(|e| e.x + e.w).fold(0.0, f32::max);
-    let left = view.left.min((right - locked_width).max(0.0));
-    let locked = Area {
-        left,
-        right: left + locked_width,
-        ..view
-    };
-    let beside = Area {
-        right: page_width,
-        ..locked
-    };
-    let page = Area {
-        left: 0.0,
-        top: 0.0,
-        right: page_width,
-        bottom: page_height,
-    };
-    for (area, step, by_column) in [
-        (view, TILE, false),
-        (view, GAP, false),
-        (locked, TILE, false),
-        (locked, GAP, false),
-        (beside, GAP, true),
-        (page, TILE, false),
-        (page, GAP, false),
-    ] {
-        let places = |from: f32, size: f32, to: f32| {
-            let first = ((from - GAP) / step).ceil().max(0.0);
-            (0..)
-                .map(move |place: u32| GAP + step * (first + place as f32))
-                .take_while(move |place| place + size <= to)
-        };
-        let across = places(area.left, w, area.right);
-        let down = places(area.top, h, area.bottom);
-        let found = if by_column {
-            across
-                .flat_map(|x| down.clone().map(move |y| (x, y)))
-                .find(|&(x, y)| free(x, y))
-        } else {
-            down.flat_map(|y| across.clone().map(move |x| (x, y)))
-                .find(|&(x, y)| free(x, y))
-        };
-        if let Some(place) = found {
-            return place;
-        }
-    }
-    (right + GAP, GAP)
-}
-
 fn new_element(kind: i32, value: &str, colour: Colour) -> Option<Element> {
-    let value_look = |style: Style| ValueLook {
-        style,
-        line: colour,
-        area: [colour.faded(0.45), colour.faded(0.45)],
-        area_blend: false,
-        range: ChartRange::AtLeast,
-        ..ValueLook::default()
-    };
     let (size, look) = match kind {
-        0 => ((190.0, 190.0), Look::Ring(RingLook::coloured())),
-        1 => ((430.0, 210.0), {
-            let mut look = value_look(Style::Chart);
-            look.size = 16.0;
-            Look::Value(look)
-        }),
-        2 => ((210.0, 100.0), {
-            let mut look = value_look(Style::Text);
-            look.background = colour;
-            Look::Value(look)
+        0 => ((230.0, 230.0), Look::Ring(RingLook::coloured())),
+        2 => ((250.0, 150.0), {
+            Look::Value(ValueLook {
+                line: colour,
+                area: [colour.faded(0.45), colour.faded(0.45)],
+                area_blend: false,
+                range: ChartRange::AtLeast,
+                decimals: Some(1),
+                statistics: true,
+                ..ValueLook::default()
+            })
         }),
         3 => ((430.0, 210.0), Look::Fan { colour }),
-        4 => ((280.0, 20.0), {
-            let mut look = value_look(Style::Headline);
-            look.size = 14.0;
-            Look::Value(look)
-        }),
-        5 => ((280.0, 100.0), {
-            let mut look = value_look(Style::Bar);
-            look.size = 14.0;
-            Look::Value(look)
-        }),
-        6 => ((280.0, 150.0), {
-            let mut look = value_look(Style::Gauge);
-            look.size = 14.0;
-            Look::Value(look)
-        }),
-        7 => ((100.0, 30.0), Look::Number(NumberLook::default())),
+        7 => (
+            (150.0, 50.0),
+            Look::Number(NumberLook {
+                decimals: Some(1),
+                size: 22.0,
+                down: Align::Start,
+                ..NumberLook::default()
+            }),
+        ),
         8 => ((150.0, 50.0), Look::Name(NameLook::default())),
         20 => (
             (200.0, 40.0),
@@ -1774,7 +1703,7 @@ fn new_element(kind: i32, value: &str, colour: Colour) -> Option<Element> {
             },
         ),
         24 => (
-            (210.0, 210.0),
+            (250.0, 150.0),
             Look::Drawing {
                 node: Node::panel(crate::pages::model::CARD),
             },
@@ -2470,7 +2399,7 @@ impl Controller {
         self.pages.place_next = None;
         self.pages.selection.clear();
         if let Some(window) = self.pages_global() {
-            window.global::<Pages>().set_picking(false);
+            window.global::<Pages>().set_settings_open(false);
         }
     }
 
@@ -2572,7 +2501,7 @@ impl Controller {
         self.follow_desktop_page(on_desktop, |index| Some(follows(index)));
     }
 
-    fn fan_source(&self, value: &str) -> bool {
+    pub(super) fn fan_source(&self, value: &str) -> bool {
         match Source::parse(value, &self.host_sensors, &self.host_sources) {
             Some(Source::Fan(_, FanValue::Speed)) => true,
             Some(Source::Host(index)) => {
@@ -2594,13 +2523,6 @@ impl Controller {
         if matches!(element.look, Look::Fan { .. }) && !self.fan_source(value) {
             self.problem(&tr(
                 "Choose a fan speed from an OCTO, QUADRO or poweradjust 3, or a pump or fan speed from a D5 NEXT, aquastream or aquaero. For aquaero, choose a folder with a device code.",
-            ));
-            return;
-        }
-        if matches!(element.look, Look::Control { .. }) && !value.starts_with("host/input/") {
-            self.problem(&tr(
-                "A control sets an input value; choose one for it. Input values are made on the \
-                 \"Input Values\" page of the automation.",
             ));
             return;
         }
@@ -2636,26 +2558,13 @@ impl Controller {
             return;
         };
         let pages = window.global::<Pages>();
-        let view = pages.get_view();
-        (element.x, element.y) = self.pages.place_next.take().unwrap_or_else(|| {
-            free_place(
-                elements,
-                (element.w, element.h),
-                Area {
-                    left: view.x,
-                    top: view.y,
-                    right: view.x + view.width,
-                    bottom: view.y + view.height,
-                },
-                view.locked_width,
-                (view.page_width, view.page_height),
-            )
-        });
+        (element.x, element.y) = self.pages.place_next.take().unwrap_or_default();
         element.grid = self.pages.pages[current].grid;
         self.pages.pages[current].elements.push(element);
         self.pages.selection = vec![self.pages.pages[current].elements.len() - 1];
         self.save_pages();
         self.refresh_elements();
+        pages.set_settings_open(true);
         pages.set_added(pages.get_added().wrapping_add(1));
     }
 
@@ -2674,9 +2583,6 @@ impl Controller {
                     selection.push(index);
                 }
             }
-        }
-        if let Some(window) = self.pages_global() {
-            window.global::<Pages>().set_picking(false);
         }
         self.refresh_elements();
     }
@@ -2823,6 +2729,15 @@ impl Controller {
         let Some(&index) = self.pages.selection.last() else {
             return;
         };
+        if key == "input" {
+            let chosen = text.trim().parse::<usize>().ok();
+            if let Some((id, _)) =
+                chosen.and_then(|place| self.input_names().into_iter().nth(place))
+            {
+                self.bind_selected(&id);
+            }
+            return;
+        }
         let used;
         let text = if key == "uses" {
             let element = self.pages.pages[current].elements.get(index);
@@ -2919,9 +2834,6 @@ impl Controller {
         }
         element.value = id.to_string();
         self.pages.pages[current].elements[index] = element;
-        if let Some(window) = self.pages_global() {
-            window.global::<Pages>().set_picking(false);
-        }
         self.save_pages();
         self.refresh_elements();
     }
@@ -3201,12 +3113,22 @@ impl Controller {
         let Some(element) = element else {
             self.pages.property_model.set_vec(Vec::new());
             pages.set_selected_kind(SharedString::new());
+            pages.set_settings_open(false);
             return;
         };
         pages.set_selected_kind(element.description().into());
         let bound = !matches!(&element.look, Look::Drawing { node } if !node.uses_value())
             && !matches!(element.look, Look::LogChart { .. });
         pages.set_selected_bound(bound);
+        pages.set_selected_source(
+            match element.look {
+                Look::Name(_) => "name",
+                Look::Fan { .. } => "fan",
+                Look::Control { .. } => "input",
+                _ => "page",
+            }
+            .into(),
+        );
         let title = self.value_info(&element.value).map_or_else(
             || {
                 if element.value.is_empty() {
@@ -3227,6 +3149,7 @@ impl Controller {
         let rows = properties(
             &self.shown_element(element),
             &self.data.chart_names(),
+            &self.input_names(),
             &self.controls_of(&element.value),
         );
         sync_props(&self.pages.property_model, rows);
@@ -3611,6 +3534,8 @@ impl Controller {
                     (None, Handle::Switch) => 12,
                 };
                 row.title = match (face.show_name, label.is_empty(), used) {
+                    // i18n: stands on a control of an overview page until an input value is chosen for it
+                    _ if element.value.is_empty() => tr("No input value chosen").into(),
                     (false, _, _) => SharedString::new(),
                     (true, false, _) => label.as_str().into(),
                     (true, true, Some(used)) if used.kind.presses() => used.name.as_str().into(),
@@ -3727,6 +3652,14 @@ impl Controller {
                 colour,
             },
         );
+    }
+
+    fn input_names(&self) -> Vec<(String, String)> {
+        self.play
+            .inputs
+            .iter()
+            .map(|input| (format!("host/input/{}", input.id), input.name.clone()))
+            .collect()
     }
 
     fn controls_of(&self, value: &str) -> Vec<InputControl> {
