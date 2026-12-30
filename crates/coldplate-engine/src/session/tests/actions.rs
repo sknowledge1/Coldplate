@@ -228,3 +228,70 @@ fn a_failed_command_is_noted_by_its_action_and_never_by_its_command_line() {
         }
     }
 }
+
+#[test]
+fn a_message_lists_its_data_sources_and_keeps_them_across_a_restart() {
+    let mut f = fixture();
+    let never = graph_of(vec![Block::new(2, Kind::Constant { value: 0.0 }, 0.0, 0.0)]);
+    let data = vec!["octo/sensor1".to_string(), "host/gone".to_string()];
+    let action = |name: &str, action: Action| OutputAction {
+        action,
+        ..shutting_down(name, never.clone())
+    };
+    let (title, sound) = ("Coldplate".to_string(), String::new());
+    let actions = vec![
+        action(
+            "Stays",
+            Action::Popup {
+                title: title.clone(),
+                text: "Look".into(),
+                seconds: 0,
+                sound: sound.clone(),
+                data: data.clone(),
+            },
+        ),
+        action(
+            "Tells",
+            Action::Notification {
+                title,
+                text: String::new(),
+                seconds: 0,
+                sound,
+                data: data.clone(),
+            },
+        ),
+        action(
+            "Writes",
+            Action::Journal {
+                text: "Look".into(),
+                data: data.clone(),
+            },
+        ),
+        action(
+            "Notes",
+            Action::Log {
+                text: "Look".into(),
+                data,
+            },
+        ),
+    ];
+    let set = Request::SetActions {
+        actions: actions.clone(),
+    };
+    assert_eq!(handle(&mut f, set).reply, [Event::Done]);
+    let stored = Config::load_or_default(&f.config_path).unwrap();
+    assert_eq!(stored.play.actions, actions);
+    sample_report(&mut f, 10_000, &status_with_water(3400));
+    f.done.borrow_mut().clear();
+    for index in 0..4 {
+        handle(&mut f, Request::RunAction { index });
+    }
+    let done = f.done.borrow();
+    assert_eq!(done.len(), 3, "{done:?}");
+    for (line, before) in done.iter().zip(["Look\n", ": ", "Look\n"]) {
+        let (first, list) = line.split_once("Sensors:\n").expect(line);
+        assert!(first.ends_with(before), "{line}");
+        assert!(list.contains("34.0"), "{line}");
+        assert!(list.ends_with("host/gone: - - -"), "{line}");
+    }
+}

@@ -479,7 +479,10 @@ fn set_power_starts_no_change_and_feeds_no_controller_whichever_step_comes_last(
 #[test]
 fn a_notice_may_watch_set_power_and_a_software_sensor_does_not_hide_it() {
     let mut f = with_set_power(true);
-    let note = Action::Log { text: "Low".into() };
+    let note = Action::Log {
+        text: "Low".into(),
+        data: Vec::new(),
+    };
     assert_eq!(handle(&mut f, action(note, SET_POWER)).reply, [Event::Done]);
     f.session.config.software_sensors[0] =
         Some(SET_POWER.strip_prefix("host/").unwrap().to_owned());

@@ -12,7 +12,7 @@ import cargo_cache
 
 KIB_PER_GIB = 1024 * 1024
 WINDOW = {"coldplate-ui", "coldplate-views"}
-WINDOW_GIB = 8
+WINDOW_GIB = 13
 OTHER_GIB = 4
 RESERVE_GIB = 2
 MOST_BUILDS = 6
@@ -151,14 +151,14 @@ def compiles_window(command, live=False):
     return bool(kept)
 
 
-def compiler_memory():
+def compiler_memory(proc=Path("/proc")):
     used = 0
-    for process in Path("/proc").glob("[0-9]*"):
+    for process in proc.glob("[0-9]*"):
         try:
             if (process / "comm").read_text().strip() not in COMPILERS:
                 continue
             for line in (process / "status").read_text().splitlines():
-                if line.startswith(("RssAnon:", "VmSwap:")):
+                if line.startswith("RssAnon:"):
                     used += int(line.split()[1])
         except (OSError, ValueError, IndexError):
             continue
@@ -319,10 +319,10 @@ def take_cargo_slot(directory, command, window):
         if not before or not after:
             raise ValueError("no CPU samples in /proc/stat")
         idle = idle_cpus(before, after)
+        used = compiler_memory()
         available, total = memory()
         if reserve + cost > total:
             raise ValueError("build and reserve exceed RAM. Adjust COLDPLATE_CARGO_BUILD_GIB or COLDPLATE_CARGO_RESERVE_GIB")
-        used = compiler_memory()
 
         def admit(held, ahead):
             room = available - max(0, sum(held) - used)
@@ -347,6 +347,13 @@ def take_cargo_slot(directory, command, window):
                   f"{len(ahead)} waiting ahead)", file=sys.stderr)
             next_report = now + 30
         time.sleep(0.75)
+
+
+def run_package(directory, command):
+    # Container launchers may close inherited files. Keep the lock on the host.
+    with take_cargo_slot(directory, ["package"], True):
+        code = subprocess.run(command).returncode
+    return code if code >= 0 else 128 - code
 
 
 def folder_test(directory):
@@ -391,6 +398,34 @@ def folder_test(directory):
             raise SystemExit("a dead request blocked the folder")
 
 
+def package_test(directory):
+    from unittest.mock import patch
+
+    # A release build competes with a developer building the window.
+    compiler = directory / "123"
+    compiler.mkdir()
+    (compiler / "comm").write_text("rustc\n")
+    (compiler / "status").write_text("RssAnon: 1024 kB\nVmSwap: 2048 kB\n")
+    if compiler_memory(directory) != 1024:
+        raise SystemExit("counted swapped compiler memory as resident")
+
+    def running():
+        return try_slot(directory, 0, MOST_BUILDS, lambda held, ahead: False)[1]
+
+    def launch(command):
+        if command != ["flatpak-builder"] or running() != [13 * KIB_PER_GIB]:
+            raise SystemExit("package command did not hold one full window reservation")
+        return subprocess.CompletedProcess(command, 7)
+
+    samples = {"memory": lambda: (15 * KIB_PER_GIB, 32 * KIB_PER_GIB),
+               "idle_cpus": lambda before, after: 8, "compiler_memory": lambda: 0}
+    with (patch.dict(os.environ, {"COLDPLATE_CARGO_LIVE": "1"}, clear=True),
+          patch.dict(globals(), samples), patch.object(subprocess, "run", launch),
+          patch.object(time, "sleep", side_effect=[None])):
+        if run_package(directory, ["flatpak-builder"]) != 7 or running():
+            raise SystemExit("lost the package failure or kept its reservation")
+
+
 def self_test():
     from contextlib import ExitStack
     from tempfile import TemporaryDirectory
@@ -401,14 +436,16 @@ def self_test():
     for ram, idle, cpus, cost, held, used, expected in [
         (5, 16, 16, 4, [], 0, False),
         (6, 16, 16, 4, [], 0, True),
-        (9, 16, 16, 8, [], 0, False),
-        (10, 16, 16, 8, [], 0, True),
-        (17, 16, 16, 8, [8], 0, False),
-        (18, 16, 16, 8, [8], 0, True),
-        (10, 16, 16, 8, [8], 8, True),
-        (10, 16, 16, 8, [8], 11, True),
-        (10, 16, 16, 4, [8, 4], 8, True),
-        (9, 16, 16, 4, [8, 4], 8, False),
+        (14, 16, 16, 13, [], 0, False),
+        (15, 16, 16, 13, [], 0, True),
+        (22, 16, 16, 13, [13], 0, False),
+        (22, 16, 16, 4, [13], 0, True),
+        (27, 16, 16, 13, [13], 0, False),
+        (28, 16, 16, 13, [13], 0, True),
+        (15, 16, 16, 13, [13], 13, True),
+        (15, 16, 16, 13, [13], 16, True),
+        (10, 16, 16, 4, [13, 4], 13, True),
+        (9, 16, 16, 4, [13, 4], 13, False),
         (32, 1, 16, 4, [], 0, False),
         (32, 0.9, 1, 4, [], 0, True),
     ]:
@@ -453,6 +490,7 @@ def self_test():
             raise SystemExit(f"wrong turn for {cost} GiB with {room} GiB, {held} held, {ahead} ahead")
     with TemporaryDirectory() as root, ExitStack() as stack:
         directory = Path(root).resolve()
+        package_test(directory)
         folder_test(directory)
         built, outside = directory / "built", directory / "outside"
         for folder in (built, outside):
@@ -510,6 +548,10 @@ def main():
         return
     if sys.argv[1:2] == ["--window"]:
         sys.exit(0 if compiles_window(sys.argv[2:]) else 1)
+    if sys.argv[1:2] == ["--package"]:
+        if len(sys.argv) < 4:
+            sys.exit("usage: cargo-slots.py --package DIRECTORY COMMAND [ARG ...]")
+        sys.exit(run_package(Path(sys.argv[2]), sys.argv[3:]))
     if len(sys.argv) == 4 and sys.argv[1] in ("--save-deps", "--seed", "--seed-live"):
         root, cache = map(Path, sys.argv[2:])
         if sys.argv[1] == "--save-deps":

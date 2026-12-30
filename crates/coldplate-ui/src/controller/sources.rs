@@ -196,6 +196,7 @@ impl Controller {
                 values.unwrap_or_default()
             }
             "export" => self.export_sources(),
+            "output" => self.form_data(),
             _ => Vec::new(),
         });
         self.sources.search.clear();

@@ -1530,6 +1530,7 @@ mod tests {
                 report: None,
                 units: Vec::new(),
                 host: vec![Some(value)],
+                fine: Default::default(),
             })
         };
         let water = HostSensorInfo {

@@ -55,7 +55,8 @@ pub use play::{
 
 include!(concat!(env!("OUT_DIR"), "/messages.rs"));
 
-pub const PROTOCOL: u32 = 80;
+pub const PROTOCOL: u32 = 81;
+pub const AUTOMATION_VALUES_SINCE: u32 = 81;
 pub const CHANGED_NOTICE_SINCE: u32 = 54;
 pub const SPEED_SCALES_SINCE: u32 = 16;
 pub const HOME_CONTROL_SINCE: u32 = 7;
@@ -1271,6 +1272,8 @@ pub struct Sample {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub units: Vec<(usize, Unit)>,
     pub host: Vec<Option<i64>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub fine: BTreeMap<String, i64>,
 }
 
 pub fn socket_path() -> Option<PathBuf> {
