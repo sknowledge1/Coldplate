@@ -1953,7 +1953,7 @@ impl Controller {
                     std::cmp::Ordering::Equal => {}
                 }
             }
-            Event::Logs { logs } => self.logs_arrived(logs),
+            Event::Logs { logs, csv } => self.logs_arrived(logs, csv),
             Event::Exports { exports, problems } => self.exports_arrived(exports, problems),
             Event::LogData { query, series } => self.log_data_arrived(query, series),
             Event::LogValue {

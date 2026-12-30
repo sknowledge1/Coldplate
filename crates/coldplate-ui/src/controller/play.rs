@@ -48,6 +48,12 @@ const SLIDER_STEPS: f64 = 1.0e6;
 const FIRST_REPEAT: u32 = 60;
 const FALLBACK_SLIDER: i32 = 120;
 
+fn named_aquaero(info: &coldplate_ipc::values::ValueInfo) -> bool {
+    super::aquaero::slot(&info.id)
+        .and_then(coldplate_engine::aquaero::label)
+        .is_some_and(|original| original != info.name)
+}
+
 fn sound_names() -> [&'static str; 13] {
     [
         // i18n: the first choice of the sound an output action plays
@@ -1579,6 +1585,10 @@ impl Controller {
 
     pub(super) fn block_source_name(&self, value: &str) -> String {
         if let Some(info) = self.info(value) {
+            if named_aquaero(info) {
+                let device = self.reading_code(value).unwrap_or("aquaero");
+                return format!("{} · {device}", info.name);
+            }
             return info.title.clone();
         }
         if value.is_empty() {
@@ -1926,7 +1936,15 @@ impl Controller {
         );
         let mut rows = Vec::new();
         if block.kind != Kind::Out {
-            rows.push(text_row("block-name", &tr("Name"), &block.name));
+            let name = match &block.kind {
+                Kind::Source { value, .. }
+                    if block.name.is_empty() && super::aquaero::slot(value).is_some() =>
+                {
+                    self.info(value).map_or("", |info| info.name.as_str())
+                }
+                _ => &block.name,
+            };
+            rows.push(text_row("block-name", &tr("Name"), name));
         }
         let seconds = |seconds: u32| {
             strict_row(
