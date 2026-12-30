@@ -8,7 +8,7 @@ import { SimulationDialog } from "simulation-dialog.slint";
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
 import { OverrideDialog, OverrideIcons } from "override-dialog.slint";
-import { FieldExit, IconButton, Expander, Panel, FanTile, ValueBar, NumberField, Numbers, Press, TextField, Toggle, Graduations, Slider, UnitSlider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, SelectableText } from "widgets.slint";
+import { FieldExit, HelpButton, IconButton, Expander, Panel, FanTile, ValueBar, NumberField, Numbers, Press, TextField, Toggle, Graduations, Slider, UnitSlider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, SelectableText } from "widgets.slint";
 import { Octo, FanConfig, FanLive } from "state.slint";
 
 component OctoInput inherits ControllerInput {
@@ -470,8 +470,8 @@ export component FansPage inherits Rectangle {
 
         if root.live.boosting && root.live.no-speed && !root.fan.pump: boost-stuck-notice := Notice {
             warning: true;
-            // i18n: shown while the start boost holds a fan output at full power and the device has seen no speed signal for 5 seconds; "Full power until it turns" is the name of the start boost's switch on this page
-            text: @tr("No speed signal for 5 seconds: the start boost keeps this output at full power. For a fan without a speed wire, switch off \"Full power until it turns\".");
+            // i18n: shown while the start boost holds a fan output at full power and the device has seen no speed signal for 5 seconds; "Use start boost" is the name of the start boost's switch on this page
+            text: @tr("No speed signal for 5 seconds: the start boost keeps this output at full power. For a fan without a speed wire, switch off \"Use start boost\".");
         }
 
         if root.live.boosting && (!root.live.no-speed || root.fan.pump): boost-notice := Notice {
@@ -1198,11 +1198,19 @@ export component FansPage inherits Rectangle {
 
             if root.fan.mode < 3: HorizontalLayout {
                 alignment: start;
+                spacing: 6px;
                 boost-toggle := Toggle {
-                    text: @tr("Full power until it turns");
+                    text: @tr("Use start boost");
                     on: root.fan.start-boost;
                     toggled(on) => {
                         Octo.set-fan(root.index, "start-boost", on ? 1 : 0);
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    HelpButton {
+                        label: @tr("Use start boost");
+                        text: @tr("Full power until the fan shows a speed signal.");
                     }
                 }
             }

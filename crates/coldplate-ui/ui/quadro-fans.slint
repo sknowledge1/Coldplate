@@ -630,11 +630,19 @@ component Setup inherits Panel {
     }
     HorizontalLayout {
         alignment: start;
+        spacing: 6px;
         Toggle {
-            text: @tr("Full power until it turns");
+            text: @tr("Use start boost");
             enabled: root.editing;
             on: root.fan.start-boost;
             toggled(on) => { App.edit-setup(App.other-fan, "start-boost", on ? 1 : 0); }
+        }
+        VerticalLayout {
+            alignment: center;
+            HelpButton {
+                label: @tr("Use start boost");
+                text: @tr("Full power until the fan shows a speed signal.");
+            }
         }
     }
     if root.preset: HorizontalLayout {

@@ -512,9 +512,10 @@ impl Session {
             }
             let id = FanOverride::input_id(number, part);
             if !inputs.iter().any(|input| input.id == id) {
+                let name = format!("OCTO.{fan_name}.{title}");
                 inputs.push(InputValue {
                     id,
-                    name: format!("OCTO.{fan_name}.{title}"),
+                    name: name.clone(),
                     active: true,
                     unit,
                     decimals,
@@ -523,10 +524,12 @@ impl Session {
                     startup,
                     restore: false,
                     controls: vec![InputControl {
+                        name,
+                        icon: "fan".to_string(),
                         tray: true,
                         ..InputControl::slider()
                     }],
-                    icon: String::new(),
+                    icon: "fan".to_string(),
                 });
             }
         }
@@ -554,9 +557,10 @@ impl Session {
         if !inputs.iter().any(|input| input.id == id) {
             // i18n: one of the two LED strips of a device; {0} is 1 or 2
             let strip_name = trf("Strip {0}", &[&number]);
+            let name = format!("OCTO.{strip_name}.{}", tr("Output scale"));
             inputs.push(InputValue {
                 id: id.clone(),
-                name: format!("OCTO.{strip_name}.{}", tr("Output scale")),
+                name: name.clone(),
                 active: true,
                 unit: Unit::Number,
                 decimals: 2,
@@ -565,6 +569,8 @@ impl Session {
                 startup: 1.0,
                 restore: false,
                 controls: vec![InputControl {
+                    name,
+                    icon: "sun".to_string(),
                     tray: true,
                     ..InputControl::slider()
                 }],

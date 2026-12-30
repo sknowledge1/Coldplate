@@ -215,10 +215,15 @@ component ProfilePanel inherits Rectangle {
                 expandable: true;
                 expanded: rename-dialog.is-open;
                 clicked => {
-                    rename-button.focus();
+                    after-rename.focus();
                     root.draft = root.profile.name;
                     rename-dialog.show();
                 }
+            }
+
+            after-rename := FocusScope {
+                focus-on-click: false;
+                focus-on-tab-navigation: false;
             }
 
             fold-button := HeaderButton {

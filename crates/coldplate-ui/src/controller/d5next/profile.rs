@@ -81,7 +81,7 @@ fn control_rows(channel: Channel, before: &Settings, after: &Settings) -> Vec<D5
             to,
             temperature: field.temperature(),
             flow: field == FanField::Flow,
-            ..text(control::label(field), shown(from), shown(to))
+            ..text(control::label(channel, field), shown(from), shown(to))
         });
     }
     let (was, is) = (output(before, channel).fan, output(after, channel).fan);
