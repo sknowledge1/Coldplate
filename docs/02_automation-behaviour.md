@@ -205,4 +205,4 @@ Units stay as measured. New exports match the Windows software's, in UTC.
 **File layout** offers Coldplate's, kept by earlier ones. Subfolders
 come only under `exports`. Changed headings move old CSVs aside, missing devices
 do not. Crashes and full queues lose rows. See Exports and the event log.
-Sharing a file, only the last export writes.
+Exports sharing a file: only the last writes.
