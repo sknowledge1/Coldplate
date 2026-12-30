@@ -1,0 +1,28 @@
+[package]
+name = "coldplate-view-parts"
+links = "coldplate_view_parts"
+description = "Shared generated components of the Coldplate window"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+test = false
+bench = false
+doctest = false
+
+[dependencies]
+slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2"] }
+
+[build-dependencies]
+i-slint-compiler = { version = "=1.19.1", features = ["rust"] }
+slint-build = "=1.19.1"
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", features = ["full"] }

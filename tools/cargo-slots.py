@@ -13,7 +13,7 @@ from tempfile import NamedTemporaryFile
 import cargo_cache
 
 KIB_PER_GIB = 1024 * 1024
-WINDOW = {"coldplate-ui", "coldplate-views"}
+WINDOW = {"coldplate-ui", "coldplate-views", "coldplate-view-parts"}
 WINDOW_GIB = 13
 OTHER_GIB = 4
 RESERVE_GIB = 2
@@ -147,7 +147,9 @@ def compiles_window(command, live=False):
         patterns = [name.rpartition("#")[2].partition("@")[0] for name in chosen]
         return any(fnmatch.fnmatch(name, pattern) for name in WINDOW for pattern in patterns)
     kept = {name for name in WINDOW if not any(fnmatch.fnmatch(name, pattern) for pattern in left_out)}
-    # Workspace tests still compile the views for their integration tests.
+    # Only the views facade has integration tests. The parts library has no test or bench.
+    if rest[:1] in (["test"], ["t"], ["bench"]) and not {"--lib", "--all-targets"} & set(rest):
+        kept.discard("coldplate-view-parts")
     if rest[:1] == ["bench"]:
         kept.discard("coldplate-views")
     return bool(kept)
@@ -741,6 +743,9 @@ def self_test():
         ("cargo test --workspace --exclude coldplate-ui", True),
         ("cargo +1.95 t --all --exclude=coldplate-ui --no-run", True),
         ("cargo test --workspace --exclude coldplate-ui --exclude coldplate-views", False),
+        ("cargo t --workspace --exclude coldplate-ui --exclude coldplate-views", False),
+        ("cargo build --workspace --exclude coldplate-ui --exclude coldplate-views", True),
+        ("cargo check -p coldplate-view-parts", True),
         ("cargo test -p coldplate-engine", False),
         ("cargo build --workspace --exclude coldplate-ui", True),
         ("cargo build -p coldplate-*", True),
@@ -848,11 +853,12 @@ def main():
         if len(sys.argv) < 4:
             sys.exit("usage: cargo-slots.py --package DIRECTORY COMMAND [ARG ...]")
         sys.exit(run_package(Path(sys.argv[2]), sys.argv[3:]))
-    if len(sys.argv) == 4 and sys.argv[1] in ("--save-deps", "--seed", "--seed-live"):
+    if len(sys.argv) == 4 and sys.argv[1] in ("--save-deps", "--save-live-deps", "--seed", "--seed-live"):
         root, cache = map(Path, sys.argv[2:])
-        if sys.argv[1] == "--save-deps":
+        if sys.argv[1] in ("--save-deps", "--save-live-deps"):
             try:
-                print(f"tools/dev: saved {cargo_cache.publish(root, cache)} dependencies", file=sys.stderr)
+                count = cargo_cache.publish(root, cache, live=sys.argv[1] == "--save-live-deps")
+                print(f"tools/dev: saved {count} dependencies", file=sys.stderr)
             except ValueError as error:
                 sys.exit(f"tools/dev: {error}")
         else:

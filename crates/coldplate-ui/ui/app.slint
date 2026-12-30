@@ -396,7 +396,7 @@ export component AppWindow inherits Window {
             Pages.show(index);
         }
         Pages.lock(index, locked);
-        Pages.picking = false;
+        Pages.settings-open = false;
         Pages.select(-1, false);
     }
 
@@ -1172,9 +1172,12 @@ export component AppWindow inherits Window {
                     }
                 }
                 if root.page == Page.unplugged: UnpluggedPage { }
-                if root.page == Page.blank && !root.no-device-found: EmptyState {
-                    // i18n: shown when the window starts without a page to open; the navigation is at the left
-                    text: @tr("Choose a page on the left.");
+                if (root.page == Page.blank && !root.no-device-found) || (root.page == Page.overview && !root.desktop-mode && Pages.pages.length == 0): EmptyState {
+                    text: Pages.pages.length == 0
+                        // i18n: shown when every overview page was deleted; the button with the plus is in the navigation at the left
+                        ? @tr("There is no overview page. Add one with the plus next to “Overview Pages”.")
+                        // i18n: shown when the window starts without a page to open; the navigation is at the left
+                        : @tr("Choose a page on the left.");
                 }
                 if root.page == Page.input-values && Play.inputs-running: InputValuesPage { }
                 if root.page == Page.virtual-sensors && Play.sensors-running: VirtualSensorsPage { }

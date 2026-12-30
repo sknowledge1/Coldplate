@@ -41,3 +41,6 @@ debug = "line-tables-only"
 
 [profile.dev.package.coldplate-views]
 debug = false
+
+[profile.dev.package.coldplate-view-parts]
+debug = false

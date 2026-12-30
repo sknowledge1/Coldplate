@@ -17,10 +17,8 @@ bench = false
 doctest = false
 
 [dependencies]
+coldplate-view-parts = { path = "../coldplate-view-parts" }
 slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2"] }
 
 [dev-dependencies]
 i-slint-backend-testing = "=1.19.1"
-
-[build-dependencies]
-slint-build = "=1.19.1"
