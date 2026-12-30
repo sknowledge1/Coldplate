@@ -946,7 +946,7 @@ pub struct PagesFile {
 pub const MOST_GRID: f32 = 10_000.0;
 
 impl PagesFile {
-    pub const VERSION: u32 = 1;
+    pub const VERSION: u32 = 2;
 
     pub fn new(pages: Vec<PageDef>, device_starters: BTreeSet<String>) -> Self {
         Self {
