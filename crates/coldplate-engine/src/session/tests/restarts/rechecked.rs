@@ -9,9 +9,11 @@ fn asked_again(f: &mut Fixture) -> Request {
     };
     let outcome = handle(f, press);
     assert_eq!(outcome.reply, [Event::Done]);
-    let notice = notice_in(&outcome.broadcast).flatten();
-    let notice = notice.expect("the question is shown again");
-    assert_eq!(f.session.changed_notice(), Some(&notice));
+    let shown = f.session.changed_notice();
+    assert!(shown.is_some(), "the question is shown");
+    if let Some(again) = notice_in(&outcome.broadcast) {
+        assert_eq!(again.as_ref(), shown);
+    }
     assert_eq!(f.port.settings, settings);
     assert_eq!(f.port.writes.len(), writes, "nothing is sent");
     put_back_shown(f, 1)

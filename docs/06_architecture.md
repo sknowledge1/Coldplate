@@ -137,8 +137,8 @@ such as a container's own `/dev`.
   differs or a transfer is uncertain, hold the save for **Retry Save** and
   refuse unrelated edits. A restart of the OCTO drops saves pending from
   before it. Only settings have a status checksum, and it can lag.
-- **Profiles.** Only the save button changes one. Selecting the active one
-  writes nothing unless a question waits. A switch keeps unsaved
+- **Profiles.** Only saving and copying fans change one. Selecting the active
+  writes nothing, repeats a withdrawn question. A switch keeps unsaved
   settings in `octo-<serial>.replaced` for **Undo**.
 - **Last settings.** `octo-<serial>.last` holds the report after each accepted
   write. A restart question freezes it. It needs `last_kept` in the state, which

@@ -371,6 +371,86 @@ fn the_active_profile_pressed_during_the_question_sends_nothing_and_leaves_it_op
 }
 
 #[test]
+fn a_second_change_from_outside_asks_a_question_that_can_be_answered() {
+    for known in [true, false] {
+        for keep in [true, false] {
+            let mut f = fixture();
+            preset_kept_in_profile_1(&mut f);
+            let wanted = f.port.settings.clone();
+            sample_report(&mut f, 1, &before_restart());
+            if !known {
+                as_an_older_version_left_it(&mut f, false);
+            }
+            let mut time = 2;
+            let mut first = None;
+            for (fan, power) in [(8, 4200), (6, 4300)] {
+                f.port
+                    .settings
+                    .set(Setting::PowerPreset(Fan::from_number(fan).unwrap()), power)
+                    .unwrap();
+                let checksum = f.port.settings.checksum();
+                for seconds in 0..3 {
+                    let report = later(
+                        &after_restart(),
+                        time as u32 + seconds,
+                        (time > 2).then_some(checksum),
+                    );
+                    sample_report(&mut f, time + u64::from(seconds), &report);
+                }
+                time += 4;
+                first = first.or_else(|| Some(put_back_shown(&f, 1)));
+            }
+            let notice = f.session.changed_notice().cloned().unwrap();
+            assert_eq!((notice.last, notice.differences), (known, 2));
+            let found = f.port.settings.clone();
+            assert_ne!(handle(&mut f, first.unwrap()).reply, [Event::Done]);
+            assert_eq!(f.port.settings, found, "the old answer writes nothing");
+            let answer = if keep {
+                Request::KeepDeviceSettings {
+                    shown: Some(coldplate_ipc::ShownNotice {
+                        serial: octo().serial,
+                        notice,
+                    }),
+                }
+            } else {
+                put_back_shown(&f, 1)
+            };
+            assert_eq!(handle(&mut f, answer).reply, [Event::Done]);
+            assert_eq!(f.port.settings, if keep { found } else { wanted });
+            assert_eq!(f.session.changed_notice(), None);
+        }
+    }
+}
+
+#[test]
+fn an_output_marked_as_a_pump_during_the_question_is_named_in_it() {
+    let mut f = fixture();
+    let fan = Fan::from_number(8).unwrap();
+    handle(&mut f, set("fan8.mode", 0));
+    handle(&mut f, set("fan8.power", 4000));
+    sample_report(&mut f, 1, &before_restart());
+    f.port
+        .settings
+        .set(Setting::PowerPreset(fan), 9000)
+        .unwrap();
+    sample_change(&mut f, 2, &after_restart());
+    let old = f.session.changed_notice().cloned().unwrap();
+    assert_eq!((old.lowers.len(), old.tops.len()), (0, 0));
+    let outcome = handle(
+        &mut f,
+        Request::MarkPump {
+            fan: 8,
+            pump: Some(true),
+        },
+    );
+    let notice = notice_in(&outcome.broadcast).flatten().unwrap();
+    assert_eq!((notice.lowers.len(), notice.tops.len()), (1, 1));
+    let answer = put_back_shown(&f, 1);
+    assert_eq!(handle(&mut f, answer).reply, [Event::Done]);
+    assert_eq!(fan8_power(&f.port), 4000);
+}
+
+#[test]
 fn an_override_that_raises_a_pump_is_counted_before_unknown_settings_are_put_back() {
     for raised in [true, false] {
         let mut f = fixture();

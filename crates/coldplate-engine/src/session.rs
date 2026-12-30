@@ -1711,7 +1711,11 @@ impl Session {
             marks.insert(fan, true);
         }
         match self.commit(changed) {
-            Ok(_) => vec![self.pump_marks_event()],
+            Ok(_) => {
+                let mut events = vec![self.pump_marks_event()];
+                events.extend(self.refresh_question());
+                events
+            }
             Err(message) => {
                 let outputs = named
                     .iter()
@@ -1770,7 +1774,9 @@ impl Session {
             return Outcome::failed(message);
         }
         self.mark_named_pumps();
-        Outcome::done(vec![self.pump_marks_event()])
+        let mut events = vec![self.pump_marks_event()];
+        events.extend(self.refresh_question());
+        Outcome::done(events)
     }
 
     fn save_config(&self, config: &Config) -> Result<(), String> {

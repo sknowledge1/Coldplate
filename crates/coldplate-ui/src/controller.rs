@@ -2272,7 +2272,6 @@ impl Controller {
             trf(
                 "Putting profile {0} back replaces the current settings on the OCTO. \
                  An alarm in the profile can act on the signal output at once. \
-                 Selecting the active profile now also puts it back. \
                  Choose “{1}” to leave the current settings unchanged.",
                 &[&notice.profile, &tr("Keep")],
             )

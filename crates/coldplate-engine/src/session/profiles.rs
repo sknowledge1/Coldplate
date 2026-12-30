@@ -362,7 +362,10 @@ impl Session {
         if seen.notice == notice {
             return Vec::new();
         }
-        if notice.is_none() || seen.notice.is_some() {
+        let held = device.save_held
+            || device.held_by_change.is_some()
+            || self.parked_saves.contains_key(&device.info.serial);
+        if notice.is_none() || (seen.notice.is_some() && held) {
             self.profile_answers.remove(&device.info.serial);
         } else {
             self.profile_answers.insert(
@@ -403,6 +406,42 @@ impl Session {
         })
     }
 
+    fn notice_now(
+        &self,
+        device: &Device,
+        notice: &ChangedNotice,
+        stored: &Settings,
+    ) -> ChangedNotice {
+        ChangedNotice {
+            differences: stored.differences(&device.settings).len().max(1) as u32,
+            pumps: self.pumps_below(device, stored),
+            lowers: self.pumps_slowed(device, stored),
+            tops: self.pump_tops(device, stored),
+            ..notice.clone()
+        }
+    }
+
+    pub(super) fn refresh_question(&mut self) -> Vec<Event> {
+        let (Some(device), Some(old)) = (&self.device, self.changed_notice()) else {
+            return Vec::new();
+        };
+        let Ok(stored) = self.wanted_back(device, old) else {
+            return Vec::new();
+        };
+        let notice = self.notice_now(device, old, &stored);
+        if notice == *old || !self.answer_matches(device) {
+            return Vec::new();
+        }
+        let serial = device.info.serial.clone();
+        if let Some(seen) = self.state.stored.devices.get_mut(&serial) {
+            seen.notice = Some(notice.clone());
+        }
+        self.state.touch(Instant::now());
+        vec![Event::DeviceChanged {
+            notice: Some(notice),
+        }]
+    }
+
     pub(super) fn show_question_again(&mut self, now: Instant) -> Vec<Event> {
         let (Some(device), Some(notice)) = (&self.device, self.unresolved_profile()) else {
             return Vec::new();
@@ -421,11 +460,7 @@ impl Session {
         if stored == device.settings {
             return self.set_changed_notice(None, now);
         }
-        let mut notice = notice.clone();
-        notice.differences = stored.differences(&device.settings).len().max(1) as u32;
-        notice.pumps = self.pumps_below(device, &stored);
-        notice.lowers = self.pumps_slowed(device, &stored);
-        notice.tops = self.pump_tops(device, &stored);
+        let notice = self.notice_now(device, notice, &stored);
         let answer = ProfileAnswer::Shown(device.settings.clone(), device.names.clone());
         self.profile_answers.insert(serial.clone(), answer);
         if let Some(seen) = self.state.stored.devices.get_mut(&serial) {
