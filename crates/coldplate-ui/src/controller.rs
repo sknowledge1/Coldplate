@@ -848,7 +848,7 @@ impl Controller {
         connect!(c, pages, on_undo_code, |this| this.undo_code());
         connect!(c, pages, on_redo_code, |this| this.redo_code());
         connect!(c, pages, on_check_code, |this| this.check_code());
-        connect!(c, pages, on_tidy_code, |this| this.tidy_code());
+        connect!(c, pages, on_tidy_code, |this, at| this.tidy_code(at));
         connect!(c, pages, on_load_code_example, |this, index| this
             .load_code_example(index));
         connect!(c, pages, on_insert_code, |this, piece, from, to| this

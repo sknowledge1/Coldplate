@@ -829,8 +829,10 @@ pub fn import(file: &str, known: Known) -> Result<Imported, String> {
                     size: font.as_ref().map_or(12.0, |font| font.size),
                     colour: Colour::WHITE,
                 };
-                let code = text(item, "xamlCode").unwrap_or("");
-                match xaml::translate(code, defaults) {
+                let code = child(item, "xamlCode")
+                    .and_then(|child| child.text())
+                    .unwrap_or("");
+                match xaml::translate(code.trim(), defaults) {
                     Ok(read) if xaml::draws_something(&read.node) => {
                         imported.approximate += usize::from(read.approximate);
                         imported.pictures.extend(read.pictures);

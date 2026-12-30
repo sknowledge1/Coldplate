@@ -17,6 +17,7 @@ pub(super) struct CodeDraft {
     past: Vec<String>,
     ahead: Vec<String>,
     typed: Option<Instant>,
+    uncoded: Option<Look>,
 }
 
 impl CodeDraft {
@@ -80,6 +81,14 @@ impl CodeDraft {
     }
 }
 
+fn boundary(text: &str, at: i32) -> usize {
+    let mut at = usize::try_from(at).unwrap_or(0).min(text.len());
+    while !text.is_char_boundary(at) {
+        at -= 1;
+    }
+    at
+}
+
 fn before_the_end(text: &str, at: usize) -> Option<usize> {
     let mut end = text.rfind("</")?;
     if text[end..].starts_with("</UserControl") {
@@ -102,6 +111,9 @@ impl Controller {
         if pages.get_code() != draft.text.as_str() {
             pages.set_code(draft.text.as_str().into());
         }
+        let lines = draft.text.split('\n').count();
+        let numbers: Vec<String> = (1..=lines).map(|line| line.to_string()).collect();
+        pages.set_code_lines(numbers.join("\n").into());
         pages.set_can_undo_code(!draft.past.is_empty());
         pages.set_can_redo_code(!draft.ahead.is_empty());
     }
@@ -118,6 +130,7 @@ impl Controller {
             let pages = window.global::<Pages>();
             pages.set_code_examples(names(layout_code::examples()));
             pages.set_code_pieces(names(layout_code::pieces()));
+            pages.set_code_shapes(layout_code::SHAPES);
         }
         self.code_answer("", false);
     }
@@ -165,13 +178,14 @@ impl Controller {
         self.step_code(CodeDraft::redo)
     }
 
-    pub(in crate::controller) fn load_code_example(&mut self, index: i32) {
+    pub(in crate::controller) fn load_code_example(&mut self, index: i32) -> i32 {
         let chosen = usize::try_from(index)
             .ok()
             .and_then(|index| layout_code::examples().into_iter().nth(index));
-        if let Some((_, code)) = chosen {
+        chosen.map_or(0, |(_, code)| {
             self.change_code(|draft| draft.change(code.to_string(), false));
-        }
+            code.len() as i32
+        })
     }
 
     pub(in crate::controller) fn insert_code(&mut self, piece: i32, from: i32, to: i32) -> i32 {
@@ -179,14 +193,7 @@ impl Controller {
             return 0;
         };
         let text = &settings.code.text;
-        let place = |at: i32| {
-            let mut at = usize::try_from(at).unwrap_or(0).min(text.len());
-            while !text.is_char_boundary(at) {
-                at -= 1;
-            }
-            at
-        };
-        let (mut from, mut to) = (place(from.min(to)), place(from.max(to)));
+        let (mut from, mut to) = (boundary(text, from.min(to)), boundary(text, from.max(to)));
         let last = before_the_end(text, from).filter(|_| from == to);
         if let Some(end) = last {
             (from, to) = (end, end);
@@ -226,13 +233,23 @@ impl Controller {
             Look::Drawing { node, .. } => layout_code::pictures(node),
             _ => Vec::new(),
         };
+        let before_code = settings.code.uncoded.clone();
         let mut element = self.edited_element()?.clone();
+        let uncoded = element.look.clone();
         let Look::Drawing { node, code } = &mut element.look else {
             return None;
         };
-        if code.is_none() && text.is_empty() {
-            return None;
+        if text.trim().is_empty() {
+            if code.is_none() {
+                return None;
+            }
+            if let Some(look) = before_code {
+                element.look = look;
+                self.store_edited(element);
+                return None;
+            }
         }
+        let first = code.is_none();
         known.extend(layout_code::pictures(node));
         let unchanged = code.as_ref().is_some_and(|code| code.text == text);
         let written = LayoutCode {
@@ -244,18 +261,34 @@ impl Controller {
             *node = drawn.node;
             *code = Some(written);
             self.store_edited(element);
+            if first && let Some(settings) = &mut self.pages.settings {
+                settings.code.uncoded = Some(uncoded);
+            }
         }
         Some(drawn.answer)
     }
 
-    pub(in crate::controller) fn tidy_code(&mut self) {
+    pub(in crate::controller) fn tidy_code(&mut self, at: i32) -> i32 {
         let Some(settings) = &self.pages.settings else {
-            return;
+            return at;
         };
-        match layout_code::tidy(&settings.code.text) {
-            Some(text) => self.change_code(|draft| draft.change(text, false)),
-            None => self.check_code(),
-        }
+        let before = &settings.code.text;
+        let Some(text) = layout_code::tidy(before) else {
+            self.check_code();
+            return at;
+        };
+        let letters = before[..boundary(before, at)]
+            .chars()
+            .filter(|letter| !letter.is_whitespace())
+            .count();
+        let at = letters.checked_sub(1).map_or(0, |last| {
+            text.char_indices()
+                .filter(|(_, letter)| !letter.is_whitespace())
+                .nth(last)
+                .map_or(text.len(), |(place, letter)| place + letter.len_utf8())
+        });
+        self.change_code(|draft| draft.change(text, false));
+        at as i32
     }
 
     pub(in crate::controller) fn check_code(&mut self) {

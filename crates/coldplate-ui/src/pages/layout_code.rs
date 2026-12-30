@@ -69,6 +69,15 @@ fn leave_out_pictures(node: &mut Node, known: &[String]) -> bool {
     left_out
 }
 
+fn from_the_declaration(code: &str) -> &str {
+    let trimmed = code.trim_start();
+    if trimmed.starts_with("<?xml ") {
+        trimmed
+    } else {
+        code
+    }
+}
+
 fn within_a_control(code: &str) -> Result<Option<String>, String> {
     let document = roxmltree::Document::parse(code).map_err(|error| {
         let at = error.pos();
@@ -115,6 +124,7 @@ fn tidied(code: &str, node: roxmltree::Node, depth: usize, out: &mut String) {
 }
 
 pub fn tidy(code: &str) -> Option<String> {
+    let code = from_the_declaration(code);
     let document = roxmltree::Document::parse(code).ok()?;
     let mut out = String::with_capacity(code.len());
     for (place, part) in document.root().children().enumerate() {
@@ -146,7 +156,8 @@ pub fn read(code: &LayoutCode, known_pictures: &[String]) -> Drawn {
     if code.text.len() > MOST_CODE {
         return faulty(tr("The code is too long."));
     }
-    let wrapped = match within_a_control(&code.text) {
+    let text = from_the_declaration(&code.text);
+    let wrapped = match within_a_control(text) {
         Ok(wrapped) => wrapped,
         Err(words) => return faulty(words),
     };
@@ -154,7 +165,7 @@ pub fn read(code: &LayoutCode, known_pictures: &[String]) -> Drawn {
         size: code.size,
         colour: code.colour,
     };
-    match xaml::translate(wrapped.as_deref().unwrap_or(&code.text), defaults) {
+    match xaml::translate(wrapped.as_deref().unwrap_or(text), defaults) {
         Ok(read) => {
             let mut node = read.node;
             let cut = node.settle_to(DEPTH);
@@ -367,6 +378,8 @@ pub fn examples() -> Vec<(String, &'static str)> {
     ]
 }
 
+pub const SHAPES: i32 = 6;
+
 pub fn pieces() -> Vec<(String, &'static str)> {
     vec![
         (
@@ -387,6 +400,11 @@ pub fn pieces() -> Vec<(String, &'static str)> {
         ),
         (
             tr("Line"),
+            "<Polyline Points=\"0,5 80,5\" Stroke=\"#FFE0A84B\" StrokeThickness=\"3\" />",
+        ),
+        // i18n: a button that inserts layout code for a line with corners
+        (
+            tr("Polyline"),
             "<Polyline Points=\"0,30 40,5 80,30\" Stroke=\"#FFE0A84B\" StrokeThickness=\"3\" />",
         ),
         // i18n: a button that inserts layout code for rows and columns
