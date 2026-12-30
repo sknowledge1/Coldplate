@@ -335,6 +335,30 @@ fn two_active_exports_cannot_share_a_file() {
 }
 
 #[test]
+fn an_export_writes_no_file_before_it_has_a_type() {
+    let mut f = fixture();
+    let path = f._dir.path().join("values.json");
+    let export = |id: &str| ExportSet {
+        id: id.into(),
+        path: path.display().to_string(),
+        interval: 1,
+        ..Default::default()
+    };
+    for (second, id, written) in [(1, "untyped", false), (2, "export", true)] {
+        let exports = vec![export(id)];
+        let reply = handle(&mut f, Request::SetExports { exports }).reply;
+        assert_eq!(reply, [Event::Done]);
+        sample_report(
+            &mut f,
+            second,
+            &later(&status_report(), second as u32, None),
+        );
+        f.session.finish(Some(&mut f.port));
+        assert_eq!(path.exists(), written);
+    }
+}
+
+#[test]
 fn stalled_log_writes_leave_the_sensor_packets_and_sleep_save_running() {
     let mut f = fixture();
     feed(&mut f, 1, "hwmon/cpu/temp1");
