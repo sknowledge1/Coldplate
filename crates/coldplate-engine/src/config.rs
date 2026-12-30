@@ -439,7 +439,7 @@ impl Automation {
         sensors.chain(self.actions.iter().map(|action| &action.graph))
     }
 
-    fn bring_up_to_date(&mut self) {
+    fn bring_up_to_date(&mut self, file: &str) {
         if self.version < 1 {
             let linked: Vec<&str> = self
                 .overrides
@@ -480,7 +480,7 @@ impl Automation {
             }
         }
         crate::hotkeys::pin_ids(&mut self.hotkeys);
-        crate::reading_ids::pin_all(&mut self.actions, &mut self.hotkeys);
+        crate::reading_ids::pin_all(&mut self.actions, &mut self.hotkeys, file);
         self.version = SETTINGS_VERSION;
     }
 
@@ -565,6 +565,13 @@ fn read_json<T: Default + for<'de> Deserialize<'de>>(path: &Path) -> Result<T, C
             error,
         }),
     }
+}
+
+/// Differs after each save of the file.
+fn saved_as(path: &Path) -> Option<String> {
+    let changed = fs::metadata(path).ok()?.modified().ok()?;
+    let text = fs::read_to_string(path).ok()?;
+    Some(format!("{changed:?}:{text}"))
 }
 
 fn keep_copy(locked: &mut Locked, paths: &[PathBuf]) -> io::Result<()> {
@@ -781,9 +788,13 @@ impl Config {
 
     fn read_all(path: &Path, text: &str, newer: bool) -> Result<Self, ConfigError> {
         let (mut config, sensors, rules) = Self::from_text(path, text, newer)?;
-        config.play = read_json(&Self::automation_path(path))?;
+        let automation = Self::automation_path(path);
+        config.play = read_json(&automation)?;
         config.play.take_old(sensors, rules);
-        config.play.bring_up_to_date();
+        let file = saved_as(&automation)
+            .or_else(|| saved_as(path))
+            .unwrap_or_default();
+        config.play.bring_up_to_date(&file);
         config.accounts = read_json(&Self::accounts_path(path))?;
         config.service.start_delay = config
             .service
