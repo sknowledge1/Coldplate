@@ -1269,7 +1269,7 @@ impl Controller {
         let actions = actions.into_iter().map(action);
         let needing: Vec<String> = pumps.chain(others).chain(actions).collect();
         (!needing.is_empty()).then(|| {
-            // i18n: asked before deleting; {0} is the name of a virtual sensor, input value or global profile, {1} lists what needs it
+            // i18n: asked before deleting; {0} is the name of a virtual sensor, input value, output action, hotkey or global profile, {1} lists what needs it
             trf(
                 "{0} is still needed by: {1}. Delete it anyway?",
                 &[&name, &needing.join(", ")],

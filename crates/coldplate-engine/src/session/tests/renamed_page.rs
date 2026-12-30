@@ -36,6 +36,7 @@ fn with_pages() -> Fixture {
             name: format!("Loop {id}"),
             keys: "CTRL+ALT+1".into(),
             actions,
+            reading: String::new(),
         })
         .to_vec();
     assert_eq!(

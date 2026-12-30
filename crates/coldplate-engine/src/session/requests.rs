@@ -166,7 +166,8 @@ impl Session {
         let listed_before = self.automation_readings();
         let before = &self.config.play.actions;
         let last = actions.iter().map(|action| {
-            let at = before.iter().position(|old| old.id == action.id)?;
+            let same = |old: &OutputAction| old.id == action.id && old.graph == action.graph;
+            let at = before.iter().position(same)?;
             self.output_last.get(at).copied().flatten()
         });
         let last = last.collect();

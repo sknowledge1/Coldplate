@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use coldplate_ipc::i18n::trf;
 use coldplate_ipc::play::{finely, from_fine};
 use coldplate_ipc::values::{self, Source};
-use coldplate_ipc::{Event, Modules, Sample, SensorScaling, Unit, hex};
+use coldplate_ipc::{Event, Modules, OutputAction, Sample, SensorScaling, Unit, hex};
 use coldplate_proto::octo::{
     Fan, NameSlot, SOFTWARE_SENSOR_LIMIT, STATUS_FIRMWARE_OFFSET as FIRMWARE_OFFSET,
     STATUS_REPORT_ID, STATUS_REPORT_LEN, Setting, Settings, SoftwareSensor, SoftwareSensorValue,
@@ -154,7 +154,7 @@ impl Session {
             BTreeMap::new()
         };
 
-        self.push_automation(&mut host, running, now);
+        self.push_automation(&mut host, &status, &reached, running, now);
         let first_virtual = host.len();
         self.bring_last_virtual_values(&mut host, first_virtual, &reached);
         let processes = self.processes_for(running);
@@ -345,15 +345,37 @@ impl Session {
     }
 
     /// An output action reads what its graph gave the second before, a hotkey 1
-    /// for a moment after it was pressed.
-    fn push_automation(&mut self, host: &mut Vec<Option<i64>>, running: Modules, now: Instant) {
+    /// for a moment after it was pressed. What came from Home Assistant is gone
+    /// at once when that is gone.
+    fn push_automation(
+        &mut self,
+        host: &mut Vec<Option<i64>>,
+        status: &Option<Status>,
+        reached: &Reached,
+        running: Modules,
+        now: Instant,
+    ) {
         let play = &self.config.play;
         self.output_last.resize(play.actions.len(), None);
-        if running.outputs {
-            host.extend(&self.output_last);
-        } else {
-            host.extend(play.actions.iter().map(|_| None));
-        }
+        let known = &host[..];
+        let read = |id: &str| {
+            let value = Source::parse(id, &self.host_sensors, &self.config.software_sensors)
+                .and_then(|source| source.read(status.as_ref(), known));
+            exact(&self.fine_inputs, id, value)
+        };
+        let shown = |(action, last): (&OutputAction, &Option<i64>)| {
+            let runs = running.outputs && action.active;
+            last.filter(|_| {
+                runs && !reached.lost(play, running.virtual_sensors, &action.graph, &read)
+            })
+        };
+        let outputs: Vec<_> = play
+            .actions
+            .iter()
+            .zip(&self.output_last)
+            .map(shown)
+            .collect();
+        host.extend(outputs);
         self.hotkeys_pressed
             .retain(|_, at| now.saturating_duration_since(*at) < HOTKEY_SHOWN);
         for hotkey in &play.hotkeys {

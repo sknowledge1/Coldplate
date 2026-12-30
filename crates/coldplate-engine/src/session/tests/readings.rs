@@ -55,13 +55,15 @@ fn an_output_action_reads_what_its_graph_gave_and_nothing_while_it_is_off() {
         sample(&mut f, time);
     }
     assert_eq!(value(&f, &id), Some(4200));
+    sample(&mut f, 2);
+    assert_eq!(value(&f, &id), Some(4200), "twice in one second");
 
     let mut off = f.session.config.play.actions.clone();
     off[0].active = false;
     set_actions(&mut f, off);
-    for time in 3..=4 {
-        sample(&mut f, time);
-    }
+    sample(&mut f, 3);
+    assert_eq!(value(&f, &id), None);
+    sample(&mut f, 4);
     assert_eq!(value(&f, &id), None);
     let mut on = f.session.config.play.actions.clone();
     on[0].active = true;
@@ -163,9 +165,48 @@ fn an_old_home_assistant_value_does_not_reach_a_fan_through_an_output_action() {
     packet(&mut f, 2);
     assert!(packet(&mut f, 3).is_some());
     f.session.clear_readings();
-    packet(&mut f, 4);
+    assert_eq!(packet(&mut f, 4), None);
     assert_eq!(value(&f, "remote/room"), None);
     assert_eq!(packet(&mut f, 5), None);
+}
+
+#[test]
+fn an_expired_home_assistant_value_is_gone_at_once_behind_several_output_actions() {
+    let mut f = remote_fixture();
+    set_actions(&mut f, vec![output("One", "host/remote/room")]);
+    let one = f.session.config.play.actions[0].clone();
+    let through = virtual_sensor("between", &format!("host/{}", one.host_id()));
+    assert_eq!(handle(&mut f, through).reply, [Event::Done]);
+    let two = output("Two", "host/virtual/between");
+    assert_eq!(set_actions(&mut f, vec![two, one]), [Event::Done]);
+    let two = f.session.config.play.actions[0].host_id();
+    let Request::SetVirtualSensors {
+        mut sensors,
+        protocol,
+    } = virtual_sensor("through", &format!("host/{two}"))
+    else {
+        unreachable!()
+    };
+    sensors.insert(0, f.session.config.play.sensors[0].clone());
+    let request = Request::SetVirtualSensors { sensors, protocol };
+    assert_eq!(handle(&mut f, request).reply, [Event::Done]);
+    assert_eq!(feed(&mut f, 1, "virtual/through").reply, [Event::Done]);
+    let hear = |f: &mut Fixture, now| f.session.assistant.hear_for_test("room", 2150, now);
+    let packet = |f: &mut Fixture, time| {
+        sample(f, time);
+        f.port.sent.last().unwrap()[0]
+    };
+    hear(&mut f, Instant::now());
+    for time in 1..=5 {
+        packet(&mut f, time);
+    }
+    assert!(packet(&mut f, 6).is_some());
+    let Some(long_ago) = Instant::now().checked_sub(Duration::from_secs(3600)) else {
+        return;
+    };
+    hear(&mut f, long_ago);
+    assert_eq!(packet(&mut f, 7), None);
+    assert_eq!(value(&f, &two), None);
 }
 
 #[test]

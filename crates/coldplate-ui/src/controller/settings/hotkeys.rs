@@ -1,7 +1,9 @@
 use coldplate_ipc::i18n::{tr, tr_static, trf, trn};
+use coldplate_ipc::pumps::Automated;
 use coldplate_ipc::{Deed, Hotkey, Request};
 use slint::ComponentHandle;
 
+use super::super::data::Deletion;
 use super::super::props::{
     button_row, heading_row, note_row, picker_row, splice_props, switch_row, sync_rows, text_row,
 };
@@ -363,7 +365,16 @@ impl Controller {
                 return;
             }
             "remove" => {
-                hotkeys.remove(index);
+                let (host, reading) = (hotkey.host_id(), hotkey.reading.clone());
+                let needing = |uses: &Automated| uses.needing_value(&host);
+                match self.still_needed(&hotkey.name, needing, Vec::new()) {
+                    Some(question) => self.ask_to_delete(Deletion::Hotkey(reading), &question),
+                    None => {
+                        hotkeys.remove(index);
+                        self.send_hotkeys(hotkeys);
+                    }
+                }
+                return;
             }
             "direct" if locked => {
                 let direct = |deed: &Deed| matches!(deed, Deed::DeviceProfile { .. });
@@ -376,6 +387,12 @@ impl Controller {
                 }
             }
         }
+        self.send_hotkeys(hotkeys);
+    }
+
+    pub(in crate::controller) fn drop_hotkey(&mut self, reading: &str) {
+        let mut hotkeys = self.play.hotkeys.clone();
+        hotkeys.retain(|hotkey| hotkey.reading != reading);
         self.send_hotkeys(hotkeys);
     }
 }

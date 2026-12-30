@@ -457,17 +457,23 @@ impl Session {
 
     fn put_override(&mut self, channel: usize, settings: FanOverride) -> Outcome {
         if settings.linked
-            && [
+            && let Some(id) = [
                 &settings.input_source,
                 &settings.output_source,
                 &settings.scale_source,
             ]
-            .iter()
-            .any(|id| !values::can_drive_override(id))
+            .into_iter()
+            .find(|id| !values::can_drive_override(id))
         {
-            return Outcome::failed(tr(
-                "A raw output or torque reading cannot drive an override.",
-            ));
+            let automation = id
+                .strip_prefix("host/")
+                .is_some_and(values::of_an_automation);
+            return Outcome::failed(if automation {
+                // i18n: refused when an output action or a hotkey is chosen as a source of a fan's override
+                tr("The reading of an output action or a hotkey cannot drive an override.")
+            } else {
+                tr("A raw output or torque reading cannot drive an override.")
+            });
         }
         let mut changed = self.config.clone();
         let length = changed

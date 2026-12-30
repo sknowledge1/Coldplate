@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use coldplate_ipc::hex;
 use coldplate_ipc::play::is_id;
-use coldplate_ipc::{Hotkey, OutputAction};
+use coldplate_ipc::{Action, Hotkey, OutputAction};
 
 use crate::session::older_window::as_seen;
 
@@ -77,40 +77,82 @@ pub fn settle_actions(sent: &mut [OutputAction], stored: &[OutputAction], too_ol
     );
 }
 
-type SameAction = dyn Fn(usize, &OutputAction, usize, &OutputAction) -> bool;
+/// Finds in `stored` what an older window sent back without its ID. Better
+/// none than a wrong one: a new entry must not get the readings of a deleted one.
+fn recognise<T>(
+    sent: &[T],
+    stored: &[T],
+    same: impl Fn(&T, &T) -> bool,
+    name: impl Fn(&T) -> &str,
+    renamed: impl Fn(&T, &T) -> bool,
+) -> Vec<Option<usize>> {
+    let mut found = vec![None; sent.len()];
+    for (at, new) in sent.iter().enumerate() {
+        let olds: Vec<_> = (0..stored.len())
+            .filter(|&old| same(new, &stored[old]))
+            .collect();
+        let twins: Vec<_> = (0..sent.len())
+            .filter(|&twin| same(&sent[twin], new))
+            .collect();
+        if olds.len() == twins.len() {
+            let turn = twins.iter().position(|&twin| twin == at);
+            found[at] = turn.map(|turn| olds[turn]);
+        }
+    }
+    for (at, new) in sent.iter().enumerate() {
+        let once = |list: &[T]| list.iter().filter(|one| name(one) == name(new)).count() == 1;
+        if found[at].is_none() && once(sent) && once(stored) {
+            let old = stored.iter().position(|old| name(old) == name(new));
+            found[at] = old.filter(|old| !found.contains(&Some(*old)));
+        }
+    }
+    let mut open = (0..sent.len()).filter(|&at| found[at].is_none());
+    if let (Some(at), None) = (open.next(), open.next())
+        && sent.len() == stored.len()
+        && !found.contains(&Some(at))
+        && renamed(&sent[at], &stored[at])
+    {
+        found[at] = Some(at);
+    }
+    found
+}
 
 /// An older window sends the whole list back without the IDs.
 fn restore(sent: &mut [OutputAction], stored: &[OutputAction]) {
-    let same_length = sent.len() == stored.len();
-    let mut left: Vec<_> = stored.iter().enumerate().collect();
-    let ways: [&SameAction; 3] = [
-        &|_, new, _, old| as_seen(new) == as_seen(old),
-        &|_, new, _, old| new.name == old.name,
-        &|at, _, before, _| same_length && at == before,
-    ];
-    for same in ways {
-        for (at, new) in sent.iter_mut().enumerate() {
-            if !new.id.is_empty() {
-                continue;
-            }
-            let known = left
-                .iter()
-                .position(|(before, old)| same(at, new, *before, old));
-            if let Some(known) = known {
-                new.id.clone_from(&left.remove(known).1.id);
-            }
+    let seen = |action: &OutputAction| as_seen(action);
+    let renamed = |new: &OutputAction, old: &OutputAction| {
+        let untouched = matches!(old.action, Action::None) && old.graph.sources().next().is_none();
+        let mut old = old.clone();
+        old.name.clone_from(&new.name);
+        !untouched && seen(new) == seen(&old)
+    };
+    let same = |new: &OutputAction, old: &OutputAction| seen(new) == seen(old);
+    let found = recognise(sent, stored, same, |action| &action.name, renamed);
+    for (new, old) in sent.iter_mut().zip(found) {
+        if let (true, Some(old)) = (new.id.is_empty(), old) {
+            new.id.clone_from(&stored[old].id);
         }
     }
 }
 
 /// To be called before changed keys give a hotkey a new ID. An older window
-/// sends those IDs, but not the ones of the readings.
+/// sends no reading IDs, and with other keys a new ID already.
 pub fn settle_hotkeys(sent: &mut [Hotkey], stored: &[Hotkey]) {
+    let same = |new: &Hotkey, old: &Hotkey| !new.id.is_empty() && old.id == new.id;
+    if sent.iter().all(|new| new.reading.is_empty()) {
+        let renamed =
+            |new: &Hotkey, old: &Hotkey| !old.actions.is_empty() && new.actions == old.actions;
+        let found = recognise(sent, stored, same, |hotkey| &hotkey.name, renamed);
+        for (new, old) in sent.iter_mut().zip(found) {
+            if let Some(old) = old {
+                new.reading.clone_from(&stored[old].reading);
+            }
+        }
+    }
     let mut left: Vec<_> = stored.iter().collect();
     left.retain(|old| sent.iter().all(|new| new.reading != old.reading));
     for new in sent.iter_mut().filter(|new| new.reading.is_empty()) {
-        let known = |old: &&Hotkey| !new.id.is_empty() && old.id == new.id;
-        if let Some(known) = left.iter().position(known) {
+        if let Some(known) = left.iter().position(|old| same(new, old)) {
             new.reading.clone_from(&left.remove(known).reading);
         }
     }
@@ -122,6 +164,8 @@ pub fn settle_hotkeys(sent: &mut [Hotkey], stored: &[Hotkey]) {
 
 #[cfg(test)]
 mod tests {
+    use coldplate_ipc::Deed;
+
     use super::*;
 
     fn action(id: &str, name: &str) -> OutputAction {
@@ -167,21 +211,66 @@ mod tests {
         assert!(is_id(&copied[1].id) && copied[1].id != "one");
     }
 
+    fn sound(id: &str, name: &str, sound: &str) -> OutputAction {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "name": name, "action": { "type": "sound", "sound": sound }
+        }))
+        .unwrap()
+    }
+
+    fn settled(sent: &[OutputAction], stored: &[OutputAction]) -> Vec<String> {
+        let mut sent = sent.to_vec();
+        settle_actions(&mut sent, stored, true);
+        assert!(sent.iter().all(|action| is_id(&action.id)));
+        ids(&sent)
+    }
+
     #[test]
     fn a_list_from_an_older_window_gets_its_ids_back() {
-        let stored = [action("a", "A"), action("b", "B"), action("c", "C")];
-        let mut sent = [action("", "A"), action("", "Renamed"), action("", "C")];
+        let stored = [action("a", "A"), sound("b", "B", "bell"), action("c", "C")];
+        let mut sent = [action("", "A"), sound("", "B2", "bell"), action("", "C")];
+        assert_eq!(settled(&sent, &stored), ["a", "b", "c"]);
         sent[2].delay = 5;
-        settle_actions(&mut sent, &stored, true);
-        assert_eq!(ids(&sent), ["a", "b", "c"]);
-        let mut fewer = [action("", "A"), action("", "C")];
-        settle_actions(&mut fewer, &stored, true);
-        assert_eq!(ids(&fewer), ["a", "c"]);
-        let mut more = stored.clone().map(|kept| action("", &kept.name)).to_vec();
-        more.push(action("", "New"));
-        settle_actions(&mut more, &stored, true);
-        assert_eq!(ids(&more)[..3], ["a", "b", "c"]);
-        assert!(!["a", "b", "c", ""].contains(&more[3].id.as_str()));
+        assert_eq!(settled(&sent, &stored), ["a", "b", "c"]);
+        sent.reverse();
+        let turned = settled(&sent, &stored);
+        assert_eq!([&turned[0], &turned[2]], ["c", "a"]);
+        assert_ne!(turned[1], "a");
+        assert_ne!(turned[1], "c");
+        assert_eq!(settled(&[sent[2].clone()], &stored), ["a"]);
+    }
+
+    #[test]
+    fn an_older_window_never_hands_the_reading_of_a_deleted_action_to_another() {
+        let stored = [sound("a", "A", "bell"), sound("b", "B", "bell")];
+        let swapped = [sound("", "A", "bell"), sound("", "New", "chime")];
+        let ids = settled(&swapped, &stored);
+        assert_eq!(ids[0], "a");
+        assert_ne!(ids[1], "b");
+        let moved = [sound("", "B", "bell"), sound("", "New", "bell")];
+        let ids = settled(&moved, &stored);
+        assert_eq!(ids[0], "b");
+        assert_ne!(ids[1], "a");
+        let empty = [action("a", "A"), action("b", "B")];
+        let ids = settled(&[action("", "A"), action("", "New")], &empty);
+        assert_ne!(ids[1], "b");
+        let both = [sound("", "A2", "bell"), sound("", "B2", "bell")];
+        let ids = settled(&both, &stored);
+        assert!(ids.iter().all(|id| id != "a" && id != "b"));
+    }
+
+    #[test]
+    fn two_actions_of_one_name_from_an_older_window_are_not_guessed() {
+        let stored = [sound("a", "Same", "bell"), sound("b", "Same", "chime")];
+        let turned = [sound("", "Same", "chime"), sound("", "Same", "bell")];
+        assert_eq!(settled(&turned, &stored), ["b", "a"]);
+        let alike = [sound("a", "Same", "bell"), sound("b", "Same", "bell")];
+        let ids = settled(&[sound("", "Same", "bell")], &alike);
+        assert!(ids[0] != "a" && ids[0] != "b");
+        let changed = [sound("", "Same", "gong"), sound("", "Same", "chime")];
+        let ids = settled(&changed, &stored);
+        assert_ne!(ids[0], "a");
+        assert_eq!(ids[1], "b");
     }
 
     #[test]
@@ -195,5 +284,54 @@ mod tests {
         settle_hotkeys(&mut newer, &stored);
         assert_eq!(newer[1].reading, "r");
         assert!(is_id(&newer[0].reading) && newer[0].reading != "r");
+    }
+
+    fn doing(id: &str, name: &str, page: &str) -> Hotkey {
+        let page = page.into();
+        Hotkey {
+            actions: vec![Deed::ShowPage { page }],
+            ..hotkey(id, "", name)
+        }
+    }
+
+    fn readings(sent: &[Hotkey], stored: &[Hotkey]) -> Vec<String> {
+        let mut sent = sent.to_vec();
+        settle_hotkeys(&mut sent, stored);
+        assert!(sent.iter().all(|hotkey| is_id(&hotkey.reading)));
+        sent.into_iter().map(|hotkey| hotkey.reading).collect()
+    }
+
+    #[test]
+    fn an_older_window_never_hands_the_reading_of_a_deleted_hotkey_to_another() {
+        let mut stored = [doing("one", "A", "x"), doing("two", "B", "y")];
+        stored[0].reading = "r1".into();
+        stored[1].reading = "r2".into();
+        let rekeyed = [doing("one", "A", "x"), doing("new", "B", "y")];
+        assert_eq!(readings(&rekeyed, &stored), ["r1", "r2"]);
+        let renamed_too = [doing("one", "A", "x"), doing("new", "C", "y")];
+        assert_eq!(readings(&renamed_too, &stored), ["r1", "r2"]);
+        let another = [doing("one", "A", "x"), doing("new", "C", "z")];
+        let got = readings(&another, &stored);
+        assert_eq!(got[0], "r1");
+        assert_ne!(got[1], "r2");
+        let turned = [doing("two", "B", "y"), doing("new", "A", "x")];
+        assert_eq!(readings(&turned, &stored), ["r2", "r1"]);
+        let turned_and_new = [doing("two", "B", "y"), doing("new", "C", "x")];
+        let got = readings(&turned_and_new, &stored);
+        assert_eq!(got[0], "r2");
+        assert_ne!(got[1], "r1");
+        stored[1].name = "A".into();
+        let twins = [doing("n1", "A", "x"), doing("n2", "A", "y")];
+        let got = readings(&twins, &stored);
+        assert!(got.iter().all(|id| id != "r1" && id != "r2"));
+    }
+
+    #[test]
+    fn a_window_that_knows_the_readings_gives_none_to_a_new_hotkey() {
+        let stored = [hotkey("one", "r1", "Boost"), hotkey("two", "r2", "Boost")];
+        let mut sent = [hotkey("two", "r2", "Boost"), hotkey("new", "", "Boost")];
+        settle_hotkeys(&mut sent, &stored);
+        assert_eq!(sent[0].reading, "r2");
+        assert!(is_id(&sent[1].reading) && sent[1].reading != "r1");
     }
 }

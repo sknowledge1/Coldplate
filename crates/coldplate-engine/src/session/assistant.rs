@@ -1115,6 +1115,38 @@ impl Reached {
         order
     }
 
+    /// Whether a value worked out before now has lost a Home Assistant value it
+    /// came from, also through virtual sensors and other output actions.
+    pub(super) fn lost(
+        &self,
+        play: &crate::config::Automation,
+        sensors_run: bool,
+        graph: &Graph,
+        read: &dyn Fn(&str) -> Option<f64>,
+    ) -> bool {
+        let mut seen = HashSet::new();
+        let mut next: Vec<&str> = graph.sources().collect();
+        while let Some(id) = next.pop() {
+            if !self.reads(id) || !seen.insert(id) {
+                continue;
+            }
+            let own = id.strip_prefix("host/").unwrap_or_default();
+            let sensor = play.sensors.iter().find(|sensor| sensor.host_id() == own);
+            let action = play.actions.iter().find(|action| action.host_id() == own);
+            let (runs, graph) = match (sensor, action) {
+                (Some(sensor), _) => (sensors_run && sensor.active, &sensor.graph),
+                (_, Some(action)) => (action.active, &action.graph),
+                _ if read(id).is_some() => continue,
+                _ => return true,
+            };
+            if !runs {
+                return true;
+            }
+            next.extend(graph.sources());
+        }
+        false
+    }
+
     pub(super) fn missing(&self, graph: &Graph, read: &dyn Fn(&str) -> Option<f64>) -> bool {
         graph
             .sources()

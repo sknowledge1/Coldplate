@@ -1,4 +1,5 @@
-import { Play } from "../state.slint";
+import { Data, Play } from "../state.slint";
+import { DeleteQuestion } from "../delete-question.slint";
 import { BlockEditor } from "block-editor.slint";
 
 export component OutputActionsPage inherits Rectangle {
@@ -13,5 +14,9 @@ export component OutputActionsPage inherits Rectangle {
             Play.selected-action = index;
             Play.selection-changed();
         }
+    }
+    if Data.question != "": DeleteQuestion {
+        text: Data.question;
+        answer(yes) => { Data.answer(yes); }
     }
 }
