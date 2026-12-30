@@ -505,6 +505,7 @@ export component PropLine inherits Rectangle {
         enabled: root.enabled;
         scope: root.scope;
         seconds: setting.number;
+        to-end-of-day: !setting.refuse;
         value: setting.text;
         edited(text) => {
             root.set(setting.key, text);

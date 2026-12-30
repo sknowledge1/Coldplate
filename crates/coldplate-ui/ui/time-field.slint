@@ -1,6 +1,7 @@
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
-import { FocusRing, IconButton, KeyFocus, ListKeys, TextField } from "widgets.slint";
+import { FocusRing, IconButton, KeyFocus, TextField } from "widgets.slint";
+import { ClockPanel } from "moment-pickers.slint";
 
 export component Chips inherits Rectangle {
     in property <[string]> choices;
@@ -110,86 +111,16 @@ export component TimeField inherits Rectangle {
     }
 }
 
-component ClockList inherits Rectangle {
-    in property <string> label;
-    in property <int> count;
-    in property <int> chosen;
-    callback picked(value: int);
-    callback left();
-    forward-focus: keys;
-    accessible-role: list;
-    accessible-label: root.label;
-    accessible-delegate-focus: Math.max(0, keys.cursor);
-    init => {
-        keys.cursor = root.chosen;
-        flick.content-y = -Math.clamp((root.chosen - 3) * 22px, 0px, root.count * 22px - 176px);
-    }
-    Text {
-        y: 0px;
-        height: 20px;
-        text: root.label;
-        font-size: 11px;
-        color: Theme.text-dim;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        accessible-role: none;
-    }
-    Rectangle {
-        y: 22px;
-        height: 176px;
-        clip: true;
-        flick := Flickable {
-            interactive: false;
-            content-height: root.count * 22px;
-            for index in root.count: Rectangle {
-                y: index * 22px;
-                height: 22px;
-                border-radius: 3px;
-                background: index == root.chosen ? Theme.selection : touch.has-hover ? Theme.row-hover : transparent;
-                accessible-role: list-item;
-                accessible-label: index;
-                accessible-item-selectable: true;
-                accessible-item-selected: index == root.chosen;
-                accessible-action-default => { root.picked(index); }
-                Text {
-                    text: index < 10 ? "0\{index}" : index;
-                    font-size: 12px;
-                    color: index == root.chosen ? Theme.selection-text : Theme.text;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    accessible-role: none;
-                }
-                touch := TouchArea { clicked => { root.picked(index); } }
-                if keys.keyboard && index == keys.cursor: FocusRing { gap: -2px; }
-            }
-        }
-        keys := ListKeys {
-            count: root.count;
-            escapes: true;
-            view-height: 176px;
-            viewport-y <=> flick.content-y;
-            chosen(index) => { root.picked(index); }
-            escape => { root.left(); }
-        }
-    }
-}
-
 export component ClockField inherits Rectangle {
     in property <int> seconds;
+    in property <bool> to-end-of-day;
     in property <string> value;
     in property <string> label;
     in property <bool> enabled: true;
     in property <int> scope;
     callback edited(text: string);
-    property <[int]> parts: [Math.floor(root.seconds / 3600), Math.mod(Math.floor(root.seconds / 60), 60), Math.mod(root.seconds, 60)];
     width: 122px;
     height: 25px;
-    function change(place: int, value: int) {
-        let hours = place == 0 ? value : Math.mod(root.parts[0], 24);
-        let minutes = place == 1 ? value : root.parts[1];
-        let seconds = place == 2 ? value : root.parts[2];
-        root.edited("\{hours}:\{minutes}:\{seconds}");
-    }
     TextField {
         x: 0px;
         width: 94px;
@@ -214,47 +145,18 @@ export component ClockField inherits Rectangle {
     lists := PopupWindow {
         x: 0px;
         y: root.height + 2px;
-        width: 186px;
-        height: 206px;
+        width: panel.needed-width;
+        height: panel.needed-height;
         close-policy: close-on-click-outside;
-        forward-focus: hour-list;
-        Rectangle {
-            background: Theme.popup;
-            border-width: 1px;
-            border-color: Theme.field-border;
-            hour-list := ClockList {
-                x: 4px;
-                y: 4px;
-                width: 56px;
-                height: 198px;
-                label: @tr("Hour");
-                count: 24;
-                chosen: root.parts[0];
-                picked(value) => { root.change(0, value); }
-                left => { lists.close(); }
+        forward-focus: panel;
+        panel := ClockPanel {
+            time: root.seconds;
+            seconds: true;
+            to-end-of-day: root.to-end-of-day;
+            chosen(time) => {
+                root.edited("\{Math.floor(time / 3600)}:\{Math.mod(Math.floor(time / 60), 60)}:\{Math.mod(time, 60)}");
             }
-            ClockList {
-                x: 65px;
-                y: 4px;
-                width: 56px;
-                height: 198px;
-                label: @tr("Minute");
-                count: 60;
-                chosen: root.parts[1];
-                picked(value) => { root.change(1, value); }
-                left => { lists.close(); }
-            }
-            ClockList {
-                x: 126px;
-                y: 4px;
-                width: 56px;
-                height: 198px;
-                label: @tr("Second");
-                count: 60;
-                chosen: root.parts[2];
-                picked(value) => { root.change(2, value); }
-                left => { lists.close(); }
-            }
+            left => { lists.close(); }
         }
     }
 }
