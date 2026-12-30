@@ -56,7 +56,7 @@ What came from these projects counts as untested until [tried](TESTED.md) on rea
 | [daisyloop](https://github.com/AAPPHH/daisyloop) | AGPL-3.0 | D5 NEXT target places confirmed by writes |
 | [FanControl.AquacomputerDevices issue 9](https://github.com/medevil84/FanControl.AquacomputerDevices/issues/9) | LGPL-2.1 | Recorded poweradjust 3 output writes |
 | [streamdeck-aquacomputer](https://github.com/Avarios/streamdeck-aquacomputer) | Apache-2.0 | Unconnected QUADRO outputs show about 148 rpm |
-| [rgb-studio](https://github.com/xdzleo/rgb-studio) | MIT | high flow NEXT busy 300 ms after a write |
+| [rgb-studio](https://github.com/xdzleo/rgb-studio) | MIT | high flow NEXT busy about 300 ms after a write |
 | [fan2go](https://github.com/markusressel/fan2go) | AGPL-3.0 | The HID number in hwmon names changes across reboot and replug (issue 273) |
 
 ## What was taken
