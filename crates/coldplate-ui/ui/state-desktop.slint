@@ -1,4 +1,4 @@
-import { AxisTick, ChartData, Prim, PageElement, Swatch, PropRow, LevelRow, PageInfo, ValueRow, LogCard, ExportCard, ItemRow, LogLine, ChartMark, BlockRow, WireRow, BlockKindRow, ControlCard, DeedTile, RuleCard, HotkeyCard, EventLogRow, ProfileRow, SpeedDisplay } from "state-shared.slint";
+import { AxisTick, ChartData, Prim, PageElement, Swatch, PropRow, LevelRow, PageInfo, ValueRow, LogCard, ExportCard, ItemRow, CalendarDay, LogSource, LogSourceDetail, LogLine, ChartMark, BlockRow, WireRow, BlockKindRow, ControlCard, DeedTile, RuleCard, HotkeyCard, EventLogRow, ProfileRow, SpeedDisplay } from "state-shared.slint";
 
 export global Pages {
     in property <[PageInfo]> pages;
@@ -84,9 +84,6 @@ export global Data {
     in property <[AxisTick]> chart-ticks;
     callback chart-resized(width: length, height: length);
 
-    in property <[ItemRow]> logs;
-    in-out property <int> selected-log;
-    callback log-selected();
     callback add-log();
     callback delete-log(index: int);
     callback clear-log(index: int);
@@ -123,13 +120,19 @@ export global Data {
     callback refresh-log();
     callback close-chart();
 
-    in property <[ItemRow]> sources;
-    in-out property <int> selected-source: -1;
-    callback source-selected();
-    in property <bool> any-checked;
+    in property <[LogSource]> sources;
+    in property <int> selected-source: -1;
+    callback source-chosen(index: int);
+    in property <int> checked-sources;
     callback check-source(index: int);
-    callback chart-log(selected: bool, fresh: bool);
-    in property <[PropRow]> source-settings;
+    callback chart-checked(fresh: bool);
+    in property <LogSourceDetail> source;
+    in property <string> calendar-title;
+    in property <[string]> calendar-weekdays;
+    in property <[CalendarDay]> calendar-days;
+    callback turn-calendar(end: string, by: int);
+    in property <[string]> latest-choices;
+    in property <[string]> latest-names;
     callback set-source-setting(key: string, value: string);
     callback export-source();
     callback export-log-csv();
@@ -156,7 +159,6 @@ export global Data {
     callback load-chart(index: int);
     callback delete-chart(index: int);
     callback save-log();
-    callback save-log-xml();
     callback save-chart-picture(x: length, y: length, width: length, height: length);
 
     in property <[ExportCard]> export-cards;

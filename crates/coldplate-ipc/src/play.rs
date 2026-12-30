@@ -933,6 +933,25 @@ pub enum Deed {
     },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AskedPage {
+    Close,
+    At(usize),
+    Missing,
+}
+
+impl AskedPage {
+    pub fn of(page: &str, pages: &[String]) -> Self {
+        if page.is_empty() {
+            return Self::Close;
+        }
+        pages
+            .iter()
+            .position(|known| known == page)
+            .map_or(Self::Missing, Self::At)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", from = "ProfileFile")]
 pub struct GlobalProfile {
@@ -1502,6 +1521,18 @@ mod tests {
         assert!(profiles.default_leaves_settings(None));
         profiles.when_none = WhenNone::Keep;
         assert!(!profiles.default_leaves_settings(Some("12345-00002")));
+    }
+
+    #[test]
+    fn a_deleted_page_is_missing_and_never_another_page() {
+        let pages = ["Page", "Loop", "Page (2)"].map(String::from);
+        assert_eq!(AskedPage::of("Loop", &pages), AskedPage::At(1));
+        assert_eq!(AskedPage::of("Page (2)", &pages), AskedPage::At(2));
+        for gone in ["Fans", "loop", "Loop ", "Page (3)"] {
+            assert_eq!(AskedPage::of(gone, &pages), AskedPage::Missing, "{gone}");
+        }
+        assert_eq!(AskedPage::of("Page", &[]), AskedPage::Missing);
+        assert_eq!(AskedPage::of("", &pages), AskedPage::Close);
     }
 
     #[test]
