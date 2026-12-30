@@ -1884,18 +1884,20 @@ export component Slider inherits Rectangle {
     property <bool> dragging;
     property <int> drag-from;
     property <length> drag-x;
+    /// Which side of the handle was pressed, as it was seen then: 0 is the handle.
+    property <int> side;
     property <int> drag-step: Math.max(1, Math.min(root.step, root.small-step));
 
     function pick(x: length) {
         root.edited(Math.clamp(root.minimum + Math.round((x - 5.5px) / root.travel * (root.maximum - root.minimum) / root.step) * root.step, root.minimum, root.maximum));
     }
     function press(x: length) {
-        if x >= root.handle-x - 2px && x <= root.handle-x + 13px {
+        if root.side == 0 {
             root.dragging = touch.pressed;
             root.drag-from = root.value;
             root.drag-x = x;
         } else {
-            let next = Math.clamp(root.value + (x < root.handle-x ? -root.small-step : root.small-step), root.minimum, root.maximum);
+            let next = Math.clamp(root.value + root.side * root.small-step, root.minimum, root.maximum);
             if next != root.value {
                 root.edited(next);
             }
@@ -1988,6 +1990,7 @@ export component Slider inherits Rectangle {
                     if root.small-step <= 0 {
                         root.pick(self.mouse-x);
                     } else {
+                        root.side = self.mouse-x < root.handle-x - 2px ? -1 : self.mouse-x > root.handle-x + 13px ? 1 : 0;
                         exit.leave();
                     }
                 }
@@ -2004,11 +2007,13 @@ export component Slider inherits Rectangle {
             }
         }
 
-        // A number typed in a field counts before the click that leaves it.
+        // A number typed in a field counts before the click that leaves it, and moves the handle.
         exit := FieldExit {
             left => {
-                keys.focus();
-                root.press(touch.pressed-x);
+                if root.enabled {
+                    keys.focus();
+                    root.press(touch.pressed-x);
+                }
             }
         }
 

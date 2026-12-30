@@ -3087,11 +3087,12 @@ fn slider_steps(input: &InputValue) -> f64 {
         .clamp(1.0, SLIDER_STEPS)
 }
 
-/// A click beside the handle moves an input by 1, as on an overview page.
+/// A click beside the handle moves an input by 1, as on an overview page, or by
+/// a hundredth of a smaller range: 1 of an output scale from 0 to 2 stops a fan.
 fn click_steps(input: &InputValue) -> i32 {
-    (slider_steps(input) / (input.maximum - input.minimum))
-        .round()
-        .max(1.0) as i32
+    let range = input.maximum - input.minimum;
+    let click = (range / 100.0).min(1.0);
+    (slider_steps(input) * click / range).round().max(1.0) as i32
 }
 
 fn decimal_of<'a>(kind: &'a mut Kind, key: &str) -> Option<(&'a mut f64, (f64, f64))> {

@@ -886,5 +886,20 @@ fn a_click_beside_the_handle_of_a_power_slider_is_one_small_step_for_a_pump_too(
             [6000, 5900],
             "{label}: the typed number counts first"
         );
+
+        let seen = place(3000);
+        click(
+            &app,
+            LogicalPosition::new(corner.x + size.width / 3.0, corner.y + size.height / 2.0),
+        );
+        type_in(&app, &char::from(Key::End).to_string());
+        type_in(&app, &char::from(Key::Backspace).to_string().repeat(8));
+        type_in(&app, "30");
+        pull(&app, seen, LogicalPosition::new(left + 5.0, held.y));
+        assert_eq!(
+            sent(),
+            [3000, 2900],
+            "{label}: the typed number brings the handle under the pointer, but nobody took it"
+        );
     }
 }
