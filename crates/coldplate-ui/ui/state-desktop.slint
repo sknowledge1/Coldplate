@@ -1,4 +1,4 @@
-import { AxisTick, ChartData, Prim, PageElement, Swatch, PropRow, LevelRow, PageInfo, ValueRow, LogCard, ExportCard, ItemRow, CalendarDay, LogSource, LogSourceDetail, LogLine, ChartMark, BlockRow, WireRow, BlockKindRow, EventLogRow, ProfileRow, SpeedDisplay } from "state-shared.slint";
+import { AxisTick, ChartData, Prim, PageElement, Swatch, PropRow, LevelRow, PageInfo, ValueRow, LogCard, ExportCard, ItemRow, CalendarDay, LogSource, LogSourceDetail, LogLine, ChartMark, BlockRow, WireRow, BlockKindRow, ControlCard, EventLogRow, ProfileRow, SpeedDisplay } from "state-shared.slint";
 
 export struct PageView {
     x: length,
@@ -198,11 +198,12 @@ export global Play {
     in-out property <int> selected-input;
     in property <[PropRow]> input-settings;
     callback set-input-setting(key: string, value: string);
+    in property <[ControlCard]> input-cards;
     in property <int> input-now;
-    in property <int> input-low;
-    in property <int> input-high;
+    in property <int> input-steps: 100;
     in property <string> input-text;
     callback set-input-now(steps: int);
+    callback add-control(kind: int);
 
     in property <[ItemRow]> sensors;
     in-out property <int> selected-sensor;
@@ -211,6 +212,8 @@ export global Play {
     in-out property <int> editing: 1;
     callback selection-changed();
     callback add-item(kind: int);
+    callback copy-item(kind: int);
+    callback switch-item(kind: int, on: bool);
     callback delete-item(kind: int);
     callback export-item(kind: int);
     callback export-sensor-file();
@@ -218,6 +221,17 @@ export global Play {
     in property <string> notice;
     callback dismiss-notice();
     callback run-action();
+
+    in property <bool> form-open;
+    in property <int> form-kind;
+    in property <string> form-symbol;
+    in property <color> form-colour;
+    in property <[string]> programs;
+    callback open-form(block: int);
+    callback keep-form();
+    callback leave-form();
+    callback form-source(id: string);
+    callback list-programs();
 
     in property <[BlockRow]> blocks;
     in property <[WireRow]> wires;
@@ -228,6 +242,7 @@ export global Play {
     callback move-block(id: int, x: length, y: length);
     callback move-finished();
     callback delete-block();
+    callback duplicate-block();
     callback wire-dropped(from: int, x: length, y: length);
     callback wire(from: int, id: int, port: int);
     callback unwire(id: int, port: int);

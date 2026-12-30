@@ -9,6 +9,7 @@ mod curve_drag;
 mod d5next;
 mod data;
 mod design;
+mod forms;
 #[rustfmt::skip]
 mod fan_controls;
 mod fan_undo;
@@ -76,6 +77,7 @@ struct Moment {
     time: u64,
     status: Option<Status>,
     host: Vec<Option<i64>>,
+    fine: std::collections::BTreeMap<String, i64>,
 }
 
 pub fn host_folder(key: &str, fallback: &str) -> Option<PathBuf> {
@@ -872,6 +874,16 @@ impl Controller {
         connect!(c, play, on_dismiss_notice, |this| this
             .dismiss_play_notice());
         connect!(c, play, on_run_action, |this| this.run_action());
+        connect!(c, play, on_add_control, |this, kind| this.add_control(kind));
+        connect!(c, play, on_copy_item, |this, kind| this.copy_item(kind));
+        connect!(c, play, on_switch_item, |this, kind, on| this
+            .switch_item(kind, on));
+        connect!(c, play, on_open_form, |this, id| this.open_form(id));
+        connect!(c, play, on_keep_form, |this| this.keep_form());
+        connect!(c, play, on_leave_form, |this| this.leave_form());
+        connect!(c, play, on_form_source, |this, id| this.form_source(&id));
+        connect!(c, play, on_list_programs, |this| this.list_programs());
+        connect!(c, play, on_duplicate_block, |this| this.duplicate_block());
         connect!(c, play, on_add_block, |this, kind| this.add_block(kind));
         connect!(c, play, on_select_block, |this, id| this.select_block(id));
         connect!(c, play, on_test_block, |this, id| this.test_block(id));
@@ -3539,6 +3551,7 @@ fn moment(sample: coldplate_ipc::Sample) -> Moment {
         time: sample.time,
         status,
         host: sample.host,
+        fine: sample.fine,
     }
 }
 

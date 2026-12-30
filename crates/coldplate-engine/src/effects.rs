@@ -529,7 +529,7 @@ fn host_names(listing: &[u8]) -> HashSet<String> {
     names
 }
 
-fn own_names() -> Option<HashSet<String>> {
+pub fn own_names() -> Option<HashSet<String>> {
     let entries = fs::read_dir("/proc").ok()?;
     let mut names = HashSet::new();
     for entry in entries.flatten().filter(|entry| {

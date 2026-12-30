@@ -397,8 +397,15 @@ export struct WireRow {
     commands: string,
 }
 
+export struct ControlCard {
+    kind: int,
+    title: string,
+    rows: [PropRow],
+}
+
 export struct BlockKindRow {
     group: string,
+    place: int,
     symbol: string,
     title: string,
     description: string,

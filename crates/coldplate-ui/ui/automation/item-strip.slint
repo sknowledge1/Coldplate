@@ -1,0 +1,191 @@
+import { Theme } from "../theme.slint";
+import { Icon, Icons } from "../icons.slint";
+import { FocusRing, KeyFocus } from "../widgets.slint";
+import { ItemRow, Play } from "../state.slint";
+import { EntryMenu, GlyphButton } from "parts.slint";
+
+component ItemTile inherits Rectangle {
+    in property <ItemRow> item;
+    in property <bool> selected;
+    callback select();
+    callback open-settings();
+    callback open-menu(x: length, y: length);
+
+    border-radius: 4px;
+    border-width: root.selected ? 2px : 0px;
+    border-color: Theme.selection-line;
+    background: tile-touch.has-hover ? Theme.tile-hover : item.active ? Theme.tile : Theme.sunken;
+    accessible-role: list-item;
+    accessible-label: item.name;
+    accessible-description: item.active ? item.detail : item.detail == "" ? @tr("Switched off")
+        // i18n: read out for an entry of a list that is switched off; {} is what the entry shows below its name
+        : @tr("{}, switched off", item.detail);
+    accessible-item-selectable: true;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { root.select(); }
+
+    property <length> text-x: item.icon != "" ? 42px : 10px;
+
+    tile-touch := TouchArea {
+        clicked => { root.select(); }
+        double-clicked => { root.open-settings(); }
+        pointer-event(event) => {
+            if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                root.select();
+                root.open-menu(self.mouse-x, self.mouse-y);
+            }
+        }
+    }
+    tile-keys := KeyFocus {
+        ring-gap: -3px;
+        ring-radius: 4px;
+        activate => {
+            if root.selected { root.open-settings(); } else { root.select(); }
+        }
+    }
+    if item.icon != "": Icon {
+        x: 10px;
+        y: 13px;
+        width: 24px;
+        height: 24px;
+        icon: item.icon;
+        colour: item.active ? Theme.text : Theme.text-dim;
+    }
+    Text {
+        x: root.text-x;
+        y: 6px;
+        width: parent.width - self.x - 34px;
+        text: item.name;
+        font-size: 12px;
+        color: item.active ? Theme.text : Theme.text-dim;
+        overflow: elide;
+        accessible-role: none;
+    }
+    Text {
+        x: root.text-x;
+        y: 26px;
+        width: parent.width - self.x - 10px;
+        text: item.detail;
+        font-size: 12px;
+        color: item.active ? Theme.text : Theme.text-dim;
+        overflow: elide;
+        accessible-role: none;
+    }
+    more := GlyphButton {
+        x: parent.width - 28px;
+        y: 4px;
+        width: 24px;
+        height: 20px;
+        idle: transparent;
+        glyph: Icons.dots;
+        // i18n: a screen reader's name for the three dots on a tile, which open a menu; {} is the entry's name
+        label: @tr("Menu of {}", item.name);
+        takes-focus: true;
+        clicked => {
+            root.select();
+            root.open-menu(more.x, more.y + more.height);
+        }
+    }
+}
+
+export component ItemStrip inherits Rectangle {
+    in property <int> kind;
+    in property <[ItemRow]> items;
+    in property <int> selected: -1;
+    in property <string> delete-label;
+    callback select(index: int);
+    out property <bool> chosen: root.selected >= 0 && root.selected < root.items.length;
+    property <length> tile-width: Math.clamp(strip.width / Math.max(1, root.items.length) - 6px, 170px, 300px);
+    property <bool> active: root.chosen && root.items[root.selected].active;
+
+    property <length> spot: root.selected * (root.tile-width + 6px);
+    changed spot => { root.reveal(); }
+    changed width => { root.reveal(); }
+    init => { root.reveal(); }
+
+    function reveal() {
+        if root.chosen {
+            strip.content-x = Math.min(0px, Math.max(-root.spot, Math.min(strip.content-x, strip.width - root.spot - root.tile-width)));
+        }
+    }
+
+    height: 62px;
+    background: Theme.panel;
+    border-radius: Theme.radius;
+
+    function act(what: string) {
+        if what == "add" { Play.add-item(root.kind); }
+        else if what == "settings" { Play.open-form(-1); }
+        else if what == "copy" { Play.copy-item(root.kind); }
+        else if what == "run" { Play.run-action(); }
+        else if what == "import" { Play.import-item(root.kind); }
+        else if what == "export" { Play.export-item(root.kind); }
+        else if what == "windows" { Play.export-sensor-file(); }
+        else if what == "on" { Play.switch-item(root.kind, true); }
+        else if what == "off" { Play.switch-item(root.kind, false); }
+        else if what == "switch" { Play.switch-item(root.kind, !root.active); }
+        else if what == "delete" { Play.delete-item(root.kind); }
+    }
+
+    strip := Flickable {
+        x: 6px;
+        width: parent.width - 12px - (root.kind == 0 ? 0px : 34px);
+        interactive: false;
+        content-width: root.items.length * (root.tile-width + 6px);
+        accessible-role: list;
+        for item[index] in root.items: tile := ItemTile {
+            x: index * (root.tile-width + 6px);
+            y: 6px;
+            width: root.tile-width;
+            height: 50px;
+            item: item;
+            selected: index == root.selected;
+            select => { root.select(index); }
+            open-settings => { if root.kind != 0 { Play.open-form(-1); } }
+            open-menu(x, y) => {
+                menu.open(Math.min(tile.x + strip.content-x + strip.x + x, root.width - 236px), tile.y + y);
+            }
+        }
+    }
+
+    if root.kind != 0 && root.chosen: GlyphButton {
+        x: parent.width - 32px;
+        y: 5px;
+        width: 24px;
+        height: 24px;
+        border-radius: 12px;
+        glyph: Icons.gear;
+        // i18n: a screen reader's name for the gear beside the tiles, which opens the settings of the chosen entry
+        label: @tr("Settings");
+        takes-focus: true;
+        clicked => { root.act("settings"); }
+    }
+    if root.kind != 0 && root.chosen: GlyphButton {
+        x: parent.width - 32px;
+        y: 33px;
+        width: 24px;
+        height: 24px;
+        border-radius: 12px;
+        glyph: Icons.close;
+        danger: true;
+        label: root.delete-label;
+        clicked => { root.act("delete"); }
+    }
+
+    property <[string]> acts: root.kind == 0 ? ["copy", "import", "export", "on", "off", "delete"]
+        : root.kind == 1 ? ["add", "settings", "copy", "import", "export", "windows", "switch", "delete"]
+        : ["add", "settings", "copy", "run", "import", "export", "switch", "delete"];
+    // i18n: entries of a menu: make a copy, read from a file, write to a file, switch on, switch off
+    property <[string]> input-entries: [@tr("Create Copy"), @tr("Import…"), @tr("Export…"), @tr("Activate"), @tr("Deactivate"), @tr("Delete")];
+    property <string> switch-text: root.active ? @tr("Disable") : @tr("Enable");
+    // i18n: the last entry writes the virtual sensor to a file the Windows software reads; the Windows software is the device maker's own program
+    property <[string]> sensor-entries: [@tr("Add"), @tr("Settings"), @tr("Create Copy"), @tr("Import…"), @tr("Export…"), @tr("Export for the Windows Software…"), root.switch-text, @tr("Delete")];
+    // i18n: "Test Output" runs an output action once, whatever its blocks say
+    property <[string]> action-entries: [@tr("Add"), @tr("Settings"), @tr("Create Copy"), @tr("Test Output"), @tr("Import…"), @tr("Export…"), root.switch-text, @tr("Delete")];
+    menu := EntryMenu {
+        label: root.chosen ? root.items[root.selected].name : "";
+        entries: root.kind == 0 ? root.input-entries : root.kind == 1 ? root.sensor-entries : root.action-entries;
+        off: root.kind != 0 ? -1 : root.active ? 3 : 4;
+        chosen(index) => { root.act(root.acts[index]); }
+    }
+}
