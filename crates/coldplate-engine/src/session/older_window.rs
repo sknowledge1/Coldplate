@@ -38,15 +38,6 @@ pub(super) fn sensors_lose(stored: &[VirtualSensor], sent: &[VirtualSensor]) -> 
     })
 }
 
-pub(super) fn exports_lose(stored: &[ExportSet], sent: &[ExportSet]) -> bool {
-    stored.iter().any(|kept| {
-        !kept.layout.is_own()
-            && sent
-                .iter()
-                .any(|new| new.id == kept.id && new.layout.is_own())
-    })
-}
-
 /// Actions have no ID. Those the window did not touch come back equal but for
 /// what it does not know. Of two that look the same to it, the one with more to
 /// lose counts as still there. The others keep their order.
@@ -136,4 +127,13 @@ fn as_seen(action: &OutputAction) -> OutputAction {
         }
     }
     seen
+}
+
+pub(super) fn exports_lose(stored: &[ExportSet], sent: &[ExportSet]) -> bool {
+    stored.iter().any(|kept| {
+        !kept.layout.is_own()
+            && sent
+                .iter()
+                .any(|new| new.id == kept.id && new.layout.is_own())
+    })
 }
