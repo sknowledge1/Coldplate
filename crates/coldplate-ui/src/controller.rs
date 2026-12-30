@@ -785,6 +785,10 @@ impl Controller {
         connect!(c, data, on_pan, |this, dx, dy| this.pan(dx, dy));
         connect!(c, data, on_pointer_at, |this, x| this.pointer_at(x));
         connect!(c, data, on_close_chart, |this| this.close_chart());
+        connect!(c, data, on_check_source, |this, index| this
+            .check_source(index));
+        connect!(c, data, on_chart_log, |this, selected, new| this
+            .chart_log(selected, new));
         connect!(c, data, on_source_selected, |this| this.source_selected());
         connect!(c, data, on_set_source_setting, |this, key, value| this
             .set_source_setting(&key, &value));
@@ -795,6 +799,8 @@ impl Controller {
         connect!(c, data, on_line_selected, |this| this.line_selected());
         connect!(c, data, on_set_line_setting, |this, key, value| this
             .set_line_setting(&key, &value));
+        connect!(c, data, on_toggle_line, |this, index| this
+            .toggle_line(index));
         connect!(c, data, on_remove_line, |this, index| this
             .remove_line(index));
         connect!(c, data, on_log_resized, |this, width, height| this
@@ -2723,19 +2729,19 @@ impl Controller {
     }
 
     fn software_value(&self, sensor: SoftwareSensor) -> String {
-        let value = self
-            .latest()
-            .and_then(|status| status.software_sensors[sensor.index()]);
-        let unit = self
-            .host_of(sensor)
-            .map(|(_, host)| values::held_unit(host.unit));
-        match (value, unit) {
-            (Some(value), Some(Unit::Celsius)) => {
-                self.device_temperature_text(Some(i32::from(value.0)))
-            }
-            (Some(value), Some(unit)) => values::fed_text(value.0, unit),
-            (Some(value), None) => format!("{:.1}", value.celsius()),
-            (None, _) => NO_VALUE.to_string(),
+        let index = sensor.index();
+        let Some((value, code)) = self.latest().and_then(|status| {
+            Some((
+                status.software_sensors[index]?,
+                status.software_units[index],
+            ))
+        }) else {
+            return NO_VALUE.to_string();
+        };
+        if values::unit_held(code) == Some(Unit::Celsius) {
+            self.device_temperature_text(Some(i32::from(value.0)))
+        } else {
+            values::held_text(value.0, code)
         }
     }
 
@@ -3520,11 +3526,16 @@ fn fan_at(index: i32) -> Option<Fan> {
 }
 
 fn moment(sample: coldplate_ipc::Sample) -> Moment {
+    let mut status = sample
+        .report
+        .as_deref()
+        .and_then(|report| Status::parse(&hex::decode(report)?).ok());
+    if let Some(status) = &mut status {
+        values::settle_units(status, &sample);
+    }
     Moment {
         time: sample.time,
-        status: sample
-            .report
-            .and_then(|report| Status::parse(&hex::decode(&report)?).ok()),
+        status,
         host: sample.host,
     }
 }

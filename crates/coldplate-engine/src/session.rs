@@ -102,6 +102,12 @@ pub trait Port {
     }
 }
 
+#[derive(Clone, Copy, Default)]
+struct SentUnit {
+    sent: Option<(Unit, Instant)>,
+    held: Option<Unit>,
+}
+
 struct Device {
     info: DeviceInfo,
     settings: Settings,
@@ -182,6 +188,7 @@ pub struct Session {
     listening: OctoChecks,
     overrides_held_noted: bool,
     sent_software: [bool; SoftwareSensor::COUNT],
+    sent_units: [SentUnit; SoftwareSensor::COUNT],
     looped: BTreeSet<String>,
     not_taken: [u8; SoftwareSensor::COUNT],
     not_taken_noted: bool,
@@ -498,6 +505,7 @@ impl Session {
             listening: OctoChecks::default(),
             overrides_held_noted: false,
             sent_software: [false; SoftwareSensor::COUNT],
+            sent_units: Default::default(),
             looped: BTreeSet::new(),
             not_taken: [0; SoftwareSensor::COUNT],
             not_taken_noted: false,
