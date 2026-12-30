@@ -3,7 +3,7 @@ use std::path::Path;
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::octo::EditReview;
 use coldplate_ipc::{Deed, Event, PumpFloor, Request, SettingChange, ShownNotice, hex, is_pump};
-use coldplate_proto::octo::{AlarmRisk, Fan, NameSlot, Setting, Settings, Status};
+use coldplate_proto::octo::{AlarmRisk, Fan, NameSlot, Setting, Settings};
 
 use super::{Device, Port, Session, WRITTEN_KEPT};
 use crate::effects::{Note, Shown};
@@ -258,10 +258,18 @@ impl Session {
     }
 
     pub(super) fn pumps_slowed(&self, device: &Device, next: &Settings) -> Vec<PumpFloor> {
-        let shown = self.reading.0.as_ref().map(Status::overrides);
-        let held = self.overrides_unseen.or(shown).unwrap_or_default();
         let marks = self.config.pump_marks.get(&device.info.serial);
-        let mut floors = guard::import_floors(&device.settings, next, &held);
+        let mut floors = Vec::<PumpFloor>::new();
+        for held in self.overrides_at_work(device) {
+            for floor in guard::import_floors(&device.settings, next, &held) {
+                match floors.iter_mut().find(|known| known.fan == floor.fan) {
+                    Some(known) if known.lowest <= floor.lowest => {}
+                    Some(known) => *known = floor,
+                    None => floors.push(floor),
+                }
+            }
+        }
+        floors.sort_by_key(|floor| floor.fan);
         floors.retain(|floor| {
             let mark = marks.and_then(|marks| marks.get(&floor.fan).copied());
             Fan::from_number(usize::from(floor.fan))
@@ -318,15 +326,9 @@ impl Session {
         &self,
         device: &Device,
         profile: u8,
-        restoring: bool,
         shown: Option<&ShownNotice>,
     ) -> Result<Option<Settings>, String> {
-        if !restoring
-            && self
-                .unresolved_profile()
-                .is_none_or(|notice| !notice.last && notice.profile != profile)
-            && device.settings.get(Setting::ActiveProfile) == i32::from(profile)
-        {
+        if shown.is_none() && device.settings.get(Setting::ActiveProfile) == i32::from(profile) {
             Self::check_profile(profile)?;
             return Ok(None);
         }
@@ -334,7 +336,7 @@ impl Session {
             (Some(_), Some(notice)) => self.wanted_back(device, notice)?,
             _ => Self::stored_profile(device, profile)?,
         };
-        if restoring {
+        if shown.is_some() {
             self.check_recovery_sources(&next)?;
         } else {
             self.remote_settings(Some(&next), None)?;

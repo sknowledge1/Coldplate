@@ -353,6 +353,30 @@ fn a_profile_that_slows_a_pump_asks_and_undo_asks_once_too() {
 }
 
 #[test]
+fn undo_of_a_switch_cannot_be_undone_again_past_the_pump_question() {
+    let (mut f, power) = pump_profiles("Pump");
+    let device = f.session.device.as_mut().unwrap();
+    device
+        .profiles
+        .save(1, device.settings.as_report())
+        .unwrap();
+    let mut saved = device.settings.clone();
+    saved.set(power, 7000).unwrap();
+    device.profiles.save(1, saved.as_report()).unwrap();
+    let switch = Ask::SwitchProfile {
+        profile: 2,
+        alarm_now: false,
+    };
+    assert_eq!(ask(&mut f, switch.clone()).switches, Some(2));
+    f.confirmed(switch);
+    assert_eq!(f.port.settings.get(power), 4000);
+    let restored = ask(&mut f, Ask::RestoreReplaced);
+    assert_eq!(restored.outcome.reply, [Event::Done]);
+    assert_eq!(f.port.settings.get(power), 8000);
+    assert_eq!(restored.undo, None);
+}
+
+#[test]
 fn a_global_profile_asks_by_hand_and_otherwise_names_the_slower_pump_in_the_log() {
     for by_hand in [true, false] {
         let (mut f, power) = pump_profiles("Pump");

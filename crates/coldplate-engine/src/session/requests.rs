@@ -12,7 +12,7 @@ use coldplate_ipc::{
     AccountKind, Accounts, Action, AudioFilter, Deed, Event, Hotkey, OutputAction, Request,
     SensorScaling, ServiceSettings, i18n,
 };
-use coldplate_proto::octo::{MAX_NAME_LEN, NameSlot, SoftwareSensor, alarms_raised_at_once};
+use coldplate_proto::octo::{Fan, MAX_NAME_LEN, NameSlot, SoftwareSensor, alarms_raised_at_once};
 
 use super::older_window;
 use super::scheduling::Chosen;
@@ -1233,14 +1233,15 @@ impl Session {
         let mut warned = None;
         let mut passed = None;
         let mut unsaved = None;
+        let mut pump_lines = Vec::new();
         let answer = if let Request::SwitchProfile {
             profile,
             alarm_now,
             put_back,
         } = request
         {
-            let restoring = put_back.is_some() || self.restoring_profile(profile);
-            let next = match self.switch_settings(device, profile, restoring, put_back.as_ref()) {
+            let restoring = put_back.is_some();
+            let next = match self.switch_settings(device, profile, put_back.as_ref()) {
                 Ok(next) => next,
                 Err(message) => {
                     return Outcome {
@@ -1249,16 +1250,42 @@ impl Session {
                     };
                 }
             };
+            if next.is_none()
+                && self
+                    .unresolved_profile()
+                    .is_some_and(|notice| notice.last || notice.profile == profile)
+            {
+                // The question about other settings stays until it is answered.
+                back.extend(Self::settings_events(device));
+                back.extend(self.show_question_again(now));
+                return Outcome::done(back);
+            }
             if let Some(next) = &next {
                 let risks = alarms_raised_at_once(&before, next, self.reading.0.as_ref());
                 let slowed = self.pumps_slowed(device, next);
-                let told = put_back
-                    .as_ref()
-                    .is_some_and(|shown| shown.notice.lowers == slowed);
-                if alarm_now || (restoring && (told || slowed.is_empty())) {
+                let tops = if restoring {
+                    self.pump_tops(device, next)
+                } else {
+                    Vec::new()
+                };
+                let told = put_back.as_ref().is_some_and(|shown| {
+                    !guard::unseen_floor(&shown.notice.lowers, &slowed)
+                        && !guard::unseen_floor(&shown.notice.tops, &tops)
+                });
+                if alarm_now || told {
+                    pump_lines = if restoring {
+                        self.pumps_put_back(device, next)
+                    } else {
+                        Vec::new()
+                    };
                     warned = Some((profile, risks));
-                } else if !(risks.is_empty() && slowed.is_empty()) {
+                } else if restoring || !(risks.is_empty() && slowed.is_empty()) {
                     let mut lines = guard::lowered_power(&slowed, &device.names);
+                    lines.extend(coldplate_ipc::top_lines(&tops, &|fan| {
+                        Fan::from_number(usize::from(fan))
+                            .map(|fan| device.names.get(NameSlot::Fan(fan)))
+                            .unwrap_or_default()
+                    }));
                     if !risks.is_empty() && !restoring {
                         // i18n: a line of the question before a device profile is loaded; the alarms follow
                         lines.push(tr("This profile would act on the signal output at once."));
@@ -1315,6 +1342,10 @@ impl Session {
                 if wrote {
                     device.owe_save(now);
                     self.renew_question(&before, &names);
+                }
+                for line in pump_lines.iter().filter(|_| wrote) {
+                    self.events
+                        .note_as(coldplate_ipc::Category::Warning.name(), line);
                 }
                 if let Some((profile, risks)) = warned.filter(|_| wrote) {
                     self.warn_profile_alarms(profile, &risks);

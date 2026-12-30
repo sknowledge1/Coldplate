@@ -69,14 +69,8 @@ fn a_device_that_started_again_with_other_settings_than_its_profile_is_asked_abo
     assert_eq!(notice_in(&events), None);
     assert_eq!(f.done.borrow().len(), 1);
 
-    let outcome = handle(
-        &mut f,
-        Request::SwitchProfile {
-            profile: 1,
-            alarm_now: false,
-            put_back: None,
-        },
-    );
+    let answer = put_back_shown(&f, 1);
+    let outcome = handle(&mut f, answer);
     assert_eq!(outcome.reply, [Event::Done]);
     assert_eq!(notice_in(&outcome.broadcast), Some(None));
     assert_eq!(f.port.settings.get(Setting::PowerPreset(pump())), 3000);

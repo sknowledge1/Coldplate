@@ -260,9 +260,14 @@ pub fn import_floors(
 }
 
 pub fn highest_output(settings: &Settings, fan: Fan) -> i32 {
+    highest_under(settings, fan, &[Override::NONE; OVERRIDE_CHANNELS])
+}
+
+fn highest_under(settings: &Settings, fan: Fan, held: &[Override; OVERRIDE_CHANNELS]) -> i32 {
     let Some((fan, mode)) = leader(settings, fan) else {
         return 10_000;
     };
+    let over = &held[fan.index()];
     let get = |setting: Setting| settings.get(setting);
     let (minimum, maximum) = (
         get(Setting::MinimumPower(fan)),
@@ -270,19 +275,46 @@ pub fn highest_output(settings: &Settings, fan: Fan) -> i32 {
     );
     let fallback = get(Setting::FallbackPower(fan));
     match mode {
-        FanMode::PowerPreset => get(Setting::PowerPreset(fan)),
+        FanMode::PowerPreset => overridden(
+            get(Setting::PowerPreset(fan)) + i32::from(over.input_offset),
+            over,
+        ),
         FanMode::TargetTemperature => maximum.max(minimum).max(fallback),
         FanMode::Curve => {
             let peak = CurvePoint::all()
                 .map(|point| get(Setting::CurvePower(fan, point)))
                 .max()
                 .unwrap_or(10_000);
+            let peak = overridden(peak, over);
             (minimum + peak * (maximum - minimum) / 10_000)
                 .max(minimum)
                 .max(fallback)
         }
         FanMode::Follows(_) | FanMode::Unknown(_) => 10_000,
     }
+}
+
+pub fn top_lowered(
+    now: &Settings,
+    kept: &Settings,
+    fan: Fan,
+    held: &[[Override; OVERRIDE_CHANNELS]],
+) -> Option<PumpFloor> {
+    held.iter()
+        .chain([&[Override::NONE; OVERRIDE_CHANNELS]])
+        .map(|held| {
+            (
+                highest_under(now, fan, held),
+                highest_under(kept, fan, held),
+            )
+        })
+        .filter(|(lowest, kept)| lowest < kept)
+        .min_by_key(|(lowest, _)| *lowest)
+        .map(|(lowest, kept)| PumpFloor {
+            fan: fan.number() as u8,
+            lowest,
+            kept,
+        })
 }
 
 pub fn power_span(settings: &Settings, fan: Fan) -> String {
@@ -304,13 +336,17 @@ pub fn never_slower(
     next: &Settings,
     fan: Fan,
     parts: &dyn Fn(Fan) -> Vec<Setting>,
+    overrides: &dyn Fn(Fan) -> bool,
 ) -> bool {
-    if lowest_output(next, fan) >= highest_output(now, fan) {
-        return true;
-    }
     let (Some((before, _)), Some((after, _))) = (leader(now, fan), leader(next, fan)) else {
         return false;
     };
+    if !overrides(before)
+        && !overrides(after)
+        && lowest_output(next, fan) >= highest_output(now, fan)
+    {
+        return true;
+    }
     before == after
         && parts(before)
             .into_iter()

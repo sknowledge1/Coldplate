@@ -3,10 +3,11 @@ use std::time::{Duration, Instant};
 
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{
-    Action, ChangedNotice, Deed, DeviceInfo, Event, GlobalProfiles, RestartChoice, ShownNotice,
+    Action, ChangedNotice, Deed, DeviceInfo, Event, GlobalProfiles, PumpFloor, RestartChoice,
+    ShownNotice,
 };
 use coldplate_proto::octo::{
-    CurvePoint, Fan, NameSlot, Names, Setting, Settings, Status, TemperatureSensor,
+    CurvePoint, Fan, NameSlot, Names, Override, Setting, Settings, Status, TemperatureSensor,
     alarms_raised_at_once,
 };
 
@@ -314,15 +315,6 @@ impl Session {
         vec![Event::DeviceChanged { notice: None }]
     }
 
-    pub(super) fn restoring_profile(&self, profile: u8) -> bool {
-        self.device.as_ref().is_some_and(|device| {
-            device.settings.get(Setting::ActiveProfile) == i32::from(profile)
-                && self.answer_matches(device)
-        }) && self
-            .changed_notice()
-            .is_some_and(|notice| notice.profile == profile)
-    }
-
     pub(super) fn still_shown(
         &self,
         shown: &ShownNotice,
@@ -386,6 +378,92 @@ impl Session {
         vec![Event::DeviceChanged { notice }]
     }
 
+    fn pump_outputs(&self, device: &Device) -> Vec<Fan> {
+        let marks = self.config.pump_marks.get(&device.info.serial);
+        Fan::all()
+            .filter(|fan| {
+                let mark = marks.and_then(|marks| marks.get(&(fan.number() as u8)).copied());
+                coldplate_ipc::is_pump(mark, &device.names.get(NameSlot::Fan(*fan)))
+            })
+            .collect()
+    }
+
+    pub(super) fn pump_tops(&self, device: &Device, next: &Settings) -> Vec<PumpFloor> {
+        let held = self.overrides_at_work(device);
+        self.pump_outputs(device)
+            .into_iter()
+            .filter_map(|fan| guard::top_lowered(next, &device.settings, fan, &held))
+            .collect()
+    }
+
+    fn pumps_below(&self, device: &Device, stored: &Settings) -> Vec<PumpFloor> {
+        let marks = self.config.pump_marks.get(&device.info.serial);
+        guard::pump_floors(&device.settings, stored, &device.names, &|fan| {
+            marks.and_then(|marks| marks.get(&fan).copied())
+        })
+    }
+
+    pub(super) fn show_question_again(&mut self, now: Instant) -> Vec<Event> {
+        let (Some(device), Some(notice)) = (&self.device, self.unresolved_profile()) else {
+            return Vec::new();
+        };
+        let serial = device.info.serial.clone();
+        if self.answer_matches(device)
+            || device.save_held
+            || device.save_at.is_some()
+            || self.parked_saves.contains_key(&serial)
+        {
+            return Vec::new();
+        }
+        let Ok(stored) = self.wanted_back(device, notice) else {
+            return Vec::new();
+        };
+        if stored == device.settings {
+            return self.set_changed_notice(None, now);
+        }
+        let mut notice = notice.clone();
+        notice.differences = stored.differences(&device.settings).len().max(1) as u32;
+        notice.pumps = self.pumps_below(device, &stored);
+        notice.lowers = self.pumps_slowed(device, &stored);
+        notice.tops = self.pump_tops(device, &stored);
+        let answer = ProfileAnswer::Shown(device.settings.clone(), device.names.clone());
+        self.profile_answers.insert(serial.clone(), answer);
+        if let Some(seen) = self.state.stored.devices.get_mut(&serial) {
+            seen.notice = Some(notice.clone());
+        }
+        self.state.touch(now);
+        vec![Event::DeviceChanged {
+            notice: Some(notice),
+        }]
+    }
+
+    pub(super) fn pumps_put_back(&self, device: &Device, next: &Settings) -> Vec<String> {
+        let own = |settings: &Settings, fan| {
+            let root = guard::leader(settings, fan).map(|(root, _)| root);
+            let values = |fan| {
+                fan_settings(fan)
+                    .map(|one| settings.get(one))
+                    .collect::<Vec<_>>()
+            };
+            (settings.get(Setting::Mode(fan)), root, root.map(values))
+        };
+        self.pump_outputs(device)
+            .into_iter()
+            .filter(|fan| own(&device.settings, *fan) != own(next, *fan))
+            .map(|fan| {
+                // i18n: a line of the event log; {0} is the name of a pump output, {1} and {2} are powers such as "30 %" or "20 to 95 %"
+                trf(
+                    "Putting the settings back changed {0}: it can now run at {2}, before at {1}.",
+                    &[
+                        &in_quotes(&device.names.get(NameSlot::Fan(fan))),
+                        &guard::power_span(&device.settings, fan),
+                        &guard::power_span(next, fan),
+                    ],
+                )
+            })
+            .collect()
+    }
+
     pub(super) fn compare_with_last(
         &mut self,
         seen: guard::Seen,
@@ -444,47 +522,24 @@ impl Session {
                 .chain(TemperatureSensor::all().map(Setting::TemperatureOffset))
                 .collect()
         };
-        let pump_marks = self.config.pump_marks.get(&device.info.serial);
-        let pumps = Fan::all().filter(|fan| {
-            let mark = pump_marks.and_then(|marks| marks.get(&(fan.number() as u8)).copied());
-            coldplate_ipc::is_pump(mark, &device.names.get(NameSlot::Fan(*fan)))
-        });
-        let (mut tops, mut slower) = (Vec::new(), !lowers.is_empty());
-        let mut pump_lines = Vec::new();
-        for fan in pumps {
-            let (lowest, kept) = (
-                guard::highest_output(&stored, fan),
-                guard::highest_output(&device.settings, fan),
-            );
-            if lowest < kept {
-                tops.push(coldplate_ipc::PumpFloor {
-                    fan: fan.number() as u8,
-                    lowest,
-                    kept,
+        let held = self.overrides_at_work(device);
+        let overrides = |fan: Fan| {
+            held.iter().any(|held| held[fan.index()] != Override::NONE)
+                || self
+                    .config
+                    .play
+                    .overrides
+                    .get(fan.index())
+                    .is_some_and(|own| !own.is_none())
+        };
+        let tops = self.pump_tops(device, &stored);
+        let pumps = self.pumps_below(device, &stored);
+        let slower = !lowers.is_empty()
+            || !last
+                && self.pump_outputs(device).into_iter().any(|fan| {
+                    !guard::never_slower(&device.settings, &stored, fan, &parts, &overrides)
                 });
-            }
-            let own = |settings: &Settings| {
-                let root = guard::leader(settings, fan).map(|(root, _)| root);
-                let values = |fan| {
-                    fan_settings(fan)
-                        .map(|one| settings.get(one))
-                        .collect::<Vec<_>>()
-                };
-                (settings.get(Setting::Mode(fan)), root, root.map(values))
-            };
-            if own(&device.settings) != own(&stored) {
-                // i18n: a line of the event log; {0} is the name of a pump output, {1} and {2} are powers such as "30 %" or "20 to 95 %"
-                pump_lines.push(trf(
-                    "Putting the settings back changed {0}: it can now run at {2}, before at {1}.",
-                    &[
-                        &in_quotes(&device.names.get(NameSlot::Fan(fan))),
-                        &guard::power_span(&device.settings, fan),
-                        &guard::power_span(&stored, fan),
-                    ],
-                ));
-            }
-            slower |= !last && !guard::never_slower(&device.settings, &stored, fan, &parts);
-        }
+        let pump_lines = self.pumps_put_back(device, &stored);
         let serial = device.info.serial.clone();
         match profiles::keep_found(&self.folders.found, &serial, device.settings.as_report()) {
             Ok(None) => {}
@@ -499,14 +554,11 @@ impl Session {
                 &[&error],
             )),
         }
-        let marks = self.config.pump_marks.get(&serial);
         let notice = ChangedNotice {
             restarted,
             profile,
             differences: (stored.differences(&device.settings).len().max(1)) as u32,
-            pumps: guard::pump_floors(&device.settings, &stored, &device.names, &|fan| {
-                marks.and_then(|marks| marks.get(&fan).copied())
-            }),
+            pumps,
             firmware: seen.firmware_changed,
             last,
             lowers,

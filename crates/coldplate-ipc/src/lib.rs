@@ -742,13 +742,9 @@ impl ChangedNotice {
                 ],
             ));
         }
-        for pump in &self.tops {
+        for line in top_lines(&self.tops, name) {
             text.push(' ');
-            // i18n: a warning before old settings are written back; {0} is the name of a pump output, {1} and {2} powers in percent
-            text.push_str(&trf(
-                "With the old ones {0} reaches at most {1} %. Now it can reach {2} %.",
-                &[&name(pump.fan), &percent(pump.lowest), &percent(pump.kept)],
-            ));
+            text.push_str(&line);
         }
         for pump in &self.lowers {
             text.push(' ');
@@ -760,6 +756,18 @@ impl ChangedNotice {
         }
         text
     }
+}
+
+pub fn top_lines(tops: &[PumpFloor], name: &dyn Fn(u8) -> String) -> Vec<String> {
+    tops.iter()
+        .map(|pump| {
+            // i18n: a warning before old settings are written back; {0} is the name of a pump output, {1} and {2} powers in percent
+            trf(
+                "With the old ones {0} reaches at most {1} %. Now it can reach {2} %.",
+                &[&name(pump.fan), &percent(pump.lowest), &percent(pump.kept)],
+            )
+        })
+        .collect()
 }
 
 fn percent(hundredths: i32) -> String {

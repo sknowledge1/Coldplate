@@ -322,6 +322,108 @@ fn a_fixed_pump_power_in_a_profile_never_replaces_a_curve_by_itself_after_an_upd
         assert!(notice.tops[0].kept >= 9000);
         let text = notice.text(&|_| "Pump".into());
         assert!(text.contains("Pump reaches at most 20 %"), "{text}");
+
+        let back = |notice, sure| {
+            coldplate_ipc::octo::put_profile_back(
+                coldplate_ipc::PROTOCOL,
+                &octo().serial,
+                notice,
+                sure,
+            )
+        };
+        let mut old = notice;
+        (old.last, old.lowers, old.tops) = (false, Vec::new(), Vec::new());
+        let asked = handle(&mut f, back(&old, false)).reply;
+        let [Event::ProfileAlarms { risks, .. }, Event::Done] = &asked[..] else {
+            panic!("an older window has to be asked: {asked:?}");
+        };
+        assert!(risks.concat().contains("Pump reaches at most 20 %"));
+        assert_eq!(f.port.settings, curve, "nothing is written");
+        assert_eq!(handle(&mut f, back(&old, true)).reply, [Event::Done]);
+        assert_eq!(f.port.settings.mode(pump()), FanMode::PowerPreset);
+        let log = super::super::copies::logged(&f);
+        assert!(log.contains("it can now run at 20 %"), "{log}");
+    }
+}
+
+#[test]
+fn the_active_profile_pressed_during_the_question_sends_nothing_and_leaves_it_open() {
+    for known in [true, false] {
+        let mut f = fixture();
+        preset_kept_in_profile_1(&mut f);
+        sample_report(&mut f, 1, &before_restart());
+        if !known {
+            as_an_older_version_left_it(&mut f, false);
+        }
+        f.port
+            .settings
+            .set(Setting::PowerPreset(Fan::from_number(8).unwrap()), 4200)
+            .unwrap();
+        sample_change(&mut f, 2, &after_restart());
+        let notice = f.session.changed_notice().cloned().expect("asked");
+        assert_eq!(notice.last, known);
+        let writes = f.port.writes.len();
+        assert_eq!(load(&mut f, 1).reply, [Event::Done]);
+        assert_eq!(f.port.writes.len(), writes);
+        assert_eq!(fan8_power(&f.port), 4200);
+        assert_eq!(f.session.changed_notice(), Some(&notice));
+    }
+}
+
+#[test]
+fn an_override_that_raises_a_pump_is_counted_before_unknown_settings_are_put_back() {
+    for raised in [true, false] {
+        let mut f = fixture();
+        choose(&mut f, RestartChoice::PutBack);
+        handle(
+            &mut f,
+            Request::SetName {
+                slot: "fan7".into(),
+                name: "Pump".into(),
+            },
+        );
+        let leader = Fan::from_number(3).unwrap();
+        let mut stored = preset_kept_in_profile_1(&mut f);
+        stored.set_mode(pump(), FanMode::PowerPreset).unwrap();
+        stored.set(Setting::PowerPreset(pump()), 6000).unwrap();
+        stored.set_mode(leader, FanMode::Curve).unwrap();
+        for (setting, value) in [
+            (Setting::MinimumPower(leader), 0),
+            (Setting::MaximumPower(leader), 10_000),
+            (Setting::FallbackPower(leader), 0),
+        ] {
+            stored.set(setting, value).unwrap();
+        }
+        for point in coldplate_proto::octo::CurvePoint::all() {
+            stored
+                .set(Setting::CurvePower(leader, point), 5000)
+                .unwrap();
+        }
+        let mut found = stored.clone();
+        found.set_mode(pump(), FanMode::Follows(leader)).unwrap();
+        f.port.settings = stored.clone();
+        connect_again(&mut f);
+        handle(&mut f, Request::SaveProfile { profile: 1 });
+        if raised {
+            f.session.config.play.overrides =
+                vec![coldplate_ipc::FanOverride::default(); Fan::COUNT];
+            f.session.config.play.overrides[leader.index()].output_offset = 30.0;
+        }
+        sample_report(&mut f, 1, &before_restart());
+        as_an_older_version_left_it(&mut f, false);
+        f.port.settings = found.clone();
+        let events = sample_change(&mut f, 2, &after_restart());
+        if raised {
+            assert_eq!(f.port.settings, found, "nothing is written");
+            let notice = notice_in(&events).flatten().expect("the user is asked");
+            let tops = notice
+                .tops
+                .iter()
+                .map(|top| (top.fan, top.lowest, top.kept));
+            assert_eq!(tops.collect::<Vec<_>>(), [(7, 6000, 8000)]);
+        } else {
+            assert_eq!(f.port.settings, stored);
+        }
     }
 }
 

@@ -208,9 +208,9 @@ submit it. Check it first.
   startup temperature. An output can draw up to 25 W.
 - **Undo** on a fan's page takes back its last change.
 - On a power preset an override's input offset also changes the output.
-- A profile also holds calibration, alarms and signal output.
-- Only **Save Device Settings Into This Profile** stores a change in a profile.
-  Loading one replaces unsaved changes, **Undo** restores them.
+- A profile holds calibration, alarms and signal output too.
+- Only **Save Device Settings Into This Profile** and copying fans to profiles
+  change stored ones. Loading replaces unsaved changes, **Undo** restores them.
 - Loading a profile through the tray, a rule or a hotkey does not ask about
   pumps. The event log names them. Check for lower power before copying fans
   to profiles. The speed alarm switch stays separate.

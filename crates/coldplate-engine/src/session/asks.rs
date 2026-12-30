@@ -769,7 +769,8 @@ impl Session {
         now: Instant,
     ) -> (Asked, Option<Vec<Request>>) {
         let answered = ask.pump_edit.as_deref() == Some(PROFILE);
-        if matches!(ask.action, Ask::RestoreReplaced)
+        let restores = matches!(ask.action, Ask::RestoreReplaced);
+        if restores
             && !answered
             && let Some(device) = &self.device
             && let Some(replaced) = device.last.replaced(&device.settings)
@@ -793,10 +794,14 @@ impl Session {
             Ok(found) => found,
             Err(asked) => return (*asked, None),
         };
-        let back = requests
-            .iter()
-            .map(|request| self.way_back(request))
-            .collect();
+        let back = if restores {
+            None
+        } else {
+            requests
+                .iter()
+                .map(|request| self.way_back(request))
+                .collect()
+        };
         let mut asked = Asked {
             point,
             outcome: Outcome::done(Vec::new()),

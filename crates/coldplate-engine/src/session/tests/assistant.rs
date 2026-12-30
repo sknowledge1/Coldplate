@@ -348,6 +348,30 @@ fn a_remote_profile_cannot_change_a_pump_or_an_alarm_or_keep_the_start_profile()
     assert!(super::copies::logged(&f).contains("before an automatic change"));
 }
 
+#[test]
+fn a_remote_global_profile_for_the_active_device_profile_leaves_unsaved_settings_alone() {
+    let mut f = remote_fixture();
+    handle(&mut f, Request::SaveProfile { profile: 1 });
+    let mut profiles = GlobalProfiles::default();
+    profiles.profiles[1].actions = vec![device_profile(1)];
+    handle(&mut f, Request::SetGlobalProfiles { profiles });
+    let accounts = &mut f.session.config.accounts.home_assistant;
+    accounts.get_mut("demo").unwrap().access.profiles.insert(2);
+    f.session
+        .sample(1, Some(&status_report()), vec![], Some(&mut f.port))
+        .unwrap();
+    handle(&mut f, set("fan8.power", 4200));
+    let (settings, writes) = (f.port.settings.clone(), f.port.writes.len());
+    let result = assistant_command(
+        &mut f,
+        serde_json::json!({"do":"load-profile","seen":1,"profile":2}),
+    );
+    assert_eq!(result["ok"], true, "{result}");
+    assert_eq!(f.session.active_profile, 2);
+    assert_eq!(f.port.writes.len(), writes);
+    assert_eq!(f.port.settings, settings);
+}
+
 fn remote_restart(choice: RestartChoice, follows: bool) -> (Fixture, Settings, Settings) {
     let mut f = remote_fixture();
     let mut service = f.session.config.service.clone();
