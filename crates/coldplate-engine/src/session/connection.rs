@@ -497,29 +497,31 @@ impl Session {
             if let Some(prior) = self.state.stored.devices.get(&serial) {
                 self.unchecked_starts.insert(serial.clone(), prior.clone());
             }
-            let parked = self.parked_saves.remove(&serial);
-            if device.save_held || device.save_at.is_some() || parked.is_some() {
-                device.save_marker.clear(&self.events);
-            }
-            if device.save_at.take().is_some() || parked.is_some() {
-                // i18n: a line of the event log
-                let line = tr(
-                    "The OCTO started again before Coldplate saved its last change, so that change is gone. The OCTO runs the settings it had saved.",
-                );
-                self.events
-                    .note_as(coldplate_ipc::Category::Warning.name(), &line);
-            }
-            if device.save_held {
-                device.save_held = false;
-                device.held_by_change = None;
-                self.held_saves.remove(&device.info.serial);
-                events.push(Event::OctoSaveHeld { held: false });
-                // i18n: a line of the event log
-                let line = tr(
-                    "The OCTO started again and runs the settings and names it had saved, so no unsaved change is held any more. Check its settings and names.",
-                );
-                self.events
-                    .note_as(coldplate_ipc::Category::Warning.name(), &line);
+            if !device.wrote_since_start(status) {
+                let parked = self.parked_saves.remove(&serial);
+                if device.save_held || device.save_at.is_some() || parked.is_some() {
+                    device.save_marker.clear(&self.events);
+                }
+                if device.save_at.take().is_some() || parked.is_some() {
+                    // i18n: a line of the event log
+                    let line = tr(
+                        "The OCTO started again before Coldplate saved its last change, so that change is gone. The OCTO runs the settings it had saved.",
+                    );
+                    self.events
+                        .note_as(coldplate_ipc::Category::Warning.name(), &line);
+                }
+                if device.save_held {
+                    device.save_held = false;
+                    device.held_by_change = None;
+                    self.held_saves.remove(&device.info.serial);
+                    events.push(Event::OctoSaveHeld { held: false });
+                    // i18n: a line of the event log
+                    let line = tr(
+                        "The OCTO started again and runs the settings and names it had saved, so no unsaved change is held any more. Check its settings and names.",
+                    );
+                    self.events
+                        .note_as(coldplate_ipc::Category::Warning.name(), &line);
+                }
             }
         }
         if seen.restarted

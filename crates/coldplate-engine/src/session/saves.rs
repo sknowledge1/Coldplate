@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use coldplate_device::octo::{Error as DeviceError, SAVE_DELAY};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{DeviceInfo, Event, hex};
-use coldplate_proto::octo::{Names, Setting, Settings};
+use coldplate_proto::octo::{Names, Setting, Settings, Status};
 use serde::{Deserialize, Serialize};
 
 use super::connection::Readback;
@@ -146,22 +146,37 @@ pub(super) struct HeldChange {
 
 impl Device {
     pub(super) fn stage_save(&self, keep: Option<&Keep>) -> Result<(), String> {
-        self.record_save(None, keep).map_err(|error| {
-            // i18n: {0} explains why a file could not be created before an OCTO change
-            trf(
-                "Coldplate could not record the pending OCTO save. Nothing was written. {0}",
-                &[&error],
-            )
-        })
+        self.record_save(self.observed_at, None, keep)
+            .map_err(|error| {
+                // i18n: {0} explains why a file could not be created before an OCTO change
+                trf(
+                    "Coldplate could not record the pending OCTO save. Nothing was written. {0}",
+                    &[&error],
+                )
+            })
     }
 
-    fn record_save(&self, changed: Option<Changed>, keep: Option<&Keep>) -> io::Result<()> {
+    fn record_save(
+        &self,
+        observed_at: Option<(u32, u32)>,
+        changed: Option<Changed>,
+        keep: Option<&Keep>,
+    ) -> io::Result<()> {
         self.save_marker.store(&Pending {
             device: self.info.clone(),
-            observed_at: self.observed_at,
+            observed_at,
             changed,
             keep: keep.cloned(),
         })
+    }
+
+    pub(super) fn wrote_since_start(&self, status: &Status) -> bool {
+        self.save_marker
+            .for_device(&self.info)
+            .and_then(|record| record.observed_at)
+            .is_some_and(|(starts, uptime)| {
+                starts == status.starts && uptime <= status.uptime_deciseconds
+            })
     }
 
     pub(super) fn owe_save(&mut self, now: Instant) {
@@ -209,7 +224,11 @@ impl Device {
             found_settings: fingerprint(self.settings.as_report()),
             written_names: wrote,
         };
-        if let Err(error) = self.record_save(Some(changed), None) {
+        let written_at = self
+            .save_marker
+            .for_device(&self.info)
+            .map_or(self.observed_at, |record| record.observed_at);
+        if let Err(error) = self.record_save(written_at, Some(changed), None) {
             // i18n: {0} explains why the option to put a profile back could not be kept
             let line = trf(
                 "Coldplate could not keep the profile recovery choice for the next service start. {0}",

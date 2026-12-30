@@ -3,6 +3,7 @@ use std::fs;
 use std::rc::{Rc, Weak};
 
 use coldplate_ipc::i18n::{tr, tr_later, trf};
+use coldplate_ipc::logfile::LogFile;
 use coldplate_proto::octo::Backup;
 use slint::ComponentHandle as _;
 
@@ -86,12 +87,6 @@ pub fn install(window: &AppWindow, controller: &Rc<RefCell<Controller>>) {
         let controller = Rc::downgrade(controller);
         move || {
             let _ = slint::spawn_local(save_log(controller.clone()));
-        }
-    });
-    data.on_save_log_xml({
-        let controller = Rc::downgrade(controller);
-        move || {
-            let _ = slint::spawn_local(save_log_xml(controller.clone()));
         }
     });
     data.on_save_chart_picture({
@@ -374,47 +369,31 @@ async fn choose_picture(controller: Weak<RefCell<Controller>>) {
 }
 
 async fn save_log(controller: Weak<RefCell<Controller>>) {
-    let text = controller
-        .upgrade()
-        .and_then(|controller| controller.borrow().log_csv());
-    let Some(text) = text else {
-        report(&controller, &tr("There is no log data to save yet."));
-        return;
-    };
-    let chosen = rfd::AsyncFileDialog::new()
-        .set_title(tr("Save Shown Data"))
-        .set_file_name("coldplate-log.csv")
-        // i18n: a kind of file in a file dialog: values in rows and columns
-        .add_filter(tr("Table"), &["csv"])
-        .save_file()
-        .await;
-    if let Some(file) = chosen
-        && let Err(error) = file.write(text.as_bytes()).await
-    {
-        report(
-            &controller,
-            &trf("Cannot write {0}: {1}", &[&file.file_name(), &error]),
-        );
-    }
-}
-
-async fn save_log_xml(controller: Weak<RefCell<Controller>>) {
-    let text = controller
-        .upgrade()
-        .and_then(|controller| controller.borrow().log_xml());
-    let Some(text) = text else {
+    // The chart can change while the dialog is open: save what was shown before.
+    let shown = controller.upgrade().and_then(|controller| {
+        let controller = controller.borrow();
+        (!controller.chart_is_empty()).then(|| (controller.log_csv(), controller.log_xml()))
+    });
+    let Some((csv, xml)) = shown else {
         report(&controller, &tr("There is no log data to save yet."));
         return;
     };
     let chosen = rfd::AsyncFileDialog::new()
         .set_title(tr("Export Shown Data"))
-        .set_file_name("coldplate-log.xml")
+        .set_file_name("coldplate-log.csv")
+        // i18n: a kind of file in a file dialog: values in rows and columns
+        .add_filter(tr("Table"), &["csv"])
         .add_filter("XML", &["xml"])
         .save_file()
         .await;
-    if let Some(file) = chosen
-        && let Err(error) = file.write(text.as_bytes()).await
-    {
+    let Some(file) = chosen else {
+        return;
+    };
+    let text = match LogFile::of_name(&file.file_name()) {
+        LogFile::Csv => csv,
+        LogFile::Xml => xml,
+    };
+    if let Err(error) = file.write(text.as_bytes()).await {
         report(
             &controller,
             &trf("Cannot write {0}: {1}", &[&file.file_name(), &error]),
@@ -441,10 +420,12 @@ async fn export_log_csv(controller: Weak<RefCell<Controller>>) {
 }
 
 async fn export_source(controller: Weak<RefCell<Controller>>) {
-    let Some(name) = controller
-        .upgrade()
-        .and_then(|controller| controller.borrow().source_file_name())
-    else {
+    let Some((name, export)) = controller.upgrade().and_then(|controller| {
+        let controller = controller.borrow();
+        controller
+            .source_file_name()
+            .zip(controller.prepare_source_export())
+    }) else {
         return;
     };
     let chosen = rfd::AsyncFileDialog::new()
@@ -457,8 +438,7 @@ async fn export_source(controller: Weak<RefCell<Controller>>) {
         .save_file()
         .await;
     if let (Some(file), Some(controller)) = (chosen, controller.upgrade()) {
-        let path = file.path().to_string_lossy().into_owned();
-        controller.borrow_mut().export_source(&path);
+        export(&mut controller.borrow_mut(), file.path().to_owned());
     }
 }
 
