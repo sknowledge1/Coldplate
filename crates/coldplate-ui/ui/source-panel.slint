@@ -7,13 +7,13 @@ import { Sources, SourceTile } from "state.slint";
 
 export component SourcePanel inherits SidePanel {
     in property <string> kind;
-    property <bool> multiple: root.kind == "log";
+    property <bool> multiple: root.kind == "log" || root.kind == "export";
     callback chosen(id: string);
     callback left();
     property <bool> searching;
     forward-focus: search-field;
     title: root.multiple ? @tr("Choose Data Sources") : @tr("Choose a Data Source");
-    // i18n: confirms the selection of sensors for this log
+    // i18n: confirms the selection of sensors for this log or export
     keep-label: root.multiple ? @tr("Apply Selection") : @tr("Use This Data Source");
     keep-ready: Sources.can-keep;
     init => {
@@ -101,7 +101,7 @@ export component SourcePanel inherits SidePanel {
             }
         }
         if root.multiple: Text {
-            // i18n: {0} is the total selected for the log, {1} its limit
+            // i18n: {0} is the total selected for the log or export, {1} its limit
             text: @tr("{0} selected (maximum {1})", Sources.count, Sources.limit);
             color: Sources.count > Sources.limit ? Theme.warning : Theme.text;
             font-size: 12px;

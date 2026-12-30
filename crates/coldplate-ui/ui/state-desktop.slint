@@ -145,6 +145,8 @@ export global Data {
     callback check-source(index: int);
     callback chart-checked(fresh: bool);
     in property <LogSourceDetail> source;
+    // AM and PM where a clock has twelve hours, otherwise nothing.
+    in property <[string]> day-halves;
     in property <string> calendar-title;
     in property <[string]> calendar-weekdays;
     in property <[CalendarDay]> calendar-days;
@@ -189,7 +191,6 @@ export global Data {
     callback delete-export(index: int);
     callback set-export-setting(index: int, key: string, value: string);
     callback choose-export-folder(index: int);
-    callback add-exported(index: int, id: string);
     callback remove-exported(index: int, id: string);
 }
 
