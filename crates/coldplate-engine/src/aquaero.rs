@@ -86,12 +86,40 @@ pub fn slot(key: &str) -> Option<Slot> {
     SLOTS.get(key).copied()
 }
 
-pub(crate) fn has_own_name(id: &str, name: &str) -> bool {
+fn original_name(id: &str) -> Option<String> {
     let slot = id.strip_prefix("aquaero/").or_else(|| {
         let (_, slot) = id.strip_prefix("aquaero-usb/")?.split_once('/')?;
         Some(slot)
-    });
-    slot.and_then(label).is_some_and(|label| label != name)
+    })?;
+    label(slot)
+}
+
+pub(crate) fn has_own_name(id: &str, name: &str) -> bool {
+    original_name(id).is_some_and(|label| label != name)
+}
+
+/// Older charts saved the full catalogue title in the same field as a typed name.
+/// Require the same device prefix and original reading before following a rename.
+pub fn was_reading_title(info: &coldplate_ipc::values::ValueInfo, saved: &str) -> bool {
+    let Some(original) = info.id.strip_prefix("host/").and_then(original_name) else {
+        return false;
+    };
+    let Some(prefix) = info
+        .title
+        .strip_suffix(&info.name)
+        .filter(|p| !p.is_empty())
+    else {
+        return false;
+    };
+    let Some(name) = saved.strip_prefix(prefix) else {
+        return false;
+    };
+    name == original
+        || name
+            .strip_suffix(&format!(" ({original})"))
+            .is_some_and(|alias| {
+                !alias.is_empty() && alias.chars().count() <= coldplate_ipc::aquaero::LONGEST_NAME
+            })
 }
 
 pub fn label(key: &str) -> Option<String> {
@@ -710,6 +738,35 @@ impl Watch {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_chart_titles_follow_the_reading_but_typed_labels_stay() {
+        use coldplate_ipc::{aquaero::Names, values::catalogue};
+
+        let source = Source::aquaero_usb("55555-00001", "aquaero 6");
+        for source in [source, Source::aquaero()] {
+            let reading = source.info(Slot::Fan(7, FanPart::Speed));
+            let title = |alias: &str| {
+                let mut sensor = reading.clone();
+                let mut names = Names::default();
+                names.set("fan8", alias).unwrap();
+                sensor.name = names.reading("fan8/speed", sensor.name);
+                catalogue(&[sensor], None, &[]).remove(0)
+            };
+            let plain = title("");
+            let first = title("GPU Radiator Fans");
+            let second = title("Exhaust");
+            assert!(was_reading_title(&first, &plain.title));
+            assert!(was_reading_title(&second, &first.title));
+            assert!(was_reading_title(&plain, &second.title));
+            assert!(!was_reading_title(&second, "Exhaust"));
+            assert!(!was_reading_title(&second, "My fans (Fan 8 speed)"));
+            assert!(!was_reading_title(
+                &second,
+                &first.title.replace("speed", "output")
+            ));
+        }
+    }
 
     fn feed(watch: &mut Watch, serial: &str, temp: i16, flow: u16, rpm: u16, extra: bool) {
         let mut bytes = [0; coldplate_proto::aquaero::READINGS_STATUS_LENS[1]];
