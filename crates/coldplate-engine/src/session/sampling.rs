@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use coldplate_ipc::i18n::trf;
@@ -945,16 +945,13 @@ impl Session {
         changed
     }
 
-    /// The values that are numbers with decimals and have no unit of their own.
-    pub(super) fn decimal_values(&self) -> HashSet<String> {
+    /// The unit of every value of the computer and of every software sensor that is fed.
+    pub(super) fn held_units(&self) -> HashMap<String, Unit> {
         let host = self.host_sensors.iter();
-        let host = host
-            .filter(|sensor| sensor.unit == Unit::Rational)
-            .map(|sensor| format!("host/{}", sensor.id));
+        let host = host.map(|sensor| (format!("host/{}", sensor.id), sensor.unit));
         let fed = SoftwareSensor::all()
             .zip(self.feeding_units())
-            .filter(|(_, unit)| *unit == Some(Unit::Rational))
-            .map(|(sensor, _)| format!("octo/soft{}", sensor.number()));
+            .filter_map(|(sensor, unit)| Some((format!("octo/soft{}", sensor.number()), unit?)));
         host.chain(fed).collect()
     }
 
@@ -973,7 +970,7 @@ impl Session {
             .device
             .as_ref()
             .map(|device| device.info.serial.clone());
-        let decimal = self.decimal_values();
+        let held = self.held_units();
         let mut labels: exports::Labels =
             values::catalogue(&self.host_sensors, device, &self.config.software_sensors)
                 .into_iter()
@@ -987,7 +984,7 @@ impl Session {
                     };
                     let label = exports::Label {
                         title: title.clone(),
-                        decimal: decimal.contains(&info.id),
+                        held: held.get(&info.id).copied(),
                         column: Column::Known {
                             name: info.title.clone(),
                             unit: info.unit,
@@ -1010,21 +1007,23 @@ impl Session {
             let held = status
                 .filter(|status| status.software_sensors[sensor.index()].is_some())
                 .and_then(|status| match status.software_units[sensor.index()] {
-                    values::WHOLE_NUMBER => Some(""),
-                    code => values::unit_held(code).map(Unit::symbol),
+                    values::WHOLE_NUMBER => Some(Unit::Number),
+                    code => values::unit_held(code),
                 });
             let id = format!("octo/soft{}", sensor.number());
-            labels
-                .entry(id.clone())
-                .or_insert(exports::Label {
-                    title: id.clone(),
-                    decimal: false,
-                    name: id,
-                    unit: "",
-                    serial: serial.clone(),
-                    column: Column::Missing,
-                })
-                .column = Column::Unfed { name, held };
+            let label = labels.entry(id.clone()).or_insert(exports::Label {
+                title: id.clone(),
+                held: None,
+                name: id,
+                unit: "",
+                serial: serial.clone(),
+                column: Column::Missing,
+            });
+            label.held = held;
+            label.column = Column::Unfed {
+                name,
+                held: held.map(Unit::symbol),
+            };
         }
         labels
     }

@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use coldplate_ipc::i18n::{tr, trf, trn};
 use coldplate_ipc::logfile::{Layout, recorded};
-use coldplate_ipc::{ExportFormat, ExportSet, logfile, taking};
+use coldplate_ipc::{ExportFormat, ExportSet, Unit, logfile, taking};
 
 use super::in_quotes;
 use crate::events::EventLog;
@@ -27,9 +27,9 @@ pub(super) struct Label {
     pub unit: &'static str,
     /// The serial number of an OCTO.
     pub serial: Option<String>,
-    /// What the Windows software calls this value, and whether it is a number with decimals.
+    /// What the Windows software calls this value, and the unit it is held in.
     pub title: String,
-    pub decimal: bool,
+    pub held: Option<Unit>,
     pub column: Column,
 }
 
@@ -55,7 +55,7 @@ struct Row {
     unit: &'static str,
     serial: Option<String>,
     title: String,
-    decimal: bool,
+    held: Option<Unit>,
     column: Column,
 }
 
@@ -87,7 +87,7 @@ impl Snapshot {
                     unit: label.map_or("", |label| label.unit),
                     serial: label.and_then(|label| label.serial.clone()),
                     title: label.map_or(id, |label| &label.title).clone(),
-                    decimal: label.is_some_and(|label| label.decimal),
+                    held: label.and_then(|label| label.held),
                     column: label.map_or(Column::Missing, |label| label.column.clone()),
                 }
             })
