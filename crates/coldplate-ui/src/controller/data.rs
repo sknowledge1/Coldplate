@@ -17,8 +17,8 @@ use serde::{Deserialize, Serialize};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use super::props::{
-    button_row, buttons_row, choice_row, colour_row, heading_row, note_row, number_row, picker_row,
-    refusing, splice_props, switch_row, text_row,
+    button_row, buttons_row, colour_row, heading_row, note_row, number_row, picker_row, refusing,
+    splice_props, switch_row, text_row,
 };
 use super::times::time_row;
 use super::{Awaiting, Controller, VISIBLE_SAMPLES, sync, sync_props};
