@@ -1021,9 +1021,20 @@ impl Session {
         Break(match request {
             Request::SetAccounts { accounts } => self.set_accounts(accounts),
             Request::TestAccount { kind, name } => self.test_account(kind, &name),
+            Request::ExportLogCsv {
+                log,
+                from,
+                to,
+                path,
+                columns,
+                time,
+            } => self.export_log(&log, from, to, path, move |files, path| {
+                files.export_csv(path, from, to, &columns, time)
+            }),
             Request::ExportLogData {
                 log,
                 value,
+                time,
                 from,
                 to,
                 path,
@@ -1033,63 +1044,76 @@ impl Session {
                 factor,
                 offset,
             } => {
-                if !self.logs.contains(&log) {
-                    return Break(Outcome::failed(tr("There is no such data log.")));
-                };
-                if to < from {
-                    return Break(Outcome::failed(tr("That is not a stretch of the log.")));
-                }
-                if !path.is_absolute() {
-                    return Break(Outcome::failed(trf(
-                        "Cannot write {0}: {1}",
-                        &[
-                            &path.display(),
-                            &tr("the path is not a full one, beginning with /"),
-                        ],
-                    )));
-                }
-                if self.exporting.len() >= 2
-                    || self.automatic.writing(&path)
-                    || self.exporting.iter().any(|(writing, _)| writing == &path)
-                {
-                    return Break(Outcome::failed(tr(
-                        "An export is already writing this file or two exports are running. Try again when one finishes.",
-                    )));
-                }
-                let files = match self.logs.read(&log) {
-                    Ok(files) => files,
-                    Err(message) => return Break(Outcome::failed(message)),
-                };
                 let file = Exported {
                     name: if name.is_empty() { value.clone() } else { name },
-                    log,
+                    log: log.clone(),
                     value,
                     unit,
                     scale: (factor, offset),
                 };
-                let written = path.clone();
-                let thread = std::thread::Builder::new()
-                    .name(EXPORT_THREAD.into())
-                    .spawn(move || {
-                        let files = files
-                            .recv()
-                            .map_err(|_| io::Error::other(crate::storage::stopped()))?;
-                        file.write(&files, from, to, &written, format)
-                    });
-                match thread {
-                    Ok(thread) => {
-                        self.exporting.push((path, thread));
-                        Outcome::done(Vec::new())
-                    }
-                    Err(error) => Outcome::failed(trf(
-                        "Cannot write {0}: {1}",
-                        &[&crate::portal::outside(&path).display(), &error],
-                    )),
-                }
+                self.export_log(&log, from, to, path, move |files, path| {
+                    file.write(files, from, to, path, format, time)
+                })
             }
             Request::SetExports { exports } => self.set_exports(exports),
             request => return Continue(request),
         })
+    }
+
+    fn export_log(
+        &mut self,
+        log: &str,
+        from: u64,
+        to: u64,
+        path: std::path::PathBuf,
+        write: impl FnOnce(&LogFiles, &std::path::Path) -> io::Result<()> + Send + 'static,
+    ) -> Outcome {
+        if !self.logs.contains(log) {
+            return Outcome::failed(tr("There is no such data log."));
+        };
+        if to < from {
+            return Outcome::failed(tr("That is not a stretch of the log."));
+        }
+        if !path.is_absolute() {
+            return Outcome::failed(trf(
+                "Cannot write {0}: {1}",
+                &[
+                    &path.display(),
+                    &tr("the path is not a full one, beginning with /"),
+                ],
+            ));
+        }
+        if self.exporting.len() >= 2
+            || self.automatic.writing(&path)
+            || self.exporting.iter().any(|(writing, _)| writing == &path)
+        {
+            return Outcome::failed(tr(
+                "An export is already writing this file or two exports are running. Try again when one finishes.",
+            ));
+        }
+        let files = match self.logs.read(log) {
+            Ok(files) => files,
+            Err(message) => return Outcome::failed(message),
+        };
+        let written = path.clone();
+        let thread = std::thread::Builder::new()
+            .name(EXPORT_THREAD.into())
+            .spawn(move || {
+                let files = files
+                    .recv()
+                    .map_err(|_| io::Error::other(crate::storage::stopped()))?;
+                write(&files, &written)
+            });
+        match thread {
+            Ok(thread) => {
+                self.exporting.push((path, thread));
+                Outcome::done(Vec::new())
+            }
+            Err(error) => Outcome::failed(trf(
+                "Cannot write {0}: {1}",
+                &[&crate::portal::outside(&path).display(), &error],
+            )),
+        }
     }
 
     fn answer_data_logs(&mut self, client: u64, request: Request) -> ControlFlow<Outcome, Request> {
@@ -1396,6 +1420,7 @@ impl Exported {
         to: u64,
         path: &std::path::Path,
         format: LogFile,
+        time_format: logfile::CsvTime,
     ) -> io::Result<()> {
         use std::io::Write as _;
         let mut out = io::BufWriter::new(fs::File::create(path)?);
@@ -1410,7 +1435,12 @@ impl Exported {
                     logfile::csv_heading([logfile::csv_column(&self.name, &self.unit)]).as_bytes(),
                 )?;
                 files.readings(&self.value, from, to, |time, reading| {
-                    writeln!(out, "{time},{}", shown(reading))
+                    writeln!(
+                        out,
+                        "{},{}",
+                        crate::datalog::csv_time(time, time_format),
+                        shown(reading)
+                    )
                 })?;
             }
             LogFile::Xml => {
