@@ -2,42 +2,36 @@ use coldplate_ipc::i18n::{tr, tr_static, trf, trn};
 use coldplate_ipc::{Deed, Hotkey, Request};
 use slint::ComponentHandle;
 
-use super::super::props::{button_row, heading_row, note_row, picker_row, switch_row, text_row};
+use super::super::props::{
+    button_row, heading_row, note_row, picker_row, splice_props, switch_row, sync_rows, text_row,
+};
 use super::super::{Awaiting, Controller, sync_props};
-use super::deeds::{change_deeds, deed_rows, deed_words};
+use super::deeds::{change_deeds, same_tiles, tiles_model};
 use super::login::own_command;
-use crate::{Play, PropRow};
+use crate::{HotkeyCard, Play};
 
-fn new_hotkey(hotkeys: &[Hotkey]) -> Hotkey {
-    let next = hotkeys.len() + 1;
-    let mut hotkey = Hotkey {
-        id: String::new(),
-        name: String::new(),
-        keys: String::new(),
-        actions: Vec::new(),
-    };
-    for number in std::iter::once(next).chain(1..next) {
-        // i18n: the name a new hotkey starts with; {0} is a number
-        hotkey.name = trf("Hotkey {0}", &[&number]);
-        if hotkeys.iter().all(|other| other.name != hotkey.name) {
-            break;
-        }
-    }
-    for number in std::iter::once(next).chain(1..=10) {
-        hotkey.keys = format!("CTRL+ALT+{}", number % 10);
-        let parts = hotkey.parts();
-        if hotkeys.iter().all(|other| other.parts() != parts) {
-            return hotkey;
-        }
-    }
-    hotkey.keys.clear();
-    hotkey
+const NUMBER_PAD: [(&str, &str); 6] = [
+    ("KP_MULTIPLY", "\u{d7}"),
+    ("KP_ADD", "+"),
+    ("KP_SEPARATOR", ","),
+    ("KP_SUBTRACT", "\u{2212}"),
+    ("KP_DECIMAL", "."),
+    ("KP_DIVIDE", "/"),
+];
+
+pub struct HotkeyDraft {
+    before: Option<Hotkey>,
+    hotkey: Hotkey,
 }
 
 fn hotkey_keys() -> Vec<String> {
-    let mut keys: Vec<String> = ('A'..='Z').map(String::from).collect();
-    keys.extend(('0'..='9').map(String::from));
-    keys.extend((1..=24).map(|number| format!("F{number}")));
+    let mut keys: Vec<String> = (1..=24).map(|number| format!("F{number}")).collect();
+    keys.extend(('1'..='9').map(String::from));
+    keys.push("0".to_string());
+    keys.extend((0..=9).map(|number| format!("KP_{number}")));
+    keys.extend(NUMBER_PAD.map(|(key, _)| key.to_string()));
+    keys.extend(["LEFT", "UP", "RIGHT", "DOWN"].map(String::from));
+    keys.extend(('A'..='Z').map(String::from));
     keys.extend(
         [
             "SPACE",
@@ -51,10 +45,6 @@ fn hotkey_keys() -> Vec<String> {
             "END",
             "PAGEUP",
             "PAGEDOWN",
-            "LEFT",
-            "RIGHT",
-            "UP",
-            "DOWN",
             "PAUSE",
             "PRINT",
         ]
@@ -63,53 +53,124 @@ fn hotkey_keys() -> Vec<String> {
     keys
 }
 
-fn direct_hotkey_rows(
-    rows: &mut Vec<PropRow>,
-    index: usize,
-    hotkey: &Hotkey,
-    offered: &[(String, Deed)],
-    saved: bool,
-) {
-    let key = |what: &str| format!("hotkey{index}-{what}");
-    // i18n: shown under a hotkey from an old settings file that loads one of the device's own profiles itself
-    rows.push(note_row(&tr(
-        "This hotkey comes from an old settings file. Pressing it still loads a device profile. \
-         To edit the hotkey, remove the device profile action first. You cannot add it back. \
-         You can use a global profile to load a device profile instead.",
-    )));
-    for (place, deed) in hotkey.actions.iter().enumerate() {
-        let words = match offered.iter().find(|(_, known)| known == deed) {
-            Some((name, _)) => name.clone(),
-            None if matches!(deed, Deed::DeviceProfile { .. }) => deed_words(deed),
-            None => trf("{0} (no longer there)", &[&deed_words(deed)]),
-        };
-        // i18n: one action of a hotkey that cannot be changed; {0} is its number, {1} says what it does
-        rows.push(note_row(&trf("Action {0}: {1}", &[&(place + 1), &words])));
+fn key_name(key: &str) -> String {
+    match key.strip_prefix("KP_") {
+        Some(pad) => {
+            let sign = NUMBER_PAD.iter().find(|(known, _)| *known == key);
+            // i18n: a key of the number pad; {0} is its digit or sign
+            trf("Number pad {0}", &[&sign.map_or(pad, |(_, sign)| sign)])
+        }
+        None => key.to_string(),
     }
-    let mut test = button_row(&key("test"), &tr("Test: Do What This Hotkey Does"));
-    test.refuse = !saved;
-    rows.push(test);
-    let direct = hotkey
-        .actions
-        .iter()
-        .filter(|deed| matches!(deed, Deed::DeviceProfile { .. }))
-        .count();
-    // i18n: a button under a hotkey from an old settings file; it takes away the hotkey's actions that load a device profile
-    let label = trn(
-        "Remove the Device Profile Action",
-        "Remove the Device Profile Actions",
-        direct,
-        &[],
-    );
-    rows.push(button_row(&key("direct"), &label));
-    rows.push(button_row(&key("remove"), &tr("Remove This Hotkey")));
+}
+
+fn modifier_names() -> [&'static str; 4] {
+    [
+        // i18n: a key held with another key, as a keyboard names it
+        tr_static("Super"),
+        // i18n: a key held with another key, as a keyboard names it
+        tr_static("Alt"),
+        // i18n: a key held with another key, as a keyboard names it
+        tr_static("Shift"),
+        // i18n: a key held with another key, as a keyboard names it
+        tr_static("Ctrl"),
+    ]
+}
+
+fn keys_text(hotkey: &Hotkey) -> String {
+    let (held, on) = hotkey.parts();
+    let names = modifier_names().into_iter().zip(held);
+    let mut parts: Vec<String> = names
+        .filter(|(_, held)| *held)
+        .map(|(name, _)| name.to_string())
+        .collect();
+    if !on.is_empty() {
+        parts.push(key_name(&on));
+    }
+    parts.join(" + ")
+}
+
+fn new_hotkey(hotkeys: &[Hotkey]) -> Hotkey {
+    let mut hotkey = Hotkey {
+        id: String::new(),
+        name: String::new(),
+        keys: String::new(),
+        actions: Vec::new(),
+    };
+    for number in 1..=24 {
+        hotkey.keys = Hotkey::keys_of([false, true, false, false], &format!("F{number}"));
+        hotkey.name = keys_text(&hotkey);
+        let parts = hotkey.parts();
+        if hotkeys
+            .iter()
+            .all(|other| other.parts() != parts && other.name != hotkey.name)
+        {
+            break;
+        }
+    }
+    hotkey
 }
 
 impl Controller {
+    fn hotkey_card(&self, index: usize, hotkey: &Hotkey) -> HotkeyCard {
+        let locked = hotkey.loads_device_profile();
+        let keys = keys_text(hotkey);
+        let direct = hotkey
+            .actions
+            .iter()
+            .filter(|deed| matches!(deed, Deed::DeviceProfile { .. }))
+            .count();
+        HotkeyCard {
+            name: hotkey.name.as_str().into(),
+            keys: if keys.is_empty() {
+                // i18n: in place of the keys of a hotkey that has none yet
+                tr("No Keys")
+            } else {
+                keys
+            }
+            .into(),
+            saved: self.play.hotkey_saved(index),
+            note: if locked {
+                // i18n: shown under a hotkey from an old settings file that loads one of the device's own profiles itself
+                tr(
+                    "This hotkey comes from an old settings file. Pressing it still loads a device profile. \
+                     To edit the hotkey, remove the device profile action first. You cannot add it back. \
+                     You can use a global profile to load a device profile instead.",
+                )
+            } else {
+                String::new()
+            }
+            .into(),
+            unlock: if locked {
+                // i18n: a button under a hotkey from an old settings file; it takes away the hotkey's actions that load a device profile
+                trn(
+                    "Remove the Device Profile Action",
+                    "Remove the Device Profile Actions",
+                    direct,
+                    &[],
+                )
+            } else {
+                String::new()
+            }
+            .into(),
+            deeds: tiles_model(self.deed_tiles(&hotkey.actions)),
+        }
+    }
+
     pub(in crate::controller) fn refresh_hotkeys(&mut self) {
+        let hotkeys = self.play.hotkeys.iter().enumerate();
+        let cards = hotkeys
+            .map(|(index, hotkey)| self.hotkey_card(index, hotkey))
+            .collect();
+        sync_rows(&self.play.hotkey_cards, cards, |a, b| {
+            a.name == b.name
+                && a.keys == b.keys
+                && a.saved == b.saved
+                && a.note == b.note
+                && a.unlock == b.unlock
+                && same_tiles(&a.deeds, &b.deeds)
+        });
         let own = own_command();
-        let offered = self.deeds_offered(true);
-        let keys = hotkey_keys();
         let mut rows = vec![note_row(&tr(
             "A hotkey does things from anywhere: it loads a global profile, runs the action of an input value \
              or puts an overview page on the desktop. On Linux the desktop owns the keyboard: Coldplate asks it for \
@@ -117,61 +178,7 @@ impl Controller {
              desktop's. Which keys they are on can be changed in its shortcut settings, where they are listed \
              under Coldplate.",
         ))];
-        for (index, hotkey) in self.play.hotkeys.iter().enumerate() {
-            let key = |what: &str| format!("hotkey{index}-{what}");
-            let (held, on) = hotkey.parts();
-            rows.push(heading_row(&if hotkey.keys.is_empty() {
-                // i18n: {0} is the name of a hotkey that is on no keys yet
-                trf("{0} (No Keys)", &[&hotkey.name])
-            } else {
-                format!("{} ({})", hotkey.name, hotkey.keys)
-            }));
-            if hotkey.loads_device_profile() {
-                let saved = self.play.hotkey_saved(index);
-                direct_hotkey_rows(&mut rows, index, hotkey, &offered, saved);
-                continue;
-            }
-            rows.push(text_row(&key("name"), &tr("Name"), &hotkey.name));
-            let modifiers = [
-                // i18n: a key held with another key, as a keyboard names it
-                tr_static("Super (Windows key)"),
-                // i18n: a key held with another key, as a keyboard names it
-                tr_static("Alt"),
-                // i18n: a key held with another key, as a keyboard names it
-                tr_static("Shift"),
-                // i18n: a key held with another key, as a keyboard names it
-                tr_static("Ctrl"),
-            ];
-            for (modifier, name) in modifiers.iter().enumerate() {
-                rows.push(switch_row(
-                    &key(&format!("mod{modifier}")),
-                    name,
-                    held[modifier],
-                ));
-            }
-            let mut among: Vec<&str> = keys.iter().map(String::as_str).collect();
-            if !on.is_empty() && !among.contains(&on.as_str()) {
-                among.push(&on);
-            }
-            let chosen = among
-                .iter()
-                .position(|known| *known == on)
-                .unwrap_or(usize::MAX);
-            // i18n: a key of the keyboard
-            rows.push(picker_row(&key("key"), &tr("Key"), &among, chosen));
-            deed_rows(
-                &mut rows,
-                &format!("hotkey{index}-"),
-                &hotkey.actions,
-                &offered,
-            );
-            let mut test = button_row(&key("test"), &tr("Test: Do What This Hotkey Does"));
-            test.refuse = !self.play.hotkey_saved(index);
-            rows.push(test);
-            rows.push(button_row(&key("remove"), &tr("Remove This Hotkey")));
-        }
         if !self.play.hotkeys.is_empty() {
-            rows.push(heading_row(""));
             rows.push(button_row(
                 "hotkey-bind",
                 &tr("Ask the Desktop for These Keys"),
@@ -194,12 +201,137 @@ impl Controller {
              {0} --switch-profile 1",
             &[&own],
         )));
-        sync_props(&self.play.hotkey_settings, rows);
+        splice_props(&self.play.hotkey_settings, rows);
         if let Some(window) = self.window.upgrade() {
             let play = window.global::<Play>();
-            play.set_hotkey_count(self.play.hotkeys.len() as i32);
             play.set_switch_command(format!("{own} --switch-profile").into());
         }
+        self.refresh_hotkey_form();
+    }
+
+    fn refresh_hotkey_form(&self) {
+        let Some(draft) = &self.play.hotkey_draft else {
+            return;
+        };
+        let (held, on) = draft.hotkey.parts();
+        let mut rows = vec![
+            text_row("name", &tr("Name"), &draft.hotkey.name),
+            // i18n: the heading of the switches and the list that make up a hotkey's keys
+            heading_row(&tr("Key Combination")),
+        ];
+        for (modifier, name) in modifier_names().into_iter().enumerate() {
+            rows.push(switch_row(&format!("mod{modifier}"), name, held[modifier]));
+        }
+        let mut keys = hotkey_keys();
+        if !on.is_empty() && !keys.contains(&on) {
+            keys.push(on.clone());
+        }
+        let chosen = keys.iter().position(|known| *known == on);
+        let names: Vec<String> = keys.iter().map(|key| key_name(key)).collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        rows.push(picker_row(
+            "key",
+            // i18n: a key of the keyboard
+            &tr("Key"),
+            &names,
+            chosen.unwrap_or(usize::MAX),
+        ));
+        sync_props(&self.play.hotkey_form, rows);
+    }
+
+    fn show_hotkey_form(&self, open: bool) {
+        if let Some(window) = self.window.upgrade() {
+            window.global::<Play>().set_hotkey_open(open);
+        }
+    }
+
+    pub(in crate::controller) fn open_hotkey(&mut self, index: i32) {
+        let before = usize::try_from(index)
+            .ok()
+            .and_then(|index| self.play.hotkeys.get(index))
+            .cloned();
+        if before.is_none() && index >= 0
+            || before.as_ref().is_some_and(Hotkey::loads_device_profile)
+        {
+            return;
+        }
+        let hotkey = before
+            .clone()
+            .unwrap_or_else(|| new_hotkey(&self.play.hotkeys));
+        self.play.hotkey_draft = Some(HotkeyDraft { before, hotkey });
+        self.refresh_hotkey_form();
+        self.show_hotkey_form(true);
+    }
+
+    pub(in crate::controller) fn leave_hotkey(&mut self) {
+        self.play.hotkey_draft = None;
+        self.show_hotkey_form(false);
+    }
+
+    pub(in crate::controller) fn set_hotkey_form(&mut self, key: &str, text: &str) {
+        let Some(draft) = &mut self.play.hotkey_draft else {
+            return;
+        };
+        let hotkey = &mut draft.hotkey;
+        if key == "name" {
+            let name: String = text.trim().chars().take(40).collect();
+            if !name.is_empty() {
+                hotkey.name = name;
+            }
+            return self.refresh_hotkey_form();
+        }
+        let follows = hotkey.name == keys_text(hotkey);
+        let (mut held, mut on) = hotkey.parts();
+        let modifier = key
+            .strip_prefix("mod")
+            .and_then(|place| place.parse::<usize>().ok())
+            .filter(|place| *place < held.len());
+        if let Some(modifier) = modifier {
+            held[modifier] = text == "1";
+        } else if key == "key" {
+            let keys = hotkey_keys();
+            if let Some(chosen) = text.trim().parse().ok().and_then(|at: usize| keys.get(at)) {
+                on.clone_from(chosen);
+            }
+        }
+        hotkey.keys = Hotkey::keys_of(held, &on);
+        if follows {
+            hotkey.name = keys_text(hotkey);
+        }
+        self.refresh_hotkey_form();
+    }
+
+    pub(in crate::controller) fn keep_hotkey(&mut self) {
+        let Some(HotkeyDraft { before, hotkey }) = self.play.hotkey_draft.take() else {
+            return;
+        };
+        self.show_hotkey_form(false);
+        let mut hotkeys = self.play.hotkeys.clone();
+        let added = before.is_none();
+        match before {
+            None => hotkeys.push(hotkey),
+            Some(before) => {
+                let Some(place) = hotkeys.iter().position(|known| known.id == before.id) else {
+                    return self.problem(&tr(
+                        "This entry was deleted in another place, so its settings are closed.",
+                    ));
+                };
+                hotkeys[place].name = hotkey.name;
+                hotkeys[place].keys = hotkey.keys;
+            }
+        }
+        self.send_hotkeys(hotkeys);
+        if added && let Some(window) = self.window.upgrade() {
+            let play = window.global::<Play>();
+            play.set_hotkeys_added(play.get_hotkeys_added().wrapping_add(1));
+        }
+    }
+
+    fn send_hotkeys(&mut self, mut hotkeys: Vec<Hotkey>) {
+        coldplate_engine::hotkeys::renew_ids(&mut hotkeys, &self.play.hotkeys);
+        self.play.hotkeys.clone_from(&hotkeys);
+        self.send(Request::SetHotkeys { hotkeys }, Awaiting::Play);
+        self.refresh_hotkeys();
     }
 
     pub(in crate::controller) fn set_hotkey_setting(&mut self, key: &str, text: &str) {
@@ -207,94 +339,42 @@ impl Controller {
             self.send(Request::BindHotkeys, Awaiting::Other);
             return;
         }
-        let offered = self.deeds_offered(true);
-        let hotkeys = &mut self.play.hotkeys;
-        let before = hotkeys.clone();
-        if key == "hotkey-add" {
-            hotkeys.push(new_hotkey(hotkeys));
-        } else {
-            let Some((index, what)) = key
-                .strip_prefix("hotkey")
-                .and_then(|rest| rest.split_once('-'))
-                .and_then(|(index, what)| Some((index.parse::<usize>().ok()?, what)))
-            else {
-                return;
-            };
-            let Some(hotkey) = hotkeys.get_mut(index) else {
-                return;
-            };
-            let direct = hotkey.loads_device_profile();
-            if direct && !matches!(what, "test" | "remove" | "direct") {
+        let Some((index, what)) = key
+            .strip_prefix("hotkey")
+            .and_then(|rest| rest.split_once('-'))
+            .and_then(|(index, what)| Some((index.parse::<usize>().ok()?, what)))
+        else {
+            return;
+        };
+        let mut hotkeys = self.play.hotkeys.clone();
+        let Some(hotkey) = hotkeys.get_mut(index) else {
+            return;
+        };
+        let locked = hotkey.loads_device_profile();
+        match what {
+            "test" => {
+                let hotkey = if hotkey.id.is_empty() {
+                    hotkey.name.clone()
+                } else {
+                    hotkey.id.clone()
+                };
+                self.send(Request::PressHotkey { hotkey }, Awaiting::Other);
                 return;
             }
-            let (mut held, mut on) = hotkey.parts();
-            match what {
-                "name" => {
-                    let name: String = text.trim().chars().take(40).collect();
-                    if name.is_empty() {
-                        return;
-                    }
-                    hotkey.name = name;
-                }
-                "key" => {
-                    let keys = hotkey_keys();
-                    let Some(chosen) = text
-                        .trim()
-                        .parse::<usize>()
-                        .ok()
-                        .and_then(|choice| keys.get(choice))
-                    else {
-                        return;
-                    };
-                    on.clone_from(chosen);
-                    hotkey.keys = Hotkey::keys_of(held, &on);
-                }
-                "test" => {
-                    let name = hotkey.name.clone();
-                    let hotkey = if hotkey.id.is_empty() {
-                        name
-                    } else {
-                        hotkey.id.clone()
-                    };
-                    self.send(Request::PressHotkey { hotkey }, Awaiting::Other);
+            "remove" => {
+                hotkeys.remove(index);
+            }
+            "direct" if locked => {
+                let direct = |deed: &Deed| matches!(deed, Deed::DeviceProfile { .. });
+                hotkey.actions.retain(|deed| !direct(deed));
+            }
+            _ if locked => return,
+            _ => {
+                if !change_deeds(&mut hotkey.actions, what, text, &self.play.deeds_listed) {
                     return;
                 }
-                "remove" => {
-                    hotkeys.remove(index);
-                }
-                "direct" if direct => {
-                    hotkey
-                        .actions
-                        .retain(|deed| !matches!(deed, Deed::DeviceProfile { .. }));
-                }
-                _ => {
-                    if let Some(modifier) = what
-                        .strip_prefix("mod")
-                        .and_then(|modifier| modifier.parse::<usize>().ok())
-                        .filter(|modifier| *modifier < held.len())
-                    {
-                        held[modifier] = text == "1";
-                        hotkey.keys = Hotkey::keys_of(held, &on);
-                    } else if !change_deeds(
-                        &mut hotkey.actions,
-                        what,
-                        text.trim().parse::<usize>().ok(),
-                        &offered,
-                    ) {
-                        return;
-                    }
-                }
             }
         }
-        coldplate_engine::hotkeys::renew_ids(hotkeys, &before);
-        let hotkeys = hotkeys.clone();
-        self.send(Request::SetHotkeys { hotkeys }, Awaiting::Play);
-        self.refresh_hotkeys();
-        if key == "hotkey-add"
-            && let Some(window) = self.window.upgrade()
-        {
-            let play = window.global::<Play>();
-            play.set_hotkeys_added(play.get_hotkeys_added().wrapping_add(1));
-        }
+        self.send_hotkeys(hotkeys);
     }
 }

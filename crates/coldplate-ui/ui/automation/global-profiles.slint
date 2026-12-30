@@ -1,205 +1,600 @@
 import { Theme } from "../theme.slint";
-import { Icon } from "../icons.slint";
-import { Button, KeyFocus, Notice, SelectableText } from "../widgets.slint";
-import { PropList } from "../props.slint";
-import { Data, Play } from "../state.slint";
+import { Icons } from "../icons.slint";
+import { Button, DialogKeys, IconButton, KeyFocus, Notice, PageScroll, Panel, SelectableText, TextField } from "../widgets.slint";
+import { PropLine, PropList } from "../props.slint";
+import { SidePanel } from "../side-panel.slint";
+import { SourcePanel } from "../source-panel.slint";
+import { ConditionCard, Data, Play, ProfileRow, PropRow, RuleCard } from "../state.slint";
 import { DeleteQuestion } from "../delete-question.slint";
-import { ValueTree } from "../value-tree.slint";
+import { ConditionPanel, Conditions, DeedPanel, DeedTiles, Mark, ProfilePanel } from "deeds.slint";
+import { EntryMenu, GlyphButton } from "parts.slint";
+import { ProgramPanel } from "program-panel.slint";
+
+component ProfileTile inherits Rectangle {
+    in property <ProfileRow> profile;
+    in property <int> number;
+    callback select();
+    callback open-menu(x: length, y: length);
+    property <bool> active: Play.active-profile == root.number;
+    property <bool> selected: Play.selected-profile == root.number - 1;
+    property <color> ink: Theme.ink(profile.colour);
+    border-radius: 6px;
+    border-width: root.selected ? 2px : 0px;
+    border-color: Theme.selection-line;
+    accessible-role: list-item;
+    accessible-label: "\{root.number} \{profile.name}";
+    // i18n: read out for the global profile that is active now
+    accessible-description: root.active ? @tr("Active now") : "";
+    accessible-item-selectable: true;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { root.select(); }
+    Rectangle {
+        x: 4px;
+        y: 4px;
+        width: parent.width - 8px;
+        height: parent.height - 8px;
+        border-radius: 4px;
+        background: profile.colour;
+        opacity: touch.has-hover ? 0.85 : 1;
+        if root.active: Rectangle {
+            x: 4px;
+            y: 4px;
+            width: 4px;
+            height: parent.height - 8px;
+            background: root.ink;
+        }
+        Mark {
+            x: 14px;
+            width: 22px;
+            height: 22px;
+            number: root.number;
+            icon: profile.icon;
+            colour: root.ink;
+        }
+        Text {
+            x: 44px;
+            width: parent.width - 52px;
+            text: profile.name;
+            font-size: 13px;
+            color: root.ink;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+    }
+    touch := TouchArea {
+        clicked => { root.select(); }
+        pointer-event(event) => {
+            if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                root.select();
+                root.open-menu(self.mouse-x, self.mouse-y);
+            }
+        }
+    }
+    KeyFocus {
+        ring-radius: 6px;
+        ring-gap: -2px;
+        activate => {
+            if root.selected { root.open-menu(20px, root.height); } else { root.select(); }
+        }
+    }
+}
+
+component HeadButton inherits IconButton {
+    in property <color> ink;
+    width: 24px;
+    height: 24px;
+    colour: self.enabled ? root.ink : root.ink.with-alpha(0.4);
+    hover-colour: root.ink;
+    takes-focus: true;
+}
+
+component Field inherits VerticalLayout {
+    in property <PropRow> setting;
+    callback set(key: string, value: string);
+    width: setting.kind == 14 ? Math.max(150px, setting.choices.length * 31px) : setting.kind == 21 ? 260px : setting.kind == 8 ? 190px : setting.kind == 20 ? 132px : Math.max(100px, name.preferred-width);
+    name := SelectableText {
+        height: 20px;
+        text: setting.label;
+        font-size: 12px;
+        color: Theme.text;
+        vertical-alignment: center;
+    }
+    PropLine {
+        bare: true;
+        setting: setting;
+        set(key, value) => { root.set(key, value); }
+    }
+}
+
+component Notes inherits VerticalLayout {
+    in property <ConditionCard> card;
+    for place in card.notes: PropLine {
+        setting: card.rows[card.rows.length - card.notes + place];
+    }
+}
+
+component Condition inherits Rectangle {
+    in property <ConditionCard> card;
+    in property <int> mark;
+    callback set(key: string, value: string);
+    callback remove();
+    property <bool> narrow: self.width < 620px;
+    property <length> at: root.narrow ? 16px : 250px;
+    property <length> room: self.width - root.at - 42px;
+    property <bool> stacked: root.room < 500px;
+    property <length> beside: card.sources == 0 || root.stacked ? 0px : 250px;
+    property <int> fields: card.rows.length - card.sources - card.notes;
+    height: Math.max(56px, (root.narrow ? 52px : 8px) + rows.preferred-height + 8px);
+    accessible-role: groupbox;
+    accessible-label: Conditions.names[card.kind];
+    Mark {
+        x: 16px;
+        y: 12px;
+        icon: Conditions.icons[card.kind];
+        colour: root.mark == 1 ? Theme.met : root.mark == 2 ? Theme.not-met : Theme.text;
+    }
+    SelectableText {
+        x: 52px;
+        y: 8px;
+        width: 190px;
+        height: self.preferred-height;
+        text: Conditions.names[card.kind];
+        font-size: 13px;
+        color: Theme.text;
+    }
+    SelectableText {
+        x: 52px;
+        y: 27px;
+        width: root.narrow ? parent.width - 100px : 190px;
+        height: self.preferred-height;
+        text: Conditions.details[card.kind];
+        font-size: 11px;
+        color: Theme.text-dim;
+        wrap: word-wrap;
+    }
+    rows := VerticalLayout {
+        x: root.at;
+        y: root.narrow ? 52px : 8px;
+        width: root.room;
+        height: self.preferred-height;
+        spacing: 4px;
+        if card.kind == 3: Notes {
+            card: card;
+        }
+        Rectangle {
+            height: root.stacked ? sources.preferred-height + fields.preferred-height + (card.sources > 0 ? 6px : 0px) : Math.max(sources.preferred-height, fields.preferred-height);
+            sources := VerticalLayout {
+                x: 0px;
+                y: 0px;
+                width: Math.min(240px, root.room);
+                height: self.preferred-height;
+                spacing: 2px;
+                for place in card.sources: PropLine {
+                    setting: card.rows[place];
+                    label-width: 110px;
+                    set(key, value) => { root.set(key, value); }
+                }
+            }
+            fields := FlexboxLayout {
+                x: root.beside;
+                y: root.stacked && card.sources > 0 ? sources.height + 6px : 0px;
+                width: root.room - root.beside;
+                height: self.preferred-height;
+                spacing-horizontal: 10px;
+                spacing-vertical: 6px;
+                for place in root.fields: Field {
+                    setting: card.rows[card.sources + place];
+                    set(key, value) => { root.set(key, value); }
+                }
+            }
+        }
+        if card.kind != 3: Notes {
+            card: card;
+        }
+    }
+    GlyphButton {
+        x: parent.width - 34px;
+        y: 8px;
+        width: 24px;
+        height: 24px;
+        border-radius: 12px;
+        idle: transparent;
+        glyph: Icons.close;
+        danger: true;
+        // i18n: a screen reader's name for the × on a condition of a rule
+        label: @tr("Remove This Condition");
+        clicked => { root.remove(); }
+    }
+}
+
+component Rule inherits Rectangle {
+    in property <RuleCard> rule;
+    in property <int> index;
+    property <color> ink: Theme.ink(rule.colour);
+    callback change-profile();
+    callback add-condition();
+    callback set(key: string, value: string);
+    callback act(what: string);
+    height: content.preferred-height;
+    border-radius: 4px;
+    background: Theme.sunken;
+    clip: true;
+    accessible-role: groupbox;
+    // i18n: a screen reader's name for a rule; the first {} is its number, the second the profile it loads
+    accessible-label: @tr("Rule {}: {}", root.index + 1, rule.name);
+    accessible-description: rule.mark == 0 ? "" : rule.mark == 1 ? @tr("The rule is met now.") : @tr("The rule is not met now.");
+    content := VerticalLayout {
+        Rectangle {
+            height: 36px;
+            background: rule.colour;
+            Mark {
+                x: 10px;
+                number: rule.profile;
+                icon: rule.icon;
+                colour: root.ink;
+            }
+            Text {
+                x: 44px;
+                width: parent.width - self.x - 156px;
+                text: rule.name;
+                font-size: 14px;
+                color: root.ink;
+                vertical-alignment: center;
+                overflow: elide;
+                accessible-role: none;
+            }
+            HeadButton {
+                ink: root.ink;
+                x: parent.width - 150px;
+                icon: Icons.gear;
+                // i18n: a screen reader's name for the gear on a rule
+                label: @tr("Choose the Profile of This Rule");
+                clicked => { root.change-profile(); }
+            }
+            HeadButton {
+                ink: root.ink;
+                x: parent.width - 121px;
+                icon: Icons.arrow-up;
+                label: @tr("Give This Rule a Higher Priority");
+                enabled: root.index > 0;
+                clicked => { root.act("up"); }
+            }
+            HeadButton {
+                ink: root.ink;
+                x: parent.width - 92px;
+                icon: Icons.arrow-down;
+                label: @tr("Give This Rule a Lower Priority");
+                enabled: root.index + 1 < Play.rules.length;
+                clicked => { root.act("down"); }
+            }
+            HeadButton {
+                ink: root.ink;
+                x: parent.width - 63px;
+                icon: "";
+                label: @tr("Add a Condition");
+                clicked => { root.add-condition(); }
+                Text {
+                    text: "&";
+                    font-size: 18px;
+                    color: root.ink;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+            }
+            HeadButton {
+                ink: root.ink;
+                x: parent.width - 34px;
+                icon: Icons.close;
+                label: @tr("Remove This Rule");
+                clicked => { root.act("remove"); }
+            }
+        }
+        for card[place] in rule.conditions: VerticalLayout {
+            if place > 0: Rectangle {
+                height: 18px;
+                Text {
+                    x: 22px;
+                    text: "&";
+                    font-size: 13px;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+                Rectangle {
+                    x: 40px;
+                    height: 1px;
+                    width: parent.width - 52px;
+                    background: Theme.line;
+                }
+            }
+            Condition {
+                card: card;
+                mark: rule.mark;
+                set(key, value) => { root.set(key, value); }
+                remove => { root.act("cond\{place}-remove"); }
+            }
+        }
+    }
+    if rule.mark == 1: Rectangle {
+        x: 4px;
+        y: 44px;
+        width: 4px;
+        height: parent.height - 52px;
+        background: Theme.met;
+    }
+}
 
 export component GlobalProfilesPage inherits Rectangle {
     clip: true;
-    init => {
-        Play.profile-selected();
+    property <int> rule: -1;
+    property <int> profile;
+    property <string> condition;
+    property <bool> removable: Play.selected-profile >= 4;
+    property <string> draft;
+    property <int> rules: Play.rules.length;
+    property <bool> adding;
+    property <int> growing: -1;
+    init => { Play.profile-selected(); }
+    changed rules => {
+        if root.adding {
+            root.adding = false;
+            scroll.show-from(100000px);
+        }
     }
 
-    VerticalLayout {
-        padding: 10px;
-        padding-top: 6px;
-        spacing: 10px;
+    function make-active() {
+        Play.switch-global(Play.selected-profile + 1);
+    }
+    function set-rule(key: string, value: string) {
+        root.growing = -1;
+        if value == "source" {
+            root.condition = key;
+            sources.show();
+        } else if value == "program" {
+            root.condition = key;
+            Play.list-programs();
+            programs.show();
+        } else {
+            Play.set-rule-setting(key, value);
+        }
+    }
 
-        if Play.profile-status != "": Notice {
-            text: Play.profile-status;
+    function pick-colour() {
+        Play.set-profile-setting("colour-open", "");
+        colours.show();
+    }
+
+    scroll := PageScroll {
+        if Play.profile-status != "": Notice { text: Play.profile-status; }
+
+        Panel {
+            title: @tr("Settings");
+            PropList {
+                height: self.needed;
+                settings: Play.profile-settings;
+                label-width: 260px;
+                set(key, value) => { Play.set-profile-setting(key, value); }
+            }
         }
 
-        Rectangle {
-            property <int> columns: Math.max(1, Math.floor((self.width - 24px + 8px) / 158px));
-            property <int> tile-rows: Math.ceil(Play.profiles.length / self.columns);
-            property <length> tiles-height: self.tile-rows * 42px;
-            height: Math.min(94px + self.tiles-height + profile-list.needed, root.height * 0.64);
-            background: Theme.panel;
-            border-radius: Theme.radius;
-            SelectableText {
-                x: 12px;
-                y: 8px;
-                width: self.preferred-width;
-                height: self.preferred-height;
-                text: @tr("Profile Settings");
-                font-size: 14px;
-                color: Theme.text;
-            }
-
-            for profile[index] in Play.profiles: profile-button := Rectangle {
-                x: 12px + Math.mod(index, parent.columns) * 158px;
-                y: 36px + Math.floor(index / parent.columns) * 42px;
-                width: 150px;
-                height: 34px;
-                border-radius: 4px;
-                background: profile.colour;
-                border-width: Play.selected-profile == index ? 2px : 0px;
-                border-color: Theme.bright;
-                opacity: profile-touch.has-hover ? 0.85 : 1;
-                accessible-role: list-item;
-                accessible-label: "\{index + 1} \{profile.name}";
-                // i18n: read out for the global profile that is active now
-                accessible-description: Play.active-profile == index + 1 ? @tr("Active now") : "";
-                accessible-item-selectable: true;
-                accessible-item-selected: Play.selected-profile == index;
-                accessible-action-default => {
-                    Play.selected-profile = index;
-                    Play.profile-selected();
+        Panel {
+            title: @tr("Profile Settings");
+            tiles := Rectangle {
+                property <int> columns: Math.max(1, Math.floor(self.width / 158px));
+                height: Math.ceil(Play.profiles.length / self.columns) * 46px;
+                accessible-role: list;
+                accessible-label: @tr("Global Profiles");
+                for profile[index] in Play.profiles: tile := ProfileTile {
+                    x: Math.mod(index, tiles.columns) * 158px;
+                    y: Math.floor(index / tiles.columns) * 46px;
+                    width: 154px;
+                    height: 42px;
+                    profile: profile;
+                    number: index + 1;
+                    select => {
+                        Play.selected-profile = index;
+                        Play.profile-selected();
+                    }
+                    open-menu(x, y) => { menu.open(tile.x + x, tile.y + y); }
                 }
-                Rectangle {
-                    x: 8px;
-                    y: 6px;
-                    width: 22px;
-                    height: 22px;
-                    border-radius: 11px;
-                    border-width: 2px;
-                    border-color: white;
-                    Text {
-                        text: "\{index + 1}";
-                        font-size: 12px;
-                        color: white;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
+                menu := EntryMenu {
+                    label: Play.profiles[Play.selected-profile].name;
+                    // i18n: entries of the menu of a global profile; "Select Profile" makes it the active one
+                    entries: root.removable
+                        ? [@tr("Change Name"), @tr("Change Icon"), @tr("Change Colour"), @tr("Select Profile"), @tr("Delete Profile")]
+                        : [@tr("Change Name"), @tr("Change Icon"), @tr("Change Colour"), @tr("Select Profile")];
+                    off: Play.profiles-automatic ? 3 : -1;
+                    chosen(index) => {
+                        if index == 0 {
+                            root.draft = Play.profiles[Play.selected-profile].name;
+                            naming.show();
+                        }
+                        else if index == 1 { icons.show(); }
+                        else if index == 2 { root.pick-colour(); }
+                        else if index == 3 { root.make-active(); }
+                        else { Play.set-profile-setting("remove", ""); }
                     }
                 }
+            }
 
-                if profile.icon != "": Icon {
-                    x: 36px;
-                    y: 7px;
-                    width: 20px;
-                    height: 20px;
-                    icon: profile.icon;
-                    colour: white;
+            Rectangle {
+                height: 62px;
+                SelectableText {
+                    x: 0px;
+                    y: 0px;
+                    width: self.preferred-width;
+                    height: self.preferred-height;
+                    // i18n: the heading of the name, icon, colour and actions of the chosen global profile
+                    text: @tr("This Profile");
+                    font-size: 12px;
+                    font-weight: 600;
+                    color: Theme.text;
+                }
+                Rectangle {
+                    x: 0px;
+                    y: 22px;
+                    width: 38px;
+                    height: 38px;
+                    border-radius: 4px;
+                    background: Play.profiles[Play.selected-profile].colour;
+                    Mark {
+                        number: Play.selected-profile + 1;
+                        icon: Play.profiles[Play.selected-profile].icon;
+                        colour: Theme.ink(Play.profiles[Play.selected-profile].colour);
+                    }
+                }
+                name := TextField {
+                    x: 50px;
+                    y: 20px;
+                    width: Math.min(280px, parent.width - 330px);
+                    label: @tr("Name");
+                    scope: Play.selected-profile;
+                    value: Play.profiles[Play.selected-profile].name;
+                    select-on-focus: true;
+                    edited(text) => { Play.set-profile-setting("name", text); }
+                }
+                SelectableText {
+                    x: 50px;
+                    y: 48px;
+                    width: self.preferred-width;
+                    height: self.preferred-height;
+                    // i18n: below the name of a global profile; {} is its number
+                    text: @tr("Profile number {}", Play.selected-profile + 1);
+                    font-size: 10px;
+                    color: Theme.text-dim;
+                }
+                icon-button := Button {
+                    x: name.x + name.width + 10px;
+                    y: 21px;
+                    text: @tr("Change Icon");
+                    takes-focus: true;
+                    clicked => { icons.show(); }
+                }
+                Button {
+                    x: icon-button.x + icon-button.width + 8px;
+                    y: 21px;
+                    text: @tr("Change Colour");
+                    takes-focus: true;
+                    clicked => { root.pick-colour(); }
+                }
+                if root.removable: GlyphButton {
+                    x: parent.width - 24px;
+                    y: 20px;
+                    width: 24px;
+                    height: 24px;
+                    border-radius: 12px;
+                    idle: transparent;
+                    glyph: Icons.close;
+                    danger: true;
+                    label: @tr("Delete This Profile");
+                    clicked => { Play.set-profile-setting("remove", ""); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                Button {
+                    horizontal-stretch: 0;
+                    text: Play.active-profile == Play.selected-profile + 1 ? @tr("Load It Again") : @tr("Make It the Active Profile");
+                    enabled: !Play.profiles-automatic;
+                    clicked => { root.make-active(); }
                 }
                 Text {
-                    x: profile.icon != "" ? 62px : 38px;
-                    width: parent.width - self.x - 24px;
-                    text: profile.name;
-                    font-size: 13px;
-                    color: white;
+                    horizontal-stretch: 1;
+                    text: Play.profiles-automatic ? @tr("The rules choose the profile while they switch profiles.") : "";
+                    font-size: 11px;
+                    color: Theme.text-dim;
                     vertical-alignment: center;
                     overflow: elide;
                 }
-
-                if Play.active-profile == index + 1: Rectangle {
-                    x: parent.width - 20px;
-                    y: 12px;
-                    width: 10px;
-                    height: 10px;
-                    border-radius: 5px;
-                    background: white;
+            }
+            Rectangle {
+                height: 1px;
+                background: Theme.line;
+            }
+            Rectangle {
+                height: 24px;
+                SelectableText {
+                    x: 0px;
+                    width: self.preferred-width;
+                    height: parent.height;
+                    text: @tr("When This Profile Is Loaded");
+                    font-size: 13px;
+                    color: Theme.text;
+                    vertical-alignment: center;
                 }
-                profile-touch := TouchArea {
+                GlyphButton {
+                    x: parent.width - 24px;
+                    width: 24px;
+                    height: 24px;
+                    border-radius: 12px;
+                    glyph: Icons.plus;
+                    glyph-size: 17px;
+                    label: @tr("Add an Action");
+                    enabled: Play.profile-deeds.length < 16;
+                    takes-focus: true;
                     clicked => {
-                        Play.selected-profile = index;
-                        Play.profile-selected();
-                    }
-                }
-
-                KeyFocus {
-                    ring-radius: 4px;
-                    activate => {
-                        Play.selected-profile = index;
-                        Play.profile-selected();
+                        Play.list-deeds(false);
+                        actions.show();
                     }
                 }
             }
-            switch-profile := Button {
-                x: 12px;
-                y: 36px + parent.tiles-height + 2px;
-                text: Play.active-profile == Play.selected-profile + 1 ? @tr("Load It Again") : @tr("Make It the Active Profile");
-                enabled: !Play.profiles-automatic;
-                clicked => {
-                    Play.switch-global(Play.selected-profile + 1);
-                }
-            }
-            if Play.profiles-automatic: Text {
-                x: switch-profile.x + switch-profile.width + 10px;
-                y: switch-profile.y;
-                width: parent.width - self.x - 12px;
-                height: switch-profile.height;
-                text: @tr("The rules choose the profile while they switch profiles.");
-                font-size: 11px;
-                color: Theme.text-dim;
-                vertical-alignment: center;
-                overflow: elide;
-            }
-
-            profile-list := PropList {
-                x: 12px;
-                y: 82px + parent.tiles-height;
-                width: Math.min(640px, parent.width - 24px);
-                height: parent.height - self.y - 8px;
-                settings: Play.profile-settings;
-                label-width: 240px;
-                set(key, value) => {
-                    Play.set-profile-setting(key, value);
-                }
+            if Play.profile-deeds.length > 0: DeedTiles {
+                tiles: Play.profile-deeds;
+                remove(index) => { Play.set-profile-setting("do\{index}-remove", ""); }
             }
         }
 
         Rectangle {
-            background: Theme.panel;
-            border-radius: Theme.radius;
-            SelectableText {
-                x: 12px;
-                y: 8px;
-                width: self.preferred-width;
-                height: self.preferred-height;
-                // i18n: heading: the conditions that make a global profile the active one
-                text: @tr("Rules");
-                font-size: 14px;
-                color: Theme.text;
-            }
-
-            if !Play.picking: PropList {
-                x: 12px;
-                y: 34px;
-                width: Math.min(760px, parent.width - 24px);
-                height: parent.height - 42px;
-                settings: Play.rule-settings;
-                label-width: 150px;
-                set(key, value) => {
-                    Play.set-rule-setting(key, value);
-                }
-            }
-            if Play.picking: VerticalLayout {
-                x: 12px;
-                y: 34px;
-                width: Math.min(560px, parent.width - 24px);
-                height: parent.height - 42px;
-                spacing: 6px;
-                HorizontalLayout {
-                    SelectableText {
-                        text: @tr("Choose the value the condition looks at");
-                        font-size: 12px;
-                        color: Theme.text;
-                        vertical-alignment: center;
+            VerticalLayout {
+                Panel {
+                    // i18n: heading: the conditions that make a global profile the active one
+                    title: @tr("Rules");
+                    PropList {
+                        height: self.needed;
+                        settings: Play.rule-settings;
+                        label-width: 260px;
+                        set(key, value) => { Play.set-rule-setting(key, value); }
                     }
-
-                    Button {
-                        // i18n: button: closes the list of values without choosing another one
-                        text: @tr("Keep It");
-                        clicked => {
-                            Play.picking = false;
+                    for rule[index] in Play.rules: Rule {
+                        rule: rule;
+                        index: index;
+                        changed height => {
+                            if root.growing == index {
+                                root.growing = -1;
+                                scroll.show-to(self.absolute-position.y + self.height);
+                            }
                         }
+                        change-profile => {
+                            root.rule = index;
+                            profile-choice.show();
+                        }
+                        add-condition => {
+                            root.rule = index;
+                            kinds.show();
+                        }
+                        set(key, value) => {
+                            root.rule = index;
+                            root.set-rule(key, value);
+                        }
+                        act(what) => { Play.set-rule-setting("rule\{index}-\{what}", ""); }
                     }
                 }
-
-                ValueTree {
-                    mode: 7;
+            }
+            GlyphButton {
+                x: parent.width - 39px;
+                y: 3px;
+                width: 24px;
+                height: 24px;
+                border-radius: 12px;
+                glyph: Icons.plus;
+                glyph-size: 17px;
+                label: @tr("Add a Rule");
+                takes-focus: true;
+                clicked => {
+                    root.rule = -1;
+                    profile-choice.show();
                 }
             }
         }
@@ -207,5 +602,224 @@ export component GlobalProfilesPage inherits Rectangle {
     if Data.question != "": DeleteQuestion {
         text: Data.question;
         answer(yes) => { Data.answer(yes); }
+    }
+
+    property <length> cover-x: -root.absolute-position.x;
+    property <length> cover-width: root.absolute-position.x + root.width;
+
+    actions := PopupWindow {
+        x: root.cover-x;
+        y: 0px;
+        width: root.cover-width;
+        height: root.height;
+        close-policy: close-on-click-outside;
+        forward-focus: action-panel;
+        action-panel := DeedPanel {
+            room: root.width;
+            chosen(index) => { Play.set-profile-setting("do-add", "\{index}"); }
+            back => { actions.close(); }
+        }
+    }
+    profile-choice := PopupWindow {
+        x: root.cover-x;
+        y: 0px;
+        width: root.cover-width;
+        height: root.height;
+        close-policy: close-on-click-outside;
+        forward-focus: profile-panel;
+        profile-panel := ProfilePanel {
+            room: root.width;
+            back => { profile-choice.close(); }
+            chosen(index) => {
+                profile-choice.close();
+                if root.rule < 0 {
+                    root.profile = index;
+                    kinds.show();
+                } else {
+                    Play.set-rule-setting("rule\{root.rule}-profile", "\{index}");
+                }
+            }
+        }
+    }
+    kinds := PopupWindow {
+        x: root.cover-x;
+        y: 0px;
+        width: root.cover-width;
+        height: root.height;
+        close-policy: close-on-click-outside;
+        forward-focus: kind-panel;
+        kind-panel := ConditionPanel {
+            room: root.width;
+            back => { kinds.close(); }
+            chosen(kind) => {
+                kinds.close();
+                if root.rule < 0 {
+                    root.adding = true;
+                    Play.set-rule-setting("rule-new", "\{root.profile} \{kind}");
+                } else {
+                    root.growing = root.rule;
+                    Play.set-rule-setting("rule\{root.rule}-and", "\{kind}");
+                }
+            }
+        }
+    }
+    sources := PopupWindow {
+        x: root.cover-x;
+        y: 0px;
+        width: root.cover-width;
+        height: root.height;
+        close-policy: no-auto-close;
+        forward-focus: source-panel;
+        source-panel := SourcePanel {
+            room: root.width;
+            kind: "rule";
+            chosen(id) => { Play.set-rule-setting(root.condition, id); }
+            left => { sources.close(); }
+        }
+    }
+    programs := PopupWindow {
+        x: root.cover-x;
+        y: 0px;
+        width: root.cover-width;
+        height: root.height;
+        close-policy: no-auto-close;
+        forward-focus: program-panel;
+        program-panel := ProgramPanel {
+            room: root.width;
+            typing: true;
+            chosen(program) => {
+                root.growing = root.rule;
+                Play.set-rule-setting(root.condition, program);
+            }
+            back => { programs.close(); }
+        }
+    }
+    icons := PopupWindow {
+        x: root.cover-x;
+        y: 0px;
+        width: root.cover-width;
+        height: root.height;
+        close-policy: close-on-click-outside;
+        forward-focus: icon-panel;
+        icon-panel := SidePanel {
+            room: root.width;
+            title: @tr("Choose an Icon");
+            back => { icons.close(); }
+            VerticalLayout {
+                padding: 12px;
+                alignment: start;
+                PropLine {
+                    property <string> open: Play.profile-icon.key;
+                    setting: Play.profile-icon;
+                    label-width: 60px;
+                    open-colour <=> self.open;
+                    set(key, value) => {
+                        Play.set-profile-setting(key, value);
+                        icons.close();
+                    }
+                }
+            }
+        }
+    }
+    colours := PopupWindow {
+        x: root.cover-x;
+        y: 0px;
+        width: root.cover-width;
+        height: root.height;
+        close-policy: close-on-click-outside;
+        forward-focus: colour-panel;
+        colour-panel := SidePanel {
+            room: root.width;
+            title: @tr("Choose a Colour");
+            keep-label: @tr("Keep the Changes");
+            back => { colours.close(); }
+            keep => {
+                Play.set-profile-setting("colour-keep", "");
+                colours.close();
+            }
+            VerticalLayout {
+                padding: 12px;
+                alignment: start;
+                PropLine {
+                    setting: Play.profile-colour;
+                    label-width: 60px;
+                    set(key, value) => { Play.set-profile-setting(key, value); }
+                }
+            }
+        }
+    }
+    naming := PopupWindow {
+        x: root.cover-x;
+        y: 0px;
+        width: root.cover-width;
+        height: root.height;
+        close-policy: close-on-click-outside;
+        forward-focus: name-field;
+        Rectangle {
+            background: Theme.shadow;
+            TouchArea { clicked => { naming.close(); } }
+            DialogKeys {
+                cancel => { naming.close(); }
+                Rectangle {
+                    x: root.width >= 460px ? parent.width - root.width + (root.width - self.width) / 2 : (parent.width - self.width) / 2;
+                    width: 440px;
+                    height: 92px;
+                    background: Theme.popup;
+                    border-radius: Theme.radius;
+                    accessible-role: groupbox;
+                    accessible-label: @tr("Name");
+                    clip: true;
+                    TouchArea { }
+                    Rectangle {
+                        y: 0px;
+                        height: 38px;
+                        background: Theme.panel-header;
+                        SelectableText {
+                            x: 15px;
+                            width: parent.width - 60px;
+                            text: @tr("Name");
+                            font-size: 16px;
+                            vertical-alignment: center;
+                        }
+                        IconButton {
+                            x: parent.width - 39px;
+                            width: 24px;
+                            height: 24px;
+                            icon: Icons.close;
+                            label: @tr("Cancel");
+                            takes-focus: true;
+                            clicked => { naming.close(); }
+                        }
+                    }
+                    name-field := TextField {
+                        x: 15px;
+                        y: 52px;
+                        width: parent.width - 69px;
+                        label: @tr("Name");
+                        value: root.draft;
+                        select-on-focus: true;
+                        max-length: 40;
+                        live: true;
+                        edited(text) => { root.draft = text; }
+                        accepted => { name-tick.clicked(); }
+                    }
+                    name-tick := IconButton {
+                        x: parent.width - 41px;
+                        y: 51px;
+                        width: 28px;
+                        height: 28px;
+                        icon: Icons.tick-circle;
+                        label: @tr("Rename");
+                        takes-focus: true;
+                        clicked => {
+                            naming.close();
+                            if root.draft != Play.profiles[Play.selected-profile].name {
+                                Play.set-profile-setting("name", root.draft);
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

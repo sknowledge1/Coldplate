@@ -9,7 +9,7 @@ hardware test, except what the OCTO page lists under
 |---|---|---|
 | **OCTO** | ![Hardware tested][hardware] | [Fan control and names](#octo) on 1021 |
 | **QUADRO** | ![Readings verified][readings] | [Readings](#quadro) on 1034. Coldplate has never written to one. |
-| **aquaero 5 and 6** | ![Readings verified][readings] | [Readings](#aquaero-5-and-6) on two 6 PROs (2009, 2104), software sensors on the 2104. No fan setting. LT and XT untested. |
+| **aquaero 5 and 6** | ![Readings verified][readings] | [Readings](#aquaero-5-and-6) on two 6 PROs (2009, 2104), software sensors on the 2104, curve points by its owner's report. LT and XT untested. |
 | **D5 NEXT** (also in the ULTITUBE D5 PRO), **high flow NEXT**, **farbwerk 360**, **LEAKSHIELD**, **aquaero 4.00**, **aquastream XT** and **ULTIMATE**, **high flow USB**, **mps flow**, **poweradjust 3**, **farbwerk USB**, **AMPINEL** | ![Simulation tested][simulation] | Nothing |
 | **VISION**, **aquaduct mark II, III, IV and V**, **tubemeter**, **multiswitch** | ![Detection only][detection] | Nothing, not even detection |
 | poweradjust 2, farbwerk nano, VISION RGBpx, D5 pump with USB and aquabus, aqualis fill level sensor, aquaduct eco | none | Nothing. Coldplate shows at most what Linux reads. |
@@ -30,7 +30,7 @@ Windows software. Matching it is in progress for every device beyond detection:
 |---|---|
 | Output 8 | A spare fan ran at several presets and on a curve fed by software sensor 16. Start boost, speed, current and the no-speed flag were checked. Settings and names were restored byte for byte. |
 | Controller override | On output 8 without a fan, offsets and scales gave the expected power, as the OCTO reported it. Values out of range were refused. A normal stop released linked parts. Simulated only: profile changes, holding temperatures, Home Assistant wakes. |
-| Names, copies and saves | The service renamed the empty output 8 and put it back. It kept a copy before each of four writes, and settings and names matched the baseline afterwards. Failures and lost devices were simulated only. Open: does a restart of a real OCTO keep its device file open, as the stand-ins assume? Do the reads before a save fit the 5 s the service may delay sleep? |
+| Names, copies and saves | The service renamed the empty output 8 and put it back. It kept a copy before each of four writes, and settings and names matched the baseline afterwards. Failures and lost devices were simulated only. Open: whether a restart keeps the device file open, as the stand-ins assume, and whether the reads before a save fit the 5 s sleep delay. |
 | Flow | No meter was ever connected. On 1019 and 1021 the scale agrees with the Windows software. On 1020 it follows another project's recording and disagrees with that software. Scales and the unit of the alarm limit on 1020 need a check. |
 | The window | Simulated only: fan power, offsets, flow correction, profiles, LED colours and refused writes. |
 | Choosing a unit | Simulated only. Whether USB and status serials agree, and a switch with an OCTO open, need a check. |
@@ -48,8 +48,8 @@ Windows software. Matching it is in progress for every device beyond detection:
 
 ## aquaero 5 and 6
 
-On the 2104 unit Coldplate wrote software sensors, their timeout and fallback. An early build also
-sent a speed command, without effect. Nothing else reached a real aquaero.
+Coldplate wrote only to the 2104 unit: software sensors, their timeout and fallback, curve points by
+the owner's report, and in an early build a speed command, without effect.
 [What is confirmed](docs/devices/aquaero-protocol.md#writing-and-saving).
 
 | Part | Tested |
@@ -58,7 +58,8 @@ sent a speed command, without effect. Nothing else reached a real aquaero.
 | Timeout and fallback | Both changed on sensor 8, which nothing read, and survived a system restart. The timeouts of sensors 1 and 2, which two radiator fans follow, changed too. [**Restore Previous**](https://github.com/sknowledge1/Coldplate/issues/192#issuecomment-8158656891) worked. Simulated only: the fallback alone, an aquaero 5, undo after a restart. |
 | Virtual sensors | In [#144](docs/devices/aquaero-protocol.md#virtual-sensors-as-pid-sources) an owner changed PID sources on the front panel. Coldplate 0.7.0 showed both temperature differences and two fans responded, at idle and light use. No check after power removal. |
 | Controllers | Three [settings reports](docs/devices/aquaero-protocol.md#controllers-and-presets) supplied curves, PID controllers and their fans. The display needs a live check. |
-| Curve points and start, PID targets, fan assignments | Simulated only, also on virtual sensors. Losing a sensor, firmware limits, fan response, the wait after a restart and persistence need tests. |
+| Curve points | An owner [reports](https://github.com/sknowledge1/Coldplate/issues/807#issuecomment-8185673551): after a curve point went from 20 to 5 % in 0.10.0 (Flatpak), fan 5 (QUADRO 1034, aquabus) went from 36 to 24 % and 1279 to 881 rpm. Fan and source were assigned on the front panel. The curve's sensor was not logged: a temperature change then is not ruled out. Untested: restart, other firmware. |
+| Curve start and sources, PID targets, fan assignments, points on the aquaero's virtual sensors | Simulated only. Losing a sensor, firmware limits, fan response, the wait after a restart and persistence need tests. |
 | Raw outputs, aquabus pumps | Channel order, units and relay state need a live test. No report had an aquabus pump. |
 
 ## Other devices
@@ -68,15 +69,15 @@ Simulated only. These need a check on hardware:
 | Device | Open |
 |---|---|
 | aquaero 4 | Everything. Its layout comes from [other projects](docs/devices/aquaero4-protocol.md). First: whether it takes a rename and a save, keeps a name without power, ends a short name with zeros and reports its save memory as busy, and what [pulse counts, unit and fan output 4](docs/devices/aquaero4-protocol.md#flow-settings) mean. Aquabus readings cannot confirm that a pump is running, nor [watts](docs/devices/aquaero4-protocol.md#heat-measurements) the flow. |
-| D5 NEXT | Everything. Pump presets, typed fields, alarm places and names match a recording of the Windows software. For the fan only the two fastest speeds were recorded. The inverted display is assumed from the high flow NEXT. The coolant alarm limit goes up to 100 °C, as recorded, while the pump is rated for 50 °C. |
-| aquastream XT | USB serials, the three editions, the [settings](docs/devices/aquastream-xt-protocol.md#settings-feature-report-0x06) layout (firmware 1017, another project), the real reply length (51, 52 and 66 bytes tried) and the pump mode bits. No write has reached a pump. |
-| aquastream ULTIMATE | Serials, timing, pressure, flow, units of fan torque and output. Sample from firmware 1011, another project. |
+| D5 NEXT | Everything. Pump presets, typed fields, alarm places and names match a recording of the Windows software. For the fan only the two fastest speeds were recorded. |
+| aquastream XT | USB serials, the three editions, the [settings](docs/devices/aquastream-xt-protocol.md#settings-feature-report-0x06) layout, the real reply length (51, 52 and 66 bytes tried) and the pump mode bits. No write has reached a pump. |
+| aquastream ULTIMATE | Serials, timing, pressure, flow, units of fan torque and output. |
 | LEAKSHIELD | The pressure diagnostics, fill level, daily pump time, the pump speed unit and the pressure response to sent values |
 | high flow NEXT | Which flow includes corrections (another project's recording) |
-| high flow USB, mps flow | USB names, serials, reply lengths. Samples from firmware 1012, other projects. Our simulated mps flow also reported 1014. |
+| high flow USB, mps flow | USB names, serials, reply lengths. |
 | farbwerk 360 | The slot layout |
-| farbwerk USB | Input modes and colours. Sample from firmware 1009, another project. |
-| poweradjust 3 | Reply lengths, serials, the output byte, editions. Layout from firmware 1010, another project. |
+| farbwerk USB | Input modes and colours. |
+| poweradjust 3 | Reply lengths, serials, the output byte, editions. |
 | AMPINEL | Both types |
 
 ## The service, collector and connections

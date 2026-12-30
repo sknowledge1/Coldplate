@@ -24,6 +24,10 @@ export global Theme {
     in property <color> k-neutral;
     in property <color> k-positive;
 
+    public pure function ink(back: color) -> color {
+        return back.red * 0.3 + back.green * 0.59 + back.blue * 0.11 > 150 ? #17212b : #ffffff;
+    }
+
     out property <string> font: "Noto Sans";
 
     out property <color> window: root.scheme ? root.k-window : root.dark ? #0b1016 : #eef1f4;

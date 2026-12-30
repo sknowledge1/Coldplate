@@ -1,17 +1,14 @@
 use coldplate_ipc::i18n::{tr, tr_static, trf};
 use coldplate_ipc::pumps::Automated;
-use coldplate_ipc::{Compare, GlobalProfile, GlobalProfiles, Request, RuleCondition, WhenNone};
+use coldplate_ipc::{Action, Deed, GlobalProfile, GlobalProfiles, OutputAction, Request, WhenNone};
 use slint::ComponentHandle;
 
 use super::super::data::Deletion;
 use super::super::props::{
-    button_row, colour_row, heading_row, icon_chosen, icon_row, marked_heading_row, note_row,
-    number_row, picker_row, splice_props, switch_row, text_row,
+    colour_row, icon_chosen, icon_row, note_row, picker_row, same, splice_props, switch_row,
 };
-use super::super::times::{time_row, unnamed};
 use super::super::{Awaiting, Controller, sync, sync_props};
-use super::deeds::{change_deeds, deed_rows};
-use super::rules::{clock_text, days_text, inner};
+use super::deeds::change_deeds;
 use crate::pages::palette::Colour;
 use crate::{Play, ProfileRow};
 
@@ -52,65 +49,61 @@ impl Controller {
             .and_then(|status| status.notice(self.play.active_profile));
         play.set_profile_status(notice.unwrap_or_default().into());
 
-        let names: Vec<String> = profiles
+        let names: Vec<&str> = profiles
             .profiles
             .iter()
-            .map(|profile| profile.name.clone())
+            .map(|profile| profile.name.as_str())
             .collect();
-        let name_choices: Vec<&str> = names.iter().map(String::as_str).collect();
-        let mut settings = Vec::new();
         let selected = self.selected_profile();
         if let Some(profile) = profiles.profiles.get(selected) {
-            settings.push(heading_row(&tr("This Profile")));
-            settings.push(text_row("name", &tr("Name"), &profile.name));
-            settings.push(colour_row(
-                "colour",
-                &tr("Colour"),
-                Colour::rgb(profile.colour_at(selected)),
-            ));
-            settings.push(icon_row("icon", &tr("Icon"), &profile.icon));
-            settings.push(heading_row(&tr("When This Profile Is Loaded")));
-            deed_rows(
-                &mut settings,
-                "",
-                &profile.actions,
-                &self.deeds_offered(false),
-            );
-            if selected >= GlobalProfiles::COUNT {
-                settings.push(button_row("remove", &tr("Delete This Profile")));
+            let icon = icon_row("icon", &tr("Icon"), &profile.icon);
+            if !same(&icon, &play.get_profile_icon()) {
+                play.set_profile_icon(icon);
             }
+            let colour = Colour::rgb(profile.colour_at(selected));
+            let colour = self.play.profile_colour.unwrap_or(colour);
+            let mut colour = colour_row("colour", &tr("Colour"), colour);
+            colour.on = true;
+            if !same(&colour, &play.get_profile_colour()) {
+                play.set_profile_colour(colour);
+            }
+            sync(&self.play.profile_deeds, self.deed_tiles(&profile.actions));
         }
-        settings.push(heading_row(&tr("Settings")));
-        settings.push(switch_row(
-            "tray",
-            &tr("List the profiles in the tray menu"),
-            profiles.tray,
-        ));
-        settings.push(picker_row(
-            "default",
-            &tr("Default profile"),
-            &name_choices,
-            usize::from(profiles.default_or_first()) - 1,
-        ));
-        settings.push(switch_row(
-            "restore",
-            &tr("Start with the profile last chosen by hand"),
-            profiles.restore,
-        ));
-        settings.push(note_row(&tr(
-            "The default profile is loaded when the service starts and, while the rules switch profiles, \
-             whenever none of them holds, unless they are set to keep the active one. With the switch \
-             above, the start loads the profile last chosen by hand instead; while the rules switch \
-             profiles, they choose it from the start.",
-        )));
-        sync_props(&self.play.profile_settings, settings);
-        if let Some(window) = self.window.upgrade() {
-            window
-                .global::<Play>()
-                .set_can_add_profile(profiles.profiles.len() < GlobalProfiles::MOST);
-        }
+        play.set_can_add_profile(names.len() < GlobalProfiles::MOST);
+        sync_props(
+            &self.play.profile_settings,
+            vec![
+                switch_row(
+                    "tray",
+                    &tr("List the profiles in the tray menu"),
+                    profiles.tray,
+                ),
+                switch_row(
+                    "restore",
+                    &tr("Start with the profile last chosen by hand"),
+                    profiles.restore,
+                ),
+                picker_row(
+                    "default",
+                    &tr("Default profile"),
+                    &names,
+                    usize::from(profiles.default_or_first()) - 1,
+                ),
+                note_row(&tr(
+                    "The default profile is loaded when the service starts and, while the rules switch profiles, \
+                     whenever none of them holds, unless they are set to keep the active one. With the switch \
+                     above, the start loads the profile last chosen by hand instead; while the rules switch \
+                     profiles, they choose it from the start.",
+                )),
+            ],
+        );
 
         let mut rules = vec![
+            note_row(&tr(
+                "The first rule in the list whose conditions all hold decides which profile is loaded; when none \
+                 does, the choice below decides. Green marks a rule that holds now, red one that does \
+                 not. A rule without either was not looked at.",
+            )),
             switch_row(
                 "automatic",
                 &tr("Let the rules switch profiles"),
@@ -145,274 +138,42 @@ impl Controller {
                 &[name],
             )));
         }
-        rules.extend([
-            note_row(&tr(
-                "The first rule in the list whose conditions all hold decides which profile is loaded; when none \
-                 does, the choice above decides. A green dot marks a rule that holds now, a red one a rule that \
-                 does not, and no dot a rule that was not looked at.",
-            )),
-        ]);
-        for (index, rule) in profiles.rules.iter().enumerate() {
-            let title = trf("Rule {0}", &[&(index + 1)]);
-            rules.push(match self.play.rules_met.get(index).copied().flatten() {
-                Some(holds) => marked_heading_row(&title, holds),
-                None => heading_row(&title),
-            });
-            rules.push(picker_row(
-                &format!("rule{index}-profile"),
-                // i18n: the label of the profile a rule loads: "Loads: Gaming"
-                &tr("Loads"),
-                &name_choices,
-                usize::from(rule.profile).saturating_sub(1),
-            ));
-            for (position, condition) in rule.conditions.iter().enumerate() {
-                let key = |what: &str| format!("rule{index}-cond{position}-{what}");
-                let kind = match condition {
-                    RuleCondition::Compare { .. } => 0,
-                    RuleCondition::Process { .. } => 1,
-                    RuleCondition::Time { .. } => 2,
-                    RuleCondition::Interval { .. } => 3,
-                };
-                rules.push(picker_row(
-                    &key("kind"),
-                    &trf("Condition {0}", &[&(position + 1)]),
-                    &[
-                        // i18n: a kind of condition: a value is compared with a number
-                        tr_static("Compare"),
-                        // i18n: a kind of condition: it holds while a program runs
-                        tr_static("Program runs"),
-                        // i18n: a kind of condition: it holds between two times of the day
-                        tr_static("Time of day"),
-                        // i18n: a kind of condition: it holds for a stretch of time, again and again
-                        tr_static("Interval"),
-                    ],
-                    kind,
-                ));
-                match condition {
-                    RuleCondition::Compare {
-                        value,
-                        test,
-                        than,
-                        to,
-                        delay,
-                        band,
-                        release,
-                    } => {
-                        let signs: Vec<&str> =
-                            Compare::ALL.iter().map(|test| test.sign()).collect();
-                        let sign = Compare::ALL
-                            .iter()
-                            .position(|known| known == test)
-                            .unwrap_or(0);
-                        self.automation_source_rows(
-                            &mut rules,
-                            &key("value"),
-                            &inner(&tr("Data source")),
-                            value,
-                        );
-                        rules.push(picker_row(
-                            &key("test"),
-                            // i18n: the label of how a value is compared: greater, less, equal
-                            &inner(&tr("Condition")),
-                            &signs,
-                            sign,
-                        ));
-                        if *test == Compare::Range {
-                            for (what, label, number) in
-                                [("than", tr("From"), *than), ("to", tr("To"), *to)]
-                            {
-                                rules.push(number_row(
-                                    &key(what),
-                                    &inner(&label),
-                                    number,
-                                    100,
-                                    2,
-                                    (-1.0e6, 1.0e6),
-                                ));
-                            }
-                        } else {
-                            rules.push(number_row(
-                                &key("than"),
-                                // i18n: the label of the number a value is compared with, under "Condition: >"
-                                &inner(&tr("than")),
-                                *than,
-                                100,
-                                2,
-                                (-1.0e6, 1.0e6),
-                            ));
-                        }
-                        rules.push(number_row(
-                            &key("delay"),
-                            // i18n: for how many seconds a comparison has to hold before it counts
-                            &inner(&tr("Delay in s")),
-                            f64::from(*delay),
-                            1,
-                            0,
-                            (0.0, 86_400.0),
-                        ));
-                        if test.has_band() {
-                            rules.push(number_row(
-                                &key("band"),
-                                // i18n: how far back past its limit a comparison that counts may go and still count
-                                &inner(&tr("Hysteresis")),
-                                *band,
-                                100,
-                                2,
-                                (0.0, 1.0e6),
-                            ));
-                        }
-                        rules.push(number_row(
-                            &key("release"),
-                            // i18n: for how many seconds a comparison still counts after it stopped holding
-                            &inner(&tr("Release delay in s")),
-                            f64::from(*release),
-                            1,
-                            0,
-                            (0.0, 86_400.0),
-                        ));
-                        rules.push(note_row(if test.has_band() {
-                            tr_static(
-                                "The delay holds the comparison back until it has held that long. Once it \
-                                 counts, it keeps counting while the value stays within the hysteresis past \
-                                 the limit, and for the release delay after that.",
-                            )
-                        } else {
-                            tr_static(
-                                "The delay holds the comparison back until it has held that long. Once it \
-                                 counts, it keeps counting for the release delay after it stops holding.",
-                            )
-                        }));
-                    }
-                    RuleCondition::Process { name, need } => {
-                        rules.push(text_row(&key("name"), &inner(&tr("Programs")), name));
-                        rules.push(picker_row(
-                            &key("need"),
-                            // i18n: the label of how many of the programs have to run: one, all or none
-                            &inner(&tr("Holds when")),
-                            &coldplate_ipc::ProcessNeed::ALL.map(coldplate_ipc::ProcessNeed::name),
-                            coldplate_ipc::ProcessNeed::ALL
-                                .iter()
-                                .position(|each| each == need)
-                                .unwrap_or(0),
-                        ));
-                        rules.push(note_row(&tr("Several programs are separated by commas.")));
-                        if coldplate_ipc::sandbox::host_closed() {
-                            rules.push(note_row(&tr(
-                                "This Flatpak may not look outside its sandbox, so the rule sees only \
-                                 Coldplate's own programs.",
-                            )));
-                        }
-                    }
-                    RuleCondition::Time { from, to, days } => {
-                        rules.push(text_row(
-                            &key("from"),
-                            // i18n: the label of the time of day from which a condition holds
-                            &inner(&tr("From")),
-                            &clock_text(*from),
-                        ));
-                        rules.push(text_row(
-                            &key("to"),
-                            // i18n: the label of the time of day until which a condition holds
-                            &inner(&tr("To")),
-                            &clock_text(*to),
-                        ));
-                        rules.push(text_row(
-                            &key("days"),
-                            // i18n: the label of the days of the week a condition holds on: "On: Mon Tue Wed"
-                            &inner(&tr("On")),
-                            &days_text(*days),
-                        ));
-                        rules.push(note_row(&tr(
-                            "Times are written as hours, minutes and seconds, such as 22:30:00. The condition \
-                             holds from the first time up to the second; one that ends before it starts runs \
-                             over midnight, one that ends where it starts holds all day. The day that counts \
-                             is the one it is now, also after midnight.",
-                        )));
-                    }
-                    RuleCondition::Interval {
-                        total,
-                        start,
-                        active,
-                    } => {
-                        let times = [
-                            (
-                                "total",
-                                // i18n: the length of one round of an interval condition
-                                tr("Total time"),
-                                *total,
-                                &RuleCondition::INTERVAL_TOTALS[..],
-                            ),
-                            (
-                                "start",
-                                // i18n: how far into each round an interval condition starts to hold
-                                tr("Starts after"),
-                                *start,
-                                &RuleCondition::INTERVAL_STARTS[..],
-                            ),
-                            (
-                                "active",
-                                // i18n: for how long an interval condition holds in each round
-                                tr("Holds for"),
-                                *active,
-                                &RuleCondition::INTERVAL_ACTIVES[..],
-                            ),
-                        ];
-                        for (what, label, seconds, presets) in times {
-                            rules.push(time_row(
-                                &key(what),
-                                &inner(&label),
-                                u64::from(seconds),
-                                &unnamed(presets),
-                            ));
-                        }
-                        rules.push(note_row(&tr(
-                            "In every round the condition holds from the start for the time given, at most \
-                             until the round ends; then the next round begins. The rounds count from when the \
-                             global profiles were last changed or the service started. Times are written \
-                             in d, h, m and s, such as 1h 30m.",
-                        )));
-                    }
-                }
-                rules.push(button_row(&key("remove"), &tr("Remove This Condition")));
-            }
-            rules.push(button_row(
-                &format!("rule{index}-add"),
-                &tr("Add a Condition"),
-            ));
-            if index > 0 {
-                rules.push(button_row(
-                    &format!("rule{index}-up"),
-                    &tr("Give This Rule a Higher Priority"),
-                ));
-            }
-            rules.push(button_row(
-                &format!("rule{index}-remove"),
-                &tr("Remove This Rule"),
-            ));
-        }
-        rules.push(heading_row(""));
-        rules.push(button_row("rule-add", &tr("Add a Rule")));
         splice_props(&self.play.rule_settings, rules);
+        self.show_rules();
     }
 
-    fn send_profiles_soon(&mut self) {
-        let window = self.window.clone();
-        self.play.profiles_pause.start(
-            slint::TimerMode::SingleShot,
-            std::time::Duration::from_millis(200),
-            move || {
-                if let Some(window) = window.upgrade() {
-                    window
-                        .global::<Play>()
-                        .invoke_set_profile_setting("save".into(), "".into());
-                }
-            },
+    fn profile_users(&self, number: u8) -> Vec<String> {
+        let rules = self.play.profiles.rules.iter().enumerate();
+        let rules = rules
+            .filter(|(_, rule)| rule.profile == number)
+            // i18n: something that needs what is about to be deleted; {0} is the place of a rule in the list
+            .map(|(index, _)| trf("rule {0}", &[&(index + 1)]));
+        let loads =
+            |deed: &Deed| matches!(deed, Deed::GlobalProfile { profile } if *profile == number);
+        let hotkeys = self.play.hotkeys.iter();
+        let hotkeys = hotkeys
+            .filter(|hotkey| hotkey.actions.iter().any(loads))
+            // i18n: something that needs what is about to be deleted; {0} is the name of a hotkey
+            .map(|hotkey| trf("hotkey {0}", &[&hotkey.name]));
+        rules.chain(hotkeys).collect()
+    }
+
+    fn profile_question(&self, number: u8, name: &str) -> Option<String> {
+        let switching = |uses: &Automated| {
+            let switches = |action: &&OutputAction| matches!(action.action, Action::SwitchProfile { profile } if profile == number);
+            let actions = uses.actions.iter().filter(switches);
+            let actions = actions.map(|action| action.name.clone()).collect();
+            (uses.needing_profile(number), actions)
+        };
+        let question = self.still_needed(name, switching, self.profile_users(number))?;
+        // i18n: follows the question whether to delete a global profile
+        let loss = tr(
+            "Its rules are deleted with it. Hotkeys and output actions stay but no longer load it.",
         );
-        self.refresh_profiles_page();
+        Some(format!("{question}\n\n{loss}"))
     }
 
     pub(super) fn send_profiles(&mut self) {
-        self.play.profiles_pause.stop();
         let profiles = self.play.profiles.clone();
         self.send(Request::SetGlobalProfiles { profiles }, Awaiting::Play);
         self.refresh_profiles_page();
@@ -439,11 +200,30 @@ impl Controller {
     pub(in crate::controller) fn set_profile_setting(&mut self, key: &str, text: &str) {
         let selected = self.selected_profile();
         let choice = text.trim().parse::<usize>().ok();
-        let offered = self.deeds_offered(false);
         let profiles = &mut self.play.profiles;
         let count = profiles.profiles.len();
         match key {
-            "save" => {}
+            "colour-open" => {
+                self.play.profile_colour = None;
+                return self.refresh_profiles_page();
+            }
+            "colour" => {
+                self.play.profile_colour = Colour::parse(text);
+                return self.refresh_profiles_page();
+            }
+            "colour-keep" => {
+                let Some(colour) = self.play.profile_colour.take() else {
+                    return;
+                };
+                let Some(profile) = profiles.profiles.get_mut(selected) else {
+                    return;
+                };
+                profile.colour = Some(
+                    u32::from(colour.red()) << 16
+                        | u32::from(colour.green()) << 8
+                        | u32::from(colour.blue()),
+                );
+            }
             "tray" => profiles.tray = text == "1",
             "restore" => profiles.restore = text == "1",
             "default" => {
@@ -473,16 +253,12 @@ impl Controller {
                 }
                 let number = selected as u8 + 1;
                 let name = profiles.profiles[selected].name.clone();
-                let needing = |uses: &Automated| (uses.needing_profile(number), Vec::new());
                 if text.is_empty() {
-                    if let Some(question) = self.still_needed(&name, needing) {
+                    if let Some(question) = self.profile_question(number, &name) {
                         return self.ask_to_delete(Deletion::Profile(name), &question);
                     }
                 } else if text != name {
                     return;
-                }
-                if self.play.profiles_pause.running() {
-                    self.send_profiles();
                 }
                 if let Some(window) = self.window.upgrade() {
                     window
@@ -515,20 +291,8 @@ impl Controller {
                         };
                         profile.icon = icon;
                     }
-                    "colour" => {
-                        let Some(colour) = Colour::parse(text) else {
-                            return;
-                        };
-                        profile.colour = Some(
-                            u32::from(colour.red()) << 16
-                                | u32::from(colour.green()) << 8
-                                | u32::from(colour.blue()),
-                        );
-                        self.send_profiles_soon();
-                        return;
-                    }
                     _ => {
-                        if !change_deeds(&mut profile.actions, key, choice, &offered) {
+                        if !change_deeds(&mut profile.actions, key, text, &self.play.deeds_listed) {
                             return;
                         }
                     }
