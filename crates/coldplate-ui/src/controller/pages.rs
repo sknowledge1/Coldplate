@@ -18,8 +18,10 @@ use coldplate_proto::{
 use i_slint_core::graphics::{GradientStop, LinearGradientBrush};
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
+mod code;
 mod looks;
 
+use self::code::CodeDraft;
 use super::props::{
     button_row, choice_row, colour_row, drawn_picker_row, heading_row, number_row, picker_row,
     refusing, switch_row, tab_row, tabs, text_row, with_slider,
@@ -29,13 +31,14 @@ use crate::chart;
 use crate::pages::drawing::{
     self, Align, Bound, Brush, Kind as NodeKind, Motion, Node, Paint, Part, Shape,
 };
+use crate::pages::layout_code;
 use crate::pages::model::{
     AQUAERO_ROWS, Band, CARD, ChartRange, ControlFace, DIAL_SWEEP, DeviceUnits, Element, Exchange,
-    Handle, Look, MOST_GRID, NameLook, NumberLook, PageDef, PagesFile, RingLook, StatisticsPlace,
-    Style, ValueLook, starter_ampinel, starter_aquaero, starter_aquaero4, starter_farbwerk_usb,
-    starter_farbwerk360, starter_flow_meter, starter_high_flow_next, starter_high_flow_next_usb,
-    starter_leakshield, starter_octo, starter_poweradjust3, starter_pump, starter_quadro,
-    whole_degrees,
+    Handle, LayoutCode, Look, MOST_GRID, NameLook, NumberLook, PageDef, PagesFile, RingLook,
+    StatisticsPlace, Style, ValueLook, starter_ampinel, starter_aquaero, starter_aquaero4,
+    starter_farbwerk_usb, starter_farbwerk360, starter_flow_meter, starter_high_flow_next,
+    starter_high_flow_next_usb, starter_leakshield, starter_octo, starter_poweradjust3,
+    starter_pump, starter_quadro, whole_degrees,
 };
 use crate::pages::palette::Colour;
 use crate::pages::render::{self, FAN_MARGINS, FAN_PLOT, FanCard, Shown};
@@ -776,6 +779,18 @@ struct ElementSettings {
     index: usize,
     before: Element,
     draft: Option<Element>,
+    code: CodeDraft,
+}
+
+const CODE: &str = "layout-code";
+
+fn code_tab(rows: &mut Vec<PropRow>) {
+    // i18n: a tab with the written description of a drawing
+    rows.push(tab_row(&tr("Layout Code")));
+    rows.push(PropRow {
+        key: CODE.into(),
+        ..heading_row("")
+    });
 }
 
 fn style_drawing(style: Style) -> &'static str {
@@ -1259,7 +1274,8 @@ fn properties(element: &Element, charts: &[String], inputs: &[OfferedInput]) -> 
             }
             looks::face_rows(face, &mut rows);
         }
-        Look::Drawing { node } => {
+        Look::Drawing { code: Some(_), .. } => code_tab(&mut rows),
+        Look::Drawing { node, .. } => {
             rows.push(tab_row(&tr("Display")));
             match &node.kind {
                 NodeKind::Text(text) => {
@@ -1337,6 +1353,12 @@ fn properties(element: &Element, charts: &[String], inputs: &[OfferedInput]) -> 
                         }
                     }
                 }
+            }
+            if matches!(
+                node.kind,
+                NodeKind::Layer | NodeKind::Grid { .. } | NodeKind::Stack { .. }
+            ) {
+                code_tab(&mut rows);
             }
         }
     }
@@ -1725,7 +1747,7 @@ fn set_property(element: &mut Element, key: &str, text: &str) -> bool {
                     looks::set_face(face, key, text);
                 }
             },
-            Look::Drawing { node } => {
+            Look::Drawing { node, .. } => {
                 let paint = |colour: Option<Colour>, current: &Option<Paint>| match colour {
                     Some(colour) if colour.alpha() == 0 => None,
                     Some(colour) => Some(Paint::Solid(colour)),
@@ -1843,6 +1865,7 @@ fn new_element(kind: i32, value: &str, colour: Colour) -> Option<Element> {
                     node.down = Align::Centre;
                     node
                 },
+                code: None,
             },
         ),
         21 => (
@@ -1853,6 +1876,7 @@ fn new_element(kind: i32, value: &str, colour: Colour) -> Option<Element> {
                     fill: Some(Paint::Solid(colour)),
                     ..Node::default()
                 },
+                code: None,
             },
         ),
         22 => (
@@ -1863,6 +1887,7 @@ fn new_element(kind: i32, value: &str, colour: Colour) -> Option<Element> {
                     fill: Some(Paint::Solid(colour)),
                     ..Node::default()
                 },
+                code: None,
             },
         ),
         23 => (
@@ -1874,12 +1899,17 @@ fn new_element(kind: i32, value: &str, colour: Colour) -> Option<Element> {
                     },
                     ..Node::default()
                 },
+                code: None,
             },
         ),
         24 => (
             (250.0, 150.0),
             Look::Drawing {
                 node: Node::panel(CARD),
+                code: Some(LayoutCode {
+                    text: layout_code::START.to_string(),
+                    ..LayoutCode::default()
+                }),
             },
         ),
         25 => (
@@ -2737,9 +2767,11 @@ impl Controller {
         self.pages.selection = vec![index];
         self.pages.settings = Some(ElementSettings {
             index,
+            code: CodeDraft::of(&element),
             before: element.clone(),
             draft: Some(element),
         });
+        self.start_code();
         pages.set_settings_tab(0);
         self.save_pages();
         self.refresh_elements();
@@ -2757,9 +2789,11 @@ impl Controller {
         };
         self.pages.settings = Some(ElementSettings {
             index,
+            code: CodeDraft::of(element),
             before: element.clone(),
             draft: None,
         });
+        self.start_code();
         self.show_settings_tab(0);
         if let Some(window) = self.pages_global() {
             let pages = window.global::<Pages>();
@@ -2768,6 +2802,9 @@ impl Controller {
     }
 
     pub(super) fn finish_settings(&mut self, keep: bool) {
+        if keep {
+            self.take_code();
+        }
         let settings = self.pages.settings.take();
         self.close_settings();
         let Some(settings) = settings else {
@@ -3380,7 +3417,7 @@ impl Controller {
             self.close_settings();
             return;
         };
-        let bound = !matches!(&element.look, Look::Drawing { node } if !node.uses_value())
+        let bound = !matches!(&element.look, Look::Drawing { node, .. } if !node.uses_value())
             && !matches!(element.look, Look::LogChart { .. });
         pages.set_selected_bound(bound);
         pages.set_selected_source(
@@ -3410,6 +3447,10 @@ impl Controller {
         if pages.get_settings_tabs().iter().ne(names.iter().cloned()) {
             pages.set_settings_tabs(ModelRc::new(VecModel::from(names)));
         }
+        let is_code = |rows: &[PropRow]| rows.first().is_some_and(|row| row.key == CODE);
+        pages.set_has_code(tabs.iter().any(|(_, rows)| is_code(rows)));
+        pages.set_code_shown(is_code(&tabs[tab].1));
+        self.show_code();
         sync_props(&self.pages.property_model, tabs.swap_remove(tab).1);
     }
 
@@ -3766,7 +3807,7 @@ impl Controller {
                 drawn.row.kind = 9;
                 drawn.prims = self.log_chart_prims(chart, w, h, *background);
             }
-            Look::Drawing { node } => {
+            Look::Drawing { node, .. } => {
                 let bound = Bound {
                     name,
                     value: reading,
