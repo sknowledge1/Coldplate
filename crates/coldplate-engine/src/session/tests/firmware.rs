@@ -105,6 +105,7 @@ fn after_one_odd_status_report_no_request_reaches_the_device() {
     profiles.profiles[1].actions = vec![device_profile(3)];
     handle(&mut f, Request::SetGlobalProfiles { profiles });
     f.session.config.play.hotkeys.push(Hotkey {
+        reading: String::new(),
         id: "test".into(),
         name: "Test".into(),
         keys: String::new(),

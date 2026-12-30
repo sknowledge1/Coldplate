@@ -12,6 +12,11 @@ lack a reading.
 
 Only the tick saves these settings.
 
+Output actions and hotkeys are data sources too. An output action reads what
+its graph gave the second before, and is missing while it is off. A hotkey reads
+1 for two seconds after it was pressed, else 0. Neither can feed a software
+sensor or an override directly, only through a virtual sensor.
+
 ### Choosing a fallback value
 
 **A data source starts at its fallback**, normally 100. When a reading

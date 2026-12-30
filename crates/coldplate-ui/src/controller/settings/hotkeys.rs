@@ -92,6 +92,7 @@ fn keys_text(hotkey: &Hotkey) -> String {
 
 fn new_hotkey(hotkeys: &[Hotkey]) -> Hotkey {
     let mut hotkey = Hotkey {
+        reading: String::new(),
         id: String::new(),
         name: String::new(),
         keys: String::new(),

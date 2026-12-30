@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use coldplate_ipc::folders::Folders;
 use coldplate_ipc::graph::{Block, Graph, Input, Kind};
+use coldplate_ipc::pumps::Worked;
 use coldplate_ipc::settings::{self, Locked};
 use coldplate_ipc::{
     Accounts, Action, AudioFilter, ExportSet, FanOverride, GlobalProfiles, Hotkey, InputValue,
@@ -425,6 +426,19 @@ fn made_for_an_override(id: &str) -> bool {
 }
 
 impl Automation {
+    pub(crate) fn worked(&self) -> Worked<'_> {
+        Worked {
+            sensors: &self.sensors,
+            actions: &self.actions,
+        }
+    }
+
+    /// Of everything with a reading that is worked out from other values.
+    pub(crate) fn graphs(&self) -> impl Iterator<Item = &Graph> {
+        let sensors = self.sensors.iter().map(|sensor| &sensor.graph);
+        sensors.chain(self.actions.iter().map(|action| &action.graph))
+    }
+
     fn bring_up_to_date(&mut self) {
         if self.version < 1 {
             let linked: Vec<&str> = self
@@ -466,6 +480,7 @@ impl Automation {
             }
         }
         crate::hotkeys::pin_ids(&mut self.hotkeys);
+        crate::reading_ids::pin_all(&mut self.actions, &mut self.hotkeys);
         self.version = SETTINGS_VERSION;
     }
 
@@ -516,6 +531,7 @@ impl Automation {
             let mut out = Block::new(1, Kind::Out, 520.0, 60.0);
             out.set_input(0, Input::From { from: 3 });
             self.actions.push(OutputAction {
+                id: String::new(),
                 name: old.name,
                 active: old.enabled,
                 graph: Graph {

@@ -26,6 +26,7 @@ const PRUNE_INTERVAL: u64 = 180;
 pub(super) const MAINTENANCE_HOLD: u64 = 60;
 const OCTO_HOLDS_VALUES: Duration = Duration::from_millis(15_500);
 const VIRTUAL_LIMIT: f64 = 9.0e15;
+const HOTKEY_SHOWN: Duration = Duration::from_secs(2);
 
 fn exact(fine: &BTreeMap<String, i64>, id: &str, read: Option<f64>) -> Option<f64> {
     let read = read?;
@@ -74,6 +75,11 @@ fn followed_software_sensors(settings: &Settings) -> [bool; SoftwareSensor::COUN
         }
     }
     followed
+}
+
+fn hundredths(value: f64) -> Option<i64> {
+    let hundredths = (value * 100.0).round();
+    (hundredths.abs() < VIRTUAL_LIMIT).then_some(hundredths as i64)
 }
 
 impl Session {
@@ -148,6 +154,7 @@ impl Session {
             BTreeMap::new()
         };
 
+        self.push_automation(&mut host, running, now);
         let first_virtual = host.len();
         self.bring_last_virtual_values(&mut host, first_virtual, &reached);
         let processes = self.processes_for(running);
@@ -337,6 +344,49 @@ impl Session {
         inputs
     }
 
+    /// An output action reads what its graph gave the second before, a hotkey 1
+    /// for a moment after it was pressed.
+    fn push_automation(&mut self, host: &mut Vec<Option<i64>>, running: Modules, now: Instant) {
+        let play = &self.config.play;
+        self.output_last.resize(play.actions.len(), None);
+        if running.outputs {
+            host.extend(&self.output_last);
+        } else {
+            host.extend(play.actions.iter().map(|_| None));
+        }
+        self.hotkeys_pressed
+            .retain(|_, at| now.saturating_duration_since(*at) < HOTKEY_SHOWN);
+        for hotkey in &play.hotkeys {
+            let pressed = self.hotkeys_pressed.contains_key(&hotkey.reading);
+            host.push(running.hotkeys.then_some(i64::from(pressed) * 100));
+        }
+    }
+
+    fn keep_output_values(
+        &mut self,
+        status: &Option<Status>,
+        host: &[Option<i64>],
+        reached: &Reached,
+    ) {
+        let read = |id: &str| {
+            let value = Source::parse(id, &self.host_sensors, &self.config.software_sensors)
+                .and_then(|source| source.read(status.as_ref(), host));
+            exact(&self.fine_inputs, id, value)
+        };
+        let actions = self
+            .config
+            .play
+            .actions
+            .iter()
+            .zip(self.runtime.action_values());
+        self.output_last = actions
+            .map(|(action, value)| {
+                let value = value.filter(|_| !reached.missing(&action.graph, &read));
+                value.and_then(hundredths)
+            })
+            .collect();
+    }
+
     fn fine_now(&self) -> BTreeMap<String, i64> {
         self.config
             .play
@@ -416,7 +466,7 @@ impl Session {
                             .and_then(|source| source.read(status.as_ref(), host));
                     exact(&self.fine_inputs, id, value)
                 };
-                if reached.missing(sensor, &read) {
+                if reached.missing(&sensor.graph, &read) {
                     host[slot] = None;
                     continue;
                 }
@@ -429,10 +479,7 @@ impl Session {
                     &mut stored_changed,
                 )
             };
-            let hundredths = value
-                .map(|value| (value * 100.0).round())
-                .filter(|hundredths| hundredths.abs() < VIRTUAL_LIMIT)
-                .map(|hundredths| hundredths as i64);
+            let hundredths = value.and_then(hundredths);
             if let (Some(hundredths), true) = (hundredths, sensor.keep) {
                 let kept = hundredths as f64 / 100.0;
                 if self.state.stored.kept.get(&sensor.id) != Some(&kept) {
@@ -766,6 +813,7 @@ impl Session {
                 alerts_wait,
             )
         };
+        self.keep_output_values(status, host, reached);
         for (index, id) in due.unread {
             self.note_unread(index, &id);
         }

@@ -86,6 +86,7 @@ fn an_older_version_keeps_a_copy_of_the_data_sources_of_alerts() {
     config.play.actions = (2..=5)
         .map(|kind| {
             let mut action = alert.clone();
+            action.id = format!("kind-{kind}");
             action.action = Action::of_kind(kind);
             *action.action.data_mut().unwrap() = vec!["octo/sensor1".to_string()];
             action

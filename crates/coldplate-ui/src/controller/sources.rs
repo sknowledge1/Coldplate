@@ -59,7 +59,15 @@ fn place(info: &ValueInfo) -> (usize, Vec<String>) {
     if hardware && path.get(1) != Some(&folder) {
         path.insert(1.min(path.len()), folder);
     }
-    let ranks = ["time/", "audio/", "input/", "virtual/", "coldplate/"];
+    let ranks = [
+        "time/",
+        "audio/",
+        "input/",
+        "virtual/",
+        "output/",
+        "hotkey/",
+        "coldplate/",
+    ];
     let rank = if hardware {
         0
     } else {

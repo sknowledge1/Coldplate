@@ -30,6 +30,7 @@ impl Session {
             return Outcome::failed(tr("The hotkeys are switched off."));
         }
         let pressed = self.config.play.hotkeys[position].clone();
+        self.hotkeys_pressed.insert(pressed.reading.clone(), now);
         self.events
             // i18n: a line of the event log; {0} is the name of the hotkey
             .note(&trf("Hotkey {0} was pressed", &[&in_quotes(&pressed.name)]));

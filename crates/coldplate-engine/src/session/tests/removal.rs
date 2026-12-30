@@ -55,6 +55,7 @@ fn stored() -> Fixture {
     profiles.profiles[2].actions = vec![load(2, &own), load(3, OTHER), load(4, "")];
     config.play.profiles = profiles;
     config.play.hotkeys = vec![Hotkey {
+        reading: String::new(),
         id: "loud".into(),
         name: "Loud".into(),
         keys: String::new(),

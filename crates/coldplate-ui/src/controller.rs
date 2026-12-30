@@ -3174,9 +3174,7 @@ impl Controller {
             .filter(|(_, sensor)| values::offered_to_software_sensors(sensor))
             .map(|(index, sensor)| {
                 let value = host_values.and_then(|values| values.get(index).copied().flatten());
-                let measured = !["virtual/", "input/", "state/"]
-                    .iter()
-                    .any(|prefix| sensor.id.starts_with(prefix));
+                let measured = !values::made_by_coldplate(&sensor.id);
                 HostSensor {
                     id: sensor.id.as_str().into(),
                     name: match sensor.folder.last() {
