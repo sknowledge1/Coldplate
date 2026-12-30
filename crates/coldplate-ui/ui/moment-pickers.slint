@@ -1,0 +1,195 @@
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { FocusRing, IconButton, ListKeys } from "widgets.slint";
+import { CalendarDay } from "state.slint";
+
+export component Calendar inherits Rectangle {
+    in property <string> title;
+    in property <[string]> weekdays;
+    in property <[CalendarDay]> days;
+    callback turn(by: int);
+    callback chosen(date: string);
+    forward-focus: keys;
+    width: 212px;
+    height: 194px;
+    border-radius: 3px;
+    border-width: 1px;
+    border-color: Theme.field-border;
+    background: Theme.popup;
+
+    Rectangle {
+        y: 4px;
+        height: 24px;
+        IconButton {
+            x: 4px;
+            width: 22px;
+            height: 22px;
+            icon: Icons.chevron-left;
+            // i18n: button of a calendar
+            label: @tr("Previous Month");
+            takes-focus: true;
+            clicked => { root.turn(-1); }
+        }
+        Text {
+            text: root.title;
+            font-size: 12px;
+            color: Theme.text;
+        }
+        IconButton {
+            x: parent.width - 26px;
+            width: 22px;
+            height: 22px;
+            icon: Icons.chevron-right;
+            // i18n: button of a calendar
+            label: @tr("Next Month");
+            takes-focus: true;
+            clicked => { root.turn(1); }
+        }
+    }
+    for name[index] in root.weekdays: Text {
+        x: 1px + index * 30px;
+        y: 30px;
+        width: 30px;
+        height: 18px;
+        text: name;
+        font-size: 11px;
+        color: Theme.text-dim;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    Rectangle {
+        x: 1px;
+        y: 48px;
+        width: 210px;
+        height: 144px;
+        accessible-role: list;
+        accessible-label: root.title;
+        accessible-delegate-focus: Math.max(0, keys.cursor);
+        for day[index] in root.days: Rectangle {
+            x: Math.mod(index, 7) * 30px;
+            y: Math.floor(index / 7) * 24px;
+            width: 30px;
+            height: 24px;
+            border-radius: 3px;
+            background: day.chosen ? Theme.selection : touch.has-hover && day.ready ? Theme.row-hover : transparent;
+            accessible-role: list-item;
+            accessible-label: day.date;
+            accessible-enabled: day.ready;
+            accessible-item-selectable: day.ready;
+            accessible-item-selected: day.chosen;
+            accessible-action-default => {
+                if day.ready { root.chosen(day.date); }
+            }
+            touch := TouchArea {
+                enabled: day.ready;
+                clicked => { root.chosen(day.date); }
+            }
+            Text {
+                text: day.text;
+                font-size: 12px;
+                color: day.chosen ? Theme.selection-text : Theme.text;
+                opacity: day.ready ? 1 : 0.35;
+                accessible-role: none;
+            }
+            if keys.keyboard && index == keys.cursor: FocusRing {
+                gap: -2px;
+            }
+        }
+        keys := ListKeys {
+            count: root.days.length;
+            columns: 7;
+            row-height: 24px;
+            view-height: 144px;
+            chosen(index) => {
+                if root.days[index].ready { root.chosen(root.days[index].date); }
+            }
+        }
+    }
+}
+
+component ClockList inherits Rectangle {
+    in property <string> label;
+    in property <int> count;
+    in property <int> value;
+    callback chosen(value: int);
+    clip: true;
+    accessible-role: list;
+    accessible-label: root.label;
+    accessible-delegate-focus: Math.max(0, keys.cursor);
+    init => { flick.content-y = -Math.clamp((root.value - 2) * 22px, 0px, root.count * 22px - root.height); }
+    flick := Flickable {
+        interactive: false;
+        content-height: root.count * 22px;
+        for index in root.count: Rectangle {
+            y: index * 22px;
+            height: 22px;
+            background: index == root.value ? Theme.selection : touch.has-hover ? Theme.row-hover : transparent;
+            accessible-role: list-item;
+            accessible-label: index;
+            accessible-item-selectable: true;
+            accessible-item-selected: index == root.value;
+            accessible-action-default => { root.chosen(index); }
+            touch := TouchArea {
+                clicked => { root.chosen(index); }
+            }
+            Text {
+                text: index < 10 ? "0" + index : index;
+                font-size: 12px;
+                color: index == root.value ? Theme.selection-text : Theme.text;
+                accessible-role: none;
+            }
+            if keys.keyboard && index == keys.cursor: FocusRing {
+                gap: -2px;
+            }
+        }
+    }
+    keys := ListKeys {
+        count: root.count;
+        selected: root.value;
+        row-height: 22px;
+        view-height: root.height;
+        viewport-y <=> flick.content-y;
+        chosen(index) => { root.chosen(index); }
+    }
+}
+
+export component ClockLists inherits Rectangle {
+    in property <int> hour;
+    in property <int> minute;
+    in property <int> second;
+    callback chosen(time: string);
+    pure function two(value: int) -> string {
+        value < 10 ? "0" + value : value
+    }
+    width: 152px;
+    height: 162px;
+    border-radius: 3px;
+    border-width: 1px;
+    border-color: Theme.field-border;
+    background: Theme.popup;
+    HorizontalLayout {
+        padding: 4px;
+        spacing: 4px;
+        ClockList {
+            // i18n: a list of a clock
+            label: @tr("Hour");
+            count: 24;
+            value: root.hour;
+            chosen(value) => { root.chosen(root.two(value) + ":" + root.two(root.minute) + ":" + root.two(root.second)); }
+        }
+        ClockList {
+            // i18n: a list of a clock
+            label: @tr("Minute");
+            count: 60;
+            value: root.minute;
+            chosen(value) => { root.chosen(root.two(root.hour) + ":" + root.two(value) + ":" + root.two(root.second)); }
+        }
+        ClockList {
+            // i18n: a list of a clock
+            label: @tr("Second");
+            count: 60;
+            value: root.second;
+            chosen(value) => { root.chosen(root.two(root.hour) + ":" + root.two(root.minute) + ":" + root.two(value)); }
+        }
+    }
+}
