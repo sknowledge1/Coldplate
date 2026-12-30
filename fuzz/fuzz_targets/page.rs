@@ -3,6 +3,8 @@
 
 #[path = "../../crates/coldplate-ui/src/pages/drawing.rs"]
 mod drawing;
+#[path = "../../crates/coldplate-ui/src/pages/layout_code.rs"]
+mod layout_code;
 #[path = "../../crates/coldplate-ui/src/pages/model.rs"]
 mod model;
 #[path = "../../crates/coldplate-ui/src/pages/page_file.rs"]
@@ -61,7 +63,7 @@ fn draw(elements: &[model::Element]) {
     };
     for element in elements {
         match &element.look {
-            model::Look::Drawing { node } => {
+            model::Look::Drawing { node, .. } => {
                 let _ = drawing::lay_out(node, element.w, element.h, &bound);
             }
             model::Look::Value(look) if look.style == model::Style::Chart => {
@@ -142,6 +144,18 @@ fuzz_target!(|input: (&str, u8, &str, &str)| {
     import(trimmed);
     if let Ok(imported) = sensor_import::import(trimmed, known(), &|_| None) {
         let _ = imported.remarks();
+    }
+    let drawn = layout_code::read(
+        &layout_code::LayoutCode {
+            text: text.to_owned(),
+            ..Default::default()
+        },
+        &[],
+    );
+    assert!(layout_code::pictures(&drawn.node).is_empty());
+    let _ = drawing::lay_out(&drawn.node, 200.0, 100.0, &drawing::Bound::default());
+    if let Some(tidied) = layout_code::tidy(text) {
+        assert_eq!(layout_code::tidy(&tidied).as_ref(), Some(&tidied));
     }
     if let Ok(translated) = xaml::translate(
         trimmed,
