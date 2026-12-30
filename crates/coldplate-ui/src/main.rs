@@ -122,6 +122,8 @@ struct Cli {
         help = "Show one overview page, given by its name, on the desktop behind every other window"
     )]
     desktop: Option<String>,
+    #[arg(long, hide = true, requires = "desktop")]
+    desktop_chosen: bool,
     #[arg(long, help = "Save a picture of the window to this PNG file and exit")]
     snapshot: Option<PathBuf>,
     #[arg(
@@ -1280,6 +1282,12 @@ fn main() -> Result<(), slint::PlatformError> {
         }
         window.set_page(Page::Overview);
         let started_by = std::os::unix::process::parent_id();
+        let mut shown = cli
+            .desktop_chosen
+            .then(|| controller::DesktopPage::new(page));
+        if let Some(shown) = &mut shown {
+            controller.borrow_mut().follow_desktop_choice(shown);
+        }
         let follow = slint::Timer::default();
         follow.start(
             slint::TimerMode::Repeated,
@@ -1293,6 +1301,9 @@ fn main() -> Result<(), slint::PlatformError> {
                         && let Ok(mut controller) = controller.try_borrow_mut()
                     {
                         controller.reload_pages();
+                        if let Some(shown) = &mut shown {
+                            controller.follow_desktop_choice(shown);
+                        }
                         controller.follow_language();
                         controller.follow_design();
                     }
@@ -1384,7 +1395,8 @@ fn main() -> Result<(), slint::PlatformError> {
                     return;
                 }
                 let page = controller.borrow().page_name(index);
-                let there = on_desktop.borrow_mut().page().map(str::to_string);
+                let runs = on_desktop.borrow_mut().page().is_some();
+                let there = controller.borrow().desktop_page().filter(|_| runs);
                 put(page.filter(|page| Some(page) != there.as_ref()));
             }
         });

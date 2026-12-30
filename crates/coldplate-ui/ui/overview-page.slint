@@ -1,6 +1,6 @@
 import { Theme, Card } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
-import { Button, FieldExit, FocusRing, KeyFocus, SelectableText, TextField } from "widgets.slint";
+import { Button, FieldExit, FocusRing, KeyFocus, SelectableText } from "widgets.slint";
 import { PropList } from "props.slint";
 import { PageElement, Pages, Data } from "state.slint";
 import { PageView } from "state-desktop.slint";
@@ -11,6 +11,8 @@ component MenuEntry inherits Rectangle {
     in property <string> text;
     in property <bool> enabled: true;
     callback chosen;
+    out property <length> clicked-x;
+    out property <length> clicked-y;
     property <bool> lit: root.enabled && (touch.has-hover || keys.has-focus);
     height: 24px;
     background: root.lit ? Theme.selection : transparent;
@@ -35,6 +37,8 @@ component MenuEntry inherits Rectangle {
     touch := TouchArea {
         enabled: root.enabled;
         clicked => {
+            root.clicked-x = self.mouse-x;
+            root.clicked-y = self.mouse-y;
             root.chosen();
         }
     }
@@ -43,8 +47,20 @@ component MenuEntry inherits Rectangle {
         enabled: root.enabled;
         ring: false;
         activate => {
+            root.clicked-x = 0px;
+            root.clicked-y = 0px;
             root.chosen();
         }
+    }
+}
+
+component MenuLine inherits Rectangle {
+    height: 9px;
+    Rectangle {
+        x: 4px;
+        width: parent.width - 8px;
+        height: 1px;
+        background: Theme.line;
     }
 }
 
@@ -210,7 +226,7 @@ export component OverviewPage inherits Rectangle {
     property <bool> menu-by-keys;
     property <length> menu-x;
     property <length> menu-y;
-    property <length> menu-height: (root.menu-on-element ? 10 : 5) * 24px + 8px;
+    property <length> menu-height: root.menu-on-element ? 11 * 24px + 3 * 9px + 8px : 8 * 24px + 2 * 9px + 8px;
     clip: true;
     changed arranging => {
         root.menu-open = false;
@@ -259,7 +275,7 @@ export component OverviewPage inherits Rectangle {
     function open-menu(x: length, y: length, on-element: bool, by-keys: bool) {
         root.menu-by-keys = by-keys;
         root.menu-on-element = on-element;
-        root.menu-x = Math.min(x, root.width - root.panel-width - 210px);
+        root.menu-x = Math.max(0px, Math.min(x, root.width - root.panel-width - 210px));
         root.menu-y = Math.max(0px, Math.min(y, root.height - root.menu-height - 10px));
         root.menu-open = true;
     }
@@ -279,7 +295,7 @@ export component OverviewPage inherits Rectangle {
             return reject;
         }
         if event.text == Key.Menu || (event.modifiers.shift && event.text == Key.F10) {
-            root.open-menu(canvas.content-x + 20px, canvas.content-y + 20px, false, true);
+            root.open-menu(20px, 20px, false, true);
             return accept;
         }
         if event.modifiers.control && (event.text == "c" || event.text == "C") {
@@ -626,7 +642,7 @@ export component OverviewPage inherits Rectangle {
         }
     }
 
-    if Pages.elements.length == 0 && !Pages.editing && !root.shown-on-desktop: SelectableText {
+    if Pages.current >= 0 && Pages.elements.length == 0 && !Pages.editing && !root.shown-on-desktop: SelectableText {
         width: parent.width;
         height: self.preferred-height;
         text: @tr("This page is empty. Unlock it with the lock next to its name to add elements.");
@@ -735,38 +751,13 @@ export component OverviewPage inherits Rectangle {
             drop-shadow-color: Theme.shadow;
             if root.menu-on-element: VerticalLayout {
                 padding: 4px;
-                menu-copy := MenuEntry {
-                    text: @tr("Copy");
+                menu-front := MenuEntry {
+                    text: @tr("Bring to Front");
                     init => {
                         if root.menu-by-keys {
                             self.focus();
                         }
                     }
-                    chosen => {
-                        root.menu-open = false;
-                        Pages.copy-selected();
-                    }
-                }
-
-                menu-paste := MenuEntry {
-                    text: @tr("Paste");
-                    enabled: Pages.can-paste;
-                    chosen => {
-                        root.menu-open = false;
-                        Pages.paste();
-                    }
-                }
-
-                menu-duplicate := MenuEntry {
-                    text: @tr("Duplicate");
-                    chosen => {
-                        root.menu-open = false;
-                        Pages.duplicate-selected();
-                    }
-                }
-
-                menu-front := MenuEntry {
-                    text: @tr("Bring to Front");
                     chosen => {
                         root.menu-open = false;
                         Pages.raise-selected();
@@ -797,6 +788,28 @@ export component OverviewPage inherits Rectangle {
                     }
                 }
 
+                MenuLine { }
+
+                menu-settings := MenuEntry {
+                    text: @tr("Settings");
+                    enabled: Pages.selected-count == 1;
+                    chosen => {
+                        root.menu-open = false;
+                        Pages.picking = false;
+                    }
+                }
+
+                menu-source := MenuEntry {
+                    text: @tr("Change Data Source…");
+                    enabled: Pages.selected-count == 1 && Pages.selected-bound;
+                    chosen => {
+                        root.menu-open = false;
+                        Pages.picking = true;
+                    }
+                }
+
+                MenuLine { }
+
                 menu-export := MenuEntry {
                     text: @tr("Export Selected…");
                     chosen => {
@@ -805,11 +818,20 @@ export component OverviewPage inherits Rectangle {
                     }
                 }
 
-                menu-import-here := MenuEntry {
-                    text: @tr("Import Items…");
+                menu-copy := MenuEntry {
+                    text: @tr("Copy");
                     chosen => {
                         root.menu-open = false;
-                        Pages.import-elements();
+                        Pages.copy-selected();
+                    }
+                }
+
+                menu-paste := MenuEntry {
+                    text: @tr("Paste");
+                    enabled: Pages.can-paste;
+                    chosen => {
+                        root.menu-open = false;
+                        Pages.paste();
                     }
                 }
 
@@ -820,44 +842,40 @@ export component OverviewPage inherits Rectangle {
                         Pages.delete-selected();
                     }
                 }
+
+                MenuLine { }
+
+                menu-duplicate := MenuEntry {
+                    text: @tr("Duplicate");
+                    chosen => {
+                        root.menu-open = false;
+                        Pages.duplicate-selected();
+                    }
+                }
             }
             if !root.menu-on-element: VerticalLayout {
                 padding: 4px;
-                menu-paste-page := MenuEntry {
-                    text: @tr("Paste");
-                    enabled: Pages.can-paste;
+                menu-add := MenuEntry {
+                    text: @tr("Add New Item");
                     init => {
                         if root.menu-by-keys {
-                            if Pages.can-paste {
-                                self.focus();
-                            } else if Pages.elements.length > 0 {
-                                menu-copy-page.focus();
-                            } else {
-                                menu-import-page.focus();
-                            }
+                            self.focus();
                         }
                     }
                     chosen => {
                         root.menu-open = false;
-                        Pages.paste();
+                        Pages.select(-1, false);
+                        Pages.place-next(root.menu-x + self.x + self.clicked-x - canvas.content-x, root.menu-y + self.y + self.clicked-y - canvas.content-y);
                     }
                 }
 
-                menu-copy-page := MenuEntry {
-                    text: @tr("Copy Page");
-                    enabled: Pages.elements.length > 0;
-                    chosen => {
-                        root.menu-open = false;
-                        Pages.copy-page();
-                    }
-                }
+                MenuLine { }
 
-                menu-export-page := MenuEntry {
-                    text: @tr("Export Page…");
-                    enabled: Pages.elements.length > 0;
+                menu-import-items := MenuEntry {
+                    text: @tr("Import Items…");
                     chosen => {
                         root.menu-open = false;
-                        Pages.export-page();
+                        Pages.import-elements();
                     }
                 }
 
@@ -869,11 +887,49 @@ export component OverviewPage inherits Rectangle {
                     }
                 }
 
-                menu-import-items := MenuEntry {
-                    text: @tr("Import Items…");
+                menu-export-items := MenuEntry {
+                    text: @tr("Export Selected…");
+                    enabled: Pages.selected-count > 0;
                     chosen => {
                         root.menu-open = false;
-                        Pages.import-elements();
+                        Pages.export-selected();
+                    }
+                }
+
+                menu-export-page := MenuEntry {
+                    text: @tr("Export Page…");
+                    chosen => {
+                        root.menu-open = false;
+                        Pages.export-page();
+                    }
+                }
+
+                MenuLine { }
+
+                menu-copy-page := MenuEntry {
+                    text: @tr("Copy Page");
+                    enabled: Pages.elements.length > 0;
+                    chosen => {
+                        root.menu-open = false;
+                        Pages.copy-page();
+                    }
+                }
+
+                menu-copy-items := MenuEntry {
+                    text: @tr("Copy");
+                    enabled: Pages.selected-count > 0;
+                    chosen => {
+                        root.menu-open = false;
+                        Pages.copy-selected();
+                    }
+                }
+
+                menu-paste-page := MenuEntry {
+                    text: @tr("Paste");
+                    enabled: Pages.can-paste;
+                    chosen => {
+                        root.menu-open = false;
+                        Pages.paste();
                     }
                 }
             }
@@ -889,56 +945,12 @@ export component OverviewPage inherits Rectangle {
         if Pages.selected-count == 0: VerticalLayout {
             padding: 12px;
             spacing: 8px;
-            SelectableText {
-                text: @tr("Edit Page");
-                font-size: 15px;
-                color: Theme.text;
-            }
-
             HorizontalLayout {
-                spacing: 8px;
-                height: 25px;
                 SelectableText {
-                    text: @tr("Name");
-                    font-size: 12px;
+                    text: @tr("Add an Element");
+                    font-size: 15px;
                     color: Theme.text;
                     vertical-alignment: center;
-                }
-
-                page-name := TextField {
-                    width: 200px;
-                    label: @tr("Name");
-                    value: Pages.pages[Pages.current].name;
-                    edited(text) => {
-                        Pages.rename-page(text);
-                    }
-                }
-            }
-
-            HorizontalLayout {
-                alignment: start;
-                spacing: 6px;
-                delete-page := Button {
-                    text: @tr("Delete Page");
-                    enabled: Pages.pages.length > 1;
-                    clicked => {
-                        Pages.delete-page();
-                    }
-                }
-
-                import-page := Button {
-                    text: @tr("Import…");
-                    clicked => {
-                        Pages.import-page();
-                    }
-                }
-
-                export-page := Button {
-                    text: @tr("Export…");
-                    enabled: Pages.elements.length > 0;
-                    clicked => {
-                        Pages.export-page();
-                    }
                 }
 
                 done-button := Button {
@@ -949,45 +961,6 @@ export component OverviewPage inherits Rectangle {
                         Pages.lock(Pages.current, true);
                     }
                 }
-            }
-
-            HorizontalLayout {
-                alignment: start;
-                spacing: 6px;
-                copy-page := Button {
-                    text: @tr("Copy Page");
-                    enabled: Pages.elements.length > 0;
-                    clicked => {
-                        Pages.copy-page();
-                    }
-                }
-
-                paste-button := Button {
-                    text: @tr("Paste");
-                    enabled: Pages.can-paste;
-                    clicked => {
-                        Pages.paste();
-                    }
-                }
-            }
-
-            page-settings := PropList {
-                height: self.needed;
-                settings: Pages.page-settings;
-                set(key, value) => {
-                    Pages.set-page-setting(key, value);
-                }
-            }
-
-            Rectangle {
-                height: 1px;
-                background: Theme.line;
-            }
-
-            SelectableText {
-                text: @tr("Add an Element");
-                font-size: 13px;
-                color: Theme.text;
             }
 
             SelectableText {

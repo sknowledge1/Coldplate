@@ -2,6 +2,7 @@ use coldplate_ipc::i18n::tr;
 use slint::{ComponentHandle, Model};
 
 use super::super::Controller;
+use super::UiSettings;
 use crate::{Pages, collector, icon};
 
 pub(super) fn tray_note() -> String {
@@ -63,6 +64,28 @@ fn bug_form(version: &str, desktop: &str) -> String {
     )
 }
 
+pub struct DesktopPage {
+    name: String,
+    known: bool,
+}
+
+impl DesktopPage {
+    pub fn new(name: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            known: false,
+        }
+    }
+
+    fn follow(&mut self, chosen: String) -> bool {
+        self.known |= chosen == self.name;
+        if self.known && !chosen.is_empty() {
+            self.name = chosen;
+        }
+        self.known
+    }
+}
+
 impl Controller {
     pub(in crate::controller) fn show_page_asked(&mut self, page: &str, desktop: bool) {
         if desktop {
@@ -111,6 +134,54 @@ impl Controller {
             .map_or(-1, |index| index as i32);
         if let Some(window) = self.window.upgrade() {
             window.global::<Pages>().set_desktop_page(index);
+        }
+    }
+
+    pub(in crate::controller) fn page_on_desktop(&self) -> Option<usize> {
+        let page = self.desktop_page()?;
+        self.page_names().iter().position(|name| *name == page)
+    }
+
+    pub fn follow_desktop_choice(&mut self, shown: &mut DesktopPage) {
+        let Some(chosen) = self
+            .play
+            .ui_path
+            .as_ref()
+            .and_then(|path| std::fs::read_to_string(path).ok())
+            .and_then(|text| serde_json::from_str::<UiSettings>(&text).ok())
+            .map(|ui| ui.desktop_page)
+        else {
+            return;
+        };
+        if !shown.follow(chosen) {
+            return;
+        }
+        let place = self
+            .page_names()
+            .iter()
+            .position(|name| *name == shown.name);
+        if let Some(index) = place
+            && index != self.current_page()
+        {
+            self.show_page(index as i32);
+        }
+    }
+
+    pub(in crate::controller) fn follow_desktop_page(
+        &mut self,
+        was: Option<usize>,
+        now: impl FnOnce(usize) -> Option<usize>,
+    ) {
+        let Some(was) = was else {
+            return;
+        };
+        match now(was).and_then(|index| self.page_names().into_iter().nth(index)) {
+            Some(page) => self.set_desktop_page(Some(&page)),
+            None => {
+                if let Some(put) = &self.desktop {
+                    put(None);
+                }
+            }
         }
     }
 

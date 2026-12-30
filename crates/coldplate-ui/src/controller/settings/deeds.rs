@@ -2,11 +2,11 @@ use std::rc::Rc;
 
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{ControlKind, Deed, GlobalProfile};
-use slint::{ComponentHandle, Model, ModelRc, VecModel};
+use slint::{Model, ModelRc, VecModel};
 
 use super::super::play::{outline, rgb};
 use super::super::{Controller, sync};
-use crate::{DeedTile, Pages};
+use crate::DeedTile;
 
 pub(super) const MOST_DEEDS: usize = 16;
 
@@ -44,14 +44,7 @@ pub(super) fn change_deeds(deeds: &mut Vec<Deed>, what: &str, text: &str, listed
 
 impl Controller {
     pub(super) fn page_names(&self) -> Vec<String> {
-        self.window.upgrade().map_or_else(Vec::new, |window| {
-            window
-                .global::<Pages>()
-                .get_pages()
-                .iter()
-                .map(|page| page.name.to_string())
-                .collect()
-        })
+        self.page_labels()
     }
 
     fn deed_tile(&self, deed: &Deed, pages: &[String]) -> DeedTile {

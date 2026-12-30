@@ -9,6 +9,7 @@ import { SystemPage } from "system-page.slint";
 import { ExportDialog, ImportDialog } from "transfer-dialogs.slint";
 import { RgbpxPage } from "rgbpx-page.slint";
 import { OverviewPage } from "overview-page.slint";
+import { OverviewSettingsPage } from "overview-settings.slint";
 import { QuickViewPage } from "quick-view-page.slint";
 import { AnalyzePage } from "log-pages.slint";
 import { LogSettingsPage } from "automation/log-settings.slint";
@@ -40,6 +41,7 @@ export { Numbers, Press, TypedNumber, Units }
 
 export enum Page {
     overview,
+    overview-settings,
     quick-view,
     analyze-data,
     log-settings,
@@ -386,6 +388,7 @@ export component AppWindow inherits Window {
     pure function is-device-page(page: Page) -> bool {
         return page == Page.sensors || page == Page.fans || page == Page.rgbpx || page == Page.alarms || page == Page.profiles || page == Page.system;
     }
+    property <Page> sorted-from: Page.settings;
     function edit-page(index: int, locked: bool) {
         root.page = Page.overview;
         Pages.edit-finished();
@@ -449,7 +452,9 @@ export component AppWindow inherits Window {
     pure function page-title(page: Page) -> string {
         if page == Page.blank { return ""; }
         if page == Page.sorting { return @tr("Menu Order"); }
-        if page == Page.overview { return Pages.pages[Pages.current].name; }
+        if page == Page.overview { return Pages.current < 0 ? "" : Pages.pages[Pages.current].name; }
+        // i18n: the heading of the page with the name and grid of an overview page
+        if page == Page.overview-settings { return @tr("Overview Page Settings"); }
         if page == Page.quick-view { return @tr("Quick View"); }
         if page == Page.analyze-data { return @tr("Analysis"); }
         if page == Page.log-settings { return @tr("Log Settings"); }
@@ -552,6 +557,7 @@ export component AppWindow inherits Window {
             width: 263px;
             Rectangle { background: Theme.nav; }
             Flickable {
+                mouse-drag-pan-enabled: false;
                 content-height: nav-column.preferred-height;
                 accessible-role: list;
                 accessible-label: @tr("Navigation");
@@ -583,7 +589,7 @@ export component AppWindow inherits Window {
                                 text: entry.name;
                                 icon: Icons.grid;
                                 page-buttons: true;
-                                selected: root.page == Page.overview && Pages.current == index;
+                                selected: (root.page == Page.overview || root.page == Page.overview-settings) && Pages.current == index;
                                 unlocked: entry.unlocked;
                                 on-desktop: Pages.desktop-page == index;
                                 sorting: root.page == Page.sorting;
@@ -606,7 +612,13 @@ export component AppWindow inherits Window {
                                     root.edit-page(index, entry.unlocked);
                                 }
                                 edit-clicked => {
-                                    root.edit-page(index, false);
+                                    Pages.edit-finished();
+                                    Pages.show(index);
+                                    root.page = Page.overview-settings;
+                                }
+                                dragged => {
+                                    root.sorted-from = root.page;
+                                    root.page = Page.sorting;
                                 }
                             }
                         }
@@ -1138,7 +1150,12 @@ export component AppWindow inherits Window {
                     bench: root.bench;
                     phase: root.phase;
                     desktop-mode: root.desktop-mode;
-                    shown-on-desktop: !root.desktop-mode && Pages.desktop-page == Pages.current;
+                    shown-on-desktop: !root.desktop-mode && Pages.current >= 0 && Pages.desktop-page == Pages.current;
+                }
+                if root.page == Page.overview-settings: OverviewSettingsPage {
+                    deleted => {
+                        root.page = Page.overview;
+                    }
                 }
                 if root.page == Page.quick-view: QuickViewPage { }
                 if root.page == Page.analyze-data: AnalyzePage { }
@@ -1209,7 +1226,8 @@ export component AppWindow inherits Window {
                 if root.page == Page.other-device && App.other-view == DeviceView.missing: MissingPage { }
                 if root.page == Page.sorting: SortingPage {
                     done => {
-                        root.page = Page.settings;
+                        root.page = root.sorted-from;
+                        root.sorted-from = Page.settings;
                     }
                 }
                 if root.page == Page.help: HelpPage {
