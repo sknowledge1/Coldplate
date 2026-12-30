@@ -203,11 +203,12 @@ submit it. Check it first.
 ### OCTO
 
 - A follower takes its leader's output and ignores its own limits and override.
-  Choosing **Follow** in the window or browser copies limits, even onto a pump.
+  Following copies the limits, except onto a pump.
+- Another source for a software sensor drops multiplier and offset. A fan or pump
+  following it reacts at once, with no question.
 - After the OCTO starts, a curve counts as 0 % until its source reaches the
   startup temperature. An output can draw up to 25 W.
-- **Undo** on a fan's page takes back its last change.
-- On a power preset an override's input offset also changes the output.
+- On a power preset an override's input offset changes the output.
 - A profile holds calibration, alarms and signal output too.
 - Only **Save Device Settings Into This Profile** and copying fans to profiles
   change stored ones. Loading replaces unsaved changes, **Undo** restores them.
@@ -218,15 +219,15 @@ submit it. Check it first.
   of ten. Which is right is not confirmed. Compare with a known flow before
   setting an alarm.
 - **Share Screen** needs PipeWire and the portal on Wayland, for one monitor. X11
-  shares the whole desktop. Closing the window keeps sharing.
+  shares the desktop. Closing the window keeps sharing.
 
 ### Other devices
 
 Read [the notes on your device](devices/guide.md) before changing it.
 
 - **aquaero raw outputs** and **aquastream ULTIMATE** torque and output have
-  unconfirmed units. Physical order and relay polarity of the aquaero outputs
-  are unconfirmed too.
+  unconfirmed units. The aquaero outputs' physical order and relay polarity are
+  unconfirmed too.
 - A slot number under **Aquabus Pumps** names a connection, not a pump.
 - A pulse rate cannot identify a flow meter. The high flow LT has no temperature
   sensor. The high flow 2 needs its temperature lead on a separate input.
@@ -245,11 +246,11 @@ by hand. Values can remain on the device for about five minutes.
 It makes a virtual copy of your devices for our tests and asks before it tests
 or sends anything. While it tests a device, Coldplate cannot see it. If a test
 did not finish, open the collector to put your settings back. Flatpak users need
-its own AppImage for the tests. [Sharing a copy](../CONTRIBUTING.md#help-with-a-device).
+its AppImage for tests. [Sharing a copy](../CONTRIBUTING.md#help-with-a-device).
 
 ### Not there yet
 
-Dimmed pages exist only in the Windows software so far. **Ask for This Page**
+Dimmed pages exist only in the Windows software. **Ask for This Page**
 puts them in a device report.
 
 | Device | Missing |
