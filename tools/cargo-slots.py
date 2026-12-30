@@ -17,7 +17,7 @@ WINDOW = {"coldplate-ui", "coldplate-views"}
 WINDOW_GIB = 13
 OTHER_GIB = 4
 RESERVE_GIB = 2
-NO_BUILD = {"about", "deny", "fetch", "metadata", "tree", "update"}
+NO_BUILD = {"--list", "about", "deny", "fetch", "metadata", "tree", "update"}
 SMALL = NO_BUILD | {"fuzz"}
 CHECKED = {"b", "build", "c", "check", "clippy"}
 LAYER = """mount -o remount,bind,ro=recursive / && mount -t tmpfs tmpfs /mnt && mkdir /mnt/changes /mnt/work &&
@@ -756,6 +756,11 @@ def self_test():
             raise SystemExit(f"wrong turn for {cost} GiB with {room} GiB, {held} held, {ahead} ahead")
     with TemporaryDirectory() as root, ExitStack() as stack:
         directory = Path(root).resolve()
+        # Preparing licence notices lists installed commands without compiling.
+        # Listing tests still builds them. Only the former can run without locks.
+        probe = [sys.executable, "-B", __file__, directory / "missing", "true", "cargo"]
+        if not succeeds([*probe, "--list"]) or succeeds([*probe, "test", "--", "--list"]):
+            raise SystemExit("wrong queue choice for listing Cargo commands or tests")
         package_test(directory)
         adaptive_test(directory)
         folder_test(directory)
