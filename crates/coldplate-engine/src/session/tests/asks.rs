@@ -847,6 +847,7 @@ fn one_packet_ends_quieter_and_the_linked_parts_that_lower_a_fan() {
     handle(
         &mut f,
         Request::SetInputs {
+            protocol: PROTOCOL,
             inputs: vec![level],
         },
     );

@@ -2,9 +2,10 @@ import { Theme } from "../theme.slint";
 import { Icon, Icons } from "../icons.slint";
 import { Button, KeyFocus, PageScroll, SelectableText, Slider } from "../widgets.slint";
 import { PropLine } from "../props.slint";
-import { ControlCard, Data, Play } from "../state.slint";
+import { ControlCard, Data, Play, PropRow } from "../state.slint";
 import { DeleteQuestion } from "../delete-question.slint";
 import { SidePanel } from "../side-panel.slint";
+import { IconPanel } from "icon-panel.slint";
 import { ItemStrip } from "item-strip.slint";
 import { EmptyHint, GlyphButton } from "parts.slint";
 
@@ -86,7 +87,7 @@ component Dial inherits Rectangle {
 component Card inherits Rectangle {
     in property <ControlCard> card;
     in property <length> fields;
-    in-out property <string> open-icons;
+    callback change-icon(row: PropRow);
     callback set(key: string, value: string);
     callback remove();
     property <bool> sets: card.kind < 2;
@@ -131,7 +132,7 @@ component Card inherits Rectangle {
                     setting: card.rows[index];
                     label-width: 130px;
                     scope: Play.selected-input;
-                    open-colour <=> root.open-icons;
+                    open-panel => { root.change-icon(card.rows[index]); }
                     set(key, value) => { root.set(key, value); }
                 }
                 if card.kind == 0: Rectangle {
@@ -257,7 +258,7 @@ export component InputValuesPage inherits Rectangle {
     clip: true;
     property <length> hint-height;
     property <bool> chosen: Play.selected-input >= 0 && Play.selected-input < Play.inputs.length;
-    property <string> open-icons;
+    property <PropRow> icon-row;
     property <length> fields: Math.min(560px, self.width - 54px);
     property <int> cards: Play.input-cards.length;
     property <bool> adding;
@@ -329,7 +330,10 @@ export component InputValuesPage inherits Rectangle {
                         setting: Play.input-settings[index];
                         label-width: 110px;
                         scope: Play.selected-input;
-                        open-colour <=> root.open-icons;
+                        open-panel => {
+                            root.icon-row = Play.input-settings[index];
+                            icons.show();
+                        }
                         set(key, value) => { Play.set-input-setting(key, value); }
                     }
                     for line in settings.paired ? 2 : 0: HorizontalLayout {
@@ -373,7 +377,10 @@ export component InputValuesPage inherits Rectangle {
                 for card[index] in root.chosen ? Play.input-cards : []: Card {
                     card: card;
                     fields: Math.min(560px, root.width - 74px);
-                    open-icons <=> root.open-icons;
+                    change-icon(row) => {
+                        root.icon-row = row;
+                        icons.show();
+                    }
                     set(key, value) => { Play.set-input-setting(key, value); }
                     remove => { Play.set-input-setting("ctl" + index + "-remove", ""); }
                 }
@@ -384,6 +391,24 @@ export component InputValuesPage inherits Rectangle {
     if Data.question != "": DeleteQuestion {
         text: Data.question;
         answer(yes) => { Data.answer(yes); }
+    }
+
+    icons := PopupWindow {
+        x: -root.absolute-position.x;
+        y: 0px;
+        width: root.absolute-position.x + root.width;
+        height: root.height;
+        close-policy: close-on-click-outside;
+        forward-focus: icon-panel;
+        icon-panel := IconPanel {
+            room: root.width;
+            chosen: root.icon-row.choice;
+            back => { icons.close(); }
+            pick(index) => {
+                icons.close();
+                Play.set-input-setting(root.icon-row.key, "\{index}");
+            }
+        }
     }
 
     chooser := PopupWindow {

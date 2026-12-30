@@ -893,6 +893,7 @@ impl Controller {
         connect!(c, play, on_leave_form, |this| this.leave_form());
         connect!(c, play, on_form_source, |this, id| this.form_source(&id));
         connect!(c, play, on_list_programs, |this| this.list_programs());
+        connect!(c, play, on_list_units, |this| this.list_units());
         connect!(c, play, on_duplicate_block, |this| this.duplicate_block());
         connect!(c, play, on_add_block, |this, kind| this.add_block(kind));
         connect!(c, play, on_select_block, |this, id| this.select_block(id));

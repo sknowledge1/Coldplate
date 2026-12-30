@@ -1,7 +1,7 @@
 use std::time::Instant;
 
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_ipc::{AccountKind, Action, Event, Payload, Power};
+use coldplate_ipc::{AccountKind, Action, Event, OutputAction, Payload, Power};
 
 use super::scheduling::Chosen;
 use super::{Port, SHUTDOWN_GUARD, SHUTDOWN_STREAK, Session, in_quotes};
@@ -13,8 +13,8 @@ fn plain_number(value: f64) -> String {
     text.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
-fn message_of(action: &Action) -> Option<&str> {
-    let message = match action {
+fn message_of(action: &OutputAction) -> Option<&str> {
+    let message = match &action.action {
         Action::Popup { title, text, .. } | Action::Notification { title, text, .. } => {
             if text.trim().is_empty() { title } else { text }
         }
@@ -27,7 +27,7 @@ fn message_of(action: &Action) -> Option<&str> {
         }
         Action::Log { text, .. } | Action::Journal { text, .. } => text,
         Action::Mqtt { payload, .. } => payload,
-        _ => return None,
+        _ => &action.message,
     };
     Some(message.as_str()).filter(|message| !message.trim().is_empty())
 }
@@ -107,7 +107,7 @@ impl Session {
         if action.log {
             let name = in_quotes(&action.name);
             let number = plain_number(value);
-            let line = match message_of(&action.action) {
+            let line = match message_of(&action) {
                 // i18n: a line of the event log; {0} is the name of the action, {1} the
                 // i18n: number that set it off, {2} the message the action carries
                 Some(message) => trf(

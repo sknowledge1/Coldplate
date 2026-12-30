@@ -40,21 +40,21 @@ pub struct Ready {
     pub problem: Option<String>,
 }
 
-struct Found {
+pub struct Update {
     version: Version,
     program: Asset,
     sums: Asset,
     signature: Asset,
 }
 
-fn newest(releases: &[Release]) -> Option<Found> {
+fn newest(releases: &[Release]) -> Option<Update> {
     releases
         .iter()
         .filter(|release| !release.draft && !release.prerelease)
         .filter_map(|release| {
             let version = release.version().filter(|version| version.pre.is_empty())?;
             let sums = sums_name(&version);
-            Some(Found {
+            Some(Update {
                 program: release.asset(&program_name(&version))?.clone(),
                 sums: release.asset(&sums)?.clone(),
                 signature: release.asset(&format!("{sums}.minisig"))?.clone(),
@@ -91,9 +91,30 @@ impl Collector {
     }
 
     pub fn get(&self, mut step: impl FnMut(Step)) -> Result<Ready, String> {
-        let kept = self.shelf.newest();
         step(Step::Looking);
-        let problem = self.renew(kept.as_ref(), &mut step).err();
+        let problem = self
+            .latest()
+            .and_then(|found| self.install(&found, &mut step))
+            .err();
+        self.ready(problem, step)
+    }
+
+    /// Check release metadata only. Opening the page must never install anything.
+    pub fn available(&self) -> Result<Option<Update>, String> {
+        let found = self.latest()?;
+        Ok(self
+            .shelf
+            .newest()
+            .is_some_and(|kept| kept < found.version)
+            .then_some(found))
+    }
+
+    pub fn update(&self, found: &Update, mut step: impl FnMut(Step)) -> Result<Ready, String> {
+        self.install(found, &mut step)?;
+        self.ready(None, step)
+    }
+
+    fn ready(&self, problem: Option<String>, mut step: impl FnMut(Step)) -> Result<Ready, String> {
         let Some(version) = self.shelf.newest() else {
             return Err(problem.unwrap_or_else(|| tr("There is no collector to download yet.")));
         };
@@ -113,17 +134,21 @@ impl Collector {
         })
     }
 
-    fn renew(&self, kept: Option<&Version>, step: &mut impl FnMut(Step)) -> Result<(), String> {
+    fn latest(&self) -> Result<Update, String> {
         let releases = self
             .github
             .releases(&self.releases)
             // i18n: {0} is what went wrong
             .map_err(|error| trf("Could not ask GitHub for the collector: {0}", &[&error]))?;
-        let Some(found) = newest(&releases) else {
-            return Ok(());
+        newest(&releases).ok_or_else(|| tr("There is no collector to download yet."))
+    }
+
+    fn install(&self, found: &Update, step: &mut impl FnMut(Step)) -> Result<(), String> {
+        let installed = || {
+            self.shelf.newest().is_some_and(|kept| kept > found.version)
+                || self.shelf.open(&found.version).is_ok()
         };
-        if kept.is_some_and(|kept| *kept > found.version) || self.shelf.open(&found.version).is_ok()
-        {
+        if installed() {
             return Ok(());
         }
         step(Step::Waiting);
@@ -131,15 +156,10 @@ impl Collector {
             .shelf
             .turn()
             .map_err(|error| self.cannot_save(&error))?;
-        if self
-            .shelf
-            .newest()
-            .is_some_and(|newest| newest > found.version)
-            || self.shelf.open(&found.version).is_ok()
-        {
+        if installed() {
             return Ok(());
         }
-        self.download(&found, step)
+        self.download(found, step)
     }
 
     fn cannot_save(&self, error: &io::Error) -> String {
@@ -150,7 +170,7 @@ impl Collector {
         )
     }
 
-    fn download(&self, found: &Found, step: &mut impl FnMut(Step)) -> Result<(), String> {
+    fn download(&self, found: &Update, step: &mut impl FnMut(Step)) -> Result<(), String> {
         let version = &found.version;
         step(Step::Downloading(version.clone(), 0));
         let failed = |error: String| {

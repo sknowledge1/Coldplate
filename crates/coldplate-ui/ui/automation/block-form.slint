@@ -4,6 +4,7 @@ import { PropList } from "../props.slint";
 import { Play } from "../state.slint";
 import { SidePanel } from "../side-panel.slint";
 import { ProgramPanel } from "program-panel.slint";
+import { UnitPanel } from "unit-panel.slint";
 import { SourcePanel } from "../source-panel.slint";
 
 export component BlockForm inherits SidePanel {
@@ -12,6 +13,7 @@ export component BlockForm inherits SidePanel {
     title: @tr("Settings");
     // i18n: a screen reader's name for the tick that keeps the changes made in a panel
     keep-label: @tr("Keep the Changes");
+    keep-ready: Play.form-ready;
     remove-label: Play.form-kind == 1 ? @tr("Delete the Virtual Sensor") : Play.form-kind == 2 ? @tr("Delete the Output Action") : "";
     back => { Play.leave-form(); }
     keep => { Play.keep-form(); }
@@ -83,6 +85,20 @@ export component BlockForm inherits SidePanel {
                     back => { programs.close(); }
                 }
             }
+
+            units := PopupWindow {
+                x: root.absolute-position.x - line.absolute-position.x;
+                y: root.absolute-position.y - line.absolute-position.y;
+                width: root.width;
+                height: root.height;
+                close-policy: no-auto-close;
+                forward-focus: unit-panel;
+                unit-panel := UnitPanel {
+                    room: root.room;
+                    chosen(unit) => { Play.set-block-setting("unit", unit); }
+                    back => { units.close(); }
+                }
+            }
         }
         PropList {
             vertical-stretch: 1;
@@ -95,6 +111,11 @@ export component BlockForm inherits SidePanel {
                 } else if key == "process-pick" {
                     Play.list-programs();
                     programs.show();
+                } else if key == "unit-pick" {
+                    Play.list-units();
+                    units.show();
+                } else if key == "command-pick" {
+                    Play.choose-program();
                 } else {
                     Play.set-block-setting(key, value);
                 }

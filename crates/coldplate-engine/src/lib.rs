@@ -41,6 +41,7 @@ mod mail;
 pub mod motion;
 mod mqtt;
 mod net;
+pub use net::random_number;
 pub mod notify;
 mod nvidia;
 pub mod play;

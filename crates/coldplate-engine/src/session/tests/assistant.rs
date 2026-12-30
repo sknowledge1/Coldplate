@@ -533,6 +533,7 @@ fn an_unsafe_link_keeps_an_input_it_sets_from_a_software_sensor_and_a_strip_over
     handle(
         &mut f,
         Request::SetInputs {
+            protocol: PROTOCOL,
             inputs: vec![level],
         },
     );
@@ -601,6 +602,7 @@ fn boost_beside_a_remote_level() -> Fixture {
     handle(
         &mut f,
         Request::SetInputs {
+            protocol: PROTOCOL,
             inputs: vec![level, boost()],
         },
     );

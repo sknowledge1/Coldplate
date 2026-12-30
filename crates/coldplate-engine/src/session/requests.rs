@@ -151,7 +151,7 @@ impl Session {
             };
             let times_ok =
                 action.delay <= 86_400 && action.limit <= 86_400 && action.repeat <= 86_400;
-            if !action_ok || !times_ok {
+            if !action_ok || !times_ok || !short(&[&action.message]) {
                 // i18n: {0} is the name of what is not set up sensibly
                 return Outcome::failed(trf(
                     "{0} is not set up sensibly.",
@@ -859,7 +859,13 @@ impl Session {
         now: Instant,
     ) -> ControlFlow<Outcome, Request> {
         Break(match request {
-            Request::SetInputs { inputs } => self.set_inputs(inputs),
+            Request::SetInputs { inputs, protocol }
+                if older_window::too_old(protocol)
+                    && older_window::inputs_lose(&self.config.play.inputs, &inputs) =>
+            {
+                Outcome::failed(older_window::refusal())
+            }
+            Request::SetInputs { inputs, .. } => self.set_inputs(inputs),
             Request::SetInput { id, value } => match self.set_input(&id, value, now) {
                 Ok(()) => Outcome::done(Vec::new()),
                 Err(message) => Outcome::failed(message),
