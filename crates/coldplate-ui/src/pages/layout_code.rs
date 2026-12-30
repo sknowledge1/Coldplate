@@ -126,14 +126,14 @@ fn tidied_tag(tag: &str, depth: usize, out: &mut String) {
     out.push('<');
     out.push_str(name);
     while let Some((key, after)) = rest.split_once('=') {
-        let value = after.trim_start();
+        let value = after.trim_ascii_start();
         let closing = value
             .chars()
             .next()
             .and_then(|quote| Some(value[1..].find(quote)? + 2));
         let Some(closing) = closing else { break };
         out.push_str(&new_line(depth + 1));
-        out.push_str(key.trim());
+        out.push_str(key.trim_ascii());
         out.push('=');
         out.push_str(&value[..closing]);
         rest = &value[closing..];
@@ -154,7 +154,7 @@ fn tidied(code: &str, node: roxmltree::Node, depth: usize, out: &mut String) {
     };
     let inside: Vec<_> = node.children().filter(|child| !blank(child)).collect();
     let keeps_spaces = node.attribute((XML, "space")) == Some("preserve");
-    let words = inside.iter().any(roxmltree::Node::is_text);
+    let words = whole.contains("<![CDATA[") || inside.iter().any(roxmltree::Node::is_text);
     let last = node.last_child();
     let Some(last) = last.filter(|_| !(inside.is_empty() || words || keeps_spaces)) else {
         out.push_str(&whole[tag.len()..]);
