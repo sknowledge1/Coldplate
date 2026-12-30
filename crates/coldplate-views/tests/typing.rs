@@ -140,6 +140,41 @@ fn a_typed_value_counts_before_the_click_that_follows_it() {
 }
 
 #[test]
+fn a_number_field_reused_for_another_scale_keeps_the_saved_value() {
+    let app = open();
+    let play = app.global::<Play>();
+    let hysteresis = PropRow {
+        number: 10,
+        scale: 100,
+        decimals: 2,
+        ..number()
+    };
+    let switch = PropRow {
+        key: "switch".into(),
+        label: "Switch".into(),
+        kind: 3,
+        ..PropRow::default()
+    };
+    let settings = Rc::new(VecModel::from(vec![hysteresis, switch]));
+    play.set_account_settings(ModelRc::from(Rc::clone(&settings)));
+    let heard = Rc::new(RefCell::new(Vec::new()));
+    let seen = Rc::clone(&heard);
+    play.on_set_account_setting(move |key, _| seen.borrow_mut().push(key.to_string()));
+    show(&app, Page::Accounts);
+
+    click(&app, at(&app, "Number"));
+    let delay = PropRow {
+        number: 10,
+        ..number()
+    };
+    settings.set_row_data(0, delay);
+    update_timers_and_animations();
+    type_in(&app, &char::from(Key::Tab).to_string());
+    click(&app, at(&app, "Switch"));
+    assert_eq!(*heard.borrow(), ["switch"]);
+}
+
+#[test]
 fn a_typed_value_counts_before_its_block_is_kept() {
     let app = open();
     let play = app.global::<Play>();

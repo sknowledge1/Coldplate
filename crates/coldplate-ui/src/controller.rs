@@ -58,7 +58,7 @@ use coldplate_proto::octo::{
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use self::props::sync_props;
-pub use self::settings::{Design, login_choices, login_folder, own_login_files};
+pub use self::settings::{Design, DesktopPage, login_choices, login_folder, own_login_files};
 
 use crate::chart;
 use crate::client::{Backend, Incoming};
@@ -759,7 +759,6 @@ impl Controller {
         connect!(c, data, on_select, |this, id| this.select_value(&id));
         connect!(c, data, on_chart_resized, |this, width, height| this
             .quick_chart_resized(width, height));
-        connect!(c, data, on_log_selected, |this| this.log_selected());
         connect!(c, data, on_add_log, |this| this.add_log());
         connect!(c, data, on_delete_log, |this, index| this.delete_log(index));
         connect!(c, data, on_clear_log, |this, index| this.clear_log(index));
@@ -787,11 +786,14 @@ impl Controller {
         connect!(c, data, on_pan, |this, dx, dy| this.pan(dx, dy));
         connect!(c, data, on_pointer_at, |this, x| this.pointer_at(x));
         connect!(c, data, on_close_chart, |this| this.close_chart());
+        connect!(c, data, on_source_chosen, |this, index| this
+            .source_chosen(index));
+        connect!(c, data, on_turn_calendar, |this, end, by| this
+            .turn_calendar(&end, by));
         connect!(c, data, on_check_source, |this, index| this
             .check_source(index));
-        connect!(c, data, on_chart_log, |this, selected, new| this
-            .chart_log(selected, new));
-        connect!(c, data, on_source_selected, |this| this.source_selected());
+        connect!(c, data, on_chart_checked, |this, new| this
+            .chart_checked(new));
         connect!(c, data, on_set_source_setting, |this, key, value| this
             .set_source_setting(&key, &value));
         connect!(c, data, on_answer, |this, yes| this.answer(yes));
@@ -898,7 +900,6 @@ impl Controller {
             .set_port(id, port, &text));
         connect!(c, play, on_set_block_setting, |this, key, value| this
             .set_block_setting(&key, &value));
-        connect!(c, play, on_pick, |this, id| this.pick(&id));
         connect!(c, play, on_profile_selected, |this| this
             .refresh_profiles_page());
         connect!(c, play, on_switch_global, |this, profile| this
@@ -909,6 +910,14 @@ impl Controller {
             .set_rule_setting(&key, &value));
         connect!(c, play, on_set_hotkey_setting, |this, key, value| this
             .set_hotkey_setting(&key, &value));
+        connect!(c, play, on_list_deeds, |this, for_hotkey| this
+            .list_deeds(for_hotkey));
+        connect!(c, play, on_open_hotkey, |this, index| this
+            .open_hotkey(index));
+        connect!(c, play, on_set_hotkey_form, |this, key, value| this
+            .set_hotkey_form(&key, &value));
+        connect!(c, play, on_keep_hotkey, |this| this.keep_hotkey());
+        connect!(c, play, on_leave_hotkey, |this| this.leave_hotkey());
         connect!(c, play, on_set_app_setting, |this, key, value| this
             .set_app_setting(&key, &value));
         connect!(c, app, on_move_device, |this, place, by| this
@@ -3172,6 +3181,7 @@ impl Controller {
         self.refresh_curve_now();
         self.refresh_history();
         self.refresh_play();
+        self.refresh_rule_readings();
         self.refresh_rows();
         self.refresh_quick_view();
         self.refresh_elements();
@@ -3565,7 +3575,7 @@ pub fn clip_text(text: &str, length: i32) -> String {
         .collect()
 }
 
-const WEEKDAYS: [&str; 7] = [
+pub(crate) const WEEKDAYS: [&str; 7] = [
     // i18n: a day of the week, as a date names it
     tr_later("Monday"),
     // i18n: a day of the week, as a date names it

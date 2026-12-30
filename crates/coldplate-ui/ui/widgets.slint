@@ -608,6 +608,8 @@ export component NavItem inherits Rectangle {
     callback desktop-clicked;
     callback up-clicked;
     callback down-clicked;
+    callback dragged;
+    property <bool> dragging;
 
     height: 40px;
     background: root.selected ? Theme.nav-selected : touch.has-hover ? Theme.nav-hover : transparent;
@@ -622,8 +624,21 @@ export component NavItem inherits Rectangle {
     }
 
     touch := PressArea {
+        moved => {
+            if root.page-buttons && !root.sorting && !root.dragging && self.pressed && Math.abs(self.mouse-y - self.pressed-y) > 8px {
+                root.dragging = true;
+                root.dragged();
+            }
+        }
+        changed pressed => {
+            if self.pressed {
+                root.dragging = false;
+            }
+        }
         landed => {
-            exit.leave();
+            if !root.dragging {
+                exit.leave();
+            }
         }
     }
 
@@ -1434,7 +1449,11 @@ export component NumberField inherits Rectangle {
             }
         }
     }
-    changed scope => {
+    changed scope => { root.renew(); }
+    changed scale => { root.renew(); }
+    changed decimals => { root.renew(); }
+
+    function renew() {
         root.typing = false;
         root.clear-refusal();
         input.text = root.shown(root.value);
@@ -2040,6 +2059,13 @@ export component PageScroll inherits FocusScope {
 
     public function show-from(top: length) {
         flick.content-y = -Math.clamp(top, 0px, Math.max(0px, flick.content-height - flick.height));
+    }
+
+    public function show-to(bottom: length) {
+        let beyond = bottom - root.absolute-position.y - root.height;
+        if beyond > 0px {
+            root.show-from(beyond + 20px - flick.content-y);
+        }
     }
 
     function turn(key: string) {

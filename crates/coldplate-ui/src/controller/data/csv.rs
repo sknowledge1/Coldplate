@@ -5,10 +5,8 @@ use coldplate_ipc::i18n::tr;
 use coldplate_ipc::logfile::{CsvColumn, CsvTime};
 use slint::ComponentHandle as _;
 
-use super::{
-    Awaiting, Controller, Data, PropRow, buttons_row, heading_row, moment_of, moment_text,
-    note_row, now, picker_row, switch_row, text_row,
-};
+use super::super::props::{buttons_row, heading_row, note_row, picker_row, switch_row, text_row};
+use super::{Awaiting, Controller, Data, PropRow, moment_of, moment_text, now};
 
 #[derive(Default)]
 pub(super) struct CsvSettings {
