@@ -163,6 +163,12 @@ fn a_web_start_boost_or_limit_reaches_the_followers_but_no_pump() {
             .set_mode(fan, FanMode::Follows(leader))
             .unwrap();
     }
+    for fan in [pump, follower, leader] {
+        f.port
+            .settings
+            .set(Setting::MaximumPower(fan), 10_000)
+            .unwrap();
+    }
     f.port.names.set(NameSlot::Fan(pump), "Pump").unwrap();
     connect_again(&mut f);
     sample_report(&mut f, 1, &status_report());
