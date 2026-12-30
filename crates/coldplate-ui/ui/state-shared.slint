@@ -358,6 +358,42 @@ export struct ProfileRow {
     icon: string,
 }
 
+export struct DeedTile {
+    name: string,
+    detail: string,
+    number: int,
+    icon: string,
+    colour: color,
+    plain: bool,
+    missing: bool,
+    group: string,
+}
+
+export struct ConditionCard {
+    kind: int,
+    sources: int,
+    notes: int,
+    rows: [PropRow],
+}
+
+export struct RuleCard {
+    profile: int,
+    name: string,
+    colour: color,
+    icon: string,
+    mark: int,
+    conditions: [ConditionCard],
+}
+
+export struct HotkeyCard {
+    name: string,
+    keys: string,
+    saved: bool,
+    note: string,
+    unlock: string,
+    deeds: [DeedTile],
+}
+
 export struct SpeedDisplay {
     key: string,
     automatic: bool,
