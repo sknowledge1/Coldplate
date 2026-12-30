@@ -353,11 +353,13 @@ pub fn value_row(key: &str, label: &str, name: &str) -> PropRow {
     }
 }
 
-pub fn linked_row(key: &str, label: &str, path: &str, remove: &str) -> PropRow {
+pub fn linked_row(key: &str, label: &str, source: (String, bool), remove: &str) -> PropRow {
+    let (path, missing) = source;
     PropRow {
         kind: 22,
+        on: missing,
         choices: choices(&[remove]),
-        ..value_row(key, label, path)
+        ..value_row(key, label, &path)
     }
 }
 

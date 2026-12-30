@@ -122,8 +122,8 @@ starts is fine. Use one account. The service, and others in your account, keep
 running after logout. Opening programs and sharing an X11 screen may fail.
 
 Turn it off with **Remove Startup** before you change packages or move the
-AppImage, then restart. Turn login start back on if you want it. If setup was
-interrupted, turn it off and try again.
+AppImage, then restart. Turn login start back on if you want it. After
+interrupted setup, turn it off and try again.
 
 **By hand**, set up the [unit](#the-systemd-unit) and group access:
 
@@ -204,9 +204,10 @@ submit it. Check it first.
 
 - A follower takes its leader's output and ignores its own limits and override.
   Choosing **Follow** in the window or browser copies limits, even onto a pump.
+- Another software sensor source drops multiplier and offset. Fans and pumps
+  following it can react at once, without a question.
 - After the OCTO starts, a curve counts as 0 % until its source reaches the
   startup temperature. An output can draw up to 25 W.
-- **Undo** on a fan's page takes back its last change.
 - On a power preset an override's input offset also changes the output.
 - A profile holds calibration, alarms and signal output too.
 - Only **Save Device Settings Into This Profile** and copying fans to profiles
@@ -215,18 +216,18 @@ submit it. Check it first.
   pumps. The event log names them. Check for lower power before copying fans
   to profiles. The speed alarm switch stays separate.
 - On firmware 1020 the OCTO's own flow and the Linux reading differ by a factor
-  of ten. Which is right is not confirmed. Compare with a known flow before
+  of ten. Which is right is unconfirmed. Compare with a known flow before
   setting an alarm.
 - **Share Screen** needs PipeWire and the portal on Wayland, for one monitor. X11
-  shares the whole desktop. Closing the window keeps sharing.
+  shares the desktop. Closing the window keeps sharing.
 
 ### Other devices
 
-Read [the notes on your device](devices/guide.md) before changing it.
+Read your [device's notes](devices/guide.md) before changing it.
 
 - **aquaero raw outputs** and **aquastream ULTIMATE** torque and output have
-  unconfirmed units. Physical order and relay polarity of the aquaero outputs
-  are unconfirmed too.
+  unconfirmed units. The aquaero outputs' physical order and relay polarity are
+  unconfirmed too.
 - A slot number under **Aquabus Pumps** names a connection, not a pump.
 - A pulse rate cannot identify a flow meter. The high flow LT has no temperature
   sensor. The high flow 2 needs its temperature lead on a separate input.
@@ -245,11 +246,11 @@ by hand. Values can remain on the device for about five minutes.
 It makes a virtual copy of your devices for our tests and asks before it tests
 or sends anything. While it tests a device, Coldplate cannot see it. If a test
 did not finish, open the collector to put your settings back. Flatpak users need
-its own AppImage for the tests. [Sharing a copy](../CONTRIBUTING.md#help-with-a-device).
+its AppImage for tests. [Sharing a copy](../CONTRIBUTING.md#help-with-a-device).
 
 ### Not there yet
 
-Dimmed pages exist only in the Windows software so far. **Ask for This Page**
+Dimmed pages exist only in the Windows software. **Ask for This Page**
 puts them in a device report.
 
 | Device | Missing |

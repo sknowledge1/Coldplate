@@ -587,7 +587,6 @@ impl Controller {
         let search = &self.data.search;
         let mut rows = Vec::new();
         let mut current: Vec<&str> = Vec::new();
-        let picking = self.override_picking();
         let mut first = std::collections::HashMap::new();
         let entries = self.catalogue.iter().chain(&self.data.drives);
         for (index, info) in entries.clone().enumerate() {
@@ -605,9 +604,6 @@ impl Controller {
                 .collect::<Vec<_>>()
         });
         for info in ordered {
-            if picking.is_some_and(|part| !self.override_can_follow(part, &info.id)) {
-                continue;
-            }
             let matches = search.is_empty()
                 || info.name.to_lowercase().contains(search)
                 || (info.id.starts_with("smart/") && "smart".contains(search))
