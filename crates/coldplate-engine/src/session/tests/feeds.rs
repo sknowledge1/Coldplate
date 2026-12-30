@@ -312,7 +312,13 @@ fn a_reading_from_before_sleep_counts_for_three_seconds_after_waking() {
             }
         }
         let sensors = vec![sensor];
-        handle(&mut f, Request::SetVirtualSensors { sensors });
+        handle(
+            &mut f,
+            Request::SetVirtualSensors {
+                sensors,
+                protocol: PROTOCOL,
+            },
+        );
         assert_eq!(feed(&mut f, 1, "virtual/cpu").reply, [Event::Done]);
         let sample = |f: &mut Fixture, time, cpu| {
             f.session
@@ -356,7 +362,13 @@ fn a_device_that_is_late_after_waking_leaves_no_fallback_in_a_record() {
         highest("second", "host/virtual/water"),
     ];
     let mut f = fixture();
-    handle(&mut f, Request::SetVirtualSensors { sensors });
+    handle(
+        &mut f,
+        Request::SetVirtualSensors {
+            sensors,
+            protocol: PROTOCOL,
+        },
+    );
     let sample = |f: &mut Fixture, time, cpu| {
         f.session
             .sample(time, Some(&status_report()), vec![cpu], Some(&mut f.port))
@@ -475,6 +487,7 @@ fn a_quadro_feed_from_a_virtual_sensor_holds_no_value_while_virtual_sensors_are_
     handle(
         &mut f,
         Request::SetVirtualSensors {
+            protocol: PROTOCOL,
             sensors: vec![sensor],
         },
     );
@@ -605,6 +618,7 @@ fn a_plain_number_reaches_the_aquaero_unchanged_and_a_loop_is_refused() {
     handle(
         &mut f,
         Request::SetVirtualSensors {
+            protocol: PROTOCOL,
             sensors: vec![
                 virtual_sensor("setpoint", Unit::Number, "host/hwmon/cpu/temp1"),
                 virtual_sensor("loop", Unit::Celsius, "host/aquaero/soft1"),
@@ -638,6 +652,7 @@ fn a_plain_number_reaches_the_aquaero_unchanged_and_a_loop_is_refused() {
     handle(
         &mut f,
         Request::SetVirtualSensors {
+            protocol: PROTOCOL,
             sensors: vec![
                 virtual_sensor("loop", Unit::Celsius, "host/aquaero/soft1"),
                 virtual_sensor("setpoint", Unit::Number, "host/virtual/loop"),
@@ -663,7 +678,13 @@ fn a_value_that_home_assistant_can_switch_by_profile_stays_away_from_an_aquaero(
         keep: false,
         graph: graph_of(vec![reading(2, "host/coldplate/global-profile")]),
     }];
-    handle(&mut f, Request::SetVirtualSensors { sensors });
+    handle(
+        &mut f,
+        Request::SetVirtualSensors {
+            sensors,
+            protocol: PROTOCOL,
+        },
+    );
     let set = coldplate_ipc::aquaero::Feeds {
         serial: "12345-00001".into(),
         slots: Vec::new(),

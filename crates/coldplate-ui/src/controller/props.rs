@@ -19,6 +19,27 @@ pub fn heading_row(label: &str) -> PropRow {
     }
 }
 
+const TAB: &str = "tab";
+
+pub fn tab_row(label: &str) -> PropRow {
+    PropRow {
+        key: TAB.into(),
+        ..heading_row(label)
+    }
+}
+
+pub fn tabs(rows: Vec<PropRow>) -> Vec<(SharedString, Vec<PropRow>)> {
+    let mut tabs: Vec<(SharedString, Vec<PropRow>)> = Vec::new();
+    for row in rows {
+        if row.key == TAB {
+            tabs.push((row.label, Vec::new()));
+        } else if let Some((_, rows)) = tabs.last_mut() {
+            rows.push(row);
+        }
+    }
+    tabs
+}
+
 pub fn number_row(
     key: &str,
     label: &str,
@@ -85,10 +106,9 @@ pub fn decimal_row(key: &str, label: &str, value: f64, places: usize) -> PropRow
     }
 }
 
-pub fn slid_row(row: PropRow, most: i32) -> PropRow {
+pub fn with_slider(row: PropRow, most: f64) -> PropRow {
     PropRow {
-        on: true,
-        choice: most,
+        slider: (most * f64::from(row.scale)).round() as i32,
         ..row
     }
 }
@@ -164,6 +184,21 @@ pub fn chart_row(label: &str, commands: &str) -> PropRow {
     PropRow {
         kind: 18,
         ..text_row("", label, commands)
+    }
+}
+
+pub fn drawn_picker_row(
+    key: &str,
+    label: &str,
+    among: &[&str],
+    drawings: &[&str],
+    choice: usize,
+) -> PropRow {
+    PropRow {
+        kind: 8,
+        on: true,
+        details: choices(drawings),
+        ..choice_row(key, label, among, choice)
     }
 }
 

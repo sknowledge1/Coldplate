@@ -2,13 +2,13 @@ import { ControllerInput, PowerSlider } from "controller-controls.slint";
 import { SensorPicker } from "controller-source.slint";
 import { Editors } from "controller-editors.slint";
 import { ControllerSpeed, OverflowWarning, TargetControl, TargetNote } from "controller-output.slint";
-import { SpeedScaleRow } from "speed-scale.slint";
+import { SpeedTop } from "speed-scale.slint";
 import { FanHistory, FollowLine, ModeTiles } from "fan-parts.slint";
 import { SimulationDialog } from "simulation-dialog.slint";
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
 import { OverrideDialog, OverrideIcons } from "override-dialog.slint";
-import { FieldExit, HelpButton, IconButton, Expander, Panel, FanTile, ValueBar, NumberField, Numbers, Press, TextField, Toggle, Graduations, Slider, UnitSlider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, SelectableText } from "widgets.slint";
+import { FieldExit, IconButton, Expander, Panel, FanTile, ValueBar, NumberField, Numbers, Press, TextField, Toggle, Graduations, Slider, UnitSlider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, SelectableText } from "widgets.slint";
 import { Octo, FanConfig, FanLive } from "state.slint";
 
 component OctoInput inherits ControllerInput {
@@ -24,50 +24,6 @@ component Label inherits SelectableText {
     font-size: 12px;
     color: Theme.text;
     vertical-alignment: center;
-}
-
-component ChartMaximum inherits HorizontalLayout {
-    in property <int> fan;
-    in property <int> value;
-    in property <bool> explained;
-    alignment: start;
-    spacing: 15px;
-    height: 25px;
-    HorizontalLayout {
-        spacing: 6px;
-        Label {
-            text: @tr("Top of the speed scale");
-        }
-
-        if root.explained: VerticalLayout {
-            alignment: center;
-            HelpButton {
-                label: @tr("Top of the speed scale");
-                // i18n: about the saved maximum of a fan's speed bar and chart; "Automatic" and "Manual" are the choices of "Speed scale" in the Status section
-                text: @tr("The maximum of the speed bar and chart. A number entered here counts at once and sets the speed scale to Manual. It does not limit the fan.");
-            }
-        }
-    }
-
-    NumberField {
-        scope: root.fan;
-        label: @tr("Top of the speed scale");
-        unit: "rpm";
-        refuse-outside: true;
-        takes-same: Octo.speed-scale.automatic;
-        width: 70px;
-        value: root.value;
-        minimum: 100;
-        maximum: 20000;
-        step: 100;
-        edited(value) => {
-            Octo.set-fan(root.fan, "chart-maximum-speed", value);
-        }
-    }
-
-    if root.explained: Label {
-        text: "rpm";
-    }
 }
 
 component OverrideRow inherits Rectangle {
@@ -509,9 +465,6 @@ export component FansPage inherits Rectangle {
                     label: @tr("Rotation speed and current over time, now {0} rpm and {1} A", root.live.rpm, (root.live.current / 1000).to-fixed(2));
                     resized(width, height) => { Octo.fan-history-resized(width, height); }
                 }
-            }
-            if Octo.speed-scale.key != "": SpeedScaleRow {
-                scale: Octo.speed-scale;
             }
         }
 
@@ -1232,15 +1185,15 @@ export component FansPage inherits Rectangle {
                 }
             }
 
-            if root.fan.mode < 3: ChartMaximum {
-                fan: root.index;
-                value: root.fan.chart-max;
-                explained: true;
-            }
-
-            if root.fan.mode >= 3 && !Octo.speed-scale.automatic && Octo.speed-scale.key != "": ChartMaximum {
-                fan: root.index;
-                value: root.fan.chart-max;
+            if root.fan.mode < 3 || Octo.speed-scale.key != "": SpeedTop {
+                scale: Octo.speed-scale;
+                saved: root.fan.chart-max;
+                scope: root.index;
+                minimum: 100;
+                maximum: 20000;
+                edited(value) => {
+                    Octo.set-fan(root.index, "chart-maximum-speed", value);
+                }
             }
 
             if root.fan.mode < 3: HorizontalLayout {

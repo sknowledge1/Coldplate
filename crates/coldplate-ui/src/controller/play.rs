@@ -19,8 +19,8 @@ use super::data::{Deletion, free_id};
 use super::forms::{Before, wider_than_before};
 use super::props::{
     WIDE, button_row, buttons_row, chart_row, choice_row, decimal_row, decimal_text, heading_row,
-    icon_chosen, icon_row, long_text_row, note_row, picker_row, slid_row, sound_row, source_row,
-    splice_props, strict_row, switch_row, table_row, text_row,
+    icon_chosen, icon_row, long_text_row, note_row, picker_row, sound_row, source_row,
+    splice_props, strict_row, switch_row, table_row, text_row, with_slider,
 };
 use super::settings::{HotkeyDraft, UiSettings};
 use super::times::{RUN_AFTER, RUN_AGAIN, RUN_LIMIT, time_row, unnamed};
@@ -46,7 +46,7 @@ const INPUT_MARK: &str = "input-value";
 const INPUT_RANGE: (f64, f64) = (-1.0e6, 1.0e6);
 const SLIDER_STEPS: f64 = 1.0e6;
 const FIRST_REPEAT: u32 = 60;
-const FALLBACK_SLIDER: i32 = 120;
+const FALLBACK_SLIDER: f64 = 120.0;
 
 fn named_aquaero(info: &coldplate_ipc::values::ValueInfo) -> bool {
     super::aquaero::slot(&info.id)
@@ -1546,7 +1546,13 @@ impl Controller {
             return;
         }
         let sensors = self.play.sensors.clone();
-        self.send(Request::SetVirtualSensors { sensors }, Awaiting::Play);
+        self.send(
+            Request::SetVirtualSensors {
+                sensors,
+                protocol: coldplate_ipc::PROTOCOL,
+            },
+            Awaiting::Play,
+        );
         self.refresh_play();
     }
 
@@ -1556,7 +1562,13 @@ impl Controller {
             return;
         }
         let actions = self.play.actions.clone();
-        self.send(Request::SetActions { actions }, Awaiting::Play);
+        self.send(
+            Request::SetActions {
+                actions,
+                protocol: coldplate_ipc::PROTOCOL,
+            },
+            Awaiting::Play,
+        );
         self.refresh_play();
     }
 
@@ -2011,7 +2023,7 @@ impl Controller {
                          \"greater than 60\" hold and \"less than 30\" fail.",
                     )));
                 }
-                rows.push(slid_row(
+                rows.push(with_slider(
                     strict_row(
                         "fallback-seconds",
                         &tr("Fallback time in s"),
@@ -2168,7 +2180,7 @@ impl Controller {
             } => {
                 rows.push(seconds(*span));
                 let damping = strict_row("damping", &tr("Damping"), *damping, 100, 2, (0.0, 100.0));
-                rows.push(slid_row(damping, 10_000));
+                rows.push(with_slider(damping, 100.0));
             }
             Kind::OnDelay { seconds: delay } | Kind::OffDelay { seconds: delay } => {
                 rows.push(strict_row(

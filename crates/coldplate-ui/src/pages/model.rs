@@ -22,6 +22,32 @@ fn is_one(value: &f32) -> bool {
     (*value - 1.0).abs() < f32::EPSILON
 }
 
+fn normal() -> u16 {
+    400
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde skip_serializing_if passes a reference"
+)]
+fn is_normal(value: &u16) -> bool {
+    *value == 400
+}
+
+pub const RING_SPEED: f32 = 3.0;
+
+fn ring_speed() -> f32 {
+    RING_SPEED
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde skip_serializing_if passes a reference"
+)]
+fn is_ring_speed(value: &f32) -> bool {
+    (*value - RING_SPEED).abs() < f32::EPSILON
+}
+
 pub const GRID: f32 = 5.0;
 
 fn grid() -> f32 {
@@ -131,6 +157,8 @@ pub struct ValueLook {
     pub statistics_place: StatisticsPlace,
     pub statistics_size: f32,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub statistics_weight: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub statistics_colour: Option<Colour>,
     pub low: f64,
     pub high: f64,
@@ -152,6 +180,8 @@ pub struct ValueLook {
     pub axis: Colour,
     pub axis_size: f32,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub axis_weight: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub axis_text: Option<Colour>,
     pub grid: Colour,
     pub upright: bool,
@@ -163,6 +193,8 @@ pub struct ValueLook {
     pub bar_back: Colour,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub bands: Vec<Band>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub stops: Vec<Stop>,
     pub band_width: f32,
     pub marker: bool,
     pub marker_colour: Colour,
@@ -188,6 +220,7 @@ impl Default for ValueLook {
             statistics: false,
             statistics_place: StatisticsPlace::Right,
             statistics_size: 14.0,
+            statistics_weight: None,
             statistics_colour: None,
             low: 0.0,
             high: 100.0,
@@ -206,6 +239,7 @@ impl Default for ValueLook {
             y_labels: true,
             axis: Colour::rgb(0xAC_ACAC),
             axis_size: 12.0,
+            axis_weight: None,
             axis_text: None,
             grid: Colour(0x6C39_4751),
             upright: false,
@@ -216,6 +250,7 @@ impl Default for ValueLook {
             border_width: 2.0,
             bar_back: Colour::TRANSPARENT,
             bands: Vec::new(),
+            stops: Vec::new(),
             band_width: 8.0,
             marker: true,
             marker_colour: Colour::rgb(0x46_82B4),
@@ -253,22 +288,32 @@ pub struct RingLook {
     pub start: f32,
     pub sweep: f32,
     pub animate: bool,
+    #[serde(default = "ring_speed", skip_serializing_if = "is_ring_speed")]
+    pub speed: f32,
     pub show_value: bool,
     pub value_size: f32,
+    #[serde(default = "normal", skip_serializing_if = "is_normal")]
+    pub value_weight: u16,
     pub value_colour: Colour,
     pub value_offset: f32,
     pub show_unit: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unit: Option<String>,
     pub unit_size: f32,
+    #[serde(default = "normal", skip_serializing_if = "is_normal")]
+    pub unit_weight: u16,
     pub unit_colour: Colour,
     pub unit_below: bool,
     pub unit_gap: f32,
     pub title_size: f32,
+    #[serde(default = "normal", skip_serializing_if = "is_normal")]
+    pub title_weight: u16,
     pub title_colour: Colour,
     pub title_offset: f32,
     pub show_range: bool,
     pub range_size: f32,
+    #[serde(default = "normal", skip_serializing_if = "is_normal")]
+    pub range_weight: u16,
     pub range_colour: Colour,
     pub range_offset: f32,
     pub range_gap: f32,
@@ -294,21 +339,26 @@ impl Default for RingLook {
             start: -150.0,
             sweep: 300.0,
             animate: true,
+            speed: RING_SPEED,
             show_value: true,
             value_size: 30.0,
+            value_weight: 400,
             value_colour: Colour::WHITE,
             value_offset: 2.0,
             show_unit: true,
             unit: None,
             unit_size: 22.0,
+            unit_weight: 400,
             unit_colour: Colour::WHITE,
             unit_below: false,
             unit_gap: 5.0,
             title_size: 16.0,
+            title_weight: 400,
             title_colour: Colour::WHITE,
             title_offset: 32.0,
             show_range: true,
             range_size: 14.0,
+            range_weight: 400,
             range_colour: Colour::WHITE,
             range_offset: 67.0,
             range_gap: 80.0,
@@ -368,6 +418,8 @@ pub struct NumberLook {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decimals: Option<u8>,
     pub size: f32,
+    #[serde(default = "normal", skip_serializing_if = "is_normal")]
+    pub weight: u16,
     pub colour: Colour,
     pub unit: bool,
     pub show_value: bool,
@@ -380,6 +432,7 @@ impl Default for NumberLook {
         Self {
             decimals: None,
             size: 16.0,
+            weight: 400,
             colour: Colour::WHITE,
             unit: true,
             show_value: true,
@@ -393,6 +446,8 @@ impl Default for NumberLook {
 #[serde(default, rename_all = "kebab-case")]
 pub struct NameLook {
     pub size: f32,
+    #[serde(default = "normal", skip_serializing_if = "is_normal")]
+    pub weight: u16,
     pub colour: Colour,
     pub across: Align,
     pub down: Align,
@@ -404,6 +459,7 @@ impl Default for NameLook {
     fn default() -> Self {
         Self {
             size: 22.0,
+            weight: 400,
             colour: Colour::WHITE,
             across: Align::Start,
             down: Align::Start,
@@ -470,6 +526,8 @@ pub struct ControlFace {
     pub show_name: bool,
     pub show_value: bool,
     pub size: f32,
+    #[serde(default = "normal", skip_serializing_if = "is_normal")]
+    pub weight: u16,
     pub colour: Colour,
 }
 
@@ -481,6 +539,7 @@ impl Default for ControlFace {
             show_name: true,
             show_value: true,
             size: 14.0,
+            weight: 400,
             colour: Colour::WHITE,
         }
     }
@@ -529,6 +588,9 @@ impl Look {
                 look.minor *= factor as f32;
                 for band in &mut look.bands {
                     band.to = value(f64::from(band.to)) as f32;
+                }
+                for stop in &mut look.stops {
+                    stop.at = value(stop.at);
                 }
             }
             Self::Ring(look) => {
@@ -630,7 +692,7 @@ impl Element {
                 look.statistics_size = within(look.statistics_size, 1.0, BIG, made.statistics_size);
                 look.axis_size = within(look.axis_size, 1.0, BIG, made.axis_size);
                 look.smallest = within64(look.smallest, f64::MIN_POSITIVE, 1e12, made.smallest);
-                look.minutes = look.minutes.clamp(1, 24 * 60);
+                look.minutes = look.minutes.min(24 * 60);
                 look.line_width = within(look.line_width, 0.0, BIG, made.line_width);
                 look.thickness = within(look.thickness, 2.0, FAR, made.thickness);
                 look.border_width = within(look.border_width, 0.0, BIG, made.border_width);
@@ -640,6 +702,7 @@ impl Element {
                 look.major = within(look.major, 0.0, 1e12, made.major);
                 look.minor = within(look.minor, 0.0, 1e12, made.minor);
                 look.bands.retain(|band| band.to.is_finite());
+                look.stops.retain(|stop| stop.at.is_finite());
             }
             Look::Ring(look) => {
                 let made = RingLook::default();
@@ -653,6 +716,7 @@ impl Element {
                 }
                 look.thickness = within(look.thickness, 1.0, FAR, made.thickness);
                 look.start = within(look.start, -360.0, 360.0, made.start);
+                look.speed = within(look.speed, 1.0, 10.0, made.speed);
                 look.sweep = whole_degrees(f64::from(look.sweep), RING_SWEEP, made.sweep);
                 look.value_size = within(look.value_size, 1.0, BIG, made.value_size);
                 look.unit_size = within(look.unit_size, 1.0, BIG, made.unit_size);
@@ -867,7 +931,7 @@ pub struct PagesFile {
 pub const MOST_GRID: f32 = 10_000.0;
 
 impl PagesFile {
-    pub const VERSION: u32 = 1;
+    pub const VERSION: u32 = 2;
 
     pub fn new(pages: Vec<PageDef>, device_starters: BTreeSet<String>) -> Self {
         Self {

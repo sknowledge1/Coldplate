@@ -16,6 +16,7 @@ fn a_shutdown_action_waits_the_alert_delay_after_the_service_starts() {
         handle(
             &mut f,
             Request::SetActions {
+                protocol: PROTOCOL,
                 actions: vec![shutting_down("Always", always)],
             },
         );
@@ -55,6 +56,7 @@ fn after_maintenance_mode_a_shutdown_action_waits_a_minute_whichever_way_the_clo
         handle(
             &mut f,
             Request::SetActions {
+                protocol: PROTOCOL,
                 actions: vec![shutting_down("Too warm", warm)],
             },
         );
@@ -99,6 +101,7 @@ fn a_shutdown_action_does_not_run_on_a_value_never_read_since_the_service_starte
         handle(
             &mut f,
             Request::SetVirtualSensors {
+                protocol: PROTOCOL,
                 sensors: vec![sensor],
             },
         );
@@ -111,7 +114,13 @@ fn a_shutdown_action_does_not_run_on_a_value_never_read_since_the_service_starte
         for action in &mut actions {
             action.delay = delay;
         }
-        handle(&mut f, Request::SetActions { actions });
+        handle(
+            &mut f,
+            Request::SetActions {
+                actions,
+                protocol: PROTOCOL,
+            },
+        );
         for second in 0..40 {
             f.session
                 .sample(1000 + second, None, vec![None; 4], None)
@@ -161,6 +170,7 @@ fn a_profile_switch_from_an_output_writes_only_when_actions_are_on() {
     handle(
         &mut f,
         Request::SetActions {
+            protocol: PROTOCOL,
             actions: vec![switching],
         },
     );
@@ -190,6 +200,7 @@ fn an_output_action_run_by_hand_loads_its_device_profile_only_while_output_actio
     handle(
         &mut f,
         Request::SetActions {
+            protocol: PROTOCOL,
             actions: vec![switching],
         },
     );
@@ -276,6 +287,7 @@ fn a_message_lists_its_data_sources_and_keeps_them_across_a_restart() {
         ),
     ];
     let set = Request::SetActions {
+        protocol: PROTOCOL,
         actions: actions.clone(),
     };
     assert_eq!(handle(&mut f, set).reply, [Event::Done]);
