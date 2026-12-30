@@ -167,6 +167,7 @@ enum Submission {
 struct Entry {
     target: Arc<Target>,
     since: u64,
+    written: bool,
     last: Option<u64>,
     problem: Option<String>,
     skipped: usize,
@@ -275,6 +276,7 @@ impl Automatic {
                 Entry {
                     target,
                     since: time,
+                    written: false,
                     last: None,
                     problem: None,
                     skipped: 0,
@@ -290,9 +292,10 @@ impl Automatic {
             return None;
         }
         entry.last = Some(time);
-        let waits = time
-            .checked_sub(entry.since)
-            .is_some_and(|passed| passed < HEADING_WAIT);
+        let waits = !entry.written
+            && time
+                .checked_sub(entry.since)
+                .is_some_and(|passed| passed < HEADING_WAIT);
         Some((Arc::clone(&entry.target), waits))
     }
 
@@ -389,7 +392,10 @@ impl Automatic {
                                 entry.last = None;
                                 false
                             }
-                            Ok(_) => entry.written(sequence, events),
+                            Ok(_) => {
+                                entry.written = true;
+                                entry.written(sequence, events)
+                            }
                             Err(error) => entry.failed(error, events),
                         };
                     } else if let Err(error) = result {
@@ -560,15 +566,13 @@ fn fields(cells: &[String], rows: &[Row]) -> Option<Vec<Option<f64>>> {
         .collect()
 }
 
-/// Whether an export wrote CSV rows to this file before its type changed.
-fn holds_csv(path: &Path) -> io::Result<bool> {
+/// Whether an export wrote CSV rows to this file before its type changed. A file that cannot be
+/// read is replaced as ever, and a pipe is not opened, because that could stop all exports.
+fn holds_csv(path: &Path) -> bool {
     let mut start = Vec::new();
-    match fs::File::open(path) {
-        Ok(file) => file.take(5).read_to_end(&mut start)?,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
-        Err(error) => return Err(error),
-    };
-    Ok(start == b"time,")
+    fs::metadata(path).is_ok_and(|file| file.is_file())
+        && fs::File::open(path).is_ok_and(|file| file.take(5).read_to_end(&mut start).is_ok())
+        && matches!(start.as_slice(), b"time," | b"time\n")
 }
 
 fn free_name(path: &Path, time: u64) -> PathBuf {
@@ -611,7 +615,7 @@ impl Target {
             if waits && rows.iter().any(missing) {
                 return Ok(Outcome::Waiting);
             }
-            if holds_csv(&path)? {
+            if holds_csv(&path) {
                 fs::rename(&path, free_name(&path, time))?;
             }
         }

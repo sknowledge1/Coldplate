@@ -497,19 +497,47 @@ fn the_first_json_or_xml_waits_ten_seconds_at_most_for_a_missing_device() {
 }
 
 #[test]
-fn csv_rows_are_kept_when_the_export_becomes_json() {
-    let mut f = fixture();
-    let path = csv_of_two_devices(&mut f);
-    f.session.config.exports[0].values = vec!["host/cpu/load".into()];
-    export_seconds(&mut f, 1..=2);
-    let rows = std::fs::read_to_string(&path).unwrap();
-    f.session.automatic = Default::default();
-    f.session.config.exports[0].format = ExportFormat::Json;
-    export_seconds(&mut f, 3..=4);
-    assert!(std::fs::read_to_string(&path).unwrap().starts_with('{'));
-    let kept = f._dir.path().join("values.csv.until-3");
-    assert_eq!(std::fs::read_to_string(kept).unwrap(), rows);
-    assert_eq!(csv_files(&f), 2);
+fn a_sensor_lost_after_the_first_json_does_not_hold_the_next_up() {
+    for format in [ExportFormat::Json, ExportFormat::Xml] {
+        let mut f = fixture();
+        let path = csv_of_two_devices(&mut f);
+        f.session.config.exports[0].format = format;
+        f.session.config.exports[0].values =
+            vec!["host/hwmon/cpu/temp1".into(), "host/cpu/load".into()];
+        let read = || std::fs::read_to_string(&path).unwrap();
+        export_seconds(&mut f, 1001..=1002);
+        assert!(read().contains("1002"));
+        f.session.host_sensors[0].id = "gone".into();
+        export_seconds(&mut f, 1003..=1003);
+        assert!(read().contains("1003"), "{}", read());
+    }
+}
+
+#[test]
+fn csv_rows_are_kept_when_the_export_becomes_json_or_xml() {
+    for (format, values) in [
+        (ExportFormat::Json, vec!["host/cpu/load".into()]),
+        (ExportFormat::Json, vec![]),
+        (ExportFormat::Xml, vec![]),
+    ] {
+        let mut f = fixture();
+        let path = csv_of_two_devices(&mut f);
+        f.session.config.exports[0].values = values;
+        export_seconds(&mut f, 1..=2);
+        let rows = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(rows.lines().count(), 3);
+        f.session.automatic = Default::default();
+        f.session.config.exports[0].format = format;
+        export_seconds(&mut f, 3..=4);
+        assert!(
+            std::fs::read_to_string(&path)
+                .unwrap()
+                .starts_with(['{', '<'])
+        );
+        let kept = f._dir.path().join("values.csv.until-3");
+        assert_eq!(std::fs::read_to_string(kept).unwrap(), rows);
+        assert_eq!(csv_files(&f), 2);
+    }
 }
 
 #[test]
