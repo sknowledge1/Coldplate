@@ -414,20 +414,102 @@ fn a_new_csv_export_waits_ten_seconds_for_a_missing_device() {
     assert_eq!(text, "time,octo/sensor1,CPU load (%)\n11,,40\n12,,40\n");
     connect_again(&mut f);
     export_seconds(&mut f, 13..=13);
+    // The IDs stay in the first file. The real names begin another, once.
+    assert_eq!(csv_files(&f), 2);
+    let kept = f._dir.path().join("values.csv.until-13");
+    assert_eq!(std::fs::read_to_string(kept).unwrap(), text);
+    f.session.disconnected();
+    f.session.automatic = Default::default();
+    export_seconds(&mut f, 14..=15);
     assert_eq!(std::fs::read_to_string(&path).unwrap().lines().count(), 4);
-    assert_eq!(csv_files(&f), 1);
+    assert_eq!(csv_files(&f), 2);
 
     std::fs::remove_file(&path).unwrap();
     f.session.disconnected();
     f.session.automatic = Default::default();
-    export_seconds(&mut f, 14..=15);
+    export_seconds(&mut f, 16..=17);
     connect_again(&mut f);
     // Also with a long interval the first row comes as soon as the device is there.
     f.session.config.exports[0].interval = 60;
-    export_seconds(&mut f, 16..=17);
+    export_seconds(&mut f, 18..=19);
     let text = std::fs::read_to_string(&path).unwrap();
     assert_eq!(text.lines().count(), 2, "{text}");
-    assert!(text.lines().nth(1).unwrap().starts_with("16,"));
+    assert!(text.lines().nth(1).unwrap().starts_with("18,"));
+}
+
+#[test]
+fn a_sensor_that_came_late_never_mixes_two_units_in_one_csv_column() {
+    let mut f = fixture();
+    let path = csv_of_two_devices(&mut f);
+    f.session.config.exports[0].values = vec!["host/hwmon/cpu/temp1".into()];
+    let all = f.session.host_sensors.clone();
+    f.session.host_sensors[0].id = "gone".into();
+    export_seconds(&mut f, 1..=11);
+    let read = || std::fs::read_to_string(&path).unwrap();
+    assert_eq!(read(), "time,host/hwmon/cpu/temp1\n11,\n");
+    f.session.host_sensors = all;
+    export_seconds(&mut f, 12..=12);
+    assert!(read().contains("°C)") && read().ends_with("\n12,40\n"));
+    // The unit changes while the service is off.
+    f.session.automatic = Default::default();
+    f.session.host_sensors[0].unit = Unit::Percent;
+    export_seconds(&mut f, 13..=13);
+    assert!(read().contains("(%)") && !read().contains("°C"));
+    assert_eq!(read().lines().count(), 2);
+    assert_eq!(csv_files(&f), 3);
+}
+
+#[test]
+fn a_changed_choice_is_written_at_once_and_replaces_no_older_csv() {
+    let mut f = fixture();
+    let path = csv_of_two_devices(&mut f);
+    f.session.config.exports[0].values = vec!["host/cpu/load".into()];
+    export_seconds(&mut f, 1..=1);
+    let older = f._dir.path().join("values.csv.until-2");
+    std::fs::write(&older, "older").unwrap();
+    f.session.automatic = Default::default();
+    f.session.config.exports[0].values.push("host/gone".into());
+    export_seconds(&mut f, 2..=3);
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(text, "time,CPU load (%),host/gone\n2,40,\n3,40,\n");
+    assert_eq!(std::fs::read_to_string(older).unwrap(), "older");
+    assert!(f._dir.path().join("values.csv.until-2-2").exists());
+}
+
+#[test]
+fn a_held_software_sensor_value_goes_only_under_its_own_unit() {
+    let mut f = fixture();
+    let path = csv_of_two_devices(&mut f);
+    f.session.config.exports[0].values = vec!["octo/soft1".into()];
+    f.session.config.software_sensors[0] = Some("hwmon/gone".into());
+    let read = || std::fs::read_to_string(&path).unwrap();
+    let mut second = 0;
+    let mut held = |f: &mut Fixture, value: i16, code: u8| {
+        second += 1;
+        let mut report = later(&status_report(), second, None);
+        report[0x45..0x47].copy_from_slice(&value.to_be_bytes());
+        report[0x65] = code;
+        sample_report(f, u64::from(second), &report);
+        while f.session.automatic.busy() {
+            f.session.automatic.completed(&f.session.events);
+            std::thread::yield_now();
+        }
+    };
+    let name = SoftwareSensor::from_number(1).unwrap();
+    let names = &f.session.device.as_ref().unwrap().names;
+    let name = names.get(NameSlot::SoftwareSensor(name));
+
+    std::fs::write(&path, format!("time,{name} (%)\n0,25\n")).unwrap();
+    held(&mut f, 3500, 3);
+    held(&mut f, 7500, 5);
+    assert_eq!(read(), format!("time,{name} (%)\n0,25\n1,\n2,75\n"));
+    assert_eq!(csv_files(&f), 1);
+
+    std::fs::write(&path, "time,Pump (%)\n0,25\n").unwrap();
+    held(&mut f, 3500, 3);
+    held(&mut f, 7500, 5);
+    assert_eq!(read(), format!("time,{name} (°C)\n3,35\n4,\n"));
+    assert_eq!(csv_files(&f), 2);
 }
 
 #[test]

@@ -200,5 +200,5 @@ serial numbers.
 
 Units stay as measured. The service creates subfolders only under
 `exports`. Changed headings move old CSVs aside, missing devices
-do not. Crashes and full queues lose writes. Check Exports and the event log. If exports share
-a file, only the last writes.
+do not. Crashes and full queues lose writes. Check Exports and the event log.
+If exports share a file, only the last writes.

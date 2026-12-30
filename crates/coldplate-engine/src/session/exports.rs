@@ -13,7 +13,7 @@ use crate::events::EventLog;
 use crate::storage::{self, Queue};
 use crate::threads;
 
-/// How long a new CSV file waits after the start for sensors whose device is still missing.
+/// How long the first CSV file of an export waits for sensors whose device is still missing.
 const HEADING_WAIT: u64 = 10;
 
 /// The names and units of the sensors that are there.
@@ -22,8 +22,19 @@ pub(super) type Labels = HashMap<String, Label>;
 pub(super) struct Label {
     pub name: String,
     pub unit: &'static str,
-    /// False while the sensor that gives the unit is missing.
-    pub complete: bool,
+    pub column: Column,
+}
+
+/// What is known about a sensor's CSV column.
+#[derive(Clone)]
+pub(super) enum Column {
+    Known(String),
+    /// Nothing feeds this software sensor now. The OCTO may still hold a value in a unit of its own.
+    Unfed {
+        name: String,
+        held: Option<String>,
+    },
+    Missing,
 }
 
 struct Row {
@@ -31,7 +42,7 @@ struct Row {
     name: String,
     value: Option<f64>,
     unit: &'static str,
-    known: bool,
+    column: Column,
 }
 
 pub(super) struct Snapshot {
@@ -58,7 +69,7 @@ impl Snapshot {
                     name: label.map_or(id, |label| &label.name).clone(),
                     value: read(id),
                     unit: label.map_or("", |label| label.unit),
-                    known: label.is_some_and(|label| label.complete),
+                    column: label.map_or(Column::Missing, |label| label.column.clone()),
                 }
             })
             .collect();
@@ -77,7 +88,7 @@ impl Snapshot {
             + self
                 .rows
                 .iter()
-                .map(|row| row.id.capacity() + row.name.capacity())
+                .map(|row| row.id.capacity() + row.name.capacity() + row.column.capacity())
                 .sum::<usize>()
     }
 }
@@ -460,13 +471,47 @@ fn xml_text(text: &str) -> String {
         .replace('"', "&quot;")
 }
 
+impl Column {
+    fn capacity(&self) -> usize {
+        match self {
+            Self::Known(column) => column.capacity(),
+            Self::Unfed { name, held } => {
+                name.capacity() + held.as_ref().map_or(0, String::capacity)
+            }
+            Self::Missing => 0,
+        }
+    }
+
+    fn text(&self) -> Option<&str> {
+        match self {
+            Self::Known(column) => Some(column),
+            Self::Unfed { held, .. } => held.as_deref(),
+            Self::Missing => None,
+        }
+    }
+
+    fn is(&self, cell: &str, used: &HashSet<String>) -> bool {
+        self.text()
+            .is_some_and(|column| cell == logfile::unique_column(column, used))
+    }
+}
+
 impl Row {
-    /// A missing sensor goes under its ID, which `same_columns` still knows when it is back.
-    fn column(&self) -> String {
-        if self.known {
-            logfile::csv_column(&self.name, self.unit)
-        } else {
-            self.id.clone()
+    /// A sensor without a known unit goes under its ID until its real name begins a new file.
+    fn heading(&self) -> &str {
+        self.column.text().unwrap_or(&self.id)
+    }
+
+    fn goes_under(&self, cell: &str, used: &HashSet<String>) -> bool {
+        match &self.column {
+            Column::Known(_) => self.column.is(cell, used),
+            Column::Unfed { name, held } => {
+                (held.is_none() && cell == self.id)
+                    || cell.strip_prefix(name.as_str()).is_some_and(|rest| {
+                        rest.is_empty() || rest.starts_with(" (") || rest.starts_with(" #")
+                    })
+            }
+            Column::Missing => true,
         }
     }
 }
@@ -495,22 +540,38 @@ fn heading_cells(line: &str) -> Vec<String> {
     cells
 }
 
-/// Whether a CSV file belongs to these sensors. One that is missing now counts as unchanged:
-/// it only gets empty fields, and its name is compared once it is back.
-fn same_columns(cells: &[String], rows: &[Row]) -> bool {
-    let Some((time, cells)) = cells.split_first() else {
-        return false;
-    };
+/// The fields of these sensors for a CSV file with this heading, or none if it is another
+/// heading. A missing sensor counts as unchanged. A value never goes under another name or unit.
+fn fields(cells: &[String], rows: &[Row]) -> Option<Vec<Option<f64>>> {
+    let (time, cells) = cells.split_first()?;
+    if time != "time" || cells.len() != rows.len() {
+        return None;
+    }
     let mut used = HashSet::from([time.clone()]);
-    time == "time"
-        && cells.len() == rows.len()
-        && cells.iter().zip(rows).all(|(cell, row)| {
-            let same = !row.known
-                || *cell == row.id
-                || *cell == logfile::unique_column(&row.column(), &used);
+    cells
+        .iter()
+        .zip(rows)
+        .map(|(cell, row)| {
+            let same = row.goes_under(cell, &used);
+            let value = row.value.filter(|_| row.column.is(cell, &used));
             used.insert(cell.clone());
-            same
+            same.then_some(value)
         })
+        .collect()
+}
+
+fn free_name(path: &Path, time: u64) -> PathBuf {
+    (1u32..)
+        .map(|n| {
+            let mut kept = path.as_os_str().to_owned();
+            kept.push(format!(".until-{time}"));
+            if n > 1 {
+                kept.push(format!("-{n}"));
+            }
+            PathBuf::from(kept)
+        })
+        .find(|kept| fs::symlink_metadata(kept).is_err())
+        .unwrap_or_else(|| path.to_path_buf())
 }
 
 impl Target {
@@ -579,13 +640,6 @@ impl Target {
                 text
             }
             ExportFormat::Csv => {
-                let mut row = time.to_string();
-                for column in &rows {
-                    row.push(',');
-                    if let Some(value) = column.value {
-                        row.push_str(&value.to_string());
-                    }
-                }
                 use std::io::BufRead as _;
                 let mut first = String::new();
                 match fs::File::open(&path) {
@@ -596,26 +650,36 @@ impl Target {
                     Err(error) => return Err(error),
                 }
                 let first = first.trim_end_matches(['\r', '\n']);
-                let goes_on = same_columns(&heading_cells(first), &rows);
-                if !goes_on && waits && rows.iter().any(|row| !row.known) {
+                let old = fields(&heading_cells(first), &rows);
+                if waits && first.is_empty() && rows.iter().any(|row| row.column.text().is_none()) {
                     return Ok(Outcome::Waiting);
                 }
-                if !goes_on && !first.is_empty() {
-                    let mut kept = path.as_os_str().to_owned();
-                    kept.push(format!(".until-{time}"));
-                    fs::rename(&path, kept)?;
+                if old.is_none() && !first.is_empty() {
+                    fs::rename(&path, free_name(&path, time))?;
                 }
                 let mut file = fs::OpenOptions::new()
                     .create(true)
                     .append(true)
                     .open(&path)?;
-                if !goes_on {
+                let values = if let Some(values) = old {
+                    values
+                } else {
                     let mut heading = String::from("time");
-                    for name in logfile::unique_columns(rows.iter().map(Row::column)) {
+                    for name in logfile::unique_columns(rows.iter().map(Row::heading)) {
                         heading.push(',');
                         heading.push_str(&quoted(&name));
                     }
                     writeln!(file, "{heading}")?;
+                    rows.iter()
+                        .map(|row| row.value.filter(|_| row.column.text().is_some()))
+                        .collect()
+                };
+                let mut row = time.to_string();
+                for value in values {
+                    row.push(',');
+                    if let Some(value) = value {
+                        row.push_str(&value.to_string());
+                    }
                 }
                 writeln!(file, "{row}")?;
                 file.sync_data()?;
