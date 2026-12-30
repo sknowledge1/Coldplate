@@ -1268,6 +1268,8 @@ pub struct Sample {
     pub octo_save_pending: bool,
     pub time: u64,
     pub report: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub units: Vec<(usize, Unit)>,
     pub host: Vec<Option<i64>>,
 }
 

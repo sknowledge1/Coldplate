@@ -14,8 +14,8 @@ KIB_PER_GIB = 1024 * 1024
 WINDOW = {"coldplate-ui", "coldplate-views"}
 WINDOW_GIB = 8
 OTHER_GIB = 4
-RESERVE_GIB = 6
-MOST_BUILDS = 4
+RESERVE_GIB = 2
+MOST_BUILDS = 6
 NO_BUILD = {"about", "deny", "fetch", "metadata", "tree", "update"}
 SMALL = NO_BUILD | {"fuzz"}
 CHECKED = {"b", "build", "c", "check", "clippy"}
@@ -399,19 +399,20 @@ def self_test():
     if samples != 1.5:
         raise SystemExit("idle CPU calculation failed")
     for ram, idle, cpus, cost, held, used, expected in [
-        (13, 16, 16, 8, [], 0, False),
-        (14, 16, 16, 8, [], 0, True),
-        (10, 16, 16, 4, [], 0, True),
-        (20, 16, 16, 8, [8], 0, False),
-        (22, 16, 16, 8, [8], 0, True),
-        (14, 16, 16, 8, [8], 8, True),
-        (14, 16, 16, 8, [8], 11, True),
-        (14, 16, 16, 4, [8, 4], 8, True),
-        (13, 16, 16, 4, [8, 4], 8, False),
+        (5, 16, 16, 4, [], 0, False),
+        (6, 16, 16, 4, [], 0, True),
+        (9, 16, 16, 8, [], 0, False),
+        (10, 16, 16, 8, [], 0, True),
+        (17, 16, 16, 8, [8], 0, False),
+        (18, 16, 16, 8, [8], 0, True),
+        (10, 16, 16, 8, [8], 8, True),
+        (10, 16, 16, 8, [8], 11, True),
+        (10, 16, 16, 4, [8, 4], 8, True),
+        (9, 16, 16, 4, [8, 4], 8, False),
         (32, 1, 16, 4, [], 0, False),
         (32, 0.9, 1, 4, [], 0, True),
     ]:
-        if fits(ram - max(0, sum(held) - used), idle, cpus, 6, cost) != expected:
+        if fits(ram - max(0, sum(held) - used), idle, cpus, RESERVE_GIB, cost) != expected:
             raise SystemExit(f"wrong admission for {cost} GiB with {ram} GiB, {idle} idle CPUs, {held} held, {used} used")
     for line, expected in [
         ("cargo build", True),
@@ -468,15 +469,15 @@ def self_test():
             if {path.name: path.read_text() for path in folder.iterdir()} != {"emptied": "result", "removed": "result"}:
                 raise SystemExit(f"a check for a finished build changed the {folder.name} folder")
 
-        def take(cost=1, maximum=4, admit=lambda held, ahead: True, ticket=None):
+        def take(cost=1, maximum=MOST_BUILDS, admit=lambda held, ahead: True, ticket=None):
             slot, held, _ = try_slot(directory, cost, maximum, admit, ticket)
             return slot and stack.enter_context(slot), sorted(held)
 
-        slots = [take(cost)[0] for cost in (8, 4, 4, 4)]
-        if take() != (None, [4, 4, 4, 8]):
+        slots = [take(cost)[0] for cost in (8, 4, 4, 4, 4, 4)]
+        if take() != (None, [4, 4, 4, 4, 4, 8]):
             raise SystemExit("overbooked slots or lost their costs")
-        slots[0].close()
-        slots[1].close()
+        for slot in slots[:-2]:
+            slot.close()
         if take(maximum=2)[0] is not None:
             raise SystemExit("lost a running build when capacity shrank")
         if take(admit=lambda held, ahead: held != [4, 4])[0] is not None:
