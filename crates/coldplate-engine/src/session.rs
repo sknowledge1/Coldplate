@@ -61,9 +61,9 @@ pub use asks::{Ask, Asked};
 
 pub const EXPORT_THREAD: &str = "coldplate-export";
 pub const LOG_READ_THREAD: &str = "coldplate-log-read";
-const MOST_VALUES: usize = 256;
-const MOST_OF_A_KIND: usize = 64;
-const MOST_NAME_LEN: usize = 60;
+pub const MOST_VALUES: usize = 256;
+pub const MOST_OF_A_KIND: usize = 64;
+pub const MOST_NAME_LEN: usize = 60;
 const MOST_CONTROLS: usize = 16;
 const MOST_DEEDS: usize = 16;
 const SHUTDOWN_GUARD: u64 = 600;
