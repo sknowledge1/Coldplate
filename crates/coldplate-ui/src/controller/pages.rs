@@ -3695,6 +3695,7 @@ impl Controller {
                         Cap::Flat => 1,
                         Cap::Triangle => 2,
                     },
+                    known: value.is_some(),
                     animate: look.animate,
                     glide: ((6.0 - look.speed.clamp(1.0, 5.0)) * WHOLE_SWING) as i64,
                     value_weight: i32::from(look.value_weight),
