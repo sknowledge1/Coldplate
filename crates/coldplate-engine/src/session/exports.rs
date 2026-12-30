@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
-use std::io::{self, Write as _};
+use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
@@ -13,7 +13,7 @@ use crate::events::EventLog;
 use crate::storage::{self, Queue};
 use crate::threads;
 
-/// How long the first CSV file of an export waits for sensors whose device is still missing.
+/// How long the first write of an export waits for sensors that are still missing.
 const HEADING_WAIT: u64 = 10;
 
 /// The names and units of the sensors that are there.
@@ -112,7 +112,7 @@ enum Job {
 
 enum Outcome {
     Written,
-    /// Nothing was written, because the names for a new file are not all known yet.
+    /// Nothing was written yet, because a sensor is still missing.
     Waiting,
     Flushed(Instant),
 }
@@ -560,6 +560,17 @@ fn fields(cells: &[String], rows: &[Row]) -> Option<Vec<Option<f64>>> {
         .collect()
 }
 
+/// Whether an export wrote CSV rows to this file before its type changed.
+fn holds_csv(path: &Path) -> io::Result<bool> {
+    let mut start = Vec::new();
+    match fs::File::open(path) {
+        Ok(file) => file.take(5).read_to_end(&mut start)?,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    Ok(start == b"time,")
+}
+
 fn free_name(path: &Path, time: u64) -> PathBuf {
     (1u32..)
         .map(|n| {
@@ -595,6 +606,15 @@ impl Target {
         } else {
             crate::portal::outside(path)
         };
+        if self.format != ExportFormat::Csv {
+            let missing = |row: &Row| row.value.is_none() || row.column.text().is_none();
+            if waits && rows.iter().any(missing) {
+                return Ok(Outcome::Waiting);
+            }
+            if holds_csv(&path)? {
+                fs::rename(&path, free_name(&path, time))?;
+            }
+        }
         let quoted = |field: &str| {
             if field.contains([',', '"', '\n']) {
                 format!("\"{}\"", field.replace('"', "\"\""))
