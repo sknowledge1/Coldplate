@@ -1,5 +1,7 @@
 use coldplate_ipc::Finish;
 
+mod more;
+
 const ICONS: [(&str, &str); 28] = [
     (
         "check-circle",
@@ -115,16 +117,129 @@ const ICONS: [(&str, &str); 28] = [
     ),
 ];
 
+/// As the window offers them, in groups.
+pub const GROUPS: [&[&str]; 5] = [
+    &[
+        "slider",
+        "fan",
+        "wind-power",
+        "pump",
+        "cyclone",
+        "gauge",
+        "opacity",
+        "lightbulb",
+        "show-chart",
+        "bar-chart",
+        "ssid-chart",
+        "pressure",
+        "notifications-active",
+        "account-tree",
+        "keyboard",
+        "apps",
+        "switch-on",
+        "settings",
+        "dashboard",
+        "monitor",
+        "route",
+        "electrical-services",
+        "sync",
+        "info",
+        "cable",
+        "layers",
+        "warning",
+        "monitor-heart",
+        "propane-tank",
+        "power",
+        "radio-button-checked",
+        "adjust",
+        "album",
+        "av-timer",
+        "pin",
+        "timelapse",
+        "speed",
+        "thermometer",
+        "drop",
+        "flow",
+        "flame",
+        "snowflake",
+        "sun",
+        "air",
+        "thermostat",
+        "controller",
+        "bell",
+        "switch-off",
+    ],
+    &[
+        "folder",
+        "home",
+        "arrow-circle-up",
+        "arrow-circle-down",
+        "arrow-circle-left",
+        "arrow-circle-right",
+        "article",
+        "person",
+        "star",
+        "anchor",
+        "bolt",
+        "dot",
+        "panorama-fish-eye",
+        "change-history",
+        "crop-square",
+        "chat",
+        "touch-app",
+        "help",
+        "delete",
+        "link",
+        "picture",
+        "check-circle",
+        "moon",
+        "leaf",
+    ],
+    &[
+        "swap-vert",
+        "exposure",
+        "compress",
+        "vertical-align-top",
+        "vertical-align-bottom",
+        "expand",
+        "check-box",
+        "indeterminate-check-box",
+        "add-box",
+        "edit",
+        "plus",
+        "minus",
+        "reset",
+    ],
+    &["gamepad", "videogame-asset", "casino", "extension"],
+    &[
+        "letter-a",
+        "number-0",
+        "number-1",
+        "number-2",
+        "number-3",
+        "number-4",
+        "number-5",
+        "number-6",
+        "number-7",
+        "number-8",
+        "number-9",
+        "number-10",
+    ],
+];
+
+fn all() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
+    ICONS.iter().chain(&more::MORE)
+}
+
 pub fn commands(name: &str) -> &'static str {
-    ICONS
-        .iter()
+    all()
         .find(|(known, _)| *known == name)
         .or_else(|| ICONS.iter().find(|(known, _)| *known == "dot"))
         .map_or("", |(_, commands)| commands)
 }
 
 pub fn names() -> impl Iterator<Item = &'static str> {
-    ICONS.iter().map(|(name, _)| *name)
+    GROUPS.into_iter().flatten().copied()
 }
 
 macro_rules! art {
@@ -165,4 +280,23 @@ pub fn pixels(finish: Finish) -> Option<(u32, u32, Vec<u8>)> {
     }
     pixels.truncate(info.buffer_size());
     Some((info.width, info.height, pixels))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_icon_stands_in_one_group_and_can_be_drawn() {
+        let mut offered: Vec<&str> = names().collect();
+        let mut drawn: Vec<&str> = all().map(|(name, _)| *name).collect();
+        offered.sort_unstable();
+        drawn.sort_unstable();
+        assert_eq!(offered, drawn);
+        drawn.dedup();
+        assert_eq!(offered.len(), drawn.len());
+        for name in names() {
+            assert!(!crate::tray::icon_picture(name, 0).is_empty(), "{name}");
+        }
+    }
 }

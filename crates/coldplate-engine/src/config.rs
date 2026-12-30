@@ -526,6 +526,7 @@ impl Automation {
                     ],
                 },
                 action: old.action,
+                message: String::new(),
                 category: Default::default(),
                 delay: old.seconds,
                 limit: 0,

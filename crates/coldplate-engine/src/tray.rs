@@ -229,7 +229,7 @@ fn disc(colour: u32) -> Vec<u8> {
     png_file(&pixels)
 }
 
-fn icon_picture(name: &str, colour: u32) -> Vec<u8> {
+pub(crate) fn icon_picture(name: &str, colour: u32) -> Vec<u8> {
     if name.is_empty() {
         return Vec::new();
     }

@@ -593,6 +593,7 @@ fn the_rules_act_after_the_output_actions_of_the_same_sample() {
     handle(
         &mut f,
         Request::SetInputs {
+            protocol: PROTOCOL,
             inputs: vec![boost()],
         },
     );
