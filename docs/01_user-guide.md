@@ -122,8 +122,8 @@ starts is fine. Use one account. The service, and others in your account, keep
 running after logout. Opening programs and sharing an X11 screen may fail.
 
 Turn it off with **Remove Startup** before you change packages or move the
-AppImage, then restart. Turn login start back on if you want it. If setup was
-interrupted, turn it off and try again.
+AppImage, then restart. Turn login start back on if you want it. After
+interrupted setup, turn it off and try again.
 
 **By hand**, set up the [unit](#the-systemd-unit) and group access:
 
@@ -203,12 +203,12 @@ submit it. Check it first.
 ### OCTO
 
 - A follower takes its leader's output and ignores its own limits and override.
-  Following copies the limits, except onto a pump.
-- Another source for a software sensor drops multiplier and offset. A fan or pump
-  following it reacts at once, with no question.
+  Choosing **Follow** in the window or browser copies limits, even onto a pump.
+- Another source for a software sensor drops multiplier and offset. Fans and pumps
+  following it react at once, without asking.
 - After the OCTO starts, a curve counts as 0 % until its source reaches the
   startup temperature. An output can draw up to 25 W.
-- On a power preset an override's input offset changes the output.
+- On a power preset an override's input offset also changes the output.
 - A profile holds calibration, alarms and signal output too.
 - Only **Save Device Settings Into This Profile** and copying fans to profiles
   change stored ones. Loading replaces unsaved changes, **Undo** restores them.
@@ -216,14 +216,14 @@ submit it. Check it first.
   pumps. The event log names them. Check for lower power before copying fans
   to profiles. The speed alarm switch stays separate.
 - On firmware 1020 the OCTO's own flow and the Linux reading differ by a factor
-  of ten. Which is right is not confirmed. Compare with a known flow before
+  of ten. Which is right is unconfirmed. Compare with a known flow before
   setting an alarm.
 - **Share Screen** needs PipeWire and the portal on Wayland, for one monitor. X11
   shares the desktop. Closing the window keeps sharing.
 
 ### Other devices
 
-Read [the notes on your device](devices/guide.md) before changing it.
+Read your [device's notes](devices/guide.md) before changing it.
 
 - **aquaero raw outputs** and **aquastream ULTIMATE** torque and output have
   unconfirmed units. The aquaero outputs' physical order and relay polarity are
