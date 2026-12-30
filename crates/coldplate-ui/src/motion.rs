@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -62,8 +62,65 @@ fn install_glide(window: &AppWindow) {
     });
 }
 
+fn until_the_next(seconds: bool) -> (i64, Duration) {
+    let now = chrono::Utc::now().timestamp_millis();
+    let unit = if seconds { 1_000 } else { 60_000 };
+    let left = unit - now.rem_euclid(unit);
+    (
+        now.div_euclid(unit),
+        Duration::from_millis(left.unsigned_abs() + 2),
+    )
+}
+
+fn clock(window: &AppWindow, seconds: bool) -> impl Fn() + use<> {
+    let weak = window.as_weak();
+    let timer = Timer::default();
+    let told = Rc::new(Cell::new(i64::MIN));
+    move || {
+        if timer.running() {
+            return;
+        }
+        let (now, left) = until_the_next(seconds);
+        let wait = if told.get() == now {
+            left
+        } else {
+            Duration::ZERO
+        };
+        let weak = weak.clone();
+        let told = Rc::clone(&told);
+        timer.start(TimerMode::SingleShot, wait, move || {
+            told.set(until_the_next(seconds).0);
+            if let Some(window) = weak.upgrade() {
+                let pages = window.global::<Pages>();
+                pages.invoke_clock_ticked(seconds);
+                if seconds {
+                    pages.set_second_beats(pages.get_second_beats().wrapping_add(1));
+                } else {
+                    pages.set_minute_beats(pages.get_minute_beats().wrapping_add(1));
+                }
+            }
+        });
+    }
+}
+
+fn install_clocks(window: &AppWindow) {
+    let by_second = clock(window, true);
+    let by_minute = clock(window, false);
+    window
+        .global::<Pages>()
+        .on_clock_words(move |words, seconds, _| {
+            if seconds {
+                by_second();
+            } else {
+                by_minute();
+            }
+            words
+        });
+}
+
 pub fn install(window: &AppWindow) {
     install_glide(window);
+    install_clocks(window);
     let pages = window.global::<Pages>();
     let shown = follow(BLINK, window, |pages| {
         pages.set_blink_beats(pages.get_blink_beats().wrapping_add(1));

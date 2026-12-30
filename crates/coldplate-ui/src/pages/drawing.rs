@@ -141,6 +141,7 @@ pub enum Part {
     Name,
     Number { decimals: Option<u8> },
     Unit,
+    Time { utc: bool, format: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -404,9 +405,25 @@ impl Node {
                 .into_iter()
                 .flatten()
                 .any(|paint| matches!(paint, Paint::ByValue { .. }))
-            || matches!(&self.kind, Kind::Text(text) if text.parts.iter().any(|part| !matches!(part, Part::Words(_)))
+            || matches!(&self.kind, Kind::Text(text) if text.parts.iter().any(|part| !matches!(part, Part::Words(_) | Part::Time { .. }))
                 || matches!(text.colour, Some(Paint::ByValue { .. })));
         own || self.children.iter().any(Self::uses_value)
+    }
+
+    pub fn times(&self) -> Vec<&Part> {
+        let mut found = Vec::new();
+        self.collect_times(&mut found);
+        found
+    }
+
+    fn collect_times<'a>(&'a self, found: &mut Vec<&'a Part>) {
+        if let Kind::Text(text) = &self.kind {
+            let times = text.parts.iter();
+            found.extend(times.filter(|part| matches!(part, Part::Time { .. })));
+        }
+        for child in &self.children {
+            child.collect_times(found);
+        }
     }
 }
 
@@ -417,6 +434,7 @@ pub struct Bound<'a> {
     pub unit: &'a str,
     pub decimals: usize,
     pub language: usize,
+    pub times: &'a [(&'a Part, String)],
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -494,6 +512,10 @@ pub fn text_of(text: &Text, bound: &Bound) -> String {
                 None => out.push_str("- - -"),
             },
             Part::Unit => out.push_str(bound.unit),
+            Part::Time { .. } => {
+                let now = bound.times.iter().find(|(time, _)| *time == part);
+                out.push_str(now.map_or("", |(_, words)| words.as_str()));
+            }
         }
     }
     out

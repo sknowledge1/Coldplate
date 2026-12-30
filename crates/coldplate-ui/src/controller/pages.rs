@@ -28,6 +28,7 @@ use super::props::{
 };
 use super::{Awaiting, Controller, sync, sync_props};
 use crate::chart;
+use crate::date_format::{date_text, shows_seconds};
 use crate::pages::drawing::{
     self, Align, Bound, Brush, Kind as NodeKind, Motion, Node, Paint, Part, Shape,
 };
@@ -44,7 +45,7 @@ use crate::pages::palette::Colour;
 use crate::pages::render::{self, FAN_MARGINS, FAN_PLOT, FanCard, Shown, likely_width};
 use crate::pages::ring::{self, Cap, Stop};
 use crate::pages::{icons, page_import};
-use crate::region::{clock_text, day_halves, short_clock_text};
+use crate::region::{DateWords, clock_text, day_halves, short_clock_text};
 use crate::{AxisTick, PageElement, PageInfo, Pages, Prim, PropRow, RingFace, RingStretch, Swatch};
 
 mod edit;
@@ -679,6 +680,17 @@ impl PagesState {
         }
         row
     }
+}
+
+fn beat_of(node: &Node) -> Option<bool> {
+    let words = DateWords::of_the_region();
+    node.times()
+        .into_iter()
+        .filter_map(|part| match part {
+            Part::Time { format, .. } => Some(shows_seconds(format, words)),
+            _ => None,
+        })
+        .max()
 }
 
 const MOST_MINUTES: f64 = 60.0;
@@ -3469,6 +3481,25 @@ impl Controller {
         }
     }
 
+    pub fn refresh_clocks(&mut self, seconds: bool) {
+        let now = chrono::Local::now();
+        let current = self.current_page();
+        for index in 0..self.pages.element_model.row_count() {
+            let elements = self.pages.pages.get(current).map(|page| &page.elements);
+            let Some(element) = elements.and_then(|elements| elements.get(index)) else {
+                return;
+            };
+            let beat = match &self.shown_element(element).look {
+                Look::Drawing { node, .. } => beat_of(node),
+                _ => None,
+            };
+            if beat == Some(seconds) {
+                let row = self.draw_row(index, &now);
+                self.pages.element_model.set_row_data(index, row);
+            }
+        }
+    }
+
     pub(super) fn refresh_elements(&mut self) {
         let current = self.current_page();
         let count = self.pages.pages[current].elements.len();
@@ -3920,7 +3951,25 @@ impl Controller {
                 drawn.prims = self.log_chart_prims(chart, w, h, *background);
             }
             Look::Drawing { node, .. } => {
+                let words = DateWords::of_the_region();
+                let mut times = Vec::new();
+                for time in node.times() {
+                    if let Part::Time { utc, format } = time {
+                        let shown = if *utc {
+                            date_text(format, &now.to_utc(), true, words)
+                        } else {
+                            date_text(format, now, false, words)
+                        };
+                        times.push((time, shown));
+                    }
+                }
+                drawn.row.clock = match beat_of(node) {
+                    Some(true) => 2,
+                    Some(false) => 1,
+                    None => 0,
+                };
                 let bound = Bound {
+                    times: &times,
                     name,
                     value: reading,
                     unit,

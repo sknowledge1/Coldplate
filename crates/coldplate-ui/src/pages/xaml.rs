@@ -85,6 +85,56 @@ fn resource(text: &str) -> Option<&str> {
     Some(name.trim())
 }
 
+fn clock(path: &str) -> Option<bool> {
+    match path {
+        "TimeNow" => Some(false),
+        "TimeUtcNow" => Some(true),
+        _ => None,
+    }
+}
+
+fn binding_path(binding: &str) -> &str {
+    binding_part(binding, "Path").unwrap_or_else(|| {
+        let inner = binding.trim_start_matches('{').trim_start();
+        let first = inner.strip_prefix("Binding").unwrap_or("");
+        first.split([',', '}']).next().unwrap_or("").trim()
+    })
+}
+
+fn time_parts(utc: bool, format: Option<&str>) -> Vec<Part> {
+    let format = format.unwrap_or("").trim();
+    let format = format
+        .strip_prefix('\'')
+        .and_then(|rest| rest.strip_suffix('\''))
+        .unwrap_or(format);
+    let format = format.strip_prefix("{}").unwrap_or(format);
+    let time = |format: &str| Part::Time {
+        utc,
+        format: format.to_string(),
+    };
+    let held = format.split_once("{0").and_then(|(before, rest)| {
+        let (inner, after) = rest.split_once('}')?;
+        Some((
+            before,
+            inner.split_once(':').map_or("", |(_, inner)| inner),
+            after,
+        ))
+    });
+    let Some((before, inner, after)) = held else {
+        return vec![time(format)];
+    };
+    let words = |text: &str| Part::Words(vec![text.to_string()]);
+    let mut parts = Vec::new();
+    if !before.is_empty() {
+        parts.push(words(before));
+    }
+    parts.push(time(inner));
+    if !after.is_empty() {
+        parts.push(words(after));
+    }
+    parts
+}
+
 fn binding_part<'a>(binding: &'a str, key: &str) -> Option<&'a str> {
     let mut depth = 0;
     let mut start = None;
@@ -107,9 +157,20 @@ fn binding_part<'a>(binding: &'a str, key: &str) -> Option<&'a str> {
         index += 1;
     }
     let start = start?;
+    let quoted = binding[start..].trim_start();
+    if let Some(inner) = quoted.strip_prefix('\'')
+        && let Some(end) = inner.find('\'')
+    {
+        return Some(&quoted[..end + 2]);
+    }
     let mut depth = 0;
+    let mut plain = false;
     for (offset, byte) in binding[start..].bytes().enumerate() {
+        if std::mem::take(&mut plain) {
+            continue;
+        }
         match byte {
+            b'\\' => plain = true,
             b'{' => depth += 1,
             b'}' if depth == 0 => return Some(binding[start..start + offset].trim()),
             b'}' => depth -= 1,
@@ -439,6 +500,9 @@ impl<'a> Reader<'a> {
                 return vec![Part::Words(words)];
             }
         }
+        if let Some(utc) = clock(binding_path(trimmed)) {
+            return time_parts(utc, binding_part(trimmed, "StringFormat"));
+        }
         match binding_part(trimmed, "Path") {
             Some("DataContext.DataName" | "DataContext.Name") => vec![Part::Name],
             Some("DataContext.Data.v" | "DataContext.Value") => {
@@ -517,7 +581,10 @@ impl<'a> Reader<'a> {
                 ];
             } else if let Some(binding) = binding {
                 let path = attribute(binding, "Path").unwrap_or("");
-                parts = self.text_parts(&format!("{{Binding Path={path}}}"));
+                parts = match clock(path) {
+                    Some(utc) => time_parts(utc, attribute(binding, "StringFormat")),
+                    None => self.text_parts(&format!("{{Binding Path={path}}}")),
+                };
             }
         } else {
             let mut words = String::new();
@@ -969,14 +1036,20 @@ pub fn translate(code: &str, defaults: Defaults) -> Result<Translated, String> {
             }
         }
     }
-    let mut node = Node {
-        fill: reader.brush(root, "Background"),
-        ..Node::default()
+    let frame = matches!(root.tag_name().name(), "UserControl" | "Page" | "Window");
+    let node = if frame {
+        let mut node = Node {
+            fill: reader.brush(root, "Background"),
+            children: reader.children(root),
+            ..Node::default()
+        };
+        if node.fill.is_none() && node.children.len() == 1 {
+            node = node.children.remove(0);
+        }
+        node
+    } else {
+        reader.element(root).unwrap_or_default()
     };
-    node.children = reader.children(root);
-    if node.fill.is_none() && node.children.len() == 1 {
-        node = node.children.remove(0);
-    }
     Ok(Translated {
         node,
         approximate: reader.approximate,

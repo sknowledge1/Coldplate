@@ -838,9 +838,8 @@ pub fn import(file: &str, known: Known) -> Result<Imported, String> {
                 }
             }
             "SettingsXamlItem" => {
-                let font = font(item, "font");
                 let defaults = Defaults {
-                    size: font.as_ref().map_or(12.0, |font| font.size),
+                    size: LayoutCode::TEXT_SIZE,
                     colour: Colour::WHITE,
                 };
                 let code = child(item, "xamlCode")

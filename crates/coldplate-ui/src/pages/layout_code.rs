@@ -314,6 +314,23 @@ pub fn examples() -> Vec<(String, &'static str)> {
         // i18n: an example of XAML code that draws nothing yet
         (tr("Empty"), control!("  <Grid>\n  </Grid>\n")),
         (
+            // i18n: an example of XAML code that shows the date and the time of day
+            tr("Date + Time"),
+            control!(
+                r##"  <Border Background="#FF16202B" CornerRadius="8" Padding="12">
+    <StackPanel VerticalAlignment="Center">
+      <TextBlock Text="{Binding Path=TimeNow, StringFormat='T'}"
+                 FontSize="32" Foreground="#FFFFFFFF" HorizontalAlignment="Center" />
+      <TextBlock Text="{Binding Path=TimeNow, StringFormat='D'}"
+                 FontSize="14" Foreground="#FF9FB3C8" HorizontalAlignment="Center" />
+      <TextBlock Text="{Binding Path=TimeUtcNow, StringFormat='{}{0:HH:mm} UTC'}"
+                 FontSize="14" Foreground="#FF7FD1C2" Margin="0,8,0,0" HorizontalAlignment="Center" />
+    </StackPanel>
+  </Border>
+"##
+            ),
+        ),
+        (
             tr("Name and Value"),
             control!(
                 r##"  <Border Background="#FF16202B" CornerRadius="8" Padding="12">
@@ -426,7 +443,7 @@ pub fn examples() -> Vec<(String, &'static str)> {
     ]
 }
 
-pub const GROUPS: [i32; 2] = [6, 11];
+pub const GROUPS: [i32; 2] = [6, 12];
 
 pub struct Piece {
     pub element: &'static str,
@@ -500,6 +517,11 @@ pub fn pieces() -> Vec<Piece> {
             // i18n: a button that inserts XAML code for parts side by side that go on in the next line where the room ends
             tr("Wrapping Row"),
             "<WrapPanel Orientation=\"Horizontal\">\n</WrapPanel>",
+        ),
+        piece(
+            "DateTime",
+            tr("Date and Time"),
+            "<StackPanel>\n  <TextBlock Text=\"{Binding Path=TimeNow, StringFormat='HH:mm:ss'}\" FontSize=\"24\" Foreground=\"#FFFFFFFF\" />\n  <TextBlock Text=\"{Binding Path=TimeNow, StringFormat='dddd, d MMMM yyyy'}\" FontSize=\"14\" Foreground=\"#FFFFFFFF\" />\n</StackPanel>",
         ),
         piece(
             "DataBinding",
