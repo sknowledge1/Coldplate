@@ -73,7 +73,7 @@ tools/dev --package podman run --rm --userns=keep-id --security-opt label=disabl
     --env GLIBC_CEILING="$glibc_ceiling" \
     --env SOURCE_DATE_EPOCH="$epoch" \
     --env IMAGE_FILE="$image_file" \
-    "$image" bash -euo pipefail -c '
+    "$image" bash -euo pipefail -c "$(cat <<'BUILD'
         umask 022
         export RUSTFLAGS="--remap-path-prefix=/src=/coldplate --remap-path-prefix=$CARGO_HOME=/cargo --remap-path-prefix=$RUSTUP_HOME=/rustup"
         cargo build --release --locked -p coldplate-ui -p coldplatectl -p coldplate-engine
@@ -130,7 +130,8 @@ tools/dev --package podman run --rm --userns=keep-id --security-opt label=disabl
         touch --date="@$SOURCE_DATE_EPOCH" "dist/$IMAGE_FILE"
         cd dist
         /opt/appimagetool/usr/bin/zsyncmake -u "$IMAGE_FILE" "$IMAGE_FILE"
-    '
+BUILD
+)"
 
 ls -lh "dist/$image_file" "dist/$image_file.zsync"
 sha256sum "dist/$image_file"
