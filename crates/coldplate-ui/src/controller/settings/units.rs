@@ -1,3 +1,4 @@
+use coldplate_ipc::play::from_fine;
 use coldplate_ipc::values::{Source, ValueInfo};
 use slint::ComponentHandle;
 
@@ -114,6 +115,10 @@ impl Controller {
             return Some(value);
         }
         let moment = self.history.back()?;
+        let fine = |id| moment.fine.get(id).copied().map(from_fine);
+        if let Some(value) = id.strip_prefix("host/input/").and_then(fine) {
+            return Some(value);
+        }
         Source::parse(id, &self.host_sensors, &self.host_sources)?
             .read(moment.status.as_ref(), &moment.host)
     }
