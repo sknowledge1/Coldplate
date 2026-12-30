@@ -1,82 +1,133 @@
 import { Theme } from "../theme.slint";
-import { SelectableText } from "../widgets.slint";
-import { PropList } from "../props.slint";
+import { Button, PageScroll, SelectableText } from "../widgets.slint";
+import { Picker } from "../props.slint";
 import { Data } from "../state.slint";
-import { ValueTree } from "../value-tree.slint";
-import { EmptyHint, ItemList } from "parts.slint";
+import { SourcePanel } from "../source-panel.slint";
+import { EmptyHint } from "parts.slint";
+import { CardColumns, CardLabel, CardSwitch, CardText, DataCard } from "data-cards.slint";
 
 export component ExportPage inherits Rectangle {
+    property <int> added: Data.exports-added;
     clip: true;
+    changed added => { cards.show-from(1000000px); }
 
-    if Data.exports.length == 0: EmptyHint {
-        x: 10px;
-        y: 6px;
-        width: parent.width - 20px;
-        text: @tr("Nothing is exported yet.\nPress + at the top right to make an export: a file the service keeps writing for other programs to read.");
-    }
-    if Data.exports.length > 0: HorizontalLayout {
-        padding: 10px;
-        padding-top: 6px;
-        spacing: 10px;
-
-        export-list := ItemList {
-            title: @tr("Exports");
-            // i18n: a screen reader's name for the × above the list of exports
-            delete-label: @tr("Delete the Export");
-            items: Data.exports;
-            selected: Data.selected-export;
-            select(index) => {
-                Data.selected-export = index;
-                Data.export-selected();
-            }
-            delete => {
-                Data.delete-export();
-            }
+    cards := PageScroll {
+        if Data.export-cards.length == 0: EmptyHint {
+            text: @tr("Nothing is exported yet.\nPress + at the top right to make an export: a file the service keeps writing for other programs to read.");
         }
+        for card[index] in Data.export-cards: DataCard {
+            title: card.name;
+            // i18n: a screen reader's name for the × at the top right of an automatic export; {} is its name
+            delete-label: @tr("Delete the Export {}", card.name);
+            tiles: card.tiles;
+            delete => {
+                Data.delete-export(index);
+            }
+            add-source => {
+                Data.card = index;
+                picker.show();
+            }
+            remove-source(id) => {
+                Data.remove-exported(index, id);
+            }
 
-        VerticalLayout {
-            spacing: 10px;
-            Rectangle {
-                height: Math.min(export-props.needed + 16px, 320px);
-                background: Theme.panel;
-                border-radius: Theme.radius;
-                export-props := PropList {
-                    x: 12px;
-                    y: 8px;
-                    width: Math.min(700px, parent.width - 24px);
-                    height: parent.height - 16px;
-                    settings: Data.export-settings;
-                    label-width: 170px;
-                    set(key, value) => {
-                        if key == "choose" {
-                            Data.choose-export-file();
-                        } else {
-                            Data.set-export-setting(key, value);
-                        }
+            CardText {
+                label: @tr("Name");
+                value: card.name;
+                edited(text) => {
+                    Data.set-export-setting(index, "name", text);
+                }
+            }
+            type-row := Rectangle {
+                height: 25px;
+                CardLabel {
+                    x: 0px;
+                    // i18n: a list: the kind of file an automatic export writes
+                    text: @tr("Export type");
+                }
+                Picker {
+                    x: CardColumns.fields(type-row.width);
+                    width: 300px;
+                    label: @tr("Export type");
+                    choices: Data.export-types;
+                    choice: card.type;
+                    chosen(type) => {
+                        Data.set-export-setting(index, "type", "\{type}");
                     }
                 }
             }
-
-            Rectangle {
-                background: Theme.panel;
-                border-radius: Theme.radius;
-                SelectableText {
-                    x: 12px;
-                    y: 8px;
-                    width: self.preferred-width;
-                    height: self.preferred-height;
-                    text: @tr("Data Sources");
-                    font-size: 13px;
-                    color: Theme.text;
+            SelectableText {
+                min-height: 32px;
+                text: card.about;
+                font-size: 11px;
+                color: Theme.text-dim;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+            CardText {
+                label: @tr("File name");
+                value: card.file;
+                edited(text) => {
+                    Data.set-export-setting(index, "file", text);
                 }
-
-                ValueTree {
-                    x: 10px;
-                    y: 32px;
-                    width: parent.width - 20px;
-                    height: parent.height - 40px;
-                    mode: 2;
+            }
+            CardText {
+                // i18n: the folder an automatic export writes its file into
+                label: @tr("Path");
+                value: card.folder;
+                enabled: !card.memory;
+                beside: choose.width + 8px;
+                edited(text) => {
+                    Data.set-export-setting(index, "folder", text);
                 }
+                choose := Button {
+                    x: parent.width - self.width;
+                    y: 1px;
+                    text: @tr("Choose the Folder…");
+                    enabled: !card.memory;
+                    clicked => {
+                        Data.choose-export-folder(index);
+                    }
+                }
+            }
+            if card.warning != "": SelectableText {
+                text: card.warning;
+                font-size: 12px;
+                color: Theme.warning;
+                wrap: word-wrap;
+            }
+            CardSwitch {
+                label: @tr("Log data");
+                time-label: @tr("with interval");
+                on: card.active;
+                times: Data.interval-times;
+                time: card.interval-choice;
+                time-text: card.interval;
+                switched(on) => {
+                    Data.set-export-setting(index, "active", on ? "1" : "0");
+                }
+                timed(text) => {
+                    Data.set-export-setting(index, "interval", text);
+                }
+            }
+        }
+    }
+
+    picker := PopupWindow {
+        x: -root.absolute-position.x;
+        y: 0px;
+        width: root.absolute-position.x + root.width;
+        height: root.height;
+        close-policy: close-on-click-outside;
+        forward-focus: source-panel;
+        source-panel := SourcePanel {
+            room: root.width;
+            kind: "export";
+            chosen(id) => {
+                Data.add-exported(Data.card, id);
+            }
+            left => {
+                picker.close();
             }
         }
     }

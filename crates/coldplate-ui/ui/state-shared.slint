@@ -268,7 +268,6 @@ export struct ValueRow {
     depth: int,
     name: string,
     value: string,
-    exported: bool,
     fan: bool,
     picked: bool,
 }
@@ -279,6 +278,35 @@ export struct SourceTile {
     device: string,
     path: string,
     missing: bool,
+}
+
+export struct LogCard {
+    name: string,
+    active: bool,
+    interval: string,
+    interval-choice: int,
+    deletes: bool,
+    keep: string,
+    keep-choice: int,
+    note: string,
+    can-duplicate: bool,
+    can-export: bool,
+    exports: bool,
+    tiles: [SourceTile],
+}
+
+export struct ExportCard {
+    name: string,
+    type: int,
+    about: string,
+    file: string,
+    folder: string,
+    memory: bool,
+    warning: string,
+    active: bool,
+    interval: string,
+    interval-choice: int,
+    tiles: [SourceTile],
 }
 
 export struct ItemRow {
