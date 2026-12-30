@@ -1,4 +1,4 @@
-import { AxisTick, ChartData, Prim, PageElement, Swatch, PropRow, LevelRow, PageInfo, ValueRow, SourceTile, ItemRow, LogLine, ChartMark, BlockRow, WireRow, BlockKindRow, ControlCard, DeedTile, RuleCard, HotkeyCard, EventLogRow, ProfileRow, SpeedDisplay } from "state-shared.slint";
+import { AxisTick, ChartData, Prim, PageElement, Swatch, PropRow, LevelRow, PageInfo, ValueRow, LogCard, ExportCard, ItemRow, LogLine, ChartMark, BlockRow, WireRow, BlockKindRow, ControlCard, DeedTile, RuleCard, HotkeyCard, EventLogRow, ProfileRow, SpeedDisplay } from "state-shared.slint";
 
 export global Pages {
     in property <[PageInfo]> pages;
@@ -84,12 +84,16 @@ export global Data {
     in-out property <int> selected-log;
     callback log-selected();
     callback add-log();
-    callback delete-log();
-    callback clear-log();
-    in property <[PropRow]> log-settings;
-    callback set-log-setting(key: string, value: string);
-    in property <[SourceTile]> log-tiles;
-    callback remove-logged(id: string);
+    callback delete-log(index: int);
+    callback clear-log(index: int);
+    in property <[LogCard]> log-cards;
+    in property <[PropRow]> csv-form;
+    in property <int> logs-added;
+    in-out property <int> card;
+    in property <PropRow> interval-times;
+    in property <PropRow> keep-times;
+    callback set-log-setting(index: int, key: string, value: string);
+    callback remove-logged(index: int, id: string);
 
     in property <[Prim]> chart-prims;
     in property <[LogLine]> legend;
@@ -151,15 +155,15 @@ export global Data {
     callback save-log-xml();
     callback save-chart-picture(x: length, y: length, width: length, height: length);
 
-    in property <[ItemRow]> exports;
-    in-out property <int> selected-export;
-    callback export-selected();
+    in property <[ExportCard]> export-cards;
+    in property <[string]> export-types;
+    in property <int> exports-added;
     callback add-export();
-    callback delete-export();
-    in property <[PropRow]> export-settings;
-    callback set-export-setting(key: string, value: string);
-    callback choose-export-file();
-    callback toggle-exported(id: string);
+    callback delete-export(index: int);
+    callback set-export-setting(index: int, key: string, value: string);
+    callback choose-export-folder(index: int);
+    callback add-exported(index: int, id: string);
+    callback remove-exported(index: int, id: string);
 }
 
 export global Sources {
