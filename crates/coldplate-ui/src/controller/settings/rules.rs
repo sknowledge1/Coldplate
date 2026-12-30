@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use coldplate_ipc::i18n::{tr, tr_static, trf};
@@ -363,6 +364,11 @@ impl Controller {
                     })
                     .collect::<Vec<_>>(),
             );
+        }
+        // An explanation stands once, with the first condition it fits, to keep the rules short.
+        let mut told = HashSet::new();
+        for (_, rows) in rows.iter_mut().flatten() {
+            rows.retain(|row| row.kind != 7 || told.insert(row.label.clone()));
         }
         let shown = &self.play.rule_cards;
         let same = shown.row_count() == rows.len()

@@ -10,6 +10,7 @@ mod d5next;
 mod data;
 mod design;
 mod forms;
+mod glyphs;
 #[rustfmt::skip]
 mod fan_controls;
 mod fan_undo;

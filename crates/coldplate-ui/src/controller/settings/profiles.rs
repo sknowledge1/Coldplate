@@ -239,7 +239,8 @@ impl Controller {
                 profiles.profiles.push(GlobalProfile {
                     // i18n: the name a new global profile starts with
                     name: trf("Profile {0}", &[&(count + 1)]),
-                    colour: None,
+                    // Profiles without a colour of their own keep the one of their place.
+                    colour: (count == 4).then_some(0x1F_8FCF),
                     actions: Vec::new(),
                     icon: String::new(),
                 });
