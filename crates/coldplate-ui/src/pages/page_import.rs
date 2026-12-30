@@ -6,9 +6,9 @@ use roxmltree::{Document, Node as Xml};
 
 use super::drawing::Align;
 use super::model::{
-    Band, ChartRange, ControlFace, DIAL_SWEEP, Element, Handle, LOG_CHART_REFRESH, Look, NameLook,
-    NumberLook, PageDef, RING_SWEEP, RingLook, StatisticsPlace, Style, ValueLook, value_tile,
-    whole_degrees,
+    Band, ChartRange, ControlFace, DIAL_SWEEP, Element, Handle, LOG_CHART_REFRESH, LayoutCode,
+    Look, MOST_CODE, NameLook, NumberLook, PageDef, RING_SWEEP, RingLook, StatisticsPlace, Style,
+    ValueLook, value_tile, whole_degrees,
 };
 use super::palette::Colour;
 use super::ring::{Blend, Cap, Stop};
@@ -828,17 +828,27 @@ pub fn import(file: &str, known: Known) -> Result<Imported, String> {
                     size: font.as_ref().map_or(12.0, |font| font.size),
                     colour: Colour::WHITE,
                 };
-                let code = text(item, "xamlCode").unwrap_or("");
-                match xaml::translate(code, defaults) {
+                let code = child(item, "xamlCode")
+                    .and_then(|child| child.text())
+                    .unwrap_or("");
+                match xaml::translate(code.trim(), defaults) {
                     Ok(read) if xaml::draws_something(&read.node) => {
                         imported.approximate += usize::from(read.approximate);
                         imported.pictures.extend(read.pictures);
-                        Look::Drawing { node: read.node }
+                        Look::Drawing {
+                            node: read.node,
+                            code: (code.len() <= MOST_CODE).then(|| LayoutCode {
+                                text: code.to_string(),
+                                size: defaults.size,
+                                colour: defaults.colour,
+                            }),
+                        }
                     }
                     _ if bound => {
                         imported.approximate += 1;
                         Look::Drawing {
                             node: value_tile(Colour::rgb(0x13_222D), 12.0, None),
+                            code: None,
                         }
                     }
                     _ => {

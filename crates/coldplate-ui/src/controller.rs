@@ -870,6 +870,15 @@ impl Controller {
         connect!(c, pages, on_open_settings, |this| this.open_settings());
         connect!(c, pages, on_finish_settings, |this, keep| this
             .finish_settings(keep));
+        connect!(c, pages, on_edit_code, |this, text| this.edit_code(&text));
+        connect!(c, pages, on_undo_code, |this| this.undo_code());
+        connect!(c, pages, on_redo_code, |this| this.redo_code());
+        connect!(c, pages, on_check_code, |this| this.check_code());
+        connect!(c, pages, on_tidy_code, |this, at| this.tidy_code(at));
+        connect!(c, pages, on_load_code_example, |this, index| this
+            .load_code_example(index));
+        connect!(c, pages, on_insert_code, |this, piece, from, to| this
+            .insert_code(piece, from, to));
         connect!(c, pages, on_show_settings_tab, |this, tab| this
             .show_settings_tab(tab));
         connect!(c, pages, on_dismiss_notice, |this| this.dismiss_notice());
