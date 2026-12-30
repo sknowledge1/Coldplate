@@ -161,13 +161,13 @@ checksums per serial. A restart or unexpected settings need two consistent
 reports. Then read settings and names together, resend overrides and software
 values, and compare with the last settings, else the active profile. Copy
 them to `found/` first if they differ. Ask, restore or do nothing as set. Always
-ask after three restores in ten minutes, before lowering a pump, or if the
-profile may be old. A service restart keeps the question.
+ask after three restores in ten minutes, before lowering a pump, or for an
+old profile. A service restart keeps the question.
 
 ### Alarm and state recovery
 
 **Forget** switches one alarm off for a moment. First record serial, alarm and
-expected settings. Hold saves, and check again when it
+expected settings. Hold saves, check again when it
 clears, after five seconds, before another write, on sleep, stop and
 reconnect. Record each attempt to re-enable before it. Never repeat an
 uncertain attempt unasked. Edits, profiles, saves and switching OCTOs wait
