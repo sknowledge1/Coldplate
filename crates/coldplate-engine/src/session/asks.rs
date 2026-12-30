@@ -267,6 +267,22 @@ impl Session {
                 changes_of(&fans::boost_changes(&device.settings, fan, value, pump)),
                 None,
             ),
+            Setting::MinimumPower(fan) | Setting::MaximumPower(fan) => {
+                let own = |limit| {
+                    if limit == setting {
+                        value
+                    } else {
+                        device.settings.get(limit)
+                    }
+                };
+                let limits = (
+                    own(Setting::MinimumPower(fan)),
+                    own(Setting::MaximumPower(fan)),
+                );
+                let mut changes = fans::limit_changes(&device.settings, fan, limits, pump);
+                changes.retain(|&(limit, to)| limit == setting || device.settings.get(limit) != to);
+                (changes_of(&changes), None)
+            }
             Setting::Mode(fan) if matches!(FanMode::try_from(value), Ok(FanMode::Follows(_))) => {
                 if fans::follows_itself(&device.settings, fan, value) {
                     return Err(tr("Fans cannot follow each other in a loop."));

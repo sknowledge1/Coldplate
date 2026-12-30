@@ -407,19 +407,20 @@ read target, startup and curve points signed:
 
 A follower takes its leader's demand and output. **Its own limits, hold and
 override are ignored**, its own boost still applies. Chains worked.
-Self-follow retained the last output. The demo extends that to unresolved
-cycles.
+Self-follow retained the last output, as unresolved cycles do in the demo.
 
 In the Windows software, setting fan 8 to follow 3 copied flags, limits and
 manual chart speed, not fallback, to all of 3's followers. A leader's start
-boost (fans 3 and 8) also went to its direct followers. Two unrelated curve
-powers on fan 3 dropped 0.01 percentage points, twice. Floating-point
-conversion of the whole report is **assumed**.
+boost (fans 3 and 8), limits and chart top (fan 3) also went to its direct
+followers.
+Two unrelated curve powers dropped 0.01 points, twice, **assumed**
+from floating-point conversion.
 
 Coldplate's window and web page copy those fields to the chosen follower,
 **even a pump, whose copied maximum persists**. Other followers get them, and
-a changed boost, only if known not to be pumps. `coldplatectl set` changes
-only the named fan, and only its mode when following.
+a changed boost or limit, only if surely no pumps. Chart tops reach pumps too.
+`coldplatectl set` changes only the named fan, and only its mode when
+following.
 
 ### Fallback and expiry
 
