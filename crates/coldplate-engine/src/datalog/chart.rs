@@ -1,12 +1,13 @@
+use std::collections::HashSet;
 use std::fs::File;
 use std::io::{self, BufRead as _, BufReader, BufWriter, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
 use coldplate_ipc::i18n::tr;
-use coldplate_ipc::logfile::{ChartSeries, LogFile, recorded};
+use coldplate_ipc::logfile::{self, ChartSeries, CsvTime, Layout, LogFile, recorded};
 
-use super::{LogFiles, files_in, holds_some};
+use super::{LogFiles, csv_time, files_in, holds_some};
 use crate::stamp::{self, Clock};
 
 /// The readings of some series of one log, row after row.
@@ -92,55 +93,147 @@ fn milliseconds(time: u64) -> i64 {
     i64::try_from(time).unwrap_or(0).saturating_mul(1000)
 }
 
-/// Every reading of the chart as the Windows software writes it. The first value of each pair of
-/// `logs` names the log. Only the CSV has the decimal sign of the region, which `comma` tells.
-pub(crate) fn export_chart(
-    logs: &[(String, LogFiles)],
-    path: &Path,
-    format: LogFile,
-    name: &str,
-    comma: bool,
-    series: &[ChartSeries],
-) -> io::Result<()> {
-    let mut out = BufWriter::new(File::create(path)?);
-    match format {
-        LogFile::Csv => write_rows(&mut out, logs, comma, series)?,
-        LogFile::Xml => {
-            out.write_all(
-                recorded::log_begin(name, &Clock::Local.written(stamp::now())).as_bytes(),
-            )?;
-            for one in series {
-                let Some((_, files)) = logs.iter().find(|(log, _)| *log == one.log) else {
-                    continue;
-                };
-                files.readings(&one.value, one.from, one.to, |time, reading| {
-                    let point = recorded::log_point(
-                        &Clock::Local.point(milliseconds(time)),
-                        &shown(reading * one.factor + one.offset),
-                        &one.name,
-                        &one.unit,
-                    );
-                    out.write_all(point.as_bytes())
-                })?;
-            }
-            out.write_all(recorded::LOG_END.as_bytes())?;
-        }
-    }
-    out.flush()
+/// How the file of a chart is written.
+pub(crate) struct ChartFile {
+    pub format: LogFile,
+    pub layout: Layout,
+    pub time: CsvTime,
+    pub name: String,
+    /// The decimal sign of the region, which only a CSV of the Windows software has.
+    pub comma: bool,
+    /// The values that are numbers with decimals and have no unit.
+    pub decimal: HashSet<String>,
 }
 
-fn write_rows(
+impl ChartFile {
+    /// Writes every reading of the chart. The first value of each pair of `logs` names the log.
+    pub(crate) fn write(
+        &self,
+        logs: &[(String, LogFiles)],
+        path: &Path,
+        series: &[ChartSeries],
+    ) -> io::Result<()> {
+        let mut out = BufWriter::new(File::create(path)?);
+        match (self.format, self.layout) {
+            (LogFile::Csv, Layout::Coldplate) => self.own_rows(&mut out, logs, series)?,
+            (LogFile::Csv, Layout::Windows) => self.recorded_rows(&mut out, logs, series)?,
+            (LogFile::Xml, Layout::Coldplate) => own_points(&mut out, logs, series)?,
+            (LogFile::Xml, Layout::Windows) => self.recorded_points(&mut out, logs, series)?,
+        }
+        out.flush()
+    }
+
+    fn recorded_points(
+        &self,
+        out: &mut impl io::Write,
+        logs: &[(String, LogFiles)],
+        series: &[ChartSeries],
+    ) -> io::Result<()> {
+        let now = Clock::Local.written(stamp::now());
+        out.write_all(recorded::log_begin(&self.name, &now).as_bytes())?;
+        for one in series {
+            points(logs, one, |time, value| {
+                let point = recorded::log_point(
+                    &Clock::Local.point(milliseconds(time)),
+                    &shown(value),
+                    &one.name,
+                    &one.unit,
+                );
+                out.write_all(point.as_bytes())
+            })?;
+        }
+        out.write_all(recorded::LOG_END.as_bytes())
+    }
+
+    fn recorded_rows(
+        &self,
+        out: &mut impl io::Write,
+        logs: &[(String, LogFiles)],
+        series: &[ChartSeries],
+    ) -> io::Result<()> {
+        let head =
+            |first: [&str; 2], cells: Vec<&str>| recorded::line(first.into_iter().chain(cells));
+        let names = series.iter().map(|one| one.name.as_str()).collect();
+        out.write_all(head(["Id", "Time"], names).as_bytes())?;
+        let kind = |one: &ChartSeries| recorded::kind(&one.unit, self.decimal.contains(&one.value));
+        out.write_all(head(["ID", "TIME"], series.iter().map(kind).collect()).as_bytes())?;
+        let mut number = 0u64;
+        rows(logs, series, |time, values| {
+            write!(out, "{number};{};", Clock::Local.row(milliseconds(time)))?;
+            for value in values {
+                let text = value.map_or_else(String::new, shown);
+                let text = if self.comma {
+                    text.replace('.', ",")
+                } else {
+                    text
+                };
+                write!(out, "{text};")?;
+            }
+            number += 1;
+            out.write_all(recorded::LINE.as_bytes())
+        })
+    }
+
+    fn own_rows(
+        &self,
+        out: &mut impl io::Write,
+        logs: &[(String, LogFiles)],
+        series: &[ChartSeries],
+    ) -> io::Result<()> {
+        let columns = series
+            .iter()
+            .map(|one| logfile::csv_column(&one.name, &one.unit));
+        out.write_all(logfile::csv_heading(columns).as_bytes())?;
+        rows(logs, series, |time, values| {
+            out.write_all(csv_time(time, self.time).as_bytes())?;
+            for value in values {
+                match value {
+                    Some(value) => write!(out, ",{}", *value as f32)?,
+                    None => out.write_all(b",")?,
+                }
+            }
+            out.write_all(b"\n")
+        })
+    }
+}
+
+fn own_points(
     out: &mut impl io::Write,
     logs: &[(String, LogFiles)],
-    comma: bool,
     series: &[ChartSeries],
 ) -> io::Result<()> {
-    let head = |first: [&str; 2], cells: Vec<&str>| recorded::line(first.into_iter().chain(cells));
-    let names = series.iter().map(|one| one.name.as_str()).collect();
-    out.write_all(head(["Id", "Time"], names).as_bytes())?;
-    let kinds = series.iter().map(|one| recorded::kind(&one.unit)).collect();
-    out.write_all(head(["ID", "TIME"], kinds).as_bytes())?;
+    let from = series.iter().map(|one| one.from).min().unwrap_or(0);
+    let to = series.iter().map(|one| one.to).max().unwrap_or(0);
+    out.write_all(logfile::xml_begin(from, to).as_bytes())?;
+    for one in series {
+        out.write_all(logfile::xml_series(&one.log, &one.value, &one.name, &one.unit).as_bytes())?;
+        points(logs, one, |time, value| {
+            out.write_all(logfile::xml_value(time, value as f32).as_bytes())
+        })?;
+        out.write_all(logfile::XML_SERIES_END.as_bytes())?;
+    }
+    out.write_all(logfile::XML_END.as_bytes())
+}
 
+fn points(
+    logs: &[(String, LogFiles)],
+    one: &ChartSeries,
+    mut write: impl FnMut(u64, f64) -> io::Result<()>,
+) -> io::Result<()> {
+    let Some((_, files)) = logs.iter().find(|(log, _)| *log == one.log) else {
+        return Ok(());
+    };
+    files.readings(&one.value, one.from, one.to, |time, reading| {
+        write(time, reading * one.factor + one.offset)
+    })
+}
+
+/// One row for each time at which any of the series has a reading.
+fn rows(
+    logs: &[(String, LogFiles)],
+    series: &[ChartSeries],
+    mut write: impl FnMut(u64, &[Option<f64>]) -> io::Result<()>,
+) -> io::Result<()> {
     let mut sources = Vec::new();
     for (log, files) in logs {
         let own = series.iter().enumerate().filter(|(_, one)| one.log == *log);
@@ -149,10 +242,9 @@ fn write_rows(
             sources.push((first, rows));
         }
     }
-    let mut number = 0u64;
-    let mut cells = vec![String::new(); series.len()];
+    let mut values = vec![None; series.len()];
     while let Some(time) = sources.iter().map(|((time, _), _)| *time).min() {
-        cells.iter_mut().for_each(String::clear);
+        values.fill(None);
         let mut place = 0;
         while place < sources.len() {
             let (row, rows) = &mut sources[place];
@@ -161,8 +253,7 @@ fn write_rows(
                 continue;
             }
             for (index, value) in &row.1 {
-                let text = shown(*value);
-                cells[*index] = if comma { text.replace('.', ",") } else { text };
+                values[*index] = Some(*value);
             }
             if let Some(next) = rows.read()? {
                 *row = next;
@@ -171,12 +262,7 @@ fn write_rows(
                 sources.swap_remove(place);
             }
         }
-        write!(out, "{number};{};", Clock::Local.row(milliseconds(time)))?;
-        for cell in &cells {
-            write!(out, "{cell};")?;
-        }
-        out.write_all(recorded::LINE.as_bytes())?;
-        number += 1;
+        write(time, &values)?;
     }
     Ok(())
 }
@@ -229,10 +315,20 @@ mod tests {
         lines[2].to = START + 9;
         lines[1].factor = 2.0;
         let path = dir.path().join("chart.csv");
-        let export = |lines: &[ChartSeries], format, comma| {
-            export_chart(&logs, &path, format, "Chart", comma, lines).unwrap();
+        let write = |lines: &[ChartSeries], format, layout, comma| {
+            let file = ChartFile {
+                format,
+                layout,
+                time: CsvTime::Unix,
+                name: "Chart".into(),
+                comma,
+                decimal: HashSet::from(["d".to_string()]),
+            };
+            file.write(&logs, &path, lines).unwrap();
             std::fs::read_to_string(&path).unwrap()
         };
+        let export =
+            |lines: &[ChartSeries], format, comma| write(lines, format, Layout::Windows, comma);
         let time = |second: u64| Clock::Local.row(milliseconds(START + second));
         let row = |number, second, cells| format!("{number};{};{cells}", time(second));
         let text = export(&lines, LogFile::Csv, false);
@@ -256,5 +352,26 @@ mod tests {
         );
         assert!(text.contains(&first), "{text}");
         assert_eq!(text.matches("<LogDataSet>").count(), 10);
+
+        // Coldplate's own layout has every reading too.
+        let text = write(&lines, LogFile::Csv, Layout::Coldplate, true);
+        let rows: Vec<&str> = text.lines().collect();
+        assert_eq!(
+            rows[0],
+            "time,\"The a (°C)\",\"The c (l/h)\",\"The b (rpm)\""
+        );
+        assert_eq!(rows[1], format!("{START},20.5,2,"));
+        assert_eq!(rows[2], format!("{},,,500", START + 1));
+        assert_eq!(rows.len(), 12);
+        let text = write(&lines[..1], LogFile::Xml, Layout::Coldplate, true);
+        assert_eq!(text.matches("<value ").count(), 10);
+        assert!(text.contains(&format!("    <value time=\"{START}\">20.5</value>\n")));
+
+        let numbers = [series("fast", "d", ""), series("fast", "a", "")];
+        let text = export(&numbers, LogFile::Csv, false);
+        assert_eq!(
+            text.lines().nth(1).unwrap(),
+            "ID;TIME;DECIMAL_NUMBER;NUMBER;"
+        );
     }
 }

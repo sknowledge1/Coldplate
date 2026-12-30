@@ -7,6 +7,9 @@ use super::escaped;
 /// How an automatic CSV file begins.
 pub const IDENTIFIER: &str = "Identifier;";
 pub const LINE: &str = "\r\n";
+pub const OCTO: &str = "OCTO";
+/// The device of every value that comes from the computer.
+pub const COMPUTER: &str = "System";
 pub const NO_VALUE: &str = "NaN";
 pub const NO_TIME: &str = "0001-01-01T00:00:00.000";
 
@@ -17,6 +20,7 @@ pub struct Point<'a> {
     pub value: &'a str,
     pub name: &'a str,
     pub unit: &'a str,
+    pub decimal: bool,
     pub device: &'a str,
     pub path: &'a str,
 }
@@ -78,11 +82,12 @@ pub fn identifier(value: &str, serial: Option<&str>) -> String {
     }
 }
 
-pub fn kind(unit: &str) -> &'static str {
+pub fn kind(unit: &str, decimal: bool) -> &'static str {
+    let number = if decimal { "DECIMAL_NUMBER" } else { "NUMBER" };
     KINDS
         .iter()
         .find(|(symbol, _)| *symbol == unit)
-        .map_or("NUMBER", |(_, kind)| kind)
+        .map_or(number, |(_, kind)| kind)
 }
 
 const KINDS: [(&str, &str); 32] = [
@@ -177,7 +182,7 @@ fn point_kind(point: &Point) -> &'static str {
     if point.value == NO_VALUE {
         ""
     } else {
-        kind(point.unit)
+        kind(point.unit, point.decimal)
     }
 }
 

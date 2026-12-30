@@ -1,5 +1,4 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -7,7 +6,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use coldplate_engine::session::{MOST_NAME_LEN, MOST_OF_A_KIND};
 use coldplate_ipc::i18n::{tr, tr_later, tr_static, trf};
-use coldplate_ipc::logfile::{self, ChartSeries, Layout, LogFile};
+use coldplate_ipc::logfile::{ChartSeries, Layout, LogFile};
 use coldplate_ipc::play::duration_text;
 use coldplate_ipc::values::{Source, ValueInfo};
 use coldplate_ipc::{
@@ -1645,6 +1644,8 @@ impl Controller {
             format: LogFile::of_name(&path.to_string_lossy()),
             path,
             name,
+            layout: self.file_layout(),
+            time: self.data.csv.time,
             comma: crate::region::decimal_comma(),
             series,
         };
@@ -2918,67 +2919,6 @@ impl Controller {
 
     pub fn chart_is_empty(&self) -> bool {
         self.data.chart.series.is_empty()
-    }
-
-    pub fn log_csv(&self) -> String {
-        let series = &self.data.chart.series;
-        let mut rows: BTreeMap<u64, Vec<Option<f32>>> = BTreeMap::new();
-        for (index, read) in self.data.read.iter().enumerate() {
-            let Some(read) = read else { continue };
-            for (step, value) in read.values.iter().enumerate() {
-                if let Some(value) = value {
-                    let time = read.start + read.step * step as u64;
-                    rows.entry(time).or_insert_with(|| vec![None; series.len()])[index] =
-                        Some(*value);
-                }
-            }
-        }
-        let mut text = logfile::csv_heading(series.iter().map(|series| {
-            let unit = self.info(&series.value).map_or("", |info| info.unit);
-            logfile::csv_column(&self.series_name(series), unit)
-        }));
-        for (time, values) in rows {
-            text.push_str(&coldplate_engine::datalog::csv_time(
-                time,
-                self.data.csv.time,
-            ));
-            for value in values {
-                text.push(',');
-                if let Some(value) = value {
-                    let _ = write!(text, "{value}");
-                }
-            }
-            text.push('\n');
-        }
-        text
-    }
-
-    pub fn log_xml(&self) -> String {
-        let series = &self.data.chart.series;
-        let (from, to) = self.data.figure.time;
-        let mut text = logfile::xml_begin(from as u64, to as u64);
-        for (series, read) in series.iter().zip(&self.data.read) {
-            let info = self.info(&series.value);
-            text.push_str(&logfile::xml_series(
-                &series.log,
-                &series.value,
-                &self.series_name(series),
-                info.map_or("", |info| info.unit),
-            ));
-            if let Some(read) = read {
-                for (step, value) in read.values.iter().enumerate() {
-                    if let Some(value) = value {
-                        text.push_str(&logfile::xml_value(
-                            read.start + read.step * step as u64,
-                            value,
-                        ));
-                    }
-                }
-            }
-            text.push_str(logfile::XML_SERIES_END);
-        }
-        text.push_str(logfile::XML_END);
-        text
     }
 
     pub(super) fn exports_arrived(

@@ -25,7 +25,6 @@ const HISTORY_LEN: usize = 900;
 const PRUNE_INTERVAL: u64 = 180;
 pub(super) const MAINTENANCE_HOLD: u64 = 60;
 const OCTO_HOLDS_VALUES: Duration = Duration::from_millis(15_500);
-const OCTO: &str = "OCTO";
 const VIRTUAL_LIMIT: f64 = 9.0e15;
 
 fn exact(fine: &BTreeMap<String, i64>, id: &str, read: Option<f64>) -> Option<f64> {
@@ -930,7 +929,7 @@ impl Session {
             let in_use = self
                 .exporting
                 .iter()
-                .any(|(writing, _)| writing == &target.path)
+                .any(|export| export.path == target.path)
                 || self.config.exports[index + 1..]
                     .iter()
                     .any(|later| later.shares_file(export));
@@ -944,6 +943,19 @@ impl Session {
             );
         }
         changed
+    }
+
+    /// The values that are numbers with decimals and have no unit of their own.
+    pub(super) fn decimal_values(&self) -> HashSet<String> {
+        let host = self.host_sensors.iter();
+        let host = host
+            .filter(|sensor| sensor.unit == Unit::Rational)
+            .map(|sensor| format!("host/{}", sensor.id));
+        let fed = SoftwareSensor::all()
+            .zip(self.feeding_units())
+            .filter(|(_, unit)| *unit == Some(Unit::Rational))
+            .map(|(sensor, _)| format!("octo/soft{}", sensor.number()));
+        host.chain(fed).collect()
     }
 
     fn export_labels(&self, status: Option<&Status>) -> exports::Labels {
@@ -961,20 +973,24 @@ impl Session {
             .device
             .as_ref()
             .map(|device| device.info.serial.clone());
+        let decimal = self.decimal_values();
         let mut labels: exports::Labels =
             values::catalogue(&self.host_sensors, device, &self.config.software_sensors)
                 .into_iter()
                 .rev()
                 .map(|info| {
+                    // The Windows software calls every value of a fan by the name of the fan.
+                    let title = if info.id.starts_with("octo/fan") {
+                        info.path.last().unwrap_or(&info.title)
+                    } else {
+                        &info.title
+                    };
                     let label = exports::Label {
+                        title: title.clone(),
+                        decimal: decimal.contains(&info.id),
                         column: Column::Known {
                             name: info.title.clone(),
                             unit: info.unit,
-                        },
-                        device: if info.id.starts_with("octo/") {
-                            OCTO.to_string()
-                        } else {
-                            info.path.first().cloned().unwrap_or_default()
                         },
                         serial: serial.clone().filter(|_| info.id.starts_with("octo/")),
                         name: info.title,
@@ -1001,9 +1017,10 @@ impl Session {
             labels
                 .entry(id.clone())
                 .or_insert(exports::Label {
+                    title: id.clone(),
+                    decimal: false,
                     name: id,
                     unit: "",
-                    device: OCTO.to_string(),
                     serial: serial.clone(),
                     column: Column::Missing,
                 })

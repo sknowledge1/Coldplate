@@ -136,6 +136,54 @@ fn names_with_signs_of_the_file_do_not_break_its_columns() {
 }
 
 #[test]
+fn a_quote_inside_a_name_does_not_begin_another_file() {
+    for layout in [Layout::Windows, Layout::Coldplate] {
+        let mut f = fixture();
+        let path = csv_of_two_devices(&mut f);
+        f.session.config.exports[0].layout = layout;
+        for name in ["Pump 3/8\" outlet", "\"q\"", "a \"b\"; c, d", "end\""] {
+            f.session.host_sensors[0].name = name.into();
+            f.session.config.exports[0].path = f._dir.path().join("q.csv").display().to_string();
+            let _ = std::fs::remove_file(f._dir.path().join("q.csv"));
+            f.session.automatic = Default::default();
+            export_seconds(&mut f, 1..=2);
+            f.session.automatic = Default::default();
+            export_seconds(&mut f, 3..=4);
+            let text = read(&f._dir.path().join("q.csv"));
+            let head = if layout.is_own() { 1 } else { 3 };
+            assert_eq!(text.lines().count(), head + 4, "{layout:?} {name}: {text}");
+        }
+        assert!(!path.exists());
+        assert_eq!(csv_files(&f), 1);
+    }
+}
+
+#[test]
+fn names_devices_and_types_are_those_of_the_windows_software() {
+    let mut f = fixture();
+    let path = windows_export(&mut f, ExportFormat::Csv);
+    f.session.config.exports[0].values = ["octo/fan1/speed", "octo/fan1/output", "host/cpu/load"]
+        .map(String::from)
+        .into();
+    let load = f.session.host_sensors.iter_mut();
+    load.filter(|sensor| sensor.id == "cpu/load")
+        .for_each(|sensor| sensor.unit = Unit::Rational);
+    export_seconds(&mut f, 1..=1);
+    let text = read(&path);
+    let lines = cells(&text);
+    assert_eq!(lines[1][1], lines[1][2]);
+    assert_eq!(lines[2], ["DATETIME", "RPM", "PERCENT", "DECIMAL_NUMBER"]);
+    edit(&mut f, |export| export.format = ExportFormat::Xml);
+    export_seconds(&mut f, 2..=2);
+    let text = read(&path);
+    assert!(
+        text.contains("<valueType>DECIMAL_NUMBER</valueType>"),
+        "{text}"
+    );
+    assert!(text.contains("<device>System</device>"), "{text}");
+}
+
+#[test]
 fn xml_and_json_name_the_device_and_the_place_of_every_value() {
     let mut f = fixture();
     let path = windows_export(&mut f, ExportFormat::Xml);

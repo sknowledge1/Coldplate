@@ -17,15 +17,24 @@ impl Row {
 
     fn title(&self) -> &str {
         match &self.column {
-            Column::Known { name, .. } | Column::Unfed { name, .. } => name,
+            Column::Known { .. } => &self.title,
+            Column::Unfed { name, .. } => name,
             Column::Missing => &self.name,
+        }
+    }
+
+    fn device(&self) -> &'static str {
+        match (&self.column, &self.serial) {
+            (Column::Missing, _) => "",
+            (_, Some(_)) => recorded::OCTO,
+            _ => recorded::COMPUTER,
         }
     }
 
     fn kind(&self) -> &'static str {
         self.column
             .labels()
-            .map_or("", |(_, unit)| recorded::kind(unit))
+            .map_or("", |(_, unit)| recorded::kind(unit, self.decimal))
     }
 
     /// Whether this column of a file is still this sensor's. Without its device only the value counts.
@@ -163,7 +172,8 @@ pub(super) fn whole(name: &str, format: ExportFormat, at: i64, rows: &[Row]) -> 
                 .labels()
                 .filter(|_| there)
                 .map_or("", |(_, unit)| unit),
-            device: &row.device,
+            decimal: row.decimal,
+            device: row.device(),
             path,
         }
     });

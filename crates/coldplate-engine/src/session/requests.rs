@@ -2,6 +2,8 @@ use std::collections::HashSet;
 use std::fs;
 use std::io;
 use std::ops::ControlFlow::{self, Break, Continue};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
 use coldplate_ipc::i18n::{tr, trf, trn};
@@ -22,7 +24,7 @@ use super::{
     EXPORT_THREAD, MOST_DEEDS, MOST_NAME_LEN, MOST_OF_A_KIND, MOST_VALUES, OctoBinding, Outcome,
     Port, Session, in_quotes, lend, name_ok, octo_changed_message,
 };
-use crate::datalog::LogFiles;
+use crate::datalog::{ChartFile, LogFiles};
 use crate::effects::{Errand, Mail, Message};
 use crate::guard;
 use crate::logread::Read;
@@ -1076,11 +1078,23 @@ impl Session {
                 path,
                 format,
                 name,
+                layout,
+                time,
                 comma,
                 series,
-            } => self.export_chart(path, series, move |logs, path, series| {
-                crate::datalog::export_chart(logs, path, format, &name, comma, series)
-            }),
+            } => {
+                let file = ChartFile {
+                    format,
+                    layout,
+                    time,
+                    name,
+                    comma,
+                    decimal: self.decimal_values(),
+                };
+                self.export_chart(path, series, move |logs, path, series| {
+                    file.write(logs, path, series)
+                })
+            }
             Request::SetExports { exports, protocol }
                 if older_window::too_old(protocol)
                     && older_window::exports_lose(&self.config.exports, &exports) =>
@@ -1152,7 +1166,7 @@ impl Session {
         }
         if self.exporting.len() >= 2
             || self.automatic.writing(&path)
-            || self.exporting.iter().any(|(writing, _)| writing == &path)
+            || self.exporting.iter().any(|export| export.path == path)
         {
             return Outcome::failed(tr(
                 "An export is already writing this file or two exports are running. Try again when one finishes.",
@@ -1166,6 +1180,8 @@ impl Session {
             }
         }
         let written = path.clone();
+        let unfinished = Unfinished::default();
+        let writing = Arc::clone(&unfinished);
         let thread = std::thread::Builder::new()
             .name(EXPORT_THREAD.into())
             .spawn(move || {
@@ -1174,11 +1190,15 @@ impl Session {
                     .map(|(log, read)| Ok((log, read.recv()?)))
                     .collect::<Result<Vec<_>, std::sync::mpsc::RecvError>>()
                     .map_err(|_| io::Error::other(crate::storage::stopped()))?;
-                write_whole(&written, |path| write(&files, path))
+                write_whole(&written, &writing, |path| write(&files, path))
             });
         match thread {
             Ok(thread) => {
-                self.exporting.push((path, thread));
+                self.exporting.push(Running {
+                    path,
+                    thread,
+                    unfinished,
+                });
                 Outcome::done(Vec::new())
             }
             Err(error) => Outcome::failed(trf(
@@ -1476,34 +1496,77 @@ impl Session {
     }
 }
 
-/// The file that is written until an export is whole.
-pub(super) fn unfinished(path: &std::path::Path) -> std::path::PathBuf {
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    path.with_file_name(format!(".{name}.unfinished"))
+/// An export that a thread of its own writes.
+pub(super) struct Running {
+    pub(super) path: PathBuf,
+    pub(super) thread: std::thread::JoinHandle<io::Result<()>>,
+    unfinished: Unfinished,
 }
 
-/// Gives the file its name only once it is whole, and leaves nothing behind when writing fails.
+impl Running {
+    /// Leaves nothing behind when the service cannot wait for the end.
+    pub(super) fn give_up(self) -> PathBuf {
+        if let Some(beside) = &*self
+            .unfinished
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+        {
+            let _ = fs::remove_file(beside);
+        }
+        self.path
+    }
+}
+
+/// The file that is written until an export is whole.
+type Unfinished = Arc<Mutex<Option<PathBuf>>>;
+
+/// Makes a new file in the folder of `path`, and never touches one that is there.
+fn beside(path: &Path) -> io::Result<PathBuf> {
+    for number in 1..100 {
+        let new = path.with_file_name(format!(".coldplate-export-{number}.unfinished"));
+        match fs::File::create_new(&new) {
+            Ok(_) => return Ok(new),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Err(io::ErrorKind::AlreadyExists.into())
+}
+
+/// Gives the file its name only once it is whole. When that fails, what was there stays as it was.
 fn write_whole(
-    path: &std::path::Path,
-    write: impl FnOnce(&std::path::Path) -> io::Result<()>,
+    path: &Path,
+    unfinished: &Unfinished,
+    write: impl FnOnce(&Path) -> io::Result<()>,
 ) -> io::Result<()> {
+    // Behind a link, the file itself is replaced and the link stays.
     let there = match fs::symlink_metadata(path) {
-        Ok(there) => Some(there.is_file()),
+        Ok(_) => Some(fs::canonicalize(path)?),
         Err(error) if error.kind() == io::ErrorKind::NotFound => None,
         Err(error) => return Err(error),
     };
-    let beside = unfinished(path);
-    // A folder that takes no other file, a device or a link: the name has to be written itself.
-    if there == Some(false) || fs::File::create(&beside).is_err() {
-        let written = write(path);
-        if written.is_err() && there.is_none() {
-            let _ = fs::remove_file(path);
-        }
-        return written;
+    let old = there.as_ref().map(fs::metadata).transpose()?;
+    let path = there.as_deref().unwrap_or(path);
+    if old.as_ref().is_some_and(|old| !old.is_file()) {
+        // A device or a pipe holds nothing that could be lost.
+        return write(path);
     }
-    let written = write(&beside).and_then(|()| fs::rename(&beside, path));
+    if old.is_some() {
+        // A file that must not be written must not be replaced either.
+        fs::OpenOptions::new().write(true).open(path)?;
+    }
+    let new = beside(path)?;
+    *unfinished.lock().unwrap_or_else(PoisonError::into_inner) = Some(new.clone());
+    let written = write(&new).and_then(|()| {
+        if let Some(old) = old {
+            fs::set_permissions(&new, old.permissions())?;
+        }
+        fs::rename(&new, path)
+    });
+    let mut unfinished = unfinished.lock().unwrap_or_else(PoisonError::into_inner);
+    *unfinished = None;
     if written.is_err() {
-        let _ = fs::remove_file(&beside);
+        let _ = fs::remove_file(&new);
     }
     written
 }
@@ -1568,16 +1631,42 @@ mod tests {
     fn an_export_that_fails_leaves_the_folder_as_it_was() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("log.csv");
-        let full = |path: &std::path::Path| {
-            fs::write(path, "half")?;
-            Err(io::Error::from(io::ErrorKind::StorageFull))
+        let strange = dir.path().join(".coldplate-export-1.unfinished");
+        fs::write(&strange, "not ours").unwrap();
+        let save = |path: &Path, text: &str, works: bool| {
+            write_whole(path, &Unfinished::default(), |path| {
+                fs::write(path, text)?;
+                if works {
+                    Ok(())
+                } else {
+                    Err(io::ErrorKind::StorageFull.into())
+                }
+            })
         };
         let names = || fs::read_dir(dir.path()).unwrap().count();
-        assert!(write_whole(&path, full).is_err());
-        assert_eq!(names(), 0);
-        write_whole(&path, |path| fs::write(path, "whole")).unwrap();
-        assert!(write_whole(&path, full).is_err());
-        assert_eq!(fs::read_to_string(&path).unwrap(), "whole");
+        assert!(save(&path, "half", false).is_err());
         assert_eq!(names(), 1);
+        save(&path, "whole", true).unwrap();
+        assert!(save(&path, "half", false).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "whole");
+
+        let link = dir.path().join("link.csv");
+        std::os::unix::fs::symlink("log.csv", &link).unwrap();
+        assert!(save(&link, "half", false).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "whole");
+        save(&link, "new", true).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "new");
+        assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
+        assert_eq!(fs::read_to_string(&strange).unwrap(), "not ours");
+        assert_eq!(names(), 3);
+
+        let mut access = fs::metadata(&path).unwrap().permissions();
+        access.set_readonly(true);
+        fs::set_permissions(&path, access).unwrap();
+        // The root user may write it all the same.
+        if fs::OpenOptions::new().write(true).open(&path).is_err() {
+            assert!(save(&path, "other", true).is_err());
+            assert_eq!(fs::read_to_string(&path).unwrap(), "new");
+        }
     }
 }

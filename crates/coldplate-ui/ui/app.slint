@@ -1282,6 +1282,7 @@ export component AppWindow inherits Window {
                 }
 
                 if App.tray-note != "": tray-toast := Rectangle {
+                    visible: Data.picture-ground == 0;
                     x: parent.width - self.width - 12px;
                     y: (App.notice != "" ? App.notice-kind != 2 : App.exporting != "") ? 70px : 4px;
                     width: Math.min(parent.width - 24px, 420px);

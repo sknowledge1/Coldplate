@@ -25,9 +25,11 @@ pub(super) type Labels = HashMap<String, Label>;
 pub(super) struct Label {
     pub name: String,
     pub unit: &'static str,
-    /// What the device is called, and its serial number if it is an OCTO.
-    pub device: String,
+    /// The serial number of an OCTO.
     pub serial: Option<String>,
+    /// What the Windows software calls this value, and whether it is a number with decimals.
+    pub title: String,
+    pub decimal: bool,
     pub column: Column,
 }
 
@@ -51,8 +53,9 @@ struct Row {
     name: String,
     value: Option<f64>,
     unit: &'static str,
-    device: String,
     serial: Option<String>,
+    title: String,
+    decimal: bool,
     column: Column,
 }
 
@@ -82,8 +85,9 @@ impl Snapshot {
                     name: label.map_or(id, |label| &label.name).clone(),
                     value: read(id),
                     unit: label.map_or("", |label| label.unit),
-                    device: label.map_or_else(String::new, |label| label.device.clone()),
                     serial: label.and_then(|label| label.serial.clone()),
+                    title: label.map_or(id, |label| &label.title).clone(),
+                    decimal: label.is_some_and(|label| label.decimal),
                     column: label.map_or(Column::Missing, |label| label.column.clone()),
                 }
             })
@@ -111,7 +115,7 @@ impl Snapshot {
                 .map(|row| {
                     row.id.capacity()
                         + row.name.capacity()
-                        + row.device.capacity()
+                        + row.title.capacity()
                         + row.serial.as_ref().map_or(0, String::capacity)
                         + row.column.capacity()
                 })
@@ -565,20 +569,29 @@ impl Row {
 fn heading_cells(line: &str, between: char) -> Vec<String> {
     let mut cells = vec![String::new()];
     let mut quoted = false;
+    let mut begins = true;
     let mut signs = line.chars().peekable();
     while let Some(sign) = signs.next() {
         match sign {
             '"' if quoted && signs.next_if_eq(&'"').is_some() => {}
-            '"' => {
-                quoted = !quoted;
+            '"' if quoted => {
+                quoted = false;
+                continue;
+            }
+            // Only a sign at the start of a field puts it in quotes. Any other belongs to a name.
+            '"' if begins => {
+                quoted = true;
+                begins = false;
                 continue;
             }
             sign if sign == between && !quoted => {
                 cells.push(String::new());
+                begins = true;
                 continue;
             }
             _ => {}
         }
+        begins = false;
         if let Some(cell) = cells.last_mut() {
             cell.push(sign);
         }

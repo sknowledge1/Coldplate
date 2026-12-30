@@ -3,7 +3,6 @@ use std::fs;
 use std::rc::{Rc, Weak};
 
 use coldplate_ipc::i18n::{tr, tr_later, trf};
-use coldplate_ipc::logfile::LogFile;
 use coldplate_proto::octo::Backup;
 use slint::ComponentHandle as _;
 
@@ -372,15 +371,9 @@ async fn save_log(controller: Weak<RefCell<Controller>>) {
     // The chart can change while the dialog is open: save what was shown before.
     let shown = controller.upgrade().and_then(|controller| {
         let controller = controller.borrow();
-        (!controller.chart_is_empty()).then(|| {
-            let own = controller.file_layout().is_own();
-            (
-                own.then(|| (controller.log_csv(), controller.log_xml())),
-                controller.prepare_chart_export(),
-            )
-        })
+        (!controller.chart_is_empty()).then(|| controller.prepare_chart_export())
     });
-    let Some((own, export)) = shown else {
+    let Some(export) = shown else {
         report(&controller, &tr("There is no log data to save yet."));
         return;
     };
@@ -392,24 +385,8 @@ async fn save_log(controller: Weak<RefCell<Controller>>) {
         .add_filter("XML", &["xml"])
         .save_file()
         .await;
-    let Some(file) = chosen else {
-        return;
-    };
-    let Some((csv, xml)) = own else {
-        if let Some(controller) = controller.upgrade() {
-            export(&mut controller.borrow_mut(), file.path().to_owned());
-        }
-        return;
-    };
-    let text = match LogFile::of_name(&file.file_name()) {
-        LogFile::Csv => csv,
-        LogFile::Xml => xml,
-    };
-    if let Err(error) = file.write(text.as_bytes()).await {
-        report(
-            &controller,
-            &trf("Cannot write {0}: {1}", &[&file.file_name(), &error]),
-        );
+    if let (Some(file), Some(controller)) = (chosen, controller.upgrade()) {
+        export(&mut controller.borrow_mut(), file.path().to_owned());
     }
 }
 
@@ -485,7 +462,7 @@ fn chart_picture(window: &AppWindow, part: (f32, f32, f32, f32)) -> Result<Vec<u
         let start = row as usize * row_length + left as usize * 4;
         let row = start..start + wide as usize * 4;
         let (dark, light) = (&dark.as_bytes()[row.clone()], &light.as_bytes()[row]);
-        for (dark, light) in dark.chunks_exact(4).zip(light.chunks_exact(4)) {
+        for (dark, light) in dark.as_chunks::<4>().0.iter().zip(light.as_chunks::<4>().0) {
             cut.extend(without_ground(dark, light));
         }
     }
