@@ -44,6 +44,7 @@ pub(super) struct Rgbpx {
     settings: Rc<VecModel<PropRow>>,
     columns: layout::Columns,
     waiting: [Option<LedRecord>; LedController::COUNT],
+    profile: i32,
     sources: Rc<VecModel<SourceChoice>>,
     preview: Rc<VecModel<slint::Color>>,
     override_settings: Rc<VecModel<PropRow>>,
@@ -626,6 +627,14 @@ impl Controller {
             .is_some_and(|controller| !settings.led_record(controller).present())
         {
             self.rgbpx.selected = None;
+        }
+        let profile = settings.get(Setting::ActiveProfile);
+        let switched = std::mem::replace(&mut self.rgbpx.profile, profile) != profile;
+        for controller in LedController::all() {
+            let waiting = &mut self.rgbpx.waiting[controller.index()];
+            if switched || !waits_for_source(waiting.as_ref(), &settings.led_record(controller)) {
+                *waiting = None;
+            }
         }
         let mut bars = Vec::new();
         let mut lanes = vec![0; STRIP_COUNT];

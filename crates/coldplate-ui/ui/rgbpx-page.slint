@@ -943,8 +943,8 @@ export component RgbpxPage inherits Rectangle {
                 property <int> chosen: Octo.led-parts-open ? Math.clamp(root.part, 0, Math.max(0, Octo.led-parts.length - 1)) : -1;
                 property <bool> wheel: Octo.led-wheel.length > 0 || Octo.led-parts-open;
                 property <length> whole: Octo.led-wheel.length > 0 && Octo.led-wheel[0].number == 1 ? 450px : 406px;
-                property <bool> roomy: self.width >= self.whole + 224px;
-                property <bool> narrow: self.wheel && !self.roomy && self.width >= self.whole + 56px;
+                property <bool> roomy: self.width >= self.whole + 264px;
+                property <bool> narrow: self.wheel && !self.roomy && self.width >= self.whole + 96px;
                 property <length> gap: self.narrow ? 16px : 24px;
                 property <length> left: !self.wheel ? (self.width - self.gap) * 0.56 : self.narrow ? self.whole - 160px : self.whole;
                 property <bool> beside: self.wheel ? self.roomy || self.narrow : self.width >= 700px;
@@ -1008,7 +1008,7 @@ export component RgbpxPage inherits Rectangle {
                     spacing: 5px;
                     for setting in Octo.led-side: LedLine {
                         page: root.area;
-                        narrow: side.width < 300px;
+                        narrow: side.width < 360px;
                         setting: setting;
                     }
                     if Octo.screen-area.length == 4: HorizontalLayout {
