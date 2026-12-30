@@ -670,7 +670,6 @@ impl PagesState {
     }
 }
 
-// i18n: how many decimal places: as many as the value itself asks for
 const MOST_MINUTES: f64 = 60.0;
 const LIGHT_BACKGROUND: Colour = Colour::rgb(0xF5_F5F5);
 const DARK_BACKGROUND: Colour = Colour::rgb(0x2C_3A49);
@@ -678,6 +677,7 @@ const DARK_BACKGROUND: Colour = Colour::rgb(0x2C_3A49);
 const TITLES: [&str; 2] = [tr_later("Automatic"), tr_later("User defined")];
 // i18n: the background of an element: the usual one, or a colour chosen here
 const BACKGROUNDS: [&str; 2] = [tr_later("Default"), tr_later("User defined")];
+// i18n: how many decimal places: as many as the value itself asks for
 const DECIMALS: [&str; 7] = [tr_later("Auto"), "0", "1", "2", "3", "4", "5"];
 const RING_DECIMALS: [&str; 5] = [DECIMALS[0], "0", "1", "2", "3"];
 // i18n: where a text stands in the room it has
