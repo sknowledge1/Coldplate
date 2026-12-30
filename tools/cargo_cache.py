@@ -36,7 +36,7 @@ def publish(root, cache, live=False):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         paths = [p for p in (debug / "build").iterdir() if p.name in registry and p.is_dir() and not p.is_symlink()]
         if not paths:
-            raise ValueError("no compiled registry dependencies in target/debug/build")
+            raise ValueError(f"no compiled registry dependencies in {debug.relative_to(root)}/build")
         cache.mkdir(mode=0o700, parents=True, exist_ok=True)
         with TemporaryDirectory(dir=cache) as temporary:
             stage = Path(temporary)
