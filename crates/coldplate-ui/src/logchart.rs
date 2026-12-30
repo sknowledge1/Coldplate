@@ -9,7 +9,9 @@ use crate::pages::palette::Colour;
 use crate::pages::render::likely_width;
 
 pub const THICKNESS: (f32, f32) = (1.0, 8.0);
-pub const NEW_THICKNESS: f32 = 1.5;
+pub const NEW_THICKNESS: f32 = 2.0;
+/// The thickness of a series that was saved without one.
+pub const OLD_THICKNESS: f32 = 1.5;
 const HOUR: u64 = 3600;
 const DAY: u64 = 86_400;
 pub const LATEST: [(u64, &str); 7] = [
@@ -68,6 +70,7 @@ pub struct Series {
     pub name: String,
     pub hidden: bool,
     pub query: Query,
+    #[serde(default = "old_thickness")]
     pub thickness: f32,
     pub colour: Option<Colour>,
     pub fill: bool,
@@ -76,6 +79,10 @@ pub struct Series {
     // With automatic names, keep the saved title for when the source is offline.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub follow_source: Option<bool>,
+}
+
+fn old_thickness() -> f32 {
+    OLD_THICKNESS
 }
 
 impl Default for Series {

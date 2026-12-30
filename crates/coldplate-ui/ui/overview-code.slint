@@ -1,0 +1,230 @@
+import { Theme } from "theme.slint";
+import { Button, SelectableText } from "widgets.slint";
+import { Picker } from "props.slint";
+import { Pages } from "state.slint";
+import { ScrollStrip } from "overview-scroll.slint";
+
+export component CodeEditor inherits Rectangle {
+    callback leave();
+    property <int> example;
+    property <length> side: 140px;
+    property <length> gutter: Math.max(26px, numbers.preferred-width + 12px);
+    property <length> bar: 14px;
+    property <bool> help;
+
+    function put(piece: int) {
+        root.mark(Pages.insert-code(piece, input.anchor-position-byte-offset, input.cursor-position-byte-offset));
+        input.focus();
+    }
+
+    function mark(at: int) {
+        input.set-selection-offsets(at, at);
+    }
+
+    HorizontalLayout {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: 24px;
+        spacing: 6px;
+        alignment: start;
+        Picker {
+            width: 200px;
+            label: @tr("Example");
+            choices: Pages.code-examples;
+            choice: root.example;
+            chosen(index) => { root.example = index; }
+        }
+        Button {
+            text: @tr("Load Example");
+            enabled: !root.help;
+            clicked => { root.mark(Pages.load-code-example(root.example)); }
+        }
+        Button {
+            // i18n: a button: puts layout code on lines of its own, moved in by their depth
+            text: @tr("Format Code");
+            enabled: !root.help;
+            clicked => { root.mark(Pages.tidy-code(input.cursor-position-byte-offset)); }
+        }
+        Button {
+            text: @tr("Check Code");
+            enabled: !root.help;
+            clicked => { Pages.check-code(); }
+        }
+        Rectangle { width: 4px; }
+        Button {
+            text: @tr("Undo");
+            enabled: !root.help && Pages.can-undo-code;
+            clicked => { root.mark(Pages.undo-code()); }
+        }
+        Button {
+            text: @tr("Redo");
+            enabled: !root.help && Pages.can-redo-code;
+            clicked => { root.mark(Pages.redo-code()); }
+        }
+        Rectangle { width: 4px; }
+        Button {
+            // i18n: the second text leads from the help back to the code
+            text: root.help ? @tr("Back to Code") : @tr("Help");
+            clicked => { root.help = !root.help; }
+        }
+    }
+
+    VerticalLayout {
+        x: parent.width - root.side;
+        y: 32px;
+        width: root.side;
+        height: parent.height - self.y - 44px;
+        spacing: 4px;
+        alignment: start;
+        for name[index] in Pages.code-pieces: VerticalLayout {
+            padding-top: index == Pages.code-shapes || index == Pages.code-pieces.length - 2 ? 10px : 0px;
+            Button {
+                width: root.side;
+                text: name;
+                accessible-label: @tr("Insert: {}", name);
+                enabled: !root.help;
+                clicked => { root.put(index); }
+            }
+        }
+    }
+
+    field := Rectangle {
+        x: 0px;
+        y: 32px;
+        width: parent.width - root.side - 10px;
+        height: parent.height - self.y - 44px;
+        border-width: input.has-focus ? 2px : 1px;
+        border-color: input.has-focus ? Theme.focus : Theme.field-border;
+        border-radius: 3px;
+        background: Theme.field;
+        clip: true;
+        visible: !root.help;
+
+        numbers := Text {
+            x: 4px;
+            y: view.y + view.content-y;
+            width: root.gutter - 10px;
+            height: self.preferred-height;
+            text: Pages.code-lines;
+            font-size: 12px;
+            color: Theme.text-dim;
+            horizontal-alignment: right;
+            accessible-role: none;
+        }
+
+        view := Flickable {
+            x: root.gutter;
+            y: 6px;
+            width: parent.width - self.x - root.bar - 4px;
+            height: parent.height - 6px - root.bar - 4px;
+            interactive: false;
+            content-width: Math.max(self.width, input.preferred-width + 12px);
+            content-height: Math.max(self.height, input.preferred-height);
+
+            input := TextInput {
+                width: view.content-width;
+                height: view.content-height;
+                text <=> Pages.code;
+                font-size: 12px;
+                color: Theme.text;
+                single-line: false;
+                wrap: no-wrap;
+                selection-background-color: Theme.selection;
+                selection-foreground-color: Theme.selection-text;
+                accessible-label: @tr("Layout Code");
+                edited => { Pages.edit-code(self.text); }
+                cursor-position-changed(at) => {
+                    if at.x + view.content-x < 0px {
+                        view.content-x = Math.min(0px, 20px - at.x);
+                    } else if at.x + view.content-x > view.width - 4px {
+                        view.content-x = Math.max(view.width - view.content-width, view.width - at.x - 20px);
+                    }
+                    if at.y + view.content-y < 0px {
+                        view.content-y = -at.y;
+                    } else if at.y + 18px + view.content-y > view.height {
+                        view.content-y = Math.max(view.height - view.content-height, view.height - at.y - 18px);
+                    }
+                }
+                key-pressed(event) => {
+                    if event.text == Key.Escape {
+                        root.leave();
+                        return accept;
+                    }
+                    if event.modifiers.control && !event.modifiers.alt {
+                        if (event.text == "z" && event.modifiers.shift) || event.text == "Z" || event.text == "y" {
+                            root.mark(Pages.redo-code());
+                            return accept;
+                        }
+                        if event.text == "z" {
+                            root.mark(Pages.undo-code());
+                            return accept;
+                        }
+                    }
+                    reject
+                }
+            }
+        }
+
+        if view.content-width > view.width: ScrollStrip {
+            x: view.x;
+            y: parent.height - root.bar - 2px;
+            width: view.width;
+            height: root.bar;
+            on-window: true;
+            at: -view.content-x;
+            shown: view.width;
+            whole: view.content-width;
+            scroll(offset) => { view.content-x = -offset; }
+        }
+        if view.content-height > view.height: ScrollStrip {
+            x: parent.width - root.bar - 2px;
+            y: view.y;
+            width: root.bar;
+            height: view.height;
+            down: true;
+            on-window: true;
+            at: -view.content-y;
+            shown: view.height;
+            whole: view.content-height;
+            scroll(offset) => { view.content-y = -offset; }
+        }
+    }
+
+    if root.help: VerticalLayout {
+        x: 0px;
+        y: 38px;
+        width: field.width;
+        spacing: 10px;
+        alignment: start;
+        for words in [
+            @tr("Layout code describes a drawing. Each part is an element in angle brackets, and an area holds other parts."),
+            @tr("Areas: {}.", "Grid, Canvas, StackPanel, Border"),
+            @tr("Parts: {}.", "TextBlock, Rectangle, Ellipse, Polyline, Polygon, PackIcon"),
+            @tr("Size and place: {}. In a Grid with rows and columns also {}, in a Canvas {}.", "Width, Height, Margin, HorizontalAlignment, VerticalAlignment", "Grid.Row, Grid.Column", "Canvas.Left, Canvas.Top"),
+            @tr("Colours: two digits each for opacity, red, green and blue, as in {}.", "#FF1F6F78"),
+            @tr("The buttons \"Value\" and \"Unit\" insert a text that follows the element's data source. For its name, write {} in place of {}.", "DataContext.Name", "DataContext.Value"),
+            @tr("The examples show more, such as colours and parts that change with the value."),
+            @tr("Coldplate only draws the code. It runs nothing in it and loads no files. For a picture, add an Image element."),
+        ]: SelectableText {
+            width: field.width;
+            height: self.preferred-height;
+            wrap: word-wrap;
+            text: words;
+            font-size: 13px;
+        }
+    }
+
+    SelectableText {
+        x: field.x;
+        y: parent.height - 38px;
+        width: field.width;
+        height: 36px;
+        wrap: word-wrap;
+        visible: !root.help;
+        text: Pages.code-answer;
+        font-size: 12px;
+        color: Pages.code-faulty ? Theme.alarm-now : Theme.text;
+        accessible-live-region: polite;
+    }
+}

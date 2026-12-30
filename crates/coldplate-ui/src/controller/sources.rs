@@ -29,7 +29,8 @@ const SEPARATOR: &str = "\u{1f}";
 pub(super) struct SourcePanel {
     kind: String,
     taken: Option<Vec<String>>,
-    log: Option<String>,
+    /// The log or the export whose sources are chosen together.
+    owner: Option<String>,
     marked: String,
     search: String,
     toggled: HashSet<String>,
@@ -218,16 +219,21 @@ impl Controller {
     }
 
     pub(super) fn open_source_panel(&mut self, kind: &str) {
-        self.sources.log = None;
+        self.sources.owner = None;
         self.sources.marked.clear();
         self.sources.taken = Some(match kind {
             "log" => {
                 let log = self.chosen_log();
                 let values = log.map(|log| log.values.clone());
-                self.sources.log = log.map(|log| log.id.clone());
+                self.sources.owner = log.map(|log| log.id.clone());
                 values.unwrap_or_default()
             }
-            "export" => self.export_sources(),
+            "export" => {
+                let export = self.chosen_export();
+                let values = export.map(|export| export.values.clone());
+                self.sources.owner = export.map(|export| export.id.clone());
+                values.unwrap_or_default()
+            }
             "output" => self.form_data(),
             _ => Vec::new(),
         });
@@ -271,7 +277,7 @@ impl Controller {
         let Some(row) = panel.rows.row_data(index).filter(|row| !row.folder) else {
             return;
         };
-        if panel.log.is_none() {
+        if panel.owner.is_none() {
             panel.marked = row.id.to_string();
             self.refresh_source_panel();
             return;
@@ -310,21 +316,31 @@ impl Controller {
         self.refresh_source_panel();
     }
 
-    fn changed_log(&self, values: &[String]) -> Option<usize> {
-        let id = self.sources.log.as_ref()?;
-        let index = self
-            .data
-            .logs
-            .iter()
-            .position(|state| &state.log.id == id)?;
-        let log = &self.data.logs[index].log;
-        (values.len() <= MOST_VALUES && values != log.values).then_some(index)
+    fn changed_owner(&self, values: &[String]) -> Option<usize> {
+        let id = self.sources.owner.as_ref()?;
+        let (index, before) = if self.sources.kind == "export" {
+            let exports = &self.data.exports;
+            let index = exports.iter().position(|export| &export.id == id)?;
+            (index, &exports[index].values)
+        } else {
+            let logs = &self.data.logs;
+            let index = logs.iter().position(|state| &state.log.id == id)?;
+            (index, &logs[index].log.values)
+        };
+        (values.len() <= MOST_VALUES && values != before.as_slice()).then_some(index)
     }
 
     pub(super) fn keep_sources(&mut self) {
-        if let Some(values) = self.sources.taken.take()
-            && let Some(index) = self.changed_log(&values)
-        {
+        let Some(values) = self.sources.taken.take() else {
+            return;
+        };
+        let Some(index) = self.changed_owner(&values) else {
+            return;
+        };
+        if self.sources.kind == "export" {
+            self.data.exports[index].values = values;
+            self.send_exports();
+        } else {
             self.data.logs[index].log.values = values;
             self.send_logs();
         }
@@ -346,10 +362,10 @@ impl Controller {
             },
         );
         let sources = window.global::<Sources>();
-        if panel.log.is_some() {
+        if panel.owner.is_some() {
             sources.set_count(taken.len() as i32);
             sources.set_limit(MOST_VALUES as i32);
-            sources.set_can_keep(self.changed_log(taken).is_some());
+            sources.set_can_keep(self.changed_owner(taken).is_some());
         } else {
             let marked = shown
                 .iter()

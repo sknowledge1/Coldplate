@@ -340,15 +340,9 @@ export struct CalendarDay {
     chosen: bool,
 }
 
-export struct ClockTime {
-    hour: int,
-    minute: int,
-    second: int,
-}
-
 export struct LogSourceDetail {
-    from-clock: ClockTime,
-    to-clock: ClockTime,
+    from-clock: int,
+    to-clock: int,
     name: string,
     device: string,
     period: string,
