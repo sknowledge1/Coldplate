@@ -83,11 +83,11 @@ dependencies = [
 
 [[package]]
 name = "coldplate-i18n"
-version = "0.11.0"
+version = "0.11.1"
 
 [[package]]
 name = "coldplate-ipc"
-version = "0.11.0"
+version = "0.11.1"
 dependencies = [
  "aws-lc-rs",
  "base64",
@@ -103,7 +103,7 @@ dependencies = [
 
 [[package]]
 name = "coldplate-proto"
-version = "0.11.0"
+version = "0.11.1"
 dependencies = [
  "coldplate-i18n",
 ]
