@@ -277,17 +277,22 @@ def compiler_memory(directory):
     return used
 
 
-def sample_peak(directory, tree):
-    # Two jobs in one worktree are indistinguishable. Don't train one on
-    # the other. For parallel compilers count the simultaneous resident sum.
-    if len(running_trees(directory).get(tree, ())) != 1:
+def sample_peak(scheduler, tree):
+    # The two checks in a worktree use different lock directories.
+    # Both read this same script. Only measure while we are the sole
+    # launcher here, even if one job uses a private queue.
+    try:
+        fcntl.flock(scheduler, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        total = high = 0
+        for owner, resident, peak in compilers():
+            if tree == owner:
+                total += resident
+                high = max(high, peak)
+        return max(total, high)
+    except BlockingIOError:
         return 0
-    total = high = 0
-    for owner, resident, peak in compilers():
-        if tree == owner:
-            total += resident
-            high = max(high, peak)
-    return max(total, high)
+    finally:
+        fcntl.flock(scheduler, fcntl.LOCK_SH)
 
 
 def fits(room, idle, cpus, reserve, cost):
@@ -313,7 +318,7 @@ def cost_of(slot):
 def join_queue(directory, cost, reserve, maximum):
     with (directory / "admission.lock").open("a") as gate:
         fcntl.flock(gate, fcntl.LOCK_EX)
-        ticket = (directory / f"ticket-{time.monotonic_ns():020}").open("x")
+        ticket = (directory / f"ticket-{time.monotonic_ns():020}").open("x+")
         fcntl.flock(ticket, fcntl.LOCK_EX | fcntl.LOCK_NB)
         ticket.write(f"{cost} {reserve} {maximum}")
         ticket.flush()
@@ -338,6 +343,16 @@ def waiting_ahead(directory, ticket):
 def try_slot(directory, cost, maximum, admit, ticket=None, *, sampled_at=None):
     with (directory / "admission.lock").open("a") as gate:
         fcntl.flock(gate, fcntl.LOCK_EX)
+        if ticket:
+            # A completion can change an estimate during the wait. Keep
+            # our place, but let later requests see the new cost.
+            ticket.seek(0)
+            previous, limits = ticket.read().split(" ", 1)
+            if int(previous) != cost:
+                ticket.seek(0)
+                ticket.write(f"{cost} {limits}")
+                ticket.truncate()
+                ticket.flush()
         ahead = waiting_ahead(directory, ticket)
         paths = set(directory.glob("cargo-*.lock"))
         for index in range(len(paths) + 1):
@@ -477,6 +492,8 @@ def take_cargo_slot(directory, command, window):
             if now - start >= 1 or os.environ.get("COLDPLATE_CARGO_TIMING") == "1":
                 print(f"tools/dev: waited {now - start:.1f}s for a Cargo slot", file=sys.stderr)
             return slot
+        if len(held) >= maximum:
+            pressure = memory_pressure()
         if ticket is None:
             if not pressure and is_fresh(command):
                 print("tools/dev: nothing to compile, no Cargo slot needed", file=sys.stderr)
@@ -498,7 +515,8 @@ def run_build(directory, command, slot, kind, tree, turn=None):
     inherited = tuple(f.fileno() for f in (slot, turn) if f is not None)
     marker = Path(slot.name).with_suffix(".tree")
     peak = 0
-    with marker.open("w") as active:
+    with marker.open("w") as active, Path(__file__).open() as scheduler:
+        fcntl.flock(scheduler, fcntl.LOCK_SH)
         print(*tree, Path(slot.name).read_text().strip(), file=active, flush=True)
         fcntl.flock(active, fcntl.LOCK_EX)
         with subprocess.Popen(command, pass_fds=inherited) as job:
@@ -513,7 +531,8 @@ def run_build(directory, command, slot, kind, tree, turn=None):
                         code = job.wait(timeout=1)
                         break
                     except subprocess.TimeoutExpired:
-                        peak = max(peak, sample_peak(directory, tree))
+                        if "COLDPLATE_CARGO_BUILD_GIB" not in os.environ:
+                            peak = max(peak, sample_peak(scheduler, tree))
             finally:
                 for s, handler in previous.items():
                     signal.signal(s, handler)
@@ -595,12 +614,18 @@ def package_test(directory):
         mock.__enter__.return_value.wait.side_effect = [subprocess.TimeoutExpired(command, 1), 7]
         return mock
 
-    samples = {"memory": lambda: (15 * KIB_PER_GIB, 32 * KIB_PER_GIB),
+    script = directory / "cargo-slots.py"
+    script.touch()
+    samples = {"__file__": str(script), "memory": lambda: (15 * KIB_PER_GIB, 32 * KIB_PER_GIB),
                "idle_cpus": lambda before, after: 8, "memory_pressure": lambda: False,
                "compilers": lambda: [(identity(directory), 200, 300), (identity(Path.cwd()), 1024, 12 * KIB_PER_GIB)]}
     with (patch.dict(os.environ, {"COLDPLATE_CARGO_LIVE": "1"}, clear=True),
           patch.dict(globals(), samples), patch.object(subprocess, "Popen", launch),
           patch.object(time, "sleep", side_effect=[None])):
+        with Path(__file__).open() as review, Path(__file__).open() as local:
+            fcntl.flock(local, fcntl.LOCK_SH)
+            if sample_peak(review, identity(Path.cwd())):
+                raise SystemExit("combined compiler peaks from different checks in one worktree")
         if run_package(directory, ["flatpak-builder"]) != 7 or running():
             raise SystemExit("lost the package failure or kept its reservation")
         if estimate(directory / "peaks-flatpak", True) != 15 * KIB_PER_GIB or running_trees(directory):
@@ -622,7 +647,7 @@ def adaptive_test(directory):
         pressure.write_text(f"some avg10={some} avg60=0\nfull avg10={full} avg60=0\n")
         if memory_pressure(pressure) != expected:
             raise SystemExit("wrong pressure threshold")
-    with ExitStack() as stack, patch.dict(os.environ, {}, clear=True):
+    with ExitStack() as stack, patch.dict(os.environ, {}, clear=True), patch.object(sys, "stderr"):
         command = ["cargo", "check", "-p", "coldplate-engine"]
         history = directory / "peaks-other-check"
         history.write_text("bad sample")
@@ -631,12 +656,29 @@ def adaptive_test(directory):
         remember(history, 5 * KIB_PER_GIB)
         if estimate(history, False) != 7 * KIB_PER_GIB:
             raise SystemExit("lost the margin over the observed peak")
+        # A developer can still run a small test while an earlier check
+        # waits for a larger estimate learned from a completed build.
+        with join_queue(directory, 4, 2, 16) as first:
+            try_slot(directory, 7, 16, lambda *_: False, first)
+            if not delays_nobody(8, 2, 4, [], waiting_ahead(directory, None)):
+                raise SystemExit("a stale estimate blocked a smaller job")
         for _ in range(8):
             remember(history, KIB_PER_GIB)
         if len(peaks(history)) != 8 or estimate(history, False) != 4 * KIB_PER_GIB:
             raise SystemExit("old peaks never expire or small runs lowered the floor")
         for _ in range(6):
-            stack.enter_context(try_slot(directory, 4 * KIB_PER_GIB, 6, lambda *_: True)[0])
+            held = stack.enter_context(try_slot(directory, 4 * KIB_PER_GIB, 6, lambda *_: True)[0])
+            os.utime(held.name, (1, 1))
+        with (patch.dict(os.environ, {"COLDPLATE_CARGO_MAX_SLOTS": "1"}),
+              patch.dict(globals(), {"memory_pressure": lambda: True,
+                                     "memory": lambda: (8 * KIB_PER_GIB, 32 * KIB_PER_GIB)}),
+              patch(__name__ + ".is_fresh") as probe,
+              patch.object(time, "sleep", side_effect=[None, InterruptedError])):
+            try:
+                take_cargo_slot(directory, command, False)
+            except InterruptedError:
+                pass
+            probe.assert_not_called()
         with (patch.dict(globals(), {"memory": lambda: (30 * KIB_PER_GIB, 32 * KIB_PER_GIB),
                                      "is_fresh": lambda cmd: False}),
               patch.object(time, "sleep", side_effect=[None] * 5),
