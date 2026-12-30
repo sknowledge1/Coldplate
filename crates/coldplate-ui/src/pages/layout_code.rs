@@ -402,13 +402,13 @@ pub fn pieces() -> Vec<(String, &'static str)> {
             tr("Line"),
             "<Polyline Points=\"0,5 80,5\" Stroke=\"#FFE0A84B\" StrokeThickness=\"3\" />",
         ),
-        // i18n: a button that inserts layout code for a line with corners
         (
+            // i18n: a button that inserts layout code for a line with corners
             tr("Polyline"),
             "<Polyline Points=\"0,30 40,5 80,30\" Stroke=\"#FFE0A84B\" StrokeThickness=\"3\" />",
         ),
-        // i18n: a button that inserts layout code for rows and columns
         (
+            // i18n: a button that inserts layout code for rows and columns
             tr("Rows and Columns"),
             "<Grid>\n  <Grid.RowDefinitions>\n    <RowDefinition Height=\"Auto\" />\n    <RowDefinition Height=\"*\" />\n  </Grid.RowDefinitions>\n  <Grid.ColumnDefinitions>\n    <ColumnDefinition Width=\"*\" />\n    <ColumnDefinition Width=\"*\" />\n  </Grid.ColumnDefinitions>\n</Grid>",
         ),
@@ -416,13 +416,13 @@ pub fn pieces() -> Vec<(String, &'static str)> {
             tr("Border"),
             "<Border BorderBrush=\"#FFE0A84B\" BorderThickness=\"2\" CornerRadius=\"6\" Padding=\"6\">\n</Border>",
         ),
-        // i18n: a button that inserts layout code for an area where every part has a fixed place
         (
+            // i18n: a button that inserts layout code for an area where every part has a fixed place
             tr("Free Area"),
             "<Canvas>\n  <Ellipse Canvas.Left=\"10\" Canvas.Top=\"10\" Width=\"20\" Height=\"20\" Fill=\"#FF7FD1C2\" />\n</Canvas>",
         ),
-        // i18n: a button that inserts layout code for parts below each other
         (
+            // i18n: a button that inserts layout code for parts below each other
             tr("Stack"),
             "<StackPanel Orientation=\"Vertical\">\n</StackPanel>",
         ),
