@@ -168,6 +168,7 @@ struct FakePort {
     fail_names: bool,
     lose_names_reply: bool,
     unplug_after_settings: bool,
+    opened: Option<(u32, u32)>,
     statuses: VecDeque<Status>,
     echo: Option<Status>,
 }
@@ -209,6 +210,7 @@ impl FakePort {
             fail_names: false,
             lose_names_reply: false,
             unplug_after_settings: false,
+            opened: None,
             statuses: VecDeque::new(),
             echo: None,
         }
@@ -223,6 +225,10 @@ fn clock_refusal() -> DeviceError {
 }
 
 impl Port for FakePort {
+    fn opened_at(&self) -> Option<(u32, u32)> {
+        self.opened
+    }
+
     fn read_settings(&mut self) -> Result<Settings, DeviceError> {
         if self.fail_reads {
             return Err(DeviceError::Io(io::Error::other("the read failed")));

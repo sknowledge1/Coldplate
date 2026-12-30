@@ -608,6 +608,8 @@ export component NavItem inherits Rectangle {
     callback desktop-clicked;
     callback up-clicked;
     callback down-clicked;
+    callback dragged;
+    property <bool> dragging;
 
     height: 40px;
     background: root.selected ? Theme.nav-selected : touch.has-hover ? Theme.nav-hover : transparent;
@@ -622,8 +624,21 @@ export component NavItem inherits Rectangle {
     }
 
     touch := PressArea {
+        moved => {
+            if root.page-buttons && !root.sorting && !root.dragging && self.pressed && Math.abs(self.mouse-y - self.pressed-y) > 8px {
+                root.dragging = true;
+                root.dragged();
+            }
+        }
+        changed pressed => {
+            if self.pressed {
+                root.dragging = false;
+            }
+        }
         landed => {
-            exit.leave();
+            if !root.dragging {
+                exit.leave();
+            }
         }
     }
 

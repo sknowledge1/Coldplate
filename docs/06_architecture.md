@@ -140,8 +140,8 @@ no reservation.
 - **Saves** follow 3.8 s after the last settings edit, sooner on sleep or stop.
   Read both reports first and save only if both match the write. If a report
   differs or a transfer is uncertain, hold the save for **Retry Save** and
-  refuse unrelated edits. A restart of the OCTO drops pending saves. Only
-  settings have a status checksum, and it can lag.
+  refuse unrelated edits. A restart of the OCTO drops saves pending from
+  before it. Only settings have a status checksum, and it can lag.
 - **Profiles.** Confirmed edits update the active profile. Selecting it again
   writes nothing unless a restart question waits. Then it restores the whole
   profile. An answer is bound to the serial, settings and names it was read with.
