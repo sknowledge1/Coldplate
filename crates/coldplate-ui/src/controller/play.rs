@@ -2300,6 +2300,11 @@ impl Controller {
                         "The input value or its action was deleted, so this does nothing.",
                     )));
                 }
+                if input.is_empty() && !names.is_empty() && !self.play.unchosen {
+                    rows.push(note_row(&tr(
+                        "No input value is chosen, so this does nothing.",
+                    )));
+                }
                 if position.is_some() && control.is_empty() {
                     // i18n: the label of a number: what an output action sets an input value to
                     rows.push(decimal_row("input-value", &tr("Set it to"), *value, 5));
@@ -2846,10 +2851,9 @@ impl Controller {
                         Action::Mqtt { account, .. } => {
                             *account = mqtt.first().cloned().unwrap_or_default()
                         }
-                        Action::SetInput { .. } => self.play.unchosen = !inputs.is_empty(),
-                        Action::SwitchProfile { .. } | Action::Computer { .. } => {
-                            self.play.unchosen = true
-                        }
+                        Action::SetInput { .. }
+                        | Action::SwitchProfile { .. }
+                        | Action::Computer { .. } => self.play.unchosen = true,
                         _ => {}
                     }
                 }
