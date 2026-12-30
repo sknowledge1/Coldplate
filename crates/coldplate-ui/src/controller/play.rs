@@ -1963,7 +1963,7 @@ impl Controller {
                 let known = self.info(value);
                 rows.push(source_row(
                     "source",
-                    &known.map_or_else(|| self.block_source_name(value), |info| info.title.clone()),
+                    &self.block_source_name(value),
                     &known.map_or_else(String::new, |info| info.path.join(" / ")),
                     known.is_none() && !value.is_empty(),
                     false,

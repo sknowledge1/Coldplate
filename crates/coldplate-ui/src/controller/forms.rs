@@ -192,7 +192,7 @@ impl Controller {
         match &mut block.kind {
             Kind::Source { value, .. } => {
                 *value = id.to_string();
-                if block.name.is_empty() {
+                if block.name.is_empty() && super::aquaero::slot(id).is_none() {
                     block.name = name.unwrap_or_default().chars().take(40).collect();
                 }
             }
