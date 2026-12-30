@@ -1,10 +1,9 @@
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{ControlKind, Deed};
-use slint::ComponentHandle;
 
 use super::super::Controller;
 use super::super::props::{SECOND_LINE, picker_row};
-use crate::{Pages, PropRow};
+use crate::PropRow;
 
 const MOST_DEEDS: usize = 16;
 
@@ -138,15 +137,7 @@ pub(super) fn change_deeds(
 
 impl Controller {
     pub(super) fn page_names(&self) -> Vec<String> {
-        use slint::Model as _;
-        self.window.upgrade().map_or_else(Vec::new, |window| {
-            window
-                .global::<Pages>()
-                .get_pages()
-                .iter()
-                .map(|page| page.name.to_string())
-                .collect()
-        })
+        self.page_labels()
     }
 
     pub(super) fn deeds_offered(&self, for_hotkey: bool) -> Vec<(String, Deed)> {

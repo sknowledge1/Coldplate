@@ -190,11 +190,12 @@ impl Controller {
         self.sources.marked.clear();
         self.sources.taken = Some(match kind {
             "log" => {
-                self.sources.log = self
-                    .selected_log()
-                    .map(|index| self.data.logs[index].log.id.clone());
-                self.log_sources()
+                let log = self.chosen_log();
+                let values = log.map(|log| log.values.clone());
+                self.sources.log = log.map(|log| log.id.clone());
+                values.unwrap_or_default()
             }
+            "export" => self.export_sources(),
             "output" => self.form_data(),
             _ => Vec::new(),
         });
@@ -278,9 +279,13 @@ impl Controller {
 
     fn changed_log(&self, values: &[String]) -> Option<usize> {
         let id = self.sources.log.as_ref()?;
-        let index = self.selected_log()?;
+        let index = self
+            .data
+            .logs
+            .iter()
+            .position(|state| &state.log.id == id)?;
         let log = &self.data.logs[index].log;
-        (&log.id == id && values.len() <= MOST_VALUES && values != log.values).then_some(index)
+        (values.len() <= MOST_VALUES && values != log.values).then_some(index)
     }
 
     pub(super) fn keep_sources(&mut self) {
