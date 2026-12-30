@@ -902,6 +902,7 @@ export component FansPage inherits Rectangle {
                                     value: Octo.auto-shape;
                                     minimum: -30;
                                     maximum: 30;
+                                    small-step: 1;
                                     edited(value) => {
                                         Octo.auto-shape = value;
                                         root.make-curve();
@@ -1345,6 +1346,7 @@ export component FansPage inherits Rectangle {
                     value: root.fan.fallback;
                     maximum: 10000;
                     step: 10;
+                    small-step: 100;
                     divisions: 20;
                     edited(value) => {
                         Octo.set-fan(root.index, "fallback-power", value);

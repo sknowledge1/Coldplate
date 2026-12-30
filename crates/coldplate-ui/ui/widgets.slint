@@ -1869,6 +1869,8 @@ export component Slider inherits Rectangle {
     in property <int> step: 1;
     in property <bool> enabled: true;
     in property <bool> on-card;
+    /// Above 0, a click beside the handle moves it by this much instead of to the pointer.
+    /// Set it for whatever drives a fan or a pump.
     in property <int> small-step: 0;
     in property <int> divisions;
     in property <bool> from-value;
@@ -1882,9 +1884,22 @@ export component Slider inherits Rectangle {
     property <bool> dragging;
     property <int> drag-from;
     property <length> drag-x;
+    property <int> drag-step: Math.max(1, Math.min(root.step, root.small-step));
 
     function pick(x: length) {
         root.edited(Math.clamp(root.minimum + Math.round((x - 5.5px) / root.travel * (root.maximum - root.minimum) / root.step) * root.step, root.minimum, root.maximum));
+    }
+    function press(x: length) {
+        if x >= root.handle-x - 2px && x <= root.handle-x + 13px {
+            root.dragging = touch.pressed;
+            root.drag-from = root.value;
+            root.drag-x = x;
+        } else {
+            let next = Math.clamp(root.value + (x < root.handle-x ? -root.small-step : root.small-step), root.minimum, root.maximum);
+            if next != root.value {
+                root.edited(next);
+            }
+        }
     }
     function stepped(steps: int) {
         let next = root.from-value ? root.value + steps * root.step
@@ -1969,15 +1984,11 @@ export component Slider inherits Rectangle {
             pointer-event(event) => {
                 Press.held = event.kind == PointerEventKind.down;
                 if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                    root.dragging = false;
                     if root.small-step <= 0 {
                         root.pick(self.mouse-x);
-                    } else if self.mouse-x >= root.handle-x - 2px && self.mouse-x <= root.handle-x + 13px {
-                        root.dragging = true;
-                        root.drag-from = root.value;
-                        root.drag-x = self.mouse-x;
                     } else {
-                        root.dragging = false;
-                        root.edited(Math.clamp(root.value + (self.mouse-x < root.handle-x ? -root.small-step : root.small-step), root.minimum, root.maximum));
+                        exit.leave();
                     }
                 }
                 if event.kind == PointerEventKind.up {
@@ -1988,12 +1999,20 @@ export component Slider inherits Rectangle {
                 if self.pressed && root.small-step <= 0 {
                     root.pick(self.mouse-x);
                 } else if self.pressed && root.dragging {
-                    root.edited(Math.clamp(root.drag-from + Math.round((self.mouse-x - root.drag-x) / root.travel * (root.maximum - root.minimum) / root.small-step) * root.small-step, root.minimum, root.maximum));
+                    root.edited(Math.clamp(root.drag-from + Math.round((self.mouse-x - root.drag-x) / root.travel * (root.maximum - root.minimum) / root.drag-step) * root.drag-step, root.minimum, root.maximum));
                 }
             }
         }
 
-        KeyFocus {
+        // A number typed in a field counts before the click that leaves it.
+        exit := FieldExit {
+            left => {
+                keys.focus();
+                root.press(touch.pressed-x);
+            }
+        }
+
+        keys := KeyFocus {
             enabled: root.enabled;
             arrows: true;
             ends: true;

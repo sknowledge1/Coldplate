@@ -351,6 +351,7 @@ export component ColourEditor inherits Rectangle {
         maximum: 255;
         enabled: root.enabled;
         value: Math.round(root.value * 255);
+        small-step: 1;
         edited(value) => { root.brighten(value / 255); }
     }
 

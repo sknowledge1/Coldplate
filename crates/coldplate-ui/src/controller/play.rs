@@ -846,10 +846,12 @@ impl Controller {
             cards.push((control.kind, rows));
         }
         let (steps, text) = (slider_steps(input), self.input_text(input));
+        let click = click_steps(input);
         let share = (now - input.minimum) / (input.maximum - input.minimum);
         splice_props(&self.play.input_settings, rows);
         self.show_cards(cards);
         play.set_input_steps(steps as i32);
+        play.set_input_click(click);
         play.set_input_now((share * steps).round() as i32);
         play.set_input_text(text.into());
     }
@@ -3083,6 +3085,13 @@ fn slider_steps(input: &InputValue) -> f64 {
     ((input.maximum - input.minimum) / input.step())
         .round()
         .clamp(1.0, SLIDER_STEPS)
+}
+
+/// A click beside the handle moves an input by 1, as on an overview page.
+fn click_steps(input: &InputValue) -> i32 {
+    (slider_steps(input) / (input.maximum - input.minimum))
+        .round()
+        .max(1.0) as i32
 }
 
 fn decimal_of<'a>(kind: &'a mut Kind, key: &str) -> Option<(&'a mut f64, (f64, f64))> {

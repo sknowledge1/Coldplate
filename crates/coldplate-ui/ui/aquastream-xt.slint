@@ -81,6 +81,7 @@ component XtFanMode inherits Panel {
             value-text: "\{self.value} %";
             minimum: 0;
             maximum: 100;
+            small-step: 1;
             edited(value) => { App.draft-xt-fan(value); }
         }
     }
