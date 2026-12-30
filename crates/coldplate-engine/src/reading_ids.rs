@@ -19,8 +19,10 @@ fn new_id(taken: &mut HashSet<String>) -> String {
 }
 
 /// Without a random part, so that it stays the same until the file is saved.
-fn first_id(taken: &mut HashSet<String>, index: usize, name: &str) -> String {
-    let key = format!("{index}:{name}");
+/// It depends on the whole list: an older version saves no IDs, and once anything
+/// was changed there, an ID used before must fit none rather than another.
+fn first_id(taken: &mut HashSet<String>, index: usize, list: &str) -> String {
+    let key = format!("{index}:{list}");
     let hash = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, key.as_bytes());
     let id = hex::encode(&hash.as_ref()[..8]);
     if taken.insert(id.clone()) {
@@ -30,29 +32,27 @@ fn first_id(taken: &mut HashSet<String>, index: usize, name: &str) -> String {
     }
 }
 
-fn pin<'a>(ids: impl Iterator<Item = (&'a mut String, &'a str)>) {
-    let mut ids: Vec<_> = ids.collect();
+fn pin<T: serde::Serialize>(entries: &mut [T], id: impl Fn(&mut T) -> &mut String) {
     let mut taken = HashSet::new();
-    for (id, _) in &mut ids {
+    for entry in &mut *entries {
+        let id = id(entry);
         if !is_id(id) || !taken.insert(id.clone()) {
             id.clear();
         }
     }
-    for (index, (id, name)) in ids.into_iter().enumerate() {
+    let list = serde_json::to_string(entries).unwrap_or_default();
+    for (index, entry) in entries.iter_mut().enumerate() {
+        let id = id(entry);
         if id.is_empty() {
-            *id = first_id(&mut taken, index, name);
+            *id = first_id(&mut taken, index, &list);
         }
     }
 }
 
 /// Gives those of a file from an older version their IDs.
 pub fn pin_all(actions: &mut [OutputAction], hotkeys: &mut [Hotkey]) {
-    pin(actions
-        .iter_mut()
-        .map(|action| (&mut action.id, action.name.as_str())));
-    pin(hotkeys
-        .iter_mut()
-        .map(|hotkey| (&mut hotkey.reading, hotkey.name.as_str())));
+    pin(actions, |action| &mut action.id);
+    pin(hotkeys, |hotkey| &mut hotkey.reading);
 }
 
 fn settle<'a>(ids: impl Iterator<Item = &'a mut String>, stored: impl Iterator<Item = String>) {
@@ -197,6 +197,26 @@ mod tests {
         assert_eq!(ids[1], "mine");
         assert!(ids.iter().all(|id| is_id(id)));
         assert_eq!(ids.iter().collect::<HashSet<_>>().len(), 3);
+    }
+
+    #[test]
+    fn a_list_changed_by_an_older_version_gives_no_id_of_before_to_another() {
+        let mut before = vec![sound("", "A", "bell"), sound("", "A", "chime")];
+        pin_all(&mut before, &mut []);
+        let mut hotkeys = [doing("one", "A", "x"), doing("two", "B", "y")];
+        pin_all(&mut [], &mut hotkeys);
+        let changed = [
+            vec![sound("", "A", "chime")],
+            vec![sound("", "A", "gong"), sound("", "A", "chime")],
+            vec![sound("", "A", "chime"), sound("", "A", "bell")],
+        ];
+        for mut now in changed {
+            pin_all(&mut now, &mut []);
+            assert!(ids(&now).iter().all(|id| !ids(&before).contains(id)));
+        }
+        let mut now = [doing("two", "A", "y")];
+        pin_all(&mut [], &mut now);
+        assert!(hotkeys.iter().all(|old| old.reading != now[0].reading));
     }
 
     #[test]
