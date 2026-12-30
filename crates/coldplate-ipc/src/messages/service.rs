@@ -12,7 +12,17 @@ enum Request {
         from: u64,
         to: u64,
     },
+    ExportLogCsv {
+        log: String,
+        from: u64,
+        to: u64,
+        path: PathBuf,
+        columns: Vec<logfile::CsvColumn>,
+        time: logfile::CsvTime,
+    },
     ExportLogData {
+        #[serde(default)]
+        time: logfile::CsvTime,
         log: String,
         value: String,
         from: u64,
@@ -190,6 +200,8 @@ enum Event {
         sensors: Vec<HostSensorInfo>,
     },
     Logs {
+        #[serde(default)]
+        csv: bool,
         logs: Vec<LogState>,
     },
     Exports {

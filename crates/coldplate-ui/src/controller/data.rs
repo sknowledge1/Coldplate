@@ -32,6 +32,7 @@ use crate::{
     AxisTick, ChartData, ChartMark, Data, ItemRow, LogLine, Prim, PropRow, SourceTile, ValueRow,
 };
 
+mod csv;
 mod health;
 
 const EXPORT_NAME: &str = "coldplate-values";
@@ -159,6 +160,7 @@ impl SavedChart {
                     } else {
                         Gaps::Hide
                     },
+                    follow_source: super::aquaero::slot(&value).map(|_| true),
                     value,
                 }
             })
@@ -202,6 +204,7 @@ pub(super) struct DataState {
     drives: Vec<ValueInfo>,
 
     pub(super) logs: Vec<LogState>,
+    csv: csv::CsvSettings,
     pub(super) exports: Vec<ExportSet>,
     exports_confirmed: Vec<ExportSet>,
     export_problems: BTreeMap<String, String>,
@@ -364,6 +367,7 @@ impl DataState {
             health: health::Health::default(),
             drives: Vec::new(),
             logs: Vec::new(),
+            csv: csv::CsvSettings::default(),
             exports: Vec::new(),
             exports_confirmed: Vec::new(),
             export_problems: BTreeMap::new(),
@@ -738,7 +742,8 @@ impl Controller {
         sync(&self.data.chart_ticks, ticks);
     }
 
-    pub(super) fn logs_arrived(&mut self, logs: Vec<LogState>) {
+    pub(super) fn logs_arrived(&mut self, logs: Vec<LogState>, csv: bool) {
+        self.data.csv.available = csv;
         let looked_at = self
             .selected_log()
             .map(|index| self.data.logs[index].log.id.clone());
@@ -798,11 +803,21 @@ impl Controller {
             })
             .collect();
         sync(&self.data.log_rows, rows);
+        self.refresh_log_settings();
+        self.refresh_rows();
+        self.refresh_lines();
+        self.refresh_sources();
+    }
 
+    fn refresh_log_settings(&self) {
         let mut settings = Vec::new();
         if let Some(index) = self.selected_log() {
             let state = &self.data.logs[index];
             let log = &state.log;
+            if self.data.csv.available && self.data.csv.log.as_ref() == Some(&log.id) {
+                sync_props(&self.data.log_settings, self.data.csv.rows());
+                return;
+            }
             settings.push(text_row("name", &tr("Name"), &log.name));
             settings.push(switch_row("active", &tr("Log data"), log.active));
             settings.push(time_row(
@@ -849,11 +864,11 @@ impl Controller {
                 refusing(duplicate)
             });
             settings.push(button_row("clear", &tr("Empty This Log")));
+            if self.data.csv.available {
+                settings.push(button_row("csv-open", &tr("Export Log as CSV…")));
+            }
         }
         sync_props(&self.data.log_settings, settings);
-        self.refresh_rows();
-        self.refresh_lines();
-        self.refresh_sources();
     }
 
     fn keep_time(&self, log: &LogSet) -> u64 {
@@ -980,6 +995,9 @@ impl Controller {
     }
 
     pub(super) fn set_log_setting(&mut self, key: &str, text: &str) {
+        if key.starts_with("csv-") {
+            return self.csv_setting(key, text);
+        }
         let Some(index) = self.selected_log() else {
             return;
         };
@@ -1080,12 +1098,32 @@ impl Controller {
             .map_or_else(String::new, |info| info.title.clone())
     }
 
-    fn series_name(&self, series: &Series) -> String {
-        if series.name.is_empty() {
-            self.title_of(&series.value)
-        } else {
-            series.name.clone()
+    fn series_title<'a>(series: &'a Series, info: Option<&'a ValueInfo>) -> &'a str {
+        if let Some(info) = info
+            && (series.name.is_empty()
+                || series.follow_source.unwrap_or_else(|| {
+                    coldplate_engine::aquaero::was_reading_title(info, &series.name)
+                }))
+        {
+            return &info.title;
         }
+        if series.name.is_empty() {
+            &series.value
+        } else {
+            &series.name
+        }
+    }
+
+    fn series_name(&self, series: &Series) -> String {
+        Self::series_title(series, self.info(&series.value)).to_owned()
+    }
+
+    fn series_label<'a>(
+        &'a self,
+        series: &'a Series,
+        info: Option<&'a ValueInfo>,
+    ) -> logchart::Label<'a> {
+        self.chart_label(&series.value, Self::series_title(series, info), info)
     }
 
     fn chart_label<'a>(
@@ -1436,6 +1474,7 @@ impl Controller {
         let (from, to) = self.source_stretch();
         let (factor, offset) = self.conversions.get(&value).copied().unwrap_or((1.0, 0.0));
         let request = Request::ExportLogData {
+            time: self.data.csv.time,
             log: self.data.logs[log].log.id.clone(),
             value: value.clone(),
             from,
@@ -1520,6 +1559,7 @@ impl Controller {
             self.data.chart.series.push(Series {
                 log: log.to_string(),
                 name: self.known_title(&value),
+                follow_source: super::aquaero::slot(&value).map(|_| true),
                 value,
                 query,
                 ..Series::default()
@@ -1748,7 +1788,7 @@ impl Controller {
                 }));
                 Line {
                     series,
-                    label: self.chart_label(&series.value, &series.name, info),
+                    label: self.series_label(series, info),
                     data: read.get(index).and_then(Option::as_ref),
                     unit: info.map_or("", |info| info.unit),
                     decimals: info.map_or(2, |info| info.decimals),
@@ -1866,7 +1906,7 @@ impl Controller {
                     statistics: self.range_statistics(index, series).into(),
                     shown: !series.hidden,
                     name: self
-                        .chart_label(&series.value, &series.name, self.info(&series.value))
+                        .series_label(series, self.info(&series.value))
                         .text()
                         .into(),
                     // i18n: where a series of a chart comes from and what it reads: {0} is a log, {1} a value, {2} a stretch of time
@@ -2066,6 +2106,7 @@ impl Controller {
                     0,
                     (0.0, 600.0),
                 )));
+                rows.push(self.data.csv.time_row());
             }
             1 => axis_rows(&mut rows, &setup.time_axis, None),
             tab => {
@@ -2077,6 +2118,9 @@ impl Controller {
     }
 
     pub(super) fn set_setup_setting(&mut self, key: &str, text: &str) {
+        if key == "csv-time" {
+            return self.csv_setting(key, text);
+        }
         let tab = self
             .window
             .upgrade()
@@ -2171,7 +2215,10 @@ impl Controller {
         match key {
             "name" => {
                 let name: String = text.trim().chars().take(60).collect();
-                if !name.is_empty() {
+                if super::aquaero::slot(&series.value).is_some() {
+                    series.follow_source = Some(name.is_empty());
+                    series.name = name;
+                } else if !name.is_empty() {
                     series.name = name;
                 }
             }
@@ -2298,8 +2345,7 @@ impl Controller {
             .filter(|(_, line)| !line.hidden)
             .map(|(i, line)| {
                 let info = self.info(&line.value);
-                let title = self.series_name(line);
-                let label = self.chart_label(&line.value, &title, info);
+                let label = self.series_label(line, info);
                 let reading = self.data.read[i]
                     .as_ref()
                     .and_then(|read| logchart::value_at(read, self.data.pointer));
@@ -2666,7 +2712,10 @@ impl Controller {
             logfile::csv_column(&self.series_name(series), unit)
         }));
         for (time, values) in rows {
-            let _ = write!(text, "{time}");
+            text.push_str(&coldplate_engine::datalog::csv_time(
+                time,
+                self.data.csv.time,
+            ));
             for value in values {
                 text.push(',');
                 if let Some(value) = value {
