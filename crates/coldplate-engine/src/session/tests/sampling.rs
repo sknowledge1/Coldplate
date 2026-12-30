@@ -462,6 +462,87 @@ fn a_sensor_that_came_late_never_mixes_two_units_in_one_csv_column() {
 }
 
 #[test]
+fn the_first_json_or_xml_waits_ten_seconds_at_most_for_a_missing_device() {
+    for format in [ExportFormat::Json, ExportFormat::Xml] {
+        let mut f = fixture();
+        let path = csv_of_two_devices(&mut f);
+        f.session.config.exports[0].format = format;
+        f.session.config.exports[0].interval = 60;
+        std::fs::write(&path, "older").unwrap();
+        let read = || std::fs::read_to_string(&path).unwrap();
+        let celsius = |f: &mut Fixture, second: u32| {
+            let mut report = later(&status_report(), second, None);
+            report[0x3D..0x3F].copy_from_slice(&3500i16.to_be_bytes());
+            sample_report(f, u64::from(second), &report);
+            while f.session.automatic.busy() {
+                f.session.automatic.completed(&f.session.events);
+                std::thread::yield_now();
+            }
+        };
+        f.session.disconnected();
+        export_seconds(&mut f, 1..=3);
+        assert_eq!(read(), "older");
+        connect_again(&mut f);
+        celsius(&mut f, 4);
+        assert!(read().contains("35") && read().contains("40"), "{}", read());
+
+        // One that stays away holds the others up only once.
+        f.session.disconnected();
+        f.session.automatic = Default::default();
+        std::fs::write(&path, "older").unwrap();
+        export_seconds(&mut f, 5..=14);
+        assert_eq!(read(), "older");
+        export_seconds(&mut f, 15..=15);
+        assert!(read().contains("octo/sensor1") && read().contains("40"));
+        assert_eq!(csv_files(&f), 1);
+    }
+}
+
+#[test]
+fn a_sensor_lost_after_the_first_json_does_not_hold_the_next_up() {
+    for format in [ExportFormat::Json, ExportFormat::Xml] {
+        let mut f = fixture();
+        let path = csv_of_two_devices(&mut f);
+        f.session.config.exports[0].format = format;
+        f.session.config.exports[0].values =
+            vec!["host/hwmon/cpu/temp1".into(), "host/cpu/load".into()];
+        let read = || std::fs::read_to_string(&path).unwrap();
+        export_seconds(&mut f, 1001..=1002);
+        assert!(read().contains("1002"));
+        f.session.host_sensors[0].id = "gone".into();
+        export_seconds(&mut f, 1003..=1003);
+        assert!(read().contains("1003"), "{}", read());
+    }
+}
+
+#[test]
+fn csv_rows_are_kept_when_the_export_becomes_json_or_xml() {
+    for (format, values) in [
+        (ExportFormat::Json, vec!["host/cpu/load".into()]),
+        (ExportFormat::Json, vec![]),
+        (ExportFormat::Xml, vec![]),
+    ] {
+        let mut f = fixture();
+        let path = csv_of_two_devices(&mut f);
+        f.session.config.exports[0].values = values;
+        export_seconds(&mut f, 1..=2);
+        let rows = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(rows.lines().count(), 3);
+        f.session.automatic = Default::default();
+        f.session.config.exports[0].format = format;
+        export_seconds(&mut f, 3..=4);
+        assert!(
+            std::fs::read_to_string(&path)
+                .unwrap()
+                .starts_with(['{', '<'])
+        );
+        let kept = f._dir.path().join("values.csv.until-3");
+        assert_eq!(std::fs::read_to_string(kept).unwrap(), rows);
+        assert_eq!(csv_files(&f), 2);
+    }
+}
+
+#[test]
 fn a_changed_choice_is_written_at_once_and_replaces_no_older_csv() {
     let mut f = fixture();
     let path = csv_of_two_devices(&mut f);

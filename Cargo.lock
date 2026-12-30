@@ -977,12 +977,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "coldplate-view-parts"
+version = "0.11.1"
+dependencies = [
+ "i-slint-compiler",
+ "proc-macro2",
+ "quote",
+ "slint",
+ "slint-build",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "coldplate-views"
 version = "0.11.1"
 dependencies = [
+ "coldplate-view-parts",
  "i-slint-backend-testing",
  "slint",
- "slint-build",
 ]
 
 [[package]]
