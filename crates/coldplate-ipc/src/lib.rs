@@ -55,7 +55,8 @@ pub use play::{
 
 include!(concat!(env!("OUT_DIR"), "/messages.rs"));
 
-pub const PROTOCOL: u32 = 80;
+pub const PROTOCOL: u32 = 81;
+pub const AUTOMATION_VALUES_SINCE: u32 = 81;
 pub const CHANGED_NOTICE_SINCE: u32 = 54;
 pub const SPEED_SCALES_SINCE: u32 = 16;
 pub const HOME_CONTROL_SINCE: u32 = 7;
@@ -281,9 +282,16 @@ impl Default for ExportSet {
 }
 
 impl ExportSet {
+    /// The ID of an export begins with this until its type is chosen.
+    pub const UNTYPED: &str = "untyped";
+
+    pub fn typed(&self) -> bool {
+        !self.id.starts_with(Self::UNTYPED)
+    }
+
     pub fn file(&self) -> Option<PathBuf> {
         let path = self.path.trim();
-        if path.is_empty() {
+        if path.is_empty() || !self.typed() {
             return None;
         }
         if self.memory {
@@ -569,6 +577,9 @@ pub struct LogSeries {
     pub values: Vec<Option<f32>>,
     #[serde(default)]
     pub rows: Vec<bool>,
+    /// Minimum, maximum and mean of the original readings in the requested range.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub statistics: Option<[f64; 3]>,
 }
 
 fn one() -> f64 {
@@ -1258,7 +1269,11 @@ pub struct Sample {
     pub octo_save_pending: bool,
     pub time: u64,
     pub report: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub units: Vec<(usize, Unit)>,
     pub host: Vec<Option<i64>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub fine: BTreeMap<String, i64>,
 }
 
 pub fn socket_path() -> Option<PathBuf> {

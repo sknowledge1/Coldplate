@@ -2,7 +2,6 @@ use std::cell::RefCell;
 use std::fs;
 use std::rc::{Rc, Weak};
 
-use coldplate_ipc::folders::Folders;
 use coldplate_ipc::i18n::{tr, tr_later, trf};
 use coldplate_proto::octo::Backup;
 use slint::ComponentHandle as _;
@@ -107,16 +106,22 @@ pub fn install(window: &AppWindow, controller: &Rc<RefCell<Controller>>) {
             let _ = slint::spawn_local(save_chart_picture(controller.clone(), picture));
         }
     });
+    data.on_export_log_csv({
+        let controller = Rc::downgrade(controller);
+        move || {
+            let _ = slint::spawn_local(export_log_csv(controller.clone()));
+        }
+    });
     data.on_export_source({
         let controller = Rc::downgrade(controller);
         move || {
             let _ = slint::spawn_local(export_source(controller.clone()));
         }
     });
-    data.on_choose_export_file({
+    data.on_choose_export_folder({
         let controller = Rc::downgrade(controller);
-        move || {
-            let _ = slint::spawn_local(choose_export_file(controller.clone()));
+        move |index| {
+            let _ = slint::spawn_local(choose_export_folder(controller.clone(), index));
         }
     });
 
@@ -239,7 +244,10 @@ fn read_text(file: &rfd::FileHandle) -> Result<String, String> {
 }
 
 fn item_filter(kind: i32) -> String {
-    if kind == 1 {
+    if kind == 0 {
+        // i18n: a kind of file in a file dialog
+        tr("Input value files")
+    } else if kind == 1 {
         // i18n: a kind of file in a file dialog
         tr("Virtual sensor files")
     } else {
@@ -256,7 +264,9 @@ async fn export_item(controller: Weak<RefCell<Controller>>, kind: i32) {
         return;
     };
     let chosen = rfd::AsyncFileDialog::new()
-        .set_title(if kind == 1 {
+        .set_title(if kind == 0 {
+            tr("Export Input Value")
+        } else if kind == 1 {
             tr("Export Virtual Sensor")
         } else {
             tr("Export Output Action")
@@ -316,7 +326,9 @@ async fn export_sensor(controller: Weak<RefCell<Controller>>) {
 
 async fn import_item(controller: Weak<RefCell<Controller>>, kind: i32) {
     let chosen = rfd::AsyncFileDialog::new()
-        .set_title(if kind == 1 {
+        .set_title(if kind == 0 {
+            tr("Import Input Value")
+        } else if kind == 1 {
             tr("Import Virtual Sensor")
         } else {
             tr("Import Output Action")
@@ -410,6 +422,24 @@ async fn save_log_xml(controller: Weak<RefCell<Controller>>) {
     }
 }
 
+async fn export_log_csv(controller: Weak<RefCell<Controller>>) {
+    let Some(save) = controller
+        .upgrade()
+        .and_then(|c| c.borrow_mut().prepare_log_csv())
+    else {
+        return;
+    };
+    let chosen = rfd::AsyncFileDialog::new()
+        .set_title(tr("Export Log as CSV"))
+        .set_file_name("coldplate-log.csv")
+        .add_filter(tr("Table"), &["csv"])
+        .save_file()
+        .await;
+    if let (Some(file), Some(controller)) = (chosen, controller.upgrade()) {
+        save(&mut controller.borrow_mut(), file.path().to_owned());
+    }
+}
+
 async fn export_source(controller: Weak<RefCell<Controller>>) {
     let Some(name) = controller
         .upgrade()
@@ -497,47 +527,22 @@ async fn save_chart_picture(
     }
 }
 
-async fn choose_export_folder(controller: Weak<RefCell<Controller>>) {
-    let Some(name) = controller.upgrade().map(|controller| {
-        let controller = controller.borrow();
-        controller
-            .export_file_name_kept()
-            .unwrap_or_else(|| controller.export_file_name())
-    }) else {
-        return;
-    };
+async fn choose_export_folder(controller: Weak<RefCell<Controller>>, index: i32) {
+    let folder = controller
+        .upgrade()
+        .and_then(|controller| controller.borrow().export_folder(index))
+        .filter(|folder| !crate::screenshot::sandboxed() && folder.is_dir())
+        .or_else(coldplate_ipc::folders::documents);
     // i18n: the title of a folder dialog: where an automatic export writes its file
     let mut dialog = rfd::AsyncFileDialog::new().set_title(tr("Export Folder"));
-    if let Some(folder) = coldplate_ipc::folders::documents() {
+    if let Some(folder) = folder {
         dialog = dialog.set_directory(folder);
     }
     if let (Some(folder), Some(controller)) = (dialog.pick_folder().await, controller.upgrade()) {
-        let path = folder.path().join(name).to_string_lossy().into_owned();
-        controller.borrow_mut().set_export_path(&path);
-    }
-}
-
-async fn choose_export_file(controller: Weak<RefCell<Controller>>) {
-    if crate::screenshot::sandboxed() {
-        return choose_export_folder(controller).await;
-    }
-    let name = controller
-        .upgrade()
-        .map(|controller| controller.borrow().export_file_name())
-        .unwrap_or_default();
-    let mut dialog = rfd::AsyncFileDialog::new()
-        // i18n: the title of a file dialog: where an automatic export writes its file
-        .set_title(tr("Export File"))
-        .set_file_name(name);
-    if let Some(folder) = Folders::current().map(|folders| folders.exports)
-        && std::fs::create_dir_all(&folder).is_ok()
-    {
-        dialog = dialog.set_directory(&folder);
-    }
-    let chosen = dialog.save_file().await;
-    if let (Some(file), Some(controller)) = (chosen, controller.upgrade()) {
-        let path = file.path().to_string_lossy().into_owned();
-        controller.borrow_mut().set_export_path(&path);
+        let path = folder.path().to_string_lossy().into_owned();
+        controller
+            .borrow_mut()
+            .set_export_setting(index, "folder", &path);
     }
 }
 

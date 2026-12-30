@@ -17,6 +17,7 @@ export component Chips inherits Rectangle {
 
     width: row.preferred-width;
     height: 22px;
+    opacity: root.enabled ? 1 : 0.45;
     accessible-role: radio-group;
     accessible-label: root.label;
     accessible-enabled: root.enabled;

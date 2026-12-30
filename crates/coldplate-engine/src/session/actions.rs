@@ -25,7 +25,7 @@ fn message_of(action: &Action) -> Option<&str> {
                 text
             }
         }
-        Action::Log { text } | Action::Journal { text } => text,
+        Action::Log { text, .. } | Action::Journal { text, .. } => text,
         Action::Mqtt { payload, .. } => payload,
         _ => return None,
     };
@@ -33,6 +33,21 @@ fn message_of(action: &Action) -> Option<&str> {
 }
 
 impl Session {
+    fn with_data(&self, mut text: String, data: &[String]) -> String {
+        if data.is_empty() {
+            return text;
+        }
+        if !text.is_empty() && !text.ends_with('\n') {
+            text.push('\n');
+        }
+        // i18n: the line in a message of an output action above the values that go with it
+        text.push_str(&tr("Sensors:"));
+        for (info, value) in self.readings_of(data) {
+            text.push_str(&format!("\n{}: {}", info.title, info.text(value)));
+        }
+        text
+    }
+
     pub(super) fn note_unread(&mut self, index: usize, id: &str) {
         let Some(action) = self.config.play.actions.get(index) else {
             return;
@@ -103,6 +118,10 @@ impl Session {
                 // i18n: number that set it off
                 None => trf("Output action {0} runs ({1})", &[&name, &number]),
             };
+            let line = match &action.action {
+                Action::Log { data, .. } => self.with_data(line, data),
+                _ => line,
+            };
             self.outputs.note_as(category.name(), &line);
         }
         let mut events = Vec::new();
@@ -118,11 +137,13 @@ impl Session {
                 text,
                 seconds,
                 sound,
+                data,
             } => {
+                let text = self.with_data(filled(text), data);
                 self.doer.notify(&Note {
                     source: &action.name,
                     title: &filled(title),
-                    text: &filled(text),
+                    text: &text,
                     category,
                     marked: true,
                     shown: Shown::of(*seconds),
@@ -136,11 +157,13 @@ impl Session {
                 text,
                 seconds,
                 sound,
+                data,
             } => {
+                let text = self.with_data(filled(text), data);
                 self.doer.notify(&Note {
                     source: &action.name,
                     title: &filled(title),
-                    text: &filled(text),
+                    text: &text,
                     category,
                     marked: false,
                     shown: Shown::of(*seconds),
@@ -149,11 +172,15 @@ impl Session {
                     self.doer.sound(sound);
                 }
             }
-            Action::Log { text } if !action.log => {
-                self.outputs.note_as(category.name(), &filled(text))
+            Action::Log { text, data } if !action.log => {
+                let text = self.with_data(filled(text), data);
+                self.outputs.note_as(category.name(), &text);
             }
             Action::Log { .. } => {}
-            Action::Journal { text } => self.doer.journal(&action.name, &filled(text), category),
+            Action::Journal { text, data } => {
+                let text = self.with_data(filled(text), data);
+                self.doer.journal(&action.name, &text, category);
+            }
             Action::SwitchProfile { profile } => {
                 match self.switch_global(*profile, Chosen::Hand, port, now) {
                     Ok(changed) => events = changed,
@@ -271,17 +298,7 @@ impl Session {
                 .find(|known| &known.name == account)
             {
                 Some(account) => {
-                    let mut text = filled(text);
-                    if !data.is_empty() {
-                        if !text.is_empty() && !text.ends_with('\n') {
-                            text.push('\n');
-                        }
-                        // i18n: the line in an e-mail of an output action above the values that go with it
-                        text.push_str(&tr("Sensors:"));
-                        for (info, value) in self.readings_of(data) {
-                            text.push_str(&format!("\n{}: {}", info.title, info.text(value)));
-                        }
-                    }
+                    let text = self.with_data(filled(text), data);
                     let mail = Mail {
                         to: to.clone(),
                         to_name: to_name.clone(),

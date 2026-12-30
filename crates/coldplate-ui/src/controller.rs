@@ -9,6 +9,7 @@ mod curve_drag;
 mod d5next;
 mod data;
 mod design;
+mod forms;
 #[rustfmt::skip]
 mod fan_controls;
 mod fan_undo;
@@ -76,6 +77,7 @@ struct Moment {
     time: u64,
     status: Option<Status>,
     host: Vec<Option<i64>>,
+    fine: std::collections::BTreeMap<String, i64>,
 }
 
 pub fn host_folder(key: &str, fallback: &str) -> Option<PathBuf> {
@@ -759,22 +761,25 @@ impl Controller {
             .quick_chart_resized(width, height));
         connect!(c, data, on_log_selected, |this| this.log_selected());
         connect!(c, data, on_add_log, |this| this.add_log());
-        connect!(c, data, on_delete_log, |this| this.delete_log());
-        connect!(c, data, on_clear_log, |this| this.clear_log());
-        connect!(c, data, on_set_log_setting, |this, key, value| this
-            .set_log_setting(&key, &value));
-        connect!(c, data, on_add_logged, |this, id| this.add_logged(&id));
-        connect!(c, data, on_remove_logged, |this, id| this
-            .remove_logged(&id));
+        connect!(c, data, on_delete_log, |this, index| this.delete_log(index));
+        connect!(c, data, on_clear_log, |this, index| this.clear_log(index));
+        connect!(c, data, on_set_log_setting, |this, index, key, value| this
+            .set_log_setting(index, &key, &value));
+        connect!(c, data, on_remove_logged, |this, index, id| this
+            .remove_logged(index, &id));
         let sources = window.global::<Sources>();
         connect!(c, sources, on_open, |this, kind| this
             .open_source_panel(&kind));
+        connect!(c, sources, on_keep, |this| this.keep_sources());
         connect!(c, sources, on_close, |this| this.close_source_panel());
         connect!(c, sources, on_search, |this, text| this
             .search_sources(&text));
         connect!(c, sources, on_toggle_folder, |this, key| this
             .toggle_source_folder(&key));
-        connect!(c, sources, on_mark, |this, id| this.mark_source(&id));
+        connect!(c, sources, on_mark, |this, index, range| this
+            .mark_source(index, range));
+        connect!(c, sources, on_mark_folder, |this, key, select| this
+            .mark_folder(&key, select));
         connect!(c, data, on_zoom_to, |this, x0, y0, x1, y1| this
             .zoom_to(x0, y0, x1, y1));
         connect!(c, data, on_zoom_reset, |this| this.zoom_reset());
@@ -782,6 +787,10 @@ impl Controller {
         connect!(c, data, on_pan, |this, dx, dy| this.pan(dx, dy));
         connect!(c, data, on_pointer_at, |this, x| this.pointer_at(x));
         connect!(c, data, on_close_chart, |this| this.close_chart());
+        connect!(c, data, on_check_source, |this, index| this
+            .check_source(index));
+        connect!(c, data, on_chart_log, |this, selected, new| this
+            .chart_log(selected, new));
         connect!(c, data, on_source_selected, |this| this.source_selected());
         connect!(c, data, on_set_source_setting, |this, key, value| this
             .set_source_setting(&key, &value));
@@ -792,6 +801,8 @@ impl Controller {
         connect!(c, data, on_line_selected, |this| this.line_selected());
         connect!(c, data, on_set_line_setting, |this, key, value| this
             .set_line_setting(&key, &value));
+        connect!(c, data, on_toggle_line, |this, index| this
+            .toggle_line(index));
         connect!(c, data, on_remove_line, |this, index| this
             .remove_line(index));
         connect!(c, data, on_log_resized, |this, width, height| this
@@ -805,13 +816,16 @@ impl Controller {
         connect!(c, data, on_load_chart, |this, index| this.load_chart(index));
         connect!(c, data, on_delete_chart, |this, index| this
             .delete_chart(index));
-        connect!(c, data, on_export_selected, |this| this.refresh_exports());
         connect!(c, data, on_add_export, |this| this.add_export());
-        connect!(c, data, on_delete_export, |this| this.delete_export());
-        connect!(c, data, on_set_export_setting, |this, key, value| this
-            .set_export_setting(&key, &value));
-        connect!(c, data, on_toggle_exported, |this, id| this
-            .toggle_exported(&id));
+        connect!(c, data, on_delete_export, |this, index| this
+            .delete_export(index));
+        connect!(c, data, on_set_export_setting, |this, index, key, value| {
+            this.set_export_setting(index, &key, &value)
+        });
+        connect!(c, data, on_add_exported, |this, index, id| this
+            .add_exported(index, &id));
+        connect!(c, data, on_remove_exported, |this, index, id| this
+            .remove_exported(index, &id));
 
         let pages = window.global::<Pages>();
         connect!(c, pages, on_show, |this, index| this.show_page(index));
@@ -858,6 +872,16 @@ impl Controller {
         connect!(c, play, on_dismiss_notice, |this| this
             .dismiss_play_notice());
         connect!(c, play, on_run_action, |this| this.run_action());
+        connect!(c, play, on_add_control, |this, kind| this.add_control(kind));
+        connect!(c, play, on_copy_item, |this, kind| this.copy_item(kind));
+        connect!(c, play, on_switch_item, |this, kind, on| this
+            .switch_item(kind, on));
+        connect!(c, play, on_open_form, |this, id| this.open_form(id));
+        connect!(c, play, on_keep_form, |this| this.keep_form());
+        connect!(c, play, on_leave_form, |this| this.leave_form());
+        connect!(c, play, on_form_source, |this, id| this.form_source(&id));
+        connect!(c, play, on_list_programs, |this| this.list_programs());
+        connect!(c, play, on_duplicate_block, |this| this.duplicate_block());
         connect!(c, play, on_add_block, |this, kind| this.add_block(kind));
         connect!(c, play, on_select_block, |this, id| this.select_block(id));
         connect!(c, play, on_test_block, |this, id| this.test_block(id));
@@ -1925,7 +1949,7 @@ impl Controller {
                     std::cmp::Ordering::Equal => {}
                 }
             }
-            Event::Logs { logs } => self.logs_arrived(logs),
+            Event::Logs { logs, csv } => self.logs_arrived(logs, csv),
             Event::Exports { exports, problems } => self.exports_arrived(exports, problems),
             Event::LogData { query, series } => self.log_data_arrived(query, series),
             Event::LogValue {
@@ -2717,19 +2741,19 @@ impl Controller {
     }
 
     fn software_value(&self, sensor: SoftwareSensor) -> String {
-        let value = self
-            .latest()
-            .and_then(|status| status.software_sensors[sensor.index()]);
-        let unit = self
-            .host_of(sensor)
-            .map(|(_, host)| values::held_unit(host.unit));
-        match (value, unit) {
-            (Some(value), Some(Unit::Celsius)) => {
-                self.device_temperature_text(Some(i32::from(value.0)))
-            }
-            (Some(value), Some(unit)) => values::fed_text(value.0, unit),
-            (Some(value), None) => format!("{:.1}", value.celsius()),
-            (None, _) => NO_VALUE.to_string(),
+        let index = sensor.index();
+        let Some((value, code)) = self.latest().and_then(|status| {
+            Some((
+                status.software_sensors[index]?,
+                status.software_units[index],
+            ))
+        }) else {
+            return NO_VALUE.to_string();
+        };
+        if values::unit_held(code) == Some(Unit::Celsius) {
+            self.device_temperature_text(Some(i32::from(value.0)))
+        } else {
+            values::held_text(value.0, code)
         }
     }
 
@@ -3514,12 +3538,18 @@ fn fan_at(index: i32) -> Option<Fan> {
 }
 
 fn moment(sample: coldplate_ipc::Sample) -> Moment {
+    let mut status = sample
+        .report
+        .as_deref()
+        .and_then(|report| Status::parse(&hex::decode(report)?).ok());
+    if let Some(status) = &mut status {
+        values::settle_units(status, &sample);
+    }
     Moment {
         time: sample.time,
-        status: sample
-            .report
-            .and_then(|report| Status::parse(&hex::decode(&report)?).ok()),
+        status,
         host: sample.host,
+        fine: sample.fine,
     }
 }
 

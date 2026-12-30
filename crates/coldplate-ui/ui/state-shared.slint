@@ -268,7 +268,6 @@ export struct ValueRow {
     depth: int,
     name: string,
     value: string,
-    exported: bool,
     fan: bool,
     picked: bool,
 }
@@ -281,6 +280,35 @@ export struct SourceTile {
     missing: bool,
 }
 
+export struct LogCard {
+    name: string,
+    active: bool,
+    interval: string,
+    interval-choice: int,
+    deletes: bool,
+    keep: string,
+    keep-choice: int,
+    note: string,
+    can-duplicate: bool,
+    can-export: bool,
+    exports: bool,
+    tiles: [SourceTile],
+}
+
+export struct ExportCard {
+    name: string,
+    type: int,
+    about: string,
+    file: string,
+    folder: string,
+    memory: bool,
+    warning: string,
+    active: bool,
+    interval: string,
+    interval-choice: int,
+    tiles: [SourceTile],
+}
+
 export struct ItemRow {
     name: string,
     detail: string,
@@ -289,6 +317,8 @@ export struct ItemRow {
 }
 
 export struct LogLine {
+    shown: bool,
+    statistics: string,
     name: string,
     detail: string,
     colour: color,
@@ -328,8 +358,15 @@ export struct WireRow {
     commands: string,
 }
 
+export struct ControlCard {
+    kind: int,
+    title: string,
+    rows: [PropRow],
+}
+
 export struct BlockKindRow {
     group: string,
+    place: int,
     symbol: string,
     title: string,
     description: string,

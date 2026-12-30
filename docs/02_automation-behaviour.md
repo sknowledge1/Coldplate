@@ -7,19 +7,21 @@ linking cooling to a computer value, read what happens
 ## Virtual sensors and output actions
 
 Blocks run in wiring order. A loop reads the preceding second. Invalid
-arithmetic, including division by zero, gives 0. **Unavailable** means the saved
-source is missing from the list. A listed source can still lack a reading.
+arithmetic, like division by zero, gives 0. **Unavailable** means the source
+is missing from the list. A listed one can still lack a reading.
+
+Only the tick saves these settings.
 
 ### Choosing a fallback value
 
 **A data source starts at its fallback**, normally 100. When a reading
 disappears it holds the last one for the fallback time, normally 10 s. A time of
-0 always gives the fallback, even with live readings. After waking it holds for
-only about 3 s, except in output actions and where the value reaches a
+0 always gives the fallback, even with live readings. After waking it holds
+about 3 s, except in output actions and where the value reaches a
 **Memory** or **Lasting memory**.
 
 Choose the fallback for the whole calculation: a high temperature can demand
-more cooling, but subtracting it does the opposite. For a maximum, a low
+more cooling, but subtracted, less. For a maximum, a low
 fallback can hide a missing source. Give at least one source a fallback that
 demands enough cooling if all disappear.
 
@@ -45,8 +47,8 @@ pump or a warning, error, shutdown, restart or sleep action needs it.
 ### Testing a data source
 
 **Tests are live.** Every action and controller downstream sees the test value,
-including actions that shut down the computer. Closing the window does not end
-the test, only its timer does.
+including actions that shut down the computer. Only its timer ends a
+test, not closing the window.
 
 ### Examples of failure modes
 
@@ -72,13 +74,14 @@ Untested on fans and pumps.
 | Table | Beyond either end use the nearest endpoint. |
 | Peak, lowest, average, trend | Use the last T readings, at least two except for trend, which gives slope per second. |
 | Low pass | Average the middle third after sorting, then close 100 % minus damping of the gap each second. A step can take about T/3 to show. |
-| Rate limit | Takes the first value whole. Zero means immediate in that direction. |
+| Rate limit | Takes the first value whole. Zero means at once. |
 | Hysteresis | Starts off. Equal thresholds give 1 at or above the limit. |
 | On and off delay | The first second counts: 5 follows the change 4 s later. |
-| Memory | Samples on the first second and while S is positive. Lasting memory samples only while S is positive. |
+| Input value | Blocks, rules, logs and exports use five decimals. |
+| Memory | Samples while S is positive and, except for lasting memory, on the first second. |
 
-Averages start afresh after a restart. Imported sensors start switched off: check
-every source first, since an ID can mean something else on another computer.
+A restart clears averages. Imported sensors start switched off: check
+every source, as IDs differ between computers.
 XML files of the Windows software lose what they cannot hold: °F and K can arrive
 as °C and other flow units as l/h with the number unchanged, unsupported blocks
 give no value, unreadable settings take defaults, and a time of zero becomes 1.
@@ -88,7 +91,8 @@ give no value, unreadable settings take defaults, and a time of zero becomes 1.
 An action runs on a rise above 0. A positive constant runs once at start. A
 missing result or a value at or below 0 resets the trigger. A delay needs the
 output positive throughout. A fresh rise inside the limit is discarded.
-**Run It Now** can also fail later: check the output action log.
+Copies start switched off.
+**Test Output** can fail later: check the output action log.
 
 ### After a service start or waking
 
@@ -184,13 +188,17 @@ elsewhere: check each source after an import.
 
 ## Logs
 
-Review excerpts before sharing: they can hold messages, payloads and partial
-serial numbers. In CSV an empty field is a missing reading and a dash a deleted
-one. Lines in a chart can cross missing readings.
+In **Log Settings**, **Export Log as CSV** keeps every sample. Set local time
+limits. Choose Unix seconds, ISO 8601 (UTC) or local timestamps.
+Optional sensor IDs survive renaming.
+
+Empty fields mean missing readings, dashes deleted ones. Chart lines can
+cross gaps. Before sharing, check for names, messages, payloads and partial
+serial numbers.
 
 ## Automatic exports
 
-Values keep their measured units. The service creates missing folders only under
-its own `exports` folder. Changed headings move the old CSV file aside. A crash or
-a full queue loses writes: the export list and event log say so. Give each export
-its own file. If two share one, only the last in the list writes.
+Units stay as measured. The service creates subfolders only under
+`exports`. Changed headings move old CSVs aside. Crashes and
+full queues lose writes. Check Exports and the event log. If exports share
+a file, only the last writes.

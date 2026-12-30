@@ -24,9 +24,9 @@ Builds the Flatpak and writes dist/Coldplate-<version>.flatpak, with the
 version from Cargo.toml. Last, tools/smoke-test-package.sh starts the result
 in demo mode.
 
-Run it on the host. Needs flatpak-builder, the $container container (for
-the crate list generator) and, once, the runtime, the SDK and its Rust
-extension:
+Run it on the host. Needs flatpak-builder, the $container container for
+the crate list generator and Python 3.11 or later for the shared build queue
+(tools/dev --help). Install the runtime, SDK and Rust extension once:
   $install ${needed[*]}
 EOF
 }
@@ -80,7 +80,7 @@ if ! echo "$generator_sha256  $generator" | sha256sum --check --status 2>/dev/nu
 fi
 tools/dev python3 -I "$generator" Cargo.lock -o "$generated/cargo-sources.json"
 
-flatpak-builder --user --force-clean --disable-rofiles-fuse \
+tools/dev --package flatpak-builder --user --force-clean --disable-rofiles-fuse \
     --state-dir="$flatpak_dir/.flatpak-builder" \
     --repo="$flatpak_dir/repo" \
     "$flatpak_dir/build" "$manifest"

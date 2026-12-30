@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 from contextlib import nullcontext
 from pathlib import Path
 
@@ -83,6 +84,75 @@ def pump(win):
         place = slider()
 
 
+def log_settings(win):
+    # A stress test needs 44 readings every two seconds and a separate log for the next run.
+    def saved(counts, active=True):
+        until = time.monotonic() + 8
+        while time.monotonic() < until:
+            for path in Path("/tmp/home").glob("tmp/coldplate-demo-*/config/engine.toml"):
+                logs = tomllib.loads(path.read_text())["log"]
+                if [len(log["values"]) for log in logs] == counts and logs[0]["active"] == active:
+                    return logs
+            time.sleep(0.1)
+        raise AssertionError(f"expected logs with {counts} values")
+
+    def source(index, modifier):
+        win.x("keydown", modifier, "mousemove", *rows[index].centre, "click", 1, "keyup", modifier)
+
+    win.click_node(control(win, "entry|with interval"))
+    win.x("key", "ctrl+a", "type", "2s")
+    win.click("Add a Data Source")
+    win.wait("2 selected .*")
+    # Select a folded category, then cancel and check the two original choices.
+    win.key("Tab", "Tab", "Tab", "Home", "Down", "Down", "space")
+    win.wait(r"([3-9]|[1-9]\d+) selected .*")
+    win.key("Escape")
+    win.wait("Choose Data Sources", absent=True)
+    win.click("Add a Data Source")
+    win.wait("2 selected .*")
+    win.key(*"aquaero")
+    win.click("Select All Matches")
+    win.wait(r"[1-9]\d+ selected .*")
+    win.click("Deselect All Matches")
+    win.wait("2 selected .*")
+    box = control(win, "list box|Values")
+    rows = [n for n in win.nodes() if n.role == "list item" and n.x >= box.x and "selectable" in n.states]
+    win.click_node(rows[0])
+    source(2, "Control_L")
+    source(41, "Shift_L")
+    win.wait("43 selected .*")
+    source(1, "Control_L")
+    win.wait("44 selected .*")
+    win.dump("selected")
+    win.click("Apply Selection")
+    original, = saved([44])
+    if len(set(original["values"])) != 44 or original["interval"] != 2:
+        raise AssertionError("expected 44 different sources every two seconds")
+    # Pause recording so a new reading cannot hide a copy of the original history.
+    win.click_node(control(win, "combo box|Log data"))
+    win.key("End", "Return")
+    win.wait("This log begins .*Logging is off.")
+    original, = saved([44], active=False)
+    win.click("Duplicate Log")
+    win.wait("Nothing has been logged yet. Logging is off.")
+    first, copy = saved([44, 44], active=False)
+    if first != original or copy["id"] == first["id"] or copy["name"] == first["name"]:
+        raise AssertionError("expected an independent copy")
+    if dict(copy, id=first["id"], name=first["name"]) != first:
+        raise AssertionError("the copy has different settings")
+    win.dump("duplicated")
+    # Every log has its card with the same buttons, the copy the last one.
+    buttons = [n for n in win.nodes() if n.name == "Add a Data Source" and "showing" in n.states]
+    win.click_node(max(buttons, key=lambda n: n.y))
+    win.key(*"aquaero")
+    win.click("Deselect All Matches")
+    win.click("Apply Selection")
+    first, copy = saved([44, 2], active=False)
+    if first != original or copy["values"] != original["values"][:2]:
+        raise AssertionError("removing matches changed other sources")
+    win.dump("edited-copy")
+
+
 def drive(win, stream):
     for line in stream:
         op, _, value = line.strip().partition(" ")
@@ -144,6 +214,8 @@ def session(options):
                 curve(win, options.language)
             elif options.pump:
                 pump(win)
+            elif options.log:
+                log_settings(win)
             else:
                 drive(win, sys.stdin)
             win.alive()
@@ -178,15 +250,18 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--curve", action="store_true", help="exercise the OCTO curve source picker")
     mode.add_argument("--pump", action="store_true", help="click a switch after typing a number for a pump")
+    mode.add_argument("--log", action="store_true", help="choose 44 sensors, duplicate the log and change the copy")
     mode.add_argument("--service", action="store_true", help="use coldplated with two simulated farbwerk 360s")
     args = parser.parse_args()
-    if ((args.curve or args.pump) and args.page is not None) or (args.service and (args.fan or args.page is not None)):
+    if ((args.curve or args.pump or args.log) and args.page is not None) or (args.service and (args.fan or args.page is not None)):
         parser.error("the selected workflow sets its own page and device")
     args.page = args.page or ("rgbpx" if args.service else "fans")
-    if args.live and (args.curve or args.pump or args.service):
+    if args.live and (args.curve or args.pump or args.log or args.service):
         parser.error("live preview requires an interactive demo")
     if args.curve:
         args.fan = args.fan or 8
+    if args.log:
+        args.page, args.language, args.size = "log-settings", "en", "1366x2200"
     if args.pump:
         args.fan, args.language, args.size = 7, "en", "1600x2200"
     home = proof.home()

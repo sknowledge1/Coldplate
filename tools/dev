@@ -11,17 +11,24 @@ Runs a command in the coldplate-dev container, from the repository root.
 A folder the container keeps for itself, such as /var/tmp, is reached
 through /run/host.
 tools/setup-dev-container.sh makes the container.
-With internal_use/locks in the main checkout, Cargo slots follow available
-RAM and idle CPUs. COLDPLATE_CARGO_LOCKS can name another directory.
-A build of the window counts as 8 GiB and any other as 4, less what running
-compilers already use. COLDPLATE_CARGO_BUILD_GIB replaces that figure.
-COLDPLATE_CARGO_RESERVE_GIB sets spare RAM (6). Each shared lock directory
-allows at most four concurrent builds, fewer while RAM or CPUs are short.
-Set COLDPLATE_CARGO_MAX_SLOTS=1 to wait until no other build runs. Values
-above four change nothing.
+With internal_use/locks in the main checkout, Cargo, AppImage and Flatpak
+builds share a queue. COLDPLATE_CARGO_LOCKS can name another directory.
+The queue starts as many builds as available RAM and idle CPUs allow.
+It keeps at least 2 GiB spare at launch. When Linux reports sustained
+memory pressure, new builds wait. Running programs can still use more RAM.
+The estimate starts at 13 GiB for a full window or package build and 4 GiB
+otherwise, including live previews. The queue samples compiler memory
+once a second. It allows 25% above the largest of the last eight observed
+peaks for that kind of build, rounded up to whole GiB, if that is higher.
+Only resident compiler memory from active worktrees counts towards it.
+COLDPLATE_CARGO_BUILD_GIB replaces the estimate. COLDPLATE_CARGO_RESERVE_GIB
+can raise the reserve. COLDPLATE_CARGO_MAX_SLOTS sets an optional limit
+for this request. Set it to 1 to wait until no other build runs.
 Build, check, clippy and test --no-run commands for the same known debug
 folder wait there before taking a slot. Cargo run and fuzz commands keep
 their slot until they exit.
+The package scripts use --package to run podman or flatpak-builder on the
+host and hold one place until the command exits.
 
 A Cargo build, check, clippy, run or test that names the window with
 -p coldplate-ui or -p coldplate-views uses Slint's live preview. The program
@@ -50,12 +57,30 @@ Set COLDPLATE_CARGO_SEED=0 to skip.
 EOF
 }
 
+find_locks() {
+    locks=${COLDPLATE_CARGO_LOCKS:-}
+    if [[ -z "$locks" ]] && common=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
+        directory="$(dirname "$common")/internal_use/locks"
+        if [[ -d "$directory" ]]; then locks=$directory; fi
+    fi
+}
+
 if [ "$#" -eq 0 ]; then
     usage >&2
     exit 2
 fi
 case "$1" in
     -h | --help) usage; exit 0 ;;
+    --package)
+        shift
+        case "${1:-}" in
+            podman | flatpak-builder) ;;
+            *) usage >&2; exit 2 ;;
+        esac
+        find_locks
+        if [[ -z "$locks" ]]; then exec "$@"; fi
+        exec python3 -B "$root/tools/cargo-slots.py" --package "$locks" "$@"
+        ;;
 esac
 
 if ! command -v distrobox >/dev/null; then
@@ -129,11 +154,7 @@ export COLDPLATE_CARGO_LIVE=$live
 
 take_cargo_slot=()
 if [[ "$1" == --save-deps || $needs_slot == 1 ]]; then
-    locks=${COLDPLATE_CARGO_LOCKS:-}
-    if [[ -z "$locks" ]] && common=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
-        directory="$(dirname "$common")/internal_use/locks"
-        if [[ -d "$directory" ]]; then locks=$directory; fi
-    fi
+    find_locks
     slots=(python3 -B "$root/tools/cargo-slots.py")
     cache="$locks/cargo-cache"
     if [[ "$1" == --save-deps ]]; then

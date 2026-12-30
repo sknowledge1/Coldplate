@@ -1,19 +1,20 @@
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
-import { FocusRing, ListKeys, SelectableText, TextField } from "widgets.slint";
+import { Button, FocusRing, ListKeys, SelectableText, TextField } from "widgets.slint";
 import { SidePanel } from "side-panel.slint";
 import { GlyphButton } from "automation/parts.slint";
 import { Sources, SourceTile } from "state.slint";
 
 export component SourcePanel inherits SidePanel {
     in property <string> kind;
+    property <bool> multiple: root.kind == "log";
     callback chosen(id: string);
     callback left();
     property <bool> searching;
     forward-focus: search-field;
-    title: @tr("Choose a Data Source");
-    // i18n: a screen reader's name for the tick that takes the marked value into the list of data sources
-    keep-label: @tr("Use This Data Source");
+    title: root.multiple ? @tr("Choose Data Sources") : @tr("Choose a Data Source");
+    // i18n: confirms the selection of sensors for this log
+    keep-label: root.multiple ? @tr("Apply Selection") : @tr("Use This Data Source");
     keep-ready: Sources.can-keep;
     init => {
         Sources.open(root.kind);
@@ -23,15 +24,25 @@ export component SourcePanel inherits SidePanel {
         root.left();
     }
     keep => {
-        root.chosen(Sources.marked);
+        if root.multiple {
+            Sources.keep();
+        } else {
+            root.chosen(Sources.marked);
+        }
         root.back();
     }
 
-    function act(index: int) {
-        if Sources.rows[index].folder {
-            Sources.toggle-folder(Sources.rows[index].id);
+    function act(index: int, control: bool, shift: bool) {
+        let row = Sources.rows[index];
+        if row.folder {
+            if root.multiple && control {
+                Sources.mark-folder(row.id, !row.picked);
+            } else {
+                Sources.toggle-folder(row.id);
+            }
         } else {
-            Sources.mark(Sources.rows[index].id);
+            // Like checkboxes, individual values toggle with or without Ctrl.
+            Sources.mark(index, shift);
         }
     }
 
@@ -55,6 +66,7 @@ export component SourcePanel inherits SidePanel {
                 live: true;
                 edited(text) => {
                     root.searching = text != "";
+                    tree-keys.cursor = -1;
                     tree-flick.content-y = 0px;
                     Sources.search(text);
                 }
@@ -72,6 +84,30 @@ export component SourcePanel inherits SidePanel {
             }
         }
 
+        if root.multiple: HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            Button {
+                text: root.searching ? @tr("Select All Matches") : @tr("Select All");
+                takes-focus: true;
+                enabled: Sources.rows.length > 0;
+                clicked => { Sources.mark-folder("", true); }
+            }
+            Button {
+                text: root.searching ? @tr("Deselect All Matches") : @tr("Deselect All");
+                takes-focus: true;
+                enabled: Sources.rows.length > 0;
+                clicked => { Sources.mark-folder("", false); }
+            }
+        }
+        if root.multiple: Text {
+            // i18n: {0} is the total selected for the log, {1} its limit
+            text: @tr("{0} selected (maximum {1})", Sources.count, Sources.limit);
+            color: Sources.count > Sources.limit ? Theme.warning : Theme.text;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+
         Rectangle {
             vertical-stretch: 1;
             accessible-role: list;
@@ -86,26 +122,58 @@ export component SourcePanel inherits SidePanel {
                     self.content-y = Math.max(self.content-y, Math.min(0px, self.height - self.content-height));
                 }
                 for row[index] in Sources.rows: Rectangle {
-                    property <bool> marked: !row.folder && Sources.marked == row.id;
+                    property <bool> marked: !row.folder && (root.multiple ? row.picked : Sources.marked == row.id);
                     y: index * 24px;
                     height: 24px;
                     background: self.marked ? Theme.selection : row-touch.has-hover ? Theme.row-hover : transparent;
                     accessible-role: list-item;
                     accessible-label: row.value == "" ? row.name : row.name + ": " + row.value;
                     // i18n: read out for a value that is already one of the data sources
-                    accessible-description: row.picked ? @tr("Already a data source") : "";
+                    accessible-description: !root.multiple && row.picked ? @tr("Already a data source") : "";
                     accessible-item-index: index;
                     accessible-item-selectable: !row.folder;
                     accessible-item-selected: self.marked;
                     accessible-expandable: row.folder;
                     accessible-expanded: row.folder && row.open;
                     accessible-action-default => {
-                        root.act(index);
+                        root.act(index, false, false);
                     }
 
                     row-touch := TouchArea {
+                        property <bool> control;
+                        property <bool> shift;
+                        pointer-event(event) => {
+                            if event.kind == PointerEventKind.down {
+                                self.control = event.modifiers.control;
+                                self.shift = event.modifiers.shift;
+                            }
+                        }
                         clicked => {
-                            root.act(index);
+                            tree-keys.focus();
+                            tree-keys.cursor = index;
+                            root.act(index, self.control, self.shift);
+                        }
+                    }
+                    // Space performs the same action at the tree cursor.
+                    if root.multiple && row.folder: TouchArea {
+                        width: 110px;
+                        height: parent.height;
+                        x: parent.width - self.width;
+                        accessible-role: button;
+                        accessible-label: label.text;
+                        accessible-action-default => { root.act(index, true, false); }
+                        clicked => {
+                            tree-keys.focus();
+                            tree-keys.cursor = index;
+                            root.act(index, true, false);
+                        }
+                        label := Text {
+                            text: row.picked ? @tr("Deselect All") : @tr("Select All");
+                            font-size: 11px;
+                            color: parent.has-hover ? Theme.bright : Theme.accent-line;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                            accessible-role: none;
                         }
                     }
                     if row.folder: Path {
@@ -127,7 +195,7 @@ export component SourcePanel inherits SidePanel {
                     }
                     Text {
                         x: 38px + row.depth * 16px;
-                        width: parent.width - self.x - (row.folder ? 10px : 110px);
+                        width: parent.width - self.x - (row.folder ? (root.multiple ? 116px : 10px) : 110px);
                         height: parent.height;
                         text: row.name;
                         font-size: 12px;
@@ -159,8 +227,22 @@ export component SourcePanel inherits SidePanel {
                 row-height: 24px;
                 view-height: tree-flick.height;
                 viewport-y <=> tree-flick.content-y;
+                capture-key-pressed(event) => {
+                    if !root.multiple { return reject; }
+                    if event.modifiers.control && (event.text == "a" || event.text == "A") {
+                        Sources.mark-folder("", !event.modifiers.shift);
+                        return accept;
+                    }
+                    if self.cursor >= 0 && self.cursor < Sources.rows.length
+                        && (event.text == " " || event.text == Key.Return)
+                        && (event.modifiers.control || event.modifiers.shift || event.text == " ") {
+                        root.act(self.cursor, true, event.modifiers.shift);
+                        return accept;
+                    }
+                    reject
+                }
                 chosen(index) => {
-                    root.act(index);
+                    root.act(index, false, false);
                 }
                 side(by) => {
                     if self.cursor >= 0 && self.cursor < Sources.rows.length && Sources.rows[self.cursor].folder && Sources.rows[self.cursor].open != (by > 0) {
@@ -175,6 +257,7 @@ export component SourcePanel inherits SidePanel {
 export component SourceTiles inherits Rectangle {
     in property <[SourceTile]> tiles;
     in property <int> owner;
+    out property <length> needed: 42px + Math.max(1, Math.ceil(root.tiles.length / root.across)) * 64px;
     callback add();
     callback remove(id: string);
     property <int> across: Math.max(1, Math.floor((root.width - 12px) / 210px));

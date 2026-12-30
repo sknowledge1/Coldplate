@@ -13,8 +13,9 @@ usage: tools/build-appimage.sh [--no-smoke-test]
 
 Builds the AppImage and writes dist/Coldplate-<version>-x86_64.AppImage,
 with its .zsync file beside it: upload both to the release. The version
-comes from Cargo.toml. Run it on the host. Needs podman, and git unless
-SOURCE_DATE_EPOCH is set.
+comes from Cargo.toml. Run it on the host. Needs podman, git unless
+SOURCE_DATE_EPOCH is set, and Python 3.11 or later for the shared build queue
+(tools/dev --help).
 
 The same commit gives the same bytes; times come from the commit, or from
 SOURCE_DATE_EPOCH. A tree with uncommitted or untracked files builds only
@@ -65,14 +66,14 @@ podman build --tag "$image" --file packaging/appimage/Containerfile packaging/ap
 
 mkdir -p dist packaging/appimage/build
 
-podman run --rm --userns=keep-id --security-opt label=disable \
+tools/dev --package podman run --rm --userns=keep-id --security-opt label=disable \
     --volume "$root:/src" --workdir /src \
     --env CARGO_TARGET_DIR=/src/packaging/appimage/build/target \
     --env APP_ID="$app_id" \
     --env GLIBC_CEILING="$glibc_ceiling" \
     --env SOURCE_DATE_EPOCH="$epoch" \
     --env IMAGE_FILE="$image_file" \
-    "$image" bash -euo pipefail -c '
+    "$image" bash -euo pipefail -c "$(cat <<'BUILD'
         umask 022
         export RUSTFLAGS="--remap-path-prefix=/src=/coldplate --remap-path-prefix=$CARGO_HOME=/cargo --remap-path-prefix=$RUSTUP_HOME=/rustup"
         cargo build --release --locked -p coldplate-ui -p coldplatectl -p coldplate-engine
@@ -129,7 +130,8 @@ podman run --rm --userns=keep-id --security-opt label=disable \
         touch --date="@$SOURCE_DATE_EPOCH" "dist/$IMAGE_FILE"
         cd dist
         /opt/appimagetool/usr/bin/zsyncmake -u "$IMAGE_FILE" "$IMAGE_FILE"
-    '
+BUILD
+)"
 
 ls -lh "dist/$image_file" "dist/$image_file.zsync"
 sha256sum "dist/$image_file"

@@ -1,75 +1,124 @@
 import { Theme } from "../theme.slint";
+import { Button, PageScroll, SelectableText } from "../widgets.slint";
 import { PropList } from "../props.slint";
 import { Data } from "../state.slint";
 import { DeleteQuestion } from "../delete-question.slint";
-import { SourcePanel, SourceTiles } from "../source-panel.slint";
-import { EmptyHint, ItemList } from "parts.slint";
+import { SourcePanel } from "../source-panel.slint";
+import { EmptyHint } from "parts.slint";
+import { CardSwitch, CardText, DataCard } from "data-cards.slint";
 
 export component LogSettingsPage inherits Rectangle {
+    property <int> added: Data.logs-added;
     clip: true;
+    changed added => { cards.show-from(1000000px); }
 
-    if Data.logs.length == 0: EmptyHint {
-        x: 10px;
-        y: 6px;
-        width: parent.width - 20px;
-        text: @tr("Nothing is logged yet.\nPress + at the top right to make a data log, then add the values it is to record.");
-    }
-    if Data.logs.length > 0: HorizontalLayout {
-        padding: 10px;
-        padding-top: 6px;
-        spacing: 10px;
-
-        log-list := ItemList {
-            // i18n: the title of the list of data logs; the switch that turns one log on is the same words without this context
-            title: @tr("list of logs" => "Log Data");
-            // i18n: a screen reader's name for the × above the list of data logs
-            delete-label: @tr("Delete the Data Log");
-            items: Data.logs;
-            selected: Data.selected-log;
-            select(index) => {
-                Data.selected-log = index;
-                Data.log-selected();
-            }
-            delete => {
-                Data.delete-log();
-            }
+    cards := PageScroll {
+        if Data.log-cards.length == 0: EmptyHint {
+            text: @tr("Nothing is logged yet.\nPress + at the top right to make a data log, then add the values it is to record.");
         }
+        for card[index] in Data.log-cards: DataCard {
+            title: card.name;
+            // i18n: a screen reader's name for the × at the top right of a data log; {} is its name
+            delete-label: @tr("Delete the Data Log {}", card.name);
+            tiles: card.tiles;
+            delete => {
+                Data.delete-log(index);
+            }
+            add-source => {
+                Data.card = index;
+                picker.show();
+            }
+            remove-source(id) => {
+                Data.remove-logged(index, id);
+            }
 
-        VerticalLayout {
-            spacing: 10px;
-            Rectangle {
-                height: Math.min(log-props.needed + 16px, 420px);
-                background: Theme.panel;
-                border-radius: Theme.radius;
-                log-props := PropList {
-                    x: 12px;
-                    y: 8px;
-                    width: Math.min(560px, parent.width - 24px);
-                    height: parent.height - 16px;
-                    settings: Data.log-settings;
-                    label-width: 170px;
-                    set(key, value) => {
-                        if key == "clear" {
-                            Data.clear-log();
-                        } else {
-                            Data.set-log-setting(key, value);
+            CardText {
+                label: @tr("Name");
+                value: card.name;
+                edited(text) => {
+                    Data.set-log-setting(index, "name", text);
+                }
+            }
+            CardSwitch {
+                label: @tr("Log data");
+                // i18n: stands beside "Log data" and carries it on
+                time-label: @tr("with interval");
+                on: card.active;
+                times: Data.interval-times;
+                time: card.interval-choice;
+                time-text: card.interval;
+                switched(on) => {
+                    Data.set-log-setting(index, "active", on ? "1" : "0");
+                }
+                timed(text) => {
+                    Data.set-log-setting(index, "interval", text);
+                }
+            }
+            CardSwitch {
+                // i18n: a list: whether a log drops its readings once they reach the age set beside it
+                label: @tr("Delete data automatically");
+                // i18n: stands beside "Delete data automatically" and carries it on
+                time-label: @tr("delete after");
+                on: card.deletes;
+                times: Data.keep-times;
+                time: card.keep-choice;
+                time-text: card.keep;
+                switched(on) => {
+                    Data.set-log-setting(index, "delete", on ? "1" : "0");
+                }
+                timed(text) => {
+                    Data.set-log-setting(index, "keep", text);
+                }
+            }
+            HorizontalLayout {
+                spacing: 12px;
+                VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: @tr("Duplicate Log");
+                        enabled: card.can-duplicate;
+                        takes-focus: true;
+                        clicked => {
+                            Data.set-log-setting(index, "duplicate", "");
                         }
                     }
                 }
+                VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: @tr("Empty This Log");
+                        takes-focus: true;
+                        clicked => {
+                            Data.clear-log(index);
+                        }
+                    }
+                }
+                if card.can-export: VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: @tr("Export Log as CSV…");
+                        enabled: !card.exports;
+                        takes-focus: true;
+                        clicked => {
+                            Data.set-log-setting(index, "csv-open", "");
+                        }
+                    }
+                }
+                SelectableText {
+                    horizontal-stretch: 1;
+                    text: card.note;
+                    font-size: 11px;
+                    color: Theme.text-dim;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                }
             }
-
-            Rectangle {
-                background: Theme.panel;
-                border-radius: Theme.radius;
-                SourceTiles {
-                    tiles: Data.log-tiles;
-                    owner: Data.selected-log;
-                    add => {
-                        picker.show();
-                    }
-                    remove(id) => {
-                        Data.remove-logged(id);
-                    }
+            if card.exports: PropList {
+                height: self.needed;
+                settings: Data.csv-form;
+                label-width: 168px;
+                set(key, value) => {
+                    Data.set-log-setting(index, key, value);
                 }
             }
         }
@@ -89,9 +138,6 @@ export component LogSettingsPage inherits Rectangle {
         source-panel := SourcePanel {
             room: root.width;
             kind: "log";
-            chosen(id) => {
-                Data.add-logged(id);
-            }
             left => {
                 picker.close();
             }

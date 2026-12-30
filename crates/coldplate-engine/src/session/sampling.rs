@@ -1,7 +1,8 @@
-use std::collections::HashSet;
-use std::time::Instant;
+use std::collections::{BTreeMap, HashSet};
+use std::time::{Duration, Instant};
 
 use coldplate_ipc::i18n::trf;
+use coldplate_ipc::play::{finely, from_fine};
 use coldplate_ipc::values::{self, Source};
 use coldplate_ipc::{Event, Modules, Sample, SensorScaling, Unit, hex};
 use coldplate_proto::octo::{
@@ -21,7 +22,16 @@ use crate::play::Runtime;
 const HISTORY_LEN: usize = 900;
 const PRUNE_INTERVAL: u64 = 180;
 pub(super) const MAINTENANCE_HOLD: u64 = 60;
+const OCTO_HOLDS_VALUES: Duration = Duration::from_millis(15_500);
 const VIRTUAL_LIMIT: f64 = 9.0e15;
+
+fn exact(fine: &BTreeMap<String, i64>, id: &str, read: Option<f64>) -> Option<f64> {
+    let read = read?;
+    let fine = id
+        .strip_prefix("host/input/")
+        .and_then(|input| fine.get(input));
+    Some(fine.copied().map_or(read, from_fine))
+}
 
 pub(super) fn software_sensor_value(
     hundredths: i64,
@@ -110,7 +120,11 @@ impl Session {
             return Ok(Vec::new());
         }
         self.remember_start(time);
-        let status = report.and_then(|report| Status::parse(report).ok());
+        let mut status = report.and_then(|report| Status::parse(report).ok());
+        let units = status
+            .as_mut()
+            .map(|status| self.units_held(status, now))
+            .unwrap_or_default();
         let failures = self.doer.failures();
         self.note_failures(failures, coldplate_ipc::sandbox::host_closed());
 
@@ -126,6 +140,11 @@ impl Session {
         let unsafe_link = self.assistant.problem.is_some();
         let first_input = host.len();
         let inputs = self.push_inputs(&mut host, running);
+        self.fine_inputs = if running.inputs {
+            self.fine_now()
+        } else {
+            BTreeMap::new()
+        };
 
         let first_virtual = host.len();
         self.bring_last_virtual_values(&mut host, first_virtual, &reached);
@@ -219,7 +238,7 @@ impl Session {
             events.push(read);
         }
         self.save_state_when_due(time, stored_changed, now);
-        self.keep_in_history(time, report, host, running, &mut events);
+        self.keep_in_history(time, report, units, host, running, &mut events);
         self.tell_holds(&mut events);
         Ok(events)
     }
@@ -316,6 +335,17 @@ impl Session {
         inputs
     }
 
+    fn fine_now(&self) -> BTreeMap<String, i64> {
+        self.config
+            .play
+            .inputs
+            .iter()
+            .zip(&self.input_values)
+            .filter(|(input, _)| input.active && input.decimals > 2)
+            .map(|(input, value)| (input.id.clone(), finely(*value)))
+            .collect()
+    }
+
     pub(super) fn keep_input_values(&mut self) {
         let mut changed = false;
         for (input, &value) in self.config.play.inputs.iter().zip(&self.input_values) {
@@ -379,8 +409,10 @@ impl Session {
             }
             let value = {
                 let read = |id: &str| {
-                    Source::parse(id, &self.host_sensors, &self.config.software_sensors)
-                        .and_then(|source| source.read(status.as_ref(), host))
+                    let value =
+                        Source::parse(id, &self.host_sensors, &self.config.software_sensors)
+                            .and_then(|source| source.read(status.as_ref(), host));
+                    exact(&self.fine_inputs, id, value)
                 };
                 if reached.missing(sensor, &read) {
                     host[slot] = None;
@@ -523,9 +555,58 @@ impl Session {
             )]
             port.send_software_sensors(&values)?;
             sent = values.map(|value| value.is_some());
+            self.note_sent_units(&values, now);
         }
         self.sent_software = sent;
         Ok(())
+    }
+
+    fn note_sent_units(
+        &mut self,
+        values: &[Option<SoftwareSensorValue>; SoftwareSensor::COUNT],
+        now: Instant,
+    ) {
+        for (sensor, value) in SoftwareSensor::all().zip(values) {
+            let Some(code) = value.map(SoftwareSensorValue::unit) else {
+                continue;
+            };
+            let unit =
+                values::feeding_unit(sensor, &self.host_sensors, &self.config.software_sensors)
+                    .map(values::held_unit)
+                    .filter(|unit| values::code_sent(*unit) == code)
+                    .or_else(|| values::unit_held(code));
+            let last = &mut self.sent_units[sensor.index()];
+            last.held = unit.filter(|unit| last.sent.is_some_and(|(sent, _)| sent == *unit));
+            last.sent = unit.map(|unit| (unit, now));
+        }
+    }
+
+    fn units_held(&mut self, status: &mut Status, now: Instant) -> Vec<(usize, Unit)> {
+        let mut units = Vec::new();
+        let chosen = self.software_units();
+        for (sensor, chosen) in SoftwareSensor::all().zip(chosen) {
+            let index = sensor.index();
+            let last = &mut self.sent_units[index];
+            let Some((_, at)) = last.sent else {
+                continue;
+            };
+            if now.saturating_duration_since(at) > OCTO_HOLDS_VALUES {
+                *last = Default::default();
+                continue;
+            }
+            let code = &mut status.software_units[index];
+            if let Some(unit) = last.held
+                && *code != values::unit_code(unit)
+            {
+                *code = values::unit_code(unit);
+                units.push((sensor.number(), unit));
+            }
+            let fed = self.config.software_sensors[index].as_ref().and(chosen);
+            if fed.map(values::unit_code) != Some(*code) {
+                status.software_sensors[index] = None;
+            }
+        }
+        units
     }
 
     #[expect(
@@ -632,8 +713,9 @@ impl Session {
 
     fn note_reads(&mut self, status: &Option<Status>, host: &[Option<i64>]) {
         let read = |id: &str| {
-            Source::parse(id, &self.host_sensors, &self.config.software_sensors)
-                .and_then(|source| source.read(status.as_ref(), host))
+            let value = Source::parse(id, &self.host_sensors, &self.config.software_sensors)
+                .and_then(|source| source.read(status.as_ref(), host));
+            exact(&self.fine_inputs, id, value)
         };
         self.runtime.note_reads(&self.config.play, &read);
     }
@@ -659,8 +741,9 @@ impl Session {
         let alerts_wait = self.asleep || self.alerts_from.is_some_and(|from| time < from);
         let due = {
             let read = |id: &str| {
-                Source::parse(id, &self.host_sensors, &self.config.software_sensors)
-                    .and_then(|source| source.read(status.as_ref(), host))
+                let value = Source::parse(id, &self.host_sensors, &self.config.software_sensors)
+                    .and_then(|source| source.read(status.as_ref(), host));
+                exact(&self.fine_inputs, id, value)
             };
             let mut actions = std::borrow::Cow::Borrowed(self.config.play.actions.as_slice());
             if unsafe_link {
@@ -713,8 +796,9 @@ impl Session {
         let mut events = Vec::new();
         let (wanted, met) = {
             let read = |id: &str| {
-                Source::parse(id, &self.host_sensors, &self.config.software_sensors)
-                    .and_then(|source| source.read(status.as_ref(), host))
+                let value = Source::parse(id, &self.host_sensors, &self.config.software_sensors)
+                    .and_then(|source| source.read(status.as_ref(), host));
+                exact(&self.fine_inputs, id, value)
             };
             let mut profiles = std::borrow::Cow::Borrowed(&self.config.play.profiles);
             if unsafe_link {
@@ -775,6 +859,7 @@ impl Session {
         &mut self,
         time: u64,
         report: Option<&[u8]>,
+        units: Vec<(usize, Unit)>,
         host: Vec<Option<i64>>,
         running: Modules,
         events: &mut Vec<Event>,
@@ -786,7 +871,9 @@ impl Session {
                 .is_some_and(|device| device.save_at.is_some()),
             time,
             report: report.map(hex::encode),
+            units,
             host,
+            fine: self.fine_inputs.clone(),
         };
         self.history.push_back(sample.clone());
         while self.history.len() > HISTORY_LEN {
@@ -812,8 +899,9 @@ impl Session {
 
     fn record(&mut self, time: u64, status: Option<&Status>, host: &[Option<i64>]) -> bool {
         let read = |id: &String| {
-            Source::parse(id, &self.host_sensors, &self.config.software_sensors)
-                .and_then(|source| source.read(status, host))
+            let value = Source::parse(id, &self.host_sensors, &self.config.software_sensors)
+                .and_then(|source| source.read(status, host));
+            exact(&self.fine_inputs, id, value)
         };
         let prune = time >= self.prune_at || time + PRUNE_INTERVAL < self.prune_at;
         if prune {
