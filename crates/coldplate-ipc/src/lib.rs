@@ -282,9 +282,16 @@ impl Default for ExportSet {
 }
 
 impl ExportSet {
+    /// The ID of an export begins with this until its type is chosen.
+    pub const UNTYPED: &str = "untyped";
+
+    pub fn typed(&self) -> bool {
+        !self.id.starts_with(Self::UNTYPED)
+    }
+
     pub fn file(&self) -> Option<PathBuf> {
         let path = self.path.trim();
-        if path.is_empty() {
+        if path.is_empty() || !self.typed() {
             return None;
         }
         if self.memory {

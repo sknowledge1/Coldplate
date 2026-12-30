@@ -1,0 +1,157 @@
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { SelectableText, TextField } from "../widgets.slint";
+import { Picker } from "../props.slint";
+import { TimeField } from "../time-field.slint";
+import { SourceTiles } from "../source-panel.slint";
+import { PropRow, SourceTile } from "../state.slint";
+import { GlyphButton } from "parts.slint";
+
+export global CardColumns {
+    pure public function narrow(width: length) -> bool { return width < 624px; }
+    pure public function fields(width: length) -> length { return self.narrow(width) ? 146px : 174px; }
+}
+
+export component CardLabel inherits SelectableText {
+    width: 170px;
+    height: 25px;
+    font-size: 12px;
+    color: Theme.text;
+    vertical-alignment: center;
+    wrap: word-wrap;
+}
+
+export component CardText inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <bool> enabled: true;
+    in property <length> beside;
+    property <length> field-x: CardColumns.fields(root.width);
+    callback edited(text: string);
+    height: 25px;
+    CardLabel {
+        x: 0px;
+        width: root.field-x - 6px;
+        text: root.label;
+    }
+    TextField {
+        x: root.field-x;
+        width: root.width - root.field-x - root.beside;
+        opacity: root.enabled ? 1 : 0.45;
+        label: root.label;
+        enabled: root.enabled;
+        value: root.value;
+        edited(text) => { root.edited(text); }
+    }
+    @children
+}
+
+export component CardSwitch inherits Rectangle {
+    in property <string> label;
+    in property <string> time-label;
+    in property <bool> on;
+    in property <PropRow> times;
+    in property <int> time;
+    in property <string> time-text;
+    callback switched(on: bool);
+    callback timed(text: string);
+    property <bool> narrow: CardColumns.narrow(root.width);
+    property <length> list-x: CardColumns.fields(root.width);
+    property <length> after-x: root.list-x + (root.narrow ? 114px : 146px);
+    height: 50px;
+    CardLabel {
+        x: 0px;
+        height: 50px;
+        width: root.list-x - 6px;
+        text: root.label;
+    }
+    Picker {
+        x: root.list-x;
+        y: 13px;
+        width: root.narrow ? 104px : 130px;
+        list-width: self.width;
+        label: root.label;
+        // i18n: the two choices of a list: whether a data log or an automatic export runs, or old readings are deleted
+        choices: [@tr("list" => "Active"), @tr("list" => "Inactive")];
+        choice: root.on ? 0 : 1;
+        chosen(index) => {
+            root.switched(index == 0);
+        }
+    }
+    CardLabel {
+        x: root.after-x;
+        height: 50px;
+        width: root.narrow ? 84px : 110px;
+        text: root.time-label;
+    }
+    TimeField {
+        x: root.after-x + (root.narrow ? 88px : 114px);
+        width: root.width - self.x;
+        label: root.time-label;
+        presets: root.times.choices;
+        names: root.times.details;
+        choice: root.time;
+        value: root.time-text;
+        chosen(text) => {
+            root.timed(text);
+        }
+    }
+}
+
+export component DataCard inherits Rectangle {
+    in property <string> title;
+    in property <string> delete-label;
+    in property <[SourceTile]> tiles;
+    callback delete();
+    callback add-source();
+    callback remove-source(id: string);
+    background: Theme.panel;
+    border-radius: Theme.radius;
+    clip: true;
+    accessible-role: groupbox;
+    accessible-label: root.title;
+
+    VerticalLayout {
+        padding-bottom: 8px;
+        Rectangle {
+            height: 30px;
+            background: Theme.panel-header;
+            SelectableText {
+                x: 12px;
+                width: parent.width - 54px;
+                text: root.title;
+                font-size: 14px;
+                color: Theme.text;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+            GlyphButton {
+                x: parent.width - 30px;
+                y: 4px;
+                width: 22px;
+                height: 22px;
+                glyph: Icons.close;
+                glyph-size: 15px;
+                danger: true;
+                takes-focus: true;
+                label: root.delete-label;
+                clicked => {
+                    root.delete();
+                }
+            }
+        }
+        VerticalLayout {
+            padding: 12px;
+            padding-top: 10px;
+            padding-bottom: 0px;
+            spacing: 6px;
+            @children
+        }
+        sources := SourceTiles {
+            height: self.needed;
+            tiles: root.tiles;
+            add => { root.add-source(); }
+            remove(id) => { root.remove-source(id); }
+        }
+    }
+}

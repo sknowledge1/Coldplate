@@ -762,12 +762,12 @@ impl Controller {
             .quick_chart_resized(width, height));
         connect!(c, data, on_log_selected, |this| this.log_selected());
         connect!(c, data, on_add_log, |this| this.add_log());
-        connect!(c, data, on_delete_log, |this| this.delete_log());
-        connect!(c, data, on_clear_log, |this| this.clear_log());
-        connect!(c, data, on_set_log_setting, |this, key, value| this
-            .set_log_setting(&key, &value));
-        connect!(c, data, on_remove_logged, |this, id| this
-            .remove_logged(&id));
+        connect!(c, data, on_delete_log, |this, index| this.delete_log(index));
+        connect!(c, data, on_clear_log, |this, index| this.clear_log(index));
+        connect!(c, data, on_set_log_setting, |this, index, key, value| this
+            .set_log_setting(index, &key, &value));
+        connect!(c, data, on_remove_logged, |this, index, id| this
+            .remove_logged(index, &id));
         let sources = window.global::<Sources>();
         connect!(c, sources, on_open, |this, kind| this
             .open_source_panel(&kind));
@@ -817,13 +817,16 @@ impl Controller {
         connect!(c, data, on_load_chart, |this, index| this.load_chart(index));
         connect!(c, data, on_delete_chart, |this, index| this
             .delete_chart(index));
-        connect!(c, data, on_export_selected, |this| this.refresh_exports());
         connect!(c, data, on_add_export, |this| this.add_export());
-        connect!(c, data, on_delete_export, |this| this.delete_export());
-        connect!(c, data, on_set_export_setting, |this, key, value| this
-            .set_export_setting(&key, &value));
-        connect!(c, data, on_toggle_exported, |this, id| this
-            .toggle_exported(&id));
+        connect!(c, data, on_delete_export, |this, index| this
+            .delete_export(index));
+        connect!(c, data, on_set_export_setting, |this, index, key, value| {
+            this.set_export_setting(index, &key, &value)
+        });
+        connect!(c, data, on_add_exported, |this, index, id| this
+            .add_exported(index, &id));
+        connect!(c, data, on_remove_exported, |this, index, id| this
+            .remove_exported(index, &id));
 
         let pages = window.global::<Pages>();
         connect!(c, pages, on_show, |this, index| this.show_page(index));
