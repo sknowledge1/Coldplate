@@ -12,7 +12,9 @@ use coldplate_proto::octo::{
 };
 
 use super::writes::Keeping;
-use super::{Device, MOST_DEEDS, MOST_NAME_LEN, MOST_OF_A_KIND, Outcome, Port, Session, in_quotes};
+use super::{
+    Device, MOST_DEEDS, MOST_NAME_LEN, MOST_OF_A_KIND, Outcome, Port, Session, in_quotes, name_ok,
+};
 use crate::effects::{Note, Shown};
 use crate::guard;
 use crate::profiles::{self, PROFILE_COUNT, ProfileStore};
@@ -138,6 +140,52 @@ impl Session {
             }
             Err(message) => Outcome::failed(message),
         }
+    }
+
+    pub(super) fn rename_overview_page(&mut self, from: &str, to: &str) -> Outcome {
+        if !name_ok(from) || !name_ok(to) {
+            return Outcome::failed(tr("An overview page needs a name."));
+        }
+        fn rename<'a>(actions: impl Iterator<Item = &'a mut Deed>, from: &str, to: &str) -> bool {
+            let mut renamed = false;
+            for deed in actions {
+                if let Deed::DesktopPage { page } | Deed::ShowPage { page } = deed
+                    && page == from
+                {
+                    to.clone_into(page);
+                    renamed = true;
+                }
+            }
+            renamed
+        }
+        let mut changed = self.config.clone();
+        let profiles = &mut changed.play.profiles.profiles;
+        let in_profiles = rename(
+            profiles.iter_mut().flat_map(|profile| &mut profile.actions),
+            from,
+            to,
+        );
+        let hotkeys = &mut changed.play.hotkeys;
+        let in_hotkeys = rename(
+            hotkeys.iter_mut().flat_map(|hotkey| &mut hotkey.actions),
+            from,
+            to,
+        );
+        if from == to || !(in_profiles || in_hotkeys) {
+            return Outcome::done(Vec::new());
+        }
+        if let Err(message) = self.save_config(&changed) {
+            return Outcome::failed(message);
+        }
+        self.config = changed;
+        let mut events = Vec::new();
+        if in_profiles {
+            events.push(self.global_profiles_event());
+        }
+        if in_hotkeys {
+            events.push(self.hotkeys_event());
+        }
+        Outcome::done(events)
     }
 
     pub(super) fn remove_global_profile(&mut self, profile: u8, now: Instant) -> Outcome {

@@ -253,6 +253,12 @@ struct PageList {
     none: PageDef,
 }
 
+struct Renaming {
+    index: usize,
+    was: String,
+    alone: bool,
+}
+
 impl PageList {
     fn labels(&self) -> Vec<String> {
         let mut labels: Vec<String> = Vec::with_capacity(self.pages.len());
@@ -324,6 +330,8 @@ pub(super) struct PagesState {
     newer_notice: Option<String>,
     starter_blocks: usize,
     unsaved: bool,
+    renaming: Option<Renaming>,
+    rename_refused: bool,
     import_session: u64,
     selection: Vec<usize>,
     nested: Vec<Nested>,
@@ -501,6 +509,8 @@ impl PagesState {
             newer_notice,
             starter_blocks: 1,
             unsaved: false,
+            renaming: None,
+            rename_refused: false,
             import_session: 0,
             selection: Vec::new(),
             nested: Vec::new(),
@@ -2606,6 +2616,7 @@ impl Controller {
     }
 
     pub(super) fn show_page(&mut self, index: i32) {
+        self.page_name_settled();
         self.pages.requested_overview = None;
         if let Some(window) = self.window.upgrade() {
             let pages = window.global::<Pages>();
@@ -2620,6 +2631,7 @@ impl Controller {
     }
 
     pub(super) fn add_page(&mut self) {
+        self.page_name_settled();
         // i18n: the name a new overview page starts out with
         let mut page = PageDef::new(&tr("Page"), Vec::new());
         page.unlocked = true;
@@ -2636,6 +2648,7 @@ impl Controller {
     }
 
     pub(super) fn delete_page(&mut self) {
+        self.pages.renaming = None;
         let current = self.current_page();
         if current >= self.pages.pages.len() {
             return;
@@ -2663,13 +2676,81 @@ impl Controller {
         }
         let current = self.current_page();
         let on_desktop = self.page_on_desktop();
+        let renaming = self.pages.renaming.as_ref();
+        if renaming.is_none_or(|renaming| renaming.index != current) {
+            self.page_name_settled();
+            let was = self.pages.pages[current].name.clone();
+            self.pages.renaming = Some(Renaming {
+                index: current,
+                alone: self.only_page_called(current, &was),
+                was,
+            });
+        }
         self.pages.pages[current].name = name.chars().take(40).collect();
         self.save_pages();
         self.refresh_pages();
         self.follow_desktop_page(on_desktop, Some);
     }
 
+    fn only_page_called(&self, index: usize, name: &str) -> bool {
+        let pages = self.pages.pages.iter().map(|page| page.name.as_str());
+        let mut both = pages.zip(self.page_labels()).enumerate();
+        both.all(|(at, (own, label))| {
+            if at == index {
+                label == name
+            } else {
+                own != name && label != name
+            }
+        })
+    }
+
+    pub(super) fn page_name_settled(&mut self) {
+        let Some(renaming) = self.pages.renaming.take() else {
+            return;
+        };
+        let Some(now) = self.pages.pages.get(renaming.index) else {
+            return;
+        };
+        let now = now.name.clone();
+        if renaming.was == now
+            || !renaming.alone
+            || !self.only_page_called(renaming.index, &now)
+            || !self.settings_arrived
+            || self.protocol < coldplate_ipc::PAGE_RENAME_SINCE
+        {
+            return;
+        }
+        if let Err(error) = self.pages.save() {
+            self.problem(&trf("Cannot save the overview pages: {0}", &[&error]));
+            self.pages.renaming = Some(renaming);
+            return;
+        }
+        self.pages.rename_refused = false;
+        self.send(
+            Request::RenameOverviewPage {
+                from: renaming.was,
+                to: now,
+            },
+            Awaiting::PageRename,
+        );
+    }
+
+    pub(super) fn page_rename_answered(&mut self, refused: bool) {
+        self.pages.rename_refused |= refused;
+    }
+
+    pub fn page_rename_waits(&self) -> bool {
+        let rename = |awaiting: &Awaiting| matches!(awaiting, Awaiting::PageRename);
+        self.awaiting.iter().any(rename)
+    }
+
+    pub fn page_rename_refused(&mut self) -> bool {
+        std::mem::take(&mut self.pages.rename_refused)
+    }
+
     pub(super) fn move_page(&mut self, index: i32, by: i32) {
+        self.page_name_settled();
+        self.pages.renaming = None;
         let count = self.pages.pages.len();
         let Some(from) = usize::try_from(index).ok().filter(|from| *from < count) else {
             return;
@@ -3190,6 +3271,8 @@ impl Controller {
     }
 
     pub fn import_page_text(&mut self, text: &str, replace: bool) -> Result<(), String> {
+        self.page_name_settled();
+        self.pages.renaming = None;
         let trimmed = text.trim_start_matches('\u{feff}').trim_start();
         let mut grid = None;
         let (name, elements, remarks) = if trimmed.starts_with('{') {
@@ -3258,7 +3341,8 @@ impl Controller {
         }
     }
 
-    pub(super) fn edit_finished(&mut self) {
+    pub fn edit_finished(&mut self) {
+        self.page_name_settled();
         if self.pages.unsaved {
             self.save_pages();
         }

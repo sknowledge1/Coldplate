@@ -249,6 +249,7 @@ impl Controller {
     }
 
     pub(super) fn copy_page(&mut self) {
+        self.page_name_settled();
         let copied = self.pages.pages[self.current_page()].elements.clone();
         self.fill_clipboard(copied);
     }

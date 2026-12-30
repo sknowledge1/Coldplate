@@ -173,15 +173,16 @@ copies. Changing the server or user name removes the password: enter it again.
 
 ## Overview pages
 
-**There is no undo.** Copy or export a page before deleting or replacing it.
-**Import Page replaces** the whole page, **Import Items** adds. Input values and
-virtual sensors can have other IDs elsewhere: check each source.
+**There is no undo.** Export a page before deleting or replacing it.
+**Import Page replaces** the page, **Import Items** adds. Virtual sensor and
+input IDs can differ elsewhere: check each source.
 
 - Shift+arrow resizes, Enter opens settings, Shift+F10 the menu, Ctrl+D
   duplicates, Delete removes without asking. Outside the selection, arrows and
-  Delete first select only the focused element.
-- Deleting a device's starting page prevents its automatic return. **System** on
-  the device adds another, for the OCTO **Settings**.
+  Delete first select the focused one.
+- Actions follow renamed, uniquely named pages.
+- A deleted starting page does not return. **System** on the device adds
+  another, for the OCTO **Settings**.
 - A `.page` file holds a `ColdplateElement` per item, which other software may
   ignore. One unit is one logical pixel. Drawings lose levels past 32.
 - **Clicks on a desktop page, right-clicks too, can activate icons hidden below

@@ -97,6 +97,34 @@ fn a_removed_profile_leaves_its_permission_to_no_other() {
 }
 
 #[test]
+fn a_renamed_page_leaves_the_profile_with_home_assistant() {
+    let mut f = remote_fixture();
+    let mut profiles = GlobalProfiles::default();
+    profiles.profiles[1].actions = vec![Deed::ShowPage {
+        page: "Loop".into(),
+    }];
+    allowed(&mut f, 2, profiles.clone());
+    let accounts = f.session.config.accounts.clone();
+    let rename = Request::RenameOverviewPage {
+        from: "Loop".into(),
+        to: "Cooling".into(),
+    };
+    assert_eq!(handle(&mut f, rename).reply, [Event::Done]);
+    profiles.profiles[1].actions = vec![Deed::ShowPage {
+        page: "Cooling".into(),
+    }];
+    assert_eq!(f.session.config.play.profiles, profiles);
+    assert_eq!(f.session.config.accounts, accounts);
+    let stored = Config::load_or_default(&f.config_path).unwrap();
+    assert_eq!(stored.accounts, accounts);
+
+    profiles.profiles[1].name = "Quiet".into();
+    let reply = handle(&mut f, Request::SetGlobalProfiles { profiles }).reply;
+    assert_eq!(reply, [Event::Done]);
+    assert_eq!(still_allowed(&f), [2]);
+}
+
+#[test]
 fn removing_an_octo_says_that_home_assistant_loses_a_profile() {
     let mut f = remote_fixture();
     let serial = octo().serial;
