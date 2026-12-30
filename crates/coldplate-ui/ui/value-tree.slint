@@ -1,7 +1,7 @@
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
 import { FocusRing, ListKeys, TextField } from "widgets.slint";
-import { Data, Octo, Play } from "state.slint";
+import { Data, Octo } from "state.slint";
 
 export component Check inherits Rectangle {
     in property <bool> on;
@@ -53,8 +53,6 @@ export component ValueTree inherits Rectangle {
             Data.select(row.id);
         } else if root.mode == 2 {
             Data.toggle-exported(row.id);
-        } else if root.mode == 7 {
-            Play.pick(row.id);
         } else if root.mode == 8 {
             Octo.pick-override(row.id);
         }
@@ -137,8 +135,6 @@ export component ValueTree inherits Rectangle {
                                 Data.select(row.id);
                             } else if root.mode == 2 {
                                 Data.toggle-exported(row.id);
-                            } else if root.mode == 7 {
-                                Play.pick(row.id);
                             } else if root.mode == 8 {
                                 Octo.pick-override(row.id);
                             }

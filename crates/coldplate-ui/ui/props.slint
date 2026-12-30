@@ -3,7 +3,7 @@ import { Icon, Icons } from "icons.slint";
 import { Button, FocusRing, HelpButton, IconButton, KeyFocus, ListKeys, NumberField, PlotPath, PressArea, SelectableText, Slider, TextField, Toggle } from "widgets.slint";
 import { ColourEditor, Swatches } from "colour-editor.slint";
 import { PropRow, Pages } from "state.slint";
-import { Chips, TimeField } from "time-field.slint";
+import { Chips, ClockField, TimeField } from "time-field.slint";
 
 component ChoiceDrawing inherits Path {
     in property <string> drawing;
@@ -309,13 +309,13 @@ export component PropLine inherits Rectangle {
     in property <int> scope;
     in-out property <string> open-colour;
     in property <bool> side-panel;
+    in property <bool> bare;
     callback set(key: string, value: string);
     callback open-panel();
 
     property <bool> beside: root.side-panel && !setting.on;
-    property <length> at: root.label-width + 4px;
+    property <length> at: root.bare ? 0px : root.label-width + 4px;
     property <int> icons-across: Math.max(1, Math.floor((root.width - root.at) / 30px));
-    property <bool> drawn: setting.kind == 8 && setting.on && setting.details.length > 0;
     property <length> picker-width: Math.min(260px, root.width - root.at - (setting.on && !root.drawn ? 80px : 0px));
     property <int> swatch-cursor;
     property <int> colour-edits;
@@ -326,25 +326,16 @@ export component PropLine inherits Rectangle {
     property <bool> colour-wide: root.width - root.at >= root.colour-width;
     property <length> colour-height: root.lights ? (root.colour-ring ? 312px : 287px) : root.colour-wide ? 226px : 226px + 8 * 19px;
     property <bool> time-below: setting.kind == 14 && root.width - root.at < setting.choices.length * 31px;
-    property <bool> labelled: setting.kind != 0 && setting.kind != 6 && setting.kind != 7 && (setting.kind < 16 || setting.kind == 19);
-    height: setting.kind == 7 ? note.preferred-height + 6px : setting.kind == 16 ? 46px : setting.kind == 18 ? 130px : setting.kind == 10 ? 92px : root.drawn ? 48px : setting.kind == 19 ? Math.max(36px, path.preferred-height + 20px) : root.colour-open ? root.colour-height : setting.kind == 14 ? (root.time-below ? 80px : 54px) : setting.kind == 11 && root.open-colour == setting.key ? 30px + Math.ceil(setting.choices.length / root.icons-across) * 30px : Math.max(26px, label-text.height + 2px);
+    property <bool> drawn: setting.kind == 8 && setting.on && setting.details.length > 0;
+    property <bool> labelled: !root.bare && setting.kind != 0 && setting.kind != 6 && setting.kind != 7 && (setting.kind < 16 || setting.kind > 18);
+    height: setting.kind == 7 ? note.preferred-height + 6px : setting.kind == 16 ? (setting.text == "" ? 30px : setting.help != "" ? 59px : 46px) : setting.kind == 21 ? (root.bare ? 0px : 26px) + 4 * 24px : setting.kind == 18 ? 130px : setting.kind == 10 ? 92px : root.drawn ? 48px : setting.kind == 22 ? Math.max(36px, path.preferred-height + 20px) : root.colour-open ? root.colour-height : setting.kind == 14 ? (root.time-below ? 80px : 54px) : setting.kind == 11 && root.open-colour == setting.key ? 30px + Math.ceil(setting.choices.length / root.icons-across) * 30px : Math.max(26px, label-text.height + 2px);
 
     function toggle-colour() {
         root.open-colour = root.open-colour == root.colour-key ? "" : root.colour-key;
     }
 
-    if setting.kind == 0 && setting.on: Rectangle {
-        x: 0px;
-        y: 10px;
-        width: 10px;
-        height: 10px;
-        border-radius: 5px;
-        border-width: 2px;
-        border-color: setting.choice == 1 ? Theme.met : Theme.not-met;
-        background: setting.choice == 1 ? Theme.met : transparent;
-    }
     if setting.kind == 0: SelectableText {
-        x: setting.on ? 16px : 0px;
+        x: 0px;
         y: 6px;
         width: self.preferred-width;
         height: self.preferred-height;
@@ -352,13 +343,12 @@ export component PropLine inherits Rectangle {
         font-size: 12px;
         font-weight: 600;
         color: Theme.text;
-        accessible-description: !setting.on ? "" : setting.choice == 1 ? @tr("The rule is met now.") : @tr("The rule is not met now.");
     }
     label-text := SelectableText {
         visible: root.labelled;
         x: 0px;
         y: 0px;
-        width: root.label-width - (setting.help != "" ? 24px : 0px);
+        width: root.label-width - (setting.kind != 19 && setting.help != "" ? 24px : 0px);
         height: root.labelled ? Math.max(24px, self.preferred-height) : 0px;
         text: root.labelled ? setting.label : "";
         font-size: 12px;
@@ -366,7 +356,7 @@ export component PropLine inherits Rectangle {
         vertical-alignment: center;
         wrap: word-wrap;
     }
-    if root.labelled && setting.help != "": HelpButton {
+    if root.labelled && setting.kind != 19 && setting.help != "": HelpButton {
         x: Math.min(label-text.preferred-width + 6px, root.label-width - self.width);
         y: 3px;
         label: setting.label;
@@ -390,10 +380,10 @@ export component PropLine inherits Rectangle {
             root.set(setting.key, "\{value}");
         }
     }
-    if setting.kind == 1 && setting.on: Slider {
+    if setting.kind == 1 && setting.on && root.width - root.at > 170px: Slider {
         x: root.at + 112px;
         y: 2px;
-        width: clamp(parent.width - self.x - 8px, 60px, 240px);
+        width: Math.min(240px, parent.width - self.x - 8px);
         label: setting.label;
         enabled: root.enabled;
         value: setting.number;
@@ -417,28 +407,39 @@ export component PropLine inherits Rectangle {
     }
     if setting.kind == 16: Rectangle {
         y: 2px;
-        height: 42px;
+        height: parent.height - 4px;
         border-radius: 3px;
         background: Theme.tile;
         accessible-role: groupbox;
-        accessible-label: setting.label;
+        accessible-label: setting.help == "" ? setting.label : setting.label + ": " + setting.help;
         accessible-description: setting.text;
         Text {
             x: 8px;
             y: 6px;
-            width: parent.width - 44px;
+            width: parent.width - 44px - (setting.help == "" ? 0px : reading.preferred-width + 8px);
             text: setting.label;
             font-size: 12px;
             color: Theme.text;
             overflow: elide;
             accessible-role: none;
         }
+        reading := Text {
+            x: parent.width - self.width - (setting.refuse ? 8px : 36px);
+            y: 6px;
+            width: self.preferred-width;
+            text: setting.help;
+            font-size: 12px;
+            color: Theme.text;
+            accessible-role: none;
+        }
         Text {
             x: 8px;
             y: 24px;
-            width: parent.width - 44px;
+            width: parent.width - (setting.refuse ? 16px : 44px);
+            height: setting.help != "" ? 28px : self.preferred-height;
             text: setting.text;
             font-size: 10px;
+            wrap: setting.help != "" ? word-wrap : no-wrap;
             color: setting.on ? Theme.warning : Theme.text-dim;
             overflow: elide;
             accessible-role: none;
@@ -472,7 +473,7 @@ export component PropLine inherits Rectangle {
     }
     if (setting.kind == 16 || setting.kind == 17) && !setting.refuse: IconButton {
         x: parent.width - 26px;
-        y: setting.kind == 16 ? 12px : 1px;
+        y: setting.kind == 16 && setting.text != "" ? 12px : setting.kind == 16 ? 4px : 1px;
         width: 22px;
         height: 22px;
         icon: Icons.close;
@@ -482,6 +483,44 @@ export component PropLine inherits Rectangle {
         enabled: root.enabled;
         clicked => {
             root.set(setting.key + "-remove", "");
+        }
+    }
+    if setting.kind == 19: IconButton {
+        x: root.at;
+        y: 1px;
+        width: 22px;
+        height: 22px;
+        icon: Icons.plus-circle;
+        label: setting.text;
+        takes-focus: true;
+        enabled: root.enabled;
+        clicked => {
+            root.set(setting.key, setting.help);
+        }
+    }
+    if setting.kind == 20: ClockField {
+        x: root.at;
+        label: setting.label;
+        enabled: root.enabled;
+        scope: root.scope;
+        seconds: setting.number;
+        value: setting.text;
+        edited(text) => {
+            root.set(setting.key, text);
+        }
+    }
+    if setting.kind == 21: Rectangle {
+        accessible-role: groupbox;
+        accessible-label: setting.label;
+        for day[index] in setting.choices: Toggle {
+            x: Math.mod(index, 2) * 150px;
+            y: (root.bare ? 0px : 26px) + Math.floor(index / 2) * 24px;
+            text: day;
+            enabled: root.enabled;
+            on: Math.mod(Math.floor(setting.number / Math.pow(2, index)), 2) == 1;
+            toggled => {
+                root.set(setting.key, "\{index}");
+            }
         }
     }
     if setting.kind == 18: Rectangle {
@@ -775,17 +814,17 @@ export component PropLine inherits Rectangle {
         }
     }
     path := SelectableText {
-        visible: setting.kind == 19;
+        visible: setting.kind == 22;
         x: root.at;
         y: 16px;
         width: parent.width - root.at - 80px;
         height: self.preferred-height;
-        text: setting.kind != 19 ? "" : setting.text == "" ? "---" : setting.text;
+        text: setting.kind != 22 ? "" : setting.text == "" ? "---" : setting.text;
         font-size: 12px;
         color: Theme.text;
         wrap: word-wrap;
     }
-    if setting.kind == 19: HorizontalLayout {
+    if setting.kind == 22: HorizontalLayout {
         x: root.at;
         y: 0px;
         width: parent.width - root.at;
