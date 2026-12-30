@@ -66,6 +66,7 @@ pub struct Series {
     pub log: String,
     pub value: String,
     pub name: String,
+    pub hidden: bool,
     pub query: Query,
     pub thickness: f32,
     pub colour: Option<Colour>,
@@ -83,6 +84,7 @@ impl Default for Series {
             log: String::new(),
             value: String::new(),
             name: String::new(),
+            hidden: false,
             query: Query::default(),
             thickness: NEW_THICKNESS,
             colour: None,
@@ -253,7 +255,9 @@ impl<'de> Deserialize<'de> for LegendAt {
 #[serde(rename_all = "kebab-case", default)]
 pub struct Setup {
     pub title: String,
+    pub stacked: bool,
     pub legend: bool,
+    pub legend_width: u16,
     pub legend_at: LegendAt,
     pub time_axis: Axis,
     pub value_axes: Vec<ValueAxis>,
@@ -263,7 +267,9 @@ impl Default for Setup {
     fn default() -> Self {
         Self {
             title: String::new(),
+            stacked: false,
             legend: true,
+            legend_width: 0,
             legend_at: LegendAt::default(),
             time_axis: Axis::default(),
             value_axes: Vec::new(),
@@ -299,6 +305,8 @@ impl Setup {
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum Mark {
     Across {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        unit: Option<String>,
         #[serde(default)]
         level: f32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -309,6 +317,8 @@ pub enum Mark {
     },
     Note {
         time: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        unit: Option<String>,
         #[serde(default)]
         level: f32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -332,6 +342,26 @@ pub struct Label<'a> {
 }
 
 impl Label<'_> {
+    pub fn legend(
+        &self,
+        reading: Option<f32>,
+        decimals: usize,
+        unit: &str,
+        width: f32,
+    ) -> (String, String) {
+        let value = reading.map_or_else(
+            || "- - -".to_string(),
+            |value| with_unit(f64::from(value), decimals, unit),
+        );
+        let name = self.text();
+        if let Some(code) = self.code
+            && likely_width(name.chars().count(), 12.0) > width - 34.0
+        {
+            return (self.name.to_owned(), format!("{value} · {code}"));
+        }
+        (name, value)
+    }
+
     pub fn text(&self) -> String {
         match self.code {
             Some(code) => format!("{} · {code}", self.name),
@@ -373,6 +403,8 @@ pub struct View {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Drawn {
     pub unit: String,
+    pub top: f32,
+    pub height: f32,
     pub low: f64,
     pub high: f64,
 }
@@ -381,6 +413,7 @@ pub struct Drawn {
 pub struct Figure {
     pub prims: Vec<Prim>,
     pub plot: (f32, f32, f32, f32),
+    pub legend: (f32, f32, f32, f32),
     pub time: (f64, f64),
     pub axes: Vec<Drawn>,
     pub notes: Vec<Option<(f32, f32)>>,
@@ -393,7 +426,9 @@ impl Figure {
 
     pub fn value_at(&self, axis: usize, down: f64) -> Option<f64> {
         let axis = self.axes.get(axis)?;
-        Some(axis.high - down * (axis.high - axis.low))
+        let fraction =
+            (down * f64::from(self.plot.3) - f64::from(axis.top)) / f64::from(axis.height);
+        Some(axis.high - fraction * (axis.high - axis.low))
     }
 }
 
@@ -617,7 +652,7 @@ fn short_month(month: u32) -> String {
     }
 }
 
-fn with_unit(value: f64, decimals: usize, unit: &str) -> String {
+pub fn with_unit(value: f64, decimals: usize, unit: &str) -> String {
     if unit.is_empty() {
         format!("{value:.decimals$}")
     } else {
@@ -814,27 +849,18 @@ pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figur
     if !setup.title.is_empty() {
         top += 24.0;
     }
-    let legend_width = (width * 0.4).clamp(90.0, 260.0);
+    let legend_width = if setup.legend_width == 0 {
+        (width * 0.4).clamp(90.0, 260.0)
+    } else {
+        f32::from(setup.legend_width).clamp(90.0, (width * 0.55).max(90.0))
+    };
     let legend_rows: Vec<(String, String, Colour)> = lines
         .iter()
         .map(|line| {
-            let value = line
-                .data
-                .and_then(|data| value_at(data, ask.pointer))
-                .map_or_else(
-                    || "- - -".to_string(),
-                    |value| with_unit(f64::from(value), line.decimals, line.unit),
-                );
-            let name = line.label.text();
-            if let Some(code) = line.label.code
-                && likely_width(name.chars().count(), 12.0) > legend_width - 34.0
-            {
-                return (
-                    line.label.name.to_owned(),
-                    format!("{value} · {code}"),
-                    line.colour,
-                );
-            }
+            let reading = line.data.and_then(|data| value_at(data, ask.pointer));
+            let (name, value) = line
+                .label
+                .legend(reading, line.decimals, line.unit, legend_width);
             (name, value, line.colour)
         })
         .collect();
@@ -848,11 +874,21 @@ pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figur
             })
             .fold(0f32, f32::max);
         (
-            (widest + 34.0).clamp(90.0, legend_width),
-            legend_rows.len() as f32 * row_height + 8.0,
+            if setup.legend_width == 0 {
+                (widest + 34.0).clamp(90.0, legend_width)
+            } else {
+                legend_width
+            },
+            (legend_rows.len() as f32 * row_height + 8.0).min(
+                if setup.legend_at.outside && setup.legend_at.column == 1 {
+                    height * 0.4
+                } else {
+                    (bottom - top - 50.0).max(0.0)
+                },
+            ),
         )
     };
-    let legend = setup.legend && !legend_rows.is_empty();
+    let legend = setup.legend && !legend_rows.is_empty() && legend_size.1 >= row_height;
     let at = setup.legend_at;
     if legend && at.outside {
         match at.column {
@@ -872,7 +908,22 @@ pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figur
     }
 
     let plot_h = (bottom - top).max(1.0);
-    let ticks = (plot_h / 45.0).clamp(2.0, 8.0) as f64;
+    let stacked = setup.stacked && kinds.len() > 1;
+    let count = if stacked { kinds.len() } else { 1 };
+    let gap = if stacked {
+        (plot_h / count as f32 * 0.4).min(18.0)
+    } else {
+        0.0
+    };
+    let band_h = (plot_h - gap * (count - 1) as f32) / count as f32;
+    let band_y = |index: usize| {
+        if stacked {
+            index as f32 * (band_h + gap)
+        } else {
+            0.0
+        }
+    };
+    let ticks = (band_h / 45.0).clamp(1.0, 8.0) as f64;
     let mut ranges: Vec<Range> = Vec::new();
     for (kind, unit) in &kinds {
         let axis = setup.value_axis(kind);
@@ -941,19 +992,22 @@ pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figur
             title_w,
         });
     }
-    match ranges.first() {
-        Some(first) => left += (first.values_w + first.title_w).max(4.0),
-        None => left += 4.0,
-    }
-    for range in ranges.iter().skip(1) {
-        right -= (range.values_w + range.title_w).max(4.0);
+    let margin = |range: &Range| (range.values_w + range.title_w).max(4.0);
+    if stacked {
+        left += ranges.iter().map(margin).fold(4.0, f32::max);
+    } else {
+        left += ranges.first().map_or(4.0, margin);
+        right -= ranges.iter().skip(1).map(margin).sum::<f32>();
     }
     let plot = (left, top, (right - left).max(1.0), plot_h);
     figure.plot = plot;
     let (px, py, pw, ph) = plot;
     figure.axes = ranges
         .iter()
-        .map(|range| Drawn {
+        .enumerate()
+        .map(|(index, range)| Drawn {
+            top: band_y(index),
+            height: band_h,
             unit: range.kind.clone(),
             low: range.low,
             high: range.high,
@@ -963,7 +1017,8 @@ pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figur
         return figure;
     }
     let x_of = |time: f64| ((time - from) / (to - from)) as f32 * pw;
-    let y_of = |value: f64, low: f64, high: f64| (1.0 - (value - low) / (high - low)) as f32 * ph;
+    let y_of =
+        |value: f64, low: f64, high: f64| (1.0 - (value - low) / (high - low)) as f32 * band_h;
 
     let span = to - from;
     let step = time_step(span, (pw / 90.0) as f64);
@@ -1004,7 +1059,8 @@ pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figur
             let _ = write!(major, "M{x:.1} 0 L{x:.1} {ph:.1} ");
         }
     }
-    for range in &ranges {
+    for (index, range) in ranges.iter().enumerate() {
+        let start = band_y(index);
         let (low, high, step) = (range.low, range.high, range.step);
         if range.axis.minor_grid && step > 0.0 {
             let mantissa = step / 10f64.powf(step.log10().floor());
@@ -1017,13 +1073,13 @@ pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figur
             let first = (low / minor_step - 1e-9).ceil() as i64;
             let last = (high / minor_step + 1e-9).floor() as i64;
             for place in first..=last.min(first + 400) {
-                let y = y_of(place as f64 * minor_step, low, high);
+                let y = start + y_of(place as f64 * minor_step, low, high);
                 let _ = write!(minor, "M0 {y:.1} L{pw:.1} {y:.1} ");
             }
         }
         if range.axis.major_grid {
             for (value, _) in &range.numbers {
-                let y = y_of(*value, low, high);
+                let y = start + y_of(*value, low, high);
                 let _ = write!(major, "M0 {y:.1} L{pw:.1} {y:.1} ");
             }
         }
@@ -1039,9 +1095,11 @@ pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figur
     for line in lines {
         let Some(data) = line.data else { continue };
         let kind = unit_kind(line.unit);
-        let Some(range) = ranges.iter().find(|range| range.kind == kind) else {
+        let Some(index) = ranges.iter().position(|range| range.kind == kind) else {
             continue;
         };
+        let range = &ranges[index];
+        let plot = (px, py + band_y(index), pw, band_h);
         let (low, high) = (range.low, range.high);
         let mut commands = String::new();
         let mut area = String::new();
@@ -1050,9 +1108,9 @@ pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figur
                 .into_iter()
                 .map(|(time, value)| (x_of(time), y_of(value, low, high)))
                 .collect();
-            commands.push_str(&line_commands(&points, ph));
+            commands.push_str(&line_commands(&points, band_h));
             if line.series.fill && points.len() > 1 {
-                area.push_str(&area_commands(&points, y_of(0.0, low, high), ph));
+                area.push_str(&area_commands(&points, y_of(0.0, low, high), band_h));
                 area.push(' ');
             }
         }
@@ -1120,10 +1178,20 @@ pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figur
 
     let mut beside = px + pw;
     for (place, range) in ranges.iter().enumerate() {
-        let on_left = place == 0;
+        let on_left = stacked || place == 0;
+        let py = py + band_y(place);
+        let ph = band_h;
+        if stacked && place > 0 {
+            prims.push(block((px, py - gap / 2.0, pw, 1.0), Some(ink.axis), None));
+        }
         if range.axis.values {
+            let mut previous = f32::INFINITY;
             for (value, text) in &range.numbers {
                 let y = py + y_of(*value, range.low, range.high);
+                if previous - y < 14.0 {
+                    continue;
+                }
+                previous = y;
                 let (x, across) = if on_left {
                     (px - range.values_w, Align::End)
                 } else {
@@ -1170,25 +1238,29 @@ pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figur
         ));
     }
 
-    let first_axis = ranges
-        .first()
-        .map(|range| (range.low, range.high, range.step));
-    let place_of = |level: f32, value: Option<f64>| -> f32 {
-        match (value, first_axis) {
-            (Some(value), Some((low, high, _))) => y_of(value, low, high),
-            _ => level * ph,
-        }
+    let place_of = |level: f32, value: Option<f64>, unit: &Option<String>| {
+        let index = match unit {
+            Some(kind) => ranges.iter().position(|range| range.kind == *kind)?,
+            None => 0,
+        };
+        let Some(range) = ranges.get(index) else {
+            return Some((level * ph, None));
+        };
+        let shown = value.unwrap_or(range.high - f64::from(level) * (range.high - range.low));
+        let y = y_of(shown, range.low, range.high);
+        (0.0..=band_h)
+            .contains(&y)
+            .then_some((band_y(index) + y, Some((shown, range.step))))
     };
     for (index, mark) in marks.iter().enumerate() {
         match mark {
-            Mark::Across { level, value } => {
-                let y = place_of(*level, *value);
-                if !(0.0..=ph).contains(&y) {
+            Mark::Across { level, value, unit } => {
+                let Some((y, label)) = place_of(*level, *value, unit) else {
                     continue;
-                }
+                };
+                figure.notes[index] = Some((px, py + y));
                 prims.push(block((px, py + y, pw, 1.0), Some(ink.mark), None));
-                if let Some((low, high, step)) = first_axis {
-                    let shown = value.unwrap_or(high - f64::from(*level) * (high - low));
+                if let Some((shown, step)) = label {
                     let text = format!("{shown:.*}", decimals_of(step / 10.0).min(3));
                     let wide = likely_width(text.chars().count(), 10.0) + 8.0;
                     let mut tag =
@@ -1210,6 +1282,7 @@ pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figur
                     continue;
                 }
                 let x = x_of(*time);
+                figure.notes[index] = Some((px + x, py));
                 prims.push(block((px + x, py, 1.0, ph), Some(ink.mark), None));
                 let text = time_mark(*time, step.max(60), span);
                 let wide = likely_width(text.chars().count(), 10.0) + 8.0;
@@ -1234,8 +1307,11 @@ pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figur
                 level,
                 value,
                 text,
+                unit,
             } => {
-                let y = place_of(*level, *value);
+                let Some((y, _)) = place_of(*level, *value, unit) else {
+                    continue;
+                };
                 if !(from..=to).contains(time) || !(0.0..=ph).contains(&y) {
                     continue;
                 }
@@ -1294,11 +1370,19 @@ pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figur
                 _ => py + ph - lh - inset,
             }
         };
+        // Analysis scrolls the legend independently of the plotted paths.
+        if !ask.note_texts {
+            figure.legend = (x, y, lw, lh);
+            return figure;
+        }
         let mut back = block((x, y, lw, lh), Some(ink.legend), Some(ink.legend_edge));
         back.radius = 4.0;
         prims.push(back);
         for (place, (name, value, colour)) in legend_rows.iter().enumerate() {
             let row_y = y + 4.0 + place as f32 * row_height;
+            if row_y + row_height > y + lh {
+                break;
+            }
             prims.push(block(
                 (x + 8.0, row_y + 7.0, 14.0, 3.0),
                 Some(*colour),
