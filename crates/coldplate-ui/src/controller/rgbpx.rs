@@ -15,8 +15,8 @@ use coldplate_proto::octo::{
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use super::props::{
-    button_row, colour_row, heading_row, note_row, number_row, picker_row, scale_row, slider_row,
-    switch_row, text_row, value_row,
+    button_row, colour_row, heading_row, linked_row, note_row, number_row, picker_row, scale_row,
+    slider_row, switch_row, text_row,
 };
 use super::{Awaiting, Controller, sync, sync_props};
 use crate::pages::palette::Colour;
@@ -726,9 +726,7 @@ impl Controller {
             0..=3 => coldplate_engine::fans::source_reading(status, raw)
                 .map(|value| f32::from(value) / 100.0),
             5..=20 => {
-                let places = SoftwareSensor::new(raw as usize - 5)
-                    .and_then(|sensor| self.software_unit(sensor))
-                    .map_or(2, values::places_sent);
+                let places = values::places_held(status.software_units[raw as usize - 5]);
                 coldplate_engine::fans::source_reading(status, raw)
                     .map(|value| f32::from(value) / 10_f32.powi(i32::from(places)))
             }
@@ -889,6 +887,19 @@ impl Controller {
                 .unwrap_or(0),
         ));
         let random = colours_are_random(&record, effect);
+        if let (Some((limits, count)), Some(window)) = (record.limit_count(), self.window.upgrade())
+        {
+            let octo = window.global::<Octo>();
+            octo.set_led_limit_low(i32::from(record.parameters[limits.minimum]));
+            octo.set_led_limit_high(i32::from(record.parameters[limits.maximum]));
+            octo.set_led_limits_blend(effect == Effect::ColourGradient);
+            octo.set_led_limits_most(count >= limits.most);
+            octo.set_led_limits_crowded(layout::crowded(
+                record.parameters[limits.minimum],
+                record.parameters[limits.maximum],
+                &record.parameters[limits.first..limits.first + count],
+            ));
+        }
         let (mut main, mut side) = (Vec::new(), Vec::new());
         effect_rows(&record, effect, random, &mut main);
         if effect != Effect::ColourSwitch
@@ -1494,16 +1505,12 @@ impl Controller {
             ),
         ];
         if over.linked {
-            let name = if over.scale_source.is_empty() {
-                "---".to_string()
-            } else {
-                self.info(&over.scale_source)
-                    .map_or_else(|| over.scale_source.clone(), |info| info.title.clone())
-            };
-            rows.push(value_row("scale-source", &tr("Output scale"), &name));
-            if !over.scale_source.is_empty() {
-                rows.push(button_row("scale-clear", &tr("Take the Output Scale Away")));
-            }
+            rows.push(linked_row(
+                "scale-source",
+                &tr("Output scale"),
+                &self.value_path(&over.scale_source),
+                &tr("Take the Output Scale Away"),
+            ));
         } else {
             rows.push(scale_row(over.output_scale));
         }
@@ -1553,6 +1560,7 @@ impl Controller {
                 );
                 return;
             }
+            "scale-source" if text == "remove" => over.scale_source.clear(),
             "scale-source" => {
                 self.override_pick = None;
                 self.rgbpx.picking = true;
@@ -1568,7 +1576,6 @@ impl Controller {
                 }
             }
             "source" => over.linked = text == "1",
-            "scale-clear" => over.scale_source.clear(),
             "reset" => over = FanOverride::default(),
             _ => return,
         }
