@@ -1,9 +1,10 @@
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, BufRead as _, BufReader, BufWriter, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
+use coldplate_ipc::Unit;
 use coldplate_ipc::i18n::tr;
 use coldplate_ipc::logfile::{self, ChartSeries, CsvTime, Layout, LogFile, recorded};
 
@@ -101,8 +102,8 @@ pub(crate) struct ChartFile {
     pub name: String,
     /// The decimal sign of the region, which only a CSV of the Windows software has.
     pub comma: bool,
-    /// The values that are numbers with decimals and have no unit.
-    pub decimal: HashSet<String>,
+    /// The unit each value is held in.
+    pub held: HashMap<String, Unit>,
 }
 
 impl ChartFile {
@@ -155,7 +156,8 @@ impl ChartFile {
             |first: [&str; 2], cells: Vec<&str>| recorded::line(first.into_iter().chain(cells));
         let names = series.iter().map(|one| one.name.as_str()).collect();
         out.write_all(head(["Id", "Time"], names).as_bytes())?;
-        let kind = |one: &ChartSeries| recorded::kind(&one.unit, self.decimal.contains(&one.value));
+        let kind =
+            |one: &ChartSeries| recorded::kind(&one.unit, self.held.get(&one.value).copied());
         out.write_all(head(["ID", "TIME"], series.iter().map(kind).collect()).as_bytes())?;
         let mut number = 0u64;
         rows(logs, series, |time, values| {
@@ -322,7 +324,11 @@ mod tests {
                 time: CsvTime::Unix,
                 name: "Chart".into(),
                 comma,
-                decimal: HashSet::from(["d".to_string()]),
+                held: HashMap::from([
+                    ("d".to_string(), Unit::Rational),
+                    ("length".to_string(), Unit::Metre),
+                    ("warm".to_string(), Unit::Celsius),
+                ]),
             };
             file.write(&logs, &path, lines).unwrap();
             std::fs::read_to_string(&path).unwrap()
@@ -366,6 +372,21 @@ mod tests {
         let text = write(&lines[..1], LogFile::Xml, Layout::Coldplate, true);
         assert_eq!(text.matches("<value ").count(), 10);
         assert!(text.contains(&format!("    <value time=\"{START}\">20.5</value>\n")));
+
+        // The window may show a value in another unit than the one it is held in.
+        let units = [
+            series("fast", "length", "m"),
+            series("fast", "a", "m"),
+            series("fast", "warm", "°F"),
+            series("fast", "b", "l/min"),
+            series("fast", "b", "gal/h"),
+            series("fast", "b", "gal/min"),
+        ];
+        let text = export(&units, LogFile::Csv, false);
+        assert_eq!(
+            text.lines().nth(1).unwrap(),
+            "ID;TIME;NUMBER;MINUTES;TEMPERATURE_F;FLOW_LM;FLOW_GALH;FLOW_GALM;"
+        );
 
         let numbers = [series("fast", "d", ""), series("fast", "a", "")];
         let text = export(&numbers, LogFile::Csv, false);

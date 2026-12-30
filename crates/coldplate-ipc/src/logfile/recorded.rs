@@ -3,6 +3,7 @@
 use std::fmt::Write as _;
 
 use super::escaped;
+use crate::Unit;
 
 /// How an automatic CSV file begins.
 pub const IDENTIFIER: &str = "Identifier;";
@@ -20,7 +21,7 @@ pub struct Point<'a> {
     pub value: &'a str,
     pub name: &'a str,
     pub unit: &'a str,
-    pub decimal: bool,
+    pub kind: &'a str,
     pub device: &'a str,
     pub path: &'a str,
 }
@@ -82,48 +83,76 @@ pub fn identifier(value: &str, serial: Option<&str>) -> String {
     }
 }
 
-pub fn kind(unit: &str, decimal: bool) -> &'static str {
-    let number = if decimal { "DECIMAL_NUMBER" } else { "NUMBER" };
-    KINDS
-        .iter()
-        .find(|(symbol, _)| *symbol == unit)
-        .map_or(number, |(_, kind)| kind)
+/// The code for a value shown with this text for its unit. Metre and minute share one,
+/// so the unit the value is held in decides where it is known.
+pub fn kind(shown: &str, held: Option<Unit>) -> &'static str {
+    // The window spells these units out.
+    let shown = match shown {
+        "l/min" => Unit::LitrePerMinute.symbol(),
+        "gal/h" => Unit::GallonPerHour.symbol(),
+        "gal/min" => Unit::GallonPerMinute.symbol(),
+        shown => shown,
+    };
+    let fits = |unit: &Unit| unit.symbol() == shown;
+    let unit = held
+        .filter(fits)
+        .or_else(|| Unit::ALL.into_iter().find(fits));
+    unit.map_or("NUMBER", code)
 }
 
-const KINDS: [(&str, &str); 32] = [
-    ("°C", "TEMPERATURE_C"),
-    ("°F", "TEMPERATURE_F"),
-    ("K", "KELVIN"),
-    ("l/h", "FLOW_LH"),
-    ("l/m", "FLOW_LM"),
-    ("g/h", "FLOW_GALH"),
-    ("g/m", "FLOW_GALM"),
-    ("rpm", "RPM"),
-    ("%", "PERCENT"),
-    ("fps", "FPS"),
-    ("mW", "MILLI_WATT"),
-    ("W", "WATT"),
-    ("kW", "KILO_WATT"),
-    ("mV", "VOLTAGE_MV"),
-    ("V", "VOLTAGE_V"),
-    ("mA", "CURRENT_MA"),
-    ("A", "CURRENT_A"),
-    ("Hz", "FREQ_HZ"),
-    ("kHz", "FREQ_KHZ"),
-    ("MHz", "FREQ_MHZ"),
-    ("GHz", "FREQ_GHZ"),
-    ("ms", "MILLI_SEC"),
-    ("s", "SEC"),
-    ("m", "MINUTES"),
-    ("h", "HOURS"),
-    ("d", "DAYS"),
-    ("mbar", "P_MILLIBAR"),
-    ("bar", "P_BAR"),
-    ("x", "RATIO"),
-    ("MiB", "SIZE_MB"),
-    ("GiB", "SIZE_GB"),
-    ("MB/s", "DATA_SPEED_MB_S"),
-];
+fn code(unit: Unit) -> &'static str {
+    match unit {
+        Unit::Rational => "DECIMAL_NUMBER",
+        Unit::Celsius => "TEMPERATURE_C",
+        Unit::Fahrenheit => "TEMPERATURE_F",
+        Unit::Kelvin => "KELVIN",
+        Unit::LitrePerHour => "FLOW_LH",
+        Unit::LitrePerMinute => "FLOW_LM",
+        Unit::GallonPerHour => "FLOW_GALH",
+        Unit::GallonPerMinute => "FLOW_GALM",
+        Unit::Rpm => "RPM",
+        Unit::Percent => "PERCENT",
+        Unit::FramesPerSecond => "FPS",
+        Unit::Milliwatt => "MILLI_WATT",
+        Unit::Watt => "WATT",
+        Unit::Kilowatt => "KILO_WATT",
+        Unit::Millivolt => "VOLTAGE_MV",
+        Unit::Volt => "VOLTAGE_V",
+        Unit::Milliampere => "CURRENT_MA",
+        Unit::Ampere => "CURRENT_A",
+        Unit::Hertz => "FREQ_HZ",
+        Unit::Kilohertz => "FREQ_KHZ",
+        Unit::Megahertz => "FREQ_MHZ",
+        Unit::Gigahertz => "FREQ_GHZ",
+        Unit::Millisecond => "MILLI_SEC",
+        Unit::Second => "SEC",
+        Unit::Minute => "MINUTES",
+        Unit::Hour => "HOURS",
+        Unit::Day => "DAYS",
+        Unit::Millibar => "P_MILLIBAR",
+        Unit::Bar => "P_BAR",
+        Unit::Times => "RATIO",
+        Unit::MegabyteDecimal => "SIZE_MB",
+        Unit::GigabyteDecimal => "SIZE_GB",
+        Unit::MegabytePerSecond => "DATA_SPEED_MB_S",
+        // The Windows software has no MiB and GiB. Its code for the others is not known.
+        Unit::Number
+        | Unit::Megabyte
+        | Unit::Gigabyte
+        | Unit::Terabyte
+        | Unit::KilobytePerSecond
+        | Unit::RelativeHumidity
+        | Unit::Ohm
+        | Unit::Kilohm
+        | Unit::Megohm
+        | Unit::Millimetre
+        | Unit::Centimetre
+        | Unit::Metre
+        | Unit::Kilometre
+        | Unit::Litre
+        | Unit::MicrosiemensPerCentimetre => "NUMBER",
+    }
+}
 
 /// One field. The Windows software writes names as they are, and one with a semicolon then moves
 /// every column behind it. Only a name that would do so stands in quotes here.
@@ -178,11 +207,11 @@ pub fn xml_point(point: &Point) -> String {
 }
 
 /// A value that is not there has no kind either.
-fn point_kind(point: &Point) -> &'static str {
+fn point_kind<'a>(point: &Point<'a>) -> &'a str {
     if point.value == NO_VALUE {
         ""
     } else {
-        kind(point.unit, point.decimal)
+        point.kind
     }
 }
 

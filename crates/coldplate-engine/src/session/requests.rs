@@ -1095,7 +1095,7 @@ impl Session {
                     time,
                     name,
                     comma,
-                    decimal: self.decimal_values(),
+                    held: self.held_units(),
                 };
                 self.export_chart(path, series, move |logs, path, series| {
                     file.write(logs, path, series)

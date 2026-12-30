@@ -184,6 +184,46 @@ fn names_devices_and_types_are_those_of_the_windows_software() {
 }
 
 #[test]
+fn the_unit_itself_chooses_the_type_and_not_its_text() {
+    let units = [
+        (Unit::Minute, "MINUTES"),
+        (Unit::Metre, "NUMBER"),
+        (Unit::MegabyteDecimal, "SIZE_MB"),
+        (Unit::Megabyte, "NUMBER"),
+        (Unit::Ohm, "NUMBER"),
+    ];
+    for (unit, kind) in units {
+        let mut f = fixture();
+        let path = windows_export(&mut f, ExportFormat::Csv);
+        f.session.config.exports[0].values = vec!["host/cpu/load".into()];
+        for sensor in &mut f.session.host_sensors {
+            sensor.unit = unit;
+        }
+        export_seconds(&mut f, 1..=1);
+        assert_eq!(cells(&read(&path))[2], ["DATETIME", kind], "{unit:?}");
+    }
+}
+
+#[test]
+fn a_software_sensor_that_nothing_feeds_keeps_the_type_of_its_unit() {
+    for (unit, kind) in [(Unit::Metre, "NUMBER"), (Unit::Minute, "MINUTES")] {
+        let mut f = fixture();
+        let path = windows_export(&mut f, ExportFormat::Csv);
+        f.session.config.exports[0].values = vec!["octo/soft1".into()];
+        f.session.config.software_sensors[0] = Some("hwmon/gone".into());
+        let mut report = later(&status_report(), 1, None);
+        report[0x45..0x47].copy_from_slice(&750i16.to_be_bytes());
+        report[0x65] = values::unit_code(unit);
+        sample_report(&mut f, 1, &report);
+        while f.session.automatic.busy() {
+            f.session.automatic.completed(&f.session.events);
+            std::thread::yield_now();
+        }
+        assert_eq!(cells(&read(&path))[2], ["DATETIME", kind], "{unit:?}");
+    }
+}
+
+#[test]
 fn xml_and_json_name_the_device_and_the_place_of_every_value() {
     let mut f = fixture();
     let path = windows_export(&mut f, ExportFormat::Xml);

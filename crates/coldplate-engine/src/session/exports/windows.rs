@@ -34,7 +34,7 @@ impl Row {
     fn kind(&self) -> &'static str {
         self.column
             .labels()
-            .map_or("", |(_, unit)| recorded::kind(unit, self.decimal))
+            .map_or("", |(_, unit)| recorded::kind(unit, self.held))
     }
 
     /// Whether this column of a file is still this sensor's. Without its device only the value counts.
@@ -172,7 +172,7 @@ pub(super) fn whole(name: &str, format: ExportFormat, at: i64, rows: &[Row]) -> 
                 .labels()
                 .filter(|_| there)
                 .map_or("", |(_, unit)| unit),
-            decimal: row.decimal,
+            kind: row.kind(),
             device: row.device(),
             path,
         }
