@@ -183,22 +183,27 @@ impl Controller {
         }
     }
 
+    fn name_from(&self, id: &str) -> String {
+        let info = self.info(id).filter(|_| !renamable(id));
+        info.map_or_else(String::new, |info| info.name.chars().take(40).collect())
+    }
+
+    pub(super) fn automatic_name(&self, block: u32) -> String {
+        let block = self.graph().and_then(|graph| graph.block(block));
+        block.map_or_else(String::new, |block| match &block.kind {
+            Kind::Source { value, .. } => self.name_from(value),
+            _ => String::new(),
+        })
+    }
+
     pub(super) fn form_source(&mut self, id: &str) {
         if self.play.form.is_none() {
             return;
         }
-        let own_name = |id: &str| -> String {
-            let info = self.info(id).filter(|_| !renamable(id));
-            info.map_or_else(String::new, |info| info.name.chars().take(40).collect())
-        };
-        let name = own_name(id);
+        let name = self.name_from(id);
         let block = self.play.selected_block;
         let actions = self.editing_actions();
-        let known = block.and_then(|id| self.graph()?.block(id));
-        let known = known.map_or_else(String::new, |block| match &block.kind {
-            Kind::Source { value, .. } => own_name(value),
-            _ => String::new(),
-        });
+        let known = block.map_or_else(String::new, |id| self.automatic_name(id));
         let Some(block) = block.and_then(|id| self.graph_mut()?.block_mut(id)) else {
             return;
         };

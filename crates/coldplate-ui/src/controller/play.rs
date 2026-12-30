@@ -2638,6 +2638,7 @@ impl Controller {
             return;
         }
         let number = text.trim().parse::<f64>().ok();
+        let known = self.automatic_name(id);
         let Some(block) = self.graph_mut().and_then(|graph| graph.block_mut(id)) else {
             return;
         };
@@ -2651,7 +2652,12 @@ impl Controller {
             (Kind::Process { name }, "process") => {
                 *name = sensor_import::cut(text.trim(), 100, 200)
             }
-            (Kind::Source { value, .. }, "source-do") if text == "1" => value.clear(),
+            (Kind::Source { value, .. }, "source-do") if text == "1" => {
+                value.clear();
+                if block.name == known {
+                    block.name.clear();
+                }
+            }
             (Kind::Comment { text: comment, .. }, "comment") => {
                 *comment = sensor_import::cut(text, 1000, 2000)
             }
