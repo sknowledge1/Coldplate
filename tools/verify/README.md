@@ -1,8 +1,8 @@
 # Local verification
 
-Run these tools from a linked checkout with Python 3.11 or later. Keep reports, inputs and
-screenshots private. `visual.py --capture` and `demo.py` need the maintainer's private test
-harness. Everyone else can use `coldplate --demo --snapshot FILE`.
+Use Python 3.11+ in a linked checkout. Keep reports, inputs and screenshots private.
+`visual.py --capture` and `demo.py` need the private harness. Otherwise use
+`coldplate --demo --snapshot FILE`.
 
 [`check-changed.py`](../check-changed.py) reuses passes for unchanged inputs. Use `--fresh` after
 changes outside them. Shared results live in
@@ -28,11 +28,11 @@ python3 -B tools/verify/visual.py "$candidate" --capture target/debug/coldplate 
 python3 -B tools/verify/visual.py "$candidate" --base "$approved" --output "$review"
 ```
 
-This needs Pillow, Xvfb, xdotool, AT-SPI and a fresh directory. Keep the executable name
-`coldplate`. `--page 3-fans` takes one page, `--with-german` adds `de/`. Controls must match
-across themes. Look into added and missing ones even if the picture is unchanged, and scroll below
-the first view. Without libfaketime (`COLDPLATE_FAKETIME_LIB`), check dates and read times by hand.
-The capture freezes the demo, so check live changes with `--demo`.
+Use Pillow, Xvfb, xdotool, AT-SPI and a fresh directory. Keep the executable name `coldplate`.
+`--page 3-fans` captures one page. `--with-german` adds `de/`. Compare controls across themes
+even in identical pictures. Scroll below the first view. Without libfaketime
+(`COLDPLATE_FAKETIME_LIB`), check dates and times manually. Capture freezes the demo.
+Use `--demo` for live changes.
 
 ## Drive one window
 
@@ -47,10 +47,13 @@ python3 -B tools/verify/demo.py --curve --theme dark --language de
 that both apply without a question. Try both themes and languages. A demo run cannot approve a
 picture or prove a device write.
 
-`python3 -B tools/verify/demo.py --page fans --fan 8` takes one line at a time until `quit`.
-`--size 1600x2200` shows a long page whole. `--service` runs two simulated farbwerk 360s with the
-real service, and `sim/timeline.jsonl` shows each write. `--live` needs a build without
-`COLDPLATE_CARGO_LIVE=0` and proves nothing.
+For layout edits, run `tools/dev cargo build --bin coldplate`, then
+`python3 -B tools/verify/demo.py --live --page fans --fan 8`. Saving `.slint` files updates
+the window. Verify with the full build above.
+
+The demo takes one command per line until `quit`. `--size 1600x2200` shows a long page.
+Without `--live`, `--service` runs two simulated farbwerk 360s with the real service.
+`sim/timeline.jsonl` shows each write.
 
 ```text
 list Curve
