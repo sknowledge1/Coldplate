@@ -32,6 +32,7 @@ pub mod state;
 pub mod taking;
 pub mod telemetry;
 pub mod udev;
+mod unit_field;
 pub mod values;
 
 use std::collections::BTreeMap;
@@ -1101,6 +1102,7 @@ impl SeenDevice {
 pub struct HostSensorInfo {
     pub id: String,
     pub name: String,
+    #[serde(flatten, with = "unit_field")]
     pub unit: Unit,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub folder: Vec<String>,
@@ -1144,10 +1146,40 @@ pub enum Unit {
     Bar,
     Times,
     Gigabyte,
+    // Versions up to 0.11.1 stop at a unit they do not know. They read these as a
+    // plain number, and `unit_field` keeps the name beside it.
+    #[serde(rename(serialize = "rational"))]
+    MegabyteDecimal,
+    #[serde(rename(serialize = "rational"))]
+    GigabyteDecimal,
+    #[serde(rename(serialize = "rational"))]
+    Terabyte,
+    #[serde(rename(serialize = "rational"))]
+    KilobytePerSecond,
+    #[serde(rename(serialize = "rational"))]
+    RelativeHumidity,
+    #[serde(rename(serialize = "rational"))]
+    Ohm,
+    #[serde(rename(serialize = "rational"))]
+    Kilohm,
+    #[serde(rename(serialize = "rational"))]
+    Megohm,
+    #[serde(rename(serialize = "rational"))]
+    Millimetre,
+    #[serde(rename(serialize = "rational"))]
+    Centimetre,
+    #[serde(rename(serialize = "rational"))]
+    Metre,
+    #[serde(rename(serialize = "rational"))]
+    Kilometre,
+    #[serde(rename(serialize = "rational"))]
+    Litre,
+    #[serde(rename(serialize = "rational"))]
+    MicrosiemensPerCentimetre,
 }
 
 impl Unit {
-    pub const ALL: [Self; 34] = [
+    pub const ALL: [Self; 48] = [
         Self::Number,
         Self::Rational,
         Self::Celsius,
@@ -1179,10 +1211,52 @@ impl Unit {
         Self::Millibar,
         Self::Bar,
         Self::Times,
+        Self::MegabyteDecimal,
+        Self::GigabyteDecimal,
+        Self::Terabyte,
         Self::Megabyte,
         Self::Gigabyte,
         Self::MegabytePerSecond,
+        Self::KilobytePerSecond,
+        Self::RelativeHumidity,
+        Self::Ohm,
+        Self::Kilohm,
+        Self::Megohm,
+        Self::Millimetre,
+        Self::Centimetre,
+        Self::Metre,
+        Self::Kilometre,
+        Self::Litre,
+        Self::MicrosiemensPerCentimetre,
     ];
+
+    /// The units Home Assistant can send. It learns them by name.
+    pub fn from_home_assistant() -> impl Iterator<Item = Self> {
+        Self::ALL
+            .into_iter()
+            .filter(|unit| unit.newer_name().is_none())
+    }
+
+    /// The name of a unit that versions up to 0.11.1 do not know.
+    pub fn newer_name(self) -> Option<&'static str> {
+        Some(match self {
+            Self::MegabyteDecimal => "megabyte-decimal",
+            Self::GigabyteDecimal => "gigabyte-decimal",
+            Self::Terabyte => "terabyte",
+            Self::KilobytePerSecond => "kilobyte-per-second",
+            Self::RelativeHumidity => "relative-humidity",
+            Self::Ohm => "ohm",
+            Self::Kilohm => "kilohm",
+            Self::Megohm => "megohm",
+            Self::Millimetre => "millimetre",
+            Self::Centimetre => "centimetre",
+            Self::Metre => "metre",
+            Self::Kilometre => "kilometre",
+            Self::Litre => "litre",
+            Self::MicrosiemensPerCentimetre => "microsiemens-per-centimetre",
+            _ => return None,
+        })
+    }
 
     pub fn symbol(self) -> &'static str {
         match self {
@@ -1219,6 +1293,20 @@ impl Unit {
             Self::Bar => "bar",
             Self::Times => "x",
             Self::Gigabyte => "GiB",
+            Self::MegabyteDecimal => "MB",
+            Self::GigabyteDecimal => "GB",
+            Self::Terabyte => "TB",
+            Self::KilobytePerSecond => "kB/s",
+            Self::RelativeHumidity => "%Rh",
+            Self::Ohm => "Ohm",
+            Self::Kilohm => "kOhm",
+            Self::Megohm => "MOhm",
+            Self::Millimetre => "mm",
+            Self::Centimetre => "cm",
+            Self::Metre => "m",
+            Self::Kilometre => "km",
+            Self::Litre => "l",
+            Self::MicrosiemensPerCentimetre => "µS/cm",
         }
     }
 
@@ -1228,6 +1316,8 @@ impl Unit {
             Self::Number => tr_static("integer"),
             // i18n: a unit to choose for a value: a number with decimals and no unit
             Self::Rational => tr_static("rational number"),
+            // i18n: a unit to choose for a value: a length of one metre; "m" alone is the minute
+            Self::Metre => tr_static("metre"),
             other => other.symbol(),
         }
     }
@@ -1241,7 +1331,7 @@ impl Unit {
             Self::Watt => (1, 500.0),
             Self::Volt => (2, 13.0),
             Self::Megahertz => (0, 6000.0),
-            Self::Megabyte => (0, 65536.0),
+            Self::Megabyte | Self::MegabyteDecimal => (0, 65536.0),
             Self::Number => (0, 10.0),
             Self::Rational | Self::Times => (2, 10.0),
             Self::Ampere => (2, 10.0),
@@ -1261,7 +1351,15 @@ impl Unit {
             Self::Gigahertz => (2, 6.0),
             Self::Hour => (1, 24.0),
             Self::Day => (1, 31.0),
-            Self::Gigabyte => (1, 64.0),
+            Self::Gigabyte | Self::GigabyteDecimal => (1, 64.0),
+            Self::Terabyte | Self::Megohm | Self::Metre | Self::Litre => (2, 10.0),
+            Self::KilobytePerSecond
+            | Self::Ohm
+            | Self::Millimetre
+            | Self::MicrosiemensPerCentimetre => (0, 1000.0),
+            Self::RelativeHumidity | Self::Kilohm | Self::Centimetre | Self::Kilometre => {
+                (1, 100.0)
+            }
         }
     }
 }

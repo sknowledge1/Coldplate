@@ -1,0 +1,89 @@
+import { Theme } from "../theme.slint";
+import { FocusRing, ListKeys } from "../widgets.slint";
+import { SidePanel } from "../side-panel.slint";
+import { Play } from "../state.slint";
+
+export component UnitPanel inherits SidePanel {
+    callback chosen(unit: string);
+    // i18n: the heading of a list of the user's systemd services and timers
+    title: @tr("Choose a Unit");
+    // The list takes keys only once it has rows.
+    property <int> count: Play.units.length;
+    changed count => {
+        if root.count > 0 {
+            unit-keys.focus();
+        }
+    }
+    function pick(index: int) {
+        root.chosen(Play.units[index].name);
+        root.back();
+    }
+    if Play.units.length == 0: Rectangle {
+        height: hint.preferred-height + 24px;
+        hint := Text {
+            x: 14px;
+            y: 12px;
+            width: parent.width - 28px;
+            height: self.preferred-height;
+            text: Play.units-looking
+                // i18n: shown while the list of systemd units is being read
+                ? @tr("Looking for your services and timers…")
+                : @tr("Your systemd named no services or timers. You can still type a name.");
+            font-size: 12px;
+            color: Theme.text-dim;
+            wrap: word-wrap;
+        }
+    }
+    Rectangle {
+        vertical-stretch: 1;
+        accessible-role: list;
+        accessible-label: root.title;
+        accessible-delegate-focus: Math.max(0, unit-keys.cursor);
+        unit-list := Flickable {
+            interactive: false;
+            content-height: Play.units.length * 42px;
+            for unit[index] in Play.units: Rectangle {
+                y: index * 42px;
+                height: 42px;
+                background: unit-touch.has-hover ? Theme.row-hover : transparent;
+                accessible-role: list-item;
+                accessible-label: unit.name;
+                accessible-description: unit.description;
+                accessible-action-default => { root.pick(index); }
+                Text {
+                    x: 14px;
+                    y: 4px;
+                    width: parent.width - 28px;
+                    height: 18px;
+                    text: unit.name;
+                    font-size: 12px;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+                Text {
+                    x: 14px;
+                    y: 21px;
+                    width: parent.width - 28px;
+                    height: 16px;
+                    text: unit.description;
+                    font-size: 11px;
+                    color: Theme.text-dim;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+                unit-touch := TouchArea { clicked => { root.pick(index); } }
+                if unit-keys.keyboard && index == unit-keys.cursor: FocusRing { gap: -2px; }
+            }
+        }
+        unit-keys := ListKeys {
+            count: Play.units.length;
+            row-height: 42px;
+            view-height: unit-list.height;
+            viewport-y <=> unit-list.content-y;
+            chosen(index) => { root.pick(index); }
+        }
+    }
+}

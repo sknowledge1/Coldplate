@@ -672,6 +672,7 @@ fn shutting_down(name: &str, graph: Graph) -> OutputAction {
         action: Action::Computer {
             what: Power::ShutDown,
         },
+        message: String::new(),
         category: Category::Information,
         delay: 0,
         limit: 0,

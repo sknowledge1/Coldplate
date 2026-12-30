@@ -139,6 +139,13 @@ pub fn install(window: &AppWindow, controller: &Rc<RefCell<Controller>>) {
         }
     });
 
+    play.on_choose_program({
+        let controller = Rc::downgrade(controller);
+        move || {
+            let _ = slint::spawn_local(choose_program(controller.clone()));
+        }
+    });
+
     let pages = window.global::<Pages>();
     pages.on_export_page({
         let controller = Rc::downgrade(controller);
@@ -364,6 +371,21 @@ async fn choose_picture(controller: Weak<RefCell<Controller>>) {
     if let (Some(file), Some(controller)) = (chosen, controller.upgrade()) {
         let path = file.path().to_string_lossy().into_owned();
         controller.borrow_mut().set_picture(&path);
+    }
+}
+
+async fn choose_program(controller: Weak<RefCell<Controller>>) {
+    let Some(asked) = controller.upgrade().and_then(|c| c.borrow().open_command()) else {
+        return;
+    };
+    let chosen = rfd::AsyncFileDialog::new()
+        .set_title(tr("Choose Program"))
+        .pick_file()
+        .await;
+    if let (Some(file), Some(controller)) = (chosen, controller.upgrade()) {
+        // A Flatpak sees the file in a place of its own, but the command runs outside.
+        let path = coldplate_engine::portal::outside(file.path());
+        controller.borrow_mut().program_chosen(asked, &path);
     }
 }
 

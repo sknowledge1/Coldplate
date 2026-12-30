@@ -3,6 +3,7 @@ import { Icons } from "../icons.slint";
 import { Button, DialogKeys, IconButton, KeyFocus, Notice, PageScroll, Panel, SelectableText, TextField } from "../widgets.slint";
 import { PropLine, PropList } from "../props.slint";
 import { SidePanel } from "../side-panel.slint";
+import { IconPanel } from "icon-panel.slint";
 import { SourcePanel } from "../source-panel.slint";
 import { ConditionCard, Data, Play, ProfileRow, PropRow, RuleCard } from "../state.slint";
 import { DeleteQuestion } from "../delete-question.slint";
@@ -701,23 +702,13 @@ export component GlobalProfilesPage inherits Rectangle {
         height: root.height;
         close-policy: close-on-click-outside;
         forward-focus: icon-panel;
-        icon-panel := SidePanel {
+        icon-panel := IconPanel {
             room: root.width;
-            title: @tr("Choose an Icon");
+            chosen: Play.profile-icon.choice;
             back => { icons.close(); }
-            VerticalLayout {
-                padding: 12px;
-                alignment: start;
-                PropLine {
-                    property <string> open: Play.profile-icon.key;
-                    setting: Play.profile-icon;
-                    label-width: 60px;
-                    open-colour <=> self.open;
-                    set(key, value) => {
-                        Play.set-profile-setting(key, value);
-                        icons.close();
-                    }
-                }
+            pick(index) => {
+                icons.close();
+                Play.set-profile-setting(Play.profile-icon.key, "\{index}");
             }
         }
     }

@@ -48,8 +48,7 @@ profile, also rules, hotkeys and output actions.
 ### Testing a data source
 
 **Tests are live.** Every action and controller downstream sees the test value,
-including actions that shut down the computer. Only its timer ends a
-test, not closing the window.
+including shutdown actions. Only its timer ends a test, not closing the window.
 
 ### Examples of failure modes
 
@@ -94,6 +93,8 @@ missing result or a value at or below 0 resets the trigger. A delay needs the
 output positive throughout. A fresh rise inside the limit is discarded.
 Copies start switched off.
 **Test Output** can fail later: check the output action log.
+Sounds, input changes, profile switches, commands, units and computer actions
+only note their message there, with **Note each run** on.
 
 ### After a service start or waking
 
@@ -118,8 +119,7 @@ can run as soon as it is switched on again.
 
 **Maintenance mode** pauses input values, virtual sensors, output actions, global
 profiles and hotkeys. Check fallback power before using it.
-For 60 s after it ends, output actions calculate without acting, and a rise in
-that minute is used up.
+For 60 s after it ends, output actions do not act, and a rise then is used up.
 
 ## Global profiles
 
@@ -158,8 +158,7 @@ unlocks it.
 ## E-mail and MQTT
 
 Passwords are stored in clear text in `accounts.json`. Protect backups and synced
-copies. Changing the server or user name removes the password, and messages can
-fail until you enter it.
+copies. Changing the server or user name removes the password: enter it again.
 
 - **Tests really send.** MQTT tests go to `coldplate/test`.
 - Automatic mail uses TLS on port 465 and STARTTLS elsewhere if offered. Without
@@ -185,24 +184,23 @@ virtual sensors can have other IDs elsewhere: check each source.
 - Deleting a device's starting page prevents its automatic return. **System** on
   the device adds another, for the OCTO **Settings**.
 - A `.page` file holds a `ColdplateElement` per item, which other software may
-  ignore. One unit is one logical pixel. Drawings lose levels beyond 32.
+  ignore. One unit is one logical pixel. Drawings lose levels past 32.
 - **Clicks on a desktop page, right-clicks too, can activate icons hidden below
   it.**
 
 ## Logs
 
-In **Log Settings**, **Export Log as CSV** keeps all samples. Set
-local time limits. Choose Unix, ISO 8601 or local timestamps.
-Sensor IDs survive renaming.
+In **Log Settings**, **Export Log as CSV** keeps all samples.
+Choose Unix, ISO 8601 or local timestamps. Sensor IDs survive renaming.
 
 Empty fields mean missing readings, dashes deleted ones. Chart lines can
-cross gaps. Before sharing, check for names, messages, payloads and
+cross gaps. Before sharing, check names, messages, payloads and
 serial numbers.
 
 ## Automatic exports
 
 Units stay as measured. New exports match the Windows software's, in UTC.
-**File layout** offers Coldplate's, kept by earlier ones. Subfolders
-come only under `exports`. Changed headings move old CSVs aside, missing devices
-do not. Crashes and full queues lose rows. See Exports and the event log.
+**File layout** offers Coldplate's, kept by earlier ones. Subfolders:
+only under `exports`. Changed headings, not missing devices, move old CSVs
+aside. Crashes and full queues lose rows. See the event log.
 Exports sharing a file: only the last writes.

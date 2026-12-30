@@ -72,6 +72,8 @@ enum Request {
     },
     SetInputs {
         inputs: Vec<InputValue>,
+        #[serde(default)]
+        protocol: u32,
     },
     SetInput {
         id: String,

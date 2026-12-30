@@ -833,6 +833,7 @@ fn switching_off_inputs_or_virtual_sensors_clears_only_their_software_sensor_slo
     handle(
         &mut f,
         Request::SetInputs {
+            protocol: PROTOCOL,
             inputs: vec![level],
         },
     );
@@ -925,6 +926,7 @@ fn an_input_told_to_keep_its_value_after_it_was_set_has_it_after_a_restart() {
         let reply = handle(
             f,
             Request::SetInputs {
+                protocol: PROTOCOL,
                 inputs: vec![input],
             },
         );
@@ -976,14 +978,21 @@ fn a_new_input_does_not_wake_up_with_the_value_of_a_deleted_one() {
     kept.restore = true;
     let inputs = vec![kept];
     set(Request::SetInputs {
+        protocol: PROTOCOL,
         inputs: inputs.clone(),
     });
     set(Request::SetInput {
         id: "boost".into(),
         value: 80.0,
     });
-    set(Request::SetInputs { inputs: vec![] });
-    set(Request::SetInputs { inputs });
+    set(Request::SetInputs {
+        protocol: PROTOCOL,
+        inputs: vec![],
+    });
+    set(Request::SetInputs {
+        protocol: PROTOCOL,
+        inputs,
+    });
     assert_eq!(f.session.input_values, [10.0]);
     f.session.finish(Some(&mut f.port));
     let state = State::load(Some(f.session.folders.state.clone()));
@@ -1073,6 +1082,7 @@ fn an_accepted_input_value_is_the_one_its_next_sample_brings() {
     ] {
         let inputs = vec![input];
         let set = Request::SetInputs {
+            protocol: PROTOCOL,
             inputs: inputs.clone(),
         };
         assert_eq!(handle(&mut f, set).reply.last(), Some(&Event::Done));
@@ -1132,7 +1142,13 @@ fn an_input_value_compares_as_typed_and_one_sample_holds_one_value_of_it() {
         input.decimals = decimals;
         assert_eq!(input.fitted(0.3), 0.3);
         let inputs = vec![input];
-        handle(&mut f, Request::SetInputs { inputs });
+        handle(
+            &mut f,
+            Request::SetInputs {
+                protocol: PROTOCOL,
+                inputs,
+            },
+        );
         let set = Request::SetInput {
             id: "boost".into(),
             value: 0.3,
@@ -1208,6 +1224,7 @@ fn a_log_file_keeps_five_decimals() {
 fn a_refused_input_value_changes_nothing_and_the_last_client_to_set_one_wins() {
     let mut f = fixture();
     let set = Request::SetInputs {
+        protocol: PROTOCOL,
         inputs: vec![boost()],
     };
     assert_eq!(handle(&mut f, set).reply.last(), Some(&Event::Done));

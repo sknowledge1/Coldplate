@@ -131,6 +131,7 @@ pub struct InputValue {
     pub id: String,
     pub name: String,
     pub active: bool,
+    #[serde(flatten, with = "crate::unit_field")]
     pub unit: Unit,
     pub decimals: u8,
     pub minimum: f64,
@@ -149,7 +150,7 @@ struct InputFile {
     name: String,
     #[serde(default = "yes")]
     active: bool,
-    #[serde(default)]
+    #[serde(flatten, with = "crate::unit_field")]
     unit: Unit,
     #[serde(default)]
     decimals: u8,
@@ -247,7 +248,7 @@ pub struct VirtualSensor {
     pub name: String,
     #[serde(default = "yes")]
     pub active: bool,
-    #[serde(default)]
+    #[serde(flatten, with = "crate::unit_field")]
     pub unit: Unit,
     #[serde(default)]
     pub keep: bool,
@@ -670,6 +671,9 @@ pub struct OutputAction {
     pub graph: Graph,
     #[serde(default)]
     pub action: Action,
+    /// The message of an action that has no text of its own, only for the event log.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub message: String,
     #[serde(default, skip_serializing_if = "is_default")]
     pub category: Category,
     #[serde(default, skip_serializing_if = "is_default")]
