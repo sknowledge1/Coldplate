@@ -13,7 +13,7 @@ use coldplate_proto::octo::{
 use coldplate_proto::versions::OCTO_OVERRIDE_FROM;
 
 use super::profiles::fan_settings;
-use super::{Config, Outcome, Port, Session};
+use super::{Config, Device, Outcome, Port, Session};
 use crate::fans;
 
 #[derive(PartialEq)]
@@ -229,6 +229,21 @@ impl Session {
             own.output_offset = (own.output_offset + added).clamp(-most, most);
         }
         overrides
+    }
+
+    pub(super) fn overrides_at_work(&self, device: &Device) -> [[Override; OVERRIDE_CHANNELS]; 2] {
+        let status = self.reading.0.as_ref();
+        let held = self
+            .overrides_unseen
+            .or(status.map(Status::overrides))
+            .unwrap_or_default();
+        // A device that just started holds none until the next sample sends them again.
+        let wanted = if device.info.firmware < OCTO_OVERRIDE_FROM {
+            held
+        } else {
+            self.overrides_with(&device.settings, status, &|id| self.read_last(id))
+        };
+        [held, wanted]
     }
 
     pub(super) fn raise_before_write(&mut self, next: &Settings, port: &mut dyn Port) {

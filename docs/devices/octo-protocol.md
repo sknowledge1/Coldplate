@@ -546,7 +546,7 @@ ends at 40.5 °C. Coldplate shortens the step above 108.5 °C to stay within 110
 ### Profiles
 
 The Windows software keeps four complete settings copies with a profile byte.
-Manual §13.3 assigns changes to the active profile. Initial copies from the
+Only its save button changes one, unlike manual §13.3. Copies from the
 device are **assumed**: 3/4 held early settings saved 0.33 ms apart, 1/2 were
 overwritten.
 

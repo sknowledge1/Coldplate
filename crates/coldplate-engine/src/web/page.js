@@ -2151,6 +2151,15 @@ function profilesPage() {
   return h(
     "section",
     { key: "profiles" },
+    topic.replaced
+      ? h(
+          "div",
+          { class: "ask", role: "status", key: "replaced" },
+          // i18n: above the device profiles after a switch, beside the button Undo; {} is the number of a profile
+          h("div", { class: "words" }, h("p", null, trf("The switch replaced settings that were not saved in profile {}.", topic.replaced))),
+          h("button", { type: "button", onclick: () => change({ do: "restore-replaced" }, tr("Undo")) }, tr("Undo")),
+        )
+      : null,
     h(
       "div",
       { class: "rows" },
@@ -2173,7 +2182,7 @@ function profilesPage() {
                 differs
                   ? note(
                       trf(
-                        "The device's settings differ from what is stored as profile {}, so changes are not stored in it. Switching to another profile discards the difference unless it is saved into a profile first.",
+                        "The device's settings differ from profile {}. Save them into a profile or they are lost at the next switch.",
                         number,
                       ),
                     )
@@ -2420,8 +2429,8 @@ function questionPart() {
     "div",
     { class: "ask", role: "status", key: "notice" },
     h("div", { class: "words" }, h("p", null, notice.text)),
-    // i18n: a button: loads the device profile {0} again after another program changed the device's settings
-    h("button", { type: "button", onclick: () => change({ do: "put-back" }, name) }, trf("Put {0} Back", name)),
+    // i18n: a button: loads the device profile {0} again after another program changed the device's settings; “Put Settings Back” writes the ones from before
+    h("button", { type: "button", onclick: () => change({ do: "put-back" }, name) }, notice.last ? tr("Put Settings Back") : trf("Put {0} Back", name)),
     // i18n: a button: the device keeps the settings that another program changed
     h("button", { type: "button", onclick: () => change({ do: "keep-settings" }, tr("Keep Changes")) }, tr("Keep Changes")),
   );

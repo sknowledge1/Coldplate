@@ -5,6 +5,8 @@ export component ProfilesPage inherits ProfileEditor {
     profiles: Octo.profiles;
     active-profile: Octo.active-profile;
     profile-modified: Octo.profile-modified;
+    replaced-profile: Octo.replaced-profile;
+    undo-switch => { Octo.undo-switch(); }
     choose(number) => { Octo.switch-profile(number); }
     rename(number, name) => { Octo.rename-profile(number, name); }
     save(number) => { Octo.save-profile(number); }

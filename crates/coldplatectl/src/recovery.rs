@@ -140,7 +140,7 @@ pub(crate) fn settings_recovery(choice: Option<SettingsChoice>, confirm: bool) -
             "Choose settings-recovery keep or settings-recovery put-back to review the effect.\n",
         );
     };
-    let profile = notice.profile;
+    let (profile, last) = (notice.profile, notice.last);
     let shown = Some(ShownNotice { serial, notice });
     let request = match choice {
         SettingsChoice::Keep => {
@@ -151,11 +151,7 @@ pub(crate) fn settings_recovery(choice: Option<SettingsChoice>, confirm: bool) -
             Request::KeepDeviceSettings { shown }
         }
         SettingsChoice::PutBack => {
-            print(&format!(
-                "Put back writes the whole of profile {profile} over the OCTO's settings, and the \
-                 service saves it. Check pumps and alarms first: an alarm the profile sets can act \
-                 on the signal output at once.\n"
-            ))?;
+            print(&put_back_text(profile, last))?;
             Request::SwitchProfile {
                 profile,
                 alarm_now: false,
@@ -170,6 +166,23 @@ pub(crate) fn settings_recovery(choice: Option<SettingsChoice>, confirm: bool) -
     match choice {
         SettingsChoice::Keep => print("The OCTO keeps its settings.\n"),
         SettingsChoice::PutBack => written_by_service(),
+    }
+}
+
+fn put_back_text(profile: u8, last: bool) -> String {
+    let check =
+        "Check pumps and alarms first: an alarm in them can act on the signal output at once.";
+    if last {
+        format!(
+            "Put back writes the last settings Coldplate confirmed over the OCTO's settings, and \
+             the service saves them on the OCTO. Profile {profile} stays as stored and can hold \
+             other settings. {check}\n"
+        )
+    } else {
+        format!(
+            "Put back writes the settings stored in profile {profile} over the OCTO's settings, and \
+             the service saves them on the OCTO. {check}\n"
+        )
     }
 }
 
@@ -240,6 +253,15 @@ mod tests {
     use std::fs;
 
     use super::*;
+
+    #[test]
+    fn put_back_says_which_settings_it_writes() {
+        let last = super::put_back_text(2, true);
+        assert!(last.contains("the last settings Coldplate confirmed"));
+        assert!(last.contains("Profile 2 stays as stored"));
+        let stored = super::put_back_text(2, false);
+        assert!(stored.contains("the settings stored in profile 2"));
+    }
 
     #[test]
     fn a_pending_alarm_blocks_direct_saves_only_for_its_octo() {

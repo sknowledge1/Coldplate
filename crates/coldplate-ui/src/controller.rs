@@ -206,6 +206,7 @@ pub struct Controller {
     profiles_saved: Vec<Option<u64>>,
     profile_names: Vec<String>,
     profile_matches: bool,
+    replaced: Option<coldplate_ipc::ReplacedSettings>,
     pump_marks: Vec<Option<bool>>,
     sound_sources: Vec<coldplate_ipc::SoundSource>,
     sound_extra: Vec<[coldplate_ipc::SoundSource; 3]>,
@@ -215,6 +216,7 @@ pub struct Controller {
     state_recovery: Option<coldplate_ipc::state::Recovery>,
     name_copies: Option<name_copies::Copies>,
     import_offer: Option<coldplate_proto::octo::Backup>,
+    undoes_switch: Option<coldplate_proto::octo::Settings>,
     import_review: Option<backup::ImportReview>,
     can_import: bool,
     protocol: u32,
@@ -429,6 +431,7 @@ impl Controller {
             profiles_saved: Vec::new(),
             profile_names: Vec::new(),
             profile_matches: true,
+            replaced: None,
             pump_marks: Vec::new(),
             sound_sources: Vec::new(),
             sound_extra: Vec::new(),
@@ -438,6 +441,7 @@ impl Controller {
             state_recovery: None,
             name_copies: None,
             import_offer: None,
+            undoes_switch: None,
             import_review: None,
             can_import: false,
             protocol: 0,
@@ -645,6 +649,7 @@ impl Controller {
             }
         });
         connect!(c, octo, on_put_profile_back, |this| this.put_profile_back());
+        connect!(c, octo, on_undo_switch, |this| this.undo_switch());
         connect!(c, octo, on_keep_device_settings, |this| {
             if let (Some(device), Some(notice)) = (&this.device, &this.changed_notice) {
                 let request =
@@ -1496,6 +1501,7 @@ impl Controller {
         self.profiles_saved.clear();
         self.profile_names.clear();
         self.profile_matches = true;
+        self.replaced = None;
         self.refresh_service_settings();
         self.refresh_profiles();
         self.description.clear();
@@ -2113,14 +2119,12 @@ impl Controller {
                 saved,
                 device_matches_active,
                 names,
+                replaced,
             } => {
                 self.profiles_saved = saved;
                 self.profile_names = names;
-                let changed = self.profile_matches != device_matches_active;
                 self.profile_matches = device_matches_active;
-                if changed {
-                    self.refresh_service_settings();
-                }
+                self.replaced = replaced;
                 self.refresh_profiles();
                 self.refresh_profiles_page();
             }
@@ -2259,16 +2263,29 @@ impl Controller {
             // i18n: {0} is the number of a fan output, when its name is not known
             _ => trf("output {0}", &[&fan]),
         };
-        // i18n: {0} is the active profile number and {1} is the Keep button label
-        let choices = trf(
-            "Putting profile {0} back replaces the current settings on the OCTO. \
-             An alarm in the profile can act on the signal output at once. \
-             Selecting the active profile now also puts it back. \
-             Choose “{1}” to leave the current settings unchanged.",
-            &[&notice.profile, &tr("Keep")],
-        );
+        let choices = if notice.last {
+            // i18n: {0} is the Keep button label
+            trf(
+                "Putting the settings back replaces the current ones on the OCTO. \
+                 An alarm in them can act on the signal output at once. \
+                 Choose “{0}” to leave the current settings unchanged.",
+                &[&tr("Keep")],
+            )
+        } else {
+            // i18n: {0} is the active profile number and {1} is the Keep button label
+            trf(
+                "Putting profile {0} back replaces the current settings on the OCTO. \
+                 An alarm in the profile can act on the signal output at once. \
+                 Choose “{1}” to leave the current settings unchanged.",
+                &[&notice.profile, &tr("Keep")],
+            )
+        };
         octo.set_changed_notice(format!("{}\n{choices}", notice.text(&name)).into());
-        octo.set_changed_profile(i32::from(notice.profile));
+        octo.set_changed_profile(if notice.last {
+            0
+        } else {
+            i32::from(notice.profile)
+        });
     }
 
     fn answered(&mut self, failure: Option<String>) {
@@ -3402,6 +3419,11 @@ impl Controller {
         window
             .global::<Octo>()
             .set_profile_modified(!self.profile_matches);
+        window.global::<Octo>().set_replaced_profile(
+            self.replaced
+                .as_ref()
+                .map_or(0, |replaced| i32::from(replaced.profile)),
+        );
     }
 }
 

@@ -1,9 +1,9 @@
 use coldplate_engine::guard::{import_floors, lowered_power, unseen_floor};
 use coldplate_engine::profiles::moves_to;
-use coldplate_ipc::i18n::tr;
+use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::octo::{Alarm, Change, Review};
 use coldplate_ipc::{PumpFloor, Request, hex};
-use coldplate_proto::octo::{Backup, OVERRIDE_CHANNELS, Override, Status};
+use coldplate_proto::octo::{Backup, OVERRIDE_CHANNELS, Override, Settings, Status};
 use slint::ComponentHandle;
 
 use super::alarms::risk_lines;
@@ -37,6 +37,10 @@ impl Controller {
     }
 
     pub fn offer_import(&mut self, backup: Backup) {
+        self.offer(backup, None);
+    }
+
+    fn offer(&mut self, backup: Backup, undoes: Option<Settings>) {
         if self.awaiting.iter().any(|a| matches!(a, Awaiting::Import)) {
             return;
         }
@@ -45,12 +49,20 @@ impl Controller {
             return;
         }
         self.import_offer = Some(backup);
+        self.undoes_switch = undoes;
         self.send_pending();
         self.refresh_import_offer();
     }
 
     pub(super) fn refresh_import_offer(&mut self) {
         if self.awaiting.iter().any(|a| matches!(a, Awaiting::Import)) {
+            return;
+        }
+        if self.undoes_switch.is_some() && self.undoes_switch != self.confirmed {
+            self.cancel_import();
+            self.problem(&tr(
+                "These settings can no longer be put back: the OCTO's settings have changed since.",
+            ));
             return;
         }
         let Some(backup) = &self.import_offer else {
@@ -173,6 +185,33 @@ impl Controller {
         );
     }
 
+    pub(super) fn undo_switch(&mut self) {
+        let (Some(replaced), Some(device)) = (&self.replaced, &self.device) else {
+            return;
+        };
+        let Some(settings) = hex::decode(&replaced.report)
+            .and_then(|report| coldplate_proto::octo::Settings::from_report(&report).ok())
+        else {
+            return;
+        };
+        let backup = Backup {
+            serial: device.serial.clone(),
+            firmware: device.firmware,
+            time: String::new(),
+            // i18n: the title of settings that a profile switch replaced; {0} is the number of a device profile
+            title: trf(
+                "Settings that were not saved in profile {0}",
+                &[&replaced.profile],
+            ),
+            comment: String::new(),
+            made_with: String::new(),
+            settings,
+            names: None,
+        };
+        self.offer(backup, self.confirmed.clone());
+        self.confirm_import(false);
+    }
+
     pub(super) fn retry_save(&mut self) {
         let Some(review) = self.reviewed() else {
             self.problem(&tr(
@@ -191,6 +230,7 @@ impl Controller {
 
     pub(super) fn cancel_import(&mut self) {
         self.import_offer = None;
+        self.undoes_switch = None;
         self.import_review = None;
         self.close_import();
     }

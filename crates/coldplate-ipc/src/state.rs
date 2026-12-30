@@ -89,6 +89,7 @@ pub struct DeviceSeen {
     pub checksum: u16,
     pub firmware: u16,
     pub notice: Option<ChangedNotice>,
+    pub last_kept: bool,
 }
 
 pub fn read(path: &Path) -> io::Result<Option<Vec<u8>>> {

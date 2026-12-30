@@ -12,14 +12,8 @@ fn reopen(f: &mut Fixture) {
 }
 
 fn put_back(f: &mut Fixture, profile: u8) -> Outcome {
-    handle(
-        f,
-        Request::SwitchProfile {
-            profile,
-            alarm_now: false,
-            put_back: None,
-        },
-    )
+    let request = put_back_shown(f, profile);
+    handle(f, request)
 }
 
 fn rename(f: &mut Fixture) -> Outcome {

@@ -35,6 +35,7 @@ fn an_import_restore_or_profile_can_select_screen_lighting_but_cannot_start_its_
             [Event::Done]
         );
         assert!(f.session.screen_due().is_some());
+        handle(&mut f, Request::SaveProfile { profile: 1 });
         switch_to(&mut f, 2);
         assert!(f.session.screen_due().is_none());
         switch_to(&mut f, 1);
