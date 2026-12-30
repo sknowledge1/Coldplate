@@ -42,6 +42,8 @@ fn settings_saved_by_released_versions_still_open() {
         let saved = AUTOMATION.replace(": 11,\n", &format!(": {release},\n"));
         fs::write(Config::automation_path(&path), saved).unwrap();
         let config = Config::load_or_default(&path).unwrap();
+        assert!(!Config::from_newer(&path));
+        assert_eq!(Config::keep_newer(&path).unwrap(), None);
         assert_eq!(config.service.start_delay, 0);
         assert_eq!(config.software_sensors.iter().flatten().count(), 2);
         let marks = [(2, false), (7, true)].into();
@@ -70,4 +72,37 @@ fn a_damaged_aquaero_name_does_not_stop_the_settings_from_opening() {
         Config::load(&path).unwrap().aquaero_names,
         config.aquaero_names
     );
+}
+
+#[test]
+fn an_older_version_keeps_a_copy_of_the_data_sources_of_alerts() {
+    const LAST_WITHOUT_THEM: u32 = 12;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("engine.toml");
+    fs::write(&path, ENGINE).unwrap();
+    fs::write(Config::automation_path(&path), AUTOMATION).unwrap();
+    let mut config = Config::load(&path).unwrap();
+    let alert = config.play.actions[0].clone();
+    config.play.actions = (2..=5)
+        .map(|kind| {
+            let mut action = alert.clone();
+            action.action = Action::of_kind(kind);
+            *action.action.data_mut().unwrap() = vec!["octo/sensor1".to_string()];
+            action
+        })
+        .collect();
+    config.save(&path).unwrap();
+    let stamp = Config::version_in(&Config::automation_path(&path)).unwrap();
+    assert!(stamp > LAST_WITHOUT_THEM);
+    assert_eq!(Config::load(&path).unwrap().play, config.play);
+
+    // What a version that knows less does with these settings.
+    let saved = fs::read_to_string(Config::automation_path(&path)).unwrap();
+    let newer = saved.replacen(&format!(": {stamp},"), &format!(": {},", stamp + 1), 1);
+    fs::write(Config::automation_path(&path), &newer).unwrap();
+    assert!(Config::from_newer(&path));
+    config.play.actions.clear();
+    config.save(&path).unwrap();
+    let kept = Config::newer_copy(&path).join("automation.json");
+    assert_eq!(fs::read_to_string(kept).unwrap(), newer);
 }
