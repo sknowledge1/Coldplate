@@ -2544,6 +2544,18 @@ impl Controller {
                 self.change_settings(&changes);
                 self.choose_curve_point(at);
             }
+            Ok(Setting::MinimumPower(fan)) => {
+                if let Some(settings) = &self.shown {
+                    let high = settings.get(Setting::MaximumPower(fan));
+                    self.set_limits(fan, value, high);
+                }
+            }
+            Ok(Setting::MaximumPower(fan)) => {
+                if let Some(settings) = &self.shown {
+                    let low = settings.get(Setting::MinimumPower(fan));
+                    self.set_limits(fan, low, value);
+                }
+            }
             Ok(Setting::ChartMaximumSpeed(fan)) => self.set_chart_top(fan, value),
             Ok(setting) => self.change_settings(&[(setting, value)]),
             Err(error) => self.problem(&error.to_string()),
@@ -2577,13 +2589,18 @@ impl Controller {
     }
 
     fn set_power_range(&mut self, fan: i32, low: i32, high: i32) {
-        let Some(fan) = fan_at(fan) else {
+        if let Some(fan) = fan_at(fan) {
+            self.set_limits(fan, low, high);
+        }
+    }
+
+    fn set_limits(&mut self, fan: Fan, low: i32, high: i32) {
+        let Some(settings) = &self.shown else {
             return;
         };
-        self.change_settings(&[
-            (Setting::MinimumPower(fan), low),
-            (Setting::MaximumPower(fan), high),
-        ]);
+        let pump = |other| guard::known_or_pump(&self.pump_marks, self.names.as_ref(), other);
+        let changes = fans::limit_changes(settings, fan, (low, high), pump);
+        self.change_settings(&changes);
     }
 
     fn set_controller_speed(&mut self, fan: i32, speed: i32) {

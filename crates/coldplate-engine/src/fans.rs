@@ -130,6 +130,44 @@ pub fn boost_changes(
         .collect()
 }
 
+pub fn limit_changes(
+    settings: &Settings,
+    fan: Fan,
+    (low, high): (i32, i32),
+    pump: impl Fn(Fan) -> bool,
+) -> Vec<(Setting, i32)> {
+    let limits = |fan| {
+        let (low, high) = (Setting::MinimumPower(fan), Setting::MaximumPower(fan));
+        (settings.get(low), settings.get(high))
+    };
+    let before = limits(fan);
+    let leads = settings.mode(fan).controls_itself();
+    let mut changes = Vec::new();
+    for other in Fan::all() {
+        let own = limits(other);
+        let taken = if other == fan {
+            (low, high)
+        } else if leads && settings.mode(other) == FanMode::Follows(fan) && !pump(other) {
+            let kept = |new, old, own| if new == old { own } else { new };
+            let taken = (kept(low, before.0, own.0), kept(high, before.1, own.1));
+            if taken.0 > taken.1 {
+                (low, high)
+            } else {
+                taken
+            }
+        } else {
+            continue;
+        };
+        if other == fan || taken.0 != own.0 {
+            changes.push((Setting::MinimumPower(other), taken.0));
+        }
+        if other == fan || taken.1 != own.1 {
+            changes.push((Setting::MaximumPower(other), taken.1));
+        }
+    }
+    changes
+}
+
 pub fn chart_changes(settings: &Settings, fan: Fan, top: i32) -> Vec<(Setting, i32)> {
     let leads = settings.mode(fan).controls_itself();
     Fan::all()
@@ -429,6 +467,45 @@ mod tests {
                 (Setting::StartBoost(other), 1)
             ]
         );
+    }
+
+    #[test]
+    fn the_limits_of_a_leader_go_to_its_followers_but_to_no_pump() {
+        let [other, pump, leader, apart, alone] =
+            [1, 2, 3, 5, 8].map(|number| Fan::from_number(number).unwrap());
+        let mut settings = settings_with(2, 0, 400, 9900);
+        for fan in Fan::all() {
+            settings.set(Setting::MinimumPower(fan), 400).unwrap();
+            settings.set(Setting::MaximumPower(fan), 9900).unwrap();
+        }
+        for fan in [other, pump, apart] {
+            settings.set_mode(fan, FanMode::Follows(leader)).unwrap();
+        }
+        settings.set(Setting::MaximumPower(apart), 3000).unwrap();
+        let set = |fan, limits| limit_changes(&settings, fan, limits, |fan| fan == pump);
+        assert_eq!(
+            set(leader, (2000, 9900)),
+            [
+                (Setting::MinimumPower(other), 2000),
+                (Setting::MinimumPower(leader), 2000),
+                (Setting::MaximumPower(leader), 9900),
+                (Setting::MinimumPower(apart), 2000),
+            ]
+        );
+        let raised = set(leader, (5000, 9900));
+        assert!(
+            raised.contains(&(Setting::MaximumPower(apart), 9900)),
+            "a follower's minimum never passes its maximum"
+        );
+        for fan in [other, alone] {
+            assert_eq!(
+                set(fan, (400, 8000)),
+                [
+                    (Setting::MinimumPower(fan), 400),
+                    (Setting::MaximumPower(fan), 8000)
+                ]
+            );
+        }
     }
 
     #[test]
