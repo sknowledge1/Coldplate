@@ -280,8 +280,8 @@ fn two_active_exports_cannot_share_a_file() {
         values: vec![format!("octo/{id}")],
         ..Default::default()
     };
-    let first = export("temp1", "Panel");
-    let second = export("temp2", "Sheet");
+    let first = export("sensor1", "Panel");
+    let second = export("sensor2", "Sheet");
     let ask =
         |f: &mut Fixture, exports: Vec<ExportSet>| handle(f, Request::SetExports { exports }).reply;
     assert_eq!(ask(&mut f, vec![first.clone()]), [Event::Done]);
@@ -314,7 +314,7 @@ fn two_active_exports_cannot_share_a_file() {
             .problems()
             .into_keys()
             .collect::<Vec<_>>(),
-        ["temp1"]
+        ["sensor1"]
     );
     let elsewhere = ExportSet {
         path: f._dir.path().join("other.csv").display().to_string(),
@@ -332,6 +332,126 @@ fn two_active_exports_cannot_share_a_file() {
     let files = std::fs::read_dir(f._dir.path()).unwrap();
     let names = files.map(|file| file.unwrap().file_name().into_string().unwrap());
     assert_eq!(names.filter(|name| name.contains(".csv")).count(), 2);
+}
+
+/// A CSV export of an OCTO sensor and a sensor of the computer, one row a second.
+fn csv_of_two_devices(f: &mut Fixture) -> PathBuf {
+    let path = f._dir.path().join("values.csv");
+    f.session.config.exports = vec![ExportSet {
+        path: path.display().to_string(),
+        interval: 1,
+        format: ExportFormat::Csv,
+        values: vec!["octo/sensor1".into(), "host/cpu/load".into()],
+        ..Default::default()
+    }];
+    path
+}
+
+fn export_seconds(f: &mut Fixture, seconds: std::ops::RangeInclusive<u64>) {
+    for second in seconds {
+        if f.session.device.is_some() {
+            let report = later(&status_report(), second as u32, None);
+            sample_report(f, second, &report);
+        } else {
+            f.session
+                .sample(second, None, vec![Some(4000); 4], None)
+                .unwrap();
+        }
+        while f.session.automatic.busy() {
+            f.session.automatic.completed(&f.session.events);
+            std::thread::yield_now();
+        }
+    }
+}
+
+fn csv_files(f: &Fixture) -> usize {
+    let files = std::fs::read_dir(f._dir.path()).unwrap();
+    let names = files.map(|file| file.unwrap().file_name().into_string().unwrap());
+    names.filter(|name| name.contains(".csv")).count()
+}
+
+#[test]
+fn a_csv_export_goes_on_with_its_file_while_a_device_is_missing() {
+    let mut f = fixture();
+    let path = csv_of_two_devices(&mut f);
+    export_seconds(&mut f, 1..=2);
+    let before = std::fs::read_to_string(&path).unwrap();
+    f.session.disconnected();
+    f.session.automatic = Default::default();
+    export_seconds(&mut f, 3..=30);
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.starts_with(&before));
+    assert_eq!(text.lines().count(), 1 + 30);
+    assert!(text.ends_with("\n30,,40\n"), "{text}");
+    connect_again(&mut f);
+    export_seconds(&mut f, 31..=32);
+    assert_eq!(std::fs::read_to_string(&path).unwrap().lines().count(), 33);
+    assert_eq!(csv_files(&f), 1);
+
+    // Another sensor, a new name or a new unit still begins a file.
+    f.session.config.exports[0].values[1] = "host/hwmon/cpu/temp1".into();
+    export_seconds(&mut f, 33..=33);
+    assert_eq!(csv_files(&f), 2);
+    f.session.host_sensors[0].name = "Water block".into();
+    export_seconds(&mut f, 34..=34);
+    assert_eq!(csv_files(&f), 3);
+    f.session.host_sensors[0].unit = Unit::Percent;
+    export_seconds(&mut f, 35..=35);
+    assert_eq!(csv_files(&f), 4);
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("Water block (%)"), "{text}");
+}
+
+#[test]
+fn a_new_csv_export_waits_ten_seconds_for_a_missing_device() {
+    let mut f = fixture();
+    let path = csv_of_two_devices(&mut f);
+    f.session.disconnected();
+    export_seconds(&mut f, 1..=10);
+    assert!(!path.exists());
+    export_seconds(&mut f, 11..=12);
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(text, "time,octo/sensor1,CPU load (%)\n11,,40\n12,,40\n");
+    connect_again(&mut f);
+    export_seconds(&mut f, 13..=13);
+    assert_eq!(std::fs::read_to_string(&path).unwrap().lines().count(), 4);
+    assert_eq!(csv_files(&f), 1);
+
+    std::fs::remove_file(&path).unwrap();
+    f.session.disconnected();
+    f.session.automatic = Default::default();
+    export_seconds(&mut f, 14..=15);
+    connect_again(&mut f);
+    // Also with a long interval the first row comes as soon as the device is there.
+    f.session.config.exports[0].interval = 60;
+    export_seconds(&mut f, 16..=17);
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(text.lines().count(), 2, "{text}");
+    assert!(text.lines().nth(1).unwrap().starts_with("16,"));
+}
+
+#[test]
+fn a_csv_heading_with_equal_names_stays_the_same_whichever_device_is_missing() {
+    let mut f = fixture();
+    let path = csv_of_two_devices(&mut f);
+    f.session.host_sensors[0].name = "Water, \"left\"".into();
+    f.session.host_sensors[1].name = "Water, \"left\"".into();
+    f.session.config.exports[0].values = vec![
+        "host/hwmon/cpu/temp1".into(),
+        "host/nvidia/gpu0/temperature".into(),
+    ];
+    export_seconds(&mut f, 1..=1);
+    let all = f.session.host_sensors.clone();
+    for (second, missing) in [(2, 0), (3, 1)] {
+        f.session.host_sensors[missing].id = "gone".into();
+        export_seconds(&mut f, second..=second);
+        f.session.host_sensors = all.clone();
+    }
+    export_seconds(&mut f, 4..=4);
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(text.lines().count(), 5, "{text}");
+    assert!(text.contains(" #2"), "{text}");
+    assert_eq!(csv_files(&f), 1);
 }
 
 #[test]

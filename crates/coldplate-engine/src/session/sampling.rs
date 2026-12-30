@@ -920,7 +920,7 @@ impl Session {
             if !export.active {
                 continue;
             }
-            let Some(target) = self.automatic.due(export, time) else {
+            let Some((target, waits)) = self.automatic.due(export, time) else {
                 continue;
             };
             let labels = labels.get_or_insert_with(|| self.export_labels());
@@ -931,7 +931,7 @@ impl Session {
                 || self.config.exports[index + 1..]
                     .iter()
                     .any(|later| later.shares_file(export));
-            let snapshot = exports::Snapshot::capture(time, export, labels, read);
+            let snapshot = exports::Snapshot::capture(time, export, labels, waits, read);
             changed |= self.automatic.submit(
                 target,
                 snapshot,
@@ -954,10 +954,24 @@ impl Session {
             .as_ref()
             .zip(folder.as_deref())
             .map(|(device, folder)| (folder, &device.names));
+        let units = self.feeding_units();
+        let without_unit = |id: &str| {
+            let number = id.strip_prefix("octo/soft").and_then(|n| n.parse().ok());
+            number
+                .and_then(SoftwareSensor::from_number)
+                .is_some_and(|sensor| units[sensor.index()].is_none())
+        };
         values::catalogue(&self.host_sensors, device, &self.config.software_sensors)
             .into_iter()
             .rev()
-            .map(|info| (info.id, (info.title, info.unit)))
+            .map(|info| {
+                let label = exports::Label {
+                    complete: !without_unit(&info.id),
+                    name: info.title,
+                    unit: info.unit,
+                };
+                (info.id, label)
+            })
             .collect()
     }
 
