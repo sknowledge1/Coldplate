@@ -58,7 +58,7 @@ pub enum Kind {
         value: f64,
     },
     Process {
-        #[serde(default)]
+        #[serde(default, rename = "process")]
         name: String,
     },
     Random {

@@ -11,7 +11,7 @@ import { ChannelEditor, ChannelField, LockedModes, LockedSource } from "quadro-n
 import { Lighting } from "quadro-lighting.slint";
 import { PageArea } from "workflow-lighting.slint";
 import { Backups, FeedReview, Sensors } from "quadro-sensors.slint";
-import { SpeedPeak } from "speed-scale.slint";
+import { SpeedTop } from "speed-scale.slint";
 import { Button, Expander, FanTile, HelpButton, Panel, Radio, SelectableText, Units, NumberField, Toggle, UnitSlider } from "widgets.slint";
 import { Icons } from "icons.slint";
 import { Theme } from "theme.slint";
@@ -533,8 +533,12 @@ component Limits inherits VerticalLayout {
         if root.editing: RangeSlider {
             low: root.fan.min-power;
             high: root.fan.max-power;
-            low-edited(value) => { App.edit-setup(App.other-fan, "minimum-power", value); }
-            high-edited(value) => { App.edit-setup(App.other-fan, "maximum-power", value); }
+            scope: App.setup-session * 100 + App.other-fan * 20;
+            edited(low, high) => {
+                if high > root.fan.max-power { App.edit-setup(App.other-fan, "maximum-power", high); }
+                if low != root.fan.min-power { App.edit-setup(App.other-fan, "minimum-power", low); }
+                if high < root.fan.max-power { App.edit-setup(App.other-fan, "maximum-power", high); }
+            }
         }
         if !root.editing: Rectangle { }
         ControllerInput {
@@ -589,9 +593,7 @@ component Setup inherits Panel {
     in property <bool> editing;
     in property <bool> nameable;
     property <FanReadings> live: App.other-fans[App.other-fan];
-    property <bool> automatic: root.live.speed-scale.automatic;
     property <FanConfig> fan: root.setup.fan;
-    property <bool> following: root.fan.mode >= 3;
     property <bool> preset: root.fan.mode == 0;
     property <string> reason: root.limits-warning != "" ? root.limits-warning
         : root.setup.limits-pending ? @tr("The limits have changes that are not saved.") : "";
@@ -618,46 +620,13 @@ component Setup inherits Panel {
         enabled: root.nameable;
         label-width: 72px;
     }
-    HorizontalLayout {
-        alignment: start;
-        spacing: 15px;
-        height: 25px;
-        HorizontalLayout {
-            spacing: 6px;
-            Label { text: @tr("Top of the speed scale"); }
-            if !root.following: VerticalLayout {
-                alignment: center;
-                HelpButton {
-                    label: @tr("Top of the speed scale");
-                    // i18n: about the saved maximum of a fan's speed bar and chart; "Automatic" is the switch beside it
-                    text: @tr("The saved maximum of the speed bar and chart. With Automatic on, it applies until a peak is recorded. Then both end just above the peak. It does not limit the fan.");
-                }
-            }
-        }
-        NumberField {
-            width: 70px;
-            scope: App.setup-session * 100 + App.other-fan * 20;
-            label: @tr("Top of the speed scale");
-            unit: "rpm";
-            enabled: root.editing && !(root.following && root.automatic);
-            value: root.following && root.automatic ? root.live.speed-scale.top : root.fan.chart-max;
-            maximum: 65535;
-            step: 100;
-            refuse-outside: true;
-            edited(value) => { App.edit-setup(App.other-fan, "chart-maximum-speed", value); }
-        }
-        Label { text: "rpm"; }
-        if root.live.speed-scale.key != "": Toggle {
-            text: @tr("Automatic");
-            on: root.automatic;
-            toggled(on) => { App.set-speed-scale(root.live.speed-scale.key, on); }
-        }
-    }
-    if root.live.speed-scale.key != "": HorizontalLayout {
-        alignment: start;
-        spacing: 15px;
-        height: 25px;
-        SpeedPeak { scale: root.live.speed-scale; }
+    SpeedTop {
+        scale: root.live.speed-scale;
+        saved: root.fan.chart-max;
+        scope: App.setup-session * 100 + App.other-fan * 20;
+        enabled: root.editing;
+        maximum: 65535;
+        edited(value) => { App.edit-setup(App.other-fan, "chart-maximum-speed", value); }
     }
     HorizontalLayout {
         alignment: start;

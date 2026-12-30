@@ -644,7 +644,14 @@ fn two_accounts_with_an_alarm_each() -> Fixture {
         ..mail.clone()
     };
     let actions = vec![mail, mqtt];
-    let reply = handle(&mut f, Request::SetActions { actions }).reply;
+    let reply = handle(
+        &mut f,
+        Request::SetActions {
+            actions,
+            protocol: PROTOCOL,
+        },
+    )
+    .reply;
     assert_eq!(reply, [Event::Done]);
     f
 }

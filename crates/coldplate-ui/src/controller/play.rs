@@ -1546,7 +1546,13 @@ impl Controller {
             return;
         }
         let sensors = self.play.sensors.clone();
-        self.send(Request::SetVirtualSensors { sensors }, Awaiting::Play);
+        self.send(
+            Request::SetVirtualSensors {
+                sensors,
+                protocol: coldplate_ipc::PROTOCOL,
+            },
+            Awaiting::Play,
+        );
         self.refresh_play();
     }
 
@@ -1556,7 +1562,13 @@ impl Controller {
             return;
         }
         let actions = self.play.actions.clone();
-        self.send(Request::SetActions { actions }, Awaiting::Play);
+        self.send(
+            Request::SetActions {
+                actions,
+                protocol: coldplate_ipc::PROTOCOL,
+            },
+            Awaiting::Play,
+        );
         self.refresh_play();
     }
 
