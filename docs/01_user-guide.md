@@ -393,11 +393,12 @@ disables all checks (Flatpak: `flatpak override --env`).
   is not installed by itself again.
 - Versions up to 0.7.0 need **Download**, then **Restart and Install**, or the
   new Flatpak bundle.
-- AppImageUpdate skips the signature check. After it, or after downloading a file
-  by hand, switch each start option in use off and on again. Otherwise the old
-  file still starts.
-- Older versions keep only settings they understand. The newer one offers its
-  copy from `newer-settings` once and keeps the other set under `kept`.
+- AppImageUpdate skips the signature check. After it, or a download by hand,
+  switch each start option in use off and on again. Otherwise the old file still
+  starts.
+- Older versions keep only settings they know. The newer one offers its copy from
+  `newer-settings` once and keeps the other set under `kept`. For overview pages,
+  close Coldplate and copy `pages.json` back.
 
 ## Accessibility
 
