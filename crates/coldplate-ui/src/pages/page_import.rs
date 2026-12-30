@@ -381,7 +381,10 @@ fn value_look(item: Xml) -> ValueLook {
     let axis_font = self::font(item, "ChartAxisFont");
     let gauge = child(item, "gauge");
     let mut bands = Vec::new();
-    if let Some(colours) = child(item, "colors") {
+    for colours in item
+        .children()
+        .filter(|entry| entry.is_element() && entry.tag_name().name() == "colors")
+    {
         let mut pending = None;
         for entry in colours.children().filter(Xml::is_element) {
             match entry.tag_name().name() {

@@ -313,14 +313,10 @@ fn value_item(w: &mut Writer, look: &ValueLook) {
             .collect(),
         Style::Headline | Style::Text => Vec::new(),
     };
-    if colours.is_empty() {
-        w.line("<colors />");
-    } else {
+    for (colour, position) in colours {
         w.open("colors");
-        for (colour, position) in colours {
-            w.colour("col", colour);
-            w.value("position", &num(position));
-        }
+        w.colour("col", colour);
+        w.value("position", &num(position));
         w.close("colors");
     }
     w.value(
