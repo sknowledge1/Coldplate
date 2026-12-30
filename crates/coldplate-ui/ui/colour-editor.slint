@@ -52,16 +52,19 @@ component Share inherits Rectangle {
     in property <string> label;
     in property <float> share;
     in property <bool> enabled;
+    in property <bool> above;
     in property <int> scope;
     callback edited(share: float);
+    property <length> field: root.above ? 0px : 74px;
 
     x: 0px;
-    width: 148px;
+    width: root.field + 74px;
     height: 25px;
     Text {
         x: 0px;
-        width: 72px;
-        height: 25px;
+        y: root.above ? -20px : 0px;
+        width: root.above ? parent.width : root.field - 2px;
+        height: root.above ? 20px : 25px;
         text: root.label;
         font-size: 12px;
         color: Theme.text;
@@ -70,7 +73,7 @@ component Share inherits Rectangle {
         accessible-role: none;
     }
     NumberField {
-        x: 74px;
+        x: root.field;
         width: 60px;
         scope: root.scope;
         label: root.label;
@@ -85,7 +88,7 @@ component Share inherits Rectangle {
         }
     }
     Text {
-        x: 136px;
+        x: root.field + 62px;
         width: 12px;
         height: 25px;
         text: "%";
@@ -146,6 +149,7 @@ component HueRing inherits Rectangle {
 export component ColourEditor inherits Rectangle {
     in property <bool> lights;
     in property <bool> ring;
+    in property <bool> narrow;
     in property <color> colour;
     in property <bool> enabled;
     in property <bool> wide;
@@ -154,7 +158,9 @@ export component ColourEditor inherits Rectangle {
     in-out property <int> cursor;
     in property <bool> take-focus;
     in property <string> code-label;
-    out property <length> needed: root.lights ? (root.ring ? 282px : 257px) : root.wide ? 196px : 196px + 8 * 19px;
+    out property <length> needed: root.lights ? root.narrow ? root.under + 72px : root.ring ? 282px : 257px : root.wide ? 196px : 196px + 8 * 19px;
+    property <length> shift: root.narrow ? 160px : 0px;
+    property <length> under: root.ring ? 296px : 266px;
     callback edited(text: string);
     callback chosen(index: int, by-key: bool);
     callback escape();
@@ -223,13 +229,14 @@ export component ColourEditor inherits Rectangle {
     }
 
     if root.ring: HueRing {
-        x: 160px;
+        x: 160px - root.shift;
         y: 0px;
         saturation: root.saturation;
         value: root.value;
     }
     Share {
-        y: root.lights ? 0px : 14px;
+        y: root.narrow ? root.under : root.lights ? 0px : 14px;
+        above: root.narrow;
         label: @tr("Red");
         share: root.colour.red / 255;
         enabled: root.enabled;
@@ -237,7 +244,9 @@ export component ColourEditor inherits Rectangle {
         edited(share) => { root.mix(share, root.kept.green / 255, root.kept.blue / 255); }
     }
     Share {
-        y: root.lights ? 35px : 46px;
+        x: root.narrow ? 88px : 0px;
+        y: root.narrow ? root.under : root.lights ? 35px : 46px;
+        above: root.narrow;
         label: @tr("Green");
         share: root.colour.green / 255;
         enabled: root.enabled;
@@ -245,7 +254,9 @@ export component ColourEditor inherits Rectangle {
         edited(share) => { root.mix(root.kept.red / 255, share, root.kept.blue / 255); }
     }
     Share {
-        y: root.lights ? 70px : 78px;
+        x: root.narrow ? 176px : 0px;
+        y: root.narrow ? root.under : root.lights ? 70px : 78px;
+        above: root.narrow;
         label: @tr("Blue");
         share: root.colour.blue / 255;
         enabled: root.enabled;
@@ -253,8 +264,8 @@ export component ColourEditor inherits Rectangle {
         edited(share) => { root.mix(root.kept.red / 255, root.kept.green / 255, share); }
     }
     if root.code-label != "": TextField {
-        x: 74px;
-        y: 105px;
+        x: root.narrow ? 0px : 74px;
+        y: root.narrow ? root.under + 47px : 105px;
         width: 76px;
         scope: root.scope;
         label: root.code-label;
@@ -268,7 +279,7 @@ export component ColourEditor inherits Rectangle {
     }
 
     wheel := Rectangle {
-        x: root.ring ? 183px : 160px;
+        x: (root.ring ? 183px : 160px) - root.shift;
         y: root.ring ? 23px : root.lights ? 8px : 0px;
         width: root.lights ? 200px : 152px;
         height: self.width;
@@ -321,7 +332,9 @@ export component ColourEditor inherits Rectangle {
     }
 
     Share {
-        y: root.ring ? 250px : root.lights ? 220px : 162px;
+        x: root.narrow ? 88px : 0px;
+        y: root.narrow ? root.under + 47px : root.ring ? 250px : root.lights ? 220px : 162px;
+        above: root.narrow;
         label: @tr("Brightness");
         share: root.value;
         enabled: root.enabled;
@@ -329,7 +342,7 @@ export component ColourEditor inherits Rectangle {
         edited(share) => { root.brighten(share); }
     }
     Slider {
-        x: root.lights ? 155px : 160px;
+        x: root.narrow ? 0px : root.lights ? 155px : 160px;
         y: root.ring ? 252px : root.lights ? 222px : 164px;
         width: root.ring ? 256px : root.lights ? 210px : 152px;
         gradient-end: root.lights ? hsv(root.hue, root.saturation, 1) : transparent;
@@ -345,7 +358,7 @@ export component ColourEditor inherits Rectangle {
         property <int> columns: root.lights ? 2 : 10;
         property <int> count: root.lights ? 26 : Pages.palette.length;
         property <length> pitch: root.lights ? 17px : 19px;
-        x: root.ring ? 416px : root.lights ? 372px : root.wide ? 326px : 0px;
+        x: root.ring ? 416px - root.shift : root.lights ? 372px - root.shift : root.wide ? 326px : 0px;
         y: root.lights ? 36px : root.wide ? 0px : 196px;
         width: self.columns * self.pitch;
         height: root.lights ? 13 * self.pitch : 8 * self.pitch;

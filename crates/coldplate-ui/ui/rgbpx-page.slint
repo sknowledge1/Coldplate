@@ -178,17 +178,20 @@ global Shapes {
 component SourceLine inherits Rectangle {
     in property <PropRow> setting;
     in property <length> label-width;
+    in property <bool> narrow;
     in property <PageArea> page;
     property <bool> chosen: setting.number != 65535;
-    height: 33px;
+    height: root.narrow ? 55px : 33px;
     Label {
         x: 0px;
-        width: root.label-width - 6px;
-        height: parent.height;
+        y: 0px;
+        width: root.narrow ? parent.width : root.label-width - 6px;
+        height: root.narrow ? 20px : parent.height;
         text: setting.label;
     }
     picker := SensorPicker {
-        x: root.label-width;
+        x: root.narrow ? 0px : root.label-width;
+        y: root.narrow ? 22px : 0px;
         most: parent.width - self.x - 36px;
         panel-width: Math.min(380px, root.page.right - root.page.left);
         panel-height: root.page.bottom - root.page.top;
@@ -206,7 +209,7 @@ component SourceLine inherits Rectangle {
     }
     if root.chosen: IconButton {
         x: picker.x + picker.width + 8px;
-        y: 4px;
+        y: picker.y + 4px;
         width: 25px;
         height: 25px;
         icon: Shapes.remove;
@@ -247,8 +250,9 @@ component SourceCurve inherits Rectangle {
     property <float> to: root.ends[2].number;
     property <float> low: 100 - root.ends[1].number / Math.max(1, root.ends[1].scale);
     property <float> high: 100 - root.ends[3].number / Math.max(1, root.ends[3].scale);
+    property <bool> unfolded;
     property <float> now: root.from == root.to ? -1 : 5 + 90 * (Octo.led-source-now - root.from) / (root.to - root.from);
-    height: 206px;
+    height: root.unfolded ? 200px : 170px;
     for share in [0, 25, 50, 75, 100]: Label {
         x: 0px;
         y: plot.y + plot.height * (100 - share) / 100 - 8px;
@@ -276,6 +280,19 @@ component SourceCurve inherits Rectangle {
             width: 2px;
             background: Theme.text;
         }
+        if Octo.led-source-fed && root.now >= 0 && root.now <= 100: Label {
+            property <length> line: root.now * parent.width / 100;
+            property <length> beside: self.line >= 18px ? self.line - 10px : self.line + 10px;
+            x: self.beside - self.width / 2;
+            y: 32px - self.height / 2;
+            width: 64px;
+            height: 14px;
+            font-size: 10px;
+            // i18n: beside the line that marks the present reading in a chart
+            text: @tr("Simulation");
+            horizontal-alignment: center;
+            transform-rotation: -90deg;
+        }
     }
     for step in [1, 2, 3]: Label {
         x: plot.x + plot.width * (5 + 22.5 * step) / 100 - 30px;
@@ -291,17 +308,33 @@ component SourceCurve inherits Rectangle {
         x: plot.x;
         y: plot.y + plot.height + 22px;
         width: plot.width;
-        height: 54px;
+        height: root.unfolded ? 54px : 24px;
         VerticalLayout {
+            alignment: start;
             spacing: 6px;
             CurveEnd { setting: root.ends[0]; about: root.label; }
-            CurveEnd { setting: root.ends[1]; about: root.ends[0].label; unit: "%"; }
+            if root.unfolded: CurveEnd { setting: root.ends[1]; about: root.ends[0].label; unit: "%"; }
         }
-        Rectangle { }
+        Rectangle {
+            IconButton {
+                y: 0px;
+                width: 24px;
+                height: 24px;
+                icon: Icons.list;
+                colour: root.unfolded ? Theme.accent-line : Theme.text;
+                // i18n: a button below a chart; it opens the two fields for the output in % at the ends of the line
+                label: @tr("Output at Both Ends");
+                accessible-expandable: true;
+                accessible-expanded: root.unfolded;
+                takes-focus: true;
+                clicked => { root.unfolded = !root.unfolded; }
+            }
+        }
         VerticalLayout {
+            alignment: start;
             spacing: 6px;
             CurveEnd { setting: root.ends[2]; about: root.label; }
-            CurveEnd { setting: root.ends[3]; about: root.ends[2].label; unit: "%"; }
+            if root.unfolded: CurveEnd { setting: root.ends[3]; about: root.ends[2].label; unit: "%"; }
         }
     }
 }
@@ -310,8 +343,9 @@ component LimitBar inherits VerticalLayout {
     callback pick-colour(place: int);
     property <int> controller: Octo.led-selected;
     changed controller => { root.part = 0; }
-    property <int> part;
-    property <int> chosen: Math.clamp(root.part, 0, Math.max(0, Octo.led-parts.length - 1));
+    in property <bool> wheel;
+    in-out property <int> part;
+    out property <int> chosen: Math.clamp(root.part, 0, Math.max(0, Octo.led-parts.length - 1));
     property <int> count: Octo.led-limits.length;
     property <int> low: Octo.led-limit-low;
     property <int> high: Octo.led-limit-high;
@@ -567,7 +601,7 @@ component LimitBar inherits VerticalLayout {
         HorizontalLayout {
             spacing: 12px;
             Label { text: Octo.led-parts[root.chosen].label; }
-            Swatch {
+            if !root.wheel: Swatch {
                 setting: Octo.led-parts[root.chosen];
                 clicked => { root.pick-colour(root.chosen); }
             }
@@ -595,7 +629,8 @@ component LimitBar inherits VerticalLayout {
 component LedLine inherits Rectangle {
     in property <PageArea> page;
     in property <PropRow> setting;
-    in property <length> label-width: 130px;
+    in property <bool> narrow;
+    property <length> label-width: root.narrow ? 112px : 130px;
     callback pick-colour();
     callback pick-listed(place: int);
     property <bool> named: setting.kind == 4 || setting.kind == 12 || setting.kind == 14;
@@ -663,6 +698,7 @@ component LedLine inherits Rectangle {
         if setting.kind == 15: SourceLine {
             setting: root.setting;
             label-width: root.label-width;
+            narrow: root.narrow;
             page: root.page;
         }
         if setting.kind == 16: Expander {
@@ -781,6 +817,7 @@ export component RgbpxPage inherits Rectangle {
     property <bool> from-list;
     property <bool> from-bar;
     property <int> colour-place;
+    property <int> part;
     property <PropRow> picked: root.from-bar ? Octo.led-parts[root.colour-place] : root.from-list ? Octo.led-colours[root.colour-place] : Octo.led-main[root.colour-place];
     property <int> removals;
     property <int> override-strip: Octo.strip-override-open;
@@ -891,15 +928,26 @@ export component RgbpxPage inherits Rectangle {
 
             Separator { }
 
+            for setting in Octo.led-top: LedLine {
+                page: root.area;
+                setting: setting;
+            }
+
             if Octo.led-limits.length > 0: LimitBar {
+                wheel: Octo.led-parts-open;
+                part <=> root.part;
                 pick-colour(place) => { root.pick-part(place); }
             }
 
             columns := Rectangle {
-                property <bool> wheel: Octo.led-wheel.length > 0;
-                property <length> gap: 24px;
-                property <length> left: self.wheel ? (Octo.led-wheel[0].number == 1 ? 450px : 406px) : (self.width - self.gap) * 0.56;
-                property <bool> beside: self.wheel ? self.width >= self.left + self.gap + 320px : self.width >= 700px;
+                property <int> chosen: Octo.led-parts-open ? Math.clamp(root.part, 0, Math.max(0, Octo.led-parts.length - 1)) : -1;
+                property <bool> wheel: Octo.led-wheel.length > 0 || Octo.led-parts-open;
+                property <length> whole: Octo.led-wheel.length > 0 && Octo.led-wheel[0].number == 1 ? 450px : 406px;
+                property <bool> roomy: self.width >= self.whole + 224px;
+                property <bool> narrow: self.wheel && !self.roomy && self.width >= self.whole + 56px;
+                property <length> gap: self.narrow ? 16px : 24px;
+                property <length> left: !self.wheel ? (self.width - self.gap) * 0.56 : self.narrow ? self.whole - 160px : self.whole;
+                property <bool> beside: self.wheel ? self.roomy || self.narrow : self.width >= 700px;
                 height: self.beside ? Math.max(main.preferred-height, side.preferred-height) : main.preferred-height + 8px + side.preferred-height;
                 main := VerticalLayout {
                     x: 0px;
@@ -913,16 +961,37 @@ export component RgbpxPage inherits Rectangle {
                         editor := ColourEditor {
                             x: 0px;
                             y: 0px;
-                            width: setting.number == 1 ? 450px : 406px;
+                            width: columns.beside ? columns.left : columns.whole;
                             height: self.needed;
                             lights: true;
                             ring: setting.number == 1;
+                            narrow: columns.narrow;
                             enabled: true;
                             colour: setting.colour;
                             code-label: setting.label;
                             scope: Octo.led-selected * 1000 + parent.edits;
                             edits <=> parent.edits;
                             edited(text) => { Octo.set-led-setting(setting.key, text); }
+                        }
+                    }
+                    if Octo.led-parts-open: Rectangle {
+                        height: columns.narrow ? 338px : 257px;
+                        for setting[index] in Octo.led-parts: Rectangle {
+                            property <int> edits;
+                            if index == columns.chosen: ColourEditor {
+                                x: 0px;
+                                y: 0px;
+                                width: columns.beside ? columns.left : columns.whole;
+                                height: self.needed;
+                                lights: true;
+                                narrow: columns.narrow;
+                                enabled: true;
+                                colour: setting.colour;
+                                code-label: setting.label;
+                                scope: Octo.led-selected * 1000 + parent.edits;
+                                edits <=> parent.edits;
+                                edited(text) => { Octo.set-led-setting(setting.key, text); }
+                            }
                         }
                     }
                     for setting[place] in Octo.led-main: LedLine {
@@ -939,6 +1008,7 @@ export component RgbpxPage inherits Rectangle {
                     spacing: 5px;
                     for setting in Octo.led-side: LedLine {
                         page: root.area;
+                        narrow: side.width < 300px;
                         setting: setting;
                     }
                     if Octo.screen-area.length == 4: HorizontalLayout {
