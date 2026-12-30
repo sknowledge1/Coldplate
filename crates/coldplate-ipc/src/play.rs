@@ -600,7 +600,7 @@ impl Action {
     pub fn of_kind(kind: usize) -> Self {
         match kind {
             1 => Self::Sound {
-                sound: "default".to_string(),
+                sound: String::new(),
             },
             2 => Self::Popup {
                 title: "Coldplate".to_string(),

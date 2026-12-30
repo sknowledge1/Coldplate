@@ -330,8 +330,12 @@ component LimitSliders inherits VerticalLayout {
             high: root.fan.max-power;
             step: 10;
             divisions: 20;
-            low-edited(value) => { root.edited("minimum-power", value); }
-            high-edited(value) => { root.edited("maximum-power", value); }
+            scope: root.session;
+            edited(low, high) => {
+                if high > root.fan.max-power { root.edited("maximum-power", high); }
+                if low != root.fan.min-power { root.edited("minimum-power", low); }
+                if high < root.fan.max-power { root.edited("maximum-power", high); }
+            }
         }
         ControllerInput {
             width: 64px;

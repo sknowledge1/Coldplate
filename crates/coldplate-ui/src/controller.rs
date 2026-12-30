@@ -581,6 +581,8 @@ impl Controller {
         );
         connect!(c, octo, on_set_fan, |this, fan, key, value| this
             .set_by_name(&format!("fan{}.{key}", fan + 1), value));
+        connect!(c, octo, on_set_power_range, |this, fan, low, high| this
+            .set_power_range(fan, low, high));
         connect!(c, octo, on_set_name, |this, slot, name| this
             .set_name(&slot, &name));
         connect!(c, octo, on_set_controller_speed, |this, fan, speed| this
@@ -2583,6 +2585,16 @@ impl Controller {
             Awaiting::Name,
         );
         self.refresh_static();
+    }
+
+    fn set_power_range(&mut self, fan: i32, low: i32, high: i32) {
+        let Some(fan) = fan_at(fan) else {
+            return;
+        };
+        self.change_settings(&[
+            (Setting::MinimumPower(fan), low),
+            (Setting::MaximumPower(fan), high),
+        ]);
     }
 
     fn set_controller_speed(&mut self, fan: i32, speed: i32) {
