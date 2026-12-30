@@ -55,17 +55,17 @@ fn rename(f: &mut Fixture, from: &str, to: &str) -> Outcome {
 fn a_renamed_page_changes_only_its_name_in_the_stored_actions() {
     let mut f = with_pages();
     let stored = |f: &Fixture| {
-        let automation = f.config_path.with_file_name("automation.json");
-        [f.config_path.clone(), automation].map(|file| std::fs::read_to_string(file).unwrap())
+        ["automation.json", "engine.toml", "accounts.json"]
+            .map(|file| std::fs::read_to_string(f.config_path.with_file_name(file)).unwrap())
     };
     let before = stored(&f);
-    assert_eq!(before[1].matches("\"page\": \"Loop\"").count(), 3);
+    assert_eq!(before[0].matches("\"page\": \"Loop\"").count(), 3);
     let outcome = rename(&mut f, "Loop", "Cooling");
     assert_eq!(outcome.reply, [Event::Done]);
     let after = stored(&f);
-    assert_eq!(after[0], before[0]);
-    let renamed = before[1].replace("\"page\": \"Loop\"", "\"page\": \"Cooling\"");
-    assert_eq!(after[1], renamed);
+    assert_eq!(after[1..], before[1..]);
+    let renamed = before[0].replace("\"page\": \"Loop\"", "\"page\": \"Cooling\"");
+    assert_eq!(after[0], renamed);
 
     rename(&mut f, "Cooling", "Loop");
     assert_eq!(stored(&f), before);

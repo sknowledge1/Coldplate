@@ -123,6 +123,7 @@ enum Awaiting {
     Description,
     Import,
     NameCopy,
+    PageRename,
     Settings,
     Override(usize),
     Name,
@@ -2426,6 +2427,7 @@ impl Controller {
                     self.refresh_import_offer();
                 }
             }
+            Some(Awaiting::PageRename) => self.page_rename_answered(failure.is_some()),
             Some(Awaiting::Play) => {
                 if failure.is_some() {
                     self.play_refused();

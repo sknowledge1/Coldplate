@@ -41,6 +41,8 @@ export component OverviewSettingsPage inherits Rectangle {
                     }
                     left => {
                         root.name-visits += 1;
+                    }
+                    settled => {
                         Pages.edit-finished();
                     }
                 }

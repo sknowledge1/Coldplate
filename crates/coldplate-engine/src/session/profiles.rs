@@ -174,9 +174,10 @@ impl Session {
         if from == to || !(in_profiles || in_hotkeys) {
             return Outcome::done(Vec::new());
         }
-        if let Err(message) = self.commit(changed) {
+        if let Err(message) = self.save_config(&changed) {
             return Outcome::failed(message);
         }
+        self.config = changed;
         let mut events = Vec::new();
         if in_profiles {
             events.push(self.global_profiles_event());

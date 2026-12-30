@@ -1582,12 +1582,16 @@ export component TextField inherits Rectangle {
     callback typed(text: string);
     callback left();
     callback accepted();
+    callback settled();
     property <bool> typing;
     property <int> drafted;
 
     function commit() {
         if root.live {
-            root.typing = false;
+            if root.typing {
+                root.typing = false;
+                root.settled();
+            }
             return;
         }
         if root.typing && root.drafted == root.scope && input.text != root.value {

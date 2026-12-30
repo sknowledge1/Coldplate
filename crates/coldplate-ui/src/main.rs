@@ -351,6 +351,7 @@ enum StartPage {
 thread_local! {
     static CONTROLLER: RefCell<Option<Rc<RefCell<Controller>>>> = const { RefCell::new(None) };
     static WINDOW: RefCell<Option<slint::Weak<AppWindow>>> = const { RefCell::new(None) };
+    static LEAVING: slint::Timer = slint::Timer::default();
 }
 
 fn start_updates(
@@ -443,6 +444,32 @@ fn collect(cli: &Cli) -> ! {
     .run()
 }
 
+fn leave(controller: &Rc<RefCell<Controller>>) -> bool {
+    controller.borrow_mut().edit_finished();
+    if !controller.borrow().page_rename_waits() {
+        let _ = slint::quit_event_loop();
+        return true;
+    }
+    let controller = Rc::downgrade(controller);
+    let latest = Instant::now() + Duration::from_secs(3);
+    let look = Duration::from_millis(20);
+    LEAVING.with(|timer| {
+        timer.start(slint::TimerMode::Repeated, look, move || {
+            let Some(controller) = controller.upgrade() else {
+                return;
+            };
+            if controller.borrow().page_rename_waits() && Instant::now() < latest {
+                return;
+            }
+            LEAVING.with(slint::Timer::stop);
+            if !controller.borrow_mut().page_rename_refused() {
+                let _ = slint::quit_event_loop();
+            }
+        });
+    });
+    false
+}
+
 fn hear(heard: shortcuts::Heard) {
     use shortcuts::{Action, Heard};
     let window = WINDOW.with(|slot| slot.borrow().as_ref().and_then(slint::Weak::upgrade));
@@ -455,7 +482,7 @@ fn hear(heard: shortcuts::Heard) {
         };
         match heard {
             Heard::Action(Action::Quit) => {
-                let _ = slint::quit_event_loop();
+                leave(&controller);
             }
             Heard::Action(Action::CloseWindow) => {
                 window
@@ -1457,13 +1484,10 @@ fn main() -> Result<(), slint::PlatformError> {
             if remembers && let Some(window) = window.upgrade() {
                 placement::remember(window.window());
             }
-            CONTROLLER.with(|slot| {
-                if let Some(controller) = slot.borrow().as_ref()
-                    && let Ok(mut controller) = controller.try_borrow_mut()
-                {
-                    controller.edit_finished();
-                }
-            });
+            let controller = CONTROLLER.with(|slot| slot.borrow().as_ref().map(Rc::clone));
+            if controller.is_some_and(|controller| !leave(&controller)) {
+                return slint::CloseRequestResponse::KeepWindowShown;
+            }
             let _ = slint::quit_event_loop();
             slint::CloseRequestResponse::HideWindow
         }
