@@ -12,6 +12,7 @@ export component BlockForm inherits SidePanel {
     title: @tr("Settings");
     // i18n: a screen reader's name for the tick that keeps the changes made in a panel
     keep-label: @tr("Keep the Changes");
+    keep-ready: Play.form-ready;
     remove-label: Play.form-kind == 1 ? @tr("Delete the Virtual Sensor") : Play.form-kind == 2 ? @tr("Delete the Output Action") : "";
     back => { Play.leave-form(); }
     keep => { Play.keep-form(); }
