@@ -234,6 +234,7 @@ pub struct Controller {
     pending: Vec<SettingChange>,
     pending_from: Option<Settings>,
     settings_in_flight: usize,
+    ended_scales: Vec<String>,
     names_in_flight: usize,
 
     history_plot: (f32, f32),
@@ -455,6 +456,7 @@ impl Controller {
             pending: Vec::new(),
             pending_from: None,
             settings_in_flight: 0,
+            ended_scales: Vec::new(),
             names_in_flight: 0,
             history_plot: (0.0, 0.0),
             history_drawn_for: None,
@@ -1459,6 +1461,7 @@ impl Controller {
         self.octo_view = self.octo_view.wrapping_add(1);
         self.pending.clear();
         self.settings_in_flight = 0;
+        self.ended_scales.clear();
         self.names_in_flight = 0;
         for awaiting in &mut self.awaiting {
             if matches!(
@@ -2369,6 +2372,7 @@ impl Controller {
                     self.pending.clear();
                 }
                 self.flush_settings();
+                self.settle_ended_scales(failure.is_some());
                 if self.settings_in_flight == 0 {
                     self.shown.clone_from(&self.confirmed);
                     self.refresh_static();
@@ -2540,24 +2544,7 @@ impl Controller {
                 self.change_settings(&changes);
                 self.choose_curve_point(at);
             }
-            Ok(Setting::ChartMaximumSpeed(fan)) => {
-                let Some(settings) = &self.shown else {
-                    return;
-                };
-                let changes = fans::chart_changes(settings, fan, value);
-                let ended: Vec<String> = Fan::all()
-                    .filter(|&fan| {
-                        changes
-                            .iter()
-                            .any(|(setting, _)| *setting == Setting::ChartMaximumSpeed(fan))
-                    })
-                    .filter_map(|fan| self.end_automatic_scale(fan))
-                    .collect();
-                self.change_settings(&changes);
-                if let (false, Some(undo)) = (ended.is_empty(), &mut self.fan_undo) {
-                    undo.ended_automatic_scales(ended);
-                }
-            }
+            Ok(Setting::ChartMaximumSpeed(fan)) => self.set_chart_top(fan, value),
             Ok(setting) => self.change_settings(&[(setting, value)]),
             Err(error) => self.problem(&error.to_string()),
         }

@@ -131,8 +131,9 @@ pub fn boost_changes(
 }
 
 pub fn chart_changes(settings: &Settings, fan: Fan, top: i32) -> Vec<(Setting, i32)> {
+    let leads = settings.mode(fan).controls_itself();
     Fan::all()
-        .filter(|&other| other == fan || settings.mode(other) == FanMode::Follows(fan))
+        .filter(|&other| other == fan || (leads && settings.mode(other) == FanMode::Follows(fan)))
         .map(|other| (Setting::ChartMaximumSpeed(other), top))
         .collect()
 }
@@ -439,16 +440,19 @@ mod tests {
                 .set_mode(fan(follower), FanMode::Follows(fan(3)))
                 .unwrap();
         }
-        let tops = |number| {
-            let changes = chart_changes(&settings, fan(number), 1500);
+        let tops = |settings: &Settings, number| {
+            let changes = chart_changes(settings, fan(number), 1500);
             let changed = |(setting, top)| match setting {
                 Setting::ChartMaximumSpeed(fan) if top == 1500 => fan.number(),
                 other => panic!("{other:?}"),
             };
             changes.into_iter().map(changed).collect::<Vec<_>>()
         };
-        assert_eq!(tops(3), [1, 3, 6, 7]);
-        assert_eq!(tops(6), [6]);
-        assert_eq!(tops(8), [8]);
+        assert_eq!(tops(&settings, 3), [1, 3, 6, 7]);
+        assert_eq!(tops(&settings, 6), [6]);
+        assert_eq!(tops(&settings, 8), [8]);
+        settings.set_mode(fan(3), FanMode::Follows(fan(8))).unwrap();
+        assert_eq!(tops(&settings, 3), [3], "a follower changes only itself");
+        assert_eq!(tops(&settings, 8), [3, 8]);
     }
 }
