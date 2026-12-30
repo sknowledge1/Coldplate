@@ -36,6 +36,7 @@ pub(super) fn crowded(low: i16, high: i16, limits: &[i16]) -> bool {
 
 #[derive(Default)]
 pub(super) struct Columns {
+    top: Rc<VecModel<PropRow>>,
     wheel: Rc<VecModel<PropRow>>,
     main: Rc<VecModel<PropRow>>,
     side: Rc<VecModel<PropRow>>,
@@ -51,6 +52,7 @@ pub(super) struct Columns {
 
 impl Columns {
     pub(super) fn attach(&self, octo: &Octo<'_>) {
+        octo.set_led_top(ModelRc::from(self.top.clone()));
         octo.set_led_wheel(ModelRc::from(self.wheel.clone()));
         octo.set_led_main(ModelRc::from(self.main.clone()));
         octo.set_led_side(ModelRc::from(self.side.clone()));
@@ -122,7 +124,22 @@ impl Columns {
                 take_curve(&mut side, "brightness-", 1),
             );
         }
+        let mut top = Vec::new();
+        if effect == Some(Effect::ColourSwitch) {
+            top = side
+                .extract_if(.., |row| {
+                    row.kind == SOURCE
+                        || row.kind == FOLD
+                        || row.key == "rising"
+                        || row.key == "falling"
+                })
+                .collect();
+            main.reverse();
+            main.append(&mut side);
+            std::mem::swap(&mut main, &mut side);
+        }
         side.extend(moved);
+        splice_props(&self.top, top);
         splice_props(&self.wheel, wheel);
         splice_props(&self.colours, colours);
         splice_props(&self.main, main);
