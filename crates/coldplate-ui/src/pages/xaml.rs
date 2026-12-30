@@ -697,7 +697,7 @@ impl<'a> Reader<'a> {
                 node.fill = self.brush(xml, "Background");
                 node.children = self.children(xml);
             }
-            "Canvas" | "DockPanel" | "WrapPanel" | "UniformGrid" | "Viewbox" | "UserControl"
+            "Canvas" | "DockPanel" | "UniformGrid" | "Viewbox" | "UserControl"
             | "ContentPresenter" | "ScrollViewer" => {
                 if !matches!(name, "Canvas" | "Viewbox" | "UserControl") {
                     self.approximate = true;
@@ -718,6 +718,15 @@ impl<'a> Reader<'a> {
             "StackPanel" => {
                 node.kind = Kind::Stack {
                     sideways: attribute(xml, "Orientation") == Some("Horizontal"),
+                };
+                node.fill = self.brush(xml, "Background");
+                node.children = self.children(xml);
+            }
+            "WrapPanel" => {
+                node.kind = Kind::Wrap {
+                    upright: attribute(xml, "Orientation") == Some("Vertical"),
+                    each_width: attribute(xml, "ItemWidth").and_then(number),
+                    each_height: attribute(xml, "ItemHeight").and_then(number),
                 };
                 node.fill = self.brush(xml, "Background");
                 node.children = self.children(xml);
@@ -749,15 +758,23 @@ impl<'a> Reader<'a> {
                     .unwrap_or(if node.stroke.is_some() { 1.0 } else { 0.0 });
                 node.radius = attribute(xml, "RadiusX").and_then(number).unwrap_or(0.0);
             }
-            "Polygon" | "Polyline" => {
-                let points: Vec<(f32, f32)> = attribute(xml, "Points")
-                    .unwrap_or("")
-                    .split_whitespace()
-                    .filter_map(|pair| {
-                        let (x, y) = pair.split_once(',')?;
-                        Some((number(x)?, number(y)?))
-                    })
-                    .collect();
+            "Polygon" | "Polyline" | "Line" => {
+                let end = |x: &str, y: &str| {
+                    let at = |name: &str| attribute(xml, name).and_then(number).unwrap_or(0.0);
+                    (at(x), at(y))
+                };
+                let points: Vec<(f32, f32)> = if name == "Line" {
+                    vec![end("X1", "Y1"), end("X2", "Y2")]
+                } else {
+                    attribute(xml, "Points")
+                        .unwrap_or("")
+                        .split_whitespace()
+                        .filter_map(|pair| {
+                            let (x, y) = pair.split_once(',')?;
+                            Some((number(x)?, number(y)?))
+                        })
+                        .collect()
+                };
                 let reach = points
                     .iter()
                     .fold((1.0_f32, 1.0_f32), |a, b| (a.0.max(b.0), a.1.max(b.1)));

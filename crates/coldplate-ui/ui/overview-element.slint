@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
-import { Button, DialogKeys, FocusRing, IconButton, ListKeys, SelectableText } from "widgets.slint";
+import { Button, DialogKeys, FocusRing, IconButton, ListKeys, SelectableText, TipLayer } from "widgets.slint";
 import { PropList } from "props.slint";
 import { CodeEditor } from "overview-code.slint";
 import { Pages } from "state.slint";
@@ -186,4 +186,6 @@ export component ElementSettings inherits Rectangle {
             }
         }
     }
+
+    TipLayer { }
 }

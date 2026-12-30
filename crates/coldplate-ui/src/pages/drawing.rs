@@ -1,3 +1,4 @@
+use coldplate_ipc::i18n::tr;
 use serde::{Deserialize, Serialize};
 
 use super::palette::Colour;
@@ -185,6 +186,14 @@ pub enum Kind {
     Stack {
         sideways: bool,
     },
+    Wrap {
+        #[serde(default, skip_serializing_if = "is_default")]
+        upright: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        each_width: Option<f32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        each_height: Option<f32>,
+    },
     Rectangle,
     Ellipse,
     Polygon {
@@ -273,6 +282,15 @@ impl Node {
                 text.size = within(text.size, 1.0, 1000.0, 12.0);
                 if let Some(colour) = &mut text.colour {
                     colour.settle();
+                }
+            }
+            Kind::Wrap {
+                each_width,
+                each_height,
+                ..
+            } => {
+                for size in [each_width, each_height].into_iter().flatten() {
+                    *size = within(*size, 0.0, FAR, 0.0);
                 }
             }
             Kind::Grid { rows, columns } => {
@@ -481,7 +499,68 @@ pub fn text_of(text: &Text, bound: &Bound) -> String {
     out
 }
 
-fn wish(node: &Node, bound: &Bound) -> (f32, f32) {
+struct Wrapped {
+    slots: Vec<Area>,
+    size: (f32, f32),
+}
+
+fn wrapped(node: &Node, bound: &Bound, room: (f32, f32)) -> Wrapped {
+    let Kind::Wrap {
+        upright,
+        each_width,
+        each_height,
+    } = node.kind
+    else {
+        return Wrapped {
+            slots: Vec::new(),
+            size: (0.0, 0.0),
+        };
+    };
+    let turned = |(w, h): (f32, f32)| if upright { (h, w) } else { (w, h) };
+    let most = turned(room).0;
+    let wishes: Vec<(f32, f32)> = node
+        .children
+        .iter()
+        .map(|child| {
+            let (w, h) = outer_wish(
+                child,
+                bound,
+                (each_width.unwrap_or(room.0), each_height.unwrap_or(room.1)),
+            );
+            turned((each_width.unwrap_or(w), each_height.unwrap_or(h)))
+        })
+        .collect();
+    let mut lines: Vec<(usize, f32, f32)> = Vec::new();
+    for &(length, depth) in &wishes {
+        match lines.last_mut() {
+            Some(line) if line.1 + length <= most + 0.01 => {
+                *line = (line.0 + 1, line.1 + length, line.2.max(depth));
+            }
+            _ => lines.push((1, length, depth)),
+        }
+    }
+    let mut slots = Vec::with_capacity(wishes.len());
+    let mut left = wishes.iter();
+    let mut down = 0.0;
+    for &(count, _, depth) in &lines {
+        let mut along = 0.0;
+        for &(length, _) in left.by_ref().take(count) {
+            let (x, y) = turned((along, down));
+            let (w, h) = turned((length, depth));
+            slots.push(Area { x, y, w, h });
+            along += length;
+        }
+        down += depth;
+    }
+    let longest = lines.iter().map(|line| line.1).fold(0.0, f32::max);
+    Wrapped {
+        slots,
+        size: turned((longest, down)),
+    }
+}
+
+fn wish(node: &Node, bound: &Bound, room: (f32, f32)) -> (f32, f32) {
+    let room = (node.width.unwrap_or(room.0), node.height.unwrap_or(room.1));
     let (mut w, mut h) = match &node.kind {
         Kind::Text(text) => {
             let words = text_of(text, bound);
@@ -505,12 +584,22 @@ fn wish(node: &Node, bound: &Bound) -> (f32, f32) {
         Kind::Layer => node
             .children
             .iter()
-            .map(|child| outer_wish(child, bound))
+            .map(|child| outer_wish(child, bound, room))
             .fold((0.0_f32, 0.0_f32), |a, b| (a.0.max(b.0), a.1.max(b.1))),
         Kind::Stack { sideways } => node
             .children
             .iter()
-            .map(|child| outer_wish(child, bound))
+            .map(|child| {
+                outer_wish(
+                    child,
+                    bound,
+                    if *sideways {
+                        (f32::INFINITY, room.1)
+                    } else {
+                        (room.0, f32::INFINITY)
+                    },
+                )
+            })
             .fold((0.0_f32, 0.0_f32), |a, b| {
                 if *sideways {
                     (a.0 + b.0, a.1.max(b.1))
@@ -518,11 +607,12 @@ fn wish(node: &Node, bound: &Bound) -> (f32, f32) {
                     (a.0.max(b.0), a.1 + b.1)
                 }
             }),
+        Kind::Wrap { .. } => wrapped(node, bound, room).size,
         Kind::Grid { rows, columns } => {
             let wishes: Vec<(f32, f32)> = node
                 .children
                 .iter()
-                .map(|child| outer_wish(child, bound))
+                .map(|child| outer_wish(child, bound, grid_room(rows, columns, child, room)))
                 .collect();
             let along = |tracks: &[Track], pick: fn(&Node) -> u16, size: fn(&(f32, f32)) -> f32| {
                 let tracks = if tracks.is_empty() {
@@ -560,8 +650,27 @@ fn wish(node: &Node, bound: &Bound) -> (f32, f32) {
     (w, h)
 }
 
-fn outer_wish(node: &Node, bound: &Bound) -> (f32, f32) {
-    let (w, h) = wish(node, bound);
+fn grid_room(rows: &[Track], columns: &[Track], child: &Node, room: (f32, f32)) -> (f32, f32) {
+    let along = |tracks: &[Track], first: u16, room: f32| match tracks {
+        [] | [Track::Share(_)] => room,
+        _ => match tracks.get(usize::from(first)) {
+            Some(Track::Pixels(pixels)) => *pixels,
+            _ => f32::INFINITY,
+        },
+    };
+    (
+        along(columns, child.column, room.0),
+        along(rows, child.row, room.1),
+    )
+}
+
+fn outer_wish(node: &Node, bound: &Bound, room: (f32, f32)) -> (f32, f32) {
+    let margin = (
+        node.margin[0] + node.margin[2],
+        node.margin[1] + node.margin[3],
+    );
+    let room = ((room.0 - margin.0).max(0.0), (room.1 - margin.1).max(0.0));
+    let (w, h) = wish(node, bound, room);
     (
         w + node.margin[0] + node.margin[2],
         h + node.margin[1] + node.margin[3],
@@ -644,7 +753,7 @@ fn place(node: &Node, room: Area, bound: &Bound, opacity: f32, out: &mut Vec<Pri
         return;
     }
 
-    let wished = wish(node, bound);
+    let wished = wish(node, bound, (room.w, room.h));
     let (x, w) = settle(node.across, node.width, wished.0, room.x, room.w);
     let (y, h) = settle(node.down, node.height, wished.1, room.y, room.h);
     let area = Area { x, y, w, h };
@@ -694,7 +803,15 @@ fn place(node: &Node, room: Area, bound: &Bound, opacity: f32, out: &mut Vec<Pri
             paint(Shape::Rectangle, brush(&node.fill));
             let mut at = 0.0;
             for child in &node.children {
-                let wished = outer_wish(child, bound);
+                let wished = outer_wish(
+                    child,
+                    bound,
+                    if *sideways {
+                        (f32::INFINITY, h)
+                    } else {
+                        (w, f32::INFINITY)
+                    },
+                );
                 let slot = if *sideways {
                     Area {
                         x: x + at,
@@ -714,12 +831,24 @@ fn place(node: &Node, room: Area, bound: &Bound, opacity: f32, out: &mut Vec<Pri
                 place(child, slot, bound, opacity, out);
             }
         }
+        Kind::Wrap { .. } => {
+            paint(Shape::Rectangle, brush(&node.fill));
+            let slots = wrapped(node, bound, (w, h)).slots;
+            for (child, slot) in node.children.iter().zip(slots) {
+                let slot = Area {
+                    x: x + slot.x,
+                    y: y + slot.y,
+                    ..slot
+                };
+                place(child, slot, bound, opacity, out);
+            }
+        }
         Kind::Grid { rows, columns } => {
             paint(Shape::Rectangle, brush(&node.fill));
             let wishes: Vec<(f32, f32)> = node
                 .children
                 .iter()
-                .map(|child| outer_wish(child, bound))
+                .map(|child| outer_wish(child, bound, grid_room(rows, columns, child, (w, h))))
                 .collect();
             let wished_in = |pick: fn(&Node) -> u16, size: fn(&(f32, f32)) -> f32, index: usize| {
                 node.children
@@ -754,6 +883,51 @@ fn place(node: &Node, room: Area, bound: &Bound, opacity: f32, out: &mut Vec<Pri
             }
         }
     }
+}
+
+pub fn leave_out_pictures(node: &mut Node, known: &[String]) -> bool {
+    let mut left_out = false;
+    if let Kind::Image { path } = &mut node.kind
+        && !known.contains(path)
+    {
+        path.clear();
+        left_out = true;
+    }
+    for child in &mut node.children {
+        left_out |= leave_out_pictures(child, known);
+    }
+    left_out
+}
+
+pub fn unshown_picture(prim: &Prim) -> Vec<Prim> {
+    const SIZE: f32 = 11.0;
+    const ROOM: (f32, f32) = (110.0, 70.0);
+    const WORDS: f32 = 34.0;
+    if prim.w < ROOM.0 || prim.h < ROOM.1 {
+        return vec![prim.clone()];
+    }
+    let picture = Prim {
+        h: prim.h - WORDS,
+        ..prim.clone()
+    };
+    let words = Prim {
+        y: prim.y + prim.h - WORDS,
+        h: WORDS,
+        shape: Shape::Text {
+            // i18n: stands in the place of a picture that XAML code asks for
+            text: tr("Pictures in code are not shown"),
+            size: SIZE,
+            bold: false,
+            wrap: true,
+            across: Align::Centre,
+            down: Align::Start,
+            turns: 0,
+            face: Face::default(),
+        },
+        motion: Motion::Still,
+        ..prim.clone()
+    };
+    vec![picture, words]
 }
 
 fn place_text(
