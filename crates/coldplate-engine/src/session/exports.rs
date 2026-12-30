@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
-use std::io::{self, Write as _};
+use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
@@ -13,7 +13,7 @@ use crate::events::EventLog;
 use crate::storage::{self, Queue};
 use crate::threads;
 
-/// How long the first CSV file of an export waits for sensors whose device is still missing.
+/// How long the first write of an export waits for sensors that are still missing.
 const HEADING_WAIT: u64 = 10;
 
 /// The names and units of the sensors that are there.
@@ -112,7 +112,7 @@ enum Job {
 
 enum Outcome {
     Written,
-    /// Nothing was written, because the names for a new file are not all known yet.
+    /// Nothing was written yet, because a sensor is still missing.
     Waiting,
     Flushed(Instant),
 }
@@ -167,6 +167,7 @@ enum Submission {
 struct Entry {
     target: Arc<Target>,
     since: u64,
+    written: bool,
     last: Option<u64>,
     problem: Option<String>,
     skipped: usize,
@@ -275,6 +276,7 @@ impl Automatic {
                 Entry {
                     target,
                     since: time,
+                    written: false,
                     last: None,
                     problem: None,
                     skipped: 0,
@@ -290,9 +292,10 @@ impl Automatic {
             return None;
         }
         entry.last = Some(time);
-        let waits = time
-            .checked_sub(entry.since)
-            .is_some_and(|passed| passed < HEADING_WAIT);
+        let waits = !entry.written
+            && time
+                .checked_sub(entry.since)
+                .is_some_and(|passed| passed < HEADING_WAIT);
         Some((Arc::clone(&entry.target), waits))
     }
 
@@ -389,7 +392,10 @@ impl Automatic {
                                 entry.last = None;
                                 false
                             }
-                            Ok(_) => entry.written(sequence, events),
+                            Ok(_) => {
+                                entry.written = true;
+                                entry.written(sequence, events)
+                            }
                             Err(error) => entry.failed(error, events),
                         };
                     } else if let Err(error) = result {
@@ -560,6 +566,15 @@ fn fields(cells: &[String], rows: &[Row]) -> Option<Vec<Option<f64>>> {
         .collect()
 }
 
+/// Whether an export wrote CSV rows to this file before its type changed. A file that cannot be
+/// read is replaced as ever, and a pipe is not opened, because that could stop all exports.
+fn holds_csv(path: &Path) -> bool {
+    let mut start = Vec::new();
+    fs::metadata(path).is_ok_and(|file| file.is_file())
+        && fs::File::open(path).is_ok_and(|file| file.take(5).read_to_end(&mut start).is_ok())
+        && matches!(start.as_slice(), b"time," | b"time\n")
+}
+
 fn free_name(path: &Path, time: u64) -> PathBuf {
     (1u32..)
         .map(|n| {
@@ -595,6 +610,15 @@ impl Target {
         } else {
             crate::portal::outside(path)
         };
+        if self.format != ExportFormat::Csv {
+            let missing = |row: &Row| row.value.is_none() || row.column.text().is_none();
+            if waits && rows.iter().any(missing) {
+                return Ok(Outcome::Waiting);
+            }
+            if holds_csv(&path) {
+                fs::rename(&path, free_name(&path, time))?;
+            }
+        }
         let quoted = |field: &str| {
             if field.contains([',', '"', '\n']) {
                 format!("\"{}\"", field.replace('"', "\"\""))

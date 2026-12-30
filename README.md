@@ -95,7 +95,7 @@ chmod +x Coldplate-0.11.1-x86_64.AppImage && ./Coldplate-0.11.1-x86_64.AppImage
 flatpak install --user Coldplate-0.11.1.flatpak
 ```
 
-Allow access to the device once (asks for your password):
+Run this once to set up device access (password needed):
 
 ```sh
 ./Coldplate-0.11.1-x86_64.AppImage --install-udev-rule

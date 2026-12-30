@@ -3,6 +3,7 @@ import fcntl
 import fnmatch
 import hashlib
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -13,10 +14,12 @@ from tempfile import NamedTemporaryFile
 import cargo_cache
 
 KIB_PER_GIB = 1024 * 1024
-WINDOW = {"coldplate-ui", "coldplate-views"}
+WINDOW = {"coldplate-ui", "coldplate-views", "coldplate-view-parts"}
 WINDOW_GIB = 13
+PARTS_GIB = 8
 OTHER_GIB = 4
 RESERVE_GIB = 2
+HEAD_START = 3
 NO_BUILD = {"--list", "about", "deny", "fetch", "metadata", "tree", "update"}
 SMALL = NO_BUILD | {"fuzz"}
 CHECKED = {"b", "build", "c", "check", "clippy"}
@@ -147,7 +150,9 @@ def compiles_window(command, live=False):
         patterns = [name.rpartition("#")[2].partition("@")[0] for name in chosen]
         return any(fnmatch.fnmatch(name, pattern) for name in WINDOW for pattern in patterns)
     kept = {name for name in WINDOW if not any(fnmatch.fnmatch(name, pattern) for pattern in left_out)}
-    # Workspace tests still compile the views for their integration tests.
+    # Only the views facade has integration tests. The parts library has no test or bench.
+    if rest[:1] in (["test"], ["t"], ["bench"]) and not {"--lib", "--all-targets"} & set(rest):
+        kept.discard("coldplate-view-parts")
     if rest[:1] == ["bench"]:
         kept.discard("coldplate-views")
     return bool(kept)
@@ -168,6 +173,17 @@ def memory_pressure(path=Path("/proc/pressure/memory")):
     return False
 
 
+def in_parts(command):
+    # Debug builds compile the window in two parts, all others in one.
+    # An unknown command, such as install, can be a release build.
+    rest = split_cargo(command)[1]
+    words = rest[:rest.index("--")] if "--" in rest else rest
+    if not words or words[0] not in CHECKED | {"t", "test", "r", "run"}:
+        return False
+    return not any(word.partition("=")[0] in ("--release", "--profile")
+                   or re.match(r"-[vqh]*r", word) for word in words)
+
+
 def build_kind(command, window):
     if command[0] == "podman":
         return "appimage"
@@ -179,7 +195,7 @@ def build_kind(command, window):
     verb = args[0] if args else "build"
     verb = {"t": "test", "c": "check"}.get(verb, verb)
     action = verb if verb in ("test", "clippy", "check", "fuzz", "bench") else "build"
-    return ("window-" if window else "other-") + action
+    return ("other-" if not window else "parts-" if in_parts(command) else "window-") + action
 
 
 def peaks(path):
@@ -190,14 +206,18 @@ def peaks(path):
         return []
 
 
-def estimate(path, window):
+def estimate(path, alone=False):
     if "COLDPLATE_CARGO_BUILD_GIB" in os.environ:
         return setting("COLDPLATE_CARGO_BUILD_GIB", 0, 1) * KIB_PER_GIB
     # Cached runs can be tiny. Keep a cold-build floor and give the largest
-    # recent sample 25% headroom, rounded up to a whole GiB.
-    peak = max(peaks(path), default=0)
+    # recent sample 25% headroom, rounded up to a whole GiB. A build that
+    # would run alone goes without the headroom: one large peak must not
+    # keep every later build waiting on an idle computer.
+    kind = path.name.removeprefix("peaks-").partition("-")[0]
+    floor = {"parts": PARTS_GIB, "other": OTHER_GIB, "preview": OTHER_GIB}.get(kind, WINDOW_GIB)
+    peak = max(peaks(path), default=0) * (4 if alone else 5)
     unit = 4 * KIB_PER_GIB
-    return max(WINDOW_GIB if window else OTHER_GIB, (5 * peak + unit - 1) // unit) * KIB_PER_GIB
+    return max(floor, (peak + unit - 1) // unit) * KIB_PER_GIB
 
 
 def remember(path, peak):
@@ -467,7 +487,7 @@ def take_cargo_slot(directory, command, window):
     # Keep the old three-integer ticket format for worktrees sharing this queue.
     maximum = setting("COLDPLATE_CARGO_MAX_SLOTS", sys.maxsize, 1)
     history = directory / ("peaks-" + build_kind(command, window))
-    start = next_report = time.monotonic()
+    start = next_report = blocked = time.monotonic()
     ticket = None
     while True:
         sampled_at = time.time_ns()
@@ -477,30 +497,41 @@ def take_cargo_slot(directory, command, window):
         if not before or not after:
             raise ValueError("no CPU samples in /proc/stat")
         idle = idle_cpus(before, after)
-        cost = estimate(history, window)
+        cost = estimate(history)
         used = 0
         available, total = memory()
-        if reserve + cost > total:
+        if reserve + estimate(history, alone=True) > total:
             raise ValueError("build and reserve exceed RAM. Check the build estimate or COLDPLATE_CARGO_BUILD_GIB")
         pressure = False
 
         def admit(held, ahead, recent):
-            nonlocal used, available, pressure
+            nonlocal used, available, pressure, yielding
             # Recheck RAM under the admission lock. Never credit swap, unrelated
             # compilers or more than the reservation of the tree doing the work.
             used = compiler_memory(directory) if held else 0
             available, _ = memory()
             pressure = memory_pressure()
-            if pressure or estimate(history, window) > cost:
+            if pressure or estimate(history) > cost:
                 return False
             # A burst of requests can see the same idle CPUs. Account for
             # launches since the sample began, until we get a fresh reading.
             free = idle - recent * min(len(cpus), 2)
             room = available - max(0, sum(held) - used)
-            return fits(room, free, len(cpus), reserve, cost) and delays_nobody(room, reserve, cost, held, ahead)
+            needed = cost if held else estimate(history, alone=True)
+            if not (fits(room, free, len(cpus), reserve, needed)
+                    and delays_nobody(room, reserve, cost, held, ahead)):
+                return False
+            # Tickets carry the cost beside other builds. On an idle computer
+            # a request ahead may need less. Once this one could start, let
+            # those ahead try first.
+            yielding = bool(not held and ahead) and time.monotonic() - blocked < HEAD_START
+            return not yielding
 
+        yielding = False
         slot, held, ahead = try_slot(directory, cost, maximum, admit, ticket, sampled_at=sampled_at)
         now = time.monotonic()
+        if not yielding:
+            blocked = now
         if slot is not None:
             if now - start >= 1 or os.environ.get("COLDPLATE_CARGO_TIMING") == "1":
                 print(f"tools/dev: waited {now - start:.1f}s for a Cargo slot", file=sys.stderr)
@@ -649,9 +680,9 @@ def package_test(directory):
                 raise SystemExit("combined compiler peaks from different checks in one worktree")
         if run_package(directory, ["flatpak-builder"]) != 7 or running():
             raise SystemExit("lost the package failure or kept its reservation")
-        if estimate(directory / "peaks-flatpak", True) != 15 * KIB_PER_GIB or running_trees(directory):
+        if estimate(directory / "peaks-flatpak") != 15 * KIB_PER_GIB or running_trees(directory):
             raise SystemExit("lost the package peak or kept its compiler credit")
-        if estimate(directory / "peaks-appimage", True) != 13 * KIB_PER_GIB:
+        if estimate(directory / "peaks-appimage") != 13 * KIB_PER_GIB:
             raise SystemExit("mixed different package histories")
 
 
@@ -672,10 +703,10 @@ def adaptive_test(directory):
         command = ["cargo", "check", "-p", "coldplate-engine"]
         history = directory / "peaks-other-check"
         history.write_text("bad sample")
-        if estimate(history, False) != 4 * KIB_PER_GIB:
+        if estimate(history) != 4 * KIB_PER_GIB:
             raise SystemExit("invalid history changed the default")
         remember(history, 5 * KIB_PER_GIB)
-        if estimate(history, False) != 7 * KIB_PER_GIB:
+        if estimate(history) != 7 * KIB_PER_GIB:
             raise SystemExit("lost the margin over the observed peak")
         # A developer can still run a small test while an earlier check
         # waits for a larger estimate learned from a completed build.
@@ -685,8 +716,64 @@ def adaptive_test(directory):
                 raise SystemExit("a stale estimate blocked a smaller job")
         for _ in range(8):
             remember(history, KIB_PER_GIB)
-        if len(peaks(history)) != 8 or estimate(history, False) != 4 * KIB_PER_GIB:
+        if len(peaks(history)) != 8 or estimate(history) != 4 * KIB_PER_GIB:
             raise SystemExit("old peaks never expire or small runs lowered the floor")
+        # The release window once needed 14 GiB. Its next build may start on an
+        # idle computer with 16 GiB, but beside another build it needs 20.
+        # Neither changes what a debug build in two parts asks for.
+        parts = ["cargo", "check", "-p", "coldplate-ui"]
+        release = ["cargo", "build", "--release", "-p", "coldplate-ui"]
+        remember(directory / "peaks-window-build", 14 * KIB_PER_GIB)
+        for line, room, small, expected in [(release, 16, 0, True), (release, 15.9, 0, False),
+                                            (release, 19.9, 1, False), (release, 20, 1, True),
+                                            (parts, 9.9, 1, False), (parts, 10, 1, True)]:
+            with (ExitStack() as other,
+                  patch.dict(globals(), {"memory": lambda: (int((room + small) * KIB_PER_GIB), 32 * KIB_PER_GIB),
+                                         "memory_pressure": lambda: False, "is_fresh": lambda cmd: False}),
+                  patch(__name__ + ".idle_cpus", return_value=10),
+                  patch.object(time, "sleep", side_effect=[None, InterruptedError])):
+                for _ in range(small):
+                    os.utime(other.enter_context(try_slot(directory, KIB_PER_GIB, 6, lambda *_: True)[0]).name, (1, 1))
+                try:
+                    started = other.enter_context(take_cargo_slot(directory, line, True)) is not None
+                except InterruptedError:
+                    started = False
+            if started != expected:
+                raise SystemExit(f"wrong start for {line} with {room} GiB and {small} running")
+        # Two people wait for the same release build. The first goes first,
+        # also after a delay, but can't hold up the second if it doesn't
+        # start. A computer with 18 GiB in all can still build alone.
+        delays = {"none": {}, "pressure": {"memory_pressure": lambda: clock[0] < 9},
+                  "low RAM": {"memory": lambda: ((15 if clock[0] < 9 else 16) * KIB_PER_GIB, 18 * KIB_PER_GIB)},
+                  "a limit": {}}
+        for why, readings in delays.items():
+            for end, expected in ((2, False), (4, True)) if why == "none" else ((10, False), (14, True)):
+                clock = [0]
+                with ExitStack() as other:
+                    other.enter_context(join_queue(directory, 18 * KIB_PER_GIB, 2 * KIB_PER_GIB, 16))
+                    if why == "a limit":
+                        running = try_slot(directory, KIB_PER_GIB, 6, lambda *_: True)[0]
+                        other.callback(running.close)
+
+                    def rest(seconds, end=end):
+                        clock[0] += 1 if seconds > 0.5 else 0
+                        if why == "a limit" and clock[0] == 9:
+                            running.close()
+                        if clock[0] > end:
+                            raise InterruptedError
+
+                    other.enter_context(patch.dict(os.environ, {"COLDPLATE_CARGO_MAX_SLOTS": "1"} if why == "a limit" else {}))
+                    other.enter_context(patch.dict(globals(), {
+                        "memory": lambda: (16 * KIB_PER_GIB, 18 * KIB_PER_GIB), "memory_pressure": lambda: False,
+                        "is_fresh": lambda cmd: False, "idle_cpus": lambda before, after: 10, **readings}))
+                    other.enter_context(patch.object(time, "sleep", rest))
+                    other.enter_context(patch.object(time, "monotonic", lambda: clock[0]))
+                    try:
+                        started = other.enter_context(take_cargo_slot(directory, release, True)) is not None
+                    except InterruptedError:
+                        started = False
+                if started != expected:
+                    raise SystemExit(f"wrong turn after {end} s behind a request that may start alone, delay: {why}")
         for _ in range(6):
             held = stack.enter_context(try_slot(directory, 4 * KIB_PER_GIB, 6, lambda *_: True)[0])
             os.utime(held.name, (1, 1))
@@ -741,6 +828,9 @@ def self_test():
         ("cargo test --workspace --exclude coldplate-ui", True),
         ("cargo +1.95 t --all --exclude=coldplate-ui --no-run", True),
         ("cargo test --workspace --exclude coldplate-ui --exclude coldplate-views", False),
+        ("cargo t --workspace --exclude coldplate-ui --exclude coldplate-views", False),
+        ("cargo build --workspace --exclude coldplate-ui --exclude coldplate-views", True),
+        ("cargo check -p coldplate-view-parts", True),
         ("cargo test -p coldplate-engine", False),
         ("cargo build --workspace --exclude coldplate-ui", True),
         ("cargo build -p coldplate-*", True),
@@ -748,6 +838,21 @@ def self_test():
     ]:
         if compiles_window(line.split()) != expected:
             raise SystemExit(f"wrong cost for {line}")
+    for line, expected in [
+        ("cargo build --locked --offline -p coldplate-ui", "parts-build"),
+        ("cargo clippy --workspace --all-targets --locked -- -D warnings", "parts-clippy"),
+        ("cargo +1.95 check --workspace --release", "window-check"),
+        ("cargo build -vr", "window-build"),
+        ("cargo build -rj2", "window-build"),
+        ("cargo install --path crates/coldplate-ui --locked", "window-build"),
+        ("cargo run -p coldplate-ui", "parts-build"),
+        ("cargo test --profile=release", "window-test"),
+        ("cargo test --workspace -- -r", "parts-test"),
+        ("cargo bench", "window-bench"),
+        ("podman run", "appimage"),
+    ]:
+        if build_kind(line.split(), True) != expected:
+            raise SystemExit(f"wrong kind of build for {line}")
     if compiles_window(["cargo", "build", "-p", "coldplate-ui"], live=True):
         raise SystemExit("counted a live preview build as a build of the window")
     if fresh_check(["cargo", "build"]) != [*ASIDE, "cargo", "build", "--frozen"]:
@@ -848,11 +953,12 @@ def main():
         if len(sys.argv) < 4:
             sys.exit("usage: cargo-slots.py --package DIRECTORY COMMAND [ARG ...]")
         sys.exit(run_package(Path(sys.argv[2]), sys.argv[3:]))
-    if len(sys.argv) == 4 and sys.argv[1] in ("--save-deps", "--seed", "--seed-live"):
+    if len(sys.argv) == 4 and sys.argv[1] in ("--save-deps", "--save-live-deps", "--seed", "--seed-live"):
         root, cache = map(Path, sys.argv[2:])
-        if sys.argv[1] == "--save-deps":
+        if sys.argv[1] in ("--save-deps", "--save-live-deps"):
             try:
-                print(f"tools/dev: saved {cargo_cache.publish(root, cache)} dependencies", file=sys.stderr)
+                count = cargo_cache.publish(root, cache, live=sys.argv[1] == "--save-live-deps")
+                print(f"tools/dev: saved {count} dependencies", file=sys.stderr)
             except ValueError as error:
                 sys.exit(f"tools/dev: {error}")
         else:

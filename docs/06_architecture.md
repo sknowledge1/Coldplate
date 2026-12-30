@@ -1,9 +1,8 @@
 # How Coldplate is put together
 
-The service `coldplated` owns the devices. The window `coldplate`, the web
-page and Home Assistant send it requests. `coldplatectl` also reads devices
-directly, and writes directly where no service is needed. This page holds
-the rules that no single source file shows.
+The window `coldplate`, web page and Home Assistant reach devices through
+the service `coldplated`. `coldplatectl` can also read devices directly and write
+where no service is needed.
 
 ## Which part does what
 
@@ -14,7 +13,7 @@ the rules that no single source file shows.
 | `coldplate-ipc` | Shared by service and clients: messages, value IDs, automation blocks, edit checks, folders, settings files |
 | `coldplate-engine` | The service |
 | `coldplate-ui` | The window: pages in `ui/`, behaviour in `src/controller/`, made-up devices in `src/demo/` |
-| `coldplate-views` | Compiles the `.slint` files alone. Nothing to edit. |
+| `coldplate-view-parts`, `coldplate-views` | Compile one generated window in two parts for full debug builds. Preview and release builds stay together. |
 | `coldplate-i18n` | Looks up the texts in `lang/` |
 | `coldplatectl` | The command line |
 
