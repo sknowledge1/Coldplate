@@ -85,7 +85,7 @@ Untested on fans and pumps.
 | Memory | Samples while S is positive and, except for lasting memory, on the first second. |
 
 A restart clears averages. Imported sensors start switched off: check
-every source, IDs differ elsewhere.
+every source.
 XML files of the Windows software lose what they cannot hold: °F and K can arrive
 as °C and other flow units as l/h with the number unchanged, unsupported blocks
 give no value, unreadable settings take defaults, a time of zero becomes 1.
@@ -134,8 +134,7 @@ active one.
 loaded a device profile, the OCTO keeps those settings, even if the water gets
 warmer. Give the default profile one that loads your usual settings.
 
-**New rules count at once** if switching is on. **Time of day** starts as
-all day.
+**New rules count at once** if switching is on.
 
 | Condition | Boundary |
 |---|---|
@@ -168,9 +167,8 @@ copies. Changing the server or user name removes the password: enter it again.
   it, automatic login is limited to loopback. Choose TLS or required STARTTLS to
   enforce protection. **Not protected** can expose credentials.
 - MQTT is 3.1.1 at QoS 0, one connection per send. Enable TLS (normally 8883,
-  otherwise 1883). Retained messages can outlive the sender:
-  let the receiver check for missed
-  periodic messages.
+  otherwise 1883). Retained messages can outlive the sender: let the receiver
+  check for missed periodic messages.
 - MQTT JSON holds `Id`, `Topic`, `Title`, `Message` and `Data`, with `Name`, `Id`,
   `Unit` and `Value` per source. In action text `{name}` gives the action and
   `{value}` its output. Missing sources appear as `- - -` in mail and `"NaN"` in
