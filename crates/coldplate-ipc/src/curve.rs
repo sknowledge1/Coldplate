@@ -73,13 +73,7 @@ fn spaced(from: i32, step: i32, low: i32, high: i32, shape: i32) -> ([(i32, i32)
     (points, from + step * 3 / 2)
 }
 
-pub fn made(
-    from: i32,
-    to: i32,
-    low: i32,
-    high: i32,
-    shape: i32,
-) -> Result<([(i32, i32); POINTS], i32), String> {
+fn check(from: i32, to: i32, low: i32, high: i32, shape: i32) -> Result<(), String> {
     let temperatures = LOWEST..=HIGHEST;
     if !temperatures.contains(&from) || !temperatures.contains(&to) {
         return Err(tr("Choose curve temperatures from −20 to 110 °C."));
@@ -95,7 +89,35 @@ pub fn made(
     if !SHAPES.contains(&shape) {
         return Err(tr("Choose a curve shape from −30 to 30."));
     }
+    Ok(())
+}
+
+pub fn made(
+    from: i32,
+    to: i32,
+    low: i32,
+    high: i32,
+    shape: i32,
+) -> Result<([(i32, i32); POINTS], i32), String> {
+    check(from, to, low, high, shape)?;
     Ok(spaced(from, step_below_highest(from, to), low, high, shape))
+}
+
+pub fn made_to_the_hundredth(
+    from: i32,
+    to: i32,
+    low: i32,
+    high: i32,
+    shape: i32,
+) -> Result<([(i32, i32); POINTS], i32), String> {
+    check(from, to, low, high, shape)?;
+    Ok(counted(
+        from,
+        step_below_highest(from, to),
+        low,
+        high,
+        shape,
+    ))
 }
 
 pub fn made_shape(curve: &[(i32, i32)]) -> Option<i32> {
@@ -107,7 +129,7 @@ pub fn made_shape(curve: &[(i32, i32)]) -> Option<i32> {
     shapes.sort_by_key(|shape| shape.abs());
     shapes.into_iter().find(|&shape| {
         spaced(first.0, step, first.1, last.1, shape).0 == curve
-            || (first.0..=first.0 + 1).any(|from| {
+            || (first.0 - 1..=first.0 + 1).any(|from| {
                 (last.1..=last.1 + 1)
                     .any(|high| counted(from, whole_step, first.1, high, shape).0 == curve)
             })
@@ -350,6 +372,32 @@ mod tests {
             assert_eq!(powers(&curve), percents, "{case}");
             assert_eq!(startup, start, "{case}");
         }
+    }
+
+    #[test]
+    fn a_checked_curve_differs_from_the_automatic_one_only_to_stay_within_the_highest() {
+        let (curve, _) = made_to_the_hundredth(2500, 4500, 2000, 10_000, 0).unwrap();
+        assert_eq!(
+            temperatures(&curve),
+            [
+                2500, 2630, 2760, 2890, 3020, 3150, 3279, 3410, 3540, 3670, 3800, 3929, 4060, 4190,
+                4320, 4450
+            ]
+        );
+        let (_, startup) = made_to_the_hundredth(2000, 4500, 2000, 10_000, 0).unwrap();
+        assert_eq!(startup, 2254);
+        for from in (LOWEST..=HIGHEST - 100).step_by(70) {
+            for to in (from + 100..=HIGHEST).step_by(130) {
+                let made = made_to_the_hundredth(from, to, 2100, 9000, 12).unwrap();
+                let automatic = automatic(from, to, 2100, 9000, 12);
+                if automatic.0[POINTS - 1].0 <= HIGHEST {
+                    assert_eq!(made, automatic, "{from} {to}");
+                }
+                assert!(made.0[POINTS - 1].0 <= HIGHEST, "{from} {to}");
+                assert_eq!(shape(&made.0), 12, "{from} {to}");
+            }
+        }
+        assert!(made_to_the_hundredth(2500, 2599, 0, 10_000, 0).is_err());
     }
 
     #[test]
