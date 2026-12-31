@@ -171,9 +171,10 @@ apply XML or use it for undo.**
 ## Saving
 
 Coldplate's writes are untested on hardware. It sends the whole report with
-unedited bytes preserved, compares every byte on read-back, then after 3.8 s
-sends feature `02 00 00 00 02 00 00 00 00 34 C6`, the form open-aqua and
-aquacontrol send. **Persistence remains unproven:**
+unedited bytes preserved, compares every byte on read-back, then 3.8 s after
+the last change sends feature `02 00 00 00 02 00 00 00 00 34 C6`, as open-aqua
+and aquacontrol do. Names get none, as in the Windows software on a simulated
+QUADRO. **Persistence remains unproven:**
 
 - **1028:** leoratte output save, power loss untested
 - **1033:** aquacontrol feature save survived a power cut (starts 220 → 221). LEDs waited for the save despite correct read-back.
@@ -185,15 +186,13 @@ below 20%, or disabling hold minimum, needs confirmation of every affected
 output, followers included (`--force` in `coldplatectl`). Check the settings a
 mode change activates and the users of calibrated inputs, also on restore.
 
-The [service](../06_architecture.md) writes only what was reviewed, for the
-same serial, firmware, profile and start. Settings and names are reviewed and
-undone separately, and writing either clears every client's reviews. Undo is
-offered only while the QUADRO still shows the state last written. RGBpx
-changes one slot at a time.
+The [service](../06_architecture.md) writes only to the serial, firmware,
+profile and state a change was made for. Settings changed before one save
+share its undo, offered only while the QUADRO shows the state last written. RGBpx changes one slot at a time.
 
 - **JSON restore** needs the same device, firmware and profile. It leaves names and address alone, and RGBpx needs matching layouts.
 - **Raw restore** keeps the address unless `--file-address`, which allows no other change. Unknown differences need `--unknown-bytes` or a [matching dump](../01_user-guide.md).
-- **Automatic curves** use the [OCTO generator](octo-protocol.md#automatic-curves), step rounded down to 0.01 K where the last point would pass 110 °C. Those recorded on a simulated QUADRO, none past 110 °C, match. Restart behaviour is unverified.
+- **Automatic curves** use the [OCTO generator](octo-protocol.md#automatic-curves), step rounded down to 0.01 K where the last point would pass 110 °C. Those recorded on a simulated QUADRO, none past 110 °C, match. Restart is unverified.
 
 ## Software sensor packet `0x04`
 

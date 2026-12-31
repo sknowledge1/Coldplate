@@ -69,8 +69,8 @@ impl<T, K: Ord> Reviews<T, K> {
         self.take(client, kind).filter(|(query, _)| *query == read)
     }
 
-    pub fn clear(&mut self) {
-        self.clients.clear();
+    pub fn clear(&mut self, kind: &K) {
+        self.clients.retain(|(_, reviewed), _| reviewed != kind);
     }
 
     pub fn left(&mut self, client: u64) {
@@ -121,7 +121,7 @@ impl<T, W> Request<'_, T, W> {
         let connection = self.reviews.connection();
         let worker = start(self.found, connection.clone())?;
         if self.operation == Operation::Write {
-            self.reviews.clear();
+            self.reviews.clear(&());
         }
         self.entry.insert(Job {
             clients: BTreeMap::from([(self.client, self.query)]),
