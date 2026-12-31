@@ -12,6 +12,10 @@ lack a reading.
 
 Only the tick saves these settings.
 
+As data sources, an output action reads what its graph gave the second before, a
+hotkey 1 for two seconds after a press, else 0. Switched off, both are missing. Only
+a virtual sensor can pass them to a software sensor or an override.
+
 ### Choosing a fallback value
 
 **A data source starts at its fallback**, normally 100. When a reading
@@ -37,20 +41,20 @@ missing virtual sensor applies its own fallback.
 | Output action | No run, even for an alert |
 | Profile comparison | The condition fails. |
 
-Deleting an input value, virtual sensor or global profile asks if an OCTO
-pump or a warning, error, shutdown, restart or sleep action needs it. For a
-profile, also rules, hotkeys and output actions.
+Deleting an input value, virtual sensor, output action, hotkey or global
+profile asks if an OCTO pump or a warning, error, shutdown, restart or sleep
+action needs it. For a profile, also rules, hotkeys and output actions.
 
 **Highest or lowest value:** wire the reading and a **Lasting memory** block to
 **Maximum** or **Minimum**, that to A of the block, and set its S to 1. Choose
-**No value**, or a fallback of 100 can stay as the record.
+**No value**, or a fallback of 100 can stay as record.
 
 ### Testing a data source
 
 **Tests are live.** Every action and controller downstream sees the test value,
 including shutdown actions. Only its timer ends a test, not closing the window.
 
-### Examples of failure modes
+### How it can fail
 
 Untested on fans and pumps.
 
@@ -81,10 +85,10 @@ Untested on fans and pumps.
 | Memory | Samples while S is positive and, except for lasting memory, on the first second. |
 
 A restart clears averages. Imported sensors start switched off: check
-every source, as IDs differ between computers.
+every source.
 XML files of the Windows software lose what they cannot hold: °F and K can arrive
 as °C and other flow units as l/h with the number unchanged, unsupported blocks
-give no value, unreadable settings take defaults, and a time of zero becomes 1.
+give no value, unreadable settings take defaults, a time of zero becomes 1.
 
 ## Output actions
 
@@ -100,9 +104,8 @@ only note their message there, with **Note each run** on.
 
 The alert delay under **Service** (15 s, 0–600) starts with the first automation
 cycle and again on waking. Messages, notifications, sounds, log actions, e-mail,
-MQTT, shutdown and restart wait for it. Profile and input changes, overrides,
-profile recovery, commands and systemd units can act at once. **Commands and
-units bypass the shutdown count and alert delay.**
+MQTT and computer actions wait for it. All others can act at once. **Commands
+and units bypass the shutdown count too.**
 
 ### Shutdown and restart
 
@@ -115,7 +118,7 @@ service start, switch on maintenance mode.
 
 Existing fan overrides can still follow input values. Virtual sensors keep their
 last value on pages, but devices stop receiving them. A positive output action
-can run as soon as it is switched on again.
+can run once it is back on.
 
 **Maintenance mode** pauses input values, virtual sensors, output actions, global
 profiles and hotkeys. Check fallback power before using it.
@@ -129,10 +132,9 @@ active one.
 
 **A default profile without a device action writes nothing.** After a rule that
 loaded a device profile, the OCTO keeps those settings, even if the water gets
-warmer. Give the default profile an action that loads your usual device profile.
+warmer. Give the default profile one that loads your usual settings.
 
-**New rules count at once** if switching is on. **Time of day** starts as
-all day.
+**New rules count at once** if switching is on.
 
 | Condition | Boundary |
 |---|---|
@@ -148,7 +150,7 @@ It Again**. An unconfirmed write never retries on reconnect.
 
 ## Hotkeys
 
-After adding a hotkey or changing its keys, choose **Ask the Desktop for These
+After adding a hotkey or changing keys, choose **Ask the Desktop for These
 Keys**. The desktop can keep old keys, which do nothing. For a command,
 type your own name: one made from keys changes with them.
 A press tries every action in order, a second repeats those that worked. A
@@ -161,12 +163,12 @@ Passwords are stored in clear text in `accounts.json`. Protect backups and synce
 copies. Changing the server or user name removes the password: enter it again.
 
 - **Tests really send.** MQTT tests go to `coldplate/test`.
-- Automatic mail uses TLS on port 465 and STARTTLS elsewhere if offered. Without
+- Automatic mail uses TLS on port 465, elsewhere STARTTLS if offered. Without
   it, automatic login is limited to loopback. Choose TLS or required STARTTLS to
   enforce protection. **Not protected** can expose credentials.
 - MQTT is 3.1.1 at QoS 0, one connection per send. Enable TLS (normally 8883,
-  otherwise 1883). Retained messages can outlive the sender. To detect service
-  loss, let the receiver check for missed periodic messages.
+  otherwise 1883). Retained messages can outlive the sender: let the receiver
+  check for missed periodic messages.
 - MQTT JSON holds `Id`, `Topic`, `Title`, `Message` and `Data`, with `Name`, `Id`,
   `Unit` and `Value` per source. In action text `{name}` gives the action and
   `{value}` its output. Missing sources appear as `- - -` in mail and `"NaN"` in
@@ -175,8 +177,8 @@ copies. Changing the server or user name removes the password: enter it again.
 ## Overview pages
 
 **There is no undo.** Export a page before deleting or replacing it.
-**Import Page replaces** the page, **Import Items** adds. Virtual sensor and
-input IDs can differ elsewhere: check each source.
+**Import Page replaces** the page, **Import Items** adds. Source IDs
+can differ elsewhere: check each.
 
 - Shift+arrow resizes, Enter opens settings, Shift+F10 the menu, Ctrl+D
   duplicates, Delete removes without asking. Outside the selection, arrows and

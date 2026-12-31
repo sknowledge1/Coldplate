@@ -1952,6 +1952,7 @@ fn automation() -> Automation {
             ),
         }],
         actions: vec![OutputAction {
+            id: "warm-water".into(),
             name: "Water is warm".into(),
             active: true,
             graph: graph_of(

@@ -197,6 +197,7 @@ fn neither_a_removed_profile_nor_a_direct_hotkey_writes_on_connect() {
         .handle(Request::RemoveGlobalProfile { profile: 5 }, None, f.start);
     assert_eq!(removed.reply, [Event::Done]);
     f.session.config.play.hotkeys.push(Hotkey {
+        reading: String::new(),
         id: "test".into(),
         name: "Test".into(),
         keys: String::new(),
@@ -215,6 +216,14 @@ fn neither_a_removed_profile_nor_a_direct_hotkey_writes_on_connect() {
     assert!(f.port.log.is_empty());
 }
 
+fn hotkeys_without_readings(f: &Fixture) -> Vec<Hotkey> {
+    let mut hotkeys = f.session.config.play.hotkeys.clone();
+    for hotkey in &mut hotkeys {
+        hotkey.reading.clear();
+    }
+    hotkeys
+}
+
 #[test]
 fn a_hotkey_keeps_or_drops_a_direct_device_action_but_never_gains_one() {
     fn set(f: &mut Fixture, hotkeys: Vec<Hotkey>) -> Vec<Event> {
@@ -223,6 +232,7 @@ fn a_hotkey_keeps_or_drops_a_direct_device_action_but_never_gains_one() {
     let refused = |reply: Vec<Event>| matches!(reply.as_slice(), [Event::Failed { .. }]);
     let mut f = fixture();
     let old = Hotkey {
+        reading: String::new(),
         id: "old".into(),
         name: "Old".into(),
         keys: "CTRL+ALT+1".into(),
@@ -234,6 +244,7 @@ fn a_hotkey_keeps_or_drops_a_direct_device_action_but_never_gains_one() {
         ],
     };
     let mut other = Hotkey {
+        reading: String::new(),
         id: "other".into(),
         name: "Other".into(),
         keys: "CTRL+ALT+2".into(),
@@ -244,7 +255,7 @@ fn a_hotkey_keeps_or_drops_a_direct_device_action_but_never_gains_one() {
     other.name = "Renamed".into();
     assert_eq!(set(&mut f, vec![old.clone(), other.clone()]), [Event::Done]);
     let kept = [old.clone(), other.clone()];
-    assert_eq!(f.session.config.play.hotkeys, kept);
+    assert_eq!(hotkeys_without_readings(&f), kept);
     let mut renamed = old.clone();
     renamed.name = "Changed".into();
     let mut rekeyed = old.clone();
@@ -273,7 +284,7 @@ fn a_hotkey_keeps_or_drops_a_direct_device_action_but_never_gains_one() {
         vec![taking],
     ] {
         assert!(refused(set(&mut f, hotkeys)));
-        assert_eq!(f.session.config.play.hotkeys, kept);
+        assert_eq!(hotkeys_without_readings(&f), kept);
     }
     let press = || Request::PressHotkey {
         hotkey: "Old".into(),
@@ -289,7 +300,7 @@ fn a_hotkey_keeps_or_drops_a_direct_device_action_but_never_gains_one() {
         set(&mut f, vec![dropped.clone(), other.clone()]),
         [Event::Done]
     );
-    assert_eq!(f.session.config.play.hotkeys, [dropped, other.clone()]);
+    assert_eq!(hotkeys_without_readings(&f), [dropped, other.clone()]);
     assert!(refused(set(&mut f, vec![old.clone(), other.clone()])));
     handle(&mut f, press());
     assert_eq!(set(&mut f, vec![other.clone()]), [Event::Done]);
@@ -311,6 +322,7 @@ fn an_edit_never_hands_a_name_to_a_direct_device_action() {
         );
     }
     let hotkey = |id: &str, name: &str, keys: &str, actions: Vec<Deed>| Hotkey {
+        reading: String::new(),
         id: id.into(),
         name: name.into(),
         keys: keys.into(),
@@ -524,6 +536,7 @@ fn at_a_start_the_rules_wait_for_a_value_not_yet_read_before_they_load_a_profile
 fn a_pressed_hotkey_loads_its_device_profile_at_once_only_while_hotkeys_run() {
     let mut f = fixture();
     f.session.config.play.hotkeys.push(Hotkey {
+        reading: String::new(),
         id: "test".into(),
         name: "Test".into(),
         keys: String::new(),

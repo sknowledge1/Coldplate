@@ -72,7 +72,7 @@ impl Session {
         Outcome::done(Vec::new())
     }
 
-    fn set_actions(&mut self, actions: Vec<OutputAction>) -> Outcome {
+    fn set_actions(&mut self, mut actions: Vec<OutputAction>, too_old: bool) -> Outcome {
         if actions.len() > MOST_OF_A_KIND {
             return Outcome::failed(trn(
                 "There can be at most {n} output action.",
@@ -161,12 +161,25 @@ impl Session {
                 ));
             }
         }
+        let stored = &self.config.play.actions;
+        crate::reading_ids::settle_actions(&mut actions, stored, too_old);
+        let listed_before = self.automation_readings();
+        let before = &self.config.play.actions;
+        let last = actions.iter().map(|action| {
+            let same = |old: &OutputAction| old.id == action.id && old.graph == action.graph;
+            let at = before.iter().position(same)?;
+            self.output_last.get(at).copied().flatten()
+        });
+        let last = last.collect();
         let mut changed = self.config.clone();
         changed.play.actions = actions;
-        match self.commit_play(changed) {
-            Ok(()) => Outcome::done(vec![self.actions_event()]),
-            Err(message) => Outcome::failed(message),
+        if let Err(message) = self.commit_play(changed) {
+            return Outcome::failed(message);
         }
+        self.output_last = last;
+        let mut events = self.readings_listed(&listed_before);
+        events.push(self.actions_event());
+        Outcome::done(events)
     }
 
     fn set_hotkeys(&mut self, mut hotkeys: Vec<Hotkey>) -> Outcome {
@@ -185,11 +198,11 @@ impl Session {
             return Outcome::failed(tr("The hotkeys are not set up sensibly."));
         }
         let stored = &self.config.play.hotkeys;
+        crate::reading_ids::settle_hotkeys(&mut hotkeys, stored);
         crate::hotkeys::renew_ids(&mut hotkeys, stored);
-        if hotkeys
-            .iter()
-            .any(|hotkey| hotkey.loads_device_profile() && !stored.contains(hotkey))
-        {
+        if hotkeys.iter().any(|hotkey| {
+            hotkey.loads_device_profile() && !stored.iter().any(|old| old.does_as(hotkey))
+        }) {
             // i18n: refused when a hotkey from an old settings file that loads a device profile itself is changed or copied, or such an action is added
             return Outcome::failed(tr(
                 "A hotkey cannot be given a device profile action. To change a hotkey that has one, \
@@ -226,15 +239,16 @@ impl Session {
                 &[&in_quotes(&direct.name)],
             ));
         }
+        let listed_before = self.automation_readings();
         let mut changed = self.config.clone();
         changed.play.hotkeys = hotkeys;
-        match self.commit(changed) {
-            Ok(_) => {
-                self.hotkeys_bound = false;
-                Outcome::done(vec![self.hotkeys_event()])
-            }
-            Err(message) => Outcome::failed(message),
+        if let Err(message) = self.commit(changed) {
+            return Outcome::failed(message);
         }
+        self.hotkeys_bound = false;
+        let mut events = self.readings_listed(&listed_before);
+        events.push(self.hotkeys_event());
+        Outcome::done(events)
     }
 
     fn set_service(&mut self, mut settings: ServiceSettings) -> Outcome {
@@ -309,6 +323,7 @@ impl Session {
         }
         if after.outputs && !before.outputs {
             self.runtime.restart_actions(&self.config.play);
+            self.output_last.clear();
         }
         let mut events = vec![self.service_event()];
         if web_changed {
@@ -891,7 +906,9 @@ impl Session {
             {
                 Outcome::failed(older_window::refusal())
             }
-            Request::SetActions { actions, .. } => self.set_actions(actions),
+            Request::SetActions { actions, protocol } => {
+                self.set_actions(actions, older_window::too_old(protocol))
+            }
             Request::PlaySound { sound } => {
                 if crate::sounds::NAMES.contains(&crate::sounds::current(&sound)) {
                     let action = Action::Sound {

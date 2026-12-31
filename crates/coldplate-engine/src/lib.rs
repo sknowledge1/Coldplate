@@ -49,6 +49,7 @@ pub mod portal;
 pub mod poweradjust3;
 pub mod profiles;
 pub mod quadro;
+mod reading_ids;
 pub mod readings;
 mod reviews;
 pub mod server;

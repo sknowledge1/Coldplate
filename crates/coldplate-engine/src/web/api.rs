@@ -686,7 +686,11 @@ impl Api {
         let mut host = Vec::new();
         let mut device = Vec::new();
         for info in &infos {
-            if info.id.starts_with("host/") {
+            let id_here = info.id.strip_prefix("host/");
+            if id_here.is_some_and(values::of_an_automation) {
+                continue;
+            }
+            if id_here.is_some() {
                 if let Some(mut item) = item(info, seen, None) {
                     if self.wanted.input_values.contains_key(&info.id) {
                         item.measurement = false;

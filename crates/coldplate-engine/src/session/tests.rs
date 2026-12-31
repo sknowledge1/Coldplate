@@ -43,6 +43,7 @@ mod older_window;
 mod overrides;
 mod poweradjust;
 mod quieter;
+mod readings;
 mod recovery;
 mod removal;
 mod renamed_page;
@@ -684,6 +685,7 @@ fn device_profile(profile: u8) -> Deed {
 
 fn shutting_down(name: &str, graph: Graph) -> OutputAction {
     OutputAction {
+        id: String::new(),
         name: name.into(),
         active: true,
         graph,

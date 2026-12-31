@@ -26,13 +26,13 @@ enum SetPowerUse<'a> {
 }
 
 fn set_power_uses(config: &Config) -> Vec<SetPowerUse<'_>> {
-    let (feeds, sensors) = (&config.software_sensors, &config.play.sensors);
-    let reads = |id: &str| reads_set_power(id, feeds, sensors);
+    let (feeds, worked) = (&config.software_sensors, config.play.worked());
+    let reads = |id: &str| reads_set_power(id, feeds, worked);
     let actions = config.play.actions.iter().filter(|action| {
         matches!(
             action.action,
             Action::SetInput { .. } | Action::SwitchProfile { .. }
-        ) && triggered_by_set_power(&action.graph, feeds, sensors)
+        ) && triggered_by_set_power(&action.graph, feeds, worked)
     });
     let rules = config.play.profiles.rules.iter().filter(|rule| {
         rule.conditions.iter().any(
@@ -59,7 +59,7 @@ fn set_power_uses(config: &Config) -> Vec<SetPowerUse<'_>> {
     });
     let overrides = config.play.overrides.iter().enumerate();
     let overrides = overrides
-        .filter(|(_, over)| follows_set_power(over, feeds, sensors))
+        .filter(|(_, over)| follows_set_power(over, feeds, worked))
         .map(|(channel, over)| SetPowerUse::Override(channel, over));
     actions
         .map(SetPowerUse::Action)
@@ -103,7 +103,7 @@ impl Session {
                     None,
                     &c.play.overrides,
                     &c.software_sensors,
-                    &c.play.sensors,
+                    c.play.worked(),
                 )
             };
             let old = controls(&self.config);
@@ -122,7 +122,7 @@ impl Session {
                 &marks,
                 &config.play.overrides,
                 &config.software_sensors,
-                &config.play.sensors,
+                config.play.worked(),
             )
         };
         let next = links(config, settings.unwrap_or(&device.settings));
@@ -457,17 +457,23 @@ impl Session {
 
     fn put_override(&mut self, channel: usize, settings: FanOverride) -> Outcome {
         if settings.linked
-            && [
+            && let Some(id) = [
                 &settings.input_source,
                 &settings.output_source,
                 &settings.scale_source,
             ]
-            .iter()
-            .any(|id| !values::can_drive_override(id))
+            .into_iter()
+            .find(|id| !values::can_drive_override(id))
         {
-            return Outcome::failed(tr(
-                "A raw output or torque reading cannot drive an override.",
-            ));
+            let automation = id
+                .strip_prefix("host/")
+                .is_some_and(values::of_an_automation);
+            return Outcome::failed(if automation {
+                // i18n: refused when an output action or a hotkey is chosen as a source of a fan's override
+                tr("The reading of an output action or a hotkey cannot drive an override.")
+            } else {
+                tr("A raw output or torque reading cannot drive an override.")
+            });
         }
         let mut changed = self.config.clone();
         let length = changed
