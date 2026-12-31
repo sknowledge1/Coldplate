@@ -115,13 +115,22 @@ export component OverviewPage inherits Rectangle {
     changed page-bottom => { root.stay-inside(); }
     changed width => { root.stay-inside(); }
     changed height => { root.stay-inside(); }
+    pure function left-covers-less(from: length, wide: length) -> bool {
+        let room = root.absolute-position.x + root.width;
+        let window = Math.min(room - 12px, Pages.has-code ? 1000px : 560px);
+        let start = Math.max(from, 0px);
+        let end = Math.min(from + wide, room);
+        let under-left = Math.max(0px, Math.min(end, 12px + window) - Math.max(start, 12px));
+        let under-right = Math.max(0px, Math.min(end, room - 12px) - Math.max(start, room - 12px - window));
+        under-left < under-right
+    }
     property <bool> settings-open: Pages.settings-open;
     property <bool> settings-on-left;
     changed settings-open => {
         if self.settings-open {
             if Pages.selected-count == 1 {
                 root.reveal(Pages.elements[Pages.selected]);
-                root.settings-on-left = root.absolute-position.x + canvas.content-x + Pages.elements[Pages.selected].x + Pages.elements[Pages.selected].w / 2 > (root.absolute-position.x + root.width) / 2;
+                root.settings-on-left = root.left-covers-less(root.absolute-position.x + canvas.content-x + Pages.elements[Pages.selected].x, Pages.elements[Pages.selected].w);
             }
             settings-popup.show();
         } else {

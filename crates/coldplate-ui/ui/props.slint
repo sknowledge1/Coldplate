@@ -3,7 +3,7 @@ import { Icon, Icons } from "icons.slint";
 import { Button, FocusRing, HelpButton, IconButton, KeyFocus, ListKeys, NumberField, PlotPath, PressArea, SelectableText, Slider, TextField, Toggle, UnitSlider } from "widgets.slint";
 import { ColourEditor, Swatches } from "colour-editor.slint";
 import { PropRow, Pages } from "state.slint";
-import { Chips, ClockField, TimeField } from "time-field.slint";
+import { Chips, ClockField, RadioField, TimeField } from "time-field.slint";
 
 component ChoiceDrawing inherits Path {
     in property <string> drawing;
@@ -329,7 +329,7 @@ export component PropLine inherits Rectangle {
     property <bool> lost: setting.kind == 22 && setting.on && setting.text != "";
     property <bool> drawn: setting.kind == 8 && setting.on && setting.details.length > 0;
     property <bool> labelled: !root.bare && setting.kind != 0 && setting.kind != 6 && setting.kind != 7 && (setting.kind < 16 || setting.kind > 18);
-    height: setting.kind == 7 ? note.preferred-height + 6px : setting.kind == 16 ? (setting.text == "" ? 30px : setting.help != "" ? 59px : 46px) : setting.kind == 21 ? (root.bare ? 0px : 26px) + 4 * 24px : setting.kind == 18 ? 130px : setting.kind == 10 ? 92px : root.drawn ? 48px : setting.kind == 22 ? Math.max(36px, path.preferred-height + 20px + (root.lost ? 15px : 0px)) : root.colour-open ? root.colour-height : setting.kind == 14 ? (root.time-below ? 80px : 54px) : Math.max(26px, label-text.height + 2px);
+    height: setting.kind == 7 ? note.preferred-height + 6px : setting.kind == 16 ? (setting.text == "" ? 30px : setting.help != "" ? 59px : 46px) : setting.kind == 21 ? (root.bare ? 0px : 26px) + 4 * 24px : setting.kind == 18 ? 130px : setting.kind == 23 ? setting.choices.length * 24px + 4px : setting.kind == 24 ? 76px : setting.kind == 10 ? 92px : root.drawn ? 48px : setting.kind == 22 ? Math.max(36px, path.preferred-height + 20px + (root.lost ? 15px : 0px)) : root.colour-open ? root.colour-height : setting.kind == 14 ? (root.time-below ? 80px : 54px) : Math.max(26px, label-text.height + 2px);
 
     function toggle-colour() {
         root.open-colour = root.open-colour == root.colour-key ? "" : root.colour-key;
@@ -549,6 +549,7 @@ export component PropLine inherits Rectangle {
     }
     if setting.kind == 2: prop-text := TextField {
         scope: root.scope;
+        by-pointer: true;
         x: root.at;
         y: 0px;
         width: parent.width - root.at - (setting.details.length == 0 ? 0px : root.pick-width + 6px);
@@ -717,6 +718,19 @@ export component PropLine inherits Rectangle {
         y: 1px;
         label: setting.label;
         enabled: root.enabled;
+        choices: setting.choices;
+        choice: setting.choice;
+        chosen(index) => {
+            root.set(setting.key, "\{index}");
+        }
+    }
+    if setting.kind == 23 || setting.kind == 24: RadioField {
+        x: root.at;
+        y: 1px;
+        width: self.square ? 84px : parent.width - self.x;
+        label: setting.label;
+        enabled: root.enabled;
+        square: setting.kind == 24;
         choices: setting.choices;
         choice: setting.choice;
         chosen(index) => {
