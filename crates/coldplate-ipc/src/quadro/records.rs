@@ -10,7 +10,9 @@ use coldplate_proto::quadro::{LedController, Settings, SingleColour};
 use crate::i18n::{tr, trf};
 use crate::rgbpx::{self, Control, REVERSE, REVERSE_ROTATION};
 
-const LAST_TEMPERATURE: i32 = 3;
+/// Temperatures 1 to 4, flow, software sensors 1 to 16, then speed and output of fans 1 to 4.
+/// The next code is sound.
+pub const SOURCES: std::ops::RangeInclusive<i32> = 0..=0x1C;
 
 /// Effects that follow sound or the screen stay on the device as they are.
 pub fn editable(effect: Effect) -> bool {
@@ -102,7 +104,7 @@ fn edited(effect: Effect, old: &LedRecord, new: &LedRecord) -> bool {
     in_range
         && i32::from(old.flags ^ new.flags) & !flags == 0
         && (old.source == new.source
-            || i32::from(new.source) <= LAST_TEMPERATURE
+            || SOURCES.contains(&i32::from(new.source))
             || i32::from(new.source) == LED_SOURCE_NONE)
         && (old.rising, old.falling) == (new.rising, new.falling)
         && curve_allowed(old.speed, new.speed)
@@ -312,6 +314,37 @@ mod tests {
     }
 
     #[test]
+    fn each_kind_of_source_writes_the_recorded_bytes() {
+        // Controller 6, one choice after the other: source at 0x2F1, limits at 0x2F5 and 0x2FB.
+        let steps = [
+            ([0, 0x04], [0, 0, 0x01, 0x2C]),
+            ([0, 0x05], [0, 0x14, 0, 0x46]),
+            ([0, 0x15], [0, 0, 0x09, 0xC4]),
+            ([0, 0x16], [0, 0, 0, 0x64]),
+            ([0, 0x17], [0, 0, 0x09, 0xC4]),
+            ([0, 0x1C], [0, 0, 0, 0x64]),
+            ([0, 0x07], [0, 0, 0x03, 0xE8]),
+        ];
+        let mut record = Effect::Blinking.defaults(0, 0, 15);
+        (record.speed.to, record.brightness.to) = (1000, 1000);
+        let mut before = settings().with_led(led(6), &record);
+        for (source, limits) in steps {
+            record.source = u16::from_be_bytes(source);
+            for curve in [&mut record.speed, &mut record.brightness] {
+                curve.from = i16::from_be_bytes([limits[0], limits[1]]);
+                curve.to = i16::from_be_bytes([limits[2], limits[3]]);
+            }
+            let after = with_record(&before, led(6), &record).unwrap();
+            let mut wanted = before.as_report()[..SETTINGS_REPORT_LEN - 2].to_vec();
+            wanted[0x2F1..0x2F3].copy_from_slice(&source);
+            wanted[0x2F5..0x2F9].copy_from_slice(&limits);
+            wanted[0x2FB..0x2FF].copy_from_slice(&limits);
+            assert_eq!(after.as_report()[..SETTINGS_REPORT_LEN - 2], wanted);
+            before = after;
+        }
+    }
+
+    #[test]
     fn a_limit_of_a_gradient_goes_and_comes_back_as_recorded() {
         let start = Effect::ColourGradient.defaults(0, 0, 15);
         let mut fewer = start.clone();
@@ -366,7 +399,7 @@ mod tests {
         refused(&|r| r.parameters[0] = 101);
         refused(&|r| r.parameters[3] = 1);
         refused(&|r| r.flags = 0x0100);
-        refused(&|r| r.source = 4);
+        refused(&|r| r.source = 0x1D);
         refused(&|r| r.rising = 11);
         refused(&|r| r.speed.at_to = 99);
         refused(&|r| r.colours[1].hue = 1536);
