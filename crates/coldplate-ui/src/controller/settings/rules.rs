@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use coldplate_ipc::i18n::{tr, tr_static, trf};
@@ -11,26 +12,15 @@ use super::super::props::{
 };
 use super::super::times::{time_row, unnamed};
 use super::super::{Controller, sync};
-use crate::{ConditionCard, PropRow, RuleCard};
+use crate::{ConditionCard, PropRow, RuleCard, region};
 
 const MOST_LETTERS: usize = 200;
 
+/// A time of day, also as a bare hour.
 fn seconds_of(text: &str) -> Option<u32> {
-    let parts: Vec<&str> = text.trim().split(':').map(str::trim).collect();
-    if parts.len() > 3 {
-        return None;
-    }
-    let numbers: Vec<u32> = parts
-        .iter()
-        .map(|part| part.parse().ok())
-        .collect::<Option<_>>()?;
-    let at = |place: usize| numbers.get(place).copied().unwrap_or(0);
-    let (hours, minutes, seconds) = (at(0), at(1), at(2));
-    if hours < 24 && minutes < 60 && seconds < 60 {
-        Some(hours * 3600 + minutes * 60 + seconds)
-    } else {
-        (hours == 24 && minutes == 0 && seconds == 0).then_some(RuleCondition::DAY)
-    }
+    let hour = || text.trim().parse().ok().filter(|hour| *hour <= 24);
+    region::read_clock(text, region::day_halves().as_ref())
+        .or_else(|| hour().map(|hour: u32| hour * 3600))
 }
 
 fn compare_name(test: Compare) -> &'static str {
@@ -139,10 +129,10 @@ fn time_rows(
 ) {
     // i18n: the label of the time of day from which a condition holds
     let label = tr("From");
-    rows.push(clock_row(&key("from"), &label, from));
+    rows.push(clock_row(&key("from"), &label, from, false));
     // i18n: the label of the time of day until which a condition holds
     let label = tr("To");
-    rows.push(clock_row(&key("to"), &label, to));
+    rows.push(clock_row(&key("to"), &label, to, true));
     rows.push(days_row(
         &key("days"),
         // i18n: above seven switches, one for each day of the week on which a condition can hold
@@ -363,6 +353,11 @@ impl Controller {
                     })
                     .collect::<Vec<_>>(),
             );
+        }
+        // An explanation stands once, with the first condition it fits, to keep the rules short.
+        let mut told = HashSet::new();
+        for (_, rows) in rows.iter_mut().flatten() {
+            rows.retain(|row| row.kind != 7 || told.insert(row.label.clone()));
         }
         let shown = &self.play.rule_cards;
         let same = shown.row_count() == rows.len()

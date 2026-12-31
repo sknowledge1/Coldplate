@@ -348,6 +348,30 @@ fn a_remote_profile_cannot_change_a_pump_or_an_alarm_or_keep_the_start_profile()
     assert!(super::copies::logged(&f).contains("before an automatic change"));
 }
 
+#[test]
+fn a_remote_global_profile_for_the_active_device_profile_leaves_unsaved_settings_alone() {
+    let mut f = remote_fixture();
+    handle(&mut f, Request::SaveProfile { profile: 1 });
+    let mut profiles = GlobalProfiles::default();
+    profiles.profiles[1].actions = vec![device_profile(1)];
+    handle(&mut f, Request::SetGlobalProfiles { profiles });
+    let accounts = &mut f.session.config.accounts.home_assistant;
+    accounts.get_mut("demo").unwrap().access.profiles.insert(2);
+    f.session
+        .sample(1, Some(&status_report()), vec![], Some(&mut f.port))
+        .unwrap();
+    handle(&mut f, set("fan8.power", 4200));
+    let (settings, writes) = (f.port.settings.clone(), f.port.writes.len());
+    let result = assistant_command(
+        &mut f,
+        serde_json::json!({"do":"load-profile","seen":1,"profile":2}),
+    );
+    assert_eq!(result["ok"], true, "{result}");
+    assert_eq!(f.session.active_profile, 2);
+    assert_eq!(f.port.writes.len(), writes);
+    assert_eq!(f.port.settings, settings);
+}
+
 fn remote_restart(choice: RestartChoice, follows: bool) -> (Fixture, Settings, Settings) {
     let mut f = remote_fixture();
     let mut service = f.session.config.service.clone();
@@ -384,9 +408,10 @@ fn remote_restart(choice: RestartChoice, follows: bool) -> (Fixture, Settings, S
     (f, safe, remote)
 }
 
-fn replace_first_profile(f: &Fixture, settings: &Settings) {
+fn replace_first_profile(f: &mut Fixture, settings: &Settings) {
     let device = f.session.device.as_ref().unwrap();
     device.profiles.save(1, settings.as_report()).unwrap();
+    last_settings(f, settings);
 }
 
 fn recover_local_preset(f: &mut Fixture, safe: Settings, choice: RestartChoice) {
@@ -456,19 +481,15 @@ fn a_bad_unrelated_profile_does_not_prevent_safe_recovery() {
 #[test]
 fn automatic_recovery_refuses_a_remote_pump_leader_and_keeps_the_question() {
     let (mut f, safe, remote) = remote_restart(RestartChoice::PutBack, true);
-    replace_first_profile(&f, &remote);
+    replace_first_profile(&mut f, &remote);
     let before = f.port.settings.clone();
     sample_report(&mut f, 2, &after_restart());
     let events = sample_report(&mut f, 3, &later(&after_restart(), 1, None));
     assert!(f.port.log.is_empty(), "{:?}", f.port.log);
     assert_eq!(f.port.settings, before);
     assert!(notice_in(&events).flatten().is_some());
-    replace_first_profile(&f, &safe);
-    let request = Request::SwitchProfile {
-        profile: 1,
-        alarm_now: false,
-        put_back: None,
-    };
+    replace_first_profile(&mut f, &safe);
+    let request = put_back_shown(&f, 1);
     assert_eq!(handle(&mut f, request).reply, [Event::Done]);
     assert_eq!(f.port.settings, safe);
     assert_eq!(f.port.log, ["write settings"]);
@@ -477,7 +498,7 @@ fn automatic_recovery_refuses_a_remote_pump_leader_and_keeps_the_question() {
 #[test]
 fn requested_recovery_rechecks_a_remote_pump_after_the_question_appears() {
     let (mut f, safe, remote) = remote_restart(RestartChoice::Ask, false);
-    replace_first_profile(&f, &safe);
+    replace_first_profile(&mut f, &safe);
     sample_report(&mut f, 2, &after_restart());
     let events = sample_report(&mut f, 3, &later(&after_restart(), 1, None));
     let notice = notice_in(&events).flatten().unwrap();
@@ -490,7 +511,7 @@ fn requested_recovery_rechecks_a_remote_pump_after_the_question_appears() {
         }),
     };
     let before = f.port.settings.clone();
-    replace_first_profile(&f, &remote);
+    replace_first_profile(&mut f, &remote);
     let serial = octo().serial;
     let device = f.session.device.as_mut().unwrap();
     let names = super::super::saves::fingerprint(f.port.names.as_report());
@@ -506,7 +527,7 @@ fn requested_recovery_rechecks_a_remote_pump_after_the_question_appears() {
     assert_eq!(f.session.changed_notice(), Some(&notice));
     assert!(f.session.held_saves.contains(&serial));
     assert!(f.session.device.as_ref().unwrap().held_by_change.is_some());
-    replace_first_profile(&f, &safe);
+    replace_first_profile(&mut f, &safe);
     assert_eq!(handle(&mut f, request).reply, [Event::Done]);
     assert!(!f.session.held_saves.contains(&serial));
     assert_eq!(f.port.settings, safe);
@@ -533,6 +554,7 @@ fn an_unsafe_link_keeps_an_input_it_sets_from_a_software_sensor_and_a_strip_over
     handle(
         &mut f,
         Request::SetInputs {
+            protocol: PROTOCOL,
             inputs: vec![level],
         },
     );
@@ -601,6 +623,7 @@ fn boost_beside_a_remote_level() -> Fixture {
     handle(
         &mut f,
         Request::SetInputs {
+            protocol: PROTOCOL,
             inputs: vec![level, boost()],
         },
     );

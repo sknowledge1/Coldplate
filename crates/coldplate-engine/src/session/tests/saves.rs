@@ -278,14 +278,7 @@ fn held_for_a_change_with_the_question_asked() -> (Fixture, u8) {
 #[test]
 fn a_save_held_for_a_change_lets_the_profile_be_put_back() {
     let (mut f, profile) = held_for_a_change_with_the_question_asked();
-    let outcome = handle(
-        &mut f,
-        Request::SwitchProfile {
-            profile,
-            alarm_now: false,
-            put_back: None,
-        },
-    );
+    let outcome = put_back(&mut f, profile);
     assert_eq!(outcome.reply, [Event::Done]);
     assert_eq!(fan8_power(&f.port), 4300);
     assert!(
@@ -312,14 +305,8 @@ fn a_save_held_for_a_change_stays_held_when_the_settings_are_kept() {
 }
 
 fn put_back(f: &mut Fixture, profile: u8) -> Outcome {
-    handle(
-        f,
-        Request::SwitchProfile {
-            profile,
-            alarm_now: false,
-            put_back: None,
-        },
-    )
+    let request = put_back_shown(f, profile);
+    handle(f, request)
 }
 
 fn saves(f: &Fixture) -> usize {
@@ -680,7 +667,7 @@ fn readback_sleep_persists_only_unresolved_profile_questions() {
 
 #[test]
 fn a_save_retry_cannot_leave_an_intermediate_pump_setting_for_the_next_edit() {
-    for (refused, changed_profile) in [(true, false), (false, false), (true, true)] {
+    for (refused, others_wanted) in [(true, false), (false, false), (true, true)] {
         let (mut f, second, reported) = intermediate_pump_setting();
         if refused {
             f.port.refuse_names = true;
@@ -689,16 +676,10 @@ fn a_save_retry_cannot_leave_an_intermediate_pump_setting_for_the_next_edit() {
                 .unwrap();
             f.port.refuse_names = false;
         }
-        if changed_profile {
+        if others_wanted {
             let mut different = second.clone();
             different.set(Setting::PowerPreset(pump()), 2700).unwrap();
-            f.session
-                .device
-                .as_ref()
-                .unwrap()
-                .profiles
-                .save(1, different.as_report())
-                .unwrap();
+            last_settings(&mut f, &different);
         }
         f.port.settings = second.clone();
         let queued = Instant::now();
@@ -708,7 +689,7 @@ fn a_save_retry_cannot_leave_an_intermediate_pump_setting_for_the_next_edit() {
             .unwrap();
         assert!(events.iter().any(|event| matches!(event, Event::Settings { report } if *report == hex::encode(second.as_report()))));
         assert_eq!(f.session.device.as_ref().unwrap().settings, second);
-        if changed_profile {
+        if others_wanted {
             assert!(f.session.changed_notice().is_some());
             assert!(!f.session.ready_for_profile());
             continue;

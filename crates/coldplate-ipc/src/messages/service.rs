@@ -46,6 +46,19 @@ enum Request {
     },
     SetExports {
         exports: Vec<ExportSet>,
+        #[serde(default)]
+        protocol: u32,
+    },
+    ExportChart {
+        path: PathBuf,
+        format: logfile::LogFile,
+        name: String,
+        layout: logfile::Layout,
+        /// How a CSV in Coldplate's own layout writes the time.
+        time: logfile::CsvTime,
+        /// Whether a CSV in the other layout writes 12,5 instead of 12.5.
+        comma: bool,
+        series: Vec<logfile::ChartSeries>,
     },
     QueryLog {
         query: u32,
@@ -59,6 +72,8 @@ enum Request {
     },
     SetInputs {
         inputs: Vec<InputValue>,
+        #[serde(default)]
+        protocol: u32,
     },
     SetInput {
         id: String,
@@ -106,6 +121,10 @@ enum Request {
     },
     SetHotkeys {
         hotkeys: Vec<Hotkey>,
+    },
+    RenameOverviewPage {
+        from: String,
+        to: String,
     },
     PressHotkey {
         hotkey: String,

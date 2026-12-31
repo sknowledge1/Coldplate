@@ -166,8 +166,9 @@ fn save_profile(f: &mut Fixture, queued: Instant) -> bool {
 fn boundary_a_first_due_mismatch_invalidates_the_queued_profile_save() {
     for names in [false, true] {
         let mut f = fixture();
+        let profiles = &f.session.device.as_ref().unwrap().profiles;
+        let old = profiles.load(1).unwrap();
         handle(&mut f, set("fan7.power", 3000));
-        let old = f.port.settings.clone();
         let queued = Instant::now();
         if names {
             f.port.names.set(NameSlot::Fan(pump()), "Pump").unwrap();
@@ -184,7 +185,7 @@ fn boundary_a_first_due_mismatch_invalidates_the_queued_profile_save() {
         assert!(held_in(&events));
         assert!(!save_profile(&mut f, queued));
         let device = f.session.device.as_ref().unwrap();
-        assert_eq!(device.profiles.load(1).unwrap().unwrap(), old.as_report());
+        assert_eq!(device.profiles.load(1).unwrap(), old);
         assert!(save_profile(&mut f, Instant::now()));
     }
 }

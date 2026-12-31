@@ -1,4 +1,4 @@
-import { AxisTick, ChartData, Prim, PageElement, Swatch, PropRow, LevelRow, PageInfo, ValueRow, LogCard, ExportCard, ItemRow, CalendarDay, LogSource, LogSourceDetail, LogLine, ChartMark, BlockRow, WireRow, BlockKindRow, ControlCard, DeedTile, RuleCard, HotkeyCard, EventLogRow, ProfileRow, SpeedDisplay } from "state-shared.slint";
+import { AxisTick, ChartData, Prim, PageElement, Swatch, PropRow, LevelRow, PageInfo, ValueRow, LogCard, ExportCard, ItemRow, CalendarDay, LogSource, LogSourceDetail, LogLine, ChartMark, BlockRow, WireRow, BlockKindRow, UnitRow, ControlCard, DeedTile, RuleCard, HotkeyCard, EventLogRow, ProfileRow, SpeedDisplay } from "state-shared.slint";
 
 export global Pages {
     in property <[PageInfo]> pages;
@@ -22,6 +22,24 @@ export global Pages {
     callback open-settings();
     callback finish-settings(keep: bool);
     callback show-settings-tab(tab: int);
+    in property <bool> has-code;
+    in property <bool> code-shown;
+    in-out property <string> code;
+    in property <string> code-lines;
+    in property <bool> can-undo-code;
+    in property <bool> can-redo-code;
+    in-out property <string> code-answer;
+    in property <bool> code-faulty;
+    in property <[string]> code-examples;
+    in property <[string]> code-pieces;
+    in property <int> code-shapes;
+    callback edit-code(text: string);
+    callback undo-code() -> int;
+    callback redo-code() -> int;
+    callback check-code();
+    callback tidy-code(at: int) -> int;
+    callback load-code-example(index: int) -> int;
+    callback insert-code(piece: int, from: int, to: int) -> int;
     in property <[Swatch]> palette;
     in property <string> notice;
     callback dismiss-notice();
@@ -63,9 +81,13 @@ export global Pages {
     callback control-used(index: int, hundredths: int);
     in property <int> blink-beats;
     in property <int> turn-beats;
+    in property <int> glide-beats;
     pure callback blink-opacity(beats: int) -> float;
     blink-opacity(beats) => { 1 }
     pure callback turn-degrees(beats: int) -> float;
+    callback glide-begins() -> int;
+    pure callback glide-share(beats: int, begun: int, time: duration) -> float;
+    glide-share(beats, begun, time) => { 1 }
 }
 
 export global Data {
@@ -127,6 +149,8 @@ export global Data {
     callback check-source(index: int);
     callback chart-checked(fresh: bool);
     in property <LogSourceDetail> source;
+    // AM and PM where a clock has twelve hours, otherwise nothing.
+    in property <[string]> day-halves;
     in property <string> calendar-title;
     in property <[string]> calendar-weekdays;
     in property <[CalendarDay]> calendar-days;
@@ -163,12 +187,14 @@ export global Data {
 
     in property <[ExportCard]> export-cards;
     in property <[string]> export-types;
+    in property <[string]> file-layouts;
+    // 1 and 2 while a picture of the chart is taken on black and on white.
+    in property <int> picture-ground;
     in property <int> exports-added;
     callback add-export();
     callback delete-export(index: int);
     callback set-export-setting(index: int, key: string, value: string);
     callback choose-export-folder(index: int);
-    callback add-exported(index: int, id: string);
     callback remove-exported(index: int, id: string);
 }
 
@@ -227,6 +253,10 @@ export global Play {
     callback leave-form();
     callback form-source(id: string);
     callback list-programs();
+    in property <[UnitRow]> units;
+    in property <bool> units-looking;
+    callback list-units();
+    callback choose-program();
 
     in property <[BlockRow]> blocks;
     in property <[WireRow]> wires;
@@ -256,6 +286,10 @@ export global Play {
     callback profile-selected();
     callback switch-global(profile: int);
     in property <[PropRow]> profile-settings;
+    in property <[string]> icon-cells;
+    in property <[int]> icon-lines;
+    in property <[int]> icon-back;
+    in property <[int]> icon-on;
     in property <PropRow> profile-icon;
     in property <PropRow> profile-colour;
     in property <[DeedTile]> profile-deeds;

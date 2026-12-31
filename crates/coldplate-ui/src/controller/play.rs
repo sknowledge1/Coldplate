@@ -16,11 +16,12 @@ use coldplate_proto::octo::{Fan, NameSlot};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use super::data::Deletion;
-use super::forms::{Before, new_id, wider_than_before};
+use super::forms::{Before, LONGEST_COMMAND, new_id, wider_than_before};
+use super::glyphs::glyph;
 use super::props::{
     WIDE, button_row, buttons_row, chart_row, choice_row, decimal_row, decimal_text, heading_row,
-    icon_chosen, icon_row, long_text_row, note_row, picker_row, sound_row, source_row,
-    splice_props, strict_row, switch_row, table_row, text_row, with_slider,
+    icon_chosen, icon_panel, icon_row, icon_steps, long_text_row, note_row, picked_row, picker_row,
+    sound_row, source_row, splice_props, strict_row, switch_row, table_row, text_row, with_slider,
 };
 use super::settings::{HotkeyDraft, UiSettings};
 use super::times::{RUN_AFTER, RUN_AGAIN, RUN_LIMIT, time_row, unnamed};
@@ -154,6 +155,7 @@ pub(super) struct PlayState {
     block_values: (Vec<Outputs>, Vec<Outputs>),
     pub(super) selected_block: Option<u32>,
     pub(super) chose_no_block: bool,
+    pub(super) forms_opened: u64,
     pub(super) form: Option<Before>,
     pub(super) left_actions: Vec<Action>,
     pub(super) unchosen: bool,
@@ -343,6 +345,7 @@ impl PlayState {
             block_values: (Vec::new(), Vec::new()),
             selected_block: None,
             chose_no_block: false,
+            forms_opened: 0,
             form: None,
             left_actions: Vec::new(),
             unchosen: false,
@@ -406,6 +409,12 @@ impl PlayState {
         play.set_home_assistant_settings(ModelRc::from(state.home_assistant_settings.clone()));
         play.set_account_settings(ModelRc::from(state.account_settings.clone()));
         play.set_block_kinds(block_kinds());
+        let (cells, lines) = icon_panel();
+        let (back, on) = icon_steps(&cells);
+        play.set_icon_back(ModelRc::new(VecModel::from(back)));
+        play.set_icon_on(ModelRc::new(VecModel::from(on)));
+        play.set_icon_cells(ModelRc::new(VecModel::from(cells)));
+        play.set_icon_lines(ModelRc::new(VecModel::from(lines)));
         state
     }
 }
@@ -424,6 +433,7 @@ fn block_kinds() -> ModelRc<BlockKindRow> {
                     .position(|group| *group == kind.group())
                     .unwrap_or(0) as i32,
                 symbol: kind.symbol().into(),
+                glyph: glyph(kind).into(),
                 title: kind.title().into(),
                 description: kind.description().into(),
                 colour: color(kind_colour(kind)),
@@ -591,7 +601,10 @@ impl Controller {
             && self.protocol < coldplate_ipc::AUTOMATION_VALUES_SINCE
             && wider_than_before(request)
         {
-            self.play_refused();
+            match kind {
+                Awaiting::Exports => self.exports_refused(),
+                _ => self.play_refused(),
+            }
             self.problem(&tr(
                 "The running Coldplate service is older than this window and cannot store this. \
                  Nothing was changed. Restart the service, then try again.",
@@ -877,7 +890,13 @@ impl Controller {
 
     pub(super) fn send_inputs(&mut self) {
         let inputs = self.play.inputs.clone();
-        self.send(Request::SetInputs { inputs }, Awaiting::Play);
+        self.send(
+            Request::SetInputs {
+                inputs,
+                protocol: coldplate_ipc::PROTOCOL,
+            },
+            Awaiting::Play,
+        );
         self.refresh_play();
     }
 
@@ -980,9 +999,11 @@ impl Controller {
                 ControlKind::Button => trf("Button {0}", &[&input.name]),
                 // i18n: the name a new action starts with; {0} is the name of the input value it sets
                 ControlKind::Action => trf("Action {0}", &[&input.name]),
-                ControlKind::Slider | ControlKind::Dial | ControlKind::Number => {
-                    kind.name().to_string()
-                }
+                // i18n: the name a new control dial starts with; {0} is the name of the input value it sets
+                ControlKind::Dial => trf("Control dial {0}", &[&input.name]),
+                // i18n: the name a new numeric input starts with; {0} is the name of the input value it sets
+                ControlKind::Number => trf("Input {0}", &[&input.name]),
+                ControlKind::Slider => kind.name().to_string(),
             };
             input.controls.push(InputControl {
                 id,
@@ -1163,6 +1184,7 @@ impl Controller {
                     active: true,
                     graph: Graph::empty(),
                     action: Action::None,
+                    message: String::new(),
                     category: Category::Information,
                     delay: 0,
                     limit: 0,
@@ -1610,6 +1632,19 @@ impl Controller {
                 .position(|block| block.id == id)
                 .and_then(|position| values.get(position).copied().flatten())
         };
+        // The result is shown as everywhere else, with the unit chosen for it.
+        let out = self
+            .selected_sensor()
+            .filter(|_| !self.editing_actions())
+            .map(|index| format!("host/{}", self.play.sensors[index].host_id()))
+            .and_then(|id| Some((self.info(&id)?, id)));
+        let plain = |value: Option<f64>| value.map_or_else(|| "- - -".to_string(), number_text);
+        let shown = |block: &Block, value: Option<f64>| match &out {
+            Some((info, id)) if block.kind == Kind::Out => {
+                self.value_text(info, value.map(|value| self.converted(id, value)))
+            }
+            _ => plain(value),
+        };
         let mut rows = Vec::new();
         let mut wires = Vec::new();
         for (position, block) in graph.blocks.iter().enumerate() {
@@ -1624,7 +1659,12 @@ impl Controller {
                         Input::Fixed(number) => (Some(number), false),
                         Input::From { from } => (value_of(from).map(f64::from), true),
                     };
-                    let mut text = value.map_or_else(|| "- - -".to_string(), number_text);
+                    // A number typed here is edited as it is stored.
+                    let mut text = if wired {
+                        shown(block, value)
+                    } else {
+                        plain(value)
+                    };
                     if !port.unit.is_empty() {
                         text = format!("{text} {}", port.unit);
                     }
@@ -1653,16 +1693,12 @@ impl Controller {
                 w,
                 h,
                 symbol: block.kind.symbol().into(),
+                glyph: glyph(&block.kind).into(),
                 name: name.into(),
                 colour: color(kind_colour(&block.kind)),
                 ports: ModelRc::from(Rc::new(VecModel::from(ports))),
                 has_output: block.kind.has_output(),
-                output: output
-                    .map_or_else(
-                        || "- - -".to_string(),
-                        |value| number_text(f64::from(value)),
-                    )
-                    .into(),
+                output: shown(block, output.map(f64::from)).into(),
                 selected: self.play.selected_block == Some(block.id),
                 comment: match &block.kind {
                     Kind::Comment { text, .. } if text.is_empty() => " ".into(),
@@ -2086,7 +2122,7 @@ impl Controller {
                     trc("rounding", "Down"),
                     trc("rounding", "Up"),
                 ];
-                rows.push(choice_row(
+                rows.push(picker_row(
                     "mode",
                     &tr("Mode"),
                     &modes.each_ref().map(String::as_str),
@@ -2094,10 +2130,9 @@ impl Controller {
                 ));
             }
             Kind::Table { points, steps } => {
-                rows.push(choice_row(
+                rows.push(picker_row(
                     "steps",
-                    // i18n: what a table gives for an input that lies between two of its rows
-                    &tr("Between rows"),
+                    &tr("Mode"),
                     &[tr_static("Straight line"), tr_static("Steps")],
                     usize::from(*steps),
                 ));
@@ -2312,7 +2347,13 @@ impl Controller {
             }
             Action::StartUnit { unit } => {
                 // i18n: a unit of systemd, such as a service or a timer
-                rows.push(text_row("unit", &trc("systemd", "Unit"), unit));
+                let label = trc("systemd", "Unit");
+                rows.push(if coldplate_ipc::sandbox::host_closed() {
+                    text_row("unit", &label, unit)
+                } else {
+                    // i18n: a button beside a text field: opens a list of the systemd units to choose one from
+                    picked_row("unit", &label, unit, &tr("Choose Unit"))
+                });
                 rows.push(note_row(&if coldplate_ipc::sandbox::host_closed() {
                     tr(
                         "The name of a unit of your systemd, for example backup.service or \
@@ -2328,10 +2369,21 @@ impl Controller {
                 }));
             }
             Action::RunCommand { command } => {
-                rows.push(text_row("command", &tr("Command line"), command));
-                rows.push(note_row(&tr(
-                    "A command line, run by the service. Installed as a Flatpak, Coldplate can only start what is inside its own sandbox.",
-                )));
+                rows.push(picked_row(
+                    "command",
+                    &tr("Command line"),
+                    command,
+                    // i18n: a button beside a text field: opens the desktop's file dialog
+                    &tr("Choose Program"),
+                ));
+                rows.push(note_row(&if coldplate_ipc::sandbox::host_closed() {
+                    tr(
+                        "A command line, run by the service. This Flatpak may not start programs \
+                         outside its sandbox, so only what is inside it can run.",
+                    )
+                } else {
+                    tr("A command line, run by the service, also from the Flatpak.")
+                }));
             }
             Action::Computer { what } => {
                 let offered = powers_offered(*what);
@@ -2551,13 +2603,18 @@ impl Controller {
             Action::Mqtt { payload, .. } => {
                 rows.push(text_row("payload", &tr("Message"), payload));
             }
-            Action::RunCommand { .. } => {}
-            _ => return,
+            _ => rows.push(long_text_row("text", &tr("Message"), &action.message)),
         }
         // i18n: {value} and {name} are what the user types into a text: keep both exactly as they are
         rows.push(note_row(&tr(
             "In texts, {value} stands for the number at the trigger and {name} for the title.",
         )));
+        if message_of(&mut action.action.clone()).is_none() {
+            rows.push(note_row(&tr(
+                "This action does not show the message. It is noted in the event log when \
+                 \"Note each run\" is on here and \"Output Actions\" is on in the settings of the event log.",
+            )));
+        }
         if !matches!(action.action, Action::Journal { .. }) {
             return;
         }
@@ -2825,23 +2882,30 @@ impl Controller {
                     let known = left.iter().find(|left| left.kind() == kind).cloned();
                     let fresh = known.is_none();
                     let next = known.unwrap_or_else(|| Action::of_kind(kind));
-                    let before = std::mem::replace(&mut action.action, next);
+                    let mut before = std::mem::replace(&mut action.action, next);
+                    let told = match message_of(&mut before) {
+                        Some(text) => text.clone(),
+                        None => std::mem::take(&mut action.message),
+                    };
                     left.retain(|left| left.kind() != before.kind());
                     if !std::mem::take(&mut self.play.unchosen) {
                         left.push(before);
                     }
-                    if let Some(message) = message_of(&mut action.action)
-                        && let Some(last) = left.iter_mut().rev().find_map(|left| {
-                            let data = left.data().to_vec();
-                            message_of(left).map(|told| (told.clone(), data))
-                        })
-                    {
-                        if !fresh || !last.0.is_empty() {
-                            *message = last.0;
+                    let sources = left.iter_mut().rev().find_map(|left| {
+                        let data = left.data().to_vec();
+                        message_of(left).map(|_| data)
+                    });
+                    match message_of(&mut action.action) {
+                        Some(message) => {
+                            if !fresh || !told.is_empty() {
+                                *message = told;
+                            }
+                            if let (Some(data), Some(sources)) = (action.action.data_mut(), sources)
+                            {
+                                *data = sources;
+                            }
                         }
-                        if let Some(data) = action.action.data_mut() {
-                            *data = last.1;
-                        }
+                        None => action.message = told,
                     }
                     match &mut action.action {
                         _ if !fresh => {}
@@ -2916,6 +2980,18 @@ impl Controller {
                 | Action::Journal { text: message, .. }
                 | Action::Email { text: message, .. },
             ) => *message = text.chars().take(1500).collect(),
+            (
+                "text",
+                Action::None
+                | Action::Sound { .. }
+                | Action::SwitchProfile { .. }
+                | Action::SetInput { .. }
+                | Action::RunCommand { .. }
+                | Action::StartUnit { .. }
+                | Action::Computer { .. },
+            ) => {
+                action.message = text.chars().take(1500).collect();
+            }
             ("profile", Action::SwitchProfile { profile }) => {
                 if let Some(choice) = choice {
                     *profile = (choice + 1).clamp(1, profile_count) as u8;
@@ -2932,7 +3008,7 @@ impl Controller {
                 *value = set_to;
             }
             ("command", Action::RunCommand { command }) => {
-                *command = text.trim().chars().take(1000).collect()
+                *command = text.trim().chars().take(LONGEST_COMMAND).collect()
             }
             ("power", Action::Computer { what }) => {
                 let offered = powers_offered(*what);

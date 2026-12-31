@@ -642,8 +642,7 @@ fn visible_a_lost_alarm_reply_at_the_deadline_needs_one_matching_save() {
     assert_eq!(f.port.log, ["write settings", "save"]);
     assert_eq!(f.port.settings, expected);
     let device = f.session.device.as_ref().unwrap();
-    let stored = Settings::from_report(&device.profiles.load(1).unwrap().unwrap()).unwrap();
-    assert_eq!(stored, expected);
+    assert_eq!(device.last.settings(), Some(&expected));
     assert!(
         State::load(Some(f.session.folders.state.clone()))
             .stored

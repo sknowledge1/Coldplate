@@ -243,7 +243,7 @@ assigned. See [expiry](#fallback-and-expiry).
 
 Units, with the Windows software's result for input 12.34:
 
-- 0: whole number, 12. Also calendar and clock fields (weekday 6, day 332, year 2026)
+- 0: whole number, 12. Also calendar and clock (weekday 6)
 - 1, 2: 0.1 and 0.01 unitless, 123 and 1234. Unit 2 sent 10 as 1000, 2.5 as 250
 - 3: 0.01 °C, 1234, or −1092 from °F
 - 4: rpm, 12
@@ -257,7 +257,8 @@ gave 1550). The order for converted units is **open**, tested only without
 scale or offset. It truncates towards zero (25 °C with offset −50.006 gave
 −2500) and saturates at ±32766 (`0x8002`..`0x7FFE`, Unix time 1795881469 gave
 `0x7FFE`). It offered no units 1/2, K, voltages, clocks or memory sizes.
-Removal sent missing at once, packets stopped after the last.
+Removal sent missing, packets stopped after the last. A new source resets
+scale and offset.
 
 Coldplate converts after scale and offset and sends units 3..7, otherwise
 whole numbers. **In a slot any fan controller selects, even an inactive one,
@@ -407,19 +408,20 @@ read target, startup and curve points signed:
 
 A follower takes its leader's demand and output. **Its own limits, hold and
 override are ignored**, its own boost still applies. Chains worked.
-Self-follow retained the last output. The demo extends that to unresolved
-cycles.
+Self-follow retained the last output, as unresolved cycles do in the demo.
 
 In the Windows software, setting fan 8 to follow 3 copied flags, limits and
 manual chart speed, not fallback, to all of 3's followers. A leader's start
-boost (fans 3 and 8) also went to its direct followers. Two unrelated curve
-powers on fan 3 dropped 0.01 percentage points, twice. Floating-point
-conversion of the whole report is **assumed**.
+boost (fans 3 and 8), limits and chart top (fan 3) also went to its direct
+followers.
+Two unrelated curve powers dropped 0.01 points, twice, **assumed**
+from floating-point conversion.
 
 Coldplate's window and web page copy those fields to the chosen follower,
 **even a pump, whose copied maximum persists**. Other followers get them, and
-a changed boost, only if known not to be pumps. `coldplatectl set` changes
-only the named fan, and only its mode when following.
+a changed boost or limit, only if surely no pumps. Chart tops reach pumps too.
+`coldplatectl set` changes only the named fan, and only its mode when
+following.
 
 ### Fallback and expiry
 
@@ -545,7 +547,7 @@ ends at 40.5 °C. Coldplate shortens the step above 108.5 °C to stay within 110
 ### Profiles
 
 The Windows software keeps four complete settings copies with a profile byte.
-Manual §13.3 assigns changes to the active profile. Initial copies from the
+Only its save button changes one, unlike manual §13.3. Copies from the
 device are **assumed**: 3/4 held early settings saved 0.33 ms apart, 1/2 were
 overwritten.
 

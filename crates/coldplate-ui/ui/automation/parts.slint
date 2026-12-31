@@ -3,6 +3,17 @@ import { Icon, Icons } from "../icons.slint";
 import { FocusRing, KeyFocus, ListKeys, Press, PressArea, SelectableText } from "../widgets.slint";
 import { ItemRow } from "../state.slint";
 
+export component LineGlyph inherits Path {
+    in property <color> colour: white;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    width: 16px;
+    height: 16px;
+    stroke: root.colour;
+    stroke-width: 1.5px;
+    fill: transparent;
+}
+
 export component GlyphButton inherits Rectangle {
     in property <string> glyph;
     in property <string> label;

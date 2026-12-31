@@ -87,14 +87,13 @@ export struct SensorInfo {
     alarm: bool,
     limit: int,
     host-id: string,
-    host-name: string,
+    host-path: string,
+    host-missing: bool,
     scale: int,
     shift: int,
 }
 
 export struct SourceChoice { raw: int, name: string, value: string }
-
-export struct HostSensor { id: string, name: string, value: string }
 
 export struct DeviceReading { heading: string, name: string, value: string, missing: bool, hint: string }
 
@@ -155,6 +154,7 @@ export struct RingFace {
     stretches: [RingStretch],
     track: [RingStretch],
     cap: int,
+    reading-of: string,
     animate: bool,
     glide: duration,
     value-weight: int,
@@ -306,6 +306,7 @@ export struct LogCard {
 export struct ExportCard {
     name: string,
     type: int,
+    layout: int,
     about: string,
     file: string,
     folder: string,
@@ -339,15 +340,9 @@ export struct CalendarDay {
     chosen: bool,
 }
 
-export struct ClockTime {
-    hour: int,
-    minute: int,
-    second: int,
-}
-
 export struct LogSourceDetail {
-    from-clock: ClockTime,
-    to-clock: ClockTime,
+    from-clock: int,
+    to-clock: int,
     name: string,
     device: string,
     period: string,
@@ -391,6 +386,7 @@ export struct BlockRow {
     w: length,
     h: length,
     symbol: string,
+    glyph: string,
     name: string,
     colour: color,
     ports: [PortRow],
@@ -411,10 +407,16 @@ export struct ControlCard {
     rows: [PropRow],
 }
 
+export struct UnitRow {
+    name: string,
+    description: string,
+}
+
 export struct BlockKindRow {
     group: string,
     place: int,
     symbol: string,
+    glyph: string,
     title: string,
     description: string,
     colour: color,

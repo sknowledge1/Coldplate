@@ -18,8 +18,10 @@ use coldplate_proto::{
 use i_slint_core::graphics::{GradientStop, LinearGradientBrush};
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
+mod code;
 mod looks;
 
+use self::code::CodeDraft;
 use super::props::{
     button_row, choice_row, colour_row, drawn_picker_row, heading_row, number_row, picker_row,
     refusing, switch_row, tab_row, tabs, text_row, with_slider,
@@ -29,13 +31,14 @@ use crate::chart;
 use crate::pages::drawing::{
     self, Align, Bound, Brush, Kind as NodeKind, Motion, Node, Paint, Part, Shape,
 };
+use crate::pages::layout_code;
 use crate::pages::model::{
     AQUAERO_ROWS, Band, CARD, ChartRange, ControlFace, DIAL_SWEEP, DeviceUnits, Element, Exchange,
-    Handle, Look, MOST_GRID, NameLook, NumberLook, PageDef, PagesFile, RingLook, StatisticsPlace,
-    Style, ValueLook, starter_ampinel, starter_aquaero, starter_aquaero4, starter_farbwerk_usb,
-    starter_farbwerk360, starter_flow_meter, starter_high_flow_next, starter_high_flow_next_usb,
-    starter_leakshield, starter_octo, starter_poweradjust3, starter_pump, starter_quadro,
-    whole_degrees,
+    Handle, LayoutCode, Look, MOST_GRID, NameLook, NumberLook, PageDef, PagesFile, RingLook,
+    StatisticsPlace, Style, ValueLook, starter_ampinel, starter_aquaero, starter_aquaero4,
+    starter_farbwerk_usb, starter_farbwerk360, starter_flow_meter, starter_high_flow_next,
+    starter_high_flow_next_usb, starter_leakshield, starter_octo, starter_poweradjust3,
+    starter_pump, starter_quadro, whole_degrees,
 };
 use crate::pages::palette::Colour;
 use crate::pages::render::{self, FAN_MARGINS, FAN_PLOT, FanCard, Shown};
@@ -250,6 +253,12 @@ struct PageList {
     none: PageDef,
 }
 
+struct Renaming {
+    index: usize,
+    was: String,
+    alone: bool,
+}
+
 impl PageList {
     fn labels(&self) -> Vec<String> {
         let mut labels: Vec<String> = Vec::with_capacity(self.pages.len());
@@ -321,6 +330,8 @@ pub(super) struct PagesState {
     newer_notice: Option<String>,
     starter_blocks: usize,
     unsaved: bool,
+    renaming: Option<Renaming>,
+    rename_refused: bool,
     import_session: u64,
     selection: Vec<usize>,
     nested: Vec<Nested>,
@@ -498,6 +509,8 @@ impl PagesState {
             newer_notice,
             starter_blocks: 1,
             unsaved: false,
+            renaming: None,
+            rename_refused: false,
             import_session: 0,
             selection: Vec::new(),
             nested: Vec::new(),
@@ -668,6 +681,7 @@ impl PagesState {
 }
 
 const MOST_MINUTES: f64 = 60.0;
+const WHOLE_SWING: f32 = 1250.0;
 const LIGHT_BACKGROUND: Colour = Colour::rgb(0xF5_F5F5);
 const DARK_BACKGROUND: Colour = Colour::rgb(0x2C_3A49);
 // i18n: where the name on an element comes from: its data source, or typed in here
@@ -776,6 +790,18 @@ struct ElementSettings {
     index: usize,
     before: Element,
     draft: Option<Element>,
+    code: CodeDraft,
+}
+
+const CODE: &str = "layout-code";
+
+fn code_tab(rows: &mut Vec<PropRow>) {
+    // i18n: a tab with the written description of a drawing
+    rows.push(tab_row(&tr("Layout Code")));
+    rows.push(PropRow {
+        key: CODE.into(),
+        ..heading_row("")
+    });
 }
 
 fn style_drawing(style: Style) -> &'static str {
@@ -980,16 +1006,7 @@ fn properties(element: &Element, charts: &[String], inputs: &[OfferedInput]) -> 
                             ));
                         }
                     }
-                    looks::stop_rows(
-                        &mut rows,
-                        "stop",
-                        &look.stops,
-                        // i18n: {0} numbers a colour of a chart's fill; the row holds
-                        // i18n: the value that colour stands at
-                        |number| trf("Colour {0} at", &[&number]),
-                        0,
-                        buttons,
-                    );
+                    looks::stop_rows(&mut rows, "stop", &look.stops, standing, 0, buttons);
                 }
                 Style::Bar => {
                     rows.push(tab_row(look.style.name()));
@@ -1034,7 +1051,7 @@ fn properties(element: &Element, charts: &[String], inputs: &[OfferedInput]) -> 
                     if look.stops.is_empty() {
                         rows.push(colour_row("line", &tr("Bar colour"), look.line));
                     }
-                    looks::stop_rows(&mut rows, "stop", &look.stops, reaching, 0, buttons);
+                    looks::stop_rows(&mut rows, "stop", &look.stops, standing, 0, buttons);
                 }
                 Style::Gauge => {
                     rows.push(tab_row(look.style.name()));
@@ -1259,7 +1276,8 @@ fn properties(element: &Element, charts: &[String], inputs: &[OfferedInput]) -> 
             }
             looks::face_rows(face, &mut rows);
         }
-        Look::Drawing { node } => {
+        Look::Drawing { code: Some(_), .. } => code_tab(&mut rows),
+        Look::Drawing { node, .. } => {
             rows.push(tab_row(&tr("Display")));
             match &node.kind {
                 NodeKind::Text(text) => {
@@ -1337,6 +1355,12 @@ fn properties(element: &Element, charts: &[String], inputs: &[OfferedInput]) -> 
                         }
                     }
                 }
+            }
+            if matches!(
+                node.kind,
+                NodeKind::Layer | NodeKind::Grid { .. } | NodeKind::Stack { .. }
+            ) {
+                code_tab(&mut rows);
             }
         }
     }
@@ -1456,9 +1480,15 @@ fn range_rows(look: &ValueLook, rows: &mut Vec<PropRow>) {
 }
 
 fn reaching(number: usize) -> String {
-    // i18n: {0} numbers a colour of a dial or a bar; the row holds
+    // i18n: {0} numbers a colour of a dial; the row holds
     // i18n: the value that colour reaches up to
     trf("Colour {0} up to", &[&number])
+}
+
+fn standing(number: usize) -> String {
+    // i18n: {0} numbers a colour of a chart's fill or of a bar; the row holds
+    // i18n: the value that colour stands at
+    trf("Colour {0} at", &[&number])
 }
 
 fn stops_of(bands: &[Band]) -> Vec<Stop> {
@@ -1725,7 +1755,7 @@ fn set_property(element: &mut Element, key: &str, text: &str) -> bool {
                     looks::set_face(face, key, text);
                 }
             },
-            Look::Drawing { node } => {
+            Look::Drawing { node, .. } => {
                 let paint = |colour: Option<Colour>, current: &Option<Paint>| match colour {
                     Some(colour) if colour.alpha() == 0 => None,
                     Some(colour) => Some(Paint::Solid(colour)),
@@ -1843,6 +1873,7 @@ fn new_element(kind: i32, value: &str, colour: Colour) -> Option<Element> {
                     node.down = Align::Centre;
                     node
                 },
+                code: None,
             },
         ),
         21 => (
@@ -1853,6 +1884,7 @@ fn new_element(kind: i32, value: &str, colour: Colour) -> Option<Element> {
                     fill: Some(Paint::Solid(colour)),
                     ..Node::default()
                 },
+                code: None,
             },
         ),
         22 => (
@@ -1863,6 +1895,7 @@ fn new_element(kind: i32, value: &str, colour: Colour) -> Option<Element> {
                     fill: Some(Paint::Solid(colour)),
                     ..Node::default()
                 },
+                code: None,
             },
         ),
         23 => (
@@ -1874,12 +1907,17 @@ fn new_element(kind: i32, value: &str, colour: Colour) -> Option<Element> {
                     },
                     ..Node::default()
                 },
+                code: None,
             },
         ),
         24 => (
             (250.0, 150.0),
             Look::Drawing {
                 node: Node::panel(CARD),
+                code: Some(LayoutCode {
+                    text: layout_code::START.to_string(),
+                    ..LayoutCode::default()
+                }),
             },
         ),
         25 => (
@@ -2576,6 +2614,7 @@ impl Controller {
     }
 
     pub(super) fn show_page(&mut self, index: i32) {
+        self.page_name_settled();
         self.pages.requested_overview = None;
         if let Some(window) = self.window.upgrade() {
             let pages = window.global::<Pages>();
@@ -2590,6 +2629,7 @@ impl Controller {
     }
 
     pub(super) fn add_page(&mut self) {
+        self.page_name_settled();
         // i18n: the name a new overview page starts out with
         let mut page = PageDef::new(&tr("Page"), Vec::new());
         page.unlocked = true;
@@ -2606,6 +2646,7 @@ impl Controller {
     }
 
     pub(super) fn delete_page(&mut self) {
+        self.pages.renaming = None;
         let current = self.current_page();
         if current >= self.pages.pages.len() {
             return;
@@ -2633,13 +2674,81 @@ impl Controller {
         }
         let current = self.current_page();
         let on_desktop = self.page_on_desktop();
+        let renaming = self.pages.renaming.as_ref();
+        if renaming.is_none_or(|renaming| renaming.index != current) {
+            self.page_name_settled();
+            let was = self.pages.pages[current].name.clone();
+            self.pages.renaming = Some(Renaming {
+                index: current,
+                alone: self.only_page_called(current, &was),
+                was,
+            });
+        }
         self.pages.pages[current].name = name.chars().take(40).collect();
         self.save_pages();
         self.refresh_pages();
         self.follow_desktop_page(on_desktop, Some);
     }
 
+    fn only_page_called(&self, index: usize, name: &str) -> bool {
+        let pages = self.pages.pages.iter().map(|page| page.name.as_str());
+        let mut both = pages.zip(self.page_labels()).enumerate();
+        both.all(|(at, (own, label))| {
+            if at == index {
+                label == name
+            } else {
+                own != name && label != name
+            }
+        })
+    }
+
+    pub(super) fn page_name_settled(&mut self) {
+        let Some(renaming) = self.pages.renaming.take() else {
+            return;
+        };
+        let Some(now) = self.pages.pages.get(renaming.index) else {
+            return;
+        };
+        let now = now.name.clone();
+        if renaming.was == now
+            || !renaming.alone
+            || !self.only_page_called(renaming.index, &now)
+            || !self.settings_arrived
+            || self.protocol < coldplate_ipc::PAGE_RENAME_SINCE
+        {
+            return;
+        }
+        if let Err(error) = self.pages.save() {
+            self.problem(&trf("Cannot save the overview pages: {0}", &[&error]));
+            self.pages.renaming = Some(renaming);
+            return;
+        }
+        self.pages.rename_refused = false;
+        self.send(
+            Request::RenameOverviewPage {
+                from: renaming.was,
+                to: now,
+            },
+            Awaiting::PageRename,
+        );
+    }
+
+    pub(super) fn page_rename_answered(&mut self, refused: bool) {
+        self.pages.rename_refused |= refused;
+    }
+
+    pub fn page_rename_waits(&self) -> bool {
+        let rename = |awaiting: &Awaiting| matches!(awaiting, Awaiting::PageRename);
+        self.awaiting.iter().any(rename)
+    }
+
+    pub fn page_rename_refused(&mut self) -> bool {
+        std::mem::take(&mut self.pages.rename_refused)
+    }
+
     pub(super) fn move_page(&mut self, index: i32, by: i32) {
+        self.page_name_settled();
+        self.pages.renaming = None;
         let count = self.pages.pages.len();
         let Some(from) = usize::try_from(index).ok().filter(|from| *from < count) else {
             return;
@@ -2737,9 +2846,11 @@ impl Controller {
         self.pages.selection = vec![index];
         self.pages.settings = Some(ElementSettings {
             index,
+            code: CodeDraft::of(&element),
             before: element.clone(),
             draft: Some(element),
         });
+        self.start_code();
         pages.set_settings_tab(0);
         self.save_pages();
         self.refresh_elements();
@@ -2757,9 +2868,11 @@ impl Controller {
         };
         self.pages.settings = Some(ElementSettings {
             index,
+            code: CodeDraft::of(element),
             before: element.clone(),
             draft: None,
         });
+        self.start_code();
         self.show_settings_tab(0);
         if let Some(window) = self.pages_global() {
             let pages = window.global::<Pages>();
@@ -2768,6 +2881,9 @@ impl Controller {
     }
 
     pub(super) fn finish_settings(&mut self, keep: bool) {
+        if keep {
+            self.take_code();
+        }
         let settings = self.pages.settings.take();
         self.close_settings();
         let Some(settings) = settings else {
@@ -3153,6 +3269,8 @@ impl Controller {
     }
 
     pub fn import_page_text(&mut self, text: &str, replace: bool) -> Result<(), String> {
+        self.page_name_settled();
+        self.pages.renaming = None;
         let trimmed = text.trim_start_matches('\u{feff}').trim_start();
         let mut grid = None;
         let (name, elements, remarks) = if trimmed.starts_with('{') {
@@ -3221,7 +3339,8 @@ impl Controller {
         }
     }
 
-    pub(super) fn edit_finished(&mut self) {
+    pub fn edit_finished(&mut self) {
+        self.page_name_settled();
         if self.pages.unsaved {
             self.save_pages();
         }
@@ -3380,7 +3499,7 @@ impl Controller {
             self.close_settings();
             return;
         };
-        let bound = !matches!(&element.look, Look::Drawing { node } if !node.uses_value())
+        let bound = !matches!(&element.look, Look::Drawing { node, .. } if !node.uses_value())
             && !matches!(element.look, Look::LogChart { .. });
         pages.set_selected_bound(bound);
         pages.set_selected_source(
@@ -3410,6 +3529,10 @@ impl Controller {
         if pages.get_settings_tabs().iter().ne(names.iter().cloned()) {
             pages.set_settings_tabs(ModelRc::new(VecModel::from(names)));
         }
+        let is_code = |rows: &[PropRow]| rows.first().is_some_and(|row| row.key == CODE);
+        pages.set_has_code(tabs.iter().any(|(_, rows)| is_code(rows)));
+        pages.set_code_shown(is_code(&tabs[tab].1));
+        self.show_code();
         sync_props(&self.pages.property_model, tabs.swap_remove(tab).1);
     }
 
@@ -3572,8 +3695,14 @@ impl Controller {
                         Cap::Flat => 1,
                         Cap::Triangle => 2,
                     },
+                    reading_of: if look.fixed.is_none() && reading.is_some() {
+                        let page = self.current_page();
+                        format!("{page} {} {} {}", element.value, look.low, look.high).into()
+                    } else {
+                        SharedString::new()
+                    },
                     animate: look.animate,
-                    glide: (1200.0 / look.speed.max(1.0)) as i64,
+                    glide: ((6.0 - look.speed.clamp(1.0, 5.0)) * WHOLE_SWING) as i64,
                     value_weight: i32::from(look.value_weight),
                     unit_weight: i32::from(look.unit_weight),
                     title_weight: i32::from(look.title_weight),
@@ -3766,7 +3895,7 @@ impl Controller {
                 drawn.row.kind = 9;
                 drawn.prims = self.log_chart_prims(chart, w, h, *background);
             }
-            Look::Drawing { node } => {
+            Look::Drawing { node, .. } => {
                 let bound = Bound {
                     name,
                     value: reading,

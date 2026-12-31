@@ -6,9 +6,9 @@ use roxmltree::{Document, Node as Xml};
 
 use super::drawing::Align;
 use super::model::{
-    Band, ChartRange, ControlFace, DIAL_SWEEP, Element, Handle, LOG_CHART_REFRESH, Look, NameLook,
-    NumberLook, PageDef, RING_SWEEP, RingLook, StatisticsPlace, Style, ValueLook, value_tile,
-    whole_degrees,
+    Band, ChartRange, ControlFace, DIAL_SWEEP, Element, Handle, LOG_CHART_REFRESH, LayoutCode,
+    Look, MOST_CODE, NameLook, NumberLook, PageDef, RING_SWEEP, RingLook, StatisticsPlace, Style,
+    ValueLook, value_tile, whole_degrees,
 };
 use super::palette::Colour;
 use super::ring::{Blend, Cap, Stop};
@@ -381,7 +381,10 @@ fn value_look(item: Xml) -> ValueLook {
     let axis_font = self::font(item, "ChartAxisFont");
     let gauge = child(item, "gauge");
     let mut bands = Vec::new();
-    if let Some(colours) = child(item, "colors") {
+    for colours in item
+        .children()
+        .filter(|entry| entry.is_element() && entry.tag_name().name() == "colors")
+    {
         let mut pending = None;
         for entry in colours.children().filter(Xml::is_element) {
             match entry.tag_name().name() {
@@ -425,6 +428,18 @@ fn value_look(item: Xml) -> ValueLook {
         defaults.area
     };
     let bar_colour = first;
+    let blends = matches!(style, Style::Chart | Style::Bar);
+    let stops = if blends && bands.len() > 1 {
+        bands
+            .iter()
+            .map(|band| Stop {
+                at: f64::from(band.to),
+                colour: band.colour,
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     ValueLook {
         style,
         title: (text(item, "TitleSource") != Some("datasource"))
@@ -505,7 +520,7 @@ fn value_look(item: Xml) -> ValueLook {
         } else {
             Vec::new()
         },
-        stops: Vec::new(),
+        stops,
         band_width: gauge
             .and_then(|gauge| number(gauge, "IndicatorHeight"))
             .map_or(defaults.band_width, |width| width as f32),
@@ -828,17 +843,27 @@ pub fn import(file: &str, known: Known) -> Result<Imported, String> {
                     size: font.as_ref().map_or(12.0, |font| font.size),
                     colour: Colour::WHITE,
                 };
-                let code = text(item, "xamlCode").unwrap_or("");
-                match xaml::translate(code, defaults) {
+                let code = child(item, "xamlCode")
+                    .and_then(|child| child.text())
+                    .unwrap_or("");
+                match xaml::translate(code.trim(), defaults) {
                     Ok(read) if xaml::draws_something(&read.node) => {
                         imported.approximate += usize::from(read.approximate);
                         imported.pictures.extend(read.pictures);
-                        Look::Drawing { node: read.node }
+                        Look::Drawing {
+                            node: read.node,
+                            code: (code.len() <= MOST_CODE).then(|| LayoutCode {
+                                text: code.to_string(),
+                                size: defaults.size,
+                                colour: defaults.colour,
+                            }),
+                        }
                     }
                     _ if bound => {
                         imported.approximate += 1;
                         Look::Drawing {
                             node: value_tile(Colour::rgb(0x13_222D), 12.0, None),
+                            code: None,
                         }
                     }
                     _ => {

@@ -30,7 +30,7 @@ enum Pin {
     Other,
 }
 
-const UNITS: [(u32, Unit); 34] = [
+const UNITS: [(u32, Unit); 46] = [
     (0, Unit::Number),
     (1, Unit::Rational),
     (24, Unit::Rpm),
@@ -61,10 +61,22 @@ const UNITS: [(u32, Unit); 34] = [
     (53, Unit::Millibar),
     (54, Unit::Bar),
     (55, Unit::Times),
-    (56, Unit::Megabyte),
-    (57, Unit::Gigabyte),
+    (56, Unit::MegabyteDecimal),
+    (57, Unit::GigabyteDecimal),
+    (58, Unit::Terabyte),
     (64, Unit::MegabytePerSecond),
+    (65, Unit::KilobytePerSecond),
     (66, Unit::Kelvin),
+    (76, Unit::RelativeHumidity),
+    (77, Unit::Litre),
+    (78, Unit::Ohm),
+    (79, Unit::Kilohm),
+    (80, Unit::Megohm),
+    (81, Unit::Millimetre),
+    (82, Unit::Centimetre),
+    (83, Unit::Metre),
+    (84, Unit::Kilometre),
+    (85, Unit::MicrosiemensPerCentimetre),
 ];
 
 const CLOCK: [(&str, &str); 18] = [
@@ -942,9 +954,15 @@ pub fn export(
         match &block.kind {
             Kind::Out => {
                 name.clone_from(&sensor.name);
+                // The file knows no MiB and no GiB.
+                let unit = match sensor.unit {
+                    Unit::Megabyte => Unit::MegabyteDecimal,
+                    Unit::Gigabyte => Unit::GigabyteDecimal,
+                    unit => unit,
+                };
                 let code = UNITS
                     .iter()
-                    .find(|(_, unit)| *unit == sensor.unit)
+                    .find(|(_, known)| *known == unit)
                     .map_or(1, |(code, _)| *code);
                 settings = vec![
                     ("unit", Number(f64::from(code))),
