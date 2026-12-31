@@ -202,7 +202,9 @@ impl Controller {
                 .or_else(|| actions.iter().position(|action| action == before));
             let edited = self.play.actions.get(*index);
             if let (Some(place), Some(edited)) = (place, edited) {
+                let id = actions[place].id.clone();
                 *before = std::mem::replace(&mut actions[place], edited.clone());
+                actions[place].id = id;
                 *index = place;
             } else {
                 self.form_lost();
@@ -394,6 +396,7 @@ impl Controller {
                 };
                 let mut copy = self.play.actions[index].clone();
                 copy.active = false;
+                copy.id.clear();
                 self.play.actions.push(copy);
                 play.set_selected_action(self.play.actions.len() as i32 - 1);
                 self.select_output();

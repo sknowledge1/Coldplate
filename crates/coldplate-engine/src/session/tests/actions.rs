@@ -1,6 +1,15 @@
 use super::*;
 use crate::effects::Failure;
 
+fn without_ids(actions: &[OutputAction]) -> Vec<OutputAction> {
+    let mut actions = actions.to_vec();
+    for action in &mut actions {
+        assert!(!action.id.is_empty());
+        action.id.clear();
+    }
+    actions
+}
+
 fn above_60(id: u32, from: u32) -> Block {
     let mut block = Block::new(id, Kind::Greater, 0.0, 0.0);
     block.set_input(0, Input::From { from });
@@ -292,7 +301,7 @@ fn a_message_lists_its_data_sources_and_keeps_them_across_a_restart() {
     };
     assert_eq!(handle(&mut f, set).reply, [Event::Done]);
     let stored = Config::load_or_default(&f.config_path).unwrap();
-    assert_eq!(stored.play.actions, actions);
+    assert_eq!(without_ids(&stored.play.actions), actions);
     sample_report(&mut f, 10_000, &status_with_water(3400));
     f.done.borrow_mut().clear();
     for index in 0..4 {
@@ -342,7 +351,7 @@ fn an_action_whose_profile_or_input_was_deleted_can_still_be_changed_and_deleted
         assert_eq!(handle(&mut f, request).reply, vec![Event::Done]);
     }
     actions[0].action = Action::None;
-    assert_eq!(f.session.config.play.actions, actions);
+    assert_eq!(without_ids(&f.session.config.play.actions), actions);
 
     let refused = handle(&mut f, Request::RunAction { index: 1 }).reply;
     assert!(matches!(refused[..], [Event::Failed { .. }]), "{refused:?}");
@@ -357,7 +366,7 @@ fn an_action_whose_profile_or_input_was_deleted_can_still_be_changed_and_deleted
             actions: left.to_vec(),
         };
         assert_eq!(handle(&mut f, request).reply, vec![Event::Done]);
-        assert_eq!(f.session.config.play.actions, left);
+        assert_eq!(without_ids(&f.session.config.play.actions), left);
     }
 }
 
@@ -386,7 +395,7 @@ fn the_message_of_an_action_without_a_text_of_its_own_is_only_noted_in_the_log()
     };
     assert_eq!(handle(&mut f, set(&actions)).reply, [Event::Done]);
     let stored = Config::load_or_default(&f.config_path).unwrap();
-    assert_eq!(stored.play.actions, actions);
+    assert_eq!(without_ids(&stored.play.actions), actions);
     sample_report(&mut f, 1, &status_report());
     f.done.borrow_mut().clear();
     for index in 0..4 {

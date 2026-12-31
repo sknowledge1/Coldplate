@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use coldplate_ipc::folders::Folders;
 use coldplate_ipc::graph::{Block, Graph, Input, Kind};
+use coldplate_ipc::pumps::Worked;
 use coldplate_ipc::settings::{self, Locked};
 use coldplate_ipc::{
     Accounts, Action, AudioFilter, ExportSet, FanOverride, GlobalProfiles, Hotkey, InputValue,
@@ -425,7 +426,20 @@ fn made_for_an_override(id: &str) -> bool {
 }
 
 impl Automation {
-    fn bring_up_to_date(&mut self) {
+    pub(crate) fn worked(&self) -> Worked<'_> {
+        Worked {
+            sensors: &self.sensors,
+            actions: &self.actions,
+        }
+    }
+
+    /// Of everything with a reading that is worked out from other values.
+    pub(crate) fn graphs(&self) -> impl Iterator<Item = &Graph> {
+        let sensors = self.sensors.iter().map(|sensor| &sensor.graph);
+        sensors.chain(self.actions.iter().map(|action| &action.graph))
+    }
+
+    fn bring_up_to_date(&mut self, file: &str) {
         if self.version < 1 {
             let linked: Vec<&str> = self
                 .overrides
@@ -466,6 +480,7 @@ impl Automation {
             }
         }
         crate::hotkeys::pin_ids(&mut self.hotkeys);
+        crate::reading_ids::pin_all(&mut self.actions, &mut self.hotkeys, file);
         self.version = SETTINGS_VERSION;
     }
 
@@ -516,6 +531,7 @@ impl Automation {
             let mut out = Block::new(1, Kind::Out, 520.0, 60.0);
             out.set_input(0, Input::From { from: 3 });
             self.actions.push(OutputAction {
+                id: String::new(),
                 name: old.name,
                 active: old.enabled,
                 graph: Graph {
@@ -549,6 +565,13 @@ fn read_json<T: Default + for<'de> Deserialize<'de>>(path: &Path) -> Result<T, C
             error,
         }),
     }
+}
+
+/// Differs after each save of the file.
+fn saved_as(path: &Path) -> Option<String> {
+    let changed = fs::metadata(path).ok()?.modified().ok()?;
+    let text = fs::read_to_string(path).ok()?;
+    Some(format!("{changed:?}:{text}"))
 }
 
 fn keep_copy(locked: &mut Locked, paths: &[PathBuf]) -> io::Result<()> {
@@ -765,9 +788,13 @@ impl Config {
 
     fn read_all(path: &Path, text: &str, newer: bool) -> Result<Self, ConfigError> {
         let (mut config, sensors, rules) = Self::from_text(path, text, newer)?;
-        config.play = read_json(&Self::automation_path(path))?;
+        let automation = Self::automation_path(path);
+        config.play = read_json(&automation)?;
         config.play.take_old(sensors, rules);
-        config.play.bring_up_to_date();
+        let file = saved_as(&automation)
+            .or_else(|| saved_as(path))
+            .unwrap_or_default();
+        config.play.bring_up_to_date(&file);
         config.accounts = read_json(&Self::accounts_path(path))?;
         config.service.start_delay = config
             .service

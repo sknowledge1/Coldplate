@@ -1,5 +1,5 @@
 use coldplate_ipc::i18n::{tr, tr_later, tr_static, trf};
-use coldplate_ipc::pumps::reads_set_power;
+use coldplate_ipc::pumps::{Worked, reads_set_power};
 use coldplate_ipc::values::{self, Source};
 use coldplate_ipc::{FanOverride, Request};
 use coldplate_proto::octo::NameSlot;
@@ -43,7 +43,7 @@ impl Controller {
             &self.pump_marks,
             &self.confirmed_overrides,
             &self.host_sources,
-            self.play.confirmed_sensors(),
+            self.play.confirmed_worked(),
         );
         let output = |fan| {
             let name = names.get(NameSlot::Fan(fan));
@@ -351,7 +351,7 @@ impl Controller {
 
     pub(super) fn override_can_follow(&self, part: usize, id: &str) -> bool {
         values::can_drive_override(id)
-            && !reads_set_power(id, &[], &[])
+            && !reads_set_power(id, &[], Worked::default())
             && Source::parse(id, &self.host_sensors, &self.host_sources)
                 .and_then(|source| source.unit(&self.host_sensors, &self.host_sources))
                 .is_some_and(|unit| FanOverride::takes(part, unit))

@@ -99,6 +99,7 @@ pub struct Runtime {
     sensors: Vec<Runner>,
     actions: Vec<Runner>,
     action_states: Vec<ActionState>,
+    action_values: Vec<Option<f64>>,
     rule_holds: Vec<Vec<Hold>>,
     rounds_from: Option<u64>,
     rules_from: Option<u64>,
@@ -122,6 +123,7 @@ impl Runtime {
                 .map(|action| Runner::new(&action.graph))
                 .collect(),
             action_states: vec![ActionState::default(); play.actions.len()],
+            action_values: vec![None; play.actions.len()],
             rule_holds: play
                 .profiles
                 .rules
@@ -195,6 +197,11 @@ impl Runtime {
                     remembered.extend(sensor.graph.sources());
                 }
             }
+            for action in &play.actions {
+                if remembered.contains(format!("host/{}", action.host_id()).as_str()) {
+                    remembered.extend(action.graph.sources());
+                }
+            }
             if before == remembered.len() {
                 break;
             }
@@ -221,6 +228,7 @@ impl Runtime {
             .map(|action| Runner::new(&action.graph))
             .collect();
         self.action_states = vec![ActionState::default(); play.actions.len()];
+        self.action_values = vec![None; play.actions.len()];
     }
 
     pub fn start_rounds_over(&mut self) {
@@ -266,10 +274,13 @@ impl Runtime {
         next.seen = self.seen;
         next.read_once = self.read_once;
         next.unread_sensors = self.unread_sensors;
+        let sensors = new.sensors.iter().map(VirtualSensor::host_id);
+        let known: HashSet<_> = sensors
+            .chain(new.actions.iter().map(OutputAction::host_id))
+            .collect();
         next.unread_sensors.retain(|id| {
-            new.sensors
-                .iter()
-                .any(|sensor| id.strip_prefix("host/") == Some(sensor.host_id().as_str()))
+            id.strip_prefix("host/")
+                .is_some_and(|id| known.contains(id))
         });
         next
     }
@@ -342,6 +353,7 @@ impl Runtime {
         alerts_wait: bool,
     ) -> Due {
         self.follow_clock(time);
+        self.action_values = vec![None; actions.len()];
         let mut due = Vec::new();
         let mut unread = Vec::new();
         for (index, action) in actions.iter().enumerate() {
@@ -369,6 +381,13 @@ impl Runtime {
                 unread_sensors: &self.unread_sensors,
             };
             let value = runner.step(&action.graph, &mut scope);
+            self.action_values[index] = value;
+            let id = format!("host/{}", action.host_id());
+            if runner.unread().is_some() {
+                self.unread_sensors.insert(id);
+            } else {
+                self.unread_sensors.remove(&id);
+            }
             let Some(value) = value.filter(|value| *value > 0.0) else {
                 state.high_since = None;
                 state.read_since = None;
@@ -443,6 +462,11 @@ impl Runtime {
             .iter()
             .map(|state| state.waiting.clone())
             .collect()
+    }
+
+    /// What the graph of each output action gave last, none for one that is off.
+    pub fn action_values(&self) -> &[Option<f64>] {
+        &self.action_values
     }
 
     pub fn fired(&self) -> Vec<Option<u64>> {

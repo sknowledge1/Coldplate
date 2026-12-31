@@ -42,7 +42,7 @@ mod feeds;
 mod last;
 mod logs;
 mod loops;
-mod older_window;
+pub(crate) mod older_window;
 mod overrides;
 mod profiles;
 mod recovery;
@@ -212,6 +212,7 @@ pub struct Session {
     input_values: Vec<f64>,
     fine_inputs: BTreeMap<String, i64>,
     virtual_last: Vec<Option<i64>>,
+    output_last: Vec<Option<i64>>,
     reading: (Option<Status>, Vec<Option<i64>>),
     active_profile: u8,
     pending_profiles: HashSet<String>,
@@ -223,6 +224,7 @@ pub struct Session {
     doer: Box<dyn Doer>,
     started: Option<u64>,
     hotkeys_bound: bool,
+    hotkeys_pressed: HashMap<String, Instant>,
     rules_met: Vec<Option<bool>>,
     hold_until: Option<u64>,
     hold_from_next: bool,
@@ -334,6 +336,14 @@ fn service_sensors() -> Vec<HostSensorInfo> {
             Unit::Number,
         ),
     ]
+}
+
+/// The ID and the name of the reading of each output action, then of each hotkey.
+fn automation_readings(config: &Config) -> impl Iterator<Item = (String, String)> {
+    let play = &config.play;
+    let outputs = play.actions.iter().map(|one| (one.host_id(), &one.name));
+    let hotkeys = play.hotkeys.iter().map(|one| (one.host_id(), &one.name));
+    outputs.chain(hotkeys).map(|(id, name)| (id, name.clone()))
 }
 
 fn uses_of(config: &Config, pages: &[&PageValues], id: &str) -> Vec<String> {
@@ -497,6 +507,7 @@ impl Session {
             quadro_packets: Vec::new(),
             aquaero_packets: Vec::new(),
             runtime: start.runtime,
+            output_last: Vec::new(),
             virtual_last: Self::starting_sensors(
                 &config.play.sensors,
                 &state,
@@ -551,6 +562,7 @@ impl Session {
             doer,
             started: None,
             hotkeys_bound: false,
+            hotkeys_pressed: HashMap::new(),
             rules_met: Vec::new(),
             hold_until: None,
             hold_from_next: false,
@@ -701,6 +713,14 @@ impl Session {
             unit: input.unit,
             folder: Vec::new(),
         }));
+        all.extend(
+            automation_readings(config).map(|(id, name)| HostSensorInfo {
+                id,
+                name,
+                unit: Unit::Number,
+                folder: Vec::new(),
+            }),
+        );
         all.extend(config.play.sensors.iter().map(|sensor| HostSensorInfo {
             id: sensor.host_id(),
             name: sensor.name.clone(),
@@ -946,10 +966,23 @@ impl Session {
         self.remap_sensors(false)
     }
 
+    fn automation_readings(&self) -> Vec<(String, String)> {
+        automation_readings(&self.config).collect()
+    }
+
+    fn readings_listed(&mut self, before: &[(String, String)]) -> Vec<Event> {
+        if self.automation_readings() == before {
+            Vec::new()
+        } else {
+            self.sensors_changed()
+        }
+    }
+
     fn remap_sensors(&mut self, reset_aquaero: bool) -> Vec<Event> {
         let mut new = Self::all_sensors(&self.hardware, &self.config);
-        let tail = new
-            .split_off(new.len() - self.config.play.inputs.len() - self.config.play.sensors.len());
+        let play = &self.config.play;
+        let own = play.inputs.len() + play.actions.len() + play.hotkeys.len() + play.sensors.len();
+        let tail = new.split_off(new.len() - own);
         self.append_sources(&mut new);
         new.extend(tail);
         let moved = reset_aquaero

@@ -317,13 +317,31 @@ fn raw_output(id: &str) -> bool {
 }
 
 pub fn can_drive_override(id: &str) -> bool {
-    !raw_output(id)
+    !raw_output(id) && !of_an_automation(id.strip_prefix("host/").unwrap_or(id))
+}
+
+/// The reading of an output action or of a hotkey.
+pub fn of_an_automation(host_id: &str) -> bool {
+    host_id.starts_with("output/") || host_id.starts_with("hotkey/")
+}
+
+/// Has no hardware behind it, so it is shown as a plain number of its unit.
+pub fn made_by_coldplate(host_id: &str) -> bool {
+    of_an_automation(host_id)
+        || ["virtual/", "input/", "state/"]
+            .iter()
+            .any(|prefix| host_id.starts_with(prefix))
 }
 
 pub fn feed_problem(id: &str) -> Option<&'static str> {
     if raw_output(id) {
         Some(tr_static(
             "A raw output or torque reading cannot feed a software sensor.",
+        ))
+    } else if of_an_automation(id) {
+        // i18n: refused when an output action or a hotkey is chosen as the source of a software sensor
+        Some(tr_static(
+            "The reading of an output action or a hotkey cannot feed a software sensor.",
         ))
     } else if matches!(
         leakshield_key(id),
@@ -595,7 +613,8 @@ pub fn catalogue(
         }
         let made_here = sensor.id.starts_with("remote/")
             || sensor.id.starts_with("virtual/")
-            || sensor.id.starts_with("input/");
+            || sensor.id.starts_with("input/")
+            || of_an_automation(&sensor.id);
         if !made_here {
             decimals = measured_decimals(&sensor.id, sensor.unit);
         }
@@ -608,6 +627,12 @@ pub fn catalogue(
             sensor.name.clone()
         } else if sensor.id.starts_with("input/") {
             path.push(tr("Input Values"));
+            sensor.name.clone()
+        } else if sensor.id.starts_with("output/") {
+            path.push(tr("Output Actions"));
+            sensor.name.clone()
+        } else if sensor.id.starts_with("hotkey/") {
+            path.push(tr("Hotkeys"));
             sensor.name.clone()
         } else if let Some(hardware) = sensor.folder.last() {
             path.extend(sensor.folder.iter().cloned());
