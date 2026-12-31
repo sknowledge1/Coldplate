@@ -836,7 +836,9 @@ impl Watch {
                         .reply(&serial, query, report.clone(), previous.clone()),
                 ));
             }
-            late.extend(job.late.into_iter().map(|late| (late, job.undo.0.clone())));
+            let same = reader.is_some();
+            let waited = job.late.into_iter();
+            late.extend(waited.map(|late| (late, job.undo.0.clone(), same)));
             if job.waiting.is_empty() {
                 continue;
             }
@@ -871,8 +873,15 @@ impl Watch {
             }
         }
         self.jobs.extend(queued);
-        for (late, folder) in late {
-            if let Err(problem) = self.start(&late.request, late.client, &folder, late.basis)
+        for (late, folder, same) in late {
+            // A change was approved for the connection it was made on.
+            let change = asked(&late.request).is_some_and(|asked| asked.read.is_some());
+            let started = if change && !same {
+                Err(write::changed())
+            } else {
+                self.start(&late.request, late.client, &folder, late.basis)
+            };
+            if let Err(problem) = started
                 && let Some(answer) = refusal(&late.request, problem)
             {
                 answers.push((late.client, answer));
@@ -1215,6 +1224,27 @@ mod tests {
         let answers = told(&run.watch.finish());
         let numbers: Vec<_> = answers.iter().map(|answer| (answer.0, answer.1)).collect();
         assert_eq!(numbers, [(1, 8), (1, 9)], "both are answered at the end");
+    }
+
+    #[test]
+    fn a_waiting_change_ends_when_the_quadro_restarts() {
+        let mut run = Running::new();
+        run.write(1);
+        run.remember_names(1, 5);
+        assert!(run.ask(1, &name(5, 8, "Front")).is_ok());
+        assert!(run.ask(1, &name(8, 9, "Rear")).is_ok());
+        let reader = run.watch.readers.get_mut(SERIAL).unwrap();
+        reader.status = Some(Status::parse(&status()).unwrap());
+        let mut restarted = status();
+        restarted[0x1B] += 1;
+        run.device.write_all(&restarted).unwrap();
+        run.watch.check(Instant::now());
+        assert!(run.watch.target(SERIAL).is_some(), "it runs again");
+        let saved = run.saved(3000, None);
+        let (uncertain, changed) = (write::uncertain(), write::changed());
+        let expected = [(1, 7, &*uncertain), (1, 8, &*changed), (1, 9, &*changed)];
+        told_as(&run.end(Ok(saved)), &expected);
+        assert!(run.watch.jobs.is_empty(), "nothing is written any more");
     }
 
     #[test]
