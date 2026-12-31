@@ -326,9 +326,10 @@ export component PropLine inherits Rectangle {
     property <bool> colour-wide: root.width - root.at >= root.colour-width;
     property <length> colour-height: root.lights ? (root.colour-ring ? 312px : 287px) : root.colour-wide ? 226px : 226px + 8 * 19px;
     property <bool> time-below: setting.kind == 14 && root.width - root.at < setting.choices.length * 31px;
+    property <bool> lost: setting.kind == 22 && setting.on && setting.text != "";
     property <bool> drawn: setting.kind == 8 && setting.on && setting.details.length > 0;
     property <bool> labelled: !root.bare && setting.kind != 0 && setting.kind != 6 && setting.kind != 7 && (setting.kind < 16 || setting.kind > 18);
-    height: setting.kind == 7 ? note.preferred-height + 6px : setting.kind == 16 ? (setting.text == "" ? 30px : setting.help != "" ? 59px : 46px) : setting.kind == 21 ? (root.bare ? 0px : 26px) + 4 * 24px : setting.kind == 18 ? 130px : setting.kind == 10 ? 92px : root.drawn ? 48px : setting.kind == 22 ? Math.max(36px, path.preferred-height + 20px) : root.colour-open ? root.colour-height : setting.kind == 14 ? (root.time-below ? 80px : 54px) : Math.max(26px, label-text.height + 2px);
+    height: setting.kind == 7 ? note.preferred-height + 6px : setting.kind == 16 ? (setting.text == "" ? 30px : setting.help != "" ? 59px : 46px) : setting.kind == 21 ? (root.bare ? 0px : 26px) + 4 * 24px : setting.kind == 18 ? 130px : setting.kind == 10 ? 92px : root.drawn ? 48px : setting.kind == 22 ? Math.max(36px, path.preferred-height + 20px + (root.lost ? 15px : 0px)) : root.colour-open ? root.colour-height : setting.kind == 14 ? (root.time-below ? 80px : 54px) : Math.max(26px, label-text.height + 2px);
 
     function toggle-colour() {
         root.open-colour = root.open-colour == root.colour-key ? "" : root.colour-key;
@@ -833,10 +834,19 @@ export component PropLine inherits Rectangle {
         y: 16px;
         width: parent.width - root.at - 80px;
         height: self.preferred-height;
-        text: setting.kind != 22 ? "" : setting.text == "" ? "---" : setting.text;
+        text: setting.kind != 22 ? "" : setting.text != "" ? setting.text : setting.on ? @tr("Source unavailable") : "---";
         font-size: 12px;
-        color: Theme.text;
+        color: setting.kind == 22 && setting.on && setting.text == "" ? Theme.warning : Theme.text;
         wrap: word-wrap;
+    }
+    if root.lost: SelectableText {
+        x: root.at;
+        y: 16px + path.preferred-height;
+        width: parent.width - root.at - 80px;
+        height: self.preferred-height;
+        text: @tr("Source unavailable");
+        font-size: 11px;
+        color: Theme.warning;
     }
     if setting.kind == 22: HorizontalLayout {
         x: root.at;
@@ -874,7 +884,7 @@ export component PropLine inherits Rectangle {
                 height: 25px;
                 icon: Icons.close;
                 label: setting.choices[0];
-                enabled: root.enabled && setting.text != "";
+                enabled: root.enabled && (setting.text != "" || setting.on);
                 takes-focus: true;
                 clicked => { root.set(setting.key, "remove"); }
             }

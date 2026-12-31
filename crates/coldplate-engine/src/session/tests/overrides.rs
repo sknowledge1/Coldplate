@@ -670,6 +670,7 @@ fn an_override_that_could_slow_a_pump_needs_a_confirmation_from_every_client() {
     assert!(f.session.config.play.inputs.is_empty());
     assert_eq!(held(&f), Some(faster.clone()));
     assert_eq!(handle(&mut f, link(true)).reply, [Event::Done]);
+    assert_eq!(f.session.config.play.inputs[0].icon, "fan");
     assert_eq!(handle(&mut f, link(false)).reply, [Event::Done]);
     assert_eq!(set(&mut f, 7, &stopped, true), [Event::Done]);
     assert_eq!(held(&f), Some(stopped.clone()));

@@ -1,7 +1,7 @@
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
 import { FocusRing, ListKeys, TextField } from "widgets.slint";
-import { Data, Octo } from "state.slint";
+import { Data } from "state.slint";
 
 export component Check inherits Rectangle {
     in property <bool> on;
@@ -37,7 +37,6 @@ export component Check inherits Rectangle {
 }
 
 export component ValueTree inherits Rectangle {
-    in property <int> mode;
     property <bool> searching;
     min-height: 100px;
 
@@ -49,10 +48,8 @@ export component ValueTree inherits Rectangle {
         let row = Data.rows[index];
         if row.folder {
             Data.toggle-folder(row.id);
-        } else if root.mode == 0 {
+        } else {
             Data.select(row.id);
-        } else if root.mode == 8 {
-            Octo.pick-override(row.id);
         }
     }
 
@@ -111,12 +108,12 @@ export component ValueTree inherits Rectangle {
                 for row[index] in Data.rows: value-row := Rectangle {
                     y: index * 22px;
                     height: 22px;
-                    background: !row.folder && root.mode == 0 && Data.selected == row.id ? Theme.nav-selected : row-touch.has-hover ? Theme.row-hover : transparent;
+                    background: !row.folder && Data.selected == row.id ? Theme.nav-selected : row-touch.has-hover ? Theme.row-hover : transparent;
                     accessible-role: list-item;
                     accessible-label: row.value == "" ? row.name : row.name + ": " + row.value;
                     accessible-item-index: index;
-                    accessible-item-selectable: !row.folder && root.mode == 0;
-                    accessible-item-selected: !row.folder && root.mode == 0 && Data.selected == row.id;
+                    accessible-item-selectable: !row.folder;
+                    accessible-item-selected: !row.folder && Data.selected == row.id;
                     accessible-expandable: row.folder;
                     accessible-expanded: row.folder && row.open;
                     accessible-action-default => {
@@ -127,10 +124,8 @@ export component ValueTree inherits Rectangle {
                         clicked => {
                             if row.folder {
                                 Data.toggle-folder(row.id);
-                            } else if root.mode == 0 {
+                            } else {
                                 Data.select(row.id);
-                            } else if root.mode == 8 {
-                                Octo.pick-override(row.id);
                             }
                         }
                     }

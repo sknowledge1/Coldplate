@@ -615,6 +615,11 @@ export component NavItem inherits Rectangle {
     callback down-clicked;
     callback dragged;
     property <bool> dragging;
+    property <bool> two-lines: root.page-buttons || root.sorting;
+    property <bool> cut: root.two-lines && whole.preferred-height > 34px;
+    property <int> ticket;
+
+    changed text => { Tip.leave(root.ticket); }
 
     height: 40px;
     background: root.selected ? Theme.nav-selected : touch.has-hover ? Theme.nav-hover : transparent;
@@ -640,8 +645,16 @@ export component NavItem inherits Rectangle {
                 root.dragging = false;
             }
         }
+        changed has-hover => {
+            if self.has-hover && root.cut {
+                root.ticket = Tip.point(root.text, root.absolute-position.x + 55px, root.absolute-position.y, root.height, false, false);
+            } else {
+                Tip.leave(root.ticket);
+            }
+        }
         landed => {
             if !root.dragging {
+                Tip.clear();
                 exit.leave();
             }
         }
@@ -651,6 +664,13 @@ export component NavItem inherits Rectangle {
 
     KeyFocus {
         ring-gap: -3px;
+        changed keyboard => {
+            if self.keyboard && root.cut {
+                root.ticket = Tip.point(root.text, root.absolute-position.x + 55px, root.absolute-position.y, root.height, false, true);
+            } else {
+                Tip.leave(root.ticket);
+            }
+        }
         activate => {
             root.clicked();
         }
@@ -673,15 +693,25 @@ export component NavItem inherits Rectangle {
         colour: root.missing && !root.selected ? Theme.text-dim : Theme.text;
     }
 
-    Text {
+    whole := Text {
+        visible: false;
+        width: name-text.width;
+        text: root.two-lines ? root.text : "";
+        wrap: word-wrap;
+        font-size: 12px;
+        accessible-role: none;
+    }
+
+    name-text := Text {
         x: 55px;
-        height: parent.height;
-        width: parent.width - 60px - (root.page-buttons || root.sorting ? 70px : 0px);
+        y: root.cut ? 3px : 0px;
+        height: parent.height - self.y * 2;
+        width: parent.width - 60px - (root.two-lines ? 70px : 0px);
         text: root.text;
-        wrap: root.page-buttons || root.sorting ? word-wrap : no-wrap;
+        wrap: root.two-lines ? word-wrap : no-wrap;
         font-size: 12px;
         color: root.missing && !root.selected ? Theme.text-dim : Theme.text;
-        vertical-alignment: center;
+        vertical-alignment: root.cut ? top : center;
         overflow: elide;
         accessible-role: none;
     }

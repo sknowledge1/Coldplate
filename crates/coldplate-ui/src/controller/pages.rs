@@ -681,6 +681,7 @@ impl PagesState {
 }
 
 const MOST_MINUTES: f64 = 60.0;
+const WHOLE_SWING: f32 = 1250.0;
 const LIGHT_BACKGROUND: Colour = Colour::rgb(0xF5_F5F5);
 const DARK_BACKGROUND: Colour = Colour::rgb(0x2C_3A49);
 // i18n: where the name on an element comes from: its data source, or typed in here
@@ -1005,16 +1006,7 @@ fn properties(element: &Element, charts: &[String], inputs: &[OfferedInput]) -> 
                             ));
                         }
                     }
-                    looks::stop_rows(
-                        &mut rows,
-                        "stop",
-                        &look.stops,
-                        // i18n: {0} numbers a colour of a chart's fill; the row holds
-                        // i18n: the value that colour stands at
-                        |number| trf("Colour {0} at", &[&number]),
-                        0,
-                        buttons,
-                    );
+                    looks::stop_rows(&mut rows, "stop", &look.stops, standing, 0, buttons);
                 }
                 Style::Bar => {
                     rows.push(tab_row(look.style.name()));
@@ -1059,7 +1051,7 @@ fn properties(element: &Element, charts: &[String], inputs: &[OfferedInput]) -> 
                     if look.stops.is_empty() {
                         rows.push(colour_row("line", &tr("Bar colour"), look.line));
                     }
-                    looks::stop_rows(&mut rows, "stop", &look.stops, reaching, 0, buttons);
+                    looks::stop_rows(&mut rows, "stop", &look.stops, standing, 0, buttons);
                 }
                 Style::Gauge => {
                     rows.push(tab_row(look.style.name()));
@@ -1488,9 +1480,15 @@ fn range_rows(look: &ValueLook, rows: &mut Vec<PropRow>) {
 }
 
 fn reaching(number: usize) -> String {
-    // i18n: {0} numbers a colour of a dial or a bar; the row holds
+    // i18n: {0} numbers a colour of a dial; the row holds
     // i18n: the value that colour reaches up to
     trf("Colour {0} up to", &[&number])
+}
+
+fn standing(number: usize) -> String {
+    // i18n: {0} numbers a colour of a chart's fill or of a bar; the row holds
+    // i18n: the value that colour stands at
+    trf("Colour {0} at", &[&number])
 }
 
 fn stops_of(bands: &[Band]) -> Vec<Stop> {
@@ -3697,8 +3695,14 @@ impl Controller {
                         Cap::Flat => 1,
                         Cap::Triangle => 2,
                     },
+                    reading_of: if look.fixed.is_none() && reading.is_some() {
+                        let page = self.current_page();
+                        format!("{page} {} {} {}", element.value, look.low, look.high).into()
+                    } else {
+                        SharedString::new()
+                    },
                     animate: look.animate,
-                    glide: (1200.0 / look.speed.max(1.0)) as i64,
+                    glide: ((6.0 - look.speed.clamp(1.0, 5.0)) * WHOLE_SWING) as i64,
                     value_weight: i32::from(look.value_weight),
                     unit_weight: i32::from(look.unit_weight),
                     title_weight: i32::from(look.title_weight),
