@@ -447,7 +447,11 @@ fn collect(cli: &Cli) -> ! {
 
 fn leave(controller: &Rc<RefCell<Controller>>) -> bool {
     controller.borrow_mut().edit_finished();
-    if !controller.borrow().page_rename_waits() {
+    controller.borrow_mut().finish_quadro();
+    let waits = |controller: &Controller| {
+        controller.page_rename_waits() || controller.quadro_change_waits()
+    };
+    if !waits(&controller.borrow()) {
         let _ = slint::quit_event_loop();
         return true;
     }
@@ -459,7 +463,7 @@ fn leave(controller: &Rc<RefCell<Controller>>) -> bool {
             let Some(controller) = controller.upgrade() else {
                 return;
             };
-            if controller.borrow().page_rename_waits() && Instant::now() < latest {
+            if waits(&controller.borrow()) && Instant::now() < latest {
                 return;
             }
             LEAVING.with(slint::Timer::stop);

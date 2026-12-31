@@ -251,7 +251,7 @@ fn run(
                         Some(Event::QuadroWritten {
                             serial: serial.clone(),
                             query: *query,
-                            more: false,
+                            more: true,
                         })
                     }
                     Request::SetD5NextDisplay { serial, query, .. }
@@ -283,6 +283,18 @@ fn run(
                     ] = events.as_slice()
                 {
                     let answer = events.split_off(1);
+                    if let [Event::QuadroSettings { serial, .. }] = answer.as_slice() {
+                        // One save covers all changes that arrive before it.
+                        saving.retain(|(_, waiting)| {
+                            !matches!(waiting.as_slice(),
+                                [Event::QuadroSettings { serial: other, .. }] if other == serial)
+                        });
+                        if let Some(quadro) =
+                            device.quadros.iter_mut().find(|d| d.serial == *serial)
+                        {
+                            quadro.saves_at = Some(Instant::now() + SAVE_DELAY);
+                        }
+                    }
                     saving.push((Instant::now() + SAVE_DELAY, answer));
                     events.push(written);
                 }

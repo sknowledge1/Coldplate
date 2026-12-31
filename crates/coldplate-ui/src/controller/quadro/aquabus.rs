@@ -1,10 +1,9 @@
 use std::collections::HashMap;
 
 use coldplate_engine::readings::Source;
-use coldplate_ipc::i18n::{fill, tr, trc, trf};
+use coldplate_ipc::i18n::{fill, trc, trf};
 use coldplate_ipc::quadro::aquabus::{self, FanReading, LINK_READINGS, QUADRO_FANS};
 use coldplate_ipc::values;
-use coldplate_proto::devices::AQUAERO_4;
 use coldplate_proto::{aquaero, quadro};
 
 use super::super::Controller;
@@ -170,25 +169,5 @@ impl Controller {
         // i18n: shown under an aquaero fan whose readings match a QUADRO fan; {0} is the QUADRO with its short code, {1} that QUADRO's fan
         let text = trc("fan readings", "Matches {0} · {1}");
         Some(fill(&text, &[&Source::quadro(&link.quadro).name, &name]))
-    }
-
-    pub(in crate::controller) fn aquabus_review_line(&self, quadro: &str) -> Option<String> {
-        if let Some(link) = self.aquabus_link(quadro) {
-            let (first, last) = link.slots();
-            // i18n: {0} is an aquaero with its short code; {1} and {2} are its first and last fan numbers, such as 5 and 8; aquabus is the name of a connection between devices
-            return Some(trf(
-                "Fans 1–4 give the same readings as fans {1}–{2} on {0}. Over aquabus, the QUADRO stores these settings but does not apply them.",
-                &[&link.aquaero_name(), &first, &last],
-            ));
-        }
-        self.seen
-            .iter()
-            .any(|d| matches!(d.product, aquaero::USB_PRODUCT_ID | AQUAERO_4))
-            .then(|| {
-                // i18n: aquabus is the name of a connection between devices
-                tr(
-                    "An aquaero is connected too. Over aquabus, the QUADRO stores these settings but does not apply them.",
-                )
-            })
     }
 }

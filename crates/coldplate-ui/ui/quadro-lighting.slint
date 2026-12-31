@@ -111,7 +111,6 @@ export component Lighting inherits VerticalLayout {
                     track: ruler.track;
                     selected: i == root.index;
                     movable: root.editing && light.movable;
-                    removing: light.removing;
                     takes-focus: true;
                     live: true;
                     property <int> removals: root.removals;
@@ -119,9 +118,7 @@ export component Lighting inherits VerticalLayout {
                     changed held => { root.follow(i, self.held, self.first-led, self.last-led); }
                     changed first-led => { root.follow(i, self.held, self.first-led, self.last-led); }
                     changed last-led => { root.follow(i, self.held, self.first-led, self.last-led); }
-                    // i18n: read out for an LED controller on the strip while its removal waits to be saved
-                    about: light.removing ? @tr("Removed when you save.") :
-                        !self.movable ? light.effect :
+                    about: !self.movable ? light.effect :
                         "\{light.effect}. " + @tr("Left and right arrow move it, with Shift they change its length.");
                     select => { root.select(i); }
                     move(first) => { root.place(i, first, light.count); }
@@ -222,7 +219,7 @@ export component Lighting inherits VerticalLayout {
             }
             Toggle {
                 accessible-label: @tr("Strips");
-                enabled: root.editing && !App.changing-quadro-slot;
+                enabled: root.editing;
                 on: App.strip-on;
                 toggled(on) => { App.edit-light(root.index, "strips", on ? "1" : "0"); }
             }
@@ -231,11 +228,11 @@ export component Lighting inherits VerticalLayout {
             height: 20px;
             mode: BrightnessMode.bytes;
             value: App.strip-brightness;
-            enabled: root.editing && !App.changing-quadro-slot;
+            enabled: root.editing;
             edited(value) => { App.edit-light(root.index, "brightness", "\{value}"); }
         }
         if !App.strip-on || App.strip-brightness == 0: Label {
-            text: @tr("The strip is off or its brightness is zero. The colours above are the saved or proposed settings.");
+            text: @tr("The strip is off or its brightness is zero. The colours above are the settings of the QUADRO.");
             color: Theme.text-dim;
         }
     }

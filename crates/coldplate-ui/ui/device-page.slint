@@ -132,7 +132,7 @@ export component OtherDevicePage inherits Rectangle {
         || (root.device.farbwerk-usb && App.farbwerk-usb-readings.ready) || (root.device.flow-meter && App.flow-meter-readings.ready)
         || (root.device.ampinel && App.ampinel-readings.ready) || (root.device.poweradjust && App.poweradjust-readings.ready)
         || (root.device.leakshield && App.leak-readings.ready) || (root.device.aquaero4 && root.showing);
-    property <string> pending: root.device.quadro ? (App.saving-setup && !App.setup-written ? "" : App.setup-review != "" ? App.setup-review : App.quadro-feed.dirty ? "feed" : "")
+    property <string> pending: root.device.quadro ? (App.quadro-feed.dirty ? "feed" : "")
         : root.device.farbwerk ? App.farbwerk.changes
         : root.device.highflow ? App.flow-setup.changes : "";
     property <bool> d5-resting: root.device.d5next && App.d5-setup.firmware > 0 && !App.d5-setup.reading && !App.d5-setup.review;
@@ -148,7 +148,7 @@ export component OtherDevicePage inherits Rectangle {
     property <bool> narrow: root.width < 900px + 2 * Theme.page-margin;
     property <bool> aquaero-draft: root.aquaero-pages && AquaeroDraft.changed && App.aquaero-setup.ready && App.aquaero-setup.review-title == "";
     property <bool> unsaved: App.service-connected && (root.aquaero-draft || (root.pending != "" && !Review.open) || root.d5-pump || root.d5-fan || root.d5-light || root.d5-page || root.d5-names || root.aquaero4-names || root.xt-fan);
-    property <bool> kept: root.device.quadro ? App.other-view == DeviceView.fans && !App.naming : !root.d5-names && (root.d5-pump || root.d5-fan);
+    property <bool> kept: !root.d5-names && (root.d5-pump || root.d5-fan);
     property <length> bar: 44px;
     property <PageArea> area: {
         left: root.absolute-position.x,
@@ -487,13 +487,13 @@ export component OtherDevicePage inherits Rectangle {
                 }
                 if root.usb-overview && App.can-add-linux-page: Button {
                     text: @tr("Add Linux Overview Page");
-                    enabled: !App.saving-setup && App.setup-review == "";
+                    enabled: !App.offering-setup;
                     clicked => { App.add-linux-page(root.device.identity, root.device.prefix); }
                 }
                 Button {
                     text: root.usb-overview && App.can-add-linux-page ? @tr("Add USB Overview Page")
                         : !root.usb-page && App.can-add-linux-page ? @tr("Add Linux Overview Page") : @tr("Add Overview Page");
-                    enabled: (root.usb-page || App.can-add-linux-page) && !App.saving-setup && App.setup-review == "";
+                    enabled: (root.usb-page || App.can-add-linux-page) && !App.offering-setup;
                     clicked => {
                         if root.usb-page {
                             App.add-device-page(root.device.identity, root.device.serial, root.device.usb-id);
@@ -528,11 +528,11 @@ export component OtherDevicePage inherits Rectangle {
         changed height => { root.bar = self.height; }
         text: root.device.farbwerk && App.farbwerk.checking ? @tr("Reading the farbwerk 360 settings…") : root.xt-fan || root.kept ? @tr("Changes not saved") : @tr("Changes not saved. Leaving this page discards them.");
         // i18n: a click on another row, curve point or output while a change waits; the buttons "Discard" and "Review Changes" are beside it
-        problem: root.aquaero-draft ? (AquaeroDraft.first ? @tr("Review or discard this change before you choose something else.") : "") : root.device.quadro ? (App.quadro-feed.dirty && App.quadro-feed.source > 0 && App.quadro-feed.paused ? @tr("Sending is paused.") : App.setup-error) : root.device.farbwerk ? App.farbwerk.problem
+        problem: root.aquaero-draft ? (AquaeroDraft.first ? @tr("Review or discard this change before you choose something else.") : "") : root.device.quadro ? (App.quadro-feed.source > 0 && App.quadro-feed.paused ? @tr("Sending is paused.") : "") : root.device.farbwerk ? App.farbwerk.problem
             : root.device.highflow ? App.flow-setup.problem : root.d5-names ? App.d5-names.warning : root.aquaero4-names ? App.aquaero4-names.warning : root.device.d5next ? App.d5-setup.warning : "";
-        allowed: (self.problem == "" || root.aquaero-draft) && !(root.device.quadro ? App.setup-written : root.device.farbwerk ? App.farbwerk.saving || App.farbwerk.checking : root.device.highflow ? App.flow-setup.saving
+        allowed: (self.problem == "" || root.aquaero-draft) && !(root.device.farbwerk ? App.farbwerk.saving || App.farbwerk.checking : root.device.highflow ? App.flow-setup.saving
             : root.d5-written || (root.d5-light && App.d5-names.reading));
-        action-key: root.device.quadro ? "\{App.setup-session}:\{App.feed-session}" : root.device.farbwerk ? "\{App.farbwerk.session}"
+        action-key: root.device.quadro ? "\{App.feed-session}" : root.device.farbwerk ? "\{App.farbwerk.session}"
             : root.device.highflow ? "\{App.flow-setup.session}" : root.device.aquaero4 ? "\{App.aquaero4-names.session}" : "\{App.d5-setup.session}:\{App.d5-names.session}";
         discard => {
             if root.d5-names { App.change-d5-names("discard"); return; }

@@ -1,82 +1,625 @@
+use std::collections::VecDeque;
+use std::time::Duration;
+
 use coldplate_engine::readings::Source;
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_ipc::quadro::{AquabusReview, Target, changes, changes_animation, preview};
-use coldplate_ipc::{Request, hex};
-use coldplate_proto::quadro::{Fan, Setting, Settings};
-use slint::{ComponentHandle, Model, ModelRc};
+use coldplate_ipc::quadro::{
+    AquabusReview, NameChange, Target, changes, changes_animation, preview, restore_previous,
+};
+use coldplate_ipc::{Request, SettingChange, hex};
+use coldplate_proto::quadro::{Fan, Names, Setting, Settings};
+use slint::{ComponentHandle, ModelRc};
 
 use super::super::{Awaiting, Controller};
-use super::{Edit, Pending, fans, lighting, show_review};
-use crate::{App, DeviceView, FlowAddress};
+use super::{Edit, lighting};
+use crate::{App, DeviceView};
+
+/// The Windows software also waits about this long after the last change.
+const PAUSE: Duration = Duration::from_secs(1);
+
+#[derive(Clone)]
+pub(super) enum Step {
+    Settings {
+        edit: Edit,
+        changes: Vec<SettingChange>,
+        allow_low: bool,
+        aquabus_review: Option<AquabusReview>,
+        /// The service takes this change only by itself.
+        alone: bool,
+    },
+    Names {
+        edit: Edit<Names>,
+        changes: Vec<NameChange>,
+    },
+}
+
+/// The number of the last read or write of each part. The next change has to name it.
+#[derive(Default, Clone, Copy)]
+pub(super) struct Reads {
+    pub settings: Option<u32>,
+    pub names: Option<u32>,
+}
+
+impl Reads {
+    fn of(&mut self, step: &Step) -> &mut Option<u32> {
+        match step {
+            Step::Settings { .. } => &mut self.settings,
+            Step::Names { .. } => &mut self.names,
+        }
+    }
+}
+
+/// Changes that are saved together are undone together, as in the service.
+struct Undo {
+    /// The settings before the first of them.
+    first: Settings,
+    before: Settings,
+    after: Settings,
+}
+
+impl Undo {
+    fn of(edit: &Edit) -> Self {
+        Self {
+            first: edit.before.clone(),
+            before: edit.before.clone(),
+            after: edit.after.clone(),
+        }
+    }
+
+    /// An undo can itself be undone.
+    fn then(self, after: &Settings) -> Self {
+        let before = if *after == self.first {
+            self.after
+        } else {
+            self.first.clone()
+        };
+        Self {
+            first: self.first,
+            before,
+            after: after.clone(),
+        }
+    }
+}
+
+/// The changes one QUADRO has not saved yet.
+pub(super) struct Writes {
+    pub target: Target,
+    reads: Reads,
+    /// Oldest first. A read before a write stands here with its own number.
+    sent: VecDeque<(u32, Step)>,
+    checking: Option<u32>,
+    /// The service takes another change before it saves the ones it has.
+    more: bool,
+    steps: VecDeque<Step>,
+    undo: Option<Undo>,
+}
+
+impl Writes {
+    fn new(target: Target, reads: Reads) -> Self {
+        Self {
+            target,
+            reads,
+            sent: VecDeque::new(),
+            checking: None,
+            more: false,
+            steps: VecDeque::new(),
+            undo: None,
+        }
+    }
+
+    fn latest(&self) -> impl Iterator<Item = &Step> {
+        let sent = self.sent.iter().map(|(_, step)| step);
+        sent.chain(&self.steps).rev()
+    }
+
+    /// The settings once all these changes are made.
+    pub(super) fn settings(&self) -> Option<&Settings> {
+        self.latest().find_map(|step| match step {
+            Step::Settings { edit, .. } => Some(&edit.after),
+            Step::Names { .. } => None,
+        })
+    }
+
+    pub(super) fn names(&self) -> Option<&Names> {
+        self.latest().find_map(|step| match step {
+            Step::Names { edit, .. } => Some(&edit.after),
+            Step::Settings { .. } => None,
+        })
+    }
+
+    pub(super) fn asks(&self, query: u32) -> bool {
+        self.checking == Some(query) || self.sent.iter().any(|(number, _)| *number == query)
+    }
+
+    fn free_for(&self, step: &Step) -> bool {
+        let several = self.more && matches!(step, Step::Settings { .. });
+        self.checking.is_none() && (self.sent.is_empty() || several)
+    }
+
+    /// Whether the last change still waits here.
+    fn holds_back(&self) -> bool {
+        self.steps.len() > usize::from(self.checking.is_some())
+            && matches!(self.steps.back(), Some(Step::Settings { .. }))
+    }
+
+    fn take_back(&mut self) -> Option<Edit> {
+        if !self.holds_back() {
+            return None;
+        }
+        match self.steps.pop_back()? {
+            Step::Settings { edit, .. } => Some(edit),
+            Step::Names { .. } => None,
+        }
+    }
+
+    fn add(&mut self, step: Step) {
+        if let (
+            Some(Step::Settings {
+                edit: waiting,
+                alone: false,
+                ..
+            }),
+            Step::Settings {
+                edit, alone: false, ..
+            },
+        ) = (self.steps.back(), &step)
+        {
+            let edit = Edit {
+                before: waiting.before.clone(),
+                after: edit.after.clone(),
+            };
+            let changes = changes(&edit.before, &edit.after);
+            if let Ok(review) = preview(&edit.before, &changes) {
+                self.steps.pop_back();
+                self.steps.push_back(Step::Settings {
+                    edit,
+                    changes,
+                    allow_low: review.low,
+                    aquabus_review: None,
+                    alone: false,
+                });
+                return;
+            }
+        }
+        self.steps.push_back(step);
+    }
+}
 
 impl Controller {
-    pub(in crate::controller) fn quadro_failed(&mut self, query: u32, mut message: String) {
-        let unsent = |edit: &Edit| edit.before != edit.after;
-        if self.quadro.query == query && self.quadro.edit.as_ref().is_some_and(unsent) {
-            add_unsent(&mut message);
+    fn quadro_place(&self) -> Option<usize> {
+        let target = self.quadro.target.as_ref()?;
+        self.quadro
+            .writes
+            .iter()
+            .position(|writes| writes.target.serial == target.serial)
+    }
+
+    pub(super) fn quadro_writes(&self) -> Option<&Writes> {
+        self.quadro_place().map(|place| &self.quadro.writes[place])
+    }
+
+    /// The pair a single undo goes back over, while the QUADRO still has the later one.
+    pub(super) fn kept_quadro(&self) -> Option<&Settings> {
+        let current = &self.quadro.edit.as_ref()?.before;
+        let (before, after) = match self.quadro_writes() {
+            Some(writes) => writes
+                .undo
+                .as_ref()
+                .map(|undo| (&undo.before, &undo.after))?,
+            None => {
+                let kept = self.quadro.undo.get(self.quadro.target.as_ref()?)?;
+                (&kept.before, &kept.after)
+            }
+        };
+        (after == current).then_some(before)
+    }
+
+    /// How a change goes to the service, or why it cannot.
+    pub(super) fn quadro_step(&self, app: &App, edit: &Edit) -> Result<Step, String> {
+        let Edit { before, after } = edit;
+        let update_lighting = || tr("Update the Coldplate service to change QUADRO lighting.");
+        let review = AquabusReview {
+            from: before.aquabus_address(),
+            to: after.aquabus_address(),
+        };
+        if review.from != review.to {
+            if !app.get_can_edit_quadro_aquabus() {
+                return Err(tr(
+                    "Update the Coldplate service to change the aquabus address.",
+                ));
+            }
+            if review.apply(before)? != *after {
+                return Err(tr("Change the aquabus address separately."));
+            }
+            return Ok(Step::Settings {
+                edit: edit.clone(),
+                changes: vec![review.change()],
+                allow_low: false,
+                aquabus_review: Some(review),
+                alone: true,
+            });
         }
-        let mut naming = self.quadro.view == Some(DeviceView::Names);
-        if let Some((target, pending)) = self.quadro.pending.remove(&query) {
-            naming |= matches!(pending, Pending::Names(..));
-            self.problem(&trf(
-                "{0}: {1}",
-                &[&Source::quadro(&target.serial).name, &message],
-            ));
-            if self
+        if let Some(led) = lighting::changed_slot(edit) {
+            let changes = lighting::slot_changes(app, before, after, self.kept_quadro())
+                .ok_or_else(|| lighting::slot_problem(app, edit, led))?;
+            return Ok(Step::Settings {
+                edit: edit.clone(),
+                changes,
+                allow_low: false,
+                aquabus_review: None,
+                alone: true,
+            });
+        }
+        let lights = before
+            .differences(after)
+            .iter()
+            .any(|d| d.setting.is_lighting());
+        if (lights && !app.get_can_light_quadro())
+            || (!app.get_can_edit_quadro_effects() && changes_animation(before, after))
+        {
+            return Err(update_lighting());
+        }
+        let changes = changes(before, after);
+        let review = preview(before, &changes)?;
+        if review.settings != *after {
+            return Err(update_lighting());
+        }
+        Ok(Step::Settings {
+            edit: edit.clone(),
+            changes,
+            allow_low: review.low,
+            aquabus_review: None,
+            alone: false,
+        })
+    }
+
+    /// Shows a changed setting and writes it once no further change follows.
+    pub(super) fn write_soon(&mut self, app: &App) {
+        self.show_setup(app);
+        self.write_later();
+    }
+
+    pub(super) fn write_later(&self) {
+        let window = self.window.clone();
+        self.quadro
+            .pause
+            .start(slint::TimerMode::SingleShot, PAUSE, move || {
+                if let Some(window) = window.upgrade() {
+                    window.global::<App>().invoke_apply_setup();
+                }
+            });
+    }
+
+    pub(super) fn write_now(&mut self, app: &App) {
+        self.quadro.pause.stop();
+        let queued = self.queue_settings_step(app).is_ok();
+        self.show_setup(app);
+        if queued {
+            self.send_quadro();
+        }
+    }
+
+    pub(in crate::controller) fn apply_setup(&mut self) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let app = window.global::<App>();
+        self.queue_names(&app);
+        self.write_now(&app);
+        self.send_quadro();
+    }
+
+    /// Hands over what the page still holds, before it shows something else.
+    pub(super) fn settle_quadro(&mut self) {
+        self.quadro.pause.stop();
+        let (Some(_), Some(window)) = (&self.quadro.target, self.window.upgrade()) else {
+            return;
+        };
+        let app = window.global::<App>();
+        if !app.get_service_connected() {
+            return;
+        }
+        self.queue_names(&app);
+        let problem = self.queue_settings_step(&app).err();
+        self.send_quadro();
+        if let (Some(mut message), Some(target)) = (problem, &self.quadro.target) {
+            add_unsent(&mut message);
+            self.quadro_problem(&target.serial.clone(), &message);
+        }
+    }
+
+    fn queue_settings_step(&mut self, app: &App) -> Result<(), String> {
+        let Some(edit) = self
+            .quadro
+            .edit
+            .as_ref()
+            .filter(|edit| edit.before != edit.after)
+        else {
+            return Ok(());
+        };
+        let step = self.quadro_step(app, edit)?;
+        self.queue_step(step);
+        Ok(())
+    }
+
+    /// The page shows the change as made. A refusal reads the QUADRO again.
+    pub(super) fn queue_step(&mut self, step: Step) {
+        let Some(target) = self.quadro.target.clone() else {
+            return;
+        };
+        match &step {
+            Step::Settings { edit, .. } => {
+                self.keep_chart_maxima(&target, &edit.after);
+                self.quadro.edit = Some(Edit::unchanged(&edit.after));
+            }
+            Step::Names { edit, .. } => self.quadro.names = Some(edit.after.clone()),
+        }
+        let place = self.quadro_place().unwrap_or_else(|| {
+            let writes = Writes::new(target, self.quadro.reads);
+            self.quadro.writes.push(writes);
+            self.quadro.writes.len() - 1
+        });
+        self.quadro.writes[place].add(step);
+    }
+
+    pub(super) fn send_quadro(&mut self) {
+        for place in 0..self.quadro.writes.len() {
+            loop {
+                let writes = &mut self.quadro.writes[place];
+                if !writes
+                    .steps
+                    .front()
+                    .is_some_and(|step| writes.free_for(step))
+                {
+                    break;
+                }
+                let Some(step) = writes.steps.pop_front() else {
+                    break;
+                };
+                let query = self.quadro.last.wrapping_add(1);
+                self.quadro.last = query;
+                let writes = &mut self.quadro.writes[place];
+                let serial = writes.target.serial.clone();
+                let read = writes.reads.of(&step).take();
+                let awaiting = match step {
+                    Step::Settings { .. } => Awaiting::Quadro(query),
+                    Step::Names { .. } => Awaiting::QuadroNames(query),
+                };
+                let request = match (&step, read) {
+                    (Step::Settings { .. }, None) => Request::ReadQuadroSettings { serial, query },
+                    (Step::Names { .. }, None) => Request::ReadQuadroNames { serial, query },
+                    (
+                        Step::Settings {
+                            changes,
+                            allow_low,
+                            aquabus_review,
+                            ..
+                        },
+                        Some(read),
+                    ) => Request::ApplyQuadroSettings {
+                        serial,
+                        read,
+                        query,
+                        changes: changes.clone(),
+                        allow_low: *allow_low,
+                        aquabus_review: *aquabus_review,
+                    },
+                    (Step::Names { changes, .. }, Some(read)) => Request::ApplyQuadroNames {
+                        serial,
+                        read,
+                        query,
+                        changes: changes.clone(),
+                    },
+                };
+                if read.is_none() {
+                    writes.checking = Some(query);
+                    writes.steps.push_front(step);
+                } else {
+                    if let Step::Settings { edit, .. } = &step {
+                        writes.reads.settings = Some(query);
+                        writes.undo = Some(match writes.undo.take() {
+                            Some(undo) if !writes.sent.is_empty() => undo.then(&edit.after),
+                            _ => Undo::of(edit),
+                        });
+                    }
+                    writes.more = false;
+                    writes.sent.push_back((query, step));
+                }
+                self.send(request, awaiting);
+            }
+        }
+        self.show_quadro_state();
+    }
+
+    pub(super) fn show_quadro_state(&self) {
+        if self.quadro.target.is_some()
+            && let Some(window) = self.window.upgrade()
+        {
+            let app = window.global::<App>();
+            app.set_saving_setup(self.quadro_writes().is_some());
+            if self.quadro.view != Some(DeviceView::Names) {
+                app.set_can_restore_setup(self.can_undo_quadro(&app));
+            }
+        }
+    }
+
+    /// Whether leaving now would lose a change the QUADRO does not have yet.
+    pub fn quadro_change_waits(&self) -> bool {
+        self.quadro
+            .writes
+            .iter()
+            .any(|writes| !writes.steps.is_empty() || !(writes.more || writes.sent.is_empty()))
+    }
+
+    pub fn finish_quadro(&mut self) {
+        self.settle_quadro();
+    }
+
+    fn quadro_problem(&mut self, serial: &str, message: &str) {
+        self.problem(&trf("{0}: {1}", &[&Source::quadro(serial).name, &message]));
+    }
+
+    pub(in crate::controller) fn quadro_failed(&mut self, query: u32, mut message: String) {
+        if let Some(place) = self.quadro.writes.iter().position(|w| w.asks(query)) {
+            let writes = self.quadro.writes.remove(place);
+            let shown = self
                 .quadro
                 .target
                 .as_ref()
-                .is_none_or(|t| t.serial != target.serial)
+                .is_some_and(|target| target.serial == writes.target.serial);
+            if (shown && self.quadro.pause.running())
+                || writes.steps.len() > usize::from(writes.checking.is_some())
             {
-                return;
+                add_unsent(&mut message);
             }
-        } else if self.quadro.query != query || self.quadro.target.is_none() {
+            self.quadro_problem(&writes.target.serial, &message);
+            if shown {
+                self.quadro.edit = None;
+                self.quadro.names = None;
+                self.read_quadro();
+            }
+            return;
+        }
+        if self.quadro.query != query || self.quadro.target.is_none() {
             return;
         }
         if let Some(window) = self.window.upgrade() {
             let app = window.global::<App>();
+            self.quadro.pause.stop();
             self.quadro.edit = None;
             self.quadro.comparison = None;
-            if naming {
+            if self.quadro.view == Some(DeviceView::Names) {
                 self.quadro.names = None;
                 app.set_channel_names(ModelRc::default());
             }
             app.set_reading_setup(false);
-            app.set_saving_setup(false);
-            app.set_setup_written(false);
-            show_review(&app, &[], &[]);
+            self.offer_quadro_copy(&app, None);
             app.set_setup_error("".into());
-            app.set_low_setup(false);
             app.set_fan_setups(ModelRc::default());
             app.set_fan_inputs(ModelRc::default());
             app.set_setup_problem(message.into());
         }
     }
 
-    pub(in crate::controller) fn quadro_written(&mut self, serial: &str, query: u32) {
-        let Some((target, Pending::Settings(edit, DeviceView::Fans))) =
-            self.quadro.pending.get(&query)
-        else {
-            return;
-        };
-        if target.serial != serial
-            || self.quadro.target.as_ref() != Some(target)
-            || self.quadro.view != Some(DeviceView::Fans)
-            || self.quadro.query != query
-            || self.quadro.edit.is_some()
-        {
-            return;
+    pub(in crate::controller) fn quadro_written(&mut self, query: u32, more: bool) {
+        if let Some(writes) = self.quadro.writes.iter_mut().find(|writes| {
+            writes
+                .sent
+                .back()
+                .is_some_and(|(number, _)| *number == query)
+        }) {
+            writes.more = more;
+            self.send_quadro();
         }
-        let settings = edit.after.clone();
-        self.quadro.edit = Some(Edit {
-            before: settings.clone(),
-            after: settings,
-        });
-        if let Some(window) = self.window.upgrade() {
-            let app = window.global::<App>();
-            app.set_setup_session(query as i32);
-            app.set_setup_written(true);
-            self.show_setup(&app);
+    }
+
+    /// Whether the answer belonged to a change and is dealt with.
+    pub(super) fn quadro_answered(&mut self, serial: &str, query: u32, found: &Found) -> bool {
+        let Some(place) = self
+            .quadro
+            .writes
+            .iter()
+            .position(|writes| writes.target.serial == serial && writes.asks(query))
+        else {
+            return false;
+        };
+        let writes = &mut self.quadro.writes[place];
+        if writes.checking == Some(query) {
+            writes.checking = None;
+            match writes.steps.front() {
+                Some(step) if found.is_before(step) => *writes.reads.of(step) = Some(query),
+                _ => {
+                    writes.checking = Some(query);
+                    let message =
+                        tr("The settings or names of the QUADRO have changed in the meantime.");
+                    self.quadro_failed(query, message);
+                    return true;
+                }
+            }
+            self.send_quadro();
+            return true;
+        }
+        if !writes
+            .sent
+            .iter()
+            .any(|(number, step)| *number == query && found.is_after(step))
+        {
+            let message = tr("The QUADRO read-back differs from the change. Check the settings.");
+            self.quadro_failed(query, message);
+            return true;
+        }
+        while writes
+            .sent
+            .pop_front()
+            .is_some_and(|(number, _)| number != query)
+        {}
+        let target = writes.target.clone();
+        match found {
+            Found::Settings(after, before) => {
+                writes.reads.names = None;
+                if let Some((_, Step::Settings { edit, .. })) = writes.sent.back() {
+                    writes.undo = Some(Undo::of(&Edit {
+                        before: after.clone(),
+                        after: edit.after.clone(),
+                    }));
+                } else {
+                    writes.reads.settings = Some(query);
+                    let kept = writes.undo.take().map(|undo| undo.before);
+                    if let Some(before) = before.clone().or(kept) {
+                        let after = after.clone();
+                        self.quadro.undo.insert(target, Edit { before, after });
+                    }
+                }
+            }
+            Found::Names(after, before) => {
+                writes.reads = Reads {
+                    settings: None,
+                    names: Some(query),
+                };
+                if let Some(before) = before.clone() {
+                    let after = after.clone();
+                    self.quadro
+                        .previous_names
+                        .insert(target, Edit { before, after });
+                }
+            }
+        }
+        let writes = &self.quadro.writes[place];
+        let reads = writes.reads;
+        if writes.sent.is_empty() && writes.steps.is_empty() {
+            self.quadro.writes.remove(place);
+        }
+        if self
+            .quadro
+            .target
+            .as_ref()
+            .is_some_and(|target| target.serial == serial)
+        {
+            self.quadro.reads = reads;
+            if let Some(window) = self.window.upgrade() {
+                let app = window.global::<App>();
+                self.show_names();
+                self.show_setup(&app);
+                if self.quadro_writes().is_none() {
+                    app.set_saved_setup(true);
+                    self.read_missing(&app);
+                }
+            }
+        }
+        self.refresh_quick_view();
+        self.refresh_elements();
+        self.send_quadro();
+        true
+    }
+
+    fn keep_chart_maxima(&mut self, target: &Target, settings: &Settings) {
+        let prefix = Source::quadro(&target.serial).prefix;
+        for fan in Fan::all() {
+            let id = format!("host/{prefix}fan{}/speed", fan.number());
+            let maximum = settings.get(Setting::ChartMaximumSpeed(fan));
+            self.quadro
+                .chart_maxima
+                .insert(id, (target.clone(), maximum));
         }
     }
 
@@ -87,182 +630,107 @@ impl Controller {
         report: Result<String, String>,
         previous: Option<String>,
     ) {
-        let pending = self.quadro.pending.get(&query);
-        let target = match pending {
-            Some((target, Pending::Settings(..))) => Some(target),
-            None if self.quadro.view != Some(DeviceView::Names)
-                && query == self.quadro.query
-                && self.quadro.edit.is_none() =>
-            {
-                self.quadro.target.as_ref()
-            }
-            _ => None,
-        };
-        let Some(target) = target.filter(|t| t.serial == serial).cloned() else {
-            return;
-        };
+        let settings =
+            |text: String| hex::decode(&text).and_then(|bytes| Settings::from_report(&bytes).ok());
         let parsed = report.and_then(|text| {
-            hex::decode(&text)
-                .and_then(|bytes| Settings::from_report(&bytes).ok())
+            settings(text)
                 .ok_or_else(|| tr("The service sent settings this version does not understand."))
         });
-        let settings = match parsed {
+        let arrived = match parsed {
             Err(problem) => return self.quadro_failed(query, problem),
-            Ok(settings) => settings,
+            Ok(arrived) => arrived,
         };
-        if matches!(pending, Some((_, Pending::Settings(e, _))) if e.after != settings) {
-            return self.quadro_failed(
-                query,
-                tr("The QUADRO read-back differs from the settings you approved. Read the settings again."),
-            );
+        let previous = previous.and_then(settings);
+        let found = Found::Settings(arrived.clone(), previous.clone());
+        if self.quadro_answered(serial, query, &found) {
+            return;
         }
-        let prefix = Source::quadro(serial).prefix;
-        for fan in Fan::all() {
-            let id = format!("host/{prefix}fan{}/speed", fan.number());
-            let maximum = settings.get(Setting::ChartMaximumSpeed(fan));
-            self.quadro
-                .chart_maxima
-                .insert(id, (target.clone(), maximum));
+        let Some(target) = self
+            .quadro
+            .target
+            .clone()
+            .filter(|t| t.serial == serial && query == self.quadro.query)
+        else {
+            return;
+        };
+        if self.quadro.view == Some(DeviceView::Names) || self.quadro.edit.is_some() {
+            return;
         }
+        self.quadro.reads.settings = Some(query);
+        self.keep_chart_maxima(&target, &arrived);
         self.refresh_other_readings();
         self.refresh_quick_view();
         self.refresh_elements();
-        let saved = self.quadro.pending.remove(&query);
-        let written_on = if let Some((device, Pending::Settings(edit, view))) = saved {
-            self.quadro.undo.insert(device, edit);
-            Some(view)
-        } else {
-            if let Some(before) = previous
-                .and_then(|text| hex::decode(&text))
-                .and_then(|bytes| Settings::from_report(&bytes).ok())
-            {
-                let after = settings.clone();
-                self.quadro
-                    .undo
-                    .insert(target.clone(), Edit { before, after });
-            }
-            None
-        };
-        if self.quadro.target.as_ref() != Some(&target)
-            || self.quadro.view == Some(DeviceView::Names)
-            || (written_on.is_some() && self.quadro.view != written_on)
-        {
-            if self
-                .quadro
-                .target
-                .as_ref()
-                .is_some_and(|t| t.serial == serial)
-            {
-                self.read_quadro();
-            }
-            return;
+        if let Some(before) = previous {
+            let after = arrived.clone();
+            self.quadro.undo.insert(target, Edit { before, after });
         }
-        if query != self.quadro.query {
-            self.read_quadro();
-            return;
-        }
-        let prepared = self
-            .quadro
-            .edit
-            .take()
-            .filter(|edit| edit.before == settings && edit.after != settings);
-        let kept = (self.quadro.view == Some(DeviceView::Fans))
-            .then(|| self.quadro.kept.remove(serial))
-            .flatten();
-        let prepared = prepared.or_else(|| {
-            let (from, edit) = kept?;
-            let after = (from == target)
-                .then(|| fans::kept_fans(&edit, &settings))
-                .flatten();
-            if after.is_none() {
-                self.dropped_edit(&Source::quadro(serial).name);
-            }
-            Some(Edit {
-                before: settings.clone(),
-                after: after?,
-            })
-        });
-        let drafting = prepared.is_some();
-        self.quadro.edit = Some(prepared.unwrap_or_else(|| Edit {
-            before: settings.clone(),
-            after: settings,
-        }));
+        self.quadro.edit = Some(Edit::unchanged(&arrived));
         self.quadro.flow_small_fittings = false;
         self.quadro.flow_other = false;
         if let Some(window) = self.window.upgrade() {
             let app = window.global::<App>();
             app.set_reading_setup(false);
-            app.set_saving_setup(false);
             app.set_setup_session(query as i32);
             self.show_setup(&app);
             self.show_quadro_comparison();
-            let renamed = std::mem::take(&mut self.quadro.renamed);
-            app.set_saved_name(renamed);
-            app.set_saved_setup((written_on.is_some() || renamed) && !drafting);
-            if app.get_can_name_quadro()
-                && matches!(written_on, Some(DeviceView::Fans | DeviceView::Sensors))
-            {
-                self.quadro.names_stale = true;
-                app.set_channel_names(ModelRc::default());
-                let serial = serial.to_owned();
-                self.send(
-                    Request::ReadQuadroNames { serial, query },
-                    Awaiting::QuadroNames(query),
-                );
-            } else {
-                app.set_setup_written(false);
-            }
         }
     }
 
-    pub(super) fn previous_setup(&self, app: &App) -> Option<Settings> {
+    /// The step back to the settings before the last change, where this page offers it.
+    fn undo_step(&self, app: &App) -> Option<Step> {
         let target = self.quadro.target.as_ref()?;
         let current = &self.quadro.edit.as_ref()?.before;
-        let address =
-            self.quadro.view == Some(DeviceView::Details) && app.get_can_edit_quadro_aquabus();
-        let lighting = self.quadro.view == Some(DeviceView::Rgbpx);
-        let slots = lighting && app.get_can_change_quadro_slot();
-        if (address || slots)
-            && !target.demo
-            && let Some(folder) = &self.data_folder
-            && let Ok(bytes) =
-                coldplate_ipc::quadro::read_file(&target.last_copy(&folder.join("before-write")))
-        {
-            if address && let Some(saved) = target.previous_address(&bytes, current) {
-                return Some(saved);
+        let to = |after: &Settings| Edit {
+            before: current.clone(),
+            after: after.clone(),
+        };
+        let view = self.quadro.view?;
+        if let Some(before) = self.kept_quadro() {
+            let edit = to(before);
+            let differences = before.differences(current);
+            let lights = lighting::changed_slot(&edit).is_some()
+                || differences.iter().any(|d| d.setting.is_lighting());
+            let others = differences.iter().any(|d| !d.setting.is_lighting());
+            let here = match view {
+                DeviceView::Rgbpx => lights,
+                DeviceView::Details => true,
+                _ => others,
+            };
+            if !here {
+                return None;
             }
-            if slots
-                && let Some(saved) = target.previous_slot(&bytes, current)
-                && lighting::slot_changes(app, current, &saved, self.kept_quadro()).is_some()
-            {
-                return Some(saved);
-            }
+            return match self.quadro_step(app, &edit) {
+                Ok(step) => Some(step),
+                Err(_) if app.get_can_set_quadro_effects() => Some(Step::Settings {
+                    edit,
+                    changes: restore_previous(),
+                    allow_low: true,
+                    aquabus_review: None,
+                    alone: true,
+                }),
+                Err(_) => None,
+            };
         }
-        let previous = self
-            .quadro
-            .undo
-            .get(target)
-            .filter(|e| e.after == *current)?;
-        if !app.get_can_edit_quadro_effects() && changes_animation(current, &previous.before) {
-            return None;
-        }
-        if lighting::changed_slot(previous).is_some() {
-            let kept = Some(&previous.before);
-            return (slots
-                && lighting::slot_changes(app, current, &previous.before, kept).is_some())
-            .then(|| previous.before.clone());
-        }
-        if lighting
-            && !previous
-                .before
-                .differences(current)
-                .iter()
-                .all(|d| d.setting.is_lighting())
-        {
-            return None;
-        }
-        let changed = previous.before.aquabus_address() != current.aquabus_address();
-        (address || !changed).then(|| previous.before.clone())
+        let folder = self.data_folder.as_ref().filter(|_| !target.demo)?;
+        let copy = |target: &Target| {
+            coldplate_ipc::quadro::read_file(&target.last_copy(&folder.join("before-write"))).ok()
+        };
+        let saved = match view {
+            DeviceView::Details => target.previous_address(&copy(target)?, current),
+            DeviceView::Rgbpx => target.previous_slot(&copy(target)?, current),
+            _ => None,
+        }?;
+        self.quadro_step(app, &to(&saved)).ok()
+    }
+
+    pub(super) fn can_undo_quadro(&self, app: &App) -> bool {
+        self.quadro
+            .edit
+            .as_ref()
+            .is_some_and(|edit| edit.before != edit.after)
+            || self.quadro_writes().is_some_and(Writes::holds_back)
+            || self.undo_step(app).is_some()
     }
 
     pub(in crate::controller) fn restore_setup(&mut self, undo: bool) {
@@ -270,149 +738,70 @@ impl Controller {
             return;
         };
         let app = window.global::<App>();
-        if self.quadro.view == Some(DeviceView::Names) || app.get_naming() {
-            return self.restore_names(undo);
-        }
-        if self.quadro.comparison.is_some() {
-            if !undo {
-                self.quadro.comparison = None;
-                app.set_setup_comparison("".into());
-                app.set_setup_differences(ModelRc::default());
-            }
+        if !undo {
+            self.quadro.comparison = None;
+            app.set_setup_comparison("".into());
+            app.set_setup_differences(ModelRc::default());
+            self.offer_quadro_copy(&app, None);
+            app.set_setup_file("".into());
             return;
         }
-        let after = if undo {
-            self.previous_setup(&app)
-        } else {
-            self.quadro.edit.as_ref().map(|edit| edit.before.clone())
-        };
-        let (Some(edit), Some(after)) = (&mut self.quadro.edit, after) else {
+        if self.quadro.view == Some(DeviceView::Names) {
+            return self.undo_names(&app);
+        }
+        if self.quadro.comparison.is_some() || !app.get_can_edit_setup() {
             return;
-        };
-        edit.after = after;
+        }
         self.quadro.flow_small_fittings = false;
         self.quadro.flow_other = false;
-        if let Some(led) = lighting::changed_slot(edit) {
+        if let Some(edit) = &mut self.quadro.edit
+            && edit.before != edit.after
+        {
+            edit.after = edit.before.clone();
+            self.quadro.pause.stop();
+            return self.show_setup(&app);
+        }
+        if let Some(place) = self.quadro_place()
+            && let Some(edit) = self.quadro.writes[place].take_back()
+        {
+            self.quadro.edit = Some(Edit::unchanged(&edit.before));
+            return self.show_setup(&app);
+        }
+        let Some(step) = self.undo_step(&app) else {
+            return;
+        };
+        if let Step::Settings { edit, .. } = &step
+            && let Some(led) = lighting::changed_slot(edit)
+        {
             app.set_light_index(led.index() as i32);
         }
+        self.queue_step(step);
         self.show_setup(&app);
+        self.send_quadro();
+    }
+}
+
+/// A report from the QUADRO, with what the service kept from before its last change.
+pub(super) enum Found {
+    Settings(Settings, Option<Settings>),
+    Names(Names, Option<Names>),
+}
+
+impl Found {
+    fn is_before(&self, step: &Step) -> bool {
+        match (self, step) {
+            (Self::Settings(found, _), Step::Settings { edit, .. }) => edit.before == *found,
+            (Self::Names(found, _), Step::Names { edit, .. }) => edit.before == *found,
+            _ => false,
+        }
     }
 
-    pub(in crate::controller) fn apply_setup(
-        &mut self,
-        allow_low: bool,
-        address: Option<FlowAddress>,
-    ) {
-        let Some(view) = self.quadro.view else { return };
-        let naming = |window: crate::AppWindow| window.global::<App>().get_naming();
-        if view == DeviceView::Names || self.window.upgrade().is_some_and(naming) {
-            return self.apply_names();
+    fn is_after(&self, step: &Step) -> bool {
+        match (self, step) {
+            (Self::Settings(found, _), Step::Settings { edit, .. }) => edit.after == *found,
+            (Self::Names(found, _), Step::Names { edit, .. }) => edit.after == *found,
+            _ => false,
         }
-        let (Some(window), Some(target), Some(edit)) = (
-            self.window.upgrade(),
-            &self.quadro.target,
-            &self.quadro.edit,
-        ) else {
-            return;
-        };
-        if (edit.before.aquabus_address() != edit.after.aquabus_address()) != address.is_some() {
-            return;
-        }
-        let app = window.global::<App>();
-        let (changes, aquabus_review) = if let Some(address) = address {
-            let review = AquabusReview {
-                from: edit.before.aquabus_address(),
-                to: edit.after.aquabus_address(),
-            };
-            if !app.get_can_edit_quadro_aquabus()
-                || allow_low
-                || address.session != self.quadro.query as i32
-                || address.from != i32::from(review.from)
-                || address.to != i32::from(review.to)
-                || !review
-                    .apply(&edit.before)
-                    .is_ok_and(|settings| settings == edit.after)
-            {
-                return;
-            }
-            (vec![review.change()], Some(review))
-        } else if lighting::changed_slot(edit).is_some() {
-            let kept = self.kept_quadro();
-            let Some(changes) = lighting::slot_changes(&app, &edit.before, &edit.after, kept)
-            else {
-                return;
-            };
-            if view != DeviceView::Rgbpx || allow_low {
-                return;
-            }
-            (changes, None)
-        } else {
-            let changes = changes(&edit.before, &edit.after);
-            if (!app.get_can_edit_quadro_effects() && changes_animation(&edit.before, &edit.after))
-                || !preview(&edit.before, &changes)
-                    .is_ok_and(|review| review.settings == edit.after)
-            {
-                return;
-            }
-            (changes, None)
-        };
-        if window.get_page() != crate::Page::OtherDevice
-            || app.get_other_view() != view
-            || !app.get_can_edit_setup()
-            || !app.get_service_connected()
-            || app.get_setup_written()
-            || changes.is_empty()
-            || !app.get_setup_error().is_empty()
-            || (app.get_low_setup() && !allow_low)
-            || app
-                .get_other_devices()
-                .row_data(app.get_other_selected() as usize)
-                .is_none_or(|d| !d.quadro || d.serial.as_str() != target.serial)
-        {
-            return;
-        }
-        let read = self.quadro.query;
-        let query = read.wrapping_add(1);
-        let request = Request::ApplyQuadroSettings {
-            serial: target.serial.clone(),
-            read,
-            query,
-            changes,
-            allow_low,
-            aquabus_review,
-        };
-        let Some(edit) = self.quadro.edit.take() else {
-            return;
-        };
-        self.queue_setup(
-            query,
-            target.clone(),
-            Pending::Settings(edit, view),
-            request,
-            &app,
-        );
-    }
-
-    pub(super) fn queue_setup(
-        &mut self,
-        query: u32,
-        target: Target,
-        edit: Pending,
-        request: Request,
-        app: &App,
-    ) {
-        self.quadro.query = query;
-        self.quadro.pending.insert(query, (target, edit));
-        app.set_saving_setup(true);
-        show_review(app, &[], &[]);
-        app.set_naming(false);
-        app.set_can_restore_setup(false);
-        let awaiting = if matches!(request, Request::ApplyQuadroNames { .. }) {
-            Awaiting::QuadroNames(query)
-        } else {
-            Awaiting::Quadro(query)
-        };
-        self.send(request, awaiting);
     }
 }
 

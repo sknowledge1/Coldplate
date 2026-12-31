@@ -6,7 +6,7 @@ import { Editors, InputSpec } from "controller-editors.slint";
 import { ChannelHistory, ModeTiles, QuadroFollowLine } from "fan-parts.slint";
 import { RangeSlider } from "fans-page.slint";
 import { App, FanConfig, FanInput, FanReadings, FanSetup, FollowChoice } from "state.slint";
-import { ChannelField, LockedModes, LockedSource } from "quadro-names.slint";
+import { ChannelField } from "quadro-names.slint";
 import { SpeedTop } from "speed-scale.slint";
 import { Button, Expander, FanTile, HelpButton, Panel, SelectableText, Toggle, Units, UnitSlider } from "widgets.slint";
 import { Theme } from "theme.slint";
@@ -87,7 +87,6 @@ export component FanStatus inherits Panel {
 
 export component InputStatus inherits VerticalLayout {
     in property <int> index: App.other-fan;
-    in property <bool> reviewing;
     callback open-sensor(int);
     property <FanInput> reading: App.fan-inputs[root.index];
     property <FanConfig> fan: App.fan-setups[root.index].fan;
@@ -95,17 +94,13 @@ export component InputStatus inherits VerticalLayout {
     property <bool> software: root.source >= 5 && root.source <= 20;
     property <bool> known: root.source >= 0 && root.source <= 20;
     spacing: 6px;
-    if root.known && (root.reviewing || (root.fan.mode >= 3 ? App.fan-setups[root.fan.mode - 3].fan.mode >= 3 : !App.can-edit-setup)): HorizontalLayout {
+    if root.known && (root.fan.mode >= 3 ? App.fan-setups[root.fan.mode - 3].fan.mode >= 3 : !App.can-edit-setup): HorizontalLayout {
         spacing: 14px;
         alignment: start;
-        if root.reviewing: Label { text: App.other-fans[root.index].name; font-weight: 600; }
         Label { text: App.quadro-sources[root.source].name; }
         Label {
             text: App.quadro-sources[root.source].value;
             color: root.reading.present ? Theme.text : Theme.warning;
-        }
-        if root.reviewing: Label {
-            text: @tr("Fallback power: {} %", (root.fan.fallback / 100).to-fixed(2));
         }
     }
     if root.known && !root.reading.present: Label {
@@ -118,21 +113,20 @@ export component InputStatus inherits VerticalLayout {
     }
     if !root.known && root.source != 65535: Label {
         color: Theme.warning;
-        text: @tr("Choose a source before applying changes.");
+        text: @tr("This source is unknown. Choose another one.");
     }
     if root.source == 4: Label {
         color: Theme.warning;
         text: @tr("Check how this firmware interprets flow before relying on it for cooling.");
     }
-    if root.software && (root.reviewing || root.reading.saved == "" || !App.can-feed-quadro): HorizontalLayout {
+    if root.software && (root.reading.saved == "" || !App.can-feed-quadro): HorizontalLayout {
         spacing: 10px;
         alignment: start;
         Label {
             text: !App.can-feed-quadro ? @tr("Update the Coldplate service to manage software sensors.") :
-                root.reading.saved == "" ? @tr("Nothing feeds this software sensor.") :
-                @tr("Saved source: {}", root.reading.saved);
+                @tr("Nothing feeds this software sensor.");
         }
-        if App.can-feed-quadro && App.setup-review == "" && !App.saving-setup: Button {
+        if App.can-feed-quadro: Button {
             text: @tr("Open Software Sensor");
             clicked => { root.open-sensor(root.source); }
         }
@@ -159,7 +153,6 @@ component Field inherits HorizontalLayout {
     spacing: 6px;
     ControllerInput {
         width: 82px;
-        enabled: !App.naming;
         scope: App.setup-session * 100 + App.other-fan * 20 + root.slot;
         label: root.label;
         spec: root.spec;
@@ -187,12 +180,7 @@ component SourceRow inherits VerticalLayout {
             width: 155px;
             text: @tr("Controller source");
         }
-        if App.naming: LockedSource {
-            name: root.name;
-            value: root.value;
-            empty: !App.fan-inputs[App.other-fan].present;
-        }
-        if !App.naming: SensorPicker {
+        SensorPicker {
             label: @tr("Controller source");
             name: root.name;
             value: root.value;
@@ -220,7 +208,6 @@ component CurveSetup inherits VerticalLayout {
     property <int> fan: App.other-fan;
     property <bool> automatic;
     property <bool> manual;
-    property <bool> pending: App.setup-review != "";
     property <int> next;
     property <int> asked;
     property <int> due;
@@ -228,15 +215,12 @@ component CurveSetup inherits VerticalLayout {
     changed due => { root.point = root.next; }
     changed fan => { root.automatic = false; }
     changed session => { root.automatic = false; }
-    changed pending => {
-        if !root.pending { root.automatic = false; }
-    }
     spacing: 12px;
     Curve {
         height: 260px;
         setup: root.setup;
         reading: App.fan-inputs[App.other-fan];
-        editing: !root.automatic && !App.naming;
+        editing: !root.automatic;
         listed: false;
         lowest: -2000;
         highest: 11000;
@@ -281,22 +265,16 @@ component CurveSetup inherits VerticalLayout {
             if root.automatic: Rectangle {
                 height: shape.preferred-height;
                 shape := AutoCurve {
-                    visible: !App.naming;
                     setup: root.setup;
                     scope: root.session * 4 + root.fan;
                     make(from, to, low, high, shape) => { App.make-quadro-curve(root.fan, from, to, low, high, shape); }
-                }
-                if App.naming: Label {
-                    y: 0px;
-                    color: Theme.text-dim;
-                    text: @tr("Save or discard the name before you change settings.");
                 }
             }
             if root.manual: ManualCurve {
                 session: root.session * 100 + root.fan * 20;
                 setup: root.setup;
                 point: root.point;
-                enabled: !App.naming;
+                enabled: true;
                 point-lowest: -2000;
                 point-highest: 11000;
                 picked(point) => {
@@ -327,11 +305,7 @@ export component Mode inherits Panel {
         return { mode: fan + 3, name: App.other-fans[fan].name };
     }
 
-    if root.editing && App.naming: LockedModes {
-        mode: root.fan.mode;
-        follow: [root.follow(0), root.follow(1), root.follow(2)];
-    }
-    if root.editing && !App.naming: ModeTiles {
+    if root.editing: ModeTiles {
         mode: root.fan.mode;
         follow: [root.follow(0), root.follow(1), root.follow(2)];
         chosen(mode) => { App.edit-setup(App.other-fan, "mode", mode); }
@@ -350,7 +324,6 @@ export component Mode inherits Panel {
         Label { text: @tr("Output power"); wrap: no-wrap; horizontal-stretch: 0; }
         Field { label: @tr("Output power"); spec: Editors.quadro-power; value: root.fan.power; horizontal-stretch: 0; }
         FinePowerSlider {
-            enabled: !App.naming;
             spec: Editors.quadro-power;
             value: root.fan.power;
             edited(value) => { App.edit-setup(App.other-fan, self.spec.key, value); }
@@ -432,10 +405,6 @@ export component Mode inherits Panel {
                 label: @tr("Controller output");
                 text: @tr("Limits, start boost and fallback can change the fan output.");
             }
-        }
-        if root.editing && App.naming: Label {
-            color: Theme.text-dim;
-            text: @tr("Save or discard the name before you change settings.");
         }
     }
 }

@@ -156,6 +156,7 @@ impl Controller {
             .or_else(|| self.farbwerk_firmware());
         let note = firmware
             .zip(origin.as_ref())
+            .filter(|_| !device.is_some_and(|device| device.quadro))
             .filter(|(firmware, (_, known))| !known.knows(*firmware))
             .map(|(_, (_, known))| {
                 if known.tested.is_empty() {
