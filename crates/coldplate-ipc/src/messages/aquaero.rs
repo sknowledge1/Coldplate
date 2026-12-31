@@ -1,3 +1,4 @@
+pub const AQUAERO_CHANGES_SINCE: u32 = 83;
 pub const AQUAERO_SOURCE_SINCE: u32 = 79;
 pub const AQUAERO_FAN_MOVE_SINCE: u32 = 78;
 pub const AQUAERO_NAMES_SINCE: u32 = 77;
@@ -114,6 +115,12 @@ enum Request {
         query: u32,
         edit: aquaero::SourceEdit,
     },
+    ApplyAquaeroSettings {
+        serial: String,
+        read: u32,
+        query: u32,
+        changes: Vec<SettingChange>,
+    },
 }
 
 enum Event {
@@ -124,5 +131,10 @@ enum Event {
         serial: String,
         query: u32,
         result: Result<Box<aquaero::Snapshot>, String>,
+    },
+    DeviceSaved {
+        serial: String,
+        query: u32,
+        result: Result<(), String>,
     },
 }

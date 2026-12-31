@@ -12,10 +12,12 @@ use coldplate_proto::aquaero::{OutputMode, SETTINGS_REPORT_LEN, Settings, Status
 
 mod controllers;
 mod fans;
+mod list;
 mod sensors;
 
 use controllers::{POINTS, PRESETS, SOURCES, STARTS, TARGETS};
 use fans::{ASSIGNMENTS, CONTROLLERS, MODES};
+pub(super) use list::{Step, change_list, previous_settings};
 use sensors::SOFTWARE;
 
 pub(super) fn folder(root: &Path, serial: &str, status: Status) -> PathBuf {
@@ -272,6 +274,18 @@ impl<C> History<C> {
         after: &Settings,
         status: Status,
     ) -> io::Result<()> {
+        self.keep_from(dir, before, before, after, status)
+    }
+
+    /// `first` is what an undo of `after` brings back.
+    fn keep_from(
+        &self,
+        dir: &Path,
+        first: &Settings,
+        before: &Settings,
+        after: &Settings,
+        status: Status,
+    ) -> io::Result<()> {
         fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
@@ -294,10 +308,17 @@ impl<C> History<C> {
                 self.confirm(dir)?;
             }
         }
-        replace(&pending, &[before.as_report(), after.as_report()].concat())?;
+        replace(&pending, &[first.as_report(), after.as_report()].concat())?;
         File::open(dir)?.sync_all()?;
         File::open(dir.parent().ok_or(io::ErrorKind::InvalidInput)?)?.sync_all()
     }
+}
+
+fn not_kept(error: &io::Error) -> String {
+    trf(
+        "Could not back up the aquaero settings. Nothing was written. {0}",
+        &[error],
+    )
 }
 
 pub(super) fn change(
@@ -339,12 +360,7 @@ pub(super) fn change(
                 FanChange::Start { .. } => STARTS.keep(dir, before, after, status),
                 FanChange::Source { .. } => SOURCES.keep(dir, before, after, status),
             };
-            result.map_err(|error| {
-                trf(
-                    "Could not back up the aquaero settings. Nothing was written. {0}",
-                    &[&error],
-                )
-            })
+            result.map_err(|error| not_kept(&error))
         },
         check,
     )?;

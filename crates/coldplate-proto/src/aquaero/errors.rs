@@ -113,6 +113,7 @@ pub enum SettingsError {
         low: Setting,
         high: Setting,
     },
+    ControllerWithoutSource,
 }
 
 impl fmt::Display for SettingsError {
@@ -352,6 +353,9 @@ impl fmt::Display for SettingsError {
             Self::SettingValue { setting } => trf("{0} does not take this value", &[&setting]),
             // i18n: error reason; {0} and {1} are names of settings such as "fan1.minimum-power"
             Self::SettingOrder { low, high } => trf("{0} must stay below {1}", &[&low, &high]),
+            Self::ControllerWithoutSource => {
+                tr("Choose a temperature source for this controller first.")
+            }
         };
         f.write_str(&text)
     }

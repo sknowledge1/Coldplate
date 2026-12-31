@@ -10,10 +10,11 @@ const AMPLIFIER_SOURCES: usize = SOURCE_COUNT - FIRST_AMPLIFIER_SOURCE;
 use coldplate_proto::versions::FIRST_RUNNING;
 use serde::{Deserialize, Serialize};
 
-use crate::AquaeroStatus;
 use crate::i18n::{tr, trf};
+use crate::{AquaeroStatus, SettingChange, hex};
 
 mod aquabus;
+mod changes;
 mod controllers;
 mod fans;
 mod feeds;
@@ -26,6 +27,7 @@ mod start;
 pub use aquabus::{BusFan, Followers, idle};
 use aquabus::{Fans, no_slots};
 
+pub use changes::{GATHER, Outbox};
 pub use feeds::{Feeds, Sent};
 pub use moves::{ControllerChange, ControllerEdit, control_id};
 pub use names::{LONGEST_NAME, Names, control_key, source_slot};
@@ -95,6 +97,10 @@ pub struct Snapshot {
     pub virtual_sources: Option<[Option<i16>; VIRTUAL_SENSOR_COUNT]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub amplifier_sources: Option<[Option<i16>; AMPLIFIER_SOURCES]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_report: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -144,6 +150,10 @@ impl Controllers {
             aquabus_fans: None,
         }
     }
+}
+
+fn whole(report: &str) -> Option<Settings> {
+    Settings::from_report(&hex::decode(report)?).ok()
 }
 
 pub fn check_status(status: AquaeroStatus) -> Result<Model, String> {
@@ -208,6 +218,8 @@ impl Snapshot {
             previous_source: None,
             virtual_sources: None,
             amplifier_sources: None,
+            report: Some(hex::encode(settings.as_report())),
+            previous_report: None,
         })
     }
 
@@ -217,6 +229,26 @@ impl Snapshot {
         self.sources = listed.try_into().ok();
         self.virtual_sources = rest[..VIRTUAL_SENSOR_COUNT].try_into().ok();
         self.amplifier_sources = sources[FIRST_AMPLIFIER_SOURCE..].try_into().ok();
+    }
+
+    /// Every setting of the aquaero, if the service sends them.
+    pub fn settings(&self) -> Option<Settings> {
+        whole(self.report.as_deref()?)
+    }
+
+    /// What takes back everything since the last save.
+    pub fn undo(&self) -> Option<Vec<SettingChange>> {
+        let before = whole(self.previous_report.as_deref()?)?;
+        let changes = self.settings()?.differences(&before);
+        Some(
+            changes
+                .into_iter()
+                .map(|(setting, value)| SettingChange {
+                    name: setting.to_string(),
+                    value,
+                })
+                .collect(),
+        )
     }
 
     pub fn model(&self) -> Option<Model> {

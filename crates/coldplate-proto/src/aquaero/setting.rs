@@ -2,11 +2,13 @@ use std::fmt;
 use std::str::FromStr;
 
 use super::{
-    CONTROLLER_NONE, CURVE_LEN, CURVE_POWER_OFFSET, CURVE_START, CURVE_TEMPERATURE_OFFSET,
-    FAN_BLOCK_LEN, FAN_BLOCK_START, LED_SETTINGS_START, Model, NO_SOURCE, OUTPUT_COUNT, PID_LEN,
-    PID_START, PRESET_START, SETTINGS_STRUCTURE_OFFSET, SOFTWARE_SETTINGS_LEN,
-    SOFTWARE_SETTINGS_START, STRUCTURE_VERSION, Settings, SettingsError, Software, TWO_POINT_LEN,
-    TWO_POINT_START, TemperatureSource, VIRTUAL_SETTINGS_LEN, VIRTUAL_SETTINGS_START,
+    AQUABUS_FAN_COUNT, CONTROLLER_CURVE, CONTROLLER_LED_1, CONTROLLER_NONE, CONTROLLER_PID,
+    CONTROLLER_PRESET, CONTROLLER_TWO_POINT, CURVE_LEN, CURVE_POWER_OFFSET, CURVE_START,
+    CURVE_TEMPERATURE_OFFSET, FAN_BLOCK_LEN, FAN_BLOCK_START, LED_MODE_OFFSET, LED_SETTINGS_START,
+    Model, NO_SOURCE, OUTPUT_COUNT, PID_LEN, PID_START, PRESET_START, SETTINGS_STRUCTURE_OFFSET,
+    SOFTWARE_SETTINGS_LEN, SOFTWARE_SETTINGS_START, STRUCTURE_VERSION, Settings, SettingsError,
+    Software, TWO_POINT_LEN, TWO_POINT_START, TemperatureSource, VIRTUAL_SETTINGS_LEN,
+    VIRTUAL_SETTINGS_START,
 };
 use crate::octo::UnknownSetting;
 
@@ -578,11 +580,110 @@ impl Settings {
         setting.read(&self.report)
     }
 
+    /// Also names a switch that only changes from one byte for off to another.
     pub fn differences(&self, after: &Self) -> Vec<(Setting, i32)> {
+        let other_off = |setting: Setting| {
+            let at = setting.place();
+            matches!(setting.field().form, Form::Switch { .. })
+                && self.report[at] != after.report[at]
+        };
         Setting::all()
             .map(|setting| (setting, after.get(setting)))
-            .filter(|&(setting, value)| self.get(setting) != value)
+            .filter(|&(setting, value)| self.get(setting) != value || other_off(setting))
             .collect()
+    }
+
+    /// The source an output reads through the controller with this code.
+    fn source_behind(&self, code: u16) -> Option<u16> {
+        if CONTROLLER_LED_1.contains(&code) {
+            let by_sensor = self.report[LED_SETTINGS_START + LED_MODE_OFFSET] == 0;
+            return by_sensor.then(|| self.word(LED_SETTINGS_START));
+        }
+        let (first, start, step) = match code {
+            CONTROLLER_PID..CONTROLLER_TWO_POINT => (CONTROLLER_PID, PID_START, PID_LEN),
+            CONTROLLER_TWO_POINT..CONTROLLER_CURVE => {
+                (CONTROLLER_TWO_POINT, TWO_POINT_START, TWO_POINT_LEN)
+            }
+            CONTROLLER_CURVE..CONTROLLER_PRESET => (CONTROLLER_CURVE, CURVE_START, CURVE_LEN),
+            _ => return None,
+        };
+        Some(self.word(start + usize::from(code - first) * step))
+    }
+
+    /// The sources whose readings show that `source` has one in `after`: the source itself, or
+    /// what a virtual sensor reads there if its sources change. Empty if it reads nothing then.
+    fn shown_by(&self, after: &Self, source: u16) -> Vec<u16> {
+        let mut next = vec![source];
+        let (mut read, mut seen) = (Vec::new(), Vec::new());
+        let mut changes = false;
+        while let Some(source) = next.pop() {
+            let Some(TemperatureSource::Virtual(number)) = TemperatureSource::from_raw(source)
+            else {
+                read.push(source);
+                continue;
+            };
+            if seen.contains(&number) {
+                continue;
+            }
+            seen.push(number);
+            let at = VIRTUAL_SETTINGS_START + usize::from(number - 1) * VIRTUAL_SETTINGS_LEN;
+            changes |= self.report[at..at + 6] != after.report[at..at + 6];
+            let sources = (0..3).map(|n| after.word(at + 2 * n));
+            next.extend(sources.filter(|&source| source != NO_SOURCE));
+        }
+        if changes { read } else { vec![source] }
+    }
+
+    /// The temperature sources that need a reading before `after` is written: each newly chosen
+    /// one, and the one behind each output whose control changes. The second list names the
+    /// controllers without a source that an output would newly follow.
+    pub fn sources_needed(&self, after: &Self) -> (Vec<u16>, Vec<u16>) {
+        let mut needed: Vec<u16> = Setting::all()
+            .filter(|setting| setting.field().form == Form::Source)
+            .map(|setting| (self.word(setting.place()), after.word(setting.place())))
+            .filter(|&(old, new)| old != new && new != NO_SOURCE)
+            .flat_map(|(_, new)| self.shown_by(after, new))
+            .collect();
+        let mut idle = Vec::new();
+        let outputs = Setting::all()
+            .filter(|setting| setting.field().form == Form::Controller)
+            .map(Setting::place);
+        let later_slots = (8..OUTPUT_COUNT + AQUABUS_FAN_COUNT)
+            .map(|slot| FAN_BLOCK_START + slot * FAN_BLOCK_LEN + 0x10);
+        for at in outputs.chain(later_slots) {
+            let behind = |settings: &Self| {
+                let code = settings.word(at);
+                (code, settings.source_behind(code))
+            };
+            let (code, source) = behind(after);
+            let Some(source) = source else { continue };
+            let read = self.shown_by(after, source);
+            if behind(self) == (code, Some(source)) && read == [source] {
+                continue;
+            }
+            if source == NO_SOURCE || read.is_empty() {
+                idle.push(code);
+            }
+            needed.extend(read.into_iter().filter(|&source| source != NO_SOURCE));
+        }
+        for list in [&mut needed, &mut idle] {
+            list.sort_unstable();
+            list.dedup();
+        }
+        (needed, idle)
+    }
+
+    /// Whether settings alone lead back to these bytes. Some switches have more than one byte for off.
+    pub fn leads_back_to(&self, before: &Self) -> bool {
+        let mut report = self.report.clone();
+        for (setting, value) in self.differences(before) {
+            setting.write(&mut report, value);
+        }
+        for setting in Setting::all().filter(|s| matches!(s.field().form, Form::Switch { .. })) {
+            let at = setting.place();
+            report[at] = before.report[at];
+        }
+        self != before && report == before.report
     }
 
     pub fn with_changes(
@@ -1065,6 +1166,69 @@ mod tests {
             let after = Settings { report };
             assert_eq!(low.differences(&after), [(changed, value)], "{changed}");
         }
+    }
+
+    #[test]
+    fn only_settings_lead_back_and_an_unknown_byte_or_bit_does_not() {
+        let now = zeros();
+        assert!(!now.leads_back_to(&now));
+        for (at, byte, back) in [
+            (0x10, 1, true),
+            (0x21A, 1, true),
+            (0x21A, 0x81, false),
+            (0x20C, 0xFF, true),
+            (0x03, 1, false),
+            (0xA8E, 1, false),
+        ] {
+            let mut before = now.clone();
+            before.report[at] = byte;
+            assert_eq!(now.leads_back_to(&before), back, "{at:#x}");
+        }
+    }
+
+    #[test]
+    fn an_undo_names_a_switch_that_only_changes_its_byte_for_off() {
+        let before = zeros();
+        let mut now = before.clone();
+        now.report[0x10] = 1;
+        assert_eq!(now.differences(&before), [(setting("keys.disabled"), 0)]);
+        assert!(now.leads_back_to(&before));
+    }
+
+    #[test]
+    fn a_led_output_needs_the_source_only_while_a_sensor_sets_its_colour() {
+        let mut before = settings(&[(0x72C, &[0xFF, 0xFF])]);
+        for (mode, idle) in [(0, vec![0x7C]), (1, vec![]), (2, vec![]), (3, vec![])] {
+            before.report[0x732] = mode;
+            let after = before.with_changes(SIX, &[(setting("led-red.source"), 0x7C)]);
+            assert_eq!(before.sources_needed(&after.unwrap()), (vec![], idle));
+        }
+        before.report[0x72C..0x72E].copy_from_slice(&[0, 5]);
+        before.report[0x314..0x316].copy_from_slice(&[0, 0x7C]);
+        let after = before.with_changes(SIX, &[(setting("led1.mode"), 0)]);
+        assert_eq!(before.sources_needed(&after.unwrap()), (vec![5], vec![]));
+    }
+
+    #[test]
+    fn a_virtual_sensor_that_changes_too_counts_by_what_it_reads_afterwards() {
+        let before = settings(&[
+            (0x15B, &[0, 3, 0, 4]),
+            (0x162, &[0, 0x18]),
+            (0x61C, &[0, 0x19]),
+            (0x21C, &[0xFF, 0xFF]),
+        ]);
+        let follow = (setting("fan1.source"), 0x58);
+        let needed = |changes: &[(Setting, i32)]| {
+            before.sources_needed(&before.with_changes(SIX, changes).unwrap())
+        };
+        assert_eq!(needed(&[follow]), (vec![0x19], vec![]));
+        let one = (setting("virtual1.source1"), 0xFFFF);
+        let other = (setting("virtual1.source2"), 0xFFFF);
+        assert_eq!(needed(&[follow, one]), (vec![4], vec![]));
+        assert_eq!(needed(&[follow, one, other]), (vec![], vec![0x58]));
+        let following = before.with_changes(SIX, &[follow]).unwrap();
+        let emptied = following.with_changes(SIX, &[one, other]).unwrap();
+        assert_eq!(following.sources_needed(&emptied), (vec![], vec![0x58]));
     }
 
     #[test]
