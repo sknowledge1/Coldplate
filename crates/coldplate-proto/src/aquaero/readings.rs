@@ -2,9 +2,9 @@ use super::{
     AMPLIFIER_COUNT, AMPLIFIER_START, AQUABUS_SENSOR_COUNT, AQUABUS_SENSOR_START,
     EXPANSION_TEMPERATURE_START, FAN_COUNT, FAN_RECORD_LEN, FAN_RECORD_START, FIRMWARE_OFFSET,
     FIRST_AMPLIFIER_SOURCE, FLOW_COUNT, FLOW_START, HARDWARE_OFFSET, LED_CHANNEL_START,
-    LONG_STATUS_FIRMWARE, NO_FAN, NO_PUMP_VALUE, NO_SENSOR, POWER_OUTPUT_START, PUMP_COUNT,
-    PUMP_OFFLINE, PUMP_RECORD_LEN, PUMP_RECORD_START, READINGS_STATUS_LENS, RELAY_OFFSET,
-    SOFTWARE_SENSOR_COUNT, SOFTWARE_SENSOR_START, SOURCE_COUNT, STRUCTURE_OFFSET,
+    LONG_STATUS_FIRMWARE, NO_FAN, NO_PUMP_VALUE, NO_SENSOR, POWER_OUTPUT_START, PROFILE_OFFSET,
+    PUMP_COUNT, PUMP_OFFLINE, PUMP_RECORD_LEN, PUMP_RECORD_START, READINGS_STATUS_LENS,
+    RELAY_OFFSET, SOFTWARE_SENSOR_COUNT, SOFTWARE_SENSOR_START, SOURCE_COUNT, STRUCTURE_OFFSET,
     STRUCTURE_VERSION, SettingsError, Status, TEMPERATURE_COUNT, TEMPERATURE_START,
     VIRTUAL_SENSOR_COUNT, VIRTUAL_SENSOR_START,
 };
@@ -41,6 +41,8 @@ pub struct Readings {
     pub led_channels: [u16; 3],
     pub relay: u16,
     pub power_outputs: [u16; 2],
+    /// The active profile, counted from 0.
+    pub profile: u8,
 }
 
 impl Readings {
@@ -100,6 +102,7 @@ impl Readings {
             led_channels: std::array::from_fn(|n| word(LED_CHANNEL_START + 2 * n)),
             relay: word(RELAY_OFFSET),
             power_outputs: std::array::from_fn(|n| word(POWER_OUTPUT_START + 2 * n)),
+            profile: report[PROFILE_OFFSET],
         })
     }
 
@@ -189,6 +192,7 @@ impl Readings {
         for (n, &value) in self.power_outputs.iter().enumerate() {
             put(POWER_OUTPUT_START + 2 * n, value);
         }
+        report[PROFILE_OFFSET] = self.profile;
         report
     }
 }

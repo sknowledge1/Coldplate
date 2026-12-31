@@ -35,6 +35,7 @@ pub use sensors::{
 pub use setting::Setting;
 pub use system::{
     LedColour, Model, SoftwareLimits, Status, check_commands, check_writable, described_length,
+    load_profile, save_profile, set_clock,
 };
 
 pub const USB_INTERFACE: u8 = 2;
@@ -42,6 +43,7 @@ pub const USB_INTERFACE: u8 = 2;
 pub const COMMAND_REPORT_ID: u8 = 0x06;
 pub const COMMAND_REPORT_LEN: usize = 7;
 pub const SAVE_SETTINGS: [u8; COMMAND_REPORT_LEN] = [COMMAND_REPORT_ID, 0, 2, 0, 0, 0, 0];
+pub const PROFILE_COUNT: u8 = 4;
 pub const SOFTWARE_REPORT_ID: u8 = 0x07;
 pub const SOFTWARE_REPORT_LEN: usize = 17;
 
@@ -77,6 +79,7 @@ const PUMP_RECORD_LEN: usize = 8;
 const PUMP_OFFLINE: u16 = 0x02FF;
 const LED_CHANNEL_START: usize = 0x23F;
 const RELAY_OFFSET: usize = 0x245;
+const PROFILE_OFFSET: usize = 0x38;
 const POWER_OUTPUT_START: usize = 0x247;
 const NO_PUMP_VALUE: u16 = 0xFFFF;
 const NO_SENSOR: u16 = 0x7FFF;
