@@ -50,7 +50,7 @@ Coldplate requires ≥327 bytes and firmware ≥1000.
 - `0x1C`, 4 bytes: **assumed** lifetime seconds. About 52.6 million, up 7204 over 9267 s including half an hour unpowered, up 1200 at each 1200 s uptime boundary
 - `0x3D + 2n`: four probes, 0.01 °C. Signed **assumed**, only nonnegative seen
 - `0x45 + 2n`: sixteen signed software values as supplied. `0x7FFF` means missing in both banks
-- `0x65 + n`, byte: software unit. Sensor 16 (`0x74`) echoed 3, 5 and 8 and cleared on expiry, others **assumed** by stride
+- `0x65 + n`, byte: software unit. Sensors 1 and 9 echoed 0 and 3..7, 16 (`0x74`) 3, 5 and 8. Cleared on expiry, others **assumed** by stride
 - `0x75`: supply, 0.01 V, matched fans at 12.17 V
 - `0x77`, `0x79`: total fan current (mA) and power (0.01 W). Matched sums in 87% and 86% of reports, otherwise off by 1..4 counts
 - `0x7B`: flow, zero without a meter ([scale](#flow-scale))
@@ -442,21 +442,22 @@ curve or target = min(100%, controller(source + input offset) + output offset) �
 preset          = min(100%, preset + input offset + output offset) × scale
 ```
 
-Apply limits as for the underlying mode. Preset offsets both act as percentage
-points. The cap before the scale was measured on a preset with firmware 1021.
-For curves and targets it is **assumed**. Presets with input, output, scale:
+Apply limits as for the underlying mode. Preset offsets act as percentage
+points. The cap before the scale was measured on presets, **assumed** for
+curves and targets. Input offsets −10..15 K fitted a curve.
+Presets (input, output, scale):
 
 - 30% with 0, 10, 2 gave 80%
 - 0% with 20.8, 20.8, 2 gave 83.2%, with 20.8, 0, 2 gave 41.6%
 - 0% with 0, 20, 1 or 0 gave 20% or 0%, with 80, 40, 1 or 0.3 gave 100% or 30%
 
 Coldplate clamps linked values and replaces missing ones with neutral at once.
-A linked scale of 20.8% means 0.208.
+Linked scale 20.8% means 0.208.
 
 **A normal stop sends one unconfirmed packet** that raises linked fan output
 offsets below 0 to 0 and linked scales below 1 to 1. Everything else, and all
 overrides after a crash, stay until replaced. All restarts showed neutral
-values, but power loss during an active override is untested.
+values. Power loss during an override is untested.
 
 ### Boost and alarms
 
