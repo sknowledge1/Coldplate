@@ -21,6 +21,7 @@ import { AquaeroNamesPage } from "aquaero-names.slint";
 import { AquaeroFollow } from "aquaero-follow.slint";
 import { Aquaero4NamesPanel, Aquaero4Outcome, Aquaero4OutcomePanel, Aquaero4Review } from "aquaero4-names.slint";
 import { QuadroBar, QuadroSetup } from "quadro-page.slint";
+import { QuadroOverrideDialog } from "quadro-overrides.slint";
 import { HighFlowSetup, MeterBackups } from "highflow.slint";
 import { App, OtherDevice } from "state.slint";
 
@@ -520,6 +521,11 @@ export component OtherDevicePage inherits Rectangle {
                 }
             }
         }
+    }
+
+    if root.quadro: QuadroOverrideDialog {
+        width: 100%;
+        height: 100%;
     }
 
     if root.quadro && !root.unsaved: QuadroBar {

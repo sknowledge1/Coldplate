@@ -45,7 +45,7 @@ mod loops;
 pub(crate) mod older_window;
 mod overrides;
 mod profiles;
-pub(crate) mod quadro_overrides;
+pub mod quadro_overrides;
 mod recovery;
 mod remote;
 mod removal;

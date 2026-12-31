@@ -3,6 +3,7 @@ mod fans;
 pub(super) mod feeds;
 mod lighting;
 mod names;
+mod overrides;
 mod sensors;
 mod system;
 mod write;
@@ -67,11 +68,13 @@ pub(super) struct Read {
     feeding: HashMap<String, feeds::Feeding>,
     lights: lighting::Lights,
     aquabus: aquabus::Links,
+    pub(super) overrides: overrides::Overrides,
 }
 
 impl Read {
     pub(super) fn disconnected(&mut self, typed: bool) -> Option<String> {
         self.feeds.clear();
+        self.overrides.forget();
         self.devices_current = false;
         self.missing.clear();
         self.chart_maxima.clear();
@@ -280,6 +283,7 @@ impl Controller {
     }
 
     pub(super) fn follow_quadro(&mut self, app: &App, device: Option<&OtherDevice>) {
+        self.follow_quadro_override(app, device.map(|device| device.serial.as_str()));
         let Some(device) = device.filter(|d| {
             app.get_can_read_setup()
                 && app.get_service_connected()
@@ -326,6 +330,7 @@ impl Controller {
         app.set_setup_device(label.into());
         self.show_quadro_sources(&device.prefix);
         self.quadro.target = Some(target);
+        self.show_quadro_overrides();
         self.quadro.last = self.quadro.last.wrapping_add(1);
         let query = self.quadro.last;
         self.quadro.query = query;

@@ -212,7 +212,7 @@ impl Session {
     }
 
     /// Takes what the connected QUADROs hold now, and names each one where that changed.
-    pub(crate) fn quadros_hold(&mut self, held: BTreeMap<String, Held>) -> Vec<Event> {
+    pub fn quadros_hold(&mut self, held: BTreeMap<String, Held>) -> Vec<Event> {
         let mut changed: Vec<String> = Vec::new();
         for serial in self.quadros_held.keys().chain(held.keys()) {
             if self.quadros_held.get(serial) != held.get(serial) && !changed.contains(serial) {
