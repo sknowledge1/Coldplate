@@ -44,6 +44,7 @@ use fans::{assignment_choices, fan_rows, mode_name, output_row, target};
 struct Unit {
     serial: String,
     status: AquaeroStatus,
+    profile: Option<u8>,
     read_only: bool,
 }
 
@@ -320,6 +321,7 @@ impl Controller {
                 Some(Unit {
                     serial: s.serial.clone(),
                     status,
+                    profile: s.aquaero_profile,
                     read_only,
                 })
             });

@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, UNIX_EPOCH};
 
-use coldplate_device::aquaero::{Aquaero, FanChange, settings_changed};
+use coldplate_device::aquaero::{Aquaero, FanChange, check_profile, settings_changed};
 use coldplate_device::hidraw;
 use coldplate_ipc::aquaero::{Snapshot, check_status};
 use coldplate_ipc::i18n::{tr, trf};
@@ -248,6 +248,11 @@ impl Watch {
             (Access::ReadOnly, status)
         };
         check_status(status)?;
+        if !self.settings.writing(serial)
+            && let Some(followed) = self.followed.get_mut(serial)
+        {
+            followed.notice_profile();
+        }
         let followed = self
             .followed
             .get(serial)
@@ -261,6 +266,8 @@ impl Watch {
         let found = followed.found.clone();
         let latest = Arc::clone(&followed.latest);
         let kept = followed.saver.kept.clone();
+        let profile = followed.profile.and_then(|profile| profile.checked_add(1));
+        let switched = Arc::clone(&followed.switched);
         let Some(mut job) =
             self.settings
                 .request(client, found, query, Operation::settings(wrote), || {
@@ -276,7 +283,9 @@ impl Watch {
             let (_, old) = job
                 .review(reviewed)
                 .filter(|(_, old)| {
-                    old.shown.status == status.into() && Arc::ptr_eq(&old.connection, &connection)
+                    old.shown.status == status.into()
+                        && old.shown.profile == profile
+                        && Arc::ptr_eq(&old.connection, &connection)
                 })
                 .ok_or_else(changed)?;
             Some(match request {
@@ -288,6 +297,7 @@ impl Watch {
                     Write::SaveProfile(old.settings, *profile)
                 }
                 Request::LoadAquaeroProfile { profile, .. } => {
+                    check_profile(status, *profile)?;
                     Write::LoadProfile(old.settings, *profile)
                 }
                 request => {
@@ -298,6 +308,9 @@ impl Watch {
         } else {
             clock.then_some(Write::Clock)
         };
+        if let Some(followed) = self.followed.get_mut(serial) {
+            followed.loading = matches!(write, Some(Write::LoadProfile(..)));
+        }
         let folder = edits::folder(folder, serial, status);
         let stop = Arc::clone(stop);
         let remembered = self.remembered.clone();
@@ -309,6 +322,13 @@ impl Watch {
             let node = found.node.as_ref().ok_or_else(changed)?;
             let mut device = open(node, wrote)?;
             check()?;
+            // The undo belongs to the profile that was active before.
+            if access == Access::Primary
+                && switched.load(Ordering::Acquire)
+                && edits::forget_changes(&folder).is_ok()
+            {
+                switched.store(false, Ordering::Release);
+            }
             let ready = |input: Option<usize>, sent| {
                 let sources = check()?.sources();
                 if input.is_some_and(|i| sources.get(i).copied().flatten().is_none()) {
@@ -336,26 +356,34 @@ impl Watch {
                     device.save_profile(status, &before, profile, || ready(None, false))?;
                     (before, true, check()?)
                 }
-                (Some(Write::LoadProfile(before, profile)), Some(unsaved)) => {
+                (Some(Write::LoadProfile(before, profile)), held) => {
+                    let unsaved = held.as_deref_mut().ok_or_else(changed)?;
                     ready(None, false)?;
                     #[expect(
                         clippy::disallowed_methods,
                         reason = "a profile loaded by its button, after the save before it"
                     )]
-                    let (settings, live) = save_then_load(
+                    let active = save_then_load(
                         unsaved,
+                        &before,
                         &mut device,
                         |device| device.save(status, &before, || check().map(|_| ())),
                         |device| {
-                            edits::forget_changes(&folder).map_err(|error| {
-                                trf(
-                                    "Could not remove the undo of the settings before the profile, so it was not loaded. {0}",
-                                    &[&error],
-                                )
-                            })?;
-                            device.load_profile(status, &before, profile, || ready(None, false))
+                            let ready = |last_over| ready(None, last_over);
+                            device.load_profile(status, &before, profile, ready, || {
+                                edits::forget_changes(&folder).map_err(|error| {
+                                    trf(
+                                        "Could not remove the undo of the settings before the profile, so it was not loaded. {0}",
+                                        &[&error],
+                                    )
+                                })
+                            })
                         },
                     )?;
+                    // Nothing is left to save, so sleep need not wait for the answer.
+                    *held = None;
+                    let (settings, live) = device
+                        .loaded_profile(status, profile, active, || check().map(|_| ()))?;
                     (settings, true, live)
                 }
                 (Some(Write::One(before, change)), Some(unsaved)) => {
@@ -397,7 +425,7 @@ impl Watch {
             if access == Access::Primary {
                 snapshot.writable = writable;
                 snapshot.revision = Some(connection.hash_one(settings.as_report()));
-                if writable {
+                if writable && !switched.load(Ordering::Acquire) {
                     edits::previous(&folder, &settings, status, &mut snapshot);
                     snapshot.previous_report = edits::previous_settings(&folder, &settings, status)
                         .map(|before| hex::encode(before.as_report()));

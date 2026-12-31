@@ -208,16 +208,29 @@ impl Aquaero {
         save_profile(self, status, shown, profile, check)
     }
 
-    /// Returns the settings of the profile. Save the ones in use first.
+    /// Save the settings in use first. `ready` hears whether `last` is over, which runs right
+    /// before the command. Returns whether the profile was active before.
     pub fn load_profile(
         &mut self,
         status: Status,
         shown: &Settings,
         profile: u8,
+        ready: impl Fn(bool) -> Result<(), String>,
+        last: impl FnOnce() -> Result<(), String>,
+    ) -> Result<bool, String> {
+        self.hid.hold().map_err(|e| e.to_string())?;
+        load_profile(self, status, shown, profile, ready, last)
+    }
+
+    /// Waits until the aquaero shows the profile it was told to load, and reads its settings.
+    pub fn loaded_profile(
+        &mut self,
+        status: Status,
+        profile: u8,
+        active: bool,
         check: impl Fn() -> Result<(), String>,
     ) -> Result<(Settings, Readings), String> {
-        self.hid.hold().map_err(|e| e.to_string())?;
-        load_profile(self, status, shown, profile, check)
+        loaded_profile(self, status, profile, active, check)
     }
 
     /// Sets the clock to a UTC time, in seconds since 1970.
@@ -433,7 +446,8 @@ fn only_a_6(status: Status) -> Result<(), String> {
     }
 }
 
-fn check_profile(status: Status, profile: u8) -> Result<(), String> {
+/// Whether Coldplate can use this profile, counted from 1, of this aquaero.
+pub fn check_profile(status: Status, profile: u8) -> Result<(), String> {
     only_a_6(status)?;
     if (1..=PROFILE_COUNT).contains(&profile) {
         Ok(())
@@ -459,38 +473,48 @@ fn load_profile(
     status: Status,
     shown: &Settings,
     profile: u8,
-    check: impl Fn() -> Result<(), String>,
-) -> Result<(Settings, Readings), String> {
+    ready: impl Fn(bool) -> Result<(), String>,
+    last: impl FnOnce() -> Result<(), String>,
+) -> Result<bool, String> {
     check_profile(status, profile)?;
-    let before = unchanged(port, status, shown, &check)?;
-    let unconfirmed = |reason: String| {
-        // i18n: {0} is the reason
-        trf(
-            "The aquaero was told to load the profile, but it is not known whether it did. Check cooling and read the settings again. {0}",
-            &[&reason],
-        )
-    };
-    command(port, aquaero::load_profile(profile), &check).map_err(|e| {
+    let before = unchanged(port, status, shown, &|| ready(false))?;
+    ready(false)?;
+    last()?;
+    command(port, aquaero::load_profile(profile), &|| ready(true)).map_err(|e| {
         if hidraw::sent_nothing(&e) {
             e.to_string()
         } else {
-            unconfirmed(e.to_string())
+            unconfirmed(e)
         }
     })?;
+    Ok(before.profile == profile - 1)
+}
+
+fn unconfirmed(reason: impl std::fmt::Display) -> String {
+    // i18n: {0} is the reason
+    trf(
+        "The aquaero was told to load the profile, but it is not known whether it did. Check cooling and read the settings again. {0}",
+        &[&reason],
+    )
+}
+
+fn loaded_profile(
+    port: &mut impl FanPort,
+    status: Status,
+    profile: u8,
+    active: bool,
+    check: impl Fn() -> Result<(), String>,
+) -> Result<(Settings, Readings), String> {
     // The status comes once a second. If this profile was active before, its number tells nothing,
     // so the second status after the command counts.
-    let known = usize::from(before.profile == profile - 1);
+    let known = usize::from(active);
     for turn in 0..PROFILE_STATUSES {
-        let readings = port
-            .fresh_status(status)
-            .map_err(|e| unconfirmed(e.to_string()))?;
+        let readings = port.fresh_status(status).map_err(unconfirmed)?;
         if readings.status != status {
             return Err(unconfirmed(settings_changed()));
         }
         if readings.profile == profile - 1 && turn >= known {
-            let settings = port
-                .settings_once()
-                .map_err(|e| unconfirmed(e.to_string()))?;
+            let settings = port.settings_once().map_err(unconfirmed)?;
             check().map_err(unconfirmed)?;
             return Ok((settings, readings));
         }

@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use coldplate_device::aquaero::settings_changed;
 use coldplate_device::hidraw;
 use coldplate_ipc::i18n::trf;
 use coldplate_proto::aquaero::{Settings, Status};
@@ -123,18 +124,22 @@ impl Kept {
 /// here or is given up, so none lands after the load.
 pub(super) fn save_then_load<D, T>(
     unsaved: &mut Option<Unsaved>,
+    current: &Settings,
     device: &mut D,
     save: impl FnOnce(&mut D) -> Result<(), String>,
     load: impl FnOnce(&mut D) -> Result<T, String>,
 ) -> Result<T, String> {
     if let Some(unsaved) = unsaved {
         unsaved.settle();
+        if unsaved.settings != *current {
+            unsaved.give_up(&settings_changed());
+        }
     }
     save(device).map_err(|reason| match unsaved {
         Some(unsaved) => unsaved.give_up(&reason),
         None => reason,
     })?;
-    *unsaved = None;
+    unsaved.take_if(|unsaved| unsaved.settings == *current);
     thread::sleep(EARLIEST);
     load(device)
 }
@@ -326,17 +331,13 @@ mod tests {
             sent.push("load");
             Ok(())
         };
-        for waiting in [true, false] {
-            let kept = if waiting {
-                kept(AFTER)
-            } else {
-                Kept::default()
-            };
+        let current = unsaved(AFTER, 1).settings;
+        for kept in [kept(AFTER), kept(Duration::from_secs(1)), Kept::default()] {
             let mut sent = Vec::new();
             let loaded = thread::scope(|scope| {
                 let mut write = kept.hold();
                 let due = scope.spawn(|| kept.save(true, |_| panic!("a second save")));
-                let loaded = save_then_load(&mut write, &mut sent, save, load);
+                let loaded = save_then_load(&mut write, &current, &mut sent, save, load);
                 drop(write);
                 assert_eq!(due.join().unwrap(), None);
                 loaded
@@ -349,11 +350,28 @@ mod tests {
         let kept = kept(AFTER);
         let mut sent = Vec::new();
         let refused = |_: &mut Vec<_>| Err("changed at the device".to_owned());
-        let told = save_then_load(&mut kept.hold(), &mut sent, refused, load).unwrap_err();
+        let told =
+            save_then_load(&mut kept.hold(), &current, &mut sent, refused, load).unwrap_err();
         assert!(told.ends_with("changed at the device"), "{told}");
         assert!(sent.is_empty());
         assert_eq!(kept.ended(), Some(Err(told)));
         assert_eq!(kept.save(true, |_| panic!("a late save")), None);
+    }
+
+    #[test]
+    fn who_waits_for_a_save_hears_how_a_profile_load_ended_it() {
+        let current = unsaved(AFTER, 1).settings;
+        for (mark, saved) in [(1, true), (2, false)] {
+            let mut saver = Saver::default();
+            *saver.kept.hold() = Some(unsaved(Duration::from_secs(1), mark));
+            saver.tell(1, 7);
+            assert_eq!(saver.ended(), None);
+            let fine = |_: &mut ()| Ok(());
+            let loaded = save_then_load(&mut saver.kept.hold(), &current, &mut (), fine, fine);
+            assert_eq!(loaded, Ok(()));
+            assert_eq!(saver.ended().unwrap().is_ok(), saved);
+            assert_eq!(saver.kept.save(true, |_| panic!("a late save")), None);
+        }
     }
 
     #[test]

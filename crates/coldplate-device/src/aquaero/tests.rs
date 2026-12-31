@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::VecDeque;
 
 use coldplate_proto::aquaero::STRUCTURE_VERSION;
@@ -993,13 +994,56 @@ fn a_profile_is_kept_only_from_the_settings_that_were_shown() {
     for profile in [0, 5, 255] {
         let (_, _, mut port) = reviewed(6000, 0);
         assert!(save_profile(&mut port, status, &shown, profile, || Ok(())).is_err());
-        assert!(load_profile(&mut port, status, &shown, profile, || Ok(())).is_err());
+        assert!(load(&mut port, status, &shown, profile).is_err());
         assert!(port.commands.is_empty());
     }
     let (_, _, mut port) = reviewed(6000, 0);
     port.reads = [port.reads[2].clone()].into();
     let changed = save_profile(&mut port, status, &shown, 1, || Ok(()));
     assert_eq!(changed, Err(settings_changed()));
+    assert!(port.commands.is_empty());
+}
+
+fn load(
+    port: &mut StandIn,
+    status: Status,
+    shown: &Settings,
+    profile: u8,
+) -> Result<(Settings, Readings), String> {
+    let active = load_profile(port, status, shown, profile, |_| Ok(()), || Ok(()))?;
+    loaded_profile(port, status, profile, active, || Ok(()))
+}
+
+#[test]
+fn a_refused_load_keeps_the_undo_and_an_accepted_one_drops_it_right_before_the_command() {
+    let (status, shown, _) = reviewed(6000, 0);
+    for leaves in 0..3 {
+        let (_, _, mut port) = reviewed(6000, 0);
+        let (asked, dropped) = (Cell::new(0), Cell::new(false));
+        let ready = |last_over: bool| {
+            assert_eq!(last_over, dropped.get());
+            if !last_over && asked.replace(asked.get() + 1) == leaves {
+                return Err("the window was closed".to_owned());
+            }
+            Ok(())
+        };
+        let last = || {
+            dropped.set(true);
+            Ok(())
+        };
+        let result = load_profile(&mut port, status, &shown, 2, ready, last);
+        assert_eq!(result.is_ok(), leaves == 2);
+        assert_eq!(dropped.get(), leaves == 2);
+        assert_eq!(port.commands.len(), usize::from(leaves == 2));
+    }
+    let (_, _, mut port) = reviewed(6000, 0);
+    port.reads = [port.reads[2].clone()].into();
+    let last = || panic!("the settings changed, so the undo stays");
+    let changed = load_profile(&mut port, status, &shown, 2, |_| Ok(()), last);
+    assert_eq!(changed, Err(settings_changed()));
+    let (_, _, mut port) = reviewed(6000, 0);
+    let last = || Err("the undo is still there".to_owned());
+    assert!(load_profile(&mut port, status, &shown, 2, |_| Ok(()), last).is_err());
     assert!(port.commands.is_empty());
 }
 
@@ -1016,7 +1060,7 @@ fn a_loaded_profile_counts_once_the_aquaero_shows_its_number() {
             .chain(after.into_iter().map(on))
             .collect();
         assert_eq!(port.statuses.len(), reads + 1);
-        let result = load_profile(&mut port, status, &shown, 2, || Ok(()));
+        let result = load(&mut port, status, &shown, 2);
         assert_eq!(result, Ok((loaded, on(1))));
         assert_eq!(port.commands, [[6, 0, 4, 0, 0, 0, 1]]);
         assert!(port.statuses.is_empty() && port.writes.is_empty());
@@ -1035,13 +1079,13 @@ fn a_profile_that_never_shows_is_told_and_its_command_not_repeated() {
     ] {
         let (_, _, mut port) = reviewed(6000, 0);
         port.statuses = statuses.into();
-        assert!(load_profile(&mut port, status, &shown, 2, || Ok(())).is_err());
+        assert!(load(&mut port, status, &shown, 2).is_err());
         assert_eq!(port.commands.len(), 1);
         assert_eq!(port.reads.len(), 2);
     }
     let (_, _, mut port) = reviewed(6000, 0);
     port.refuse = true;
-    assert!(load_profile(&mut port, status, &shown, 2, || Ok(())).is_err());
+    assert!(load(&mut port, status, &shown, 2).is_err());
     assert_eq!(port.commands.len(), 1);
 }
 
@@ -1058,6 +1102,6 @@ fn the_clock_is_set_in_utc_and_an_aquaero_5_gets_none_of_these_commands() {
     let (five, _, mut port) = reviewed(5600, 0);
     assert!(set_clock(&mut port, five, now, || Ok(())).is_err());
     assert!(save_profile(&mut port, five, &shown, 1, || Ok(())).is_err());
-    assert!(load_profile(&mut port, five, &shown, 1, || Ok(())).is_err());
+    assert!(load(&mut port, five, &shown, 1).is_err());
     assert!(port.commands.is_empty());
 }
