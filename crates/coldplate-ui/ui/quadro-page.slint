@@ -1,10 +1,10 @@
-import { DeviceStatus, Review, ReviewWorkflow } from "workflow-actions.slint";
+import { DeviceStatus } from "workflow-actions.slint";
 import { App, DeviceView, FanConfig } from "state.slint";
 import { ChannelEditor } from "quadro-names.slint";
 import { FanStatus, FanTiles, Mode, Setup } from "quadro-fans.slint";
 import { Lighting } from "quadro-lighting.slint";
 import { PageArea } from "workflow-lighting.slint";
-import { FeedReview, Sensors } from "quadro-sensors.slint";
+import { Sensors } from "quadro-sensors.slint";
 import { Address, BackupComparison, Backups, RestoreCopy } from "quadro-system.slint";
 import { Theme } from "theme.slint";
 import { FeedText as Label } from "feed-fields.slint";
@@ -21,7 +21,7 @@ export component QuadroBar inherits Rectangle {
         root.waiting ? "" :
         root.lighting && !App.can-light-quadro ? @tr("Update the Coldplate service to change QUADRO lighting.") :
         !App.can-edit-setup ? @tr("Update the Coldplate service to edit settings.") : "";
-    property <bool> previous: App.can-restore-setup && App.setup-comparison == "" && !App.offering-setup && !Review.open;
+    property <bool> previous: App.can-restore-setup && App.setup-comparison == "" && !App.offering-setup;
     property <string> error: App.setup-error != "" ? App.setup-error : App.channel-error;
     property <string> problem: root.hurdle != "" ? root.hurdle : root.error;
     height: max(44px, status.preferred-height + 16px);
@@ -47,7 +47,7 @@ export component QuadroBar inherits Rectangle {
     }
 }
 
-export component QuadroSetup inherits ReviewWorkflow {
+export component QuadroSetup inherits VerticalLayout {
     in property <length> room;
     in property <length> page-top;
     in property <length> page-height;
@@ -64,11 +64,8 @@ export component QuadroSetup inherits ReviewWorkflow {
     property <FanConfig> output: App.fan-setups[App.other-fan].fan;
     property <string> limits-warning: root.ready && root.output.min-power > root.output.max-power ? @tr("The minimum is above the maximum.") : "";
     property <int> sensor;
-    changes: App.quadro-feed.dirty ? "feed" : "";
-    review-session: App.feed-session;
-    discard => { App.edit-quadro-feed("discard", 0); }
-    property <bool> nameable: App.can-name-quadro && !root.reviewing;
-    property <bool> editing: App.can-edit-setup && !root.reviewing;
+    property <bool> nameable: App.can-name-quadro;
+    property <bool> editing: App.can-edit-setup;
     property <bool> ready: App.fan-setups.length > 0;
     property <bool> waiting: App.can-read-setup && (root.names ? App.channel-names.length == 0 : !root.ready) && App.setup-problem == "";
 
@@ -91,7 +88,7 @@ export component QuadroSetup inherits ReviewWorkflow {
         page-top: root.page-top;
         page-height: root.page-height;
     }
-    if root.sensors && !root.reviewing: Sensors {
+    if root.sensors: Sensors {
         selected <=> root.sensor;
         editable: root.editing;
         ready: root.ready;
@@ -101,37 +98,37 @@ export component QuadroSetup inherits ReviewWorkflow {
         text: !App.reading-setup ? @tr("Waiting for live readings from this QUADRO.") :
             root.names ? @tr("Reading the QUADRO names…") : @tr("Reading the QUADRO settings…");
     }
-    if root.fans && root.ready && !root.reviewing && App.quadro-aquabus-link == "": Label {
+    if root.fans && root.ready && App.quadro-aquabus-link == "": Label {
         color: Theme.text-dim;
         text: @tr("If aquabus connects this QUADRO to an aquaero, the aquaero controls the outputs.");
     }
-    if root.fans && root.ready && !root.reviewing: Mode {
+    if root.fans && root.ready: Mode {
         setup: App.fan-setups[App.other-fan];
         editing: App.can-edit-setup;
         open-sensor(source) => { root.open-sensor(source); }
     }
-    if root.fans && root.ready && !root.reviewing: Setup {
+    if root.fans && root.ready: Setup {
         folded <=> root.setup-folded;
         setup: App.fan-setups[App.other-fan];
         limits-warning: root.limits-warning;
         editing: root.editing;
         nameable: root.nameable;
     }
-    if root.fans && root.ready && !root.reviewing && root.setup-folded && root.limits-warning != "": Label {
+    if root.fans && root.ready && root.setup-folded && root.limits-warning != "": Label {
         color: Theme.warning;
         text: root.limits-warning;
     }
     if root.names && root.editing && App.channel-names.length > 0: ChannelEditor { group <=> root.name-group; }
-    if root.lighting && root.ready && !root.reviewing && App.light-rows.length > 0: Lighting {
+    if root.lighting && root.ready && App.light-rows.length > 0: Lighting {
         room: root.room;
         page: root.page;
         editing: root.editing && App.can-light-quadro;
     }
-    if root.details && root.ready && !root.reviewing && App.setup-comparison == "": Backups {
+    if root.details && root.ready && App.setup-comparison == "": Backups {
         folded <=> root.backups-folded;
     }
     if root.details && App.offering-setup: RestoreCopy { }
-    if root.details && root.ready && !root.reviewing && App.setup-comparison == "": Address {
+    if root.details && root.ready && App.setup-comparison == "": Address {
         folded <=> root.address-folded;
         editing: root.editing;
     }
@@ -139,8 +136,5 @@ export component QuadroSetup inherits ReviewWorkflow {
     if root.details && root.ready && !App.demo: Label {
         color: Theme.text-dim;
         text: @tr("Writing to a QUADRO is untested on real hardware. Close other fan control programs first.");
-    }
-    if root.reviewing: FeedReview {
-        back => { root.leave-review(); }
     }
 }
