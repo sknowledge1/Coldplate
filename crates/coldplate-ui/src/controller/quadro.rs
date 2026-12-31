@@ -246,11 +246,12 @@ impl Controller {
     }
 
     pub(super) fn dropped_edit(&mut self, device: &str) {
-        self.problem(&trf(
-            // i18n: {0} is a device; its settings are no longer those the person had started to change
+        // i18n: {0} is a device; its settings are no longer those the person had started to change
+        let message = trf(
             "{0}: The settings have changed in the meantime. Your unsaved changes were discarded.",
             &[&device],
-        ));
+        );
+        self.problem(&message);
     }
 
     pub(super) fn clear_quadro(&mut self) {
