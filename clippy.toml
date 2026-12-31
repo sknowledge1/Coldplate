@@ -3,6 +3,8 @@ allow-expect-in-tests = true
 disallowed-methods = [
     { path = "std::thread::spawn", reason = "a thread that cannot start panics; use thread::Builder and handle the error" },
     { path = "coldplate_device::aquaero::Aquaero::change_fan", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },
+    { path = "coldplate_device::aquaero::Aquaero::change_settings", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },
+    { path = "coldplate_device::aquaero::Aquaero::save", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },
     { path = "coldplate_device::aquaero::AquaeroFeed::send", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },
     { path = "coldplate_device::aquaero4::Aquaero4::send", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },
     { path = "coldplate_device::aquastream_xt::apply", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },

@@ -6,9 +6,9 @@ use std::time::{Duration, Instant};
 use coldplate_i18n::tr;
 use coldplate_proto::aquaero::{
     self, AQUABUS_FAN_COUNT, CONTROLLER_CURVE, CONTROLLER_PID, CONTROLLER_PRESET,
-    CONTROLLER_TWO_POINT, Group, OUTPUT_COUNT, OutputMode, Readings, SETTINGS_REPORT_ID,
-    SETTINGS_REPORT_LEN, STATUS_REPORT_ID, Settings, SettingsError, Status, USB_INTERFACE,
-    USB_PRODUCT_ID, USB_VENDOR_ID,
+    CONTROLLER_TWO_POINT, Controls, Group, Model, OUTPUT_COUNT, OutputMode, Readings,
+    SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_REPORT_ID, Settings, SettingsError, Status,
+    USB_INTERFACE, USB_PRODUCT_ID, USB_VENDOR_ID,
 };
 use coldplate_proto::versions::FIRST_RUNNING;
 
@@ -170,6 +170,31 @@ impl Aquaero {
         self.hid.hold().map_err(|e| e.to_string())?;
         change_fan(self, status, before, change, backup, check)
     }
+
+    /// `inputs` are the temperature sources that need a reading through the write.
+    pub fn change_settings(
+        &mut self,
+        status: Status,
+        before: &Settings,
+        after: &Settings,
+        inputs: &[usize],
+        backup: impl FnOnce(&Settings) -> Result<(), String>,
+        check: impl Fn(Option<usize>, bool) -> Result<(), String>,
+    ) -> Result<Settings, String> {
+        self.hid.hold().map_err(|e| e.to_string())?;
+        writable(status, before)?;
+        write(self, status, before, after, inputs, backup, check)
+    }
+
+    pub fn save(
+        &mut self,
+        status: Status,
+        written: &Settings,
+        check: impl Fn() -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.hid.hold().map_err(|e| e.to_string())?;
+        save(self, status, written, check)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -272,6 +297,7 @@ trait FanPort {
     fn settings_once(&mut self) -> Result<Settings, Error>;
     fn send_once(&mut self, report: &[u8], check: impl FnMut() -> io::Result<()>)
     -> io::Result<()>;
+    fn save_once(&mut self, check: impl FnMut() -> io::Result<()>) -> io::Result<()>;
 }
 
 impl FanPort for Aquaero {
@@ -308,6 +334,39 @@ impl FanPort for Aquaero {
     ) -> io::Result<()> {
         self.hid.set_feature_report_once(report, check)
     }
+
+    fn save_once(&mut self, check: impl FnMut() -> io::Result<()>) -> io::Result<()> {
+        self.hid
+            .write_checked_output_report(&aquaero::SAVE_SETTINGS, check)
+    }
+}
+
+pub fn settings_changed() -> String {
+    tr("The aquaero or its settings changed. Read the settings again.")
+}
+
+fn save(
+    port: &mut impl FanPort,
+    status: Status,
+    written: &Settings,
+    check: impl Fn() -> Result<(), String>,
+) -> Result<(), String> {
+    check()?;
+    let readings = port.fresh_status(status).map_err(|e| e.to_string())?;
+    if readings.status != status || port.settings_once().map_err(|e| e.to_string())? != *written {
+        return Err(settings_changed());
+    }
+    port.save_once(|| check().map_err(|message| io::Error::other(hidraw::Unsent(message))))
+        .map_err(|e| e.to_string())
+}
+
+fn writable(status: Status, before: &Settings) -> Result<(Model, Controls), String> {
+    let model = status.writable_model().map_err(|e| e.to_string())?;
+    let controls = before
+        .controls()
+        .filter(|_| status.firmware >= FIRST_RUNNING)
+        .ok_or_else(|| tr("Coldplate cannot write these aquaero settings."))?;
+    Ok((model, controls))
 }
 
 fn change_fan(
@@ -318,13 +377,7 @@ fn change_fan(
     backup: impl FnOnce(&Settings) -> Result<(), String>,
     check: impl Fn(Option<usize>, bool) -> Result<(), String>,
 ) -> Result<Settings, String> {
-    let model = status.writable_model().map_err(|e| e.to_string())?;
-    let Some(controls) = before
-        .controls()
-        .filter(|_| status.firmware >= FIRST_RUNNING)
-    else {
-        return Err(tr("Coldplate cannot write these aquaero settings."));
-    };
+    let (model, controls) = writable(status, before)?;
     let after = match change {
         FanChange::Mode { index, mode } => {
             if !model.can_pwm(index) {
@@ -430,7 +483,7 @@ fn change_fan(
             fallback,
             timeout,
         } => before
-            .with_software_sensor(index, fallback, timeout)
+            .with_software_sensor(model, index, fallback, timeout)
             .map_err(|e| e.to_string())?,
         FanChange::Start {
             outputs,
@@ -490,26 +543,52 @@ fn change_fan(
         | FanChange::SharedPreset { .. }
         | FanChange::Software { .. } => None,
     };
+    write(
+        port,
+        status,
+        before,
+        &after,
+        input.as_slice(),
+        backup,
+        check,
+    )
+}
+
+fn write(
+    port: &mut impl FanPort,
+    status: Status,
+    before: &Settings,
+    after: &Settings,
+    inputs: &[usize],
+    backup: impl FnOnce(&Settings) -> Result<(), String>,
+    check: impl Fn(Option<usize>, bool) -> Result<(), String>,
+) -> Result<Settings, String> {
     let mut preflight = || {
         check(None, false)?;
         let readings = port.fresh_status(status).map_err(|e| e.to_string())?;
         if readings.status != status || port.settings_once().map_err(|e| e.to_string())? != *before
         {
-            return Err(tr(
-                "The aquaero or its settings changed. Read the settings again.",
-            ));
+            return Err(settings_changed());
         }
-        if input.is_some_and(|i| readings.sources().get(i).copied().flatten().is_none()) {
+        let sources = readings.sources();
+        if inputs
+            .iter()
+            .any(|&i| sources.get(i).copied().flatten().is_none())
+        {
             return Err(SettingsError::TargetMissing.to_string());
         }
         check(None, false)
     };
     preflight()?;
-    backup(&after)?;
+    backup(after)?;
     preflight()?;
     let unconfirmed = |reason: String| format!("{} {reason}", change_unconfirmed());
     port.send_once(after.as_report(), || {
-        check(input, false).map_err(|message| io::Error::other(hidraw::Unsent(message)))
+        let checked = match inputs {
+            [] => check(None, false),
+            inputs => inputs.iter().try_for_each(|&i| check(Some(i), false)),
+        };
+        checked.map_err(|message| io::Error::other(hidraw::Unsent(message)))
     })
     .map_err(|e| {
         if hidraw::sent_nothing(&e) {
@@ -521,7 +600,7 @@ fn change_fan(
     let stored = port
         .settings_once()
         .map_err(|e| unconfirmed(e.to_string()))?;
-    if stored != after {
+    if stored != *after {
         return Err(unconfirmed(tr(
             "The settings read back differ from the write.",
         )));

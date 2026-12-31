@@ -9,13 +9,17 @@ pub(super) const SOFTWARE: History<SoftwareChange> = History {
     reverse: reverse_software,
 };
 
-fn reverse_software(before: &Settings, current: &Settings, _: Status) -> Option<SoftwareChange> {
+fn reverse_software(
+    before: &Settings,
+    current: &Settings,
+    status: Status,
+) -> Option<SoftwareChange> {
     let old = before.controls()?.software;
     let now = current.controls()?.software;
     let index = old.iter().zip(&now).position(|(a, b)| a != b)?;
     let (fallback, timeout) = (old[index].fallback?, old[index].timeout);
     let restored = current
-        .with_software_sensor(index, fallback, timeout)
+        .with_software_sensor(status.model()?, index, fallback, timeout)
         .ok()?;
     (restored == *before).then_some(SoftwareChange {
         sensor: u8::try_from(index + 1).ok()?,
@@ -46,7 +50,7 @@ mod tests {
             let before = original
                 .with_modes(&[(output, OutputMode::Pwm)], model)
                 .unwrap();
-            let after = before.with_software_sensor(7, 4210, 90).unwrap();
+            let after = before.with_software_sensor(model, 7, 4210, 90).unwrap();
             let root = tempfile::tempdir().unwrap();
             let dir = folder(root.path(), "demo", status);
             MODES.keep(&dir, &original, &before, status).unwrap();
@@ -76,7 +80,7 @@ mod tests {
             let other = Settings::from_report(&other).unwrap();
             assert_eq!(shown(&other).previous_software, None);
             let restored = after
-                .with_software_sensor(7, undo.fallback, undo.timeout)
+                .with_software_sensor(model, 7, undo.fallback, undo.timeout)
                 .unwrap();
             assert_eq!(restored, before);
             SOFTWARE.keep(&dir, &after, &restored, status).unwrap();

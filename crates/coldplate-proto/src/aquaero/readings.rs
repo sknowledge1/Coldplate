@@ -1,11 +1,12 @@
 use super::{
     AMPLIFIER_COUNT, AMPLIFIER_START, AQUABUS_SENSOR_COUNT, AQUABUS_SENSOR_START,
     EXPANSION_TEMPERATURE_START, FAN_COUNT, FAN_RECORD_LEN, FAN_RECORD_START, FIRMWARE_OFFSET,
-    FLOW_COUNT, FLOW_START, HARDWARE_OFFSET, LED_CHANNEL_START, LONG_STATUS_FIRMWARE, NO_FAN,
-    NO_PUMP_VALUE, NO_SENSOR, POWER_OUTPUT_START, PUMP_COUNT, PUMP_OFFLINE, PUMP_RECORD_LEN,
-    PUMP_RECORD_START, READINGS_STATUS_LENS, RELAY_OFFSET, SOFTWARE_SENSOR_COUNT,
-    SOFTWARE_SENSOR_START, SOURCE_COUNT, STRUCTURE_OFFSET, STRUCTURE_VERSION, SettingsError,
-    Status, TEMPERATURE_COUNT, TEMPERATURE_START, VIRTUAL_SENSOR_COUNT, VIRTUAL_SENSOR_START,
+    FIRST_AMPLIFIER_SOURCE, FLOW_COUNT, FLOW_START, HARDWARE_OFFSET, LED_CHANNEL_START,
+    LONG_STATUS_FIRMWARE, NO_FAN, NO_PUMP_VALUE, NO_SENSOR, POWER_OUTPUT_START, PUMP_COUNT,
+    PUMP_OFFLINE, PUMP_RECORD_LEN, PUMP_RECORD_START, READINGS_STATUS_LENS, RELAY_OFFSET,
+    SOFTWARE_SENSOR_COUNT, SOFTWARE_SENSOR_START, SOURCE_COUNT, STRUCTURE_OFFSET,
+    STRUCTURE_VERSION, SettingsError, Status, TEMPERATURE_COUNT, TEMPERATURE_START,
+    VIRTUAL_SENSOR_COUNT, VIRTUAL_SENSOR_START,
 };
 use crate::catalogue::aquaero::STATUS_REPORT_ID;
 
@@ -111,6 +112,12 @@ impl Readings {
             .chain(&self.software_sensors)
             .chain(&self.virtual_sensors);
         for (source, &value) in sources.iter_mut().zip(all) {
+            *source = value;
+        }
+        for (source, &value) in sources[FIRST_AMPLIFIER_SOURCE..]
+            .iter_mut()
+            .zip(&self.amplifiers)
+        {
             *source = value;
         }
         sources
@@ -264,7 +271,12 @@ mod tests {
         assert_eq!(sources[..8], readings.temperatures);
         assert_eq!(sources[8..16], readings.expansion_temperatures);
         assert_eq!(sources[16..24], readings.software_sensors);
-        assert_eq!(sources[24..], readings.virtual_sensors);
+        assert_eq!(sources[24..28], readings.virtual_sensors);
+        assert_eq!(sources[28..0x2C], [none; 16]);
+        assert_eq!(
+            sources[0x2C..],
+            [Some(2685), Some(2685), Some(2713), Some(2713)]
+        );
         assert_eq!(readings.aquabus_sensors, [none; 16]);
         let mut amplifiers = [None; AMPLIFIER_COUNT];
         amplifiers[..4].copy_from_slice(&[Some(2685), Some(2685), Some(2713), Some(2713)]);

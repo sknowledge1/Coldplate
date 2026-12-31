@@ -2243,6 +2243,11 @@ impl Controller {
                 self.ask_about_alarms(alarms::AlarmWait::Forget(alarms), &risks.join("\n"));
             }
             Event::OctoRemoval { removal } => self.ask_to_remove(&removal),
+            Event::DeviceSaved { result, .. } => {
+                if let Err(message) = result {
+                    self.problem(&message);
+                }
+            }
             Event::Done => self.answered(None),
             Event::Failed { message } => self.answered(Some(message)),
         }

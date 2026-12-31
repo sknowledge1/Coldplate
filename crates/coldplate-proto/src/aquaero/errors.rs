@@ -2,7 +2,7 @@ use std::fmt;
 
 use coldplate_i18n::{tr, trf, trn};
 
-use super::Model;
+use super::{Model, Setting};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingsError {
@@ -73,7 +73,9 @@ pub enum SettingsError {
     SoftwareNumber,
     SoftwareState,
     SoftwareFallback,
-    SoftwareValues,
+    SoftwareValues {
+        model: Model,
+    },
     SoftwareUnchanged,
     StartOutside,
     StartValue,
@@ -97,6 +99,21 @@ pub enum SettingsError {
         index: usize,
         model: Model,
     },
+    SettingTwice {
+        setting: Setting,
+    },
+    SettingModel {
+        setting: Setting,
+        model: Model,
+    },
+    SettingValue {
+        setting: Setting,
+    },
+    SettingOrder {
+        low: Setting,
+        high: Setting,
+    },
+    ControllerWithoutSource,
 }
 
 impl fmt::Display for SettingsError {
@@ -267,9 +284,20 @@ impl fmt::Display for SettingsError {
             Self::SoftwareFallback => tr(
                 "This sensor has no stored fallback, so its timeout and fallback stay read-only.",
             ),
-            Self::SoftwareValues => tr(
-                "Coldplate changes only a timeout between 30 and 3600 s and a fallback between 0 °C and 100 °C.",
-            ),
+            Self::SoftwareValues { model } => {
+                let limits = model.software_limits();
+                let degrees = |hundredths: i16| hundredths / 100;
+                // i18n: {0} and {1} are times in seconds, {2} and {3} temperatures, such as 1, 600, -40 and 120
+                trf(
+                    "Coldplate changes only a timeout between {0} and {1} s and a fallback between {2} °C and {3} °C.",
+                    &[
+                        &limits.timeout.0,
+                        &limits.timeout.1,
+                        &degrees(limits.fallback.0),
+                        &degrees(limits.fallback.1),
+                    ],
+                )
+            }
             Self::SoftwareUnchanged => {
                 tr("This software sensor already has that timeout and fallback.")
             }
@@ -312,6 +340,22 @@ impl fmt::Display for SettingsError {
                 "the {0} can drive only output4 with PWM, so output{1} stays DC",
                 &[&model.name(), &(index + 1)],
             ),
+            Self::SettingTwice { setting } => {
+                // i18n: error reason; {0} is the name of a setting such as "fan1.maximum-power"
+                trf("the change names {0} more than once", &[&setting])
+            }
+            // i18n: error reason; {0} is a model name such as "aquaero 5", {1} the name of a setting such as "fan1.fuse"
+            Self::SettingModel { setting, model } => trf(
+                "Coldplate does not change {1} on an {0}",
+                &[&model.name(), &setting],
+            ),
+            // i18n: error reason; {0} is the name of a setting such as "fan1.maximum-power"
+            Self::SettingValue { setting } => trf("{0} does not take this value", &[&setting]),
+            // i18n: error reason; {0} and {1} are names of settings such as "fan1.minimum-power"
+            Self::SettingOrder { low, high } => trf("{0} must stay below {1}", &[&low, &high]),
+            Self::ControllerWithoutSource => {
+                tr("Choose a temperature source for this controller first.")
+            }
         };
         f.write_str(&text)
     }

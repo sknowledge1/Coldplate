@@ -131,7 +131,7 @@ impl Snapshot {
             .ok_or_else(|| SettingsError::UnknownAssignment.to_string())?;
         let slots = self.outputs.iter().map(|o| o.control).chain(bus);
         for (slot, control) in slots.enumerate() {
-            if matches!(control, Control::Unknown(_)) {
+            if matches!(control, Control::Unknown(id) if !self.knows_controller(id)) {
                 return Err(SettingsError::UnknownAssignment.to_string());
             }
             let id = control_id(control);
@@ -180,7 +180,7 @@ impl Snapshot {
             .ok_or_else(|| SettingsError::UnknownAssignment.to_string())?;
         match self.control_for(to) {
             Some(Control::Pid { source, target, .. }) => {
-                if !TemperatureSource::confirmed(source) {
+                if !self.takes_source(source) {
                     return Err(SettingsError::TargetSource.to_string());
                 }
                 TemperatureSource::refuse_virtual(source).map_err(|e| e.to_string())?;
@@ -199,7 +199,7 @@ impl Snapshot {
                         power: p.power,
                     }),
                 }
-                .check_fan_curve()
+                .check_fan_curve(check_status(self.status)?)
                 .map_err(|e| e.to_string())?;
                 Ok(Some(source))
             }
