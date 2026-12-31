@@ -1,5 +1,6 @@
 use coldplate_ipc::aquaero::Feeds;
 use coldplate_ipc::assistant::{Access, Command, Reading};
+use coldplate_ipc::graph::Graph;
 use coldplate_ipc::play::RuleCondition;
 use coldplate_proto::octo::{
     FanMode, TemperatureSensor, alarm_settings_differ, alarms_raised_at_once, output_differs,
@@ -26,6 +27,13 @@ pub(super) struct Reached {
     hosts: HashSet<String>,
     software: [bool; SoftwareSensor::COUNT],
     fans: [bool; Fan::COUNT],
+}
+
+#[cfg(test)]
+impl Assistant {
+    pub(super) fn hear_for_test(&mut self, id: &str, hundredths: i64, now: Instant) {
+        self.readings.insert(id.to_owned(), (hundredths, now));
+    }
 }
 
 impl Reached {
@@ -56,6 +64,11 @@ impl Reached {
             for sensor in &config.play.sensors {
                 if sensor.graph.sources().any(|id| self.reads(id)) {
                     self.hosts.insert(sensor.host_id());
+                }
+            }
+            for action in &config.play.actions {
+                if action.graph.sources().any(|id| self.reads(id)) {
+                    self.hosts.insert(action.host_id());
                 }
             }
             if before == self.hosts.len() {
@@ -434,9 +447,8 @@ impl Session {
     fn virtual_inputs(&self) -> impl Iterator<Item = &str> {
         self.config
             .play
-            .sensors
-            .iter()
-            .flat_map(|s| s.graph.sources())
+            .graphs()
+            .flat_map(Graph::sources)
             .filter_map(|id| id.strip_prefix("host/"))
     }
 
@@ -524,9 +536,8 @@ impl Session {
                 .any(|id| id.starts_with("remote/"))
             || config
                 .play
-                .sensors
-                .iter()
-                .any(|s| s.graph.sources().any(|id| id.starts_with("host/remote/")))
+                .graphs()
+                .any(|graph| graph.sources().any(|id| id.starts_with("host/remote/")))
             || config.play.overrides.iter().any(|link| {
                 [&link.input_source, &link.output_source, &link.scale_source]
                     .iter()
@@ -1104,13 +1115,40 @@ impl Reached {
         order
     }
 
-    pub(super) fn missing(
+    /// Whether a value worked out before now has lost a Home Assistant value it
+    /// came from, also through virtual sensors and other output actions.
+    pub(super) fn lost(
         &self,
-        sensor: &VirtualSensor,
+        play: &crate::config::Automation,
+        sensors_run: bool,
+        graph: &Graph,
         read: &dyn Fn(&str) -> Option<f64>,
     ) -> bool {
-        sensor
-            .graph
+        let mut seen = HashSet::new();
+        let mut next: Vec<&str> = graph.sources().collect();
+        while let Some(id) = next.pop() {
+            if !self.reads(id) || !seen.insert(id) {
+                continue;
+            }
+            let own = id.strip_prefix("host/").unwrap_or_default();
+            let sensor = play.sensors.iter().find(|sensor| sensor.host_id() == own);
+            let action = play.actions.iter().find(|action| action.host_id() == own);
+            let (runs, graph) = match (sensor, action) {
+                (Some(sensor), _) => (sensors_run && sensor.active, &sensor.graph),
+                (_, Some(action)) => (action.active, &action.graph),
+                _ if read(id).is_some() => continue,
+                _ => return true,
+            };
+            if !runs {
+                return true;
+            }
+            next.extend(graph.sources());
+        }
+        false
+    }
+
+    pub(super) fn missing(&self, graph: &Graph, read: &dyn Fn(&str) -> Option<f64>) -> bool {
+        graph
             .sources()
             .any(|id| self.reads(id) && read(id).is_none())
     }

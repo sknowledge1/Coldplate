@@ -616,11 +616,11 @@ impl Session {
         let Some(device) = self.device.as_ref() else {
             return Vec::new();
         };
-        let (feeds, sensors) = (&self.config.software_sensors, &self.config.play.sensors);
+        let (feeds, worked) = (&self.config.software_sensors, self.config.play.worked());
         if let Request::SetSoftwareSensor {
             source: Some(id), ..
         } = request
-            && reads_set_power(&format!("host/{id}"), feeds, sensors)
+            && reads_set_power(&format!("host/{id}"), feeds, worked)
         {
             return Vec::new();
         }
@@ -665,7 +665,7 @@ impl Session {
     pub(super) fn slowed_by_override(&self, fan: Fan, next: &FanOverride) -> Option<Fan> {
         let device = self.device.as_ref()?;
         let play = &self.config.play;
-        if follows_set_power(next, &self.config.software_sensors, &play.sensors) {
+        if follows_set_power(next, &self.config.software_sensors, play.worked()) {
             return None;
         }
         let overrides = &play.overrides;

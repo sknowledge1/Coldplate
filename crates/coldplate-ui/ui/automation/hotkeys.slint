@@ -4,7 +4,8 @@ import { Icons } from "../icons.slint";
 import { Button, PageScroll, Panel, SelectableText } from "../widgets.slint";
 import { PropList } from "../props.slint";
 import { SidePanel } from "../side-panel.slint";
-import { HotkeyCard, Play } from "../state.slint";
+import { Data, HotkeyCard, Play } from "../state.slint";
+import { DeleteQuestion } from "../delete-question.slint";
 import { DeedPanel, DeedTiles } from "deeds.slint";
 import { EmptyHint, GlyphButton } from "parts.slint";
 
@@ -200,5 +201,9 @@ export component HotkeysPage inherits Rectangle {
             chosen(index) => { Play.set-hotkey-setting("hotkey\{root.chosen}-do-add", "\{index}"); }
             back => { actions.close(); }
         }
+    }
+    if Data.question != "": DeleteQuestion {
+        text: Data.question;
+        answer(yes) => { Data.answer(yes); }
     }
 }

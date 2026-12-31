@@ -73,18 +73,15 @@ impl Controller {
     }
 
     fn uses_fallback(&self, id: &str) -> bool {
-        let sensors = self.play.confirmed_sensors();
+        let worked = self.play.confirmed_worked();
         let mut found = vec![format!("host/{id}")];
         let mut next = 0;
         while let Some(id) = found.get(next).cloned() {
             next += 1;
-            let Some(sensor) = sensors
-                .iter()
-                .find(|s| id.strip_prefix("host/") == Some(&s.host_id()))
-            else {
+            let Some(graph) = id.strip_prefix("host/").and_then(|id| worked.graph(id)) else {
                 continue;
             };
-            for block in &sensor.graph.blocks {
+            for block in &graph.blocks {
                 if let Kind::Source { value, missing, .. } = &block.kind {
                     if *missing == Missing::Fallback {
                         return true;

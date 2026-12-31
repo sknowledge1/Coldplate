@@ -664,6 +664,9 @@ impl Action {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct OutputAction {
+    /// Names its reading in logs, charts and rules. The service gives it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
     pub name: String,
     #[serde(default = "yes")]
     pub active: bool,
@@ -684,6 +687,12 @@ pub struct OutputAction {
     pub repeat: u32,
     #[serde(default, skip_serializing_if = "is_default")]
     pub log: bool,
+}
+
+impl OutputAction {
+    pub fn host_id(&self) -> String {
+        format!("output/{}", self.id)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -1140,6 +1149,10 @@ impl Default for GlobalProfiles {
 pub struct Hotkey {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub id: String,
+    /// Names its reading in logs, charts and rules. Unlike the ID it stays
+    /// when the keys or the name change.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub reading: String,
     pub name: String,
     pub keys: String,
     pub actions: Vec<Deed>,
@@ -1150,6 +1163,8 @@ pub struct Hotkey {
 struct HotkeyFile {
     #[serde(default)]
     id: String,
+    #[serde(default)]
+    reading: String,
     name: String,
     #[serde(default)]
     keys: String,
@@ -1166,6 +1181,7 @@ impl From<HotkeyFile> for Hotkey {
         }
         Self {
             id: file.id,
+            reading: file.reading,
             name: file.name,
             keys: file.keys,
             actions,
@@ -1174,7 +1190,17 @@ impl From<HotkeyFile> for Hotkey {
 }
 
 impl Hotkey {
+    pub fn host_id(&self) -> String {
+        format!("hotkey/{}", self.reading)
+    }
+
     pub const MODIFIERS: [&'static str; 4] = ["SUPER", "ALT", "SHIFT", "CTRL"];
+
+    /// The same hotkey, whatever its reading is called.
+    pub fn does_as(&self, other: &Self) -> bool {
+        (&self.id, &self.name, &self.keys, &self.actions)
+            == (&other.id, &other.name, &other.keys, &other.actions)
+    }
 
     pub fn loads_device_profile(&self) -> bool {
         self.actions

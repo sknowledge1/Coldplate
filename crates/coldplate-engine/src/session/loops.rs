@@ -82,6 +82,12 @@ impl Wiring {
                     sensor.graph.sources().map(str::to_owned).collect(),
                 );
             }
+            for action in config.play.actions.iter().filter(|action| action.active) {
+                wiring.sources.insert(
+                    format!("host/{}", action.host_id()),
+                    action.graph.sources().map(str::to_owned).collect(),
+                );
+            }
         }
         wiring
     }

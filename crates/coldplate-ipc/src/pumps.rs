@@ -62,24 +62,41 @@ fn wired_sources(graph: &Graph) -> Vec<&str> {
     sources
 }
 
+/// What Coldplate works out itself: virtual sensors and the readings of output
+/// actions. Protection has to look through both.
+#[derive(Clone, Copy, Default)]
+pub struct Worked<'a> {
+    pub sensors: &'a [crate::VirtualSensor],
+    pub actions: &'a [OutputAction],
+}
+
+impl<'a> Worked<'a> {
+    /// Of what is switched on, by the ID of its reading without `host/`.
+    pub fn graph(self, host: &str) -> Option<&'a Graph> {
+        if let Some(id) = host.strip_prefix("virtual/") {
+            let known = self.sensors.iter().find(|one| one.active && one.id == id);
+            return known.map(|one| &one.graph);
+        }
+        let id = host.strip_prefix("output/")?;
+        let known = self.actions.iter().find(|one| one.active && one.id == id);
+        known.map(|one| &one.graph)
+    }
+}
+
 pub fn is_set_power(host_id: &str) -> bool {
     host_id.starts_with("aquaero4/") && host_id.contains("/set-power/")
 }
 
 const FIRST_KERNEL_SLOT: usize = 5;
 
-pub fn reads_set_power(
-    id: &str,
-    feeds: &[Option<String>],
-    sensors: &[crate::VirtualSensor],
-) -> bool {
-    reads(id, feeds, sensors, &is_set_power)
+pub fn reads_set_power(id: &str, feeds: &[Option<String>], worked: Worked) -> bool {
+    reads(id, feeds, worked, &is_set_power)
 }
 
 fn reads(
     id: &str,
     feeds: &[Option<String>],
-    sensors: &[crate::VirtualSensor],
+    worked: Worked,
     wanted: &dyn Fn(&str) -> bool,
 ) -> bool {
     let mut pending = vec![id.to_owned()];
@@ -92,10 +109,8 @@ fn reads(
             if wanted(host) {
                 return true;
             }
-            if let Some(key) = host.strip_prefix("virtual/")
-                && let Some(sensor) = sensors.iter().find(|s| s.active && s.id == key)
-            {
-                pending.extend(wired_sources(&sensor.graph).into_iter().map(str::to_owned));
+            if let Some(graph) = worked.graph(host) {
+                pending.extend(wired_sources(graph).into_iter().map(str::to_owned));
             }
             host.strip_prefix("hwmon/octo")
                 .and_then(|rest| rest.rsplit_once("/temp")?.1.parse::<usize>().ok())
@@ -112,25 +127,17 @@ fn reads(
     false
 }
 
-pub fn triggered_by_set_power(
-    graph: &Graph,
-    feeds: &[Option<String>],
-    sensors: &[crate::VirtualSensor],
-) -> bool {
+pub fn triggered_by_set_power(graph: &Graph, feeds: &[Option<String>], worked: Worked) -> bool {
     wired_sources(graph)
         .into_iter()
-        .any(|id| reads_set_power(id, feeds, sensors))
+        .any(|id| reads_set_power(id, feeds, worked))
 }
 
-pub fn follows_set_power(
-    over: &FanOverride,
-    feeds: &[Option<String>],
-    sensors: &[crate::VirtualSensor],
-) -> bool {
+pub fn follows_set_power(over: &FanOverride, feeds: &[Option<String>], worked: Worked) -> bool {
     over.linked
         && [&over.input_source, &over.output_source, &over.scale_source]
             .iter()
-            .any(|id| reads_set_power(id, feeds, sensors))
+            .any(|id| reads_set_power(id, feeds, worked))
 }
 
 fn override_inputs(overrides: &[FanOverride], fan: Fan) -> impl Iterator<Item = (usize, &str)> {
@@ -154,14 +161,13 @@ pub struct Automated<'a> {
     pub octo: Option<(&'a str, Marks<'a>)>,
     pub overrides: &'a [FanOverride],
     pub feeds: &'a [Option<String>],
-    pub sensors: &'a [crate::VirtualSensor],
-    pub actions: &'a [OutputAction],
+    pub worked: Worked<'a>,
     pub profiles: &'a GlobalProfiles,
 }
 
 impl Automated<'_> {
     fn reads(&self, id: &str, host: &str) -> bool {
-        reads(id, self.feeds, self.sensors, &|read| read == host)
+        reads(id, self.feeds, self.worked, &|read| read == host)
     }
 
     fn pump_reads(&self, marks: &Marks, pump: Fan, host: &str) -> bool {
@@ -185,7 +191,12 @@ impl Automated<'_> {
     }
 
     pub fn needing_value(&self, host: &str) -> (Vec<Fan>, Vec<String>) {
-        let mut actions: Vec<_> = self.actions.iter().filter(|action| action.active).collect();
+        let mut actions: Vec<_> = self
+            .worked
+            .actions
+            .iter()
+            .filter(|action| action.active)
+            .collect();
         actions.retain(|one| {
             wired_sources(&one.graph)
                 .iter()
@@ -240,7 +251,7 @@ pub fn poweradjust_controls(
     settings: Option<&Settings>,
     overrides: &[FanOverride],
     feeds: &[Option<String>],
-    sensors: &[crate::VirtualSensor],
+    worked: Worked,
 ) -> Vec<PoweradjustControl> {
     let mut controls = Vec::new();
     let mut trace = |source: &str, fan, sensor, part| {
@@ -259,10 +270,8 @@ pub fn poweradjust_controls(
                         source: source.into(),
                         meter: host.into(),
                     });
-                } else if let Some(key) = host.strip_prefix("virtual/")
-                    && let Some(value) = sensors.iter().find(|s| s.active && s.id == key)
-                {
-                    pending.extend(wired_sources(&value.graph).into_iter().map(str::to_owned));
+                } else if let Some(graph) = worked.graph(host) {
+                    pending.extend(wired_sources(graph).into_iter().map(str::to_owned));
                 }
                 continue;
             }
@@ -304,10 +313,10 @@ pub fn poweradjust_links(
     marks: &[Option<bool>],
     overrides: &[FanOverride],
     feeds: &[Option<String>],
-    sensors: &[crate::VirtualSensor],
+    worked: Worked,
 ) -> Vec<PoweradjustLink> {
     let mut links = Vec::new();
-    let controls = poweradjust_controls(Some(settings), overrides, feeds, sensors);
+    let controls = poweradjust_controls(Some(settings), overrides, feeds, worked);
     for pump in Marks::new(settings, names, marks).pumps(None) {
         for fan in chain(settings, pump) {
             for control in &controls {
@@ -656,6 +665,7 @@ mod tests {
             graph: graph(from),
         };
         let action = |name: &str, action, category| OutputAction {
+            id: name.to_lowercase(),
             name: name.into(),
             active: true,
             graph: graph("host/virtual/hot"),
@@ -681,6 +691,7 @@ mod tests {
             sensor("hot", "host/input/load"),
             sensor("loop", "host/virtual/hot"),
             sensor("case", "host/input/case"),
+            sensor("through", "host/output/note"),
         ];
         let sound = Action::Sound {
             sound: String::new(),
@@ -717,8 +728,10 @@ mod tests {
                 octo: Some(("OCTO", Marks::new(&settings, &names, &marks))),
                 overrides: &[],
                 feeds: &feeds,
-                sensors: &sensors,
-                actions: &actions,
+                worked: Worked {
+                    sensors: &sensors,
+                    actions: &actions,
+                },
                 profiles,
             };
             match host.strip_prefix("profile/") {
@@ -739,6 +752,17 @@ mod tests {
             assert_eq!(uses(&profiles, host), (vec![fan(7)], vec![]), "{host}");
         }
         assert_eq!(uses(&profiles, "virtual/case"), (vec![], vec![]));
+        let worked = Worked {
+            sensors: &sensors,
+            actions: &actions,
+        };
+        let hot = |host: &str| host == "input/load";
+        assert!(reads("host/virtual/through", &[], worked, &hot));
+        let no_actions = Worked {
+            actions: &[],
+            ..worked
+        };
+        assert!(!reads("host/virtual/through", &[], no_actions, &hot));
     }
 
     #[test]
