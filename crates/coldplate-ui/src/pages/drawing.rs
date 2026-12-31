@@ -139,26 +139,109 @@ impl Paint {
 pub enum Part {
     Words(Vec<String>),
     Name,
-    Number { decimals: Option<u8> },
+    Number {
+        decimals: Option<u8>,
+    },
     Unit,
-    Time { utc: bool, format: String },
+    #[serde(skip)]
+    Time {
+        utc: bool,
+        format: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "kebab-case")]
+#[serde(from = "StoredText", into = "StoredText")]
 pub struct Text {
     pub parts: Vec<Part>,
     pub size: f32,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub colour: Option<Paint>,
-    #[serde(skip_serializing_if = "is_default")]
     pub bold: bool,
-    #[serde(skip_serializing_if = "is_default")]
     pub turns: u8,
-    #[serde(skip_serializing_if = "is_default")]
     pub wrap: bool,
-    #[serde(skip_serializing_if = "is_default")]
     pub align: Align,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Clock {
+    part: usize,
+    utc: bool,
+    format: String,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+struct StoredText {
+    parts: Vec<Part>,
+    size: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    colour: Option<Paint>,
+    #[serde(skip_serializing_if = "is_default")]
+    bold: bool,
+    #[serde(skip_serializing_if = "is_default")]
+    turns: u8,
+    #[serde(skip_serializing_if = "is_default")]
+    wrap: bool,
+    #[serde(skip_serializing_if = "is_default")]
+    align: Align,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    times: Vec<Clock>,
+}
+
+impl Default for StoredText {
+    fn default() -> Self {
+        Text::default().into()
+    }
+}
+
+impl From<Text> for StoredText {
+    fn from(text: Text) -> Self {
+        let mut parts = text.parts;
+        let mut times = Vec::new();
+        for (part, stored) in parts.iter_mut().enumerate() {
+            if let Part::Time { utc, format } = stored {
+                times.push(Clock {
+                    part,
+                    utc: *utc,
+                    format: std::mem::take(format),
+                });
+                *stored = Part::Words(Vec::new());
+            }
+        }
+        Self {
+            parts,
+            size: text.size,
+            colour: text.colour,
+            bold: text.bold,
+            turns: text.turns,
+            wrap: text.wrap,
+            align: text.align,
+            times,
+        }
+    }
+}
+
+impl From<StoredText> for Text {
+    fn from(stored: StoredText) -> Self {
+        let mut parts = stored.parts;
+        for clock in stored.times {
+            if let Some(part) = parts.get_mut(clock.part) {
+                *part = Part::Time {
+                    utc: clock.utc,
+                    format: clock.format,
+                };
+            }
+        }
+        Self {
+            parts,
+            size: stored.size,
+            colour: stored.colour,
+            bold: stored.bold,
+            turns: stored.turns,
+            wrap: stored.wrap,
+            align: stored.align,
+        }
+    }
 }
 
 impl Default for Text {
@@ -175,6 +258,15 @@ impl Default for Text {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct Tiles {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub width: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub height: Option<f32>,
+}
+
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Kind {
@@ -186,14 +278,8 @@ pub enum Kind {
     },
     Stack {
         sideways: bool,
-    },
-    Wrap {
-        #[serde(default, skip_serializing_if = "is_default")]
-        upright: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        each_width: Option<f32>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        each_height: Option<f32>,
+        wrap: Option<Tiles>,
     },
     Rectangle,
     Ellipse,
@@ -285,12 +371,10 @@ impl Node {
                     colour.settle();
                 }
             }
-            Kind::Wrap {
-                each_width,
-                each_height,
-                ..
+            Kind::Stack {
+                wrap: Some(tiles), ..
             } => {
-                for size in [each_width, each_height].into_iter().flatten() {
+                for size in [&mut tiles.width, &mut tiles.height].into_iter().flatten() {
                     *size = within(*size, 0.0, FAR, 0.0);
                 }
             }
@@ -541,10 +625,9 @@ fn roomy_width(line: &str) -> f32 {
 }
 
 fn wrapped(node: &Node, bound: &Bound, room: (f32, f32)) -> Wrapped {
-    let Kind::Wrap {
-        upright,
-        each_width,
-        each_height,
+    let Kind::Stack {
+        sideways,
+        wrap: Some(tiles),
     } = node.kind
     else {
         return Wrapped {
@@ -556,7 +639,7 @@ fn wrapped(node: &Node, bound: &Bound, room: (f32, f32)) -> Wrapped {
         roomy: true,
         ..*bound
     };
-    let turned = |(w, h): (f32, f32)| if upright { (h, w) } else { (w, h) };
+    let turned = |(w, h): (f32, f32)| if sideways { (w, h) } else { (h, w) };
     let most = turned(room).0;
     let wishes: Vec<(f32, f32)> = node
         .children
@@ -565,9 +648,12 @@ fn wrapped(node: &Node, bound: &Bound, room: (f32, f32)) -> Wrapped {
             let (w, h) = outer_wish(
                 child,
                 bound,
-                (each_width.unwrap_or(room.0), each_height.unwrap_or(room.1)),
+                (
+                    tiles.width.unwrap_or(room.0),
+                    tiles.height.unwrap_or(room.1),
+                ),
             );
-            turned((each_width.unwrap_or(w), each_height.unwrap_or(h)))
+            turned((tiles.width.unwrap_or(w), tiles.height.unwrap_or(h)))
         })
         .collect();
     let mut lines: Vec<(usize, f32, f32)> = Vec::new();
@@ -630,7 +716,8 @@ fn wish(node: &Node, bound: &Bound, room: (f32, f32)) -> (f32, f32) {
             .iter()
             .map(|child| outer_wish(child, bound, room))
             .fold((0.0_f32, 0.0_f32), |a, b| (a.0.max(b.0), a.1.max(b.1))),
-        Kind::Stack { sideways } => node
+        Kind::Stack { wrap: Some(_), .. } => wrapped(node, bound, room).size,
+        Kind::Stack { sideways, .. } => node
             .children
             .iter()
             .map(|child| {
@@ -651,7 +738,6 @@ fn wish(node: &Node, bound: &Bound, room: (f32, f32)) -> (f32, f32) {
                     (a.0.max(b.0), a.1 + b.1)
                 }
             }),
-        Kind::Wrap { .. } => wrapped(node, bound, room).size,
         Kind::Grid { rows, columns } => {
             let wishes: Vec<(f32, f32)> = node
                 .children
@@ -843,7 +929,23 @@ fn place(node: &Node, room: Area, bound: &Bound, opacity: f32, out: &mut Vec<Pri
                 place(child, area, bound, opacity, out);
             }
         }
-        Kind::Stack { sideways } => {
+        Kind::Stack { wrap: Some(_), .. } => {
+            paint(Shape::Rectangle, brush(&node.fill));
+            let slots = wrapped(node, bound, (w, h)).slots;
+            let bound = &Bound {
+                roomy: true,
+                ..*bound
+            };
+            for (child, slot) in node.children.iter().zip(slots) {
+                let slot = Area {
+                    x: x + slot.x,
+                    y: y + slot.y,
+                    ..slot
+                };
+                place(child, slot, bound, opacity, out);
+            }
+        }
+        Kind::Stack { sideways, .. } => {
             paint(Shape::Rectangle, brush(&node.fill));
             let mut at = 0.0;
             for child in &node.children {
@@ -872,22 +974,6 @@ fn place(node: &Node, room: Area, bound: &Bound, opacity: f32, out: &mut Vec<Pri
                     }
                 };
                 at += if *sideways { wished.0 } else { wished.1 };
-                place(child, slot, bound, opacity, out);
-            }
-        }
-        Kind::Wrap { .. } => {
-            paint(Shape::Rectangle, brush(&node.fill));
-            let slots = wrapped(node, bound, (w, h)).slots;
-            let bound = &Bound {
-                roomy: true,
-                ..*bound
-            };
-            for (child, slot) in node.children.iter().zip(slots) {
-                let slot = Area {
-                    x: x + slot.x,
-                    y: y + slot.y,
-                    ..slot
-                };
                 place(child, slot, bound, opacity, out);
             }
         }

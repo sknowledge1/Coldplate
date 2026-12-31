@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use roxmltree::{Document, Node as Xml};
 
 use super::drawing::{
-    Align, Compare, Condition, DEPTH, Kind, Motion, Node, Paint, Part, Text, Track,
+    Align, Compare, Condition, DEPTH, Kind, Motion, Node, Paint, Part, Text, Tiles, Track,
 };
 use super::palette::{self, Colour};
 
@@ -796,15 +796,18 @@ impl<'a> Reader<'a> {
             "StackPanel" => {
                 node.kind = Kind::Stack {
                     sideways: attribute(xml, "Orientation") == Some("Horizontal"),
+                    wrap: None,
                 };
                 node.fill = self.brush(xml, "Background");
                 node.children = self.children(xml);
             }
             "WrapPanel" => {
-                node.kind = Kind::Wrap {
-                    upright: attribute(xml, "Orientation") == Some("Vertical"),
-                    each_width: attribute(xml, "ItemWidth").and_then(number),
-                    each_height: attribute(xml, "ItemHeight").and_then(number),
+                node.kind = Kind::Stack {
+                    sideways: attribute(xml, "Orientation") != Some("Vertical"),
+                    wrap: Some(Tiles {
+                        width: attribute(xml, "ItemWidth").and_then(number),
+                        height: attribute(xml, "ItemHeight").and_then(number),
+                    }),
                 };
                 node.fill = self.brush(xml, "Background");
                 node.children = self.children(xml);
@@ -1149,5 +1152,38 @@ mod tests {
                 "{binding}"
             );
         }
+    }
+
+    #[test]
+    fn times_and_wrapping_rows_are_stored_in_a_form_older_versions_read() {
+        let time = Part::Time {
+            utc: true,
+            format: "HH:mm".into(),
+        };
+        let words = Part::Words(vec!["at ".into()]);
+        let wrap = |wrap| Kind::Stack {
+            sideways: true,
+            wrap,
+        };
+        let row = Node {
+            kind: wrap(Some(Tiles::default())),
+            children: vec![Node::text(vec![words, time], 12.0)],
+            ..Node::default()
+        };
+        let stored = serde_json::to_value(&row).unwrap();
+        assert_eq!(
+            stored,
+            serde_json::json!({
+                "kind": { "stack": { "sideways": true, "wrap": {} } },
+                "children": [{ "kind": { "text": {
+                    "parts": [{ "words": ["at "] }, { "words": [] }],
+                    "size": 12.0,
+                    "times": [{ "part": 1, "utc": true, "format": "HH:mm" }]
+                } } }]
+            })
+        );
+        assert_eq!(serde_json::from_value::<Node>(stored).unwrap(), row);
+        let plain = serde_json::to_value(wrap(None)).unwrap();
+        assert_eq!(plain, serde_json::json!({ "stack": { "sideways": true } }));
     }
 }

@@ -1371,10 +1371,7 @@ fn properties(element: &Element, charts: &[String], inputs: &[OfferedInput]) -> 
             }
             if matches!(
                 node.kind,
-                NodeKind::Layer
-                    | NodeKind::Grid { .. }
-                    | NodeKind::Stack { .. }
-                    | NodeKind::Wrap { .. }
+                NodeKind::Layer | NodeKind::Grid { .. } | NodeKind::Stack { .. }
             ) {
                 code_tab(&mut rows);
             }
