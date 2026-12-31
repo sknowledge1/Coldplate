@@ -143,7 +143,7 @@ fn fields(format: &str) -> Vec<(char, bool, &str)> {
     found
 }
 
-fn sign_in(format: &str) -> Option<String> {
+pub fn sign_in(format: &str) -> Option<String> {
     let found = fields(format);
     match found[..] {
         [('F', ..), ..] => Some("-".to_string()),
@@ -154,7 +154,7 @@ fn sign_in(format: &str) -> Option<String> {
     }
 }
 
-fn day_order(format: &str) -> Option<String> {
+pub fn day_order(format: &str) -> Option<String> {
     let mut parts = Vec::new();
     for (letter, bare, _) in fields(format) {
         parts.push(match letter {
@@ -269,27 +269,4 @@ pub fn read_clock(text: &str, halves: Option<&[String; 2]>) -> Option<u32> {
         return None;
     }
     Some(hour * 3600 + minute * 60 + second).filter(|seconds| *seconds <= DAY)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_region_gives_the_sign_and_the_order_of_a_date() {
-        for (format, sign, order) in [
-            ("%m/%d/%Y", Some("/"), Some("MM/dd/yyyy")),
-            ("%d.%m.%Y", Some("."), Some("dd/MM/yyyy")),
-            ("%d/%m/%y", Some("/"), Some("dd/MM/yyyy")),
-            ("%-d. %-m. %Y", Some(". "), Some("d/M/yyyy")),
-            ("%F", Some("-"), Some("yyyy/MM/dd")),
-            ("%Y年%m月%d日", None, Some("yyyy/MM/dd")),
-            ("", None, None),
-        ] {
-            assert_eq!(sign_in(format).as_deref(), sign, "{format}");
-            assert_eq!(day_order(format).as_deref(), order, "{format}");
-        }
-        assert_eq!(sign_in("%H.%M.%S").as_deref(), Some("."));
-        assert_eq!(sign_in("%T"), None);
-    }
 }
