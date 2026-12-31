@@ -1,8 +1,27 @@
 use coldplate_proto::aquaero::{self, SettingsError};
 use serde::{Deserialize, Serialize};
 
-use super::{Snapshot, Software, check_status};
-use crate::i18n::tr;
+use super::{Control, Snapshot, check_status};
+use crate::i18n::{tr, trf};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Software {
+    pub state: u8,
+    pub fallback: Option<i16>,
+    pub timeout: u16,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SoftwareUsers {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub virtual_sensors: Vec<u8>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub controllers: Vec<Control>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub slots: Vec<u8>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unclear: bool,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -84,6 +103,13 @@ impl Snapshot {
         stored.fallback = Some(change.fallback);
         stored.timeout = change.timeout;
         Ok(undo)
+    }
+}
+
+pub fn software_state_name(state: u8) -> String {
+    match state {
+        1 => tr("Enabled (0x01)"),
+        _ => trf("Unknown state ({0})", &[&format!("{state:#04x}")]),
     }
 }
 
