@@ -1,5 +1,5 @@
 use crate::i18n::tr_later;
-use coldplate_proto::octo::Effect;
+use coldplate_proto::octo::{Effect, FLAG_BRIGHTNESS_BY_SOURCE, FLAG_SPEED_BY_SOURCE};
 
 #[derive(Clone, Copy)]
 pub enum Control {
@@ -22,10 +22,94 @@ const COLOUR: &str = tr_later("Colour");
 const COLOUR_1: &str = tr_later("Colour 1");
 const COLOUR_2: &str = tr_later("Colour 2");
 const COLOUR_RANGE: &str = tr_later("Colour range");
-const ROTATION: &str = tr_later("Rotation");
+pub const ROTATION: &str = tr_later("Rotation");
+pub const INTENSITY: &str = tr_later("Intensity");
 const START_DELAY: &str = tr_later("Start delay");
 const SHORTEST_INTERVAL: &str = tr_later("Shortest interval");
 const LONGEST_INTERVAL: &str = tr_later("Longest interval");
+
+/// What a data source controls through one switch and one curve of an LED record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Driven {
+    Speed,
+    Rotation,
+    Intensity,
+    Brightness,
+    Saturation,
+}
+
+impl Driven {
+    /// Whether the curve stores its output as 0 to 100 instead of 0 to 255.
+    pub fn in_percent(self) -> bool {
+        matches!(self, Self::Speed | Self::Rotation | Self::Intensity)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceCurve {
+    /// The record's `speed` fields.
+    First,
+    /// The record's `brightness` fields.
+    Second,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BySource {
+    pub flag: i32,
+    pub curve: SourceCurve,
+    pub driven: Driven,
+}
+
+impl BySource {
+    const fn first(driven: Driven) -> Self {
+        Self {
+            flag: FLAG_SPEED_BY_SOURCE,
+            curve: SourceCurve::First,
+            driven,
+        }
+    }
+
+    const fn second(driven: Driven) -> Self {
+        Self {
+            flag: FLAG_BRIGHTNESS_BY_SOURCE,
+            curve: SourceCurve::Second,
+            driven,
+        }
+    }
+}
+
+/// The switches the Windows software shows with a data source on OCTO and QUADRO.
+pub fn by_source(effect: Effect) -> Vec<BySource> {
+    use Driven::{Brightness, Intensity, Rotation, Saturation, Speed};
+    let (first, second) = match effect {
+        _ if effect.follows_sound() || effect.follows_screen() => return Vec::new(),
+        Effect::SingleColour => (Brightness, Some(Saturation)),
+        Effect::Breathing => (Speed, Some(Intensity)),
+        Effect::Flame => (Intensity, None),
+        Effect::ColourSwitch => (Brightness, None),
+        Effect::BarGraph | Effect::ColourGradient => (Rotation, None),
+        _ => (Speed, Some(Brightness)),
+    };
+    let mut switches = vec![BySource::first(first)];
+    switches.extend(second.map(BySource::second));
+    switches
+}
+
+/// The switches of the high flow NEXT, never compared with the Windows software.
+pub fn by_source_on_highflow(effect: Effect) -> Vec<BySource> {
+    use Driven::{Brightness, Rotation, Speed};
+    let brightness = BySource::second(Brightness);
+    match effect {
+        _ if effect.follows_sound() || effect.follows_screen() => Vec::new(),
+        Effect::SingleColour | Effect::Flame => vec![brightness],
+        Effect::ColourSwitch => vec![BySource {
+            flag: FLAG_SPEED_BY_SOURCE,
+            ..brightness
+        }],
+        Effect::BarGraph | Effect::ColourGradient => vec![BySource::first(Rotation), brightness],
+        _ => vec![BySource::first(Speed), brightness],
+    }
+}
 
 pub fn random_replaces_colours(effect: Effect) -> bool {
     matches!(
@@ -62,7 +146,7 @@ pub fn controls(effect: Effect) -> Vec<Control> {
         Effect::Breathing => vec![
             Fixed(0, COLOUR),
             Slider(0, SPEED, 1, 100),
-            Slider(1, tr_later("Intensity"), 1, 100),
+            Slider(1, INTENSITY, 1, 100),
             Slider(2, tr_later("Pause at full brightness"), 1, 100),
             Slider(3, tr_later("Pause at the least brightness"), 1, 100),
         ],
@@ -140,7 +224,7 @@ pub fn controls(effect: Effect) -> Vec<Control> {
             Fixed(0, BACKGROUND),
             Fixed(1, COLOUR_1),
             Fixed(2, COLOUR_2),
-            Slider(0, tr_later("Intensity"), 1, 100),
+            Slider(0, INTENSITY, 1, 100),
         ],
         Effect::Rain | Effect::Snowfall | Effect::Stardust => vec![
             Fixed(0, BACKGROUND),
@@ -188,5 +272,25 @@ pub fn controls(effect: Effect) -> Vec<Control> {
         ],
         Effect::Ambient => vec![Fixed(0, BACKGROUND)],
         Effect::SoundFlash | Effect::SoundSlider | Effect::SoundShift => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_curve_starts_at_the_full_output_of_its_scale() {
+        for effect in Effect::ALL {
+            let record = effect.defaults(0, 0, 15);
+            for switch in by_source(effect) {
+                let curve = match switch.curve {
+                    SourceCurve::First => record.speed,
+                    SourceCurve::Second => record.brightness,
+                };
+                let full = if switch.driven.in_percent() { 100 } else { 255 };
+                assert_eq!(curve.at_to, full, "{effect:?} {:?}", switch.driven);
+            }
+        }
     }
 }

@@ -152,12 +152,12 @@ The Windows software's speed presets write only P/I/D, reset (s), hysteresis
 
 Record offsets:
 
-- +0/1/2/3, bytes: strip (0/1, never changed), first LED (0..89), count (1..90 within strip), effect (0 empty). Runs may overlap. All occupied records initially held 15 LEDs, factory state unknown
-- +4: flags. `0x4000` follows source for speed unless given below, `0x8000` for brightness. Which one controls single colour and flame brightness is **open**
-- +6: source as for fans, plus speed and power of fan j (1..8) at `19 + 2j` and `20 + 2j`, sound `0x25`. Seen probes 1–2, flow, software 1–3, speed 1, power 1/8, sound, rest inferred. aqdctl reports unexplained `0x2B` for sound bars on 1020
+- +0/1/2/3, bytes: strip (0/1, never changed), first LED (0..89), count (1..90 within strip), effect (0 empty). Runs may overlap. Occupied records initially held 15 LEDs
+- +4: flags. Source drives first curve (`0x4000`), second (`0x8000`): speed, brightness. Single colour: brightness, saturation. Breathing: speed, intensity. First only: flame intensity, switch brightness, bar and gradient rotation. Seen for single colour, breathing, rainbow, flame, others on QUADRO. Curves **assumed** except single colour, breathing
+- +6: source as for fans, plus speed and power of fan j (1..8) at `19 + 2j` and `20 + 2j`, sound `0x25`. Seen probes 1–2, flow, software 1–3, speed 1, power 1/8, sound, rest inferred. aqdctl reports `0x2B` for sound bars on 1020
 - +8/9, bytes: rise/fall attenuation 1..100, normally 10/15, sound bars 1/1
-- +10, +16: speed and brightness curves. Two signed source words in whole units, ±10000 (25.5 became 26, brightness rounding and range inferred), then two output bytes. Speed 0..100%, dragging below zero wrote 1, zero only in defaults. Brightness 0..255, Coldplate truncates percent × 2.55 here
-- +22 + 2i: twelve signed parameters. Highest change seen at i=8 (slider rotation), last three **assumed** from remaining space
+- +10, +16: first and second curve. Two signed source words in whole units, ±10000 (25.5 became 26), then two output bytes. Brightness and saturation 0..255, Coldplate truncates percent × 2.55 here. Others 0..100%, dragging below zero wrote 1, zero only in defaults
+- +22 + 2i: twelve signed parameters. Highest seen i=8 (slider rotation), last three **assumed**
 - +46 + 4c: six colours. Hue word, saturation and value bytes. From RGB bytes: V=max, S=floor(255 × (max−min)/max), zero for black
 
 The Windows software writes hue as `floor(degrees × 1535 / 360)` before RGB
@@ -180,14 +180,14 @@ flags. BG: colour 0 is the background.
 - 0A Wave: as scanner, then count (1), timing below. 02 reverse, 08 random, 80 circular, BG
 - 0B Colour sequence: speed 1..100, smoothing 0..100, constant 1, count, change speed 1..100 (30,40,1,2,80). 02 reverse, 08 random
 - 0C Colour shift: speed, range 0..100, area 1..100 (30,50,25). 02 reverse
-- 0D Bar graph: low, high, rotation (0..100 inferred from gradient), limit count, limits (0,100,0,1,50,…). 01 fade parts, 02 bar and 04 parts (inferred from sound bars), 20 peak, 80 blink, 4000 source rotation. BG, peak colour 1 inferred, parts from 2
+- 0D Bar graph: low, high, rotation (0..100 inferred from gradient), limit count, limits (0,100,0,1,50,…). 01 fade parts, 02 bar and 04 parts (inferred from sound bars), 20 peak, 80 blink. BG, peak colour 1 inferred, parts from 2
 - 0E Flame: intensity 1..100 (50). BG
 - 0F Rain, 10 Snowfall, 11 Stardust: speed, count 1..4, size, smoothing, others 1..100, timing below. 02 reverse, 08 random, 10 snow
-- 12 Colour switch: limit count 1..5, low, limits at 2..6, high at 7 (1,0,25,…,100). 01 fade, 02 blink, 4000 source brightness. Parts from 0
+- 12 Colour switch: limit count 1..5, low, limits at 2..6, high at 7 (1,0,25,…,100). 01 fade, 02 blink. Parts from 0
 - 13 Swiping rainbow: point speed, smoothing, size, change speed, range 1..100 (35,10,5,90,25). 01 reverse
 - 14 Sound flash: BG, effect colours 1..4. Effects 14..17 use the [sound stream](#sound-selector-0x0a)
 - 15 Sound bars: bar layout inferred, ends fixed in captures (0,100,0,1,25,…). 02 bar, 04 parts, BG, parts from 2
-- 16 Sound slider: four directions (0 outward, 1/2 inward A/B, 3/4 from left/right, 5 all), four speeds 1..10 (5), rotation 0..100 (10). Colours as flash, colour 5 unused by controls
+- 16 Sound slider: four directions (0 outward, 1/2 inward A/B, 3/4 from left/right, 5 all), four speeds 1..10 (5), rotation 0..100 (10). Colours as flash, colour 5 unused
 - 17 Sound shift: rotation 0..100, two lengths 1..10, idle/activity speeds 0..100 (10,2,2,10,50). 01 reverse, 02/04 random per effect, BG, effect colours 1/2
 - 18 AMBIENTpx: [screen stream](#screen-selector-0x0b), BG
 - 21 Colour gradient: fixed ends, rotation 0..100, count, limits (0,1000,0,3,250,500,750). 08 reverse, 10 reverse rotation
@@ -195,8 +195,8 @@ flags. BG: colour 0 is the background.
 
 Record changes:
 
-- **Source:** both input ranges become 20..70 for temperature, 0..300 flow, 0..100 percentage, 0..2500 rpm, 0..1000 unfed. Removal uses the last, keeps outputs, clears both follow bits and sets `0xFFFF`.
-- **Add/remove:** adds rotating rainbow on LEDs 1..15 in the strip's first free record (only one free when measured). Removal keeps strip, sets first 0, count 1, effect 0, no source, attenuation 10/15, curves 0..100. Exact behaviour when dragging an end **open**.
+- **Source:** with another unit than last, also across effects, both input ranges become 20..70 for temperature, 0..300 flow, 0..100 percentage, 0..2500 rpm, 0..1000 unfed. Removal uses the last, keeps outputs, clears both follow bits and sets `0xFFFF`.
+- **Add/remove:** adds rotating rainbow on LEDs 1..15 in the strip's first free record. Removal keeps strip, sets first 0, count 1, effect 0, no source, attenuation 10/15, curves 0..100. Dragging an end **open**.
 - **Timing, reported** on farbwerk 360 by aquacontrol, described by aqdctl: scanner/laser 3/4/5 start delay, shortest/longest interval. Rain/snowfall/stardust 4/5/6 duration, shortest/longest interval. Wave 5/7 start delay/longest interval (aquacontrol only, shortest also wrote 5, 4/6 unchanged). Range 0..100, units unknown. No local changes seen, zero in 40 aqdctl dumps.
 - **Lists:** adding appends red. Six colours maximum, background included (inferred). A new bar or switch limit halves the first interval, rounded down, copying the first part colour.
 - **Gradient, reported** by aqdctl from dumps and high flow NEXT captures: colours 0/1 always `000000`/`050505`, parts from 2, one more than limits. Fill unused slots with the last limit or colour. Insert halfway, rounded up (775→388→194), copying the first part colour. Remove the first limit with its colour (virtual OCTO).
