@@ -1,5 +1,4 @@
 import { ChannelField } from "quadro-names.slint";
-import { BackupActions } from "device-backups.slint";
 import { ConfirmationActions, DeviceStatus } from "workflow-actions.slint";
 import { FlowSensorPickers, SensorTile } from "sensors-page.slint";
 import { App, SensorSetup, SourceChoice, SensorFeed } from "state.slint";
@@ -379,45 +378,5 @@ export component Sensors inherits VerticalLayout {
                 text: @tr("Update the Coldplate service to manage software sensors.");
             }
         }
-    }
-}
-
-component BackupNote inherits Label {
-    color: Theme.text-dim;
-    text: @tr("The file contains the serial number and works only with this device and firmware. Restoring it keeps the names and the aquabus address. A Windows XML backup can only be compared.");
-}
-
-export component Backups inherits VerticalLayout {
-    in property <bool> dirty;
-    in-out property <bool> folded;
-    property <string> file: App.saving-setup ? "" : App.setup-file;
-    spacing: Theme.panel-gap;
-
-    Panel {
-        foldable: true;
-        folded <=> root.folded;
-        title: @tr("Device Settings");
-        if !App.saving-setup: BackupActions {
-            ready: !root.dirty;
-            save-backup => { App.save-setup-file(); }
-            open-backup => { App.open-setup-file(); }
-            if App.can-edit-setup && App.has-setup-copy: Button {
-                text: @tr("Preview Last Service Copy");
-                enabled: !root.dirty;
-                clicked => { App.open-setup-copy(); }
-            }
-            Button {
-                text: @tr("Read Again");
-                enabled: !root.dirty;
-                clicked => { App.read-setup(); }
-            }
-        }
-        if root.file != "": Label { text: root.file; }
-        BackupNote { }
-    }
-    if root.folded && root.file != "": VerticalLayout {
-        spacing: 10px;
-        Label { text: root.file; }
-        BackupNote { }
     }
 }
