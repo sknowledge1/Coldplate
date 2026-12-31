@@ -40,11 +40,10 @@ Whole 961-byte HID feature via GET_REPORT and SET_REPORT.
 - `0x06/08`: 10..1000 pulses/litre (kernel, factory 169), correction ±10% at 0.01%, signed (Windows software, simulated device; kernel notes, leoratte, [manual §9.2](https://aquacomputer.de/tl_files/aquacomputer/downloads/manuals/QUADRO_english.pdf))
 - `0x0A + 2n`: four signed offsets ±15 K at 0.01 K (kernel)
 - `0x18A/18B`: brightness byte 0..255 (factory 255), flags `0x0002` off (aquacontrol visual check)
-- `0x3BD/3BF`: profile byte, checksum
+- `0x3BD/3BF`: chosen profile 1..4 (byte), checksum
 
-The [OCTO flow sensor table](octo-protocol.md#flow-calibration) is unverified
-on QUADRO. Aquabus slots, and whether stored pulses match the sensor selected
-in the Windows software, are open on
+Eight values of the [OCTO flow sensor table](octo-protocol.md#flow-calibration)
+were seen on a simulated QUADRO, the rest is assumed. Aquabus slots are open on
 [#68](https://github.com/sknowledge1/Coldplate/issues/68).
 
 **Fans**, four records at `0x12 + 9n`, factory values also seen in #142:
@@ -62,6 +61,11 @@ before (aquacontrol, kernel notes, leoratte), factory values in parentheses:
 - +6/+8/+10/+12/+14/+16 decimal: P (1400), I (1200), D (0), reset 0.1 s (4 s, leoratte D2), hysteresis 0.01 K (0.20 K), unknown (1)
 - +0x12, +0x14+2i, +0x34+2i: startup temperature, temperature and output of points i=0..15
 
+On a simulated QUADRO the Windows software kept to the [OCTO's
+ranges](octo-protocol.md#sensors-and-fans), maximum power from 5%. It wrote
+equal point temperatures, and target or curve without a source. The window does
+too, the service accepts wider values.
+
 In #142, presets 0.00/20.00/50.20/20.00% matched earlier status and startup
 was 28 °C. Mode, source, target, PID, reset and hysteresis matched factory.
 
@@ -76,8 +80,8 @@ identical settings.
 
 - +0/+1/+2, bytes: strip 0, zero-based first LED, count (assumed from displayed ranges and OCTO)
 - +3, byte: effect. 0 seen unused, 1 single colour, `0x12` switch
-- +4: switch flags 1 fade, 2 blink, `0x4000` source brightness
-- +6: source 0 input 1, 1..3 inputs 2..4 (assumed), 4 flow, `0xFFFF` none
+- +4: `0x4000` and `0x8000`: source drives the first and second value. Switch: 1 fade, 2 blink, `0x4000` brightness
+- +6: source 0..3 inputs 1..4, 4 flow, `0xFFFF` none
 - +10/+12: signed limits, whole °C or l/h
 - +22/+26: count, signed thresholds (first two reported, rest assumed). A switch needs 1..5, increasing within limits
 - +46+4i: six colours. Hue word 0..1535, saturation and value bytes 0..255. Single uses the first, switch one more than thresholds
@@ -108,16 +112,14 @@ byte at +15, signed words from +22, colours:
 
 All have source `0xFFFF`, filters 15 and 25, and curves at +10 and +16 mapping
 0..1000 to 1..255, except +15 as above. Unused words are zero, unused colours
-red (0, 255, 255). Coldplate edits only exact matches: factory controller 5,
+red. Coldplate edits only exact matches: factory controller 5,
 with invalid hue 2000, stays read-only.
 
 #### Templates
 
-**Assumed:** an added or changed effect is a whole template, keeping +0..2 on
-a change. Removal writes the empty slot. Only seen: from the factory to the
-1028 report, slot 1 went from rotating rainbow to single colour on the same
-LEDs, +3..69 then matching that layout and 46 of 70 bytes equal in both. Slot
-7 went from a dormant record to the empty slot. No single step was observed.
+On a simulated QUADRO the Windows software writes an added or changed effect
+as a whole template, keeping +0..2 on a change, and a removal as the empty slot.
+Templates seen on hardware:
 
 - 1028 report: single colour slot 1, scanner 2, colour sequence 3, blinking 4 (five colours), empty 7
 - 1033 report: colour switch slot 1 (input 1, 20..70 °C, thresholds 35 and 45), empty 3–6
@@ -161,7 +163,7 @@ Coldplate accepts up to 8 KiB, with or without a BOM. No QUADRO export seen.
 - `settings`: 961-byte `0x03` report, then 52 zero bytes
 - `flash`: 1013-byte `0x08` names report
 - First byte 0 is read as the report ID, as in [OCTO exports](octo-protocol.md#backup-files)
-- Byte `0x3BD`: a difference warns of another profile, meaning unverified
+- Byte `0x3BD`: a difference warns of another profile
 
 The meaning of `DataVersion` and the outer `Hash` are unverified. **Never
 apply XML or use it for undo.**
@@ -191,7 +193,7 @@ changes one slot at a time.
 
 - **JSON restore** needs the same device, firmware and profile. It leaves names and address alone, and RGBpx needs matching layouts.
 - **Raw restore** keeps the address unless `--file-address`, which allows no other change. Unknown differences need `--unknown-bytes` or a [matching dump](../01_user-guide.md).
-- **Automatic curves** use the [OCTO generator](octo-protocol.md#automatic-curves), step rounded down to 0.01 K where the last point would pass 110 °C. Match with the Windows software ([manual §10.3](https://aquacomputer.de/tl_files/aquacomputer/downloads/manuals/QUADRO_english.pdf)) and restart behaviour on QUADRO are unverified.
+- **Automatic curves** use the [OCTO generator](octo-protocol.md#automatic-curves), step rounded down to 0.01 K where the last point would pass 110 °C. Those recorded on a simulated QUADRO, none past 110 °C, match. Restart behaviour is unverified.
 
 ## Software sensor packet `0x04`
 

@@ -112,7 +112,11 @@ export component InputStatus inherits VerticalLayout {
         color: Theme.warning;
         text: @tr("This source has no value. The output can run at its fallback power, {} %.", (root.fan.fallback / 100).to-fixed(2));
     }
-    if !root.known: Label {
+    if root.source == 65535: Label {
+        color: Theme.warning;
+        text: @tr("No source is chosen. The output can run at its fallback power, {} %.", (root.fan.fallback / 100).to-fixed(2));
+    }
+    if !root.known && root.source != 65535: Label {
         color: Theme.warning;
         text: @tr("Choose a source before applying changes.");
     }
@@ -148,7 +152,7 @@ component Field inherits HorizontalLayout {
     in property <string> key;
     in property <InputSpec> spec: {
         key: root.key, unit: Units.temperature-unit,
-        low: Units.temperature(-5000), high: Units.temperature(15000),
+        low: Units.temperature(-4000), high: Units.temperature(12000),
         decimals: 2, scale: 100, step: 100,
     };
     alignment: start;
@@ -234,6 +238,8 @@ component CurveSetup inherits VerticalLayout {
         reading: App.fan-inputs[App.other-fan];
         editing: !root.automatic && !App.naming;
         listed: false;
+        lowest: -2000;
+        highest: 11000;
         selected <=> root.point;
         target <=> root.next;
         edited(field, value) => { App.edit-setup(App.other-fan, field, value); }
@@ -291,8 +297,8 @@ component CurveSetup inherits VerticalLayout {
                 setup: root.setup;
                 point: root.point;
                 enabled: !App.naming;
-                lowest: -5000;
-                highest: 15000;
+                point-lowest: -2000;
+                point-highest: 11000;
                 picked(point) => {
                     root.next = point;
                     root.asked += 1;
@@ -455,6 +461,7 @@ component Limits inherits VerticalLayout {
         if root.editing: RangeSlider {
             low: root.fan.min-power;
             high: root.fan.max-power;
+            lowest-high: Editors.quadro-max-power.low;
             scope: App.setup-session * 100 + App.other-fan * 20;
             edited(low, high) => {
                 if high > root.fan.max-power { App.edit-setup(App.other-fan, "maximum-power", high); }
@@ -469,7 +476,7 @@ component Limits inherits VerticalLayout {
             scope: App.setup-session * 100 + App.other-fan * 20;
             label: @tr("Maximum power");
             spec: Editors.quadro-max-power;
-            minimum: root.fan.min-power;
+            minimum: Math.max(self.spec.low, root.fan.min-power);
             value: root.fan.max-power;
             edited(value) => { App.edit-setup(App.other-fan, self.spec.key, value); }
         }
@@ -548,7 +555,8 @@ export component Setup inherits Panel {
         saved: root.fan.chart-max;
         scope: App.setup-session * 100 + App.other-fan * 20;
         enabled: root.editing;
-        maximum: 65535;
+        minimum: 100;
+        maximum: 20000;
         edited(value) => { App.edit-setup(App.other-fan, "chart-maximum-speed", value); }
     }
     HorizontalLayout {

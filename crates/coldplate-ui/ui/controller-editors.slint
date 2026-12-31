@@ -9,7 +9,7 @@ export global Editors {
         scale: 100, decimals: 2, step: 100,
     };
     out property <InputSpec> quadro-max-power: {
-        key: "maximum-power", unit: "%", low: 0, high: 10000,
+        key: "maximum-power", unit: "%", low: 500, high: 10000,
         scale: 100, decimals: 2, step: 100,
     };
     out property <InputSpec> quadro-fallback: {
@@ -33,11 +33,11 @@ export global Editors {
         scale: 1, decimals: 0, step: 1,
     };
     out property <InputSpec> quadro-reset-time: {
-        key: "reset-time", unit: "s", low: 0, high: 65535,
+        key: "reset-time", unit: "s", low: 1, high: 600,
         scale: 10, decimals: 1, step: 10,
     };
     out property <InputSpec> quadro-hysteresis: {
-        key: "hysteresis", unit: "K", low: 0, high: 65535,
+        key: "hysteresis", unit: "K", low: 0, high: 1000,
         scale: 100, decimals: 2, step: 100,
     };
     out property <InputSpec> octo-power: {
