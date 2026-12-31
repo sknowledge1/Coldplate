@@ -214,17 +214,14 @@ fn show_review(app: &App, notes: &[String], changes: &[QuadroChange]) {
 }
 
 fn kept_fans(edit: &Edit, now: &Settings) -> Option<Settings> {
-    let on_page = |setting: Setting| setting.controller_output().is_some();
-    if edit
-        .before
-        .differences(now)
-        .iter()
-        .any(|d| on_page(d.setting))
-    {
+    let changes = edit.before.differences(&edit.after);
+    if edit.before.differences(now).iter().any(|d| {
+        d.setting.controller_output().is_some() || changes.iter().any(|c| c.setting == d.setting)
+    }) {
         return None;
     }
     let mut after = now.clone();
-    for change in edit.before.differences(&edit.after) {
+    for change in changes {
         after.set(change.setting, change.to).ok()?;
     }
     Some(after)
