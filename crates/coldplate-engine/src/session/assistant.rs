@@ -445,6 +445,10 @@ impl Session {
         }))
     }
 
+    pub(super) fn blocked_for_overrides(&self) -> Reached {
+        self.reached_from(std::iter::empty())
+    }
+
     pub(super) fn blocked_for_aquaero(&self) -> Reached {
         let octo = self.config.software_sensors.iter().flatten();
         let switched = self
@@ -544,6 +548,12 @@ impl Session {
     }
 
     fn has_sources(&self, config: &Config) -> bool {
+        let on_quadros = config.play.quadro_overrides.iter();
+        let mut overrides = config
+            .play
+            .overrides
+            .iter()
+            .chain(on_quadros.flat_map(|unit| &unit.channels));
         self.access_in(config)
             .is_some_and(|a| !a.inputs.is_empty() || !a.sources.is_empty())
             || Reached::default().acting(config)
@@ -556,7 +566,7 @@ impl Session {
                 .play
                 .graphs()
                 .any(|graph| graph.sources().any(|id| id.starts_with("host/remote/")))
-            || config.play.overrides.iter().any(|link| {
+            || overrides.any(|link| {
                 [&link.input_source, &link.output_source, &link.scale_source]
                     .iter()
                     .any(|id| id.starts_with("host/remote/"))
