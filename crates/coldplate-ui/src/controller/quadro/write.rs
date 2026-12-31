@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 use std::time::Duration;
 
 use coldplate_engine::readings::Source;
@@ -168,6 +168,10 @@ impl Writes {
                 before: waiting.before.clone(),
                 after: edit.after.clone(),
             };
+            if edit.before == edit.after {
+                self.steps.pop_back();
+                return;
+            }
             let changes = changes(&edit.before, &edit.after);
             if let Ok(review) = preview(&edit.before, &changes) {
                 self.steps.pop_back();
@@ -292,21 +296,60 @@ impl Controller {
 
     pub(super) fn write_now(&mut self, app: &App) {
         self.quadro.pause.stop();
-        let queued = self.queue_settings_step(app).is_ok();
+        self.queue_names(app);
+        // The page shows why a setting cannot be sent.
+        let _ = self.queue_settings_step(app);
         self.show_setup(app);
-        if queued {
-            self.send_quadro();
-        }
+        self.send_quadro();
     }
 
     pub(in crate::controller) fn apply_setup(&mut self) {
         let Some(window) = self.window.upgrade() else {
             return;
         };
-        let app = window.global::<App>();
-        self.queue_names(&app);
-        self.write_now(&app);
-        self.send_quadro();
+        self.write_now(&window.global::<App>());
+    }
+
+    /// Whether the page holds a change that is not queued yet.
+    fn unsent_on_page(&self) -> bool {
+        let edit = self.quadro.edit.as_ref();
+        edit.is_some_and(|edit| edit.before != edit.after) || self.typed_name()
+    }
+
+    /// A change is made for one profile. It does not go to another one.
+    fn drop_outdated(&mut self) {
+        let mut devices = BTreeSet::new();
+        let page = self.quadro.target.as_ref();
+        if let Some(target) = page.filter(|target| self.outdated(target))
+            && self.unsent_on_page()
+        {
+            devices.insert(target.serial.clone());
+            self.quadro.edit = None;
+            self.quadro.names = None;
+        }
+        for place in (0..self.quadro.writes.len()).rev() {
+            let writes = &self.quadro.writes[place];
+            if writes.steps.is_empty() || !self.outdated(&writes.target) {
+                continue;
+            }
+            devices.insert(writes.target.serial.clone());
+            let writes = &mut self.quadro.writes[place];
+            writes.steps.clear();
+            writes.checking = None;
+            if writes.sent.is_empty() {
+                self.quadro.writes.remove(place);
+            }
+        }
+        for serial in devices {
+            self.quadro.lost = true;
+            self.dropped_edit(&Source::quadro(&serial).name);
+        }
+    }
+
+    fn outdated(&self, target: &Target) -> bool {
+        let prefix = format!("host/{}", Source::quadro(&target.serial).prefix);
+        self.quadro_version(&prefix)
+            .is_some_and(|now| now != (target.firmware, target.profile))
     }
 
     /// Hands over what the page still holds, before it shows something else.
@@ -319,12 +362,16 @@ impl Controller {
         if !app.get_service_connected() {
             return;
         }
+        self.drop_outdated();
         self.queue_names(&app);
-        let problem = self.queue_settings_step(&app).err();
+        let setting = self.queue_settings_step(&app).err();
+        let problem = setting.or_else(|| self.refused_name());
         self.send_quadro();
         if let (Some(mut message), Some(target)) = (problem, &self.quadro.target) {
             add_unsent(&mut message);
             self.quadro_problem(&target.serial.clone(), &message);
+            self.quadro.edit = None;
+            self.quadro.names = None;
         }
     }
 
@@ -363,6 +410,7 @@ impl Controller {
     }
 
     pub(super) fn send_quadro(&mut self) {
+        self.drop_outdated();
         for place in 0..self.quadro.writes.len() {
             loop {
                 let writes = &mut self.quadro.writes[place];
@@ -451,25 +499,49 @@ impl Controller {
             .any(|writes| !writes.steps.is_empty() || !(writes.more || writes.sent.is_empty()))
     }
 
-    pub fn finish_quadro(&mut self) {
+    /// Hands over everything before the window closes. Closing again gives up on it.
+    pub fn finish_quadro(&mut self) -> bool {
+        let gave_up = std::mem::take(&mut self.quadro.gave_up);
+        if gave_up && self.quadro_change_waits() && !self.unsent_on_page() {
+            return true;
+        }
+        self.quadro.lost = false;
         self.settle_quadro();
+        if self.quadro.lost && !self.quadro_change_waits() {
+            self.read_quadro();
+        }
+        false
+    }
+
+    /// Whether the window has to stay open, because the person has not seen yet that a change is lost.
+    pub fn quadro_change_lost(&mut self) -> bool {
+        let waiting = |writes: &&Writes| !writes.steps.is_empty() || !writes.sent.is_empty();
+        if self.quadro_change_waits()
+            && let Some(writes) = self.quadro.writes.iter().find(waiting)
+        {
+            let serial = writes.target.serial.clone();
+            self.quadro.gave_up = true;
+            let message = tr("The last change is not saved yet. Close again to leave without it.");
+            self.quadro_problem(&serial, &message);
+        }
+        std::mem::take(&mut self.quadro.lost)
     }
 
     fn quadro_problem(&mut self, serial: &str, message: &str) {
+        self.quadro.lost = true;
         self.problem(&trf("{0}: {1}", &[&Source::quadro(serial).name, &message]));
     }
 
     pub(in crate::controller) fn quadro_failed(&mut self, query: u32, mut message: String) {
         if let Some(place) = self.quadro.writes.iter().position(|w| w.asks(query)) {
+            let typed = self.unsent_on_page();
             let writes = self.quadro.writes.remove(place);
             let shown = self
                 .quadro
                 .target
                 .as_ref()
                 .is_some_and(|target| target.serial == writes.target.serial);
-            if (shown && self.quadro.pause.running())
-                || writes.steps.len() > usize::from(writes.checking.is_some())
-            {
+            if (shown && typed) || writes.steps.len() > usize::from(writes.checking.is_some()) {
                 add_unsent(&mut message);
             }
             self.quadro_problem(&writes.target.serial, &message);
@@ -485,7 +557,6 @@ impl Controller {
         }
         if let Some(window) = self.window.upgrade() {
             let app = window.global::<App>();
-            self.quadro.pause.stop();
             self.quadro.edit = None;
             self.quadro.comparison = None;
             if self.quadro.view == Some(DeviceView::Names) {
@@ -525,16 +596,24 @@ impl Controller {
         };
         let writes = &mut self.quadro.writes[place];
         if writes.checking == Some(query) {
+            let next = writes.steps.front();
+            if next.is_some_and(|step| found.is_other_than(step)) {
+                let message =
+                    tr("The settings or names of the QUADRO have changed in the meantime.");
+                self.quadro_failed(query, message);
+                return true;
+            }
             writes.checking = None;
-            match writes.steps.front() {
-                Some(step) if found.is_before(step) => *writes.reads.of(step) = Some(query),
-                _ => {
-                    writes.checking = Some(query);
-                    let message =
-                        tr("The settings or names of the QUADRO have changed in the meantime.");
-                    self.quadro_failed(query, message);
-                    return true;
+            match found {
+                Found::Settings(..) => writes.reads.settings = Some(query),
+                Found::Names(..) => writes.reads.names = Some(query),
+            }
+            if writes.steps.is_empty() && writes.sent.is_empty() {
+                let settled = self.quadro.writes.remove(place);
+                if self.quadro.target.as_ref() == Some(&settled.target) {
+                    self.quadro.reads = settled.reads;
                 }
+                self.quadro_changed(serial);
             }
             self.send_quadro();
             return true;
@@ -601,7 +680,7 @@ impl Controller {
                 self.show_names();
                 self.show_setup(&app);
                 if self.quadro_writes().is_none() {
-                    app.set_saved_setup(true);
+                    app.set_saved_setup(!self.unsent_on_page());
                     self.read_missing(&app);
                 }
             }
@@ -758,7 +837,6 @@ impl Controller {
             && edit.before != edit.after
         {
             edit.after = edit.before.clone();
-            self.quadro.pause.stop();
             return self.show_setup(&app);
         }
         if let Some(place) = self.quadro_place()
@@ -788,10 +866,11 @@ pub(super) enum Found {
 }
 
 impl Found {
-    fn is_before(&self, step: &Step) -> bool {
+    /// Not what the change starts from.
+    fn is_other_than(&self, step: &Step) -> bool {
         match (self, step) {
-            (Self::Settings(found, _), Step::Settings { edit, .. }) => edit.before == *found,
-            (Self::Names(found, _), Step::Names { edit, .. }) => edit.before == *found,
+            (Self::Settings(found, _), Step::Settings { edit, .. }) => edit.before != *found,
+            (Self::Names(found, _), Step::Names { edit, .. }) => edit.before != *found,
             _ => false,
         }
     }

@@ -1460,7 +1460,7 @@ impl Controller {
             window.global::<App>().set_can_name_flow(false);
             window.global::<App>().set_can_check_volume(false);
         }
-        if let Some(message) = self.quadro.disconnected() {
+        if let Some(message) = self.quadro.disconnected(self.typed_name()) {
             self.problem(&message);
         }
         self.clear_quadro();

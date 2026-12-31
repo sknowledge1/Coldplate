@@ -236,7 +236,6 @@ impl Controller {
         else {
             return;
         };
-        self.quadro.pause.stop();
         app.set_channel_names(ModelRc::default());
         let changes = name_changes(&before, &after);
         self.write_names(Edit { before, after }, changes);
@@ -272,6 +271,20 @@ impl Controller {
         rows.set_row_data(index as usize, row);
         app.set_saved_setup(false);
         self.write_later();
+    }
+
+    pub(in crate::controller) fn typed_name(&self) -> bool {
+        self.window
+            .upgrade()
+            .is_some_and(|window| !changes(&window.global::<App>()).is_empty())
+    }
+
+    /// Why a name on the page cannot be sent.
+    pub(super) fn refused_name(&self) -> Option<String> {
+        self.quadro.names.as_ref()?;
+        let rows = self.window.upgrade()?.global::<App>().get_channel_names();
+        let refused = rows.iter().find(|row| !row.problem.is_empty())?;
+        Some(refused.problem.into())
     }
 
     pub(super) fn queue_names(&mut self, app: &App) {

@@ -45,6 +45,10 @@ pub(super) struct Read {
     reads: write::Reads,
     pause: slint::Timer,
     writes: Vec<write::Writes>,
+    /// A change did not reach the QUADRO, and the page said so.
+    lost: bool,
+    /// Closing has waited long enough for the last change.
+    gave_up: bool,
     target: Option<Target>,
     chart_maxima: HashMap<String, (Target, i32)>,
     view: Option<DeviceView>,
@@ -66,16 +70,15 @@ pub(super) struct Read {
 }
 
 impl Read {
-    pub(super) fn disconnected(&mut self) -> Option<String> {
+    pub(super) fn disconnected(&mut self, typed: bool) -> Option<String> {
         self.feeds.clear();
         self.devices_current = false;
         self.missing.clear();
         self.chart_maxima.clear();
-        let unsent = self
-            .edit
-            .take_if(|edit| edit.before != edit.after)
-            .and(self.target.as_ref())
-            .map(|target| target.serial.clone());
+        let edit = self.edit.take();
+        let unsent = typed || edit.is_some_and(|edit| edit.before != edit.after);
+        let unsent = self.target.iter().filter(|_| unsent);
+        let unsent = unsent.map(|target| target.serial.clone());
         let mut serials: Vec<_> = self
             .writes
             .drain(..)
@@ -88,6 +91,7 @@ impl Read {
         if serials.is_empty() {
             return None;
         }
+        self.lost = true;
         let devices: Vec<_> = serials
             .iter()
             .map(|serial| Source::quadro(serial).name)
@@ -265,6 +269,15 @@ impl Controller {
         }
     }
 
+    /// The firmware and the profile a QUADRO reports now.
+    fn quadro_version(&self, prefix: &str) -> Option<(u16, Option<u8>)> {
+        let number = |name| self.reading_raw(&format!("{prefix}{name}"));
+        Some((
+            number("firmware")? as u16,
+            number("profile").map(|profile| profile as u8),
+        ))
+    }
+
     pub(super) fn follow_quadro(&mut self, app: &App, device: Option<&OtherDevice>) {
         let Some(device) = device.filter(|d| {
             app.get_can_read_setup()
@@ -276,17 +289,15 @@ impl Controller {
             self.clear_quadro();
             return;
         };
-        let Some(firmware) = self.reading_raw(&format!("{}firmware", device.prefix)) else {
+        let Some((firmware, profile)) = self.quadro_version(&device.prefix) else {
             self.clear_quadro();
             return;
         };
         let target = Target {
             serial: device.serial.to_string(),
             demo: app.get_demo(),
-            profile: self
-                .reading_raw(&format!("{}profile", device.prefix))
-                .map(|n| n as u8),
-            firmware: firmware as u16,
+            profile,
+            firmware,
         };
         let view = Some(app.get_other_view());
         if self.quadro.target.as_ref() == Some(&target) && self.quadro.view == view {

@@ -20,7 +20,7 @@ import { AquaeroDraft } from "aquaero-parts.slint";
 import { AquaeroNamesPage } from "aquaero-names.slint";
 import { AquaeroFollow } from "aquaero-follow.slint";
 import { Aquaero4NamesPanel, Aquaero4Outcome, Aquaero4OutcomePanel, Aquaero4Review } from "aquaero4-names.slint";
-import { QuadroSetup } from "quadro-page.slint";
+import { QuadroBar, QuadroSetup } from "quadro-page.slint";
 import { HighFlowSetup, MeterBackups } from "highflow.slint";
 import { App, OtherDevice } from "state.slint";
 
@@ -149,6 +149,7 @@ export component OtherDevicePage inherits Rectangle {
     property <bool> aquaero-draft: root.aquaero-pages && AquaeroDraft.changed && App.aquaero-setup.ready && App.aquaero-setup.review-title == "";
     property <bool> unsaved: App.service-connected && (root.aquaero-draft || (root.pending != "" && !Review.open) || root.d5-pump || root.d5-fan || root.d5-light || root.d5-page || root.d5-names || root.aquaero4-names || root.xt-fan);
     property <bool> kept: !root.d5-names && (root.d5-pump || root.d5-fan);
+    property <bool> quadro: root.showing && root.device.quadro;
     property <length> bar: 44px;
     property <PageArea> area: {
         left: root.absolute-position.x,
@@ -187,7 +188,7 @@ export component OtherDevicePage inherits Rectangle {
 
     scroller := PageScroll {
         y: 0px;
-        height: parent.height - (root.unsaved ? root.bar : 0px);
+        height: parent.height - (root.unsaved || root.quadro ? root.bar : 0px);
         if App.other-view != DeviceView.details && !root.pump-settings && !root.xt-views && !root.usb-readings && !root.showing && ((App.other-view != DeviceView.display && App.other-view != DeviceView.standby && App.other-view != DeviceView.aquabus && App.other-view != DeviceView.usb-current && (App.other-view != DeviceView.alarms || root.device.aquaero4) && !((root.device.highflow || root.device.farbwerk) && App.other-view == DeviceView.rgbpx) && !((root.device.highflow || root.device.aquaero) && App.other-view == DeviceView.names)) || !App.service-connected): Panel {
             title: @tr("Live Readings");
             Label { text: root.silence; }
@@ -461,7 +462,7 @@ export component OtherDevicePage inherits Rectangle {
         if root.device.farbwerk && App.other-view == DeviceView.details && App.service-connected: FarbwerkBackups { }
         if root.device.highflow && App.other-view == DeviceView.details && App.service-connected: MeterBackups { }
         if root.device.xt && App.other-view == DeviceView.details && App.service-connected: XtSettings { view: App.other-view; }
-        if root.showing && root.device.quadro: QuadroSetup {
+        if root.quadro: QuadroSetup {
             page: root.area;
             room: root.width - 2 * Theme.page-margin;
             page-top: root.absolute-position.y;
@@ -520,6 +521,12 @@ export component OtherDevicePage inherits Rectangle {
                 }
             }
         }
+    }
+
+    if root.quadro && !root.unsaved: QuadroBar {
+        y: parent.height - self.height;
+        init => { root.bar = self.height; }
+        changed height => { root.bar = self.height; }
     }
 
     if root.unsaved: PendingBar {

@@ -446,28 +446,39 @@ fn collect(cli: &Cli) -> ! {
 }
 
 fn leave(controller: &Rc<RefCell<Controller>>) -> bool {
+    if LEAVING.with(slint::Timer::running) {
+        return false;
+    }
     controller.borrow_mut().edit_finished();
-    controller.borrow_mut().finish_quadro();
-    let waits = |controller: &Controller| {
-        controller.page_rename_waits() || controller.quadro_change_waits()
+    let started = Instant::now();
+    let gave_up = controller.borrow_mut().finish_quadro();
+    let waits = move |controller: &Controller| {
+        let within = |seconds| started.elapsed() < Duration::from_secs(seconds);
+        controller.page_rename_waits() && within(3)
+            || !gave_up && controller.quadro_change_waits() && within(20)
     };
     if !waits(&controller.borrow()) {
+        if !gave_up && controller.borrow_mut().quadro_change_lost() {
+            return false;
+        }
         let _ = slint::quit_event_loop();
         return true;
     }
     let controller = Rc::downgrade(controller);
-    let latest = Instant::now() + Duration::from_secs(3);
     let look = Duration::from_millis(20);
     LEAVING.with(|timer| {
         timer.start(slint::TimerMode::Repeated, look, move || {
             let Some(controller) = controller.upgrade() else {
                 return;
             };
-            if waits(&controller.borrow()) && Instant::now() < latest {
+            if waits(&controller.borrow()) {
                 return;
             }
             LEAVING.with(slint::Timer::stop);
-            if !controller.borrow_mut().page_rename_refused() {
+            let mut controller = controller.borrow_mut();
+            let refused = controller.page_rename_refused();
+            let lost = !gave_up && controller.quadro_change_lost();
+            if !refused && !lost {
                 let _ = slint::quit_event_loop();
             }
         });

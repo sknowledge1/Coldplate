@@ -1,4 +1,4 @@
-import { DeviceStatus, ReviewWorkflow } from "workflow-actions.slint";
+import { DeviceStatus, Review, ReviewWorkflow } from "workflow-actions.slint";
 import { App, DeviceView, FanConfig } from "state.slint";
 import { ChannelEditor } from "quadro-names.slint";
 import { FanStatus, FanTiles, Mode, Setup } from "quadro-fans.slint";
@@ -8,6 +8,44 @@ import { FeedReview, Sensors } from "quadro-sensors.slint";
 import { Address, BackupComparison, Backups, RestoreCopy } from "quadro-system.slint";
 import { Theme } from "theme.slint";
 import { FeedText as Label } from "feed-fields.slint";
+
+/// What became of the last change, below the page, so that it stays in sight and moves nothing.
+export component QuadroBar inherits Rectangle {
+    property <bool> names: App.other-view == DeviceView.names;
+    property <bool> lighting: App.other-view == DeviceView.rgbpx;
+    property <bool> details: App.other-view == DeviceView.details;
+    property <bool> ready: App.fan-setups.length > 0;
+    property <bool> waiting: App.can-read-setup && (root.names ? App.channel-names.length == 0 : !root.ready) && App.setup-problem == "";
+    property <string> hurdle: !App.can-read-setup ? @tr("Update the Coldplate service to read QUADRO settings.") :
+        App.setup-problem != "" ? App.setup-problem :
+        root.waiting ? "" :
+        root.lighting && !App.can-light-quadro ? @tr("Update the Coldplate service to change QUADRO lighting.") :
+        !App.can-edit-setup ? @tr("Update the Coldplate service to edit settings.") : "";
+    property <bool> previous: App.can-restore-setup && App.setup-comparison == "" && !App.offering-setup && !Review.open;
+    property <string> error: App.setup-error != "" ? App.setup-error : App.channel-error;
+    property <string> problem: root.hurdle != "" ? root.hurdle : root.error;
+    height: max(44px, status.preferred-height + 16px);
+    background: Theme.panel-header;
+    status := DeviceStatus {
+        padding-left: Theme.page-margin + 15px;
+        padding-right: Theme.page-margin + 15px;
+        text: root.problem != "" ? root.problem :
+            root.waiting ? "" :
+            App.saving-setup ? @tr("Saving…") :
+            App.saved-setup && root.details ? @tr("Changes applied. Check the cooling controls and live outputs.") :
+            App.saved-setup && root.names ? @tr("Changes applied.") :
+            App.saved-setup && root.lighting ? @tr("Changes applied. Check the strip.") :
+            App.saved-setup ? @tr("Changes applied. Check the fan outputs.") :
+            root.previous ? @tr("You can undo the last change.") :
+            @tr("Changes are written to the QUADRO by themselves.");
+        problem: root.problem != "";
+        previous: root.previous && !root.waiting;
+        can-read: App.setup-problem != "" && App.can-read-setup;
+        session: App.setup-session;
+        restore => { App.restore-setup(true); }
+        read-again => { App.read-setup(); }
+    }
+}
 
 export component QuadroSetup inherits ReviewWorkflow {
     in property <length> room;
@@ -33,12 +71,6 @@ export component QuadroSetup inherits ReviewWorkflow {
     property <bool> editing: App.can-edit-setup && !root.reviewing;
     property <bool> ready: App.fan-setups.length > 0;
     property <bool> waiting: App.can-read-setup && (root.names ? App.channel-names.length == 0 : !root.ready) && App.setup-problem == "";
-    property <string> hurdle: !App.can-read-setup ? @tr("Update the Coldplate service to read QUADRO settings.") :
-        App.setup-problem != "" ? App.setup-problem :
-        root.waiting ? "" :
-        root.lighting && !App.can-light-quadro ? @tr("Update the Coldplate service to change QUADRO lighting.") :
-        !App.can-edit-setup ? @tr("Update the Coldplate service to edit settings.") : "";
-    property <bool> previous: App.can-restore-setup && App.setup-comparison == "" && !App.offering-setup && !root.reviewing;
 
     function go(view: DeviceView) {
         App.other-view = view;
@@ -50,26 +82,6 @@ export component QuadroSetup inherits ReviewWorkflow {
     }
 
     spacing: Theme.panel-gap;
-    // Always there, so that nothing moves under the mouse when a change is written.
-    if root.hurdle != "" || root.names || root.ready: DeviceStatus {
-        min-height: 27px;
-        text: root.hurdle != "" ? root.hurdle :
-            App.saving-setup ? @tr("Saving…") :
-            App.saved-setup && root.details ? @tr("Changes applied. Check the cooling controls and live outputs.") :
-            App.saved-setup && root.names ? @tr("Changes applied.") :
-            App.saved-setup && root.lighting ? @tr("Changes applied. Check the strip.") :
-            App.saved-setup ? @tr("Changes applied. Check the fan outputs.") :
-            root.previous ? @tr("You can undo the last change.") :
-            @tr("Changes are written to the QUADRO by themselves.");
-        problem: root.hurdle != "";
-        previous: root.previous;
-        can-read: App.setup-problem != "" && App.can-read-setup;
-        session: App.setup-session;
-        restore => { App.restore-setup(true); }
-        read-again => { App.read-setup(); }
-    }
-    if App.channel-error != "": Label { color: Theme.warning; text: App.channel-error; }
-
     if root.fans: FanTiles { }
     if root.fans && App.quadro-aquabus-link != "": Label {
         color: Theme.warning;
@@ -98,7 +110,6 @@ export component QuadroSetup inherits ReviewWorkflow {
         editing: App.can-edit-setup;
         open-sensor(source) => { root.open-sensor(source); }
     }
-    if App.setup-error != "": Label { color: Theme.warning; text: App.setup-error; }
     if root.fans && root.ready && !root.reviewing: Setup {
         folded <=> root.setup-folded;
         setup: App.fan-setups[App.other-fan];

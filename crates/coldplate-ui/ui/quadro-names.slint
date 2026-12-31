@@ -30,7 +30,7 @@ export component ChannelField inherits VerticalLayout {
     for row[index] in root.listed ? App.channel-names : []: VerticalLayout {
         if row.key == root.key: HorizontalLayout {
             spacing: 15px;
-            min-height: 25px;
+            height: 27px;
             Label { width: root.label-width; text: @tr("Name"); }
             VerticalLayout {
                 alignment: center;
@@ -44,19 +44,7 @@ export component ChannelField inherits VerticalLayout {
                     edited(text) => { App.edit-channel(index, text); }
                 }
             }
-            Rectangle { horizontal-stretch: 1; }
-        }
-        if row.key == root.key: HorizontalLayout {
-            Label {
-                color: Theme.text-dim;
-                // i18n: below the name of a fan or sensor; {} is what it is called without a name, such as "Fan 1"
-                text: @tr("Default label: {}", row.label);
-            }
-        }
-        if row.key == root.key && row.can-restore: HorizontalLayout {
-            alignment: start;
-            padding-top: 5px;
-            Button {
+            if row.can-restore: Button {
                 text: @tr("Restore Previous");
                 enabled: root.enabled;
                 clicked => {
@@ -64,10 +52,14 @@ export component ChannelField inherits VerticalLayout {
                     App.apply-setup();
                 }
             }
+            Rectangle { horizontal-stretch: 1; }
         }
-        if row.key == root.key && row.problem != "": Label {
-            color: Theme.warning;
-            text: row.problem;
+        if row.key == root.key: HorizontalLayout {
+            Label {
+                color: row.problem != "" ? Theme.warning : Theme.text-dim;
+                // i18n: below the name of a fan or sensor; {} is what it is called without a name, such as "Fan 1"
+                text: row.problem != "" ? row.problem : @tr("Default label: {}", row.label);
+            }
         }
     }
 }
