@@ -41,6 +41,7 @@ pub const USB_INTERFACE: u8 = 2;
 
 pub const COMMAND_REPORT_ID: u8 = 0x06;
 pub const COMMAND_REPORT_LEN: usize = 7;
+pub const SAVE_SETTINGS: [u8; COMMAND_REPORT_LEN] = [COMMAND_REPORT_ID, 0, 2, 0, 0, 0, 0];
 pub const SOFTWARE_REPORT_ID: u8 = 0x07;
 pub const SOFTWARE_REPORT_LEN: usize = 17;
 

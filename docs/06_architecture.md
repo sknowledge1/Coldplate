@@ -146,13 +146,13 @@ such as a container's own `/dev`.
 
 ### Other controllers
 
-A review belongs to one client and one fresh report. Check identity and that
-report under the device lock. Keep the original bytes. Verify before saving.
-Never replay a write on reconnect. Offer undo only if firmware and the whole
-report match and the change reverses exactly. A synced
-`.pending` pair precedes the write, verification promotes it. After a write a
-save goes on without its window. LEAKSHIELD is only fed: nothing persists.
-Each [device page](devices) has its own rules.
+A review belongs to one client and one fresh report. Check both under the device
+lock. Keep the original bytes, verify before saving. Never replay a write on
+reconnect. Offer undo only if firmware and whole report match and the change
+reverses exactly. A synced `.pending` pair precedes the write, verification
+promotes it. A save goes on without its window. An aquaero saves 4 s after its
+last write, sooner on stop. LEAKSHIELD is only fed: nothing persists. See each
+[device page](devices).
 
 ## The device is watched for restarts
 

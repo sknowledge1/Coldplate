@@ -8,6 +8,7 @@ struct StandIn {
     statuses: VecDeque<Readings>,
     reads: VecDeque<Settings>,
     writes: Vec<Vec<u8>>,
+    saves: usize,
     refuse: bool,
     second_turn: Option<io::Result<()>>,
 }
@@ -39,6 +40,15 @@ impl FanPort for StandIn {
         }
         Ok(())
     }
+
+    fn save_once(&mut self, mut check: impl FnMut() -> io::Result<()>) -> io::Result<()> {
+        check()?;
+        self.saves += 1;
+        if self.refuse {
+            return Err(io::Error::from_raw_os_error(libc::EPIPE));
+        }
+        Ok(())
+    }
 }
 
 fn readings(hardware: u16) -> Readings {
@@ -65,6 +75,7 @@ fn reviewed(hardware: u16, index: usize) -> (Status, Settings, StandIn) {
         statuses: [sample; 2].into(),
         reads: [before.clone(), before.clone(), after].into(),
         writes: Vec::new(),
+        saves: 0,
         refuse: false,
         second_turn: None,
     };
@@ -855,5 +866,57 @@ fn a_software_sensor_sends_its_two_words_once_without_a_live_input() {
             );
             check_report(status, &mut port, &after, &before, change(5003, 300));
         }
+    }
+}
+
+#[test]
+fn only_settings_that_still_read_back_as_written_are_saved_and_only_once() {
+    assert_eq!(aquaero::SAVE_SETTINGS, [6, 0, 2, 0, 0, 0, 0]);
+    for hardware in [5600, 6000] {
+        let (status, written, mut port) = reviewed(hardware, 0);
+        port.reads = [written.clone(), written.clone()].into();
+        assert_eq!(save(&mut port, status, &written, || Ok(())), Ok(()));
+        assert_eq!((port.saves, port.writes.len()), (1, 0));
+        port.refuse = true;
+        assert!(save(&mut port, status, &written, || Ok(())).is_err());
+        assert_eq!((port.saves, port.writes.len()), (2, 0));
+        for offset in 1..SETTINGS_REPORT_LEN {
+            let (status, written, mut port) = reviewed(hardware, 0);
+            alter(&mut port.reads[0], offset);
+            let refused = save(&mut port, status, &written, || Ok(()));
+            assert_eq!((refused, port.saves), (Err(settings_changed()), 0));
+        }
+    }
+    let faults: [fn(&mut StandIn); 3] = [
+        |port| port.statuses.clear(),
+        |port| port.statuses[0].status.firmware += 1,
+        |port| port.reads.clear(),
+    ];
+    for fault in faults {
+        let (status, written, mut port) = reviewed(6000, 0);
+        fault(&mut port);
+        assert!(save(&mut port, status, &written, || Ok(())).is_err());
+        assert_eq!(port.saves, 0);
+    }
+    for firmware in [2009, 2104, 2105] {
+        let (mut status, written, mut port) = reviewed(6000, 0);
+        status.firmware = firmware;
+        port.statuses[0].status.firmware = firmware;
+        port.reads = [written.clone()].into();
+        assert_eq!(save(&mut port, status, &written, || Ok(())), Ok(()));
+        assert_eq!(port.saves, 1);
+    }
+    for refused in 1..=2 {
+        let (status, written, mut port) = reviewed(6000, 0);
+        let checks = std::cell::Cell::new(0);
+        let result = save(&mut port, status, &written, || {
+            checks.set(checks.get() + 1);
+            if checks.get() == refused {
+                Err("changed".into())
+            } else {
+                Ok(())
+            }
+        });
+        assert_eq!((result, port.saves), (Err("changed".into()), 0));
     }
 }

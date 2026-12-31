@@ -14,6 +14,7 @@ use coldplate_proto::aquaero::{
     check_writable, described_length,
 };
 
+use super::saves::Unsaved;
 use super::{Latest, Shown, Watch, changed, edits, identifiable, lock, open, selected};
 use crate::reviews::Operation;
 
@@ -41,7 +42,7 @@ impl Access {
     }
 }
 
-fn check_connection(
+pub(super) fn check_connection(
     access: Access,
     remembered: Option<&str>,
     found: &hidraw::Found,
@@ -200,6 +201,7 @@ impl Watch {
             .ok_or_else(changed)?;
         let found = followed.found.clone();
         let latest = Arc::clone(&followed.latest);
+        let kept = followed.saver.kept.clone();
         let Some(mut job) = self.settings.request(
             client,
             found,
@@ -230,6 +232,7 @@ impl Watch {
         let remembered = self.remembered.clone();
         let wrote = write.is_some();
         job.spawn(move |found, writer| {
+            let mut unsaved = wrote.then(|| kept.hold());
             let check =
                 || check_connection(access, remembered.as_deref(), &found, &latest, &connection);
             check()?;
@@ -248,15 +251,25 @@ impl Watch {
                         if input.is_some_and(|i| sources.get(i).copied().flatten().is_none()) {
                             return Err(SettingsError::TargetMissing.to_string());
                         }
+                        if sent {
+                            return Ok(());
+                        }
                         if writer.strong_count() == 0 || stop.load(Ordering::Relaxed) {
                             return Err(changed());
                         }
-                        if !sent && !connected.load(Ordering::Acquire) {
+                        if !connected.load(Ordering::Acquire) {
                             return Err(crate::reviews::closed("aquaero"));
                         }
                         Ok(())
                     },
                 )?;
+                if let Some(unsaved) = &mut unsaved {
+                    **unsaved = Some(Unsaved::new(
+                        stored.clone(),
+                        status,
+                        Arc::clone(&connection),
+                    ));
+                }
                 let sources = check().map_err(|_| edits::uncertain())?;
                 (stored, true, sources)
             } else {

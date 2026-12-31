@@ -239,7 +239,7 @@ impl Watch {
                 &reader.found,
                 shown.as_ref(),
                 session.aquaero_values(serial),
-                self.settings.writing(serial),
+                self.settings.writing(serial) || reader.saver.busy(),
                 now,
             );
             let before = reader.feeder.problem.clone();
