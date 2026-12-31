@@ -60,8 +60,8 @@ Untested on fans and pumps.
 
 - **Water minus room:** use a high fallback for water and 0 for room. Send the
   difference in °C: 5 labelled °F becomes −15 °C. With a negative room offset on
-  a wired water sensor instead, the last override can persist after the service
-  stops.
+  a wired water sensor instead, a normal stop ends the offset. After a crash it
+  persists.
 - **Cold start:** a curve on a wired sensor runs without the service. A 0 %
   point can stop the controller. Keep the pump minimum and **Never go below the
   minimum**, and check fallback separately.

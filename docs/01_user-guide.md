@@ -71,8 +71,8 @@ log lacks a crash, try `journalctl --user -u 'coldplated*'`.
 
 | Event | What to expect |
 |---|---|
-| Service stops | Device curves continue. OCTO software sensors expire after 15 s, then fans take their fallback power. A normal stop returns linked output offsets below 0 and scales below 1 to neutral. Other overrides stay, after a crash all of them. |
-| Crash or hang | Check cooling. The service restarts within seconds, after a hang in 90 s. After five failures in five minutes it stays off until you choose **Start**. Without systemd only an open window restarts it, unless it crashed within a minute of that start. It does not restart in safe mode. |
+| Service stops | Device curves continue. OCTO software sensors expire after 15 s, then fallback power applies. A normal stop returns linked offsets below 0 (except input offsets on falling curves) and scales below 1 to neutral. Other overrides stay, after a crash all. |
+| Crash or hang | Check cooling. The service restarts within seconds, after a hang in 90 s. After five failures in five minutes it stays off until you choose **Start**. Without systemd only an open window restarts it, unless it crashed within a minute of that start. No restart in safe mode. |
 | Power loss | An OCTO can start with old settings. |
 | Safe mode | Monitoring, automation and audio analysis stay off across starts. Check fallback power, then switch each on again. Ending safe mode alone leaves them off. |
 
