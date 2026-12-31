@@ -1,13 +1,13 @@
 use std::fmt::Write as _;
 
 use coldplate_ipc::LogSeries;
-use coldplate_ipc::i18n::{tr_later, tr_static, trc, trf};
+use coldplate_ipc::i18n::{tr_later, tr_static};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::pages::drawing::{Align, Brush, Face, Motion, Prim, Shape};
 use crate::pages::palette::Colour;
 use crate::pages::render::likely_width;
-use crate::region::{clock_text, day_halves, short_clock_text};
+use crate::region::{clock_text, date_format, day_halves, short_clock_text};
 
 pub const THICKNESS: (f32, f32) = (1.0, 8.0);
 pub const NEW_THICKNESS: f32 = 2.0;
@@ -616,69 +616,53 @@ fn time_step(span: f64, room: f64) -> u64 {
         .unwrap_or(90 * DAY)
 }
 
-fn time_mark(seconds: f64, step: u64, span: f64, halves: Option<&[String; 2]>) -> String {
-    use chrono::Timelike as _;
+/// The regional way to write the times of a chart.
+struct Clock {
+    halves: Option<[String; 2]>,
+    /// Set where a time needs its day.
+    date: Option<String>,
+}
 
-    let Some(time) = chrono::DateTime::from_timestamp(seconds.round() as i64, 0) else {
-        return String::new();
-    };
-    let time = time.with_timezone(&chrono::Local);
-    if step < 60 {
-        clock_text(time.num_seconds_from_midnight(), halves)
-    } else {
-        label_of(&time, span > DAY as f64, halves)
+impl Clock {
+    fn here(dated: bool) -> Self {
+        Self {
+            halves: day_halves(),
+            date: dated.then(date_format),
+        }
+    }
+
+    /// The date, where there is one, and the time of day.
+    fn lines(&self, seconds: f64, step: u64) -> Vec<String> {
+        use chrono::Timelike as _;
+
+        let Some(time) = chrono::DateTime::from_timestamp(seconds.round() as i64, 0) else {
+            return Vec::new();
+        };
+        let time = time.with_timezone(&chrono::Local);
+        let clock = if step < 60 {
+            clock_text
+        } else {
+            short_clock_text
+        };
+        let date = self.date.iter().map(|date| time.format(date).to_string());
+        date.chain([clock(
+            time.num_seconds_from_midnight(),
+            self.halves.as_ref(),
+        )])
+        .collect()
     }
 }
 
-pub fn time_label(seconds: u64, with_date: bool) -> String {
-    let Some(time) = i64::try_from(seconds)
-        .ok()
-        .and_then(|seconds| chrono::DateTime::from_timestamp(seconds, 0))
-    else {
-        return String::new();
-    };
-    label_of(
-        &time.with_timezone(&chrono::Local),
-        with_date,
-        day_halves().as_ref(),
-    )
+/// A date with its time of day.
+pub fn time_label(seconds: u64) -> String {
+    Clock::here(true).lines(seconds as f64, 60).join(" ")
 }
 
-fn label_of(
-    time: &chrono::DateTime<chrono::Local>,
-    with_date: bool,
-    halves: Option<&[String; 2]>,
-) -> String {
-    use chrono::{Datelike as _, Timelike as _};
-
-    let clock = short_clock_text(time.num_seconds_from_midnight(), halves);
-    if with_date {
-        // i18n: a day with its time of day where room is short, as in "Nov 25 15:04" or "Nov 25 3:04 PM":
-        // i18n: {0} is the month, shortened, {1} the day of the month, {2} the time of day
-        trf(
-            "{0} {1} {2}",
-            &[&short_month(time.month0()), &time.day(), &clock],
-        )
-    } else {
-        clock
-    }
-}
-
-fn short_month(month: u32) -> String {
-    match month {
-        0 => trc("month, shortened", "Jan"),
-        1 => trc("month, shortened", "Feb"),
-        2 => trc("month, shortened", "Mar"),
-        3 => trc("month, shortened", "Apr"),
-        4 => trc("month, shortened", "May"),
-        5 => trc("month, shortened", "Jun"),
-        6 => trc("month, shortened", "Jul"),
-        7 => trc("month, shortened", "Aug"),
-        8 => trc("month, shortened", "Sep"),
-        9 => trc("month, shortened", "Oct"),
-        10 => trc("month, shortened", "Nov"),
-        _ => trc("month, shortened", "Dec"),
-    }
+fn widest(lines: &[String]) -> f32 {
+    let widths = lines
+        .iter()
+        .map(|line| likely_width(line.chars().count(), 10.0));
+    widths.fold(0.0, f32::max)
 }
 
 pub fn with_unit(value: f64, decimals: usize, unit: &str) -> String {
@@ -864,6 +848,8 @@ pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figur
         to = from + 1.0;
     }
     figure.time = (from, to);
+    let clock = Clock::here(to - from > DAY as f64);
+    let time_h = if clock.date.is_some() { 27.0 } else { 14.0 };
 
     let mut kinds: Vec<(String, &str)> = Vec::new();
     for line in lines {
@@ -935,8 +921,13 @@ pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figur
     }
     let time_axis = &setup.time_axis;
     let time_title = time_axis.title.clone().unwrap_or_default();
-    if time_axis.values {
-        bottom -= 18.0;
+    let marked = marks
+        .iter()
+        .any(|mark| matches!(mark, Mark::Down { time } if (from..=to).contains(time)));
+    // The label of a vertical line needs the room of the values, also without them.
+    let time_room = time_axis.values || marked;
+    if time_room {
+        bottom -= time_h + 4.0;
     }
     if !time_title.is_empty() {
         bottom -= 18.0;
@@ -1056,10 +1047,13 @@ pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figur
         |value: f64, low: f64, high: f64| (1.0 - (value - low) / (high - low)) as f32 * band_h;
 
     let span = to - from;
-    let halves = day_halves();
     // The names of the halves of the day are long in some languages.
-    let longest = halves.iter().flatten().map(|name| name.chars().count() + 1);
-    let slot = (likely_width(12 + longest.max().unwrap_or(0), 10.0) + 4.0).max(90.0);
+    let longest = clock
+        .halves
+        .iter()
+        .flatten()
+        .map(|name| name.chars().count() + 1);
+    let slot = (likely_width(8 + longest.max().unwrap_or(0), 10.0) + 4.0).max(90.0);
     let step = time_step(span, (pw / slot) as f64);
     let offset = chrono::DateTime::from_timestamp(from as i64, 0).map_or(0, |time| {
         use chrono::Offset as _;
@@ -1182,8 +1176,8 @@ pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figur
     if time_axis.values {
         for time in marks_of(step) {
             let x = px + x_of(time);
-            let text = time_mark(time, step, span, halves.as_ref());
-            let half = likely_width(text.chars().count(), 10.0) / 2.0 + 2.0;
+            let lines = clock.lines(time, step);
+            let half = widest(&lines) / 2.0 + 2.0;
             let room_left = if ranges.is_empty() { pad } else { px };
             let room_right = if ranges.len() > 1 {
                 px + pw
@@ -1193,18 +1187,21 @@ pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figur
             if x - half < room_left || x + half > room_right {
                 continue;
             }
-            prims.push(words_at(
-                &text,
-                (x - slot / 2.0 - 5.0, py + ph + 3.0, slot + 10.0, 14.0),
-                10.0,
-                ink.text,
-                (Align::Centre, Align::Start),
-                0,
-            ));
+            for (row, text) in lines.iter().enumerate() {
+                let y = py + ph + 3.0 + row as f32 * 13.0;
+                prims.push(words_at(
+                    text,
+                    (x - slot / 2.0 - 5.0, y, slot + 10.0, 14.0),
+                    10.0,
+                    ink.text,
+                    (Align::Centre, Align::Start),
+                    0,
+                ));
+            }
         }
     }
     if !time_title.is_empty() {
-        let y = py + ph + if time_axis.values { 20.0 } else { 3.0 };
+        let y = py + ph + if time_room { time_h + 6.0 } else { 3.0 };
         prims.push(words_at(
             &time_title,
             (px, y, pw, 15.0),
@@ -1323,23 +1320,26 @@ pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figur
                 let x = x_of(*time);
                 figure.notes[index] = Some((px + x, py));
                 prims.push(block((px + x, py, 1.0, ph), Some(ink.mark), None));
-                let text = time_mark(*time, step.max(60), span, halves.as_ref());
-                let wide = likely_width(text.chars().count(), 10.0) + 8.0;
+                let lines = clock.lines(*time, step.max(60));
+                let wide = widest(&lines) + 8.0;
                 let mut tag = block(
-                    (px + x - wide / 2.0, py + ph + 1.0, wide, 16.0),
+                    (px + x - wide / 2.0, py + ph + 1.0, wide, time_h + 2.0),
                     Some(ink.mark),
                     None,
                 );
                 tag.radius = 2.0;
                 prims.push(tag);
-                prims.push(words_at(
-                    &text,
-                    (px + x - wide / 2.0, py + ph + 1.0, wide, 16.0),
-                    10.0,
-                    ink.on_mark,
-                    (Align::Centre, Align::Centre),
-                    0,
-                ));
+                for (row, text) in lines.iter().enumerate() {
+                    let y = py + ph + 1.0 + row as f32 * 13.0;
+                    prims.push(words_at(
+                        text,
+                        (px + x - wide / 2.0, y, wide, 16.0),
+                        10.0,
+                        ink.on_mark,
+                        (Align::Centre, Align::Centre),
+                        0,
+                    ));
+                }
             }
             Mark::Note {
                 time,
