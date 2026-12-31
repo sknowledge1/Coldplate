@@ -1,6 +1,10 @@
 //! Which changes of a whole LED record a QUADRO gets.
 //! Every bit, word and range here was recorded on a virtual QUADRO, firmware 1034,
-//! except the ends a curve gets without a source: those are the OCTO's.
+//! with three exceptions. The ends a curve gets without a source are the OCTO's. A source switch that is
+//! already on may go off while no source is chosen, as on the OCTO. The two filter bytes were seen to change
+//! on Single colour, Bar graph and Sound bars, and are taken to be the same for the other effects.
+
+use std::ops::RangeInclusive;
 
 use coldplate_proto::octo::{
     Curve, Effect, FLAG_BRIGHTNESS_BY_SOURCE, FLAG_SPEED_BY_SOURCE, HUE_STEPS, LED_SOURCE_NONE,
@@ -9,12 +13,17 @@ use coldplate_proto::octo::{
 use coldplate_proto::quadro::{LedController, Settings, SingleColour};
 
 use crate::hex;
-use crate::i18n::{tr, trf};
+use crate::i18n::{tr, tr_later, trf};
 use crate::rgbpx::{self, Control, REVERSE, REVERSE_ROTATION};
 
 /// Temperatures 1 to 4, flow, software sensors 1 to 16, then speed and output of fans 1 to 4.
 /// The next code is sound.
-pub const SOURCES: std::ops::RangeInclusive<i32> = 0..=0x1C;
+pub const SOURCES: RangeInclusive<i32> = 0..=0x1C;
+/// How strongly rising and falling values of a source are filtered.
+pub const ATTENUATION: RangeInclusive<i32> = 1..=100;
+/// The lowest and the highest value of a bar graph, whatever its source.
+pub const BAR_ENDS: RangeInclusive<i32> = -1000..=9000;
+const PEAK_HOLD: usize = 7;
 
 /// Effects that follow sound or the screen stay on the device as they are.
 pub fn editable(effect: Effect) -> bool {
@@ -35,17 +44,24 @@ pub fn controls(effect: Effect) -> Vec<Control> {
     if effect == Effect::BarGraph {
         controls.push(Control::Switch(0x08, REVERSE));
         controls.push(Control::Switch(0x10, REVERSE_ROTATION));
+        controls.push(Control::Slider(
+            PEAK_HOLD,
+            tr_later("Peak hold time"),
+            0,
+            100,
+        ));
     }
     controls
 }
 
-/// The switches that appear with a data source.
+/// The switches that appear with a data source, for the effects where their bits were recorded.
 pub fn source_flags(effect: Effect) -> i32 {
     match effect {
-        _ if !editable(effect) => 0,
-        Effect::ColourSwitch => FLAG_SPEED_BY_SOURCE,
-        Effect::Flame => FLAG_BRIGHTNESS_BY_SOURCE,
-        _ => FLAG_SPEED_BY_SOURCE | FLAG_BRIGHTNESS_BY_SOURCE,
+        Effect::SingleColour | Effect::Breathing => {
+            FLAG_SPEED_BY_SOURCE | FLAG_BRIGHTNESS_BY_SOURCE
+        }
+        Effect::BarGraph | Effect::ColourSwitch => FLAG_SPEED_BY_SOURCE,
+        _ => 0,
     }
 }
 
@@ -56,7 +72,7 @@ fn on_strip(record: &LedRecord) -> bool {
 }
 
 /// The values the ends of a curve take, whatever the unit of its source.
-const CURVE_ENDS: std::ops::RangeInclusive<i16> = -10000..=10000;
+const CURVE_ENDS: RangeInclusive<i16> = -10000..=10000;
 
 /// What choosing a source writes at the ends of both curves. A software sensor may have any unit.
 fn source_ends(source: i32) -> &'static [(i16, i16)] {
@@ -76,21 +92,26 @@ fn source_ends(source: i32) -> &'static [(i16, i16)] {
     }
 }
 
-/// `shown` is whether the page has fields for the ends of this curve.
+/// `shown` holds the lowest and the highest output if the page has fields for this curve.
 /// `reset` lists the ends a newly chosen source writes, also where they are not shown.
-fn curve_allowed(from: Curve, to: Curve, shown: bool, reset: &[(i16, i16)]) -> bool {
+fn curve_allowed(from: Curve, to: Curve, shown: Option<Curve>, reset: &[(i16, i16)]) -> bool {
     let ends = (to.from, to.to);
     let same_outputs = (from.at_from, from.at_to) == (to.at_from, to.at_to);
-    // An end set beyond the other one changes places with it, and so do their outputs.
-    let swapped = (from.at_to, from.at_from) == (to.at_from, to.at_to)
-        && (to.from == from.to || to.to == from.from);
     let end = |old: i16, new: i16| old == new || CURVE_ENDS.contains(&new);
-    let typed = shown
-        && to.from <= to.to
-        && end(from.from, to.from)
-        && end(from.to, to.to)
-        && (same_outputs || swapped);
+    // An end set beyond the other one changes places with it, and so do their outputs.
+    let typed = shown.is_some_and(|full| {
+        let output = |old: u8, new: u8| old == new || (full.at_from..=full.at_to).contains(&new);
+        to.from <= to.to
+            && end(from.from, to.from)
+            && end(from.to, to.to)
+            && output(from.at_from, to.at_from)
+            && output(from.at_to, to.at_to)
+    });
     typed || (same_outputs && ((from.from, from.to) == ends || reset.contains(&ends)))
+}
+
+fn attenuation_allowed(old: u8, new: u8) -> bool {
+    old == new || ATTENUATION.contains(&i32::from(new))
 }
 
 /// A gradient repeats its last limit and colour in the slots behind them when a limit is added.
@@ -99,10 +120,18 @@ fn gradient_grew(effect: Effect, limits: Limits, old: &[i16], new: &[i16]) -> bo
 }
 
 /// Whether the limits in use rise from the lowest to the highest value and the others stay.
+/// So an end that passes a limit has to take it along.
 fn limits_allowed(effect: Effect, limits: Limits, old: &LedRecord, new: &LedRecord) -> bool {
     let (old, new) = (&old.parameters, &new.parameters);
     let slots = limits.first..limits.first + limits.most;
-    if (old[limits.count], &old[slots.clone()]) == (new[limits.count], &new[slots.clone()]) {
+    let all = |words: &[i16]| {
+        [limits.count, limits.minimum, limits.maximum]
+            .into_iter()
+            .chain(slots.clone())
+            .map(|index| words[index])
+            .collect::<Vec<_>>()
+    };
+    if all(old) == all(new) {
         return true;
     }
     let Some(count) = usize::try_from(new[limits.count])
@@ -156,6 +185,10 @@ fn edited(effect: Effect, old: &LedRecord, new: &LedRecord) -> bool {
                     continue;
                 };
                 limits_ok = limits_allowed(effect, limits, old, new);
+                if effect == Effect::BarGraph {
+                    word(limits.minimum, *BAR_ENDS.start(), *BAR_ENDS.end());
+                    word(limits.maximum, *BAR_ENDS.start(), *BAR_ENDS.end());
+                }
                 for index in std::iter::once(limits.count)
                     .chain(limits.first..)
                     .take(limits.most + 1)
@@ -175,19 +208,30 @@ fn edited(effect: Effect, old: &LedRecord, new: &LedRecord) -> bool {
     } else {
         &[]
     };
-    let curve = |old, new, flag| {
-        let shown = source_flags(effect) & flag != 0;
+    let start = effect.defaults(0, 0, 1);
+    let curve = |old, new, flag, full| {
+        let shown = (source_flags(effect) & flag != 0).then_some(full);
         curve_allowed(old, new, shown, reset)
     };
+    if i32::from(new.source) == LED_SOURCE_NONE {
+        // Without a source nothing follows it, so a switch that is on may go off, but none on.
+        flags |= i32::from(old.flags) & (FLAG_SPEED_BY_SOURCE | FLAG_BRIGHTNESS_BY_SOURCE);
+    }
     in_range
         && limits_ok
         && i32::from(old.flags ^ new.flags) & !flags == 0
         && (!new_source
             || SOURCES.contains(&i32::from(new.source))
             || i32::from(new.source) == LED_SOURCE_NONE)
-        && (old.rising, old.falling) == (new.rising, new.falling)
-        && curve(old.speed, new.speed, FLAG_SPEED_BY_SOURCE)
-        && curve(old.brightness, new.brightness, FLAG_BRIGHTNESS_BY_SOURCE)
+        && attenuation_allowed(old.rising, new.rising)
+        && attenuation_allowed(old.falling, new.falling)
+        && curve(old.speed, new.speed, FLAG_SPEED_BY_SOURCE, start.speed)
+        && curve(
+            old.brightness,
+            new.brightness,
+            FLAG_BRIGHTNESS_BY_SOURCE,
+            start.brightness,
+        )
         && (0..new.parameters.len())
             .all(|n| words & 1 << n != 0 || old.parameters[n] == new.parameters[n])
         && (0..new.colours.len()).all(|n| {
@@ -459,6 +503,133 @@ mod tests {
     }
 
     #[test]
+    fn attenuation_peak_hold_and_curve_outputs_write_the_recorded_bytes() {
+        use Effect::*;
+        assert_eq!(
+            changed(SingleColour, |r| r.rising = 11),
+            [(0x195, 0x0A, 0x0B)]
+        );
+        assert_eq!(
+            changed(SingleColour, |r| r.falling = 16),
+            [(0x196, 0x0F, 0x10)]
+        );
+        for effect in Effect::ALL.into_iter().filter(|effect| editable(*effect)) {
+            for value in [1, 100] {
+                changed(effect, |r| (r.rising, r.falling) = (value, value));
+            }
+        }
+        assert_eq!(changed(BarGraph, |r| r.flags |= 0x20), [(0x192, 6, 0x26)]);
+        assert_eq!(changed(BarGraph, |r| r.parameters[7] = 1), [(0x1B2, 0, 1)]);
+        assert_eq!(
+            changed(SingleColour, |r| r.speed.at_to = 0xBF),
+            [(0x19C, 0xFF, 0xBF)]
+        );
+        assert_eq!(
+            changed(SingleColour, |r| r.speed.at_from = 0x42),
+            [(0x19B, 0, 0x42)]
+        );
+        // The left end was pulled past the right one: the ends and their outputs changed places.
+        assert_eq!(
+            changed(SingleColour, |r| {
+                r.speed = Curve {
+                    from: 100,
+                    to: 200,
+                    at_from: 0xFF,
+                    at_to: 0,
+                };
+            }),
+            [
+                (0x198, 0, 0x64),
+                (0x19A, 0x64, 0xC8),
+                (0x19B, 0, 0xFF),
+                (0x19C, 0xFF, 0),
+            ]
+        );
+        assert_eq!(
+            changed(SingleColour, |r| (r.speed.from, r.speed.to) =
+                (-10_000, 10_000)),
+            [
+                (0x197, 0, 0xD8),
+                (0x198, 0, 0xF0),
+                (0x199, 0, 0x27),
+                (0x19A, 0x64, 0x10),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_ends_of_a_bar_take_a_limit_along_as_recorded() {
+        let mut record = Effect::BarGraph.defaults(0, 0, 15);
+        let mut before = holding(&record);
+        // Left end at 0x1A3, right end at 0x1A5, first limit at 0x1AB, one write after the other.
+        for (left, right, limit) in [
+            (0, 5001, 50),
+            (0, 3000, 50),
+            (-1, 3000, 50),
+            (500, 3000, 500),
+            (0, 3000, 500),
+            (0, 200, 200),
+            (0, 80, 80),
+            (-1000, 80, 80),
+            (-1000, 9000, 80),
+        ] {
+            (
+                record.parameters[0],
+                record.parameters[1],
+                record.parameters[4],
+            ) = (left, right, limit);
+            let after = with_record(&before, led(1), &record).unwrap();
+            let mut wanted = before.as_report()[..SETTINGS_REPORT_LEN - 2].to_vec();
+            wanted[0x1A3..0x1A5].copy_from_slice(&left.to_be_bytes());
+            wanted[0x1A5..0x1A7].copy_from_slice(&right.to_be_bytes());
+            wanted[0x1AB..0x1AD].copy_from_slice(&limit.to_be_bytes());
+            assert_eq!(after.as_report()[..SETTINGS_REPORT_LEN - 2], wanted);
+            before = after;
+        }
+        let start = Effect::BarGraph.defaults(0, 0, 15);
+        for (left, right) in [(-1001, 100), (0, 9001), (101, 100), (60, 100), (0, 40)] {
+            let mut new = start.clone();
+            (new.parameters[0], new.parameters[1]) = (left, right);
+            assert!(with_record(&holding(&start), led(1), &new).is_err());
+        }
+        for value in [-1, 101] {
+            let mut new = start.clone();
+            new.parameters[7] = value;
+            assert!(with_record(&holding(&start), led(1), &new).is_err());
+        }
+    }
+
+    #[test]
+    fn a_source_switch_works_only_where_its_bit_was_recorded() {
+        for effect in Effect::ALL.into_iter().filter(|effect| editable(*effect)) {
+            let mut start = effect.defaults(0, 0, 15);
+            start.source = 0;
+            for flag in [FLAG_SPEED_BY_SOURCE, FLAG_BRIGHTNESS_BY_SOURCE] {
+                let mut new = start.clone();
+                new.flags |= flag as u16;
+                let known = match effect {
+                    Effect::SingleColour | Effect::Breathing => true,
+                    Effect::BarGraph | Effect::ColourSwitch => flag == FLAG_SPEED_BY_SOURCE,
+                    _ => false,
+                };
+                let written = with_record(&holding(&start), led(1), &new);
+                assert_eq!(written.is_ok(), known, "{effect:?} {flag:#x}");
+                // Set in the Windows software, it stays, and goes with the source.
+                let mut other = new.clone();
+                other.rising = 20;
+                assert!(with_record(&holding(&new), led(1), &other).is_ok());
+                other.source = LED_SOURCE_NONE as u16;
+                other.flags = start.flags;
+                assert!(with_record(&holding(&new), led(1), &other).is_ok());
+            }
+        }
+        let start = Effect::BarGraph.defaults(0, 0, 15);
+        let mut new = start.clone();
+        new.brightness.at_to = 100;
+        assert!(with_record(&holding(&start), led(1), &new).is_err());
+    }
+
+    #[test]
     fn a_limit_of_a_gradient_goes_and_comes_back_as_recorded() {
         let start = Effect::ColourGradient.defaults(0, 0, 15);
         let mut fewer = start.clone();
@@ -514,7 +685,8 @@ mod tests {
         refused(&|r| r.parameters[3] = 1);
         refused(&|r| r.flags = 0x0100);
         refused(&|r| r.source = 0x1D);
-        refused(&|r| r.rising = 11);
+        refused(&|r| r.rising = 0);
+        refused(&|r| r.falling = 101);
         refused(&|r| r.speed.at_to = 99);
         refused(&|r| r.colours[1].hue = 1536);
         refused(&|r| r.colours[5].hue = 1);
@@ -539,7 +711,6 @@ mod tests {
         let mut scanner = Effect::Scanner.defaults(0, 0, 15);
         (scanner.rising, scanner.speed.at_to) = (11, 99);
         scanner.parameters[9] = 7;
-        refused(&scanner, &|r| r.rising = 10);
         refused(&scanner, &|r| r.speed.at_to = 100);
         refused(&scanner, &|r| r.parameters[9] = 0);
         refused(&scanner, &|r| *r = Effect::Scanner.defaults(0, 0, 15));
@@ -585,22 +756,28 @@ mod tests {
         });
         accepted(&bar, &|r| assert!(r.add_limit() && r.add_limit()));
 
-        let blinking = Effect::Blinking.defaults(0, 0, 15);
-        refused(&blinking, &|r| r.speed.to = 10001);
-        refused(&blinking, &|r| r.speed.from = -10001);
-        accepted(&blinking, &|r| (r.speed.from, r.speed.to) = (-10000, 10000));
-        accepted(&blinking, &|r| r.speed.from = r.speed.to);
+        let breathing = Effect::Breathing.defaults(0, 0, 15);
+        refused(&breathing, &|r| r.speed.to = 10001);
+        refused(&breathing, &|r| r.speed.from = -10001);
+        accepted(&breathing, &|r| {
+            (r.speed.from, r.speed.to) = (-10000, 10000)
+        });
+        accepted(&breathing, &|r| r.speed.from = r.speed.to);
         // Its ends are 0 and 100, its outputs 1 and 100.
         let crossed = |r: &mut LedRecord, from, to| {
             (r.speed.from, r.speed.to) = (from, to);
             (r.speed.at_from, r.speed.at_to) = (100, 1);
         };
-        refused(&blinking, &|r| r.speed.from = 150);
-        accepted(&blinking, &|r| crossed(r, 100, 150));
-        accepted(&blinking, &|r| crossed(r, -50, 0));
-        refused(&blinking, &|r| crossed(r, 10, 90));
+        refused(&breathing, &|r| r.speed.from = 150);
+        accepted(&breathing, &|r| crossed(r, 100, 150));
+        accepted(&breathing, &|r| crossed(r, -50, 0));
+        accepted(&breathing, &|r| r.speed.to = 2500);
+        for output in [0, 101] {
+            refused(&breathing, &|r| r.speed.at_to = output);
+        }
+        let blinking = Effect::Blinking.defaults(0, 0, 15);
         refused(&blinking, &|r| r.colours[3].hue = 1);
-        accepted(&blinking, &|r| r.speed.to = 2500);
+        refused(&blinking, &|r| r.speed.to = 2500);
         let switch = Effect::ColourSwitch.defaults(0, 0, 15);
         refused(&switch, &|r| r.brightness.to = 70);
         refused(&switch, &|r| (r.source, r.brightness.to) = (0, 71));
