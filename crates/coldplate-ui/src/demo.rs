@@ -247,7 +247,11 @@ fn run(
         match incoming {
             Ok(Asked::Request(request)) if running => {
                 let written = match &request {
-                    Request::ApplyQuadroSettings { serial, query, .. } if live => {
+                    Request::ApplyQuadroSettings { serial, query, .. }
+                    | Request::SetQuadroLed { serial, query, .. }
+                    | Request::SwitchQuadroProfile { serial, query, .. }
+                        if live =>
+                    {
                         Some(Event::QuadroWritten {
                             serial: serial.clone(),
                             query: *query,
@@ -283,20 +287,31 @@ fn run(
                     ] = events.as_slice()
                 {
                     let answer = events.split_off(1);
-                    if let [Event::QuadroSettings { serial, .. }] = answer.as_slice() {
-                        // One save covers all changes that arrive before it.
-                        saving.retain(|(_, waiting)| {
-                            !matches!(waiting.as_slice(),
-                                [Event::QuadroSettings { serial: other, .. }] if other == serial)
-                        });
-                        if let Some(quadro) =
+                    let mut due = Some(Instant::now() + SAVE_DELAY);
+                    if let [Event::QuadroSettings { serial, .. }] = answer.as_slice()
+                        && let Some(quadro) =
                             device.quadros.iter_mut().find(|d| d.serial == *serial)
-                        {
-                            quadro.saves_at = Some(Instant::now() + SAVE_DELAY);
+                    {
+                        // One save covers all changes that arrive before it.
+                        let earlier = saving
+                            .extract_if(.., |(_, waiting)| {
+                                matches!(waiting.as_slice(),
+                                    [Event::QuadroSettings { serial: other, .. }] if other == serial)
+                            })
+                            .last();
+                        if quadro.wrote {
+                            quadro.saves_at = due;
+                        } else {
+                            due = earlier.map(|(due, _)| due);
                         }
                     }
-                    saving.push((Instant::now() + SAVE_DELAY, answer));
-                    events.push(written);
+                    if let Some(due) = due {
+                        saving.push((due, answer));
+                        saving.sort_by_key(|(due, _)| *due);
+                        events.push(written);
+                    } else {
+                        events.extend(answer);
+                    }
                 }
                 pass(&web, deliver, events);
             }
@@ -2656,6 +2671,10 @@ impl Device {
         }
         if let Request::ReadQuadroSettings { serial, query }
         | Request::ApplyQuadroSettings { serial, query, .. }
+        | Request::SetQuadroLed { serial, query, .. }
+        | Request::ReadQuadroProfiles { serial, query }
+        | Request::KeepQuadroProfile { serial, query, .. }
+        | Request::SwitchQuadroProfile { serial, query, .. }
         | Request::ReadQuadroNames { serial, query }
         | Request::ApplyQuadroNames { serial, query, .. } = &request
         {
@@ -2665,6 +2684,15 @@ impl Device {
                 return vec![
                     Event::Done,
                     if matches!(
+                        request,
+                        Request::ReadQuadroProfiles { .. } | Request::KeepQuadroProfile { .. }
+                    ) {
+                        Event::QuadroProfiles {
+                            serial: serial.clone(),
+                            query: *query,
+                            result: device.answer_profiles(&request),
+                        }
+                    } else if matches!(
                         request,
                         Request::ReadQuadroNames { .. } | Request::ApplyQuadroNames { .. }
                     ) {

@@ -212,7 +212,8 @@ impl Service {
             | Request::ApplyQuadroNames { .. }
             | Request::ReadQuadroProfiles { .. }
             | Request::KeepQuadroProfile { .. }
-            | Request::SwitchQuadroProfile { .. } => Some(if self.session.monitor().quadro {
+            | Request::SwitchQuadroProfile { .. }
+            | Request::SetQuadroLed { .. } => Some(if self.session.monitor().quadro {
                 let folders = crate::quadro::Folders {
                     undo: self.session.before_write().to_owned(),
                     profiles: self.session.profiles_folder().to_owned(),

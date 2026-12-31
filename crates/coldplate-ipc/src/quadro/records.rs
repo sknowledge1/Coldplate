@@ -1,12 +1,14 @@
 //! Which changes of a whole LED record a QUADRO gets.
-//! Every bit, word and range here was recorded on a virtual QUADRO, firmware 1034.
+//! Every bit, word and range here was recorded on a virtual QUADRO, firmware 1034,
+//! except the ends a curve gets without a source: those are the OCTO's.
 
 use coldplate_proto::octo::{
-    CURVE_LIMIT, Curve, Effect, FLAG_BRIGHTNESS_BY_SOURCE, FLAG_SPEED_BY_SOURCE, HUE_STEPS,
-    LED_SOURCE_NONE, LedRecord, STRIP_LEDS,
+    Curve, Effect, FLAG_BRIGHTNESS_BY_SOURCE, FLAG_SPEED_BY_SOURCE, HUE_STEPS, LED_SOURCE_NONE,
+    LedRecord, Limits, STRIP_LEDS,
 };
 use coldplate_proto::quadro::{LedController, Settings, SingleColour};
 
+use crate::hex;
 use crate::i18n::{tr, trf};
 use crate::rgbpx::{self, Control, REVERSE, REVERSE_ROTATION};
 
@@ -53,11 +55,71 @@ fn on_strip(record: &LedRecord) -> bool {
         && i32::from(record.first_led) + i32::from(record.led_count) <= STRIP_LEDS
 }
 
-fn curve_allowed(from: Curve, to: Curve) -> bool {
-    let end = |old: i16, new: i16| old == new || i32::from(new).abs() <= CURVE_LIMIT;
-    (from.at_from, from.at_to) == (to.at_from, to.at_to)
+/// The values the ends of a curve take, whatever the unit of its source.
+const CURVE_ENDS: std::ops::RangeInclusive<i16> = -10000..=10000;
+
+/// What choosing a source writes at the ends of both curves. A software sensor may have any unit.
+fn source_ends(source: i32) -> &'static [(i16, i16)] {
+    const PERCENT: (i16, i16) = (0, 100);
+    const FLOW: (i16, i16) = (0, 300);
+    const NO_UNIT: (i16, i16) = (0, 1000);
+    const RPM: (i16, i16) = (0, 2500);
+    const TEMPERATURE: (i16, i16) = (20, 70);
+    match source {
+        0..=3 => &[TEMPERATURE],
+        4 => &[FLOW],
+        5..=20 => &[PERCENT, FLOW, NO_UNIT, RPM, TEMPERATURE],
+        0x15..=0x1C if source % 2 == 1 => &[RPM],
+        0x15..=0x1C => &[PERCENT],
+        // Without a source, as on the OCTO.
+        _ => &[NO_UNIT],
+    }
+}
+
+/// `shown` is whether the page has fields for the ends of this curve.
+/// `reset` lists the ends a newly chosen source writes, also where they are not shown.
+fn curve_allowed(from: Curve, to: Curve, shown: bool, reset: &[(i16, i16)]) -> bool {
+    let ends = (to.from, to.to);
+    let same_outputs = (from.at_from, from.at_to) == (to.at_from, to.at_to);
+    // An end set beyond the other one changes places with it, and so do their outputs.
+    let swapped = (from.at_to, from.at_from) == (to.at_from, to.at_to)
+        && (to.from == from.to || to.to == from.from);
+    let end = |old: i16, new: i16| old == new || CURVE_ENDS.contains(&new);
+    let typed = shown
+        && to.from <= to.to
         && end(from.from, to.from)
         && end(from.to, to.to)
+        && (same_outputs || swapped);
+    typed || (same_outputs && ((from.from, from.to) == ends || reset.contains(&ends)))
+}
+
+/// A gradient repeats its last limit and colour in the slots behind them when a limit is added.
+fn gradient_grew(effect: Effect, limits: Limits, old: &[i16], new: &[i16]) -> bool {
+    effect == Effect::ColourGradient && new[limits.count] > old[limits.count]
+}
+
+/// Whether the limits in use rise from the lowest to the highest value and the others stay.
+fn limits_allowed(effect: Effect, limits: Limits, old: &LedRecord, new: &LedRecord) -> bool {
+    let (old, new) = (&old.parameters, &new.parameters);
+    let slots = limits.first..limits.first + limits.most;
+    if (old[limits.count], &old[slots.clone()]) == (new[limits.count], &new[slots.clone()]) {
+        return true;
+    }
+    let Some(count) = usize::try_from(new[limits.count])
+        .ok()
+        .filter(|count| (1..=limits.most).contains(count))
+    else {
+        return false;
+    };
+    let spare = limits.first + count..slots.end;
+    let rising = new[limits.first..spare.start].is_sorted()
+        && new[limits.minimum] <= new[limits.first]
+        && new[spare.start - 1] <= new[limits.maximum];
+    let repeated = gradient_grew(effect, limits, old, new)
+        && new[spare.clone()]
+            .iter()
+            .all(|limit| *limit == new[spare.start - 1]);
+    rising && (repeated || old[spare.clone()] == new[spare])
 }
 
 /// Whether `new` differs from `old`, which has the same effect, only where the page has a control.
@@ -69,50 +131,68 @@ fn edited(effect: Effect, old: &LedRecord, new: &LedRecord) -> bool {
         in_range &= new.parameters[index] == old.parameters[index]
             || (low..=high).contains(&i32::from(new.parameters[index]));
     };
+    let in_use = |count: usize| usize::try_from(new.parameters[count]).unwrap_or(0);
+    let mut colours_from = |first: usize, count: usize| {
+        (first..new.colours.len())
+            .take(count)
+            .for_each(|index| colours |= 1 << index);
+    };
+    let mut limits_ok = true;
+    let mut last_colour = None;
     for control in controls(effect) {
         match control {
             Control::Slider(index, _, low, high) => word(index, low, high),
             Control::Switch(mask, _) => flags |= mask,
-            Control::Colour(index, _) => colours |= 1 << index,
+            Control::Colour(index, _) => colours_from(index, 1),
             Control::Colours => {
                 let Some(list) = effect.colour_list() else {
                     continue;
                 };
-                let most = new.colours.len() - list.first;
-                word(list.count, 1, most as i32);
-                (list.first..new.colours.len()).for_each(|index| colours |= 1 << index);
+                word(list.count, 1, (new.colours.len() - list.first) as i32);
+                colours_from(list.first, in_use(list.count));
             }
             Control::Limits => {
                 let Some(limits) = effect.limits() else {
                     continue;
                 };
-                word(limits.count, 1, limits.most as i32);
-                let (low, high) = (
-                    new.parameters[limits.minimum],
-                    new.parameters[limits.maximum],
-                );
-                let slots = old.parameters.iter().enumerate();
-                for (index, limit) in slots.skip(limits.first).take(limits.most) {
-                    // A bar graph starts with a third limit of 200 that is not in use yet.
-                    let spare = i32::from(*limit).max(i32::from(high));
-                    word(index, low.into(), spare);
+                limits_ok = limits_allowed(effect, limits, old, new);
+                for index in std::iter::once(limits.count)
+                    .chain(limits.first..)
+                    .take(limits.most + 1)
+                {
+                    word(index, i16::MIN.into(), i16::MAX.into());
                 }
-                (limits.first_colour..new.colours.len()).for_each(|index| colours |= 1 << index);
+                colours_from(limits.first_colour, in_use(limits.count) + 1);
+                if gradient_grew(effect, limits, &old.parameters, &new.parameters) {
+                    last_colour = Some(limits.first_colour + in_use(limits.count));
+                }
             }
         }
     }
+    let new_source = old.source != new.source;
+    let reset = if new_source {
+        source_ends(new.source.into())
+    } else {
+        &[]
+    };
+    let curve = |old, new, flag| {
+        let shown = source_flags(effect) & flag != 0;
+        curve_allowed(old, new, shown, reset)
+    };
     in_range
+        && limits_ok
         && i32::from(old.flags ^ new.flags) & !flags == 0
-        && (old.source == new.source
+        && (!new_source
             || SOURCES.contains(&i32::from(new.source))
             || i32::from(new.source) == LED_SOURCE_NONE)
         && (old.rising, old.falling) == (new.rising, new.falling)
-        && curve_allowed(old.speed, new.speed)
-        && curve_allowed(old.brightness, new.brightness)
+        && curve(old.speed, new.speed, FLAG_SPEED_BY_SOURCE)
+        && curve(old.brightness, new.brightness, FLAG_BRIGHTNESS_BY_SOURCE)
         && (0..new.parameters.len())
             .all(|n| words & 1 << n != 0 || old.parameters[n] == new.parameters[n])
         && (0..new.colours.len()).all(|n| {
             old.colours[n] == new.colours[n]
+                || last_colour.is_some_and(|last| n > last && new.colours[last] == new.colours[n])
                 || (colours & 1 << n != 0 && i32::from(new.colours[n].hue) < HUE_STEPS)
         })
 }
@@ -144,21 +224,48 @@ pub fn with_record(
         ));
     }
     let moved = old.present() && old.strip == 0 && place(&old) == *new;
+    let effect = new.known_effect().filter(|effect| editable(*effect));
     let allowed = moved
-        || new
-            .known_effect()
-            .filter(|effect| editable(*effect))
-            .is_some_and(|effect| {
-                let start = effect.defaults(0, new.first_led, new.led_count);
-                (old.effect == new.effect && old.strip == 0 && edited(effect, &old, new))
-                    || edited(effect, &start, new)
-                    || (!old.present()
-                        && LedController::all().any(|other| place(&before.led(other)) == *new))
-            });
+        || effect.is_some_and(|effect| {
+            // The same effect goes on from what is on the device, any other starts afresh.
+            if old.present() && old.effect == new.effect {
+                return old.strip == 0 && edited(effect, &old, new);
+            }
+            edited(
+                effect,
+                &effect.defaults(0, new.first_led, new.led_count),
+                new,
+            ) || (!old.present()
+                && LedController::all().any(|other| place(&before.led(other)) == *new))
+        });
     if !allowed {
         return Err(tr("This RGBpx effect or source cannot be edited."));
     }
     Ok(before.with_led(led, new))
+}
+
+/// The settings with one controller's record replaced, both records as hex.
+/// `previous` is what an undo brings back. Its record is taken as it was.
+pub fn replaced(
+    now: &Settings,
+    controller: u8,
+    [before, after]: [&str; 2],
+    previous: Option<&Settings>,
+) -> Result<Settings, String> {
+    let record = |text: &str| LedRecord::parse(&hex::decode(text)?);
+    let refused = || tr("This RGBpx effect or source cannot be edited.");
+    let led = LedController::from_number(usize::from(controller)).ok_or_else(refused)?;
+    let before = record(before).ok_or_else(refused)?;
+    let after = record(after).ok_or_else(refused)?;
+    if now.led(led) != before {
+        return Err(tr(
+            "The LED controller changed in the meantime. Read the settings again.",
+        ));
+    }
+    if after != before && previous.is_some_and(|previous| previous.led(led) == after) {
+        return Ok(now.with_led(led, &after));
+    }
+    with_record(now, led, &after)
 }
 
 #[cfg(test)]
@@ -221,7 +328,14 @@ mod tests {
         let mut new = old.clone();
         change(&mut new);
         let after = with_record(&before, led(1), &new).unwrap();
-        assert_eq!(with_record(&after, led(1), &old).unwrap(), before);
+        let texts = [&new, &old].map(|record| hex::encode(&record.to_bytes()));
+        let back = replaced(
+            &after,
+            1,
+            texts.each_ref().map(String::as_str),
+            Some(&before),
+        );
+        assert_eq!(back.unwrap(), before);
         before.as_report()[..SETTINGS_REPORT_LEN - 2]
             .iter()
             .zip(after.as_report())
@@ -411,6 +525,113 @@ mod tests {
     }
 
     #[test]
+    fn the_same_effect_keeps_every_byte_without_a_control() {
+        let refused = |old: &LedRecord, change: &dyn Fn(&mut LedRecord)| {
+            let mut new = old.clone();
+            change(&mut new);
+            assert!(with_record(&holding(old), led(1), &new).is_err(), "{new:?}");
+        };
+        let accepted = |old: &LedRecord, change: &dyn Fn(&mut LedRecord)| {
+            let mut new = old.clone();
+            change(&mut new);
+            assert!(with_record(&holding(old), led(1), &new).is_ok(), "{new:?}");
+        };
+        let mut scanner = Effect::Scanner.defaults(0, 0, 15);
+        (scanner.rising, scanner.speed.at_to) = (11, 99);
+        scanner.parameters[9] = 7;
+        refused(&scanner, &|r| r.rising = 10);
+        refused(&scanner, &|r| r.speed.at_to = 100);
+        refused(&scanner, &|r| r.parameters[9] = 0);
+        refused(&scanner, &|r| *r = Effect::Scanner.defaults(0, 0, 15));
+        accepted(&scanner, &|r| r.parameters[0] = 30);
+
+        let gradient = Effect::ColourGradient.defaults(0, 0, 15);
+        refused(&gradient, &|r| r.parameters[4] = 900);
+        refused(&gradient, &|r| r.parameters[4] = 501);
+        refused(&gradient, &|r| r.parameters[4] = -1);
+        refused(&gradient, &|r| r.parameters[6] = 1001);
+        refused(&gradient, &|r| r.parameters[1] = 900);
+        refused(&gradient, &|r| r.parameters[3] = 4);
+        refused(&gradient, &|r| {
+            (r.parameters[3], r.parameters[6]) = (2, 800)
+        });
+        accepted(&gradient, &|r| r.parameters[4] = 500);
+        let mut single = gradient.clone();
+        assert!(single.remove_limit() && single.remove_limit());
+        (single.parameters[4], single.colours[3].hue) = (600, 700);
+        accepted(&single, &|r| {
+            assert!(r.add_limit());
+            assert_eq!(r.parameters[4..7], [300, 600, 600]);
+        });
+        refused(&single, &|r| {
+            assert!(r.add_limit());
+            r.parameters[6] = 700;
+        });
+        refused(&single, &|r| r.parameters[5..7].fill(600));
+        refused(&single, &|r| {
+            let last = r.colours[3];
+            r.colours[4..].fill(last);
+        });
+        accepted(&gradient, &|r| r.parameters[4] = 0);
+
+        let bar = Effect::BarGraph.defaults(0, 0, 15);
+        refused(&bar, &|r| r.parameters[6] = 150);
+        refused(&bar, &|r| r.parameters[4] = 101);
+        refused(&bar, &|r| (r.parameters[3], r.parameters[6]) = (3, 150));
+        refused(&bar, &|r| r.parameters[3] = 3);
+        refused(&bar, &|r| r.colours[5].hue = 1);
+        accepted(&bar, &|r| {
+            (r.parameters[3], r.parameters[5], r.parameters[6]) = (3, 60, 100);
+        });
+        accepted(&bar, &|r| assert!(r.add_limit() && r.add_limit()));
+
+        let blinking = Effect::Blinking.defaults(0, 0, 15);
+        refused(&blinking, &|r| r.speed.to = 10001);
+        refused(&blinking, &|r| r.speed.from = -10001);
+        accepted(&blinking, &|r| (r.speed.from, r.speed.to) = (-10000, 10000));
+        accepted(&blinking, &|r| r.speed.from = r.speed.to);
+        // Its ends are 0 and 100, its outputs 1 and 100.
+        let crossed = |r: &mut LedRecord, from, to| {
+            (r.speed.from, r.speed.to) = (from, to);
+            (r.speed.at_from, r.speed.at_to) = (100, 1);
+        };
+        refused(&blinking, &|r| r.speed.from = 150);
+        accepted(&blinking, &|r| crossed(r, 100, 150));
+        accepted(&blinking, &|r| crossed(r, -50, 0));
+        refused(&blinking, &|r| crossed(r, 10, 90));
+        refused(&blinking, &|r| r.colours[3].hue = 1);
+        accepted(&blinking, &|r| r.speed.to = 2500);
+        let switch = Effect::ColourSwitch.defaults(0, 0, 15);
+        refused(&switch, &|r| r.brightness.to = 70);
+        refused(&switch, &|r| (r.source, r.brightness.to) = (0, 71));
+        for (source, own) in [
+            (0, (20, 70)),
+            (4, (0, 300)),
+            (0x15, (0, 2500)),
+            (0x1C, (0, 100)),
+        ] {
+            for ends in [(20, 70), (0, 300), (0, 1000), (0, 2500), (0, 100)] {
+                let choose = |r: &mut LedRecord| {
+                    r.source = source;
+                    (r.brightness.from, r.brightness.to) = ends;
+                };
+                // The ends it starts with may stay.
+                if ends == own || ends == (switch.brightness.from, switch.brightness.to) {
+                    accepted(&switch, &choose);
+                } else {
+                    refused(&switch, &choose);
+                }
+            }
+        }
+        accepted(&switch, &|r| r.speed.to = 71);
+        accepted(&switch, &|r| {
+            r.source = 0;
+            (r.speed.from, r.speed.to) = (20, 70);
+            (r.brightness.from, r.brightness.to) = (20, 70);
+        });
+    }
+
+    #[test]
     fn an_effect_coldplate_does_not_edit_can_only_be_moved_replaced_or_removed() {
         for effect in [0x30, Effect::SoundBars.code(), Effect::Ambient.code()] {
             let old = LedRecord {
@@ -430,5 +651,41 @@ mod tests {
             assert!(with_record(&before, led(1), &rainbow).is_ok());
             assert!(with_record(&before, led(1), &LedRecord::removed(0)).is_ok());
         }
+    }
+
+    #[test]
+    fn a_record_is_replaced_only_where_it_is_still_the_one_that_was_read() {
+        let texts = |settings: &Settings| hex::encode(&settings.led(led(1)).to_bytes());
+        let audio = Effect::ALL
+            .into_iter()
+            .find(|effect| !editable(*effect))
+            .unwrap();
+        let first = holding(&audio.defaults(0, 0, 15));
+        let next = Effect::Rain.defaults(0, 0, 15);
+        let second = first.with_led(led(1), &next);
+        let (old, new) = (texts(&first), texts(&second));
+        let changed = replaced(&first, 1, [&old, &new], None).unwrap();
+        assert_eq!(changed, second);
+        let outside = |settings: &Settings| {
+            let mut bytes = settings.as_report()[..SETTINGS_REPORT_LEN - 2].to_vec();
+            bytes.drain(0x18D..0x18D + LED_RECORD_LEN);
+            bytes
+        };
+        assert_eq!(outside(&changed), outside(&first));
+
+        assert!(replaced(&second, 1, [&old, &new], None).is_err());
+        assert!(replaced(&first, 2, [&old, &new], None).is_err());
+        assert!(replaced(&first, 0, [&old, &new], None).is_err());
+        assert!(replaced(&first, 9, [&old, &new], None).is_err());
+        assert!(replaced(&first, 1, [&old, &new[2..]], None).is_err());
+        assert!(replaced(&first, 1, [&old, "zz"], None).is_err());
+        assert!(replaced(&first, 1, [&old, &old], Some(&first)).is_err());
+
+        assert!(replaced(&second, 1, [&new, &old], None).is_err());
+        let undone = replaced(&second, 1, [&new, &old], Some(&first)).unwrap();
+        assert_eq!(
+            undone, first,
+            "the undo brings back a record nobody could choose"
+        );
     }
 }
