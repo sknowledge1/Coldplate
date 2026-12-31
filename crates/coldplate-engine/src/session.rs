@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 pub use coldplate_device::octo::Error as DeviceError;
 use coldplate_ipc::folders::Folders;
 use coldplate_ipc::i18n::{tr, trf, trn};
-use coldplate_ipc::play::is_id;
+use coldplate_ipc::play::{is_id, quadro_of};
 use coldplate_ipc::values::{self, STATE_PREFIX, Source};
 use coldplate_ipc::{
     AccountKind, Action, Deed, DeviceInfo, Event, ExportSet, GlobalProfileStatus, GlobalProfiles,
@@ -1092,7 +1092,10 @@ impl Session {
             choosing: !disabled
                 && self.active_profile == 0
                 && (self.start_profile.is_some() || self.config.play.profiles.automatic),
-            waiting_for_octo: !self.pending_profiles.is_empty(),
+            waiting_for_octo: self
+                .pending_profiles
+                .iter()
+                .any(|target| quadro_of(target).is_none()),
             disabled,
         }
     }
@@ -1497,7 +1500,7 @@ impl Session {
             Deed::DeviceProfile { profile, serial } => {
                 !for_hotkey
                     && (1..=PROFILE_COUNT).contains(profile)
-                    && (serial.is_empty() || is_id(serial))
+                    && (serial.is_empty() || is_id(serial) || quadro_of(serial).is_some())
             }
             Deed::Press { input, control } => input.len() <= 32 && control.len() <= 32,
             Deed::DesktopPage { page } => page.chars().count() <= MOST_NAME_LEN,

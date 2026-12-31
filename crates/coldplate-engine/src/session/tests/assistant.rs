@@ -349,6 +349,67 @@ fn a_remote_profile_cannot_change_a_pump_or_an_alarm_or_keep_the_start_profile()
 }
 
 #[test]
+fn a_remote_profile_loads_on_a_quadro_and_keeps_the_rules_of_the_octo() {
+    let mut f = remote_fixture();
+    let on = |number: u16| Deed::DeviceProfile {
+        profile: 2,
+        serial: format!("quadro/00001-{number:05}"),
+    };
+    let mut profiles = GlobalProfiles::default();
+    profiles.profiles[1].actions = vec![on(2)];
+    profiles.profiles[2].actions = vec![on(3), device_profile(2)];
+    handle(&mut f, Request::SetGlobalProfiles { profiles });
+    let accounts = &mut f.session.config.accounts.home_assistant;
+    let access = &mut accounts.get_mut("demo").unwrap().access;
+    access.profiles.extend([1, 2, 3]);
+    let load = |f: &mut Fixture, profile| {
+        assistant_command(
+            f,
+            serde_json::json!({"do":"load-profile","seen":1,"profile":profile}),
+        )
+    };
+    let waiting = |f: &Fixture| f.session.quadros_to_load();
+
+    assert_eq!(load(&mut f, 3)["code"], "not-settled");
+    assert!(waiting(&f).is_empty());
+    let both = &mut f.session.config.play.profiles.profiles[2].actions;
+    let octo = both.pop().unwrap();
+    let result = load(&mut f, 2);
+    assert_eq!(result["ok"], true, "{result}");
+    assert_eq!(waiting(&f), ["00001-00002"]);
+    let result = load(&mut f, 3);
+    assert_eq!(result["ok"], true, "{result}");
+    assert_eq!(waiting(&f), ["00001-00003"], "the newer choice counts");
+
+    f.session.config.play.profiles.profiles[2]
+        .actions
+        .push(octo);
+    f.session.active_profile = 1;
+    f.session
+        .sample(1, Some(&status_report()), vec![], Some(&mut f.port))
+        .unwrap();
+    f.session.reading.0 = Status::parse(&status_report()).ok();
+    f.session.quadro_profile_chosen("00001-00003");
+    let store = |f: &Fixture, settings: &Settings| {
+        let device = f.session.device.as_ref().unwrap();
+        device.profiles.save(2, settings.as_report()).unwrap();
+    };
+    let now = f.port.settings.clone();
+    let mut alarm = now.clone();
+    let fan = Fan::from_number(8).unwrap();
+    alarm.set(Setting::FanSpeedAlarm(fan), 1).unwrap();
+    store(&f, &alarm);
+    assert_eq!(load(&mut f, 3)["code"], "alarm-change");
+    assert!(waiting(&f).is_empty());
+    assert_eq!((f.session.active_profile, &f.port.settings), (1, &now));
+    store(&f, &now);
+    let result = load(&mut f, 3);
+    assert_eq!(result["ok"], true, "{result}");
+    assert_eq!(waiting(&f), ["00001-00003"]);
+    assert_eq!(f.port.settings.get(Setting::ActiveProfile), 2);
+}
+
+#[test]
 fn a_remote_global_profile_for_the_active_device_profile_leaves_unsaved_settings_alone() {
     let mut f = remote_fixture();
     handle(&mut f, Request::SaveProfile { profile: 1 });

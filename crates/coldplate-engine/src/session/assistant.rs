@@ -1,7 +1,7 @@
 use coldplate_ipc::aquaero::Feeds;
 use coldplate_ipc::assistant::{Access, Command, Reading};
 use coldplate_ipc::graph::Graph;
-use coldplate_ipc::play::RuleCondition;
+use coldplate_ipc::play::{RuleCondition, quadro_of};
 use coldplate_proto::octo::{
     FanMode, TemperatureSensor, alarm_settings_differ, alarms_raised_at_once, output_differs,
 };
@@ -352,6 +352,22 @@ impl Session {
         Ok(Self::as_profile(&report, number))
     }
 
+    fn only_loads_on_quadros(&self, global: u8) -> bool {
+        let profiles = &self.config.play.profiles.profiles;
+        let chosen = usize::from(global)
+            .checked_sub(1)
+            .and_then(|at| profiles.get(at));
+        let mut targets = chosen.into_iter().flat_map(|chosen| {
+            chosen.actions.iter().filter_map(|deed| match deed {
+                Deed::DeviceProfile { serial, .. } => Some(quadro_of(serial).is_some()),
+                _ => None,
+            })
+        });
+        targets
+            .next()
+            .is_some_and(|quadro| quadro && targets.all(|quadro| quadro))
+    }
+
     fn plan_profile(
         &self,
         config: &Config,
@@ -369,6 +385,8 @@ impl Session {
         reached.hosts.insert("state/octo/profile".into());
         for deed in &item.actions {
             match deed {
+                // The rules above are about the OCTO. A QUADRO loads its profile as from the window.
+                Deed::DeviceProfile { serial, .. } if quadro_of(serial).is_some() => {}
                 Deed::DeviceProfile { profile, serial } if !chosen => {
                     chosen = true;
                     let device = self.device.as_ref().ok_or_else(unavailable)?;
@@ -946,15 +964,17 @@ impl Session {
                 if !self.running().profiles || self.config.play.profiles.automatic {
                     return Err(refused());
                 }
-                if !self.ready_for_profile()
-                    || self.fresh
-                    || !self.pending_profiles.is_empty()
-                    || self
-                        .reading
-                        .0
-                        .as_ref()
-                        .is_none_or(|status| status.alarms_now.any())
-                    || port.is_none()
+                let waiting = |target: &String| quadro_of(target).is_none();
+                if !self.only_loads_on_quadros(profile)
+                    && (!self.ready_for_profile()
+                        || self.fresh
+                        || self.pending_profiles.iter().any(waiting)
+                        || self
+                            .reading
+                            .0
+                            .as_ref()
+                            .is_none_or(|status| status.alarms_now.any())
+                        || port.is_none())
                 {
                     return Err((
                         "not-settled",
@@ -1012,6 +1032,7 @@ impl Session {
                     }
                     self.start_profile = None;
                     self.active_profile = profile;
+                    self.pending_profiles.clear();
                     events.push(self.global_profiles_event());
                     for deed in item.actions {
                         match deed {
@@ -1023,6 +1044,12 @@ impl Session {
                                 page,
                                 desktop: true,
                             }),
+                            Deed::DeviceProfile { serial, .. } if quadro_of(&serial).is_some() => {
+                                if let Err(message) = self.load_on_quadro(&serial) {
+                                    let name = in_quotes(&item.name);
+                                    self.events.note(&trf("{0}: {1}", &[&name, &message]));
+                                }
+                            }
                             _ => {}
                         }
                     }

@@ -24,6 +24,25 @@ pub fn is_id(text: &str) -> bool {
         && text.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
 }
 
+/// The serial number of the QUADRO a [`Deed::DeviceProfile`] names. An OCTO's stands alone,
+/// so older versions look for an OCTO that does not exist.
+pub fn quadro_of(target: &str) -> Option<&str> {
+    let half = |part: &str| {
+        part.len() == 5
+            && part.bytes().all(|byte| byte.is_ascii_digit())
+            && part.parse::<u16>().is_ok()
+    };
+    target.strip_prefix("quadro/").filter(|serial| {
+        serial
+            .split_once('-')
+            .is_some_and(|(first, second)| half(first) && half(second))
+    })
+}
+
+pub fn quadro_target(serial: &str) -> String {
+    format!("quadro/{serial}")
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ControlKind {

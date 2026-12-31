@@ -1,4 +1,5 @@
 mod profiles;
+mod rules;
 mod undo;
 pub(crate) mod write;
 
@@ -582,6 +583,7 @@ pub(crate) struct Watch {
     left: BTreeSet<u64>,
     /// Answers that need nothing from the device.
     ready: Vec<(u64, Event)>,
+    rules: rules::Rules,
 }
 
 impl Watch {
@@ -1096,6 +1098,8 @@ impl Watch {
         for client in left {
             self.left(client);
         }
+        let own = answers.extract_if(.., |(client, _)| *client == rules::RULES);
+        self.rules.answers.extend(own.map(|(_, event)| event));
         answers
     }
 
@@ -1127,7 +1131,7 @@ impl Watch {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::fs::{self, File};
     use std::io::Write as _;
     use std::path::{Path, PathBuf};
@@ -1412,6 +1416,109 @@ mod tests {
         });
         reader.last = Instant::now();
         (watch, serial)
+    }
+
+    /// A QUADRO that sends readings but cannot be read, with four stored profiles.
+    pub(crate) struct Bench {
+        pub watch: Watch,
+        pub folders: Folders,
+        serial: String,
+        _folder: tempfile::TempDir,
+    }
+
+    impl Bench {
+        pub fn new() -> Self {
+            let folder = tempfile::tempdir().unwrap();
+            let (watch, serial) = connected(folder.path());
+            let folders = folders(folder.path());
+            let now = settings().with_profile(1).unwrap();
+            profiles::fill(&folders.profiles_of(&serial), &now).unwrap();
+            Self {
+                watch,
+                folders,
+                serial,
+                _folder: folder,
+            }
+        }
+
+        /// Before the first live reading, with settings from earlier that must not be used.
+        pub fn silent(&mut self) {
+            let reader = self.watch.readers.get_mut(&self.serial).unwrap();
+            reader.status = None;
+            let old = Report::Settings(preset(&settings(), 9000).with_profile(1).unwrap());
+            let reviews = &mut reader.reviews;
+            reviews.remember(rules::RULES, Kind::Settings, 1, (old, None));
+        }
+
+        pub fn sends_readings(&mut self) {
+            let reader = self.watch.readers.get_mut(&self.serial).unwrap();
+            reader.last = Instant::now();
+            reader.status = Some(Status {
+                profile: Some(1),
+                firmware: 1033,
+                ..Status::default()
+            });
+        }
+
+        pub fn idle(&self) -> bool {
+            self.watch.jobs.is_empty()
+        }
+
+        /// The bytes the QUADRO had and the bytes it is about to get.
+        pub fn change(&self) -> [Vec<u8>; 2] {
+            let change = &self.watch.jobs[&self.serial]
+                .writing
+                .as_ref()
+                .unwrap()
+                .change;
+            [&change.original, &change.after].map(|report| report.bytes().to_vec())
+        }
+
+        /// The bytes [`Bench::read`] answers with, or those stored as a profile.
+        pub fn bytes(profile: u8) -> Vec<u8> {
+            let bytes = settings().with_profile(profile).unwrap();
+            bytes.as_report().to_vec()
+        }
+
+        /// Ends the write that runs, as if the QUADRO had taken and saved it.
+        pub fn wrote(&mut self) {
+            let job = self.watch.jobs.remove(&self.serial).unwrap();
+            let writing = job.writing.unwrap();
+            let report = Ok(hex::encode(writing.change.after.bytes()));
+            let answer = Kind::Settings.reply(&self.serial, writing.last, report, None);
+            self.watch.ready.push((writing.client, answer));
+            assert!(self.watch.settings_answers().is_empty());
+        }
+
+        /// Ends the read that runs, as if the QUADRO had answered it.
+        pub fn read(&mut self) {
+            let job = self.watch.jobs.remove(&self.serial).unwrap();
+            assert!(job.writing.is_none());
+            let (&client, &query) = job.clients.first_key_value().unwrap();
+            let now = settings().with_profile(1).unwrap();
+            let reader = self.watch.readers.get_mut(&self.serial).unwrap();
+            let answer = (Report::Settings(now.clone()), None);
+            reader
+                .reviews
+                .remember(client, Kind::Settings, query, answer);
+            let report = Ok(hex::encode(now.as_report()));
+            let answer = Kind::Settings.reply(&self.serial, query, report, None);
+            self.watch.ready.push((client, answer));
+            assert!(self.watch.settings_answers().is_empty());
+        }
+
+        /// The profile that is being written, or nothing while no job runs or it reads.
+        pub fn loading(&self) -> Option<u8> {
+            let job = self.watch.jobs.get(&self.serial)?;
+            job.writing.as_ref()?.change.after.profile()
+        }
+
+        pub fn end(&mut self) {
+            while !self.watch.jobs[&self.serial].worker.is_finished() {
+                std::thread::yield_now();
+            }
+            assert!(self.watch.settings_answers().is_empty());
+        }
     }
 
     fn stored(answers: &[(u64, Event)]) -> Vec<coldplate_ipc::quadro::Profile> {
