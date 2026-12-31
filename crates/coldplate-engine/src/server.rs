@@ -1084,7 +1084,9 @@ impl Service {
         let handing_over = self.handover.begun.load(Ordering::Acquire);
         self.instances.stop(handing_over);
         self.aquaero.finish();
-        self.quadros.finish();
+        for (client, event) in self.quadros.finish() {
+            self.write_answered(client, event);
+        }
         self.highflow.finish();
         self.farbwerk.settings.finish();
         self.pump_settings.finish();

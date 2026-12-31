@@ -172,7 +172,7 @@ apply XML or use it for undo.**
 
 Coldplate's writes are untested on hardware. It sends the whole report with
 unedited bytes preserved, compares every byte on read-back, then 3.8 s after
-the last change sends feature `02 00 00 00 02 00 00 00 00 34 C6`, as open-aqua
+the last read-back sends feature `02 00 00 00 02 00 00 00 00 34 C6`, as open-aqua
 and aquacontrol do. Names get none, as in the Windows software on a simulated
 QUADRO. **Persistence remains unproven:**
 

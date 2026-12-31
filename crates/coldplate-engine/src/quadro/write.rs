@@ -22,88 +22,147 @@ pub(super) fn uncertain() -> String {
 /// One write, and what a single undo goes back to.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(super) struct Change {
+    /// The report before the first change of this save.
+    first: Report,
+    /// The same, or what was there before that was undone.
     pub original: Report,
     pub after: Report,
 }
 
 impl Change {
-    pub fn then(&self, after: Report) -> Self {
-        let undone = after == self.original;
+    pub fn new(before: Report, after: Report) -> Self {
         Self {
-            original: if undone { &self.after } else { &self.original }.clone(),
+            first: before.clone(),
+            original: before,
+            after,
+        }
+    }
+
+    pub fn then(&self, after: Report) -> Self {
+        let undone = after == self.first;
+        Self {
+            first: self.first.clone(),
+            original: if undone { &self.after } else { &self.first }.clone(),
             after,
         }
     }
 }
 
-/// Changes that arrive before the save. Without a list the save is on its way.
+/// The last change that was written and saved.
+#[derive(PartialEq, Eq, Debug)]
+pub(super) struct Done {
+    pub change: Change,
+    /// Why the changes after it were not written.
+    pub refused: Option<String>,
+}
+
+struct Queue {
+    waiting: VecDeque<Change>,
+    open: bool,
+}
+
+/// Changes that arrive before the save.
 pub(super) struct Further {
-    waiting: Mutex<Option<VecDeque<Change>>>,
+    queue: Mutex<Queue>,
     arrived: Condvar,
 }
 
-impl Default for Further {
-    fn default() -> Self {
+impl Further {
+    /// Names are not followed by a save, so nothing can still join them.
+    pub fn new(open: bool) -> Self {
         Self {
-            waiting: Mutex::new(Some(VecDeque::new())),
+            queue: Mutex::new(Queue {
+                waiting: VecDeque::new(),
+                open,
+            }),
             arrived: Condvar::new(),
         }
     }
-}
 
-impl Further {
     pub fn add(&self, change: Change) -> bool {
-        let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
-        let Some(changes) = waiting.as_mut() else {
-            return false;
-        };
-        changes.push_back(change);
-        self.arrived.notify_all();
-        true
+        let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
+        if queue.open {
+            queue.waiting.push_back(change);
+            self.arrived.notify_all();
+        }
+        queue.open
     }
 
     pub(super) fn next(&self, within: Duration) -> Option<Change> {
-        let waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
-        let nothing =
-            |waiting: &mut Option<VecDeque<_>>| waiting.as_ref().is_some_and(VecDeque::is_empty);
-        let (mut waiting, _) = self
+        let queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
+        let (mut queue, _) = self
             .arrived
-            .wait_timeout_while(waiting, within, nothing)
+            .wait_timeout_while(queue, within, |queue| {
+                queue.open && queue.waiting.is_empty()
+            })
             .unwrap_or_else(PoisonError::into_inner);
-        let next = waiting.as_mut()?.pop_front();
-        if next.is_none() {
-            *waiting = None;
-        }
+        let next = queue.waiting.pop_front();
+        queue.open &= next.is_some();
         next
+    }
+
+    fn close(&self) {
+        let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
+        queue.open = false;
+        queue.waiting.clear();
+    }
+}
+
+/// However the write ends, no change may join it afterwards.
+struct Closing(Arc<Further>);
+
+impl Drop for Closing {
+    fn drop(&mut self) {
+        self.0.close();
     }
 }
 
 trait Port {
     fn check(&mut self) -> Result<(), String>;
     fn read(&self, like: &Report) -> Result<Report, String>;
-    fn keep(&mut self, before: &Report, after: &Report) -> Result<(), String>;
+    fn keep(&mut self, live: &Report, change: &Change) -> Result<(), String>;
     fn write_and_check(&mut self, settings: &Report) -> Result<(), String>;
     fn written(&self);
     /// Another change, or nothing once the save is due.
     fn next(&self) -> Option<Change>;
+    /// Takes no more changes and waits as long as before any save.
+    fn stop(&self);
     fn save(&mut self) -> Result<(), String>;
 }
 
-fn ready(port: &mut impl Port, before: &Report, change: &Change) -> Result<(), String> {
+fn ready(
+    port: &mut impl Port,
+    live: &Report,
+    change: &Change,
+    written: bool,
+) -> Result<(), String> {
     port.check()?;
-    if port.read(before)? != *before {
+    if port.read(live)? != *live {
         return Err(changed());
     }
-    port.keep(&change.original, &change.after)?;
+    port.keep(live, change).map_err(|error| {
+        if written {
+            // i18n: earlier changes were written; {0} is the system error
+            trf(
+                "Could not keep the original QUADRO data. This change was not written. {0}",
+                &[&error],
+            )
+        } else {
+            trf(
+                "Could not keep the original QUADRO data. Nothing was written. {0}",
+                &[&error],
+            )
+        }
+    })?;
     port.check()?;
-    if port.read(before)? != *before {
+    if port.read(live)? != *live {
         return Err(changed());
     }
     Ok(())
 }
 
-fn apply(port: &mut impl Port, mut change: Change) -> Result<Change, String> {
-    ready(port, &change.original, &change)?;
+fn apply(port: &mut impl Port, mut change: Change) -> Result<Done, String> {
+    ready(port, &change.original, &change, false)?;
     let mut refused = None;
     loop {
         #[expect(
@@ -116,8 +175,9 @@ fn apply(port: &mut impl Port, mut change: Change) -> Result<Change, String> {
             break;
         }
         let Some(next) = port.next() else { break };
-        if let Err(problem) = ready(port, &change.after, &next) {
+        if let Err(problem) = ready(port, &change.after, &next, true) {
             refused = Some(problem);
+            port.stop();
             break;
         }
         change = next;
@@ -139,7 +199,7 @@ fn apply(port: &mut impl Port, mut change: Change) -> Result<Change, String> {
         }
         port.check().map_err(|_| uncertain())?;
     }
-    refused.map_or(Ok(change), Err)
+    Ok(Done { change, refused })
 }
 
 struct Hardware {
@@ -189,7 +249,8 @@ impl Port for Hardware {
         .map_err(|e| e.to_string())
     }
 
-    fn keep(&mut self, report: &Report, after: &Report) -> Result<(), String> {
+    fn keep(&mut self, live: &Report, change: &Change) -> Result<(), String> {
+        let report = &change.original;
         let target = coldplate_ipc::quadro::Target::from_status(&self.expected);
         match report {
             Report::Settings(settings) => {
@@ -209,16 +270,11 @@ impl Port for Hardware {
                 &self.folder,
                 &target,
                 report.part(),
-                report.bytes(),
-                after.bytes(),
+                [report.bytes(), change.after.bytes()],
+                live.bytes(),
             )
         })
-        .map_err(|e| {
-            trf(
-                "Could not keep the original QUADRO data. Nothing was written. {0}",
-                &[&e],
-            )
-        })
+        .map_err(|error| error.to_string())
     }
 
     fn write_and_check(&mut self, report: &Report) -> Result<(), String> {
@@ -246,6 +302,11 @@ impl Port for Hardware {
         self.further.next(SAVE_DELAY)
     }
 
+    fn stop(&self) {
+        self.further.close();
+        std::thread::sleep(SAVE_DELAY);
+    }
+
     #[expect(
         clippy::disallowed_methods,
         reason = "the save that follows a QUADRO write"
@@ -271,7 +332,8 @@ pub(super) fn run(
     written: Arc<AtomicUsize>,
     further: Arc<Further>,
     change: Change,
-) -> Result<Change, String> {
+) -> Result<Done, String> {
+    let _closing = Closing(Arc::clone(&further));
     let node = found.node.as_ref().ok_or_else(changed)?;
     let device = open(node)?;
     let mut port = Hardware {
@@ -311,6 +373,9 @@ mod tests {
     struct StandIn {
         live: Report,
         kept: Option<Report>,
+        change: Option<Change>,
+        full: bool,
+        stopped: Cell<bool>,
         writes: usize,
         saves: usize,
         reported: Cell<bool>,
@@ -320,11 +385,8 @@ mod tests {
     }
 
     fn apply(port: &mut StandIn, before: &Report, after: Report) -> Result<Report, String> {
-        let change = Change {
-            original: before.clone(),
-            after,
-        };
-        super::apply(port, change).map(|done| done.after)
+        let change = Change::new(before.clone(), after);
+        super::apply(port, change).map(|done| done.change.after)
     }
 
     impl StandIn {
@@ -336,6 +398,9 @@ mod tests {
             Self {
                 live: Report::Settings(Settings::from_report(&bytes).unwrap()),
                 kept: None,
+                change: None,
+                full: false,
+                stopped: Cell::new(false),
                 writes: 0,
                 saves: 0,
                 reported: Cell::new(false),
@@ -361,11 +426,13 @@ mod tests {
         fn read(&self, _: &Report) -> Result<Report, String> {
             Ok(self.live.clone())
         }
-        fn keep(&mut self, settings: &Report, _: &Report) -> Result<(), String> {
-            if self.failure == Failure::Backup {
-                return Err(changed());
+        fn keep(&mut self, live: &Report, change: &Change) -> Result<(), String> {
+            assert_eq!(*live, self.live);
+            if self.failure == Failure::Backup || (self.full && self.writes > 0) {
+                return Err("full".into());
             }
-            self.kept = Some(settings.clone());
+            self.kept = Some(change.original.clone());
+            self.change = Some(change.clone());
             Ok(())
         }
         fn write_and_check(&mut self, settings: &Report) -> Result<(), String> {
@@ -384,11 +451,10 @@ mod tests {
         fn next(&self) -> Option<Change> {
             assert!(self.reported.get());
             let after = self.further.borrow_mut().pop_front()?;
-            let done = Change {
-                original: self.kept.clone().unwrap(),
-                after: self.live.clone(),
-            };
-            Some(done.then(after))
+            Some(self.change.as_ref().unwrap().then(after))
+        }
+        fn stop(&self) {
+            self.stopped.set(true);
         }
         fn save(&mut self) -> Result<(), String> {
             self.saves += 1;
@@ -503,8 +569,8 @@ mod tests {
             dir.path(),
             &target,
             Part::Settings,
+            [original.bytes(), removed.bytes()],
             original.bytes(),
-            removed.bytes(),
         )
         .unwrap();
 
@@ -645,90 +711,71 @@ mod tests {
         let original = port.live.clone();
         let [first, second, third] = [3000, 4000, 5000].map(|power| preset(&original, power));
         port.further = RefCell::new([second.clone(), third.clone()].into());
-        let change = Change {
-            original: original.clone(),
-            after: first.clone(),
-        };
+        let change = Change::new(original.clone(), first.clone());
         let done = super::apply(&mut port, change).unwrap();
         assert_eq!(port.log, [first, second, third.clone()]);
         assert_eq!((port.writes, port.saves), (3, 1));
-        assert_eq!(done.original, original);
-        assert_eq!(done.after, third);
+        assert_eq!(done.change.original, original);
+        assert_eq!(done.change.after, third);
+        assert_eq!(done.refused, None);
         assert_eq!(port.live, third);
     }
 
     #[test]
-    fn an_undo_before_the_save_can_itself_be_undone() {
-        let mut port = StandIn::new(Failure::None);
-        let original = port.live.clone();
-        let changed = preset(&original, 3000);
-        port.further = RefCell::new([original.clone()].into());
-        let change = Change {
-            original: original.clone(),
-            after: changed.clone(),
-        };
-        let done = super::apply(&mut port, change).unwrap();
-        assert_eq!((port.writes, port.saves), (2, 1));
-        assert_eq!(done.after, original);
-        assert_eq!(done.original, changed);
+    fn an_undo_before_the_save_can_be_undone_and_a_later_change_still_goes_back_to_the_start() {
+        let start = StandIn::new(Failure::None).live;
+        let [changed, later] = [3000, 4000].map(|power| preset(&start, power));
+        for (further, after, original) in [
+            (vec![&start], &start, &changed),
+            (vec![&start, &later], &later, &start),
+            (vec![&start, &changed], &changed, &start),
+            (vec![&start, &later, &start], &start, &later),
+        ] {
+            let mut port = StandIn::new(Failure::None);
+            let writes = 1 + further.len();
+            port.further = RefCell::new(further.into_iter().cloned().collect());
+            let change = Change::new(start.clone(), changed.clone());
+            let done = super::apply(&mut port, change).unwrap();
+            assert_eq!((port.writes, port.saves), (writes, 1));
+            assert_eq!(done.change.after, *after);
+            assert_eq!(done.change.original, *original);
+        }
     }
 
     #[test]
     fn a_further_change_that_cannot_be_kept_still_saves_the_one_before() {
-        struct Full(StandIn);
-        impl Port for Full {
-            fn check(&mut self) -> Result<(), String> {
-                self.0.check()
-            }
-            fn read(&self, like: &Report) -> Result<Report, String> {
-                self.0.read(like)
-            }
-            fn keep(&mut self, before: &Report, after: &Report) -> Result<(), String> {
-                if self.0.writes > 0 {
-                    return Err("full".into());
-                }
-                self.0.keep(before, after)
-            }
-            #[expect(clippy::disallowed_methods, reason = "a stand-in")]
-            fn write_and_check(&mut self, settings: &Report) -> Result<(), String> {
-                self.0.write_and_check(settings)
-            }
-            fn written(&self) {
-                self.0.written();
-            }
-            fn next(&self) -> Option<Change> {
-                self.0.next()
-            }
-            #[expect(clippy::disallowed_methods, reason = "a stand-in")]
-            fn save(&mut self) -> Result<(), String> {
-                self.0.save()
-            }
-        }
-        let mut port = Full(StandIn::new(Failure::None));
-        let original = port.0.live.clone();
+        let mut port = StandIn::new(Failure::None);
+        port.full = true;
+        let original = port.live.clone();
         let first = preset(&original, 3000);
-        port.0.further = RefCell::new([preset(&original, 4000)].into());
-        let change = Change {
-            original,
-            after: first.clone(),
-        };
-        assert_eq!(super::apply(&mut port, change), Err("full".into()));
-        assert_eq!((port.0.writes, port.0.saves), (1, 1));
-        assert_eq!(port.0.live, first);
+        port.further = RefCell::new([preset(&original, 4000)].into());
+        let change = Change::new(original.clone(), first.clone());
+        let done = super::apply(&mut port, change).unwrap();
+        assert!(port.stopped.get(), "the save waits as long as always");
+        assert_eq!((port.writes, port.saves), (1, 1));
+        assert_eq!(port.live, first);
+        assert_eq!(
+            (&done.change.original, &done.change.after),
+            (&original, &first)
+        );
+        let refused = done.refused.unwrap();
+        assert!(!refused.contains("Nothing was written"), "{refused}");
     }
 
     #[test]
     fn a_change_is_taken_until_the_save_is_due_and_then_no_more() {
-        let further = Further::default();
         let live = StandIn::new(Failure::None).live;
-        let change = Change {
-            original: live.clone(),
-            after: preset(&live, 3000),
-        };
+        let change = Change::new(live.clone(), preset(&live, 3000));
+        let further = Further::new(true);
         assert!(further.add(change.clone()));
         assert_eq!(further.next(Duration::ZERO), Some(change.clone()));
         assert_eq!(further.next(Duration::ZERO), None);
-        assert!(!further.add(change));
+        assert!(!further.add(change.clone()));
         assert_eq!(further.next(Duration::ZERO), None);
+
+        assert!(!Further::new(false).add(change.clone()), "names");
+        let further = Arc::new(Further::new(true));
+        drop(Closing(Arc::clone(&further)));
+        assert!(!further.add(change), "a write that failed");
     }
 }

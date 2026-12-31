@@ -1,7 +1,7 @@
 mod undo;
 pub(crate) mod write;
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Weak};
@@ -89,6 +89,9 @@ enum Report {
 }
 
 type Answer = (Report, Option<Report>);
+/// With the reason why the last changes were not written.
+type Finished = (Answer, Option<String>);
+type Worker = JoinHandle<Result<Finished, String>>;
 
 impl Report {
     fn bytes(&self) -> &[u8] {
@@ -171,7 +174,7 @@ impl Kind {
         self,
         hid: Arc<Monitor>,
         (folder, target): (PathBuf, Target),
-    ) -> Result<JoinHandle<Result<Answer, String>>, String> {
+    ) -> Result<Worker, String> {
         crate::threads::spawn("QUADRO read", move || {
             let report = match self {
                 Self::Settings => hid.settings().map(Report::Settings).map_err(|error| {
@@ -185,7 +188,7 @@ impl Kind {
             }?;
             let previous = undo::recall(&folder, &target, report.part(), report.bytes())
                 .and_then(|bytes| report.like(&bytes));
-            Ok((report, previous))
+            Ok(((report, previous), None))
         })
         .map_err(|error| crate::threads::problem(&error))
     }
@@ -339,8 +342,15 @@ impl Reader {
 struct Writing {
     change: write::Change,
     further: Arc<write::Further>,
-    /// The client and the number of each request, until its write reads back.
-    asked: VecDeque<(u64, u32)>,
+    client: u64,
+    /// The client has left. Its changes are still written.
+    left: bool,
+    /// The newest change. The next one has to name it.
+    last: u32,
+    /// The newest change that read back.
+    told: Option<u32>,
+    /// The changes that do not read back yet.
+    asked: VecDeque<u32>,
 }
 
 struct Job {
@@ -348,23 +358,84 @@ struct Job {
     writing: Option<Writing>,
     written: Arc<AtomicUsize>,
     kind: Kind,
-    worker: JoinHandle<Result<Answer, String>>,
+    worker: Worker,
+    /// Who reads the other kind of report next.
     waiting: BTreeMap<u64, u32>,
+    /// Who only reads the report this job ends with.
     clients: BTreeMap<u64, u32>,
-    /// Changes that can only start once this job has ended.
+    /// What can only start once this job has ended.
     late: Vec<(u64, Request)>,
     undo: (PathBuf, Target),
 }
 
-pub(crate) fn refusal(request: &Request, problem: String) -> Option<Event> {
-    let (serial, query, kind) = match request {
-        Request::ReadQuadroSettings { serial, query }
-        | Request::ApplyQuadroSettings { serial, query, .. } => (serial, query, Kind::Settings),
-        Request::ReadQuadroNames { serial, query }
-        | Request::ApplyQuadroNames { serial, query, .. } => (serial, query, Kind::Names),
+impl Job {
+    /// The changes that read back since the last time.
+    fn told(&mut self) -> Vec<u32> {
+        let Some(writing) = &mut self.writing else {
+            return Vec::new();
+        };
+        let written = self.written.swap(0, Ordering::Relaxed);
+        let told = writing.asked.drain(..written.min(writing.asked.len()));
+        let told: Vec<_> = told.collect();
+        writing.told = told.last().copied().or(writing.told);
+        told
+    }
+
+    /// The number the next change of this kind has to name.
+    fn last(&self, kind: Kind) -> Option<u32> {
+        let late = self
+            .late
+            .iter()
+            .rev()
+            .filter_map(|(_, request)| asked(request));
+        late.filter(|asked| asked.kind == kind && asked.read.is_some())
+            .map(|asked| asked.query)
+            .next()
+            .or_else(|| {
+                let writing = self.writing.as_ref().filter(|_| self.kind == kind)?;
+                Some(writing.last)
+            })
+    }
+}
+
+struct Asked<'a> {
+    serial: &'a String,
+    query: u32,
+    kind: Kind,
+    /// The read a change was made on.
+    read: Option<u32>,
+}
+
+fn asked(request: &Request) -> Option<Asked<'_>> {
+    let (serial, query, kind, read) = match request {
+        Request::ReadQuadroSettings { serial, query } => (serial, query, Kind::Settings, None),
+        Request::ReadQuadroNames { serial, query } => (serial, query, Kind::Names, None),
+        Request::ApplyQuadroSettings {
+            serial,
+            query,
+            read,
+            ..
+        } => (serial, query, Kind::Settings, Some(*read)),
+        Request::ApplyQuadroNames {
+            serial,
+            query,
+            read,
+            ..
+        } => (serial, query, Kind::Names, Some(*read)),
         _ => return None,
     };
-    Some(kind.reply(serial, *query, Err(problem), None))
+    Some(Asked {
+        serial,
+        query: *query,
+        kind,
+        read,
+    })
+}
+
+pub(crate) fn refusal(request: &Request, problem: String) -> Option<Event> {
+    let asked = asked(request)?;
+    let kind = asked.kind;
+    Some(kind.reply(asked.serial, asked.query, Err(problem), None))
 }
 
 #[derive(Default)]
@@ -372,6 +443,8 @@ pub(crate) struct Watch {
     readers: BTreeMap<String, Reader>,
     listed: Vec<String>,
     jobs: BTreeMap<String, Job>,
+    /// Clients that left while a change of theirs had not started yet.
+    left: BTreeSet<u64>,
 }
 
 impl Watch {
@@ -486,23 +559,12 @@ impl Watch {
         client: u64,
         folder: &Path,
     ) -> Result<(), String> {
-        let (serial, query, kind, read) = match request {
-            Request::ReadQuadroSettings { serial, query } => (serial, *query, Kind::Settings, None),
-            Request::ReadQuadroNames { serial, query } => (serial, *query, Kind::Names, None),
-            Request::ApplyQuadroSettings {
-                serial,
-                query,
-                read,
-                ..
-            } => (serial, *query, Kind::Settings, Some(*read)),
-            Request::ApplyQuadroNames {
-                serial,
-                query,
-                read,
-                ..
-            } => (serial, *query, Kind::Names, Some(*read)),
-            _ => return Err(write::changed()),
-        };
+        let Asked {
+            serial,
+            query,
+            kind,
+            read,
+        } = asked(request).ok_or_else(write::changed)?;
         let Some(reader) = self
             .readers
             .get_mut(serial)
@@ -521,23 +583,27 @@ impl Watch {
             if !job.connection.ptr_eq(&connection) {
                 return busy();
             }
+            let writer = job.writing.as_ref().map(|writing| writing.client);
             if let Some(read) = read {
-                match &mut job.writing {
-                    Some(writing) if job.kind == kind => {
-                        if job.clients.get(&client) != Some(&read) {
-                            return busy();
-                        }
-                        let now = &writing.change;
-                        let next = now.then(now.after.edit(request, Some(&now.original))?);
-                        if writing.further.add(next.clone()) {
-                            writing.change = next;
-                            writing.asked.push_back((client, query));
-                            job.clients.insert(client, query);
-                            return Ok(());
-                        }
-                    }
-                    _ => {}
+                let known = job.last(kind).is_none_or(|last| last == read);
+                if writer.is_some_and(|writer| writer != client) || !known {
+                    return busy();
                 }
+                if let Some(writing) = &mut job.writing
+                    && job.kind == kind
+                    && writing.last == read
+                {
+                    let now = &writing.change;
+                    let next = now.then(now.after.edit(request, Some(&now.original))?);
+                    if writing.further.add(next.clone()) {
+                        writing.change = next;
+                        writing.last = query;
+                        writing.asked.push_back(query);
+                        return Ok(());
+                    }
+                }
+            }
+            if read.is_some() || writer == Some(client) {
                 job.late.push((client, request.clone()));
                 return Ok(());
             }
@@ -564,28 +630,33 @@ impl Watch {
             let connection = connection.clone();
             let folder = folder.to_owned();
             let written = Arc::clone(&written);
-            let change = write::Change {
-                original: before,
-                after,
-            };
-            let further = Arc::<write::Further>::default();
+            let change = write::Change::new(before, after);
+            let further = Arc::new(write::Further::new(kind == Kind::Settings));
             writing = Some(Writing {
                 change: change.clone(),
                 further: Arc::clone(&further),
-                asked: VecDeque::from([(client, query)]),
+                client,
+                left: false,
+                last: query,
+                told: None,
+                asked: VecDeque::from([query]),
             });
             reader.reviews.clear(&kind);
             crate::threads::spawn("QUADRO write", move || {
                 write::run(
                     found, expected, connection, folder, written, further, change,
                 )
-                .map(|done| (done.after, Some(done.original)))
+                .map(|done| {
+                    let change = done.change;
+                    ((change.after, Some(change.original)), done.refused)
+                })
             })
             .map_err(|error| crate::threads::problem(&error))?
         } else {
             reader.reviews.take(client, kind);
             kind.read(reader.hid.clone().ok_or_else(write::changed)?, undo.clone())?
         };
+        let clients = writing.is_none().then_some((client, query));
         self.jobs.insert(
             serial.to_owned(),
             Job {
@@ -595,7 +666,7 @@ impl Watch {
                 kind,
                 waiting: BTreeMap::new(),
                 worker,
-                clients: BTreeMap::from([(client, query)]),
+                clients: clients.into_iter().collect(),
                 late: Vec::new(),
                 undo,
             },
@@ -604,23 +675,41 @@ impl Watch {
     }
 
     pub fn left(&mut self, client: u64) {
+        let mut waits = false;
         for job in self.jobs.values_mut() {
             job.clients.remove(&client);
             job.waiting.remove(&client);
-            job.late.retain(|(waiting, _)| *waiting != client);
+            if let Some(writing) = &mut job.writing {
+                writing.left |= writing.client == client;
+            }
+            job.late.retain(|(waiting, request)| {
+                let own = *waiting == client;
+                let change = asked(request).is_some_and(|asked| asked.read.is_some());
+                waits |= own && change;
+                !own || change
+            });
+        }
+        if waits {
+            self.left.insert(client);
+            return;
         }
         for reader in self.readers.values_mut() {
             reader.reviews.left(client);
         }
     }
 
-    pub fn finish(&mut self) {
-        for job in std::mem::take(&mut self.jobs)
-            .into_values()
-            .filter(|j| j.writing.is_some())
+    /// Every change that was taken is still written before the service ends.
+    pub fn finish(&mut self) -> Vec<(u64, Event)> {
+        let mut answers = Vec::new();
+        while self
+            .jobs
+            .values()
+            .any(|job| job.writing.is_some() || !job.late.is_empty())
         {
-            let _ = job.worker.join();
+            std::thread::sleep(Duration::from_millis(20));
+            answers.append(&mut self.settings_answers());
         }
+        answers
     }
 
     pub fn settings_answers(&mut self) -> Vec<(u64, Event)> {
@@ -628,30 +717,27 @@ impl Watch {
         let mut queued = Vec::new();
         let mut late = Vec::new();
         for (serial, job) in &mut self.jobs {
-            let Some(writing) = &mut job.writing else {
+            let told = job.told();
+            let Some(writing) = job.writing.as_ref().filter(|writing| !writing.left) else {
                 continue;
             };
-            let written = job.written.swap(0, Ordering::Relaxed);
-            let told = writing.asked.drain(..written.min(writing.asked.len()));
             if job.kind != Kind::Settings || job.connection.strong_count() == 0 {
                 continue;
             }
-            let clients = &job.clients;
-            answers.extend(told.filter(|(client, _)| clients.contains_key(client)).map(
-                |(client, query)| {
-                    let serial = serial.clone();
-                    (
-                        client,
-                        Event::QuadroWritten {
-                            serial,
-                            query,
-                            more: true,
-                        },
-                    )
-                },
-            ));
+            answers.extend(told.into_iter().map(|query| {
+                let serial = serial.clone();
+                (
+                    writing.client,
+                    Event::QuadroWritten {
+                        serial,
+                        query,
+                        more: true,
+                    },
+                )
+            }));
         }
-        for (serial, job) in self.jobs.extract_if(.., |_, job| job.worker.is_finished()) {
+        for (serial, mut job) in self.jobs.extract_if(.., |_, job| job.worker.is_finished()) {
+            job.told();
             let failed = || {
                 if job.writing.is_some() {
                     write::uncertain()
@@ -669,22 +755,48 @@ impl Watch {
             };
             let report = result
                 .as_ref()
-                .map(|(s, _)| hex::encode(s.bytes()))
+                .map(|((s, _), _)| hex::encode(s.bytes()))
                 .map_err(Clone::clone);
             let previous = result
                 .as_ref()
                 .ok()
-                .and_then(|(_, p)| p.as_ref())
+                .and_then(|((_, p), _)| p.as_ref())
                 .map(|p| hex::encode(p.bytes()));
-            if job.writing.is_some() && job.clients.is_empty() {
-                let answer = job.kind.reply(&serial, 0, report.clone(), None);
-                answers.push((NOBODY, answer));
+            let mut refused = Vec::new();
+            if let Some(writing) = job.writing {
+                let to = if writing.left { NOBODY } else { writing.client };
+                let problem = match &result {
+                    Ok((_, problem)) => problem.clone().unwrap_or_else(write::changed),
+                    Err(problem) => problem.clone(),
+                };
+                let no_report = Err(problem);
+                refused.extend(writing.asked.into_iter().map(|query| {
+                    let answer = job.kind.reply(&serial, query, no_report.clone(), None);
+                    (to, answer)
+                }));
+                if let Some(query) = writing.told {
+                    let previous = previous.clone();
+                    let answer = job.kind.reply(&serial, query, report.clone(), previous);
+                    answers.push((to, answer));
+                    if let (Some(reader), Ok((data, _))) = (&mut reader, &result)
+                        && (!writing.left || self.left.contains(&writing.client))
+                    {
+                        let data = data.clone();
+                        reader
+                            .reviews
+                            .remember(writing.client, job.kind, query, data);
+                    }
+                }
+                if writing.left {
+                    refused.truncate(1);
+                }
             }
+            answers.append(&mut refused);
             for (client, query) in job.clients {
-                if let (Some(reader), Ok((data, kept))) = (&mut reader, &result) {
+                if let (Some(reader), Ok((data, _))) = (&mut reader, &result) {
                     reader
                         .reviews
-                        .remember(client, job.kind, query, (data.clone(), kept.clone()));
+                        .remember(client, job.kind, query, data.clone());
                 }
                 answers.push((
                     client,
@@ -737,6 +849,15 @@ impl Watch {
             {
                 answers.push((client, answer));
             }
+        }
+        let left = std::mem::take(&mut self.left);
+        for (client, _) in &mut answers {
+            if left.contains(client) {
+                *client = NOBODY;
+            }
+        }
+        for client in left {
+            self.left(client);
         }
         answers
     }
@@ -794,21 +915,162 @@ mod tests {
         settings
     }
 
-    fn writing(asked: &[(u64, u32)]) -> Writing {
-        let original = settings();
-        Writing {
-            change: write::Change {
-                after: Report::Settings(preset(&original, 3000)),
-                original: Report::Settings(original),
-            },
-            further: Arc::default(),
-            asked: asked.iter().copied().collect(),
+    /// A write by client 1 with number 7 that ends when the test says so.
+    struct Running {
+        watch: Watch,
+        folder: tempfile::TempDir,
+        written: Arc<AtomicUsize>,
+        further: Arc<write::Further>,
+        finish: std::sync::mpsc::Sender<Result<Finished, String>>,
+    }
+
+    const SERIAL: &str = "00001-00002";
+
+    impl Running {
+        fn new() -> Self {
+            let folder = tempfile::tempdir().unwrap();
+            let path = folder.path().join("hidraw");
+            File::create(&path).unwrap();
+            let nodes = [Found {
+                product_id: USB_PRODUCT_ID,
+                name: String::new(),
+                serial: SERIAL.to_owned(),
+                driver: String::new(),
+                node: Some(path),
+                hid: PathBuf::new(),
+                usb_interface: String::new(),
+            }];
+            let mut watch = Watch::default();
+            watch.look(&nodes, true);
+            let reader = watch.readers.get_mut(SERIAL).unwrap();
+            reader.status = Some(Status::default());
+            reader.last = Instant::now();
+            let written = Arc::<AtomicUsize>::default();
+            let further = Arc::new(write::Further::new(true));
+            let (finish, finished) = std::sync::mpsc::channel();
+            let start = settings();
+            let after = Report::Settings(preset(&start, 3000));
+            let job = Job {
+                connection: reader.reviews.connection(),
+                writing: Some(Writing {
+                    change: write::Change::new(Report::Settings(start), after),
+                    further: Arc::clone(&further),
+                    client: 1,
+                    left: false,
+                    last: 7,
+                    told: None,
+                    asked: VecDeque::from([7]),
+                }),
+                written: Arc::clone(&written),
+                kind: Kind::Settings,
+                worker: crate::threads::spawn("coldplate-test", move || finished.recv().unwrap())
+                    .unwrap(),
+                waiting: BTreeMap::new(),
+                clients: BTreeMap::new(),
+                late: Vec::new(),
+                undo: (
+                    folder.path().into(),
+                    Target::from_status(&Status::default()),
+                ),
+            };
+            watch.jobs.insert(SERIAL.to_owned(), job);
+            Self {
+                watch,
+                folder,
+                written,
+                further,
+                finish,
+            }
         }
+
+        fn ask(&mut self, client: u64, request: &Request) -> Result<(), String> {
+            self.watch.settings(request, client, self.folder.path())
+        }
+
+        fn write(&mut self, writes: usize) -> Vec<(u64, Event)> {
+            self.written.fetch_add(writes, Ordering::Relaxed);
+            self.watch.settings_answers()
+        }
+
+        fn end(&mut self, result: Result<Finished, String>) -> Vec<(u64, Event)> {
+            self.finish.send(result).unwrap();
+            while !self.watch.jobs[SERIAL].worker.is_finished() {
+                std::thread::yield_now();
+            }
+            self.watch.settings_answers()
+        }
+
+        fn saved(&self, power: i32, refused: Option<&str>) -> Finished {
+            let after = Report::Settings(preset(&settings(), power));
+            let before = Some(Report::Settings(settings()));
+            ((after, before), refused.map(str::to_owned))
+        }
+
+        fn remember_names(&mut self, client: u64, query: u32) {
+            let reader = self.watch.readers.get_mut(SERIAL).unwrap();
+            reader
+                .reviews
+                .remember(client, Kind::Names, query, (names(), None));
+        }
+    }
+
+    fn names() -> Report {
+        use coldplate_proto::quadro::{NAMES_REPORT_ID, NAMES_REPORT_LEN};
+        let mut bytes = [0; NAMES_REPORT_LEN];
+        bytes[0] = NAMES_REPORT_ID;
+        bytes[2] = 3;
+        coldplate_proto::checksum::seal_report(&mut bytes);
+        Report::Names(Names::from_report(&bytes).unwrap())
+    }
+
+    fn name(read: u32, query: u32, name: &str) -> Request {
+        Request::ApplyQuadroNames {
+            serial: SERIAL.into(),
+            read,
+            query,
+            changes: vec![coldplate_ipc::quadro::NameChange {
+                slot: "fan1".into(),
+                name: name.into(),
+            }],
+        }
+    }
+
+    fn read(query: u32) -> Request {
+        Request::ReadQuadroSettings {
+            serial: SERIAL.into(),
+            query,
+        }
+    }
+
+    /// Client, number and either the reason of a refusal or "written" or "saved".
+    fn told(answers: &[(u64, Event)]) -> Vec<(u64, u32, String)> {
+        let told = |event: &Event| match event {
+            Event::QuadroWritten { query, .. } => (*query, "written".to_owned()),
+            Event::QuadroSettings { query, report, .. }
+            | Event::QuadroNames { query, report, .. } => {
+                let result = report.as_ref().map(|_| "saved".to_owned());
+                (*query, result.unwrap_or_else(Clone::clone))
+            }
+            other => panic!("{other:?}"),
+        };
+        let all = answers.iter().map(|(client, event)| {
+            let (query, result) = told(event);
+            (*client, query, result)
+        });
+        all.collect()
+    }
+
+    fn told_as(answers: &[(u64, Event)], expected: &[(u64, u32, &str)]) {
+        let expected: Vec<_> = expected
+            .iter()
+            .map(|(client, query, result)| (*client, *query, (*result).to_owned()))
+            .collect();
+        assert_eq!(told(answers), expected);
     }
 
     fn power(read: u32, query: u32, value: i32) -> Request {
         Request::ApplyQuadroSettings {
-            serial: "00001-00002".into(),
+            serial: SERIAL.into(),
             read,
             query,
             changes: vec![coldplate_ipc::SettingChange {
@@ -822,94 +1084,123 @@ mod tests {
 
     #[test]
     fn a_window_changes_more_before_the_save_and_a_later_change_waits_for_it() {
-        let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join("hidraw");
-        File::create(&path).unwrap();
-        let serial = "00001-00002";
-        let nodes = [Found {
-            product_id: USB_PRODUCT_ID,
-            name: String::new(),
-            serial: serial.to_owned(),
-            driver: String::new(),
-            node: Some(path),
-            hid: PathBuf::new(),
-            usb_interface: String::new(),
-        }];
-        let mut watch = Watch::default();
-        watch.look(&nodes, true);
-        let reader = watch.readers.get_mut(serial).unwrap();
-        reader.status = Some(Status::default());
-        reader.last = Instant::now();
-        let written = Arc::<AtomicUsize>::default();
-        let (finish, finished) = std::sync::mpsc::channel::<Answer>();
-        let writing = writing(&[(1, 7)]);
-        let further = Arc::clone(&writing.further);
-        let job = Job {
-            connection: reader.reviews.connection(),
-            writing: Some(writing),
-            written: Arc::clone(&written),
-            kind: Kind::Settings,
-            worker: crate::threads::spawn("coldplate-test", move || Ok(finished.recv().unwrap()))
-                .unwrap(),
-            waiting: BTreeMap::new(),
-            clients: BTreeMap::from([(1, 7)]),
-            late: Vec::new(),
-            undo: (
-                folder.path().into(),
-                Target::from_status(&Status::default()),
-            ),
-        };
-        watch.jobs.insert(serial.to_owned(), job);
-        written.fetch_add(1, Ordering::Relaxed);
-        assert_eq!(watch.settings_answers().len(), 1);
-
-        assert!(
-            watch
-                .settings(&power(7, 8, 4000), 2, folder.path())
-                .is_err()
-        );
-        assert!(
-            watch
-                .settings(&power(6, 8, 4000), 1, folder.path())
-                .is_err()
-        );
-        assert!(
-            watch
-                .settings(&power(7, 8, 10_001), 1, folder.path())
-                .is_err()
-        );
-        assert!(watch.settings(&power(7, 8, 4000), 1, folder.path()).is_ok());
-        assert!(watch.settings_answers().is_empty(), "not written yet");
-        let next = further.next(Duration::ZERO).unwrap();
+        let mut run = Running::new();
+        told_as(&run.write(1), &[(1, 7, "written")]);
+        assert!(run.ask(2, &power(7, 8, 4000)).is_err(), "another client");
+        assert!(run.ask(1, &power(6, 8, 4000)).is_err(), "an old read");
+        assert!(run.ask(1, &power(7, 8, 10_001)).is_err());
+        assert!(run.ask(1, &power(7, 8, 4000)).is_ok());
+        assert!(run.watch.settings_answers().is_empty(), "not written yet");
+        let next = run.further.next(Duration::ZERO).unwrap();
         assert_eq!(next.original, Report::Settings(settings()));
         assert_eq!(next.after, Report::Settings(preset(&settings(), 4000)));
-        written.fetch_add(1, Ordering::Relaxed);
-        let told = Event::QuadroWritten {
-            serial: serial.to_owned(),
-            query: 8,
-            more: true,
-        };
-        assert_eq!(watch.settings_answers(), [(1, told)]);
+        told_as(&run.write(1), &[(1, 8, "written")]);
 
-        assert_eq!(further.next(Duration::ZERO), None, "the save is due");
-        assert!(watch.settings(&power(8, 9, 5000), 1, folder.path()).is_ok());
-        assert_eq!(watch.jobs[serial].late.len(), 1);
-        finish.send((next.after, Some(next.original))).unwrap();
-        while !watch.jobs[serial].worker.is_finished() {
-            std::thread::yield_now();
-        }
-        let answers = watch.settings_answers();
-        let previous = Some(hex::encode(settings().as_report()));
-        assert!(matches!(
-            &answers[..],
-            [(1, Event::QuadroSettings { query: 8, report: Ok(_), previous: kept, .. })]
-                if *kept == previous
-        ));
-        let job = &watch.jobs[serial];
-        assert_eq!(job.clients, BTreeMap::from([(1, 9)]));
-        let change = &job.writing.as_ref().unwrap().change;
+        assert_eq!(run.further.next(Duration::ZERO), None, "the save is due");
+        assert!(run.ask(1, &power(8, 9, 5000)).is_ok());
+        assert!(run.ask(1, &power(8, 10, 5000)).is_err(), "not the newest");
+        assert_eq!(run.watch.jobs[SERIAL].late.len(), 1);
+        let saved = run.saved(4000, None);
+        let answers = run.end(Ok(saved));
+        told_as(&answers, &[(1, 8, "saved")]);
+        let start = Some(hex::encode(settings().as_report()));
+        assert!(
+            matches!(&answers[0].1, Event::QuadroSettings { previous, .. } if *previous == start)
+        );
+        let writing = run.watch.jobs[SERIAL].writing.as_ref().unwrap();
+        assert_eq!((writing.client, writing.last), (1, 9));
+        let change = &writing.change;
         assert_eq!(change.original, Report::Settings(preset(&settings(), 4000)));
         assert_eq!(change.after, Report::Settings(preset(&settings(), 5000)));
+    }
+
+    #[test]
+    fn who_reads_during_a_write_gets_the_result_but_never_its_place() {
+        let mut run = Running::new();
+        run.write(1);
+        assert!(run.ask(2, &read(20)).is_ok());
+        assert!(run.ask(2, &power(20, 21, 4000)).is_err());
+        run.remember_names(2, 22);
+        assert!(
+            run.ask(2, &name(22, 23, "Rear")).is_err(),
+            "busy, not later"
+        );
+        assert!(run.ask(1, &read(8)).is_ok());
+        assert!(run.ask(1, &power(7, 9, 4000)).is_ok(), "the writer goes on");
+        run.write(1);
+        let saved = run.saved(4000, None);
+        let expected = [(1, 9, "saved"), (2, 20, "saved")];
+        told_as(&run.end(Ok(saved)), &expected);
+        let job = &run.watch.jobs[SERIAL];
+        assert!(job.writing.is_none(), "read again after the save");
+        assert_eq!(job.clients, BTreeMap::from([(1, 8)]));
+    }
+
+    #[test]
+    fn names_wait_for_the_settings_and_one_name_for_the_other() {
+        let mut run = Running::new();
+        run.write(1);
+        run.remember_names(1, 5);
+        assert!(run.ask(1, &name(5, 8, "Front")).is_ok());
+        assert!(run.ask(1, &name(5, 9, "Rear")).is_err(), "not the newest");
+        assert!(run.ask(1, &name(8, 9, "Rear")).is_ok());
+        assert!(run.ask(1, &power(7, 10, 4000)).is_ok(), "settings go on");
+        run.write(1);
+        let saved = run.saved(4000, None);
+        told_as(&run.end(Ok(saved)), &[(1, 10, "saved")]);
+        let job = &run.watch.jobs[SERIAL];
+        assert!(job.kind == Kind::Names);
+        assert_eq!(job.writing.as_ref().unwrap().asked, [8]);
+        assert_eq!(job.late.len(), 1, "the second name has not been written");
+        let answers = told(&run.watch.finish());
+        let numbers: Vec<_> = answers.iter().map(|answer| (answer.0, answer.1)).collect();
+        assert_eq!(numbers, [(1, 8), (1, 9)], "both are answered at the end");
+    }
+
+    #[test]
+    fn every_change_that_was_not_written_is_answered() {
+        let more = |run: &mut Running| {
+            run.write(1);
+            assert!(run.ask(1, &power(7, 8, 4000)).is_ok());
+            assert!(run.ask(1, &power(8, 9, 5000)).is_ok());
+        };
+        let mut run = Running::new();
+        more(&mut run);
+        let saved = run.saved(3000, Some("full"));
+        let expected = [(1, 7, "saved"), (1, 8, "full"), (1, 9, "full")];
+        told_as(&run.end(Ok(saved)), &expected);
+
+        let mut run = Running::new();
+        more(&mut run);
+        let expected = [(1, 7, "gone"), (1, 8, "gone"), (1, 9, "gone")];
+        told_as(&run.end(Err("gone".into())), &expected);
+
+        let mut run = Running::new();
+        more(&mut run);
+        run.watch.invalidate();
+        let uncertain = write::uncertain();
+        let expected = [7, 8, 9].map(|query| (1, query, &*uncertain));
+        let saved = run.saved(5000, None);
+        told_as(&run.end(Ok(saved)), &expected);
+    }
+
+    #[test]
+    fn what_a_closed_window_changed_last_is_still_written() {
+        let mut run = Running::new();
+        run.write(1);
+        run.remember_names(1, 5);
+        assert!(run.ask(1, &name(5, 8, "Front")).is_ok());
+        assert!(run.ask(1, &read(9)).is_ok());
+        run.watch.left(1);
+        let saved = run.saved(3000, None);
+        told_as(&run.end(Ok(saved)), &[(NOBODY, 7, "saved")]);
+        let writing = run.watch.jobs[SERIAL].writing.as_ref().unwrap();
+        assert!(writing.left);
+        assert_eq!(writing.asked, [8]);
+        let answers = told(&run.watch.finish());
+        assert_eq!(answers.len(), 1);
+        assert_eq!((answers[0].0, answers[0].1), (NOBODY, 8), "for the log");
+        assert!(run.watch.left.is_empty());
     }
 
     #[test]
@@ -949,135 +1240,45 @@ mod tests {
     fn a_closed_window_leaves_the_quadro_write_running_until_it_is_unplugged_or_the_computer_sleeps()
      {
         for end in ["finished", "unplugged", "asleep"] {
-            let folder = tempfile::tempdir().unwrap();
-            let path = folder.path().join("hidraw");
-            File::create(&path).unwrap();
-            let serial = "00001-00002";
-            let nodes = [Found {
-                product_id: USB_PRODUCT_ID,
-                name: String::new(),
-                serial: serial.to_owned(),
-                driver: String::new(),
-                node: Some(path),
-                hid: PathBuf::new(),
-                usb_interface: String::new(),
-            }];
-            let mut watch = Watch::default();
-            watch.look(&nodes, true);
-            let reader = watch.readers.get_mut(serial).unwrap();
-            reader.last = Instant::now();
-            let connection = reader.reviews.connection();
-            let target = Target::from_status(&Status::default());
-            let (finish, finished) = std::sync::mpsc::channel();
-            let job = Job {
-                connection: connection.clone(),
-                writing: Some(writing(&[(1, 7)])),
-                written: Arc::default(),
-                kind: Kind::Settings,
-                worker: crate::threads::spawn("coldplate-test", move || {
-                    finished.recv().unwrap();
-                    Err("failed".to_owned())
-                })
-                .unwrap(),
-                waiting: BTreeMap::new(),
-                clients: BTreeMap::from([(1, 7)]),
-                late: Vec::new(),
-                undo: (folder.path().into(), target),
-            };
-            watch.jobs.insert(serial.to_owned(), job);
-            watch.left(1);
+            let mut run = Running::new();
+            let connection = run.watch.jobs[SERIAL].connection.clone();
+            run.watch.left(1);
             assert_eq!(connection.strong_count(), 1);
             let expected = match end {
                 "unplugged" => {
-                    watch.look(&[], true);
+                    run.watch.look(&[], true);
                     write::uncertain()
                 }
                 "asleep" => {
-                    watch.invalidate();
+                    run.watch.invalidate();
                     write::uncertain()
                 }
                 _ => "failed".to_owned(),
             };
             assert_eq!(connection.strong_count(), usize::from(end == "finished"));
-            finish.send(()).unwrap();
-            while !watch.jobs[serial].worker.is_finished() {
-                std::thread::yield_now();
-            }
-            let answers = watch.settings_answers();
-            assert_eq!(answers.len(), 1);
-            assert_eq!(answers[0].0, NOBODY);
-            assert_eq!(crate::reviews::failure(&answers[0].1), Some(&*expected));
+            let answers = run.end(Err("failed".into()));
+            told_as(&answers, &[(NOBODY, 7, &*expected)]);
         }
     }
 
     #[test]
     fn a_checked_write_is_told_once_and_keeps_the_quadro_busy_until_the_save_is_answered() {
         for unplugged in [false, true] {
-            let folder = tempfile::tempdir().unwrap();
-            let path = folder.path().join("hidraw");
-            File::create(&path).unwrap();
-            let serial = "00001-00002";
-            let nodes = [Found {
-                product_id: USB_PRODUCT_ID,
-                name: String::new(),
-                serial: serial.to_owned(),
-                driver: String::new(),
-                node: Some(path),
-                hid: PathBuf::new(),
-                usb_interface: String::new(),
-            }];
-            let mut watch = Watch::default();
-            watch.look(&nodes, true);
-            let reader = watch.readers.get_mut(serial).unwrap();
-            reader.status = Some(Status::default());
-            reader.last = Instant::now();
-            let written = Arc::<AtomicUsize>::default();
-            let (finish, finished) = std::sync::mpsc::channel();
-            let job = Job {
-                connection: reader.reviews.connection(),
-                writing: Some(writing(&[(1, 7)])),
-                written: Arc::clone(&written),
-                kind: Kind::Settings,
-                worker: crate::threads::spawn("coldplate-test", move || {
-                    finished.recv().unwrap();
-                    Err("failed".to_owned())
-                })
-                .unwrap(),
-                waiting: BTreeMap::new(),
-                clients: BTreeMap::from([(1, 7)]),
-                late: Vec::new(),
-                undo: (
-                    folder.path().into(),
-                    Target::from_status(&Status::default()),
-                ),
-            };
-            watch.jobs.insert(serial.to_owned(), job);
-            assert!(watch.settings_answers().is_empty());
-            written.fetch_add(1, Ordering::Relaxed);
+            let mut run = Running::new();
+            assert!(run.watch.settings_answers().is_empty());
             if unplugged {
-                watch.look(&[], true);
-                assert!(watch.settings_answers().is_empty());
+                run.watch.look(&[], true);
+                assert!(run.write(1).is_empty());
             } else {
-                let told = Event::QuadroWritten {
-                    serial: serial.to_owned(),
-                    query: 7,
-                    more: true,
-                };
-                assert_eq!(watch.settings_answers(), [(1, told)]);
-                assert!(watch.settings_answers().is_empty());
-                let read = Request::ReadQuadroSettings {
-                    serial: serial.to_owned(),
-                    query: 8,
-                };
-                assert!(watch.settings(&read, 1, folder.path()).is_ok());
+                told_as(&run.write(1), &[(1, 7, "written")]);
+                assert!(run.watch.settings_answers().is_empty());
+                assert!(run.ask(2, &read(8)).is_ok());
             }
-            finish.send(()).unwrap();
-            while !watch.jobs[serial].worker.is_finished() {
-                std::thread::yield_now();
+            let answers = run.end(Err("failed".into()));
+            assert_eq!(answers.len(), if unplugged { 1 } else { 2 });
+            for (_, answer) in &answers {
+                assert!(crate::reviews::failure(answer).is_some());
             }
-            let answers = watch.settings_answers();
-            assert_eq!(answers.len(), 1);
-            assert!(crate::reviews::failure(&answers[0].1).is_some());
         }
     }
 }
