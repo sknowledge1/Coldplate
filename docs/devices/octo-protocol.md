@@ -454,10 +454,10 @@ Presets (input, output, scale):
 Coldplate clamps linked values and immediately neutralises missing ones.
 Linked scale 20.8% means 0.208.
 
-**A normal stop sends one unconfirmed packet** raising linked fan offsets below
-0 to 0 and scales below 1 to 1, except input offsets that speed up fans running
-on falling curves. The rest, and after a crash all, stays until replaced.
-Restarts showed neutral values. Power loss is untested.
+**A normal stop sends at most one unconfirmed packet** raising linked fan
+offsets below 0 to 0 and scales below 1 to 1, except input offsets of fans
+running on purely falling curves. The rest, and after a crash all, stays until
+replaced. Restarts showed neutral values. Power loss is untested.
 
 ### Boost and alarms
 

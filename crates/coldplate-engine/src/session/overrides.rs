@@ -347,7 +347,7 @@ impl Session {
             Ok(()) if outputs.is_empty() => {}
             // i18n: a line of the event log; {0} lists output numbers such as "2, 5"
             Ok(()) => self.events.note(&trf(
-                "Sent a release of linked overrides that lowered outputs: {0}",
+                "Sent a release of linked overrides for outputs: {0}",
                 &[&outputs.join(", ")],
             )),
             Err(error) if outputs.is_empty() => {

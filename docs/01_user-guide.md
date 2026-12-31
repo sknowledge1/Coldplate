@@ -71,10 +71,10 @@ log lacks a crash, try `journalctl --user -u 'coldplated*'`.
 
 | Event | What to expect |
 |---|---|
-| Service stops | Device curves continue. OCTO software sensors expire after 15 s, then fallback power applies. A normal stop returns linked offsets below 0 (except input offsets on falling curves) and scales below 1 to neutral. Other overrides stay, after a crash all. |
+| Service stops | Device curves continue. OCTO software sensors expire after 15 s, then fallback power applies. A normal stop returns linked offsets below 0 and scales below 1 to neutral, except input offsets of fans running on purely falling curves. On other falling curves or targets this can slow a pump. Other overrides stay, after a crash all. |
 | Crash or hang | Check cooling. The service restarts within seconds, after a hang in 90 s. After five failures in five minutes it stays off until you choose **Start**. Without systemd only an open window restarts it, unless it crashed within a minute of that start. No restart in safe mode. |
 | Power loss | An OCTO can start with old settings. |
-| Safe mode | Monitoring, automation and audio analysis stay off across starts. Check fallback power, then switch each on again. Ending safe mode alone leaves them off. |
+| Safe mode | Monitoring, automation and audio analysis stay off across starts. Check fallback power, then switch each on again. |
 
 ### What a hardware monitor switch stops
 
@@ -122,7 +122,7 @@ starts is fine. Use one account. The service, and others in your account, keep
 running after logout. Opening programs and sharing an X11 screen may fail.
 
 Turn it off with **Remove Startup** before you change packages or move the
-AppImage, then restart. Turn login start back on if you want it. After
+AppImage, then restart. After
 interrupted setup, turn it off and try again.
 
 **By hand**, set up the [unit](#the-systemd-unit) and group access:
