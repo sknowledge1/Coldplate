@@ -65,6 +65,11 @@ impl<T, K: Ord> Reviews<T, K> {
         self.clients.remove(&(client, kind))
     }
 
+    pub fn shown(&self, client: u64, kind: K, read: u32) -> Option<&T> {
+        let (query, snapshot) = self.clients.get(&(client, kind))?;
+        (*query == read).then_some(snapshot)
+    }
+
     pub fn approved(&mut self, client: u64, kind: K, read: u32) -> Option<(u32, T)> {
         self.take(client, kind).filter(|(query, _)| *query == read)
     }
