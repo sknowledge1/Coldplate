@@ -444,7 +444,7 @@ preset          = min(100%, preset + input offset + output offset) × scale
 
 Apply limits as for the underlying mode. Preset offsets act as percentage
 points. The cap before the scale was measured on presets, **assumed** for
-curves and targets. Input offsets −10..15 K fitted a curve.
+curves and targets. Input offsets −10..15 K fitted a water-probe curve.
 Presets (input, output, scale):
 
 - 30% with 0, 10, 2 gave 80%
@@ -457,7 +457,7 @@ Linked scale 20.8% means 0.208.
 **A normal stop sends one unconfirmed packet** that raises linked fan output
 offsets below 0 to 0 and linked scales below 1 to 1. Everything else, and all
 overrides after a crash, stay until replaced. All restarts showed neutral
-values. Power loss during an override is untested.
+values. Power loss during overrides is untested.
 
 ### Boost and alarms
 

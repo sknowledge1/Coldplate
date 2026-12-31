@@ -28,13 +28,13 @@ Windows software. Matching it is in progress for every device beyond detection:
 
 | Part | On a real OCTO 1021 unless stated |
 |---|---|
-| Output 8 | A spare fan ran at several presets and on a curve fed by software sensor 16. Start boost, speed, current and the no-speed flag were checked. Main at #883, without a fan: reported power followed a water curve, limits and fallback, and two device profiles were saved and loaded. Everything was restored byte for byte. |
-| Software sensors | Main at #883 sent sensors 1 and 9 every [unit](docs/devices/octo-protocol.md#software-sensors-selector-0x04) it uses, and the OCTO reported them correctly. |
+| Output 8 | A spare fan ran at several presets and on a curve fed by software sensor 16. Start boost, speed, current and the no-speed flag were checked. Main at #883, no fan: reported power followed a water curve, limits and fallback, and two device profiles were saved and loaded. Settings and names were restored byte for byte. |
+| Software sensors | Main at #883 sent sensors 1 and 9 every [unit](docs/devices/octo-protocol.md#software-sensors-selector-0x04) it uses. All were reported correctly. |
 | Controller override | On output 8 without a fan, offsets and scales gave the expected reported power. Values out of range were refused. A normal stop released linked parts. Simulated only: profile changes, holding temperatures, Home Assistant wakes. |
 | Names, copies and saves | The service renamed output 8 and put it back, with a copy before each of four writes. Failures and lost devices: simulated only. Open: whether a restart keeps the device file open and reads before a save fit the 5 s sleep delay. |
 | Flow | No meter was connected. The scale agrees with the Windows software on 1019 and 1021, not on 1020, where it follows another project's recording. Scales and 1020's alarm limit unit need a check. |
 | The window | Simulated only: fan power, offsets, flow correction, profiles, LED colours and refused writes. |
-| Choosing a unit | Simulated only. Matching USB and status serials, and switching with an OCTO open, need a check. |
+| Choosing a unit | Simulated only. Matching USB and status serials and switching with an OCTO open need checks. |
 | Lighting | Simulated only. 18 greys matched a Windows recording on a virtual OCTO. Sound packets match the Windows software, gain and filter triggers approximately. Untested: physical LEDs, real portals, Flatpak capture. |
 
 ## QUADRO
@@ -90,7 +90,7 @@ Simulated only. These need a check on hardware:
 | [Collector sending](https://github.com/sknowledge1/Coldplate_collector#sending) | Two owners sent four pull requests with their own GitHub login. The browser upload was not tried on GitHub. |
 | Locks and spacing between programs | Stand-ins. On a real OCTO's device file only locks and time stamps were checked, no request was sent. |
 | Delayed CLI saves | Stand-ins. The OCTO's settings are not read after the save: no hardware has shown that to be safe. |
-| Service restart | In containers and a Fedora 45 Plasma virtual machine all three packages' services came back after a crash or hang. Five crashes left them off. Once **Quit Coldplate** within 25 s of a quick login brought the Flatpak's service back. No other desktop or real OCTO. |
+| Service restart | In containers and a Fedora 45 Plasma virtual machine native, AppImage and Flatpak services came back after a crash or hang. Five crashes left them off. Once **Quit Coldplate** within 25 s of a quick login brought the Flatpak's service back. No other desktop, no real OCTO. |
 | Updates by the service | An AppImage stand-in and a disposable Flatpak, no device. A bad signature was refused. Untested: waits for LEAKSHIELD feeds, screen sharing and separate OCTOs, a published release, a restart of the computer. |
 | Start before login | Simulated OCTO in Fedora 45 Plasma virtual machines, all three packages. Hotkeys failed, as did **Open Coldplate** in the Flatpak's tray. Untested: real hardware, the guide's undo commands, Gaming Mode, other desktops, an encrypted home folder, a second account, sleep, updating or moving Coldplate. |
 | Home Assistant | 2026.12.2 paired with `coldplate --demo`, read values, chose a profile, set an input and sent room temperature. |
