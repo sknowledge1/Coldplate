@@ -920,3 +920,53 @@ fn only_settings_that_still_read_back_as_written_are_saved_and_only_once() {
         assert_eq!((result, port.saves), (Err("changed".into()), 0));
     }
 }
+
+#[test]
+fn a_list_goes_out_as_one_report_while_every_chosen_source_has_a_reading() {
+    for hardware in [5600, 6000] {
+        for missing in [None, Some(3), Some(4)] {
+            let (status, before, mut port) = reviewed(hardware, 0);
+            let after = port.reads[2].clone();
+            let result = write(
+                &mut port,
+                status,
+                &before,
+                &after,
+                &[3, 4],
+                |target| {
+                    assert_eq!(target, &after);
+                    Ok(())
+                },
+                |input, _| {
+                    if input.is_some() && input == missing {
+                        return Err(SettingsError::TargetMissing.to_string());
+                    }
+                    Ok(())
+                },
+            );
+            if missing.is_some() {
+                assert_eq!(result, Err(SettingsError::TargetMissing.to_string()));
+                assert!(port.writes.is_empty());
+            } else {
+                assert_eq!(result, Ok(after.clone()));
+                assert_eq!(port.writes, [after.as_report()]);
+            }
+        }
+        let (status, before, mut port) = reviewed(hardware, 0);
+        let mut report = readings(hardware).to_report(status.firmware, hardware);
+        report[0x65 + 8..0x65 + 10].copy_from_slice(&[0x7F, 0xFF]);
+        port.statuses[0] = Readings::from_report(&report).unwrap();
+        let after = port.reads[2].clone();
+        let refused = write(
+            &mut port,
+            status,
+            &before,
+            &after,
+            &[3, 4],
+            |_| panic!("no backup without a reading"),
+            |_, _| Ok(()),
+        );
+        assert_eq!(refused, Err(SettingsError::TargetMissing.to_string()));
+        assert!(port.writes.is_empty());
+    }
+}

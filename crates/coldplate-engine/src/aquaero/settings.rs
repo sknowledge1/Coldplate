@@ -4,11 +4,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use coldplate_device::aquaero::Aquaero;
+use coldplate_device::aquaero::{Aquaero, FanChange, settings_changed};
 use coldplate_device::hidraw;
 use coldplate_ipc::aquaero::{Snapshot, check_status};
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_ipc::{AquaeroStatus, Event, Request};
+use coldplate_ipc::{AquaeroStatus, Event, Request, SettingChange, hex};
 use coldplate_proto::aquaero::{
     Readings, SETTINGS_REPORT_LEN, SOURCE_COUNT, Settings, SettingsError, Status, USB_VENDOR_ID,
     check_writable, described_length,
@@ -25,6 +25,11 @@ pub(super) struct SettingsRead {
     connection: Arc<RandomState>,
     access: Access,
     wrote: bool,
+}
+
+enum Write {
+    One(FanChange),
+    List(Vec<SettingChange>),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -177,6 +182,12 @@ impl Watch {
                 query,
                 edit,
             } => (serial, *query, Some(edit.review)),
+            Request::ApplyAquaeroSettings {
+                serial,
+                read,
+                query,
+                ..
+            } => (serial, *query, Some(*read)),
             _ => return Err(changed()),
         };
         let (access, status) = if let Some(status) = shown.status(serial) {
@@ -222,7 +233,13 @@ impl Watch {
                     old.shown.status == status.into() && Arc::ptr_eq(&old.connection, &connection)
                 })
                 .ok_or_else(changed)?;
-            let change = edits::checked(request, &old.shown)?;
+            let change = match request {
+                Request::ApplyAquaeroSettings { changes, .. } => {
+                    self.listed_changes.insert((client, query));
+                    Write::List(changes.clone())
+                }
+                request => Write::One(edits::checked(request, &old.shown)?),
+            };
             Some((old.settings, change))
         } else {
             None
@@ -239,14 +256,9 @@ impl Watch {
             let node = found.node.as_ref().ok_or_else(changed)?;
             let mut device = open(node, wrote)?;
             check()?;
-            let (settings, writable, sources) = if let Some((before, change)) = write {
-                let stored = edits::change(
-                    &mut device,
-                    status,
-                    &before,
-                    change,
-                    &folder,
-                    |input, sent| {
+            let (settings, writable, sources) =
+                if let (Some((before, change)), Some(unsaved)) = (write, &mut unsaved) {
+                    let ready = |input: Option<usize>, sent| {
                         let sources = check()?;
                         if input.is_some_and(|i| sources.get(i).copied().flatten().is_none()) {
                             return Err(SettingsError::TargetMissing.to_string());
@@ -261,20 +273,45 @@ impl Watch {
                             return Err(crate::reviews::closed("aquaero"));
                         }
                         Ok(())
-                    },
-                )?;
-                if let Some(unsaved) = &mut unsaved {
-                    **unsaved = Some(Unsaved::new(
-                        stored.clone(),
-                        status,
-                        Arc::clone(&connection),
-                    ));
-                }
-                let sources = check().map_err(|_| edits::uncertain())?;
-                (stored, true, sources)
-            } else {
-                read_settings(&mut device, status, || check().map(|_| ()))?
-            };
+                    };
+                    let step = unsaved
+                        .as_ref()
+                        .map(|unsaved| unsaved.step(&before))
+                        .unwrap_or_default();
+                    let written = match change {
+                        Write::One(change) => {
+                            edits::change(&mut device, status, &before, change, &folder, ready)
+                                .map(|stored| Some((stored, step.with(&before))))
+                        }
+                        Write::List(changes) => edits::change_list(
+                            &mut device,
+                            status,
+                            &before,
+                            &changes,
+                            &folder,
+                            step,
+                            ready,
+                        ),
+                    }?;
+                    if let Some((stored, step)) = written {
+                        **unsaved = Some(Unsaved::new(
+                            stored.clone(),
+                            status,
+                            Arc::clone(&connection),
+                            step,
+                        ));
+                        let sources = check().map_err(|_| edits::uncertain())?;
+                        (stored, true, sources)
+                    } else {
+                        let read = read_settings(&mut device, status, || check().map(|_| ()))?;
+                        if read.0 != before {
+                            return Err(settings_changed());
+                        }
+                        read
+                    }
+                } else {
+                    read_settings(&mut device, status, || check().map(|_| ()))?
+                };
             let mut snapshot = Snapshot::read(status.into(), &settings)?;
             snapshot.set_sources(sources);
             if access == Access::Primary {
@@ -282,6 +319,8 @@ impl Watch {
                 snapshot.revision = Some(connection.hash_one(settings.as_report()));
                 if writable {
                     edits::previous(&folder, &settings, status, &mut snapshot);
+                    snapshot.previous_report = edits::previous_settings(&folder, &settings, status)
+                        .map(|before| hex::encode(before.as_report()));
                 }
             }
             Ok(SettingsRead {
@@ -331,16 +370,28 @@ impl Watch {
             |read| read.access == Access::Primary,
         );
         for (client, event) in &answers {
-            if let Event::AquaeroSettings {
+            let Event::AquaeroSettings {
                 serial,
-                result: Err(_),
-                ..
+                query,
+                result,
             } = event
-            {
+            else {
+                continue;
+            };
+            let listed = self.listed_changes.remove(&(*client, *query));
+            if result.is_err() {
                 self.settings.forget(*client, serial);
+            } else if listed && let Some(reader) = self.followed.get_mut(serial) {
+                reader.saver.tell(*client, *query);
             }
         }
+        answers.append(&mut self.saved);
         answers
+    }
+
+    /// What `finish` still has to tell the windows that wait for a save.
+    pub(crate) fn last_answers(&mut self) -> Vec<(u64, Event)> {
+        std::mem::take(&mut self.saved)
     }
 
     pub(super) fn read_only(&self) -> String {
