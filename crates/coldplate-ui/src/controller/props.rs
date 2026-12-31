@@ -285,6 +285,20 @@ pub fn choice_row(key: &str, label: &str, among: &[&str], choice: usize) -> Prop
     }
 }
 
+pub fn radio_row(key: &str, label: &str, among: &[&str], choice: usize) -> PropRow {
+    PropRow {
+        kind: 23,
+        ..choice_row(key, label, among, choice)
+    }
+}
+
+pub fn square_row(key: &str, label: &str, among: &[&str; 9], choice: usize) -> PropRow {
+    PropRow {
+        kind: 24,
+        ..choice_row(key, label, among, choice)
+    }
+}
+
 pub fn button_row(key: &str, label: &str) -> PropRow {
     PropRow {
         key: key.into(),

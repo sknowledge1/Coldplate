@@ -26,10 +26,6 @@ pub enum Blend {
     Single,
 }
 
-impl Blend {
-    pub const ALL: [Self; 3] = [Self::Gradient, Self::Steps, Self::Single];
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Cap {

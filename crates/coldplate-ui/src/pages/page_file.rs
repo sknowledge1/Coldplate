@@ -3,7 +3,7 @@ use std::fmt::Write as _;
 use super::drawing::{Align, Kind, Paint, Part};
 use super::model::{
     ChartRange, ControlFace, Element, Look, NameLook, NumberLook, PageDef, RingLook,
-    StatisticsPlace, Style, ValueLook,
+    StatisticsPlace, Style, ValueLook, ring_place_shown,
 };
 use super::palette::Colour;
 use super::ring::{Blend, Cap, Stop};
@@ -180,7 +180,7 @@ fn nine_places(across: Align, down: Align) -> String {
 }
 
 fn ring_offset(offset: f32) -> String {
-    num((offset - 12.0) * 2.0)
+    num(ring_place_shown(offset))
 }
 
 fn item_kind(element: &Element) -> (&'static str, &'static str, Font<'_>) {

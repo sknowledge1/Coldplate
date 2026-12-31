@@ -24,9 +24,10 @@ mod looks;
 use self::code::CodeDraft;
 use super::props::{
     button_row, choice_row, colour_row, drawn_picker_row, heading_row, number_row, picker_row,
-    refusing, switch_row, tab_row, tabs, text_row, with_slider,
+    radio_row, refusing, splice_props, square_row, switch_row, tab_row, tabs, text_row,
+    with_slider,
 };
-use super::{Awaiting, Controller, sync, sync_props};
+use super::{Awaiting, Controller, sync};
 use crate::chart;
 use crate::date_format::{date_text, shows_seconds};
 use crate::pages::drawing::{
@@ -724,15 +725,35 @@ const STATISTICS_PLACES: [&str; 2] = [
     // i18n: where the statistics of a value element are written
     tr_later("Below"),
 ];
-const RANGES: [&str; 3] = [
-    // i18n: how a chart finds the range of its value axis: as it is set
-    tr_later("Fixed"),
-    // i18n: how a chart finds the range of its value axis: from the values shown
-    tr_later("Around the values"),
+const RANGES: [(ChartRange, &str); 3] = [
     // i18n: how a chart finds the range of its value axis: from the values shown,
     // i18n: but never narrower than a distance that is set
-    tr_later("Around the values, at least"),
+    (ChartRange::AtLeast, tr_later("Auto scale with zoom limit")),
+    // i18n: how a chart finds the range of its value axis: from the values shown
+    (ChartRange::Auto, tr_later("Auto scale")),
+    // i18n: how a chart finds the range of its value axis: as it is set
+    (ChartRange::Manual, tr_later("Manual range settings")),
 ];
+
+fn alignment_row(across: Align, down: Align) -> PropRow {
+    let name = |place: usize| {
+        let (across, down) = (tr_static(ALIGNS[place % 3]), tr_static(DOWNS[place / 3]));
+        // i18n: one of nine places for a text: {0} is from top to bottom ("Top"), {1} is from side to side ("Left")
+        trf("{0}, {1}", &[&down, &across])
+    };
+    let names: [String; 9] = std::array::from_fn(name);
+    square_row(
+        "alignment",
+        &tr("Text alignment"),
+        &std::array::from_fn(|place| names[place].as_str()),
+        (align_number(down) * 3 + align_number(across)) as usize,
+    )
+}
+
+fn alignment_of(place: usize) -> Option<(Align, Align)> {
+    let aligns = [Align::Start, Align::Centre, Align::End];
+    Some((*aligns.get(place % 3)?, *aligns.get(place / 3)?))
+}
 
 fn weight_choice(weight: u16) -> usize {
     WEIGHTS
@@ -804,6 +825,24 @@ struct ElementSettings {
     before: Element,
     draft: Option<Element>,
     code: CodeDraft,
+    kept: Kept,
+}
+
+#[derive(Default)]
+struct Kept {
+    title: Option<String>,
+    unit: Option<String>,
+    steps: bool,
+}
+
+fn own_words(shown: &mut Option<String>, kept: &mut Option<String>, own: bool) {
+    if own != shown.is_some() {
+        if own {
+            *shown = Some(kept.take().unwrap_or_default());
+        } else {
+            *kept = shown.take();
+        }
+    }
 }
 
 const CODE: &str = "layout-code";
@@ -863,15 +902,18 @@ fn properties(element: &Element, charts: &[String], inputs: &[OfferedInput]) -> 
             (5.0, 4000.0),
         ),
         with_slider(
-            number_row(
-                "opacity",
-                &tr("Opacity (%)"),
-                f64::from(element.opacity) * 100.0,
-                1,
-                0,
-                (10.0, 100.0),
-            ),
-            100.0,
+            PropRow {
+                step: 1,
+                ..number_row(
+                    "opacity",
+                    &tr("Opacity"),
+                    f64::from(element.opacity),
+                    100,
+                    2,
+                    (0.1, 1.0),
+                )
+            },
+            1.0,
         ),
         switch_row("snap", &tr("Snap to the grid"), element.snap),
         number_row(
@@ -961,28 +1003,6 @@ fn properties(element: &Element, charts: &[String], inputs: &[OfferedInput]) -> 
                         ),
                         8.0,
                     ));
-                    // i18n: the line at the side of a chart that its values are read off
-                    rows.push(switch_row("y-axis", &tr("Value axis"), look.y_axis));
-                    if look.y_axis {
-                        rows.push(switch_row(
-                            "y-labels",
-                            &tr("Numbers at the side"),
-                            look.y_labels,
-                        ));
-                    }
-                    // i18n: the line below a chart that its times are read off
-                    rows.push(switch_row("x-axis", &tr("Time axis"), look.x_axis));
-                    if look.x_axis {
-                        rows.push(switch_row("x-labels", &tr("Times below"), look.x_labels));
-                        if look.x_labels {
-                            rows.push(switch_row(
-                                "staggered",
-                                // i18n: a switch: the times below a chart have seconds and stand in two rows
-                                &tr("With seconds, in two rows"),
-                                look.staggered,
-                            ));
-                        }
-                    }
                     rows.push(colour_row("axis", &tr("Axes"), look.axis));
                     rows.push(number_row(
                         "axis-size",
@@ -1003,6 +1023,28 @@ fn properties(element: &Element, charts: &[String], inputs: &[OfferedInput]) -> 
                         look.axis_text.unwrap_or_else(|| look.colour.faded(0.85)),
                     ));
                     rows.push(colour_row("grid", &tr("Grid lines"), look.grid));
+                    // i18n: the line below a chart that its times are read off
+                    rows.push(switch_row("x-axis", &tr("Time axis"), look.x_axis));
+                    if look.x_axis {
+                        rows.push(switch_row("x-labels", &tr("Times below"), look.x_labels));
+                        if look.x_labels {
+                            rows.push(switch_row(
+                                "staggered",
+                                // i18n: a switch: the times below a chart have seconds and stand in two rows
+                                &tr("With seconds, in two rows"),
+                                look.staggered,
+                            ));
+                        }
+                    }
+                    // i18n: the line at the side of a chart that its values are read off
+                    rows.push(switch_row("y-axis", &tr("Value axis"), look.y_axis));
+                    if look.y_axis {
+                        rows.push(switch_row(
+                            "y-labels",
+                            &tr("Numbers at the side"),
+                            look.y_labels,
+                        ));
+                    }
                     rows.push(tab_row(&tr("Colours")));
                     if look.stops.is_empty() {
                         rows.push(colour_row("area-low", &tr("Fill"), look.area[0]));
@@ -1167,18 +1209,7 @@ fn properties(element: &Element, charts: &[String], inputs: &[OfferedInput]) -> 
                 look.show_value,
             ));
             rows.push(switch_row("unit", &tr("Write the unit"), look.unit));
-            rows.push(choice_row(
-                "align",
-                &tr("Placed"),
-                &ALIGNS.map(tr_static),
-                align_number(look.align) as usize,
-            ));
-            rows.push(choice_row(
-                "down",
-                &tr("Placed from top to bottom"),
-                &DOWNS.map(tr_static),
-                align_number(look.down) as usize,
-            ));
+            rows.push(alignment_row(look.align, look.down));
         }
         Look::Name(look) => {
             rows.push(heading_row(&tr("Font")));
@@ -1193,18 +1224,7 @@ fn properties(element: &Element, charts: &[String], inputs: &[OfferedInput]) -> 
             rows.push(weight_row("weight", &tr("Font weight"), look.weight));
             rows.push(colour_row("colour", &tr("Colour"), look.colour));
             rows.push(tab_row(&tr("Display")));
-            rows.push(choice_row(
-                "align",
-                &tr("Placed"),
-                &ALIGNS.map(tr_static),
-                align_number(look.across) as usize,
-            ));
-            rows.push(choice_row(
-                "down",
-                &tr("Placed from top to bottom"),
-                &DOWNS.map(tr_static),
-                align_number(look.down) as usize,
-            ));
+            rows.push(alignment_row(look.across, look.down));
         }
         Look::Fan { colour } => {
             rows.push(tab_row(&tr("Display")));
@@ -1426,67 +1446,61 @@ fn value_rows(look: &ValueLook, rows: &mut Vec<PropRow>) {
     ));
     rows.push(colour_row("background", &tr("Colour"), look.background));
     rows.push(with_slider(
-        number_row(
-            "background-opacity",
-            &tr("Opacity (%)"),
-            f64::from(look.background.alpha()) / 2.55,
-            1,
-            0,
-            (0.0, 100.0),
-        ),
-        100.0,
+        PropRow {
+            step: 1,
+            ..number_row(
+                "background-opacity",
+                &tr("Opacity"),
+                f64::from(look.background.alpha()) / 255.0,
+                100,
+                2,
+                (0.0, 1.0),
+            )
+        },
+        1.0,
     ));
 }
 
 fn range_rows(look: &ValueLook, rows: &mut Vec<PropRow>) {
-    let fixed = look.style != Style::Chart || look.range == ChartRange::Manual;
-    if look.style == Style::Chart {
-        let range = match look.range {
-            ChartRange::Manual => 0,
-            ChartRange::Auto => 1,
-            ChartRange::AtLeast => 2,
-        };
-        rows.push(picker_row(
+    let chart = look.style == Style::Chart;
+    if chart {
+        let chosen = RANGES.iter().position(|(range, _)| *range == look.range);
+        rows.push(radio_row(
             "range",
-            &tr("Range"),
-            &RANGES.map(tr_static),
-            range,
-        ));
-        if look.range == ChartRange::AtLeast {
-            rows.push(number_row(
-                "smallest",
-                // i18n: how far a chart's value axis reaches at least above and
-                // i18n: below the middle of the values shown
-                &tr("Reach at least ±"),
-                look.smallest,
-                100,
-                2,
-                (0.01, 1.0e6),
-            ));
-        }
-    }
-    if fixed {
-        rows.push(number_row(
-            "low",
-            &tr("From"),
-            look.low,
-            100,
-            2,
-            (-1.0e6, 1.0e6),
+            // i18n: how a chart finds the range of its value axis, with a choice of three ways
+            &tr("Axis scale"),
+            &RANGES.map(|(_, name)| tr_static(name)),
+            chosen.unwrap_or(0),
         ));
         rows.push(number_row(
-            "high",
-            &tr("To"),
-            look.high,
+            "smallest",
+            // i18n: how far a chart's value axis reaches at least above and
+            // i18n: below the middle of the values shown
+            &tr("Maximum zoom"),
+            look.smallest,
             100,
             2,
-            (-1.0e6, 1.0e6),
+            (0.01, 1.0e6),
         ));
     }
-    if look.style == Style::Chart && look.range == ChartRange::Manual {
+    let [low, high] = if chart {
+        [tr("Minimum"), tr("Maximum")]
+    } else {
+        [tr("From"), tr("To")]
+    };
+    rows.push(number_row("low", &low, look.low, 100, 2, (-1.0e6, 1.0e6)));
+    rows.push(number_row(
+        "high",
+        &high,
+        look.high,
+        100,
+        2,
+        (-1.0e6, 1.0e6),
+    ));
+    if chart {
         rows.push(switch_row(
             "grow",
-            &tr("Widen to fit the values"),
+            &tr("Extend axis range if necessary"),
             look.grow,
         ));
     }
@@ -1530,7 +1544,7 @@ fn shown_range(text: &str) -> Option<(f64, f64)> {
     Some((low.parse().ok()?, high.parse().ok()?))
 }
 
-fn set_property(element: &mut Element, key: &str, text: &str) -> bool {
+fn set_property(element: &mut Element, key: &str, text: &str, kept: &mut Kept) -> bool {
     let before = element.clone();
     let number = text.trim().parse::<f64>().ok();
     let on = text.trim() == "1";
@@ -1558,7 +1572,7 @@ fn set_property(element: &mut Element, key: &str, text: &str) -> bool {
                 }
                 "show-title" => look.show_title = on,
                 "title-from" => {
-                    look.title = (choice == Some(1)).then(|| look.title.take().unwrap_or_default());
+                    own_words(&mut look.title, &mut kept.title, choice == Some(1));
                 }
                 "title" => look.title = Some(own_title(text).unwrap_or_default()),
                 "decimals" => look.decimals = choice.and_then(decimals_from),
@@ -1607,10 +1621,8 @@ fn set_property(element: &mut Element, key: &str, text: &str) -> bool {
                     look.statistics_colour = colour.or(look.statistics_colour);
                 }
                 "range" => {
-                    look.range = match choice {
-                        Some(1) => ChartRange::Auto,
-                        Some(2) => ChartRange::AtLeast,
-                        _ => ChartRange::Manual,
+                    if let Some((range, _)) = choice.and_then(|choice| RANGES.get(choice)) {
+                        look.range = *range;
                     }
                 }
                 "smallest" => {
@@ -1695,7 +1707,7 @@ fn set_property(element: &mut Element, key: &str, text: &str) -> bool {
                     }
                 }
             },
-            Look::Ring(look) => looks::set_ring(look, key, text),
+            Look::Ring(look) => looks::set_ring(look, key, text, kept),
             Look::Number(look) => match key {
                 "decimals" => look.decimals = choice.and_then(decimals_from),
                 "show-value" => look.show_value = on,
@@ -1705,13 +1717,10 @@ fn set_property(element: &mut Element, key: &str, text: &str) -> bool {
                 }
                 "weight" => look.weight = chosen_weight(choice, look.weight),
                 "colour" => look.colour = colour.unwrap_or(look.colour),
-                "align" => {
-                    look.align =
-                        [Align::Start, Align::Centre, Align::End][choice.unwrap_or(0).min(2)];
-                }
-                "down" => {
-                    look.down =
-                        [Align::Start, Align::Centre, Align::End][choice.unwrap_or(1).min(2)];
+                "alignment" => {
+                    if let Some((across, down)) = choice.and_then(alignment_of) {
+                        (look.align, look.down) = (across, down);
+                    }
                 }
                 _ => {}
             },
@@ -1721,13 +1730,10 @@ fn set_property(element: &mut Element, key: &str, text: &str) -> bool {
                 }
                 "weight" => look.weight = chosen_weight(choice, look.weight),
                 "colour" => look.colour = colour.unwrap_or(look.colour),
-                "align" => {
-                    look.across =
-                        [Align::Start, Align::Centre, Align::End][choice.unwrap_or(0).min(2)];
-                }
-                "down" => {
-                    look.down =
-                        [Align::Start, Align::Centre, Align::End][choice.unwrap_or(0).min(2)];
+                "alignment" => {
+                    if let Some((across, down)) = choice.and_then(alignment_of) {
+                        (look.across, look.down) = (across, down);
+                    }
                 }
                 _ => {}
             },
@@ -1861,6 +1867,8 @@ fn new_element(kind: i32, value: &str, colour: Colour) -> Option<Element> {
                 range: ChartRange::AtLeast,
                 decimals: Some(1),
                 statistics: true,
+                major: 10.0,
+                minor: 5.0,
                 ..ValueLook::default()
             })
         }),
@@ -2828,26 +2836,6 @@ impl Controller {
                 .next()
                 .unwrap_or_default();
         }
-        if let Some(info) = self.catalogue.iter().find(|info| info.id == value) {
-            match &mut element.look {
-                Look::Value(look) => {
-                    look.high = info.scale;
-                    let numbered = render::axis_values(look.low, look.high, 5);
-                    if let [first, second, ..] = numbered[..] {
-                        look.major = (second - first) as f32;
-                        look.minor = look.major / 2.0;
-                    }
-                }
-                Look::Ring(look) => {
-                    let stretch = info.scale / look.high;
-                    for stop in look.stops.iter_mut().chain(look.track_stops.iter_mut()) {
-                        stop.at *= stretch;
-                    }
-                    look.high = info.scale;
-                }
-                _ => {}
-            }
-        }
         let Some(window) = self.pages_global() else {
             return;
         };
@@ -2862,6 +2850,7 @@ impl Controller {
             code: CodeDraft::of(&element),
             before: element.clone(),
             draft: Some(element),
+            kept: Kept::default(),
         });
         self.start_code();
         pages.set_settings_tab(0);
@@ -2884,6 +2873,7 @@ impl Controller {
             code: CodeDraft::of(element),
             before: element.clone(),
             draft: None,
+            kept: Kept::default(),
         });
         self.start_code();
         self.show_settings_tab(0);
@@ -3172,7 +3162,16 @@ impl Controller {
         if key == "decimals" && edited.device_units == DeviceUnits::All {
             edited.device_units = DeviceUnits::Limits;
         }
-        if set_property(&mut edited, key, &text) || edited.device_units != element.device_units {
+        let mut none = Kept::default();
+        let kept = self
+            .pages
+            .settings
+            .as_mut()
+            .map(|settings| &mut settings.kept);
+        let kept = kept.unwrap_or(&mut none);
+        if set_property(&mut edited, key, &text, kept)
+            || edited.device_units != element.device_units
+        {
             if key == "path" {
                 self.pages.pictures.remove(text.trim());
             }
@@ -3574,7 +3573,7 @@ impl Controller {
         pages.set_has_code(tabs.iter().any(|(_, rows)| is_code(rows)));
         pages.set_code_shown(is_code(&tabs[tab].1));
         self.show_code();
-        sync_props(&self.pages.property_model, tabs.swap_remove(tab).1);
+        splice_props(&self.pages.property_model, tabs.swap_remove(tab).1);
     }
 
     fn time_labels(
@@ -4004,7 +4003,7 @@ impl Controller {
                     (true, true, _) => name.into(),
                 };
                 row.text = if face.show_value {
-                    with_unit(&number(None)).into()
+                    with_unit(&number(self.input_decimals(&element.value))).into()
                 } else {
                     SharedString::new()
                 };
@@ -4159,6 +4158,12 @@ impl Controller {
             .strip_prefix("host/input/")
             .and_then(|id| self.play.inputs.iter().find(|input| input.id == id))
             .map_or_else(Vec::new, |input| input.controls.clone())
+    }
+
+    fn input_decimals(&self, value: &str) -> Option<u8> {
+        let id = value.strip_prefix("host/input/")?;
+        let input = self.play.inputs.iter().find(|input| input.id == id)?;
+        Some(input.decimals)
     }
 
     fn input_icon(&self, value: &str) -> &str {

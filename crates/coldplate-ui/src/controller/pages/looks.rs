@@ -1,27 +1,22 @@
 use coldplate_ipc::i18n::{tr, tr_later, tr_static, trc_static, trf};
 
 use super::super::props::{
-    button_row, choice_row, colour_row, heading_row, number_row, refusing, switch_row, tab_row,
-    text_row, with_slider,
+    button_row, choice_row, colour_row, heading_row, number_row, picker_row, refusing, switch_row,
+    tab_row, text_row, with_slider,
 };
-use super::{RING_DECIMALS, chosen_weight, decimals_choice, decimals_from, weight_row};
+use super::{
+    Kept, RING_DECIMALS, chosen_weight, decimals_choice, decimals_from, own_words, weight_row,
+};
 use crate::PropRow;
 use crate::pages::model::{
-    ControlFace, LOG_CHART_REFRESH, RING_SWEEP, RingLook, SERIES, whole_degrees,
+    ControlFace, LOG_CHART_REFRESH, RING_SWEEP, RingLook, SERIES, ring_place, ring_place_shown,
+    whole_degrees,
 };
 use crate::pages::palette::Colour;
 use crate::pages::ring::{Blend, Cap, Stop};
 
 const RING_TYPED_MOST: f64 = 100_000.0;
 
-const BLENDS: [&str; 3] = [
-    // i18n: how a ring's colours are laid along it: each passes smoothly into the next
-    tr_later("Blended"),
-    // i18n: how a ring's colours are laid along it: each holds up to the next
-    tr_later("In steps"),
-    // i18n: how a ring's colours are laid along it: the whole ring in the colour of the value
-    tr_later("One colour"),
-];
 fn cap_names() -> [&'static str; 3] {
     [
         trc_static("ring end", "Round"),
@@ -39,14 +34,14 @@ const UNIT_PLACES: [&str; 2] = [
 ];
 pub(super) const REFRESHES: [(u32, &str); 6] = [
     // i18n: how often a chart is read anew: every five minutes
-    (300, tr_later("5 min")),
-    (600, tr_later("10 min")),
-    (1800, tr_later("30 min")),
+    (300, tr_later("5m")),
+    (600, tr_later("10m")),
+    (1800, tr_later("30m")),
     // i18n: how often a chart is read anew: every hour
-    (3600, tr_later("1 h")),
-    (28_800, tr_later("8 h")),
+    (3600, tr_later("1h")),
+    (28_800, tr_later("8h")),
     // i18n: how often a chart is read anew: once a day
-    (86_400, tr_later("1 day")),
+    (86_400, tr_later("1d")),
 ];
 
 struct Typed<'a> {
@@ -88,6 +83,13 @@ pub(super) fn stop_rows(
     (add, remove): (&str, fn(usize) -> String),
 ) {
     for (index, stop) in stops.iter().enumerate() {
+        let number = index + 1;
+        let named = if prefix == "track" {
+            // i18n: {0} numbers a colour of the part of a ring that is not filled
+            trf("Rest colour {0}", &[&number])
+        } else {
+            trf("Colour {0}", &[&number])
+        };
         rows.push(number_row(
             &format!("{prefix}{index}-at"),
             &label(index + 1),
@@ -98,7 +100,7 @@ pub(super) fn stop_rows(
         ));
         rows.push(colour_row(
             &format!("{prefix}{index}-colour"),
-            "",
+            &named,
             stop.colour,
         ));
         if stops.len() > fewest {
@@ -193,6 +195,20 @@ pub(super) fn set_stop(
     true
 }
 
+const RING_PLACES: (f64, f64) = (-2024.0, 1976.0);
+
+fn position_row(key: &str, offset: f32) -> PropRow {
+    number_row(
+        key,
+        // i18n: where a text of a ring stands from top to bottom: 0 is a little below its middle
+        &tr("Position"),
+        f64::from(ring_place_shown(offset)),
+        1,
+        0,
+        RING_PLACES,
+    )
+}
+
 pub(super) fn ring_rows(look: &RingLook, rows: &mut Vec<PropRow>) {
     rows.push(heading_row(&tr("Value")));
     rows.push(choice_row(
@@ -258,11 +274,15 @@ pub(super) fn ring_rows(look: &RingLook, rows: &mut Vec<PropRow>) {
         &tr("Show the name"),
         look.show_title,
     ));
-    rows.push(text_row(
-        "title",
-        &tr("Own name"),
-        look.title.as_deref().unwrap_or(""),
+    rows.push(switch_row(
+        "auto-title",
+        // i18n: a switch: a ring takes its name from its data source
+        &tr("Automatic title"),
+        look.title.is_none(),
     ));
+    if let Some(title) = &look.title {
+        rows.push(text_row("title", &tr("Own name"), title));
+    }
     rows.push(number_row(
         "title-size",
         &tr("Name font size"),
@@ -281,15 +301,7 @@ pub(super) fn ring_rows(look: &RingLook, rows: &mut Vec<PropRow>) {
         &tr("Name colour"),
         look.title_colour,
     ));
-    rows.push(number_row(
-        "title-offset",
-        // i18n: how far the middle of the name stands below the ring's centre, in pixels
-        &tr("Name below the centre"),
-        f64::from(look.title_offset),
-        1,
-        0,
-        (-1000.0, 1000.0),
-    ));
+    rows.push(position_row("title-offset", look.title_offset));
 
     rows.push(heading_row(&tr("Value")));
     rows.push(switch_row(
@@ -315,26 +327,22 @@ pub(super) fn ring_rows(look: &RingLook, rows: &mut Vec<PropRow>) {
         &tr("Value colour"),
         look.value_colour,
     ));
-    rows.push(number_row(
-        "value-offset",
-        // i18n: how far the middle of the value stands below the ring's centre, in pixels
-        &tr("Value below the centre"),
-        f64::from(look.value_offset),
-        1,
-        0,
-        (-1000.0, 1000.0),
-    ));
+    rows.push(position_row("value-offset", look.value_offset));
     rows.push(switch_row(
         "show-unit",
         &tr("Show the unit"),
         look.show_unit,
     ));
-    rows.push(text_row(
-        "unit",
-        // i18n: a unit typed in for a ring; empty takes the unit of the value
-        &tr("Own unit"),
-        look.unit.as_deref().unwrap_or(""),
+    rows.push(switch_row(
+        "auto-unit",
+        // i18n: a switch: a ring takes the unit from its data source
+        &tr("Use units from data source"),
+        look.unit.is_none(),
     ));
+    if let Some(unit) = &look.unit {
+        // i18n: a unit typed in for a ring
+        rows.push(text_row("unit", &tr("Own unit"), unit));
+    }
     rows.push(number_row(
         "unit-size",
         &tr("Unit font size"),
@@ -393,15 +401,7 @@ pub(super) fn ring_rows(look: &RingLook, rows: &mut Vec<PropRow>) {
         &tr("Range colour"),
         look.range_colour,
     ));
-    rows.push(number_row(
-        "range-offset",
-        // i18n: how far the middle of the range stands below the ring's centre, in pixels
-        &tr("Range below the centre"),
-        f64::from(look.range_offset),
-        1,
-        0,
-        (-1000.0, 1000.0),
-    ));
+    rows.push(position_row("range-offset", look.range_offset));
     rows.push(number_row(
         "range-gap",
         // i18n: the room between the two ends of a ring's range, in pixels
@@ -444,7 +444,7 @@ pub(super) fn ring_rows(look: &RingLook, rows: &mut Vec<PropRow>) {
         ),
         f64::from(RING_SWEEP.1),
     )));
-    rows.push(choice_row(
+    rows.push(picker_row(
         "cap",
         // i18n: what the ends of a ring look like
         &tr("Ends"),
@@ -454,15 +454,21 @@ pub(super) fn ring_rows(look: &RingLook, rows: &mut Vec<PropRow>) {
             .position(|cap| *cap == look.cap)
             .unwrap_or(0),
     ));
-    rows.push(choice_row(
-        "blend",
-        &tr("Colours"),
-        &BLENDS.map(tr_static),
-        Blend::ALL
-            .iter()
-            .position(|blend| *blend == look.blend)
-            .unwrap_or(0),
+    let single = look.blend == Blend::Single;
+    rows.push(switch_row(
+        "single-colour",
+        // i18n: a switch: the whole ring has the colour of its value
+        &tr("Single colour"),
+        single,
     ));
+    if !single {
+        rows.push(switch_row(
+            "gradient",
+            // i18n: a switch: each colour of a ring passes smoothly into the next
+            &tr("Show colour gradient"),
+            look.blend == Blend::Gradient,
+        ));
+    }
     let (add, remove) = colour_buttons();
     stop_rows(
         rows,
@@ -503,7 +509,7 @@ pub(super) fn ring_rows(look: &RingLook, rows: &mut Vec<PropRow>) {
     }
 }
 
-pub(super) fn set_ring(look: &mut RingLook, key: &str, text: &str) {
+pub(super) fn set_ring(look: &mut RingLook, key: &str, text: &str, kept: &mut Kept) {
     let typed = Typed { text };
     let size = |current: f32| {
         typed
@@ -511,16 +517,14 @@ pub(super) fn set_ring(look: &mut RingLook, key: &str, text: &str) {
             .map_or(current, |size| size.clamp(6.0, 200.0) as f32)
     };
     let offset = |current: f32| {
-        typed
-            .number()
-            .map_or(current, |offset| offset.clamp(-1000.0, 1000.0) as f32)
+        typed.number().map_or(current, |shown| {
+            ring_place(shown.clamp(RING_PLACES.0, RING_PLACES.1) as f32)
+        })
     };
     match key {
         "show-title" => look.show_title = typed.on(),
-        "title" => {
-            let trimmed = text.trim();
-            look.title = (!trimmed.is_empty()).then(|| trimmed.chars().take(60).collect());
-        }
+        "auto-title" => own_words(&mut look.title, &mut kept.title, !typed.on()),
+        "title" => look.title = Some(text.trim().chars().take(60).collect()),
         "decimals" => look.decimals = typed.choice().and_then(decimals_from),
         "fixed-on" => look.fixed = typed.on().then_some(look.fixed.unwrap_or(look.low)),
         "fixed" => {
@@ -540,10 +544,8 @@ pub(super) fn set_ring(look: &mut RingLook, key: &str, text: &str) {
         "value-colour" => look.value_colour = typed.colour().unwrap_or(look.value_colour),
         "value-offset" => look.value_offset = offset(look.value_offset),
         "show-unit" => look.show_unit = typed.on(),
-        "unit" => {
-            let trimmed = text.trim();
-            look.unit = (!trimmed.is_empty()).then(|| trimmed.chars().take(20).collect());
-        }
+        "auto-unit" => own_words(&mut look.unit, &mut kept.unit, !typed.on()),
+        "unit" => look.unit = Some(text.trim().chars().take(20).collect()),
         "unit-size" => look.unit_size = size(look.unit_size),
         "unit-weight" => look.unit_weight = chosen_weight(typed.choice(), look.unit_weight),
         "unit-colour" => look.unit_colour = typed.colour().unwrap_or(look.unit_colour),
@@ -585,9 +587,23 @@ pub(super) fn set_ring(look: &mut RingLook, key: &str, text: &str) {
                 look.cap = *cap;
             }
         }
-        "blend" => {
-            if let Some(blend) = typed.choice().and_then(|choice| Blend::ALL.get(choice)) {
-                look.blend = *blend;
+        "single-colour" => {
+            if typed.on() {
+                kept.steps = look.blend == Blend::Steps;
+                look.blend = Blend::Single;
+            } else if look.blend == Blend::Single {
+                look.blend = if kept.steps {
+                    Blend::Steps
+                } else {
+                    Blend::Gradient
+                };
+            }
+        }
+        "gradient" => {
+            look.blend = if typed.on() {
+                Blend::Gradient
+            } else {
+                Blend::Steps
             }
         }
         "show-track" => look.show_track = typed.on(),
@@ -678,27 +694,82 @@ pub(super) fn set_face(face: &mut ControlFace, key: &str, text: &str) -> bool {
     true
 }
 
+fn interval_text(seconds: u32) -> String {
+    let parts = [
+        (seconds / 86_400, "d"),
+        (seconds / 3_600 % 24, "h"),
+        (seconds / 60 % 60, "m"),
+        (seconds % 60, "s"),
+    ];
+    let first = parts.iter().position(|(count, _)| *count > 0).unwrap_or(3);
+    let parts = &parts[first..];
+    let texts: Vec<String> = parts
+        .iter()
+        .enumerate()
+        .filter(|(place, (count, _))| *place < 2 || *count > 0)
+        .map(|(_, (count, unit))| format!("{count}{unit}"))
+        .collect();
+    texts.join(" ")
+}
+
+fn typed_interval(text: &str, old: u32) -> Option<u32> {
+    let text = text.trim().to_lowercase();
+    if let Some((way @ ("up" | "down"), by)) = text.split_once(' ') {
+        let by = by.parse::<u32>().ok()?.saturating_mul(60);
+        return Some(if way == "up" {
+            old.saturating_add(by)
+        } else {
+            old.saturating_sub(by)
+        });
+    }
+    if let Ok(seconds) = text.parse::<u32>() {
+        return Some(seconds);
+    }
+    let mut total = 0_u32;
+    let mut number = String::new();
+    let mut parted = false;
+    for letter in text.chars() {
+        if letter.is_whitespace() {
+            parted = !number.is_empty();
+            continue;
+        }
+        if letter.is_ascii_digit() {
+            if parted {
+                return None;
+            }
+            number.push(letter);
+            continue;
+        }
+        let unit = match letter {
+            'd' => 86_400,
+            'h' => 3_600,
+            'm' => 60,
+            's' => 1,
+            _ => return None,
+        };
+        let count: u32 = std::mem::take(&mut number).parse().ok()?;
+        parted = false;
+        total = total.checked_add(count.checked_mul(unit)?)?;
+    }
+    (number.is_empty() && total > 0).then_some(total)
+}
+
 pub(super) fn log_chart_rows(refresh: u32, rows: &mut Vec<PropRow>) {
     let names: Vec<&str> = REFRESHES.iter().map(|(_, name)| tr_static(name)).collect();
     rows.push(choice_row(
         "refresh-preset",
         // i18n: how often a saved chart on a page is read anew from its log
-        &tr("Refresh every"),
+        &tr("Refresh interval"),
         &names,
         REFRESHES
             .iter()
             .position(|(seconds, _)| *seconds == refresh)
             .unwrap_or(usize::MAX),
     ));
-    let (shortest, longest) = LOG_CHART_REFRESH;
-    rows.push(number_row(
-        "refresh",
-        &tr("Refresh every (s)"),
-        f64::from(refresh),
-        1,
-        0,
-        (f64::from(shortest), f64::from(longest)),
-    ));
+    rows.push(PropRow {
+        kind: 15,
+        ..text_row("refresh", &tr("Refresh interval"), &interval_text(refresh))
+    });
 }
 
 pub(super) fn log_chart_background(background: bool) -> PropRow {
@@ -720,9 +791,9 @@ pub(super) fn set_log_chart(refresh: &mut u32, background: &mut bool, key: &str,
         }
         "refresh" => {
             let (shortest, longest) = LOG_CHART_REFRESH;
-            *refresh = typed.number().map_or(*refresh, |seconds| {
-                seconds.clamp(f64::from(shortest), f64::from(longest)) as u32
-            });
+            if let Some(seconds) = typed_interval(text, *refresh) {
+                *refresh = seconds.clamp(shortest, longest);
+            }
         }
         "background" => *background = typed.on(),
         _ => {}

@@ -8,7 +8,7 @@ use super::drawing::{Align, leave_out_pictures};
 use super::model::{
     Band, ChartRange, ControlFace, DIAL_SWEEP, Element, Handle, LOG_CHART_REFRESH, LayoutCode,
     Look, MOST_CODE, NameLook, NumberLook, PageDef, RING_SWEEP, RingLook, StatisticsPlace, Style,
-    ValueLook, value_tile, whole_degrees,
+    ValueLook, ring_place, value_tile, whole_degrees,
 };
 use super::palette::Colour;
 use super::ring::{Blend, Cap, Stop};
@@ -551,7 +551,7 @@ fn value_look(item: Xml) -> ValueLook {
 }
 
 fn ring_offset(item: Xml, name: &str, otherwise: f32) -> f32 {
-    number(item, name).map_or(otherwise, |offset| offset as f32 / 2.0 + 12.0)
+    number(item, name).map_or(otherwise, |offset| ring_place(offset as f32))
 }
 
 fn ring_stops(item: Xml, name: &str) -> Vec<Stop> {

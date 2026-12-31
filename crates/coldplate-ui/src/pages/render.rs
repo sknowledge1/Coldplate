@@ -870,18 +870,13 @@ pub struct ChartPlan {
     pub prims: Vec<Prim>,
 }
 
-const ROUND_STEPS: [f64; 5] = [1.0, 2.0, 2.5, 5.0, 10.0];
 const CHART_STEPS: [f64; 4] = [1.0, 2.5, 5.0, 10.0];
-
-pub fn axis_values(low: f64, high: f64, most: usize) -> Vec<f64> {
-    stepped(low, high, most as f64, &ROUND_STEPS)
-}
 
 fn chart_marks((low, high): (f64, f64), height: f32, label_size: f32) -> Vec<f64> {
     const MOST: f64 = 6.0;
     const LEAST_GAP: f32 = 22.0 / 12.0;
     let room = f64::from(height / (label_size * LEAST_GAP).max(1.0));
-    stepped(low, high, room.clamp(1.0, MOST), &CHART_STEPS)
+    stepped(low, high, room.clamp(1.0, MOST))
 }
 
 fn mark_labelled(fraction: f32, height: f32, label_size: f32) -> bool {
@@ -889,14 +884,14 @@ fn mark_labelled(fraction: f32, height: f32, label_size: f32) -> bool {
     fraction.min(1.0 - fraction) * height >= label_size * HALF_LABEL
 }
 
-fn stepped(low: f64, high: f64, most: f64, factors: &[f64]) -> Vec<f64> {
+fn stepped(low: f64, high: f64, most: f64) -> Vec<f64> {
     let span = high - low;
     if span.is_nan() || span <= 0.0 || most <= 0.0 {
         return Vec::new();
     }
     let rough = span / most;
     let magnitude = 10f64.powf(rough.log10().floor());
-    let step = factors
+    let step = CHART_STEPS
         .iter()
         .map(|factor| factor * magnitude)
         .find(|step| span / step <= most * (1.0 + 1e-6))

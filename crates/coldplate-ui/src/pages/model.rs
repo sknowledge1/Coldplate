@@ -390,6 +390,14 @@ impl Default for RingLook {
     }
 }
 
+pub fn ring_place(shown: f32) -> f32 {
+    shown / 2.0 + 12.0
+}
+
+pub fn ring_place_shown(offset: f32) -> f32 {
+    (offset - 12.0) * 2.0
+}
+
 impl RingLook {
     pub fn stack_texts(&mut self, w: f32) {
         let line = |shown: bool, size: f32| if shown { size * 1.3 } else { 0.0 };
@@ -407,6 +415,7 @@ impl RingLook {
         Self {
             stops: ring::FOREGROUND.to_vec(),
             track_stops: ring::BACKGROUND.to_vec(),
+            decimals: Some(1),
             ..Self::default()
         }
     }

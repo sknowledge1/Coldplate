@@ -75,6 +75,120 @@ export component Chips inherits Rectangle {
     }
 }
 
+export component RadioField inherits Rectangle {
+    in property <[string]> choices;
+    in property <int> choice;
+    in property <string> label;
+    in property <bool> square;
+    in property <bool> enabled: true;
+    callback chosen(index: int);
+
+    property <int> columns: root.square ? 3 : 1;
+
+    function pick(index: int) {
+        if index >= 0 && index < root.choices.length && index != root.choice {
+            root.chosen(index);
+        }
+    }
+
+    height: root.square ? 3 * 24px : root.choices.length * 24px;
+    opacity: root.enabled ? 1 : 0.45;
+    accessible-role: radio-group;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-delegate-focus: Math.max(0, root.choice);
+
+    if root.square: Rectangle {
+        border-width: 1px;
+        border-color: Theme.field-border;
+        border-radius: 3px;
+    }
+
+    for text[index] in root.choices: Rectangle {
+        x: Math.mod(index, root.columns) * 28px;
+        y: Math.floor(index / root.columns) * 24px;
+        width: root.square ? 28px : Math.min(root.width, 26px + words.preferred-width);
+        height: 24px;
+        accessible-role: radio-button;
+        accessible-label: text;
+        accessible-checkable: true;
+        accessible-checked: index == root.choice;
+        accessible-action-default => {
+            root.pick(index);
+        }
+
+        Rectangle {
+            x: root.square ? 7px : 2px;
+            y: 5px;
+            width: 14px;
+            height: 14px;
+            border-radius: 7px;
+            border-width: 1px;
+            border-color: touch.has-hover ? Theme.bright : Theme.text-dim;
+            background: Theme.check;
+            Rectangle {
+                width: 6px;
+                height: 6px;
+                border-radius: 3px;
+                background: index == root.choice ? Theme.bright : transparent;
+            }
+        }
+
+        words := Text {
+            visible: !root.square;
+            x: 24px;
+            width: parent.width - self.x;
+            height: parent.height;
+            text: root.square ? "" : text;
+            font-size: 12px;
+            color: Theme.text;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+
+        touch := TouchArea {
+            enabled: root.enabled;
+            clicked => {
+                root.pick(index);
+            }
+        }
+
+        if keys.keyboard && index == Math.max(0, root.choice): FocusRing { }
+    }
+
+    FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        capture-key-pressed(event) => {
+            if root.square && root.enabled && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta {
+                if event.text == Key.UpArrow {
+                    root.pick(root.choice - 3);
+                    return accept;
+                }
+                if event.text == Key.DownArrow {
+                    root.pick(root.choice + 3);
+                    return accept;
+                }
+            }
+            reject
+        }
+        keys := KeyFocus {
+            enabled: root.enabled;
+            ring: false;
+            arrows: true;
+            list-order: true;
+            ends: true;
+            step(by) => {
+                root.pick(root.choice < 0 ? 0 : root.choice + by);
+            }
+            end(last) => {
+                root.pick(last ? root.choices.length - 1 : 0);
+            }
+        }
+    }
+}
+
 export component TimeField inherits Rectangle {
     in property <[string]> presets;
     in property <[string]> names;
