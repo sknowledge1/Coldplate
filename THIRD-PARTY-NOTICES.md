@@ -7,7 +7,7 @@ with its own copyright lines above it. This file is written by
 
 ## Crates by licence
 
-- MIT License (MIT): 381
+- MIT License (MIT): 383
 - Unicode License v3 (Unicode-3.0): 26
 - Apache License 2.0 (Apache-2.0): 20
 - GNU General Public License v3.0 only (GPL-3.0-only): 12
@@ -24,7 +24,7 @@ with its own copyright lines above it. This file is written by
 Used by, under each copyright line:
 
 - No copyright line given
-  - ab_glyph 0.2.32, https://github.com/alexheretic/ab-glyph
+  - ab_glyph 0.2.33, https://github.com/alexheretic/ab-glyph
   - ab_glyph_rasterizer 0.1.10, https://github.com/alexheretic/ab-glyph
   - accesskit_winit 0.34.3, https://github.com/AccessKit/accesskit
   - codespan-reporting 0.13.1, https://github.com/brendanzab/codespan
@@ -34,7 +34,7 @@ Used by, under each copyright line:
   - gl_generator 0.14.0, https://github.com/brendanzab/gl-rs/
   - imgref 1.12.3, https://github.com/kornelski/imgref
   - khronos_api 3.1.0, https://github.com/brendanzab/gl-rs/
-  - owned_ttf_parser 0.25.1, https://github.com/alexheretic/owned-ttf-parser
+  - owned_ttf_parser 0.25.3, https://github.com/alexheretic/owned-ttf-parser
   - spirv 0.4.0+sdk-1.4.341.0, https://github.com/gfx-rs/rspirv
   - unicode-linebreak 0.1.5, https://github.com/axelf4/unicode-linebreak
   - winit 0.30.13, https://github.com/rust-windowing/winit
@@ -43,8 +43,8 @@ Used by, under each copyright line:
   - glutin_egl_sys 0.7.1, https://github.com/rust-windowing/glutin
   - glutin_glx_sys 0.6.1, https://github.com/rust-windowing/glutin
 - Copyright 2024 Radzivon Bartoshyk
-  - moxcms 0.8.1, https://github.com/awxkee/moxcms.git
-  - pxfm 0.1.30, https://github.com/awxkee/pxfm
+  - moxcms 0.8.2, https://github.com/awxkee/moxcms.git
+  - pxfm 0.2.5, https://github.com/awxkee/pxfm
 
 ```text
 Apache License
@@ -1314,21 +1314,21 @@ Used by, under each copyright line:
   - accesskit_consumer 0.39.3, https://github.com/AccessKit/accesskit
   - accesskit_unix 0.24.2, https://github.com/AccessKit/accesskit
   - adler2 2.0.1, https://github.com/oyvindln/adler2
-  - allocator-api2 0.2.21, https://github.com/zakarumych/allocator-api2
+  - allocator-api2 0.2.22, https://github.com/zakarumych/allocator-api2
   - anyrender 0.14.0, https://github.com/dioxuslabs/anyrender
   - anyrender_vello 0.15.0, https://github.com/dioxuslabs/anyrender
   - async-channel 2.5.0, https://github.com/smol-rs/async-channel
   - async-executor 1.14.1, https://github.com/smol-rs/async-executor
-  - async-io 2.6.0, https://github.com/smol-rs/async-io
+  - async-io 2.7.0, https://github.com/smol-rs/async-io
   - async-lock 3.5.0, https://github.com/smol-rs/async-lock
-  - async-process 2.5.0, https://github.com/smol-rs/async-process
+  - async-process 2.6.0, https://github.com/smol-rs/async-process
   - async-recursion 1.2.0, https://github.com/dcchut/async-recursion
-  - async-signal 0.2.14, https://github.com/smol-rs/async-signal
-  - async-task 4.7.1, https://github.com/smol-rs/async-task
-  - async-trait 0.1.92, https://github.com/dtolnay/async-trait
+  - async-signal 0.2.15, https://github.com/smol-rs/async-signal
+  - async-task 4.8.0, https://github.com/smol-rs/async-task
+  - async-trait 0.1.95, https://github.com/dtolnay/async-trait
   - atomic-waker 1.1.2, https://github.com/smol-rs/atomic-waker
   - blocking 1.7.0, https://github.com/smol-rs/blocking
-  - chrono 0.4.45, https://github.com/chronotope/chrono
+  - chrono 0.4.46, https://github.com/chronotope/chrono
   - color 0.3.3, https://github.com/linebender/color
   - concurrent-queue 2.5.0, https://github.com/smol-rs/concurrent-queue
   - const-field-offset 0.2.1, https://github.com/slint-ui/slint
@@ -1343,12 +1343,12 @@ Used by, under each copyright line:
   - event-listener-strategy 0.5.4, https://github.com/smol-rs/event-listener-strategy
   - fastrand 2.5.0, https://github.com/smol-rs/fastrand
   - fdeflate 0.3.7, https://github.com/image-rs/fdeflate
-  - futures-lite 2.6.1, https://github.com/smol-rs/futures-lite
+  - futures-lite 2.7.0, https://github.com/smol-rs/futures-lite
   - glow 0.17.0, https://github.com/grovesNL/glow
   - glow 0.18.0, https://github.com/grovesNL/glow
   - half 2.7.1, https://github.com/VoidStarKat/half-rs
   - image 0.25.10, https://github.com/image-rs/image
-  - image-webp 0.2.4, https://github.com/image-rs/image-webp
+  - image-webp 0.2.5, https://github.com/image-rs/image-webp
   - itoa 1.0.19, https://github.com/dtolnay/itoa
   - khronos-egl 6.0.0, https://github.com/timothee-haudebourg/khronos-egl
   - lazy_static 1.5.1, https://github.com/rust-lang-nursery/lazy-static.rs
@@ -1360,50 +1360,50 @@ Used by, under each copyright line:
   - lyon_extra 1.1.0, https://github.com/nical/lyon
   - lyon_geom 1.0.20, https://github.com/nical/lyon
   - lyon_path 1.0.19, https://github.com/nical/lyon
-  - minisign-verify 0.3.1, https://github.com/jedisct1/rust-minisign-verify
-  - num_enum 0.7.6, https://github.com/illicitonion/num_enum
-  - num_enum_derive 0.7.6, https://github.com/illicitonion/num_enum
+  - minisign-verify 0.3.2, https://github.com/jedisct1/rust-minisign-verify
+  - num_enum 0.7.7, https://github.com/illicitonion/num_enum
+  - num_enum_derive 0.7.7, https://github.com/illicitonion/num_enum
   - once_cell 1.21.4, https://github.com/matklad/once_cell
-  - ordered-stream 0.2.0, https://github.com/danieldg/ordered-stream
+  - ordered-stream 0.2.1, https://github.com/z-galaxy/ordered-stream
   - parking 2.2.1, https://github.com/smol-rs/parking
-  - pastey 0.2.3, https://github.com/as1100k/pastey
-  - pin-project 1.1.13, https://github.com/taiki-e/pin-project
-  - pin-project-internal 1.1.13, https://github.com/taiki-e/pin-project
+  - pastey 0.2.4, https://github.com/as1100k/pastey
+  - pin-project 1.2.0, https://github.com/taiki-e/pin-project
+  - pin-project-internal 1.2.0, https://github.com/taiki-e/pin-project
   - pin-project-lite 0.2.19, https://github.com/taiki-e/pin-project-lite
   - piper 0.2.5, https://github.com/smol-rs/piper
-  - polling 3.11.0, https://github.com/smol-rs/polling
+  - polling 3.12.0, https://github.com/smol-rs/polling
   - portable-atomic 1.15.0, https://github.com/taiki-e/portable-atomic
   - proc-macro-crate 3.5.0, https://github.com/bkchr/proc-macro-crate
-  - proc-macro2 1.0.107, https://github.com/dtolnay/proc-macro2
+  - proc-macro2 1.0.113, https://github.com/dtolnay/proc-macro2
   - profiling 1.0.18, https://github.com/aclysma/profiling
   - qrcodegen 1.8.0, https://github.com/nayuki/QR-Code-generator
   - quote 1.0.47, https://github.com/dtolnay/quote
   - rowan 0.17.0, https://github.com/rust-analyzer/rowan
   - rspolib 0.1.2, https://github.com/mondeja/rspolib
   - rustc-hash 1.1.0, https://github.com/rust-lang-nursery/rustc-hash
-  - rustc-hash 2.1.3, https://github.com/rust-lang/rustc-hash
+  - rustc-hash 2.1.5, https://github.com/rust-lang/rustc-hash
   - rustix 0.38.44, https://github.com/bytecodealliance/rustix
-  - rustix 1.1.6, https://github.com/bytecodealliance/rustix
+  - rustix 1.1.7, https://github.com/bytecodealliance/rustix
   - rustversion 1.0.23, https://github.com/dtolnay/rustversion
   - semver 1.0.28, https://github.com/dtolnay/semver
   - serde 1.0.230, https://github.com/serde-rs/serde
   - serde_core 1.0.230, https://github.com/serde-rs/serde
   - serde_derive 1.0.230, https://github.com/serde-rs/serde
-  - serde_json 1.0.157, https://github.com/serde-rs/json
+  - serde_json 1.0.158, https://github.com/serde-rs/json
   - serde_repr 0.1.21, https://github.com/dtolnay/serde-repr
-  - siphasher 1.0.4, https://github.com/jedisct1/rust-siphash
+  - siphasher 1.0.6, https://github.com/jedisct1/rust-siphash
   - smol_str 0.2.2, https://github.com/rust-analyzer/smol_str
   - smol_str 0.3.7, https://github.com/rust-lang/rust-analyzer/tree/master/lib/smol_str
   - spin_on 0.1.1
   - svg_fmt 0.4.5, https://github.com/nical/rust_debug
   - syn 2.0.119, https://github.com/dtolnay/syn
-  - syn 3.0.10, https://github.com/dtolnay/syn
+  - syn 3.0.14, https://github.com/dtolnay/syn
   - taffy 0.15.1, https://github.com/DioxusLabs/taffy
   - text-size 1.1.1, https://github.com/rust-analyzer/text-size
   - thiserror 1.0.69, https://github.com/dtolnay/thiserror
-  - thiserror 2.0.21, https://github.com/dtolnay/thiserror
+  - thiserror 2.0.28, https://github.com/dtolnay/thiserror
   - thiserror-impl 1.0.69, https://github.com/dtolnay/thiserror
-  - thiserror-impl 2.0.21, https://github.com/dtolnay/thiserror
+  - thiserror-impl 2.0.28, https://github.com/dtolnay/thiserror
   - tinyvec 1.13.3, https://github.com/Lokathor/tinyvec
   - unicode-ident 1.0.27, https://github.com/dtolnay/unicode-ident
   - utf8-zero 0.8.1, https://github.com/algesten/utf8-zero
@@ -1417,23 +1417,23 @@ Used by, under each copyright line:
   - zmij 1.0.23, https://github.com/dtolnay/zmij
   - zvariant_utils 4.2.1, https://github.com/z-galaxy/zbus/
 - Copyright (c) 2018 Tom Kaitchuck
-  - ahash 0.8.12, https://github.com/tkaitchuck/ahash
+  - ahash 0.8.17, https://github.com/tkaitchuck/ahash
 - Copyright (c) Individual contributors
   - annotate-snippets 0.12.18, https://github.com/rust-lang/annotate-snippets-rs
-  - anstream 1.0.0, https://github.com/rust-cli/anstyle.git
-  - anstyle 1.0.14, https://github.com/rust-cli/anstyle.git
-  - anstyle-parse 1.0.0, https://github.com/rust-cli/anstyle.git
-  - anstyle-query 1.1.5, https://github.com/rust-cli/anstyle.git
+  - anstream 1.0.1, https://github.com/rust-cli/anstyle.git
+  - anstyle 1.0.15, https://github.com/rust-cli/anstyle.git
+  - anstyle-parse 1.0.1, https://github.com/rust-cli/anstyle.git
+  - anstyle-query 1.1.6, https://github.com/rust-cli/anstyle.git
   - clap 4.6.10, https://github.com/clap-rs/clap
   - clap_builder 4.6.10, https://github.com/clap-rs/clap
   - clap_derive 4.6.9, https://github.com/clap-rs/clap
-  - clap_lex 1.1.1, https://github.com/clap-rs/clap
-  - colorchoice 1.0.5, https://github.com/rust-cli/anstyle.git
+  - clap_lex 1.1.2, https://github.com/clap-rs/clap
+  - colorchoice 1.0.6, https://github.com/rust-cli/anstyle.git
   - is_terminal_polyfill 1.70.2, https://github.com/polyfill-rs/is_terminal_polyfill
   - serde_spanned 1.1.3, https://github.com/toml-rs/toml
   - toml 1.2.3+spec-1.1.0, https://github.com/toml-rs/toml
   - toml_datetime 1.1.3+spec-1.1.0, https://github.com/toml-rs/toml
-  - toml_edit 0.25.19+spec-1.1.0, https://github.com/toml-rs/toml
+  - toml_edit 0.25.22+spec-1.1.0, https://github.com/toml-rs/toml
   - toml_parser 1.1.7+spec-1.1.0, https://github.com/toml-rs/toml
   - toml_writer 1.2.0+spec-1.1.0, https://github.com/toml-rs/toml
 - Copyright (c) 2022 The Arboard contributors
@@ -1441,7 +1441,7 @@ Used by, under each copyright line:
 - Copyright (c) 2017 arc-swap developers
   - arc-swap 1.9.5, https://github.com/vorner/arc-swap
 - Copyright (c) Ulrik Sverdrup "bluss" 2015-2023
-  - arrayvec 0.7.8, https://github.com/bluss/arrayvec
+  - arrayvec 0.7.9, https://github.com/bluss/arrayvec
 - Copyright 2019 as-raw-xcb-connection Contributers
   - as-raw-xcb-connection 1.0.1, https://github.com/psychon/as-raw-xcb-connection
 - Copyright (c) 2016 ASH
@@ -1453,7 +1453,7 @@ Used by, under each copyright line:
   - atspi-common 0.13.0, https://github.com/odilia-app/atspi
   - atspi-proxies 0.13.0, https://github.com/odilia-app/atspi
 - Copyright (c) 2018 Josh Stone
-  - autocfg 1.5.1, https://github.com/cuviper/autocfg
+  - autocfg 1.5.2, https://github.com/cuviper/autocfg
 - Copyright (c) 2025 Alice Maz, Marshall Pierce
   - base64 0.23.1, https://github.com/marshallpierce/rust-base64
 - Copyright (c) 2026 The Rust Project Developers
@@ -1461,16 +1461,16 @@ Used by, under each copyright line:
 - Copyright (c) 2023 The Rust Project Developers
   - bit-vec 0.9.1, https://github.com/contain-rs/bit-vec
 - Copyright (c) 2014 The Rust Project Developers
-  - bitflags 2.13.2, https://github.com/bitflags/bitflags
+  - bitflags 2.13.4, https://github.com/bitflags/bitflags
   - log 0.4.35, https://github.com/rust-lang/log
   - num-traits 0.2.19, https://github.com/rust-num/num-traits
 - Copyright (c) 2017 Matt Brubeck
   - by_address 1.2.1, https://github.com/mbrubeck/by_address
 - Copyright (c) 2015 Andrew Gallant
   - byteorder-lite 0.1.0, https://github.com/image-rs/byteorder-lite
-  - memchr 2.8.3, https://github.com/BurntSushi/memchr
+  - memchr 2.8.4, https://github.com/BurntSushi/memchr
 - Copyright (c) 2018 Carl Lerche
-  - bytes 1.12.1, https://github.com/tokio-rs/bytes
+  - bytes 1.12.2, https://github.com/tokio-rs/bytes
 - Copyright (c) 2018 Victor Berger
   - calloop 0.13.0, https://github.com/Smithay/calloop
   - calloop 0.14.5, https://github.com/Smithay/calloop
@@ -1483,11 +1483,11 @@ Used by, under each copyright line:
   - wayland-csd-frame 0.3.0, https://github.com/rust-windowing/wayland-csd-frame
   - xkbcommon-dl 0.4.2, https://github.com/rust-windowing/xkbcommon-dl
 - Copyright (c) 2014 Alex Crichton
-  - cc 1.11.2, https://github.com/rust-lang/cc-rs
+  - cc 1.16.0, https://github.com/rust-lang/cc-rs
   - cfg-if 1.0.5, https://github.com/rust-lang/cfg-if
   - cmake 0.1.58, https://github.com/rust-lang/cmake-rs
-  - find-msvc-tools 0.1.15, https://github.com/rust-lang/cc-rs
-  - jobserver 0.1.35, https://github.com/rust-lang/jobserver-rs
+  - find-msvc-tools 0.1.18, https://github.com/rust-lang/cc-rs
+  - jobserver 0.1.36, https://github.com/rust-lang/jobserver-rs
   - pkg-config 0.3.34, https://github.com/rust-lang/pkg-config-rs
   - scoped-tls 1.0.1, https://github.com/alexcrichton/scoped-tls
 - Copyright (c) 2020 Katharos Technology
@@ -1499,7 +1499,7 @@ Used by, under each copyright line:
 - Copyright (c) 2025 rutrum
   - convert_case 0.10.0, https://github.com/rutrum/convert-case
 - Copyright (c) 2018 Sam Rijs, Alex Crichton and contributors
-  - crc32fast 1.5.5, https://github.com/srijs/rust-crc32fast
+  - crc32fast 1.5.6, https://github.com/srijs/rust-crc32fast
 - Copyright (c) 2022 The critical-section authors
   - critical-section 1.2.0, https://github.com/rust-embedded/critical-section
 - Copyright (c) 2019 The Crossbeam Project Developers
@@ -1536,21 +1536,21 @@ Used by, under each copyright line:
 - Copyright (c) 2012-2013 Mozilla Foundation
   - euclid 0.22.14, https://github.com/servo/euclid
 - Copyright (c) 2018 Raph Levien
-  - fearless_simd 1.3.0, https://github.com/linebender/fearless_simd
-  - kurbo 0.13.1, https://github.com/linebender/kurbo
+  - fearless_simd 1.4.0, https://github.com/linebender/fearless_simd
+  - kurbo 0.13.2, https://github.com/linebender/kurbo
   - peniko 0.6.1, https://github.com/linebender/peniko
   - polycool 0.4.0, https://github.com/linebender/kurbo
 - Copyright 2021 Developers of the femtovg project
   - femtovg 0.28.0, https://github.com/femtovg/femtovg
 - Copyright (c) 2016-2021 Diggory Blake, and other contributors.
-  - field-offset 0.3.6, https://github.com/Diggsey/rust-field-offset
+  - field-offset 0.3.8, https://github.com/Diggsey/rust-field-offset
 - Copyright 2026 the filtra Authors
   - filtra 0.1.1, https://github.com/LaurenzV/filtra
   - filtra_core 0.1.1, https://github.com/LaurenzV/filtra
   - filtra_kernels 0.1.1, https://github.com/LaurenzV/filtra
   - filtra_types 0.1.1, https://github.com/LaurenzV/filtra
 - Copyright (c) 2014-2026 Alex Crichton
-  - flate2 1.1.11, https://github.com/rust-lang/flate2-rs
+  - flate2 1.2.0, https://github.com/rust-lang/flate2-rs
 - Copyright (c) 2014-2020 Optimal Computing (NZ) Ltd
   - float-cmp 0.9.0, https://github.com/mikedilger/float-cmp
 - Copyright (c) 2017 Contributors
@@ -1558,7 +1558,9 @@ Used by, under each copyright line:
 - Copyright (c) 2019 Fontations Developers
   - font-types 0.12.7, https://github.com/googlefonts/fontations
   - read-fonts 0.41.0, https://github.com/googlefonts/fontations
+  - read-fonts 0.47.0, https://github.com/googlefonts/fontations
   - skrifa 0.44.0, https://github.com/googlefonts/fontations
+  - skrifa 0.50.0, https://github.com/googlefonts/fontations
 - Copyright (c) 2020 Yevhenii Reizner
   - fontdb 0.24.0, https://github.com/RazrFalcon/fontdb
 - Copyright 2024 the Parley Authors
@@ -1577,8 +1579,8 @@ Used by, under each copyright line:
   - futures-util 0.3.34, https://github.com/rust-lang/futures-rs
 - Copyright (c) 2019 Matthias Einwag
   - futures-intrusive 0.5.0, https://github.com/Matthias247/futures-intrusive
-- Copyright (c) 2018-2025 The rust-random Project Developers; Copyright (c) 2014 The Rust Project Developers
-  - getrandom 0.3.4, https://github.com/rust-random/getrandom
+- Copyright (c) 2018-2026 The rust-random Project Developers; Copyright (c) 2014 The Rust Project Developers
+  - getrandom 0.4.4, https://github.com/rust-random/getrandom
 - Copyright (c) 2015 nwin
   - gif 0.14.2, https://github.com/image-rs/image-gif
   - png 0.18.1, https://github.com/image-rs/image-png
@@ -1593,11 +1595,11 @@ Used by, under each copyright line:
 - Copyright (c) 2016 Amanieu d'Antras
   - hashbrown 0.14.5, https://github.com/rust-lang/hashbrown
   - hashbrown 0.16.1, https://github.com/rust-lang/hashbrown
-  - hashbrown 0.17.1, https://github.com/rust-lang/hashbrown
+  - hashbrown 0.17.2, https://github.com/rust-lang/hashbrown
 - Copyright (c) 2015 The Rust Project Developers
   - heck 0.5.0, https://github.com/withoutboats/heck
   - unicode-bidi 0.3.18, https://github.com/servo/unicode-bidi
-  - unicode-segmentation 1.13.3, https://github.com/unicode-rs/unicode-segmentation
+  - unicode-segmentation 1.14.0, https://github.com/unicode-rs/unicode-segmentation
   - unicode-width 0.2.3, https://github.com/unicode-rs/unicode-width
   - unicode-xid 0.2.6, https://github.com/unicode-rs/unicode-xid
 - Copyright (c) 2013-2014 The Rust Project Developers.; Copyright (c) 2015-2020 The rust-hex Developers
@@ -1607,7 +1609,7 @@ Used by, under each copyright line:
   - simplecss 0.2.2, https://github.com/linebender/simplecss
   - unicode-vo 0.1.0, https://github.com/RazrFalcon/unicode-vo
 - Copyright (c) 2017 http-rs authors
-  - http 1.5.0, https://github.com/hyperium/http
+  - http 1.6.0, https://github.com/hyperium/http
 - Copyright (c) 2015-2025 Sean McArthur
   - httparse 1.10.1, https://github.com/seanmonstar/httparse
 - Copyright (c) 2020 Andrew D. Straw
@@ -1617,11 +1619,11 @@ Used by, under each copyright line:
 - Copyright (c) 2017 Maiddog
   - imagesize 0.15.0, https://github.com/Roughsketch/imagesize
 - Copyright (c) 2016--2017
-  - indexmap 2.14.2, https://github.com/indexmap-rs/indexmap
+  - indexmap 2.15.0, https://github.com/indexmap-rs/indexmap
 - Copyright (c) The Rust Project Developers
-  - libc 0.2.191, https://github.com/rust-lang/libc
+  - libc 0.2.192, https://github.com/rust-lang/libc
 - Copyright (c) 2020 Project Developers
-  - litrs 1.0.1, https://github.com/LukasKalbertodt/litrs
+  - litrs 1.1.0, https://github.com/LukasKalbertodt/litrs
 - Copyright (c) 2016 The Rust Project Developers
   - lock_api 0.4.14, https://github.com/Amanieu/parking_lot
   - parking_lot 0.12.5, https://github.com/Amanieu/parking_lot
@@ -1666,7 +1668,7 @@ Used by, under each copyright line:
   - pin-utils 0.1.1, https://github.com/rust-lang/pin-utils
 - Copyright (c) 2020-2021 Joshua Barretto
   - pollster 0.4.0, https://github.com/zesterer/pollster
-  - pollster 1.0.1, https://github.com/zesterer/pollster
+  - pollster 1.0.3, https://github.com/zesterer/pollster
 - Copyright (c) 2019 Embark Studios
   - presser 0.3.1, https://github.com/EmbarkStudios/presser
 - Copyright 2015 Google Inc. All rights reserved.
@@ -1695,11 +1697,11 @@ Used by, under each copyright line:
 - Copyright (c) 2019 Kornel
   - rgb 0.8.53, https://github.com/kornelski/rust-rgb
 - Copyright (c) 2018 Yevhenii Reizner
-  - roxmltree 0.21.2, https://github.com/RazrFalcon/roxmltree
+  - roxmltree 0.21.3, https://github.com/RazrFalcon/roxmltree
   - svgtypes 0.16.2, https://github.com/linebender/svgtypes
   - ttf-parser 0.25.1, https://github.com/harfbuzz/ttf-parser
 - Copyright (c) 2016 Joseph Birr-Pixton <jpixton@gmail.com>
-  - rustls 0.23.48, https://github.com/rustls/rustls
+  - rustls 0.23.49, https://github.com/rustls/rustls
 - Copyright (c) 2023 Dirkjan Ochtman <dirkjan@ochtman.nl>
   - rustls-pki-types 1.16.0, https://github.com/rustls/pki-types
 - Copyright (c) 2020 Diggory Blake
@@ -1709,14 +1711,14 @@ Used by, under each copyright line:
 - Copyright (c) 2015 Nicholas Allegra (comex).
   - shlex 2.0.1, https://github.com/comex/rust-shlex
 - Copyright (c) 2017 tokio-jsonrpc developers
-  - signal-hook 0.4.6, https://github.com/vorner/signal-hook
-  - signal-hook-registry 1.4.8, https://github.com/vorner/signal-hook
+  - signal-hook 0.4.7, https://github.com/vorner/signal-hook
+  - signal-hook-registry 1.4.9, https://github.com/vorner/signal-hook
 - Copyright (c) [2021] [Marvin Countryman]
   - simd-adler32 0.3.10, https://github.com/mcountryman/simd-adler32
 - Copyright (c) 2019 Carl Lerche
   - slab 0.4.12, https://github.com/tokio-rs/slab
 - Copyright (c) 2018 The Servo Project Developers
-  - smallvec 1.16.5, https://github.com/servo/rust-smallvec
+  - smallvec 1.16.7, https://github.com/smallvec/smallvec
 - Copyright (c) 2018 Lucas Timmins & Victor Berger
   - smithay-clipboard 0.7.3, https://github.com/smithay/smithay-clipboard
 - Copyright (c) 2019- Jake Goulding
@@ -1736,7 +1738,7 @@ Used by, under each copyright line:
   - strum 0.28.0, https://github.com/Peternator7/strum
   - strum_macros 0.28.0, https://github.com/Peternator7/strum
 - Copyright (c) 2020 Chad Brokaw
-  - swash 0.2.10, https://github.com/dfrg/swash
+  - swash 0.2.11, https://github.com/dfrg/swash
   - yazi 0.2.2, https://github.com/dfrg/yazi
   - zeno 0.3.3, https://github.com/dfrg/zeno
 - Copyright 2016 Nika Layzell
@@ -1748,11 +1750,11 @@ Used by, under each copyright line:
 - Copyright (c) 2023 John Nunley
   - tiny-xlib 0.2.5, https://github.com/rust-windowing/tiny-xlib
 - Copyright (c) 2019 Tokio Contributors
-  - tracing 0.1.44, https://github.com/tokio-rs/tracing
-  - tracing-attributes 0.1.31, https://github.com/tokio-rs/tracing
-  - tracing-core 0.1.36, https://github.com/tokio-rs/tracing
+  - tracing 0.1.45, https://github.com/tokio-rs/tracing
+  - tracing-attributes 0.1.32, https://github.com/tokio-rs/tracing
+  - tracing-core 0.1.37, https://github.com/tokio-rs/tracing
 - Copyright (c) 2014 Mathijs van de Nes
-  - tracing-core 0.1.36, https://github.com/tokio-rs/tracing
+  - tracing-core 0.1.37, https://github.com/tokio-rs/tracing
 - Copyright (c) 2020 Andrey Zheleznov <zheland.net@gmail.com>
   - typed-index-collections 3.5.0, https://github.com/zheland/typed-index-collections
 - Copyright (c) 2014-2026 Sean McArthur
@@ -1760,13 +1762,13 @@ Used by, under each copyright line:
 - Copyright (c) 2019 Manish Goregaokar
   - unicode-script 0.5.9, https://github.com/unicode-rs/unicode-script
 - Copyright (c) 2019 Martin Algesten
-  - ureq 3.6.0, https://github.com/algesten/ureq
+  - ureq 3.6.1, https://github.com/algesten/ureq
 - Copyright 2022 Martin Algesten
-  - ureq-proto 0.7.2, https://github.com/algesten/ureq-proto
+  - ureq-proto 0.7.3, https://github.com/algesten/ureq-proto
 - Copyright (c) 2016 Joe Wilm
   - utf8parse 0.2.2, https://github.com/alacritty/vte
 - Copyright (c) 2014 The Rust Project Developers; Copyright (c) 2018 Ashley Mannix, Christopher Armstrong, Dylan DPC, Hunar Roop Kahlon
-  - uuid 1.29.2, https://github.com/uuid-rs/uuid
+  - uuid 1.30.1, https://github.com/uuid-rs/uuid
 - Copyright 2020 the Vello Authors
   - vello 0.11.0, https://github.com/linebender/vello
   - vello_encoding 0.11.0, https://github.com/linebender/vello
@@ -1785,7 +1787,7 @@ Used by, under each copyright line:
   - wayland-scanner 0.31.11, https://github.com/smithay/wayland-rs
   - wayland-sys 0.31.11, https://github.com/smithay/wayland-rs
 - Copyright (c) 2015-2022 Amod Malviya
-  - webbrowser 1.2.7, https://github.com/amodm/webbrowser-rs
+  - webbrowser 1.2.9, https://github.com/amodm/webbrowser-rs
 - Copyright (c) HeroicKatora 2020
   - weezl 0.1.12, https://github.com/image-rs/weezl
 - Copyright 2019 x11rb Contributers
@@ -1794,7 +1796,7 @@ Used by, under each copyright line:
   - x11rb-protocol 0.13.2, https://github.com/psychon/x11rb
   - x11rb-protocol 0.14.0, https://github.com/psychon/x11rb
 - Copyright (c) 2020 Samuele Esposito
-  - xcursor 0.3.11, https://github.com/esposm03/xcursor-rs
+  - xcursor 0.3.12, https://github.com/esposm03/xcursor-rs
 - Copyright (c) 2022-2023 John Nunley
   - xkeysym 0.2.1, https://github.com/notgull/xkeysym
 - Copyright (c) 2014 Vladimir Matveev
@@ -1802,7 +1804,7 @@ Used by, under each copyright line:
 - Copyright (c) 2019 Reizner Evgeniy
   - xmlwriter 0.1.0, https://github.com/RazrFalcon/xmlwriter
 - Copyright 2019 YesLogic Pty. Ltd.; Copyright 2016 Manuel Reinhardt; Copyright 2014 Austin Bonander; Copyright 2013 The Servo Project Developers.
-  - yeslogic-fontconfig-sys 6.0.1, https://github.com/yeslogic/fontconfig-rs
+  - yeslogic-fontconfig-sys 6.0.2, https://github.com/yeslogic/fontconfig-rs
 - Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
   - zbus 5.19.2, https://github.com/z-galaxy/zbus/
   - zbus_macros 5.19.2, https://github.com/z-galaxy/zbus/
@@ -1811,15 +1813,15 @@ Used by, under each copyright line:
   - zvariant 5.15.2, https://github.com/z-galaxy/zbus/
   - zvariant_derive 5.15.1, https://github.com/z-galaxy/zbus/
 - Copyright (c) 2026 Zeeshan Ali Khan & zcheapstr contributors
-  - zcheapstr 1.2.0, https://github.com/z-galaxy/zcheapstr/
+  - zcheapstr 1.4.0, https://github.com/z-galaxy/zcheapstr/
 - Copyright 2023 The Fuchsia Authors
-  - zerocopy 0.8.63, https://github.com/google/zerocopy
-  - zerocopy-derive 0.8.63, https://github.com/google/zerocopy
+  - zerocopy 0.8.66, https://github.com/google/zerocopy
+  - zerocopy-derive 0.8.66, https://github.com/google/zerocopy
 - Copyright (c) 2018-2026 The RustCrypto Project Developers
-  - zeroize 1.9.1, https://github.com/RustCrypto/utils
+  - zeroize 1.9.2, https://github.com/RustCrypto/utils
 - Copyright (c) zune-image developers
-  - zune-core 0.5.3, https://github.com/etemesi254/zune-image
-  - zune-jpeg 0.5.15, https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg
+  - zune-core 0.5.6, https://github.com/etemesi254/zune-image
+  - zune-jpeg 0.5.19, https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg
 
 ```text
 Permission is hereby granted, free of charge, to any
@@ -1850,7 +1852,7 @@ DEALINGS IN THE SOFTWARE.
 Used by:
 
 - atomic-waker 1.1.2, https://github.com/smol-rs/atomic-waker
-- futures-lite 2.6.1, https://github.com/smol-rs/futures-lite
+- futures-lite 2.7.0, https://github.com/smol-rs/futures-lite
 
 ```text
 ===============================================================================
@@ -2184,7 +2186,7 @@ authorization of the copyright holder.
 
 Used by:
 
-- ksni 0.3.8, https://github.com/iovxw/ksni
+- ksni 0.3.9, https://github.com/iovxw/ksni
 
 ```text
 This is free and unencumbered software released into the public domain.
