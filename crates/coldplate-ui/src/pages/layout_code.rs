@@ -28,7 +28,9 @@ pub fn pictures(node: &Node) -> Vec<String> {
 }
 
 fn collect_pictures(node: &Node, found: &mut Vec<String>) {
-    if let Kind::Image { path } = &node.kind {
+    if let Kind::Image { path } = &node.kind
+        && !path.is_empty()
+    {
         found.push(path.clone());
     }
     for child in &node.children {
