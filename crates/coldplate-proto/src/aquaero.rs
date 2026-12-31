@@ -10,6 +10,7 @@ mod fans;
 mod moves;
 mod readings;
 mod sensors;
+mod setting;
 mod software;
 mod source;
 mod start;
@@ -31,6 +32,7 @@ pub use sensors::{
     Software, SoftwareUsers, SoftwareValues, TemperatureSource, software_sensor_report,
     takes_software_sensors,
 };
+pub use setting::Setting;
 pub use system::{
     LedColour, Model, SoftwareLimits, Status, check_commands, check_writable, described_length,
 };

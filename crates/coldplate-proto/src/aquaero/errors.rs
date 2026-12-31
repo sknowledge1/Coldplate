@@ -2,7 +2,7 @@ use std::fmt;
 
 use coldplate_i18n::{tr, trf, trn};
 
-use super::Model;
+use super::{Model, Setting};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingsError {
@@ -98,6 +98,20 @@ pub enum SettingsError {
     NoPwm {
         index: usize,
         model: Model,
+    },
+    SettingTwice {
+        setting: Setting,
+    },
+    SettingModel {
+        setting: Setting,
+        model: Model,
+    },
+    SettingValue {
+        setting: Setting,
+    },
+    SettingOrder {
+        low: Setting,
+        high: Setting,
     },
 }
 
@@ -325,6 +339,19 @@ impl fmt::Display for SettingsError {
                 "the {0} can drive only output4 with PWM, so output{1} stays DC",
                 &[&model.name(), &(index + 1)],
             ),
+            Self::SettingTwice { setting } => {
+                // i18n: error reason; {0} is the name of a setting such as "fan1.maximum-power"
+                trf("the change names {0} more than once", &[&setting])
+            }
+            // i18n: error reason; {0} is a model name such as "aquaero 5", {1} the name of a setting such as "fan1.fuse"
+            Self::SettingModel { setting, model } => trf(
+                "Coldplate does not change {1} on an {0}",
+                &[&model.name(), &setting],
+            ),
+            // i18n: error reason; {0} is the name of a setting such as "fan1.maximum-power"
+            Self::SettingValue { setting } => trf("{0} does not take this value", &[&setting]),
+            // i18n: error reason; {0} and {1} are names of settings such as "fan1.minimum-power"
+            Self::SettingOrder { low, high } => trf("{0} must stay below {1}", &[&low, &high]),
         };
         f.write_str(&text)
     }
