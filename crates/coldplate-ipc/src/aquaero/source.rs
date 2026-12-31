@@ -5,7 +5,7 @@ use coldplate_proto::aquaero::{
 use serde::{Deserialize, Serialize};
 
 use super::{Control, Followers, Snapshot, aquabus, idle, no_slots};
-use crate::i18n::tr;
+use crate::i18n::{tr, trf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -119,6 +119,17 @@ impl Snapshot {
             to: change.from,
             ..change
         })
+    }
+}
+
+pub fn source_name(raw: u16) -> String {
+    match TemperatureSource::from_raw(raw) {
+        Some(TemperatureSource::Input(n)) => trf("Temperature input {0}", &[&n]),
+        Some(TemperatureSource::Expansion(n)) => trf("Expansion sensor {0}", &[&n]),
+        Some(TemperatureSource::Software(n)) => trf("Software sensor {0}", &[&n]),
+        Some(TemperatureSource::Virtual(n)) => trf("Virtual sensor {0}", &[&n]),
+        None if raw == 0xffff => tr("No source (0xffff)"),
+        None => trf("Unknown source ({0})", &[&format!("{raw:#06x}")]),
     }
 }
 
