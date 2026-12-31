@@ -8,7 +8,7 @@ use coldplate_ipc::i18n::{tr, trf};
 use serde::{Deserialize, Serialize};
 use slint::{ComponentHandle, Model};
 
-use super::{Control, Controller, Edit, Mode, NOTICE_AQUAERO, PresetEdit, TargetEdit};
+use super::{Control, Controller, Mode, NOTICE_AQUAERO, Page, Setting, degrees, percent};
 use crate::files::AquaeroFile;
 use crate::{App, DeviceView};
 
@@ -42,6 +42,28 @@ pub(super) struct Settings {
 struct Backup {
     settings: Settings,
     sha256: String,
+}
+
+/// A value from a file, shown before it is applied.
+pub(super) struct Offer {
+    kind: AquaeroFile,
+    setting: Setting,
+    source: u16,
+    before: u16,
+    after: u16,
+}
+
+impl Offer {
+    /// What changes, the value now and the value in the file.
+    pub(super) fn lines(&self, fahrenheit: bool) -> [String; 3] {
+        let (title, value): (_, &dyn Fn(u16) -> String) = match self.kind {
+            AquaeroFile::Preset(preset) => (trf("Preset {0} power", &[&preset]), &percent),
+            AquaeroFile::Target(pid) => (trf("PID {0} target", &[&pid]), &|value: u16| {
+                degrees(self.source, value.cast_signed(), fahrenheit)
+            }),
+        };
+        [title, value(self.before), value(self.after)]
+    }
 }
 
 impl Settings {
@@ -147,21 +169,17 @@ impl Controller {
             || app.get_other_view() != DeviceView::Controllers
             || !selected.aquaero
             || selected.serial.as_str() != unit.serial
-            || unit.read_only
-            || self.aquaero.review.is_some()
+            || !self.aquaero.page.as_ref().is_some_and(Page::editable)
+            || self.aquaero.offered.is_some()
         {
             return None;
         }
-        let snapshot = self.aquaero.snapshot.as_ref()?;
+        let snapshot = self.aquaero.shown()?;
         let fan = match kind {
-            AquaeroFile::Preset(n)
-                if app.get_aquaero_group() == 3 && app.get_can_edit_aquaero_preset() =>
-            {
+            AquaeroFile::Preset(n) if app.get_aquaero_group() == 3 => {
                 snapshot.preset_output(n).ok()?
             }
-            AquaeroFile::Target(n)
-                if app.get_aquaero_group() == 1 && app.get_can_edit_aquaero_target() =>
-            {
+            AquaeroFile::Target(n) if app.get_aquaero_group() == 1 => {
                 snapshot.target_output(n).ok()?
             }
             _ => return None,
@@ -212,16 +230,16 @@ impl Controller {
     }
 
     pub fn aquaero_file_session(&self) -> Option<FileSession> {
-        Some((self.aquaero.query, self.selected_aquaero_setting()?.kind()?))
+        Some((self.aquaero.session, self.selected_aquaero_setting()?.kind()?))
     }
 
     pub fn aquaero_backup(&self) -> Option<(FileSession, Result<Vec<u8>, String>)> {
         let settings = self.selected_aquaero_setting()?;
-        Some(((self.aquaero.query, settings.kind()?), settings.encode()))
+        Some(((self.aquaero.session, settings.kind()?), settings.encode()))
     }
 
-    pub fn aquaero_saved(&mut self, query: u32, kind: AquaeroFile, name: &str) {
-        if self.aquaero.query == query {
+    pub fn aquaero_saved(&mut self, session: u32, kind: AquaeroFile, name: &str) {
+        if self.aquaero.session == session {
             let message = match kind {
                 AquaeroFile::Preset(_) => trf("Preset saved to {0}.", &[&name]),
                 AquaeroFile::Target(_) => trf("PID target saved to {0}.", &[&name]),
@@ -232,13 +250,13 @@ impl Controller {
 
     pub fn offer_aquaero_file(
         &mut self,
-        query: u32,
+        session: u32,
         kind: AquaeroFile,
         path: &Path,
     ) -> Result<(), String> {
         let Some(target) = self
             .selected_aquaero_setting()
-            .filter(|t| query == self.aquaero.query && t.kind() == Some(kind))
+            .filter(|t| session == self.aquaero.session && t.kind() == Some(kind))
         else {
             return Err(match kind {
                 AquaeroFile::Preset(_) => {
@@ -251,8 +269,9 @@ impl Controller {
         };
         let file = Settings::read(path, kind)?;
         file.check_target(kind, &target)?;
-        self.read_aquaero();
+        self.settle_aquaero();
         self.aquaero.pending_file = Some(file);
+        self.read_aquaero();
         Ok(())
     }
 
@@ -271,34 +290,28 @@ impl Controller {
             });
         };
         file.check_target(kind, &target)?;
-        let Some(snapshot) = self.aquaero.snapshot.as_ref() else {
+        let Some(snapshot) = self.aquaero.shown() else {
             return Err(tr("Read the aquaero settings again."));
         };
-        let review = self.aquaero.query;
         let same = file.hundredths == target.hundredths;
-        self.aquaero.review = Some(match kind {
+        let setting = match kind {
             AquaeroFile::Preset(preset) => {
                 if same {
                     self.show_notice_text(
                         NOTICE_AQUAERO,
                         &trf(
                             "Preset {0} already matches the file at {1}.",
-                            &[&preset, &super::percent(file.hundredths)],
+                            &[&preset, &percent(file.hundredths)],
                         ),
                     );
                     return Ok(());
                 }
-                let change = PresetChange {
+                snapshot.check_preset_change(PresetChange {
                     output: file.fan,
                     preset,
                     hundredths: file.hundredths,
-                };
-                snapshot.check_preset_change(change)?;
-                Edit::Preset(PresetEdit {
-                    review,
-                    change,
-                    fan_only: false,
-                })
+                })?;
+                format!("preset{preset}.power")
             }
             AquaeroFile::Target(pid) => {
                 let hundredths = i16::try_from(file.hundredths)
@@ -306,27 +319,38 @@ impl Controller {
                 if same {
                     let fahrenheit = self.play.ui.temperature
                         == super::super::settings::TemperatureUnit::Fahrenheit;
-                    let value =
-                        super::degrees(file.source.unwrap_or_default(), hundredths, fahrenheit);
+                    let value = degrees(file.source.unwrap_or_default(), hundredths, fahrenheit);
                     self.show_notice_text(
                         NOTICE_AQUAERO,
                         &trf("PID {0} already matches the file at {1}.", &[&pid, &value]),
                     );
                     return Ok(());
                 }
-                let change = TargetChange {
+                snapshot.check_target_change(TargetChange {
                     output: file.fan,
                     pid,
                     hundredths,
-                };
-                snapshot.check_target_change(change)?;
-                Edit::Target(TargetEdit {
-                    review,
-                    change,
-                    fan_only: false,
-                })
+                })?;
+                format!("target{pid}.temperature")
             }
+        };
+        self.aquaero.offered = Some(Offer {
+            kind,
+            setting: setting.parse().map_err(|e| format!("{e}"))?,
+            source: file.source.unwrap_or_default(),
+            before: target.hundredths,
+            after: file.hundredths,
         });
         Ok(())
+    }
+
+    pub(in crate::controller) fn accept_aquaero_file(&mut self, accepted: bool) {
+        match self.aquaero.offered.take().filter(|_| accepted) {
+            Some(offer) => {
+                // Shown on the page if it is refused.
+                let _ = self.change_aquaero(&[(offer.setting, i32::from(offer.after))]);
+            }
+            None => self.show_aquaero(),
+        }
     }
 }

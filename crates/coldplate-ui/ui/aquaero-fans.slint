@@ -1,87 +1,70 @@
 import { OutputHistory } from "fan-parts.slint";
-import { App, AquaeroDestinations, AquaeroRow, FanReadings, OtherDevice } from "state.slint";
+import { App, AquaeroChoices, AquaeroFanSetup, AquaeroRow, FanReadings } from "state.slint";
 import { FanTile, Panel } from "widgets.slint";
 import { Picker } from "props.slint";
 import { Theme } from "theme.slint";
 import { ReadingGrid } from "device-readings.slint";
-import { AquaeroDraft, Label, Warning, Line } from "aquaero-parts.slint";
+import { Label, Line } from "aquaero-parts.slint";
 import { KeptHere, OwnNameField } from "aquaero-names.slint";
-import { ChangeReview, Draft } from "aquaero-review.slint";
 
-component OutputSettings inherits Draft {
+component SettingPicker inherits VerticalLayout {
+    in property <string> setting;
+    in property <string> label;
+    in property <AquaeroChoices> choices;
+    in property <length> field-width: 290px;
+    alignment: center;
+    Picker {
+        width: root.field-width;
+        label: root.label;
+        choices: root.choices.names;
+        details: root.choices.details;
+        choice: root.choices.choice;
+        chosen(index) => { App.set-aquaero(root.setting, root.choices.values[index]); }
+    }
+}
+
+component OutputSettings inherits VerticalLayout {
     in property <int> fan;
-    in property <OtherDevice> device;
     property <AquaeroRow> info: App.aquaero-setup.fans[root.fan - 1];
     property <AquaeroRow> limits: App.aquaero-setup.outputs[root.fan - 1];
-    property <AquaeroDestinations> options: App.aquaero-setup.destinations[root.fan - 1];
-    property <string> other-mode: App.aquaero-setup.mode-targets[root.fan - 1];
+    property <AquaeroFanSetup> setup: App.aquaero-setup.fan-setups[root.fan - 1];
     property <bool> local: root.fan <= 4;
-    property <bool> editable: root.local && !root.device.aquaero-read-only;
-    property <bool> assignable: !root.device.aquaero-read-only && App.can-edit-aquaero-assignment && root.options.names.length > 1;
-    property <bool> switchable: root.editable && App.can-edit-aquaero && root.other-mode != "";
-    in-out property <int> controller;
-    in-out property <int> mode;
-    kept: root.controller > 0 || root.mode > 0;
-    drop => {
-        root.controller = 0;
-        root.mode = 0;
-        AquaeroDraft.changed = false;
-    }
-    review => {
-        if root.controller > 0 {
-            App.review-aquaero-assignment(root.fan, root.options.numbers[root.controller], root.options.shared[root.controller]);
-        } else if root.mode > 0 {
-            App.review-aquaero(root.fan);
-        }
-    }
-    spacing: 0px;
+    property <bool> assignable: root.setup.controller.names.length > 0;
+    property <bool> switchable: root.setup.mode.names.length > 0;
     Line {
         label: @tr("Controller");
         value: root.assignable ? "" : root.info.values[0];
-        if root.assignable: VerticalLayout {
-            alignment: center;
-            Picker {
-                width: 290px;
-                label: @tr("Controller");
-                enabled: root.mode == 0;
-                choices: root.options.names;
-                details: root.options.details;
-                choice: root.controller;
-                chosen(index) => {
-                    root.controller = index;
-                    AquaeroDraft.changed = index > 0;
-                }
-            }
+        if root.assignable: SettingPicker {
+            setting: "fan\{root.fan}.source";
+            label: @tr("Controller");
+            choices: root.setup.controller;
         }
     }
-    if root.controller == 0 && root.info.values[1] != "—": Line {
+    if root.info.values[1] != "—": Line {
         label: @tr("Controller source");
         value: root.info.values[1];
     }
-    if root.controller == 0 && root.info.values[2] != "—": Line {
+    if root.info.values[2] != "—": Line {
         label: @tr("Setting");
         value: root.info.values[2];
     }
-    if root.controller == 0 && root.info.values[3] != "—": Line {
+    if root.info.values[3] != "—": Line {
         label: @tr("Shared with");
         value: root.info.values[3];
     }
-    if root.local: Line {
+    if root.local || root.switchable: Line {
         label: @tr("Fan mode");
         value: root.switchable ? "" : root.limits.values[0];
-        if root.switchable: VerticalLayout {
-            alignment: center;
-            Picker {
-                width: 160px;
-                label: @tr("Fan mode");
-                enabled: root.controller == 0;
-                choices: [root.limits.values[0], root.other-mode];
-                choice: root.mode;
-                chosen(index) => {
-                    root.mode = index;
-                    AquaeroDraft.changed = index > 0;
-                }
-            }
+        if root.switchable: SettingPicker {
+            setting: "fan\{root.fan}.control";
+            label: @tr("Fan mode");
+            choices: root.setup.mode;
+            field-width: 160px;
+        }
+        if root.switchable: Label {
+            horizontal-stretch: 1;
+            color: Theme.text-dim;
+            text: @tr("DC can stop a PWM fan or pump. Check the wiring and the fan's specifications.");
         }
     }
     if root.local: Line { label: @tr("Power limits"); value: root.limits.values[1]; }
@@ -89,41 +72,22 @@ component OutputSettings inherits Draft {
     if root.local: Line { label: @tr("Never go below the minimum"); value: root.limits.values[3]; }
     if root.local: Line { label: @tr("Start boost"); value: root.limits.values[4]; }
     if root.local: Line { label: @tr("Fuse"); value: root.limits.values[5]; }
-    if root.assignable || root.switchable: Warning {
-        text: @tr("Change only fans here, not pumps or other loads.");
-    }
-    if !root.local: Label {
+    if App.aquaero-setup.editable && !root.assignable: Label {
         color: Theme.text-dim;
-        text: @tr("Coldplate cannot change the mode or limits of an aquabus fan. Change them on the aquaero.");
+        text: @tr("Coldplate cannot change this fan. Change it on the aquaero.");
     }
-    if !root.device.aquaero-read-only && App.can-edit-aquaero-assignment && root.options.problem != "": Label {
+    if root.assignable: Label {
         color: Theme.text-dim;
-        text: root.options.problem;
-    }
-    if root.editable && App.aquaero-setup.mode-problems[root.fan - 1] != "": Label {
-        color: Theme.text-dim;
-        text: App.aquaero-setup.mode-problems[root.fan - 1];
-    }
-    if root.editable && !App.can-edit-aquaero: Label {
-        color: Theme.text-dim;
-        text: @tr("Update the Coldplate service to change a fan’s mode.");
-    }
-    if root.editable && !App.can-edit-aquaero-assignment: Label {
-        color: Theme.text-dim;
-        text: @tr("Update the Coldplate service to assign a different preset to a fan.");
+        text: @tr("A controller is listed only while its sensor has a reading.");
     }
 }
 
 component FanDetails inherits VerticalLayout {
-    in property <OtherDevice> device;
     in property <FanReadings> fan;
     in property <bool> settings;
     in property <length> page-top;
     in property <length> page-height;
-    in-out property <int> controller;
-    in-out property <int> mode;
     property <bool> known: root.settings && root.fan.number <= App.aquaero-setup.fans.length;
-    property <bool> reviewing: App.aquaero-setup.review-title != "";
     spacing: Theme.panel-gap;
     Panel {
         foldable: true;
@@ -161,51 +125,19 @@ component FanDetails inherits VerticalLayout {
             }
         }
     }
-    if root.reviewing: Panel {
-        title: root.fan.name;
-        ChangeReview { device: root.device; }
-    }
-    if root.known && !root.reviewing: Panel {
+    if root.known: Panel {
         foldable: true;
         title: @tr("Fan Setup");
-        OutputSettings {
-            controller <=> root.controller;
-            mode <=> root.mode;
-            fan: root.fan.number;
-            device: root.device;
-        }
+        OutputSettings { fan: root.fan.number; }
     }
 }
 
-export component Outputs inherits VerticalLayout {
-    in property <OtherDevice> device;
+export component AquaeroFans inherits VerticalLayout {
     in property <bool> settings;
     in property <length> page-top;
     in property <length> page-height;
     property <int> index <=> App.aquaero-output;
-    property <int> controller;
-    property <int> mode;
-    property <int> read-query: App.aquaero-setup.read-query;
-    property <int> review-output: App.aquaero-setup.review-output;
-    changed read-query => { root.show(root.index); }
-    changed review-output => {
-        if root.review-output > 0 && root.review-output != root.index + 1 && root.review-output <= App.other-fans.length {
-            root.show(root.review-output - 1);
-        }
-    }
-    function show(index: int) {
-        if index != root.index {
-            root.index = index;
-            App.other-device-shown();
-        }
-        root.controller = 0;
-        root.mode = 0;
-        AquaeroDraft.changed = false;
-    }
-    init => {
-        root.index = 0;
-        AquaeroDraft.changed = false;
-    }
+    init => { root.index = 0; }
     spacing: Theme.panel-gap;
     if App.other-fans.length > 0: tiles := Rectangle {
         property <int> per-row: max(1, floor((self.width - 20px) / 190px));
@@ -223,24 +155,24 @@ export component Outputs inherits VerticalLayout {
             output: fan.output;
             selected: place == root.index;
             clicked => {
-                if place != root.index && AquaeroDraft.free() {
-                    if App.aquaero-setup.review-title != "" { App.review-aquaero(0); }
-                    root.show(place);
+                if place != root.index {
+                    root.index = place;
+                    App.other-device-shown();
                 }
             }
         }
     }
     if root.index < App.other-fans.length: FanDetails {
-        device: root.device;
-        controller <=> root.controller;
-        mode <=> root.mode;
         fan: App.other-fans[root.index];
         settings: root.settings;
         page-top: root.page-top;
         page-height: root.page-height;
     }
-    if App.aquaero-aux.length > 0: Panel {
-        foldable: true;
+}
+
+export component AquaeroOutputs inherits VerticalLayout {
+    spacing: Theme.panel-gap;
+    Panel {
         title: @tr("Other Outputs");
         ReadingGrid {
             columns: 3;
