@@ -21,10 +21,10 @@ component Offer inherits VerticalLayout {
         color: Theme.warning;
         text: root.refused;
     }
-    if root.button != "": HorizontalLayout {
+    if root.button != "" || root.other-button != "": HorizontalLayout {
         alignment: start;
         spacing: 8px;
-        Button {
+        if root.button != "": Button {
             text: root.button;
             takes-focus: true;
             enabled: root.enabled;
@@ -70,7 +70,8 @@ export component AquaeroStoredNamesPanel inherits Panel {
         // i18n: a list of sensors and outputs follows, each with the name on the aquaero and the one in Coldplate
         explanation: @tr("The aquaero has another name:");
         changes: root.names.other;
-        button: @tr("Save Coldplate's Names to Device");
+        refused: root.names.other-refused;
+        button: root.names.can-replace ? @tr("Save Coldplate's Names to Device") : "";
         other-button: @tr("Use the Aquaero's Names");
         enabled: root.resting;
         clicked => { App.change-aquaero-names("keep"); }

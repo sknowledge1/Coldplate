@@ -60,14 +60,18 @@ impl DeviceNames {
                     found.unused.insert(key.clone(), there.text.clone());
                     continue;
                 }
-                Some(name) if name != there.text => match check_name(name) {
-                    Err(why) => {
-                        found.refused.insert(key.clone(), why);
+                Some(name) if name != there.text => {
+                    let refused = check_name(name).err();
+                    let fits = refused.is_none();
+                    found.refused.extend(refused.map(|why| (key.clone(), why)));
+                    if there.own {
+                        (&mut found.other, name)
+                    } else if fits {
+                        (&mut found.missing, name)
+                    } else {
                         continue;
                     }
-                    Ok(()) if there.own => (&mut found.other, name),
-                    Ok(()) => (&mut found.missing, name),
-                },
+                }
                 _ => continue,
             };
             list.insert(key.clone(), name.to_owned());
@@ -81,13 +85,22 @@ impl DeviceNames {
 pub struct NameDifferences {
     /// Names of this computer where the aquaero has none.
     pub missing: BTreeMap<String, String>,
-    /// Names of this computer where the aquaero has another one, also after it lost ours or
-    /// someone renamed it in the Windows software. That is no fault.
+    /// Names of this computer where the aquaero has another one, also after someone
+    /// renamed it in the Windows software. That is no fault. Some may be in `refused`.
     pub other: BTreeMap<String, String>,
     /// Names only the aquaero has.
     pub unused: BTreeMap<String, String>,
     /// Why the aquaero cannot keep a name of this computer.
     pub refused: BTreeMap<String, String>,
+}
+
+impl NameDifferences {
+    /// The names of `other` that the aquaero can keep.
+    pub fn replacing(&self) -> BTreeMap<String, String> {
+        let mut names = self.other.clone();
+        names.retain(|key, _| !self.refused.contains_key(key));
+        names
+    }
 }
 
 /// Whether an aquaero can keep this name exactly.
@@ -163,6 +176,7 @@ mod tests {
             ("fan1", "Radiator"),
             ("fan2", "Pump"),
             ("fan10", "Case"),
+            ("fan11", "Back"),
             ("curve1", "Curve 1"),
         ]));
         let mut here = Names::default();
@@ -170,6 +184,7 @@ mod tests {
             ("fan1", "Radiator"),
             ("fan3", "Top"),
             ("fan10", "Front"),
+            ("fan11", "Δ"),
             ("temp1", "ΔT"),
             ("pump1", "Not kept there"),
         ] {
@@ -178,10 +193,11 @@ mod tests {
         let mut found = names.differences(&here);
         found.unused.retain(|key, _| !key.starts_with("curve"));
         assert_eq!(found.missing, list(&[("fan3", "Top")]));
-        assert_eq!(found.other, list(&[("fan10", "Front")]));
+        assert_eq!(found.other, list(&[("fan10", "Front"), ("fan11", "Δ")]));
+        assert_eq!(found.replacing(), list(&[("fan10", "Front")]));
         assert_eq!(found.unused, list(&[("fan2", "Pump")]));
         assert!(found.refused["temp1"].contains('Δ'));
-        assert_eq!(found.refused.len(), 1);
+        assert_eq!(found.refused.len(), 2);
         let unread = DeviceNames::unread("No".into());
         assert_eq!(unread.differences(&here), NameDifferences::default());
     }

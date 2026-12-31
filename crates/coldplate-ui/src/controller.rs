@@ -124,6 +124,7 @@ enum Awaiting {
     Import,
     NameCopy,
     PageRename,
+    AquaeroName,
     Settings,
     Override(usize),
     Linked,
@@ -2516,6 +2517,7 @@ impl Controller {
                 | Awaiting::OctoQuestion
                 | Awaiting::PutBack(..)
                 | Awaiting::GlobalProfile(_)
+                | Awaiting::AquaeroName
                 | Awaiting::Other,
             )
             | None => {}

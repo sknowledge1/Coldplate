@@ -19,6 +19,8 @@ pub(super) struct Stored {
     names: Option<DeviceNames>,
     /// The aquaero a request under way is for, and whether it writes.
     asked: Option<(Unit, bool)>,
+    /// Whether a button was pressed while a name given here was still on its way to the service.
+    renamed: bool,
 }
 
 impl Stored {
@@ -75,9 +77,12 @@ impl Controller {
         self.ask_stored_names(None);
     }
 
-    /// Reads again what the open page shows, after another window changed the aquaero.
+    /// Reads again what the open page shows, after another window changed the aquaero. After a
+    /// failed read only the user tries again.
     pub(super) fn renew_stored_names(&mut self) -> bool {
-        let open = self.aquaero.stored.open;
+        let stored = &self.aquaero.stored;
+        let known = stored.names.as_ref().is_some_and(|n| !n.names.is_empty());
+        let open = stored.open && known;
         if open {
             self.read_stored_names();
         }
@@ -151,6 +156,15 @@ impl Controller {
         let Some(unit) = self.aquaero.selected.clone() else {
             return;
         };
+        // The list the button belongs to does not have that name yet. Clicking the button is what
+        // ends the typing in a field.
+        let naming = |awaiting: &Awaiting| matches!(awaiting, Awaiting::AquaeroName);
+        self.aquaero.stored.renamed =
+            matches!(action, "write" | "keep" | "take" | "use") && self.awaiting.iter().any(naming);
+        if self.aquaero.stored.renamed {
+            self.show_stored_names();
+            return;
+        }
         let here = self.aquaero_names(&unit.serial);
         let stored = self.aquaero.stored.names.as_ref();
         match (action, stored) {
@@ -159,7 +173,7 @@ impl Controller {
                 self.ask_stored_names(Some(stored.differences(&here).missing));
             }
             ("keep", Some(stored)) => {
-                self.ask_stored_names(Some(stored.differences(&here).other));
+                self.ask_stored_names(Some(stored.differences(&here).replacing()));
             }
             ("restore", Some(stored)) if !stored.previous.is_empty() => {
                 let names = stored.previous.clone();
@@ -218,7 +232,12 @@ impl Controller {
                 name.map(|name| name.text.as_str()).unwrap_or_default()
             };
             shown.ready = !stored.names.is_empty();
-            shown.note = stored.note.as_str().into();
+            shown.note = if self.aquaero.stored.renamed {
+                tr("You have just changed a name. Check the list and press the button again.")
+                    .into()
+            } else {
+                stored.note.as_str().into()
+            };
             let rows = |names: &List| {
                 in_order(names)
                     .into_iter()
@@ -237,16 +256,22 @@ impl Controller {
                 .collect::<Vec<_>>()
                 .as_slice()
                 .into();
-            shown.refused = in_order(&found.refused)
-                .into_iter()
-                .map(|(key, why)| {
-                    let name = label(key).unwrap_or_else(|| key.clone());
-                    // i18n: {0} is a sensor or output, {1} why its name cannot be stored
-                    trf("{0}: {1}", &[&name, why])
-                })
-                .collect::<Vec<_>>()
-                .join("\n")
-                .into();
+            shown.can_replace = !found.replacing().is_empty();
+            let refused = |other: bool| {
+                in_order(&found.refused)
+                    .into_iter()
+                    .filter(|(key, _)| found.other.contains_key(*key) == other)
+                    .map(|(key, why)| {
+                        let name = label(key).unwrap_or_else(|| key.clone());
+                        // i18n: {0} is a sensor or output, {1} why its name cannot be stored
+                        trf("{0}: {1}", &[&name, why])
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n")
+                    .into()
+            };
+            shown.refused = refused(false);
+            shown.other_refused = refused(true);
         }
         app.set_aquaero_stored_names(shown);
     }

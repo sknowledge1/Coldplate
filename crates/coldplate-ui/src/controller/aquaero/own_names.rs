@@ -94,7 +94,7 @@ impl Controller {
                 key: key.to_owned(),
                 name: name.to_owned(),
             },
-            Awaiting::Other,
+            Awaiting::AquaeroName,
         );
     }
 
