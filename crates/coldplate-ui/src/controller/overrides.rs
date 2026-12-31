@@ -1,5 +1,5 @@
 use coldplate_ipc::i18n::{tr, tr_later, tr_static, trf};
-use coldplate_ipc::pumps::reads_set_power;
+use coldplate_ipc::pumps::{Worked, reads_set_power};
 use coldplate_ipc::values::{self, Source};
 use coldplate_ipc::{FanOverride, Request};
 use coldplate_proto::octo::NameSlot;
@@ -43,7 +43,7 @@ impl Controller {
             &self.pump_marks,
             &self.confirmed_overrides,
             &self.host_sources,
-            self.play.confirmed_sensors(),
+            self.play.confirmed_worked(),
         );
         let output = |fan| {
             let name = names.get(NameSlot::Fan(fan));
@@ -73,12 +73,13 @@ impl Controller {
                 pumps.push(affected);
             }
             let route = match link.sensor {
-                // i18n: {0} is a software sensor name, {1} its number. The arrows show how to remove its source.
+                // i18n: {0} is a software sensor name, {1} its number, {2} the button “Take the Data Source Away”. The arrows show how to remove its source.
                 Some(sensor) => trf(
-                    "Check the fallback power first. Then choose Sensors → {0} (software sensor {1}) → Data source → None.",
+                    "Check the fallback power first. Then choose Sensors → {0} (software sensor {1}) → {2}.",
                     &[
                         &names.get(NameSlot::SoftwareSensor(sensor)),
                         &sensor.number(),
+                        &tr("Take the Data Source Away"),
                     ],
                 ),
                 // i18n: {0} identifies a fan output, {1} is a button such as “Take the Output Scale Away”
@@ -159,7 +160,7 @@ impl Controller {
                 rows.push(linked_row(
                     &format!("{key}-source"),
                     &tr(part),
-                    &self.value_path(source),
+                    self.value_path(source),
                     &tr(take_away),
                 ));
             }
@@ -200,6 +201,9 @@ impl Controller {
             self.refresh_override_settings();
             return;
         }
+        if self.override_picking().is_some() {
+            return;
+        }
         let Some((fan, mut over)) = self.drafted_override() else {
             return;
         };
@@ -235,7 +239,12 @@ impl Controller {
             "input-source" if text == "remove" => over.input_source.clear(),
             "output-source" if text == "remove" => over.output_source.clear(),
             "scale-source" if text == "remove" => over.scale_source.clear(),
-            "reset" => over = FanOverride::default(),
+            "reset" => {
+                over = FanOverride {
+                    linked: over.linked,
+                    ..FanOverride::default()
+                }
+            }
             "input-source" | "output-source" | "scale-source" => {
                 self.rgbpx.picking = false;
                 self.override_pick = ["input-source", "output-source", "scale-source"]
@@ -244,7 +253,6 @@ impl Controller {
                 if let Some(window) = self.window.upgrade() {
                     window.global::<Octo>().set_picking_override(true);
                 }
-                self.refresh_rows();
                 return;
             }
             "make" => {
@@ -286,7 +294,7 @@ impl Controller {
                     output_scale,
                     confirmed: true,
                 },
-                Awaiting::Other,
+                Awaiting::Linked,
             );
             return;
         }
@@ -303,16 +311,16 @@ impl Controller {
         self.refresh_override_settings();
     }
 
-    pub(super) fn value_path(&self, id: &str) -> String {
-        self.info(id).map_or_else(
-            || id.to_string(),
-            |info| {
-                let computer = tr("This computer");
-                let folders = info.path.iter().filter(|folder| **folder != computer);
-                let parts: Vec<&str> = folders.chain([&info.name]).map(String::as_str).collect();
-                parts.join("/")
-            },
-        )
+    pub(super) fn value_path(&self, id: &str) -> (String, bool) {
+        let found = self.info(id);
+        let path = found.or_else(|| self.gone.get(id)).map(|info| {
+            let computer = tr("This computer");
+            let (_, path) = super::sources::place(info);
+            let folders = path.iter().filter(|folder| **folder != computer);
+            let parts: Vec<&str> = folders.chain([&info.name]).map(String::as_str).collect();
+            parts.join("/")
+        });
+        (path.unwrap_or_default(), found.is_none() && !id.is_empty())
     }
 
     pub(super) fn override_picking(&self) -> Option<usize> {
@@ -328,9 +336,22 @@ impl Controller {
         part.filter(|_| picking)
     }
 
+    pub(super) fn override_followed(&self) -> Option<String> {
+        let part = self.override_picking()?;
+        let over = if self.rgbpx.picking {
+            self.drafted_strip_override(self.rgbpx.override_open?)
+        } else {
+            self.drafted_override()?.1
+        };
+        let source = [over.input_source, over.output_source, over.scale_source]
+            .into_iter()
+            .nth(part)?;
+        (over.linked && !source.is_empty()).then_some(source)
+    }
+
     pub(super) fn override_can_follow(&self, part: usize, id: &str) -> bool {
         values::can_drive_override(id)
-            && !reads_set_power(id, &[], &[])
+            && !reads_set_power(id, &[], Worked::default())
             && Source::parse(id, &self.host_sensors, &self.host_sources)
                 .and_then(|source| source.unit(&self.host_sensors, &self.host_sources))
                 .is_some_and(|unit| FanOverride::takes(part, unit))
@@ -342,7 +363,6 @@ impl Controller {
         if let Some(window) = self.window.upgrade() {
             window.global::<Octo>().set_picking_override(false);
         }
-        self.refresh_rows();
     }
 
     pub(super) fn pick_override(&mut self, id: &str) {
@@ -353,7 +373,6 @@ impl Controller {
         if let Some(window) = self.window.upgrade() {
             window.global::<Octo>().set_picking_override(false);
         }
-        self.refresh_rows();
         let (Some(part), Some((fan, mut over))) = (part, self.drafted_override()) else {
             return;
         };

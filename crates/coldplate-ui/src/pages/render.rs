@@ -536,14 +536,10 @@ fn bar_steps(upright: bool, (w, h): (f32, f32), fraction: f32) -> (String, Strin
 }
 
 pub fn bar_colour(look: &ValueLook, value: Option<f64>) -> Colour {
-    let value = value.unwrap_or(look.low);
-    let highest = || look.stops.iter().max_by(|a, b| a.at.total_cmp(&b.at));
-    look.stops
-        .iter()
-        .filter(|stop| stop.at >= value)
-        .min_by(|a, b| a.at.total_cmp(&b.at))
-        .or_else(highest)
-        .map_or(look.line, |stop| stop.colour)
+    if look.stops.is_empty() {
+        return look.line;
+    }
+    colour_at(&look.stops, value.unwrap_or(look.low), Blend::Gradient)
 }
 
 pub fn chart_fill(look: &ValueLook, (low, high): (f64, f64)) -> Vec<(f32, Colour)> {

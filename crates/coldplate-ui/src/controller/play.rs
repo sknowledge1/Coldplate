@@ -6,7 +6,7 @@ use coldplate_ipc::graph::{
 };
 use coldplate_ipc::i18n::{fill, tr, tr_later, tr_static, trc, trc_static, trf};
 use coldplate_ipc::play::{MOST_DATA, MOST_DECIMALS};
-use coldplate_ipc::pumps::{Automated, Marks};
+use coldplate_ipc::pumps::{Automated, Marks, Worked};
 use coldplate_ipc::{
     AccountKind, Accounts, Action, Category, ControlKind, Deed, GlobalProfileStatus,
     GlobalProfiles, Hotkey, InputControl, InputValue, OutputAction, Payload, Power, Press, Request,
@@ -309,8 +309,11 @@ fn output_place(block: &Block) -> (f32, f32) {
 }
 
 impl PlayState {
-    pub(super) fn confirmed_sensors(&self) -> &[VirtualSensor] {
-        &self.confirmed.sensors
+    pub(super) fn confirmed_worked(&self) -> Worked<'_> {
+        Worked {
+            sensors: &self.confirmed.sensors,
+            actions: &self.confirmed.actions,
+        }
     }
 
     pub(super) fn hotkey_saved(&self, index: usize) -> bool {
@@ -1181,6 +1184,7 @@ impl Controller {
             }
             _ => {
                 self.play.actions.push(OutputAction {
+                    id: String::new(),
                     // i18n: the name a new output action starts with; {0} is a number
                     name: trf("Output {0}", &[&(self.play.actions.len() + 1)]),
                     active: true,
@@ -1212,6 +1216,10 @@ impl Controller {
                 .selected_sensor()
                 .map(|index| &self.play.sensors[index])
                 .map(|sensor| (sensor.name.as_str(), sensor.host_id())),
+            2 => self
+                .selected_action()
+                .map(|index| &self.play.actions[index])
+                .map(|action| (action.name.as_str(), action.host_id())),
             _ => None,
         }
     }
@@ -1242,8 +1250,10 @@ impl Controller {
             }),
             overrides: &self.confirmed_overrides,
             feeds: &self.host_sources,
-            sensors: &self.play.sensors,
-            actions: &self.play.actions,
+            worked: Worked {
+                sensors: &self.play.sensors,
+                actions: &self.play.actions,
+            },
             profiles: &self.play.profiles,
         };
         let (pumps, actions) = needing(&uses);
@@ -1261,7 +1271,7 @@ impl Controller {
         let actions = actions.into_iter().map(action);
         let needing: Vec<String> = pumps.chain(others).chain(actions).collect();
         (!needing.is_empty()).then(|| {
-            // i18n: asked before deleting; {0} is the name of a virtual sensor, input value or global profile, {1} lists what needs it
+            // i18n: asked before deleting; {0} is the name of a virtual sensor, input value, output action, hotkey or global profile, {1} lists what needs it
             trf(
                 "{0} is still needed by: {1}. Delete it anyway?",
                 &[&name, &needing.join(", ")],
@@ -1491,6 +1501,7 @@ impl Controller {
                 return Err(problem);
             }
             action.active = false;
+            action.id.clear();
             self.play.actions.push(action);
             play.set_selected_action(self.play.actions.len() as i32 - 1);
             play.set_editing(2);

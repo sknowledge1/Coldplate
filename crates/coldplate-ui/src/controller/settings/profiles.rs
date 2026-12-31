@@ -161,7 +161,7 @@ impl Controller {
     fn profile_question(&self, number: u8, name: &str) -> Option<String> {
         let switching = |uses: &Automated| {
             let switches = |action: &&OutputAction| matches!(action.action, Action::SwitchProfile { profile } if profile == number);
-            let actions = uses.actions.iter().filter(switches);
+            let actions = uses.worked.actions.iter().filter(switches);
             let actions = actions.map(|action| action.name.clone()).collect();
             (uses.needing_profile(number), actions)
         };

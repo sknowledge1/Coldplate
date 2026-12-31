@@ -1,4 +1,4 @@
-import { PlotPoint, AxisTick, ChartData, LedBar, StripRow, FanLive, FanConfig, FollowChoice, SensorInfo, SourceChoice, HostSensor, ProfileInfo, ImportOffer, PropRow, SpeedDisplay } from "state-shared.slint";
+import { PlotPoint, AxisTick, ChartData, LedBar, StripRow, FanLive, FanConfig, FollowChoice, SensorInfo, SourceChoice, ProfileInfo, ImportOffer, PropRow, SpeedDisplay } from "state-shared.slint";
 
 export global Octo {
     in property <int> edit-session;
@@ -68,7 +68,7 @@ export global Octo {
 
     in property <[SensorInfo]> sensors;
     in-out property <int> selected-sensor;
-    in property <[HostSensor]> host-sources;
+    in property <int> links-made;
     in property <int> flow-pulses;
     in property <int> flow-correction;
     in property <[string]> flow-sensor-names;
@@ -172,6 +172,7 @@ export global Octo {
     callback set-name(slot: string, name: string);
     callback set-controller-speed(fan: int, speed: int);
     callback set-host-source(sensor: int, id: string);
+    callback remove-host-source(sensor: int);
     callback set-software-scale(sensor: int, scale: int, offset: int);
     callback switch-profile(profile: int);
     callback save-profile(profile: int);

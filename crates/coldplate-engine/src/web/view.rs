@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use coldplate_ipc::graph::{Input, Kind};
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_ipc::values::{self, NO_VALUE, host_text, measured_text};
+use coldplate_ipc::values::{self, NO_VALUE, host_text, made_by_coldplate, measured_text};
 use coldplate_ipc::{
     ChangedNotice, DeviceInfo, Event, FanOverride, GlobalProfiles, HostSensorInfo, InputValue,
     ProblemKind, Sample, SensorScaling, SpeedScale, Unit, hex, is_pump,
@@ -743,9 +743,7 @@ impl Seen {
             .enumerate()
             .map(|(index, sensor)| {
                 let value = self.host_values.get(index).copied().flatten();
-                let measured = !["virtual/", "input/", "state/"]
-                    .iter()
-                    .any(|prefix| sensor.id.starts_with(prefix));
+                let measured = !made_by_coldplate(&sensor.id);
                 if measured {
                     measured_text(value, &sensor.id, sensor.unit)
                 } else {

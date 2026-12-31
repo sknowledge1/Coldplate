@@ -1,4 +1,5 @@
 use std::fs;
+use std::time::Duration;
 
 use super::*;
 
@@ -86,6 +87,7 @@ fn an_older_version_keeps_a_copy_of_the_data_sources_of_alerts() {
     config.play.actions = (2..=5)
         .map(|kind| {
             let mut action = alert.clone();
+            action.id = format!("kind-{kind}");
             action.action = Action::of_kind(kind);
             *action.action.data_mut().unwrap() = vec!["octo/sensor1".to_string()];
             action
@@ -124,4 +126,33 @@ fn a_program_watched_by_a_sensor_and_an_action_is_there_after_a_restart() {
     play.actions[0].graph.blocks.push(watched);
     config.save(&path).unwrap();
     assert_eq!(Config::load(&path).unwrap().play, config.play);
+}
+
+#[test]
+fn going_back_to_a_version_without_reading_ids_never_gives_one_to_another_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("engine.toml");
+    let automation = Config::automation_path(&path);
+    fs::write(&path, ENGINE).unwrap();
+    fs::write(&automation, AUTOMATION).unwrap();
+    let ids = |config: &Config| {
+        let actions = config.play.actions.iter().map(|action| action.id.clone());
+        let hotkeys = config.play.hotkeys.iter();
+        actions
+            .chain(hotkeys.map(|hotkey| hotkey.reading.clone()))
+            .collect::<Vec<_>>()
+    };
+    let first = ids(&Config::load(&path).unwrap());
+    assert!(!first.is_empty());
+    assert_eq!(ids(&Config::load(&path).unwrap()), first);
+
+    // The older version saves a list that looks as it did at first, though the
+    // entry in it is a copy of the one that had the ID.
+    let later = fs::metadata(&automation).unwrap().modified().unwrap() + Duration::from_secs(60);
+    fs::write(&automation, AUTOMATION).unwrap();
+    let file = fs::File::options().write(true).open(&automation).unwrap();
+    file.set_modified(later).unwrap();
+    let again = ids(&Config::load(&path).unwrap());
+    assert_eq!(again.len(), first.len());
+    assert!(again.iter().all(|id| !first.contains(id)));
 }

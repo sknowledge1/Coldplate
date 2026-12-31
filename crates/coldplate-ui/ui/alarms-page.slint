@@ -16,7 +16,7 @@ export component AlarmsPage inherits Rectangle {
         Panel {
             title: @tr("Signal Output");
             pulse-radio := Radio {
-                text: @tr("Pulse for 1 second when an alarm is raised (for Aqua Computer article 53216)");
+                text: @tr("Pulse for 1 second when an alarm is raised (Power switch cable - 53216)");
                 selected: Octo.signal-output == 1;
                 clicked => {
                     Octo.set("alarm.signal-output", 1);
@@ -29,7 +29,7 @@ export component AlarmsPage inherits Rectangle {
             }
 
             speed-radio := Radio {
-                text: @tr("Pass on a speed signal, stopped while an alarm is raised (for Aqua Computer article 53294)");
+                text: @tr("Pass on a speed signal, stopped while an alarm is raised (Fan speed signal cable - 53294)");
                 selected: Octo.signal-output == 0;
                 clicked => {
                     Octo.set("alarm.signal-output", 0);

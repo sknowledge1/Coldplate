@@ -81,9 +81,13 @@ export global Pages {
     callback control-used(index: int, hundredths: int);
     in property <int> blink-beats;
     in property <int> turn-beats;
+    in property <int> glide-beats;
     pure callback blink-opacity(beats: int) -> float;
     blink-opacity(beats) => { 1 }
     pure callback turn-degrees(beats: int) -> float;
+    callback glide-begins() -> int;
+    pure callback glide-share(beats: int, begun: int, time: duration) -> float;
+    glide-share(beats, begun, time) => { 1 }
 }
 
 export global Data {

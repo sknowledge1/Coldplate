@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use coldplate_engine::session::MOST_VALUES;
-use coldplate_ipc::values::ValueInfo;
+use coldplate_ipc::values::{self, ValueInfo};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use super::{Controller, sync};
@@ -36,7 +36,6 @@ pub(super) struct SourcePanel {
     toggled: HashSet<String>,
     anchor: Option<String>,
     rows: Rc<VecModel<ValueRow>>,
-    known: HashMap<String, SourceTile>,
 }
 
 impl SourcePanel {
@@ -49,7 +48,7 @@ impl SourcePanel {
     }
 }
 
-fn place(info: &ValueInfo) -> (usize, Vec<String>) {
+pub(super) fn place(info: &ValueInfo) -> (usize, Vec<String>) {
     let mut path = info.path.clone();
     let Some(id) = info.id.strip_prefix("host/") else {
         return (usize::MAX, path);
@@ -59,7 +58,15 @@ fn place(info: &ValueInfo) -> (usize, Vec<String>) {
     if hardware && path.get(1) != Some(&folder) {
         path.insert(1.min(path.len()), folder);
     }
-    let ranks = ["time/", "audio/", "input/", "virtual/", "coldplate/"];
+    let ranks = [
+        "time/",
+        "audio/",
+        "input/",
+        "virtual/",
+        "output/",
+        "hotkey/",
+        "coldplate/",
+    ];
     let rank = if hardware {
         0
     } else {
@@ -205,6 +212,27 @@ fn set_values(values: &mut Vec<String>, ids: impl IntoIterator<Item = String>, s
 }
 
 impl Controller {
+    fn host_id(&self, id: &str) -> Option<String> {
+        let id = id
+            .strip_prefix("host/")
+            .map_or_else(|| format!("{}{id}", values::STATE_PREFIX), str::to_string);
+        self.host_sensors
+            .iter()
+            .any(|sensor| sensor.id == id && values::offered_to_software_sensors(sensor))
+            .then_some(id)
+    }
+
+    pub(super) fn host_value_id(id: &str) -> String {
+        id.strip_prefix(values::STATE_PREFIX)
+            .map_or_else(|| format!("host/{id}"), str::to_string)
+    }
+
+    pub(super) fn choose_host_source(&mut self, sensor: i32, id: &str) {
+        if let Some(id) = self.host_id(id) {
+            self.set_host_source(sensor, &id);
+        }
+    }
+
     fn offered_sources(&self) -> Cow<'_, [ValueInfo]> {
         let only = |keep: &dyn Fn(&str) -> bool| {
             let kept = self.catalogue.iter().filter(|info| keep(&info.id));
@@ -214,6 +242,11 @@ impl Controller {
             "name" => Cow::Owned(names(&self.catalogue)),
             "fan" => only(&|id| self.fan_source(id)),
             "input" => only(&|id| id.starts_with("host/input/")),
+            "override" => only(&|id| {
+                self.override_picking()
+                    .is_some_and(|part| self.override_can_follow(part, id))
+            }),
+            sensor if sensor.parse::<usize>().is_ok() => only(&|id| self.host_id(id).is_some()),
             _ => Cow::Borrowed(&self.catalogue),
         }
     }
@@ -235,7 +268,14 @@ impl Controller {
                 values.unwrap_or_default()
             }
             "output" => self.form_data(),
-            _ => Vec::new(),
+            "override" => self.override_followed().into_iter().collect(),
+            sensor => sensor
+                .parse::<usize>()
+                .ok()
+                .and_then(|sensor| self.host_sources.get(sensor.checked_sub(1)?)?.as_deref())
+                .map(Self::host_value_id)
+                .into_iter()
+                .collect(),
         });
         self.sources.kind = kind.to_string();
         self.sources.search.clear();
@@ -376,31 +416,25 @@ impl Controller {
         sync(&panel.rows, shown);
     }
 
-    pub(super) fn source_tiles(&mut self, ids: &[String]) -> Vec<SourceTile> {
+    pub(super) fn source_tiles(&self, ids: &[String]) -> Vec<SourceTile> {
         ids.iter()
             .map(|id| {
-                let found = self.info(id).map(|info| {
-                    let (_, path) = place(info);
-                    SourceTile {
-                        id: id.into(),
-                        name: info.name.as_str().into(),
-                        device: path.first().map(Into::into).unwrap_or_default(),
-                        path: path.get(1..).unwrap_or_default().join(" / ").into(),
-                        missing: false,
-                    }
-                });
-                if let Some(tile) = found {
-                    self.sources.known.insert(id.clone(), tile.clone());
-                    return tile;
-                }
-                let known = self.sources.known.get(id).cloned();
-                SourceTile {
-                    missing: true,
-                    ..known.unwrap_or_else(|| SourceTile {
+                let found = self.info(id);
+                let Some(info) = found.or_else(|| self.gone.get(id)) else {
+                    return SourceTile {
                         id: id.into(),
                         name: id.into(),
+                        missing: true,
                         ..SourceTile::default()
-                    })
+                    };
+                };
+                let (_, path) = place(info);
+                SourceTile {
+                    id: id.into(),
+                    name: info.name.as_str().into(),
+                    device: path.first().map(Into::into).unwrap_or_default(),
+                    path: path.get(1..).unwrap_or_default().join(" / ").into(),
+                    missing: found.is_none(),
                 }
             })
             .collect()

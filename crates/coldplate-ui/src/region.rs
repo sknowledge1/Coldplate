@@ -40,6 +40,45 @@ pub fn day_halves() -> Option<[String; 2]> {
     (named && twelve.iter().any(|part| format.contains(part))).then_some([am, pm])
 }
 
+/// How people here write a date in numbers, always with the whole year, for chrono.
+pub fn date_format() -> String {
+    let texts = said(libc::LC_TIME_MASK, &[libc::D_FMT, libc::D_T_FMT]);
+    numbered(&texts[0])
+        .filter(|_| texts[1] != "%a %b %e %H:%M:%S %Y")
+        .unwrap_or_else(|| "%Y-%m-%d".to_string())
+}
+
+/// None for a format that has more than numbers, and for one without a day, month or year.
+fn numbered(format: &str) -> Option<String> {
+    // Where the month comes first, a date has no leading zeros.
+    let plain = format.starts_with("%m/");
+    let mut written = String::new();
+    let mut parts = Vec::new();
+    let mut letters = format.chars();
+    while let Some(letter) = letters.next() {
+        if letter != '%' {
+            written.push(letter);
+            continue;
+        }
+        let mut kind = letters.next()?;
+        let short = kind == '-' || plain;
+        if matches!(kind, '-' | 'E' | 'O') {
+            kind = letters.next()?;
+        }
+        written.push_str(match (kind, short) {
+            ('d', false) => "%d",
+            ('d', true) | ('e', _) => "%-d",
+            ('m', false) => "%m",
+            ('m', true) => "%-m",
+            ('y' | 'Y', _) => "%Y",
+            _ => return None,
+        });
+        parts.push(kind.to_ascii_lowercase());
+    }
+    parts.sort_unstable();
+    matches!(parts[..], ['d' | 'e', 'm', 'y']).then_some(written)
+}
+
 /// A time of day as people here write it. The end of the day is 24:00 everywhere.
 pub fn clock_text(seconds: u32, halves: Option<&[String; 2]>) -> String {
     let (hour, minute, second) = (seconds / 3600, seconds / 60 % 60, seconds % 60);

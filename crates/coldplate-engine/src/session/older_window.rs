@@ -38,7 +38,7 @@ pub(super) fn sensors_lose(stored: &[VirtualSensor], sent: &[VirtualSensor]) -> 
     })
 }
 
-/// Actions have no ID. Those the window did not touch come back equal but for
+/// An older window sends no IDs of actions. Those the window did not touch come back equal but for
 /// what it does not know. Of two that look the same to it, the one with more to
 /// lose counts as still there. The others keep their order.
 pub(super) fn actions_lose(stored: &[OutputAction], sent: &[OutputAction]) -> bool {
@@ -47,7 +47,7 @@ pub(super) fn actions_lose(stored: &[OutputAction], sent: &[OutputAction]) -> bo
     for holds_more in [true, false] {
         let mut lost = false;
         kept.retain(|(kept, seen)| {
-            if (*kept != seen) != holds_more {
+            if (without_id(kept) != *seen) != holds_more {
                 return true;
             }
             let Some(at) = open.iter().position(|new| as_seen(new) == *seen) else {
@@ -63,6 +63,13 @@ pub(super) fn actions_lose(stored: &[OutputAction], sent: &[OutputAction]) -> bo
     kept.iter()
         .zip(open)
         .any(|((kept, _), new)| action_loses(kept, new))
+}
+
+fn without_id(action: &OutputAction) -> OutputAction {
+    OutputAction {
+        id: String::new(),
+        ..action.clone()
+    }
 }
 
 fn action_loses(kept: &OutputAction, new: &OutputAction) -> bool {
@@ -112,8 +119,9 @@ fn knows_sources(action: &Action) -> bool {
     matches!(action, Action::Email { .. } | Action::Mqtt { .. })
 }
 
-fn as_seen(action: &OutputAction) -> OutputAction {
+pub(crate) fn as_seen(action: &OutputAction) -> OutputAction {
     let mut seen = action.clone();
+    seen.id.clear();
     seen.message.clear();
     if !knows_sources(&seen.action)
         && let Some(data) = seen.action.data_mut()
