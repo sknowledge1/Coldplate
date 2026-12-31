@@ -1,0 +1,1086 @@
+import { ColourPanel, EffectPicker, PageArea } from "workflow-lighting.slint";
+import { ColourEditor } from "colour-editor.slint";
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { SensorPicker } from "controller-source.slint";
+import { AreaChart, Button, Expander, IconButton, KeyFocus, NumberField, SelectableText, Slider, WrappingToggle } from "widgets.slint";
+import { PropLine } from "props.slint";
+import { App, PropRow, SourceChoice } from "state.slint";
+
+export component Label inherits SelectableText {
+    font-size: 12px;
+    color: Theme.text;
+    vertical-alignment: center;
+}
+
+export component PagePanel inherits Rectangle {
+    background: Theme.panel;
+    border-radius: Theme.radius;
+    VerticalLayout {
+        padding: 15px;
+        spacing: 12px;
+        @children
+    }
+}
+
+export component Separator inherits Rectangle {
+    height: 1px;
+    background: Theme.line;
+}
+
+component Swatch inherits Rectangle {
+    in property <PropRow> setting;
+    callback clicked;
+    width: 55px;
+    height: 25px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: touch.has-hover ? Theme.bright : Theme.line;
+    background: root.setting.colour;
+    accessible-role: button;
+    // i18n: a screen reader's name for the button that opens the colours to choose from; {} is the setting
+    accessible-label: @tr("Choose a Colour for {}", root.setting.label);
+    accessible-value: root.setting.text;
+    accessible-action-default => { root.press(); }
+    function press() {
+        keys.focus();
+        root.clicked();
+    }
+    touch := TouchArea {
+        clicked => { root.press(); }
+    }
+    keys := KeyFocus {
+        ring-radius: 4px;
+        activate => { root.clicked(); }
+    }
+}
+
+component ColourList inherits Rectangle {
+    in property <[PropRow]> colours;
+    in property <bool> can-add;
+    callback pick(place: int);
+    callback add();
+    property <int> across: Math.max(1, Math.floor((frame.width - 4px) / 48px));
+    height: Math.max(1, Math.ceil(root.colours.length / root.across)) * 33px + 4px;
+    frame := Rectangle {
+        x: 0px;
+        width: parent.width - (root.can-add ? 34px : 0px);
+        border-width: 1px;
+        border-color: Theme.field-border;
+        border-radius: 4px;
+        accessible-role: AccessibleRole.list;
+        accessible-label: @tr("Colours");
+        for colour[place] in root.colours: Swatch {
+            x: 6px + Math.mod(place, root.across) * 48px;
+            y: 6px + Math.floor(place / root.across) * 33px;
+            width: 40px;
+            setting: colour;
+            clicked => { root.pick(place); }
+        }
+    }
+    if root.can-add: IconButton {
+        x: parent.width - 26px;
+        y: 5px;
+        width: 26px;
+        height: 26px;
+        icon: Icons.plus-circle;
+        label: @tr("Add a Colour");
+        takes-focus: true;
+        clicked => { root.add(); }
+    }
+}
+
+global Shapes {
+    out property <string> remove: "M 2 12 A 10 10 0 1 1 22 12 A 10 10 0 1 1 2 12 Z M 8.8 7.2 L 12 10.4 L 15.2 7.2 L 16.8 8.8 L 13.6 12 L 16.8 15.2 L 15.2 16.8 L 12 13.6 L 8.8 16.8 L 7.2 15.2 L 10.4 12 L 7.2 8.8 Z";
+}
+
+component SourceLine inherits Rectangle {
+    in property <PropRow> setting;
+    in property <length> label-width;
+    in property <bool> narrow;
+    in property <PageArea> page;
+    in property <[SourceChoice]> sources;
+    in property <string> source-value;
+    callback set(key: string, value: string);
+    property <bool> chosen: setting.number != 65535;
+    height: root.narrow ? 55px : 33px;
+    Label {
+        x: 0px;
+        y: 0px;
+        width: root.narrow ? parent.width : root.label-width - 6px;
+        height: root.narrow ? 20px : parent.height;
+        text: setting.label;
+    }
+    picker := SensorPicker {
+        x: root.narrow ? 0px : root.label-width;
+        y: root.narrow ? 22px : 0px;
+        most: parent.width - self.x - 36px;
+        panel-width: Math.min(380px, root.page.right - root.page.left);
+        panel-height: root.page.bottom - root.page.top;
+        panel-right: root.page.right;
+        panel-top: root.page.top;
+        label: @tr("Select a Data Source");
+        name: setting.text;
+        value: root.chosen ? root.source-value : "";
+        vacant: !root.chosen;
+        count: root.sources.length;
+        name-at(index) => { return root.sources[index].name; }
+        value-at(index) => { return root.sources[index].value; }
+        selected-at(index) => { return root.sources[index].raw == setting.number; }
+        chosen(index) => { root.set("source", root.sources[index].raw); }
+    }
+    if root.chosen: IconButton {
+        x: picker.x + picker.width + 8px;
+        y: picker.y + 4px;
+        width: 25px;
+        height: 25px;
+        icon: Shapes.remove;
+        label: @tr("Take the Data Source Away");
+        clicked => {
+            let keys = self.keyboard;
+            picker.focus();
+            picker.by-keys = keys;
+            root.set("source", "65535");
+        }
+    }
+}
+
+component CurveEnd inherits HorizontalLayout {
+    in property <PropRow> setting;
+    in property <string> unit;
+    in property <string> about;
+    in property <int> scope;
+    callback set(key: string, value: string);
+    spacing: 4px;
+    NumberField {
+        width: 62px;
+        height: 24px;
+        scope: root.scope;
+        label: (root.about == "" ? "" : root.about + ", ") + setting.label;
+        value: setting.number;
+        scale: Math.max(1, setting.scale);
+        decimals: setting.decimals;
+        minimum: setting.minimum;
+        maximum: setting.maximum;
+        edited(value) => { root.set(setting.key, "\{value}"); }
+    }
+    if root.unit != "": Label { text: root.unit; }
+}
+
+component SourceCurve inherits Rectangle {
+    in property <string> label;
+    in property <[PropRow]> ends;
+    in property <int> scope;
+    in property <bool> fed;
+    in property <float> reading;
+    callback set(key: string, value: string);
+    property <float> from: root.ends[0].number;
+    property <float> to: root.ends[2].number;
+    property <float> low: 100 - root.ends[1].number / Math.max(1, root.ends[1].scale);
+    property <float> high: 100 - root.ends[3].number / Math.max(1, root.ends[3].scale);
+    property <bool> unfolded;
+    property <float> now: root.from == root.to ? -1 : 5 + 90 * (root.reading - root.from) / (root.to - root.from);
+    height: root.unfolded ? 200px : 170px;
+    for share in [0, 25, 50, 75, 100]: Label {
+        x: 0px;
+        y: plot.y + plot.height * (100 - share) / 100 - 8px;
+        width: 40px;
+        height: 16px;
+        font-size: 10px;
+        text: "\{share} %";
+        horizontal-alignment: right;
+        accessible-role: none;
+    }
+    plot := Rectangle {
+        x: 48px;
+        y: 8px;
+        width: parent.width - self.x;
+        height: 112px;
+        Rectangle { x: 0px; width: 1px; background: Theme.line; }
+        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+        AreaChart {
+            label: root.label;
+            area: root.from == root.to ? "" : "M 5 100 L 5 \{root.low} L 95 \{root.high} L 95 100 Z";
+            line: root.from == root.to ? "" : "M 5 \{root.low} L 95 \{root.high}";
+        }
+        if root.fed && root.now >= 0 && root.now <= 100: Rectangle {
+            x: root.now * parent.width / 100 - 1px;
+            width: 2px;
+            background: Theme.text;
+        }
+        if root.fed && root.now >= 0 && root.now <= 100: Label {
+            property <length> line: root.now * parent.width / 100;
+            property <length> beside: self.line >= 18px ? self.line - 10px : self.line + 10px;
+            x: self.beside - self.width / 2;
+            y: 32px - self.height / 2;
+            width: 64px;
+            height: 14px;
+            font-size: 10px;
+            // i18n: beside the line that marks the present reading in a chart
+            text: @tr("Simulation");
+            horizontal-alignment: center;
+            transform-rotation: -90deg;
+        }
+    }
+    for step in [1, 2, 3]: Label {
+        x: plot.x + plot.width * (5 + 22.5 * step) / 100 - 30px;
+        y: plot.y + plot.height + 2px;
+        width: 60px;
+        height: 16px;
+        font-size: 10px;
+        text: Math.round((root.from + (root.to - root.from) * step / 4) * 10) / 10;
+        horizontal-alignment: center;
+        accessible-role: none;
+    }
+    HorizontalLayout {
+        x: plot.x;
+        y: plot.y + plot.height + 22px;
+        width: plot.width;
+        height: root.unfolded ? 54px : 24px;
+        VerticalLayout {
+            alignment: start;
+            spacing: 6px;
+            CurveEnd {
+                setting: root.ends[0];
+                about: root.label;
+                scope: root.scope;
+                set(key, value) => { root.set(key, value); }
+            }
+            if root.unfolded: CurveEnd {
+                setting: root.ends[1];
+                about: root.ends[0].label;
+                unit: "%";
+                scope: root.scope;
+                set(key, value) => { root.set(key, value); }
+            }
+        }
+        Rectangle {
+            IconButton {
+                y: 0px;
+                width: 24px;
+                height: 24px;
+                icon: Icons.list;
+                colour: root.unfolded ? Theme.accent-line : Theme.text;
+                // i18n: a button below a chart; it opens the two fields for the output in % at the ends of the line
+                label: @tr("Output at Both Ends");
+                accessible-expandable: true;
+                accessible-expanded: root.unfolded;
+                takes-focus: true;
+                clicked => { root.unfolded = !root.unfolded; }
+            }
+        }
+        VerticalLayout {
+            alignment: start;
+            spacing: 6px;
+            CurveEnd {
+                setting: root.ends[2];
+                about: root.label;
+                scope: root.scope;
+                set(key, value) => { root.set(key, value); }
+            }
+            if root.unfolded: CurveEnd {
+                setting: root.ends[3];
+                about: root.ends[2].label;
+                unit: "%";
+                scope: root.scope;
+                set(key, value) => { root.set(key, value); }
+            }
+        }
+    }
+}
+
+component LimitBar inherits VerticalLayout {
+    callback pick-colour(place: int);
+    callback set(key: string, value: string);
+    in property <int> controller;
+    in property <string> effect;
+    in property <[PropRow]> limits;
+    in property <[PropRow]> rows;
+    in property <[PropRow]> ends;
+    in property <int> low;
+    in property <int> high;
+    in property <bool> blend;
+    in property <bool> full;
+    in property <bool> crowded;
+    init => { root.part = 0; }
+    changed controller => { root.part = 0; }
+    in property <bool> wheel;
+    in-out property <int> part;
+    out property <int> chosen: Math.clamp(root.part, 0, Math.max(0, root.rows.length - 1));
+    property <int> count: root.limits.length;
+    property <bool> movable: root.high > root.low;
+    property <int> span: Math.max(1, root.high - root.low);
+    property <bool> armed;
+    property <length> pressed-at;
+    property <int> held: -1;
+    property <int> held-value;
+    property <int> origin;
+    property <string> held-key;
+    spacing: 6px;
+
+    pure function number(index: int) -> int {
+        return root.limits[index].number;
+    }
+    pure function limit(index: int) -> int {
+        return index == root.held ? root.held-value : root.number(index);
+    }
+    pure function share(value: float) -> float {
+        return root.movable ? Math.clamp((value - root.low) / root.span, 0, 1) : 0;
+    }
+    pure function part-start(part: int) -> float {
+        return part == 0 ? 0 : root.share(root.limit(part - 1));
+    }
+    pure function part-end(part: int) -> float {
+        return part >= root.count ? 1 : root.share(root.limit(part));
+    }
+    pure function least(index: int) -> int {
+        return index == 0 ? root.low : Math.max(root.low, root.number(index - 1));
+    }
+    pure function most(index: int) -> int {
+        return index + 1 >= root.count ? root.high : Math.min(root.high, root.number(index + 1));
+    }
+    pure function toward(index: int, wanted: int, by: float) -> int {
+        let now = root.number(index);
+        if !root.movable || root.least(index) > root.most(index) { return now; }
+        let value = Math.clamp(wanted, root.least(index), root.most(index));
+        return by > 0 ? Math.max(now, value) : by < 0 ? Math.min(now, value) : now;
+    }
+    pure function together(one: int, other: int) -> bool {
+        return one >= 0 && other < root.count && root.number(one) == root.number(other);
+    }
+    pure function leftmost(index: int) -> int {
+        return !root.together(index - 1, index) ? index
+            : !root.together(index - 2, index) ? index - 1
+            : !root.together(index - 3, index) ? index - 2
+            : !root.together(index - 4, index) ? index - 3 : index - 4;
+    }
+    pure function rightmost(index: int) -> int {
+        return !root.together(index, index + 1) ? index
+            : !root.together(index, index + 2) ? index + 1
+            : !root.together(index, index + 3) ? index + 2
+            : !root.together(index, index + 4) ? index + 3 : index + 4;
+    }
+    function drop() {
+        root.armed = false;
+        root.held = -1;
+    }
+    function drag(index: int, to: length, width: length) {
+        let by = to - root.pressed-at;
+        if root.armed && root.held < 0 && Math.abs(by / 1px) >= 3 {
+            root.held = by < 0px ? root.leftmost(index) : root.rightmost(index);
+            root.origin = root.number(root.held);
+            root.held-value = root.origin;
+            root.held-key = root.limits[root.held].key;
+            root.part = root.held;
+        }
+        if root.held >= 0 {
+            root.held-value = root.toward(root.held, Math.clamp(root.origin, root.low, root.high) + Math.round(by / width * root.span), by / 1px);
+        }
+    }
+    function release() {
+        let index = root.held;
+        let value = root.held-value;
+        root.drop();
+        if index >= 0 && index < root.count && root.limits[index].key == root.held-key && root.number(index) == root.origin {
+            root.send(index, value);
+        }
+    }
+    function send(index: int, value: int) {
+        if value != root.number(index) {
+            root.set(root.limits[index].key, "\{value}");
+        }
+    }
+    changed count => { root.drop(); }
+    changed effect => {
+        root.drop();
+        root.part = 0;
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        spacing: 10px;
+        Button {
+            text: @tr("Add a Limit");
+            enabled: !root.full;
+            takes-focus: true;
+            clicked => { root.set("add-limit", ""); }
+        }
+        Button {
+            text: @tr("Take a Limit Away");
+            enabled: root.count > 1;
+            takes-focus: true;
+            clicked => { root.set("remove-limit", ""); }
+        }
+    }
+    HorizontalLayout {
+        spacing: 12px;
+        if root.ends.length == 2: VerticalLayout {
+            alignment: start;
+            CurveEnd {
+                setting: root.ends[0];
+                scope: root.controller;
+                set(key, value) => { root.set(key, value); }
+            }
+        }
+        bar := Rectangle {
+            height: 34px;
+            accessible-role: list;
+            // i18n: a screen reader's name for the bar whose parts have a colour each, divided by limits
+            accessible-label: @tr("Parts of the Bar");
+            accessible-delegate-focus: root.chosen;
+            for part[index] in root.rows: Rectangle {
+                x: Math.min(bar.width - 1px, root.part-start(index) * bar.width);
+                y: 0px;
+                width: Math.max(1px, (root.part-end(index) - root.part-start(index)) * bar.width);
+                height: 34px;
+                accessible-role: list-item;
+                accessible-label: part.label;
+                accessible-value: part.text;
+                accessible-item-selectable: true;
+                accessible-item-selected: index == root.chosen;
+                accessible-action-default => { root.part = index; }
+                if !root.blend: Rectangle {
+                    y: 0px;
+                    height: 26px;
+                    background: part.colour;
+                }
+                if root.blend: Rectangle {
+                    property <float> plain: index == 0 ? 0.5 : index >= root.count ? 1 : 0;
+                    y: 0px;
+                    height: 26px;
+                    background: part.colour;
+                    if self.plain < 1: Rectangle {
+                        x: parent.plain * parent.width;
+                        width: parent.width - self.x;
+                        background: @linear-gradient(90deg, part.colour 0%, root.rows[Math.min(index + 1, root.count)].colour 100%);
+                    }
+                }
+                if index == root.chosen: Rectangle {
+                    y: 30px;
+                    height: 3px;
+                    background: Theme.accent;
+                }
+                TouchArea {
+                    clicked => {
+                        parts.focus();
+                        root.part = index;
+                    }
+                }
+            }
+            parts := KeyFocus {
+                arrows: true;
+                list-order: true;
+                ends: true;
+                step(by) => { root.part = Math.clamp(root.chosen + by, 0, root.count); }
+                end(last) => { root.part = last ? root.count : 0; }
+            }
+            for limit[index] in root.limits: handle := Rectangle {
+                x: root.share(root.limit(index)) * bar.width - 8px;
+                y: 5px;
+                width: 16px;
+                height: 16px;
+                border-radius: 8px;
+                border-width: 2px;
+                border-color: Theme.panel;
+                background: grip.has-hover || grip.pressed ? Theme.accent : Theme.text;
+                accessible-role: slider;
+                accessible-label: limit.label;
+                accessible-enabled: root.movable;
+                accessible-value: root.limit(index);
+                accessible-value-minimum: Math.min(root.number(index), root.least(index));
+                accessible-value-maximum: Math.max(root.number(index), root.most(index));
+                accessible-action-increment => { self.step(1); }
+                accessible-action-decrement => { self.step(-1); }
+                property <bool> mine: root.held == index;
+                changed mine => {
+                    if self.mine && !keys.has-focus { keys.focus(); }
+                }
+                function step(by: int) {
+                    root.drop();
+                    root.part = index;
+                    root.send(index, root.toward(index, root.number(index) + by * Math.max(1, Math.round(root.span / 100)), by));
+                }
+                grip := TouchArea {
+                    enabled: root.movable;
+                    mouse-cursor: ew-resize;
+                    pointer-event(event) => {
+                        if event.button != PointerEventButton.left { return; }
+                        if event.kind == PointerEventKind.down {
+                            keys.focus();
+                            root.part = index;
+                            root.held = -1;
+                            root.pressed-at = self.absolute-position.x + self.mouse-x;
+                            root.armed = true;
+                        } else if event.kind == PointerEventKind.up {
+                            root.release();
+                        } else if event.kind == PointerEventKind.cancel {
+                            root.drop();
+                        }
+                    }
+                    moved => {
+                        if self.pressed {
+                            root.drag(index, self.absolute-position.x + self.mouse-x, bar.width);
+                        }
+                    }
+                }
+                keys := KeyFocus {
+                    enabled: root.movable;
+                    ring-radius: 8px;
+                    arrows: true;
+                    step(by) => { handle.step(by); }
+                    changed has-focus => {
+                        if !self.has-focus && root.held == index { root.drop(); }
+                    }
+                }
+            }
+        }
+        if root.ends.length == 2: VerticalLayout {
+            alignment: start;
+            CurveEnd {
+                setting: root.ends[1];
+                scope: root.controller;
+                set(key, value) => { root.set(key, value); }
+            }
+        }
+    }
+    HorizontalLayout {
+        alignment: start;
+        height: 26px;
+        HorizontalLayout {
+            property <bool> bounded: root.chosen < root.count;
+            spacing: self.bounded ? 12px : 0px;
+            padding-right: self.bounded ? 12px : 0px;
+            Label { text: parent.bounded ? root.limits[root.chosen].label : ""; }
+            // One field for each limit, so that a number still being typed goes to its own limit.
+            Rectangle {
+                width: parent.bounded ? 62px : 0px;
+                for limit[index] in root.limits: CurveEnd {
+                    x: 0px;
+                    y: 1px;
+                    width: 62px;
+                    height: 24px;
+                    visible: index == root.chosen;
+                    setting: limit;
+                    scope: root.controller;
+                    set(key, value) => { root.set(key, value); }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            Label { text: root.rows[root.chosen].label; }
+            if !root.wheel: Swatch {
+                setting: root.rows[root.chosen];
+                clicked => { root.pick-colour(root.chosen); }
+            }
+            // Parts too narrow to click on the bar can be chosen here.
+            if root.crowded: HorizontalLayout {
+                spacing: 4px;
+                for part[index] in root.rows: Rectangle {
+                    width: 22px;
+                    border-radius: 3px;
+                    border-width: index == root.chosen ? 2px : 1px;
+                    border-color: index == root.chosen ? Theme.accent : Theme.field-border;
+                    background: part.colour;
+                    TouchArea {
+                        clicked => {
+                            parts.focus();
+                            root.part = index;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component LedLine inherits Rectangle {
+    in property <PageArea> page;
+    in property <PropRow> setting;
+    in property <bool> narrow;
+    in property <int> scope;
+    in property <[PropRow]> colours;
+    in property <[SourceChoice]> sources;
+    in property <string> source-value;
+    in property <bool> source-fed;
+    in property <float> source-now;
+    in property <[PropRow]> speed-curve;
+    in property <[PropRow]> brightness-curve;
+    property <length> label-width: root.narrow ? 112px : 130px;
+    callback set(key: string, value: string);
+    callback pick-colour();
+    callback pick-listed(place: int);
+    property <bool> named: setting.kind == 4 || setting.kind == 12 || setting.kind == 14;
+    height: setting.kind == 3 ? 26px : root.named ? Math.max(setting.kind == 14 ? list-room.preferred-height : 29px, name.preferred-height) : other-room.preferred-height;
+
+    function put(value: string) {
+        root.set(setting.key, value);
+    }
+
+    name := Label {
+        visible: root.named;
+        x: 0px;
+        width: root.label-width - 6px;
+        height: setting.kind == 14 ? 37px : parent.height;
+        y: 0px;
+        text: root.named ? setting.label : "";
+        wrap: word-wrap;
+    }
+    if setting.kind == 3: WrappingToggle {
+        x: 0px;
+        y: 3px;
+        width: Math.min(self.full-width, parent.width);
+        text: setting.label;
+        on: setting.on;
+        toggled(on) => { root.put(on ? "1" : "0"); }
+    }
+    if setting.kind == 4: Swatch {
+        x: root.label-width;
+        y: (parent.height - self.height) / 2;
+        setting: root.setting;
+        clicked => { root.pick-colour(); }
+    }
+    if setting.kind == 12: Label {
+        x: root.label-width;
+        width: 28px;
+        height: parent.height;
+        text: setting.number;
+        horizontal-alignment: right;
+        accessible-role: none;
+    }
+    if setting.kind == 12: Slider {
+        x: root.label-width + 36px;
+        y: (parent.height - self.height) / 2;
+        width: Math.max(60px, parent.width - self.x);
+        label: setting.label;
+        value: setting.number;
+        minimum: setting.minimum;
+        maximum: setting.maximum;
+        divisions: Math.min(20, setting.maximum - setting.minimum);
+        small-step: 1;
+        edited(value) => { root.put("\{value}"); }
+    }
+    list-room := VerticalLayout {
+        x: root.label-width;
+        width: Math.max(80px, parent.width - self.x);
+        height: self.preferred-height;
+        if setting.kind == 14: ColourList {
+            colours: root.colours;
+            can-add: setting.on;
+            pick(place) => { root.pick-listed(place); }
+            add => { root.set("add-colour", ""); }
+        }
+    }
+    other-room := VerticalLayout {
+        width: parent.width;
+        height: self.preferred-height;
+        if setting.kind == 15: SourceLine {
+            setting: root.setting;
+            label-width: root.label-width;
+            narrow: root.narrow;
+            page: root.page;
+            sources: root.sources;
+            source-value: root.source-value;
+            set(key, value) => { root.set(key, value); }
+        }
+        if setting.kind == 16: Expander {
+            height: 26px;
+            text: setting.label;
+            open: setting.on;
+            clicked => { root.put(""); }
+        }
+        if setting.kind == 17: SourceCurve {
+            label: setting.label;
+            ends: setting.number == 0 ? root.speed-curve : root.brightness-curve;
+            scope: root.scope;
+            fed: root.source-fed;
+            reading: root.source-now;
+            set(key, value) => { root.set(key, value); }
+        }
+        if setting.kind != 3 && setting.kind < 15 && !root.named: PropLine {
+            setting: root.setting;
+            scope: root.scope;
+            label-width: root.label-width - 4px;
+            set(key, value) => { root.set(key, value); }
+        }
+    }
+}
+
+component LedEffects inherits EffectPicker {
+    in property <[PropRow]> settings;
+    callback set(key: string, value: string);
+    enabled: root.scope >= 0 && root.settings.length > 2;
+    effects: root.settings[2].choices;
+    current: root.settings[2].choice;
+    named: true;
+    name: root.settings[1].text;
+    name-limit: root.settings[1].maximum;
+    chosen(index) => { root.set("effect", index); }
+    renamed(name) => { root.set("name", name); }
+}
+
+export component IconRow inherits Rectangle {
+    in property <PageArea> page;
+    in property <int> controller;
+    in property <[PropRow]> settings;
+    in property <bool> room;
+    in property <int> removals;
+    callback add();
+    callback duplicate();
+    callback remove(by-keys: bool);
+    pure callback description(int) -> string;
+    pure callback sample(int) -> [color];
+    callback name-error(string) -> string;
+    callback set(key: string, value: string);
+    property <bool> chosen: root.controller >= 0;
+    height: 42px;
+    Rectangle {
+        width: icons.preferred-width;
+        border-width: 1px;
+        border-color: Theme.field-border;
+        border-radius: 9px;
+        icons := HorizontalLayout {
+            padding: 8px;
+            spacing: 16px;
+            add-icon := IconButton {
+                property <int> removals: root.removals;
+                changed removals => { self.show-focus(); }
+                width: 26px;
+                icon: "M 2 12 A 10 10 0 1 1 22 12 A 10 10 0 1 1 2 12 Z M 10.9 7 L 13.1 7 L 13.1 10.9 L 17 10.9 L 17 13.1 L 13.1 13.1 L 13.1 17 L 10.9 17 L 10.9 13.1 L 7 13.1 L 7 10.9 L 10.9 10.9 Z";
+                label: @tr("Add a Controller");
+                enabled: root.room;
+                takes-focus: true;
+                clicked => { root.add(); }
+            }
+            remove-icon := IconButton {
+                width: 26px;
+                icon: Shapes.remove;
+                label: @tr("Remove the Controller");
+                enabled: root.chosen;
+                takes-focus: true;
+                clicked => { root.remove(self.keyboard); }
+            }
+            IconButton {
+                width: 26px;
+                icon: "M 8 2 L 21 2 A 1 1 0 0 1 22 3 L 22 16 A 1 1 0 0 1 21 17 L 8 17 A 1 1 0 0 1 7 16 L 7 3 A 1 1 0 0 1 8 2 Z M 3 7 L 5 7 L 5 19 L 17 19 L 17 21 A 1 1 0 0 1 16 22 L 3 22 A 1 1 0 0 1 2 21 L 2 8 A 1 1 0 0 1 3 7 Z";
+                label: @tr("Duplicate the Controller");
+                enabled: root.chosen && root.room;
+                takes-focus: true;
+                clicked => { root.duplicate(); }
+            }
+            LedEffects {
+                width: 26px;
+                page: root.page;
+                scope: root.controller;
+                settings: root.settings;
+                description(index) => { root.description(index) }
+                sample(index) => { root.sample(index) }
+                name-error(name) => { root.name-error(name) }
+                set(key, value) => { root.set(key, value); }
+            }
+        }
+    }
+}
+
+component LedPreview inherits HorizontalLayout {
+    in property <[color]> pixels;
+    in property <float> turn;
+    in property <float> swing;
+    property <float> turned;
+    property <float> shift: root.swing > 0
+        ? Math.abs(Math.mod(root.turned, 2 * root.swing) - root.swing) - root.swing / 2
+        : 360 - Math.mod(root.turned, 360);
+    height: 13px;
+    alignment: start;
+    spacing: 2px;
+    for pixel in root.pixels: Rectangle {
+        width: 13px;
+        background: root.turn > 0 ? hsv(Math.mod(pixel.to-hsv().hue + 720 + root.shift, 360), pixel.to-hsv().saturation, pixel.to-hsv().value) : pixel;
+        border-radius: 2px;
+        border-width: 1px;
+        border-color: Theme.control;
+    }
+    Timer {
+        interval: 50ms;
+        running: root.turn > 0 && App.focused && !Theme.still;
+        triggered => {
+            root.turned = Math.mod(root.turned + 18000 / root.turn, root.swing > 0 ? 2 * root.swing : 360);
+        }
+    }
+}
+
+/// The panel of the chosen LED controller. The page gives it the rows and takes back each change.
+export component EffectPanel inherits PagePanel {
+    in property <PageArea> page;
+    in property <int> controller;
+    in property <[PropRow]> settings;
+    in property <[PropRow]> top;
+    in property <[PropRow]> wheel;
+    in property <[PropRow]> main;
+    in property <[PropRow]> side;
+    in property <[PropRow]> colours;
+    in property <[PropRow]> places;
+    in property <[PropRow]> limits;
+    in property <[PropRow]> parts;
+    in property <[PropRow]> limit-ends;
+    in property <bool> parts-open;
+    in property <int> limit-low;
+    in property <int> limit-high;
+    in property <bool> limits-blend;
+    in property <bool> limits-full;
+    in property <bool> limits-crowded;
+    in property <[PropRow]> speed-curve;
+    in property <[PropRow]> brightness-curve;
+    in property <[SourceChoice]> sources;
+    in property <string> source-value;
+    in property <bool> source-fed;
+    in property <float> source-now;
+    in property <[color]> preview;
+    in property <float> preview-turn;
+    in property <float> preview-swing;
+    in property <[int]> screen-area;
+    in-out property <int> part;
+    pure callback description(int) -> string;
+    pure callback sample(int) -> [color];
+    callback name-error(string) -> string;
+    callback set(key: string, value: string);
+    callback pick-part(place: int);
+    callback pick-colour(listed: bool, place: int);
+
+    HorizontalLayout {
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 4px;
+            Label {
+                height: 22px;
+                font-size: 15px;
+                text: root.settings[0].label;
+            }
+            Label {
+                height: 16px;
+                text: root.settings[1].text;
+            }
+            if root.preview.length > 0: LedPreview {
+                pixels: root.preview;
+                turn: root.preview-turn;
+                swing: root.preview-swing;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            LedEffects {
+                width: 30px;
+                height: 30px;
+                page: root.page;
+                scope: root.controller;
+                settings: root.settings;
+                description(index) => { root.description(index) }
+                sample(index) => { root.sample(index) }
+                name-error(name) => { root.name-error(name) }
+                set(key, value) => { root.set(key, value); }
+            }
+        }
+    }
+
+    Separator { }
+
+    for setting in root.top: LedLine {
+        page: root.page;
+        setting: setting;
+        scope: root.controller;
+        colours: root.colours;
+        sources: root.sources;
+        source-value: root.source-value;
+        source-fed: root.source-fed;
+        source-now: root.source-now;
+        speed-curve: root.speed-curve;
+        brightness-curve: root.brightness-curve;
+        set(key, value) => { root.set(key, value); }
+    }
+
+    if root.limits.length > 0: LimitBar {
+        wheel: root.parts-open;
+        controller: root.controller;
+        effect: root.settings[0].label;
+        limits: root.limits;
+        rows: root.parts;
+        ends: root.limit-ends;
+        low: root.limit-low;
+        high: root.limit-high;
+        blend: root.limits-blend;
+        full: root.limits-full;
+        crowded: root.limits-crowded;
+        set(key, value) => { root.set(key, value); }
+        part <=> root.part;
+        pick-colour(place) => { root.pick-part(place); }
+    }
+
+    columns := Rectangle {
+        property <int> chosen: root.parts-open ? Math.clamp(root.part, 0, Math.max(0, root.parts.length - 1)) : -1;
+        property <bool> wheel: root.wheel.length > 0 || root.parts-open;
+        property <length> whole: root.wheel.length > 0 && root.wheel[0].number == 1 ? 450px : 406px;
+        property <bool> roomy: self.width >= self.whole + 264px;
+        property <bool> narrow: self.wheel && !self.roomy && self.width >= self.whole + 96px;
+        property <length> gap: self.narrow ? 16px : 24px;
+        property <length> left: !self.wheel ? (self.width - self.gap) * 0.56 : self.narrow ? self.whole - 160px : self.whole;
+        property <bool> beside: self.wheel ? self.roomy || self.narrow : self.width >= 700px;
+        height: self.beside ? Math.max(main.preferred-height, side.preferred-height) : main.preferred-height + 8px + side.preferred-height;
+        main := VerticalLayout {
+            x: 0px;
+            y: 0px;
+            width: columns.beside ? columns.left : parent.width;
+            height: self.preferred-height;
+            spacing: 5px;
+            for setting in root.wheel: Rectangle {
+                property <int> edits;
+                height: editor.needed;
+                editor := ColourEditor {
+                    x: 0px;
+                    y: 0px;
+                    width: columns.beside ? columns.left : columns.whole;
+                    height: self.needed;
+                    lights: true;
+                    ring: setting.number == 1;
+                    narrow: columns.narrow;
+                    enabled: true;
+                    colour: setting.colour;
+                    code-label: setting.label;
+                    scope: root.controller * 1000 + parent.edits;
+                    edits <=> parent.edits;
+                    edited(text) => { root.set(setting.key, text); }
+                }
+            }
+            if root.parts-open: Rectangle {
+                height: columns.narrow ? 338px : 257px;
+                for setting[index] in root.parts: Rectangle {
+                    property <int> edits;
+                    if index == columns.chosen: ColourEditor {
+                        x: 0px;
+                        y: 0px;
+                        width: columns.beside ? columns.left : columns.whole;
+                        height: self.needed;
+                        lights: true;
+                        narrow: columns.narrow;
+                        enabled: true;
+                        colour: setting.colour;
+                        code-label: setting.label;
+                        scope: root.controller * 1000 + parent.edits;
+                        edits <=> parent.edits;
+                        edited(text) => { root.set(setting.key, text); }
+                    }
+                }
+            }
+            for setting[place] in root.main: LedLine {
+                setting: setting;
+                scope: root.controller;
+                colours: root.colours;
+                sources: root.sources;
+                source-value: root.source-value;
+                source-fed: root.source-fed;
+                source-now: root.source-now;
+                speed-curve: root.speed-curve;
+                brightness-curve: root.brightness-curve;
+                set(key, value) => { root.set(key, value); }
+                pick-colour => { root.pick-colour(false, place); }
+                pick-listed(place) => { root.pick-colour(true, place); }
+            }
+        }
+        side := VerticalLayout {
+            x: columns.beside ? columns.left + columns.gap : 0px;
+            y: columns.beside ? 0px : main.preferred-height + 8px;
+            width: parent.width - self.x;
+            height: self.preferred-height;
+            spacing: 5px;
+            for setting in root.side: LedLine {
+                page: root.page;
+                narrow: side.width < 360px;
+                setting: setting;
+                scope: root.controller;
+                colours: root.colours;
+                sources: root.sources;
+                source-value: root.source-value;
+                source-fed: root.source-fed;
+                source-now: root.source-now;
+                speed-curve: root.speed-curve;
+                brightness-curve: root.brightness-curve;
+                set(key, value) => { root.set(key, value); }
+            }
+            if root.screen-area.length == 4: HorizontalLayout {
+                alignment: start;
+                height: 90px;
+                Label {
+                    width: 130px;
+                    text: @tr("Selected area");
+                }
+                Rectangle {
+                    width: 160px;
+                    background: Theme.panel;
+                    border-width: 1px;
+                    border-color: Theme.field-border;
+                    border-radius: 3px;
+                    Rectangle {
+                        x: root.screen-area[0] * parent.width / 1000;
+                        y: root.screen-area[1] * parent.height / 1000;
+                        width: Math.max(1px, root.screen-area[2] * parent.width / 1000);
+                        height: Math.max(1px, root.screen-area[3] * parent.height / 1000);
+                        background: Theme.accent;
+                    }
+                }
+            }
+        }
+    }
+
+    HorizontalLayout {
+        alignment: start;
+        spacing: 24px;
+        for setting in root.places: LedLine {
+            width: 240px;
+            setting: setting;
+            scope: root.controller;
+            colours: root.colours;
+            sources: root.sources;
+            source-value: root.source-value;
+            source-fed: root.source-fed;
+            source-now: root.source-now;
+            speed-curve: root.speed-curve;
+            brightness-curve: root.brightness-curve;
+            set(key, value) => { root.set(key, value); }
+        }
+    }
+}
+
+/// Chooses one of the effect's colours, wherever it was clicked.
+export component LedColourPanel inherits ColourPanel {
+    in property <int> session;
+    in property <int> controller;
+    in property <int> effect;
+    in property <[PropRow]> main;
+    in property <[PropRow]> colours;
+    in property <[PropRow]> parts;
+    callback set(key: string, value: string);
+    property <bool> from-list;
+    property <bool> from-bar;
+    property <int> place;
+    property <PropRow> picked: root.from-bar ? root.parts[root.place] : root.from-list ? root.colours[root.place] : root.main[root.place];
+    public function pick-part(place: int) {
+        root.from-list = false;
+        root.from-bar = true;
+        root.place = place;
+        root.set("panel-open", "");
+        root.open();
+    }
+    public function pick-colour(listed: bool, place: int) {
+        root.from-bar = false;
+        root.from-list = listed;
+        root.place = place;
+        root.set("panel-open", "");
+        root.open();
+    }
+    scope: "\{root.session}/\{root.controller}/\{root.effect}/\{root.main.length}/\{root.colours.length}/\{root.parts.length}";
+    label: root.picked.label;
+    colour: root.picked.colour;
+    remove-label: root.from-list && root.picked.refuse ? root.picked.help : "";
+    edited(text) => { root.set("panel-" + root.picked.key, text); }
+    removed => { root.set("remove-" + root.picked.key, ""); }
+    cancelled => { root.set("panel-cancel", ""); }
+}
