@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::i18n::{tr, trf};
 use crate::{AquaeroStatus, SettingChange, hex};
 
+mod actions;
 mod aquabus;
 mod changes;
 mod controllers;
@@ -25,6 +26,10 @@ mod software;
 mod source;
 mod start;
 
+pub use actions::{
+    ACTION_COUNT, ALARM_LEVEL_COUNT, NO_ACTION, action_text, alarm_delay, free_place, level_led,
+    stored_actions,
+};
 pub use aquabus::{BusFan, Followers, idle};
 use aquabus::{Fans, no_slots};
 
