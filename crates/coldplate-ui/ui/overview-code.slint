@@ -13,6 +13,12 @@ export component CodeEditor inherits Rectangle {
     property <length> gutter: Math.max(26px, numbers.preferred-width + 12px);
     property <length> bar: 14px;
     property <bool> help;
+    property <bool> told: Pages.code-told;
+    changed told => {
+        if !root.told {
+            input.focus();
+        }
+    }
 
     function put(piece: int) {
         root.mark(Pages.insert-code(piece, input.anchor-position-byte-offset, input.cursor-position-byte-offset));
@@ -51,7 +57,10 @@ export component CodeEditor inherits Rectangle {
         Button {
             text: @tr("Check Code");
             enabled: !root.help;
-            clicked => { Pages.check-code(); }
+            clicked => {
+                root.mark(Pages.tidy-code(input.cursor-position-byte-offset));
+                Pages.check-code();
+            }
         }
         Rectangle { width: 4px; }
         Button {
@@ -216,7 +225,7 @@ export component CodeEditor inherits Rectangle {
             @tr("Colours: two digits each for opacity, red, green and blue, as in {}.", "#FF1F6F78"),
             @tr("The buttons \"DataBinding\" and \"Unit\" insert a text that follows the element's data source. For its name, write {} in place of {}.", "DataContext.Name", "DataContext.Value"),
             @tr("The examples show more, such as colours and parts that change with the value."),
-            @tr("Coldplate only draws the code. It runs nothing in it and loads no files. For a picture, add an Image element."),
+            @tr("Coldplate only draws the code. It runs nothing in it and loads no files, so pictures in code are not shown."),
         ]: SelectableText {
             width: field.width;
             height: self.preferred-height;
@@ -238,64 +247,60 @@ export component CodeEditor inherits Rectangle {
         color: Pages.code-faulty ? Theme.alarm-now : Theme.text;
         accessible-live-region: polite;
     }
+}
 
-    if Pages.code-told: result := DialogKeys {
-        x: 0px;
-        y: 0px;
-        width: parent.width;
-        height: parent.height;
-        cancel => { self.close(); }
-        function close() {
-            Pages.code-told = false;
-            input.focus();
+export component CodeResult inherits DialogKeys {
+    cancel => { self.close(); }
+    tab => { true }
+    function close() {
+        Pages.code-told = false;
+    }
+
+    TouchArea { }
+    Rectangle {
+        width: Math.min(420px, parent.width - 40px);
+        height: answer.preferred-height + 104px;
+        background: Theme.popup;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: Pages.code-faulty ? Theme.alarm-now : Theme.frame;
+        accessible-role: groupbox;
+        accessible-label: title.text;
+        Icon {
+            x: 18px;
+            y: 18px;
+            width: 20px;
+            height: 20px;
+            icon: Pages.code-faulty ? Icons.warning : Icons.tick-circle;
+            colour: Pages.code-faulty ? Theme.alarm-now : Theme.accent;
         }
-
-        TouchArea { }
-        Rectangle {
-            width: Math.min(420px, parent.width - 40px);
-            height: answer.preferred-height + 104px;
-            background: Theme.popup;
-            border-radius: Theme.radius;
-            border-width: 1px;
-            border-color: Pages.code-faulty ? Theme.alarm-now : Theme.frame;
-            accessible-role: groupbox;
-            accessible-label: title.text;
-            Icon {
-                x: 18px;
-                y: 18px;
-                width: 20px;
-                height: 20px;
-                icon: Pages.code-faulty ? Icons.warning : Icons.tick-circle;
-                colour: Pages.code-faulty ? Theme.alarm-now : Theme.accent;
-            }
-            title := Text {
-                x: 48px;
-                y: 18px;
-                height: 20px;
-                // i18n: the heading of the answer after XAML code was checked
-                text: @tr("Test Result");
-                font-size: 14px;
-                font-weight: 600;
-                color: Theme.text;
-                vertical-alignment: center;
-            }
-            answer := SelectableText {
-                x: 48px;
-                y: 48px;
-                width: parent.width - 68px;
-                height: self.preferred-height;
-                text: Pages.code-answer;
-                font-size: 13px;
-                color: Theme.text;
-                wrap: word-wrap;
-            }
-            Button {
-                x: parent.width - self.width - 20px;
-                y: parent.height - 40px;
-                text: @tr("OK");
-                init => { self.show-focus(); }
-                clicked => { result.close(); }
-            }
+        title := Text {
+            x: 48px;
+            y: 18px;
+            height: 20px;
+            // i18n: the heading of the answer after XAML code was checked
+            text: @tr("Test Result");
+            font-size: 14px;
+            font-weight: 600;
+            color: Theme.text;
+            vertical-alignment: center;
+        }
+        answer := SelectableText {
+            x: 48px;
+            y: 48px;
+            width: parent.width - 68px;
+            height: self.preferred-height;
+            text: Pages.code-answer;
+            font-size: 13px;
+            color: Theme.text;
+            wrap: word-wrap;
+        }
+        Button {
+            x: parent.width - self.width - 20px;
+            y: parent.height - 40px;
+            text: @tr("OK");
+            init => { self.show-focus(); }
+            clicked => { root.close(); }
         }
     }
 }

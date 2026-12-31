@@ -3970,6 +3970,7 @@ impl Controller {
                 };
                 let bound = Bound {
                     times: &times,
+                    roomy: false,
                     name,
                     value: reading,
                     unit,

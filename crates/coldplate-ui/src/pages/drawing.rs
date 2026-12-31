@@ -435,6 +435,7 @@ pub struct Bound<'a> {
     pub decimals: usize,
     pub language: usize,
     pub times: &'a [(&'a Part, String)],
+    pub roomy: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -526,6 +527,19 @@ struct Wrapped {
     size: (f32, f32),
 }
 
+fn roomy_width(line: &str) -> f32 {
+    let widths = line.chars().map(|letter| match letter {
+        'i' | 'j' | 'l' | 'I' | '|' | '.' | ',' | ':' | ';' | '!' | '\'' | ' ' => 0.31,
+        'f' | 'r' | 't' | '(' | ')' | '[' | ']' | '-' | '/' | '"' => 0.42,
+        'm' | 'M' | 'W' | '%' | '@' => 0.96,
+        'w' | 'O' | 'Q' | 'N' | 'G' | 'D' | 'H' | 'U' => 0.8,
+        'A'..='Z' | '+' | '=' | '<' | '>' | '~' | '&' | '#' => 0.68,
+        '\0'..='\u{10ff}' => 0.62,
+        _ => 1.02,
+    });
+    widths.sum()
+}
+
 fn wrapped(node: &Node, bound: &Bound, room: (f32, f32)) -> Wrapped {
     let Kind::Wrap {
         upright,
@@ -537,6 +551,10 @@ fn wrapped(node: &Node, bound: &Bound, room: (f32, f32)) -> Wrapped {
             slots: Vec::new(),
             size: (0.0, 0.0),
         };
+    };
+    let bound = &Bound {
+        roomy: true,
+        ..*bound
     };
     let turned = |(w, h): (f32, f32)| if upright { (h, w) } else { (w, h) };
     let most = turned(room).0;
@@ -586,12 +604,16 @@ fn wish(node: &Node, bound: &Bound, room: (f32, f32)) -> (f32, f32) {
     let (mut w, mut h) = match &node.kind {
         Kind::Text(text) => {
             let words = text_of(text, bound);
-            let longest = words.lines().map(|line| line.chars().count()).max();
+            let longest = if bound.roomy {
+                let weight = if text.bold { 1.08 } else { 1.0 };
+                let lines = words.lines().map(|line| roomy_width(line) * weight);
+                lines.fold(0.0, f32::max)
+            } else {
+                let longest = words.lines().map(|line| line.chars().count()).max();
+                longest.unwrap_or(0) as f32 * CHARACTER
+            };
             let lines = words.lines().count().max(1) as f32;
-            let size = (
-                longest.unwrap_or(0) as f32 * text.size * CHARACTER,
-                lines * text.size * LINE,
-            );
+            let size = (longest * text.size, lines * text.size * LINE);
             if text.turns % 2 == 1 {
                 (size.1, size.0)
             } else {
@@ -856,6 +878,10 @@ fn place(node: &Node, room: Area, bound: &Bound, opacity: f32, out: &mut Vec<Pri
         Kind::Wrap { .. } => {
             paint(Shape::Rectangle, brush(&node.fill));
             let slots = wrapped(node, bound, (w, h)).slots;
+            let bound = &Bound {
+                roomy: true,
+                ..*bound
+            };
             for (child, slot) in node.children.iter().zip(slots) {
                 let slot = Area {
                     x: x + slot.x,

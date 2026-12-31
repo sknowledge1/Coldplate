@@ -102,37 +102,51 @@ fn binding_path(binding: &str) -> &str {
 }
 
 fn time_parts(utc: bool, format: Option<&str>) -> Vec<Part> {
-    let format = format.unwrap_or("").trim();
-    let format = format
-        .strip_prefix('\'')
-        .and_then(|rest| rest.strip_suffix('\''))
-        .unwrap_or(format);
+    let format = unquoted(format.unwrap_or("").trim());
     let format = format.strip_prefix("{}").unwrap_or(format);
     let time = |format: &str| Part::Time {
         utc,
         format: format.to_string(),
     };
-    let held = format.split_once("{0").and_then(|(before, rest)| {
-        let (inner, after) = rest.split_once('}')?;
-        Some((
-            before,
-            inner.split_once(':').map_or("", |(_, inner)| inner),
-            after,
-        ))
-    });
-    let Some((before, inner, after)) = held else {
-        return vec![time(format)];
-    };
-    let words = |text: &str| Part::Words(vec![text.to_string()]);
     let mut parts = Vec::new();
-    if !before.is_empty() {
-        parts.push(words(before));
+    let mut rest = format;
+    while let Some((before, inner, after)) = rest.split_once("{0").and_then(|(before, held)| {
+        let (inner, after) = held.split_once('}')?;
+        Some((before, inner, after))
+    }) {
+        if !before.is_empty() {
+            parts.push(Part::Words(vec![before.to_string()]));
+        }
+        parts.push(time(inner.split_once(':').map_or("", |(_, inner)| inner)));
+        rest = after;
     }
-    parts.push(time(inner));
-    if !after.is_empty() {
-        parts.push(words(after));
+    if parts.is_empty() {
+        return vec![time(format)];
+    }
+    if !rest.is_empty() {
+        parts.push(Part::Words(vec![rest.to_string()]));
     }
     parts
+}
+
+fn quoted_part(text: &str) -> Option<&str> {
+    let quote = text.chars().next().filter(|c| matches!(c, '\'' | '"'))?;
+    let inner = &text[1..];
+    let ends = inner.match_indices(quote).map(|(end, _)| end).find(|end| {
+        let after = inner[end + 1..].trim_start();
+        let held = &inner[..*end];
+        held.matches('{').count() == held.matches('}').count()
+            && (after.starts_with(',') || after.starts_with('}'))
+    })?;
+    Some(&text[..ends + 2])
+}
+
+fn unquoted(text: &str) -> &str {
+    let mut letters = text.chars();
+    match (letters.next(), letters.next_back()) {
+        (Some(first @ ('\'' | '"')), Some(last)) if first == last => letters.as_str(),
+        _ => text,
+    }
 }
 
 fn binding_part<'a>(binding: &'a str, key: &str) -> Option<&'a str> {
@@ -157,11 +171,8 @@ fn binding_part<'a>(binding: &'a str, key: &str) -> Option<&'a str> {
         index += 1;
     }
     let start = start?;
-    let quoted = binding[start..].trim_start();
-    if let Some(inner) = quoted.strip_prefix('\'')
-        && let Some(end) = inner.find('\'')
-    {
-        return Some(&quoted[..end + 2]);
+    if let Some(quoted) = quoted_part(binding[start..].trim_start()) {
+        return Some(quoted);
     }
     let mut depth = 0;
     let mut plain = false;
@@ -514,7 +525,7 @@ impl<'a> Reader<'a> {
             Some("DataContext.Unit" | "DataContext.Data.Unit") => vec![Part::Unit],
             _ => {
                 self.approximate = true;
-                let fallback = binding_part(trimmed, "FallbackValue").unwrap_or("");
+                let fallback = unquoted(binding_part(trimmed, "FallbackValue").unwrap_or(""));
                 vec![Part::Words(vec![fallback.to_string()])]
             }
         }
@@ -1055,4 +1066,88 @@ pub fn translate(code: &str, defaults: Defaults) -> Result<Translated, String> {
         approximate: reader.approximate,
         pictures: reader.pictures,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parts(text: &str) -> Vec<Part> {
+        let defaults = Defaults {
+            size: 12.0,
+            colour: Colour::WHITE,
+        };
+        let text = text.replace('&', "&amp;").replace('"', "&quot;");
+        let read = translate(&format!("<TextBlock Text=\"{text}\"/>"), defaults).expect("code");
+        match read.node.kind {
+            Kind::Text(text) => text.parts,
+            _ => panic!("no text"),
+        }
+    }
+
+    fn words(text: &str) -> Part {
+        Part::Words(vec![text.to_string()])
+    }
+
+    fn time(utc: bool, format: &str) -> Part {
+        Part::Time {
+            utc,
+            format: format.to_string(),
+        }
+    }
+
+    #[test]
+    fn a_format_keeps_the_words_around_its_value() {
+        let number = |decimals| Part::Number { decimals };
+        for (format, expected) in [
+            (
+                "'Pump's {0:F1} rpm'",
+                vec![words("Pump's "), number(Some(1)), words(" rpm")],
+            ),
+            (
+                "'Status: {0:F1} 'C'",
+                vec![words("Status: "), number(Some(1)), words(" 'C")],
+            ),
+            ("{}{0:F1}", vec![number(Some(1))]),
+            ("'{}{0:F0}, now'", vec![number(Some(0)), words(", now")]),
+        ] {
+            let text = format!("{{Binding Path=DataContext.Value, StringFormat={format}}}");
+            assert_eq!(parts(&text), expected, "{format}");
+        }
+    }
+
+    #[test]
+    fn a_time_takes_its_format_in_every_way_of_writing() {
+        for (binding, expected) in [
+            ("Path=TimeNow", vec![time(false, "")]),
+            ("TimeUtcNow", vec![time(true, "")]),
+            (
+                "Path=TimeNow, StringFormat='dddd, d MMMM'",
+                vec![time(false, "dddd, d MMMM")],
+            ),
+            (
+                "Path=TimeNow, StringFormat=\"HH:mm:ss\"",
+                vec![time(false, "HH:mm:ss")],
+            ),
+            (
+                "StringFormat=HH:mm, Path=TimeNow",
+                vec![time(false, "HH:mm")],
+            ),
+            (
+                "Path=TimeNow, StringFormat='{}{0:HH 'h'} - {0:mm}!'",
+                vec![
+                    time(false, "HH 'h'"),
+                    words(" - "),
+                    time(false, "mm"),
+                    words("!"),
+                ],
+            ),
+        ] {
+            assert_eq!(
+                parts(&format!("{{Binding {binding}}}")),
+                expected,
+                "{binding}"
+            );
+        }
+    }
 }

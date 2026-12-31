@@ -21,6 +21,10 @@ fn standard(letter: char, words: &DateWords) -> Option<(String, bool)> {
     let ordinal = if words.day_sign == "." { "\\." } else { "" };
     let long_day = if month_first {
         "dddd, MMMM d, yyyy".to_string()
+    } else if words.months[0].ends_with('月') {
+        "yyyy年M月d日 dddd".to_string()
+    } else if words.months[0].ends_with('월') {
+        "yyyy년 M월 d일 dddd".to_string()
     } else {
         format!("dddd, d{ordinal} MMMM yyyy")
     };
@@ -101,6 +105,9 @@ pub fn date_text<Tz: TimeZone>(
     utc: bool,
     words: &DateWords,
 ) -> String {
+    if format == "U" && !utc {
+        return date_text(format, &time.to_utc(), true, words);
+    }
     let (pattern, plain) = pattern_of(format, words);
     let english;
     let words = if plain {
@@ -229,6 +236,11 @@ mod tests {
                 "Mittwoch, 30. Dezember 2026",
             ),
             ("", "12/30/2026 10:06:07 PM", "30.12.2026 22:06:07"),
+            (
+                "U",
+                "Wednesday, December 30, 2026 9:06:07 PM",
+                "Mittwoch, 30. Dezember 2026 21:06:07",
+            ),
             (
                 "r",
                 "Wed, 30 Dec 2026 22:06:07 GMT",
