@@ -3,6 +3,7 @@ import { Icons } from "icons.slint";
 import { Button, DialogKeys, FocusRing, IconButton, ListKeys, SelectableText, TipLayer } from "widgets.slint";
 import { PropList } from "props.slint";
 import { CodeEditor, CodeResult } from "overview-code.slint";
+import { FontDialog } from "overview-font.slint";
 import { Pages } from "state.slint";
 
 export component ElementSettings inherits Rectangle {
@@ -190,6 +191,11 @@ export component ElementSettings inherits Rectangle {
                 height: parent.height;
             }
         }
+    }
+
+    if Pages.font-open: FontDialog {
+        width: root.width;
+        height: root.height;
     }
 
     TipLayer { }

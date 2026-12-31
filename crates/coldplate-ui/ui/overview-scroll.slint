@@ -4,6 +4,7 @@ import { KeyFocus } from "widgets.slint";
 export component ScrollStrip inherits Rectangle {
     in property <bool> down;
     in property <bool> on-window;
+    in property <bool> by-keys: true;
     in property <length> at;
     in property <length> shown;
     in property <length> whole;
@@ -68,6 +69,7 @@ export component ScrollStrip inherits Rectangle {
     }
 
     scroll-keys := KeyFocus {
+        enabled: root.by-keys;
         arrows: true;
         list-order: root.down;
         ends: true;

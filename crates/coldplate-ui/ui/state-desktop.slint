@@ -1,4 +1,4 @@
-import { AxisTick, ChartData, Prim, PageElement, CodePiece, Swatch, PropRow, LevelRow, PageInfo, ValueRow, LogCard, ExportCard, ItemRow, CalendarDay, LogSource, LogSourceDetail, LogLine, ChartMark, BlockRow, WireRow, BlockKindRow, UnitRow, ControlCard, DeedTile, RuleCard, HotkeyCard, EventLogRow, ProfileRow, SpeedDisplay } from "state-shared.slint";
+import { AxisTick, ChartData, Prim, PageElement, CodePiece, FontRow, Swatch, PropRow, LevelRow, PageInfo, ValueRow, LogCard, ExportCard, ItemRow, CalendarDay, LogSource, LogSourceDetail, LogLine, ChartMark, BlockRow, WireRow, BlockKindRow, UnitRow, ControlCard, DeedTile, RuleCard, HotkeyCard, EventLogRow, ProfileRow, SpeedDisplay } from "state-shared.slint";
 
 export global Pages {
     in property <[PageInfo]> pages;
@@ -33,6 +33,23 @@ export global Pages {
     in property <[string]> code-examples;
     in property <[CodePiece]> code-pieces;
     in-out property <bool> code-told;
+    in property <bool> font-open;
+    in property <[FontRow]> font-families;
+    in property <[FontRow]> font-faces;
+    in property <[FontRow]> font-sizes;
+    in property <int> font-family-at: -1;
+    in property <int> font-face-at: -1;
+    in property <int> font-size-at: -1;
+    in property <FontRow> font;
+    in property <float> font-size;
+    in property <string> font-size-text;
+    in property <bool> font-missing;
+    callback choose-font-family(index: int);
+    callback type-font-family(text: string);
+    callback choose-font-face(index: int);
+    callback choose-font-size(index: int);
+    callback type-font-size(text: string);
+    callback finish-font(keep: bool);
     callback edit-code(text: string);
     callback undo-code() -> int;
     callback redo-code() -> int;

@@ -28,6 +28,7 @@ export component PrimView inherits Rectangle {
         text: root.clock == 0 || !root.seen ? prim.text : Pages.clock-words(prim.text, root.clock == 2, root.clock == 2 ? Pages.second-beats : Pages.minute-beats);
         font-size: prim.size;
         font-family: prim.family;
+        font-italic: prim.italic;
         font-weight: prim.weight;
         color: prim.fill;
         wrap: prim.wrap ? word-wrap : no-wrap;
@@ -249,6 +250,8 @@ export component RingElement inherits Rectangle {
             text: data.value;
             font-size: data.size;
             font-weight: data.ring.value-weight;
+            font-family: data.ring.value-family;
+            font-italic: data.ring.value-italic;
             color: data.ring.value-colour;
             accessible-role: none;
         }
@@ -257,6 +260,8 @@ export component RingElement inherits Rectangle {
             text: data.unit;
             font-size: data.ring.unit-size;
             font-weight: data.ring.unit-weight;
+            font-family: data.ring.unit-family;
+            font-italic: data.ring.unit-italic;
             color: data.ring.unit-colour;
             vertical-alignment: bottom;
             accessible-role: none;
@@ -270,6 +275,8 @@ export component RingElement inherits Rectangle {
             text: data.value;
             font-size: data.size;
             font-weight: data.ring.value-weight;
+            font-family: data.ring.value-family;
+            font-italic: data.ring.value-italic;
             color: data.ring.value-colour;
             horizontal-alignment: center;
             accessible-role: none;
@@ -279,6 +286,8 @@ export component RingElement inherits Rectangle {
             text: data.unit;
             font-size: data.ring.unit-size;
             font-weight: data.ring.unit-weight;
+            font-family: data.ring.unit-family;
+            font-italic: data.ring.unit-italic;
             color: data.ring.unit-colour;
             horizontal-alignment: center;
             accessible-role: none;
@@ -292,6 +301,8 @@ export component RingElement inherits Rectangle {
         text: data.title;
         font-size: data.title-size;
         font-weight: data.ring.title-weight;
+        font-family: data.ring.title-family;
+        font-italic: data.ring.title-italic;
         color: data.ring.title-colour;
         horizontal-alignment: center;
         accessible-role: none;
@@ -305,6 +316,8 @@ export component RingElement inherits Rectangle {
             text: data.low;
             font-size: data.ring.range-size;
             font-weight: data.ring.range-weight;
+            font-family: data.ring.range-family;
+            font-italic: data.ring.range-italic;
             color: data.ring.range-colour;
         }
 
@@ -312,6 +325,8 @@ export component RingElement inherits Rectangle {
             text: data.high;
             font-size: data.ring.range-size;
             font-weight: data.ring.range-weight;
+            font-family: data.ring.range-family;
+            font-italic: data.ring.range-italic;
             color: data.ring.range-colour;
         }
     }
@@ -502,6 +517,8 @@ export component ControlElement inherits Rectangle {
                     text: data.title;
                     font-size: data.size;
                     font-weight: data.weight;
+                    font-family: data.family;
+                    font-italic: data.italic;
                     color: data.colour;
                     overflow: elide;
                     horizontal-stretch: 1;
@@ -511,6 +528,8 @@ export component ControlElement inherits Rectangle {
                     text: data.text;
                     font-size: data.size;
                     font-weight: data.weight;
+                    font-family: data.family;
+                    font-italic: data.italic;
                     color: data.colour;
                     horizontal-alignment: right;
                 }
@@ -558,6 +577,8 @@ export component ControlElement inherits Rectangle {
                 text: data.title;
                 font-size: data.size;
                 font-weight: data.weight;
+                font-family: data.family;
+                font-italic: data.italic;
                 color: data.colour;
                 horizontal-alignment: center;
                 vertical-alignment: center;
@@ -568,6 +589,8 @@ export component ControlElement inherits Rectangle {
                 text: data.text;
                 font-size: data.size;
                 font-weight: data.weight;
+                font-family: data.family;
+                font-italic: data.italic;
                 color: data.colour;
                 vertical-alignment: center;
             }
@@ -616,6 +639,8 @@ export component ControlElement inherits Rectangle {
             text: data.title;
             font-size: data.size;
             font-weight: data.weight;
+            font-family: data.family;
+            font-italic: data.italic;
             color: data.colour;
             vertical-alignment: center;
             overflow: elide;
@@ -693,6 +718,8 @@ export component ControlElement inherits Rectangle {
                 text: data.title;
                 font-size: data.size;
                 font-weight: data.weight;
+                font-family: data.family;
+                font-italic: data.italic;
                 color: data.colour;
                 horizontal-alignment: center;
                 overflow: elide;
@@ -712,6 +739,8 @@ export component ControlElement inherits Rectangle {
                 text: data.text;
                 font-size: data.size;
                 font-weight: data.weight;
+                font-family: data.family;
+                font-italic: data.italic;
                 color: data.colour;
                 horizontal-alignment: center;
                 vertical-alignment: center;
@@ -780,6 +809,8 @@ export component ControlElement inherits Rectangle {
                 text: data.title;
                 font-size: data.size;
                 font-weight: data.weight;
+                font-family: data.family;
+                font-italic: data.italic;
                 color: data.colour;
                 overflow: elide;
             }

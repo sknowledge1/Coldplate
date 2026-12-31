@@ -3,7 +3,9 @@ use std::fmt::Write as _;
 use coldplate_ipc::i18n::trf;
 
 use super::drawing::{Align, Brush, Face, Motion, Prim, Shape};
-use super::model::{ChartRange, DIAL_SWEEP, NameLook, NumberLook, StatisticsPlace, ValueLook};
+use super::model::{
+    ChartRange, DIAL_SWEEP, NameLook, NumberLook, StatisticsPlace, Typeface, ValueLook,
+};
 use super::palette::Colour;
 use super::ring::{Blend, colour_at};
 
@@ -21,8 +23,28 @@ pub struct Statistics {
     pub seconds: u32,
 }
 
+pub const LETTER: f32 = 0.55;
+
+#[derive(Debug, Clone, Copy)]
+pub struct Letters {
+    pub text: f32,
+    pub statistics: f32,
+    pub axis: f32,
+}
+
+impl Default for Letters {
+    fn default() -> Self {
+        Self {
+            text: LETTER,
+            statistics: LETTER,
+            axis: LETTER,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct Shown<'a> {
+    pub letters: Letters,
     pub title: &'a str,
     pub number: &'a str,
     pub unit: &'a str,
@@ -103,6 +125,7 @@ pub struct FanCard<'a> {
 
 fn fan_statistics(statistics: Statistics, room: f32) -> Vec<String> {
     let shown = Shown {
+        letters: Letters::default(),
         title: "",
         number: "",
         unit: "",
@@ -205,7 +228,7 @@ pub fn fan_words((w, h): (f32, f32), card: &FanCard) -> Vec<Prim> {
             ..ValueLook::default()
         };
         let texts = fan_statistics(statistics, area.2);
-        statistics_row(&look, &texts, area, INK.faded(0.7), &mut prims);
+        statistics_row(&look, &texts, LETTER, area, INK.faded(0.7), &mut prims);
     }
     prims
 }
@@ -256,11 +279,12 @@ fn outline(w: f32, h: f32, commands: String, colour: Colour, width: f32) -> Prim
     }
 }
 
-fn weighed(mut prim: Prim, weight: u16) -> Prim {
+fn dressed(mut prim: Prim, typeface: Typeface, weight: u16) -> Prim {
     if let Shape::Text { face, .. } = &mut prim.shape {
         *face = Face {
-            family: String::new(),
+            family: typeface.family,
             weight,
+            italic: typeface.italic,
         };
     }
     prim
@@ -269,12 +293,12 @@ fn weighed(mut prim: Prim, weight: u16) -> Prim {
 type Area = (f32, f32, f32, f32);
 
 pub fn likely_width(chars: usize, size: f32) -> f32 {
-    chars as f32 * size * 0.55
+    chars as f32 * size * LETTER
 }
 
-fn fitting(chars: usize, size: f32, (width, height): (f32, f32)) -> f32 {
+fn fitting(chars: usize, size: f32, letter: f32, (width, height): (f32, f32)) -> f32 {
     size.min(height / 1.2)
-        .min(width / likely_width(chars.max(1), 1.0))
+        .min(width / (chars.max(1) as f32 * letter))
         .max(1.0)
 }
 
@@ -286,7 +310,11 @@ fn styled(
     colour: Colour,
     (across, down): (Align, Align),
 ) -> Prim {
-    weighed(words(text, area, size, colour, across, down), look.weight)
+    dressed(
+        words(text, area, size, colour, across, down),
+        look.typeface(),
+        look.weight,
+    )
 }
 
 fn title_bar(
@@ -326,11 +354,13 @@ fn title_bar(
 fn statistics_row(
     look: &ValueLook,
     texts: &[String],
+    letter: f32,
     (x, y, w, h): Area,
     colour: Colour,
     out: &mut Vec<Prim>,
 ) -> f32 {
     const MARGIN: f32 = 6.0;
+    let statistics_font = look.statistics_font();
     let chars: Vec<usize> = if texts.is_empty() {
         vec![9; 4]
     } else {
@@ -339,7 +369,8 @@ fn statistics_row(
     let all: usize = chars.iter().sum();
     let gaps = (chars.len().saturating_sub(1)) as f32;
     let room = (w - 2.0 * MARGIN).max(1.0);
-    let wanted = likely_width(all, look.statistics_size) + gaps * look.statistics_size * 0.6;
+    let wide = |chars: usize, size: f32| chars as f32 * size * letter;
+    let wanted = wide(all, look.statistics_size) + gaps * look.statistics_size * 0.6;
     let size = if wanted > room {
         look.statistics_size * room / wanted
     } else {
@@ -347,20 +378,21 @@ fn statistics_row(
     };
     let row = (size * 1.4 + 4.0).min(h * 0.5);
     let size = size.min(row / 1.2).max(1.0);
-    let spare = (room - likely_width(all, size)).max(0.0) / gaps.max(1.0);
+    let spare = (room - wide(all, size)).max(0.0) / gaps.max(1.0);
     let mut left = x + MARGIN;
     for (text, chars) in texts.iter().zip(&chars) {
-        let width = likely_width(*chars, size);
-        out.push(weighed(
-            styled(
-                look,
+        let width = wide(*chars, size);
+        out.push(dressed(
+            words(
                 text,
                 (left, y + h - row, width + spare.min(size), row),
                 size,
                 colour,
-                (Align::Start, Align::Centre),
+                Align::Start,
+                Align::Centre,
             ),
-            look.statistics_weight.unwrap_or(look.weight),
+            statistics_font.typeface.clone(),
+            statistics_font.weight,
         ));
         left += width + spare;
     }
@@ -371,6 +403,7 @@ fn statistics_block(look: &ValueLook, shown: &Shown, area: Area, out: &mut Vec<P
     if !look.statistics {
         return area;
     }
+    let statistics_font = look.statistics_font();
     let (x, y, w, h) = area;
     let colour = look.statistics_colour.unwrap_or(look.colour);
     let texts = shown.statistics_texts();
@@ -382,26 +415,28 @@ fn statistics_block(look: &ValueLook, shown: &Shown, area: Area, out: &mut Vec<P
                 .max()
                 .unwrap_or(7)
                 .max(7);
-            let column = (likely_width(longest, look.statistics_size) + 10.0).min(w * 0.5);
+            let letter = shown.letters.statistics;
+            let column = (longest as f32 * look.statistics_size * letter + 10.0).min(w * 0.5);
             let cell = h / 4.0;
-            let size = fitting(longest, look.statistics_size, (column - 4.0, cell));
+            let size = fitting(longest, look.statistics_size, letter, (column - 4.0, cell));
             for (row, text) in texts.iter().enumerate() {
-                out.push(weighed(
-                    styled(
-                        look,
+                out.push(dressed(
+                    words(
                         text,
                         (x + w - column, y + cell * row as f32, column - 4.0, cell),
                         size,
                         colour,
-                        (Align::Start, Align::Centre),
+                        Align::Start,
+                        Align::Centre,
                     ),
-                    look.statistics_weight.unwrap_or(look.weight),
+                    statistics_font.typeface.clone(),
+                    statistics_font.weight,
                 ));
             }
             (x, y, (w - column).max(0.0), h)
         }
         StatisticsPlace::Bottom => {
-            let row = statistics_row(look, &texts, area, colour, out);
+            let row = statistics_row(look, &texts, shown.letters.statistics, area, colour, out);
             (x, y, w, (h - row).max(0.0))
         }
     }
@@ -448,7 +483,12 @@ pub fn text_box(look: &ValueLook, w: f32, h: f32, shown: &Shown) -> Vec<Prim> {
         look,
         &text,
         body,
-        fitting(text.chars().count(), look.size, (body.2, body.3)),
+        fitting(
+            text.chars().count(),
+            look.size,
+            shown.letters.text,
+            (body.2, body.3),
+        ),
         look.colour,
         (Align::Centre, Align::Centre),
     ));
@@ -466,7 +506,7 @@ pub fn number(look: &NumberLook, w: f32, h: f32, shown: &Shown) -> Vec<Prim> {
         Align::Stretch => Align::Start,
         other => other,
     };
-    vec![weighed(
+    vec![dressed(
         words(
             &text,
             (0.0, 0.0, w, h),
@@ -475,6 +515,7 @@ pub fn number(look: &NumberLook, w: f32, h: f32, shown: &Shown) -> Vec<Prim> {
             place(look.align),
             place(look.down),
         ),
+        look.typeface.clone(),
         look.weight,
     )]
 }
@@ -484,7 +525,7 @@ pub fn name(look: &NameLook, w: f32, h: f32, name: &str) -> Vec<Prim> {
         Align::Stretch => Align::Start,
         other => other,
     };
-    vec![weighed(
+    vec![dressed(
         words(
             name,
             (0.0, 0.0, w, h),
@@ -493,6 +534,7 @@ pub fn name(look: &NameLook, w: f32, h: f32, name: &str) -> Vec<Prim> {
             fit(look.across),
             fit(look.down),
         ),
+        look.typeface.clone(),
         look.weight,
     )]
 }
@@ -577,8 +619,13 @@ pub fn bar(look: &ValueLook, w: f32, h: f32, shown: &Shown, fraction: f32) -> Ba
     let border = look.border_width.max(0.0);
     let half = border / 2.0;
     let (outer, commands, bar) = if look.upright {
-        let size = fitting(text.chars().count(), look.size, (bw, f32::MAX))
-            .min(((bh - 2.0 * BAR_MARGIN) * 0.5 / 1.4).max(1.0));
+        let size = fitting(
+            text.chars().count(),
+            look.size,
+            shown.letters.text,
+            (bw, f32::MAX),
+        )
+        .min(((bh - 2.0 * BAR_MARGIN) * 0.5 / 1.4).max(1.0));
         let label = if look.bar_value { size * 1.4 } else { 0.0 };
         if look.bar_value {
             prims.push(styled(
@@ -618,7 +665,12 @@ pub fn bar(look: &ValueLook, w: f32, h: f32, shown: &Shown, fraction: f32) -> Ba
             across,
         );
         let room = outer.1 - y;
-        let size = fitting(text.chars().count(), look.size, (outer.2, f32::MAX));
+        let size = fitting(
+            text.chars().count(),
+            look.size,
+            shown.letters.text,
+            (outer.2, f32::MAX),
+        );
         if look.bar_value && room >= size * 0.9 {
             prims.push(styled(
                 look,
@@ -684,7 +736,7 @@ pub fn dial(look: &ValueLook, w: f32, h: f32, shown: &Shown, fraction: Option<f3
     let top = title_bar(look, (w, h), shown, true, &mut out);
     let (x, y, bw, mut bh) = statistics_block(look, shown, (0.0, top, w, h - top), &mut out);
     if look.show_title {
-        let wide = likely_width(shown.title.chars().count(), look.size);
+        let wide = shown.title.chars().count() as f32 * look.size * shown.letters.text;
         let size = look.size * (bw / wide.max(1.0)).clamp(0.4, 1.0);
         let line = (size * 1.3).min(bh * 0.4);
         bh -= line;
@@ -991,6 +1043,7 @@ pub fn chart(
     let mut prims = Vec::new();
     let label_colour = look.axis_text.unwrap_or_else(|| look.colour.faded(0.85));
     let label_size = look.axis_size;
+    let axis_font = look.axis_font();
     let (low, high) = chart_range(look, values);
 
     let top = title_bar(look, (w, h), shown, true, &mut prims);
@@ -1020,7 +1073,7 @@ pub fn chart(
         .max()
         .unwrap_or(0);
     let plot_x = if numbered {
-        x + (widest as f32 + 2.0) * label_size * 0.55 + 4.0
+        x + (widest as f32 + 2.0) * label_size * shown.letters.axis + 4.0
     } else {
         x
     };
@@ -1040,39 +1093,41 @@ pub fn chart(
             continue;
         };
         let y = plot_y + (1.0 - fraction) * plot_h;
-        prims.push(weighed(
-            styled(
-                look,
+        prims.push(dressed(
+            words(
                 &format!("{text} -"),
                 (x, y - label_size, plot_x - x - 1.0, label_size * 2.0),
                 label_size,
                 label_colour,
-                (Align::End, Align::Centre),
+                Align::End,
+                Align::Centre,
             ),
-            look.axis_weight.unwrap_or(look.weight),
+            axis_font.typeface.clone(),
+            axis_font.weight,
         ));
     }
     if x_row > 0.0 {
         let mut free_from = [x; 2];
         for (index, (fraction, text)) in x_labels.iter().enumerate() {
             let line = if look.staggered { index % 2 } else { 0 };
-            let width = likely_width(text.chars().count(), label_size) + 4.0;
+            let width = text.chars().count() as f32 * label_size * shown.letters.axis + 4.0;
             let left = plot_x + fraction * plot_w - width / 2.0;
             if left < free_from[line] || left + width > x + bw {
                 continue;
             }
             free_from[line] = left + width + label_size * 0.5;
             let below = plot_y + plot_h + 2.0 + line as f32 * label_size * 1.4;
-            prims.push(weighed(
-                styled(
-                    look,
+            prims.push(dressed(
+                words(
                     text,
                     (left, below, width, label_size * 1.4 + 2.0),
                     label_size,
                     label_colour,
-                    (Align::Centre, Align::Start),
+                    Align::Centre,
+                    Align::Start,
                 ),
-                look.axis_weight.unwrap_or(look.weight),
+                axis_font.typeface.clone(),
+                axis_font.weight,
             ));
         }
     }

@@ -8,7 +8,7 @@ use super::drawing::{Align, leave_out_pictures};
 use super::model::{
     Band, ChartRange, ControlFace, DIAL_SWEEP, Element, Handle, LOG_CHART_REFRESH, LayoutCode,
     Look, MOST_CODE, NameLook, NumberLook, PageDef, RING_SWEEP, RingLook, StatisticsPlace, Style,
-    ValueLook, ring_place, value_tile, whole_degrees,
+    Typeface, ValueLook, ring_place, value_tile, whole_degrees,
 };
 use super::palette::Colour;
 use super::ring::{Blend, Cap, Stop};
@@ -281,12 +281,20 @@ fn font(node: Xml, name: &str) -> Option<Font> {
     })
 }
 
-fn font_family(node: Xml, name: &str) -> String {
-    child(node, name)
+fn font_typeface(node: Xml, name: &str) -> Typeface {
+    let font = child(node, name);
+    let family = font
         .and_then(|font| text(font, "f"))
         .filter(|family| !family.eq_ignore_ascii_case("Segoe UI"))
         .unwrap_or("")
-        .to_string()
+        .to_string();
+    let style = font.and_then(|font| text(font, "st"));
+    Typeface {
+        family,
+        italic: style.is_some_and(|style| {
+            style.eq_ignore_ascii_case("Italic") || style.eq_ignore_ascii_case("Oblique")
+        }),
+    }
 }
 
 fn font_weight(node: Xml, name: &str) -> u16 {
@@ -301,26 +309,6 @@ fn font_weight(node: Xml, name: &str) -> u16 {
         Some("extrabold" | "ultrabold") => 800,
         Some("black" | "heavy" | "extrablack" | "ultrablack") => 900,
         _ => 400,
-    }
-}
-
-fn fonts_set_apart(node: Xml, names: &[&str]) -> bool {
-    names.iter().any(|name| {
-        let style = child(node, name).and_then(|font| text(font, "st"));
-        !font_family(node, name).is_empty()
-            || style.is_some_and(|style| !style.eq_ignore_ascii_case("Normal"))
-    })
-}
-
-fn settings_left_out(kind: &str, item: Xml) -> bool {
-    match kind {
-        "SettingsGauge" => {
-            fonts_set_apart(item, &["TitleFont", "ValueFont", "UnitFont", "MinMaxFont"])
-        }
-        "SettingsSingleValue" | "SettingsName" | "SettingsInputControl" => {
-            fonts_set_apart(item, &["font"])
-        }
-        _ => false,
     }
 }
 
@@ -440,6 +428,7 @@ fn value_look(item: Xml) -> ValueLook {
     } else {
         Vec::new()
     };
+    let typeface = font_typeface(item, "font");
     ValueLook {
         style,
         title: (text(item, "TitleSource") != Some("datasource"))
@@ -448,7 +437,8 @@ fn value_look(item: Xml) -> ValueLook {
         decimals: number(item, "numberPrecision").map(|decimals| decimals.clamp(0.0, 6.0) as u8),
         size: font.as_ref().map_or(defaults.size, |font| font.size),
         colour: font.as_ref().map_or(defaults.colour, |font| font.colour),
-        family: font_family(item, "font"),
+        family: typeface.family,
+        italic: typeface.italic,
         weight: font_weight(item, "font"),
         background: if background_shown {
             colour(item, "backgroundColor")
@@ -470,6 +460,9 @@ fn value_look(item: Xml) -> ValueLook {
         statistics_weight: statistics_font
             .is_some()
             .then_some(font_weight(item, "fontStatistic")),
+        statistics_typeface: statistics_font
+            .is_some()
+            .then(|| font_typeface(item, "fontStatistic")),
         statistics_colour: statistics_font.as_ref().map(|font| font.colour),
         low,
         high: if high > low { high } else { low + 1.0 },
@@ -505,6 +498,9 @@ fn value_look(item: Xml) -> ValueLook {
         axis_weight: axis_font
             .is_some()
             .then_some(font_weight(item, "ChartAxisFont")),
+        axis_typeface: axis_font
+            .is_some()
+            .then(|| font_typeface(item, "ChartAxisFont")),
         axis_text: Some(axis),
         grid: colour(item, "ChartValueGridColor").unwrap_or(defaults.grid),
         upright: text(item, "BarOrientation") == Some("Vertical"),
@@ -613,6 +609,7 @@ fn ring_look(item: Xml) -> RingLook {
             .as_ref()
             .map_or(defaults.value_size, |font| font.size),
         value_weight: font_weight(item, "ValueFont"),
+        value_typeface: font_typeface(item, "ValueFont"),
         value_colour: value_font
             .as_ref()
             .map_or(defaults.value_colour, |font| font.colour),
@@ -623,6 +620,7 @@ fn ring_look(item: Xml) -> RingLook {
             .as_ref()
             .map_or(defaults.unit_size, |font| font.size),
         unit_weight: font_weight(item, "UnitFont"),
+        unit_typeface: font_typeface(item, "UnitFont"),
         unit_colour: unit_font
             .as_ref()
             .map_or(defaults.unit_colour, |font| font.colour),
@@ -632,6 +630,7 @@ fn ring_look(item: Xml) -> RingLook {
             .as_ref()
             .map_or(defaults.title_size, |font| font.size),
         title_weight: font_weight(item, "TitleFont"),
+        title_typeface: font_typeface(item, "TitleFont"),
         title_colour: title_font
             .as_ref()
             .map_or(defaults.title_colour, |font| font.colour),
@@ -641,6 +640,7 @@ fn ring_look(item: Xml) -> RingLook {
             .as_ref()
             .map_or(defaults.range_size, |font| font.size),
         range_weight: font_weight(item, "MinMaxFont"),
+        range_typeface: font_typeface(item, "MinMaxFont"),
         range_colour: range_font
             .as_ref()
             .map_or(defaults.range_colour, |font| font.colour),
@@ -658,6 +658,7 @@ fn number_look(item: Xml) -> NumberLook {
         decimals: number(item, "numberPrecision").map(|decimals| decimals.clamp(0.0, 6.0) as u8),
         size: font.as_ref().map_or(defaults.size, |font| font.size),
         weight: font_weight(item, "font"),
+        typeface: font_typeface(item, "font"),
         colour: font.as_ref().map_or(defaults.colour, |font| font.colour),
         unit: flag(item, "showUnit").unwrap_or(true),
         show_value: flag(item, "showValue").unwrap_or(true),
@@ -700,6 +701,7 @@ fn name_look(item: Xml) -> NameLook {
     NameLook {
         size: font.as_ref().map_or(defaults.size, |font| font.size),
         weight: font_weight(item, "font"),
+        typeface: font_typeface(item, "font"),
         colour: font.as_ref().map_or(defaults.colour, |font| font.colour),
         across,
         down,
@@ -833,6 +835,7 @@ pub fn import(file: &str, known: Known) -> Result<Imported, String> {
                         show_value: flag(item, "ShowValue").unwrap_or(defaults.show_value),
                         size: font.as_ref().map_or(defaults.size, |font| font.size),
                         weight: font_weight(item, "font"),
+                        typeface: font_typeface(item, "font"),
                         colour: font.as_ref().map_or(defaults.colour, |font| font.colour),
                     },
                 }
@@ -880,7 +883,6 @@ pub fn import(file: &str, known: Known) -> Result<Imported, String> {
         if bound && value.is_none() {
             imported.unbound += 1;
         }
-        imported.approximate += usize::from(settings_left_out(kind, item));
         let mut element = Element::new(place, value.as_deref().unwrap_or(""), look);
         element.opacity =
             number(item, "Opacity").map_or(1.0, |opacity| opacity.clamp(0.0, 1.0) as f32);

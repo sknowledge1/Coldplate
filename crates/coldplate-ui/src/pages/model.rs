@@ -162,6 +162,28 @@ pub struct Band {
     pub colour: Colour,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct Typeface {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub family: String,
+    #[serde(skip_serializing_if = "is_no")]
+    pub italic: bool,
+}
+
+impl Typeface {
+    fn is_plain(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextFont {
+    pub typeface: Typeface,
+    pub weight: u16,
+    pub size: f32,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct ValueLook {
@@ -175,6 +197,8 @@ pub struct ValueLook {
     pub colour: Colour,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub family: String,
+    #[serde(skip_serializing_if = "is_no")]
+    pub italic: bool,
     pub weight: u16,
     pub background: Colour,
     pub statistics: bool,
@@ -182,6 +206,8 @@ pub struct ValueLook {
     pub statistics_size: f32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub statistics_weight: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub statistics_typeface: Option<Typeface>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub statistics_colour: Option<Colour>,
     pub low: f64,
@@ -205,6 +231,8 @@ pub struct ValueLook {
     pub axis_size: f32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub axis_weight: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub axis_typeface: Option<Typeface>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub axis_text: Option<Colour>,
     pub grid: Colour,
@@ -239,12 +267,14 @@ impl Default for ValueLook {
             size: 22.0,
             colour: Colour::WHITE,
             family: String::new(),
+            italic: false,
             weight: 400,
             background: CARD,
             statistics: false,
             statistics_place: StatisticsPlace::Right,
             statistics_size: 14.0,
             statistics_weight: None,
+            statistics_typeface: None,
             statistics_colour: None,
             low: 0.0,
             high: 100.0,
@@ -264,6 +294,7 @@ impl Default for ValueLook {
             axis: Colour::rgb(0xAC_ACAC),
             axis_size: 12.0,
             axis_weight: None,
+            axis_typeface: None,
             axis_text: None,
             grid: Colour(0x6C39_4751),
             upright: false,
@@ -318,6 +349,8 @@ pub struct RingLook {
     pub value_size: f32,
     #[serde(default = "normal", skip_serializing_if = "is_normal")]
     pub value_weight: u16,
+    #[serde(skip_serializing_if = "Typeface::is_plain")]
+    pub value_typeface: Typeface,
     pub value_colour: Colour,
     pub value_offset: f32,
     pub show_unit: bool,
@@ -326,18 +359,24 @@ pub struct RingLook {
     pub unit_size: f32,
     #[serde(default = "normal", skip_serializing_if = "is_normal")]
     pub unit_weight: u16,
+    #[serde(skip_serializing_if = "Typeface::is_plain")]
+    pub unit_typeface: Typeface,
     pub unit_colour: Colour,
     pub unit_below: bool,
     pub unit_gap: f32,
     pub title_size: f32,
     #[serde(default = "normal", skip_serializing_if = "is_normal")]
     pub title_weight: u16,
+    #[serde(skip_serializing_if = "Typeface::is_plain")]
+    pub title_typeface: Typeface,
     pub title_colour: Colour,
     pub title_offset: f32,
     pub show_range: bool,
     pub range_size: f32,
     #[serde(default = "normal", skip_serializing_if = "is_normal")]
     pub range_weight: u16,
+    #[serde(skip_serializing_if = "Typeface::is_plain")]
+    pub range_typeface: Typeface,
     pub range_colour: Colour,
     pub range_offset: f32,
     pub range_gap: f32,
@@ -367,22 +406,26 @@ impl Default for RingLook {
             show_value: true,
             value_size: 30.0,
             value_weight: 400,
+            value_typeface: Typeface::default(),
             value_colour: Colour::WHITE,
             value_offset: 2.0,
             show_unit: true,
             unit: None,
             unit_size: 22.0,
             unit_weight: 400,
+            unit_typeface: Typeface::default(),
             unit_colour: Colour::WHITE,
             unit_below: false,
             unit_gap: 5.0,
             title_size: 16.0,
             title_weight: 400,
+            title_typeface: Typeface::default(),
             title_colour: Colour::WHITE,
             title_offset: 32.0,
             show_range: true,
             range_size: 14.0,
             range_weight: 400,
+            range_typeface: Typeface::default(),
             range_colour: Colour::WHITE,
             range_offset: 67.0,
             range_gap: 80.0,
@@ -453,6 +496,8 @@ pub struct NumberLook {
     pub size: f32,
     #[serde(default = "normal", skip_serializing_if = "is_normal")]
     pub weight: u16,
+    #[serde(skip_serializing_if = "Typeface::is_plain")]
+    pub typeface: Typeface,
     pub colour: Colour,
     pub unit: bool,
     pub show_value: bool,
@@ -466,6 +511,7 @@ impl Default for NumberLook {
             decimals: None,
             size: 16.0,
             weight: 400,
+            typeface: Typeface::default(),
             colour: Colour::WHITE,
             unit: true,
             show_value: true,
@@ -481,6 +527,8 @@ pub struct NameLook {
     pub size: f32,
     #[serde(default = "normal", skip_serializing_if = "is_normal")]
     pub weight: u16,
+    #[serde(skip_serializing_if = "Typeface::is_plain")]
+    pub typeface: Typeface,
     pub colour: Colour,
     pub across: Align,
     pub down: Align,
@@ -493,6 +541,7 @@ impl Default for NameLook {
         Self {
             size: 22.0,
             weight: 400,
+            typeface: Typeface::default(),
             colour: Colour::WHITE,
             across: Align::Start,
             down: Align::Start,
@@ -563,6 +612,8 @@ pub struct ControlFace {
     pub size: f32,
     #[serde(default = "normal", skip_serializing_if = "is_normal")]
     pub weight: u16,
+    #[serde(skip_serializing_if = "Typeface::is_plain")]
+    pub typeface: Typeface,
     pub colour: Colour,
 }
 
@@ -575,7 +626,144 @@ impl Default for ControlFace {
             show_value: true,
             size: 14.0,
             weight: 400,
+            typeface: Typeface::default(),
             colour: Colour::WHITE,
+        }
+    }
+}
+
+impl ValueLook {
+    pub fn typeface(&self) -> Typeface {
+        Typeface {
+            family: self.family.clone(),
+            italic: self.italic,
+        }
+    }
+
+    pub fn statistics_font(&self) -> TextFont {
+        TextFont {
+            typeface: self
+                .statistics_typeface
+                .clone()
+                .unwrap_or_else(|| self.typeface()),
+            weight: self.statistics_weight.unwrap_or(self.weight),
+            size: self.statistics_size,
+        }
+    }
+
+    pub fn axis_font(&self) -> TextFont {
+        TextFont {
+            typeface: self
+                .axis_typeface
+                .clone()
+                .unwrap_or_else(|| self.typeface()),
+            weight: self.axis_weight.unwrap_or(self.weight),
+            size: self.axis_size,
+        }
+    }
+}
+
+impl RingLook {
+    fn own_font(&mut self, key: &str) -> Option<(&mut Typeface, &mut u16, &mut f32)> {
+        match key {
+            "value-font" => Some((
+                &mut self.value_typeface,
+                &mut self.value_weight,
+                &mut self.value_size,
+            )),
+            "unit-font" => Some((
+                &mut self.unit_typeface,
+                &mut self.unit_weight,
+                &mut self.unit_size,
+            )),
+            "title-font" => Some((
+                &mut self.title_typeface,
+                &mut self.title_weight,
+                &mut self.title_size,
+            )),
+            "range-font" => Some((
+                &mut self.range_typeface,
+                &mut self.range_weight,
+                &mut self.range_size,
+            )),
+            _ => None,
+        }
+    }
+
+    pub fn font(&self, key: &str) -> TextFont {
+        let mut look = self.clone();
+        let (typeface, weight, size) = match look.own_font(key) {
+            Some((typeface, weight, size)) => (std::mem::take(typeface), *weight, *size),
+            None => (Typeface::default(), 400, 0.0),
+        };
+        TextFont {
+            typeface,
+            weight,
+            size,
+        }
+    }
+}
+
+impl Look {
+    fn own_font(&mut self, key: &str) -> Option<(&mut Typeface, &mut u16, &mut f32)> {
+        match self {
+            Self::Ring(look) => look.own_font(key),
+            _ if key != "font" => None,
+            Self::Number(look) => Some((&mut look.typeface, &mut look.weight, &mut look.size)),
+            Self::Name(look) => Some((&mut look.typeface, &mut look.weight, &mut look.size)),
+            Self::Control { face, .. } => {
+                Some((&mut face.typeface, &mut face.weight, &mut face.size))
+            }
+            _ => None,
+        }
+    }
+
+    pub fn font(&self, key: &str) -> Option<TextFont> {
+        match (self, key) {
+            (Self::Value(look), "font") => Some(TextFont {
+                typeface: look.typeface(),
+                weight: look.weight,
+                size: look.size,
+            }),
+            (Self::Value(look), "statistics-font") => Some(look.statistics_font()),
+            (Self::Value(look), "axis-font") => Some(look.axis_font()),
+            _ => {
+                let mut look = self.clone();
+                let (typeface, weight, size) = look.own_font(key)?;
+                Some(TextFont {
+                    typeface: std::mem::take(typeface),
+                    weight: *weight,
+                    size: *size,
+                })
+            }
+        }
+    }
+
+    pub fn set_font(&mut self, key: &str, font: TextFont) {
+        match (&mut *self, key) {
+            (Self::Value(look), "font") => {
+                look.family = font.typeface.family;
+                look.italic = font.typeface.italic;
+                look.weight = font.weight;
+                look.size = font.size;
+            }
+            (Self::Value(look), "statistics-font") => {
+                look.statistics_typeface = Some(font.typeface);
+                look.statistics_weight = Some(font.weight);
+                look.statistics_size = font.size;
+            }
+            (Self::Value(look), "axis-font") => {
+                look.axis_typeface = Some(font.typeface);
+                look.axis_weight = Some(font.weight);
+                look.axis_size = font.size;
+            }
+            _ => {
+                if let Some((typeface, weight, size)) = self.own_font(key) {
+                    *typeface = font.typeface;
+                    *weight = font.weight;
+                    *size = font.size;
+                }
+            }
         }
     }
 }

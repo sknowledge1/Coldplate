@@ -8,7 +8,7 @@ use std::rc::Rc;
 use coldplate_engine::config::Config;
 use coldplate_engine::readings::Source as DeviceSource;
 use coldplate_engine::usb_readings;
-use coldplate_ipc::i18n::{self, tr, tr_later, tr_static, trc_static, trf};
+use coldplate_ipc::i18n::{self, tr, tr_later, tr_static, trf};
 use coldplate_ipc::values::{FanValue, Source, ValueInfo};
 use coldplate_ipc::{ControlKind, InputControl, PageValues, Request, SeenDevice, Unit};
 use coldplate_proto::{
@@ -19,9 +19,11 @@ use i_slint_core::graphics::{GradientStop, LinearGradientBrush};
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 mod code;
+mod fonts;
 mod looks;
 
 use self::code::CodeDraft;
+use self::fonts::{FontChoice, font_row, letter_width, letters};
 use super::props::{
     button_row, choice_row, colour_row, drawn_picker_row, heading_row, number_row, picker_row,
     radio_row, refusing, splice_props, square_row, switch_row, tab_row, tabs, text_row,
@@ -43,7 +45,7 @@ use crate::pages::model::{
     starter_pump, starter_quadro, whole_degrees,
 };
 use crate::pages::palette::Colour;
-use crate::pages::render::{self, FAN_MARGINS, FAN_PLOT, FanCard, Shown, likely_width};
+use crate::pages::render::{self, FAN_MARGINS, FAN_PLOT, FanCard, LETTER, Letters, Shown};
 use crate::pages::ring::{self, Cap, Stop};
 use crate::pages::{icons, page_import};
 use crate::region::{DateWords, clock_text, day_halves, short_clock_text};
@@ -324,6 +326,7 @@ pub(super) struct PagesState {
     pages: PageList,
     place_next: Option<(f32, f32)>,
     settings: Option<ElementSettings>,
+    font: Option<FontChoice>,
     starter_pending: bool,
     device_starters: BTreeSet<String>,
     device_codes: HashMap<String, String>,
@@ -503,6 +506,7 @@ impl PagesState {
             }),
             place_next: None,
             settings: None,
+            font: None,
             starter_pending,
             device_starters: stored.device_starters,
             device_codes: HashMap::new(),
@@ -653,6 +657,7 @@ impl PagesState {
                 row.size = *size;
                 row.bold = *bold;
                 row.family = face.family.as_str().into();
+                row.italic = face.italic;
                 row.weight = match face.weight {
                     0 if *bold => 600,
                     0 => 400,
@@ -709,16 +714,6 @@ const RING_DECIMALS: [&str; 5] = [DECIMALS[0], "0", "1", "2", "3"];
 const ALIGNS: [&str; 3] = [tr_later("Left"), tr_later("Centre"), tr_later("Right")];
 // i18n: where a text stands in the room it has, from top to bottom
 const DOWNS: [&str; 3] = [tr_later("Top"), tr_later("Middle"), tr_later("Bottom")];
-const WEIGHTS: [u16; 4] = [300, 400, 600, 700];
-
-fn weight_names() -> [&'static str; 4] {
-    [
-        trc_static("font weight", "Light"),
-        trc_static("font weight", "Normal"),
-        trc_static("font weight", "Semibold"),
-        trc_static("font weight", "Bold"),
-    ]
-}
 const STATISTICS_PLACES: [&str; 2] = [
     // i18n: where the statistics of a value element are written
     tr_later("At the right"),
@@ -753,24 +748,6 @@ fn alignment_row(across: Align, down: Align) -> PropRow {
 fn alignment_of(place: usize) -> Option<(Align, Align)> {
     let aligns = [Align::Start, Align::Centre, Align::End];
     Some((*aligns.get(place % 3)?, *aligns.get(place / 3)?))
-}
-
-fn weight_choice(weight: u16) -> usize {
-    WEIGHTS
-        .iter()
-        .enumerate()
-        .min_by_key(|(_, offered)| offered.abs_diff(weight))
-        .map_or(1, |(place, _)| place)
-}
-fn weight_row(key: &str, label: &str, weight: u16) -> PropRow {
-    choice_row(key, label, &weight_names(), weight_choice(weight))
-}
-
-fn chosen_weight(choice: Option<usize>, current: u16) -> u16 {
-    choice
-        .and_then(|choice| WEIGHTS.get(choice))
-        .copied()
-        .unwrap_or(current)
 }
 
 const HANDLES: [&str; 4] = [
@@ -934,15 +911,12 @@ fn properties(element: &Element, charts: &[String], inputs: &[OfferedInput]) -> 
             let names: Vec<&str> = Style::ALL.iter().map(|style| style.name()).collect();
             if look.style != Style::Headline {
                 rows.push(heading_row(&tr("Font")));
-                rows.push(weight_row("weight", &tr("Font weight"), look.weight));
-                rows.push(number_row(
-                    "size",
-                    &tr("Font size"),
-                    f64::from(look.size),
-                    1,
-                    0,
-                    (6.0, 200.0),
-                ));
+                rows.extend(
+                    element
+                        .look
+                        .font("font")
+                        .map(|font| font_row("font", &tr("Font"), &font)),
+                );
                 rows.push(colour_row("colour", &tr("Text colour"), look.colour));
             }
             rows.push(tab_row(&tr("Display")));
@@ -1004,18 +978,10 @@ fn properties(element: &Element, charts: &[String], inputs: &[OfferedInput]) -> 
                         8.0,
                     ));
                     rows.push(colour_row("axis", &tr("Axes"), look.axis));
-                    rows.push(number_row(
-                        "axis-size",
-                        &tr("Font size of the axes"),
-                        f64::from(look.axis_size),
-                        1,
-                        0,
-                        (6.0, 100.0),
-                    ));
-                    rows.push(weight_row(
-                        "axis-weight",
-                        &tr("Font weight of the axes"),
-                        look.axis_weight.unwrap_or(look.weight),
+                    rows.push(font_row(
+                        "axis-font",
+                        &tr("Font of the axes"),
+                        &look.axis_font(),
                     ));
                     rows.push(colour_row(
                         "axis-text",
@@ -1186,15 +1152,12 @@ fn properties(element: &Element, charts: &[String], inputs: &[OfferedInput]) -> 
         Look::Ring(look) => looks::ring_rows(look, &mut rows),
         Look::Number(look) => {
             rows.push(heading_row(&tr("Font")));
-            rows.push(number_row(
-                "size",
-                &tr("Font size"),
-                f64::from(look.size),
-                1,
-                0,
-                (6.0, 200.0),
-            ));
-            rows.push(weight_row("weight", &tr("Font weight"), look.weight));
+            rows.extend(
+                element
+                    .look
+                    .font("font")
+                    .map(|font| font_row("font", &tr("Font"), &font)),
+            );
             rows.push(colour_row("colour", &tr("Colour"), look.colour));
             rows.push(tab_row(&tr("Display")));
             rows.push(choice_row(
@@ -1213,15 +1176,12 @@ fn properties(element: &Element, charts: &[String], inputs: &[OfferedInput]) -> 
         }
         Look::Name(look) => {
             rows.push(heading_row(&tr("Font")));
-            rows.push(number_row(
-                "size",
-                &tr("Font size"),
-                f64::from(look.size),
-                1,
-                0,
-                (6.0, 200.0),
-            ));
-            rows.push(weight_row("weight", &tr("Font weight"), look.weight));
+            rows.extend(
+                element
+                    .look
+                    .font("font")
+                    .map(|font| font_row("font", &tr("Font"), &font)),
+            );
             rows.push(colour_row("colour", &tr("Colour"), look.colour));
             rows.push(tab_row(&tr("Display")));
             rows.push(alignment_row(look.across, look.down));
@@ -1265,7 +1225,14 @@ fn properties(element: &Element, charts: &[String], inputs: &[OfferedInput]) -> 
                 Handle::Switch => 2,
                 Handle::Field => 3,
             };
-            looks::face_font_rows(face, &mut rows);
+            rows.push(heading_row(&tr("Font")));
+            rows.extend(
+                element
+                    .look
+                    .font("font")
+                    .map(|font| font_row("font", &tr("Font"), &font)),
+            );
+            rows.push(colour_row("colour", &tr("Text colour"), face.colour));
             rows.push(tab_row(&tr("Display")));
             if inputs.is_empty() {
                 rows.push(super::props::note_row(&tr(
@@ -1418,18 +1385,10 @@ fn value_rows(look: &ValueLook, rows: &mut Vec<PropRow>) {
             &STATISTICS_PLACES.map(tr_static),
             place,
         ));
-        rows.push(number_row(
-            "statistics-size",
-            &tr("Font size"),
-            f64::from(look.statistics_size),
-            1,
-            0,
-            (6.0, 200.0),
-        ));
-        rows.push(weight_row(
-            "statistics-weight",
-            &tr("Font weight"),
-            look.statistics_weight.unwrap_or(look.weight),
+        rows.push(font_row(
+            "statistics-font",
+            &tr("Font"),
+            &look.statistics_font(),
         ));
         rows.push(colour_row(
             "statistics-colour",
@@ -1576,21 +1535,7 @@ fn set_property(element: &mut Element, key: &str, text: &str, kept: &mut Kept) -
                 }
                 "title" => look.title = Some(own_title(text).unwrap_or_default()),
                 "decimals" => look.decimals = choice.and_then(decimals_from),
-                "size" => {
-                    look.size = number
-                        .map_or(look.size, |size| size as f32)
-                        .clamp(6.0, 200.0)
-                }
                 "colour" => look.colour = colour.unwrap_or(look.colour),
-                "weight" => look.weight = chosen_weight(choice, look.weight),
-                "statistics-weight" => {
-                    let current = look.statistics_weight.unwrap_or(look.weight);
-                    look.statistics_weight = Some(chosen_weight(choice, current));
-                }
-                "axis-weight" => {
-                    let current = look.axis_weight.unwrap_or(look.weight);
-                    look.axis_weight = Some(chosen_weight(choice, current));
-                }
                 "background" => look.background = colour.unwrap_or(look.background),
                 "background-from" => {
                     if choice == Some(0) {
@@ -1612,11 +1557,6 @@ fn set_property(element: &mut Element, key: &str, text: &str, kept: &mut Kept) -
                         _ => StatisticsPlace::Right,
                     }
                 }
-                "statistics-size" => {
-                    look.statistics_size = number
-                        .map_or(look.statistics_size, |size| size as f32)
-                        .clamp(6.0, 200.0)
-                }
                 "statistics-colour" => {
                     look.statistics_colour = colour.or(look.statistics_colour);
                 }
@@ -1631,11 +1571,6 @@ fn set_property(element: &mut Element, key: &str, text: &str, kept: &mut Kept) -
                 "area-blend" => look.area_blend = on,
                 "x-axis" => look.x_axis = on,
                 "y-axis" => look.y_axis = on,
-                "axis-size" => {
-                    look.axis_size = number
-                        .map_or(look.axis_size, |size| size as f32)
-                        .clamp(6.0, 100.0)
-                }
                 "axis-text" => look.axis_text = colour.or(look.axis_text),
                 "thickness" => {
                     look.thickness = number
@@ -1712,10 +1647,6 @@ fn set_property(element: &mut Element, key: &str, text: &str, kept: &mut Kept) -
                 "decimals" => look.decimals = choice.and_then(decimals_from),
                 "show-value" => look.show_value = on,
                 "unit" => look.unit = on,
-                "size" => {
-                    look.size = number.map_or(look.size, |size| size.clamp(6.0, 200.0) as f32)
-                }
-                "weight" => look.weight = chosen_weight(choice, look.weight),
                 "colour" => look.colour = colour.unwrap_or(look.colour),
                 "alignment" => {
                     if let Some((across, down)) = choice.and_then(alignment_of) {
@@ -1725,10 +1656,6 @@ fn set_property(element: &mut Element, key: &str, text: &str, kept: &mut Kept) -
                 _ => {}
             },
             Look::Name(look) => match key {
-                "size" => {
-                    look.size = number.map_or(look.size, |size| size.clamp(6.0, 200.0) as f32)
-                }
-                "weight" => look.weight = chosen_weight(choice, look.weight),
                 "colour" => look.colour = colour.unwrap_or(look.colour),
                 "alignment" => {
                     if let Some((across, down)) = choice.and_then(alignment_of) {
@@ -2910,6 +2837,7 @@ impl Controller {
     }
 
     fn close_settings(&mut self) {
+        self.finish_font(false);
         self.pages.settings = None;
         if let Some(window) = self.pages_global() {
             window.global::<Pages>().set_settings_open(false);
@@ -3129,6 +3057,10 @@ impl Controller {
         let Some(element) = self.edited_element().cloned() else {
             return;
         };
+        if let Some(font) = element.look.font(key) {
+            self.open_font(key, font);
+            return;
+        }
         let chosen = text.trim().parse::<usize>().ok();
         let text = match key {
             "input" => {
@@ -3580,7 +3512,7 @@ impl Controller {
         now: &chrono::DateTime<chrono::Local>,
         visible: usize,
         width: f32,
-        size: f32,
+        (size, letter): (f32, f32),
         staggered: bool,
     ) -> Vec<(f32, String)> {
         use chrono::Timelike as _;
@@ -3590,8 +3522,9 @@ impl Controller {
         let halves = day_halves();
         let half = halves.iter().flatten().map(|name| name.chars().count() + 1);
         let half = half.max().unwrap_or(0);
-        let extra = likely_width(half, size);
-        let room = size * 7.5 + extra;
+        let extra = half as f32 * size * letter;
+        let scale = letter / LETTER;
+        let room = size * 7.5 * scale + extra;
         let most = (width / room).floor().max(1.0) as usize;
         let step = [60, 120, 180, 300, 600, 900]
             .into_iter()
@@ -3599,11 +3532,11 @@ impl Controller {
             .unwrap_or(900);
         let fine = [10, 15, 20, 30]
             .into_iter()
-            .find(|step| visible / step <= (width / (size * 6.0 + extra)).floor() as usize)
+            .find(|step| visible / step <= (width / (size * 6.0 * scale + extra)).floor() as usize)
             .filter(|_| visible / 60 < 3);
         let step = if staggered {
             let step = super::history_step(visible - 1);
-            let label = likely_width(8 + half, size) + 4.0 + size * 0.5;
+            let label = (8 + half) as f32 * size * letter + 4.0 + size * 0.5;
             let fits = |step: &usize| 2.0 * *step as f32 / (visible - 1) as f32 * width >= label;
             [step, 60, 120, 180, 300, 600, 900]
                 .into_iter()
@@ -3755,9 +3688,17 @@ impl Controller {
                     animate: look.animate,
                     glide: ((6.0 - look.speed.clamp(1.0, 5.0)) * WHOLE_SWING) as i64,
                     value_weight: i32::from(look.value_weight),
+                    value_family: look.value_typeface.family.as_str().into(),
+                    value_italic: look.value_typeface.italic,
                     unit_weight: i32::from(look.unit_weight),
+                    unit_family: look.unit_typeface.family.as_str().into(),
+                    unit_italic: look.unit_typeface.italic,
                     title_weight: i32::from(look.title_weight),
+                    title_family: look.title_typeface.family.as_str().into(),
+                    title_italic: look.title_typeface.italic,
                     range_weight: i32::from(look.range_weight),
+                    range_family: look.range_typeface.family.as_str().into(),
+                    range_italic: look.range_typeface.italic,
                     value_colour: color(look.value_colour),
                     value_offset: inside(look.value_offset, look.value_size),
                     unit_size: look.unit_size,
@@ -3772,10 +3713,10 @@ impl Controller {
                     range_gap: look
                         .range_gap
                         .min(
-                            w - render::likely_width(
-                                row.low.chars().count() + row.high.chars().count(),
-                                look.range_size,
-                            ) - 4.0,
+                            w - (row.low.chars().count() + row.high.chars().count()) as f32
+                                * look.range_size
+                                * letter_width(&look.range_typeface, look.range_weight)
+                                - 4.0,
                         )
                         .max(0.0),
                     ..RingFace::default()
@@ -3815,6 +3756,7 @@ impl Controller {
                 };
                 let window = &history[history.len().saturating_sub(visible)..];
                 let shown = Shown {
+                    letters: letters(look),
                     title,
                     number: &text,
                     unit,
@@ -3862,7 +3804,7 @@ impl Controller {
                                 now,
                                 visible,
                                 draft.plot.2,
-                                look.axis_size,
+                                (look.axis_size, shown.letters.axis),
                                 look.staggered,
                             )
                         } else {
@@ -3924,6 +3866,7 @@ impl Controller {
             Look::Number(look) => {
                 let text = number(look.decimals);
                 let shown = Shown {
+                    letters: Letters::default(),
                     title: name,
                     number: &text,
                     unit,
@@ -4020,6 +3963,8 @@ impl Controller {
                 row.colour = color(face.colour);
                 row.size = face.size;
                 row.weight = i32::from(face.weight);
+                row.family = face.typeface.family.as_str().into();
+                row.italic = face.typeface.italic;
                 row.background = slint::Brush::SolidColor(color(crate::pages::model::TILE));
                 let (low, high, step) = self.input_range(&element.value);
                 row.control_low = (low * 100.0).round() as i32;
