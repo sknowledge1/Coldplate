@@ -681,6 +681,7 @@ component LedLine inherits Rectangle {
         minimum: setting.minimum;
         maximum: setting.maximum;
         divisions: Math.min(20, setting.maximum - setting.minimum);
+        small-step: 1;
         edited(value) => { root.set("\{value}"); }
     }
     list-room := VerticalLayout {

@@ -553,6 +553,7 @@ export component AutoCurve inherits VerticalLayout {
             value: root.shape;
             minimum: -30;
             maximum: 30;
+            small-step: 1;
             edited(value) => {
                 root.shape = value;
                 root.changed-curve();
