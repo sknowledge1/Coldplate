@@ -1,9 +1,10 @@
 use coldplate_ipc::aquaero::{
     Control, Names, PointChange, PointEdit, PointField, PresetEdit, SharedPointChange,
-    SharedPointEdit, SharedPresetEdit, SharedTargetEdit, Snapshot, TargetEdit,
+    SharedPointEdit, SharedPresetEdit, SharedTargetEdit, Snapshot, TargetEdit, led_controller_name,
     parse_point_temperature, parse_preset,
 };
 use coldplate_ipc::i18n::{tr, trf};
+use coldplate_proto::aquaero::Model as Generation;
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
 
 use super::{
@@ -62,6 +63,18 @@ pub(super) fn control_info(
         ),
     };
     (names.control(control, name), source, setting)
+}
+
+/// The name of a controller as the pages show it. Only an aquaero 6 has the codes of the LED
+/// controller.
+pub(super) fn controller_name(snapshot: &Snapshot, control: Control, names: &Names) -> String {
+    match control {
+        Control::Unknown(id) if snapshot.model() == Some(Generation::Aquaero6) => {
+            led_controller_name(id)
+        }
+        _ => None,
+    }
+    .unwrap_or_else(|| control_info(control, false, names).0)
 }
 
 pub(super) fn controls(snapshot: &Snapshot) -> impl Iterator<Item = (u8, Control)> {
@@ -131,7 +144,7 @@ fn bank_of(rows: &[AquaeroController]) -> AquaeroBank {
     }
 }
 
-pub(super) fn editable(
+fn editable(
     row: AquaeroController,
     value: i32,
     shared: bool,
@@ -508,7 +521,6 @@ pub(super) fn stored_controllers(
         snapshot,
         bank,
         !read_only && app.get_can_edit_aquaero_software(),
-        fahrenheit,
         names,
     );
     let aquabus = bank
@@ -517,7 +529,8 @@ pub(super) fn stored_controllers(
         .flatten()
         .enumerate()
         .map(|(i, &control)| {
-            let (name, source, setting) = control_info(control, fahrenheit, names);
+            let (_, source, setting) = control_info(control, fahrenheit, names);
+            let name = controller_name(snapshot, control, names);
             let value = if control == Control::None {
                 "—".to_owned()
             } else {

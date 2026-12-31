@@ -21,6 +21,7 @@ use crate::reviews::Requests;
 
 mod edits;
 mod feed;
+mod saves;
 mod settings;
 
 use settings::SettingsRead;
@@ -342,6 +343,7 @@ struct Followed {
     since: Instant,
     failing: Option<String>,
     feeder: feed::Feeder,
+    saver: saves::Saver,
 }
 
 impl Followed {
@@ -360,6 +362,7 @@ impl Followed {
             since: Instant::now(),
             failing: None,
             feeder: feed::Feeder::default(),
+            saver: saves::Saver::default(),
         }
     }
 }
@@ -380,6 +383,7 @@ pub struct Watch {
     remembered: Option<String>,
     listed: BTreeSet<String>,
     listed_since: Option<Instant>,
+    unsaved: Vec<String>,
 }
 
 fn reachable(found: &hidraw::Found) -> bool {
@@ -573,7 +577,6 @@ impl Watch {
         on: bool,
         remembered: Option<&str>,
     ) -> bool {
-        self.remembered = remembered.map(str::to_owned);
         let primary = on.then(|| selected(nodes, remembered).ok()).flatten();
         let current = self.primary.as_ref().and_then(|s| self.followed.get(s));
         let changed = current.map(|f| &f.found) != primary;
@@ -581,6 +584,8 @@ impl Watch {
             self.settings.retain(|found| {
                 self.primary.as_ref() != Some(&found.serial) && Some(found) != primary
             });
+            self.save_now();
+            let current = self.primary.as_ref().and_then(|s| self.followed.get(s));
             let next = primary.and_then(|f| self.followed.get(&f.serial));
             for reader in [current, next].into_iter().flatten() {
                 if let Some(report) = lock(&reader.latest).as_mut() {
@@ -589,6 +594,7 @@ impl Watch {
             }
             self.primary = primary.map(|f| f.serial.clone());
         }
+        self.remembered = remembered.map(str::to_owned);
         let mut previous = std::mem::take(&mut self.followed);
         let mut removed = false;
         self.missing.clear();
@@ -646,16 +652,31 @@ impl Watch {
     }
 
     pub fn check(&mut self, now: Instant) -> (bool, Vec<String>) {
-        let mut problems = Vec::new();
+        let mut problems = std::mem::take(&mut self.unsaved);
         let mut grown = false;
         for (serial, reader) in &mut self.followed {
             let (added, problem) = reader.check(now);
             grown |= added;
-            if let Some(problem) = problem {
+            let unsaved =
+                reader
+                    .saver
+                    .poll(&reader.found, &reader.latest, self.remembered.as_deref());
+            for problem in problem.into_iter().chain(unsaved) {
                 problems.push(identified(serial, problem));
             }
         }
         (grown, problems)
+    }
+
+    fn save_now(&mut self) {
+        for (serial, reader) in &mut self.followed {
+            let problem =
+                reader
+                    .saver
+                    .save_now(&reader.found, &reader.latest, self.remembered.as_deref());
+            self.unsaved
+                .extend(problem.map(|problem| identified(serial, problem)));
+        }
     }
 
     pub fn key(&self, on: bool) -> Shown {
@@ -719,13 +740,22 @@ impl Watch {
         self.settings.left(client);
     }
 
-    pub(crate) fn finish(&mut self) {
+    #[must_use]
+    pub(crate) fn finish(&mut self) -> Vec<String> {
         self.invalidate();
         self.settings.finish();
+        std::mem::take(&mut self.unsaved)
     }
 
+    /// Ends open reviews at once. The save waits for `finish`, so it holds up no other device.
+    pub fn stop(&mut self) {
+        self.settings.invalidate();
+    }
+
+    /// Saves first what was written and not yet saved, which can take a few seconds.
     pub fn invalidate(&mut self) {
         self.settings.invalidate();
+        self.save_now();
         for followed in self.followed.values_mut() {
             *lock(&followed.latest) = None;
             followed.checked = None;
@@ -851,6 +881,33 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_request_to_stop_leaves_the_save_to_the_end_of_the_service() {
+        let found = unit("10000-00001", "1-1");
+        let serial = &found.serial;
+        let mut watch = Watch::default();
+        watch.look(std::slice::from_ref(&found), &[], true, None);
+        feed(&mut watch, serial, 2350, 1234, 1100, false);
+        let status = lock(&watch.followed[serial].latest)
+            .as_ref()
+            .unwrap()
+            .readings
+            .status;
+        let mut report = [0; coldplate_proto::aquaero::SETTINGS_REPORT_LEN];
+        report[0] = coldplate_proto::aquaero::SETTINGS_REPORT_ID;
+        report[1..3].copy_from_slice(&coldplate_proto::aquaero::STRUCTURE_VERSION.to_be_bytes());
+        let settings = coldplate_proto::aquaero::Settings::from_report(&report).unwrap();
+        let kept = watch.followed[serial].saver.kept.clone();
+        *kept.hold() = Some(saves::Unsaved::new(settings, status, Arc::default()));
+
+        watch.stop();
+        assert!(kept.hold().is_some());
+        assert!(lock(&watch.followed[serial].latest).is_some());
+        assert_eq!(watch.finish().len(), 1);
+        assert!(kept.hold().is_none());
+        assert!(watch.finish().is_empty());
     }
 
     pub(super) fn unit(serial: &str, port: &str) -> hidraw::Found {

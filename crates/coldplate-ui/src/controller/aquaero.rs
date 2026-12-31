@@ -34,8 +34,8 @@ use changes::{
 };
 
 use controllers::{
-    choose, control_info, controls, entry, point_supported, preset_name, shared_preset,
-    stored_controllers,
+    choose, control_info, controller_name, controls, entry, point_supported, preset_name,
+    shared_preset, stored_controllers,
 };
 use edit::Edit;
 use fans::{assignment_choices, fan_rows, mode_name, output_row, target};
@@ -147,7 +147,11 @@ fn uses_fahrenheit(source: u16, fahrenheit: bool) -> bool {
     fahrenheit
         && matches!(
             TemperatureSource::from_raw(source),
-            Some(TemperatureSource::Input(_) | TemperatureSource::Expansion(_))
+            Some(
+                TemperatureSource::Input(_)
+                    | TemperatureSource::Expansion(_)
+                    | TemperatureSource::Amplifier(_)
+            )
         )
 }
 
@@ -339,13 +343,14 @@ impl Controller {
             TemperatureSource::Software(n) => format!("soft{n}"),
             TemperatureSource::Input(n) | TemperatureSource::Expansion(n) => format!("temp{n}"),
             TemperatureSource::Virtual(n) => format!("virtual{n}"),
+            TemperatureSource::Amplifier(n) => format!("amplifier{n}"),
         };
         self.reading_raw(&format!("host/{}{slot}", device.prefix))
             .filter(|value| (value * 100.0).round() != f64::from(i16::MAX))
     }
 
     fn live_aquaero_input(&self, source: u16) -> Option<String> {
-        if !TemperatureSource::confirmed(source) {
+        if !self.aquaero.snapshot.as_ref()?.takes_source(source) {
             return None;
         }
         let value = self.aquaero_source_value(source)?;

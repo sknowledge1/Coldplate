@@ -159,8 +159,9 @@ export component AquaeroFeed inherits VerticalLayout {
     property <SensorFeed> feed: App.aquaero-feed;
     property <bool> reviewing-settings: App.aquaero-setup.review-title != "";
     property <int> timeout: -1;
-    property <int> fallback: -1;
-    property <bool> changed-settings: root.timeout >= 0 || root.fallback >= 0;
+    property <int> fallback;
+    property <bool> changed-fallback;
+    property <bool> changed-settings: root.timeout >= 0 || root.changed-fallback;
     property <int> number: root.feed.sensor;
     property <int> approved: -1;
     property <bool> reviewing: root.feed.dirty && root.approved == App.aquaero-feed-session;
@@ -170,14 +171,14 @@ export component AquaeroFeed inherits VerticalLayout {
     property <int> dropped: Review.dropped;
     function drop-settings() {
         root.timeout = -1;
-        root.fallback = -1;
+        root.changed-fallback = false;
     }
     changed number => { root.drop-settings(); }
     changed asked => {
         if root.feed.dirty {
             root.approved = App.aquaero-feed-session;
         } else if root.changed-settings {
-            App.review-aquaero-software(root.number, root.fallback >= 0 ? root.fallback : root.sensor.value,
+            App.review-aquaero-software(root.number, root.changed-fallback ? root.fallback : root.sensor.value,
                 root.timeout >= 0 ? root.timeout : root.sensor.timeout);
         }
     }
@@ -206,14 +207,14 @@ export component AquaeroFeed inherits VerticalLayout {
             enabled: root.sensor.editable && !root.feed.dirty;
             label: @tr("Timeout in s");
             value: root.timeout >= 0 ? root.timeout : root.sensor.timeout;
-            minimum: 30;
-            maximum: 3600;
+            minimum: root.sensor.timeout-low;
+            maximum: root.sensor.timeout-high;
             refuse-outside: true;
             edited(value) => {
                 if !root.feed.dirty { root.timeout = value == root.sensor.timeout ? -1 : value; }
             }
         }
-        if root.sensor.editable: FeedText { text: @tr("{0} to {1}", 30, 3600); }
+        if root.sensor.editable: FeedText { text: @tr("{0} to {1}", root.sensor.timeout-low, root.sensor.timeout-high); }
     }
     if root.resting: FeedRow {
         label: @tr("Fallback temperature");
@@ -224,19 +225,22 @@ export component AquaeroFeed inherits VerticalLayout {
             enabled: root.sensor.editable && !root.feed.dirty;
             label: @tr("Fallback temperature");
             unit: "°C";
-            value: root.fallback >= 0 ? root.fallback : root.sensor.value;
+            value: root.changed-fallback ? root.fallback : root.sensor.value;
             scale: 100;
             decimals: 2;
-            minimum: 0;
-            maximum: 10000;
+            minimum: root.sensor.fallback-low;
+            maximum: root.sensor.fallback-high;
             step: 10;
             refuse-outside: true;
             edited(value) => {
-                if !root.feed.dirty { root.fallback = value == root.sensor.value ? -1 : value; }
+                if !root.feed.dirty {
+                    root.fallback = value;
+                    root.changed-fallback = value != root.sensor.value;
+                }
             }
         }
         if root.sensor.values[0] != "—": FeedText {
-            text: root.sensor.editable ? Units.range("°C", "0.00", "100.00") : "°C";
+            text: root.sensor.editable ? Units.range("°C", (root.sensor.fallback-low / 100).to-fixed(2), (root.sensor.fallback-high / 100).to-fixed(2)) : "°C";
         }
     }
     if root.resting && !root.device.aquaero-read-only && !App.can-edit-aquaero-software: Label {

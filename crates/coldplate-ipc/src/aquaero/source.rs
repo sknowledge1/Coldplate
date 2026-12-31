@@ -39,7 +39,7 @@ impl Snapshot {
         let (group, profile) = self.fan_curve(curve, self.curve_followers(curve))?;
         let source = profile.source;
         if idle(group) {
-            if source != CONTROLLER_NONE && !TemperatureSource::confirmed(source) {
+            if source != CONTROLLER_NONE && !self.takes_source(source) {
                 return Err(SettingsError::CurveSource.to_string());
             }
         } else {
@@ -79,7 +79,7 @@ impl Snapshot {
         }
         let removed =
             change.to == CONTROLLER_NONE && idle(group) && self.previous_source == Some(change);
-        if !removed && !TemperatureSource::confirmed(change.to) {
+        if !removed && !self.takes_source(change.to) {
             return refuse(SettingsError::CurveSource);
         }
         self.check_curve_input(group, change.to)
@@ -128,6 +128,8 @@ pub fn source_name(raw: u16) -> String {
         Some(TemperatureSource::Expansion(n)) => trf("Expansion sensor {0}", &[&n]),
         Some(TemperatureSource::Software(n)) => trf("Software sensor {0}", &[&n]),
         Some(TemperatureSource::Virtual(n)) => trf("Virtual sensor {0}", &[&n]),
+        // i18n: a value a controller measures; {0} is the number of its fan amplifier
+        Some(TemperatureSource::Amplifier(n)) => trf("Fan amplifier temperature {0}", &[&n]),
         None if raw == 0xffff => tr("No source (0xffff)"),
         None => trf("Unknown source ({0})", &[&format!("{raw:#06x}")]),
     }
@@ -168,6 +170,7 @@ mod tests {
             let found = shown.curve_sources(3).unwrap();
             let expected: Vec<u16> = (0x00..=0x0B)
                 .chain(0x10..=0x19)
+                .chain(0x2C..=0x2F)
                 .filter(|&to| to != 0x12)
                 .collect();
             assert_eq!(found.iter().map(|c| c.to).collect::<Vec<_>>(), expected);
@@ -199,7 +202,7 @@ mod tests {
                 SourceChange { to: 0x12, ..change },
                 SourceChange { to: 0x0C, ..change },
                 SourceChange { to: 0x1A, ..change },
-                SourceChange { to: 0x2C, ..change },
+                SourceChange { to: 0x2B, ..change },
                 SourceChange {
                     to: CONTROLLER_NONE,
                     ..change
