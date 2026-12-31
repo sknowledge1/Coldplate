@@ -14,7 +14,7 @@ use coldplate_proto::d5next::{
 };
 use coldplate_proto::versions;
 
-use crate::{CommandResult, STATUS_TIMEOUT, firmware_note, listen, print, save_file};
+use crate::{CommandResult, STATUS_TIMEOUT, listen, print, save_file};
 
 const HEARD: listen::Heard = listen::Heard {
     name: "D5 NEXT",
@@ -130,10 +130,9 @@ fn show_status(device: &D5Next, status: &Status) -> CommandResult {
     let mut text = String::new();
     writeln!(
         text,
-        "D5 NEXT on {}, firmware {}{}",
+        "D5 NEXT on {}, firmware {}",
         device.path().display(),
-        status.firmware,
-        firmware_note(&versions::D5_NEXT, status.firmware)
+        status.firmware
     )?;
     writeln!(text, "Power-ups: {}", status.power_cycles)?;
     if let Some(coolant) = status.coolant_centidegrees {

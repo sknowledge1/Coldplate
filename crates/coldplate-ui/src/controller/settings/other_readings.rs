@@ -2,59 +2,35 @@ use std::collections::BTreeMap;
 
 use coldplate_engine::readings::{Family, Source};
 use coldplate_ipc::i18n::{tr, trc, trf};
-use coldplate_proto::versions::{self, Known};
 use slint::{ComponentHandle, Model};
 
 use super::super::{Controller, sync};
 
-pub fn unknown_firmware(known: &Known, firmware: u16) -> String {
-    if known.knows(firmware) {
-        return String::new();
-    }
-    // i18n: above the settings of a device whose firmware version {0} Coldplate has never seen
-    trf(
-        "Coldplate does not know firmware {0}. Check each value before saving.",
-        &[&firmware],
-    )
-}
-
-fn origin(device: &crate::OtherDevice) -> Option<(Source, Known)> {
+fn origin(device: &crate::OtherDevice) -> Option<Source> {
     let serial = device.serial.as_str();
     if serial.is_empty() {
         return None;
     }
     Some(if device.aquaero {
-        (Source::aquaero_usb(serial, ""), versions::AQUAERO)
+        Source::aquaero_usb(serial, "")
     } else if device.quadro {
-        (Source::quadro(serial), versions::QUADRO)
+        Source::quadro(serial)
     } else if device.d5next {
-        (Family::D5_NEXT.source(serial), versions::D5_NEXT)
+        Family::D5_NEXT.source(serial)
     } else if device.highflow {
-        (
-            Family::HIGHFLOW_NEXT.source(serial),
-            versions::HIGH_FLOW_NEXT,
-        )
+        Family::HIGHFLOW_NEXT.source(serial)
     } else if device.farbwerk {
-        (Family::FARBWERK_360.source(serial), versions::FARBWERK_360)
+        Family::FARBWERK_360.source(serial)
     } else if device.farbwerk_usb {
-        (Family::FARBWERK_USB.source(serial), versions::FARBWERK_USB)
+        Family::FARBWERK_USB.source(serial)
     } else if device.flow_meter {
-        (Family::HIGHFLOW_USB.source(serial), versions::HIGH_FLOW_USB)
+        Family::HIGHFLOW_USB.source(serial)
     } else if device.poweradjust {
-        (
-            Family::POWERADJUST_3.source(serial),
-            versions::POWERADJUST_3,
-        )
+        Family::POWERADJUST_3.source(serial)
     } else if device.xt {
-        (
-            Family::AQUASTREAM_XT.source(serial),
-            versions::AQUASTREAM_XT,
-        )
+        Family::AQUASTREAM_XT.source(serial)
     } else if device.aquastream {
-        (
-            Family::AQUASTREAM.source(serial),
-            versions::AQUASTREAM_ULTIMATE,
-        )
+        Family::AQUASTREAM.source(serial)
     } else {
         return None;
     })
@@ -69,7 +45,7 @@ fn source(device: &crate::OtherDevice) -> Option<Source> {
     } else if device.ampinel {
         Some(Family::AMPINEL.source(serial))
     } else {
-        origin(device).map(|(source, _)| source)
+        origin(device)
     }
 }
 
@@ -143,8 +119,7 @@ impl Controller {
 
     fn show_facts(&self, app: &crate::App, device: Option<&crate::OtherDevice>) {
         let origin = device.and_then(origin);
-        let read =
-            |key: &str| self.reading_raw(&format!("host/{}{key}", origin.as_ref()?.0.prefix));
+        let read = |key: &str| self.reading_raw(&format!("host/{}{key}", origin.as_ref()?.prefix));
         let whole = |key: &str| read(key).map(|value| value as u16);
         let supply = device
             .filter(|d| d.quadro)
@@ -154,20 +129,6 @@ impl Controller {
             .or_else(|| device.and_then(|d| d.firmware.parse().ok()))
             .or_else(|| self.flow_firmware())
             .or_else(|| self.farbwerk_firmware());
-        let note = firmware
-            .zip(origin.as_ref())
-            .filter(|(firmware, (_, known))| !known.knows(*firmware))
-            .map(|(_, (_, known))| {
-                if known.tested.is_empty() {
-                    tr("Coldplate does not know this firmware.")
-                } else {
-                    // i18n: under the device's firmware version, shown only for a version Coldplate does not know; {0} lists version numbers such as "1021"
-                    trf(
-                        "Coldplate was tested on firmware {0}.",
-                        &[&known.tested_text()],
-                    )
-                }
-            });
         let text = |value: Option<u16>| value.map(|v| v.to_string()).unwrap_or_default().into();
         if let Some(device) = device.filter(|d| d.aquaero4) {
             app.set_other_firmware(device.firmware.clone());
@@ -176,7 +137,7 @@ impl Controller {
             );
         } else {
             app.set_other_firmware(text(firmware));
-            app.set_other_firmware_note(note.unwrap_or_default().into());
+            app.set_other_firmware_note("".into());
         }
         app.set_other_profile(text(whole("profile")));
         app.set_other_supply(supply.unwrap_or_default().into());
