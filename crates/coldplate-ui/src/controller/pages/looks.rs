@@ -4,9 +4,8 @@ use super::super::props::{
     button_row, choice_row, colour_row, heading_row, number_row, picker_row, refusing, switch_row,
     tab_row, text_row, with_slider,
 };
-use super::{
-    Kept, RING_DECIMALS, chosen_weight, decimals_choice, decimals_from, own_words, weight_row,
-};
+use super::fonts::font_row;
+use super::{Kept, RING_DECIMALS, decimals_choice, decimals_from, own_words};
 use crate::PropRow;
 use crate::pages::model::{
     ControlFace, LOG_CHART_REFRESH, RING_SWEEP, RingLook, SERIES, ring_place, ring_place_shown,
@@ -283,18 +282,10 @@ pub(super) fn ring_rows(look: &RingLook, rows: &mut Vec<PropRow>) {
     if let Some(title) = &look.title {
         rows.push(text_row("title", &tr("Own name"), title));
     }
-    rows.push(number_row(
-        "title-size",
-        &tr("Name font size"),
-        f64::from(look.title_size),
-        1,
-        0,
-        (6.0, 200.0),
-    ));
-    rows.push(weight_row(
-        "title-weight",
-        &tr("Name font weight"),
-        look.title_weight,
+    rows.push(font_row(
+        "title-font",
+        &tr("Name font"),
+        &look.font("title-font"),
     ));
     rows.push(colour_row(
         "title-colour",
@@ -309,18 +300,10 @@ pub(super) fn ring_rows(look: &RingLook, rows: &mut Vec<PropRow>) {
         &tr("Show the value"),
         look.show_value,
     ));
-    rows.push(number_row(
-        "value-size",
-        &tr("Value font size"),
-        f64::from(look.value_size),
-        1,
-        0,
-        (6.0, 200.0),
-    ));
-    rows.push(weight_row(
-        "value-weight",
-        &tr("Value font weight"),
-        look.value_weight,
+    rows.push(font_row(
+        "value-font",
+        &tr("Value font"),
+        &look.font("value-font"),
     ));
     rows.push(colour_row(
         "value-colour",
@@ -343,18 +326,10 @@ pub(super) fn ring_rows(look: &RingLook, rows: &mut Vec<PropRow>) {
         // i18n: a unit typed in for a ring
         rows.push(text_row("unit", &tr("Own unit"), unit));
     }
-    rows.push(number_row(
-        "unit-size",
-        &tr("Unit font size"),
-        f64::from(look.unit_size),
-        1,
-        0,
-        (6.0, 200.0),
-    ));
-    rows.push(weight_row(
-        "unit-weight",
-        &tr("Unit font weight"),
-        look.unit_weight,
+    rows.push(font_row(
+        "unit-font",
+        &tr("Unit font"),
+        &look.font("unit-font"),
     ));
     rows.push(colour_row(
         "unit-colour",
@@ -383,18 +358,10 @@ pub(super) fn ring_rows(look: &RingLook, rows: &mut Vec<PropRow>) {
         &tr("Write the range"),
         look.show_range,
     ));
-    rows.push(number_row(
-        "range-size",
-        &tr("Range font size"),
-        f64::from(look.range_size),
-        1,
-        0,
-        (6.0, 200.0),
-    ));
-    rows.push(weight_row(
-        "range-weight",
-        &tr("Range font weight"),
-        look.range_weight,
+    rows.push(font_row(
+        "range-font",
+        &tr("Range font"),
+        &look.font("range-font"),
     ));
     rows.push(colour_row(
         "range-colour",
@@ -511,11 +478,6 @@ pub(super) fn ring_rows(look: &RingLook, rows: &mut Vec<PropRow>) {
 
 pub(super) fn set_ring(look: &mut RingLook, key: &str, text: &str, kept: &mut Kept) {
     let typed = Typed { text };
-    let size = |current: f32| {
-        typed
-            .number()
-            .map_or(current, |size| size.clamp(6.0, 200.0) as f32)
-    };
     let offset = |current: f32| {
         typed.number().map_or(current, |shown| {
             ring_place(shown.clamp(RING_PLACES.0, RING_PLACES.1) as f32)
@@ -539,15 +501,11 @@ pub(super) fn set_ring(look: &mut RingLook, key: &str, text: &str, kept: &mut Ke
                 .map_or(look.speed, |speed| speed.clamp(1.0, 10.0) as f32);
         }
         "show-value" => look.show_value = typed.on(),
-        "value-size" => look.value_size = size(look.value_size),
-        "value-weight" => look.value_weight = chosen_weight(typed.choice(), look.value_weight),
         "value-colour" => look.value_colour = typed.colour().unwrap_or(look.value_colour),
         "value-offset" => look.value_offset = offset(look.value_offset),
         "show-unit" => look.show_unit = typed.on(),
         "auto-unit" => own_words(&mut look.unit, &mut kept.unit, !typed.on()),
         "unit" => look.unit = Some(text.trim().chars().take(20).collect()),
-        "unit-size" => look.unit_size = size(look.unit_size),
-        "unit-weight" => look.unit_weight = chosen_weight(typed.choice(), look.unit_weight),
         "unit-colour" => look.unit_colour = typed.colour().unwrap_or(look.unit_colour),
         "unit-below" => look.unit_below = typed.choice() == Some(1),
         "unit-gap" => {
@@ -555,15 +513,11 @@ pub(super) fn set_ring(look: &mut RingLook, key: &str, text: &str, kept: &mut Ke
                 .number()
                 .map_or(look.unit_gap, |gap| gap.clamp(-100.0, 200.0) as f32);
         }
-        "title-size" => look.title_size = size(look.title_size),
-        "title-weight" => look.title_weight = chosen_weight(typed.choice(), look.title_weight),
         "title-colour" => look.title_colour = typed.colour().unwrap_or(look.title_colour),
         "title-offset" => look.title_offset = offset(look.title_offset),
         "low" => look.low = typed.hundredths().unwrap_or(look.low),
         "high" => look.high = typed.hundredths().unwrap_or(look.high),
         "show-range" => look.show_range = typed.on(),
-        "range-size" => look.range_size = size(look.range_size),
-        "range-weight" => look.range_weight = chosen_weight(typed.choice(), look.range_weight),
         "range-colour" => look.range_colour = typed.colour().unwrap_or(look.range_colour),
         "range-offset" => look.range_offset = offset(look.range_offset),
         "range-gap" => {
@@ -629,20 +583,6 @@ pub(super) fn set_ring(look: &mut RingLook, key: &str, text: &str, kept: &mut Ke
     }
 }
 
-pub(super) fn face_font_rows(face: &ControlFace, rows: &mut Vec<PropRow>) {
-    rows.push(heading_row(&tr("Font")));
-    rows.push(number_row(
-        "size",
-        &tr("Font size"),
-        f64::from(face.size),
-        1,
-        0,
-        (6.0, 200.0),
-    ));
-    rows.push(weight_row("weight", &tr("Font weight"), face.weight));
-    rows.push(colour_row("colour", &tr("Text colour"), face.colour));
-}
-
 pub(super) fn face_rows(face: &ControlFace, rows: &mut Vec<PropRow>) {
     rows.push(switch_row(
         "show-icon",
@@ -682,12 +622,6 @@ pub(super) fn set_face(face: &mut ControlFace, key: &str, text: &str) -> bool {
         }
         "show-name" => face.show_name = typed.on(),
         "show-value" => face.show_value = typed.on(),
-        "size" => {
-            face.size = typed
-                .number()
-                .map_or(face.size, |size| size.clamp(6.0, 200.0) as f32);
-        }
-        "weight" => face.weight = chosen_weight(typed.choice(), face.weight),
         "colour" => face.colour = typed.colour().unwrap_or(face.colour),
         _ => return false,
     }

@@ -763,6 +763,39 @@ export component PropLine inherits Rectangle {
             root.set(setting.key, "");
         }
     }
+    if setting.kind == 25: SelectableText {
+        x: root.at;
+        y: 1px;
+        width: parent.width - root.at - root.pick-width - 8px;
+        height: 24px;
+        text: setting.text;
+        font-size: 12px;
+        color: Theme.text;
+        vertical-alignment: center;
+    }
+    if setting.kind == 25: Button {
+        property <bool> asked;
+        property <bool> open: Pages.font-open;
+        x: parent.width - self.width;
+        y: 1px;
+        // i18n: a button that opens the choice of family, typeface and size of a text
+        text: @tr("Select Font");
+        accessible-label: self.text + ": " + setting.label;
+        enabled: root.enabled;
+        init => { root.pick-width = self.width; }
+        changed width => { root.pick-width = self.width; }
+        takes-focus: true;
+        clicked => {
+            self.asked = true;
+            root.set(setting.key, "");
+        }
+        changed open => {
+            if !self.open && self.asked {
+                self.asked = false;
+                self.focus();
+            }
+        }
+    }
     if setting.kind == 13: HorizontalLayout {
         x: 0px;
         y: 0px;

@@ -42,6 +42,7 @@ slint = { version = "=1.19.1", default-features = false, features = [
     "renderer-vello",
     "renderer-femtovg",
     "renderer-software",
+    "unstable-fontique-012",
     "unstable-winit-030",
 ] }
 libc = "0.2"

@@ -1,0 +1,282 @@
+import { Theme } from "theme.slint";
+import { Button, DialogKeys, FocusRing, KeyReturn, ListKeys, SelectableText, TextField, Tip } from "widgets.slint";
+import { ScrollStrip } from "overview-scroll.slint";
+import { FontRow } from "state-shared.slint";
+import { Pages } from "state.slint";
+
+component FontList inherits Rectangle {
+    in property <[FontRow]> rows;
+    in property <int> chosen;
+    in property <string> label;
+    in property <length> shown: self.height - 2px;
+    callback choose(index: int);
+    property <length> line: 26px;
+    property <int> revealed: root.chosen;
+    property <int> ticket;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.field-border;
+    background: Theme.field;
+    accessible-role: list;
+    accessible-label: root.label;
+    accessible-delegate-focus: keys.has-focus ? keys.cursor : -1;
+
+    property <length> scrolled: flick.content-y;
+    changed scrolled => { Tip.leave(root.ticket); }
+    init => { root.reveal(); }
+    changed revealed => { root.reveal(); }
+    changed rows => { root.reveal(); }
+    function reveal() {
+        flick.content-y = Math.max(flick.content-y, -Math.max(0px, root.rows.length * root.line - root.shown));
+        keys.cursor = root.chosen;
+        if root.chosen < 0 {
+            return;
+        }
+        let top = root.chosen * root.line;
+        if top + flick.content-y < 0 || top + root.line + flick.content-y > root.shown {
+            flick.content-y = -clamp(top - (root.shown - root.line) / 2, 0px, Math.max(0px, root.rows.length * root.line - root.shown));
+        }
+    }
+
+    flick := Flickable {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 14px;
+        height: root.shown;
+        content-width: self.width;
+        content-height: Math.max(self.height, root.rows.length * root.line);
+        interactive: false;
+        for row[index] in root.rows: line := Rectangle {
+            property <bool> near: self.y + flick.content-y > -root.line && self.y + flick.content-y < root.shown;
+            y: index * root.line;
+            height: root.line;
+            border-radius: 3px;
+            background: index == root.chosen ? Theme.selection : touch.has-hover ? Theme.tile-hover : transparent;
+            accessible-role: list-item;
+            accessible-label: row.name;
+            accessible-item-index: index;
+            accessible-item-count: root.rows.length;
+            accessible-item-selectable: true;
+            accessible-item-selected: index == root.chosen;
+            accessible-action-default => { root.choose(index); }
+            if line.near: Text {
+                x: 8px;
+                width: parent.width - 16px;
+                height: parent.height;
+                text: row.name;
+                font-family: row.family;
+                font-weight: row.weight;
+                font-italic: row.italic;
+                font-size: 13px;
+                color: index == root.chosen ? Theme.selection-text : Theme.text;
+                vertical-alignment: center;
+                overflow: elide;
+                accessible-role: none;
+            }
+            if keys.keyboard && keys.cursor == index: FocusRing { gap: -2px; }
+            touch := TouchArea {
+                changed has-hover => {
+                    if self.has-hover && row.family != "" {
+                        root.ticket = Tip.point(row.name, line.absolute-position.x, line.absolute-position.y, line.height, false, false);
+                    } else {
+                        Tip.leave(root.ticket);
+                    }
+                }
+                clicked => {
+                    Tip.clear();
+                    keys.focus();
+                    root.choose(index);
+                }
+            }
+        }
+    }
+    if root.rows.length * root.line > root.shown: ScrollStrip {
+        x: parent.width - 13px;
+        y: 1px;
+        width: 12px;
+        height: root.shown;
+        down: true;
+        on-window: true;
+        by-keys: false;
+        at: -flick.content-y;
+        shown: root.shown;
+        whole: root.rows.length * root.line;
+        scroll(offset) => { flick.content-y = -offset; }
+    }
+    keys := ListKeys {
+        count: root.rows.length;
+        selected: root.chosen;
+        follow: true;
+        row-height: root.line;
+        view-height: root.shown;
+        viewport-y <=> flick.content-y;
+        chosen(index) => { root.choose(index); }
+    }
+}
+
+component Heading inherits Text {
+    height: 18px;
+    font-size: 12px;
+    color: Theme.text;
+    vertical-alignment: center;
+    accessible-role: none;
+}
+
+export component FontDialog inherits DialogKeys {
+    cancel => { Pages.finish-font(false); }
+
+    TouchArea { }
+    Rectangle { background: Theme.shadow; }
+    KeyReturn { back => { ok.show-focus(); } }
+    frame := Rectangle {
+        property <length> left: (self.width - 42px) * 0.58;
+        property <length> right: self.width - 42px - self.left;
+        width: Math.min(620px, root.width - 12px);
+        height: Math.min(470px, root.height - 12px);
+        background: Theme.popup;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: Theme.frame;
+        drop-shadow-blur: 14px;
+        drop-shadow-color: Theme.shadow;
+        accessible-role: groupbox;
+        accessible-label: title.text;
+
+        title := Text {
+            x: 14px;
+            y: 10px;
+            height: 20px;
+            // i18n: the heading of the window that chooses the font of a text
+            text: @tr("Select Font");
+            font-size: 14px;
+            font-weight: 600;
+            color: Theme.text;
+            vertical-alignment: center;
+        }
+
+        Heading {
+            x: 14px;
+            y: 38px;
+            text: @tr("Font family");
+        }
+        family := TextField {
+            x: 14px;
+            y: 57px;
+            width: frame.left;
+            label: @tr("Font family");
+            value: Pages.font.name;
+            select-on-focus: true;
+            max-length: 100;
+            init => { self.focus(); }
+            typed(text) => { Pages.type-font-family(text); }
+        }
+        FontList {
+            x: 14px;
+            y: 88px;
+            width: frame.left;
+            height: preview.y - 22px - self.y;
+            label: @tr("Font family");
+            rows: Pages.font-families;
+            chosen: Pages.font-family-at;
+            choose(index) => { Pages.choose-font-family(index); }
+        }
+
+        Heading {
+            x: 28px + frame.left;
+            y: 38px;
+            // i18n: the kinds a font comes in, such as Bold or Italic
+            text: @tr("Typeface");
+        }
+        faces := FontList {
+            x: 28px + frame.left;
+            y: 57px;
+            width: frame.right;
+            height: (preview.y - 22px - 57px - 53px) / 2;
+            // i18n: the kinds a font comes in, such as Bold or Italic
+            label: @tr("Typeface");
+            rows: Pages.font-faces;
+            chosen: Pages.font-face-at;
+            choose(index) => { Pages.choose-font-face(index); }
+        }
+        Heading {
+            x: 28px + frame.left;
+            y: faces.y + faces.height + 4px;
+            text: @tr("Size");
+        }
+        size := TextField {
+            x: 28px + frame.left;
+            y: faces.y + faces.height + 23px;
+            width: frame.right;
+            label: @tr("Size");
+            value: Pages.font-size-text;
+            typed(text) => { Pages.type-font-size(text); }
+        }
+        FontList {
+            x: 28px + frame.left;
+            y: size.y + size.height + 5px;
+            width: frame.right;
+            height: preview.y - 22px - self.y;
+            label: @tr("Size");
+            rows: Pages.font-sizes;
+            chosen: Pages.font-size-at;
+            choose(index) => { Pages.choose-font-size(index); }
+        }
+
+        Heading {
+            x: 14px;
+            y: preview.y - 19px;
+            // i18n: shows how a text looks in the chosen font
+            text: @tr("Preview");
+        }
+        preview := Rectangle {
+            x: 14px;
+            y: parent.height - 122px;
+            width: parent.width - 28px;
+            height: 72px;
+            border-radius: Theme.radius;
+            border-width: 1px;
+            border-color: Theme.field-border;
+            background: Theme.field;
+            clip: true;
+            Text {
+                // i18n: a sample that shows the chosen font: a word and a number
+                text: @tr("Test 12.3");
+                font-family: Pages.font.family;
+                font-weight: Pages.font.weight;
+                font-italic: Pages.font.italic;
+                font-size: Pages.font-size * 1px;
+                color: Theme.text;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+        if Pages.font-missing: SelectableText {
+            x: 14px;
+            y: parent.height - 44px;
+            width: parent.width - 28px - buttons.width;
+            height: 34px;
+            text: @tr("This font is not installed here. The text is drawn in Coldplate's own font.");
+            font-size: 11px;
+            color: Theme.warning;
+            wrap: word-wrap;
+            vertical-alignment: center;
+        }
+        buttons := HorizontalLayout {
+            x: parent.width - self.width - 14px;
+            y: parent.height - 38px;
+            width: self.preferred-width;
+            height: 24px;
+            padding-left: 10px;
+            spacing: 8px;
+            Button {
+                text: @tr("Cancel");
+                clicked => { Pages.finish-font(false); }
+            }
+            ok := Button {
+                text: @tr("OK");
+                clicked => { Pages.finish-font(true); }
+            }
+        }
+    }
+    KeyReturn { back => { family.focus(); } }
+}

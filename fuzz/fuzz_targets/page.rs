@@ -48,6 +48,7 @@ fn known() -> page_import::Known<'static> {
 
 fn draw(elements: &[model::Element]) {
     let shown = render::Shown {
+        letters: render::Letters::default(),
         title: "Fan 1",
         number: "42.5",
         unit: "%",

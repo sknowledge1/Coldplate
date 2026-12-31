@@ -536,6 +536,7 @@ pub enum Brush {
 pub struct Face {
     pub family: String,
     pub weight: u16,
+    pub italic: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

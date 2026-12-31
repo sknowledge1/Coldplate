@@ -3,7 +3,7 @@ use std::fmt::Write as _;
 use super::drawing::{Align, Kind, Paint, Part};
 use super::model::{
     ChartRange, ControlFace, Element, Look, NameLook, NumberLook, PageDef, RingLook,
-    StatisticsPlace, Style, ValueLook, ring_place_shown,
+    StatisticsPlace, Style, TextFont, Typeface, ValueLook, ring_place_shown,
 };
 use super::palette::Colour;
 use super::ring::{Blend, Cap, Stop};
@@ -111,43 +111,28 @@ impl Writer {
         }
     }
 
-    fn font(&mut self, tag: &str, size: f32, colour: Colour, weight: u16) {
-        self.styled_font(tag, &Font::plain(size, colour, weight));
-    }
-
-    fn styled_font(&mut self, tag: &str, font: &Font) {
+    fn font(&mut self, tag: &str, font: &TextFont, colour: Colour) {
         self.open(tag);
         self.value("size", &num(font.size));
         self.value("w", weight_name(font.weight));
-        self.value("st", "Normal");
         self.value(
-            "f",
-            if font.family.is_empty() {
-                "Segoe UI"
+            "st",
+            if font.typeface.italic {
+                "Italic"
             } else {
-                font.family
+                "Normal"
             },
         );
-        self.value("col", &argb(font.colour));
+        self.value(
+            "f",
+            if font.typeface.family.is_empty() {
+                "Segoe UI"
+            } else {
+                &font.typeface.family
+            },
+        );
+        self.value("col", &argb(colour));
         self.close(tag);
-    }
-}
-
-struct Font<'a> {
-    size: f32,
-    colour: Colour,
-    family: &'a str,
-    weight: u16,
-}
-
-impl Font<'_> {
-    fn plain(size: f32, colour: Colour, weight: u16) -> Self {
-        Self {
-            size,
-            colour,
-            family: "",
-            weight,
-        }
     }
 }
 
@@ -183,49 +168,28 @@ fn ring_offset(offset: f32) -> String {
     num(ring_place_shown(offset))
 }
 
-fn item_kind(element: &Element) -> (&'static str, &'static str, Font<'_>) {
-    match &element.look {
-        Look::Value(look) => (
-            "SettingsDataItem",
-            "SensorData",
-            Font {
-                size: look.size,
-                colour: look.colour,
-                family: &look.family,
-                weight: look.weight,
-            },
-        ),
-        Look::Ring(look) => (
-            "SettingsGauge",
-            "Gauge",
-            Font::plain(look.value_size, look.value_colour, look.value_weight),
-        ),
-        Look::Number(look) => (
-            "SettingsSingleValue",
-            "SingleValue",
-            Font::plain(look.size, look.colour, look.weight),
-        ),
-        Look::Name(look) => (
-            "SettingsName",
-            "Name",
-            Font::plain(look.size, look.colour, look.weight),
-        ),
-        Look::LogChart { .. } => (
-            "SettingsLogData",
-            "LogData",
-            Font::plain(22.0, Colour::WHITE, 400),
-        ),
-        Look::Control { face, .. } => (
-            "SettingsInputControl",
-            "InputControl",
-            Font::plain(face.size, face.colour, face.weight),
-        ),
-        Look::Fan { .. } | Look::Drawing { .. } => (
-            "SettingsXamlItem",
-            "XamlControl",
-            Font::plain(22.0, Colour::WHITE, 400),
-        ),
-    }
+fn item_kind(element: &Element) -> (&'static str, &'static str, TextFont, Colour) {
+    let key = match &element.look {
+        Look::Ring(_) => "value-font",
+        _ => "font",
+    };
+    let font = element.look.font(key).unwrap_or(TextFont {
+        typeface: Typeface::default(),
+        weight: 400,
+        size: 22.0,
+    });
+    let (kind, item_type, colour) = match &element.look {
+        Look::Value(look) => ("SettingsDataItem", "SensorData", look.colour),
+        Look::Ring(look) => ("SettingsGauge", "Gauge", look.value_colour),
+        Look::Number(look) => ("SettingsSingleValue", "SingleValue", look.colour),
+        Look::Name(look) => ("SettingsName", "Name", look.colour),
+        Look::LogChart { .. } => ("SettingsLogData", "LogData", Colour::WHITE),
+        Look::Control { face, .. } => ("SettingsInputControl", "InputControl", face.colour),
+        Look::Fan { .. } | Look::Drawing { .. } => {
+            ("SettingsXamlItem", "XamlControl", Colour::WHITE)
+        }
+    };
+    (kind, item_type, font, colour)
 }
 
 fn value_item(w: &mut Writer, look: &ValueLook) {
@@ -263,9 +227,8 @@ fn value_item(w: &mut Writer, look: &ValueLook) {
     );
     w.font(
         "fontStatistic",
-        look.statistics_size,
+        &look.statistics_font(),
         look.statistics_colour.unwrap_or(look.colour),
-        look.statistics_weight.unwrap_or(look.weight),
     );
     w.value(
         "BarOrientation",
@@ -343,9 +306,8 @@ fn value_item(w: &mut Writer, look: &ValueLook) {
     w.close("gauge");
     w.font(
         "ChartAxisFont",
-        look.axis_size,
+        &look.axis_font(),
         look.axis_text.unwrap_or(look.axis),
-        look.axis_weight.unwrap_or(look.weight),
     );
     w.colour("ChartAxisColor", look.axis);
     w.flag("ChartShowXAxis", look.x_axis);
@@ -364,30 +326,15 @@ fn ring_item(w: &mut Writer, look: &RingLook) {
     w.flag("OverrideValue", look.fixed.is_some());
     w.value("CurrentValue", &num(look.fixed.unwrap_or(0.0)));
     w.flag("ShowTitle", look.show_title);
-    w.font(
-        "TitleFont",
-        look.title_size,
-        look.title_colour,
-        look.title_weight,
-    );
+    w.font("TitleFont", &look.font("title-font"), look.title_colour);
     w.value("Title", look.title.as_deref().unwrap_or(""));
     w.flag("TitleNameFromSource", look.title.is_none());
     w.value("TitleOffset", &ring_offset(look.title_offset));
     w.flag("ShowValue", look.show_value);
-    w.font(
-        "ValueFont",
-        look.value_size,
-        look.value_colour,
-        look.value_weight,
-    );
+    w.font("ValueFont", &look.font("value-font"), look.value_colour);
     w.value("ValueOffset", &ring_offset(look.value_offset));
     w.flag("ShowUnit", look.show_unit);
-    w.font(
-        "UnitFont",
-        look.unit_size,
-        look.unit_colour,
-        look.unit_weight,
-    );
+    w.font("UnitFont", &look.font("unit-font"), look.unit_colour);
     w.value("UnitText", look.unit.as_deref().unwrap_or(""));
     w.flag("UnitFromSource", look.unit.is_none());
     w.value(
@@ -396,12 +343,7 @@ fn ring_item(w: &mut Writer, look: &RingLook) {
     );
     w.value("UnitOffset", &num(look.unit_gap));
     w.flag("ShowMinMax", look.show_range);
-    w.font(
-        "MinMaxFont",
-        look.range_size,
-        look.range_colour,
-        look.range_weight,
-    );
+    w.font("MinMaxFont", &look.font("range-font"), look.range_colour);
     w.value("MinMaxOffset", &ring_offset(look.range_offset));
     w.value("MinMaxDistance", &num(look.range_gap));
     w.flag("GaugeSingleColorMode", look.blend == Blend::Single);
@@ -499,10 +441,10 @@ fn stand_in(element: &Element) -> String {
 }
 
 fn item(w: &mut Writer, element: &Element, z_order: usize, name: Option<&str>) {
-    let (kind, item_type, font) = item_kind(element);
+    let (kind, item_type, font, colour) = item_kind(element);
     w.line(&format!("<SettingsBase xsi:type=\"{kind}\">"));
     w.depth += 1;
-    w.styled_font("_font", &font);
+    w.font("_font", &font, colour);
     w.value("itemType", item_type);
     w.value("X", &num(element.x));
     w.value("Y", &num(element.y));
@@ -512,7 +454,7 @@ fn item(w: &mut Writer, element: &Element, z_order: usize, name: Option<&str>) {
     w.value("Opacity", &num(element.opacity));
     w.flag("SnapToGrid", element.snap);
     w.value("GridSize", &num(element.grid));
-    w.styled_font("font", &font);
+    w.font("font", &font, colour);
     let bound = !element.value.is_empty();
     match &element.look {
         Look::Value(look) => {

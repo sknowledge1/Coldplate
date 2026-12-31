@@ -133,6 +133,7 @@ export struct Prim {
     size: length,
     bold: bool,
     family: string,
+    italic: bool,
     weight: int,
     wrap: bool,
     across: int,
@@ -158,9 +159,17 @@ export struct RingFace {
     animate: bool,
     glide: duration,
     value-weight: int,
+    value-family: string,
+    value-italic: bool,
     unit-weight: int,
+    unit-family: string,
+    unit-italic: bool,
     title-weight: int,
+    title-family: string,
+    title-italic: bool,
     range-weight: int,
+    range-family: string,
+    range-italic: bool,
     value-colour: color,
     value-offset: length,
     unit-size: length,
@@ -183,6 +192,8 @@ export struct PageElement {
     h: length,
     opacity: float,
     weight: int,
+    family: string,
+    italic: bool,
     selected: bool,
     title: string,
     value: string,
@@ -263,6 +274,13 @@ export struct PropRow {
 export struct LevelRow {
     name: string,
     level: float,
+}
+
+export struct FontRow {
+    name: string,
+    family: string,
+    weight: int,
+    italic: bool,
 }
 
 export struct CodePiece {

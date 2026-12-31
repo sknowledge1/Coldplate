@@ -871,6 +871,18 @@ impl Controller {
         connect!(c, pages, on_open_settings, |this| this.open_settings());
         connect!(c, pages, on_finish_settings, |this, keep| this
             .finish_settings(keep));
+        connect!(c, pages, on_choose_font_family, |this, place| this
+            .choose_font_family(place));
+        connect!(c, pages, on_type_font_family, |this, text| this
+            .type_font_family(&text));
+        connect!(c, pages, on_choose_font_face, |this, place| this
+            .choose_font_face(place));
+        connect!(c, pages, on_choose_font_size, |this, place| this
+            .choose_font_size(place));
+        connect!(c, pages, on_type_font_size, |this, text| this
+            .type_font_size(&text));
+        connect!(c, pages, on_finish_font, |this, keep| this
+            .finish_font(keep));
         connect!(c, pages, on_edit_code, |this, text| this.edit_code(&text));
         connect!(c, pages, on_undo_code, |this| this.undo_code());
         connect!(c, pages, on_redo_code, |this| this.redo_code());
