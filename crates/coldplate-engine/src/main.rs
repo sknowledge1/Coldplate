@@ -509,7 +509,7 @@ fn run(
             let _ = sender.send(server::Command::Hotkeys(report, Instant::now()));
         }
     });
-    coldplate_engine::sleep::watch({
+    let _sleep = coldplate_engine::sleep::watch({
         let sender = sender.clone();
         move |told| sender.send(server::Command::Sleep(told))
     });

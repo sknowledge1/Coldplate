@@ -1805,11 +1805,11 @@ Used by, under each copyright line:
   - yeslogic-fontconfig-sys 6.0.2, https://github.com/yeslogic/fontconfig-rs
 - Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
   - zbus 5.19.3, https://github.com/z-galaxy/zbus/
-  - zbus 6.11.1, https://github.com/z-galaxy/zbus/
+  - zbus 6.12.0, https://github.com/z-galaxy/zbus/
   - zbus_macros 5.19.3, https://github.com/z-galaxy/zbus/
-  - zbus_macros 6.11.1, https://github.com/z-galaxy/zbus/
+  - zbus_macros 6.12.0, https://github.com/z-galaxy/zbus/
   - zbus_names 4.3.5, https://github.com/z-galaxy/zbus/
-  - zbus_utils 6.2.2, https://github.com/z-galaxy/zbus/
+  - zbus_utils 6.3.0, https://github.com/z-galaxy/zbus/
   - zbus_xml 5.2.1, https://github.com/z-galaxy/zbus/
   - zvariant 5.15.2, https://github.com/z-galaxy/zbus/
   - zvariant_derive 5.15.1, https://github.com/z-galaxy/zbus/

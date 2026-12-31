@@ -225,7 +225,7 @@ impl Instances {
         Ok(())
     }
 
-    pub(super) fn sleep(&self, lock: Option<&zbus::zvariant::OwnedFd>) {
+    pub(super) fn sleep(&self, lock: Option<&zbus::OwnedFd>) {
         for worker in self.workers.values() {
             let lock = lock
                 .and_then(|fd| fd.as_fd().try_clone_to_owned().ok())

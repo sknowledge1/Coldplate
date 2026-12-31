@@ -1,12 +1,14 @@
+use futures_lite::StreamExt as _;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
-use zbus::blocking::{Connection, MessageIterator};
-use zbus::zvariant::{OwnedValue, Value};
+use zbus::block_on;
+use zbus::{Connection, MessageStream};
 use zbus::{MatchRule, message};
+use zbus::{OwnedVariant, Variant};
 
 const PORTAL: &str = "org.freedesktop.portal.Desktop";
 const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
@@ -54,20 +56,32 @@ pub fn follow(changed: impl Fn(Preference) + Send + 'static) -> Option<Preferenc
     now.recv_timeout(PATIENCE).ok()
 }
 
+// Subscribe before reading so a change during the initial reads is replayed.
+fn settings(capacity: usize) -> zbus::Result<(Connection, MessageStream)> {
+    block_on(async {
+        let connection = Connection::session().await?;
+        let rule = MatchRule::builder()
+            .msg_type(message::Type::Signal)
+            .interface(SETTINGS)
+            .member("SettingChanged")
+            .path(PORTAL_PATH)
+            .build()?;
+        let signals =
+            MessageStream::for_match_rule(rule, &connection, std::num::NonZeroUsize::new(capacity))
+                .await?;
+        Ok((connection, signals))
+    })
+}
+
 fn watch(first: &mpsc::Sender<Preference>, changed: &dyn Fn(Preference)) -> zbus::Result<()> {
-    let connection = Connection::session()?;
-    let rule = MatchRule::builder()
-        .msg_type(message::Type::Signal)
-        .interface(SETTINGS)?
-        .member("SettingChanged")?
-        .path(PORTAL_PATH)?
-        .build();
-    let signals = MessageIterator::for_match_rule(rule, &connection, Some(16))?;
+    let (connection, mut signals) = settings(16)?;
     let now = preference(&connection);
     let _ = first.send(now);
     changed(now);
-    for signal in signals.flatten() {
-        let Ok((namespace, key, _)) = signal.body().deserialize::<(String, String, OwnedValue)>()
+    while let Some(Ok(signal)) = block_on(signals.next()) {
+        let Ok((namespace, key, _)) = signal
+            .body()
+            .deserialize::<(String, String, OwnedVariant)>()
         else {
             continue;
         };
@@ -92,17 +106,12 @@ pub fn follow_text(changed: impl Fn(f32) + Send + 'static) -> Option<f32> {
 }
 
 fn watch_text(first: &mpsc::Sender<f32>, changed: &dyn Fn(f32)) -> zbus::Result<()> {
-    let connection = Connection::session()?;
-    let rule = MatchRule::builder()
-        .msg_type(message::Type::Signal)
-        .interface(SETTINGS)?
-        .member("SettingChanged")?
-        .path(PORTAL_PATH)?
-        .build();
-    let signals = MessageIterator::for_match_rule(rule, &connection, Some(16))?;
+    let (connection, mut signals) = settings(16)?;
     let _ = first.send(points(&connection));
-    for signal in signals.flatten() {
-        let Ok((namespace, key, _)) = signal.body().deserialize::<(String, String, OwnedValue)>()
+    while let Some(Ok(signal)) = block_on(signals.next()) {
+        let Ok((namespace, key, _)) = signal
+            .body()
+            .deserialize::<(String, String, OwnedVariant)>()
         else {
             continue;
         };
@@ -134,11 +143,11 @@ fn points(connection: &Connection) -> f32 {
         * scaling as f32
 }
 
-fn number(value: &OwnedValue) -> Option<f64> {
-    fn of(value: &Value<'_>) -> Option<f64> {
+fn number(value: &OwnedVariant) -> Option<f64> {
+    fn of(value: &Variant<'_>) -> Option<f64> {
         match value {
-            Value::F64(number) => Some(*number),
-            Value::Value(inner) => of(inner),
+            Variant::F64(number) => Some(*number),
+            Variant::Variant(inner) => of(inner),
             _ => None,
         }
     }
@@ -172,7 +181,7 @@ pub struct Look {
     pub still: bool,
 }
 
-type Groups = HashMap<String, HashMap<String, OwnedValue>>;
+type Groups = HashMap<String, HashMap<String, OwnedVariant>>;
 
 pub fn follow_look(changed: impl Fn(Look) + Send + 'static) -> Option<Look> {
     let (first, now) = mpsc::channel();
@@ -186,20 +195,14 @@ pub fn follow_look(changed: impl Fn(Look) + Send + 'static) -> Option<Look> {
 }
 
 fn watch_look(first: &mpsc::Sender<Look>, changed: &dyn Fn(Look)) -> zbus::Result<()> {
-    let connection = Connection::session()?;
-    let rule = MatchRule::builder()
-        .msg_type(message::Type::Signal)
-        .interface(SETTINGS)?
-        .member("SettingChanged")?
-        .path(PORTAL_PATH)?
-        .build();
-    let signals = MessageIterator::for_match_rule(rule, &connection, Some(64))?;
+    let (connection, mut signals) = settings(64)?;
     let mut factor = None;
     let mut last = look(&connection, factor.as_ref());
     let _ = first.send(last);
-    for signal in signals.flatten() {
-        let Ok((namespace, key, value)) =
-            signal.body().deserialize::<(String, String, OwnedValue)>()
+    while let Some(Ok(signal)) = block_on(signals.next()) {
+        let Ok((namespace, key, value)) = signal
+            .body()
+            .deserialize::<(String, String, OwnedVariant)>()
         else {
             continue;
         };
@@ -217,21 +220,20 @@ fn watch_look(first: &mpsc::Sender<Look>, changed: &dyn Fn(Look)) -> zbus::Resul
     Ok(())
 }
 
-fn look(connection: &Connection, factor: Option<&OwnedValue>) -> Look {
-    let groups: Groups = connection
-        .call_method(
-            Some(PORTAL),
-            PORTAL_PATH,
-            Some(SETTINGS),
-            "ReadAll",
-            &(vec![
-                "org.kde.kdeglobals.Colors:*",
-                ANIMATION_SPEED.0,
-                APPEARANCE.0,
-            ],),
-        )
-        .and_then(|reply| reply.body().deserialize())
-        .unwrap_or_default();
+fn look(connection: &Connection, factor: Option<&OwnedVariant>) -> Look {
+    let groups: Groups = block_on(connection.call_method(
+        Some(PORTAL),
+        PORTAL_PATH,
+        Some(SETTINGS),
+        "ReadAll",
+        &(vec![
+            "org.kde.kdeglobals.Colors:*",
+            ANIMATION_SPEED.0,
+            APPEARANCE.0,
+        ],),
+    ))
+    .and_then(|reply| reply.body().deserialize())
+    .unwrap_or_default();
     let value = |group: &str, key: &str| groups.get(group)?.get(key);
     let colour = |group: &str, key: &str| {
         let text = text(value(&format!("org.kde.kdeglobals.Colors:{group}"), key)?)?;
@@ -294,23 +296,23 @@ fn preference(connection: &Connection) -> Preference {
     }
 }
 
-fn scheme(value: &OwnedValue) -> Option<Preference> {
-    fn of(value: &Value<'_>) -> Option<Preference> {
+fn scheme(value: &OwnedVariant) -> Option<Preference> {
+    fn of(value: &Variant<'_>) -> Option<Preference> {
         match value {
-            Value::U32(1) => Some(Preference::Dark),
-            Value::U32(2) => Some(Preference::Light),
-            Value::Value(inner) => of(inner),
+            Variant::U32(1) => Some(Preference::Dark),
+            Variant::U32(2) => Some(Preference::Light),
+            Variant::Variant(inner) => of(inner),
             _ => None,
         }
     }
     of(value)
 }
 
-fn text(value: &OwnedValue) -> Option<&str> {
-    fn of<'a>(value: &'a Value<'_>) -> Option<&'a str> {
+fn text(value: &OwnedVariant) -> Option<&str> {
+    fn of<'a>(value: &'a Variant<'_>) -> Option<&'a str> {
         match value {
-            Value::Str(text) => Some(text.as_str()),
-            Value::Value(inner) => of(inner),
+            Variant::Str(text) => Some(text.as_str()),
+            Variant::Variant(inner) => of(inner),
             _ => None,
         }
     }
@@ -354,23 +356,23 @@ fn without_portal() -> Preference {
     Preference::Light
 }
 
-fn read(connection: &Connection, (namespace, key): (&str, &str)) -> zbus::Result<OwnedValue> {
-    let asked = connection.call_method(
+fn read(connection: &Connection, (namespace, key): (&str, &str)) -> zbus::Result<OwnedVariant> {
+    let asked = block_on(connection.call_method(
         Some(PORTAL),
         PORTAL_PATH,
         Some(SETTINGS),
         "ReadOne",
         &(namespace, key),
-    );
+    ));
     let reply = match asked {
         Ok(reply) => reply,
-        Err(_) => connection.call_method(
+        Err(_) => block_on(connection.call_method(
             Some(PORTAL),
             PORTAL_PATH,
             Some(SETTINGS),
             "Read",
             &(namespace, key),
-        )?,
+        ))?,
     };
     reply.body().deserialize()
 }
