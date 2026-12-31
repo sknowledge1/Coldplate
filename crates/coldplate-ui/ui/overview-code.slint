@@ -1,5 +1,7 @@
 import { Theme } from "theme.slint";
-import { Button, SelectableText } from "widgets.slint";
+import { Button, DialogKeys, SelectableText } from "widgets.slint";
+import { Icon, Icons } from "icons.slint";
+import { Tip } from "tip.slint";
 import { Picker } from "props.slint";
 import { Pages } from "state.slint";
 import { ScrollStrip } from "overview-scroll.slint";
@@ -11,6 +13,12 @@ export component CodeEditor inherits Rectangle {
     property <length> gutter: Math.max(26px, numbers.preferred-width + 12px);
     property <length> bar: 14px;
     property <bool> help;
+    property <bool> told: Pages.code-told;
+    changed told => {
+        if !root.told {
+            input.focus();
+        }
+    }
 
     function put(piece: int) {
         root.mark(Pages.insert-code(piece, input.anchor-position-byte-offset, input.cursor-position-byte-offset));
@@ -36,20 +44,23 @@ export component CodeEditor inherits Rectangle {
             chosen(index) => { root.example = index; }
         }
         Button {
-            text: @tr("Load Example");
+            text: @tr("Load Preset");
             enabled: !root.help;
             clicked => { root.mark(Pages.load-code-example(root.example)); }
         }
         Button {
-            // i18n: a button: puts layout code on lines of its own, moved in by their depth
-            text: @tr("Format Code");
+            // i18n: a button: puts XAML code on lines of its own, moved in by their depth
+            text: @tr("Auto Format Code");
             enabled: !root.help;
             clicked => { root.mark(Pages.tidy-code(input.cursor-position-byte-offset)); }
         }
         Button {
             text: @tr("Check Code");
             enabled: !root.help;
-            clicked => { Pages.check-code(); }
+            clicked => {
+                root.mark(Pages.tidy-code(input.cursor-position-byte-offset));
+                Pages.check-code();
+            }
         }
         Rectangle { width: 4px; }
         Button {
@@ -77,13 +88,22 @@ export component CodeEditor inherits Rectangle {
         height: parent.height - self.y - 44px;
         spacing: 4px;
         alignment: start;
-        for name[index] in Pages.code-pieces: VerticalLayout {
-            padding-top: index == Pages.code-shapes || index == Pages.code-pieces.length - 2 ? 10px : 0px;
-            Button {
+        for piece[index] in Pages.code-pieces: VerticalLayout {
+            padding-top: piece.starts ? 10px : 0px;
+            insert := Button {
+                property <int> ticket;
+                property <bool> asked: self.hovered || self.keyboard;
                 width: root.side;
-                text: name;
-                accessible-label: @tr("Insert: {}", name);
+                text: piece.element;
+                accessible-label: @tr("Insert: {}", piece.words);
                 enabled: !root.help;
+                changed asked => {
+                    if self.asked {
+                        self.ticket = Tip.point(piece.words, self.absolute-position.x, self.absolute-position.y, self.height, false, self.keyboard);
+                    } else {
+                        Tip.leave(self.ticket);
+                    }
+                }
                 clicked => { root.put(index); }
             }
         }
@@ -132,7 +152,7 @@ export component CodeEditor inherits Rectangle {
                 wrap: no-wrap;
                 selection-background-color: Theme.selection;
                 selection-foreground-color: Theme.selection-text;
-                accessible-label: @tr("Layout Code");
+                accessible-label: @tr("XAML Code");
                 edited => { Pages.edit-code(self.text); }
                 cursor-position-changed(at) => {
                     if at.x + view.content-x < 0px {
@@ -198,14 +218,14 @@ export component CodeEditor inherits Rectangle {
         spacing: 10px;
         alignment: start;
         for words in [
-            @tr("Layout code describes a drawing. Each part is an element in angle brackets, and an area holds other parts."),
-            @tr("Areas: {}.", "Grid, Canvas, StackPanel, Border"),
-            @tr("Parts: {}.", "TextBlock, Rectangle, Ellipse, Polyline, Polygon, PackIcon"),
+            @tr("XAML code describes a drawing. Each part is an element in angle brackets, and an area holds other parts."),
+            @tr("Areas: {}.", "Grid, Canvas, StackPanel, WrapPanel, Border"),
+            @tr("Parts: {}.", "TextBlock, Rectangle, Ellipse, Line, Polyline, Polygon, PackIcon"),
             @tr("Size and place: {}. In a Grid with rows and columns also {}, in a Canvas {}.", "Width, Height, Margin, HorizontalAlignment, VerticalAlignment", "Grid.Row, Grid.Column", "Canvas.Left, Canvas.Top"),
             @tr("Colours: two digits each for opacity, red, green and blue, as in {}.", "#FF1F6F78"),
-            @tr("The buttons \"Value\" and \"Unit\" insert a text that follows the element's data source. For its name, write {} in place of {}.", "DataContext.Name", "DataContext.Value"),
+            @tr("The buttons \"DataBinding\" and \"Unit\" insert a text that follows the element's data source. For its name, write {} in place of {}.", "DataContext.Name", "DataContext.Value"),
             @tr("The examples show more, such as colours and parts that change with the value."),
-            @tr("Coldplate only draws the code. It runs nothing in it and loads no files. For a picture, add an Image element."),
+            @tr("Coldplate only draws the code. It runs nothing in it and loads no files, so pictures in code are not shown."),
         ]: SelectableText {
             width: field.width;
             height: self.preferred-height;
@@ -226,5 +246,61 @@ export component CodeEditor inherits Rectangle {
         font-size: 12px;
         color: Pages.code-faulty ? Theme.alarm-now : Theme.text;
         accessible-live-region: polite;
+    }
+}
+
+export component CodeResult inherits DialogKeys {
+    cancel => { self.close(); }
+    tab => { true }
+    function close() {
+        Pages.code-told = false;
+    }
+
+    TouchArea { }
+    Rectangle {
+        width: Math.min(420px, parent.width - 40px);
+        height: answer.preferred-height + 104px;
+        background: Theme.popup;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: Pages.code-faulty ? Theme.alarm-now : Theme.frame;
+        accessible-role: groupbox;
+        accessible-label: title.text;
+        Icon {
+            x: 18px;
+            y: 18px;
+            width: 20px;
+            height: 20px;
+            icon: Pages.code-faulty ? Icons.warning : Icons.tick-circle;
+            colour: Pages.code-faulty ? Theme.alarm-now : Theme.accent;
+        }
+        title := Text {
+            x: 48px;
+            y: 18px;
+            height: 20px;
+            // i18n: the heading of the answer after XAML code was checked
+            text: @tr("Test Result");
+            font-size: 14px;
+            font-weight: 600;
+            color: Theme.text;
+            vertical-alignment: center;
+        }
+        answer := SelectableText {
+            x: 48px;
+            y: 48px;
+            width: parent.width - 68px;
+            height: self.preferred-height;
+            text: Pages.code-answer;
+            font-size: 13px;
+            color: Theme.text;
+            wrap: word-wrap;
+        }
+        Button {
+            x: parent.width - self.width - 20px;
+            y: parent.height - 40px;
+            text: @tr("OK");
+            init => { self.show-focus(); }
+            clicked => { root.close(); }
+        }
     }
 }

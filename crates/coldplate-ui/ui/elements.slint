@@ -6,6 +6,7 @@ import { Prim, PageElement, Pages, RingStretch } from "state.slint";
 export component PrimView inherits Rectangle {
     in property <Prim> prim;
     in property <bool> seen: true;
+    in property <int> clock;
     x: prim.x;
     y: prim.y;
     width: prim.w;
@@ -24,7 +25,7 @@ export component PrimView inherits Rectangle {
         width: self.sideways ? parent.height : parent.width;
         height: self.sideways ? parent.width : parent.height;
         transform-rotation: prim.turns * 90deg;
-        text: prim.text;
+        text: root.clock == 0 || !root.seen ? prim.text : Pages.clock-words(prim.text, root.clock == 2, root.clock == 2 ? Pages.second-beats : Pages.minute-beats);
         font-size: prim.size;
         font-family: prim.family;
         font-weight: prim.weight;
@@ -838,6 +839,7 @@ component ElementBody inherits Rectangle {
         for prim in data.prims: PrimView {
             prim: prim;
             seen: root.seen;
+            clock: data.clock;
         }
     }
     if data.kind >= 10: ControlElement {

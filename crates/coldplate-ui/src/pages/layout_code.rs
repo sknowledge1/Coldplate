@@ -1,6 +1,6 @@
 use coldplate_ipc::i18n::{tr, trf};
 
-use super::drawing::{DEPTH, Kind, Node};
+use super::drawing::{DEPTH, Kind, Node, leave_out_pictures};
 use super::model::{LayoutCode, MOST_CODE};
 use super::palette::Colour;
 use super::xaml::{self, Defaults};
@@ -28,26 +28,14 @@ pub fn pictures(node: &Node) -> Vec<String> {
 }
 
 fn collect_pictures(node: &Node, found: &mut Vec<String>) {
-    if let Kind::Image { path } = &node.kind {
+    if let Kind::Image { path } = &node.kind
+        && !path.is_empty()
+    {
         found.push(path.clone());
     }
     for child in &node.children {
         collect_pictures(child, found);
     }
-}
-
-fn leave_out_pictures(node: &mut Node, known: &[String]) -> bool {
-    let mut left_out = false;
-    if let Kind::Image { path } = &node.kind
-        && !known.contains(path)
-    {
-        node.kind = Kind::Layer;
-        left_out = true;
-    }
-    for child in &mut node.children {
-        left_out |= leave_out_pictures(child, known);
-    }
-    left_out
 }
 
 fn from_the_declaration(code: &str) -> &str {
@@ -59,10 +47,46 @@ fn from_the_declaration(code: &str) -> &str {
     }
 }
 
+fn left_open(code: &str) -> Vec<&str> {
+    let mut open = Vec::new();
+    let mut rest = code;
+    while let Some(start) = rest.find('<') {
+        rest = &rest[start..];
+        let aside = [("<!--", "-->"), ("<![CDATA[", "]]>"), ("<?", "?>")]
+            .into_iter()
+            .find(|(begin, _)| rest.starts_with(begin));
+        if let Some((_, end)) = aside {
+            let Some(at) = rest.find(end) else { break };
+            rest = &rest[at + end.len()..];
+            continue;
+        }
+        let tag = opening_tag(rest);
+        rest = &rest[tag.len()..];
+        if tag.starts_with("</") {
+            open.pop();
+        } else if !tag.ends_with("/>") {
+            let name = tag[1..].trim_end_matches('>');
+            open.push(name.split_ascii_whitespace().next().unwrap_or(name));
+        }
+    }
+    open.reverse();
+    open
+}
+
 fn within_a_control(code: &str) -> Result<Option<String>, String> {
     let document = roxmltree::Document::parse(code).map_err(|error| {
+        if matches!(error, roxmltree::Error::UnclosedRootNode) {
+            let line = code.split('\n').count();
+            let last = code.rsplit('\n').next().unwrap_or("").chars().count() + 1;
+            // i18n: XAML code that stops too early: {0} and {1} are the line and the place in
+            // i18n: the line where it ends, {2} is one or more names of elements, such as "Border"
+            return trf(
+                "The code ends at line {0}, character {1}, but these elements are not closed: {2}.",
+                &[&line, &last, &left_open(code).join(", ")],
+            );
+        }
         let at = error.pos();
-        // i18n: {0} and {1} are the line and the place in the line where layout code cannot be read
+        // i18n: {0} and {1} are the line and the place in the line where XAML code cannot be read
         trf(
             "The code cannot be read at line {0}, character {1}.",
             &[&at.row, &at.col],
@@ -289,8 +313,25 @@ pub fn examples() -> Vec<(String, &'static str)> {
 "##
             ),
         ),
-        // i18n: an example of layout code that draws nothing yet
+        // i18n: an example of XAML code that draws nothing yet
         (tr("Empty"), control!("  <Grid>\n  </Grid>\n")),
+        (
+            // i18n: an example of XAML code that shows the date and the time of day
+            tr("Date + Time"),
+            control!(
+                r##"  <Border Background="#FF16202B" CornerRadius="8" Padding="12">
+    <StackPanel VerticalAlignment="Center">
+      <TextBlock Text="{Binding Path=TimeNow, StringFormat='T'}"
+                 FontSize="32" Foreground="#FFFFFFFF" HorizontalAlignment="Center" />
+      <TextBlock Text="{Binding Path=TimeNow, StringFormat='D'}"
+                 FontSize="14" Foreground="#FF9FB3C8" HorizontalAlignment="Center" />
+      <TextBlock Text="{Binding Path=TimeUtcNow, StringFormat='{}{0:HH:mm} UTC'}"
+                 FontSize="14" Foreground="#FF7FD1C2" Margin="0,8,0,0" HorizontalAlignment="Center" />
+    </StackPanel>
+  </Border>
+"##
+            ),
+        ),
         (
             tr("Name and Value"),
             control!(
@@ -404,59 +445,93 @@ pub fn examples() -> Vec<(String, &'static str)> {
     ]
 }
 
-pub const SHAPES: i32 = 6;
+pub const GROUPS: [i32; 2] = [6, 12];
 
-pub fn pieces() -> Vec<(String, &'static str)> {
+pub struct Piece {
+    pub element: &'static str,
+    pub words: String,
+    pub code: &'static str,
+}
+
+pub fn pieces() -> Vec<Piece> {
+    let piece = |element, words, code| Piece {
+        element,
+        words,
+        code,
+    };
     vec![
-        (
+        piece(
+            "<TextBlock/>",
             tr("Text"),
             "<TextBlock Text=\"Coldplate\" FontSize=\"16\" Foreground=\"#FFFFFFFF\" />",
         ),
-        (
+        piece(
+            "<PackIcon/>",
             tr("Icon"),
             "<PackIcon Kind=\"Fan\" Width=\"32\" Height=\"32\" Foreground=\"#FFFFFFFF\" />",
         ),
-        (
+        piece(
+            "<Rectangle/>",
             tr("Rectangle"),
             "<Rectangle Width=\"80\" Height=\"40\" Fill=\"#FF1F6F78\" />",
         ),
-        (
+        piece(
+            "<Ellipse/>",
             tr("Circle"),
             "<Ellipse Width=\"40\" Height=\"40\" Fill=\"#FF8A3F5D\" />",
         ),
-        (
+        piece(
+            "<Line/>",
             tr("Line"),
-            "<Polyline Points=\"0,5 80,5\" Stroke=\"#FFE0A84B\" StrokeThickness=\"3\" />",
+            "<Line X1=\"0\" Y1=\"5\" X2=\"80\" Y2=\"5\" Stroke=\"#FFE0A84B\" StrokeThickness=\"3\" />",
         ),
-        (
-            // i18n: a button that inserts layout code for a line with corners
+        piece(
+            "<Polyline/>",
+            // i18n: a button that inserts XAML code for a line with corners
             tr("Polyline"),
             "<Polyline Points=\"0,30 40,5 80,30\" Stroke=\"#FFE0A84B\" StrokeThickness=\"3\" />",
         ),
-        (
-            // i18n: a button that inserts layout code for rows and columns
+        piece(
+            "<Grid/>",
+            // i18n: a button that inserts XAML code for rows and columns
             tr("Rows and Columns"),
             "<Grid>\n  <Grid.RowDefinitions>\n    <RowDefinition Height=\"Auto\" />\n    <RowDefinition Height=\"*\" />\n  </Grid.RowDefinitions>\n  <Grid.ColumnDefinitions>\n    <ColumnDefinition Width=\"*\" />\n    <ColumnDefinition Width=\"*\" />\n  </Grid.ColumnDefinitions>\n</Grid>",
         ),
-        (
+        piece(
+            "<Border/>",
             tr("Border"),
             "<Border BorderBrush=\"#FFE0A84B\" BorderThickness=\"2\" CornerRadius=\"6\" Padding=\"6\">\n</Border>",
         ),
-        (
-            // i18n: a button that inserts layout code for an area where every part has a fixed place
+        piece(
+            "<Canvas/>",
+            // i18n: a button that inserts XAML code for an area where every part has a fixed place
             tr("Free Area"),
             "<Canvas>\n  <Ellipse Canvas.Left=\"10\" Canvas.Top=\"10\" Width=\"20\" Height=\"20\" Fill=\"#FF7FD1C2\" />\n</Canvas>",
         ),
-        (
-            // i18n: a button that inserts layout code for parts below each other
+        piece(
+            "<StackPanel/>",
+            // i18n: a button that inserts XAML code for parts below each other
             tr("Stack"),
             "<StackPanel Orientation=\"Vertical\">\n</StackPanel>",
         ),
-        (
+        piece(
+            "<WrapPanel/>",
+            // i18n: a button that inserts XAML code for parts side by side that go on in the next line where the room ends
+            tr("Wrapping Row"),
+            "<WrapPanel Orientation=\"Horizontal\">\n</WrapPanel>",
+        ),
+        piece(
+            "DateTime",
+            tr("Date and Time"),
+            "<StackPanel>\n  <TextBlock Text=\"{Binding Path=TimeNow, StringFormat='HH:mm:ss'}\" FontSize=\"24\" Foreground=\"#FFFFFFFF\" />\n  <TextBlock Text=\"{Binding Path=TimeNow, StringFormat='dddd, d MMMM yyyy'}\" FontSize=\"14\" Foreground=\"#FFFFFFFF\" />\n</StackPanel>",
+        ),
+        piece(
+            "DataBinding",
             tr("Value"),
             "<TextBlock Text=\"{Binding ElementName=this, Path=DataContext.Value, StringFormat={}{0:F1}}\" FontSize=\"24\" Foreground=\"#FFFFFFFF\" />",
         ),
-        (
+        piece(
+            "Unit",
             tr("Unit"),
             "<TextBlock Text=\"{Binding ElementName=this, Path=DataContext.Unit}\" FontSize=\"16\" Foreground=\"#FFFFFFFF\" />",
         ),

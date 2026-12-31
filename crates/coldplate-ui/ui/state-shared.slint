@@ -224,6 +224,7 @@ export struct PageElement {
     show-range: bool,
     title-size: length,
     prims: [Prim],
+    clock: int,
     control-value: int,
     control-low: int,
     control-high: int,
@@ -262,6 +263,12 @@ export struct PropRow {
 export struct LevelRow {
     name: string,
     level: float,
+}
+
+export struct CodePiece {
+    element: string,
+    words: string,
+    starts: bool,
 }
 
 export struct PageInfo {

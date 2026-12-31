@@ -1,4 +1,4 @@
-import { AxisTick, ChartData, Prim, PageElement, Swatch, PropRow, LevelRow, PageInfo, ValueRow, LogCard, ExportCard, ItemRow, CalendarDay, LogSource, LogSourceDetail, LogLine, ChartMark, BlockRow, WireRow, BlockKindRow, UnitRow, ControlCard, DeedTile, RuleCard, HotkeyCard, EventLogRow, ProfileRow, SpeedDisplay } from "state-shared.slint";
+import { AxisTick, ChartData, Prim, PageElement, CodePiece, Swatch, PropRow, LevelRow, PageInfo, ValueRow, LogCard, ExportCard, ItemRow, CalendarDay, LogSource, LogSourceDetail, LogLine, ChartMark, BlockRow, WireRow, BlockKindRow, UnitRow, ControlCard, DeedTile, RuleCard, HotkeyCard, EventLogRow, ProfileRow, SpeedDisplay } from "state-shared.slint";
 
 export global Pages {
     in property <[PageInfo]> pages;
@@ -31,8 +31,8 @@ export global Pages {
     in-out property <string> code-answer;
     in property <bool> code-faulty;
     in property <[string]> code-examples;
-    in property <[string]> code-pieces;
-    in property <int> code-shapes;
+    in property <[CodePiece]> code-pieces;
+    in-out property <bool> code-told;
     callback edit-code(text: string);
     callback undo-code() -> int;
     callback redo-code() -> int;
@@ -82,6 +82,11 @@ export global Pages {
     in property <int> blink-beats;
     in property <int> turn-beats;
     in property <int> glide-beats;
+    in property <int> second-beats;
+    in property <int> minute-beats;
+    pure callback clock-words(words: string, seconds: bool, beats: int) -> string;
+    clock-words(words, seconds, beats) => { words }
+    callback clock-ticked(seconds: bool);
     pure callback blink-opacity(beats: int) -> float;
     blink-opacity(beats) => { 1 }
     pure callback turn-degrees(beats: int) -> float;
