@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use coldplate_device::aquaero::{Aquaero, Error, status_interface, unique_status};
 use coldplate_device::hidraw;
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_ipc::{AquaeroStatus, HostSensorInfo};
+use coldplate_ipc::{AquaeroStatus, Event, HostSensorInfo};
 use coldplate_proto::aquaero::{
     AMPLIFIER_COUNT, AQUABUS_SENSOR_COUNT, FAN_COUNT, FLOW_COUNT, PUMP_COUNT, Readings,
     SOFTWARE_SENSOR_COUNT, Status, TEMPERATURE_COUNT, USB_PRODUCT_ID, USB_VENDOR_ID,
@@ -384,6 +384,8 @@ pub struct Watch {
     listed: BTreeSet<String>,
     listed_since: Option<Instant>,
     unsaved: Vec<String>,
+    listed_changes: BTreeSet<(u64, u32)>,
+    saved: Vec<(u64, Event)>,
 }
 
 fn reachable(found: &hidraw::Found) -> bool {
@@ -569,6 +571,28 @@ impl Shown {
     }
 }
 
+/// Tells each window that waits for the save how it ended, and returns what went wrong.
+fn tell(
+    serial: &str,
+    reader: &mut Followed,
+    saved: &mut Vec<(u64, Event)>,
+    result: Result<(), String>,
+) -> Option<String> {
+    saved.extend(reader.saver.told().into_iter().map(|(client, query)| {
+        let serial = serial.to_owned();
+        let result = result.clone();
+        (
+            client,
+            Event::DeviceSaved {
+                serial,
+                query,
+                result,
+            },
+        )
+    }));
+    result.err()
+}
+
 impl Watch {
     pub fn look(
         &mut self,
@@ -657,11 +681,11 @@ impl Watch {
         for (serial, reader) in &mut self.followed {
             let (added, problem) = reader.check(now);
             grown |= added;
-            let unsaved =
-                reader
-                    .saver
-                    .poll(&reader.found, &reader.latest, self.remembered.as_deref());
-            for problem in problem.into_iter().chain(unsaved) {
+            let saved = reader
+                .saver
+                .poll(&reader.found, &reader.latest, self.remembered.as_deref())
+                .and_then(|result| tell(serial, reader, &mut self.saved, result));
+            for problem in problem.into_iter().chain(saved) {
                 problems.push(identified(serial, problem));
             }
         }
@@ -670,10 +694,10 @@ impl Watch {
 
     fn save_now(&mut self) {
         for (serial, reader) in &mut self.followed {
-            let problem =
-                reader
-                    .saver
-                    .save_now(&reader.found, &reader.latest, self.remembered.as_deref());
+            let problem = reader
+                .saver
+                .save_now(&reader.found, &reader.latest, self.remembered.as_deref())
+                .and_then(|result| tell(serial, reader, &mut self.saved, result));
             self.unsaved
                 .extend(problem.map(|problem| identified(serial, problem)));
         }
@@ -738,6 +762,11 @@ impl Watch {
 
     pub(crate) fn left(&mut self, client: u64) {
         self.settings.left(client);
+        self.listed_changes.retain(|(id, _)| *id != client);
+        self.saved.retain(|(id, _)| *id != client);
+        for reader in self.followed.values_mut() {
+            reader.saver.left(client);
+        }
     }
 
     #[must_use]
@@ -900,13 +929,29 @@ mod tests {
         report[1..3].copy_from_slice(&coldplate_proto::aquaero::STRUCTURE_VERSION.to_be_bytes());
         let settings = coldplate_proto::aquaero::Settings::from_report(&report).unwrap();
         let kept = watch.followed[serial].saver.kept.clone();
-        *kept.hold() = Some(saves::Unsaved::new(settings, status, Arc::default()));
+        *kept.hold() = Some(saves::Unsaved::new(
+            settings,
+            status,
+            Arc::default(),
+            edits::Step::default(),
+        ));
 
         watch.stop();
         assert!(kept.hold().is_some());
         assert!(lock(&watch.followed[serial].latest).is_some());
+        watch.followed.get_mut(serial).unwrap().saver.tell(1, 7);
         assert_eq!(watch.finish().len(), 1);
-        assert!(kept.hold().is_none());
+        assert!(matches!(
+            &watch.last_answers()[..],
+            [(
+                1,
+                Event::DeviceSaved {
+                    query: 7,
+                    result: Err(_),
+                    ..
+                }
+            )]
+        ));
         assert!(watch.finish().is_empty());
     }
 

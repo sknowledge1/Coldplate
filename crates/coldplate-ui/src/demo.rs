@@ -964,6 +964,8 @@ fn aquaero_setup(
         previous_source: None,
         virtual_sources: None,
         amplifier_sources: None,
+        report: None,
+        previous_report: None,
         revision: None,
     }
 }

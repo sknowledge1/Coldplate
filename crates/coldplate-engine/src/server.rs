@@ -1098,6 +1098,9 @@ impl Service {
         for problem in self.aquaero.finish() {
             self.session.note(&problem);
         }
+        for (client, event) in self.aquaero.last_answers() {
+            self.hub.reply(client, &[event]);
+        }
         self.storage_updates();
         self.hub.broadcast(&exported);
         self.hub.web.bye();
