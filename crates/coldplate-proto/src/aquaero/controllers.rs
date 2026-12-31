@@ -204,7 +204,7 @@ impl Settings {
                 _ => None,
             },
         )?;
-        if !model.takes_source(source) {
+        if !model.may_follow(source) {
             return Err(SettingsError::TargetSource);
         }
         let range = TARGET_MIN..=TARGET_MAX;
@@ -361,7 +361,7 @@ pub struct Curve {
 
 impl Curve {
     pub fn check_source(&self, model: Model) -> Result<(), SettingsError> {
-        if !model.takes_source(self.source) {
+        if !model.may_follow(self.source) {
             return Err(SettingsError::CurveSource);
         }
         Ok(())
@@ -548,10 +548,10 @@ pub fn shared_controllers(controls: &[OutputControl]) -> Vec<Vec<usize>> {
 
 #[cfg(test)]
 mod tests {
-
     use super::super::tests::fan_preset_report;
     use super::super::{
-        Group, MODE_POWER, MODE_PWM, MODE_SPEED, Model, OUTPUT_COUNT, Settings, SettingsError,
+        Group, MODE_POWER, MODE_PWM, MODE_SPEED, Model, NO_SOURCE, OUTPUT_COUNT, Settings,
+        SettingsError,
     };
 
     #[test]
@@ -775,7 +775,7 @@ mod tests {
                 Err(SettingsError::TargetValue)
             );
         }
-        for source in [0x0Cu16, 0x0F, 0x1A, 0x1B, 0x1C, 0x7FFF, 0xFFFF] {
+        for source in [0x0Cu16, 0x0F, 0x1A, 0x1B, 0x1C, 0x7FFF] {
             let mut altered = bytes.clone();
             altered[0x59C..0x59E].copy_from_slice(&source.to_be_bytes());
             let settings = Settings::from_report(&altered).unwrap();
@@ -812,8 +812,8 @@ mod tests {
     fn targets_and_points_on_every_confirmed_source_write_what_a_local_input_writes() {
         let model = Model::Aquaero6;
         let accepted = (0x00u16..=0x0B).chain(0x10..=0x19).chain(0x2C..=0x2F);
-        for source in accepted {
-            assert!(model.takes_source(source));
+        for source in accepted.chain([NO_SOURCE]) {
+            assert_eq!(model.takes_source(source), source != NO_SOURCE);
             let mut bytes = fan_target_report();
             bytes[0x59C..0x59E].copy_from_slice(&source.to_be_bytes());
             let before = Settings::from_report(&bytes).unwrap();
@@ -841,7 +841,7 @@ mod tests {
         }
         for source in (0x0Cu16..=0x0F)
             .chain(0x1A..=0x1B)
-            .chain([0x1C, 0x2B, 0x30, 0x7FFF, 0xFFFF])
+            .chain([0x1C, 0x2B, 0x30, 0x7FFF])
         {
             assert!(!model.takes_source(source));
             let mut bytes = fan_target_report();
@@ -1571,7 +1571,6 @@ mod tests {
             (0x24E, 10_001),
             (0x61C, 0x0F),
             (0x61C, 0x1A),
-            (0x61C, 0xFFFF),
             (0x61E, 0x7FFF),
             (0x61E, 10_001),
             (0x61E, 0xFFFF),
