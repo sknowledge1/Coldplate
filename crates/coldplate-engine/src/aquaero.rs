@@ -370,7 +370,8 @@ impl Followed {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Shown {
     primary: Option<String>,
-    devices: BTreeMap<String, (State, Option<Status>)>,
+    /// With the status and the profile, counted from 0, of each that reports.
+    devices: BTreeMap<String, (State, Option<(Status, u8)>)>,
     off: bool,
 }
 
@@ -482,11 +483,11 @@ impl Followed {
         (grown, problem.map(|problem| State::Failed(problem).text()))
     }
 
-    fn state(&self) -> (State, Option<Status>) {
+    fn state(&self) -> (State, Option<(Status, u8)>) {
         let status = lock(&self.latest)
             .as_ref()
             .filter(|r| r.fresh())
-            .map(|r| r.readings.status);
+            .map(|r| (r.readings.status, r.readings.profile));
         let state = match (status, &self.failing) {
             (Some(_), _) => State::Reading,
             (_, Some(problem)) => State::Failed(problem.clone()),
@@ -545,7 +546,12 @@ impl Shown {
     }
 
     fn live(&self, serial: &str) -> Option<AquaeroStatus> {
-        self.devices.get(serial)?.1.map(Into::into)
+        self.devices.get(serial)?.1.map(|(status, _)| status.into())
+    }
+
+    /// The active profile, counted from 1.
+    pub(crate) fn profile(&self, serial: &str) -> Option<u8> {
+        self.devices.get(serial)?.1?.1.checked_add(1)
     }
 
     pub(crate) fn status(&self, serial: &str) -> Option<AquaeroStatus> {

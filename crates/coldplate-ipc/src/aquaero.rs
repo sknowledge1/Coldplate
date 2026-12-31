@@ -101,6 +101,9 @@ pub struct Snapshot {
     pub report: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_report: Option<String>,
+    /// The active profile, counted from 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<u8>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -220,6 +223,7 @@ impl Snapshot {
             amplifier_sources: None,
             report: Some(hex::encode(settings.as_report())),
             previous_report: None,
+            profile: None,
         })
     }
 

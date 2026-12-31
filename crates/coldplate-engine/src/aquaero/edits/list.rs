@@ -1,5 +1,5 @@
-use std::fs;
 use std::path::Path;
+use std::{fs, io};
 
 use coldplate_device::aquaero::Aquaero;
 use coldplate_ipc::SettingChange;
@@ -27,27 +27,43 @@ impl Step {
     }
 }
 
+/// Every kept pair, the ones of the list first.
+const KINDS: [(&str, &str); 10] = [
+    (CHANGES.pending, CHANGES.confirmed),
+    (MODES.pending, MODES.confirmed),
+    (ASSIGNMENTS.pending, ASSIGNMENTS.confirmed),
+    (CONTROLLERS.pending, CONTROLLERS.confirmed),
+    (PRESETS.pending, PRESETS.confirmed),
+    (TARGETS.pending, TARGETS.confirmed),
+    (POINTS.pending, POINTS.confirmed),
+    (SOFTWARE.pending, SOFTWARE.confirmed),
+    (STARTS.pending, STARTS.confirmed),
+    (SOURCES.pending, SOURCES.confirmed),
+];
+
+/// Ends every undo before a profile is loaded: they belong to the settings it replaces.
+pub(in crate::aquaero) fn forget_changes(dir: &Path) -> io::Result<()> {
+    for file in KINDS.into_iter().flat_map(<[_; 2]>::from) {
+        match fs::remove_file(dir.join(file)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
+    }
+    match fs::File::open(dir) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        folder => folder?.sync_all(),
+    }
+}
+
 /// The settings one undo brings back: those before the latest change, also of an older window.
 pub(in crate::aquaero) fn previous_settings(
     dir: &Path,
     current: &Settings,
     status: Status,
 ) -> Option<Settings> {
-    let kinds = [
-        (CHANGES.pending, CHANGES.confirmed),
-        (MODES.pending, MODES.confirmed),
-        (ASSIGNMENTS.pending, ASSIGNMENTS.confirmed),
-        (CONTROLLERS.pending, CONTROLLERS.confirmed),
-        (PRESETS.pending, PRESETS.confirmed),
-        (TARGETS.pending, TARGETS.confirmed),
-        (POINTS.pending, POINTS.confirmed),
-        (SOFTWARE.pending, SOFTWARE.confirmed),
-        (STARTS.pending, STARTS.confirmed),
-        (SOURCES.pending, SOURCES.confirmed),
-    ];
-    kinds
+    KINDS
         .into_iter()
-        .flat_map(|(pending, confirmed)| [pending, confirmed])
+        .flat_map(<[_; 2]>::from)
         .filter_map(|file| {
             let path = dir.join(file);
             let pair = load(&path, 2 * SETTINGS_REPORT_LEN).ok()?;
@@ -323,6 +339,30 @@ mod tests {
         let undo = back(&bench.now, &first);
         assert_eq!(undo, list(&[("preset1.power", 0), ("keys.disabled", 0)]));
         assert_eq!(bench.plan(&undo).unwrap().after, first);
+    }
+
+    #[test]
+    fn a_profile_load_ends_every_undo_and_keeps_the_first_settings_ever_seen() {
+        let mut bench = Bench::new(6000);
+        forget_changes(&bench.dir()).unwrap();
+        let (status, dir, first) = (bench.status, bench.dir(), bench.now.clone());
+        bench.write(&list(&[("preset1.power", 5000)]));
+        for kind in [&MODES.pending, &MODES.confirmed, &CHANGES.pending] {
+            fs::copy(dir.join("change.bin"), dir.join(kind)).unwrap();
+        }
+        assert_eq!(bench.previous(), Some(first.clone()));
+        forget_changes(&dir).unwrap();
+        assert!(bench.previous().is_none());
+        assert!(MODES.previous(&dir, &bench.now, status).is_none());
+        let left: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|f| f.unwrap().file_name())
+            .collect();
+        assert_eq!(left, ["original.bin"]);
+        assert_eq!(
+            fs::read(dir.join("original.bin")).unwrap(),
+            first.as_report()
+        );
     }
 
     #[test]

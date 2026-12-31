@@ -66,11 +66,12 @@ size of `0x0C`.
 
 | Offset | Field |
 |---|---|
-| `0x01` | Clock, four bytes, seconds since 2009-01-01 (P). #144 read 2014-01-05 00:00:06 at zero uptime and, hours later without restart, 2026-12-06 15:26:59, shortly before posting. Likely set by the [clock command](#report-0x06-commands). |
+| `0x01` | Clock, four bytes, seconds since 2009-01-01 (P). #144 read 2014-01-05 00:00:06 at zero uptime, hours later 2026-12-06 15:26:59, shortly before posting. |
 | `0x05/0B` | Structure (1200 on 2007–2104), firmware (K/P/H) |
 | `0x0D/0F` | Bootloader, hardware (H/P). Hardware 5600 is a 5, 6000 a 6. H#68 pairs them with bootloaders 102/200, but #13 read 6000 with 102, #144 6000 with 200. |
 | `0x11/15` | Four bytes each, likely uptime and total uptime in seconds (H/P). In #13/#144 the first tracked elapsed time (2223, 2354, 14224 in #144), the second rose in step to 92099221 (≈2.9 years). |
 | `0x24` | Possibly a four-byte clock adjustment. In #144 it went from 0 to 407676589. All three reads satisfied clock = uptime + adjustment + 158112006. |
+| `0x38` | Active profile from 0 (V, 2104) |
 
 ### Sensors and outputs
 
@@ -169,7 +170,7 @@ matched PID 1 and curve 2.
 - `0x7C/7D/7E` are red, green and blue of LED controller 1 (V). Its source is at
   `0x72C`, mode byte at `0x732`, 0 follows the source.
 - `FFFF` is none, reportedly 100%. H#91 writes it for `pwm_enable` 0. #144
-  output 4 ran at 100% with a warning in the Windows software.
+  output 4 ran at 100%.
 - **Source k** is the status word at `0x65 + 2k`. Local, expansion, software and
   virtual sensors start at `0x00/08/10/18` (P, structure 1013). #144
   confirmed `0x10/15` as software 1/6, `0x18/19` as virtual 1/2 and the path
@@ -221,37 +222,35 @@ power loss.
 - [#144 capture](https://github.com/sknowledge1/Coldplate/issues/144#issuecomment-7479332010):
   the Windows software reportedly rewrote settings at startup, changing only the
   timestamp. Six preset 3 changes altered only preset and timestamp, step 2
-  followed about 4.1 s later.
+  after about 4.1 s.
 - Step 2: descriptors list `0x06` only as output. The Windows software used
   SET_REPORT `wValue 0x0206` for it and the clock, K/H send it as feature.
 - [open-aqua PR 28](https://github.com/lamba92/open-aqua/pull/28) (`d787af86d9`)
   reports one hardware test of preset base `0x55C`, IDs from `0x5C` and the
-  assignment word. The original report was
-  restored byte for byte. Step 2 as feature gave no error, effect unknown. Model,
-  firmware and persistence are not given.
+  assignment word. The report was
+  restored. Step 2 as feature gave no error. Effect, model, firmware and persistence
+  are not given.
 - **One fan's curve, a source, a point and Start are one word each.** The Windows
   software on a simulated 6 (2104) changed only that and the timestamp, step 2
   after 4 s: fan 5 `0x26C` `0059`/`005A`, fan 3 `0x244` `0040`/`005A`, curve
   sources `0x660/6A4` among `FFFF`, `0012`, `0014`, `0015` and `0018`, point
   `0x71A`, Start `0x6A6/6EA`. It edits curves without source or fan and offered
   only sources with a value.
-- C (issue #3), 5 LT on 2104: PWM/DC worked, the Windows software showed preset
-  controllers, settings persisted after quitting. Cutting standby power lost
-  virtual sensors.
+- C (issue #3), 5 LT on 2104: PWM/DC worked, settings persisted after quitting.
+  Cutting standby power lost virtual sensors.
 
 ## Report `0x06` commands
 
-Coldplate sends neither.
-
-- `06 00 (0x63 + n) 00 00 hi lo`: pyaquaero holds fan 1–12 at percent ×100,
-  `FF FF` releases it. Speed-regulated response and persistence after restart or
-  power loss unknown. In #144 (2104) a request for 50% had no effect at about 2
-  and 10 s: fan 4 (DC, `FFFF`) stayed at 100%, 12.05 V, fan 3 (PWM, PID `0x40`) at
-  100%, 1480 rpm. Settings unchanged. The Windows software has a switch that lets
-  other programs set outputs, byte `0xA4D`: `AA` on, `FF` off, at first off (V).
-  That it explains #144 is **inferred**.
-- `06 90 88` + four-byte seconds since 2009-01-01 sets the clock (P), seen
-  matching capture time in #144.
+- Profile n: `06 00 03 00 00 00 (n-1)` saves, `06 00 04 00 00 00 (n-1)` loads, 0.5 s
+  after step 2 (V, meanings inferred). Coldplate sends both to a 6. **Never tried
+  on a real one.**
+- Not sent: `06 00 (0x63 + n) 00 00 hi lo`: pyaquaero holds fan 1–12 at percent ×100,
+  `FF FF` releases it. Persistence unknown. In #144 (2104) 50% had no effect
+  within 10 s: fan 4 (DC, `FFFF`) stayed at 100%, 12.05 V, fan 3 (PWM, PID `0x40`) at
+  100%, 1480 rpm. Settings unchanged. Byte `0xA4D` lets other programs set outputs:
+  `AA` on, `FF` off, at first off (V). That it explains #144 is **inferred**.
+- `06 90 88` + four-byte seconds since 2009-01-01 UTC (V) sets the clock (P), matching
+  #144's capture time. Coldplate sends it on request.
 
 ## Report `0x07`: software sensors
 
@@ -265,9 +264,8 @@ and 6 went to their 50 °C fallback, and outputs that read them changed.
 
 Coldplate sends the same way, except while it changes settings on that unit or
 when all eight are missing. It needs a status at most 10 s old, structure 1200,
-hardware 5600/6000 and a 17-byte `0x07` in the descriptor. It warns if status
-`0x85` shows no sent value within 5 s, but goes on. After a failure it retries
-after 5 s.
+hardware 5600/6000 and a 17-byte `0x07` in the descriptor. It only warns if status
+`0x85` shows no sent value within 5 s. After a failure it retries after 5 s.
 
 **Safe mode, sleep, ending the service, turning off the last source or aquaero
 readings stops the reports.** The aquaero then uses its timeout and fallback.

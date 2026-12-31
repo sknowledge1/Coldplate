@@ -56,7 +56,10 @@ impl Service {
             | Request::SetAquaeroSoftware { .. }
             | Request::SetAquaeroStart { .. }
             | Request::SetAquaeroSource { .. }
-            | Request::ApplyAquaeroSettings { .. } => {
+            | Request::ApplyAquaeroSettings { .. }
+            | Request::SaveAquaeroProfile { .. }
+            | Request::LoadAquaeroProfile { .. }
+            | Request::SetAquaeroClock { .. } => {
                 let Some((connected, _)) = self.hub.link(client) else {
                     return true;
                 };

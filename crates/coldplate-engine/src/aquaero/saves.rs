@@ -43,6 +43,22 @@ impl Unsaved {
         }
     }
 
+    /// Waits until a save may follow the write.
+    fn settle(&self) {
+        thread::sleep(EARLIEST.saturating_sub(self.written.elapsed()));
+    }
+
+    /// Gives the save up, and says so to whoever waits for it.
+    fn give_up(&mut self, reason: &str) -> String {
+        // i18n: a line of the event log, after the aquaero's name; {0} is the reason
+        let told = trf(
+            "The last changes work but were not saved on the aquaero, so they may be lost when it loses power. {0}",
+            &[&reason],
+        );
+        self.failed = Some(told.clone());
+        told
+    }
+
     fn due(&self) -> bool {
         self.failed.is_none() && self.written.elapsed() >= AFTER
     }
@@ -95,19 +111,32 @@ impl Kept {
             .filter(|u| u.due() || (early && u.failed.is_none()))?;
         // Marked before it is sent: one deadline sends one save at most.
         unsaved.failed = Some(changed());
-        let result = send(unsaved).map_err(|reason| {
-            // i18n: a line of the event log, after the aquaero's name; {0} is the reason
-            trf(
-                "The last changes work but were not saved on the aquaero, so they may be lost when it loses power. {0}",
-                &[&reason],
-            )
-        });
-        match &result {
-            Ok(()) => *kept = None,
-            Err(reason) => unsaved.failed = Some(reason.clone()),
+        let result = send(unsaved).map_err(|reason| unsaved.give_up(&reason));
+        if result.is_ok() {
+            *kept = None;
         }
         Some(result)
     }
+}
+
+/// Saves the settings in use and then loads others. The save that was still to come goes out
+/// here or is given up, so none lands after the load.
+pub(super) fn save_then_load<D, T>(
+    unsaved: &mut Option<Unsaved>,
+    device: &mut D,
+    save: impl FnOnce(&mut D) -> Result<(), String>,
+    load: impl FnOnce(&mut D) -> Result<T, String>,
+) -> Result<T, String> {
+    if let Some(unsaved) = unsaved {
+        unsaved.settle();
+    }
+    save(device).map_err(|reason| match unsaved {
+        Some(unsaved) => unsaved.give_up(&reason),
+        None => reason,
+    })?;
+    *unsaved = None;
+    thread::sleep(EARLIEST);
+    load(device)
 }
 
 /// `None` when nothing was due.
@@ -206,7 +235,7 @@ fn send(
     };
     check()?;
     let mut device = open(found.node.as_ref().ok_or_else(changed)?, true)?;
-    thread::sleep(EARLIEST.saturating_sub(unsaved.written.elapsed()));
+    unsaved.settle();
     #[expect(
         clippy::disallowed_methods,
         reason = "the save that follows the last write to an aquaero"
@@ -285,6 +314,46 @@ mod tests {
         assert_eq!(kept.ended(), None);
         assert_eq!(kept.save(false, |_| Ok(())), Some(Ok(())));
         assert_eq!(kept.ended(), Some(Ok(())));
+    }
+
+    #[test]
+    fn no_save_lands_after_a_profile_load() {
+        let save = |sent: &mut Vec<_>| {
+            sent.push("save");
+            Ok(())
+        };
+        let load = |sent: &mut Vec<_>| {
+            sent.push("load");
+            Ok(())
+        };
+        for waiting in [true, false] {
+            let kept = if waiting {
+                kept(AFTER)
+            } else {
+                Kept::default()
+            };
+            let mut sent = Vec::new();
+            let loaded = thread::scope(|scope| {
+                let mut write = kept.hold();
+                let due = scope.spawn(|| kept.save(true, |_| panic!("a second save")));
+                let loaded = save_then_load(&mut write, &mut sent, save, load);
+                drop(write);
+                assert_eq!(due.join().unwrap(), None);
+                loaded
+            });
+            assert_eq!(loaded, Ok(()));
+            assert_eq!(sent, ["save", "load"]);
+            assert_eq!(kept.ended(), Some(Ok(())));
+        }
+
+        let kept = kept(AFTER);
+        let mut sent = Vec::new();
+        let refused = |_: &mut Vec<_>| Err("changed at the device".to_owned());
+        let told = save_then_load(&mut kept.hold(), &mut sent, refused, load).unwrap_err();
+        assert!(told.ends_with("changed at the device"), "{told}");
+        assert!(sent.is_empty());
+        assert_eq!(kept.ended(), Some(Err(told)));
+        assert_eq!(kept.save(true, |_| panic!("a late save")), None);
     }
 
     #[test]
