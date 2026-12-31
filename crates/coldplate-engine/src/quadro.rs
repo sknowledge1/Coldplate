@@ -1,8 +1,9 @@
+mod profiles;
 mod undo;
 pub(crate) mod write;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Weak};
 use std::thread::JoinHandle;
@@ -19,10 +20,14 @@ use coldplate_proto::quadro::{
 };
 use coldplate_proto::versions::{self, Look};
 
+use crate::profiles::ProfileStore;
 use crate::readings::{FanPart, Slot, Source, SpeedInput, serial_id};
 use crate::reviews::{NOBODY, Reviews};
 
 const STALE: Duration = Duration::from_secs(10);
+
+/// How long after its write a loaded profile may still appear in the status, which comes every second.
+const LOAD_SHOWS: Duration = Duration::from_secs(5);
 
 fn slots() -> impl Iterator<Item = Slot> {
     (0..TemperatureSensor::COUNT)
@@ -93,12 +98,40 @@ type Answer = (Report, Option<Report>);
 type Finished = (Answer, Option<String>);
 type Worker = JoinHandle<Result<Finished, String>>;
 
+/// Where the copies for the undo and the stored profiles are.
+#[derive(Clone, Debug)]
+pub(crate) struct Folders {
+    pub undo: PathBuf,
+    pub profiles: PathBuf,
+}
+
+impl Folders {
+    fn profiles_of(&self, serial: &str) -> ProfileStore {
+        // An OCTO may have the same serial number.
+        ProfileStore::new(&self.profiles, &format!("quadro-{serial}"))
+    }
+}
+
 impl Report {
     fn bytes(&self) -> &[u8] {
         match self {
             Self::Settings(s) => s.as_report(),
             Self::Names(n) => n.as_report(),
         }
+    }
+
+    fn profile(&self) -> Option<u8> {
+        match self {
+            Self::Settings(settings) => settings.profile(),
+            Self::Names(_) => None,
+        }
+    }
+
+    /// The profile that a change to these settings loads.
+    fn loads(&self, after: &Self) -> Option<u8> {
+        after
+            .profile()
+            .filter(|_| self.profile() != after.profile())
     }
 
     fn part(&self) -> Part {
@@ -115,7 +148,12 @@ impl Report {
         }
     }
 
-    fn edit(&self, request: &Request, previous: Option<&Self>) -> Result<Self, String> {
+    fn edit(
+        &self,
+        request: &Request,
+        previous: Option<&Self>,
+        folders: &Folders,
+    ) -> Result<Self, String> {
         let previous = match previous {
             Some(Self::Settings(s)) => Some(s),
             _ => None,
@@ -137,6 +175,12 @@ impl Report {
                 previous,
             )
             .map(Self::Settings),
+            (
+                Self::Settings(_),
+                Request::SwitchQuadroProfile {
+                    serial, profile, ..
+                },
+            ) => profiles::load(&folders.profiles_of(serial), *profile).map(Self::Settings),
             (Self::Names(n), Request::ApplyQuadroNames { changes, .. }) => {
                 coldplate_ipc::quadro::renamed(n, changes).map(Self::Names)
             }
@@ -205,6 +249,10 @@ struct Reader {
     problem: String,
     listed: bool,
     reviews: Reviews<Answer, Kind>,
+    /// The profiles that loads have written, in order. The status may report each soon.
+    loaded: Vec<u8>,
+    /// Until when, once the write has ended.
+    loaded_until: Option<Instant>,
 }
 
 impl Reader {
@@ -220,6 +268,8 @@ impl Reader {
             problem: tr("Waiting for the first QUADRO status report."),
             listed: false,
             reviews: Reviews::default(),
+            loaded: Vec::new(),
+            loaded_until: None,
         }
     }
 
@@ -227,6 +277,42 @@ impl Reader {
         self.feed = None;
         self.feed_problem.clear();
         self.reviews = Reviews::default();
+        self.loaded.clear();
+    }
+
+    fn still(&mut self, status: &Status, now: Instant) -> bool {
+        if self.loaded_until.is_some_and(|until| now > until) {
+            self.loaded.clear();
+        }
+        let Some(old) = &self.status else {
+            return true;
+        };
+        if old.same_session(status) {
+            return true;
+        }
+        let seen = |number: &u8| Some(*number) == status.profile;
+        let Some(at) = self.loaded.iter().position(seen) else {
+            return false;
+        };
+        if old.same_start(status) {
+            self.loaded.drain(..=at);
+            return true;
+        }
+        false
+    }
+
+    fn loads(&mut self, profile: Option<u8>) {
+        if profile.is_some() {
+            self.loaded.extend(profile);
+            self.loaded_until = None;
+        }
+    }
+
+    /// The write has ended with this profile, or failed.
+    fn loads_ended(&mut self, profile: Option<u8>, now: Instant) {
+        self.loaded.retain(|loaded| Some(*loaded) == profile);
+        self.loaded.truncate(1);
+        self.loaded_until = Some(now + LOAD_SHOWS);
     }
 
     fn target(&self) -> Option<Target> {
@@ -318,12 +404,7 @@ impl Reader {
                     "The serial numbers in the QUADRO status report and on USB differ.",
                 ));
             }
-            if self
-                .status
-                .as_ref()
-                .is_some_and(|old| !old.same_session(&status))
-                || now.saturating_duration_since(self.last) > STALE
-            {
+            if !self.still(&status, now) || now.saturating_duration_since(self.last) > STALE {
                 self.invalidate();
             }
             self.last = now;
@@ -351,8 +432,8 @@ struct Writing {
     told: Option<u32>,
     /// The changes that read back, but whose client does not know yet.
     untold: Vec<u32>,
-    /// The changes that do not read back yet.
-    asked: VecDeque<u32>,
+    /// The changes that do not read back yet, for each write.
+    asked: VecDeque<Vec<u32>>,
 }
 
 struct Late {
@@ -374,7 +455,8 @@ struct Job {
     clients: BTreeMap<u64, u32>,
     /// What can only start once this job has ended.
     late: Vec<Late>,
-    undo: (PathBuf, Target),
+    folders: Folders,
+    target: Target,
 }
 
 impl Job {
@@ -383,7 +465,7 @@ impl Job {
         if let Some(writing) = &mut self.writing {
             let written = self.written.swap(0, Ordering::Relaxed);
             let read_back = writing.asked.drain(..written.min(writing.asked.len()));
-            writing.untold.extend(read_back);
+            writing.untold.extend(read_back.flatten());
             writing.told = writing.untold.last().copied().or(writing.told);
         }
     }
@@ -395,7 +477,7 @@ impl Job {
             .iter()
             .rev()
             .filter_map(|late| asked(&late.request));
-        late.filter(|asked| asked.kind == kind && asked.read.is_some())
+        late.filter(|asked| asked.kind == kind && asked.read.is_some() && !asked.keeps)
             .map(|asked| asked.query)
             .next()
             .or_else(|| {
@@ -411,13 +493,28 @@ struct Asked<'a> {
     kind: Kind,
     /// The read a change was made on.
     read: Option<u32>,
+    /// Only stores what is on the device, so the next change names the same read.
+    keeps: bool,
 }
 
 fn asked(request: &Request) -> Option<Asked<'_>> {
     let (serial, query, kind, read) = match request {
-        Request::ReadQuadroSettings { serial, query } => (serial, query, Kind::Settings, None),
+        Request::ReadQuadroSettings { serial, query }
+        | Request::ReadQuadroProfiles { serial, query } => (serial, query, Kind::Settings, None),
         Request::ReadQuadroNames { serial, query } => (serial, query, Kind::Names, None),
         Request::ApplyQuadroSettings {
+            serial,
+            query,
+            read,
+            ..
+        }
+        | Request::SwitchQuadroProfile {
+            serial,
+            query,
+            read,
+            ..
+        }
+        | Request::KeepQuadroProfile {
             serial,
             query,
             read,
@@ -436,11 +533,19 @@ fn asked(request: &Request) -> Option<Asked<'_>> {
         query: *query,
         kind,
         read,
+        keeps: matches!(request, Request::KeepQuadroProfile { .. }),
     })
 }
 
 pub(crate) fn refusal(request: &Request, problem: String) -> Option<Event> {
     let asked = asked(request)?;
+    if let Request::ReadQuadroProfiles { .. } | Request::KeepQuadroProfile { .. } = request {
+        return Some(Event::QuadroProfiles {
+            serial: asked.serial.clone(),
+            query: asked.query,
+            result: Err(problem),
+        });
+    }
     let kind = asked.kind;
     Some(kind.reply(asked.serial, asked.query, Err(problem), None))
 }
@@ -460,6 +565,8 @@ pub(crate) struct Watch {
     jobs: BTreeMap<String, Job>,
     /// Clients that left while a change of theirs had not started yet.
     left: BTreeSet<u64>,
+    /// Answers that need nothing from the device.
+    ready: Vec<(u64, Event)>,
 }
 
 impl Watch {
@@ -572,16 +679,16 @@ impl Watch {
         &mut self,
         request: &Request,
         client: u64,
-        folder: &Path,
+        folders: &Folders,
     ) -> Result<(), String> {
-        self.start(request, client, folder, None)
+        self.start(request, client, folders, None)
     }
 
     fn start(
         &mut self,
         request: &Request,
         client: u64,
-        folder: &Path,
+        folders: &Folders,
         basis: Option<Answer>,
     ) -> Result<(), String> {
         let Asked {
@@ -589,6 +696,7 @@ impl Watch {
             query,
             kind,
             read,
+            keeps,
         } = asked(request).ok_or_else(write::changed)?;
         let Some(reader) = self
             .readers
@@ -599,6 +707,36 @@ impl Watch {
         };
         let status = reader.status.as_ref().ok_or_else(write::changed)?;
         let connection = reader.reviews.connection();
+        let store = folders.profiles_of(serial);
+        let result = match request {
+            Request::ReadQuadroProfiles { .. } => Some(Ok(profiles::list(&store))),
+            Request::KeepQuadroProfile {
+                profile,
+                name: Some(name),
+                ..
+            } => Some(profiles::call(&store, *profile, name)),
+            Request::KeepQuadroProfile { profile, .. } if !self.jobs.contains_key(serial) => Some(
+                match (reader.reviews.shown(client, kind, read.unwrap_or(0))).or(basis.as_ref()) {
+                    Some((Report::Settings(settings), _)) => {
+                        profiles::keep(&store, *profile, settings)
+                    }
+                    _ => Err(write::changed()),
+                },
+            ),
+            _ => None,
+        };
+        if let Some(result) = result {
+            let serial = serial.clone();
+            self.ready.push((
+                client,
+                Event::QuadroProfiles {
+                    serial,
+                    query,
+                    result: Ok(result?),
+                },
+            ));
+            return Ok(());
+        }
         if let Some(job) = self.jobs.get_mut(serial) {
             let busy = || {
                 Err(tr(
@@ -614,16 +752,33 @@ impl Watch {
                 if writer.is_some_and(|writer| writer != client) || !known {
                     return busy();
                 }
+                let stores = |late: &Late| asked(&late.request).is_some_and(|asked| asked.keeps);
                 if let Some(writing) = &mut job.writing
                     && job.kind == kind
                     && writing.last == read
+                    && !keeps
+                    && !job.late.iter().any(stores)
                 {
                     let now = &writing.change;
-                    let next = now.then(now.after.edit(request, Some(&now.original))?);
+                    let after = now.after.edit(request, Some(&now.original), folders)?;
+                    if after == now.after && writing.further.open() {
+                        // Nothing to write. The save and the undo stay those of the change before.
+                        writing.last = query;
+                        if let Some(asked) = writing.asked.back_mut() {
+                            asked.push(query);
+                        } else {
+                            writing.untold.push(query);
+                            writing.told = Some(query);
+                        }
+                        return Ok(());
+                    }
+                    let profile = now.after.loads(&after);
+                    let next = now.then(after);
                     if writing.further.add(next.clone()) {
+                        reader.loads(profile);
                         writing.change = next;
                         writing.last = query;
-                        writing.asked.push_back(query);
+                        writing.asked.push_back(vec![query]);
                         return Ok(());
                     }
                 }
@@ -645,7 +800,8 @@ impl Watch {
             clients.insert(client, query);
             return Ok(());
         }
-        let undo = (folder.to_owned(), Target::from_status(status));
+        let target = Target::from_status(status);
+        let undo = folders.undo.clone();
         let written = Arc::<AtomicUsize>::default();
         let mut writing = None;
         let worker = if let Some(read) = read {
@@ -654,11 +810,22 @@ impl Watch {
                 .map(|(_, shown)| shown)
                 .or(basis)
                 .ok_or_else(write::changed)?;
-            let after = before.edit(request, previous.as_ref())?;
+            let after = before.edit(request, previous.as_ref(), folders)?;
+            if after == before {
+                let bytes = |report: &Report| hex::encode(report.bytes());
+                let kept = previous.as_ref().map(bytes);
+                self.ready
+                    .push((client, kind.reply(serial, query, Ok(bytes(&after)), kept)));
+                reader
+                    .reviews
+                    .remember(client, kind, query, (before, previous));
+                return Ok(());
+            }
             let found = reader.found.clone();
             let expected = status.clone();
+            let profile = before.loads(&after);
             let connection = connection.clone();
-            let folder = folder.to_owned();
+            let folder = undo;
             let written = Arc::clone(&written);
             let change = write::Change::new(before, after);
             let further = Arc::new(write::Further::new(kind == Kind::Settings));
@@ -670,10 +837,10 @@ impl Watch {
                 last: query,
                 told: None,
                 untold: Vec::new(),
-                asked: VecDeque::from([query]),
+                asked: VecDeque::from([vec![query]]),
             });
             reader.reviews.clear(&kind);
-            crate::threads::spawn("QUADRO write", move || {
+            let worker = crate::threads::spawn("QUADRO write", move || {
                 write::run(
                     found, expected, connection, folder, written, further, change,
                 )
@@ -682,9 +849,14 @@ impl Watch {
                     ((change.after, Some(change.original)), done.refused)
                 })
             })
-            .map_err(|error| crate::threads::problem(&error))?
+            .map_err(|error| crate::threads::problem(&error))?;
+            reader.loads(profile);
+            worker
         } else {
-            kind.read(reader.hid.clone().ok_or_else(write::changed)?, undo.clone())?
+            kind.read(
+                reader.hid.clone().ok_or_else(write::changed)?,
+                (undo, target.clone()),
+            )?
         };
         let clients = writing.is_none().then_some((client, query));
         self.jobs.insert(
@@ -698,7 +870,8 @@ impl Watch {
                 worker,
                 clients: clients.into_iter().collect(),
                 late: Vec::new(),
-                undo,
+                folders: folders.clone(),
+                target,
             },
         );
         Ok(())
@@ -723,6 +896,7 @@ impl Watch {
             self.left.insert(client);
             return;
         }
+        self.ready.retain(|(waiting, _)| *waiting != client);
         for reader in self.readers.values_mut() {
             reader.reviews.left(client);
         }
@@ -744,7 +918,7 @@ impl Watch {
     }
 
     pub fn settings_answers(&mut self) -> Vec<(u64, Event)> {
-        let mut answers = Vec::new();
+        let mut answers = std::mem::take(&mut self.ready);
         let mut queued = Vec::new();
         let mut late = Vec::new();
         for (serial, job) in &mut self.jobs {
@@ -775,6 +949,11 @@ impl Watch {
             } else {
                 Err(failed())
             };
+            if let Ok(((Report::Settings(settings), _), _)) = &result
+                && let Err(problem) = profiles::fill(&job.folders.profiles_of(&serial), settings)
+            {
+                eprintln!("QUADRO profiles: {problem}");
+            }
             let report = result
                 .as_ref()
                 .map(|((s, _), _)| hex::encode(s.bytes()))
@@ -786,6 +965,10 @@ impl Watch {
                 .map(|p| hex::encode(p.bytes()));
             let mut refused = Vec::new();
             if let Some(mut writing) = job.writing {
+                if let Some(reader) = &mut reader {
+                    let after = result.as_ref().ok().map(|((after, _), _)| after);
+                    reader.loads_ended(after.and_then(Report::profile), Instant::now());
+                }
                 let to = if writing.left { NOBODY } else { writing.client };
                 let problem = match &result {
                     Ok((_, problem)) => problem.clone().unwrap_or_else(write::changed),
@@ -796,13 +979,13 @@ impl Watch {
                 if reader.is_none() {
                     // The refusals below answer these too.
                     for query in writing.untold.drain(..).rev() {
-                        writing.asked.push_front(query);
+                        writing.asked.push_front(vec![query]);
                     }
                 } else if !writing.left {
                     let untold = writing.untold.iter();
                     answers.extend(untold.map(|query| (to, written(&serial, *query))));
                 }
-                refused.extend(writing.asked.into_iter().map(|query| {
+                refused.extend(writing.asked.into_iter().flatten().map(|query| {
                     let answer = job.kind.reply(&serial, query, no_report.clone(), None);
                     (to, answer)
                 }));
@@ -838,7 +1021,7 @@ impl Watch {
             }
             let same = reader.is_some();
             let waited = job.late.into_iter();
-            late.extend(waited.map(|late| (late, job.undo.0.clone(), same)));
+            late.extend(waited.map(|late| (late, job.folders.clone(), same)));
             if job.waiting.is_empty() {
                 continue;
             }
@@ -849,7 +1032,7 @@ impl Watch {
             match reader
                 .and_then(|r| r.hid.clone())
                 .ok_or_else(write::changed)
-                .and_then(|hid| kind.read(hid, job.undo.clone()))
+                .and_then(|hid| kind.read(hid, (job.folders.undo.clone(), job.target.clone())))
             {
                 Ok(worker) => queued.push((
                     serial,
@@ -862,7 +1045,8 @@ impl Watch {
                         clients: job.waiting,
                         late: Vec::new(),
                         waiting: BTreeMap::new(),
-                        undo: job.undo,
+                        folders: job.folders,
+                        target: job.target,
                     },
                 )),
                 Err(e) => {
@@ -873,13 +1057,13 @@ impl Watch {
             }
         }
         self.jobs.extend(queued);
-        for (late, folder, same) in late {
+        for (late, folders, same) in late {
             // A change was approved for the connection it was made on.
             let change = asked(&late.request).is_some_and(|asked| asked.read.is_some());
             let started = if change && !same {
                 Err(write::changed())
             } else {
-                self.start(&late.request, late.client, &folder, late.basis)
+                self.start(&late.request, late.client, &folders, late.basis)
             };
             if let Err(problem) = started
                 && let Some(answer) = refusal(&late.request, problem)
@@ -887,6 +1071,7 @@ impl Watch {
                 answers.push((late.client, answer));
             }
         }
+        answers.append(&mut self.ready);
         let left = std::mem::take(&mut self.left);
         for (client, _) in &mut answers {
             if left.contains(client) {
@@ -930,12 +1115,19 @@ impl Watch {
 mod tests {
     use std::fs::{self, File};
     use std::io::Write as _;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     use coldplate_device::hidraw::{HeldByColdplate, held_by};
     use coldplate_device::quadro::Quadro;
 
     use super::*;
+
+    fn folders(folder: &Path) -> Folders {
+        Folders {
+            undo: folder.join("undo"),
+            profiles: folder.join("profiles"),
+        }
+    }
 
     fn settings() -> Settings {
         use coldplate_proto::quadro::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
@@ -1002,7 +1194,7 @@ mod tests {
                     last: 7,
                     told: None,
                     untold: Vec::new(),
-                    asked: VecDeque::from([7]),
+                    asked: VecDeque::from([vec![7]]),
                 }),
                 written: Arc::clone(&written),
                 kind: Kind::Settings,
@@ -1011,10 +1203,8 @@ mod tests {
                 waiting: BTreeMap::new(),
                 clients: BTreeMap::new(),
                 late: Vec::new(),
-                undo: (
-                    folder.path().into(),
-                    Target::from_status(&Status::default()),
-                ),
+                folders: folders(folder.path()),
+                target: Target::from_status(&Status::default()),
             };
             watch.jobs.insert(SERIAL.to_owned(), job);
             Self {
@@ -1037,7 +1227,8 @@ mod tests {
         }
 
         fn ask(&mut self, client: u64, request: &Request) -> Result<(), String> {
-            self.watch.settings(request, client, self.folder.path())
+            self.watch
+                .settings(request, client, &folders(self.folder.path()))
         }
 
         fn write(&mut self, writes: usize) -> Vec<(u64, Event)> {
@@ -1183,6 +1374,261 @@ mod tests {
         assert_eq!(change.after, Report::Settings(preset(&settings(), 5000)));
     }
 
+    fn connected(folder: &Path) -> (Watch, String) {
+        let path = folder.join("hidraw");
+        File::create(&path).unwrap();
+        let serial = "00001-00002".to_owned();
+        let nodes = [Found {
+            product_id: USB_PRODUCT_ID,
+            name: String::new(),
+            serial: serial.clone(),
+            driver: String::new(),
+            node: Some(path),
+            hid: PathBuf::new(),
+            usb_interface: String::new(),
+        }];
+        let mut watch = Watch::default();
+        watch.look(&nodes, true);
+        let reader = watch.readers.get_mut(&serial).unwrap();
+        reader.status = Some(Status {
+            profile: Some(1),
+            firmware: 1033,
+            ..Status::default()
+        });
+        reader.last = Instant::now();
+        (watch, serial)
+    }
+
+    fn stored(answers: &[(u64, Event)]) -> Vec<coldplate_ipc::quadro::Profile> {
+        match answers {
+            [
+                (
+                    1,
+                    Event::QuadroProfiles {
+                        result: Ok(stored), ..
+                    },
+                ),
+            ] => stored.clone(),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_profile_is_stored_renamed_and_loaded_with_its_own_number() {
+        let folder = tempfile::tempdir().unwrap();
+        let folders = folders(folder.path());
+        let (mut watch, serial) = connected(folder.path());
+        let now = settings().with_profile(1).unwrap();
+        let store = folders.profiles_of(&serial);
+        profiles::fill(&store, &now).unwrap();
+        let ask = |watch: &mut Watch, request: &Request| {
+            watch.settings(request, 1, &folders)?;
+            Ok::<_, String>(watch.settings_answers())
+        };
+        let list = Request::ReadQuadroProfiles {
+            serial: serial.clone(),
+            query: 3,
+        };
+        let first = stored(&ask(&mut watch, &list).unwrap());
+        let odd = folders.profiles_of("00001-00003");
+        profiles::fill(&odd, &settings()).unwrap();
+        let odd = profiles::list(&odd);
+        assert_eq!(odd, first, "also from a device that names no profile");
+        for (number, profile) in (1..).zip(&first) {
+            let own = now.with_profile(number).unwrap();
+            assert_eq!(profile.settings, Some(hex::encode(own.as_report())));
+        }
+
+        let changed = preset(&now, 4000);
+        let seen = |watch: &mut Watch, live: &Settings| {
+            let reader = watch.readers.get_mut(&serial).unwrap();
+            let answer = (Report::Settings(live.clone()), None);
+            reader.reviews.remember(1, Kind::Settings, 7, answer);
+        };
+        seen(&mut watch, &changed);
+        let keep = |read, profile, name: Option<&str>| Request::KeepQuadroProfile {
+            serial: serial.clone(),
+            read,
+            query: 4,
+            profile,
+            name: name.map(str::to_owned),
+        };
+        assert!(ask(&mut watch, &keep(6, 2, None)).is_err());
+        assert!(ask(&mut watch, &keep(7, 5, None)).is_err());
+        let kept = stored(&ask(&mut watch, &keep(7, 2, None)).unwrap());
+        let second = changed.with_profile(2).unwrap();
+        assert_eq!(kept[1].settings, Some(hex::encode(second.as_report())));
+        assert_eq!((&kept[0], &kept[2..]), (&first[0], &first[2..]));
+        assert!(ask(&mut watch, &keep(7, 2, Some(&"x".repeat(65)))).is_err());
+        let named = stored(&ask(&mut watch, &keep(7, 2, Some("Quiet"))).unwrap());
+        assert_eq!(named[1].name, "Quiet");
+
+        let switch = |profile| Request::SwitchQuadroProfile {
+            serial: serial.clone(),
+            read: 7,
+            query: 8,
+            profile,
+        };
+        let live = Report::Settings(now.clone());
+        let loaded = live.edit(&switch(2), None, &folders).unwrap();
+        assert_eq!(loaded, Report::Settings(second));
+        let differing: Vec<_> = (0..)
+            .zip(live.bytes().iter().zip(loaded.bytes()))
+            .filter_map(|(at, (now, next))| (now != next).then_some(at))
+            .collect();
+        assert_eq!(differing, [0x37, 0x38, 0x3bd, 0x3bf, 0x3c0]);
+        assert!(live.edit(&switch(0), None, &folders).is_err());
+        store.save(3, b"damaged").unwrap();
+        assert!(live.edit(&switch(3), None, &folders).is_err());
+
+        seen(&mut watch, &now);
+        let same = ask(&mut watch, &switch(1)).unwrap();
+        assert!(watch.jobs.is_empty(), "nothing to write");
+        assert!(matches!(
+            &same[..],
+            [(1, Event::QuadroSettings { query: 8, report: Ok(live), .. })]
+                if *live == hex::encode(now.as_report())
+        ));
+
+        seen(&mut watch, &changed);
+        let status = watch.readers.get_mut(&serial).unwrap().status.as_mut();
+        status.unwrap().firmware = 1;
+        assert!(
+            ask(&mut watch, &keep(7, 2, Some("Loud"))).is_ok(),
+            "any firmware"
+        );
+        assert_eq!(stored(&ask(&mut watch, &list).unwrap())[1].name, "Loud");
+        assert!(watch.jobs.is_empty());
+    }
+
+    #[test]
+    fn a_profile_kept_during_a_write_gets_what_was_written_before_it() {
+        let mut run = Running::new();
+        let status = run.watch.readers.get_mut(SERIAL).unwrap().status.as_mut();
+        status.unwrap().firmware = 1033;
+        run.write(1);
+        let keep = Request::KeepQuadroProfile {
+            serial: SERIAL.into(),
+            read: 7,
+            query: 8,
+            profile: 2,
+            name: None,
+        };
+        assert!(run.ask(1, &keep).is_ok());
+        assert!(run.ask(1, &power(7, 9, 5000)).is_ok());
+        assert_eq!(run.further.next(Duration::ZERO), None, "after the profile");
+        let saved = run.saved(3000, None);
+        let answers = run.end(Ok(saved));
+        assert_eq!(answers.len(), 2);
+        let kept = stored(&answers[1..]);
+        let own = preset(&settings(), 3000).with_profile(2).unwrap();
+        assert_eq!(kept[1].settings, Some(hex::encode(own.as_report())));
+        let writing = run.watch.jobs[SERIAL].writing.as_ref().unwrap();
+        assert_eq!(writing.asked, [[9]]);
+        assert_eq!(
+            writing.change.after,
+            Report::Settings(preset(&settings(), 5000))
+        );
+    }
+
+    #[test]
+    fn a_load_joins_the_save_and_the_same_settings_again_write_nothing() {
+        let mut run = Running::new();
+        let [first, edited] = [settings(), preset(&settings(), 3000)]
+            .map(|settings| settings.with_profile(1).unwrap());
+        let second = preset(&first, 4000).with_profile(2).unwrap();
+        let store = folders(run.folder.path()).profiles_of(SERIAL);
+        for (number, settings) in [(1, &first), (2, &second)] {
+            profiles::keep(&store, number, settings).unwrap();
+        }
+        let report = |settings: &Settings| Report::Settings(settings.clone());
+        let job = run.watch.jobs.get_mut(SERIAL).unwrap();
+        job.writing.as_mut().unwrap().change = write::Change::new(report(&first), report(&edited));
+        let load = |read, query, profile| Request::SwitchQuadroProfile {
+            serial: SERIAL.into(),
+            read,
+            query,
+            profile,
+        };
+        told_as(&run.write(1), &[(1, 7, "written")]);
+
+        assert!(run.ask(1, &load(7, 8, 2)).is_ok());
+        assert!(run.ask(1, &load(8, 9, 2)).is_ok(), "before it is written");
+        assert!(run.watch.settings_answers().is_empty());
+        told_as(&run.write(1), &[(1, 8, "written"), (1, 9, "written")]);
+        assert!(run.ask(1, &load(9, 10, 2)).is_ok(), "and after that");
+        told_as(&run.write(0), &[(1, 10, "written")]);
+        assert!(run.ask(1, &load(10, 11, 1)).is_ok());
+        assert!(run.ask(1, &load(11, 12, 1)).is_ok());
+        told_as(&run.write(1), &[(1, 11, "written"), (1, 12, "written")]);
+
+        let writes = [(); 2].map(|()| run.further.next(Duration::ZERO).unwrap());
+        let shown = writes.each_ref().map(|c| (&c.original, &c.after));
+        let [first, second] = [report(&first), report(&second)];
+        assert_eq!(shown, [(&first, &second), (&second, &first)]);
+        assert_eq!(run.further.next(Duration::ZERO), None, "two writes in all");
+        let [_, last] = writes;
+        let answers = run.end(Ok(((last.after, Some(last.original)), None)));
+        told_as(&answers, &[(1, 12, "saved")]);
+        assert!(matches!(
+            &answers[0].1,
+            Event::QuadroSettings { previous: Some(undo), .. } if *undo == hex::encode(second.bytes())
+        ));
+        assert_eq!(run.watch.readers[SERIAL].loaded, [1]);
+    }
+
+    #[test]
+    fn a_loaded_profile_in_the_status_does_not_end_the_connection() {
+        let folder = tempfile::tempdir().unwrap();
+        let (mut watch, serial) = connected(folder.path());
+        let reader = watch.readers.get_mut(&serial).unwrap();
+        let reports = |profile| Status {
+            profile: Some(profile),
+            firmware: 1033,
+            ..Status::default()
+        };
+        let now = Instant::now();
+        assert!(reader.still(&reports(1), now));
+        assert!(!reader.still(&reports(2), now));
+        reader.loads(Some(2));
+        reader.loads(Some(1));
+        assert!(!reader.still(&reports(3), now));
+        let restarted = Status {
+            power_ups: 9,
+            ..reports(2)
+        };
+        assert!(!reader.still(&restarted, now));
+        assert!(
+            reader.still(&reports(1), now),
+            "a status that never follows"
+        );
+        assert!(reader.still(&reports(2), now));
+        reader.status = Some(reports(2));
+        assert!(
+            reader.still(&reports(1), now),
+            "loaded 2 and undid that at once"
+        );
+        reader.status = Some(reports(1));
+        assert!(!reader.still(&reports(2), now));
+
+        reader.loads(Some(2));
+        reader.loads_ended(None, now);
+        assert!(!reader.still(&reports(2), now), "the load was refused");
+        for _ in 0..3 {
+            reader.loads(Some(2));
+            reader.loads(Some(1));
+            reader.loads(Some(2));
+            reader.loads_ended(Some(2), now);
+            assert_eq!(reader.loaded, [2], "nothing piles up");
+        }
+        let later = now + LOAD_SHOWS;
+        assert!(reader.still(&reports(1), later));
+        assert!(
+            !reader.still(&reports(2), later + Duration::from_millis(1)),
+            "somebody else loaded it"
+        );
+    }
+
     #[test]
     fn who_reads_during_a_write_gets_the_result_but_never_its_place() {
         let mut run = Running::new();
@@ -1219,7 +1665,7 @@ mod tests {
         told_as(&run.end(Ok(saved)), &[(1, 10, "saved")]);
         let job = &run.watch.jobs[SERIAL];
         assert!(job.kind == Kind::Names);
-        assert_eq!(job.writing.as_ref().unwrap().asked, [8]);
+        assert_eq!(job.writing.as_ref().unwrap().asked, [[8]]);
         assert_eq!(job.late.len(), 1, "the second name has not been written");
         let answers = told(&run.watch.finish());
         let numbers: Vec<_> = answers.iter().map(|answer| (answer.0, answer.1)).collect();
@@ -1365,7 +1811,7 @@ mod tests {
         told_as(&run.end(Ok(saved)), &[(NOBODY, 7, "saved")]);
         let writing = run.watch.jobs[SERIAL].writing.as_ref().unwrap();
         assert!(writing.left);
-        assert_eq!(writing.asked, [8]);
+        assert_eq!(writing.asked, [[8]]);
         let answers = told(&run.watch.finish());
         assert_eq!(answers.len(), 1);
         assert_eq!((answers[0].0, answers[0].1), (NOBODY, 8), "for the log");

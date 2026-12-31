@@ -3,6 +3,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
+use coldplate_ipc::d5next::{PROFILE_NAME_LEN, Profile};
+use coldplate_ipc::hex;
+use coldplate_ipc::i18n::trf;
 use coldplate_proto::octo::{Setting, Settings};
 
 pub const PROFILE_COUNT: u8 = 4;
@@ -46,6 +49,49 @@ impl ProfileStore {
         fs::rename(temporary, self.path(profile))
     }
 
+    /// All profiles, without the settings of a file the device could not take.
+    pub fn list(&self, fits: impl Fn(&[u8]) -> bool) -> Vec<Profile> {
+        (1..=PROFILE_COUNT)
+            .map(|number| Profile {
+                name: self.name(number),
+                saved_at: self.saved_at(number),
+                settings: self
+                    .load(number)
+                    .ok()
+                    .flatten()
+                    .filter(|report| fits(report))
+                    .map(|report| hex::encode(&report)),
+            })
+            .collect()
+    }
+
+    pub fn keep(&self, profile: u8, report: &[u8]) -> Result<(), String> {
+        self.save(profile, report).map_err(|error| cannot(&error))
+    }
+
+    /// Gives each profile without a file its first settings.
+    pub fn fill(&self, first: impl Fn(u8) -> Option<Vec<u8>>) -> Result<(), String> {
+        for number in 1..=PROFILE_COUNT {
+            if self.load(number).map_err(|error| cannot(&error))?.is_none()
+                && let Some(report) = first(number)
+            {
+                self.keep(number, &report)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn call(&self, profile: u8, name: &str) -> Result<(), String> {
+        if name.chars().count() > PROFILE_NAME_LEN {
+            // i18n: {0} is a number of characters
+            return Err(trf(
+                "Choose a profile name of at most {0} characters.",
+                &[&PROFILE_NAME_LEN],
+            ));
+        }
+        self.rename(profile, name).map_err(|error| cannot(&error))
+    }
+
     pub fn remove(&self) -> io::Result<()> {
         for profile in 1..=PROFILE_COUNT {
             for path in [self.path(profile), self.name_path(profile)] {
@@ -86,6 +132,10 @@ impl ProfileStore {
         fs::write(&temporary, name)?;
         fs::rename(temporary, self.name_path(profile))
     }
+}
+
+fn cannot(error: &io::Error) -> String {
+    trf("Cannot save the profile: {0}", &[error])
 }
 
 const FOUND_KEPT: usize = 20;

@@ -12,6 +12,8 @@ use crate::report::{ReportError, check_sealed};
 
 pub(crate) use crate::catalogue::quadro::STRUCTURE_VERSION;
 const AQUABUS_ADDRESS_OFFSET: usize = 0x03;
+const PROFILE_OFFSET: usize = 0x3BD;
+pub const PROFILE_COUNT: u8 = 4;
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct Settings {
@@ -110,6 +112,20 @@ impl Settings {
         after.report[start..start + bytes.len()].copy_from_slice(&bytes);
         seal_report(&mut after.report);
         after
+    }
+
+    pub fn profile(&self) -> Option<u8> {
+        Some(self.report[PROFILE_OFFSET]).filter(|number| (1..=PROFILE_COUNT).contains(number))
+    }
+
+    pub fn with_profile(&self, number: u8) -> Option<Self> {
+        if !(1..=PROFILE_COUNT).contains(&number) {
+            return None;
+        }
+        let mut next = self.clone();
+        next.report[PROFILE_OFFSET] = number;
+        seal_report(&mut next.report);
+        Some(next)
     }
 
     pub fn aquabus_address(&self) -> u8 {
@@ -482,6 +498,17 @@ mod tests {
                 assert!(before.with_aquabus_address(other).is_none());
                 assert!(with_bytes(3, &[other]).with_aquabus_address(to).is_none());
             }
+        }
+    }
+
+    #[test]
+    fn a_profile_number_changes_one_byte_and_the_checksum() {
+        let before = with_bytes(0x3BD, &[1]);
+        assert_eq!(before.profile(), Some(1));
+        assert_eq!(before.with_profile(3).unwrap(), with_bytes(0x3BD, &[3]));
+        assert_eq!(with_bytes(0x3BD, &[0]).profile(), None);
+        for wrong in [0, 5] {
+            assert!(before.with_profile(wrong).is_none());
         }
     }
 

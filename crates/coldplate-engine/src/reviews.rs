@@ -25,6 +25,7 @@ pub(crate) fn failure(event: &Event) -> Option<&str> {
         Event::QuadroSettings { report, .. } | Event::QuadroNames { report, .. } => {
             report.as_ref().err()
         }
+        Event::QuadroProfiles { result, .. } => result.as_ref().err(),
         Event::Farbwerk360Settings { result, .. } => result.as_ref().err(),
         Event::HighFlowSettings { result, .. } => result.as_ref().err(),
         Event::HighFlowVolume { result, .. } => result.as_ref().err(),

@@ -214,7 +214,7 @@ export component Sensors inherits VerticalLayout {
     }
     if App.can-feed-quadro && App.quadro-feed.paused: DeviceStatus {
         // i18n: {} lists software sensors by name
-        text: @tr("The firmware or profile has changed, so sending is paused. Switch back, or turn off the source of {}.", App.quadro-feed.fed);
+        text: @tr("The firmware has changed, so sending is paused. Turn off the source of {}, then choose it again.", App.quadro-feed.fed);
         problem: true;
     }
 
