@@ -1512,7 +1512,7 @@ impl Session {
             });
         let selection = |session: &Self| {
             let mut changed = session.config.clone();
-            if source.is_none() {
+            if changed.software_sensors[sensor.index()] != source {
                 changed.software_scaling[sensor.index()] = SensorScaling::NONE;
             }
             changed.software_sensors[sensor.index()] = source.clone();

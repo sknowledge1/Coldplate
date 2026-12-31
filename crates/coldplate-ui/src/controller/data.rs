@@ -406,10 +406,7 @@ fn query_text(query: Query) -> String {
         // i18n: how far back a series of a chart reads; {0} is a span such as "1h 30m"
         Query::Latest { seconds } => trf("the last {0}", &[&duration_text(seconds)]),
         // i18n: the stretch a series of a chart reads: {0} is when it begins, {1} when it ends
-        Query::Between { from, to } => trf(
-            "{0} – {1}",
-            &[&time_label(from, true), &time_label(to, true)],
-        ),
+        Query::Between { from, to } => trf("{0} – {1}", &[&time_label(from), &time_label(to)]),
     }
 }
 
@@ -588,7 +585,6 @@ impl Controller {
         let search = &self.data.search;
         let mut rows = Vec::new();
         let mut current: Vec<&str> = Vec::new();
-        let picking = self.override_picking();
         let mut first = std::collections::HashMap::new();
         let entries = self.catalogue.iter().chain(&self.data.drives);
         for (index, info) in entries.clone().enumerate() {
@@ -606,9 +602,6 @@ impl Controller {
                 .collect::<Vec<_>>()
         });
         for info in ordered {
-            if picking.is_some_and(|part| !self.override_can_follow(part, &info.id)) {
-                continue;
-            }
             let matches = search.is_empty()
                 || info.name.to_lowercase().contains(search)
                 || (info.id.starts_with("smart/") && "smart".contains(search))
@@ -1435,14 +1428,9 @@ impl Controller {
             match self.data.held {
                 None => detail.period = tr("Reading the log…").into(),
                 Some((Some(first), Some(last), count)) => {
-                    let year = |moment| local(moment).map(|time| time.format("%Y").to_string());
-                    let [from, to] = [first, last].map(|moment| {
-                        if year(first) == year(last) {
-                            time_label(moment, true)
-                        } else {
-                            moment_text(moment)
-                        }
-                    });
+                    // Where room is short, the line breaks between the two times.
+                    let [from, to] =
+                        [first, last].map(|moment| time_label(moment).replace(' ', "\u{a0}"));
                     // i18n: the first and the last time a value was logged, dates with a time of day
                     detail.period = trf("Available period: {0} – {1}", &[&from, &to]).into();
                     // i18n: {0} is how many readings of a value a log holds
@@ -3253,14 +3241,14 @@ fn log_note(state: &LogState) -> String {
         // i18n: {0} is a date with the time of day; shown while the log is switched off
         Some(since) if !state.log.active => trf(
             "This log begins {0}. Logging is off.",
-            &[&time_label(since, true)],
+            &[&time_label(since)],
         ),
         // i18n: shown while a log that holds no readings is switched off
         None if !state.log.active => tr("Nothing has been logged yet. Logging is off."),
         // i18n: {0} is a date with the time of day
         Some(since) => trf(
             "This log begins {0}. The service writes it, also while this window is closed.",
-            &[&time_label(since, true)],
+            &[&time_label(since)],
         ),
         None => tr(
             "Nothing has been logged yet. The service writes the log, also while this window is closed.",

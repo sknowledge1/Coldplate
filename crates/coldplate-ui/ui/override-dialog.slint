@@ -1,9 +1,9 @@
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
-import { Button, DialogKeys, IconButton, Numbers, SelectableText, TipLayer, Toggle } from "widgets.slint";
+import { Button, DialogKeys, IconButton, Numbers, SelectableText, Tip, TipLayer, Toggle } from "widgets.slint";
 import { Octo, PropRow } from "state.slint";
 import { PropLine } from "props.slint";
-import { ValueTree } from "value-tree.slint";
+import { SourcePanel } from "source-panel.slint";
 
 component Separator inherits Rectangle {
     height: 1px;
@@ -38,13 +38,46 @@ export component OverrideIcons inherits HorizontalLayout {
     }
 }
 
+component OverridePicker inherits Rectangle {
+    property <bool> picking: Octo.picking-override;
+    changed picking => {
+        if root.picking {
+            popup.show();
+        } else {
+            popup.close();
+        }
+    }
+
+    popup := PopupWindow {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        close-policy: no-auto-close;
+        forward-focus: source-panel;
+        source-panel := SourcePanel {
+            room: root.width;
+            kind: "override";
+            title: @tr("Select data source");
+            chosen(id) => { Octo.pick-override(id); }
+            left => { Octo.stop-picking-override(); }
+        }
+    }
+}
+
 export component OverrideDialog inherits Rectangle {
     in property <[PropRow]> settings;
     in property <string> name;
     in property <int> scope;
     out property <bool> is-open: dialog.is-open;
     property <bool> linking;
+    property <int> links-made: Octo.links-made;
     callback set(key: string, value: string);
+
+    changed links-made => {
+        // i18n: shown for a few seconds after input values were made for an override and linked to it
+        Tip.say(@tr("The input values are linked to the override."), root.absolute-position.x + root.width / 2 - 120px, root.absolute-position.y + root.height / 2, 0px);
+    }
 
     public function open(links: bool) {
         root.linking = links;
@@ -98,7 +131,9 @@ export component OverrideDialog inherits Rectangle {
                         height: 20px;
                         icon: Icons.close;
                         label: @tr("Cancel");
-                        clicked => { dialog.close(); }
+                        clicked => {
+                            if !Octo.picking-override { dialog.close(); }
+                        }
                     }
                 }
                 Flickable {
@@ -109,7 +144,7 @@ export component OverrideDialog inherits Rectangle {
                         width: parent.width;
                         padding: 12px;
                         spacing: 8px;
-                        if !Octo.picking-override: VerticalLayout {
+                        VerticalLayout {
                             spacing: 8px;
                             for field[index] in root.settings: VerticalLayout {
                                 spacing: 8px;
@@ -135,7 +170,7 @@ export component OverrideDialog inherits Rectangle {
                                 }
                             }
                         }
-                        if !Octo.picking-override: HorizontalLayout {
+                        HorizontalLayout {
                             spacing: 8px;
                             Rectangle {
                                 property <string> pointed: reset.hovered ? reset.text : confirm.hovered ? confirm.text : "";
@@ -168,42 +203,17 @@ export component OverrideDialog inherits Rectangle {
                                 icon: "M12 1 A11 11 0 1 1 12 23 A11 11 0 1 1 12 1 Z M5 12 L10 17 L19 8 L17 6 L10 13 L7 10 Z";
                                 takes-focus: true;
                                 clicked => {
-                                    if Numbers.refused-by-press { return; }
+                                    if Numbers.refused-by-press || Octo.picking-override { return; }
                                     root.set(root.linking ? "make" : "apply", "");
                                     dialog.close();
                                 }
-                            }
-                        }
-                        if Octo.picking-override: VerticalLayout {
-                            height: 330px;
-                            spacing: 6px;
-                            HorizontalLayout {
-                                height: 25px;
-                                spacing: 15px;
-                                Label {
-                                    text: @tr("Choose the value this part of the override follows");
-                                }
-
-                                keep-button := Button {
-                                    // i18n: a button: choose nothing, keep the value that is followed now
-                                    text: @tr("Keep It");
-                                    clicked => {
-                                        Octo.picking-override = false;
-                                        Octo.stop-picking-override();
-                                    }
-                                }
-
-                                Rectangle { }
-                            }
-
-                            ValueTree {
-                                mode: 8;
                             }
                         }
                     }
                 }
             }
         }
+        OverridePicker { }
         TipLayer { }
     }
 }

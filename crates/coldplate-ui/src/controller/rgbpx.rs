@@ -32,7 +32,7 @@ pub(super) use foreign::{code_name, foreign_note};
 pub(super) struct Rgbpx {
     selected: Option<LedController>,
     panel: Option<panel::PanelEdit>,
-    override_open: Option<usize>,
+    pub(super) override_open: Option<usize>,
     draft: Option<(usize, FanOverride)>,
     linking: bool,
     link_scale: bool,
@@ -1517,7 +1517,7 @@ impl Controller {
             rows.push(linked_row(
                 "scale-source",
                 &tr("Output scale"),
-                &self.value_path(&over.scale_source),
+                self.value_path(&over.scale_source),
                 &tr("Take the Output Scale Away"),
             ));
         } else {
@@ -1526,7 +1526,7 @@ impl Controller {
         sync_props(&self.rgbpx.override_settings, rows);
     }
 
-    fn drafted_strip_override(&self, strip: usize) -> FanOverride {
+    pub(super) fn drafted_strip_override(&self, strip: usize) -> FanOverride {
         match &self.rgbpx.draft {
             Some((drafted, draft)) if *drafted == strip => draft.clone(),
             _ => self.strip_override(strip),
@@ -1537,6 +1537,9 @@ impl Controller {
         let Some(strip) = self.rgbpx.override_open else {
             return;
         };
+        if self.override_picking().is_some() {
+            return;
+        }
         let mut over = self.drafted_strip_override(strip);
         match key {
             "open" => {
@@ -1565,7 +1568,7 @@ impl Controller {
                     Request::LinkStripOverride {
                         strip: strip as u8 + 1,
                     },
-                    Awaiting::Other,
+                    Awaiting::Linked,
                 );
                 return;
             }
@@ -1576,7 +1579,6 @@ impl Controller {
                 if let Some(window) = self.window.upgrade() {
                     window.global::<Octo>().set_picking_override(true);
                 }
-                self.refresh_rows();
                 return;
             }
             "scale" => {
@@ -1585,7 +1587,12 @@ impl Controller {
                 }
             }
             "source" => over.linked = text == "1",
-            "reset" => over = FanOverride::default(),
+            "reset" => {
+                over = FanOverride {
+                    linked: over.linked,
+                    ..FanOverride::default()
+                }
+            }
             _ => return,
         }
         self.rgbpx.draft = Some((strip, over));
@@ -1613,7 +1620,6 @@ impl Controller {
         if let Some(window) = self.window.upgrade() {
             window.global::<Octo>().set_picking_override(false);
         }
-        self.refresh_rows();
         let Some(strip) = self.rgbpx.override_open else {
             return true;
         };
