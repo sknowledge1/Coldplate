@@ -26,7 +26,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 clap = { version = "4.6", features = ["derive"] }
 flate2 = "1.1"
 libc = "0.2"
-ksni = { version = "0.3.7", default-features = false, features = ["async-io", "blocking"] }
+ksni = { version = "0.4.0", default-features = false, features = ["zruntime", "blocking"] }
 libloading = "0.9"
 minisign-verify = "0.3"
 png = "0.18"
