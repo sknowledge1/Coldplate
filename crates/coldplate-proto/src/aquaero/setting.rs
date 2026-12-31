@@ -1,20 +1,31 @@
 use std::fmt;
+use std::ops::RangeInclusive;
 use std::str::FromStr;
 
 use super::{
-    AQUABUS_FAN_COUNT, CONTROLLER_CURVE, CONTROLLER_LED_1, CONTROLLER_NONE, CONTROLLER_PID,
-    CONTROLLER_PRESET, CONTROLLER_TWO_POINT, CURVE_LEN, CURVE_POWER_OFFSET, CURVE_START,
-    CURVE_TEMPERATURE_OFFSET, FAN_BLOCK_LEN, FAN_BLOCK_START, LED_MODE_OFFSET, LED_SETTINGS_START,
-    Model, NO_SOURCE, OUTPUT_COUNT, PID_LEN, PID_START, PRESET_START, SETTINGS_STRUCTURE_OFFSET,
-    SOFTWARE_SETTINGS_LEN, SOFTWARE_SETTINGS_START, STRUCTURE_VERSION, Settings, SettingsError,
-    Software, TWO_POINT_LEN, TWO_POINT_START, TemperatureSource, VIRTUAL_SETTINGS_LEN,
-    VIRTUAL_SETTINGS_START,
+    AQUABUS_FAN_COUNT, CONTROLLER_CURVE, CONTROLLER_END, CONTROLLER_LED_1, CONTROLLER_NONE,
+    CONTROLLER_PID, CONTROLLER_PRESET, CONTROLLER_TWO_POINT, CURVE_LEN, CURVE_POWER_OFFSET,
+    CURVE_START, CURVE_TEMPERATURE_OFFSET, FAN_BLOCK_LEN, FAN_BLOCK_START, LED_MODE_OFFSET,
+    LED_SETTINGS_START, Model, NO_SOURCE, OUTPUT_COUNT, PID_LEN, PID_START, PRESET_START,
+    SETTINGS_STRUCTURE_OFFSET, SOFTWARE_SETTINGS_LEN, SOFTWARE_SETTINGS_START, STRUCTURE_VERSION,
+    Settings, SettingsError, Software, TWO_POINT_LEN, TWO_POINT_START, TemperatureSource,
+    VIRTUAL_SETTINGS_LEN, VIRTUAL_SETTINGS_START,
 };
 use crate::octo::UnknownSetting;
 
 const CURVE_POINTS: u8 = 16;
 const LAST_ACTION: i32 = 0x14;
 const NO_ACTION: i32 = 0xFFFF;
+const RECORDED_FLOW_SENSORS: RangeInclusive<u16> = 0x88..=0x8A;
+/// What else a data log takes: speed, power, voltage and current of fans 1 to 8, and power
+/// measurements 1 to 4.
+const LOGGED: [RangeInclusive<u16>; 5] = [
+    0x96..=0x9D,
+    0xA2..=0xA9,
+    0xAE..=0xB5,
+    0xBA..=0xC1,
+    0xEA..=0xED,
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Form {
@@ -33,7 +44,8 @@ enum Form {
     Source,
     Controller,
     Action,
-    NoSource,
+    FlowSource,
+    LogSource,
     Fallback,
     Timeout,
 }
@@ -128,6 +140,7 @@ const TEMPERATURE: Form = Form::Signed(-4_000, 12_000);
 const CURVE_TEMPERATURE: Form = Form::Signed(-2_000, 11_000);
 const OFFSET: Form = Form::Signed(-1_000, 1_000);
 const DISPLAYED_FLOW: Form = Form::Word(0, 30_000);
+const COLOUR: Form = Form::Word(0, 4_095);
 const ALARM_LEVEL: Form = Form::Byte(3);
 const SWITCH: Form = Form::Switch { on: 1, off: 0 };
 const REVERSED_SWITCH: Form = Form::Switch { on: 0, off: 1 };
@@ -176,6 +189,12 @@ const LED: &[Field] = &[
     on_a_6("to", 4, TEMPERATURE),
     on_a_6("mode", 6, Form::Byte(3)),
     on_a_6("effect-speed", 7, Form::Byte(9)),
+    on_a_6("colour1-hue", 9, COLOUR),
+    on_a_6("colour1-saturation", 0x0B, COLOUR),
+    on_a_6("colour1-brightness", 0x0D, COLOUR),
+    on_a_6("colour2-hue", 0x0F, COLOUR),
+    on_a_6("colour2-saturation", 0x11, COLOUR),
+    on_a_6("colour2-brightness", 0x13, COLOUR),
 ];
 
 const OUTPUT: &[Field] = &[
@@ -231,11 +250,18 @@ const FAN_ALARM: &[Field] = &[
 ];
 
 const FLOW_ALARM: &[Field] = &[
-    on_a_6("type", 0, Form::Byte(2)),
-    on_a_6("warning", 1, Form::Word(0, 32_767)),
-    on_a_6("warning-level", 3, ALARM_LEVEL),
-    on_a_6("alarm", 4, Form::Word(0, 32_767)),
-    on_a_6("alarm-level", 6, ALARM_LEVEL),
+    on_a_6("source", 0, Form::FlowSource),
+    on_a_6("type", 2, Form::Byte(2)),
+    on_a_6("warning", 3, Form::Word(0, 32_767)),
+    on_a_6("warning-level", 5, ALARM_LEVEL),
+    on_a_6("alarm", 6, Form::Word(0, 32_767)),
+    on_a_6("alarm-level", 8, ALARM_LEVEL),
+];
+
+const POWER_MEASUREMENT: &[Field] = &[
+    on_a_6("flow", 0, Form::FlowSource),
+    on_a_6("source1", 2, Form::Source),
+    on_a_6("source2", 4, Form::Source),
 ];
 
 const PUMP_ALARM: &[Field] = &[
@@ -297,7 +323,7 @@ const TIME: &[Field] = &[
 
 const LOG: &[Field] = &[
     on_a_6("interval", 0, Form::Byte(8)),
-    on_a_6("source", 1, Form::NoSource),
+    on_a_6("source", 1, Form::LogSource),
 ];
 
 const GROUPS: &[Group] = &[
@@ -342,12 +368,10 @@ const GROUPS: &[Group] = &[
         &[on_a_6("offset", 0, OFFSET)],
     ),
     only(&[1, 3], many("flow", 14, 0x19F, 6, FLOW)),
-    only(
-        &[1, 2],
-        many("temperature-alarm", 16, 0x7CE, 9, TEMPERATURE_ALARM),
-    ),
+    many("power-measurement", 1, 0x1F3, 0, POWER_MEASUREMENT),
+    many("temperature-alarm", 16, 0x7CE, 9, TEMPERATURE_ALARM),
     many("fan-alarm", 8, 0x85E, 4, FAN_ALARM),
-    many("flow-alarm", 1, 0x890, 0, FLOW_ALARM),
+    many("flow-alarm", 1, 0x88E, 0, FLOW_ALARM),
     many("pump-alarm", 1, 0x8B4, 0, PUMP_ALARM),
     many("fill-alarm", 1, 0x8C4, 0, FILL_ALARM),
     one("alarms", &[on_a_6("delay", 0x7CC, Form::Word(0, 3_600))]),
@@ -450,7 +474,14 @@ impl Setting {
         let number = group.numbers.map_or(0, |(first, _)| first + self.item);
         (self.field().on_a_5 || model == Model::Aquaero6)
             && group.recorded.is_none_or(|items| items.contains(&number))
-            && (self.field().form != Form::FanControl || usize::from(self.item) < OUTPUT_COUNT)
+            && (self.field().form != Form::FanControl
+                || usize::from(self.item) < OUTPUT_COUNT
+                || self.controls_fan_5(model))
+    }
+
+    /// The one fan on the aquabus whose control type a recording shows changing.
+    fn controls_fan_5(self, model: Model) -> bool {
+        model == Model::Aquaero6 && self.item == 4
     }
 
     pub fn accepts(self, model: Model, raw: i32) -> bool {
@@ -463,7 +494,8 @@ impl Setting {
                 Form::Seconds(high) => u32::try_from(raw).is_ok_and(|raw| raw <= high),
                 Form::Bit(_) | Form::Switch { .. } => raw == 0 || raw == 1,
                 Form::FanControl => {
-                    raw == 0 || raw == 1 || (raw == 2 && model.can_pwm(usize::from(self.item)))
+                    let pwm = model.can_pwm(usize::from(self.item)) || self.controls_fan_5(model);
+                    raw == 0 || raw == 1 || (raw == 2 && pwm)
                 }
                 Form::LowBits => (0..=0x7F).contains(&raw),
                 Form::Source => word(&|raw| raw == NO_SOURCE || model.takes_source(raw)),
@@ -471,7 +503,16 @@ impl Setting {
                     word(&|raw| raw == CONTROLLER_NONE || model.knows_controller(raw))
                 }
                 Form::Action => raw == NO_ACTION || (0..=LAST_ACTION).contains(&raw),
-                Form::NoSource => raw == i32::from(NO_SOURCE),
+                Form::FlowSource => {
+                    word(&|raw| raw == NO_SOURCE || RECORDED_FLOW_SENSORS.contains(&raw))
+                }
+                Form::LogSource => word(&|raw| {
+                    raw == NO_SOURCE
+                        || model.takes_source(raw)
+                        || (CONTROLLER_PID..CONTROLLER_END).contains(&raw)
+                        || RECORDED_FLOW_SENSORS.contains(&raw)
+                        || LOGGED.iter().any(|codes| codes.contains(&raw))
+                }),
                 Form::Fallback => {
                     let (low, high) = model.software_limits().fallback;
                     (i32::from(low)..=i32::from(high)).contains(&raw)
@@ -492,7 +533,8 @@ impl Setting {
             | Form::Source
             | Form::Controller
             | Form::Action
-            | Form::NoSource
+            | Form::FlowSource
+            | Form::LogSource
             | Form::Timeout => i32::from(word),
             Form::Byte(_) | Form::FanControl => i32::from(report[at]),
             Form::Seconds(_) => {
@@ -513,7 +555,8 @@ impl Setting {
             | Form::Source
             | Form::Controller
             | Form::Action
-            | Form::NoSource
+            | Form::FlowSource
+            | Form::LogSource
             | Form::Fallback
             | Form::Timeout => report[at..at + 2].copy_from_slice(&bytes[2..]),
             Form::Byte(_) | Form::FanControl => report[at] = bytes[3],
@@ -883,6 +926,8 @@ mod tests {
             ("fan1.source", 0x21C, &[0, 0x48], 0xFFFF, &[0xFF, 0xFF]),
             ("fan1.source", 0x21C, &[0xFF, 0xFF], 0x7C, &[0, 0x7C]),
             ("fan5.source", 0x26C, &[0, 0x59], 0x48, &[0, 0x48]),
+            ("fan5.control", 0x26B, &[0], 1, &[1]),
+            ("fan5.control", 0x26B, &[0], 2, &[2]),
             ("fan1.fuse-current", 0x21E, &[3, 0xE8], 200, &[0, 0xC8]),
             ("two-point1.source", 0x4FC, &[0xFF, 0xFF], 0x0A, &[0, 0x0A]),
             ("two-point1.on", 0x4FE, &[0x0D, 0xAC], -4000, &[0xF0, 0x60]),
@@ -930,6 +975,30 @@ mod tests {
             ("led1.to", 0x730, &[0x0F, 0xA0], 4100, &[0x10, 4]),
             ("led1.mode", 0x732, &[2], 3, &[3]),
             ("led1.effect-speed", 0x733, &[0], 9, &[9]),
+            ("led1.colour1-hue", 0x735, &[0, 0], 1365, &[5, 0x55]),
+            (
+                "led1.colour1-saturation",
+                0x737,
+                &[0, 0],
+                4095,
+                &[0x0F, 0xFF],
+            ),
+            (
+                "led1.colour1-brightness",
+                0x739,
+                &[0x0F, 0xFF],
+                2055,
+                &[8, 7],
+            ),
+            ("led1.colour2-hue", 0x73B, &[0, 0], 3752, &[0x0E, 0xA8]),
+            (
+                "led1.colour2-saturation",
+                0x73D,
+                &[0x0F, 0xFF],
+                3071,
+                &[0x0B, 0xFF],
+            ),
+            ("led1.colour2-brightness", 0x73F, &[8, 7], 0, &[0, 0]),
             ("led-red.source", 0x314, &[0xFF, 0xFF], 0x48, &[0, 0x48]),
             ("led-red.minimum-power", 0x316, &[0, 0], 9900, &[0x26, 0xAC]),
             (
@@ -1021,6 +1090,35 @@ mod tests {
                 0,
                 &[0, 0],
             ),
+            (
+                "temperature-alarm16.source",
+                0x855,
+                &[0xFF, 0xFF],
+                0,
+                &[0, 0],
+            ),
+            (
+                "power-measurement1.flow",
+                0x1F3,
+                &[0xFF, 0xFF],
+                0x88,
+                &[0, 0x88],
+            ),
+            (
+                "power-measurement1.source1",
+                0x1F5,
+                &[0xFF, 0xFF],
+                0,
+                &[0, 0],
+            ),
+            (
+                "power-measurement1.source2",
+                0x1F7,
+                &[0, 7],
+                0xFFFF,
+                &[0xFF, 0xFF],
+            ),
+            ("flow-alarm1.source", 0x88E, &[0xFF, 0xFF], 0x8A, &[0, 0x8A]),
             ("fan-alarm1.warning", 0x85E, &[3], 0, &[0]),
             ("fan-alarm1.warning-level", 0x85F, &[2], 3, &[3]),
             ("fan-alarm1.alarm", 0x860, &[3], 0, &[0]),
@@ -1121,6 +1219,7 @@ mod tests {
             ("outputs.other-tools", 0xA4D, &[0xAA], 0, &[0xFF]),
             ("log1.interval", 0x780, &[7], 8, &[8]),
             ("log13.source", 0x7A5, &[0, 0x9C], 0xFFFF, &[0xFF, 0xFF]),
+            ("log1.source", 0x781, &[0xFF, 0xFF], 0xED, &[0, 0xED]),
             ("aquabus.reduce-speed", 0xA56, &[3], 0, &[2]),
             ("aquabus.sync-time", 0xA56, &[3], 0, &[1]),
         ];
@@ -1145,8 +1244,7 @@ mod tests {
             bytes[at..at + written.len()].copy_from_slice(written);
             assert_eq!(after.as_report(), bytes, "{name}");
             assert_eq!(before.differences(&after), [(changed, value)], "{name}");
-            // Coldplate takes a log's source away but cannot choose one yet.
-            if name != "log13.source" && (stored != [0] || name != "keys.disabled") {
+            if stored != [0] || name != "keys.disabled" {
                 assert_eq!(
                     after.with_changes(SIX, &[(changed, old)]),
                     Ok(before),
@@ -1286,7 +1384,12 @@ mod tests {
             ("software1.fallback", -4001),
             ("timer1.time", 86_400),
             ("timer1.action", 0x15),
-            ("log1.source", 0),
+            ("log1.source", 0x8B),
+            ("log1.source", 0x9E),
+            ("log1.source", 0xDE),
+            ("flow-alarm1.source", 0),
+            ("flow-alarm1.source", 0x8B),
+            ("led1.colour1-hue", 4096),
             ("keys.disabled", 0xFF),
             ("time.zone", 13),
         ] {
@@ -1365,10 +1468,12 @@ mod tests {
             ("flow3.pulses-per-litre", true),
             ("flow14.pulses-per-litre", false),
             ("temperature-alarm2.warning", true),
-            ("temperature-alarm3.warning", false),
-            ("temperature-alarm16.warning", false),
+            ("temperature-alarm3.warning", true),
+            ("temperature-alarm16.warning", true),
             ("fan4.control", true),
-            ("fan5.control", false),
+            ("fan5.control", true),
+            ("fan6.control", false),
+            ("fan8.control", false),
         ] {
             let setting = setting(name);
             let value = if name.ends_with("control") { 1 } else { 500 };
@@ -1435,6 +1540,8 @@ mod tests {
             ("relay.source", 0x48),
             ("alarms.delay", 5),
             ("timer1.days", 1),
+            ("power-measurement1.flow", 0x88),
+            ("log1.source", 0x96),
             ("display.language", 1),
             ("outputs.other-tools", 1),
         ] {
@@ -1451,6 +1558,7 @@ mod tests {
             ("fan4.control", 2, true),
             ("fan3.control", 2, false),
             ("fan3.control", 1, true),
+            ("fan5.control", 1, false),
             ("fan1.source", 0x7B, true),
             ("fan1.source", 0x7C, false),
             ("fan1.source", 0xFFFF, true),
