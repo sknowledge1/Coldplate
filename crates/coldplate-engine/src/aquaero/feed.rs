@@ -224,7 +224,7 @@ impl Watch {
                 ));
             }
         };
-        check_status(status)
+        check_status(status).map(|_| ())
     }
 
     pub(crate) fn feed(&mut self, session: &mut Session) -> bool {

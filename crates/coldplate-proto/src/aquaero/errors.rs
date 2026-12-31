@@ -73,7 +73,9 @@ pub enum SettingsError {
     SoftwareNumber,
     SoftwareState,
     SoftwareFallback,
-    SoftwareValues,
+    SoftwareValues {
+        model: Model,
+    },
     SoftwareUnchanged,
     StartOutside,
     StartValue,
@@ -267,9 +269,20 @@ impl fmt::Display for SettingsError {
             Self::SoftwareFallback => tr(
                 "This sensor has no stored fallback, so its timeout and fallback stay read-only.",
             ),
-            Self::SoftwareValues => tr(
-                "Coldplate changes only a timeout between 30 and 3600 s and a fallback between 0 °C and 100 °C.",
-            ),
+            Self::SoftwareValues { model } => {
+                let limits = model.software_limits();
+                let degrees = |hundredths: i16| hundredths / 100;
+                // i18n: {0} and {1} are times in seconds, {2} and {3} temperatures, such as 1, 600, -40 and 120
+                trf(
+                    "Coldplate changes only a timeout between {0} and {1} s and a fallback between {2} °C and {3} °C.",
+                    &[
+                        &limits.timeout.0,
+                        &limits.timeout.1,
+                        &degrees(limits.fallback.0),
+                        &degrees(limits.fallback.1),
+                    ],
+                )
+            }
             Self::SoftwareUnchanged => {
                 tr("This software sensor already has that timeout and fallback.")
             }

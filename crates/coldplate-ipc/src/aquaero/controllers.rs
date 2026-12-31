@@ -1,10 +1,9 @@
 use coldplate_proto::aquaero::{
     AQUABUS_FAN_COUNT, Controller, OUTPUT_COUNT, SettingsError, TARGET_MAX, TARGET_MIN,
-    TemperatureSource,
 };
 use serde::{Deserialize, Serialize};
 
-use super::{Fans, Followers, Snapshot, aquabus, idle, no_slots};
+use super::{Fans, Followers, Snapshot, aquabus, check_status, idle, no_slots};
 use crate::i18n::tr;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -123,7 +122,7 @@ pub enum PointField {
     Temperature,
 }
 
-pub(super) fn hundredths(input: &str) -> Option<u16> {
+fn hundredths(input: &str) -> Option<u16> {
     let input = input.trim();
     let (whole, fraction) = match input.split_once(['.', ',']) {
         Some((_, "")) => return None,
@@ -334,7 +333,7 @@ impl Snapshot {
         if !target.is_some_and(|v| (TARGET_MIN..=TARGET_MAX).contains(&v)) {
             return Err(SettingsError::TargetValue.to_string());
         }
-        if !TemperatureSource::confirmed(source) {
+        if !self.takes_source(source) {
             return Err(SettingsError::TargetSource.to_string());
         }
         self.check_input(source)?;
@@ -380,7 +379,8 @@ impl Snapshot {
         let group = self.group(expected, fans)?;
         let profile = curve.profile();
         if !idle(group) {
-            profile.check_source().map_err(|e| e.to_string())?;
+            let model = check_status(self.status)?;
+            profile.check_source(model).map_err(|e| e.to_string())?;
         }
         Ok((group, profile))
     }
@@ -1387,12 +1387,12 @@ mod tests {
             pid: 1,
             hundredths: 3600,
         };
-        for source in 0u16..0x20 {
+        for source in (0u16..0x20).chain(0x2C..0x31) {
             report[0x59c..0x5a0].copy_from_slice(&[0, source as u8, 0x0d, 0xac]);
             let settings = Settings::from_report(&report).unwrap();
             let mut snapshot = Snapshot::read(status, &settings).unwrap();
             snapshot.writable = true;
-            let confirmed = TemperatureSource::confirmed(source);
+            let confirmed = snapshot.takes_source(source);
             snapshot.temperatures = Some([Some(3000); 8]);
             assert_eq!(
                 snapshot.check_target_change(change).is_ok(),
@@ -1411,7 +1411,7 @@ mod tests {
                 assert_eq!(snapshot.check_target_change(change).is_ok(), expected);
                 assert_eq!(
                     snapshot.check_input(source).is_ok(),
-                    usize::from(source) != missing && usize::from(source) < SOURCE_COUNT
+                    usize::from(source) != missing && TemperatureSource::from_raw(source).is_some()
                 );
             }
             let note = snapshot.source_note(source, |v| v.to_string());
@@ -1420,7 +1420,10 @@ mod tests {
             let mut answer = serde_json::to_value(&snapshot).unwrap();
             assert_eq!(answer["sources"].as_array().unwrap().len(), 24);
             assert_eq!(answer["virtual_sources"].as_array().unwrap().len(), 4);
-            answer.as_object_mut().unwrap().remove("virtual_sources");
+            assert_eq!(answer["amplifier_sources"].as_array().unwrap().len(), 4);
+            let old = answer.as_object_mut().unwrap();
+            old.remove("virtual_sources");
+            old.remove("amplifier_sources");
             let mut snapshot: Snapshot = serde_json::from_value(answer).unwrap();
             assert_eq!(
                 snapshot.check_target_change(change).is_ok(),

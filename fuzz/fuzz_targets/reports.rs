@@ -279,7 +279,9 @@ fn aquaero(body: &[u8]) {
     if let Ok(settings) = aquaero::Settings::from_report(&report) {
         if let Some(controls) = settings.controls() {
             let _ = aquaero::shared_controllers(&controls.outputs);
-            let _ = controls.software_users();
+            for model in [aquaero::Model::Aquaero5, aquaero::Model::Aquaero6] {
+                let _ = controls.software_users(model);
+            }
         }
         for index in 0..=aquaero::OUTPUT_COUNT {
             let _ = settings.mode_byte(index);

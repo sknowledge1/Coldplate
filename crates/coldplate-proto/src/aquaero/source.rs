@@ -1,7 +1,4 @@
-use super::{
-    CONTROLLER_NONE, CURVE_LEN, CURVE_START, Group, Model, Settings, SettingsError,
-    TemperatureSource,
-};
+use super::{CONTROLLER_NONE, CURVE_LEN, CURVE_START, Group, Model, Settings, SettingsError};
 
 impl Settings {
     pub fn with_curve_source(
@@ -20,7 +17,7 @@ impl Settings {
         if to == from {
             return Err(SettingsError::SourceUnchanged);
         }
-        let known = |raw| TemperatureSource::confirmed(raw) || (idle && raw == CONTROLLER_NONE);
+        let known = |raw| model.takes_source(raw) || (idle && raw == CONTROLLER_NONE);
         if !known(from) || !known(to) {
             return Err(SettingsError::CurveSource);
         }
@@ -86,7 +83,8 @@ mod tests {
                     aquabus: bus(fans),
                 };
                 let model = Model::Aquaero6;
-                for to in (0x00..=0x0B).chain(0x10..=0x19).filter(|&to| to != 0x15) {
+                let taken = (0x00..=0x0B).chain(0x10..=0x19).chain(0x2C..=0x2F);
+                for to in taken.filter(|&to| to != 0x15) {
                     let after = start
                         .with_curve_source(model, group, curve, 0x15, to)
                         .unwrap();
@@ -96,7 +94,7 @@ mod tests {
                     let back = after.with_curve_source(model, group, curve, to, 0x15);
                     assert_eq!(back.as_ref(), Ok(&start));
                 }
-                for to in [0x0C, 0x0F, 0x1A, 0x1B, 0x2C, 0x100] {
+                for to in [0x0C, 0x0F, 0x1A, 0x1B, 0x2B, 0x30, 0x100] {
                     assert_eq!(
                         start.with_curve_source(model, group, curve, 0x15, to),
                         Err(SettingsError::CurveSource)
