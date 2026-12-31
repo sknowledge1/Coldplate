@@ -210,18 +210,18 @@ Setting virtual 2 to input 8 minus input 11 changed five bytes, from
 ## Writing and saving
 
 K and #144 show feature `0x0B` as step 1, then `06 00 02 00 00 00 00` as step 2,
-the likely save. **Coldplate sends step 1 alone.** On one 6 PRO with 2104
-([#192](#tried-on-a-real-aquaero)) the timeout and fallback of software sensor 8
-read back and survived a system restart, and the timeouts of sensors 1 and 2 went
-from 300 to 60 s. **Open:** [curve points](../../TESTED.md#aquaero-5-and-6) after a
+the likely save. Coldplate sends it as output 4 s after its last step 1, if `0x0B`
+still reads as written. **Never tried on a real aquaero.** With step 1 alone, on one
+6 PRO (2104, [#192](#tried-on-a-real-aquaero)), the timeout and fallback of
+software sensor 8 survived a system restart, and the timeouts of sensors 1 and 2
+went from 300 to 60 s. **Open:** [curve points](../../TESTED.md#aquaero-5-and-6) after a
 restart, all other fields (simulated only), other firmware, an aquaero 5 and
 power loss.
 
 - [#144 capture](https://github.com/sknowledge1/Coldplate/issues/144#issuecomment-7479332010):
   the Windows software reportedly rewrote settings at startup, changing only the
-  timestamp. Six preset 3 changes altered only preset and timestamp. Status
-  showed each before step 2, about 4.1 s later. On a simulated 6 it wrote a PID
-  target and a sensor fallback alone.
+  timestamp. Six preset 3 changes altered only preset and timestamp, step 2
+  followed about 4.1 s later.
 - Step 2: descriptors list `0x06` only as output. The Windows software used
   SET_REPORT `wValue 0x0206` for it and the clock, K/H send it as feature.
 - [open-aqua PR 28](https://github.com/lamba92/open-aqua/pull/28) (`d787af86d9`)
