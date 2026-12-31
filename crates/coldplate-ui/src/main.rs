@@ -8,6 +8,7 @@ mod client;
 mod clipboard;
 mod collector;
 mod controller;
+mod date_format;
 mod demo;
 mod desktop;
 mod files;

@@ -874,6 +874,8 @@ impl Controller {
         connect!(c, pages, on_edit_code, |this, text| this.edit_code(&text));
         connect!(c, pages, on_undo_code, |this| this.undo_code());
         connect!(c, pages, on_redo_code, |this| this.redo_code());
+        connect!(c, pages, on_clock_ticked, |this, seconds| this
+            .refresh_clocks(seconds));
         connect!(c, pages, on_check_code, |this| this.check_code());
         connect!(c, pages, on_tidy_code, |this, at| this.tidy_code(at));
         connect!(c, pages, on_load_code_example, |this, index| this

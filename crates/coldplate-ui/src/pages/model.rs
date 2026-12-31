@@ -20,11 +20,15 @@ pub struct LayoutCode {
     pub colour: Colour,
 }
 
+impl LayoutCode {
+    pub const TEXT_SIZE: f32 = 12.0;
+}
+
 impl Default for LayoutCode {
     fn default() -> Self {
         Self {
             text: String::new(),
-            size: 22.0,
+            size: Self::TEXT_SIZE,
             colour: Colour::WHITE,
         }
     }
@@ -767,7 +771,7 @@ impl Element {
                     *code = None;
                 }
                 if let Some(code) = code {
-                    code.size = within(code.size, 1.0, 1000.0, 22.0);
+                    code.size = within(code.size, 1.0, 1000.0, LayoutCode::TEXT_SIZE);
                 }
                 return node.settle_to(depth);
             }

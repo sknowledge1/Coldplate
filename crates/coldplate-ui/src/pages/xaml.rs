@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use roxmltree::{Document, Node as Xml};
 
 use super::drawing::{
-    Align, Compare, Condition, DEPTH, Kind, Motion, Node, Paint, Part, Text, Track,
+    Align, Compare, Condition, DEPTH, Kind, Motion, Node, Paint, Part, Text, Tiles, Track,
 };
 use super::palette::{self, Colour};
 
@@ -85,6 +85,70 @@ fn resource(text: &str) -> Option<&str> {
     Some(name.trim())
 }
 
+fn clock(path: &str) -> Option<bool> {
+    match path {
+        "TimeNow" => Some(false),
+        "TimeUtcNow" => Some(true),
+        _ => None,
+    }
+}
+
+fn binding_path(binding: &str) -> &str {
+    binding_part(binding, "Path").unwrap_or_else(|| {
+        let inner = binding.trim_start_matches('{').trim_start();
+        let first = inner.strip_prefix("Binding").unwrap_or("");
+        first.split([',', '}']).next().unwrap_or("").trim()
+    })
+}
+
+fn time_parts(utc: bool, format: Option<&str>) -> Vec<Part> {
+    let format = unquoted(format.unwrap_or("").trim());
+    let format = format.strip_prefix("{}").unwrap_or(format);
+    let time = |format: &str| Part::Time {
+        utc,
+        format: format.to_string(),
+    };
+    let mut parts = Vec::new();
+    let mut rest = format;
+    while let Some((before, inner, after)) = rest.split_once("{0").and_then(|(before, held)| {
+        let (inner, after) = held.split_once('}')?;
+        Some((before, inner, after))
+    }) {
+        if !before.is_empty() {
+            parts.push(Part::Words(vec![before.to_string()]));
+        }
+        parts.push(time(inner.split_once(':').map_or("", |(_, inner)| inner)));
+        rest = after;
+    }
+    if parts.is_empty() {
+        return vec![time(format)];
+    }
+    if !rest.is_empty() {
+        parts.push(Part::Words(vec![rest.to_string()]));
+    }
+    parts
+}
+
+fn quoted_part(text: &str) -> Option<&str> {
+    let quote = text.chars().next().filter(|c| matches!(c, '\'' | '"'))?;
+    let inner = &text[1..];
+    let ends = inner.match_indices(quote).map(|(end, _)| end).find(|end| {
+        let after = inner[end + 1..].trim_start();
+        let held = &inner[..*end];
+        held.matches('{').count() == held.matches('}').count()
+            && (after.starts_with(',') || after.starts_with('}'))
+    })?;
+    Some(&text[..ends + 2])
+}
+
+fn unquoted(text: &str) -> &str {
+    let mut letters = text.chars();
+    match (letters.next(), letters.next_back()) {
+        (Some(first @ ('\'' | '"')), Some(last)) if first == last => letters.as_str(),
+        _ => text,
+    }
+}
+
 fn binding_part<'a>(binding: &'a str, key: &str) -> Option<&'a str> {
     let mut depth = 0;
     let mut start = None;
@@ -107,9 +171,17 @@ fn binding_part<'a>(binding: &'a str, key: &str) -> Option<&'a str> {
         index += 1;
     }
     let start = start?;
+    if let Some(quoted) = quoted_part(binding[start..].trim_start()) {
+        return Some(quoted);
+    }
     let mut depth = 0;
+    let mut plain = false;
     for (offset, byte) in binding[start..].bytes().enumerate() {
+        if std::mem::take(&mut plain) {
+            continue;
+        }
         match byte {
+            b'\\' => plain = true,
             b'{' => depth += 1,
             b'}' if depth == 0 => return Some(binding[start..start + offset].trim()),
             b'}' => depth -= 1,
@@ -439,6 +511,9 @@ impl<'a> Reader<'a> {
                 return vec![Part::Words(words)];
             }
         }
+        if let Some(utc) = clock(binding_path(trimmed)) {
+            return time_parts(utc, binding_part(trimmed, "StringFormat"));
+        }
         match binding_part(trimmed, "Path") {
             Some("DataContext.DataName" | "DataContext.Name") => vec![Part::Name],
             Some("DataContext.Data.v" | "DataContext.Value") => {
@@ -450,7 +525,7 @@ impl<'a> Reader<'a> {
             Some("DataContext.Unit" | "DataContext.Data.Unit") => vec![Part::Unit],
             _ => {
                 self.approximate = true;
-                let fallback = binding_part(trimmed, "FallbackValue").unwrap_or("");
+                let fallback = unquoted(binding_part(trimmed, "FallbackValue").unwrap_or(""));
                 vec![Part::Words(vec![fallback.to_string()])]
             }
         }
@@ -517,7 +592,10 @@ impl<'a> Reader<'a> {
                 ];
             } else if let Some(binding) = binding {
                 let path = attribute(binding, "Path").unwrap_or("");
-                parts = self.text_parts(&format!("{{Binding Path={path}}}"));
+                parts = match clock(path) {
+                    Some(utc) => time_parts(utc, attribute(binding, "StringFormat")),
+                    None => self.text_parts(&format!("{{Binding Path={path}}}")),
+                };
             }
         } else {
             let mut words = String::new();
@@ -697,7 +775,7 @@ impl<'a> Reader<'a> {
                 node.fill = self.brush(xml, "Background");
                 node.children = self.children(xml);
             }
-            "Canvas" | "DockPanel" | "WrapPanel" | "UniformGrid" | "Viewbox" | "UserControl"
+            "Canvas" | "DockPanel" | "UniformGrid" | "Viewbox" | "UserControl"
             | "ContentPresenter" | "ScrollViewer" => {
                 if !matches!(name, "Canvas" | "Viewbox" | "UserControl") {
                     self.approximate = true;
@@ -718,6 +796,18 @@ impl<'a> Reader<'a> {
             "StackPanel" => {
                 node.kind = Kind::Stack {
                     sideways: attribute(xml, "Orientation") == Some("Horizontal"),
+                    wrap: None,
+                };
+                node.fill = self.brush(xml, "Background");
+                node.children = self.children(xml);
+            }
+            "WrapPanel" => {
+                node.kind = Kind::Stack {
+                    sideways: attribute(xml, "Orientation") != Some("Vertical"),
+                    wrap: Some(Tiles {
+                        width: attribute(xml, "ItemWidth").and_then(number),
+                        height: attribute(xml, "ItemHeight").and_then(number),
+                    }),
                 };
                 node.fill = self.brush(xml, "Background");
                 node.children = self.children(xml);
@@ -749,15 +839,23 @@ impl<'a> Reader<'a> {
                     .unwrap_or(if node.stroke.is_some() { 1.0 } else { 0.0 });
                 node.radius = attribute(xml, "RadiusX").and_then(number).unwrap_or(0.0);
             }
-            "Polygon" | "Polyline" => {
-                let points: Vec<(f32, f32)> = attribute(xml, "Points")
-                    .unwrap_or("")
-                    .split_whitespace()
-                    .filter_map(|pair| {
-                        let (x, y) = pair.split_once(',')?;
-                        Some((number(x)?, number(y)?))
-                    })
-                    .collect();
+            "Polygon" | "Polyline" | "Line" => {
+                let end = |x: &str, y: &str| {
+                    let at = |name: &str| attribute(xml, name).and_then(number).unwrap_or(0.0);
+                    (at(x), at(y))
+                };
+                let points: Vec<(f32, f32)> = if name == "Line" {
+                    vec![end("X1", "Y1"), end("X2", "Y2")]
+                } else {
+                    attribute(xml, "Points")
+                        .unwrap_or("")
+                        .split_whitespace()
+                        .filter_map(|pair| {
+                            let (x, y) = pair.split_once(',')?;
+                            Some((number(x)?, number(y)?))
+                        })
+                        .collect()
+                };
                 let reach = points
                     .iter()
                     .fold((1.0_f32, 1.0_f32), |a, b| (a.0.max(b.0), a.1.max(b.1)));
@@ -952,14 +1050,20 @@ pub fn translate(code: &str, defaults: Defaults) -> Result<Translated, String> {
             }
         }
     }
-    let mut node = Node {
-        fill: reader.brush(root, "Background"),
-        ..Node::default()
+    let frame = matches!(root.tag_name().name(), "UserControl" | "Page" | "Window");
+    let node = if frame {
+        let mut node = Node {
+            fill: reader.brush(root, "Background"),
+            children: reader.children(root),
+            ..Node::default()
+        };
+        if node.fill.is_none() && node.children.len() == 1 {
+            node = node.children.remove(0);
+        }
+        node
+    } else {
+        reader.element(root).unwrap_or_default()
     };
-    node.children = reader.children(root);
-    if node.fill.is_none() && node.children.len() == 1 {
-        node = node.children.remove(0);
-    }
     Ok(Translated {
         node,
         approximate: reader.approximate,

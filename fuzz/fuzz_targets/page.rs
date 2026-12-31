@@ -47,13 +47,6 @@ fn known() -> page_import::Known<'static> {
 }
 
 fn draw(elements: &[model::Element]) {
-    let bound = drawing::Bound {
-        name: "Fan 1",
-        value: Some(42.5),
-        unit: "%",
-        decimals: 1,
-        language: 0,
-    };
     let shown = render::Shown {
         title: "Fan 1",
         number: "42.5",
@@ -64,7 +57,23 @@ fn draw(elements: &[model::Element]) {
     for element in elements {
         match &element.look {
             model::Look::Drawing { node, .. } => {
-                let _ = drawing::lay_out(node, element.w, element.h, &bound);
+                let times: Vec<_> = node
+                    .times()
+                    .into_iter()
+                    .map(|part| (part, "22:06".to_owned()))
+                    .collect();
+                for roomy in [false, true] {
+                    let bound = drawing::Bound {
+                        name: "Fan 1",
+                        value: Some(42.5),
+                        unit: "%",
+                        decimals: 1,
+                        language: 0,
+                        times: &times,
+                        roomy,
+                    };
+                    let _ = drawing::lay_out(node, element.w, element.h, &bound);
+                }
             }
             model::Look::Value(look) if look.style == model::Style::Chart => {
                 for readings in [&[][..], &[Some(42.5), Some(42.5)][..]] {

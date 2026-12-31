@@ -764,6 +764,7 @@ export component Brightness inherits HorizontalLayout {
         maximum: root.percent ? 100 : 255;
         divisions: root.divisions;
         value: root.position;
+        small-step: 1;
         horizontal-stretch: 1;
         edited(value) => { root.edited(root.percent ? Numbers.brightness-byte(value) : value); }
     }

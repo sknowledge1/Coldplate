@@ -28,6 +28,7 @@ use super::props::{
 };
 use super::{Awaiting, Controller, sync, sync_props};
 use crate::chart;
+use crate::date_format::{date_text, shows_seconds};
 use crate::pages::drawing::{
     self, Align, Bound, Brush, Kind as NodeKind, Motion, Node, Paint, Part, Shape,
 };
@@ -41,9 +42,10 @@ use crate::pages::model::{
     starter_pump, starter_quadro, whole_degrees,
 };
 use crate::pages::palette::Colour;
-use crate::pages::render::{self, FAN_MARGINS, FAN_PLOT, FanCard, Shown};
+use crate::pages::render::{self, FAN_MARGINS, FAN_PLOT, FanCard, Shown, likely_width};
 use crate::pages::ring::{self, Cap, Stop};
 use crate::pages::{icons, page_import};
+use crate::region::{DateWords, clock_text, day_halves, short_clock_text};
 use crate::{AxisTick, PageElement, PageInfo, Pages, Prim, PropRow, RingFace, RingStretch, Swatch};
 
 mod edit;
@@ -680,6 +682,17 @@ impl PagesState {
     }
 }
 
+fn beat_of(node: &Node) -> Option<bool> {
+    let words = DateWords::of_the_region();
+    node.times()
+        .into_iter()
+        .filter_map(|part| match part {
+            Part::Time { format, .. } => Some(shows_seconds(format, words)),
+            _ => None,
+        })
+        .max()
+}
+
 const MOST_MINUTES: f64 = 60.0;
 const WHOLE_SWING: f32 = 1250.0;
 const LIGHT_BACKGROUND: Colour = Colour::rgb(0xF5_F5F5);
@@ -797,7 +810,7 @@ const CODE: &str = "layout-code";
 
 fn code_tab(rows: &mut Vec<PropRow>) {
     // i18n: a tab with the written description of a drawing
-    rows.push(tab_row(&tr("Layout Code")));
+    rows.push(tab_row(&tr("XAML Code")));
     rows.push(PropRow {
         key: CODE.into(),
         ..heading_row("")
@@ -3416,11 +3429,20 @@ impl Controller {
     fn draw_row(&mut self, index: usize, now: &chrono::DateTime<chrono::Local>) -> PageElement {
         let current = self.current_page();
         let drawn = self.draw_element(&self.pages.pages[current].elements[index], now);
-        let prims: Vec<Prim> = drawn
-            .prims
-            .iter()
-            .map(|prim| self.pages.prim_row(prim))
-            .collect();
+        let coded = matches!(
+            self.pages.pages[current].elements[index].look,
+            Look::Drawing { code: Some(_), .. }
+        );
+        let mut prims: Vec<Prim> = Vec::with_capacity(drawn.prims.len());
+        for prim in &drawn.prims {
+            match &prim.shape {
+                Shape::Image(path) if coded && self.pages.picture(path).is_none() => {
+                    let placeholder = drawing::unshown_picture(prim);
+                    prims.extend(placeholder.iter().map(|prim| self.pages.prim_row(prim)));
+                }
+                _ => prims.push(self.pages.prim_row(prim)),
+            }
+        }
         let nested = &mut self.pages.nested[index];
         let look = &self.pages.pages[current].elements[index].look;
         if matches!(look, Look::Value(_) | Look::Fan { .. }) {
@@ -3450,6 +3472,25 @@ impl Controller {
         for index in 0..self.pages.element_model.row_count() {
             let elements = &self.pages.pages[current].elements;
             if elements.get(index).is_some_and(|of| of.value == value) {
+                let row = self.draw_row(index, &now);
+                self.pages.element_model.set_row_data(index, row);
+            }
+        }
+    }
+
+    pub fn refresh_clocks(&mut self, seconds: bool) {
+        let now = chrono::Local::now();
+        let current = self.current_page();
+        for index in 0..self.pages.element_model.row_count() {
+            let elements = self.pages.pages.get(current).map(|page| &page.elements);
+            let Some(element) = elements.and_then(|elements| elements.get(index)) else {
+                return;
+            };
+            let beat = match &self.shown_element(element).look {
+                Look::Drawing { node, .. } => beat_of(node),
+                _ => None,
+            };
+            if beat == Some(seconds) {
                 let row = self.draw_row(index, &now);
                 self.pages.element_model.set_row_data(index, row);
             }
@@ -3547,7 +3588,11 @@ impl Controller {
         if visible < 2 || width < 120.0 {
             return Vec::new();
         }
-        let room = size * 7.5;
+        let halves = day_halves();
+        let half = halves.iter().flatten().map(|name| name.chars().count() + 1);
+        let half = half.max().unwrap_or(0);
+        let extra = likely_width(half, size);
+        let room = size * 7.5 + extra;
         let most = (width / room).floor().max(1.0) as usize;
         let step = [60, 120, 180, 300, 600, 900]
             .into_iter()
@@ -3555,17 +3600,24 @@ impl Controller {
             .unwrap_or(900);
         let fine = [10, 15, 20, 30]
             .into_iter()
-            .find(|step| visible / step <= (width / (size * 6.0)).floor() as usize)
+            .find(|step| visible / step <= (width / (size * 6.0 + extra)).floor() as usize)
             .filter(|_| visible / 60 < 3);
         let step = if staggered {
-            super::history_step(visible - 1)
+            let step = super::history_step(visible - 1);
+            let label = likely_width(8 + half, size) + 4.0 + size * 0.5;
+            let fits = |step: &usize| 2.0 * *step as f32 / (visible - 1) as f32 * width >= label;
+            [step, 60, 120, 180, 300, 600, 900]
+                .into_iter()
+                .filter(|wider| *wider >= step)
+                .find(fits)
+                .unwrap_or(900)
         } else {
             fine.unwrap_or(step)
         };
-        let format = if staggered || step < 60 {
-            "%H:%M:%S"
+        let clock = if staggered || step < 60 {
+            clock_text
         } else {
-            "%H:%M"
+            short_clock_text
         };
         let seconds_now = now.num_seconds_from_midnight() as usize;
         let mut labels = Vec::new();
@@ -3574,7 +3626,7 @@ impl Controller {
             let time = *now - chrono::Duration::seconds(age as i64);
             labels.push((
                 1.0 - age as f32 / (visible - 1) as f32,
-                time.format(format).to_string(),
+                clock(time.num_seconds_from_midnight(), halves.as_ref()),
             ));
             age += step;
         }
@@ -3896,7 +3948,26 @@ impl Controller {
                 drawn.prims = self.log_chart_prims(chart, w, h, *background);
             }
             Look::Drawing { node, .. } => {
+                let words = DateWords::of_the_region();
+                let mut times = Vec::new();
+                for time in node.times() {
+                    if let Part::Time { utc, format } = time {
+                        let shown = if *utc {
+                            date_text(format, &now.to_utc(), true, words)
+                        } else {
+                            date_text(format, now, false, words)
+                        };
+                        times.push((time, shown));
+                    }
+                }
+                drawn.row.clock = match beat_of(node) {
+                    Some(true) => 2,
+                    Some(false) => 1,
+                    None => 0,
+                };
                 let bound = Bound {
+                    times: &times,
+                    roomy: false,
                     name,
                     value: reading,
                     unit,

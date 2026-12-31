@@ -4,9 +4,9 @@ use coldplate_ipc::i18n::tr;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use super::super::Controller;
-use crate::Pages;
 use crate::pages::layout_code::{self, Answer};
 use crate::pages::model::{Element, LayoutCode, Look, MOST_CODE};
+use crate::{CodePiece, Pages};
 
 const MOST_STEPS: usize = 100;
 const ONE_STEP: Duration = Duration::from_millis(700);
@@ -129,8 +129,17 @@ impl Controller {
         if let Some(window) = self.pages_global() {
             let pages = window.global::<Pages>();
             pages.set_code_examples(names(layout_code::examples()));
-            pages.set_code_pieces(names(layout_code::pieces()));
-            pages.set_code_shapes(layout_code::SHAPES);
+            let [areas, bindings] = layout_code::GROUPS;
+            let pieces = layout_code::pieces().into_iter().enumerate();
+            pages.set_code_pieces(ModelRc::new(VecModel::from(
+                pieces
+                    .map(|(index, piece)| CodePiece {
+                        element: piece.element.into(),
+                        words: piece.words.into(),
+                        starts: [areas, bindings].contains(&(index as i32)),
+                    })
+                    .collect::<Vec<_>>(),
+            )));
         }
         self.code_answer("", false);
     }
@@ -140,6 +149,7 @@ impl Controller {
             let pages = window.global::<Pages>();
             pages.set_code_answer(words.into());
             pages.set_code_faulty(faulty);
+            pages.set_code_told(false);
         }
     }
 
@@ -201,7 +211,7 @@ impl Controller {
         let chosen = usize::try_from(piece)
             .ok()
             .and_then(|piece| layout_code::pieces().into_iter().nth(piece));
-        let Some((_, piece)) = chosen else {
+        let Some(piece) = chosen.map(|piece| piece.code) else {
             return to as i32;
         };
         let line = text[..from].rfind('\n').map_or(0, |at| at + 1);
@@ -297,12 +307,25 @@ impl Controller {
             element.value.is_empty()
                 && matches!(&element.look, Look::Drawing { node, .. } if node.uses_value())
         });
+        let missing = match self.edited_element().map(|element| &element.look) {
+            Some(Look::Drawing { node, .. }) => layout_code::pictures(node),
+            _ => Vec::new(),
+        };
+        let missing = missing
+            .iter()
+            .any(|path| self.pages.picture(path).is_none());
+        let answer = match answer {
+            Some(Answer::Fine | Answer::Partly { .. }) if missing => {
+                Some(Answer::Partly { pictures: true })
+            }
+            other => other,
+        };
         let (mut words, faulty) = match answer {
             None => (tr("There is no code yet."), true),
             Some(Answer::Fine) => (tr("The code is fine."), false),
             Some(Answer::Partly { pictures: true }) => (
                 tr(
-                    "The code can be drawn. Picture files named in it are left out: add an Image element for them.",
+                    "The code can be drawn. Pictures in code are not shown: a placeholder stands in their place.",
                 ),
                 false,
             ),
@@ -323,5 +346,8 @@ impl Controller {
             );
         }
         self.code_answer(&words, faulty);
+        if let Some(window) = self.pages_global() {
+            window.global::<Pages>().set_code_told(true);
+        }
     }
 }

@@ -156,6 +156,7 @@ component Card inherits Rectangle {
                         value-text: Play.input-text;
                         value: Play.input-now;
                         maximum: Play.input-steps;
+                        small-step: Play.input-click;
                         edited(value) => { Play.set-input-now(value); }
                     }
                     now := SelectableText {

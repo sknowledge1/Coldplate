@@ -2,6 +2,7 @@
 
 use std::ffi::{CStr, c_int};
 use std::ptr;
+use std::sync::OnceLock;
 
 const DAY: u32 = 86_400;
 
@@ -38,6 +39,138 @@ pub fn day_halves() -> Option<[String; 2]> {
     let twelve = ["%r", "%I", "%l", "%p", "%P"];
     let named = !am.is_empty() && !pm.is_empty();
     (named && twelve.iter().any(|part| format.contains(part))).then_some([am, pm])
+}
+
+/// The words and signs people here use in a date.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DateWords {
+    pub weekdays: [String; 7],
+    pub short_weekdays: [String; 7],
+    pub months: [String; 12],
+    pub short_months: [String; 12],
+    pub halves: [String; 2],
+    pub day_sign: String,
+    pub time_sign: String,
+    pub short_day: String,
+    pub twelve_hours: bool,
+}
+
+impl DateWords {
+    pub fn english() -> Self {
+        let owned = |name: &str| name.to_string();
+        let weekdays = [
+            "Sunday",
+            "Monday",
+            "Tuesday",
+            "Wednesday",
+            "Thursday",
+            "Friday",
+            "Saturday",
+        ];
+        let months = [
+            "January",
+            "February",
+            "March",
+            "April",
+            "May",
+            "June",
+            "July",
+            "August",
+            "September",
+            "October",
+            "November",
+            "December",
+        ];
+        Self {
+            weekdays: weekdays.map(owned),
+            short_weekdays: weekdays.map(|name| owned(&name[..3])),
+            months: months.map(owned),
+            short_months: months.map(|name| owned(&name[..3])),
+            halves: ["AM", "PM"].map(owned),
+            day_sign: owned("/"),
+            time_sign: owned(":"),
+            short_day: owned("MM/dd/yyyy"),
+            twelve_hours: true,
+        }
+    }
+
+    fn read() -> Self {
+        let items: Vec<libc::nl_item> = (0..7)
+            .map(|day| libc::DAY_1 + day)
+            .chain((0..7).map(|day| libc::ABDAY_1 + day))
+            .chain((0..12).map(|month| libc::MON_1 + month))
+            .chain((0..12).map(|month| libc::ABMON_1 + month))
+            .chain([libc::AM_STR, libc::PM_STR, libc::D_FMT, libc::T_FMT])
+            .collect();
+        let mut texts = said(libc::LC_TIME_MASK, &items).into_iter();
+        let mut words = Self::english();
+        let names = words
+            .weekdays
+            .iter_mut()
+            .chain(&mut words.short_weekdays)
+            .chain(&mut words.months)
+            .chain(&mut words.short_months)
+            .chain(&mut words.halves);
+        for (name, text) in names.zip(texts.by_ref()) {
+            if !text.is_empty() {
+                *name = text;
+            }
+        }
+        let day = texts.next().unwrap_or_default();
+        let time = texts.next().unwrap_or_default();
+        words.day_sign = sign_in(&day).unwrap_or(words.day_sign);
+        words.time_sign = sign_in(&time).unwrap_or(words.time_sign);
+        words.short_day = day_order(&day).unwrap_or(words.short_day);
+        words.twelve_hours = day_halves().is_some();
+        words
+    }
+
+    pub fn of_the_region() -> &'static Self {
+        static WORDS: OnceLock<DateWords> = OnceLock::new();
+        WORDS.get_or_init(Self::read)
+    }
+}
+
+fn fields(format: &str) -> Vec<(char, bool, &str)> {
+    let mut found = Vec::new();
+    for part in format.split('%').skip(1) {
+        let bare = part.trim_start_matches(['-', '_', '0', '^', '#', 'E', 'O']);
+        let mut letters = bare.chars();
+        if let Some(letter) = letters.next() {
+            found.push((letter, part.starts_with('-'), letters.as_str()));
+        }
+    }
+    found
+}
+
+pub fn sign_in(format: &str) -> Option<String> {
+    let found = fields(format);
+    match found[..] {
+        [('F', ..), ..] => Some("-".to_string()),
+        [(_, _, sign), _, ..] if !sign.is_empty() && !sign.contains(char::is_alphanumeric) => {
+            Some(sign.to_string())
+        }
+        _ => None,
+    }
+}
+
+pub fn day_order(format: &str) -> Option<String> {
+    let mut parts = Vec::new();
+    for (letter, bare, _) in fields(format) {
+        parts.push(match letter {
+            'd' if !bare => "dd",
+            'd' | 'e' => "d",
+            'm' if !bare => "MM",
+            'm' => "M",
+            'b' | 'h' => "MMM",
+            'B' => "MMMM",
+            'y' | 'Y' => "yyyy",
+            'F' => return Some("yyyy/MM/dd".to_string()),
+            'D' => return Some("MM/dd/yyyy".to_string()),
+            _ => continue,
+        });
+    }
+    (parts.len() == 3).then(|| parts.join("/"))
 }
 
 /// How people here write a date in numbers, always with the whole year, for chrono.

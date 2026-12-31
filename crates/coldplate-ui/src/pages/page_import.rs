@@ -4,7 +4,7 @@ use coldplate_ipc::i18n::{tr, trf, trn};
 use coldplate_ipc::{InputValue, VirtualSensor};
 use roxmltree::{Document, Node as Xml};
 
-use super::drawing::Align;
+use super::drawing::{Align, leave_out_pictures};
 use super::model::{
     Band, ChartRange, ControlFace, DIAL_SWEEP, Element, Handle, LOG_CHART_REFRESH, LayoutCode,
     Look, MOST_CODE, NameLook, NumberLook, PageDef, RING_SWEEP, RingLook, StatisticsPlace, Style,
@@ -197,8 +197,8 @@ impl Imported {
         }
         if !self.pictures.is_empty() {
             remarks.push(trn(
-                "{n} element shows a picture file that have to be chosen again in their settings",
-                "{n} elements show picture files that have to be chosen again in their settings",
+                "{n} picture in XAML code is not shown",
+                "{n} pictures in XAML code are not shown",
                 self.pictures.len(),
                 &[],
             ));
@@ -838,16 +838,16 @@ pub fn import(file: &str, known: Known) -> Result<Imported, String> {
                 }
             }
             "SettingsXamlItem" => {
-                let font = font(item, "font");
                 let defaults = Defaults {
-                    size: font.as_ref().map_or(12.0, |font| font.size),
+                    size: LayoutCode::TEXT_SIZE,
                     colour: Colour::WHITE,
                 };
                 let code = child(item, "xamlCode")
                     .and_then(|child| child.text())
                     .unwrap_or("");
                 match xaml::translate(code.trim(), defaults) {
-                    Ok(read) if xaml::draws_something(&read.node) => {
+                    Ok(mut read) if xaml::draws_something(&read.node) => {
+                        leave_out_pictures(&mut read.node, &[]);
                         imported.approximate += usize::from(read.approximate);
                         imported.pictures.extend(read.pictures);
                         Look::Drawing {

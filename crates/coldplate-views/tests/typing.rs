@@ -6,7 +6,7 @@ use coldplate_views::{
     FlowPoint, FlowSetup, ItemRow, MeterAlarm, MeterChart, Numbers, Octo, OtherDevice, Page,
     PageInfo, Pages, Play, Press, PropRow, TypedNumber,
 };
-use i_slint_backend_testing::{ElementHandle, init_no_event_loop};
+use i_slint_backend_testing::{AccessibleRole, ElementHandle, init_no_event_loop};
 use slint::platform::{Key, PointerEventButton, WindowEvent, update_timers_and_animations};
 use slint::{
     ComponentHandle, LogicalPosition, LogicalSize, Model, ModelRc, SharedString, VecModel,
@@ -764,4 +764,142 @@ fn a_page_name_is_finished_by_enter_or_a_click_elsewhere() {
     click(&app, field);
     click(&app, LogicalPosition::new(900.0, 800.0));
     assert_eq!(count(), 2, "{heard:?}");
+}
+
+/// Where the slider's handle is, for a value from 0 to `most`, and its left end.
+fn handle(app: &AppWindow, label: &str, value: i32, most: f32) -> (LogicalPosition, f32, f32) {
+    let slider = ElementHandle::find_by_accessible_label(app, label)
+        .find(|one| one.accessible_role() == Some(AccessibleRole::Slider))
+        .unwrap_or_else(|| panic!("no slider {label}"));
+    let (corner, size) = (slider.absolute_position(), slider.size());
+    let travel = size.width - 11.0;
+    let x = corner.x + 5.5 + travel * value as f32 / most;
+    let y = corner.y + size.height / 2.0;
+    (LogicalPosition::new(x, y), corner.x, travel)
+}
+
+fn pull(app: &AppWindow, from: LogicalPosition, to: LogicalPosition) {
+    let button = PointerEventButton::Left;
+    let window = app.window();
+    window.dispatch_event(WindowEvent::PointerMoved { position: from });
+    window.dispatch_event(WindowEvent::PointerPressed {
+        position: from,
+        button,
+    });
+    app.global::<Press>().invoke_at(from.x, from.y);
+    update_timers_and_animations();
+    window.dispatch_event(WindowEvent::PointerMoved { position: to });
+    window.dispatch_event(WindowEvent::PointerReleased {
+        position: to,
+        button,
+    });
+    update_timers_and_animations();
+}
+
+#[test]
+fn a_click_beside_the_handle_of_a_power_slider_is_one_small_step_for_a_pump_too() {
+    let app = open();
+    app.window().set_size(LogicalSize::new(1600.0, 2400.0));
+    app.global::<Numbers>()
+        .on_typed(|text, scale, _, _, _, _| TypedNumber {
+            taken: true,
+            raw: text.parse::<i32>().expect("a whole number") * scale,
+        });
+    let octo = app.global::<Octo>();
+    let fan = FanConfig {
+        pump: true,
+        power: 8000,
+        fallback: 8000,
+        max_power: 10_000,
+        ..FanConfig::default()
+    };
+    let fans = Rc::new(VecModel::from(vec![fan]));
+    octo.set_connected(true);
+    octo.set_fans(ModelRc::from(Rc::clone(&fans)));
+    octo.set_fans_live(ModelRc::from([FanLive::default()].as_slice()));
+    let heard = Rc::new(RefCell::new(Vec::new()));
+    let (seen, kept) = (Rc::clone(&heard), Rc::clone(&fans));
+    octo.on_set_fan(move |_, key, value| {
+        seen.borrow_mut().push(value);
+        let mut fan = kept.row_data(0).expect("the fan");
+        match key.as_str() {
+            "power" => fan.power = value,
+            "fallback-power" => fan.fallback = value,
+            other => panic!("{other} was set"),
+        }
+        kept.set_row_data(0, fan);
+    });
+    show(&app, Page::Fans);
+    let sent = || heard.borrow_mut().drain(..).collect::<Vec<i32>>();
+
+    for (label, mode) in [("Output power", 0), ("Fallback power in %", 2)] {
+        let shown = FanConfig {
+            mode,
+            ..fans.row_data(0).expect("the fan")
+        };
+        fans.set_row_data(0, shown);
+        update_timers_and_animations();
+        let place = |value| handle(&app, label, value, 10_000.0).0;
+        let (held, left, travel) = handle(&app, label, 8000, 10_000.0);
+        let far = LogicalPosition::new(left + 20.0, held.y);
+        click(&app, far);
+        assert_eq!(sent(), [7900], "{label}: one click, one step, one write");
+        pull(&app, far, LogicalPosition::new(left + 5.0, held.y));
+        assert_eq!(sent(), [7800], "{label}: the held button drags nothing");
+        click(&app, LogicalPosition::new(left + travel, held.y));
+        assert_eq!(sent(), [7900], "{label}: to the right");
+
+        for (key, value) in [
+            (Key::LeftArrow, 7890),
+            (Key::RightArrow, 7900),
+            (Key::PageDown, 7800),
+            (Key::PageUp, 7900),
+            (Key::End, 10_000),
+            (Key::Home, 0),
+        ] {
+            type_in(&app, &char::from(key).to_string());
+            assert_eq!(sent(), [value], "{label}: the click took the keyboard");
+        }
+        click(&app, LogicalPosition::new(left + travel, held.y));
+        type_in(&app, &char::from(Key::End).to_string());
+        sent();
+
+        pull(&app, place(10_000), place(4000));
+        let dragged = sent();
+        assert_eq!(dragged.len(), 1, "{label}: {dragged:?}");
+        assert!((3950..=4050).contains(&dragged[0]), "{label}: {dragged:?}");
+
+        let field = ElementHandle::find_by_accessible_label(&app, label)
+            .find(|one| one.accessible_role() == Some(AccessibleRole::Spinbox))
+            .expect("the field");
+        let (corner, size) = (field.absolute_position(), field.size());
+        click(
+            &app,
+            LogicalPosition::new(corner.x + size.width / 3.0, corner.y + size.height / 2.0),
+        );
+        type_in(&app, &char::from(Key::End).to_string());
+        type_in(&app, &char::from(Key::Backspace).to_string().repeat(8));
+        type_in(&app, "60");
+        click(&app, far);
+        assert_eq!(
+            sent(),
+            [6000, 5900],
+            "{label}: the typed number counts first"
+        );
+
+        let seen = place(3000);
+        click(
+            &app,
+            LogicalPosition::new(corner.x + size.width / 3.0, corner.y + size.height / 2.0),
+        );
+        type_in(&app, &char::from(Key::End).to_string());
+        type_in(&app, &char::from(Key::Backspace).to_string().repeat(8));
+        type_in(&app, "30");
+        pull(&app, seen, LogicalPosition::new(left + 5.0, held.y));
+        assert_eq!(
+            sent(),
+            [3000, 2900],
+            "{label}: the typed number brings the handle under the pointer, but nobody took it"
+        );
+    }
 }
