@@ -522,7 +522,7 @@ export component ControlElement inherits Rectangle {
                 minimum: data.control-low;
                 maximum: data.control-high;
                 step: Math.max(1, data.control-step);
-                small-step: 100;
+                small-step: Math.max(self.step, Math.min(100, Math.round((self.maximum - self.minimum) / 100)));
                 enabled: root.enabled;
                 edited(value) => {
                     Pages.control-used(root.index, value);

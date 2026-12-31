@@ -102,6 +102,7 @@ component Offset inherits HorizontalLayout {
         minimum: -1500;
         maximum: 1500;
         step: 10;
+        small-step: 100;
         from-value: true;
         divisions: 30;
         edited(value) => { App.calibrate-setup(root.index, value); }
@@ -172,6 +173,7 @@ component Flow inherits VerticalLayout {
             minimum: -1000;
             maximum: 1000;
             step: 10;
+            small-step: 100;
             from-value: true;
             divisions: 20;
             edited(value) => { App.calibrate-setup(5, value); }

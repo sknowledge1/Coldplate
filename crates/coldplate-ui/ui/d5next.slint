@@ -146,6 +146,7 @@ component SensorNumber inherits HorizontalLayout {
     in property <int> limit;
     in property <int> divisions;
     in property <int> step: 10;
+    in property <int> small-step: 1;
     in property <bool> enabled;
     callback edited(int);
     height: 25px;
@@ -174,7 +175,7 @@ component SensorNumber inherits HorizontalLayout {
         minimum: -root.limit;
         maximum: root.limit;
         step: 10;
-        small-step: 1;
+        small-step: root.small-step;
         from-value: true;
         divisions: root.divisions;
         enabled: root.enabled;
@@ -333,6 +334,7 @@ export component PumpSensors inherits VerticalLayout {
                 range: Units.range("%", "−25", "25");
                 value: root.setup.sensors.correction;
                 limit: 2500;
+                small-step: 100;
                 divisions: 50;
                 enabled: root.flow-ready;
                 edited(value) => { App.edit-d5-page("flow-correction", value); }

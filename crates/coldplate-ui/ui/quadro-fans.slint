@@ -583,6 +583,7 @@ component Limits inherits VerticalLayout {
             value: root.fan.fallback;
             maximum: 10000;
             step: 100;
+            small-step: 100;
             edited(value) => { App.edit-setup(App.other-fan, "fallback-power", value); }
         }
     }
