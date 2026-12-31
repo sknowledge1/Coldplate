@@ -35,10 +35,11 @@ host and hold one place until the command exits.
 For local work on the window, name its package (-p coldplate-ui or
 -p coldplate-views), its Cargo.toml or --bin coldplate. Builds, checks,
 clippy and runs then use Slint's live preview in target/live/debug.
-It starts more slowly but shows saved .slint files at once. The same
-goes for tests of the views package. Whole workspace commands stay on
-the full build. Set COLDPLATE_CARGO_LIVE=1 to request preview, or 0
-for the full build needed for merges, pictures and measurements.
+It starts more slowly but shows saved .slint files at once. It also
+rebuilds rows that the full build keeps, so a typed value can be lost.
+Tests and whole workspace commands therefore stay on the full build.
+Set COLDPLATE_CARGO_LIVE=1 to request preview, or 0 for the full build
+needed for merges, pictures and measurements.
 
 Development builds keep line tables as the only debug information.
 CARGO_PROFILE_DEV_DEBUG=2 restores all of it, COLDPLATE_CARGO_LEAN=1 omits
@@ -137,7 +138,7 @@ custom_folder=${CARGO_TARGET_DIR:-}${CARGO_BUILD_TARGET_DIR:-}${CARGO_BUILD_BUIL
 if [[ -z ${COLDPLATE_CARGO_LIVE:-}$custom_folder && ! $line =~ $own_folder &&
       ! $line =~ \ --(config|workspace|all|exclude)[\ =] &&
       ( $line =~ $window_package || $line =~ $window_manifest || $line =~ \ --bin[\ =]coldplate\  ) &&
-      $command =~ ^(build|check|clippy|run|test)$ ]]; then
+      $command =~ ^(build|check|clippy|run)$ ]]; then
     COLDPLATE_CARGO_LIVE=1
 fi
 live=0
