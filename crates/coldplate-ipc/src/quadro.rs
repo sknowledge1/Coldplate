@@ -4,12 +4,14 @@ mod effects;
 mod lighting;
 pub mod records;
 mod undo;
+mod wide;
 mod windows;
 
 pub use crate::d5next::Profile;
 pub use effects::{EffectSlot, Placed, SlotRestore, checked_against, restore_previous};
 pub use lighting::{CopyOf, EffectCopy, SlotChange, changed_overlaps, overlaps};
 pub use undo::Part;
+pub use wide::{Sources, WideChange, WideFeed, WideFeeds, adds_quadro_feed, sources};
 pub use windows::{WindowsBackup, is_windows_xml};
 
 use std::collections::HashSet;
@@ -187,6 +189,7 @@ impl Feeds {
             target: self.target.clone(),
             before: self.slots.clone(),
             after: after.slots.clone(),
+            wide: None,
         }
     }
 

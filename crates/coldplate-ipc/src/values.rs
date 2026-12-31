@@ -574,6 +574,15 @@ pub fn measured_symbol(id: &str, unit: Unit) -> &'static str {
     }
 }
 
+/// The unit of a reading. Of some, only the id says it. None if there is no such unit to choose.
+pub fn measured_unit(id: &str, unit: Unit) -> Option<Unit> {
+    let symbol = measured_symbol(id, unit);
+    if symbol == unit.symbol() {
+        return Some(unit);
+    }
+    Unit::ALL.into_iter().find(|other| other.symbol() == symbol)
+}
+
 pub fn measured_text(hundredths: Option<i64>, id: &str, unit: Unit) -> String {
     let decimals = measured_decimals(id, unit);
     let number = match hundredths {

@@ -3,7 +3,6 @@ use coldplate_ipc::play::{Action, AutoRule, OutputAction, RuleCondition};
 use coldplate_ipc::pumps::{
     affected_pump, could_lower, follows_set_power, reads_set_power, triggered_by_set_power,
 };
-use coldplate_ipc::quadro::Feed;
 use coldplate_ipc::values::{self, Source};
 use coldplate_ipc::{Event, FanOverride, InputControl, InputValue, Unit};
 use coldplate_proto::octo::{
@@ -20,7 +19,7 @@ use crate::fans;
 enum SetPowerUse<'a> {
     Action(&'a OutputAction),
     Rule(&'a AutoRule),
-    Feed(&'a str, &'a Feed),
+    Feed(&'a str, u8, &'a str),
     Source(usize, &'a str),
     Override(usize, &'a FanOverride),
     QuadroOverride(&'a str, usize, &'a FanOverride),
@@ -48,12 +47,16 @@ fn set_power_uses(config: &Config) -> Vec<SetPowerUse<'_>> {
         .aquaero_feeds
         .iter()
         .map(|set| (&set.serial, &set.slots));
-    let slots = quadro.chain(aquaero).flat_map(|(serial, slots)| {
-        slots
-            .iter()
-            .filter(|slot| reads(&format!("host/{}", slot.source)))
-            .map(move |slot| SetPowerUse::Feed(serial, slot))
+    let wide = config.quadro_wide_feeds.iter().flat_map(|set| {
+        let slots = set.slots.iter();
+        slots.map(move |slot| (&set.target.serial, slot.sensor, &slot.source))
     });
+    let slots = quadro
+        .chain(aquaero)
+        .flat_map(|(serial, slots)| slots.iter().map(move |s| (serial, s.sensor, &s.source)))
+        .chain(wide)
+        .filter(|(_, _, source)| reads(&format!("host/{source}")))
+        .map(|(serial, sensor, source)| SetPowerUse::Feed(serial, sensor, source));
     let sources = feeds.iter().enumerate().filter_map(|(slot, source)| {
         let source = source.as_deref()?;
         reads(&format!("host/{source}")).then_some(SetPowerUse::Source(slot, source))

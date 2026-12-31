@@ -806,7 +806,8 @@ impl Session {
                 target,
                 before,
                 after,
-            } => self.set_quadro_feeds(target, before, after),
+                wide,
+            } => self.set_quadro_feeds(target, before, after, wide),
             Request::SetQuadroOverride {
                 serial,
                 channel,

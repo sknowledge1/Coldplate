@@ -49,6 +49,20 @@ pub fn sensors(serial: &str) -> impl Iterator<Item = HostSensorInfo> + use<> {
     slots().map(move |slot| source.info(slot))
 }
 
+/// With the units the QUADRO reports for its software sensors.
+pub fn sensors_in(
+    serial: &str,
+    units: [Unit; SoftwareSensor::COUNT],
+) -> impl Iterator<Item = HostSensorInfo> + use<> {
+    slots().zip(sensors(serial)).map(move |(slot, info)| {
+        let unit = match slot {
+            Slot::Software(index) => units[index],
+            _ => info.unit,
+        };
+        HostSensorInfo { unit, ..info }
+    })
+}
+
 pub fn values(status: Option<&Status>) -> impl Iterator<Item = Option<i64>> {
     slots().map(move |slot| {
         let status = status?;
@@ -1292,14 +1306,11 @@ impl Watch {
 
     pub fn sensors(&self) -> impl Iterator<Item = HostSensorInfo> + '_ {
         self.listed.iter().flat_map(|serial| {
-            let units = self.readers.get(serial).map(|reader| reader.units);
-            slots().zip(sensors(serial)).map(move |(slot, info)| {
-                let unit = match (slot, units) {
-                    (Slot::Software(index), Some(units)) => units[index],
-                    _ => info.unit,
-                };
-                HostSensorInfo { unit, ..info }
-            })
+            let reader = self.readers.get(serial);
+            let units = reader.map_or([Unit::Celsius; SoftwareSensor::COUNT], |reader| {
+                reader.units
+            });
+            sensors_in(serial, units)
         })
     }
 

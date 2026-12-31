@@ -161,6 +161,8 @@ struct File {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     quadro_feeds: Vec<coldplate_ipc::quadro::Feeds>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    quadro_wide_feeds: Vec<coldplate_ipc::quadro::WideFeeds>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     aquaero_feeds: Vec<coldplate_ipc::aquaero::Feeds>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     device_descriptions: BTreeMap<String, String>,
@@ -199,8 +201,9 @@ const PLAIN_VERSION: u32 = 13;
 const NEWER_COPY: &str = "newer-settings";
 
 impl File {
-    const KEYS: [&str; 13] = [
+    const KEYS: [&str; 14] = [
         "quadro_feeds",
+        "quadro_wide_feeds",
         "aquaero_feeds",
         "software_sensors",
         "device_descriptions",
@@ -234,6 +237,7 @@ pub struct Automation {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Config {
     pub quadro_feeds: Vec<coldplate_ipc::quadro::Feeds>,
+    pub quadro_wide_feeds: Vec<coldplate_ipc::quadro::WideFeeds>,
     pub aquaero_feeds: Vec<coldplate_ipc::aquaero::Feeds>,
     pub software_sensors: [Option<String>; SoftwareSensor::COUNT],
     pub software_scaling: [SensorScaling; SoftwareSensor::COUNT],
@@ -600,6 +604,11 @@ fn read_error(path: &Path) -> impl FnOnce(io::Error) -> ConfigError + '_ {
 }
 
 impl Config {
+    /// The sources of the software sensors of every QUADRO, from both lists.
+    pub fn quadro_sources(&self) -> Vec<coldplate_ipc::quadro::Sources> {
+        coldplate_ipc::quadro::sources(&self.quadro_feeds, &self.quadro_wide_feeds)
+    }
+
     fn from_text(
         path: &Path,
         text: &str,
@@ -625,6 +634,12 @@ impl Config {
                 return Err(ConfigError::QuadroFeeds(path.to_owned()));
             }
         }
+        let mut targets = std::collections::HashSet::new();
+        for feeds in &file.quadro_wide_feeds {
+            if !feeds.valid() || !targets.insert(&feeds.target.serial) {
+                return Err(ConfigError::QuadroFeeds(path.to_owned()));
+            }
+        }
         let mut serials = std::collections::HashSet::new();
         for feeds in &file.aquaero_feeds {
             if !feeds.valid() || !serials.insert(&feeds.serial) {
@@ -633,6 +648,7 @@ impl Config {
         }
         let mut config = Self {
             quadro_feeds: file.quadro_feeds,
+            quadro_wide_feeds: file.quadro_wide_feeds,
             aquaero_feeds: file.aquaero_feeds,
             logs: file.log,
             exports: file
@@ -843,6 +859,7 @@ impl Config {
             .collect();
         let file = File {
             quadro_feeds: self.quadro_feeds.clone(),
+            quadro_wide_feeds: self.quadro_wide_feeds.clone(),
             aquaero_feeds: self.aquaero_feeds.clone(),
             software_sensors,
             device_descriptions: self
@@ -967,7 +984,7 @@ impl Config {
 
     pub fn save(&self, path: &Path) -> io::Result<()> {
         let settings = self.to_toml().map_err(io::Error::other)?;
-        let plain = self.play.quadro_overrides.is_empty();
+        let plain = self.play.quadro_overrides.is_empty() && self.quadro_wide_feeds.is_empty();
         let play = Automation {
             version: if plain {
                 PLAIN_VERSION

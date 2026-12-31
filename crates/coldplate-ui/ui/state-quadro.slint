@@ -47,7 +47,9 @@ export struct SensorFeed {
     sensor: int,
     source: int,
     multiplier: int,
+    /// In hundredths, thousandths if wide.
     offset: int,
+    wide: bool,
     saved: string,
     input: string,
     preview: string,

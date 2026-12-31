@@ -146,6 +146,7 @@ impl Controller {
             source: index as i32,
             multiplier: draft.thousandths,
             offset: draft.offset_hundredths,
+            unit: "K".into(),
             saved: self.feed_name(&saved.source).into(),
             input: shown(input, self.unit_of(&draft.source)),
             preview: shown(preview.map(|v| f64::from(v) / 100.0), "°C"),

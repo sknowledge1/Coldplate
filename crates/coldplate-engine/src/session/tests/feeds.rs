@@ -566,6 +566,112 @@ fn a_quadro_software_sensor_takes_a_speed_and_a_power_with_their_units() {
     assert_eq!(values[..4], expected);
 }
 
+#[test]
+fn a_quadro_software_sensor_takes_a_conductivity_and_no_volume() {
+    use coldplate_ipc::quadro::{Feeds, Target};
+    use coldplate_proto::highflow::Status;
+    use coldplate_proto::quadro::SoftwareValue;
+    let mut f = fixture();
+    let serial = "00014-00000";
+    let status = Status {
+        conductivity_deci_microsiemens: Some(349),
+        ..Default::default()
+    };
+    let volume = HostSensorInfo {
+        id: "hwmon/leakshield/volume1".into(),
+        name: "Volume".into(),
+        unit: Unit::Number,
+        folder: Vec::new(),
+    };
+    f.session
+        .set_hardware(sensors::<Status>(serial).chain([volume]).collect());
+    let find = |f: &Fixture, end: &str| {
+        let mut all = f.session.host_sensors.iter();
+        all.find(|info| info.id.ends_with(end)).unwrap().id.clone()
+    };
+    let target = Target {
+        serial: "00000-00004".into(),
+        firmware: 1099,
+        profile: Some(1),
+        demo: false,
+    };
+    let set = |slots| Feeds {
+        target: target.clone(),
+        slots,
+    };
+    let both = set(vec![
+        aquaero_feed(1, &find(&f, "/conductivity")),
+        aquaero_feed(2, &find(&f, "/volume1")),
+    ]);
+    let request = set(Vec::new()).to(&both);
+    assert_eq!(
+        f.session.handle(request, None, f.start).reply,
+        [Event::Done]
+    );
+    let measured = values(Some(&status)).chain([Some(15_000)]).collect();
+    f.session.sample(100, None, measured, None).unwrap();
+    let conductivity = SoftwareValue { raw: 349, code: 8 };
+    let sent = f.session.quadro_values(&target).unwrap();
+    assert_eq!(sent[..2], [Some(conductivity), None]);
+}
+
+#[test]
+fn a_wide_quadro_scale_has_its_own_list_and_leaves_with_a_new_source() {
+    use coldplate_ipc::quadro::{Sources, Target, WideFeed};
+    let mut f = fixture();
+    let target = Target {
+        serial: "00000-00004".into(),
+        firmware: 1034,
+        profile: Some(1),
+        demo: false,
+    };
+    let feed = |sensor, scale, offset| WideFeed {
+        sensor,
+        source: "hwmon/cpu/temp1".into(),
+        scale,
+        offset,
+    };
+    let none = Sources::new(target.clone(), &[], &[]);
+    let both = none.with(feed(1, 2.0, 0.0)).with(feed(2, -0.5, 60.125));
+    let version = |f: &Fixture| {
+        let bytes = std::fs::read(f.config_path.with_file_name("automation.json")).unwrap();
+        serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()["version"].clone()
+    };
+    assert_eq!(
+        f.session.handle(none.to(&both), None, f.start).reply,
+        [Event::Done]
+    );
+    assert_eq!(version(&f), 14);
+    f.session.config = Config::load_or_default(&f.config_path).unwrap();
+    assert_eq!(f.session.config.quadro_feeds[0].slots.len(), 1);
+    assert_eq!(f.session.config.quadro_wide_feeds[0].slots.len(), 1);
+    assert_eq!(
+        f.session.config.quadro_sources(),
+        std::slice::from_ref(&both)
+    );
+    let measured = vec![Some(3000), None, None, None];
+    f.session.sample(100, None, measured, None).unwrap();
+    let values = f.session.quadro_values(&target).unwrap();
+    assert_eq!(values[..2], [Some(celsius(6000)), Some(celsius(4512))]);
+
+    // An older window knows only the first list.
+    let shown = f.session.config.quadro_feeds[0].clone();
+    let more = shown.change(3, Some(aquaero_feed(3, "hwmon/cpu/temp1")));
+    assert_eq!(f.session.handle(more, None, f.start).reply, [Event::Done]);
+    assert_eq!(f.session.config.quadro_wide_feeds[0].slots.len(), 1);
+    let shown = f.session.config.quadro_feeds[0].clone();
+    let instead = shown.change(2, Some(aquaero_feed(2, "hwmon/cpu/temp1")));
+    let reply = f.session.handle(instead, None, f.start).reply;
+    assert_eq!(reply, [Event::Done]);
+    assert!(f.session.config.quadro_wide_feeds.is_empty());
+    assert_eq!(f.session.config.quadro_sources()[0].slots.len(), 3);
+    assert_eq!(version(&f), 13, "older versions read all of it again");
+
+    let stale = both.to(&none);
+    let reply = f.session.handle(stale, None, f.start).reply;
+    assert!(matches!(reply[..], [Event::Failed { .. }]));
+}
+
 fn celsius(raw: i16) -> coldplate_proto::quadro::SoftwareValue {
     coldplate_proto::quadro::SoftwareValue { raw, code: 3 }
 }

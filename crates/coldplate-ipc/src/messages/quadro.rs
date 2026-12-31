@@ -1,5 +1,6 @@
 pub const QUADRO_OVERRIDES_SINCE: u32 = 83;
 pub const QUADRO_SENSOR_UNITS_SINCE: u32 = 83;
+pub const QUADRO_WIDE_SCALE_SINCE: u32 = 83;
 pub const QUADRO_LED_RECORDS_SINCE: u32 = 83;
 pub const QUADRO_PROFILES_SINCE: u32 = 83;
 pub const QUADRO_EFFECT_SLOTS_SINCE: u32 = 59;
@@ -87,6 +88,9 @@ enum Request {
         target: quadro::Target,
         before: Vec<quadro::Feed>,
         after: Vec<quadro::Feed>,
+        /// The sources that do not fit the lists above. Without this, they stay.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        wide: Option<quadro::WideChange>,
     },
 }
 
