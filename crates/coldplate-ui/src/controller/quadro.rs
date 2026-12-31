@@ -49,6 +49,7 @@ pub(super) struct Read {
     renamed: bool,
     previous_names: HashMap<Target, Edit<Names>>,
     undo: HashMap<Target, Edit>,
+    kept: HashMap<String, (Target, Edit)>,
     feeds: Vec<coldplate_ipc::quadro::Feeds>,
     pub(super) devices_current: bool,
     missing: Vec<coldplate_ipc::Request>,
@@ -212,6 +213,23 @@ fn show_review(app: &App, notes: &[String], changes: &[QuadroChange]) {
     app.set_setup_review(review.join("\n").into());
 }
 
+fn kept_fans(edit: &Edit, now: &Settings) -> Option<Settings> {
+    let on_page = |setting: Setting| setting.controller_output().is_some();
+    if edit
+        .before
+        .differences(now)
+        .iter()
+        .any(|d| on_page(d.setting))
+    {
+        return None;
+    }
+    let mut after = now.clone();
+    for change in edit.before.differences(&edit.after) {
+        after.set(change.setting, change.to).ok()?;
+    }
+    Some(after)
+}
+
 pub(super) fn add_unsent(message: &mut String) {
     message.push(' ');
     // i18n: after a failed save; the person had already prepared another change on the same page
@@ -230,8 +248,25 @@ impl Controller {
             .then_some(*maximum)
     }
 
+    pub(super) fn dropped_edit(&mut self, device: &str) {
+        self.problem(&trf(
+            // i18n: {0} is a device; its settings are no longer those the person had started to change
+            "{0}: The settings have changed in the meantime. Your unsaved changes were discarded.",
+            &[&device],
+        ));
+    }
+
     pub(super) fn clear_quadro(&mut self) {
-        if self.quadro.target.take().is_some()
+        let target = self.quadro.target.take();
+        if let Some(target) = &target
+            && self.quadro.view == Some(DeviceView::Fans)
+            && let Some(edit) = self.quadro.edit.take_if(|edit| edit.before != edit.after)
+        {
+            self.quadro
+                .kept
+                .insert(target.serial.clone(), (target.clone(), edit));
+        }
+        if target.is_some()
             && let Some(window) = self.window.upgrade()
         {
             let app = window.global::<App>();
@@ -560,6 +595,22 @@ impl Controller {
             .edit
             .take()
             .filter(|edit| edit.before == settings && edit.after != settings);
+        let kept = (self.quadro.view == Some(DeviceView::Fans))
+            .then(|| self.quadro.kept.remove(serial))
+            .flatten();
+        let prepared = prepared.or_else(|| {
+            let (from, edit) = kept?;
+            let after = (from == target)
+                .then(|| kept_fans(&edit, &settings))
+                .flatten();
+            if after.is_none() {
+                self.dropped_edit(&Source::quadro(serial).name);
+            }
+            Some(Edit {
+                before: settings.clone(),
+                after: after?,
+            })
+        });
         let drafting = prepared.is_some();
         self.quadro.edit = Some(prepared.unwrap_or_else(|| Edit {
             before: settings.clone(),

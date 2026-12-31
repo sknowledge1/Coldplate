@@ -29,6 +29,7 @@ pub(super) struct State {
     query: u32,
     view: Option<DeviceView>,
     draft: Option<Settings>,
+    kept: control::Kept,
     snapshot: Option<Box<Snapshot>>,
     backup: Option<backup::Preview>,
     names: names::State,
@@ -223,6 +224,7 @@ fn output(settings: &Settings, channel: Channel) -> FanSetup {
 
 impl Controller {
     pub(super) fn clear_d5(&mut self) {
+        self.keep_d5_control();
         self.d5.backup = None;
         self.d5.snapshot = None;
         self.d5.draft = None;
@@ -283,6 +285,7 @@ impl Controller {
             if self.d5.serial.as_deref() != Some(device.serial.as_str()) {
                 self.clear_d5();
             } else {
+                self.keep_d5_control();
                 self.d5.draft = None;
                 self.close_d5();
             }
@@ -634,6 +637,7 @@ impl Controller {
         }
         app.set_d5_setup(next);
         self.d5.snapshot = Some(snapshot);
+        self.return_d5_control(serial);
         self.read_d5_names();
         self.refresh_other_readings();
         if self.d5.view == Some(DeviceView::Details) {

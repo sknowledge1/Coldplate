@@ -1,4 +1,7 @@
+use std::collections::HashMap;
+
 use coldplate_engine::fans::{USER_DEFINED, speed_factors};
+use coldplate_engine::readings::Family;
 use coldplate_ipc::SettingChange;
 use coldplate_ipc::curve;
 use coldplate_ipc::d5next::{
@@ -13,6 +16,39 @@ use super::super::Controller;
 use super::profile::speed_name;
 use super::{output, reviews, update_for_pages};
 use crate::{App, D5FanChange, D5Setup, DeviceView};
+
+pub(super) struct Draft {
+    firmware: u16,
+    before: Settings,
+    after: Settings,
+}
+
+impl Draft {
+    fn on(&self, channel: Channel, firmware: u16, now: &Settings) -> Option<Settings> {
+        let page = |s: &Settings| (s.profile(), s.control(channel), s.setup(channel));
+        if self.firmware != firmware || page(&self.before) != page(now) {
+            return None;
+        }
+        let mut after = now.clone();
+        for field in FanField::all(channel) {
+            let value = field.get_on(channel, &self.after);
+            if value != field.get_on(channel, &self.before) {
+                after.set_control(channel, field, value).ok()?;
+            }
+        }
+        Some(after)
+    }
+}
+
+pub(super) type Kept = HashMap<(String, bool), Draft>;
+
+fn page_channel(view: Option<DeviceView>) -> Option<Channel> {
+    match view? {
+        DeviceView::Fans => Some(Channel::Fan),
+        DeviceView::Pump => Some(Channel::Pump),
+        _ => None,
+    }
+}
 
 pub(super) fn changes(channel: Channel, before: &Settings, after: &Settings) -> Vec<SettingChange> {
     match channel {
@@ -128,6 +164,48 @@ pub(super) fn show_lowest(setup: &mut D5Setup, before: &Settings, after: &Settin
 }
 
 impl Controller {
+    pub(super) fn keep_d5_control(&mut self) {
+        let (Some(window), Some(channel), Some(serial), Some(snapshot), Some(after)) = (
+            self.window.upgrade(),
+            page_channel(self.d5.view),
+            &self.d5.serial,
+            &self.d5.snapshot,
+            &self.d5.draft,
+        ) else {
+            return;
+        };
+        if let Some(before) = snapshot.current()
+            && before != *after
+            && !window.global::<App>().get_d5_setup().saving
+        {
+            let draft = Draft {
+                firmware: snapshot.firmware,
+                before,
+                after: after.clone(),
+            };
+            let key = (serial.clone(), channel == Channel::Pump);
+            self.d5.kept.insert(key, draft);
+        }
+    }
+
+    pub(super) fn return_d5_control(&mut self, serial: &str) {
+        let (Some(channel), Some(snapshot)) = (page_channel(self.d5.view), &self.d5.snapshot)
+        else {
+            return;
+        };
+        let key = (serial.to_owned(), channel == Channel::Pump);
+        let (Some(now), Some(kept)) = (snapshot.current(), self.d5.kept.remove(&key)) else {
+            return;
+        };
+        match kept.on(channel, snapshot.firmware, &now) {
+            Some(after) => {
+                self.d5.draft = Some(after);
+                self.edit_d5_control(channel, "back", 0);
+            }
+            None => self.dropped_edit(&Family::D5_NEXT.source(serial).name),
+        }
+    }
+
     pub(in crate::controller) fn edit_d5_fan(&mut self, field: &str, value: i32) {
         self.edit_d5_control(Channel::Fan, field, value);
     }

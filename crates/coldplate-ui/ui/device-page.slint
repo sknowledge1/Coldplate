@@ -148,6 +148,7 @@ export component OtherDevicePage inherits Rectangle {
     property <bool> narrow: root.width < 900px + 2 * Theme.page-margin;
     property <bool> aquaero-draft: root.aquaero-pages && AquaeroDraft.changed && App.aquaero-setup.ready && App.aquaero-setup.review-title == "";
     property <bool> unsaved: App.service-connected && (root.aquaero-draft || (root.pending != "" && !Review.open) || root.d5-pump || root.d5-fan || root.d5-light || root.d5-page || root.d5-names || root.aquaero4-names || root.xt-fan);
+    property <bool> kept: root.device.quadro ? App.other-view == DeviceView.fans && !App.naming : !root.d5-names && (root.d5-pump || root.d5-fan);
     property <length> bar: 44px;
     property <PageArea> area: {
         left: root.absolute-position.x,
@@ -525,7 +526,7 @@ export component OtherDevicePage inherits Rectangle {
         y: parent.height - self.height;
         init => { root.bar = self.height; }
         changed height => { root.bar = self.height; }
-        text: root.device.farbwerk && App.farbwerk.checking ? @tr("Reading the farbwerk 360 settings…") : root.xt-fan ? @tr("Changes not saved") : @tr("Changes not saved. Leaving this page discards them.");
+        text: root.device.farbwerk && App.farbwerk.checking ? @tr("Reading the farbwerk 360 settings…") : root.xt-fan || root.kept ? @tr("Changes not saved") : @tr("Changes not saved. Leaving this page discards them.");
         // i18n: a click on another row, curve point or output while a change waits; the buttons "Discard" and "Review Changes" are beside it
         problem: root.aquaero-draft ? (AquaeroDraft.first ? @tr("Review or discard this change before you choose something else.") : "") : root.device.quadro ? (App.quadro-feed.dirty && App.quadro-feed.source > 0 && App.quadro-feed.paused ? @tr("Sending is paused.") : App.setup-error) : root.device.farbwerk ? App.farbwerk.problem
             : root.device.highflow ? App.flow-setup.problem : root.d5-names ? App.d5-names.warning : root.aquaero4-names ? App.aquaero4-names.warning : root.device.d5next ? App.d5-setup.warning : "";
