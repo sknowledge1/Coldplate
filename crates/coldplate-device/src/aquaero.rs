@@ -430,7 +430,7 @@ fn change_fan(
             fallback,
             timeout,
         } => before
-            .with_software_sensor(index, fallback, timeout)
+            .with_software_sensor(model, index, fallback, timeout)
             .map_err(|e| e.to_string())?,
         FanChange::Start {
             outputs,

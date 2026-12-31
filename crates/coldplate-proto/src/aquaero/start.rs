@@ -22,8 +22,8 @@ impl Curve {
         Ok(range)
     }
 
-    pub fn check_start_source(&self) -> Result<(), SettingsError> {
-        self.check_source()?;
+    pub fn check_start_source(&self, model: Model) -> Result<(), SettingsError> {
+        self.check_source(model)?;
         TemperatureSource::refuse_virtual(self.source).map_err(|_| SettingsError::StartVirtual)
     }
 
@@ -48,7 +48,7 @@ impl Settings {
     ) -> Result<Self, SettingsError> {
         let stored = self.fan_curve(model, group.into(), curve)?;
         if group.slots().contains(&true) {
-            stored.check_start_source()?;
+            stored.check_start_source(model)?;
         }
         stored.check_start(hundredths)?;
         let offset = CURVE_START + CURVE_LEN * usize::from(curve - 1) + START_OFFSET;

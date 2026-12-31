@@ -8,8 +8,8 @@ use coldplate_proto::aquaero::{FLAG_FUSE, FLAG_HOLD_MINIMUM_POWER, FLAG_START_BO
 use slint::{ComponentHandle, SharedString};
 
 use super::{
-    Controller, Edit, control_info, controls, moves, percent, preset_name, row, shared_preset,
-    slot_names,
+    Controller, Edit, control_info, controller_name, controls, moves, percent, preset_name, row,
+    shared_preset, slot_names,
 };
 use crate::{App, AquaeroDestinations, AquaeroRow, AquaeroSetup, DeviceView};
 
@@ -61,7 +61,8 @@ pub(super) fn fan_rows(snapshot: &Snapshot, fahrenheit: bool, names: &Names) -> 
                 .filter(|&(n, c)| n != slot && c == control && c != Control::None)
                 .map(|(n, _)| n)
                 .collect();
-            let (name, source, setting) = control_info(control, fahrenheit, names);
+            let (_, source, setting) = control_info(control, fahrenheit, names);
+            let name = controller_name(snapshot, control, names);
             row(
                 names.fan(slot),
                 [name, source, setting, slot_names(&others, names)],
@@ -84,7 +85,11 @@ pub(super) fn assignment_choices(
     };
     let mut options = Vec::new();
     for (output, fan) in (1..).zip(&snapshot.outputs) {
-        let mut names = vec![SharedString::from(moves::name(fan.control, own))];
+        let mut names = vec![SharedString::from(controller_name(
+            snapshot,
+            fan.control,
+            own,
+        ))];
         let mut details = vec![SharedString::default()];
         let mut numbers = vec![0];
         let mut shared = vec![false];
