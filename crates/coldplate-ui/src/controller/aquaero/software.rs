@@ -2,9 +2,10 @@ use coldplate_ipc::aquaero::{
     Controllers, Names, Snapshot, SoftwareChange, SoftwareEdit, software_state_name,
 };
 use coldplate_ipc::i18n::{tr, trf};
+use coldplate_proto::aquaero::Model;
 use slint::{ComponentHandle, SharedString};
 
-use super::{Controller, Edit, celsius, control_info, entry, slot_names};
+use super::{Controller, Edit, celsius, controller_name, entry, slot_names};
 use crate::{App, AquaeroController, AquaeroRow, DeviceView};
 
 fn seconds(timeout: u16) -> String {
@@ -22,16 +23,20 @@ pub(super) fn rows(
     snapshot: &Snapshot,
     bank: &Controllers,
     editing: bool,
-    fahrenheit: bool,
     names: &Names,
 ) -> Vec<AquaeroController> {
+    let limits = snapshot.model().map(Model::software_limits);
+    let (fallback, timeout) = limits.map_or_else(Default::default, |l| (l.fallback, l.timeout));
     (1..)
         .zip(&bank.software)
         .enumerate()
         .map(|(index, (number, sensor))| {
             let mut name = name(number, names);
             if sensor.state != 1 {
-                name = format!("{name}, {}", software_state_name(sensor.state));
+                name = format!(
+                    "{name}, {}",
+                    software_state_name(sensor.state, snapshot.model())
+                );
             }
             let mut values = vec![
                 sensor.fallback.map_or_else(|| "—".to_owned(), celsius),
@@ -46,7 +51,7 @@ pub(super) fn rows(
                         users
                             .controllers
                             .iter()
-                            .map(|&c| control_info(c, fahrenheit, names).0),
+                            .map(|&c| controller_name(snapshot, c, names)),
                     )
                     .collect();
                 values.push(if readers.is_empty() {
@@ -74,6 +79,10 @@ pub(super) fn rows(
             AquaeroController {
                 value: sensor.fallback.map_or(0, i32::from),
                 timeout: i32::from(sensor.timeout),
+                fallback_low: fallback.0.into(),
+                fallback_high: fallback.1.into(),
+                timeout_low: timeout.0.into(),
+                timeout_high: timeout.1.into(),
                 editable: editing && allowed.is_ok(),
                 locked: allowed.err().filter(|_| editing).unwrap_or_default().into(),
                 ..row

@@ -1,8 +1,27 @@
-use coldplate_proto::aquaero::{self, SettingsError};
+use coldplate_proto::aquaero::{self, LedColour, Model, SettingsError};
 use serde::{Deserialize, Serialize};
 
-use super::{Snapshot, Software, check_status};
-use crate::i18n::tr;
+use super::{Control, Snapshot, check_status};
+use crate::i18n::{tr, trf};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Software {
+    pub state: u8,
+    pub fallback: Option<i16>,
+    pub timeout: u16,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SoftwareUsers {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub virtual_sensors: Vec<u8>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub controllers: Vec<Control>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub slots: Vec<u8>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unclear: bool,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -37,7 +56,7 @@ impl Snapshot {
     }
 
     pub fn editable_software(&self, sensor: u8) -> Result<Software, String> {
-        check_status(self.status)?;
+        let model = check_status(self.status)?;
         if !self.writable {
             return Err(tr("Coldplate can only read these aquaero settings."));
         }
@@ -45,16 +64,22 @@ impl Snapshot {
             .software_sensor(sensor)
             .ok_or_else(|| SettingsError::SoftwareNumber.to_string())?;
         aquaero::Software::from(stored)
-            .check()
+            .check(model)
             .map_err(|e| e.to_string())?;
         Ok(stored)
     }
 
     pub fn check_software_change(&self, change: SoftwareChange) -> Result<(), String> {
-        let stored = self.editable_software(change.sensor)?;
-        aquaero::Software::from(stored)
-            .changed(change.fallback, change.timeout)
-            .map(|_| ())
+        let model = check_status(self.status)?;
+        let stored = aquaero::Software::from(self.editable_software(change.sensor)?);
+        stored
+            .changed(model, change.fallback, change.timeout)
+            .and_then(|_| {
+                if self.previous_software == Some(change) {
+                    return Ok(());
+                }
+                stored.check_new_timeout(model, change.timeout)
+            })
             .map_err(|e| e.to_string())
     }
 
@@ -85,6 +110,23 @@ impl Snapshot {
         stored.timeout = change.timeout;
         Ok(undo)
     }
+}
+
+pub fn software_state_name(state: u8, model: Option<Model>) -> String {
+    match (state, model) {
+        (1, _) => tr("Enabled (0x01)"),
+        (0, Some(Model::Aquaero6)) => tr("Disabled (0x00)"),
+        _ => trf("Unknown state ({0})", &[&format!("{state:#04x}")]),
+    }
+}
+
+pub fn led_controller_name(id: u16) -> Option<String> {
+    Some(match Model::Aquaero6.led_colour(id)? {
+        // i18n: one of the aquaero's controllers for its RGB LED output, listed with the controllers that read a sensor
+        LedColour::Red => tr("LED controller 1, red"),
+        LedColour::Green => tr("LED controller 1, green"),
+        LedColour::Blue => tr("LED controller 1, blue"),
+    })
 }
 
 #[cfg(test)]
@@ -150,5 +192,49 @@ mod tests {
         assert!(shown.editable_software(1).is_ok());
         shown.writable = false;
         assert!(shown.editable_software(1).is_err());
+    }
+
+    #[test]
+    fn a_switched_off_sensor_can_change_on_an_aquaero_6_and_is_named() {
+        let mut shown = snapshot();
+        shown.controllers.as_mut().unwrap().software[0].state = 0;
+        assert!(shown.editable_software(1).is_ok());
+        assert_eq!(software_state_name(0, shown.model()), "Disabled (0x00)");
+        shown.status.hardware = 5600;
+        assert!(shown.editable_software(1).is_err());
+        assert_eq!(
+            software_state_name(0, shown.model()),
+            "Unknown state (0x00)"
+        );
+    }
+
+    #[test]
+    fn a_stored_longer_timeout_stays_until_edited_and_comes_back_by_undo() {
+        let mut shown = snapshot();
+        shown.controllers.as_mut().unwrap().software[7].timeout = 3600;
+        let change = SoftwareChange {
+            sensor: 8,
+            fallback: -4000,
+            timeout: 3600,
+        };
+        assert_eq!(shown.check_software_change(change), Ok(()));
+        let longer = SoftwareChange {
+            timeout: 3599,
+            ..change
+        };
+        assert!(shown.check_software_change(longer).is_err());
+        let edit = SoftwareEdit {
+            review: 1,
+            change: SoftwareChange {
+                timeout: 600,
+                ..change
+            },
+            outputs_checked: true,
+        };
+        let undo = shown.apply_software(edit).unwrap();
+        assert_eq!(undo.timeout, 3600);
+        assert!(shown.check_software_change(undo).is_err());
+        shown.previous_software = Some(undo);
+        assert_eq!(shown.check_software_change(undo), Ok(()));
     }
 }
