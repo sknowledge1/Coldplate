@@ -8,6 +8,7 @@ disallowed-methods = [
     { path = "coldplate_device::aquaero::Aquaero::save_profile", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },
     { path = "coldplate_device::aquaero::Aquaero::load_profile", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },
     { path = "coldplate_device::aquaero::Aquaero::set_clock", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },
+    { path = "coldplate_device::aquaero::Aquaero::write_names", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },
     { path = "coldplate_device::aquaero::AquaeroFeed::send", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },
     { path = "coldplate_device::aquaero4::Aquaero4::send", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },
     { path = "coldplate_device::aquastream_xt::apply", reason = "a device write: only where marked with #[expect] (docs/06_architecture.md)" },

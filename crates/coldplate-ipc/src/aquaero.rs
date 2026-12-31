@@ -23,6 +23,7 @@ mod names;
 mod software;
 mod source;
 mod start;
+mod stored;
 
 pub use aquabus::{BusFan, Followers, idle};
 use aquabus::{Fans, no_slots};
@@ -34,6 +35,7 @@ pub use names::{LONGEST_NAME, Names, control_key, source_slot};
 pub use software::{SoftwareChange, SoftwareEdit};
 pub use source::{SourceChange, SourceEdit};
 pub use start::{StartChange, StartEdit, parse_start};
+pub use stored::{DeviceName, DeviceNames, NameDifferences, placed};
 
 use controllers::temperature_hundredths;
 pub use controllers::{
@@ -104,6 +106,9 @@ pub struct Snapshot {
     /// The active profile, counted from 1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<u8>,
+    /// Only after a request for the names on the aquaero.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub names: Option<Box<DeviceNames>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -224,6 +229,7 @@ impl Snapshot {
             report: Some(hex::encode(settings.as_report())),
             previous_report: None,
             profile: None,
+            names: None,
         })
     }
 

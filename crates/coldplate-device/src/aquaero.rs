@@ -14,6 +14,8 @@ use coldplate_proto::versions::FIRST_RUNNING;
 
 use crate::hidraw::{self, Hidraw};
 
+mod names;
+
 #[derive(Debug)]
 pub enum Error {
     Io(io::Error),

@@ -26,6 +26,7 @@ mod show;
 mod software;
 mod source;
 mod start;
+mod stored_names;
 use crate::{App, AquaeroRow, AquaeroSetup, DeviceView, OtherDevice, SensorFeed};
 use changes::{
     check_point, preset_change, shared_preset_change, shared_target_change, target_change,
@@ -60,6 +61,7 @@ pub(super) struct State {
     confirmed: Option<Edit>,
     pub(super) feeds: Vec<coldplate_ipc::aquaero::Feeds>,
     pub(super) names: std::collections::BTreeMap<String, Names>,
+    stored: stored_names::Stored,
     feed_draft: Option<coldplate_ipc::quadro::Feed>,
     source_readings: Rc<VecModel<SharedString>>,
 }
@@ -268,6 +270,7 @@ impl Controller {
             };
             self.problem(&message);
         }
+        self.stored_names_lost();
         self.clear_aquaero();
         self.aquaero.names.clear();
     }
@@ -285,6 +288,7 @@ impl Controller {
             app.set_aquaero_setup(AquaeroSetup::default());
             app.set_aquaero_feed(SensorFeed::default());
             self.show_aquaero_sources(&app);
+            self.close_stored_names();
         }
     }
 
@@ -328,13 +332,16 @@ impl Controller {
         if current != self.aquaero.selected {
             self.clear_aquaero();
             self.aquaero.selected = current;
-            self.read_aquaero();
+            if app.get_other_view() != DeviceView::Names || !self.has_stored_names() {
+                self.read_aquaero();
+            }
         } else if self.aquaero.review.is_some_and(|edit| !edit.available(app)) {
             self.aquaero.review = None;
             self.show_aquaero();
         } else if let Some(source) = self.aquaero.review.and_then(Edit::live_source) {
             app.set_aquaero_live_input(self.live_aquaero_input(source).unwrap_or_default().into());
         }
+        self.follow_stored_names(app);
         self.show_aquaero_sources(app);
     }
 
@@ -475,9 +482,19 @@ impl Controller {
             && shown.snapshot.is_some()
             && shown.review.is_none()
             && shown.writing.is_none()
+            && !self.renew_stored_names()
         {
             self.read_aquaero();
         }
+    }
+
+    /// What the page shows waits for the answer.
+    fn start_aquaero_query(&mut self) {
+        self.aquaero.pending_file = None;
+        self.aquaero.snapshot = None;
+        self.aquaero.review = None;
+        self.aquaero.confirmed = None;
+        self.aquaero.query = self.aquaero.query.wrapping_add(1);
     }
 
     fn request_aquaero(&mut self, edit: Option<Edit>) {
@@ -492,16 +509,20 @@ impl Controller {
             });
             return;
         }
+        if self.aquaero.stored.asked().is_some() {
+            window.global::<App>().set_aquaero_setup(AquaeroSetup {
+                reading: true,
+                ..Default::default()
+            });
+            return;
+        }
         if unit.read_only && edit.is_some() {
             return;
         }
         let serial = unit.serial.clone();
-        self.aquaero.pending_file = None;
-        self.aquaero.snapshot = None;
-        self.aquaero.review = None;
-        self.aquaero.writing = edit.map(|e| (unit.clone(), e));
-        self.aquaero.confirmed = None;
-        self.aquaero.query = self.aquaero.query.wrapping_add(1);
+        let writing = edit.map(|e| (unit.clone(), e));
+        self.start_aquaero_query();
+        self.aquaero.writing = writing;
         let query = self.aquaero.query;
         window.global::<App>().set_aquaero_setup(AquaeroSetup {
             reading: edit.is_none(),
@@ -604,6 +625,7 @@ impl Controller {
             return;
         }
         self.aquaero.pending_file = None;
+        let was_names = self.stored_names_failed(&problem);
         let mut problem = problem;
         if let Some((unit, edit)) = self.aquaero.writing.take() {
             problem = edit.failure(problem, &self.aquaero_names(&unit.serial));
@@ -617,6 +639,10 @@ impl Controller {
             && let Some(window) = self.window.upgrade()
         {
             self.aquaero.snapshot = None;
+            if was_names && window.global::<App>().get_other_view() != DeviceView::Names {
+                self.read_aquaero();
+                return;
+            }
             window.global::<App>().set_aquaero_setup(AquaeroSetup {
                 problem: problem.into(),
                 ..Default::default()
@@ -638,6 +664,7 @@ impl Controller {
             .writing
             .as_ref()
             .map(|(unit, _)| unit)
+            .or(self.aquaero.stored.asked())
             .or(self.aquaero.selected.as_ref());
         let Some(expected) = unit else {
             return;
@@ -693,6 +720,17 @@ impl Controller {
                         self.read_aquaero();
                         return;
                     }
+                }
+                let other = self
+                    .aquaero
+                    .stored
+                    .asked()
+                    .is_some_and(|unit| Some(unit) != self.aquaero.selected.as_ref());
+                self.stored_names_answered(&mut snapshot);
+                if other {
+                    self.aquaero.stored = stored_names::Stored::default();
+                    self.read_aquaero();
+                    return;
                 }
                 self.aquaero.snapshot = Some(snapshot);
                 if let Some(file) = self.aquaero.pending_file.take()

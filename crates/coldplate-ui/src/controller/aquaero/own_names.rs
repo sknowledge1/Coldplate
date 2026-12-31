@@ -41,6 +41,28 @@ fn original(key: &str) -> Option<String> {
     coldplate_engine::aquaero::label(key)
 }
 
+/// What a key stands for, such as "Fan 3".
+pub(super) fn label(key: &str) -> Option<String> {
+    let number = |kind: &str| key.strip_prefix(kind)?.parse().ok();
+    let control = number("curve")
+        .map(|number| Control::Curve {
+            number,
+            source: u16::MAX,
+            start: None,
+        })
+        .or_else(|| {
+            number("pid").map(|number| Control::Pid {
+                number,
+                source: u16::MAX,
+                target: None,
+            })
+        });
+    match control {
+        Some(control) => Some(moves::name(control, &Names::default())),
+        None => original(key).or_else(|| stored_label(key)),
+    }
+}
+
 impl Controller {
     pub(in crate::controller) fn aquaero_names(&self, serial: &str) -> Names {
         self.aquaero.names.get(serial).cloned().unwrap_or_default()
@@ -61,6 +83,7 @@ impl Controller {
     pub(in crate::controller) fn set_aquaero_names(&mut self, names: BTreeMap<String, Names>) {
         self.aquaero.names = names;
         self.show_aquaero();
+        self.show_stored_names();
         self.refresh_other_readings();
     }
 

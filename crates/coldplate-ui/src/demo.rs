@@ -4,6 +4,7 @@ mod aquaero4_controllers;
 mod aquaero4_timer;
 mod aquaero_feed;
 mod aquaero_move;
+mod aquaero_names;
 mod aquaero_software;
 mod aquaero_source;
 mod aquaero_start;
@@ -582,6 +583,7 @@ pub struct Device {
     aquaero_shared_point: Option<(AquaeroSettings, (PointField, SharedPointChange))>,
     aquaero_temperatures: [Option<i16>; coldplate_proto::aquaero::SOURCE_COUNT],
     aquaero_read: Option<u32>,
+    aquaero_names: aquaero_names::Names,
     controllers: Controllers,
     folder: PathBuf,
     quadros: Vec<controller::Quadro>,
@@ -967,6 +969,7 @@ fn aquaero_setup(
         amplifier_sources: None,
         report: None,
         previous_report: None,
+        names: None,
         profile: None,
         revision: None,
     }
@@ -2120,6 +2123,7 @@ impl Device {
             aquaero_software: None,
             aquaero_start: None,
             aquaero_source: None,
+            aquaero_names: aquaero_names::Names::default(),
             aquaero_preset: None,
             aquaero_shared_preset: None,
             aquaero_target: None,
@@ -2409,6 +2413,10 @@ impl Device {
 
     pub fn handle(&mut self, request: Request) -> Vec<Event> {
         if let Request::ReadAquaeroSettings { ref serial, query }
+        | Request::ReadAquaeroNames { ref serial, query }
+        | Request::WriteAquaeroNames {
+            ref serial, query, ..
+        }
         | Request::SetAquaeroMode {
             ref serial, query, ..
         }
@@ -2476,6 +2484,10 @@ impl Device {
                 ))
             } else if let Request::SetAquaeroMode { edit, .. } = request {
                 self.change_aquaero_mode(edit)
+            } else if let Request::ReadAquaeroNames { .. } = request {
+                self.aquaero_names(None)
+            } else if let Request::WriteAquaeroNames { read, names, .. } = request {
+                self.aquaero_names(Some((read, names)))
             } else if let Request::SetAquaeroAssignment { edit, .. } = request {
                 self.change_aquaero_assignment(edit)
             } else if let Request::SetAquaeroSharedAssignment { edit, .. } = request {

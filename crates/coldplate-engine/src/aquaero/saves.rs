@@ -14,8 +14,8 @@ use super::settings::{Access, check_connection};
 use super::{Latest, changed, lock, open};
 
 // The Windows software saves about 4.1 s after its last write.
-const AFTER: Duration = Duration::from_secs(4);
-const EARLIEST: Duration = Duration::from_millis(500);
+pub(super) const AFTER: Duration = Duration::from_secs(4);
+pub(super) const EARLIEST: Duration = Duration::from_millis(500);
 
 pub(super) struct Unsaved {
     settings: Settings,

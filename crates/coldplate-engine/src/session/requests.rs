@@ -740,7 +740,9 @@ impl Session {
             | Request::ApplyAquaeroSettings { .. }
             | Request::SaveAquaeroProfile { .. }
             | Request::LoadAquaeroProfile { .. }
-            | Request::SetAquaeroClock { .. } => Outcome::failed(tr("No aquaero is available.")),
+            | Request::SetAquaeroClock { .. }
+            | Request::ReadAquaeroNames { .. }
+            | Request::WriteAquaeroNames { .. } => Outcome::failed(tr("No aquaero is available.")),
             Request::ReadAquaero4Names { .. } | Request::SetAquaero4Names { .. } => {
                 Outcome::failed(tr("No aquaero 4 is available."))
             }

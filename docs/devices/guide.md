@@ -18,8 +18,7 @@ See [the tests](../../TESTED.md).
 
 [Protocol](aquaero-protocol.md). Tried on firmware 2104: software sensors, by one report curve points.
 
-- Change only outputs wired to fans. **Leave pumps and relays alone.** Check wiring and limits of each
-  fan. DC can stop a PWM fan or pump, and low power can stall a fan.
+- Change only outputs wired to fans. **Leave pumps and relays alone.** Check each fan's wiring and limits. DC can stop a PWM fan or pump, low power a fan.
 - A preset, PID target or curve can drive four local fans and aquabus slots 5 to 12. Coldplate cannot tell
   what a slot drives, or see aquabus pumps and other uses of a sensor.
 - Higher temperatures or a cooler source can delay cooling.
@@ -27,7 +26,7 @@ See [the tests](../../TESTED.md).
   fan returns to a preset or PID only by undo.
 - Coldplate's virtual sensors reach a curve through a software sensor. On the aquaero's own, **Start**
   changes only without a fan. What fans do without a value is unknown.
-- **Names** stay in Coldplate, not the aquaero.
+- **Names** stay in Coldplate. An aquaero 6 can take them (simulated only).
 - Flow 2 reads zero with its input off.
 - Preset and PID target files need the same aquaero, firmware, controller, fan and mode, targets also the
   same source, live if any.
@@ -51,7 +50,7 @@ safe: outputs already on it may change at once.
    fallback number, normally 100, and the aquaero never uses its own fallback.
 4. Compare **Current value** with **Value to send**. After an aquaero restart, check that the fans turn.
 
-A stopped fan still counts as a reading, 0 rpm. When the service stops or every reading is missing, nothing
+A stopped fan still counts, as 0 rpm. When the service stops or every reading is missing, nothing
 is sent: the aquaero should keep the last values until the timeout, then use the fallback. If only some are
 lost, the others go on. If the aquaero is
 unplugged, remove the source under **Unavailable Controllers**.
