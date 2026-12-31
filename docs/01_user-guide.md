@@ -256,7 +256,7 @@ puts them in a device report.
 | Device | Missing |
 |---|---|
 | OCTO | The Windows software cannot read Coldplate's backups. |
-| QUADRO | Profile switching, effects beyond the six recorded, non-temperature feeds, applying XML backups |
+| QUADRO | Profile switching, effects beyond the six recorded, applying XML backups |
 | aquaero 5 and 6 | General restore, aquabus setup, alarm edits, PID tuning, PID sources, moves to a two-point controller |
 | aquaero 4 | Everything but readings and sensor names |
 | D5 NEXT | Temperature sources, flow calibration, software feeds, lighting beyond the pump's own LEDs |

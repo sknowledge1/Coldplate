@@ -1,9 +1,10 @@
 use coldplate_engine::readings::Source;
 use coldplate_ipc::Request;
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_ipc::quadro::{Feed, Feeds, Target};
+use coldplate_ipc::quadro::{Feed, Feeds, Target, sensors_of_fans, sent_as, suits_a_fan};
+use coldplate_ipc::{HostSensorInfo, Unit, values};
 use coldplate_proto::aquaero;
-use coldplate_proto::quadro::{Fan, Setting, Settings, USB_PRODUCT_ID};
+use coldplate_proto::quadro::{Fan, Setting, Settings, SoftwareValue, USB_PRODUCT_ID};
 use slint::{ComponentHandle, Model, SharedString};
 
 use super::{App, Awaiting, Controller, DeviceView, Read};
@@ -221,6 +222,52 @@ impl Controller {
         (input, preview)
     }
 
+    fn feed_unit(&self, feed: &Feed) -> Option<Unit> {
+        let mut sources = self.host_sensors.iter();
+        Some(sources.find(|info| info.id == feed.source)?.unit)
+    }
+
+    /// What the service sends for this source, as long as no fan uses the sensor.
+    fn quadro_sample(&self, feed: &Feed) -> (Option<f64>, Option<SoftwareValue>) {
+        let input = self.reading_raw(&format!("host/{}", feed.source));
+        let value = input
+            .zip(self.feed_unit(feed))
+            .and_then(|(value, unit)| feed.sent((value * 100.0).round() as i64, unit));
+        (input, value)
+    }
+
+    fn quadro_offers(&self) -> impl Iterator<Item = &HostSensorInfo> {
+        let units = self.quadro.feeds_units;
+        let offered = move |info: &&HostSensorInfo| {
+            Feed::offered(info) && (units || info.unit == Unit::Celsius)
+        };
+        self.host_sensors.iter().filter(offered)
+    }
+
+    /// Why the service sends nothing for a source that has a reading.
+    fn feed_refused(&self, feed: &Feed) -> String {
+        let Some(unit) = self.feed_unit(feed) else {
+            return String::new();
+        };
+        let Some((code, _)) = sent_as(unit) else {
+            // i18n: {0} is a unit, such as V
+            return trf(
+                "The QUADRO takes no values in {0}. It will have no value for this sensor.",
+                &[&unit.symbol()],
+            );
+        };
+        let settings = self.quadro.edit.as_ref().map(|edit| &edit.after);
+        let used = settings.is_some_and(|settings| {
+            sensors_of_fans(settings).any(|sensor| sensor.number() == usize::from(feed.sensor))
+        });
+        if used && !suits_a_fan(code) {
+            return tr(
+                "A fan uses this sensor as its temperature. This source has another unit, so nothing is sent and the fan runs at its fallback power.",
+            );
+        }
+        String::new()
+    }
+
     fn show_fan_inputs(&self, app: &App, target: &Target) {
         let Some(edit) = &self.quadro.edit else {
             return;
@@ -242,7 +289,12 @@ impl Controller {
                         };
                     }
                 };
-                let value = self.reading_raw(&format!("host/{prefix}{key}"));
+                let id = format!("{prefix}{key}");
+                let mut infos = self.host_sensors.iter();
+                let unit = infos.find(|info| info.id == id).map(|info| info.unit);
+                let value = self
+                    .reading_raw(&format!("host/{id}"))
+                    .filter(|_| source < 5 || unit.is_none_or(values::fed_in_hundredths));
                 let mut input = FanInput {
                     source,
                     present: value.is_some(),
@@ -261,7 +313,9 @@ impl Controller {
                         tr("The saved source is paused because the firmware changed.").into()
                     } else if !problem.is_empty() {
                         problem.into()
-                    } else if self.feed_sample(feed).1.is_none() {
+                    } else if !self.feed_refused(feed).is_empty() {
+                        tr("Not fed with a temperature: the fan runs at its fallback power").into()
+                    } else if self.quadro_sample(feed).1.is_none() {
                         tr("The saved source has no usable temperature.").into()
                     } else {
                         SharedString::default()
@@ -291,7 +345,7 @@ impl Controller {
         let feed = selected(&set.slots, number);
         let mut sources = vec![SharedString::from(tr("Off"))];
         let mut index = 0;
-        for info in self.host_sensors.iter().filter(|info| Feed::offered(info)) {
+        for info in self.quadro_offers() {
             if info.id == feed.source {
                 index = sources.len();
             }
@@ -304,17 +358,30 @@ impl Controller {
         if !app.get_feed_sources().iter().eq(sources.iter().cloned()) {
             app.set_feed_sources(sources.as_slice().into());
         }
-        let (input, preview) = self.feed_sample(&feed);
-        let temperature = |v: Option<f64>| {
-            SharedString::from(v.map_or_else(|| "—".to_owned(), |x| format!("{x:.2} °C")))
-        };
+        let (input, value) = self.quadro_sample(&feed);
+        let unit = self.feed_unit(&feed).unwrap_or(Unit::Celsius);
+        let refused = self.feed_refused(&feed);
+        let value = value.filter(|_| refused.is_empty());
+        let hundredths = |value: f64| (value * 100.0).round() as i64;
+        let text = |value: Option<String>| SharedString::from(value.unwrap_or_else(|| "—".into()));
         let state = SensorFeed {
             sensor: i32::from(number),
             source: index as i32,
             multiplier: feed.thousandths,
             offset: feed.offset_hundredths,
-            input: temperature(input),
-            preview: temperature(preview.map(|v| f64::from(v) / 100.0)),
+            input: text(input.map(|value| match unit {
+                Unit::Celsius => format!("{value:.2} °C"),
+                unit => values::host_text(Some(hundredths(value)), unit),
+            })),
+            preview: text(value.map(|value| match value.code {
+                3 => format!("{:.2} °C", f64::from(value.raw) / 100.0),
+                code => values::held_text(value.raw, code),
+            })),
+            unit: match unit {
+                Unit::Celsius => "K".into(),
+                unit => unit.symbol().into(),
+            },
+            refused: refused.into(),
             outputs: self
                 .quadro
                 .edit
@@ -368,12 +435,7 @@ impl Controller {
             "source" if value == 0 => feed = off(sensor),
             _ if !set.target.same_device(target) || self.quadro.edit.is_none() => return,
             "source" if value > 0 => {
-                let Some(source) = self
-                    .host_sensors
-                    .iter()
-                    .filter(|info| Feed::offered(info))
-                    .nth(value as usize - 1)
-                else {
+                let Some(source) = self.quadro_offers().nth(value as usize - 1) else {
                     return;
                 };
                 feed.source.clone_from(&source.id);

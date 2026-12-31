@@ -34,6 +34,7 @@ export component FeedFields inherits VerticalLayout {
     in property <bool> plus;
     callback edit(field: string, value: int);
     property <bool> fed: root.feed.source > 0;
+    property <string> offset-unit: root.feed.unit == "" ? "K" : root.feed.unit;
     property <bool> vacant: root.plus && root.editable && !root.fed;
     property <bool> handed;
     property <bool> by-keys;
@@ -126,7 +127,7 @@ export component FeedFields inherits VerticalLayout {
             scope: root.session;
             enabled: root.editable;
             label: @tr("Offset");
-            unit: "K";
+            unit: root.offset-unit;
             value: root.feed.offset;
             scale: 100;
             decimals: 2;
@@ -136,7 +137,7 @@ export component FeedFields inherits VerticalLayout {
             refuse-outside: true;
             edited(value) => { root.edit("offset", value); }
         }
-        FeedText { text: "K"; }
+        FeedText { text: root.offset-unit; }
     }
     if root.fed: FeedRow {
         // i18n: the value a controller is sent after the multiplier and offset
@@ -144,7 +145,7 @@ export component FeedFields inherits VerticalLayout {
         FeedText { text: root.feed.preview; }
     }
     if root.fed && root.feed.preview == "—": FeedText {
-        text: root.missing;
+        text: root.feed.refused == "" ? root.missing : root.feed.refused;
         color: Theme.warning;
     }
 }

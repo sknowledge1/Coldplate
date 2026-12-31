@@ -1811,6 +1811,7 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_feed_quadro(protocol >= coldplate_ipc::QUADRO_FEEDS_SINCE);
+                    self.quadro.feeds_units = protocol >= coldplate_ipc::QUADRO_SENSOR_UNITS_SINCE;
                     self.quadro.overrides.known = protocol >= coldplate_ipc::QUADRO_OVERRIDES_SINCE;
                     window
                         .global::<App>()

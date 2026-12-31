@@ -169,7 +169,7 @@ component SoftwareSensor inherits VerticalLayout {
         editable: root.editing;
         stoppable: root.enabled;
         plus: true;
-        help: @tr("The Coldplate service sends this temperature to the QUADRO, also while this window is closed. This replaces the values of other programs.");
+        help: @tr("The Coldplate service sends this value to the QUADRO, also while this window is closed. This replaces the values of other programs.");
         missing: @tr("The input is missing or outside the range. The QUADRO will have no value for this sensor.");
         edit(field, value) => { App.edit-quadro-feed(field, value); }
     }

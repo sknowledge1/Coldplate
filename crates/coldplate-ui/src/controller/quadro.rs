@@ -63,6 +63,8 @@ pub(super) struct Read {
     previous_names: HashMap<Target, Edit<Names>>,
     undo: HashMap<Target, Edit>,
     feeds: Vec<coldplate_ipc::quadro::Feeds>,
+    /// The service sends other values than temperatures to software sensors.
+    pub(super) feeds_units: bool,
     pub(super) devices_current: bool,
     missing: Vec<coldplate_ipc::Request>,
     feeding: HashMap<String, feeds::Feeding>,

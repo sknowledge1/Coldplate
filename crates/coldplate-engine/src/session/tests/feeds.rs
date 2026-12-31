@@ -434,7 +434,7 @@ fn quadro_packets_follow_only_the_saved_controller_after_restart_and_drop_missin
     };
     sample(&mut f.session, Some(5303));
     let mut expected = coldplate_proto::quadro::SoftwareValues::default();
-    expected[15] = Some(Temperature(3151));
+    expected[15] = Some(celsius(3151));
     assert_eq!(f.session.quadro_values(&target), Some(&expected));
     assert!(f.session.quadro_values(&other).is_none());
     let loaded = Target {
@@ -520,11 +520,54 @@ fn a_quadro_feed_from_a_virtual_sensor_holds_no_value_while_virtual_sensors_are_
             .unwrap();
         f.session.quadro_values(&target).unwrap()[0]
     };
-    assert_eq!(sample(&mut f, 1), Some(Temperature(4550)));
+    assert_eq!(sample(&mut f, 1), Some(celsius(4550)));
     f.session.config.service.modules.virtual_sensors = false;
     assert_eq!(sample(&mut f, 2), None);
     f.session.config.service.modules.virtual_sensors = true;
-    assert_eq!(sample(&mut f, 3), Some(Temperature(4550)));
+    assert_eq!(sample(&mut f, 3), Some(celsius(4550)));
+}
+
+#[test]
+fn a_quadro_software_sensor_takes_a_speed_and_a_power_with_their_units() {
+    use coldplate_ipc::quadro::{Feeds, Target};
+    use coldplate_proto::quadro::SoftwareValue;
+    let mut f = fixture();
+    let sources = f.session.host_sensors.iter();
+    let sources: Vec<_> = sources.map(|info| (info.id.clone(), info.unit)).collect();
+    let target = Target {
+        serial: "00000-00004".into(),
+        firmware: 1099,
+        profile: Some(1),
+        demo: false,
+    };
+    let slots = (1..).zip(&sources);
+    let set = Feeds {
+        target: target.clone(),
+        slots: slots.map(|(n, (id, _))| aquaero_feed(n, id)).collect(),
+    };
+    let nothing = Feeds {
+        target: target.clone(),
+        slots: Vec::new(),
+    };
+    let reply = f.session.handle(nothing.to(&set), None, f.start).reply;
+    assert_eq!(reply, [Event::Done]);
+    let measured = vec![Some(5303), Some(4000), Some(3300), Some(145_600)];
+    f.session.sample(100, None, measured, None).unwrap();
+    let values = f.session.quadro_values(&target).unwrap();
+    assert_eq!(sources[2].1, Unit::Percent);
+    assert_eq!(sources[3].1, Unit::Rpm);
+    let value = |raw, code| Some(SoftwareValue { raw, code });
+    let expected = [
+        Some(celsius(5303)),
+        Some(celsius(4000)),
+        value(3300, 5),
+        value(1456, 4),
+    ];
+    assert_eq!(values[..4], expected);
+}
+
+fn celsius(raw: i16) -> coldplate_proto::quadro::SoftwareValue {
+    coldplate_proto::quadro::SoftwareValue { raw, code: 3 }
 }
 
 fn aquaero_feed(sensor: u8, source: &str) -> coldplate_ipc::quadro::Feed {

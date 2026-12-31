@@ -198,18 +198,17 @@ it lasts are unmeasured.**
 ## Software sensor packet `0x04`
 
 67 bytes on interface 0, bulk OUT `0x02`. Each packet replaces all 16
-readings, without a save. Coldplate sends temperatures only.
+readings, without a save.
 
-- 0, 1..32: ID, sixteen temperatures (`0x7FFF` off)
-- 33..48: unit bytes 0 off, 3 temperature, 5 percent, 7 power (kernel notes)
+- 0, 1..32: ID, sixteen values (`0x7FFF` off)
+- 33..48: unit bytes as the Windows software sent them to a simulated QUADRO: 0 none (×1), 3 °C (×100), 4 rpm (×1), 5 % (×100), 6 l/h (×10), 7 W (×1), 8 µS/cm (×10). Other units go as off.
 - 49..64, 65..66: sixteen `0x64`, CRC over 1..64
 
-quadro-ctl reports hidraw EPIPE and one detach requiring re-enumeration.
-Claiming without detaching worked. **After 5–10 s without renewal, status
+**After 5–10 s without renewal, status
 cleared and fans used fallback** (OCTO 15 s). A sweep confirmed curve sources
 5..12. Failure for 13..20 is unproven, Coldplate accepts them.
 
 The service sends only with a status at most 3 s old and an available profile.
-It truncates to 0.01 °C and excludes remote sources and the QUADRO's own
+A slot that a fan uses gets °C and % only. The service drops further digits and excludes remote sources and the QUADRO's own
 software sensors. Losing all inputs clears the slots. Removing the last
 assignment lets them expire.

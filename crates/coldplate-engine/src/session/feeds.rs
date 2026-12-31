@@ -5,7 +5,7 @@ use coldplate_ipc::quadro::{Feed, Feeds, Target};
 use coldplate_ipc::{HostSensorInfo, Unit};
 use coldplate_proto::aquaero;
 use coldplate_proto::octo::Status;
-use coldplate_proto::quadro::{SoftwareSensor, SoftwareValues, Temperature};
+use coldplate_proto::quadro::{SoftwareSensor, SoftwareValues};
 use coldplate_proto::{aquastream, aquastream_xt, d5next, devices, highflow, highflow_usb, quadro};
 
 use crate::readings::{Family, Source};
@@ -69,7 +69,7 @@ impl Session {
                     || blocked.blocks(&format!("host/{}", slot.source))
                 {
                     return Outcome::failed(tr(
-                        "Choose a local temperature in °C that does not depend on Home Assistant or a QUADRO software sensor.",
+                        "Choose a local reading that does not depend on Home Assistant or a QUADRO software sensor.",
                     ));
                 }
             }
@@ -149,14 +149,15 @@ impl Session {
         Outcome::done(vec![self.software_sensors_event()])
     }
 
-    fn feed_values(
+    fn feed_values<V>(
         &self,
         slots: &[Feed],
         offered: fn(&HostSensorInfo) -> bool,
         blocked: &Reached,
         host: &[Option<i64>],
         id: impl Fn(u8) -> String,
-    ) -> impl Iterator<Item = (usize, i16)> {
+        value: fn(&Feed, i64, Unit) -> Option<V>,
+    ) -> impl Iterator<Item = (usize, V)> {
         slots.iter().filter_map(move |slot| {
             if blocked.blocks(&format!("host/{}", slot.source))
                 || !self.looped.is_empty() && self.looped.contains(&id(slot.sensor))
@@ -168,7 +169,8 @@ impl Session {
                 .iter()
                 .position(|s| s.id == slot.source && offered(s))?;
             let raw = (*host.get(index)?)?;
-            Some((usize::from(slot.sensor), slot.value(raw)?))
+            let value = value(slot, raw, self.host_sensors[index].unit)?;
+            Some((usize::from(slot.sensor), value))
         })
     }
 
@@ -189,8 +191,9 @@ impl Session {
         for set in &self.config.aquaero_feeds {
             let mut values = aquaero::SoftwareValues::default();
             let id = |number| loops::aquaero_slot(&set.serial, number);
+            let value = |slot: &Feed, raw, _| slot.value(raw);
             for (number, value) in
-                self.feed_values(&set.slots, AquaeroFeeds::offered, &blocked, host, id)
+                self.feed_values(&set.slots, AquaeroFeeds::offered, &blocked, host, id, value)
             {
                 if let Some(slot) = number.checked_sub(1).and_then(|n| values.get_mut(n)) {
                     *slot = Some(value);
@@ -234,9 +237,11 @@ impl Session {
         for set in &self.config.quadro_feeds {
             let mut values = SoftwareValues::default();
             let id = |number| loops::quadro_slot(&set.target.serial, number);
-            for (number, value) in self.feed_values(&set.slots, Feed::offered, &blocked, host, id) {
+            for (number, value) in
+                self.feed_values(&set.slots, Feed::offered, &blocked, host, id, Feed::sent)
+            {
                 if let Some(sensor) = SoftwareSensor::from_number(number) {
-                    values[sensor.index()] = Some(Temperature(value));
+                    values[sensor.index()] = Some(value);
                 }
             }
             packets.push((set.target.clone(), values));

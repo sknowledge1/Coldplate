@@ -2,7 +2,7 @@ use std::time::Instant;
 
 use crate::firmware::{Gains, TargetController, on_curve};
 use coldplate_engine::session::quadro_overrides::Held;
-use coldplate_ipc::quadro::{Profile, records};
+use coldplate_ipc::quadro::{Profile, records, sensors_of_fans, suits_a_fan};
 use coldplate_ipc::{Request, hex, i18n::tr};
 use coldplate_proto::checksum::seal_report;
 use coldplate_proto::quadro::{
@@ -434,7 +434,12 @@ impl Quadro {
 
     pub fn feed(&mut self, time: u64, session: &coldplate_engine::session::Session) {
         if let Some(values) = session.quadro_values(&self.target()) {
-            self.sent = Some((time, *values));
+            let mut values = *values;
+            for sensor in sensors_of_fans(&self.saved) {
+                let value = &mut values[sensor.index()];
+                *value = value.filter(|value| suits_a_fan(value.code));
+            }
+            self.sent = Some((time, values));
         }
     }
 
@@ -472,8 +477,8 @@ impl Quadro {
         if let Some((sent, values)) = self.sent
             && time.saturating_sub(sent) < 6
         {
-            status.software_sensors = values;
-            status.software_units = values.map(|v| if v.is_some() { 3 } else { 0 });
+            status.software_sensors = values.map(|value| Some(Temperature(value?.raw)));
+            status.software_units = values.map(|value| value.map_or(0, |value| value.code));
         }
         for sensor in TemperatureSensor::all() {
             if let Some(reading) = &mut status.temperatures[sensor.index()] {
