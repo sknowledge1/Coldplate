@@ -401,6 +401,36 @@ mod tests {
     }
 
     #[test]
+    fn a_point_on_one_percent_keeps_its_power_only_to_the_hundredth() {
+        let power = |(curve, _): ([(i32, i32); POINTS], i32)| curve[1].1;
+        assert_eq!(power(made(2500, 4500, 13, 7200, 9).unwrap()), 0);
+        assert_eq!(
+            power(made_to_the_hundredth(2500, 4500, 13, 7200, 9).unwrap()),
+            100
+        );
+        for low in (0..=2000).step_by(13) {
+            for shape in SHAPES {
+                let (before, _) = made(2500, 4500, low, 7200, shape).unwrap();
+                let (now, _) = made_to_the_hundredth(2500, 4500, low, 7200, shape).unwrap();
+                for (before, now) in before.iter().zip(&now) {
+                    let near = before.1.abs_diff(now.1) <= 1 || (before.1, now.1) == (0, 100);
+                    assert!(near, "{low} {shape}: {before:?} {now:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_curve_from_below_zero_tells_its_shape() {
+        for from in (LOWEST..0).step_by(10) {
+            for shape in SHAPES {
+                let (curve, _) = automatic(from, from + 3000, 2000, 10_000, shape);
+                assert_eq!(super::made_shape(&curve), Some(shape), "{from} {shape}");
+            }
+        }
+    }
+
+    #[test]
     fn curves_made_before_and_after_the_exact_rounding_tell_their_shape() {
         for from in (2000..=4000).step_by(130) {
             for (low, high) in [(0, 10_000), (2100, 9000), (1700, 8300), (3000, 7100)] {

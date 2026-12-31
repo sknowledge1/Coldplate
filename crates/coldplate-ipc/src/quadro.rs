@@ -365,7 +365,9 @@ pub fn preview(before: &Settings, changes: &[SettingChange]) -> Result<Preview, 
                 || (mode == 0 && risky(Setting::PowerPreset(controller)))
                 || (mode == 2
                     && CurvePoint::all().any(|p| risky(Setting::CurvePower(controller, p))));
-            low |= retained && (switched || calibrated);
+            // Without a source an output runs at its fallback power.
+            let removed = source_changed && settings.get(source) == 0xffff;
+            low |= retained && (switched || calibrated || removed);
             if retained && source_changed {
                 source_risks.push(fan);
             }
@@ -1456,6 +1458,10 @@ mod tests {
         assert_eq!(target.as_report(), with_bytes(&before, &[(0x36, vec![1])]));
         let curve = checked(&target, &[change("fan1.mode", 2)], false).unwrap();
         assert_eq!(curve.as_report(), with_bytes(&target, &[(0x36, vec![2])]));
+        for (after, before) in [(&target, &before), (&curve, &target)] {
+            let undone = checked(after, &changes(after, before), false).unwrap();
+            assert_eq!(undone, *before);
+        }
         assert!(checked(&curve, &[change("fan1.curve1.power", 6000)], false).is_ok());
         assert!(checked(&curve, &[change("fan2.mode", 3)], true).is_ok());
         assert_eq!(
@@ -1465,10 +1471,76 @@ mod tests {
 
         before.set(Setting::FallbackPower(fan), 1999).unwrap();
         assert!(checked(&before, &[change("fan1.mode", 1)], false).is_err());
+    }
+
+    #[test]
+    fn taking_the_source_away_is_low_where_the_fallback_could_stop_a_pump() {
+        let fan = Fan::from_number(1).unwrap();
+        let follower = Fan::from_number(2).unwrap();
+        let mut before = settings();
+        for output in [fan, follower] {
+            before.set(Setting::MinimumPower(output), 2000).unwrap();
+            before.set(Setting::HoldMinimumPower(output), 1).unwrap();
+            before.set(Setting::FallbackPower(output), 2000).unwrap();
+        }
         before.set(Setting::Source(fan), 0).unwrap();
         before.set(Setting::Mode(fan), 1).unwrap();
-        let none = preview(&before, &[change("fan1.source", 65535)]).unwrap();
-        assert_eq!(none.source_risks, [fan]);
+        before.set(Setting::Mode(follower), 3).unwrap();
+        let none = [change("fan1.source", 65535)];
+        assert!(checked(&before, &none, false).is_ok());
+        for output in [fan, follower] {
+            let mut before = before.clone();
+            before.set(Setting::FallbackPower(output), 0).unwrap();
+            let review = preview(&before, &none).unwrap();
+            assert!(review.low);
+            assert_eq!(review.source_risks, [output]);
+            assert!(checked(&before, &none, false).is_err());
+            assert!(checked(&before, &none, true).is_ok());
+            assert!(checked(&before, &[change("fan1.source", 1)], false).is_ok());
+        }
+    }
+
+    #[test]
+    fn automatic_curves_write_the_recorded_bytes_and_undo_exactly() {
+        let fan = Fan::from_number(1).unwrap();
+        let mut before = settings();
+        before.set(Setting::Mode(fan), 2).unwrap();
+        before.set(Setting::Source(fan), 0).unwrap();
+        let write = |before: &Settings, curve: Vec<(Setting, i32)>, at, hex: &str| {
+            let changes: Vec<_> = curve
+                .into_iter()
+                .map(|(setting, value)| change(&setting.to_string(), value))
+                .collect();
+            let after = checked(before, &changes, true).unwrap();
+            let recorded = crate::hex::decode(hex).unwrap();
+            assert_eq!(after.as_report()[at..at + recorded.len()], recorded);
+            let undone = checked(&after, &super::changes(&after, before), true).unwrap();
+            assert_eq!(undone, *before);
+            after
+        };
+        write(
+            &before,
+            made_curve(fan, 2500, 4500, 0, 10_000, 0).unwrap(),
+            0x49,
+            "0a8709c40a460ac80b4a0bcc0c4e0ccf0d520dd40e560ed80f590fdc105e10e01162\
+             0000029a053507d00a6a0d050fa0123a14d517701a0a1ca51f4021da24752710",
+        );
+        let before = write(
+            &before,
+            made_curve(fan, 2500, 4500, 0, 10_000, -30).unwrap(),
+            0x6b,
+            "000007850dfe138018201bf21f0b217f236224c825c4266926cb26fc270d2710",
+        );
+        let startup_and_temperatures =
+            "08ce07d0087a092409ce0a780b220bcc0c760d200dc90e740f1e0fc81071111c11c6";
+        let after = write(
+            &before,
+            made_curve(fan, 2000, 4500, 0, 10_000, -30).unwrap(),
+            0x49,
+            startup_and_temperatures,
+        );
+        let written = crate::hex::decode(startup_and_temperatures).unwrap();
+        assert_eq!(after.as_report(), with_bytes(&before, &[(0x49, written)]));
     }
 
     #[test]

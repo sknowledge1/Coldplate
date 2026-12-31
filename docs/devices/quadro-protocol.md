@@ -42,9 +42,8 @@ Whole 961-byte HID feature via GET_REPORT and SET_REPORT.
 - `0x18A/18B`: brightness byte 0..255 (factory 255), flags `0x0002` off (aquacontrol visual check)
 - `0x3BD/3BF`: chosen profile 1..4 (byte), checksum
 
-The [OCTO flow sensor table](octo-protocol.md#flow-calibration) also holds on
-QUADRO. Aquabus slots, and whether stored pulses match the sensor selected in
-the Windows software, are open on
+Eight values of the [OCTO flow sensor table](octo-protocol.md#flow-calibration)
+were seen on a simulated QUADRO, the rest is assumed. Aquabus slots are open on
 [#68](https://github.com/sknowledge1/Coldplate/issues/68).
 
 **Fans**, four records at `0x12 + 9n`, factory values also seen in #142:
@@ -194,7 +193,7 @@ changes one slot at a time.
 
 - **JSON restore** needs the same device, firmware and profile. It leaves names and address alone, and RGBpx needs matching layouts.
 - **Raw restore** keeps the address unless `--file-address`, which allows no other change. Unknown differences need `--unknown-bytes` or a [matching dump](../01_user-guide.md).
-- **Automatic curves** use the [OCTO generator](octo-protocol.md#automatic-curves), step rounded down to 0.01 K where the last point would pass 110 °C. A simulated QUADRO got the same from the Windows software. Restart behaviour is unverified.
+- **Automatic curves** use the [OCTO generator](octo-protocol.md#automatic-curves), step rounded down to 0.01 K where the last point would pass 110 °C. Those recorded on a simulated QUADRO, none past 110 °C, match. Restart behaviour is unverified.
 
 ## Software sensor packet `0x04`
 
