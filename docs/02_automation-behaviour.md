@@ -22,7 +22,7 @@ a virtual sensor can pass them to a software sensor or an override.
 disappears it holds the last one for the fallback time, normally 10 s. A time of
 0 always gives the fallback, even with live readings. After waking it holds
 about 3 s, except in output actions and where the value reaches a
-**Memory** or **Lasting memory**.
+**Memory** or **Persistent storage**.
 
 Choose the fallback for the whole calculation: a high temperature can demand
 more cooling, but subtracted, less. For a maximum, a low
@@ -45,7 +45,7 @@ Deleting an input value, virtual sensor, output action, hotkey or global
 profile asks if an OCTO pump or a warning, error, shutdown, restart or sleep
 action needs it. For a profile, also rules, hotkeys and output actions.
 
-**Highest or lowest value:** wire the reading and a **Lasting memory** block to
+**Highest or lowest value:** wire the reading and a **Persistent storage** block to
 **Maximum** or **Minimum**, that to A of the block, and set its S to 1. Choose
 **No value**, or a fallback of 100 can stay as record.
 
@@ -82,7 +82,7 @@ Untested on fans and pumps.
 | Hysteresis | Starts off. Equal thresholds give 1 at or above the limit. |
 | On and off delay | The first second counts: 5 follows the change 4 s later. |
 | Input value | Blocks, rules, logs and exports use five decimals. |
-| Memory | Samples while S is positive and, except for lasting memory, on the first second. |
+| Memory | Samples while S is positive and, except for persistent storage, on the first second. |
 
 A restart clears averages. Imported sensors start switched off: check
 every source.

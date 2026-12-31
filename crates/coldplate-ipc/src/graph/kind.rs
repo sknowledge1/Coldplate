@@ -473,11 +473,11 @@ impl Kind {
             Self::Constant { .. } => tr_static("Constant"),
             Self::Process { .. } => tr_static("Process"),
             Self::Random { .. } => tr_static("Random number"),
-            Self::Ramp => tr_static("Ramp"),
-            Self::Triangle => tr_static("Triangle wave"),
-            Self::Square => tr_static("Square wave"),
-            Self::Sawtooth => tr_static("Sawtooth wave"),
-            Self::Sine => tr_static("Sine wave"),
+            Self::Ramp => tr_static("Signal generator linear"),
+            Self::Triangle => tr_static("Signal generator triangle"),
+            Self::Square => tr_static("Signal generator rectangle"),
+            Self::Sawtooth => tr_static("Signal generator sawtooth"),
+            Self::Sine => tr_static("Signal generator sine"),
             Self::Counter => tr_static("Counter"),
             Self::Comment { .. } => tr_static("Comment"),
             Self::Add => tr_static("Addition"),
@@ -488,12 +488,12 @@ impl Kind {
             Self::Larger => tr_static("Maximum"),
             Self::Mean | Self::Average { .. } => tr_static("Average"),
             // i18n: a kind of block: it rounds a number
-            Self::Round { .. } => tr_static("Round"),
+            Self::Round { .. } => tr_static("Round number"),
             // i18n: a kind of block: it looks a number up in a table of points
             Self::Table { .. } => tr_static("Table"),
             Self::Logarithm => tr_static("Logarithm"),
             // i18n: a kind of block: A to the power of B
-            Self::Power => tr_static("Power"),
+            Self::Power => tr_static("Exponential function"),
             // i18n: a kind of block: the sine of an angle
             Self::Sin => tr_static("Sine"),
             Self::Cos => tr_static("Cosine"),
@@ -518,18 +518,18 @@ impl Kind {
             // i18n: a kind of block: it switches on at one threshold and off at another
             Self::Hysteresis { .. } => tr_static("Hysteresis"),
             // i18n: a kind of block: the logical and
-            Self::And => tr_static("And"),
+            Self::And => tr_static("Logic And"),
             // i18n: a kind of block: the logical or
-            Self::Or => tr_static("Or"),
+            Self::Or => tr_static("Logic Or"),
             // i18n: a kind of block: the logical not
-            Self::Not => tr_static("Not"),
+            Self::Not => tr_static("Logic Not"),
             // i18n: a kind of block: it passes on one of two inputs
             Self::Switch => tr_static("Switch"),
             // i18n: a kind of block: it keeps the number it took last
             Self::Memory => tr_static("Memory"),
             // i18n: a kind of block: it gives 1 for a second when its input rises
             Self::Trigger => tr_static("Trigger"),
-            Self::Storage => tr_static("Lasting memory"),
+            Self::Storage => tr_static("Persistent storage"),
             Self::OnDelay { .. } => tr_static("On delay"),
             Self::OffDelay { .. } => tr_static("Off delay"),
             // i18n: a kind of block: the one that takes the result of a graph
