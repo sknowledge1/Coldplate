@@ -493,10 +493,8 @@ impl Controller {
 
     /// Whether leaving now would lose a change the QUADRO does not have yet.
     pub fn quadro_change_waits(&self) -> bool {
-        self.quadro
-            .writes
-            .iter()
-            .any(|writes| !writes.steps.is_empty() || !(writes.more || writes.sent.is_empty()))
+        let unsaved = |w: &Writes| !w.steps.is_empty() || !(w.more || w.sent.is_empty());
+        self.quadro.writes.iter().any(unsaved) || !self.quadro.feeding.is_empty()
     }
 
     /// Hands over everything before the window closes. Closing again gives up on it.
@@ -515,11 +513,11 @@ impl Controller {
 
     /// Whether the window has to stay open, because the person has not seen yet that a change is lost.
     pub fn quadro_change_lost(&mut self) -> bool {
-        let waiting = |writes: &&Writes| !writes.steps.is_empty() || !writes.sent.is_empty();
+        let writes = self.quadro.writes.iter().map(|w| &w.target.serial);
+        let serial = writes.chain(self.quadro.feeding.keys()).next().cloned();
         if self.quadro_change_waits()
-            && let Some(writes) = self.quadro.writes.iter().find(waiting)
+            && let Some(serial) = serial
         {
-            let serial = writes.target.serial.clone();
             self.quadro.gave_up = true;
             let message = tr("The last change is not saved yet. Close again to leave without it.");
             self.quadro_problem(&serial, &message);

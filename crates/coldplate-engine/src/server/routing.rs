@@ -213,9 +213,15 @@ impl Service {
             Request::ReadQuadroSettings { .. }
             | Request::ApplyQuadroSettings { .. }
             | Request::ReadQuadroNames { .. }
-            | Request::ApplyQuadroNames { .. } => Some(if self.session.monitor().quadro {
-                self.quadros
-                    .settings(request, client, self.session.before_write())
+            | Request::ApplyQuadroNames { .. }
+            | Request::ReadQuadroProfiles { .. }
+            | Request::KeepQuadroProfile { .. }
+            | Request::SwitchQuadroProfile { .. } => Some(if self.session.monitor().quadro {
+                let folders = crate::quadro::Folders {
+                    undo: self.session.before_write().to_owned(),
+                    profiles: self.session.profiles_folder().to_owned(),
+                };
+                self.quadros.settings(request, client, &folders)
             } else {
                 Err(crate::quadro::off())
             }),
@@ -260,7 +266,10 @@ impl Service {
             after,
         } = request
             && after.iter().any(|slot| !before.contains(slot))
-            && self.quadros.target(&target.serial).as_ref() != Some(target)
+            && !self
+                .quadros
+                .target(&target.serial)
+                .is_some_and(|now| now.same_device(target))
         {
             self.hub.reply(
                 client,

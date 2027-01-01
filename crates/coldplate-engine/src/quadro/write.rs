@@ -79,6 +79,13 @@ impl Further {
         }
     }
 
+    pub fn open(&self) -> bool {
+        self.queue
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .open
+    }
+
     pub fn add(&self, change: Change) -> bool {
         let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
         if queue.open {
@@ -205,6 +212,8 @@ fn apply(port: &mut impl Port, mut change: Change) -> Result<Done, String> {
 struct Hardware {
     found: Found,
     expected: Status,
+    /// Of the settings written so far. The status may follow a load, or not.
+    profiles: Vec<u8>,
     connection: Weak<()>,
     folder: PathBuf,
     device: Quadro,
@@ -231,11 +240,12 @@ impl Hardware {
 impl Port for Hardware {
     fn check(&mut self) -> Result<(), String> {
         self.current()?;
-        if !self
-            .device
-            .still_connected(&self.expected)
-            .map_err(|e| e.to_string())?
-        {
+        let (expected, profiles) = (&self.expected, &self.profiles);
+        let same = |status: &Status| {
+            let loaded = status.profile.is_some_and(|now| profiles.contains(&now));
+            status.same_session(expected) || loaded && status.same_start(expected)
+        };
+        if !self.device.still(same).map_err(|e| e.to_string())? {
             return Err(changed());
         }
         self.current()
@@ -250,6 +260,7 @@ impl Port for Hardware {
     }
 
     fn keep(&mut self, live: &Report, change: &Change) -> Result<(), String> {
+        self.profiles.extend(change.after.profile());
         let report = &change.original;
         let target = coldplate_ipc::quadro::Target::from_status(&self.expected);
         match report {
@@ -339,6 +350,7 @@ pub(super) fn run(
     let mut port = Hardware {
         found,
         expected,
+        profiles: Vec::new(),
         connection,
         folder,
         device,
@@ -368,6 +380,20 @@ mod tests {
         ReadBack,
         Interference,
         Save,
+    }
+
+    impl Report {
+        fn edit_here(
+            &self,
+            request: &coldplate_ipc::Request,
+            previous: Option<&Self>,
+        ) -> Result<Self, String> {
+            let folders = super::super::Folders {
+                undo: PathBuf::new(),
+                profiles: PathBuf::new(),
+            };
+            self.edit(request, previous, &folders)
+        }
     }
 
     struct StandIn {
@@ -476,7 +502,7 @@ mod tests {
         let before = Report::Settings(Settings::from_report(&bytes).unwrap());
         let review = coldplate_ipc::quadro::AquabusReview { from: 28, to: 29 };
         let after = before
-            .edit(
+            .edit_here(
                 &coldplate_ipc::Request::ApplyQuadroSettings {
                     serial: "demo".into(),
                     read: 1,
@@ -558,7 +584,7 @@ mod tests {
             aquabus_review: None,
         };
         let removal = EffectSlot { led, effect: None }.changes();
-        let removed = original.edit(&request(removal), None).unwrap();
+        let removed = original.edit_here(&request(removal), None).unwrap();
         let mut port = StandIn::new(Failure::None);
         port.live = original.clone();
         assert_eq!(
@@ -578,14 +604,15 @@ mod tests {
             .and_then(|bytes| removed.like(&bytes));
         assert_eq!(kept.as_ref(), Some(&original));
         let restore = SlotRestore { led }.changes();
-        assert!(removed.edit(&request(restore.clone()), None).is_err());
+        assert!(removed.edit_here(&request(restore.clone()), None).is_err());
         let other = Target {
             profile: Some(2),
             ..target.clone()
         };
         assert_eq!(
-            recall(dir.path(), &other, Part::Settings, removed.bytes()),
-            None
+            recall(dir.path(), &other, Part::Settings, removed.bytes()).as_deref(),
+            Some(original.bytes()),
+            "found again whatever profile the status reports"
         );
         let mut wider = scanner;
         wider
@@ -597,14 +624,86 @@ mod tests {
         let wider = Report::Settings(wider);
         assert!(
             removed
-                .edit(&request(restore.clone()), Some(&wider))
+                .edit_here(&request(restore.clone()), Some(&wider))
                 .is_err()
         );
-        let back = removed.edit(&request(restore), kept.as_ref()).unwrap();
+        let back = removed.edit_here(&request(restore), kept.as_ref()).unwrap();
         assert_eq!(back.bytes(), original.bytes());
         assert_eq!(apply(&mut port, &removed, back), Ok(original.clone()));
         assert_eq!((port.writes, port.saves), (2, 2));
         assert_eq!(port.live.bytes(), original.bytes());
+    }
+
+    #[test]
+    fn a_load_and_an_edit_after_it_go_back_together_to_every_byte_after_a_restart() {
+        use super::super::{Folders, profiles, undo};
+        use coldplate_ipc::Request;
+        use coldplate_ipc::quadro::{Part, Target, restore_previous};
+        let dir = tempfile::tempdir().unwrap();
+        let folders = Folders {
+            undo: dir.path().join("undo"),
+            profiles: dir.path().join("profiles"),
+        };
+        let mut port = StandIn::new(Failure::None);
+        let mut bytes = port.live.bytes().to_vec();
+        bytes[3] = 28;
+        bytes[0x3bd] = 1;
+        bytes[0x300] = 0xa5;
+        seal_report(&mut bytes);
+        let original = port.live.like(&bytes).unwrap();
+        port.live = original.clone();
+        let Report::Settings(second) = preset(&original, 4000) else {
+            unreachable!()
+        };
+        profiles::keep(&folders.profiles_of("demo"), 2, &second).unwrap();
+        let load = Request::SwitchQuadroProfile {
+            serial: "demo".into(),
+            read: 1,
+            query: 2,
+            profile: 2,
+        };
+        let loaded = original.edit(&load, None, &folders).unwrap();
+        let edited = preset(&loaded, 5000);
+        port.further = RefCell::new([edited.clone()].into());
+        let change = Change::new(original, loaded.clone());
+        let done = super::apply(&mut port, change).unwrap().change;
+        assert_eq!(port.log, [loaded.clone(), edited.clone()]);
+        assert_eq!((port.saves, &port.live), (1, &edited));
+
+        let target = |profile| Target {
+            serial: "demo".into(),
+            firmware: 1034,
+            profile,
+            demo: false,
+        };
+        // The status names the old profile while the second change is kept.
+        let pair = [done.original.bytes(), done.after.bytes()];
+        undo::stage(
+            &folders.undo,
+            &target(Some(1)),
+            Part::Settings,
+            pair,
+            loaded.bytes(),
+        )
+        .unwrap();
+        for status in [1, 2] {
+            let target = target(Some(status));
+            let kept = undo::recall(&folders.undo, &target, Part::Settings, port.live.bytes());
+            let kept = kept.and_then(|kept| port.live.like(&kept));
+            let restore = Request::ApplyQuadroSettings {
+                serial: "demo".into(),
+                read: 3,
+                query: 4,
+                changes: restore_previous(),
+                allow_low: true,
+                aquabus_review: None,
+            };
+            let back = port.live.edit_here(&restore, kept.as_ref()).unwrap();
+            let mut port = StandIn::new(Failure::None);
+            port.live = edited.clone();
+            apply(&mut port, &edited, back).unwrap();
+            assert_eq!(port.live.bytes(), bytes, "the profile number too");
+        }
     }
 
     #[test]
@@ -616,7 +715,7 @@ mod tests {
         seal_report(&mut bytes);
         let before = Report::Names(Names::from_report(&bytes).unwrap());
         let after = before
-            .edit(
+            .edit_here(
                 &coldplate_ipc::Request::ApplyQuadroNames {
                     serial: "demo".into(),
                     read: 4,

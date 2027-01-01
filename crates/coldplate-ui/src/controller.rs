@@ -106,6 +106,7 @@ pub struct Installation {
 enum Awaiting {
     Quadro(u32),
     QuadroNames(u32),
+    QuadroFeeds(String),
     AquaeroSettings(u32),
     D5Settings(u32),
     D5Names(u32),
@@ -1088,8 +1089,6 @@ impl Controller {
             .apply_aquaero_feed());
         connect!(c, app, on_remove_missing_feed, |this, row, session| this
             .remove_missing_feed(row, session));
-        connect!(c, app, on_apply_quadro_feed, |this| this
-            .apply_quadro_feed());
         connect!(c, app, on_add_linux_page, |this, identity, prefix| {
             this.add_linux_page(&identity, &prefix)
         });
@@ -1620,6 +1619,7 @@ impl Controller {
             } => {
                 self.volume_answer(&serial, query, result);
             }
+            Event::QuadroProfiles { .. } => {}
             Event::QuadroWritten { query, more, .. } => self.quadro_written(query, more),
             Event::SettingsWritten { serial, query } => {
                 self.farbwerk_written(&serial, query);
@@ -2001,7 +2001,7 @@ impl Controller {
                 scaling,
                 units,
             } => {
-                self.quadro.set_feeds(quadros);
+                self.quadro_feeds_changed(quadros);
                 self.aquaero.set_feeds(aquaeros);
                 self.host_sources = sources;
                 self.host_scaling = scaling;
@@ -2280,6 +2280,11 @@ impl Controller {
             Some(Awaiting::Quadro(query)) => {
                 if let Some(message) = failure {
                     self.quadro_failed(query, message);
+                }
+            }
+            Some(Awaiting::QuadroFeeds(serial)) => {
+                if failure.is_some() {
+                    self.quadro_feeds_refused(&serial);
                 }
             }
             Some(Awaiting::NameCopy) => {

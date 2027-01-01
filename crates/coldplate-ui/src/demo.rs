@@ -2264,7 +2264,10 @@ impl Device {
             after,
         } = &request
             && after.iter().any(|slot| !before.contains(slot))
-            && !self.quadros.iter().any(|device| device.target() == *target)
+            && !self
+                .quadros
+                .iter()
+                .any(|device| device.target().same_device(target))
         {
             return vec![Event::Failed {
                 message: tr("No QUADRO is available."),

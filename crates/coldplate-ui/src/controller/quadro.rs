@@ -64,7 +64,7 @@ pub(super) struct Read {
     feeds: Vec<coldplate_ipc::quadro::Feeds>,
     pub(super) devices_current: bool,
     missing: Vec<coldplate_ipc::Request>,
-    draft: Option<coldplate_ipc::quadro::Feed>,
+    feeding: HashMap<String, feeds::Feeding>,
     lights: lighting::Lights,
     aquabus: aquabus::Links,
 }
@@ -83,10 +83,12 @@ impl Read {
             .writes
             .drain(..)
             .map(|writes| writes.target.serial)
+            .chain(self.feeding.drain().map(|(serial, _)| serial))
             .chain(unsent)
             .collect();
         self.pause.stop();
         self.names = None;
+        serials.sort();
         serials.dedup();
         if serials.is_empty() {
             return None;
@@ -244,7 +246,6 @@ impl Controller {
             self.quadro.comparison = None;
             app.set_setup_comparison("".into());
             app.set_setup_differences(ModelRc::default());
-            self.quadro.draft = None;
             self.quadro.lights = lighting::Lights::default();
             app.set_light_rows(ModelRc::default());
             app.set_light_controls(ModelRc::default());

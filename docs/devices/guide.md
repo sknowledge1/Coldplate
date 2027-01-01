@@ -156,9 +156,9 @@ old state could hold the relay.
 - Presets are spread between minimum and maximum: with 20–100 %, 50 % gives 60 %. 0 % gives 0 %, or 20 % with
   **Never go below the minimum** on.
 - An aquaero on the aquabus can control the outputs instead. Check **Output** and **Rotation speed**.
-- **Software sensors:** **Save and Send** replaces all 16 readings, so stop other senders first. Only slots 1–8 are
-  confirmed for curves. **Off** can put outputs on fallback after about 5–10 s. Different firmware or another
-  reported profile pauses sending. Check fallback power before **Remove Source**.
+- **Software sensors:** sending replaces all 16 readings, so stop other senders first. Only slots 1–8 are
+  confirmed for curves. **Off** can put outputs on fallback after about 5–10 s. Different firmware
+  pauses sending. Check fallback power before **Remove Source**.
 - Backups leave out software sensor sources, the aquabus address and LED controllers whose effect differs.
 - New animations start from [settings recorded on firmware 1028](quadro-protocol.md#templates), untested on others.
 
