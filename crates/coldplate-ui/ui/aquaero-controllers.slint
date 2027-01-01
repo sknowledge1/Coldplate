@@ -199,11 +199,15 @@ component ControllerEditor inherits VerticalLayout {
                 high: !root.target ? 10000 : root.fahrenheit ? 24800 : 12000,
             };
         }
-        if root.controller.alone: Button {
+    }
+    if root.controller.editable && root.controller.alone: HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Button {
             text: root.target ? @tr("Save Target to File…") : @tr("Save Preset to File…");
             clicked => { App.save-setup-file(); }
         }
-        if root.controller.alone: Button {
+        Button {
             text: root.target ? @tr("Preview Target File…") : @tr("Preview Preset File…");
             clicked => { App.open-setup-file(); }
         }
