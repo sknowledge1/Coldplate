@@ -3,7 +3,8 @@ use coldplate_ipc::aquaero::{
     TargetEdit, idle,
 };
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_ipc::{AQUAERO_CONTROLLER_SINCE, AQUAERO_FAN_MOVE_SINCE};
+use coldplate_ipc::{AQUAERO_CHANGES_SINCE, AQUAERO_CONTROLLER_SINCE, AQUAERO_FAN_MOVE_SINCE};
+use coldplate_proto::aquaero::NO_SOURCE;
 use slint::{ComponentHandle, SharedString};
 
 use super::{
@@ -57,6 +58,9 @@ impl Controller {
         let mut review_position = 0.0;
         let mut extended = None;
         let reading = |source: u16| {
+            if source == NO_SOURCE {
+                return Some(source_label(source, names));
+            }
             let input = snapshot.source_reading(source)?;
             let text = trf(
                 "{0} at last read: {1}",
@@ -402,7 +406,9 @@ impl Controller {
                 snapshot,
                 &mut setup,
                 app.get_can_edit_aquaero_shared_assignment(),
-                if app.get_can_move_aquaero_fan() {
+                if app.get_can_remove_aquaero_source() {
+                    AQUAERO_CHANGES_SINCE
+                } else if app.get_can_move_aquaero_fan() {
                     AQUAERO_FAN_MOVE_SINCE
                 } else if app.get_can_edit_aquaero_controller() {
                     AQUAERO_CONTROLLER_SINCE
@@ -444,6 +450,7 @@ impl Controller {
             undo_software: software::undo(snapshot).map_or(0, |c| i32::from(c.sensor)),
             undo_start: undo_start.map_or(0, i32::from),
             undo_source: undo_source.map_or(0, i32::from),
+            review_sourceless: review_source == source_label(NO_SOURCE, names),
             review_curve_source: matches!(self.aquaero.review, Some(Edit::Source(_))),
             review_source: review_source.into(),
             review_note: review_note.into(),

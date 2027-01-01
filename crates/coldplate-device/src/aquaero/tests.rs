@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::VecDeque;
 
 use coldplate_proto::aquaero::STRUCTURE_VERSION;
@@ -8,6 +9,8 @@ struct StandIn {
     statuses: VecDeque<Readings>,
     reads: VecDeque<Settings>,
     writes: Vec<Vec<u8>>,
+    saves: usize,
+    commands: Vec<[u8; COMMAND_REPORT_LEN]>,
     refuse: bool,
     second_turn: Option<io::Result<()>>,
 }
@@ -39,6 +42,20 @@ impl FanPort for StandIn {
         }
         Ok(())
     }
+
+    fn command_once(
+        &mut self,
+        command: [u8; COMMAND_REPORT_LEN],
+        mut check: impl FnMut() -> io::Result<()>,
+    ) -> io::Result<()> {
+        check()?;
+        self.saves += usize::from(command == aquaero::SAVE_SETTINGS);
+        self.commands.push(command);
+        if self.refuse {
+            return Err(io::Error::from_raw_os_error(libc::EPIPE));
+        }
+        Ok(())
+    }
 }
 
 fn readings(hardware: u16) -> Readings {
@@ -65,6 +82,8 @@ fn reviewed(hardware: u16, index: usize) -> (Status, Settings, StandIn) {
         statuses: [sample; 2].into(),
         reads: [before.clone(), before.clone(), after].into(),
         writes: Vec::new(),
+        saves: 0,
+        commands: Vec::new(),
         refuse: false,
         second_turn: None,
     };
@@ -366,6 +385,26 @@ fn check_input(
     check_source(status, port, before, after, change, 3);
 }
 
+/// A change that ends at a controller without a source asks for no reading.
+fn check_no_source(
+    status: Status,
+    port: &mut StandIn,
+    before: &Settings,
+    after: &Settings,
+    change: FanChange,
+) {
+    port.writes.clear();
+    port.statuses = [readings(status.hardware); 2].into();
+    port.reads = [before.clone(), before.clone(), after.clone()].into();
+    let ready = |input: Option<usize>, _| {
+        assert_eq!(input, None);
+        Ok(())
+    };
+    let result = change_fan(port, status, before, change, |_| Ok(()), ready);
+    assert_eq!(result, Ok(after.clone()));
+    assert_eq!(port.writes, [after.as_report()]);
+}
+
 fn check_source(
     status: Status,
     port: &mut StandIn,
@@ -560,6 +599,12 @@ fn a_fan_moves_to_a_curve_or_pid_and_back_in_one_reviewed_report_each() {
             if used {
                 check_source(status, &mut port, &on_software, &on_virtual, there, 0x18);
                 check_source(status, &mut port, &on_virtual, &on_software, back, 0x12);
+                let mut without = on_software.as_report().to_vec();
+                without[curve..curve + 2].fill(0xFF);
+                let without = Settings::from_report(&without).unwrap();
+                let (gone, again) = (source(0x12, 0xFFFF), source(0xFFFF, 0x12));
+                check_no_source(status, &mut port, &on_software, &without, gone);
+                check_source(status, &mut port, &without, &on_software, again, 0x12);
             }
         }
         let removed = FanChange::Source {
@@ -856,4 +901,236 @@ fn a_software_sensor_sends_its_two_words_once_without_a_live_input() {
             check_report(status, &mut port, &after, &before, change(5003, 300));
         }
     }
+}
+
+#[test]
+fn only_settings_that_still_read_back_as_written_are_saved_and_only_once() {
+    assert_eq!(aquaero::SAVE_SETTINGS, [6, 0, 2, 0, 0, 0, 0]);
+    for hardware in [5600, 6000] {
+        let (status, written, mut port) = reviewed(hardware, 0);
+        port.reads = [written.clone(), written.clone()].into();
+        assert_eq!(save(&mut port, status, &written, || Ok(())), Ok(()));
+        assert_eq!((port.saves, port.writes.len()), (1, 0));
+        port.refuse = true;
+        assert!(save(&mut port, status, &written, || Ok(())).is_err());
+        assert_eq!((port.saves, port.writes.len()), (2, 0));
+        for offset in 1..SETTINGS_REPORT_LEN {
+            let (status, written, mut port) = reviewed(hardware, 0);
+            alter(&mut port.reads[0], offset);
+            let refused = save(&mut port, status, &written, || Ok(()));
+            assert_eq!((refused, port.saves), (Err(settings_changed()), 0));
+        }
+    }
+    let faults: [fn(&mut StandIn); 3] = [
+        |port| port.statuses.clear(),
+        |port| port.statuses[0].status.firmware += 1,
+        |port| port.reads.clear(),
+    ];
+    for fault in faults {
+        let (status, written, mut port) = reviewed(6000, 0);
+        fault(&mut port);
+        assert!(save(&mut port, status, &written, || Ok(())).is_err());
+        assert_eq!(port.saves, 0);
+    }
+    for firmware in [2009, 2104, 2105] {
+        let (mut status, written, mut port) = reviewed(6000, 0);
+        status.firmware = firmware;
+        port.statuses[0].status.firmware = firmware;
+        port.reads = [written.clone()].into();
+        assert_eq!(save(&mut port, status, &written, || Ok(())), Ok(()));
+        assert_eq!(port.saves, 1);
+    }
+    for refused in 1..=2 {
+        let (status, written, mut port) = reviewed(6000, 0);
+        let checks = std::cell::Cell::new(0);
+        let result = save(&mut port, status, &written, || {
+            checks.set(checks.get() + 1);
+            if checks.get() == refused {
+                Err("changed".into())
+            } else {
+                Ok(())
+            }
+        });
+        assert_eq!((result, port.saves), (Err("changed".into()), 0));
+    }
+}
+
+#[test]
+fn a_list_goes_out_as_one_report_while_every_chosen_source_has_a_reading() {
+    for hardware in [5600, 6000] {
+        for missing in [None, Some(3), Some(4)] {
+            let (status, before, mut port) = reviewed(hardware, 0);
+            let after = port.reads[2].clone();
+            let result = write(
+                &mut port,
+                status,
+                &before,
+                &after,
+                &[3, 4],
+                |target| {
+                    assert_eq!(target, &after);
+                    Ok(())
+                },
+                |input, _| {
+                    if input.is_some() && input == missing {
+                        return Err(SettingsError::TargetMissing.to_string());
+                    }
+                    Ok(())
+                },
+            );
+            if missing.is_some() {
+                assert_eq!(result, Err(SettingsError::TargetMissing.to_string()));
+                assert!(port.writes.is_empty());
+            } else {
+                assert_eq!(result, Ok(after.clone()));
+                assert_eq!(port.writes, [after.as_report()]);
+            }
+        }
+        let (status, before, mut port) = reviewed(hardware, 0);
+        let mut report = readings(hardware).to_report(status.firmware, hardware);
+        report[0x65 + 8..0x65 + 10].copy_from_slice(&[0x7F, 0xFF]);
+        port.statuses[0] = Readings::from_report(&report).unwrap();
+        let after = port.reads[2].clone();
+        let refused = write(
+            &mut port,
+            status,
+            &before,
+            &after,
+            &[3, 4],
+            |_| panic!("no backup without a reading"),
+            |_, _| Ok(()),
+        );
+        assert_eq!(refused, Err(SettingsError::TargetMissing.to_string()));
+        assert!(port.writes.is_empty());
+    }
+}
+
+#[test]
+fn a_profile_is_kept_only_from_the_settings_that_were_shown() {
+    let (status, shown, _) = reviewed(6000, 0);
+    for profile in 1..=4 {
+        let (_, _, mut port) = reviewed(6000, 0);
+        assert_eq!(
+            save_profile(&mut port, status, &shown, profile, || Ok(())),
+            Ok(())
+        );
+        assert_eq!(port.commands, [[6, 0, 3, 0, 0, 0, profile - 1]]);
+        assert!(port.writes.is_empty());
+    }
+    for profile in [0, 5, 255] {
+        let (_, _, mut port) = reviewed(6000, 0);
+        assert!(save_profile(&mut port, status, &shown, profile, || Ok(())).is_err());
+        assert!(load(&mut port, status, &shown, profile).is_err());
+        assert!(port.commands.is_empty());
+    }
+    let (_, _, mut port) = reviewed(6000, 0);
+    port.reads = [port.reads[2].clone()].into();
+    let changed = save_profile(&mut port, status, &shown, 1, || Ok(()));
+    assert_eq!(changed, Err(settings_changed()));
+    assert!(port.commands.is_empty());
+}
+
+fn load(
+    port: &mut StandIn,
+    status: Status,
+    shown: &Settings,
+    profile: u8,
+) -> Result<(Settings, Readings), String> {
+    let active = load_profile(port, status, shown, profile, |_| Ok(()), || Ok(()))?;
+    loaded_profile(port, status, profile, active, || Ok(()))
+}
+
+#[test]
+fn a_refused_load_keeps_the_undo_and_an_accepted_one_drops_it_right_before_the_command() {
+    let (status, shown, _) = reviewed(6000, 0);
+    for leaves in 0..3 {
+        let (_, _, mut port) = reviewed(6000, 0);
+        let (asked, dropped) = (Cell::new(0), Cell::new(false));
+        let ready = |last_over: bool| {
+            assert_eq!(last_over, dropped.get());
+            if !last_over && asked.replace(asked.get() + 1) == leaves {
+                return Err("the window was closed".to_owned());
+            }
+            Ok(())
+        };
+        let last = || {
+            dropped.set(true);
+            Ok(())
+        };
+        let result = load_profile(&mut port, status, &shown, 2, ready, last);
+        assert_eq!(result.is_ok(), leaves == 2);
+        assert_eq!(dropped.get(), leaves == 2);
+        assert_eq!(port.commands.len(), usize::from(leaves == 2));
+    }
+    let (_, _, mut port) = reviewed(6000, 0);
+    port.reads = [port.reads[2].clone()].into();
+    let last = || panic!("the settings changed, so the undo stays");
+    let changed = load_profile(&mut port, status, &shown, 2, |_| Ok(()), last);
+    assert_eq!(changed, Err(settings_changed()));
+    let (_, _, mut port) = reviewed(6000, 0);
+    let last = || Err("the undo is still there".to_owned());
+    assert!(load_profile(&mut port, status, &shown, 2, |_| Ok(()), last).is_err());
+    assert!(port.commands.is_empty());
+}
+
+#[test]
+fn a_loaded_profile_counts_once_the_aquaero_shows_its_number() {
+    let on = |profile| {
+        let mut shown = readings(6000);
+        shown.profile = profile;
+        shown
+    };
+    for (before, after, reads) in [(0, vec![0, 0, 1], 3), (1, vec![1, 1], 2)] {
+        let (status, shown, mut port) = reviewed(6000, 0);
+        let loaded = port.reads[2].clone();
+        port.reads = [shown.clone(), loaded.clone()].into();
+        port.statuses = [on(before)]
+            .into_iter()
+            .chain(after.into_iter().map(on))
+            .collect();
+        assert_eq!(port.statuses.len(), reads + 1);
+        let result = load(&mut port, status, &shown, 2);
+        assert_eq!(result, Ok((loaded, on(1))));
+        assert_eq!(port.commands, [[6, 0, 4, 0, 0, 0, 1]]);
+        assert!(port.statuses.is_empty() && port.writes.is_empty());
+    }
+}
+
+#[test]
+fn a_profile_that_never_shows_is_told_and_its_command_not_repeated() {
+    let (status, shown, _) = reviewed(6000, 0);
+    let mut other = readings(6000);
+    other.status.firmware += 1;
+    for statuses in [
+        vec![readings(6000); 20],
+        vec![readings(6000); 3],
+        vec![readings(6000), other],
+    ] {
+        let (_, _, mut port) = reviewed(6000, 0);
+        port.statuses = statuses.into();
+        assert!(load(&mut port, status, &shown, 2).is_err());
+        assert_eq!(port.commands.len(), 1);
+        assert_eq!(port.reads.len(), 2);
+    }
+    let (_, _, mut port) = reviewed(6000, 0);
+    port.refuse = true;
+    assert!(load(&mut port, status, &shown, 2).is_err());
+    assert_eq!(port.commands.len(), 1);
+}
+
+#[test]
+fn the_clock_is_set_in_utc_and_an_aquaero_5_gets_none_of_these_commands() {
+    let (status, shown, mut port) = reviewed(6000, 0);
+    let now = || 1_230_768_000 + 0x0102_0304;
+    assert_eq!(set_clock(&mut port, status, now, || Ok(())), Ok(()));
+    assert_eq!(port.commands, [[6, 0x90, 0x88, 1, 2, 3, 4]]);
+    let (_, _, mut port) = reviewed(6000, 0);
+    assert!(set_clock(&mut port, status, || 1_230_767_999, || Ok(())).is_err());
+    assert!(port.commands.is_empty());
+
+    let (five, _, mut port) = reviewed(5600, 0);
+    assert!(set_clock(&mut port, five, now, || Ok(())).is_err());
+    assert!(save_profile(&mut port, five, &shown, 1, || Ok(())).is_err());
+    assert!(load(&mut port, five, &shown, 1).is_err());
+    assert!(port.commands.is_empty());
 }
