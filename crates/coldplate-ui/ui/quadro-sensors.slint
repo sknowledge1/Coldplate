@@ -1,18 +1,14 @@
 import { ChannelField } from "quadro-names.slint";
-import { ConfirmationActions, DeviceStatus } from "workflow-actions.slint";
+import { DeviceStatus } from "workflow-actions.slint";
 import { FlowSensorPickers, SensorTile } from "sensors-page.slint";
 import { App, SensorSetup, SourceChoice, SensorFeed } from "state.slint";
-import { Button, HelpButton, Panel, SelectableText, NumberField, Toggle, UnitSlider } from "widgets.slint";
+import { Button, HelpButton, Panel, SelectableText, NumberField, UnitSlider } from "widgets.slint";
 import { Picker } from "props.slint";
 import { Theme } from "theme.slint";
 import { FeedFields, FeedRow as Row, FeedText as Label } from "feed-fields.slint";
 
 export component MissingFeeds inherits Panel {
     title: @tr("Unavailable Controllers");
-    property <int> selected: -1;
-    property <int> reviewed: -1;
-    property <bool> checked;
-    property <bool> reviewing: root.selected >= 0 && root.reviewed == App.missing-feed-session;
 
     Label {
         text: @tr("Remove a saved source to keep the service from sending it when the controller is available again.");
@@ -25,43 +21,8 @@ export component MissingFeeds inherits Panel {
             text: description;
         }
         Button {
-            text: @tr("Remove Source…");
-            enabled: !root.reviewing;
-            clicked => {
-                root.checked = false;
-                root.reviewed = App.missing-feed-session;
-                root.selected = i;
-            }
-        }
-    }
-
-    if root.reviewing: Label {
-        text: @tr("Remove {0}?", App.missing-feeds[root.selected]);
-        font-weight: 600;
-    }
-    if root.reviewing: Label {
-        color: Theme.warning;
-        text: @tr("After reconnecting, outputs using this sensor may follow their fallback settings. A pump could slow down or stop.");
-    }
-    if root.reviewing: Toggle {
-        text: @tr("I have checked every affected output");
-        on: root.checked;
-        toggled(on) => { root.checked = on; }
-    }
-    if root.reviewing: HorizontalLayout {
-        alignment: end;
-        spacing: 8px;
-        Button {
-            text: @tr("Cancel");
-            clicked => { root.selected = -1; }
-        }
-        Button {
             text: @tr("Remove Source");
-            enabled: root.checked;
-            clicked => {
-                App.remove-missing-feed(root.selected, root.reviewed);
-                root.selected = -1;
-            }
+            clicked => { App.remove-missing-feed(i, App.missing-feed-session); }
         }
     }
 }
@@ -192,21 +153,15 @@ component SoftwareSensor inherits VerticalLayout {
     property <bool> elsewhere: root.feed.sensor != root.number;
     property <bool> can-start: !root.feed.paused && root.ready;
     property <bool> editing: root.enabled && root.can-start;
-    property <bool> dirty: root.feed.dirty;
 
     function follow() {
-        if root.elsewhere && !root.feed.dirty { App.edit-quadro-feed("slot", root.number - 1); }
+        if root.elsewhere { App.edit-quadro-feed("slot", root.number - 1); }
     }
     init => { root.follow(); }
     changed number => { root.follow(); }
     changed elsewhere => { root.follow(); }
-    changed dirty => { root.follow(); }
 
     spacing: 12px;
-    if root.elsewhere && root.feed.dirty: Label {
-        // i18n: {} is the name of the software sensor whose changes are not saved yet
-        text: @tr("Save or discard the changes to {} first.", App.quadro-sources[root.feed.sensor + 4].name);
-    }
     if !root.elsewhere: FeedFields {
         feed: root.feed;
         sources: App.feed-sources;
@@ -214,80 +169,17 @@ component SoftwareSensor inherits VerticalLayout {
         editable: root.editing;
         stoppable: root.enabled;
         plus: true;
-        help: @tr("The Coldplate service sends this temperature to the QUADRO, also while this window is closed.");
+        help: @tr("The Coldplate service sends this temperature to the QUADRO, also while this window is closed. This replaces the values of other programs.");
         missing: @tr("The input is missing or outside the range. The QUADRO will have no value for this sensor.");
         edit(field, value) => { App.edit-quadro-feed(field, value); }
+    }
+    if !root.elsewhere && root.feed.outputs != "": Label {
+        color: Theme.text-dim;
+        text: root.feed.outputs;
     }
     if root.number > 8: Label {
         text: @tr("Only software sensors 1–8 are confirmed to work with fan curves.");
         color: Theme.warning;
-    }
-}
-
-export component FeedReview inherits Panel {
-    callback back();
-    property <SensorFeed> feed: App.quadro-feed;
-    property <string> numbered: @tr("Software sensor {0}", root.feed.sensor);
-    property <bool> checked;
-    title: @tr("Confirm Changes");
-    Label { text: App.setup-device; font-weight: 600; }
-    if App.quadro-sources[root.feed.sensor + 4].name != root.numbered: Row {
-        label: @tr("Name");
-        Label { text: App.quadro-sources[root.feed.sensor + 4].name; }
-    }
-    Row {
-        label: root.numbered;
-        Label { text: root.feed.saved; color: Theme.text-dim; }
-        Label { text: "→"; }
-        Label { text: App.feed-sources[root.feed.source]; font-weight: 600; }
-    }
-    if root.feed.source > 0: Row {
-        label: @tr("Multiplier");
-        Label { text: (root.feed.multiplier / 1000).to-fixed(3); }
-    }
-    if root.feed.source > 0: Row {
-        label: @tr("Offset");
-        Label { text: "\{(root.feed.offset / 100).to-fixed(2)} K"; }
-    }
-    if root.feed.source > 0: Row {
-        label: @tr("Value to send");
-        Label { text: root.feed.preview; }
-    }
-    if root.feed.source > 0 && root.feed.preview == "—": Label {
-        text: @tr("The input is missing or outside the range. The QUADRO will have no value for this sensor.");
-        color: Theme.warning;
-    }
-    if root.feed.source > 0 && root.feed.sensor > 8: Label {
-        text: @tr("Only software sensors 1–8 are confirmed to work with fan curves.");
-        color: Theme.warning;
-    }
-    if root.feed.problem != "": Label { text: root.feed.problem; color: Theme.warning; }
-    if root.feed.outputs != "": Label { text: root.feed.outputs; }
-    Label {
-        text: App.demo ? @tr("Only this simulated controller will change.") :
-            @tr("Sending to a QUADRO is untested on real hardware. Stop other programs that send it values.");
-    }
-    if root.feed.source > 0: Label {
-        text: @tr("Sending replaces all 16 software sensor values and resumes after a restart.");
-    }
-    Label {
-        color: Theme.warning;
-        text: @tr("A pump could slow down or stop. If sending stops, fans can switch to fallback power after about 5–10 seconds.");
-    }
-    Toggle {
-        text: @tr("I have checked every affected output");
-        on: root.checked;
-        toggled(on) => { root.checked = on; }
-    }
-    ConfirmationActions {
-        action-key: "\{App.feed-session}";
-        accept-label: root.feed.source == 0 ? @tr("Stop Sending") : @tr("Save and Send");
-        allowed: root.checked;
-        back => { root.back(); }
-        confirm => {
-            root.back();
-            App.apply-quadro-feed();
-        }
     }
 }
 

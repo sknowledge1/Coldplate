@@ -112,12 +112,23 @@ impl Feeds {
             && valid_slots(&self.slots, SoftwareSensor::COUNT, Feed::allowed)
     }
 
-    pub fn change(&self, sensor: u8, replacement: Option<Feed>) -> crate::Request {
+    pub fn with(&self, sensor: u8, replacement: Option<Feed>) -> Self {
+        Self {
+            target: self.target.clone(),
+            slots: with_slot(&self.slots, sensor, replacement),
+        }
+    }
+
+    pub fn to(&self, after: &Self) -> crate::Request {
         crate::Request::SetQuadroFeeds {
             target: self.target.clone(),
             before: self.slots.clone(),
-            after: with_slot(&self.slots, sensor, replacement),
+            after: after.slots.clone(),
         }
+    }
+
+    pub fn change(&self, sensor: u8, replacement: Option<Feed>) -> crate::Request {
+        self.to(&self.with(sensor, replacement))
     }
 }
 

@@ -132,8 +132,7 @@ export component OtherDevicePage inherits Rectangle {
         || (root.device.farbwerk-usb && App.farbwerk-usb-readings.ready) || (root.device.flow-meter && App.flow-meter-readings.ready)
         || (root.device.ampinel && App.ampinel-readings.ready) || (root.device.poweradjust && App.poweradjust-readings.ready)
         || (root.device.leakshield && App.leak-readings.ready) || (root.device.aquaero4 && root.showing);
-    property <string> pending: root.device.quadro ? (App.quadro-feed.dirty ? "feed" : "")
-        : root.device.farbwerk ? App.farbwerk.changes
+    property <string> pending: root.device.farbwerk ? App.farbwerk.changes
         : root.device.highflow ? App.flow-setup.changes : "";
     property <bool> d5-resting: root.device.d5next && App.d5-setup.firmware > 0 && !App.d5-setup.reading && !App.d5-setup.review;
     property <bool> d5-written: root.device.d5next && App.d5-setup.written && !App.d5-setup.review;
@@ -535,11 +534,11 @@ export component OtherDevicePage inherits Rectangle {
         changed height => { root.bar = self.height; }
         text: root.device.farbwerk && App.farbwerk.checking ? @tr("Reading the farbwerk 360 settings…") : root.xt-fan || root.kept ? @tr("Changes not saved") : @tr("Changes not saved. Leaving this page discards them.");
         // i18n: a click on another row, curve point or output while a change waits; the buttons "Discard" and "Review Changes" are beside it
-        problem: root.aquaero-draft ? (AquaeroDraft.first ? @tr("Review or discard this change before you choose something else.") : "") : root.device.quadro ? (App.quadro-feed.source > 0 && App.quadro-feed.paused ? @tr("Sending is paused.") : "") : root.device.farbwerk ? App.farbwerk.problem
+        problem: root.aquaero-draft ? (AquaeroDraft.first ? @tr("Review or discard this change before you choose something else.") : "") : root.device.farbwerk ? App.farbwerk.problem
             : root.device.highflow ? App.flow-setup.problem : root.d5-names ? App.d5-names.warning : root.aquaero4-names ? App.aquaero4-names.warning : root.device.d5next ? App.d5-setup.warning : "";
         allowed: (self.problem == "" || root.aquaero-draft) && !(root.device.farbwerk ? App.farbwerk.saving || App.farbwerk.checking : root.device.highflow ? App.flow-setup.saving
             : root.d5-written || (root.d5-light && App.d5-names.reading));
-        action-key: root.device.quadro ? "\{App.feed-session}" : root.device.farbwerk ? "\{App.farbwerk.session}"
+        action-key: root.device.farbwerk ? "\{App.farbwerk.session}"
             : root.device.highflow ? "\{App.flow-setup.session}" : root.device.aquaero4 ? "\{App.aquaero4-names.session}" : "\{App.d5-setup.session}:\{App.d5-names.session}";
         discard => {
             if root.d5-names { App.change-d5-names("discard"); return; }

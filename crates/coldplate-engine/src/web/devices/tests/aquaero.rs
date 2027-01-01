@@ -72,7 +72,7 @@ fn a_shared_preset_asks_about_every_fan_it_reaches() {
     let held = held(&[(1, PRESET_1), (5, PRESET_1), (6, PRESET_1)]);
     let edit = held.edit(&power(4000)).unwrap();
     let keys = held.checks(&edit).unwrap().into_iter();
-    let keys: Vec<String> = keys.filter_map(|check| check.once).collect();
+    let keys: Vec<String> = keys.map(|check| check.key).collect();
     assert_eq!(keys, ["fan1", "fan5", "fan6"]);
 }
 
@@ -415,7 +415,7 @@ fn a_controller_of_several_fans_is_changed_for_all_of_them() {
             fans.len() > 1
         );
         let asked = held.checks(&edit).unwrap().into_iter();
-        let asked: Vec<String> = asked.filter_map(|check| check.once).collect();
+        let asked: Vec<String> = asked.map(|check| check.key).collect();
         assert_eq!(asked, keys);
     }
 }
