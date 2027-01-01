@@ -1086,18 +1086,25 @@ impl Session {
         }
     }
 
-    fn profile_status(&self) -> GlobalProfileStatus {
+    pub(crate) fn profile_status(&self) -> GlobalProfileStatus {
         let disabled = !self.config.service.running().profiles;
+        let mut waiting = self.pending_profiles.iter();
         GlobalProfileStatus {
             choosing: !disabled
                 && self.active_profile == 0
                 && (self.start_profile.is_some() || self.config.play.profiles.automatic),
-            waiting_for_octo: self
-                .pending_profiles
-                .iter()
-                .any(|target| quadro_of(target).is_none()),
+            waiting_for_octo: waiting.clone().any(|target| quadro_of(target).is_none()),
+            waiting_for_quadro: self.config.service.monitor.quadro
+                && waiting.any(|target| quadro_of(target).is_some()),
             disabled,
         }
+    }
+
+    /// What the windows hear when a QUADRO's load no longer waits.
+    pub(crate) fn profile_news(&self, before: GlobalProfileStatus) -> Vec<Event> {
+        let mut events = Vec::new();
+        self.tell_profile_status(before, &mut events);
+        events
     }
 
     fn tell_profile_status(&self, before: GlobalProfileStatus, events: &mut Vec<Event>) {

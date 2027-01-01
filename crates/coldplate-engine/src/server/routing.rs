@@ -217,7 +217,9 @@ impl Service {
                 let folders = self.quadro_folders();
                 let result = self.quadros.settings(request, client, &folders);
                 if let (Request::SwitchQuadroProfile { serial, .. }, Ok(())) = (request, &result) {
+                    let before = self.session.profile_status();
                     self.session.quadro_profile_chosen(serial);
+                    self.hub.broadcast(&self.session.profile_news(before));
                 }
                 result
             } else {

@@ -2395,8 +2395,10 @@ impl Service {
         }
         let folders = self.quadro_folders();
         let session = &mut self.session;
-        let changed = self.quadros.profiles_loaded(session, &folders, now);
+        let before = session.profile_status();
+        let mut changed = self.quadros.profiles_loaded(session, &folders, now);
         self.quadros.load_profiles(session, &folders, now);
+        changed.extend(session.profile_news(before));
         self.hub.broadcast(&changed);
         for (client, event) in self
             .highflow
