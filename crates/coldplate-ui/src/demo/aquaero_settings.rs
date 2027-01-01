@@ -154,11 +154,6 @@ impl Unit {
         }
     }
 
-    #[cfg(test)]
-    pub fn settings(&self) -> &Settings {
-        &self.settings
-    }
-
     pub fn forget_reading(&mut self) {
         self.read = None;
     }

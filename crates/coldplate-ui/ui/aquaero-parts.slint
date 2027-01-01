@@ -31,7 +31,8 @@ export component AquaeroBar inherits Rectangle {
             @tr("After a change on the aquaero itself, read the settings again.");
         problem: root.problem != "";
         previous: App.aquaero-setup.can-undo;
-        can-read: !App.aquaero-setup.saving && !App.aquaero-setup.reading;
+        can-read: true;
+        read-enabled: !App.aquaero-setup.saving && !App.aquaero-setup.reading;
         restore => { App.undo-aquaero(); }
         read-again => { App.read-aquaero(); }
     }

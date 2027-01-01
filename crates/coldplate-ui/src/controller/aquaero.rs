@@ -2,10 +2,10 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use coldplate_engine::readings::Source;
-use coldplate_ipc::aquaero::{Control, Mode, Names, Snapshot};
+use coldplate_ipc::Request;
+use coldplate_ipc::aquaero::{Answer, Control, Mode, Names, Page, Snapshot, Undo, Unit};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::values::ValueInfo;
-use coldplate_ipc::{AquaeroStatus, Request};
 use coldplate_proto::aquaero::{Setting, Settings, TemperatureSource, USB_PRODUCT_ID};
 use slint::{ComponentHandle, Model, SharedString, VecModel};
 
@@ -18,7 +18,6 @@ mod feeds;
 mod follow;
 mod in_use;
 pub(super) mod own_names;
-mod page;
 mod show;
 mod software;
 mod start;
@@ -26,14 +25,6 @@ use crate::{App, AquaeroRow, AquaeroSetup, DeviceView, OtherDevice, SensorFeed};
 
 use controllers::{control_info, controller_name, controls, entry, stored_controllers};
 use fans::{fan_rows, output_row};
-use page::{Answer, Page, Undo};
-
-#[derive(Clone, PartialEq, Eq)]
-struct Unit {
-    serial: String,
-    status: AquaeroStatus,
-    read_only: bool,
-}
 
 #[derive(Default)]
 pub(super) struct State {
@@ -586,7 +577,13 @@ impl Controller {
         }
         match page.answered(query, result) {
             Answer::Applied => self.aquaero.problem.clear(),
-            Answer::Refused(problem) => {
+            Answer::Refused {
+                mut problem,
+                unsent,
+            } => {
+                if unsent {
+                    super::quadro::add_unsent(&mut problem);
+                }
                 self.aquaero.lost = true;
                 self.note(&problem);
                 self.aquaero.problem = problem;
@@ -606,7 +603,15 @@ impl Controller {
         } else {
             match page.answered(query, result) {
                 Answer::Applied => None,
-                Answer::Refused(problem) => Some(problem),
+                Answer::Refused {
+                    mut problem,
+                    unsent,
+                } => {
+                    if unsent {
+                        super::quadro::add_unsent(&mut problem);
+                    }
+                    Some(problem)
+                }
             }
         };
         if let Some(problem) = problem {

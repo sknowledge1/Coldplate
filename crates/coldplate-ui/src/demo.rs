@@ -905,11 +905,6 @@ fn aquaero_setup(
     })
 }
 
-#[cfg(test)]
-pub(crate) fn aquaero_report(demo: Option<DemoAquaero>) -> coldplate_proto::aquaero::Settings {
-    aquaero_settings(demo).settings().clone()
-}
-
 fn aquaero_layout(status: ReportStatus, bus: bool, fed: &aquaero_feed::Fed) -> Vec<Slot> {
     let mut readings = aquaero_readings(status, 0.0, &mut Noise(1));
     fed.list(

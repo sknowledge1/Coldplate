@@ -1,15 +1,22 @@
 use std::time::Instant;
 
-use coldplate_ipc::Request;
-use coldplate_ipc::aquaero::{Outbox, Snapshot};
-use coldplate_ipc::i18n::tr;
 use coldplate_proto::aquaero::{Setting, Settings};
 
-use super::Unit;
+use super::{Outbox, Snapshot};
+use crate::i18n::tr;
+use crate::{AquaeroStatus, Request};
+
+/// The aquaero a page belongs to. Another firmware or right to write makes it another one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unit {
+    pub serial: String,
+    pub status: AquaeroStatus,
+    pub read_only: bool,
+}
 
 /// The settings of one aquaero as its pages show them: the last answer with every change since
 /// laid over it.
-pub(super) struct Page {
+pub struct Page {
     pub unit: Unit,
     /// The number of the last answer. A change has to name it.
     pub read: u32,
@@ -27,17 +34,20 @@ pub(super) struct Page {
     pub applied: bool,
 }
 
-pub(super) enum Undo {
+pub enum Undo {
     Nothing,
     /// The last changes had not left the page.
     TakenBack,
     Send,
 }
 
-pub(super) enum Answer {
+pub enum Answer {
     Applied,
-    /// The line to show. The page has to be read again.
-    Refused(String),
+    /// The page has to be read again. `unsent` tells that a later change was given up too.
+    Refused {
+        problem: String,
+        unsent: bool,
+    },
 }
 
 impl Page {
@@ -228,12 +238,10 @@ impl Page {
                 }
                 Answer::Applied
             }
-            Err(mut problem) => {
-                if waited {
-                    super::super::quadro::add_unsent(&mut problem);
-                }
-                Answer::Refused(problem)
-            }
+            Err(problem) => Answer::Refused {
+                problem,
+                unsent: waited,
+            },
         }
     }
 }
@@ -242,11 +250,10 @@ impl Page {
 mod tests {
     use std::time::Duration;
 
-    use coldplate_ipc::AquaeroStatus;
-    use coldplate_ipc::aquaero::GATHER;
-    use coldplate_ipc::hex;
-
+    use super::super::GATHER;
+    use super::super::tests::curve_report;
     use super::*;
+    use crate::hex;
 
     const STATUS: AquaeroStatus = AquaeroStatus {
         structure: 1200,
@@ -275,7 +282,7 @@ mod tests {
     }
 
     fn first() -> Settings {
-        crate::demo::aquaero_report(None)
+        Settings::from_report(&curve_report()).unwrap()
     }
 
     fn page() -> Page {
@@ -290,9 +297,9 @@ mod tests {
         (read, changes)
     }
 
-    fn refusal(answer: Answer) -> String {
+    fn refusal(answer: Answer) -> (String, bool) {
         match answer {
-            Answer::Refused(problem) => problem,
+            Answer::Refused { problem, unsent } => (problem, unsent),
             Answer::Applied => panic!("not refused"),
         }
     }
@@ -380,7 +387,10 @@ mod tests {
         page.change(&[(setting("preset1.power"), 5100)], now)
             .unwrap();
         page.send(2).unwrap();
-        assert_eq!(refusal(page.answered(2, Err("No.".into()))), "No.");
+        assert_eq!(
+            refusal(page.answered(2, Err("No.".into()))),
+            ("No.".into(), false)
+        );
         assert!(!page.busy() && page.send(3).is_none());
 
         let mut page = super::tests::page();
@@ -391,7 +401,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             refusal(page.answered(2, Err("No.".into()))),
-            "No. The next change you prepared was not sent."
+            ("No.".into(), true)
         );
         assert!(!page.busy());
     }
@@ -436,7 +446,7 @@ mod tests {
         page.change(&[(setting("preset1.power"), 5100)], Instant::now())
             .unwrap();
         page.send(2).unwrap();
-        let problem = refusal(page.answered(2, Ok(answer(&first(), None, 6000))));
+        let (problem, _) = refusal(page.answered(2, Ok(answer(&first(), None, 6000))));
         assert!(problem.starts_with("The aquaero did not confirm the change."));
     }
 
