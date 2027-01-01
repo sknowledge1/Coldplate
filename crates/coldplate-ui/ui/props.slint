@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
-import { Button, FocusRing, HelpButton, IconButton, KeyFocus, ListKeys, NumberField, PlotPath, PressArea, SelectableText, Slider, TextField, Toggle, UnitSlider } from "widgets.slint";
+import { Button, FieldExit, FocusRing, HelpButton, IconButton, KeyFocus, ListKeys, NumberField, PlotPath, Press, PressArea, SelectableText, Slider, TextField, Toggle, UnitSlider } from "widgets.slint";
 import { ColourEditor, Swatches } from "colour-editor.slint";
 import { PropRow, Pages } from "state.slint";
 import { Chips, ClockField, RadioField, TimeField } from "time-field.slint";
@@ -264,8 +264,15 @@ component DecimalField inherits FocusScope {
         root.edited(text);
     }
 
+    private property <int> pressed: Press.count;
+    changed pressed => {
+        if field.pointer-elsewhere {
+            exit.focus();
+        }
+    }
+
     capture-key-pressed(event) => {
-        if !root.enabled || event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
+        if !root.enabled || exit.has-focus || event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
             return reject;
         }
         if event.text == Key.UpArrow || event.text == Key.DownArrow || event.text == Key.PageUp || event.text == Key.PageDown {
@@ -276,6 +283,7 @@ component DecimalField inherits FocusScope {
     }
 
     field := TextField {
+        by-pointer: true;
         width: parent.width;
         end-room: 14px;
         label: root.label;
@@ -299,6 +307,8 @@ component DecimalField inherits FocusScope {
             stroke-width: 0px;
         }
     }
+
+    exit := FieldExit { }
 }
 
 export component PropLine inherits Rectangle {

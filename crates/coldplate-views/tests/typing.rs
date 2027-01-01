@@ -860,6 +860,9 @@ fn a_click_beside_the_handle_of_a_power_slider_is_one_small_step_for_a_pump_too(
             type_in(&app, &char::from(key).to_string());
             assert_eq!(sent(), [value], "{label}: the click took the keyboard");
         }
+        click(&app, at(&app, "This output drives a pump"));
+        type_in(&app, &char::from(Key::PageUp).to_string());
+        assert_eq!(sent(), [], "{label}: a click elsewhere takes it away");
         click(&app, LogicalPosition::new(left + travel, held.y));
         type_in(&app, &char::from(Key::End).to_string());
         sent();
@@ -902,4 +905,100 @@ fn a_click_beside_the_handle_of_a_power_slider_is_one_small_step_for_a_pump_too(
             "{label}: the typed number brings the handle under the pointer, but nobody took it"
         );
     }
+}
+
+#[test]
+fn a_click_elsewhere_takes_the_arrow_keys_from_the_number_used_before() {
+    let app = open();
+    let play = app.global::<Play>();
+    let slider = PropRow {
+        slider: 100,
+        ..number()
+    };
+    let list = PropRow {
+        key: "list".into(),
+        label: "List".into(),
+        kind: 8,
+        choices: ModelRc::from(["One".into(), "Two".into(), "Three".into()].as_slice()),
+        ..PropRow::default()
+    };
+    let switch = PropRow {
+        key: "switch".into(),
+        label: "Switch".into(),
+        kind: 3,
+        ..PropRow::default()
+    };
+    let decimal = PropRow {
+        key: "decimal".into(),
+        label: "Decimal".into(),
+        kind: 15,
+        ..PropRow::default()
+    };
+    let rows = [slider, list, switch, decimal];
+    play.set_account_settings(ModelRc::from(rows.as_slice()));
+    let edits = Edits::default();
+    let seen = Rc::clone(&edits);
+    play.on_set_account_setting(move |key, value| {
+        seen.borrow_mut().push((key.to_string(), value.to_string()));
+    });
+    show(&app, Page::Accounts);
+    let key = |key: Key| type_in(&app, &char::from(key).to_string());
+
+    let named = |role| {
+        let found = ElementHandle::find_by_accessible_label(&app, "Number")
+            .find(|field| field.accessible_role() == Some(role))
+            .expect("the field and its slider");
+        let (corner, size) = (found.absolute_position(), found.size());
+        LogicalPosition::new(corner.x + size.width / 3.0, corner.y + size.height / 2.0)
+    };
+    let (field, slider) = (
+        named(AccessibleRole::Spinbox),
+        named(AccessibleRole::Slider),
+    );
+    let decimal = at(&app, "Decimal");
+    for (place, name, typed) in [
+        (field, "number", Some("42")),
+        (field, "number", None),
+        (slider, "number", None),
+        (decimal, "decimal", Some("4.5")),
+    ] {
+        click(&app, place);
+        if let Some(typed) = typed {
+            type_over(&app, typed);
+        }
+        key(Key::UpArrow);
+        update_timers_and_animations();
+        assert!(!edits.borrow().is_empty(), "the keys belong to the number");
+        edits.borrow_mut().clear();
+
+        if let Some(typed) = typed {
+            type_over(&app, typed);
+            click(&app, at(&app, "Switch"));
+            check(&edits, &[(name, typed), ("switch", "1")]);
+        } else {
+            click(&app, at(&app, "Switch"));
+            check(&edits, &[("switch", "1")]);
+        }
+        key(Key::UpArrow);
+        key(Key::PageDown);
+        check(&edits, &[]);
+
+        click(&app, place);
+        edits.borrow_mut().clear();
+        click(&app, at(&app, "List"));
+        key(Key::DownArrow);
+        key(Key::Return);
+        check(&edits, &[("list", "1")]);
+        key(Key::UpArrow);
+        key(Key::PageDown);
+        check(&edits, &[]);
+    }
+
+    // Tab goes on from the number left by the click.
+    click(&app, field);
+    click(&app, at(&app, "Switch"));
+    check(&edits, &[("switch", "1")]);
+    type_in(&app, "\t");
+    key(Key::End);
+    check(&edits, &[("number", "100")]);
 }
