@@ -257,9 +257,8 @@ impl Controller {
                         .find(|slot| i32::from(slot.sensor) == source - 4)
                 {
                     input.saved = self.feed_name(&feed.source).into();
-                    input.problem = if set.target != *target {
-                        tr("The saved source is paused because the firmware or profile changed.")
-                            .into()
+                    input.problem = if !set.target.same_device(target) {
+                        tr("The saved source is paused because the firmware changed.").into()
                     } else if !problem.is_empty() {
                         problem.into()
                     } else if self.feed_sample(feed).1.is_none() {
@@ -324,7 +323,7 @@ impl Controller {
                 .unwrap_or_default()
                 .into(),
             problem: self.feed_problem(target).into(),
-            paused: set.target != *target,
+            paused: !set.target.same_device(target),
             fed: set
                 .slots
                 .iter()
@@ -367,7 +366,7 @@ impl Controller {
         let mut feed = selected(&set.slots, sensor);
         match field {
             "source" if value == 0 => feed = off(sensor),
-            _ if set.target != *target || self.quadro.edit.is_none() => return,
+            _ if !set.target.same_device(target) || self.quadro.edit.is_none() => return,
             "source" if value > 0 => {
                 let Some(source) = self
                     .host_sensors

@@ -5,6 +5,7 @@ mod lighting;
 mod undo;
 mod windows;
 
+pub use crate::d5next::Profile;
 pub use effects::{EffectSlot, Placed, SlotRestore, checked_against, restore_previous};
 pub use lighting::{CopyOf, EffectCopy, SlotChange, changed_overlaps, overlaps};
 pub use undo::Part;
@@ -184,6 +185,11 @@ impl Target {
             profile: status.profile,
             demo: false,
         }
+    }
+
+    /// The device and firmware count, not the profile: a load may change its number.
+    pub fn same_device(&self, other: &Self) -> bool {
+        (&self.serial, self.firmware, self.demo) == (&other.serial, other.firmware, other.demo)
     }
 
     pub fn folder(&self) -> String {

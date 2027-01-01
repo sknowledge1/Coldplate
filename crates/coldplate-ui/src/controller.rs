@@ -1682,6 +1682,7 @@ impl Controller {
             } => {
                 self.volume_answer(&serial, query, result);
             }
+            Event::QuadroProfiles { .. } => {}
             Event::QuadroWritten { query, more, .. } => self.quadro_written(query, more),
             Event::SettingsWritten { serial, query } => {
                 self.farbwerk_written(&serial, query);

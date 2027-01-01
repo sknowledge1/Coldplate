@@ -28,7 +28,7 @@ impl Session {
         let mut changed = self.config.clone();
         let sets = &mut changed.quadro_feeds;
         let previous = sets.iter().find(|s| s.target.serial == target.serial);
-        if previous.is_some_and(|s| s.target != target)
+        if previous.is_some_and(|s| !s.target.same_device(&target))
             || previous.map_or(&[][..], |s| &s.slots) != before
         {
             return Outcome::failed(tr(
@@ -38,7 +38,7 @@ impl Session {
         if before == after {
             return Outcome::done(Vec::new());
         }
-        sets.retain(|s| s.target != target);
+        sets.retain(|s| s.target.serial != target.serial);
         if !after.is_empty() {
             let next = Feeds {
                 target,
@@ -245,7 +245,7 @@ impl Session {
     pub fn quadro_values(&self, target: &Target) -> Option<&SoftwareValues> {
         self.quadro_packets
             .iter()
-            .find_map(|(saved, values)| (saved == target).then_some(values))
+            .find_map(|(saved, values)| saved.same_device(target).then_some(values))
     }
 
     pub(crate) fn leak_enabled(&self) -> bool {

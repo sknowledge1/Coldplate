@@ -7,10 +7,11 @@ use coldplate_ipc::quadro::{Part, Target};
 use crate::profiles;
 
 pub(super) fn recall(folder: &Path, target: &Target, part: Part, live: &[u8]) -> Option<Vec<u8>> {
-    let path = target.undo_file(folder, part);
-    profiles::recall(&path, &["pending", "json"], |pair| {
-        target.undone(pair, live)
-    })
+    // A load may change the profile, so any copy whose result is on the device counts.
+    target
+        .undo_files(folder, part)
+        .iter()
+        .find_map(|file| target.undone(&fs::read(file).ok()?, live))
 }
 
 /// Keeps the copy that fits the report on the device, until the new one does.
@@ -76,19 +77,24 @@ mod tests {
         assert_eq!(recall(Part::Settings, &c), None);
         assert_eq!(recall(Part::Settings, &[3, 9, 9]), None);
 
-        for other in [
-            Target {
-                firmware: 1033,
-                ..target.clone()
-            },
-            Target {
-                profile: Some(2),
-                ..target.clone()
-            },
-        ] {
-            fs::copy(&path, other.undo_file(folder, Part::Settings)).unwrap();
-            assert_eq!(super::recall(folder, &other, Part::Settings, &a), None);
-        }
+        let other = Target {
+            firmware: 1033,
+            ..target.clone()
+        };
+        fs::copy(&path, other.undo_file(folder, Part::Settings)).unwrap();
+        assert_eq!(super::recall(folder, &other, Part::Settings, &a), None);
+        let loaded = Target {
+            profile: Some(2),
+            ..target.clone()
+        };
+        let found = |live: &[u8]| super::recall(folder, &loaded, Part::Settings, live);
+        assert_eq!(
+            found(&a),
+            Some(b.clone()),
+            "after a load of another profile"
+        );
+        stage(folder, &loaded, Part::Settings, [&a, &c], &a).unwrap();
+        assert_eq!(recall(Part::Settings, &c), Some(a.clone()));
         let demo = Target {
             demo: true,
             ..target.clone()
