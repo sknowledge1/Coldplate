@@ -1806,8 +1806,8 @@ Used by, under each copyright line:
 - Copyright 2019 YesLogic Pty. Ltd.; Copyright 2016 Manuel Reinhardt; Copyright 2014 Austin Bonander; Copyright 2013 The Servo Project Developers.
   - yeslogic-fontconfig-sys 6.0.2, https://github.com/yeslogic/fontconfig-rs
 - Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
-  - zbus 5.19.2, https://github.com/z-galaxy/zbus/
-  - zbus_macros 5.19.2, https://github.com/z-galaxy/zbus/
+  - zbus 5.19.3, https://github.com/z-galaxy/zbus/
+  - zbus_macros 5.19.3, https://github.com/z-galaxy/zbus/
   - zbus_names 4.3.5, https://github.com/z-galaxy/zbus/
   - zbus_xml 5.2.1, https://github.com/z-galaxy/zbus/
   - zvariant 5.15.2, https://github.com/z-galaxy/zbus/
