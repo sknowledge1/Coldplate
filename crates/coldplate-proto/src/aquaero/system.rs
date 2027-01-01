@@ -9,6 +9,23 @@ use crate::catalogue::aquaero::{
 };
 use crate::hid_descriptor::{self, ReportKind};
 
+/// `profile` counts from 1 and is not above `PROFILE_COUNT`.
+pub fn save_profile(profile: u8) -> [u8; COMMAND_REPORT_LEN] {
+    [COMMAND_REPORT_ID, 0, 3, 0, 0, 0, profile - 1]
+}
+
+pub fn load_profile(profile: u8) -> [u8; COMMAND_REPORT_LEN] {
+    [COMMAND_REPORT_ID, 0, 4, 0, 0, 0, profile - 1]
+}
+
+/// Sets the clock to a UTC time, in seconds since 1970. `None` outside the clock's range.
+pub fn set_clock(unix: u64) -> Option<[u8; COMMAND_REPORT_LEN]> {
+    // The aquaero counts from the start of 2009.
+    let seconds = u32::try_from(unix.checked_sub(1_230_768_000)?).ok()?;
+    let [a, b, c, d] = seconds.to_be_bytes();
+    Some([COMMAND_REPORT_ID, 0x90, 0x88, a, b, c, d])
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LedColour {
     Red,

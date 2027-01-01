@@ -636,6 +636,7 @@ fn aquaero_readings(status: ReportStatus, drift: f32, noise: &mut Noise) -> Read
         led_channels: [10000, 0, 1577],
         relay: 0,
         power_outputs: [5882, 3200],
+        profile: 0,
     };
     if status == AQUAERO_5_STATUS {
         readings.led_channels = [6400, 2500, 3421];
@@ -966,6 +967,7 @@ fn aquaero_setup(
         amplifier_sources: None,
         report: None,
         previous_report: None,
+        profile: None,
         revision: None,
     }
 }
@@ -1618,6 +1620,7 @@ fn other_devices(
         aquaero_monitor: None,
         aquaero_read_only: false,
         aquaero_source: String::new(),
+        aquaero_profile: None,
         quadro_target: None,
         leak_feed: None,
         aquaero4: None,

@@ -2005,6 +2005,7 @@ impl Service {
                 SeenDevice {
                     aquaero: status,
                     aquaero_monitor: monitor,
+                    aquaero_profile: aquaero.and_then(|shown| shown.profile(&found.serial)),
                     aquaero_read_only: monitor.is_some(),
                     aquaero_source: status
                         .map(|_| {
