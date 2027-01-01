@@ -44,6 +44,9 @@ enum Event {
     QuadroWritten {
         serial: String,
         query: u32,
+        /// The service takes another change before it saves this one.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        more: bool,
     },
     QuadroSettings {
         serial: String,

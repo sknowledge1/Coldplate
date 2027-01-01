@@ -251,6 +251,7 @@ fn run(
                         Some(Event::QuadroWritten {
                             serial: serial.clone(),
                             query: *query,
+                            more: false,
                         })
                     }
                     Request::SetD5NextDisplay { serial, query, .. }
