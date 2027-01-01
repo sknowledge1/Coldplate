@@ -68,7 +68,7 @@ pub fn action_text(code: i32) -> (String, String) {
 }
 
 #[expect(clippy::expect_used, reason = "every name is one of the list")]
-fn setting(name: &str) -> Setting {
+pub(super) fn setting(name: &str) -> Setting {
     name.parse().expect("a name from the list of settings")
 }
 
@@ -99,15 +99,15 @@ pub fn free_place(settings: &Settings, level: u8) -> Option<Setting> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use coldplate_proto::aquaero::{Model, SETTINGS_REPORT_LEN};
 
     use super::*;
 
     const SIX: Model = Model::Aquaero6;
 
-    /// Level 0 with "Speed signal: On" and "Buzzer: Off", the other levels empty.
-    fn recorded() -> Settings {
+    /// Level 0 with "Speed signal: On" and "Buzzer: Off", and nothing else set up.
+    pub(in crate::aquaero) fn recorded() -> Settings {
         let mut report = vec![0; SETTINGS_REPORT_LEN];
         report[0] = 0x0B;
         report[1..3].copy_from_slice(&1200u16.to_be_bytes());
@@ -117,10 +117,26 @@ mod tests {
         }
         report[0x7B1..0x7B5].copy_from_slice(&[0, 0, 0, 3]);
         report[0x7CC..0x7CE].copy_from_slice(&[0, 20]);
+        for (start, step, count, off) in [
+            (0x7CE, 9, 16, 0),
+            (0x88E, 9, 4, 0),
+            (0x8B2, 4, 4, 1),
+            (0x8C2, 9, 4, 1),
+        ] {
+            for at in (0..count).map(|n| start + n * step) {
+                report[at..at + 3].copy_from_slice(&[0xFF, 0xFF, off]);
+            }
+        }
+        for fan in 0..8 {
+            report[0x85E + 4 * fan..0x862 + 4 * fan].copy_from_slice(&[3, 1, 3, 2]);
+        }
+        for timer in 0..16 {
+            report[0x90F + 7 * timer..0x911 + 7 * timer].fill(0xFF);
+        }
         Settings::from_report(&report).unwrap()
     }
 
-    fn changed(before: &Settings, after: &Settings) -> Vec<(usize, u8)> {
+    pub(in crate::aquaero) fn changed(before: &Settings, after: &Settings) -> Vec<(usize, u8)> {
         let bytes = before.as_report().iter().zip(after.as_report());
         bytes
             .enumerate()

@@ -57,6 +57,7 @@ impl Controller {
                 ..Default::default()
             });
             self.show_aquaero_alarms(&app);
+            self.show_aquaero_alarm_list(&app);
             self.show_aquaero_sources(&app);
             return;
         };
@@ -116,6 +117,7 @@ impl Controller {
             ..stored
         });
         self.show_aquaero_alarms(&app);
+        self.show_aquaero_alarm_list(&app);
         self.show_aquaero_sources(&app);
     }
 }

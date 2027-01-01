@@ -11,6 +11,7 @@ use slint::{ComponentHandle, Model, SharedString, VecModel};
 
 use super::{Awaiting, Controller};
 
+mod alarm_list;
 mod alarms;
 mod backup;
 mod controllers;
@@ -37,6 +38,10 @@ pub(super) struct State {
     /// The number of the first reading of the chosen aquaero while it is under way.
     opening: Option<u32>,
     page: Option<Page>,
+    /// The page that is open. Leaving it forgets what was added there without a change.
+    view: Option<DeviceView>,
+    /// The alarms on the page in their order, also one that is off by now.
+    alarms: std::cell::RefCell<Vec<alarm_list::Place>>,
     /// Pages nobody looks at any more whose last changes are not answered.
     left: Vec<Page>,
     pause: slint::Timer,
@@ -260,6 +265,8 @@ impl Controller {
         self.aquaero.page = None;
         self.aquaero.problem.clear();
         self.aquaero.feed_draft = None;
+        // Sending what waited may have listed them again.
+        self.aquaero.alarms.borrow_mut().clear();
         if self.aquaero.selected.take().is_some()
             && let Some(window) = self.window.upgrade()
         {
@@ -302,6 +309,7 @@ impl Controller {
                             | DeviceView::Controllers
                             | DeviceView::Names
                             | DeviceView::AlarmActions
+                            | DeviceView::Alarms
                     )
             })
             .and_then(|d| {
@@ -323,6 +331,12 @@ impl Controller {
                     read_only,
                 })
             });
+        let view = Some(app.get_other_view());
+        if self.aquaero.view != view || current != self.aquaero.selected {
+            self.aquaero.view = view;
+            self.aquaero.alarms.borrow_mut().clear();
+            self.show_aquaero_alarm_list(app);
+        }
         if current != self.aquaero.selected {
             self.leave_aquaero();
             let back = self
@@ -343,6 +357,7 @@ impl Controller {
         }
         self.show_aquaero_sources(app);
         self.show_aquaero_alarm_state(app);
+        self.show_aquaero_alarm_readings(app);
     }
 
     fn aquaero_source_value(&self, source: u16) -> Option<f64> {

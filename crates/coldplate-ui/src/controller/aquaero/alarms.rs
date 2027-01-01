@@ -23,11 +23,14 @@ pub(super) fn action(code: i32, place: Option<Setting>) -> AquaeroAction {
 }
 
 impl Controller {
+    /// The settings if this aquaero has alarms and timers that Coldplate knows.
+    pub(super) fn aquaero_alarm_settings(&self) -> Option<&Settings> {
+        let model = self.aquaero.shown().and_then(Snapshot::model)?;
+        (self.aquaero.settings()).filter(|_| alarm_delay().on_model(model))
+    }
+
     pub(super) fn show_aquaero_alarms(&self, app: &App) {
-        let settings = (self.aquaero.settings()).filter(|_| {
-            let model = self.aquaero.shown().and_then(Snapshot::model);
-            model.is_some_and(|model| alarm_delay().on_model(model))
-        });
+        let settings = self.aquaero_alarm_settings();
         let mut page = settings.map(alarm_actions).unwrap_or_default();
         let old = app.get_aquaero_alarm_actions();
         let mut levels: Vec<_> = page.levels.iter().collect();

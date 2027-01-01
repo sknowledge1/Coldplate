@@ -106,7 +106,7 @@ fn device_pages(product: u16) -> &'static [(crate::DeviceView, &'static str)] {
             (DeviceView::Missing, USER_INTERFACE),
             (DeviceView::Missing, INFORMATION_PAGES),
             (DeviceView::AlarmActions, ALARM_ACTIONS),
-            (DeviceView::Missing, ALARM_CONFIGURATION),
+            (DeviceView::Alarms, ALARM_CONFIGURATION),
             (DeviceView::Missing, TIMER),
             (DeviceView::Missing, DATA_LOG),
             (DeviceView::Missing, AQUABUS),
@@ -654,6 +654,9 @@ impl Controller {
                                 | crate::DeviceView::Aquabus
                                 | crate::DeviceView::Profiles
                         ))
+                    || (device.aquaero
+                        && device.expanded
+                        && matches!(view, crate::DeviceView::Alarms | crate::DeviceView::Timer))
                     || (device.xt
                         && matches!(
                             view,

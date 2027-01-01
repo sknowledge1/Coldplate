@@ -127,13 +127,14 @@ writing only the first 1025 bytes.
 | Offset | Field |
 |---|---|
 | `0x01` | Structure, 1200 in H captures and #13 |
-| `0x03..06` | Timestamp, seconds since 2009-01-01, reportedly written by the Windows software (#144). In #13 the low half changed each save, high half `21B8` gave times shortly before posting. Zero under Linux in #144 before the clock was set. Purpose and reason for zero **open**. |
+| `0x03..06` | Timestamp, seconds since 2009-01-01, reportedly written by the Windows software (#144). Zero under Linux in #144 before the clock was set. Purpose and reason for zero **open**. |
 | `0x27` | Brightness of the active keys (V), 2268 (22.68%) in #13 |
 | `0xDB`, `0xEB`, `0xFB`, `0x10B`, `0x133` | Eight input offsets (K, #13 input 1), eight expansion, eight software (V), four virtual (#144, H 6), four amplifier (V for the last), signed 0.01 °C |
 | `0x15B + 7(n−1)` | Four virtual sensors: sources at +0/+2/+4, mode byte +6: 0 highest, 1 lowest (V), 2 average, 3 difference, 4 absolute (P). Modes 0–2 use the third source (V). Mode 3 gave A−B+offset (#144, −4.40 K stored as −440). On H's 6 mode 2 gave A+offset with A alone, but `7FFF` on sensor 2 with A=`0x11`. |
 | `0x177 + 5(n−1)` | Eight software sensors: state byte (0 off, 1 on, V), fallback +1, timeout in s +3 (P). #13 and #144 had 50 °C and 300 s. The Windows software offers −40 to 120 °C and 1 to 600 s on a 6 (V). |
 | `0x19F + 6(n−1)` | Fourteen flows: pulses/litre (P, #13 calibration 1), then the lower and upper end of the display, no protection (V). C's little-endian reads at 416/422 agree only below 256. |
 | `0x20B` | Flow 2 input byte: 0 off (#144, owner never saw it work), 1 pulses on fan 1's connector (#13). The manual suggests the aquabus low pin too, unconfirmed in #13. |
+| `0x85E`, `0x8B2`, `0x8C2` | Fan alarms (3 is off), pump and fill level alarms (V). Deleting one was not recorded. Coldplate writes off, for pump and fill level with source `FFFF` (**inferred**). |
 
 ### Fan blocks
 
@@ -176,11 +177,10 @@ matched PID 1 and curve 2.
   confirmed `0x10/15` as software 1/6, `0x18/19` as virtual 1/2 and the path
   `temperatures\10` as input 11. `0x2C..2F` are amplifiers 1–4 (V).
 - PID: #144 blocks 1 and 3 had target `0320` (8 °C). Fan 3 followed PID 1, none PID 3.
-  #13 and both H captures had eight unassigned targets at 35 °C.
 - Curves: in #144 and both H captures 11 of 12 sources were `FFFF` (unassigned)
   and eight curves began at 0%.
 - Their 192 points ran from 20 to 100 °C, rising within each curve, smallest gap
-  0.40 °C (#144 curves 1/3), including 32.29 and 38.29 °C (H). Point 1 was 20% on
+  0.40 °C (#144 curves 1/3). Point 1 was 20% on
   all four in #144. Point 16 was above Start at 100%: 40 °C in H, 28/100/28/75 °C
   in #144.
 

@@ -14,6 +14,7 @@ use crate::i18n::{tr, trf};
 use crate::{AquaeroStatus, SettingChange, hex};
 
 mod actions;
+mod alarms;
 mod aquabus;
 mod changes;
 mod controllers;
@@ -30,6 +31,7 @@ pub use actions::{
     ACTION_COUNT, ALARM_LEVEL_COUNT, NO_ACTION, action_text, alarm_delay, free_place, level_led,
     stored_actions,
 };
+pub use alarms::{AlarmKind, next_alarm, stored_alarms};
 pub use aquabus::{BusFan, Followers, idle};
 use aquabus::{Fans, no_slots};
 

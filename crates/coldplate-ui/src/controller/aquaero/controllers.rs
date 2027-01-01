@@ -82,7 +82,12 @@ pub(super) fn sources(
     choices.finish()
 }
 
-fn limit(source: u16, value: i16, (low, high): (i16, i16), fahrenheit: bool) -> AquaeroPointLimit {
+pub(super) fn limit(
+    source: u16,
+    value: i16,
+    (low, high): (i16, i16),
+    fahrenheit: bool,
+) -> AquaeroPointLimit {
     AquaeroPointLimit {
         value: shown_hundredths(source, value, fahrenheit, f64::round),
         low: shown_hundredths(source, low, fahrenheit, f64::ceil),

@@ -3,6 +3,7 @@ import { App, DeviceView, OtherDevice } from "state.slint";
 import { Theme } from "theme.slint";
 import { AquaeroFans, AquaeroOutputs } from "aquaero-fans.slint";
 import { StoredControllers } from "aquaero-controllers.slint";
+import { AquaeroAlarmListPage } from "aquaero-alarm-list.slint";
 import { AquaeroAlarmActionsPage } from "aquaero-alarms.slint";
 import { PageArea } from "side-panel.slint";
 
@@ -66,6 +67,11 @@ export component AquaeroPages inherits VerticalLayout {
         page-height: root.page-height;
     }
     if App.other-view == DeviceView.outputs: AquaeroOutputs { }
+    if App.other-view == DeviceView.alarms && root.settings: AquaeroAlarmListPage {
+        page: App.aquaero-alarms;
+        room: root.room;
+        area: root.area;
+    }
     if App.other-view == DeviceView.alarm-actions && root.settings: AquaeroAlarmActionsPage {
         page: App.aquaero-alarm-actions;
         room: root.room;
