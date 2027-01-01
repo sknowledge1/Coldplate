@@ -18,19 +18,17 @@ See [the tests](../../TESTED.md).
 
 [Protocol](aquaero-protocol.md). Tried on firmware 2104: software sensors, by one report curve points.
 
-- **Any output can drive a pump, and the window writes changes by itself after a short pause, without a
-  question**, also one that stops it. Check wiring and limits. DC can stop a PWM fan or pump, and low power can
-  stall a fan. **Restore Previous** takes back all changes since the last save.
-- The window changes nothing that another program changed meanwhile. It says so and shows what the aquaero has.
+- **Any output can drive a pump, and changes are written without a question**, also one that stops it. DC can
+  stop a PWM fan or pump. **Restore Previous** takes back all changes since the last save.
+- If another program changed the same setting, yours is not sent.
 - A preset, PID target or curve can drive four local fans and aquabus slots 5 to 12. Coldplate cannot tell
   what a slot drives, or see aquabus pumps and other uses of a sensor.
 - Higher temperatures or a cooler source can delay cooling.
-- **One fan to another curve:** set it up under **Controllers**, then choose it under **Fans**. An aquabus
-  fan returns to a preset or PID only by undo.
-- Coldplate's virtual sensors reach a curve through a software sensor. On the aquaero's own, **Start**
-  changes only without a fan. What fans do without a value is unknown.
-- **Names** stay in Coldplate, not the aquaero.
-- Flow 2 reads zero with its input off.
+- **One fan to another curve:** set it up under **Controllers**, then choose it under **Fans**. Fans 9
+  to 12 change only on the aquaero.
+- Coldplate's virtual sensors reach a curve through a software sensor. What fans do without a value
+  is unknown.
+- **Names** stay in Coldplate. Flow 2 reads zero with its input off.
 - Preset and PID target files need the same aquaero, firmware, controller, fan and mode, targets also the
   same source, live if any.
 
