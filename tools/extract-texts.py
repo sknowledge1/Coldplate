@@ -4,6 +4,7 @@ import difflib
 import json
 import re
 import sys
+import tempfile
 import unicodedata
 from collections import Counter
 from pathlib import Path
@@ -223,13 +224,13 @@ def read_script(where, source, texts):
     refuse_loose(where, notes, used)
 
 
-def collect():
+def collect(root=ROOT):
     texts = Texts()
-    read_script(SCRIPT, (ROOT / SCRIPT).read_text("utf-8"), texts)
-    windows = (ROOT / "crates/coldplate-ui/ui").glob("*.slint")
+    read_script(SCRIPT, (root / SCRIPT).read_text("utf-8"), texts)
+    windows = (root / "crates/coldplate-ui/ui").rglob("*.slint")
     for path in sorted(windows):
-        read_slint(path.relative_to(ROOT).as_posix(), path.read_text("utf-8"), texts)
-    sources = (ROOT / "crates").glob("*/src/**/*.rs")
+        read_slint(path.relative_to(root).as_posix(), path.read_text("utf-8"), texts)
+    sources = (root / "crates").glob("*/src/**/*.rs")
     read = {path: path.read_text("utf-8") for path in sorted(sources)}
     tests = set()
     for path, source in read.items():
@@ -238,7 +239,7 @@ def collect():
             tests |= {folder / f"{name}.rs", folder / name}
     for path, source in read.items():
         if not tests.intersection([path, *path.parents]):
-            read_rust(path.relative_to(ROOT).as_posix(), source, texts)
+            read_rust(path.relative_to(root).as_posix(), source, texts)
     return texts.found
 
 
@@ -629,6 +630,22 @@ msgstr[1] "wenige"
 
 
 def self_test():
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        script = root / SCRIPT
+        script.parent.mkdir(parents=True)
+        script.touch()
+        ui = root / "crates/coldplate-ui/ui"
+        nested = ui / "automation/inputs.slint"
+        nested.parent.mkdir(parents=True)
+        page = ui / "inputs.slint"
+        page.write_text('@tr("Input Values")', encoding="utf-8")
+        catalogue = Catalogue.read("de.po", 'msgid "Input Values"\nmsgstr "Eingabewerte"\n')
+        assert 'msgstr "Eingabewerte"' in render(collect(root), catalogue)
+        page.rename(nested)
+        moved = render(collect(root), catalogue)
+        assert 'msgstr "Eingabewerte"' in moved and nested.relative_to(root).as_posix() in moved
+
     texts = Texts()
     read_rust("sample.rs", RUST_SAMPLE, texts)
     found = {key: (entry["many"], entry["notes"]) for key, entry in texts.found.items()}
@@ -709,7 +726,7 @@ def main():
     parser = argparse.ArgumentParser(
         description="Collects the texts Coldplate shows and checks the catalogues against them.",
         epilog=(
-            "Reads every @tr(...) in crates/coldplate-ui/ui/*.slint and every call of tr, trf, trn, trc, "
+            "Reads every @tr(...) in crates/coldplate-ui/ui/**/*.slint and every call of tr, trf, trn, trc, "
             "tr_static, trc_static and tr_later with the text written out as its first argument in "
             "crates/*/src/**/*.rs. Tests are left out. The web page's script is read for tr, trf and trc "
             "with a text in double quotes. Writes lang/LINGUAS, the list of languages; "
