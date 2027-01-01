@@ -1,5 +1,6 @@
 use coldplate_ipc::aquaero::{Curve, Names, Snapshot, SourceChange, SourceEdit, idle};
 use coldplate_ipc::i18n::{tr, trf};
+use coldplate_proto::aquaero::NO_SOURCE;
 use slint::{ComponentHandle, SharedString};
 
 use super::{Controller, Edit, aquabus, degrees, moves, source_label, start};
@@ -17,14 +18,21 @@ fn reading(snapshot: &Snapshot, source: u16, fahrenheit: bool) -> String {
         .map_or_else(String::new, |v| degrees(source, v, fahrenheit))
 }
 
+fn offered(snapshot: &Snapshot, curve: u16, can_remove: bool) -> Result<Vec<SourceChange>, String> {
+    let mut found = snapshot.curve_sources(curve)?;
+    found.retain(|change| can_remove || change.to != NO_SOURCE);
+    Ok(found)
+}
+
 pub(super) fn choices(
     snapshot: &Snapshot,
     number: u16,
     current: u16,
+    can_remove: bool,
     fahrenheit: bool,
     names: &Names,
 ) -> AquaeroDestinations {
-    let found = match snapshot.curve_sources(number) {
+    let found = match offered(snapshot, number, can_remove) {
         Ok(found) => found,
         Err(reason) => {
             return AquaeroDestinations {
@@ -51,7 +59,7 @@ pub(super) fn choices(
             .collect::<Vec<_>>()
             .as_slice()
             .into(),
-        problem: if found.is_empty() {
+        problem: if found.iter().all(|change| change.to == NO_SOURCE) {
             tr("No other sensor has a reading now.").into()
         } else {
             SharedString::default()
@@ -108,7 +116,9 @@ pub(super) fn review(
         }
         notes.extend(start::move_note(snapshot, &curve));
     }
-    notes.extend(snapshot.source_note(change.to, |v| degrees(change.to, v, fahrenheit)));
+    if !idle || change.to != NO_SOURCE {
+        notes.extend(snapshot.source_note(change.to, |v| degrees(change.to, v, fahrenheit)));
+    }
     Some(Review {
         change: [
             // i18n: {0} is a curve's number. The source is the sensor that the curve follows
@@ -157,7 +167,9 @@ impl Controller {
         let change = if curve == 0 {
             undo(snapshot)
         } else {
-            let found = snapshot.curve_sources(curve).unwrap_or_default();
+            let app = window.global::<App>();
+            let found =
+                offered(snapshot, curve, app.get_can_remove_aquaero_source()).unwrap_or_default();
             found.into_iter().find(|change| change.to == source)
         };
         let Some(change) = change else {

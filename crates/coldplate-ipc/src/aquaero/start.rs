@@ -1,13 +1,14 @@
 use std::ops::RangeInclusive;
 
 use coldplate_proto::aquaero::{
-    AQUABUS_FAN_COUNT, Curve as Profile, OUTPUT_COUNT, START_LIMITS, SettingsError,
+    AQUABUS_FAN_COUNT, Curve as Profile, Model, OUTPUT_COUNT, START_LIMITS, SettingsError,
     TemperatureSource,
 };
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Control, Curve, Fans, Followers, Snapshot, aquabus, idle, no_slots, temperature_hundredths,
+    Control, Curve, Fans, Followers, Snapshot, aquabus, check_status, idle, no_slots,
+    temperature_hundredths,
 };
 use crate::i18n::tr;
 
@@ -56,7 +57,8 @@ impl Curve {
         let profile = self.profile();
         [
             profile.start_range().err(),
-            profile.check_start_source().err(),
+            // Only the amplifier sources differ between the models, and none of them locks Start.
+            profile.check_start_source(Model::Aquaero6).err(),
         ]
         .into_iter()
         .flatten()
@@ -65,11 +67,11 @@ impl Curve {
     }
 }
 
-fn check_source(group: Followers, profile: &Profile) -> Result<(), String> {
+fn check_source(model: Model, group: Followers, profile: &Profile) -> Result<(), String> {
     if idle(group) {
         return Ok(());
     }
-    profile.check_start_source().map_err(|e| e.to_string())
+    profile.check_start_source(model).map_err(|e| e.to_string())
 }
 
 impl Snapshot {
@@ -92,7 +94,7 @@ impl Snapshot {
     pub fn start_group(&self, curve: u16) -> Result<Followers, String> {
         let followers = self.curve_followers(curve);
         let (group, profile) = self.fan_curve(curve, followers)?;
-        check_source(group, &profile)?;
+        check_source(check_status(self.status)?, group, &profile)?;
         self.curve_fans(curve, followers)
     }
 
@@ -101,7 +103,7 @@ impl Snapshot {
         if group != (change.outputs, change.aquabus) {
             return Err(SettingsError::SharedCurveAssignment.to_string());
         }
-        check_source(group, &profile)?;
+        check_source(check_status(self.status)?, group, &profile)?;
         profile
             .check_start(change.hundredths)
             .map_err(|e| e.to_string())?;

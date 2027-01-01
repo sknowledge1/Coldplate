@@ -10,6 +10,7 @@ mod fans;
 mod moves;
 mod readings;
 mod sensors;
+mod setting;
 mod software;
 mod source;
 mod start;
@@ -17,7 +18,6 @@ mod system;
 
 pub use aquabus::{AQUABUS_FAN_COUNT, BusFan, Group};
 pub use moves::{is_curve, is_preset, movable};
-pub use software::{FALLBACK_LIMITS, TIMEOUT_LIMITS};
 pub use start::START_LIMITS;
 
 pub use crate::devices::USB_VENDOR_ID;
@@ -27,17 +27,21 @@ pub use controllers::{Controller, Curve, Point, Target, shared_controllers};
 pub use errors::SettingsError;
 pub use fans::{OutputControl, OutputMode};
 pub use readings::{FanReading, PumpReading, Readings};
-use sensors::VirtualSensor;
+use sensors::{LedController, VirtualSensor};
 pub use sensors::{
     Software, SoftwareUsers, SoftwareValues, TemperatureSource, software_sensor_report,
     takes_software_sensors,
 };
-pub use system::{Model, Status, check_commands, check_writable, described_length};
+pub use setting::Setting;
+pub use system::{
+    LedColour, Model, SoftwareLimits, Status, check_commands, check_writable, described_length,
+};
 
 pub const USB_INTERFACE: u8 = 2;
 
 pub const COMMAND_REPORT_ID: u8 = 0x06;
 pub const COMMAND_REPORT_LEN: usize = 7;
+pub const SAVE_SETTINGS: [u8; COMMAND_REPORT_LEN] = [COMMAND_REPORT_ID, 0, 2, 0, 0, 0, 0];
 pub const SOFTWARE_REPORT_ID: u8 = 0x07;
 pub const SOFTWARE_REPORT_LEN: usize = 17;
 
@@ -57,7 +61,8 @@ pub const AMPLIFIER_COUNT: usize = 12;
 pub const FLOW_COUNT: usize = 14;
 pub const FAN_COUNT: usize = 12;
 pub const PUMP_COUNT: usize = 6;
-pub const SOURCE_COUNT: usize = 28;
+pub const SOURCE_COUNT: usize = 0x30;
+pub const FIRST_AMPLIFIER_SOURCE: usize = 0x2C;
 const TEMPERATURE_START: usize = 0x65;
 const EXPANSION_TEMPERATURE_START: usize = 0x75;
 const SOFTWARE_SENSOR_START: usize = 0x85;
@@ -95,7 +100,9 @@ const SOFTWARE_SETTINGS_START: usize = 0x177;
 const SOFTWARE_SETTINGS_LEN: usize = 5;
 const VIRTUAL_SETTINGS_START: usize = 0x15B;
 const VIRTUAL_SETTINGS_LEN: usize = 7;
-const NO_SOURCE: u16 = 0xFFFF;
+const LED_SETTINGS_START: usize = 0x72C;
+const LED_MODE_OFFSET: usize = 6;
+pub const NO_SOURCE: u16 = 0xFFFF;
 const FAN_BLOCK_START: usize = 0x20C;
 const FAN_BLOCK_LEN: usize = 20;
 const MIN_POWER_OFFSET: usize = 0x04;
@@ -116,6 +123,7 @@ pub const CONTROLLER_TWO_POINT: u16 = 0x48;
 pub const CONTROLLER_CURVE: u16 = 0x58;
 pub const CONTROLLER_PRESET: u16 = 0x5C;
 pub const CONTROLLER_END: u16 = 0x7C;
+const CONTROLLER_LED_1: std::ops::RangeInclusive<u16> = 0x7C..=0x7E;
 pub const CONTROLLER_NONE: u16 = 0xFFFF;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -161,6 +169,7 @@ pub struct Controls {
     pub presets: [u16; 32],
     pub software: [Software; SOFTWARE_SENSOR_COUNT],
     virtual_sensors: [VirtualSensor; VIRTUAL_SENSOR_COUNT],
+    led: LedController,
 }
 
 impl Settings {
@@ -263,8 +272,7 @@ impl Settings {
         let virtual_sensors = std::array::from_fn(|n| {
             let block = VIRTUAL_SETTINGS_START + n * VIRTUAL_SETTINGS_LEN;
             VirtualSensor {
-                sources: [self.word(block), self.word(block + 2)],
-                extra: self.word(block + 4),
+                sources: std::array::from_fn(|i| self.word(block + 2 * i)),
             }
         });
         Some(Controls {
@@ -276,6 +284,10 @@ impl Settings {
             presets,
             software,
             virtual_sensors,
+            led: LedController {
+                source: self.word(LED_SETTINGS_START),
+                mode: self.report[LED_SETTINGS_START + LED_MODE_OFFSET],
+            },
         })
     }
 }

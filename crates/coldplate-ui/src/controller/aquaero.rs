@@ -6,7 +6,7 @@ use coldplate_ipc::aquaero::{
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::values::ValueInfo;
 use coldplate_ipc::{AquaeroStatus, Request};
-use coldplate_proto::aquaero::{TemperatureSource, USB_PRODUCT_ID};
+use coldplate_proto::aquaero::{NO_SOURCE, TemperatureSource, USB_PRODUCT_ID};
 use slint::{ComponentHandle, Model, SharedString, VecModel};
 
 use super::{Awaiting, Controller};
@@ -34,8 +34,8 @@ use changes::{
 };
 
 use controllers::{
-    choose, control_info, controls, entry, point_supported, preset_name, shared_preset,
-    stored_controllers,
+    choose, control_info, controller_name, controls, entry, point_supported, preset_name,
+    shared_preset, stored_controllers,
 };
 use edit::Edit;
 use fans::{assignment_choices, fan_rows, mode_name, output_row, target};
@@ -147,7 +147,11 @@ fn uses_fahrenheit(source: u16, fahrenheit: bool) -> bool {
     fahrenheit
         && matches!(
             TemperatureSource::from_raw(source),
-            Some(TemperatureSource::Input(_) | TemperatureSource::Expansion(_))
+            Some(
+                TemperatureSource::Input(_)
+                    | TemperatureSource::Expansion(_)
+                    | TemperatureSource::Amplifier(_)
+            )
         )
 }
 
@@ -339,19 +343,25 @@ impl Controller {
             TemperatureSource::Software(n) => format!("soft{n}"),
             TemperatureSource::Input(n) | TemperatureSource::Expansion(n) => format!("temp{n}"),
             TemperatureSource::Virtual(n) => format!("virtual{n}"),
+            TemperatureSource::Amplifier(n) => format!("amplifier{n}"),
         };
         self.reading_raw(&format!("host/{}{slot}", device.prefix))
             .filter(|value| (value * 100.0).round() != f64::from(i16::MAX))
     }
 
     fn live_aquaero_input(&self, source: u16) -> Option<String> {
-        if !TemperatureSource::confirmed(source) {
+        if !self.aquaero.snapshot.as_ref()?.takes_source(source) {
             return None;
         }
         let value = self.aquaero_source_value(source)?;
         let raw = i16::try_from((value * 100.0).round() as i64).ok()?;
         let fahrenheit = self.play.ui.temperature == super::settings::TemperatureUnit::Fahrenheit;
         Some(degrees(source, raw, fahrenheit))
+    }
+
+    /// A controller without a source has nothing that could stop reporting.
+    fn has_live_input(&self, source: u16) -> bool {
+        source == NO_SOURCE || self.live_aquaero_input(source).is_some()
     }
 
     pub(super) fn apply_aquaero(&mut self, fan_only: bool, slots_checked: bool) {
@@ -402,7 +412,7 @@ impl Controller {
                 edit.review == self.aquaero.query
                     && snapshot.check_shared_point(*field, *edit).is_ok()
                     && (idle((edit.change.outputs, edit.change.aquabus))
-                        || self.live_aquaero_input(*source).is_some())
+                        || self.has_live_input(*source))
             }
             Edit::Target(target) => {
                 target.fan_only = fan_only;
@@ -413,7 +423,7 @@ impl Controller {
                 edit.slots_checked = slots_checked;
                 edit.review == self.aquaero.query
                     && snapshot.check_shared_target(*edit).is_ok()
-                    && self.live_aquaero_input(*source).is_some()
+                    && self.has_live_input(*source)
             }
             Edit::Preset(preset) => {
                 preset.fan_only = fan_only;
@@ -434,15 +444,14 @@ impl Controller {
                 edit.review == self.aquaero.query
                     && snapshot.check_start(*edit).is_ok()
                     && (idle((edit.change.outputs, edit.change.aquabus))
-                        || self.live_aquaero_input(*source).is_some())
+                        || self.has_live_input(*source))
             }
             Edit::Source(edit) => {
                 edit.fans_only = fan_only;
                 edit.slots_checked = slots_checked;
                 edit.review == self.aquaero.query
                     && snapshot.check_source(*edit).is_ok()
-                    && (idle(edit.change.group())
-                        || self.live_aquaero_input(edit.change.to).is_some())
+                    && (idle(edit.change.group()) || self.has_live_input(edit.change.to))
             }
         };
         if !valid {

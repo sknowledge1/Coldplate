@@ -109,8 +109,11 @@ impl Names {
     }
 
     pub fn source(&self, raw: u16) -> String {
-        let own = source_slot(raw).and_then(|slot| self.0.get(&slot));
-        labelled(own.map(String::as_str), source_name(raw))
+        let original = source_name(raw);
+        match source_slot(raw) {
+            Some(slot) => self.reading(&slot, original),
+            None => original,
+        }
     }
 
     pub fn control(&self, control: Control, original: String) -> String {
@@ -124,6 +127,7 @@ pub fn source_slot(raw: u16) -> Option<String> {
         TemperatureSource::Input(n) | TemperatureSource::Expansion(n) => format!("temp{n}"),
         TemperatureSource::Software(n) => format!("soft{n}"),
         TemperatureSource::Virtual(n) => format!("virtual{n}"),
+        TemperatureSource::Amplifier(n) => format!("amplifier{n}"),
     })
 }
 
