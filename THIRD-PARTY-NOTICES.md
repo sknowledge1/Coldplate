@@ -1648,7 +1648,7 @@ Used by, under each copyright line:
 - Copyright (c) 2015 Jonathan Reem
   - ordered-float 5.5.1, https://github.com/reem/rust-ordered-float
 - Copyright 2020 the Parley Authors
-  - parlance 0.1.1, https://github.com/linebender/parley
+  - parlance 0.1.2, https://github.com/linebender/parley
   - parley 0.12.0, https://github.com/linebender/parley
   - parley_data 0.12.0, https://github.com/linebender/parley
 - Copyright 2020 the Parley Authors; Copyright (c) 2026 Christian Hansen <chansen@cpan.org>
