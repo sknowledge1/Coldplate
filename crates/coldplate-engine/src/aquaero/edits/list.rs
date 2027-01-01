@@ -3,7 +3,7 @@ use std::{fs, io};
 
 use coldplate_device::aquaero::Aquaero;
 use coldplate_ipc::SettingChange;
-use coldplate_proto::aquaero::{SETTINGS_REPORT_LEN, Setting, Settings, SettingsError, Status};
+use coldplate_proto::aquaero::{SETTINGS_REPORT_LEN, Setting, Settings, Status};
 
 use super::{
     ASSIGNMENTS, CONTROLLERS, History, MODES, POINTS, PRESETS, SOFTWARE, SOURCES, STARTS, TARGETS,
@@ -98,14 +98,14 @@ fn plan(
         let back = before.differences(previous);
         back.len() == changes.len() && back.iter().all(|change| changes.contains(change))
     });
-    let needed = |after: &Settings| {
-        let (sources, idle) = before.sources_needed(after);
-        (sources.into_iter().map(usize::from).collect(), idle)
+    let needed = |after: &Settings| -> Vec<usize> {
+        let sources = before.sources_needed(after);
+        sources.into_iter().map(usize::from).collect()
     };
     Ok(if let Some(after) = undo {
         // These bytes were on this aquaero before, so today's limits do not count.
         Plan {
-            inputs: needed(&after).0,
+            inputs: needed(&after),
             after,
             first: before.clone(),
             step: Step::default(),
@@ -114,10 +114,7 @@ fn plan(
         let after = before
             .with_changes(model, &changes)
             .map_err(|e| e.to_string())?;
-        let (inputs, idle) = needed(&after);
-        if !idle.is_empty() {
-            return Err(SettingsError::ControllerWithoutSource.to_string());
-        }
+        let inputs = needed(&after);
         let step = step.with(before);
         Plan {
             after,
@@ -405,7 +402,7 @@ mod tests {
     }
 
     #[test]
-    fn no_output_starts_to_follow_a_controller_without_a_source_and_undo_still_works() {
+    fn an_output_may_follow_a_controller_without_a_source_and_undo_works() {
         let mut bench = Bench::new(6000);
         bench.write(&list(&[
             ("curve3.source", 0xFFFF),
@@ -414,18 +411,21 @@ mod tests {
             ("fan2.source", 0x5B),
             ("relay.source", 0x50),
         ]));
-        for wrong in [
+        for free in [
             ("fan1.source", 0x5A),
             ("power2.source", 0x5A),
             ("curve4.source", 0xFFFF),
             ("two-point9.source", 0xFFFF),
         ] {
-            let error = bench.plan(&list(&[wrong])).err();
-            assert_eq!(
-                error,
-                Some(SettingsError::ControllerWithoutSource.to_string()),
-                "{wrong:?}"
+            let before = bench.now.clone();
+            bench.step = Step::default();
+            assert!(
+                bench.plan(&list(&[free])).unwrap().inputs.is_empty(),
+                "{free:?}"
             );
+            bench.write(&list(&[free]));
+            bench.write(&back(&bench.now, &before));
+            assert_eq!(bench.now, before, "{free:?}");
         }
         let gone = list(&[("fan2.source", 0xFFFF), ("curve4.source", 0xFFFF)]);
         assert!(bench.plan(&gone).unwrap().inputs.is_empty());

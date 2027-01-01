@@ -6,9 +6,9 @@ use std::time::{Duration, Instant};
 use coldplate_i18n::{tr, trf};
 use coldplate_proto::aquaero::{
     self, AQUABUS_FAN_COUNT, COMMAND_REPORT_LEN, CONTROLLER_CURVE, CONTROLLER_PID,
-    CONTROLLER_PRESET, CONTROLLER_TWO_POINT, Controls, Group, Model, OUTPUT_COUNT, OutputMode,
-    PROFILE_COUNT, Readings, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_REPORT_ID, Settings,
-    SettingsError, Status, USB_INTERFACE, USB_PRODUCT_ID, USB_VENDOR_ID,
+    CONTROLLER_PRESET, CONTROLLER_TWO_POINT, Controls, Group, Model, NO_SOURCE, OUTPUT_COUNT,
+    OutputMode, PROFILE_COUNT, Readings, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_REPORT_ID,
+    Settings, SettingsError, Status, USB_INTERFACE, USB_PRODUCT_ID, USB_VENDOR_ID,
 };
 use coldplate_proto::versions::FIRST_RUNNING;
 
@@ -722,6 +722,7 @@ fn change_fan(
         | FanChange::SharedPreset { .. }
         | FanChange::Software { .. } => None,
     };
+    let input = input.filter(|&source| source != usize::from(NO_SOURCE));
     write(
         port,
         status,

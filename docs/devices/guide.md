@@ -28,15 +28,15 @@ See [the tests](../../TESTED.md).
 - Coldplate's virtual sensors reach a curve through a software sensor. On the aquaero's own, **Start**
   changes only without a fan. What fans do without a value is unknown.
 - **Names** stay in Coldplate, not the aquaero.
-- Flow 2 reads zero while its input is off.
+- Flow 2 reads zero with its input off.
 - Preset and PID target files need the same aquaero, firmware, controller, fan and mode, targets also the
-  same live source.
+  same source, live if any.
 
 **Start of a curve.** After an aquaero restart a curve can hold its fans at 0 % until its temperature has
 passed **Start**, also at a software sensor's fallback. By the manual, so does a curve that begins
 at 0 %, each time it has cooled to 0 %. On one unit the fans
 [stood still](aquaero-protocol.md#curve-2-after-a-restart) until the sensor fell to the first point. A
-higher **Start** keeps them off longer. Set it below the fallback. Look at the fans after
+higher **Start** keeps them off longer. Set it below the fallback. Check the fans after
 the change and the next restart.
 
 **Timeout and fallback.** Without a new value within the timeout, fans and pumps that read the sensor follow

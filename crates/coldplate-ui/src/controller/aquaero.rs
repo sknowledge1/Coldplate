@@ -6,7 +6,7 @@ use coldplate_ipc::aquaero::{
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::values::ValueInfo;
 use coldplate_ipc::{AquaeroStatus, Request};
-use coldplate_proto::aquaero::{TemperatureSource, USB_PRODUCT_ID};
+use coldplate_proto::aquaero::{NO_SOURCE, TemperatureSource, USB_PRODUCT_ID};
 use slint::{ComponentHandle, Model, SharedString, VecModel};
 
 use super::{Awaiting, Controller};
@@ -361,6 +361,11 @@ impl Controller {
         Some(degrees(source, raw, fahrenheit))
     }
 
+    /// A controller without a source has nothing that could stop reporting.
+    fn has_live_input(&self, source: u16) -> bool {
+        source == NO_SOURCE || self.live_aquaero_input(source).is_some()
+    }
+
     pub(super) fn apply_aquaero(&mut self, fan_only: bool, slots_checked: bool) {
         let (Some(window), Some(mut edit), Some(snapshot)) = (
             self.window.upgrade(),
@@ -409,7 +414,7 @@ impl Controller {
                 edit.review == self.aquaero.query
                     && snapshot.check_shared_point(*field, *edit).is_ok()
                     && (idle((edit.change.outputs, edit.change.aquabus))
-                        || self.live_aquaero_input(*source).is_some())
+                        || self.has_live_input(*source))
             }
             Edit::Target(target) => {
                 target.fan_only = fan_only;
@@ -420,7 +425,7 @@ impl Controller {
                 edit.slots_checked = slots_checked;
                 edit.review == self.aquaero.query
                     && snapshot.check_shared_target(*edit).is_ok()
-                    && self.live_aquaero_input(*source).is_some()
+                    && self.has_live_input(*source)
             }
             Edit::Preset(preset) => {
                 preset.fan_only = fan_only;
@@ -441,15 +446,14 @@ impl Controller {
                 edit.review == self.aquaero.query
                     && snapshot.check_start(*edit).is_ok()
                     && (idle((edit.change.outputs, edit.change.aquabus))
-                        || self.live_aquaero_input(*source).is_some())
+                        || self.has_live_input(*source))
             }
             Edit::Source(edit) => {
                 edit.fans_only = fan_only;
                 edit.slots_checked = slots_checked;
                 edit.review == self.aquaero.query
                     && snapshot.check_source(*edit).is_ok()
-                    && (idle(edit.change.group())
-                        || self.live_aquaero_input(edit.change.to).is_some())
+                    && (idle(edit.change.group()) || self.has_live_input(edit.change.to))
             }
         };
         if !valid {

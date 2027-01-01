@@ -1,6 +1,5 @@
 use coldplate_proto::aquaero::{
-    AQUABUS_FAN_COUNT, CONTROLLER_NONE, OUTPUT_COUNT, SOURCE_COUNT, SettingsError,
-    TemperatureSource,
+    AQUABUS_FAN_COUNT, NO_SOURCE, OUTPUT_COUNT, SOURCE_COUNT, SettingsError, TemperatureSource,
 };
 use serde::{Deserialize, Serialize};
 
@@ -38,19 +37,21 @@ impl Snapshot {
     fn curve_source(&self, curve: u16) -> Result<(Followers, u16), String> {
         let (group, profile) = self.fan_curve(curve, self.curve_followers(curve))?;
         let source = profile.source;
-        if idle(group) {
-            if source != CONTROLLER_NONE && !self.takes_source(source) {
-                return Err(SettingsError::CurveSource.to_string());
-            }
-        } else {
+        if !self.may_follow(source) {
+            return Err(SettingsError::CurveSource.to_string());
+        }
+        if !idle(group) {
             profile.check_shape().map_err(|e| e.to_string())?;
         }
         Ok((group, source))
     }
 
+    /// The sensors with a reading that this curve can follow, then no source.
     pub fn curve_sources(&self, curve: u16) -> Result<Vec<SourceChange>, String> {
         let ((outputs, aquabus), from) = self.curve_source(curve)?;
         Ok((0..SOURCE_COUNT as u16)
+            .filter(|&to| self.source_reading(to).is_some())
+            .chain([NO_SOURCE])
             .map(|to| SourceChange {
                 outputs,
                 aquabus,
@@ -58,10 +59,7 @@ impl Snapshot {
                 from,
                 to,
             })
-            .filter(|change| {
-                self.source_reading(change.to).is_some()
-                    && self.check_source_change(*change).is_ok()
-            })
+            .filter(|change| self.check_source_change(*change).is_ok())
             .collect())
     }
 
@@ -77,9 +75,7 @@ impl Snapshot {
         if change.to == change.from {
             return refuse(SettingsError::SourceUnchanged);
         }
-        let removed =
-            change.to == CONTROLLER_NONE && idle(group) && self.previous_source == Some(change);
-        if !removed && !self.takes_source(change.to) {
+        if !self.may_follow(change.to) {
             return refuse(SettingsError::CurveSource);
         }
         self.check_curve_input(group, change.to)
@@ -171,6 +167,7 @@ mod tests {
             let expected: Vec<u16> = (0x00..=0x0B)
                 .chain(0x10..=0x19)
                 .chain(0x2C..=0x2F)
+                .chain([NO_SOURCE])
                 .filter(|&to| to != 0x12)
                 .collect();
             assert_eq!(found.iter().map(|c| c.to).collect::<Vec<_>>(), expected);
@@ -203,10 +200,6 @@ mod tests {
                 SourceChange { to: 0x0C, ..change },
                 SourceChange { to: 0x1A, ..change },
                 SourceChange { to: 0x2B, ..change },
-                SourceChange {
-                    to: CONTROLLER_NONE,
-                    ..change
-                },
                 SourceChange {
                     outputs: [true; OUTPUT_COUNT],
                     ..change
@@ -255,10 +248,34 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_curve_gets_a_source_and_only_undo_removes_it() {
-        let mut empty = shown(CONTROLLER_NONE, &[]);
+    fn a_curve_loses_its_source_while_it_drives_fans_and_gets_it_back() {
+        for fans in [&[][..], &[3], &[3, 6]] {
+            let mut shown = shown(0x12, fans);
+            let original = shown.clone();
+            let found = shown.curve_sources(3).unwrap();
+            let edit = SourceEdit {
+                review: 1,
+                change: *found.last().unwrap(),
+                fans_only: true,
+                slots_checked: true,
+            };
+            assert_eq!(edit.change.to, NO_SOURCE);
+            let undo = shown.apply_source(edit).unwrap();
+            assert!(shown.matches_source(edit.change));
+            let back = SourceEdit {
+                change: undo,
+                ..edit
+            };
+            shown.apply_source(back).unwrap();
+            assert_eq!(shown, original);
+        }
+    }
+
+    #[test]
+    fn an_empty_curve_gets_a_source_and_loses_it_again() {
+        let mut empty = shown(NO_SOURCE, &[]);
         let change = empty.curve_sources(3).unwrap()[0];
-        assert_eq!((change.from, change.to), (CONTROLLER_NONE, 0x00));
+        assert_eq!((change.from, change.to), (NO_SOURCE, 0x00));
         let edit = SourceEdit {
             review: 1,
             change,
@@ -266,10 +283,8 @@ mod tests {
             slots_checked: false,
         };
         let undo = empty.apply_source(edit).unwrap();
-        assert!(empty.check_source_change(undo).is_err());
-        empty.previous_source = Some(undo);
         assert_eq!(empty.check_source_change(undo), Ok(()));
-        assert!(shown(CONTROLLER_NONE, &[3]).curve_sources(3).is_err());
+        assert!(shown(NO_SOURCE, &[3]).curve_sources(3).is_ok());
         assert!(shown(0x0C, &[]).curve_sources(3).is_err());
         assert!(shown(0x0C, &[3]).curve_sources(3).is_err());
     }

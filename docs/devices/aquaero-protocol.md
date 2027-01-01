@@ -128,8 +128,7 @@ writing only the first 1025 bytes.
 | `0x01` | Structure, 1200 in H captures and #13 |
 | `0x03..06` | Timestamp, seconds since 2009-01-01, reportedly written by the Windows software (#144). In #13 the low half changed each save, high half `21B8` gave times shortly before posting. Zero under Linux in #144 before the clock was set. Purpose and reason for zero **open**. |
 | `0x27` | Brightness of the active keys (V), 2268 (22.68%) in #13 |
-| `0xDB`, `0xFB`, `0x10B` | Eight input offsets (K, #13 input 1), eight software (V), four virtual (#144, H 6), signed 0.01 °C |
-| `0x139` | Four amplifier offsets by H's pattern. Status order from `0xDB` suggests `0x133`, P starts a byte later. **Open.** |
+| `0xDB`, `0xEB`, `0xFB`, `0x10B`, `0x133` | Eight input offsets (K, #13 input 1), eight expansion, eight software (V), four virtual (#144, H 6), four amplifier (V for the last), signed 0.01 °C |
 | `0x15B + 7(n−1)` | Four virtual sensors: sources at +0/+2/+4, mode byte +6: 0 highest, 1 lowest (V), 2 average, 3 difference, 4 absolute (P). Modes 0–2 use the third source (V). Mode 3 gave A−B+offset (#144, −4.40 K stored as −440). On H's 6 mode 2 gave A+offset with A alone, but `7FFF` on sensor 2 with A=`0x11`. |
 | `0x177 + 5(n−1)` | Eight software sensors: state byte (0 off, 1 on, V), fallback +1, timeout in s +3 (P). #13 and #144 had 50 °C and 300 s. The Windows software offers −40 to 120 °C and 1 to 600 s on a 6 (V). |
 | `0x19F + 6(n−1)` | Fourteen flows: pulses/litre (P, #13 calibration 1), then the lower and upper end of the display, no protection (V). C's little-endian reads at 416/422 agree only below 256. |
@@ -337,13 +336,13 @@ with a long item, push or pop is refused.
 | Change | Limits |
 |---|---|
 | Fan mode | DC/PWM, output 4 of a 5, 1–4 of a 6. **DC can stop a PWM fan or pump.** An unknown mode blocks all edits, speed control that output. |
-| Fan to a curve | Any of the 12 from a preset, PID or curve. The curve needs a reading and valid settings. An aquabus fan returns to a preset or PID only by undo. |
-| Local fan to a PID or preset | Neither controller may have an aquabus slot. A PID needs a reading, valid settings and no virtual sensor. |
+| Fan to a curve | Any of the 12 from a preset, PID or curve. The curve needs valid settings. An aquabus fan returns to a preset or PID only by undo. |
+| Local fan to a PID or preset | Neither controller may have an aquabus slot. A PID needs valid settings and no virtual sensor. |
 | Preset power | 0.01–100%. Acceptance without timestamp update unknown. |
 | PID target | 1–80 °C |
 | Curve output | Above 0%. Points 2–15 between neighbours. Point 1 up to point 2, only with Start at or below point 2's temperature. |
 | Curve temperature | ≥0.40 °C from neighbours. Points 2–15 within 20–100 °C, staying on their side of Start. Point 16 within 28–100 °C, above Start, at 100%. Point 1 is fixed. |
-| Curve source | As below. `FFFF` only without a fan, back only by undo. |
+| Curve source | As below |
 | Curve Start | Between points 1 and 16, as in every recording. On a virtual sensor only while no fan follows. What the Windows software allows is unknown. |
 | Software sensor | On a 6 1–600 s, −40 to 120 °C, state `00` or `01`. A stored 601–3600 s stays until edited. On a 5 30–3600 s, 0–100 °C, state `01` |
 
@@ -354,7 +353,8 @@ with a long item, push or pop is refused.
   DC/PWM fans on the controller, 0% ≤ minimum < maximum ≤ 100% on each, and mode
   `00` or `02` on aquabus slots.
 - PID targets and curves with a fan need a live source `0x00..0B`, `0x10..19` or,
-  on a 6, `0x2C..2F`, other curves none. Virtual sensors without a value: unrecorded.
+  on a 6, `0x2C..2F`, or `FFFF`, as in the Windows software (V). What outputs do
+  without a source is **open**. Virtual sensors without a value: unrecorded.
 - **Other outputs and pumps outside these slots cannot be checked.**
 - Coldplate compares the whole report before and after its backup, keeps the
   timestamp and unrelated bytes, sends `0x0B` once, compares all 2707 bytes and

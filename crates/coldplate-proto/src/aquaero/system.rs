@@ -1,7 +1,7 @@
 use super::{
     COMMAND_REPORT_ID, COMMAND_REPORT_LEN, CONTROLLER_END, CONTROLLER_LED_1, CONTROLLER_NONE,
     CONTROLLER_PID, FIRMWARE_OFFSET, HARDWARE_AQUAERO_5, HARDWARE_AQUAERO_6, HARDWARE_OFFSET,
-    OUTPUT_COUNT, STRUCTURE_OFFSET, STRUCTURE_VERSION, SettingsError, TemperatureSource,
+    NO_SOURCE, OUTPUT_COUNT, STRUCTURE_OFFSET, STRUCTURE_VERSION, SettingsError, TemperatureSource,
 };
 use crate::catalogue::aquaero::{
     SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_REPORT_ID,
@@ -69,6 +69,11 @@ impl Model {
             Some(TemperatureSource::Input(_) | TemperatureSource::Software(_)) => true,
             None => false,
         }
+    }
+
+    /// Whether a controller may have this source. It may also have none.
+    pub fn may_follow(self, raw: u16) -> bool {
+        raw == NO_SOURCE || self.takes_source(raw)
     }
 
     pub fn led_colour(self, id: u16) -> Option<LedColour> {

@@ -126,10 +126,6 @@ export component ControllerList inherits VerticalLayout {
             selected: root.selected == i + 1;
             choose => { root.chosen(i + 1); }
         }
-        if row.unused == root.unused && !root.unused && root.selectable && !row.editable && row.note != "" && root.selected != i + 1: Label {
-            color: Theme.text-dim;
-            text: row.note;
-        }
         if row.unused == root.unused && !root.selectable: Rectangle {
             Rectangle {
                 x: -8px;
@@ -142,6 +138,10 @@ export component ControllerList inherits VerticalLayout {
                 values: row.values;
                 shares: root.shares;
             }
+        }
+        if row.unused == root.unused && !root.unused && row.note != "" && !(root.selectable && root.selected == i + 1): Label {
+            color: Theme.text-dim;
+            text: row.note;
         }
     }
 }

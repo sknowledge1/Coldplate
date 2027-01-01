@@ -74,6 +74,7 @@ export struct AquaeroDestinations {
 export struct AquaeroCurve {
     name: string,
     source: string,
+    source-note: string,
     sources: AquaeroDestinations,
     start: string,
     start-limit: AquaeroPointLimit,
@@ -140,6 +141,7 @@ export struct AquaeroSetup {
     review-preset: int,
     review-curve: int,
     review-curve-source: bool,
+    review-sourceless: bool,
     review-point: int,
     review-power: float,
     review-temperature: bool,
