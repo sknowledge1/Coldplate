@@ -1,5 +1,5 @@
 use std::rc::Rc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use coldplate_engine::readings::Source;
 use coldplate_ipc::Request;
@@ -39,6 +39,10 @@ pub(super) struct State {
     /// Pages nobody looks at any more whose last changes are not answered.
     left: Vec<Page>,
     pause: slint::Timer,
+    /// The reading of the open page failed and goes out again after a pause.
+    again: bool,
+    /// How many readings of the open page failed in a row.
+    failed: u8,
     problem: String,
     /// A change was lost since the window was asked to close.
     lost: bool,
@@ -216,6 +220,10 @@ fn slot_names(slots: &[u8], own: &Names) -> String {
     }
 }
 
+/// How often a reading of an open page is tried again. Another program may be writing.
+const TRIES: u8 = 5;
+const TRY_AGAIN: Duration = Duration::from_secs(1);
+
 const NOTICE_AQUAERO: i32 = 4;
 
 impl Controller {
@@ -246,6 +254,8 @@ impl Controller {
         self.aquaero.pending_file = None;
         self.aquaero.offered = None;
         self.aquaero.opening = None;
+        self.aquaero.again = false;
+        self.aquaero.failed = 0;
         self.aquaero.page = None;
         self.aquaero.problem.clear();
         self.aquaero.feed_draft = None;
@@ -262,6 +272,9 @@ impl Controller {
     /// Sends what waits on the page and keeps the page until everything is answered.
     fn leave_aquaero(&mut self) {
         self.settle_aquaero();
+        if self.aquaero.again {
+            self.send_aquaero();
+        }
         self.aquaero
             .left
             .extend(self.aquaero.page.take().filter(Page::busy));
@@ -396,7 +409,12 @@ impl Controller {
     fn wait_aquaero(&mut self) {
         self.aquaero.pause.stop();
         let now = Instant::now();
-        let Some(due) = self.aquaero.page.as_ref().and_then(|page| page.due(now)) else {
+        let due = if self.aquaero.again {
+            Some(now + TRY_AGAIN)
+        } else {
+            self.aquaero.page.as_ref().and_then(|page| page.due(now))
+        };
+        let Some(due) = due else {
             return;
         };
         if due <= now {
@@ -413,6 +431,16 @@ impl Controller {
     }
 
     pub(super) fn send_aquaero(&mut self) {
+        if std::mem::take(&mut self.aquaero.again) {
+            if let Some(page) = &self.aquaero.page
+                && let Some(query) = page.reading
+            {
+                let serial = page.unit.serial.clone();
+                let request = Request::ReadAquaeroSettings { serial, query };
+                self.send(request, Awaiting::AquaeroSettings(query));
+            }
+            return;
+        }
         let query = self.aquaero.next_query();
         let request = (self.aquaero.page.as_mut()).and_then(|page| page.send(query));
         if let Some(request) = request {
@@ -472,11 +500,9 @@ impl Controller {
     }
 
     pub(super) fn aquaero_changed(&mut self, serial: &str) {
+        let shown = (self.aquaero.selected.as_ref()).is_some_and(|unit| unit.serial == serial);
         // A write of this window that is under way finds out by itself.
-        if let Some(page) = &self.aquaero.page
-            && page.unit.serial == serial
-            && !page.is_sent()
-        {
+        if shown && !self.aquaero.page.as_ref().is_some_and(Page::is_sent) {
             self.request_aquaero();
             self.show_aquaero();
         }
@@ -556,12 +582,18 @@ impl Controller {
         if page.reading == Some(query) {
             match result {
                 Ok(device) => {
+                    self.aquaero.failed = 0;
                     if let Err(problem) = page.renewed(query, device) {
                         self.aquaero.problem = problem;
                         self.aquaero.lost = true;
                     }
                 }
+                Err(_) if self.aquaero.failed < TRIES => {
+                    self.aquaero.failed += 1;
+                    self.aquaero.again = true;
+                }
                 Err(mut problem) => {
+                    self.aquaero.failed = 0;
                     if page.holds_back() {
                         super::quadro::add_unsent(&mut problem);
                         self.aquaero.lost = true;
