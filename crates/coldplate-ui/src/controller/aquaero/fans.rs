@@ -95,9 +95,7 @@ fn controllers(
         let control = if code == CONTROLLER_NONE {
             Control::None
         } else {
-            snapshot
-                .control_for(code)
-                .unwrap_or(Control::Unknown(code))
+            snapshot.control_for(code).unwrap_or(Control::Unknown(code))
         };
         if let Control::Pid { source, .. }
         | Control::Curve { source, .. }

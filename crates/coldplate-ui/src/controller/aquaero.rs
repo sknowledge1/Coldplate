@@ -24,7 +24,7 @@ mod software;
 mod start;
 use crate::{App, AquaeroRow, AquaeroSetup, DeviceView, OtherDevice, SensorFeed};
 
-use controllers::{control_info, controller_name, controls, entry, preset_name, stored_controllers};
+use controllers::{control_info, controller_name, controls, entry, stored_controllers};
 use fans::{fan_rows, output_row};
 use page::{Answer, Page, Undo};
 

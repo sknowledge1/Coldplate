@@ -301,16 +301,20 @@ mod tests {
     fn quick_changes_go_out_together_and_show_at_once() {
         let mut page = page();
         let now = Instant::now();
-        page.change(&[(setting("preset1.power"), 4000)], now).unwrap();
+        page.change(&[(setting("preset1.power"), 4000)], now)
+            .unwrap();
         let later = now + Duration::from_millis(400);
-        page.change(&[(setting("fan1.source"), 0x5C)], later).unwrap();
-        page.change(&[(setting("preset1.power"), 5100)], later).unwrap();
+        page.change(&[(setting("fan1.source"), 0x5C)], later)
+            .unwrap();
+        page.change(&[(setting("preset1.power"), 5100)], later)
+            .unwrap();
         assert_eq!(page.due(now), Some(later + GATHER));
         assert_eq!(page.shown().controllers.as_ref().unwrap().presets[0], 5100);
         let changes = vec![("fan1.source".into(), 0x5C), ("preset1.power".into(), 5100)];
         assert_eq!(sent(page.send(2)), (1, changes));
 
-        page.change(&[(setting("preset2.power"), 6100)], later).unwrap();
+        page.change(&[(setting("preset2.power"), 6100)], later)
+            .unwrap();
         let first = first();
         let done = first
             .with_changes(
@@ -329,7 +333,10 @@ mod tests {
         let bank = page.shown().controllers.as_ref().unwrap();
         assert_eq!(bank.presets[..2], [5100, 6100]);
         assert!(page.busy() && !page.applied);
-        assert_eq!(sent(page.send(3)), (2, vec![("preset2.power".into(), 6100)]));
+        assert_eq!(
+            sent(page.send(3)),
+            (2, vec![("preset2.power".into(), 6100)])
+        );
     }
 
     #[test]
@@ -347,11 +354,18 @@ mod tests {
     fn an_impossible_value_changes_nothing_and_keeps_what_waits() {
         let mut page = page();
         let now = Instant::now();
-        page.change(&[(setting("preset1.power"), 5100)], now).unwrap();
+        page.change(&[(setting("preset1.power"), 5100)], now)
+            .unwrap();
         let before = page.settings().cloned();
         for wrong in [
-            [(setting("preset1.power"), 10_001), (setting("preset2.power"), 1)],
-            [(setting("fan1.minimum-power"), 9000), (setting("fan1.maximum-power"), 8000)],
+            [
+                (setting("preset1.power"), 10_001),
+                (setting("preset2.power"), 1),
+            ],
+            [
+                (setting("fan1.minimum-power"), 9000),
+                (setting("fan1.maximum-power"), 8000),
+            ],
         ] {
             assert!(page.change(&wrong, now).is_err());
             assert_eq!(page.settings().cloned(), before);
@@ -363,15 +377,18 @@ mod tests {
     fn a_refused_change_is_not_sent_again_and_says_what_else_was_lost() {
         let mut page = page();
         let now = Instant::now();
-        page.change(&[(setting("preset1.power"), 5100)], now).unwrap();
+        page.change(&[(setting("preset1.power"), 5100)], now)
+            .unwrap();
         page.send(2).unwrap();
         assert_eq!(refusal(page.answered(2, Err("No.".into()))), "No.");
         assert!(!page.busy() && page.send(3).is_none());
 
         let mut page = super::tests::page();
-        page.change(&[(setting("preset1.power"), 5100)], now).unwrap();
+        page.change(&[(setting("preset1.power"), 5100)], now)
+            .unwrap();
         page.send(2).unwrap();
-        page.change(&[(setting("preset2.power"), 5100)], now).unwrap();
+        page.change(&[(setting("preset2.power"), 5100)], now)
+            .unwrap();
         assert_eq!(
             refusal(page.answered(2, Err("No.".into()))),
             "No. The next change you prepared was not sent."
@@ -390,16 +407,24 @@ mod tests {
                 .unwrap()
         };
         page.reading = Some(2);
-        page.change(&[(setting("preset1.power"), 5100)], now).unwrap();
+        page.change(&[(setting("preset1.power"), 5100)], now)
+            .unwrap();
         assert!(page.due(now).is_none() && page.send(3).is_none());
         let theirs = elsewhere("preset2.power", 7000);
         page.renewed(2, answer(&theirs, None, 6000)).unwrap();
-        assert_eq!(page.shown().controllers.as_ref().unwrap().presets[..2], [5100, 7000]);
-        assert_eq!(sent(page.send(3)), (2, vec![("preset1.power".into(), 5100)]));
+        assert_eq!(
+            page.shown().controllers.as_ref().unwrap().presets[..2],
+            [5100, 7000]
+        );
+        assert_eq!(
+            sent(page.send(3)),
+            (2, vec![("preset1.power".into(), 5100)])
+        );
 
         let mut page = super::tests::page();
         page.reading = Some(2);
-        page.change(&[(setting("preset2.power"), 5100)], now).unwrap();
+        page.change(&[(setting("preset2.power"), 5100)], now)
+            .unwrap();
         assert!(page.renewed(2, answer(&theirs, None, 6000)).is_err());
         assert_eq!(page.settings(), Some(&theirs));
         assert!(!page.busy());
@@ -427,13 +452,15 @@ mod tests {
                 &[(setting("preset1.power"), 5100)],
             )
             .unwrap();
-        page.change(&[(setting("preset1.power"), 5100)], now).unwrap();
+        page.change(&[(setting("preset1.power"), 5100)], now)
+            .unwrap();
         page.send(2).unwrap();
         assert!(!page.can_undo());
         page.answered(2, Ok(answer(&done, Some(&first), 6000)));
         assert!(page.applied && page.can_undo());
 
-        page.change(&[(setting("preset2.power"), 100)], now).unwrap();
+        page.change(&[(setting("preset2.power"), 100)], now)
+            .unwrap();
         assert!(matches!(page.undo(now), Undo::TakenBack));
         assert_eq!(page.settings(), Some(&done));
         assert!(!page.busy());
@@ -473,8 +500,15 @@ mod tests {
         for (name, value) in [("preset1.power", 5100), ("fan4.control", 2)] {
             page.change(&[(setting(name), value)], now).unwrap();
         }
-        for (name, value) in [("fan1.control", 2), ("fan1.fuse-current", 900), ("relay.source", 0x40)] {
-            assert!(page.change(&[(setting(name), value)], now).is_err(), "{name}");
+        for (name, value) in [
+            ("fan1.control", 2),
+            ("fan1.fuse-current", 900),
+            ("relay.source", 0x40),
+        ] {
+            assert!(
+                page.change(&[(setting(name), value)], now).is_err(),
+                "{name}"
+            );
         }
     }
 }

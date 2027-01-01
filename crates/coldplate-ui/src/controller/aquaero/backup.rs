@@ -230,7 +230,10 @@ impl Controller {
     }
 
     pub fn aquaero_file_session(&self) -> Option<FileSession> {
-        Some((self.aquaero.session, self.selected_aquaero_setting()?.kind()?))
+        Some((
+            self.aquaero.session,
+            self.selected_aquaero_setting()?.kind()?,
+        ))
     }
 
     pub fn aquaero_backup(&self) -> Option<(FileSession, Result<Vec<u8>, String>)> {

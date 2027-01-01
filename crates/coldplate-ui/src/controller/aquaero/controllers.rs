@@ -376,12 +376,7 @@ pub(super) fn stored_controllers(
             }
         })
         .collect::<Vec<_>>();
-    let software = software::rows(
-        snapshot,
-        bank,
-        editable,
-        names,
-    );
+    let software = software::rows(snapshot, bank, editable, names);
     let aquabus = bank
         .aquabus
         .iter()

@@ -2510,10 +2510,19 @@ impl Device {
         if let Some(stored) = &self.aquaero_setup.shown.controllers {
             made_up.software_sensors[1] = stored.software[1].fallback;
         }
-        fed.show(0, &self.aquaero_setup.shown, &mut made_up.software_sensors, time);
+        fed.show(
+            0,
+            &self.aquaero_setup.shown,
+            &mut made_up.software_sensors,
+            time,
+        );
         self.aquaero_temperatures = made_up.sources();
         self.aquaero_setup.feel(self.aquaero_temperatures);
-        for (fan, output) in made_up.fans.iter_mut().zip(self.aquaero_setup.shown.outputs) {
+        for (fan, output) in made_up
+            .fans
+            .iter_mut()
+            .zip(self.aquaero_setup.shown.outputs)
+        {
             use coldplate_ipc::aquaero::Control;
             if let Some(fan) = fan {
                 let scaled = |demand: i32| {
