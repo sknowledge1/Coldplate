@@ -78,7 +78,7 @@ component OutputSettings inherits VerticalLayout {
     }
     if root.assignable: Label {
         color: Theme.text-dim;
-        text: @tr("A controller is listed only while its sensor has a reading.");
+        text: @tr("A controller whose sensor has no reading is not listed.");
     }
 }
 

@@ -62,10 +62,6 @@ component StoredCurve inherits VerticalLayout {
         color: Theme.text-dim;
         text: @tr("Only sensors with a reading are listed. To use one of Coldplate’s virtual sensors, first choose it for a software sensor under Software sensors.");
     }
-    if root.curve.source-note != "": Label {
-        color: Theme.text-dim;
-        text: root.curve.source-note;
-    }
     HorizontalLayout {
         spacing: 24px;
         alignment: start;
@@ -85,7 +81,6 @@ component StoredCurve inherits VerticalLayout {
             text: root.curve.outputs == "—" ? @tr("No fan assigned") : @tr("Drives {}", root.curve.outputs);
         }
     }
-    if root.curve.start-note != "": Warning { text: root.curve.start-note; }
     if root.curve.points.length == 16: CurveChart {
         curve: root.curve;
         selected-point: root.movable ? root.selected : 0;
@@ -128,6 +123,11 @@ component StoredCurve inherits VerticalLayout {
                 limit: { value: root.curve.powers[root.selected - 1], low: 0, high: 10000 };
             }
         }
+    }
+    if root.curve.start-note != "": Warning { text: root.curve.start-note; }
+    if root.curve.source-note != "": Label {
+        color: Theme.text-dim;
+        text: root.curve.source-note;
     }
     if root.editable && root.curve.outputs == "—": Label {
         color: Theme.text-dim;

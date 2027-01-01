@@ -92,11 +92,7 @@ fn controllers(
         if !setting.accepts(model, value) {
             continue;
         }
-        let control = if code == CONTROLLER_NONE {
-            Control::None
-        } else {
-            snapshot.control_for(code).unwrap_or(Control::Unknown(code))
-        };
+        let control = snapshot.controller(code);
         if let Control::Pid { source, .. }
         | Control::Curve { source, .. }
         | Control::TwoPoint { source, .. } = control

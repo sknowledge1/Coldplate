@@ -19,7 +19,7 @@ See [the tests](../../TESTED.md).
 [Protocol](aquaero-protocol.md). Tried on firmware 2104: software sensors, by one report curve points.
 
 - **Any output can drive a pump, and changes are written without a question**, also one that stops it. DC can
-  stop a PWM fan or pump. **Restore Previous** takes back all changes since the last save.
+  stop a PWM fan or pump. **Restore Previous** takes back unsent changes first.
 - If another program changed the same setting, yours is not sent.
 - A preset, PID target or curve can drive four local fans and aquabus slots 5 to 12. Coldplate cannot tell
   what a slot drives, or see aquabus pumps and other uses of a sensor.

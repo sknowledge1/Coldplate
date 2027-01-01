@@ -147,7 +147,7 @@ export component OtherDevicePage inherits Rectangle {
     property <bool> xt-fan: root.device.xt && App.other-view == DeviceView.fans && App.xt-setup.manual && !App.xt-setup.review && !App.xt-setup.saving && App.xt-setup.draft != App.xt-setup.power;
     property <bool> narrow: root.width < 900px + 2 * Theme.page-margin;
     property <bool> aquaero-draft: root.aquaero-pages && AquaeroDraft.changed && App.aquaero-setup.ready;
-    property <bool> aquaero-bar: root.device.aquaero && root.showing && App.aquaero-setup.ready && App.other-view != DeviceView.names;
+    property <bool> aquaero-bar: root.device.aquaero && root.showing && App.aquaero-setup.ready && (App.other-view != DeviceView.names || App.aquaero-setup.problem != "");
     property <bool> unsaved: App.service-connected && (root.aquaero-draft || (root.pending != "" && !Review.open) || root.d5-pump || root.d5-fan || root.d5-light || root.d5-page || root.d5-names || root.aquaero4-names || root.xt-fan);
     property <bool> kept: root.device.quadro ? App.other-view == DeviceView.fans && !App.naming : !root.d5-names && (root.d5-pump || root.d5-fan);
     property <length> bar: 44px;

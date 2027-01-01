@@ -48,9 +48,8 @@ struct Backup {
 pub(super) struct Offer {
     kind: AquaeroFile,
     setting: Setting,
-    source: u16,
+    file: Settings,
     before: u16,
-    after: u16,
 }
 
 impl Offer {
@@ -59,10 +58,14 @@ impl Offer {
         let (title, value): (_, &dyn Fn(u16) -> String) = match self.kind {
             AquaeroFile::Preset(preset) => (trf("Preset {0} power", &[&preset]), &percent),
             AquaeroFile::Target(pid) => (trf("PID {0} target", &[&pid]), &|value: u16| {
-                degrees(self.source, value.cast_signed(), fahrenheit)
+                degrees(
+                    self.file.source.unwrap_or_default(),
+                    value.cast_signed(),
+                    fahrenheit,
+                )
             }),
         };
-        [title, value(self.before), value(self.after)]
+        [title, value(self.before), value(self.file.hundredths)]
     }
 }
 
@@ -340,18 +343,34 @@ impl Controller {
         self.aquaero.offered = Some(Offer {
             kind,
             setting: setting.parse().map_err(|e| format!("{e}"))?,
-            source: file.source.unwrap_or_default(),
             before: target.hundredths,
-            after: file.hundredths,
+            file,
         });
         Ok(())
     }
 
+    /// Takes back the value from a file if the page no longer shows what it was compared with.
+    pub(super) fn check_aquaero_offer(&mut self) {
+        let Some(offer) = self.aquaero.offered.take() else {
+            return;
+        };
+        let current = self.current_aquaero_setting(offer.kind);
+        if current.is_some_and(|current| {
+            current.hundredths == offer.before
+                && offer.file.check_target(offer.kind, &current).is_ok()
+        }) {
+            self.aquaero.offered = Some(offer);
+        } else if self.aquaero.problem.is_empty() {
+            self.aquaero.problem = tr("The settings changed. Open the file again.");
+        }
+    }
+
     pub(in crate::controller) fn accept_aquaero_file(&mut self, accepted: bool) {
+        self.check_aquaero_offer();
         match self.aquaero.offered.take().filter(|_| accepted) {
             Some(offer) => {
                 // Shown on the page if it is refused.
-                let _ = self.change_aquaero(&[(offer.setting, i32::from(offer.after))]);
+                let _ = self.change_aquaero(&[(offer.setting, i32::from(offer.file.hundredths))]);
             }
             None => self.show_aquaero(),
         }

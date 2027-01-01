@@ -118,9 +118,12 @@ export component ControllerRow inherits Rectangle {
     }
     touch := TouchArea {
         mouse-cursor: pointer;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down { keys.focus(); }
+        }
         clicked => { root.choose(); }
     }
-    KeyFocus {
+    keys := KeyFocus {
         activate => { root.choose(); }
     }
 }
@@ -329,9 +332,12 @@ export component CurveCard inherits Rectangle {
         }
     }
     touch := TouchArea {
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down { keys.focus(); }
+        }
         clicked => { root.choose(); }
     }
-    KeyFocus {
+    keys := KeyFocus {
         activate => { root.choose(); }
     }
 }

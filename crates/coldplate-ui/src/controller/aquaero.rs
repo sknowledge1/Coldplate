@@ -248,7 +248,7 @@ impl Controller {
         }
     }
 
-    pub(super) fn clear_aquaero(&mut self) {
+    fn clear_aquaero(&mut self) {
         self.aquaero.pause.stop();
         self.aquaero.session = self.aquaero.session.wrapping_add(1);
         self.aquaero.pending_file = None;
@@ -270,7 +270,7 @@ impl Controller {
     }
 
     /// Sends what waits on the page and keeps the page until everything is answered.
-    fn leave_aquaero(&mut self) {
+    pub(super) fn leave_aquaero(&mut self) {
         self.settle_aquaero();
         if self.aquaero.again {
             self.send_aquaero();
@@ -400,6 +400,7 @@ impl Controller {
             Undo::TakenBack => {}
             Undo::Send => page.hurried = true,
         }
+        self.aquaero.offered = None;
         self.aquaero.problem.clear();
         self.wait_aquaero();
         self.show_aquaero();
@@ -659,6 +660,7 @@ impl Controller {
 
     fn after_aquaero_answer(&mut self) {
         self.wait_aquaero();
+        self.check_aquaero_offer();
         if self.aquaero.page.is_some()
             && let Some(file) = self.aquaero.pending_file.take()
             && let Err(message) = self.preview_aquaero_file(file)

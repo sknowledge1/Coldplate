@@ -1,8 +1,41 @@
 use coldplate_ipc::i18n::tr;
-use slint::{ComponentHandle, Model};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use super::{Controller, fan_rows, fans, output_row, stored_controllers};
 use crate::{App, AquaeroBank, AquaeroSetup};
+
+/// Puts `new` into the rows already on the page. New rows would lose the focus and a click.
+fn keep<T: Clone + 'static>(old: &ModelRc<T>, new: &mut ModelRc<T>) {
+    let Some(rows) = old.as_any().downcast_ref::<VecModel<T>>() else {
+        return;
+    };
+    if rows.row_count() != new.row_count() {
+        return;
+    }
+    for (i, row) in new.iter().enumerate() {
+        rows.set_row_data(i, row);
+    }
+    *new = old.clone();
+}
+
+fn keep_rows(old: &AquaeroSetup, new: &mut AquaeroSetup) {
+    let mut curves: Vec<_> = new.curves.iter().collect();
+    for (old, new) in old.curves.iter().zip(&mut curves) {
+        keep(&old.points, &mut new.points);
+    }
+    new.curves = curves.as_slice().into();
+    keep(&old.curves, &mut new.curves);
+    keep(&old.in_use, &mut new.in_use);
+    for (old, new) in [
+        (&old.targets, &mut new.targets),
+        (&old.two_point, &mut new.two_point),
+        (&old.presets, &mut new.presets),
+        (&old.software, &mut new.software),
+        (&old.aquabus, &mut new.aquabus),
+    ] {
+        keep(&old.rows, &mut new.rows);
+    }
+}
 
 /// The number of the first controller that drives a fan.
 fn first_used(bank: &AquaeroBank) -> i32 {
@@ -52,7 +85,8 @@ impl Controller {
             .map(|offer| offer.lines(fahrenheit))
             .unwrap_or_default()
             .map(Into::into);
-        let stored = stored_controllers(snapshot, editable, fahrenheit, names);
+        let mut stored = stored_controllers(snapshot, editable, fahrenheit, names);
+        keep_rows(&app.get_aquaero_setup(), &mut stored);
         if app.get_aquaero_preset() == 0 {
             app.set_aquaero_preset(first_used(&stored.presets));
         }
