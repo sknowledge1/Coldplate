@@ -5,10 +5,11 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use coldplate_ipc::access::{self, Refused};
-use zbus::blocking::fdo::DBusProxy;
-use zbus::blocking::{Connection, Proxy};
+use zbus::block_on;
+use zbus::fdo::DBusProxy;
 use zbus::proxy::MethodFlags;
-use zbus::zvariant::{OwnedObjectPath, OwnedValue};
+use zbus::{Connection, Proxy};
+use zbus::{OwnedObjectPath, OwnedVariant};
 
 const NAME: &str = "org.fedoraproject.FirewallD1";
 const PATH: &str = "/org/fedoraproject/FirewallD1";
@@ -60,36 +61,47 @@ pub fn lets_in(ports: &[Vec<String>], port: u16) -> bool {
     })
 }
 
-fn zone(connection: &Connection) -> zbus::Result<Option<String>> {
-    if !DBusProxy::new(connection)?.name_has_owner(NAME.try_into()?)? {
+async fn zone(connection: &Connection) -> zbus::Result<Option<String>> {
+    if !DBusProxy::new(connection)
+        .await?
+        .name_has_owner(NAME.try_into()?)
+        .await?
+    {
         return Ok(None);
     }
-    let zones = Proxy::new(connection, NAME, PATH, ZONES)?;
+    let zones = Proxy::new(connection, NAME, PATH, ZONES).await?;
     let interface = fs::read_to_string(ROUTES)
         .ok()
         .and_then(|routes| way_out(&routes));
     let mut zone = match interface {
-        Some(interface) => zones.call::<_, _, String>("getZoneOfInterface", &(interface,))?,
+        Some(interface) => {
+            zones
+                .call::<_, _, String>("getZoneOfInterface", &(interface,))
+                .await?
+        }
         None => String::new(),
     };
     if zone.is_empty() {
-        zone = Proxy::new(connection, NAME, PATH, NAME)?.call("getDefaultZone", &())?;
+        zone = Proxy::new(connection, NAME, PATH, NAME)
+            .await?
+            .call("getDefaultZone", &())
+            .await?;
     }
     Ok(Some(zone))
 }
 
-fn zone_state(port: u16) -> zbus::Result<Option<Firewall>> {
-    let connection = Connection::system()?;
-    let Some(zone) = zone(&connection)? else {
+async fn zone_state(port: u16) -> zbus::Result<Option<Firewall>> {
+    let connection = Connection::system().await?;
+    let Some(zone) = zone(&connection).await? else {
         return Ok(None);
     };
-    let zones = Proxy::new(&connection, NAME, PATH, ZONES)?;
-    let mut settings: HashMap<String, OwnedValue> =
-        zones.call("getZoneSettings2", &(zone.as_str(),))?;
+    let zones = Proxy::new(&connection, NAME, PATH, ZONES).await?;
+    let mut settings: HashMap<String, OwnedVariant> =
+        zones.call("getZoneSettings2", &(zone.as_str(),)).await?;
     let target = settings
         .remove("target")
         .and_then(|target| String::try_from(target).ok());
-    let ports: Vec<Vec<String>> = zones.call("getPorts", &(zone.as_str(),))?;
+    let ports: Vec<Vec<String>> = zones.call("getPorts", &(zone.as_str(),)).await?;
     let open = target.as_deref() == Some("ACCEPT") || lets_in(&ports, port);
     Ok(Some(if open {
         Firewall::Open
@@ -107,7 +119,7 @@ fn ufw_on() -> bool {
 }
 
 pub fn look(port: u16) -> Firewall {
-    match zone_state(port) {
+    match block_on(zone_state(port)) {
         Ok(Some(found)) => found,
         Ok(None) | Err(_) if ufw_on() => {
             if UFW_OPENED.load(Ordering::Relaxed) == u32::from(port) {
@@ -137,28 +149,27 @@ fn added(outcome: zbus::Result<()>) -> Result<(), Refused> {
 }
 
 fn open_zone(zone: &str, port: u16) -> Result<(), Refused> {
-    let asking = MethodFlags::AllowInteractiveAuth.into();
+    let asking = MethodFlags::ALLOW_INTERACTIVE_AUTH;
     let port = port.to_string();
-    let kept = || -> zbus::Result<()> {
-        let connection = Connection::system()?;
-        let config = Proxy::new(&connection, NAME, CONFIG_PATH, CONFIG)?;
-        let path: OwnedObjectPath = config.call("getZoneByName", &(zone,))?;
-        let kept = Proxy::new(&connection, NAME, path, CONFIG_ZONE)?;
-        kept.call_with_flags::<_, _, ()>("addPort", asking, &(port.as_str(), "tcp"))?;
+    let kept = async {
+        let connection = Connection::system().await?;
+        let config = Proxy::new(&connection, NAME, CONFIG_PATH, CONFIG).await?;
+        let path: OwnedObjectPath = config.call("getZoneByName", &(zone,)).await?;
+        let kept = Proxy::new(&connection, NAME, path, CONFIG_ZONE).await?;
+        kept.call_with_flags::<_, _, ()>("addPort", asking, &(port.as_str(), "tcp"))
+            .await?;
         Ok(())
     };
-    added(kept())?;
-    let now = || -> zbus::Result<()> {
-        let connection = Connection::system()?;
-        let zones = Proxy::new(&connection, NAME, PATH, ZONES)?;
-        zones.call_with_flags::<_, _, String>(
-            "addPort",
-            asking,
-            &(zone, port.as_str(), "tcp", 0i32),
-        )?;
+    added(block_on(kept))?;
+    let now = async {
+        let connection = Connection::system().await?;
+        let zones = Proxy::new(&connection, NAME, PATH, ZONES).await?;
+        zones
+            .call_with_flags::<_, _, String>("addPort", asking, &(zone, port.as_str(), "tcp", 0i32))
+            .await?;
         Ok(())
     };
-    added(now())
+    added(block_on(now))
 }
 
 fn open_ufw(port: u16) -> Result<(), Refused> {

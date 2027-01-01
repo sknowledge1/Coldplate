@@ -12,9 +12,10 @@ use coldplate_ipc::package::Kind;
 use coldplate_ipc::telemetry::{Due, HOST, enabled};
 use coldplate_proto::devices::{self, USB_VENDOR_ID};
 use serde::Serialize;
-use zbus::blocking::{Proxy, connection::Builder};
+use zbus::OwnedVariant;
+use zbus::block_on;
 use zbus::proxy::MethodFlags;
-use zbus::zvariant::OwnedValue;
+use zbus::{Connection, Proxy};
 
 pub const THREAD: &str = "telemetry";
 const UNKNOWN: &str = "unknown";
@@ -297,16 +298,23 @@ fn mate_version(xml: &str) -> String {
 }
 
 fn read_property((name, path, interface, key): (&str, &str, &str, &str)) -> Option<String> {
-    let connection = Builder::session()
-        .ok()?
-        .method_timeout(Duration::from_secs(2))
-        .build()
-        .ok()?;
-    let properties = Proxy::new(&connection, name, path, "org.freedesktop.DBus.Properties").ok()?;
-    let value: OwnedValue = properties
-        .call_with_flags("Get", MethodFlags::NoAutoStart.into(), &(interface, key))
-        .ok()??;
-    String::try_from(value).ok()
+    // call_with_flags waits for the raw reply without the connection's method
+    // timeout. Bound the whole lookup, including the session bus handshake.
+    let read = async {
+        let connection = Connection::session().await.ok()?;
+        let properties = Proxy::new(&connection, name, path, "org.freedesktop.DBus.Properties")
+            .await
+            .ok()?;
+        let value: OwnedVariant = properties
+            .call_with_flags("Get", MethodFlags::NO_AUTO_START, &(interface, key))
+            .await
+            .ok()??;
+        String::try_from(value).ok()
+    };
+    block_on(futures_lite::future::or(read, async {
+        async_io::Timer::after(Duration::from_secs(2)).await;
+        None
+    }))
 }
 
 #[cfg(test)]
