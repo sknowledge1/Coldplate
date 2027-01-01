@@ -364,6 +364,23 @@ fn a_fan_alone_on_its_controller_names_the_sensor_as_the_reason() {
 }
 
 #[test]
+fn a_fan_on_a_controller_without_a_source_can_be_changed() {
+    let mut bench = Aquaero::new(0);
+    for at in [0x59C, 0x61C] {
+        bench.report[at..at + 2].fill(0xFF);
+    }
+    bench.sources = [None; SOURCE_COUNT];
+    for change in [target(800), second_point(700)] {
+        let answer = bench.ask(&change);
+        assert_eq!(
+            (&answer["ok"], &answer["error"]),
+            (&json!(true), &json!(null))
+        );
+    }
+    assert_eq!(bench.writes, 2);
+}
+
+#[test]
 fn a_controller_of_several_fans_is_changed_for_all_of_them() {
     let pid = aquaero::CONTROLLER_PID;
     for (fans, keys) in [

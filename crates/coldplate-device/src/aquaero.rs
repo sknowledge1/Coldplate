@@ -3,12 +3,12 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use coldplate_i18n::tr;
+use coldplate_i18n::{tr, trf};
 use coldplate_proto::aquaero::{
-    self, AQUABUS_FAN_COUNT, CONTROLLER_CURVE, CONTROLLER_PID, CONTROLLER_PRESET,
-    CONTROLLER_TWO_POINT, Group, OUTPUT_COUNT, OutputMode, Readings, SETTINGS_REPORT_ID,
-    SETTINGS_REPORT_LEN, STATUS_REPORT_ID, Settings, SettingsError, Status, USB_INTERFACE,
-    USB_PRODUCT_ID, USB_VENDOR_ID,
+    self, AQUABUS_FAN_COUNT, COMMAND_REPORT_LEN, CONTROLLER_CURVE, CONTROLLER_PID,
+    CONTROLLER_PRESET, CONTROLLER_TWO_POINT, Controls, Group, Model, NO_SOURCE, OUTPUT_COUNT,
+    OutputMode, PROFILE_COUNT, Readings, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_REPORT_ID,
+    Settings, SettingsError, Status, USB_INTERFACE, USB_PRODUCT_ID, USB_VENDOR_ID,
 };
 use coldplate_proto::versions::FIRST_RUNNING;
 
@@ -170,6 +170,79 @@ impl Aquaero {
         self.hid.hold().map_err(|e| e.to_string())?;
         change_fan(self, status, before, change, backup, check)
     }
+
+    /// `inputs` are the temperature sources that need a reading through the write.
+    pub fn change_settings(
+        &mut self,
+        status: Status,
+        before: &Settings,
+        after: &Settings,
+        inputs: &[usize],
+        backup: impl FnOnce(&Settings) -> Result<(), String>,
+        check: impl Fn(Option<usize>, bool) -> Result<(), String>,
+    ) -> Result<Settings, String> {
+        self.hid.hold().map_err(|e| e.to_string())?;
+        writable(status, before)?;
+        write(self, status, before, after, inputs, backup, check)
+    }
+
+    pub fn save(
+        &mut self,
+        status: Status,
+        written: &Settings,
+        check: impl Fn() -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.hid.hold().map_err(|e| e.to_string())?;
+        save(self, status, written, check)
+    }
+
+    /// Keeps the settings now in use as this profile, counted from 1.
+    pub fn save_profile(
+        &mut self,
+        status: Status,
+        shown: &Settings,
+        profile: u8,
+        check: impl Fn() -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.hid.hold().map_err(|e| e.to_string())?;
+        save_profile(self, status, shown, profile, check)
+    }
+
+    /// Save the settings in use first. `ready` hears whether `last` is over, which runs right
+    /// before the command. Returns whether the profile was active before.
+    pub fn load_profile(
+        &mut self,
+        status: Status,
+        shown: &Settings,
+        profile: u8,
+        ready: impl Fn(bool) -> Result<(), String>,
+        last: impl FnOnce() -> Result<(), String>,
+    ) -> Result<bool, String> {
+        self.hid.hold().map_err(|e| e.to_string())?;
+        load_profile(self, status, shown, profile, ready, last)
+    }
+
+    /// Waits until the aquaero shows the profile it was told to load, and reads its settings.
+    pub fn loaded_profile(
+        &mut self,
+        status: Status,
+        profile: u8,
+        active: bool,
+        check: impl Fn() -> Result<(), String>,
+    ) -> Result<(Settings, Readings), String> {
+        loaded_profile(self, status, profile, active, check)
+    }
+
+    /// Sets the clock to a UTC time, in seconds since 1970.
+    pub fn set_clock(
+        &mut self,
+        status: Status,
+        now: impl Fn() -> u64,
+        check: impl Fn() -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.hid.hold().map_err(|e| e.to_string())?;
+        set_clock(self, status, now, check)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -267,11 +340,19 @@ pub fn change_unconfirmed() -> String {
     tr("The aquaero change is unconfirmed. Check cooling and read the settings again.")
 }
 
+/// How many statuses, one a second, may pass before a loaded profile shows.
+const PROFILE_STATUSES: usize = 10;
+
 trait FanPort {
     fn fresh_status(&mut self, expected: Status) -> Result<Readings, Error>;
     fn settings_once(&mut self) -> Result<Settings, Error>;
     fn send_once(&mut self, report: &[u8], check: impl FnMut() -> io::Result<()>)
     -> io::Result<()>;
+    fn command_once(
+        &mut self,
+        command: [u8; COMMAND_REPORT_LEN],
+        check: impl FnMut() -> io::Result<()>,
+    ) -> io::Result<()>;
 }
 
 impl FanPort for Aquaero {
@@ -308,6 +389,163 @@ impl FanPort for Aquaero {
     ) -> io::Result<()> {
         self.hid.set_feature_report_once(report, check)
     }
+
+    fn command_once(
+        &mut self,
+        command: [u8; COMMAND_REPORT_LEN],
+        check: impl FnMut() -> io::Result<()>,
+    ) -> io::Result<()> {
+        self.hid.write_checked_output_report(&command, check)
+    }
+}
+
+pub fn settings_changed() -> String {
+    tr("The aquaero or its settings changed. Read the settings again.")
+}
+
+fn save(
+    port: &mut impl FanPort,
+    status: Status,
+    written: &Settings,
+    check: impl Fn() -> Result<(), String>,
+) -> Result<(), String> {
+    unchanged(port, status, written, &check)?;
+    command(port, aquaero::SAVE_SETTINGS, &check).map_err(|e| e.to_string())
+}
+
+/// Returns the reading that came with the comparison.
+fn unchanged(
+    port: &mut impl FanPort,
+    status: Status,
+    shown: &Settings,
+    check: &impl Fn() -> Result<(), String>,
+) -> Result<Readings, String> {
+    check()?;
+    let readings = port.fresh_status(status).map_err(|e| e.to_string())?;
+    if readings.status != status || port.settings_once().map_err(|e| e.to_string())? != *shown {
+        return Err(settings_changed());
+    }
+    Ok(readings)
+}
+
+fn command(
+    port: &mut impl FanPort,
+    command: [u8; COMMAND_REPORT_LEN],
+    check: &impl Fn() -> Result<(), String>,
+) -> io::Result<()> {
+    port.command_once(command, || {
+        check().map_err(|message| io::Error::other(hidraw::Unsent(message)))
+    })
+}
+
+fn only_a_6(status: Status) -> Result<(), String> {
+    if status.writable_model().map_err(|e| e.to_string())? == Model::Aquaero6 {
+        Ok(())
+    } else {
+        Err(tr("Coldplate can do this only on an aquaero 6."))
+    }
+}
+
+/// Whether Coldplate can use this profile, counted from 1, of this aquaero.
+pub fn check_profile(status: Status, profile: u8) -> Result<(), String> {
+    only_a_6(status)?;
+    if (1..=PROFILE_COUNT).contains(&profile) {
+        Ok(())
+    } else {
+        Err(tr("The aquaero has no profile with this number."))
+    }
+}
+
+fn save_profile(
+    port: &mut impl FanPort,
+    status: Status,
+    shown: &Settings,
+    profile: u8,
+    check: impl Fn() -> Result<(), String>,
+) -> Result<(), String> {
+    check_profile(status, profile)?;
+    unchanged(port, status, shown, &check)?;
+    command(port, aquaero::save_profile(profile), &check).map_err(|e| e.to_string())
+}
+
+fn load_profile(
+    port: &mut impl FanPort,
+    status: Status,
+    shown: &Settings,
+    profile: u8,
+    ready: impl Fn(bool) -> Result<(), String>,
+    last: impl FnOnce() -> Result<(), String>,
+) -> Result<bool, String> {
+    check_profile(status, profile)?;
+    let before = unchanged(port, status, shown, &|| ready(false))?;
+    ready(false)?;
+    last()?;
+    command(port, aquaero::load_profile(profile), &|| ready(true)).map_err(|e| {
+        if hidraw::sent_nothing(&e) {
+            e.to_string()
+        } else {
+            unconfirmed(e)
+        }
+    })?;
+    Ok(before.profile == profile - 1)
+}
+
+fn unconfirmed(reason: impl std::fmt::Display) -> String {
+    // i18n: {0} is the reason
+    trf(
+        "The aquaero was told to load the profile, but it is not known whether it did. Check cooling and read the settings again. {0}",
+        &[&reason],
+    )
+}
+
+fn loaded_profile(
+    port: &mut impl FanPort,
+    status: Status,
+    profile: u8,
+    active: bool,
+    check: impl Fn() -> Result<(), String>,
+) -> Result<(Settings, Readings), String> {
+    // The status comes once a second. If this profile was active before, its number tells nothing,
+    // so the second status after the command counts.
+    let known = usize::from(active);
+    for turn in 0..PROFILE_STATUSES {
+        let readings = port.fresh_status(status).map_err(unconfirmed)?;
+        if readings.status != status {
+            return Err(unconfirmed(settings_changed()));
+        }
+        if readings.profile == profile - 1 && turn >= known {
+            let settings = port.settings_once().map_err(unconfirmed)?;
+            check().map_err(unconfirmed)?;
+            return Ok((settings, readings));
+        }
+    }
+    Err(unconfirmed(tr("It still shows another profile.")))
+}
+
+fn set_clock(
+    port: &mut impl FanPort,
+    status: Status,
+    now: impl Fn() -> u64,
+    check: impl Fn() -> Result<(), String>,
+) -> Result<(), String> {
+    only_a_6(status)?;
+    check()?;
+    let readings = port.fresh_status(status).map_err(|e| e.to_string())?;
+    if readings.status != status {
+        return Err(settings_changed());
+    }
+    let clock = aquaero::set_clock(now())
+        .ok_or_else(|| tr("This computer's clock is wrong, so the aquaero's was not set."))?;
+    command(port, clock, &check).map_err(|e| e.to_string())
+}
+
+fn writable(status: Status, before: &Settings) -> Result<(Model, Controls), String> {
+    let model = status.writable_model().map_err(|e| e.to_string())?;
+    let controls = before
+        .controls()
+        .filter(|_| status.firmware >= FIRST_RUNNING)
+        .ok_or_else(|| tr("Coldplate cannot write these aquaero settings."))?;
+    Ok((model, controls))
 }
 
 fn change_fan(
@@ -318,13 +556,7 @@ fn change_fan(
     backup: impl FnOnce(&Settings) -> Result<(), String>,
     check: impl Fn(Option<usize>, bool) -> Result<(), String>,
 ) -> Result<Settings, String> {
-    let model = status.writable_model().map_err(|e| e.to_string())?;
-    let Some(controls) = before
-        .controls()
-        .filter(|_| status.firmware >= FIRST_RUNNING)
-    else {
-        return Err(tr("Coldplate cannot write these aquaero settings."));
-    };
+    let (model, controls) = writable(status, before)?;
     let after = match change {
         FanChange::Mode { index, mode } => {
             if !model.can_pwm(index) {
@@ -430,7 +662,7 @@ fn change_fan(
             fallback,
             timeout,
         } => before
-            .with_software_sensor(index, fallback, timeout)
+            .with_software_sensor(model, index, fallback, timeout)
             .map_err(|e| e.to_string())?,
         FanChange::Start {
             outputs,
@@ -490,26 +722,53 @@ fn change_fan(
         | FanChange::SharedPreset { .. }
         | FanChange::Software { .. } => None,
     };
+    let input = input.filter(|&source| source != usize::from(NO_SOURCE));
+    write(
+        port,
+        status,
+        before,
+        &after,
+        input.as_slice(),
+        backup,
+        check,
+    )
+}
+
+fn write(
+    port: &mut impl FanPort,
+    status: Status,
+    before: &Settings,
+    after: &Settings,
+    inputs: &[usize],
+    backup: impl FnOnce(&Settings) -> Result<(), String>,
+    check: impl Fn(Option<usize>, bool) -> Result<(), String>,
+) -> Result<Settings, String> {
     let mut preflight = || {
         check(None, false)?;
         let readings = port.fresh_status(status).map_err(|e| e.to_string())?;
         if readings.status != status || port.settings_once().map_err(|e| e.to_string())? != *before
         {
-            return Err(tr(
-                "The aquaero or its settings changed. Read the settings again.",
-            ));
+            return Err(settings_changed());
         }
-        if input.is_some_and(|i| readings.sources().get(i).copied().flatten().is_none()) {
+        let sources = readings.sources();
+        if inputs
+            .iter()
+            .any(|&i| sources.get(i).copied().flatten().is_none())
+        {
             return Err(SettingsError::TargetMissing.to_string());
         }
         check(None, false)
     };
     preflight()?;
-    backup(&after)?;
+    backup(after)?;
     preflight()?;
     let unconfirmed = |reason: String| format!("{} {reason}", change_unconfirmed());
     port.send_once(after.as_report(), || {
-        check(input, false).map_err(|message| io::Error::other(hidraw::Unsent(message)))
+        let checked = match inputs {
+            [] => check(None, false),
+            inputs => inputs.iter().try_for_each(|&i| check(Some(i), false)),
+        };
+        checked.map_err(|message| io::Error::other(hidraw::Unsent(message)))
     })
     .map_err(|e| {
         if hidraw::sent_nothing(&e) {
@@ -521,7 +780,7 @@ fn change_fan(
     let stored = port
         .settings_once()
         .map_err(|e| unconfirmed(e.to_string()))?;
-    if stored != after {
+    if stored != *after {
         return Err(unconfirmed(tr(
             "The settings read back differ from the write.",
         )));
