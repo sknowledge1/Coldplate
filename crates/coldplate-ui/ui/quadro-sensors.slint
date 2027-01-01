@@ -367,7 +367,7 @@ export component Sensors inherits VerticalLayout {
             if root.ready && root.selected == 4: Flow { enabled: root.editable; }
             if root.selected >= 5 && App.can-feed-quadro && App.quadro-feed.sensor > 0: SoftwareSensor {
                 number: root.selected - 4;
-                enabled: App.setup-review == "" && !App.saving-setup;
+                enabled: true;
                 ready: root.ready;
             }
             if root.selected >= 5 && !App.can-feed-quadro: Label {

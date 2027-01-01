@@ -1156,13 +1156,12 @@ impl Controller {
         );
         connect!(c, app, on_edit_quadro_address, |this, address| this
             .edit_quadro_address(address));
-        connect!(c, app, on_apply_quadro_address, |this, review| this
-            .apply_setup(false, Some(review)));
         connect!(c, app, on_open_setup_copy, |this| this.open_setup_copy());
         connect!(c, app, on_restore_setup, |this, undo| this
             .restore_setup(undo));
-        connect!(c, app, on_apply_setup, |this, allow_low| this
-            .apply_setup(allow_low, None));
+        connect!(c, app, on_apply_setup, |this| this.apply_setup());
+        connect!(c, app, on_restore_setup_copy, |this| this
+            .restore_setup_copy());
         app.on_setup_chart(quadro::plot);
         app.on_nearest_setup_point(quadro::nearest);
         app.on_setup_point_with(quadro::point_with);
@@ -1462,7 +1461,7 @@ impl Controller {
             window.global::<App>().set_can_name_flow(false);
             window.global::<App>().set_can_check_volume(false);
         }
-        if let Some(message) = self.quadro.disconnected() {
+        if let Some(message) = self.quadro.disconnected(self.typed_name()) {
             self.problem(&message);
         }
         self.clear_quadro();
@@ -1684,7 +1683,7 @@ impl Controller {
             } => {
                 self.volume_answer(&serial, query, result);
             }
-            Event::QuadroWritten { serial, query, .. } => self.quadro_written(&serial, query),
+            Event::QuadroWritten { query, more, .. } => self.quadro_written(query, more),
             Event::SettingsWritten { serial, query } => {
                 self.farbwerk_written(&serial, query);
                 self.flow_written(&serial, query);

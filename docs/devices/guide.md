@@ -149,8 +149,8 @@ old state could hold the relay.
 
 [Protocol](quadro-protocol.md).
 
-- **Any output can drive a pump.** Check followers, fallback power, limits and calibration. After changing the
-  source of a curve or target, read which outputs could stop or run below 20 %.
+- **Any output can drive a pump, and changes are written without a question**, also one that stops it. Check
+  followers, fallback power, limits and calibration. **Restore Previous** takes back all changes since the last save.
 - **Automatic Setup** replaces all 16 curve points and the startup temperature. A higher one may delay a restart.
   Check the last point after rounding.
 - Presets are spread between minimum and maximum: with 20–100 %, 50 % gives 60 %. 0 % gives 0 %, or 20 % with
@@ -165,7 +165,7 @@ old state could hold the relay.
 ## RGBpx
 
 - Which effect wins on shared LEDs is unknown. A copy starts on the same LEDs as the original.
-- On QUADRO, save one slot at a time. On high flow NEXT, save removals before duplicating.
+- On high flow NEXT, save removals before duplicating.
 - Left and Right move an effect one LED, with Shift they change its length.
 - On QUADRO, farbwerk 360 and D5 NEXT an effect Coldplate cannot edit shows the OCTO's name for its code. What its
   other settings do there is unverified.

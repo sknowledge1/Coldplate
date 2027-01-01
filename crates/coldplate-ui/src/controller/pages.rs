@@ -2482,10 +2482,7 @@ impl Controller {
             return;
         };
         let app = window.global::<crate::App>();
-        if !app.get_service_connected()
-            || app.get_saving_setup()
-            || !app.get_setup_review().is_empty()
-        {
+        if !app.get_service_connected() || app.get_offering_setup() {
             return;
         }
         let Some(starter) = self

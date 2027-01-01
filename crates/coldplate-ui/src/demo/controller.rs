@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use crate::firmware::{Gains, TargetController, on_curve};
 use coldplate_ipc::{Request, hex, i18n::tr};
 use coldplate_proto::checksum::seal_report;
@@ -196,6 +198,9 @@ pub(super) struct Quadro {
     names: Names,
     names_read: Option<u32>,
     undo: Option<(Settings, Settings)>,
+    pub saves_at: Option<Instant>,
+    /// The settings before the first change of this save.
+    first: Option<Settings>,
     undo_names: Option<(Names, Names)>,
     targets: [TargetController; Fan::COUNT],
     running: [bool; Fan::COUNT],
@@ -212,6 +217,8 @@ impl Quadro {
             names: initial_names(index),
             names_read: None,
             undo: None,
+            saves_at: None,
+            first: None,
             undo_names: None,
             targets: Default::default(),
             running: [true; Fan::COUNT],
@@ -241,7 +248,6 @@ impl Quadro {
                     "Read the QUADRO settings again before applying a change.",
                 ));
             }
-            self.names_read = None;
             let kept = self
                 .undo
                 .as_ref()
@@ -256,7 +262,16 @@ impl Quadro {
             )?;
             let after = Settings::from_report(after.as_report()).map_err(|e| e.to_string())?;
             let before = std::mem::replace(&mut self.saved, after.clone());
-            self.undo = Some((before, after));
+            let saved = self.saves_at.take().is_none_or(|due| Instant::now() >= due);
+            let first = self.first.take().filter(|_| !saved);
+            let first = first.unwrap_or_else(|| before.clone());
+            let back = if first == after {
+                before
+            } else {
+                first.clone()
+            };
+            self.undo = Some((back, after));
+            self.first = Some(first);
         }
         self.read = Some(query);
         Ok(hex::encode(self.saved.as_report()))
@@ -267,7 +282,6 @@ impl Quadro {
             if self.names_read.take() != Some(*read) {
                 return Err(tr("Read the QUADRO names again before applying a change."));
             }
-            self.read = None;
             let after = coldplate_ipc::quadro::renamed(&self.names, changes)?;
             let after = Names::from_report(after.as_report()).map_err(|e| e.to_string())?;
             let before = std::mem::replace(&mut self.names, after.clone());
