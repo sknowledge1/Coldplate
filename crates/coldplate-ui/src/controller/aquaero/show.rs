@@ -58,6 +58,7 @@ impl Controller {
             });
             self.show_aquaero_alarms(&app);
             self.show_aquaero_alarm_list(&app);
+            self.show_aquaero_timers(&app);
             self.show_aquaero_sources(&app);
             return;
         };
@@ -118,6 +119,7 @@ impl Controller {
         });
         self.show_aquaero_alarms(&app);
         self.show_aquaero_alarm_list(&app);
+        self.show_aquaero_timers(&app);
         self.show_aquaero_sources(&app);
     }
 }

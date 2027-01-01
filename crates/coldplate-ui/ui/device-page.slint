@@ -116,7 +116,7 @@ export component OtherDevicePage inherits Rectangle {
     property <bool> shield: root.device.leakshield && App.other-view == DeviceView.sensors && App.service-connected && App.leak-readings.ready;
     property <bool> controllers: root.device.aquaero && App.other-view == DeviceView.controllers;
     property <bool> aquaero-pages: root.device.aquaero && App.service-connected && root.readable && root.device.reading == ""
-        && (root.controllers || App.other-view == DeviceView.fans || App.other-view == DeviceView.outputs || App.other-view == DeviceView.alarm-actions || App.other-view == DeviceView.alarms);
+        && (root.controllers || App.other-view == DeviceView.fans || App.other-view == DeviceView.outputs || App.other-view == DeviceView.alarm-actions || App.other-view == DeviceView.alarms || App.other-view == DeviceView.timer);
     property <bool> showing: App.service-connected && root.readable && root.device.reading == "" && (root.aquaero-pages || (App.other-view == DeviceView.fans ? App.other-fans.length > 0 : App.other-readings.length > 0));
     property <string> silence: !App.service-connected ? @tr("Waiting for the Coldplate service.")
         : root.device.reading != "" ? root.device.reading

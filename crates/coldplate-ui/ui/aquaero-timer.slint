@@ -1,0 +1,136 @@
+import { AquaeroActions } from "aquaero-actions.slint";
+import { EmptyHint, TitleAdd } from "automation/parts.slint";
+import { Label } from "aquaero-parts.slint";
+import { Icons } from "icons.slint";
+import { PageArea } from "side-panel.slint";
+import { App, AquaeroTimer, AquaeroTimers } from "state.slint";
+import { Theme } from "theme.slint";
+import { ClockField } from "time-field.slint";
+import { IconButton, Panel, Toggle } from "widgets.slint";
+
+component Day inherits Toggle {
+    in property <AquaeroTimer> timer;
+    in property <int> bit;
+    property <int> weight: Math.pow(2, root.bit);
+    on: Math.mod(Math.floor(root.timer.days / root.weight), 2) == 1;
+    toggled(on) => {
+        App.set-aquaero(root.timer.days-name, root.timer.days + (on ? root.weight : -root.weight));
+    }
+}
+
+component TimerCard inherits Rectangle {
+    in property <AquaeroTimer> timer;
+    in property <AquaeroTimers> page;
+    in property <bool> narrow;
+    in property <PageArea> area;
+    callback removed-by-keys();
+    // i18n: one of the 16 timers of an aquaero
+    property <string> name: @tr("Timer {}", root.timer.number);
+    height: card.preferred-height;
+    card := Panel {
+        title: root.name;
+        GridLayout {
+            spacing: 15px;
+            HorizontalLayout {
+                row: 0;
+                col: 0;
+                alignment: start;
+                spacing: 20px;
+                VerticalLayout {
+                    alignment: start;
+                    spacing: 4px;
+                    Label { text: @tr("Time"); }
+                    ClockField {
+                        label: "\{root.name}: \{@tr("Time")}";
+                        enabled: App.aquaero-setup.editable;
+                        scope: root.timer.number;
+                        seconds: root.timer.time;
+                        value: root.timer.clock;
+                        edited(text) => { App.set-aquaero-clock(root.timer.number, text); }
+                    }
+                }
+                Rectangle {
+                    width: 250px;
+                    height: 104px;
+                    accessible-role: groupbox;
+                    accessible-label: root.name;
+                    // The first bit is Sunday, but the week starts on Monday here.
+                    for day[index] in [@tr("Monday"), @tr("Tuesday"), @tr("Wednesday"), @tr("Thursday"), @tr("Friday"), @tr("Saturday"), @tr("Sunday")]: Day {
+                        x: index < 4 ? 0px : 130px;
+                        y: Math.mod(index, 4) * 28px;
+                        text: day;
+                        enabled: App.aquaero-setup.editable;
+                        timer: root.timer;
+                        bit: Math.mod(index + 1, 7);
+                    }
+                }
+            }
+            VerticalLayout {
+                row: root.narrow ? 1 : 0;
+                col: root.narrow ? 0 : 1;
+                alignment: start;
+                AquaeroActions {
+                    title: @tr("Action");
+                    of: root.name;
+                    actions: root.timer.actions;
+                    choices: root.page.choices;
+                    enabled: App.aquaero-setup.editable;
+                    page: root.area;
+                    add(code) => { App.set-aquaero(root.timer.action-name, code); }
+                    remove => { App.set-aquaero(root.timer.action-name, 65535); }
+                }
+            }
+        }
+    }
+    close := IconButton {
+        x: parent.width - 31px;
+        y: 5px;
+        width: 20px;
+        height: 20px;
+        icon: Icons.close;
+        label: @tr("Remove {}", root.name);
+        enabled: App.aquaero-setup.editable;
+        takes-focus: true;
+        clicked => {
+            if close.keyboard { root.removed-by-keys(); }
+            App.remove-aquaero-timer(root.timer.number);
+        }
+    }
+}
+
+export component AquaeroTimerPage inherits VerticalLayout {
+    in property <AquaeroTimers> page;
+    in property <length> room;
+    in property <PageArea> area;
+    property <int> key-removals;
+    spacing: Theme.panel-gap;
+    if App.aquaero-setup.ready && root.page.choices.length == 0: Panel {
+        title: @tr("Timer");
+        Label { text: @tr("Coldplate cannot read these settings of this aquaero."); }
+    }
+    if root.page.choices.length > 0: HorizontalLayout {
+        alignment: end;
+        TitleAdd {
+            label: @tr("Add a Timer");
+            enabled: App.aquaero-setup.editable && root.page.timers.length < 16;
+            clicked => { App.add-aquaero-timer(); }
+            // The × that had the focus goes with its timer.
+            property <int> key-removals: root.key-removals;
+            changed key-removals => { self.show-focus(); }
+        }
+    }
+    if root.page.choices.length > 0 && root.page.timers.length == 0: EmptyHint {
+        text: App.aquaero-setup.editable
+            ? @tr("No timer is set.\nPress + at the top right to add one: it runs its action at the chosen time on the chosen days.")
+            : @tr("No timer is set.");
+    }
+    // By number, so that a change keeps the rows and with them typing and focus.
+    for index in root.page.timers.length: TimerCard {
+        timer: root.page.timers[index];
+        page: root.page;
+        narrow: root.room < 760px;
+        area: root.area;
+        removed-by-keys => { root.key-removals += 1; }
+    }
+    if root.page.choices.length > 0: Label { text: @tr("What a real aquaero does when a timer is due was not tested."); }
+}

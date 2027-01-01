@@ -107,7 +107,7 @@ fn device_pages(product: u16) -> &'static [(crate::DeviceView, &'static str)] {
             (DeviceView::Missing, INFORMATION_PAGES),
             (DeviceView::AlarmActions, ALARM_ACTIONS),
             (DeviceView::Alarms, ALARM_CONFIGURATION),
-            (DeviceView::Missing, TIMER),
+            (DeviceView::Timer, TIMER),
             (DeviceView::Missing, DATA_LOG),
             (DeviceView::Missing, AQUABUS),
             (DeviceView::Names, NAMES),

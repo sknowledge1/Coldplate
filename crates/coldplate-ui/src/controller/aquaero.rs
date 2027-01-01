@@ -23,6 +23,7 @@ pub(super) mod own_names;
 mod show;
 mod software;
 mod start;
+mod timers;
 use crate::{App, AquaeroRow, AquaeroSetup, DeviceView, OtherDevice, SensorFeed};
 
 use controllers::{control_info, controller_name, controls, entry, stored_controllers};
@@ -42,6 +43,8 @@ pub(super) struct State {
     view: Option<DeviceView>,
     /// The alarms on the page in their order, also one that is off by now.
     alarms: std::cell::RefCell<Vec<alarm_list::Place>>,
+    /// The timers in the same way.
+    timers: std::cell::RefCell<Vec<u8>>,
     /// Pages nobody looks at any more whose last changes are not answered.
     left: Vec<Page>,
     pause: slint::Timer,
@@ -267,6 +270,7 @@ impl Controller {
         self.aquaero.feed_draft = None;
         // Sending what waited may have listed them again.
         self.aquaero.alarms.borrow_mut().clear();
+        self.aquaero.timers.borrow_mut().clear();
         if self.aquaero.selected.take().is_some()
             && let Some(window) = self.window.upgrade()
         {
@@ -310,6 +314,7 @@ impl Controller {
                             | DeviceView::Names
                             | DeviceView::AlarmActions
                             | DeviceView::Alarms
+                            | DeviceView::Timer
                     )
             })
             .and_then(|d| {
@@ -336,6 +341,8 @@ impl Controller {
             self.aquaero.view = view;
             self.aquaero.alarms.borrow_mut().clear();
             self.show_aquaero_alarm_list(app);
+            self.aquaero.timers.borrow_mut().clear();
+            self.show_aquaero_timers(app);
         }
         if current != self.aquaero.selected {
             self.leave_aquaero();

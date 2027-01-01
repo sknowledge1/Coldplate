@@ -181,3 +181,19 @@ export struct AquaeroAlarmPage {
     fans: [string],
     fan-numbers: [int],
 }
+
+export struct AquaeroTimer {
+    number: int,
+    // Bit 0 is Sunday.
+    days: int,
+    days-name: string,
+    time: int,
+    clock: string,
+    action-name: string,
+    actions: [AquaeroAction],
+}
+
+export struct AquaeroTimers {
+    timers: [AquaeroTimer],
+    choices: [AquaeroAction],
+}
