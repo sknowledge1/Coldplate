@@ -121,6 +121,22 @@ enum Request {
         query: u32,
         changes: Vec<SettingChange>,
     },
+    SaveAquaeroProfile {
+        serial: String,
+        read: u32,
+        query: u32,
+        profile: u8,
+    },
+    LoadAquaeroProfile {
+        serial: String,
+        read: u32,
+        query: u32,
+        profile: u8,
+    },
+    SetAquaeroClock {
+        serial: String,
+        query: u32,
+    },
 }
 
 enum Event {

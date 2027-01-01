@@ -2,19 +2,19 @@ use std::hash::{BuildHasher as _, RandomState};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, UNIX_EPOCH};
 
-use coldplate_device::aquaero::{Aquaero, FanChange, settings_changed};
+use coldplate_device::aquaero::{Aquaero, FanChange, check_profile, settings_changed};
 use coldplate_device::hidraw;
 use coldplate_ipc::aquaero::{Snapshot, check_status};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{AquaeroStatus, Event, Request, SettingChange, hex};
 use coldplate_proto::aquaero::{
-    Readings, SETTINGS_REPORT_LEN, SOURCE_COUNT, Settings, SettingsError, Status, USB_VENDOR_ID,
-    check_writable, described_length,
+    Readings, SETTINGS_REPORT_LEN, Settings, SettingsError, Status, USB_VENDOR_ID, check_writable,
+    described_length,
 };
 
-use super::saves::Unsaved;
+use super::saves::{Unsaved, save_then_load};
 use super::{Latest, Shown, Watch, changed, edits, identifiable, lock, open, selected};
 use crate::reviews::Operation;
 
@@ -27,9 +27,13 @@ pub(super) struct SettingsRead {
     wrote: bool,
 }
 
+/// What one request does, with the settings its window read.
 enum Write {
-    One(FanChange),
-    List(Vec<SettingChange>),
+    One(Settings, FanChange),
+    List(Settings, Vec<SettingChange>),
+    SaveProfile(Settings, u8),
+    LoadProfile(Settings, u8),
+    Clock,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -53,14 +57,14 @@ pub(super) fn check_connection(
     found: &hidraw::Found,
     latest: &Latest,
     connection: &Arc<RandomState>,
-) -> Result<[Option<i16>; SOURCE_COUNT], String> {
+) -> Result<Readings, String> {
     if !access.matches(found, remembered) {
         return Err(changed());
     }
     lock(latest)
         .as_ref()
         .filter(|r| r.fresh() && Arc::ptr_eq(connection, &r.connection))
-        .map(|r| r.readings.sources())
+        .map(|r| r.readings)
         .ok_or_else(changed)
 }
 
@@ -68,7 +72,7 @@ fn read_settings(
     device: &mut Aquaero,
     status: Status,
     check: impl Fn() -> Result<(), String>,
-) -> Result<(Settings, bool, [Option<i16>; SOURCE_COUNT]), String> {
+) -> Result<(Settings, bool, Readings), String> {
     let descriptor = device.report_descriptor().map_err(|e| e.to_string())?;
     let length = described_length(&descriptor);
     if length != Some(SETTINGS_REPORT_LEN) {
@@ -88,11 +92,40 @@ fn read_settings(
     check()?;
     let settings = device.read_settings().map_err(|e| e.to_string())?;
     check()?;
-    Ok((
-        settings,
-        check_writable(&descriptor).is_ok(),
-        live.sources(),
-    ))
+    Ok((settings, check_writable(&descriptor).is_ok(), live))
+}
+
+/// The step a change of these settings goes on with.
+fn step(unsaved: &Option<Unsaved>, before: &Settings) -> edits::Step {
+    unsaved
+        .as_ref()
+        .map(|unsaved| unsaved.step(before))
+        .unwrap_or_default()
+}
+
+fn keep_unsaved(
+    unsaved: &mut Option<Unsaved>,
+    stored: &Settings,
+    status: Status,
+    connection: &Arc<RandomState>,
+    step: edits::Step,
+) {
+    *unsaved = Some(Unsaved::new(
+        stored.clone(),
+        status,
+        Arc::clone(connection),
+        step,
+    ));
+}
+
+fn set_clock(
+    device: &mut Aquaero,
+    status: Status,
+    check: impl Fn() -> Result<(), String>,
+) -> Result<(), String> {
+    let now = || UNIX_EPOCH.elapsed().unwrap_or_default().as_secs();
+    #[expect(clippy::disallowed_methods, reason = "the clock set by its button")]
+    device.set_clock(status, now, check)
 }
 
 impl Watch {
@@ -187,19 +220,39 @@ impl Watch {
                 read,
                 query,
                 ..
+            }
+            | Request::SaveAquaeroProfile {
+                serial,
+                read,
+                query,
+                ..
+            }
+            | Request::LoadAquaeroProfile {
+                serial,
+                read,
+                query,
+                ..
             } => (serial, *query, Some(*read)),
+            Request::SetAquaeroClock { serial, query } => (serial, *query, None),
             _ => return Err(changed()),
         };
+        let clock = matches!(request, Request::SetAquaeroClock { .. });
+        let wrote = clock || reviewed.is_some();
         let (access, status) = if let Some(status) = shown.status(serial) {
             (Access::Primary, status)
         } else {
             let status = shown.monitor(serial).ok_or_else(changed)?;
-            if reviewed.is_some() {
+            if wrote {
                 return Err(self.read_only());
             }
             (Access::ReadOnly, status)
         };
         check_status(status)?;
+        if !self.settings.writing(serial)
+            && let Some(followed) = self.followed.get_mut(serial)
+        {
+            followed.notice_profile();
+        }
         let followed = self
             .followed
             .get(serial)
@@ -213,41 +266,54 @@ impl Watch {
         let found = followed.found.clone();
         let latest = Arc::clone(&followed.latest);
         let kept = followed.saver.kept.clone();
-        let Some(mut job) = self.settings.request(
-            client,
-            found,
-            query,
-            Operation::settings(reviewed.is_some()),
-            || tr("This aquaero is busy. Wait for it to finish and read it again."),
-        )?
+        let profile = followed.profile.and_then(|profile| profile.checked_add(1));
+        let switched = Arc::clone(&followed.switched);
+        let Some(mut job) =
+            self.settings
+                .request(client, found, query, Operation::settings(wrote), || {
+                    tr("This aquaero is busy. Wait for it to finish and read it again.")
+                })?
         else {
             return Ok(());
         };
+        if wrote && !connected.load(Ordering::Acquire) {
+            return Err(changed());
+        }
         let write = if let Some(reviewed) = reviewed {
-            if !connected.load(Ordering::Acquire) {
-                return Err(changed());
-            }
             let (_, old) = job
                 .review(reviewed)
                 .filter(|(_, old)| {
-                    old.shown.status == status.into() && Arc::ptr_eq(&old.connection, &connection)
+                    old.shown.status == status.into()
+                        && old.shown.profile == profile
+                        && Arc::ptr_eq(&old.connection, &connection)
                 })
                 .ok_or_else(changed)?;
-            let change = match request {
+            Some(match request {
                 Request::ApplyAquaeroSettings { changes, .. } => {
                     self.listed_changes.insert((client, query));
-                    Write::List(changes.clone())
+                    Write::List(old.settings, changes.clone())
                 }
-                request => Write::One(edits::checked(request, &old.shown)?),
-            };
-            Some((old.settings, change))
+                Request::SaveAquaeroProfile { profile, .. } => {
+                    Write::SaveProfile(old.settings, *profile)
+                }
+                Request::LoadAquaeroProfile { profile, .. } => {
+                    check_profile(status, *profile)?;
+                    Write::LoadProfile(old.settings, *profile)
+                }
+                request => {
+                    let change = edits::checked(request, &old.shown)?;
+                    Write::One(old.settings, change)
+                }
+            })
         } else {
-            None
+            clock.then_some(Write::Clock)
         };
+        if let Some(followed) = self.followed.get_mut(serial) {
+            followed.loading = matches!(write, Some(Write::LoadProfile(..)));
+        }
         let folder = edits::folder(folder, serial, status);
         let stop = Arc::clone(stop);
         let remembered = self.remembered.clone();
-        let wrote = write.is_some();
         job.spawn(move |found, writer| {
             let mut unsaved = wrote.then(|| kept.hold());
             let check =
@@ -256,68 +322,110 @@ impl Watch {
             let node = found.node.as_ref().ok_or_else(changed)?;
             let mut device = open(node, wrote)?;
             check()?;
-            let (settings, writable, sources) =
-                if let (Some((before, change)), Some(unsaved)) = (write, &mut unsaved) {
-                    let ready = |input: Option<usize>, sent| {
-                        let sources = check()?;
-                        if input.is_some_and(|i| sources.get(i).copied().flatten().is_none()) {
-                            return Err(SettingsError::TargetMissing.to_string());
-                        }
-                        if sent {
-                            return Ok(());
-                        }
-                        if writer.strong_count() == 0 || stop.load(Ordering::Relaxed) {
-                            return Err(changed());
-                        }
-                        if !connected.load(Ordering::Acquire) {
-                            return Err(crate::reviews::closed("aquaero"));
-                        }
-                        Ok(())
-                    };
-                    let step = unsaved
-                        .as_ref()
-                        .map(|unsaved| unsaved.step(&before))
-                        .unwrap_or_default();
-                    let written = match change {
-                        Write::One(change) => {
-                            edits::change(&mut device, status, &before, change, &folder, ready)
-                                .map(|stored| Some((stored, step.with(&before))))
-                        }
-                        Write::List(changes) => edits::change_list(
-                            &mut device,
-                            status,
-                            &before,
-                            &changes,
-                            &folder,
-                            step,
-                            ready,
-                        ),
-                    }?;
+            // The undo belongs to the profile that was active before.
+            if access == Access::Primary
+                && switched.load(Ordering::Acquire)
+                && edits::forget_changes(&folder).is_ok()
+            {
+                switched.store(false, Ordering::Release);
+            }
+            let ready = |input: Option<usize>, sent| {
+                let sources = check()?.sources();
+                if input.is_some_and(|i| sources.get(i).copied().flatten().is_none()) {
+                    return Err(SettingsError::TargetMissing.to_string());
+                }
+                if sent {
+                    return Ok(());
+                }
+                if writer.strong_count() == 0 || stop.load(Ordering::Relaxed) {
+                    return Err(changed());
+                }
+                if !connected.load(Ordering::Acquire) {
+                    return Err(crate::reviews::closed("aquaero"));
+                }
+                Ok(())
+            };
+            let read = |device: &mut Aquaero| read_settings(device, status, || check().map(|_| ()));
+            let (settings, writable, live) = match (write, &mut unsaved) {
+                (Some(Write::Clock), _) => {
+                    set_clock(&mut device, status, || ready(None, false))?;
+                    read(&mut device)?
+                }
+                (Some(Write::SaveProfile(before, profile)), _) => {
+                    #[expect(clippy::disallowed_methods, reason = "a profile saved by its button")]
+                    device.save_profile(status, &before, profile, || ready(None, false))?;
+                    (before, true, check()?)
+                }
+                (Some(Write::LoadProfile(before, profile)), held) => {
+                    let unsaved = held.as_deref_mut().ok_or_else(changed)?;
+                    ready(None, false)?;
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "a profile loaded by its button, after the save before it"
+                    )]
+                    let active = save_then_load(
+                        unsaved,
+                        &before,
+                        &mut device,
+                        |device| device.save(status, &before, || check().map(|_| ())),
+                        |device| {
+                            let ready = |last_over| ready(None, last_over);
+                            device.load_profile(status, &before, profile, ready, || {
+                                edits::forget_changes(&folder).map_err(|error| {
+                                    trf(
+                                        "Could not remove the undo of the settings before the profile, so it was not loaded. {0}",
+                                        &[&error],
+                                    )
+                                })
+                            })
+                        },
+                    )?;
+                    // Nothing is left to save, so sleep need not wait for the answer.
+                    *held = None;
+                    let (settings, live) = device
+                        .loaded_profile(status, profile, active, || check().map(|_| ()))?;
+                    (settings, true, live)
+                }
+                (Some(Write::One(before, change)), Some(unsaved)) => {
+                    let step = step(unsaved, &before);
+                    let stored =
+                        edits::change(&mut device, status, &before, change, &folder, ready)?;
+                    keep_unsaved(unsaved, &stored, status, &connection, step.with(&before));
+                    let live = check().map_err(|_| edits::uncertain())?;
+                    (stored, true, live)
+                }
+                (Some(Write::List(before, changes)), Some(unsaved)) => {
+                    let step = step(unsaved, &before);
+                    let written = edits::change_list(
+                        &mut device,
+                        status,
+                        &before,
+                        &changes,
+                        &folder,
+                        step,
+                        ready,
+                    )?;
                     if let Some((stored, step)) = written {
-                        **unsaved = Some(Unsaved::new(
-                            stored.clone(),
-                            status,
-                            Arc::clone(&connection),
-                            step,
-                        ));
-                        let sources = check().map_err(|_| edits::uncertain())?;
-                        (stored, true, sources)
+                        keep_unsaved(unsaved, &stored, status, &connection, step);
+                        let live = check().map_err(|_| edits::uncertain())?;
+                        (stored, true, live)
                     } else {
-                        let read = read_settings(&mut device, status, || check().map(|_| ()))?;
+                        let read = read(&mut device)?;
                         if read.0 != before {
                             return Err(settings_changed());
                         }
                         read
                     }
-                } else {
-                    read_settings(&mut device, status, || check().map(|_| ()))?
-                };
+                }
+                _ => read(&mut device)?,
+            };
             let mut snapshot = Snapshot::read(status.into(), &settings)?;
-            snapshot.set_sources(sources);
+            snapshot.set_sources(live.sources());
+            snapshot.profile = live.profile.checked_add(1);
             if access == Access::Primary {
                 snapshot.writable = writable;
                 snapshot.revision = Some(connection.hash_one(settings.as_report()));
-                if writable {
+                if writable && !switched.load(Ordering::Acquire) {
                     edits::previous(&folder, &settings, status, &mut snapshot);
                     snapshot.previous_report = edits::previous_settings(&folder, &settings, status)
                         .map(|before| hex::encode(before.as_report()));
