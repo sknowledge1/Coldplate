@@ -4,8 +4,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::time::Duration;
 
-use zbus::blocking::connection::Builder;
-use zbus::zvariant::{OwnedObjectPath, OwnedValue};
+use zbus::block_on;
+use zbus::connection::Builder;
+use zbus::{OwnedObjectPath, OwnedVariant};
 
 mod ata;
 
@@ -13,7 +14,7 @@ const SERVICE: &str = "org.freedesktop.UDisks2";
 const BLOCK: &str = "org.freedesktop.UDisks2.Block";
 const NVME: &str = "org.freedesktop.UDisks2.NVMe.Controller";
 const ATA: &str = "org.freedesktop.UDisks2.Drive.Ata";
-type Properties = HashMap<String, OwnedValue>;
+type Properties = HashMap<String, OwnedVariant>;
 type Objects = HashMap<OwnedObjectPath, HashMap<String, Properties>>;
 
 #[derive(Default)]
@@ -85,19 +86,20 @@ impl Report {
 
 /// The key is the kernel block name. Identical models can have very different wear.
 pub fn drives() -> zbus::Result<BTreeMap<String, Report>> {
-    let bus = Builder::system()?
-        .method_timeout(Duration::from_secs(3))
-        .build()?;
-    let objects: Objects = bus
-        .call_method(
-            Some(SERVICE),
-            "/org/freedesktop/UDisks2",
-            Some("org.freedesktop.DBus.ObjectManager"),
-            "GetManagedObjects",
-            &(),
-        )?
-        .body()
-        .deserialize()?;
+    let bus = block_on(
+        Builder::system()
+            .method_timeout(Duration::from_secs(3))
+            .build(),
+    )?;
+    let objects: Objects = block_on(bus.call_method(
+        Some(SERVICE),
+        "/org/freedesktop/UDisks2",
+        Some("org.freedesktop.DBus.ObjectManager"),
+        "GetManagedObjects",
+        &(),
+    ))?
+    .body()
+    .deserialize()?;
     let mut reports = BTreeMap::new();
     let mut seen = HashSet::new();
     // Sort namespaces as in host::drive_on. One report per physical controller.
@@ -165,18 +167,17 @@ pub fn drives() -> zbus::Result<BTreeMap<String, Report>> {
             report.updated = 0;
         }
         if report.updated != 0 {
-            let reply = bus
-                .call_method(
-                    Some(SERVICE),
-                    drive.as_str(),
-                    Some(interface),
-                    "SmartGetAttributes",
-                    &(HashMap::from([(
-                        "auth.no_user_interaction",
-                        zbus::zvariant::Value::from(true),
-                    )]),),
-                )
-                .ok();
+            let reply = block_on(bus.call_method(
+                Some(SERVICE),
+                drive.as_str(),
+                Some(interface),
+                "SmartGetAttributes",
+                &(HashMap::from([(
+                    "auth.no_user_interaction",
+                    zbus::Variant::from(true),
+                )]),),
+            ))
+            .ok();
             if interface == NVME {
                 report.nvme(
                     props,
