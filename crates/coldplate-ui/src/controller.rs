@@ -1400,6 +1400,7 @@ impl Controller {
             window.global::<App>().set_can_edit_aquaero_start(false);
             window.global::<App>().set_can_move_aquaero_fan(false);
             window.global::<App>().set_can_edit_aquaero_source(false);
+            window.global::<App>().set_can_remove_aquaero_source(false);
             window.global::<App>().set_can_name_aquaero(false);
             window.global::<App>().set_can_edit_aquaero_preset(false);
             window
@@ -1857,6 +1858,9 @@ impl Controller {
                     );
                     window.global::<App>().set_can_edit_aquaero_source(
                         protocol >= coldplate_ipc::AQUAERO_SOURCE_SINCE,
+                    );
+                    window.global::<App>().set_can_remove_aquaero_source(
+                        protocol >= coldplate_ipc::AQUAERO_CHANGES_SINCE,
                     );
                     window
                         .global::<App>()

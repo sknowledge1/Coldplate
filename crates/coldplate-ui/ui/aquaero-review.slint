@@ -16,7 +16,8 @@ export component ChangeReview inherits VerticalLayout {
     property <bool> target: !root.point && !root.start-review && !root.source-review && App.aquaero-setup.review-source != "";
     property <bool> move: App.aquaero-setup.review-move;
     property <bool> warmer: App.aquaero-setup.review-temperature;
-    property <bool> missing-input: root.shared && (root.target || root.point || root.start-review || (root.source-review && App.aquaero-setup.review-source != "")) && App.aquaero-live-input == "";
+    property <bool> sourceless: App.aquaero-setup.review-sourceless;
+    property <bool> missing-input: root.shared && !root.sourceless && (root.target || root.point || root.start-review || (root.source-review && App.aquaero-setup.review-source != "")) && App.aquaero-live-input == "";
     property <bool> idle: !root.shared && App.aquaero-setup.review-output == 0;
     property <[int]> fans: root.shared || root.idle ? App.aquaero-setup.review-fans : [App.aquaero-setup.review-output];
     property <[float]> shares: [0.12, 0.14, 0.16, 0.19, 0.22, 0.17];
@@ -55,7 +56,7 @@ export component ChangeReview inherits VerticalLayout {
         text: @tr("Below Start, the curve may hold this output. A lower value can reduce cooling there.");
     }
     if root.start-review: Warning { text: App.aquaero-setup.review-start; }
-    if App.aquaero-setup.review-source != "": Label {
+    if App.aquaero-setup.review-source != "" && !root.sourceless: Label {
         text: root.shared && !root.missing-input
             ? @tr("{0}, now {1}", App.aquaero-setup.review-source, App.aquaero-live-input)
             : App.aquaero-setup.review-source;

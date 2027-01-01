@@ -377,6 +377,26 @@ fn check_input(
     check_source(status, port, before, after, change, 3);
 }
 
+/// A change that ends at a controller without a source asks for no reading.
+fn check_no_source(
+    status: Status,
+    port: &mut StandIn,
+    before: &Settings,
+    after: &Settings,
+    change: FanChange,
+) {
+    port.writes.clear();
+    port.statuses = [readings(status.hardware); 2].into();
+    port.reads = [before.clone(), before.clone(), after.clone()].into();
+    let ready = |input: Option<usize>, _| {
+        assert_eq!(input, None);
+        Ok(())
+    };
+    let result = change_fan(port, status, before, change, |_| Ok(()), ready);
+    assert_eq!(result, Ok(after.clone()));
+    assert_eq!(port.writes, [after.as_report()]);
+}
+
 fn check_source(
     status: Status,
     port: &mut StandIn,
@@ -571,6 +591,12 @@ fn a_fan_moves_to_a_curve_or_pid_and_back_in_one_reviewed_report_each() {
             if used {
                 check_source(status, &mut port, &on_software, &on_virtual, there, 0x18);
                 check_source(status, &mut port, &on_virtual, &on_software, back, 0x12);
+                let mut without = on_software.as_report().to_vec();
+                without[curve..curve + 2].fill(0xFF);
+                let without = Settings::from_report(&without).unwrap();
+                let (gone, again) = (source(0x12, 0xFFFF), source(0xFFFF, 0x12));
+                check_no_source(status, &mut port, &on_software, &without, gone);
+                check_source(status, &mut port, &without, &on_software, again, 0x12);
             }
         }
         let removed = FanChange::Source {

@@ -4,7 +4,7 @@ use coldplate_ipc::aquaero::{
     parse_point_temperature, parse_preset,
 };
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_proto::aquaero::Model as Generation;
+use coldplate_proto::aquaero::{Model as Generation, NO_SOURCE};
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
 
 use super::{
@@ -154,9 +154,20 @@ fn editable(
         value,
         shared,
         editable: allowed.is_ok(),
-        note: allowed.err().unwrap_or_default().into(),
+        note: allowed.err().map_or(row.note, SharedString::from),
         ..row
     }
+}
+
+/// What to say about a controller that drives these outputs without a source.
+fn sourceless(snapshot: &Snapshot, source: u16, slots: &[u8]) -> SharedString {
+    if source != NO_SOURCE || slots.is_empty() {
+        return SharedString::default();
+    }
+    snapshot
+        .source_note(source, |_| String::new())
+        .unwrap_or_default()
+        .into()
 }
 
 fn shared_curve(snapshot: &Snapshot, curve: u16) -> bool {
@@ -364,7 +375,14 @@ pub(super) fn stored_controllers(
             );
             AquaeroCurve {
                 sources: if !read_only && app.get_can_edit_aquaero_source() {
-                    source::choices(snapshot, (i + 1) as u16, curve.source, fahrenheit, names)
+                    source::choices(
+                        snapshot,
+                        (i + 1) as u16,
+                        curve.source,
+                        app.get_can_remove_aquaero_source(),
+                        fahrenheit,
+                        names,
+                    )
                 } else {
                     AquaeroDestinations::default()
                 },
@@ -373,6 +391,7 @@ pub(super) fn stored_controllers(
                 start_position: start::position(curve, curve.start, high).unwrap_or(-1.0),
                 celsius: !uses_fahrenheit(curve.source, true),
                 source: source_label(curve.source, names).into(),
+                source_note: sourceless(snapshot, curve.source, &slots),
                 start: temperature(curve.source, curve.start).into(),
                 name: names
                     .own(&format!("curve{}", i + 1))
@@ -451,6 +470,7 @@ pub(super) fn stored_controllers(
                 names,
             );
             target.celsius = !uses_fahrenheit(t.source, true);
+            target.note = sourceless(snapshot, t.source, &slots);
             if read_only || target.unused || !app.get_can_edit_aquaero_target() {
                 return target;
             }
@@ -479,15 +499,18 @@ pub(super) fn stored_controllers(
                 snapshot,
                 |c| matches!(c, Control::TwoPoint {number, ..} if usize::from(number) == i + 1),
             );
-            entry(
-                names.reading(
-                    &format!("two-point{}", i + 1),
-                    trf("Two-point {0}", &[&(i + 1)]),
-                ),
-                &[source_label(source, names)],
-                &slots,
-                names,
-            )
+            AquaeroController {
+                note: sourceless(snapshot, source, &slots),
+                ..entry(
+                    names.reading(
+                        &format!("two-point{}", i + 1),
+                        trf("Two-point {0}", &[&(i + 1)]),
+                    ),
+                    &[source_label(source, names)],
+                    &slots,
+                    names,
+                )
+            }
         })
         .collect::<Vec<_>>();
     let presets = bank

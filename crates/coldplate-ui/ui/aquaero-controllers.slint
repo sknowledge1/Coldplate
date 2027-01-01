@@ -106,6 +106,10 @@ component StoredCurve inherits Draft {
         color: Theme.text-dim;
         text: root.curve.sources.problem;
     }
+    if root.curve.source-note != "": Label {
+        color: Theme.text-dim;
+        text: root.curve.source-note;
+    }
     HorizontalLayout {
         spacing: 24px;
         alignment: start;
