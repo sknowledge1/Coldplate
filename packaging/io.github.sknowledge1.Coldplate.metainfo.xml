@@ -211,53 +211,73 @@
     <release version="0.5.0" date="2026-12-06" type="development">
       <description>
         <p>The service reads an aquaero's own sensors and fans. It only reads, and this also works on firmware 2100 and later. The aquaero's page shows the readings, or says why there are none. The switch on the Service page turns this off.</p>
+        <p xml:lang="de">Der Dienst liest die eigenen Sensoren und Lüfter des aquaero aus. Er greift nur lesend darauf zu. Das funktioniert auch ab Firmware-Version 2100. Die Seite des aquaero zeigt die Messwerte oder erklärt, warum sie fehlen. Mit dem Schalter auf der Seite „Dienst“ lässt sich das Auslesen abschalten.</p>
         <p>The command line shows more of the aquaero, OCTO, QUADRO, D5 NEXT, farbwerk 360 and high flow NEXT. Probe names the Linux release that added each device's driver, and what its pwm files set. An OCTO restore now needs --unknown-bytes to write bytes that Coldplate does not know. aquaero set now takes only output keys.</p>
+        <p xml:lang="de">Die Befehlszeile zeigt mehr Informationen zu aquaero, OCTO, QUADRO, D5 NEXT, farbwerk 360 und high flow NEXT. Der Befehl probe nennt für jedes Gerät die Linux-Version, mit der sein Treiber hinzukam, und erklärt, was die pwm-Dateien einstellen. Beim Wiederherstellen des OCTO ist jetzt --unknown-bytes nötig, um Bytes zu schreiben, die Coldplate nicht kennt. aquaero set akzeptiert jetzt nur noch Schlüssel für Ausgänge.</p>
         <p>Copy and paste work in the Flatpak on KDE Plasma Wayland. Kernel temperatures below 0 °C now read correctly. A refused shutdown or restart is noted as an error. Sizes in bytes are labelled GiB and MiB.</p>
+        <p xml:lang="de">Kopieren und Einfügen funktionieren im Flatpak unter KDE Plasma mit Wayland. Temperaturen unter 0 °C werden jetzt korrekt vom Kernel ausgelesen. Wird das Herunterfahren oder der Neustart abgelehnt, wird dies als Fehler vermerkt. Größenangaben in Byte tragen die Einheiten GiB und MiB.</p>
       </description>
     </release>
     <release version="0.4.0" date="2026-12-05" type="development">
       <description>
         <p>Settings, profiles and logs move to a Coldplate folder in the documents folder at the first start. A version from before this change then starts without settings. The AppImage and the Flatpak share the folder where the Flatpak may reach it; Settings says when it may not.</p>
+        <p xml:lang="de">Beim ersten Start werden Einstellungen, Profile und Aufzeichnungen in den Ordner Coldplate im Dokumentenordner verschoben. Ältere Versionen starten danach ohne Einstellungen. AppImage und Flatpak nutzen den Ordner gemeinsam, sofern das Flatpak darauf zugreifen darf. Unter „Einstellungen“ steht, wenn der Zugriff fehlt.</p>
         <p>Coldplate can serve a web page for sensors, fans and profiles to a phone or another computer in the same network. It is off until switched on, on the new Remote page.</p>
+        <p xml:lang="de">Coldplate kann auf einem Telefon oder einem anderen Computer im selben Netzwerk eine Webseite für Sensoren, Lüfter und Profile bereitstellen. Die Webseite ist ausgeschaltet, bis Sie sie auf der neuen Seite „Fernzugriff“ einschalten.</p>
         <p>The window hides the desktop's title bar by default, and Design in the settings brings it back. Overview pages and blocks can be edited by keyboard, and texts can be selected and copied. Screen readers are not supported.</p>
+        <p xml:lang="de">Das Fenster blendet die Titelleiste der Arbeitsumgebung standardmäßig aus. Unter „Design“ in den Einstellungen lässt sie sich wieder einblenden. Übersichtsseiten und Blöcke lassen sich per Tastatur bearbeiten, Texte auswählen und kopieren. Bildschirmleseprogramme werden nicht unterstützt.</p>
         <p>The service listens to the OCTO before it sends anything and holds alerts after every start. The window asks before a change makes the signal output act at once. Virtual sensors can be imported from and exported for the Windows software.</p>
+        <p xml:lang="de">Der Dienst hört erst auf das OCTO, bevor er etwas sendet, und hält nach jedem Start Warnungen zurück. Das Fenster fragt nach, bevor eine Änderung den Signalausgang sofort schaltet. Virtuelle Sensoren lassen sich aus der Windows-Software importieren und für sie exportieren.</p>
       </description>
     </release>
     <release version="0.3.1" date="2026-12-02" type="development">
       <description>
         <p>The command line prints an aquaero's reports for a support request, with its serial number removed.</p>
+        <p xml:lang="de">Für eine Supportanfrage gibt die Befehlszeile die Reports eines aquaero ohne Seriennummer aus.</p>
         <p>The event log names the hotkey that was pressed and words the power actions plainly.</p>
+        <p xml:lang="de">Das Ereignisprotokoll nennt das gedrückte Tastenkürzel und beschreibt die Aktionen zur Stromversorgung in einfachen Worten.</p>
       </description>
     </release>
     <release version="0.3.0" date="2026-12-02" type="development">
       <description>
         <p>The AppImage checks the signature of an update before it installs it. Settings saved by a newer Coldplate are copied before an older one saves over them.</p>
+        <p xml:lang="de">Das AppImage prüft vor der Installation die Signatur der Aktualisierung. Bevor eine ältere Version Einstellungen überschreibt, die eine neuere Version gespeichert hat, wird eine Kopie angelegt.</p>
         <p>New icons in one style. Zooming keeps the window's size, and chart lines follow the edge of their area.</p>
+        <p xml:lang="de">Neue Symbole in einheitlichem Stil. Beim Zoomen bleibt die Fenstergröße gleich. Diagrammlinien folgen dem Rand des Diagrammbereichs.</p>
         <p>The command line knows more of the aquaero, QUADRO, D5 NEXT, high flow NEXT and LEAKSHIELD, not yet tested on real hardware.</p>
+        <p xml:lang="de">Die Befehlszeile kennt weitere Funktionen von aquaero, QUADRO, D5 NEXT, high flow NEXT und LEAKSHIELD. Diese wurden noch nicht an echter Hardware getestet.</p>
       </description>
     </release>
     <release version="0.2.0" date="2026-12-02" type="development">
       <description>
         <p>Coldplate follows the KDE guidelines: title case for buttons and headings, Noto Sans at the desktop's font size, zoom with Ctrl and plus or minus, KDE's keyboard shortcuts, colours from the Plasma colour scheme, and every control by keyboard and for screen readers.</p>
+        <p xml:lang="de">Coldplate folgt den KDE-Richtlinien. Englische Schaltflächen und Überschriften verwenden die Großschreibung für Titel. Die Schrift ist Noto Sans in der Größe der Arbeitsumgebung. Strg und Plus oder Minus ändern die Vergrößerung. Coldplate verwendet die Tastenkürzel von KDE und die Farben des Plasma-Farbschemas. Alle Bedienelemente sind per Tastatur und mit Bildschirmleseprogrammen zugänglich.</p>
         <p>The tray icon comes with the service and stays while the window is closed. In the Flatpak, start at login goes through the desktop's portal, and updates come from the software centre unless it is the GitHub bundle.</p>
+        <p xml:lang="de">Das Symbol im Systemabschnitt der Kontrollleiste gehört zum Dienst und bleibt beim Schließen des Fensters sichtbar. Im Flatpak erfolgt der Start bei der Anmeldung über das Portal der Arbeitsumgebung. Aktualisierungen kommen aus der Softwareverwaltung, außer beim Paket von GitHub.</p>
         <p>The command line reads and sets more Aqua Computer devices, not yet tested on real hardware.</p>
+        <p xml:lang="de">Die Befehlszeile liest weitere Geräte von Aqua Computer aus und ändert deren Einstellungen. Dies wurde noch nicht an echter Hardware getestet.</p>
       </description>
     </release>
     <release version="0.1.2" date="2026-12-01" type="development">
       <description>
         <p>The window is light when the desktop states no preference, unless its GTK theme is a dark one.</p>
+        <p xml:lang="de">Gibt die Arbeitsumgebung kein Erscheinungsbild vor, ist das Fenster hell, außer bei einem dunklen GTK-Design.</p>
         <p>The AppImage updates itself: it looks for a new version on GitHub, downloads it on a click, checks it and restarts into it once you say so. It also carries update information for AppImageUpdate.</p>
+        <p xml:lang="de">Das AppImage aktualisiert sich selbst. Es sucht auf GitHub nach einer neuen Version, lädt sie auf einen Klick herunter, prüft sie und startet nach Ihrer Zustimmung mit der neuen Version neu. Es enthält auch Informationen für AppImageUpdate.</p>
       </description>
     </release>
     <release version="0.1.1" date="2026-12-01" type="development">
       <description>
         <p>Aqua Computer devices that no Linux driver took are now listed, with the reason, instead of not being found. This is what happens to some aquaero units since Linux 7.3.5.</p>
+        <p xml:lang="de">Geräte von Aqua Computer, für die kein Linux-Treiber zuständig ist, erscheinen jetzt mit einer Begründung in der Liste. Bisher wurden sie nicht gefunden. Seit Linux 7.3.5 betrifft das einige Geräte vom Typ aquaero.</p>
         <p>The AppImage now starts on systems without libxkbcommon-x11 and similar libraries.</p>
+        <p xml:lang="de">Das AppImage startet jetzt auch auf Systemen ohne libxkbcommon-x11 und ähnliche Bibliotheken.</p>
       </description>
     </release>
     <release version="0.1.0" date="2026-11-28" type="development">
       <description>
         <p>First beta, for the OCTO with firmware 1021.</p>
+        <p xml:lang="de">Erste Betaversion für das OCTO mit Firmware-Version 1021.</p>
       </description>
     </release>
   </releases>
