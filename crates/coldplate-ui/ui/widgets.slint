@@ -29,6 +29,7 @@ export component KeyFocus inherits FocusScope {
     in property <bool> ends;
     in property <bool> plane;
     in property <bool> ring: true;
+    in property <bool> released;
     in property <bool> on-card;
     in property <length> ring-radius: 3px;
     in property <length> ring-gap: 2px;
@@ -56,6 +57,9 @@ export component KeyFocus inherits FocusScope {
         }
     }
     key-pressed(event) => {
+        if root.released {
+            return reject;
+        }
         if event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
             return reject;
         }
@@ -146,6 +150,19 @@ export component FieldExit inherits FocusScope {
     }
     changed asked => { self.due = self.asked; }
     changed due => { root.left(); }
+}
+
+/// The keys of a control that holds a value. A click elsewhere takes them away, and Tab goes on from here.
+export component ValueKeys inherits KeyFocus {
+    in property <bool> pointer-over;
+    property <int> pressed: Press.count;
+    released: exit.has-focus;
+    changed pressed => {
+        if self.has-focus && !root.pointer-over {
+            exit.focus();
+        }
+    }
+    exit := FieldExit { }
 }
 
 export component ListKeys inherits FocusScope {
@@ -1618,7 +1635,7 @@ export component TextField inherits Rectangle {
     in property <string> label;
     in property <int> scope;
     in property <bool> by-pointer;
-    out property <bool> pointer-elsewhere: input.has-focus && !ground.has-hover;
+    out property <bool> active: input.has-focus;
     callback edited(text: string);
     callback typed(text: string);
     callback left();
@@ -1949,13 +1966,6 @@ export component Slider inherits Rectangle {
         root.edited(Math.clamp(next, root.minimum, root.maximum));
     }
 
-    private property <int> pressed: Press.count;
-    changed pressed => {
-        if keys.has-focus && !touch.has-hover {
-            exit.focus();
-        }
-    }
-
     height: 20px;
     accessible-role: slider;
     accessible-label: root.label;
@@ -2054,7 +2064,18 @@ export component Slider inherits Rectangle {
             }
         }
 
-        keys := KeyFocus {
+        // A number typed in a field counts before the click that leaves it, and moves the handle.
+        exit := FieldExit {
+            left => {
+                if root.enabled {
+                    keys.focus();
+                    root.press(touch.pressed-x);
+                }
+            }
+        }
+
+        keys := ValueKeys {
+            pointer-over: touch.has-hover;
             enabled: root.enabled;
             arrows: true;
             ends: true;
@@ -2067,16 +2088,6 @@ export component Slider inherits Rectangle {
             }
             end(last) => {
                 root.edited(last ? root.maximum : root.minimum);
-            }
-        }
-
-        // A number typed in a field counts before the click that leaves it, and moves the handle.
-        exit := FieldExit {
-            left => {
-                if root.enabled {
-                    keys.focus();
-                    root.press(touch.pressed-x);
-                }
             }
         }
     }

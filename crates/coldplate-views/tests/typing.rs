@@ -1002,3 +1002,44 @@ fn a_click_elsewhere_takes_the_arrow_keys_from_the_number_used_before() {
     key(Key::End);
     check(&edits, &[("number", "100")]);
 }
+
+#[test]
+fn a_click_elsewhere_takes_the_arrow_keys_from_both_power_limits() {
+    let app = open();
+    app.window().set_size(LogicalSize::new(1600.0, 2400.0));
+    let octo = app.global::<Octo>();
+    let fan = FanConfig {
+        pump: true,
+        mode: 2,
+        min_power: 4000,
+        max_power: 10_000,
+        ..FanConfig::default()
+    };
+    let fans = Rc::new(VecModel::from(vec![fan]));
+    octo.set_connected(true);
+    octo.set_fans(ModelRc::from(Rc::clone(&fans)));
+    octo.set_fans_live(ModelRc::from([FanLive::default()].as_slice()));
+    let limits = Edits::default();
+    let seen = Rc::clone(&limits);
+    octo.on_set_power_range(move |_, low, high| {
+        seen.borrow_mut().push((low.to_string(), high.to_string()));
+    });
+    show(&app, Page::Fans);
+    let key = |key: Key| type_in(&app, &char::from(key).to_string());
+    let field = ElementHandle::find_by_accessible_label(&app, "Minimum power in %")
+        .find(|one| one.accessible_role() == Some(AccessibleRole::Spinbox))
+        .expect("the field");
+    let (corner, size) = (field.absolute_position(), field.size());
+    let field = LogicalPosition::new(corner.x + size.width / 3.0, corner.y + size.height / 2.0);
+
+    for (tabs, expected) in [(1, ("3900", "10000")), (2, ("4000", "9900"))] {
+        click(&app, field);
+        type_in(&app, &"\t".repeat(tabs));
+        key(Key::DownArrow);
+        check(&limits, &[expected]);
+        click(&app, at(&app, "This output drives a pump"));
+        key(Key::DownArrow);
+        key(Key::PageDown);
+        check(&limits, &[]);
+    }
+}
