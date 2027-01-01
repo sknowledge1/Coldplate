@@ -11,6 +11,7 @@ use slint::{ComponentHandle, Model, SharedString, VecModel};
 
 use super::{Awaiting, Controller};
 
+mod alarms;
 mod backup;
 mod controllers;
 mod fans;
@@ -300,6 +301,7 @@ impl Controller {
                             | DeviceView::Outputs
                             | DeviceView::Controllers
                             | DeviceView::Names
+                            | DeviceView::AlarmActions
                     )
             })
             .and_then(|d| {
@@ -340,6 +342,7 @@ impl Controller {
             }
         }
         self.show_aquaero_sources(app);
+        self.show_aquaero_alarm_state(app);
     }
 
     fn aquaero_source_value(&self, source: u16) -> Option<f64> {

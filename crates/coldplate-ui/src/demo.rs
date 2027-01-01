@@ -638,6 +638,7 @@ fn aquaero_readings(status: ReportStatus, drift: f32, noise: &mut Noise) -> Read
         relay: 0,
         power_outputs: [5882, 3200],
         profile: 0,
+        alarm: 0,
     };
     if status == AQUAERO_5_STATUS {
         readings.led_channels = [6400, 2500, 3421];
@@ -1583,6 +1584,7 @@ fn other_devices(
         aquaero_read_only: false,
         aquaero_source: String::new(),
         aquaero_profile: None,
+        aquaero_alarm: None,
         quadro_target: None,
         leak_feed: None,
         aquaero4: None,
@@ -1636,6 +1638,7 @@ fn other_devices(
     let mut primary = seen(product, AQUAERO_SERIAL, aquaero.text());
     if *aquaero == State::Reading {
         primary.aquaero = Some(AQUAERO_STATUS.into());
+        primary.aquaero_alarm = Some(0);
         primary.aquaero_source = Source::aquaero_usb(AQUAERO_SERIAL, "aquaero").prefix;
     }
     let mut devices = vec![linux(LINUX_DEVICES[0]), primary];

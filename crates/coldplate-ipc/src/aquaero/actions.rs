@@ -67,6 +67,7 @@ pub fn action_text(code: i32) -> (String, String) {
     }
 }
 
+#[expect(clippy::expect_used, reason = "every name is one of the list")]
 fn setting(name: &str) -> Setting {
     name.parse().expect("a name from the list of settings")
 }

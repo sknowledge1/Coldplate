@@ -1122,6 +1122,9 @@ pub struct SeenDevice {
     /// The active profile of an aquaero, counted from 1. After a change its settings are others.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aquaero_profile: Option<u8>,
+    /// The alarm level an aquaero reports. None from a service that does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aquaero_alarm: Option<u8>,
     #[serde(default)]
     pub unreachable: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -1162,6 +1165,7 @@ impl SeenDevice {
             aquaero_read_only: false,
             aquaero_source: String::new(),
             aquaero_profile: None,
+            aquaero_alarm: None,
             aquaero: None,
             unreachable: false,
             reading: String::new(),

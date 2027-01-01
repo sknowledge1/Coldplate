@@ -6,7 +6,7 @@ import { LeakFeed, LeakReadings } from "state-leakshield.slint";
 import { HighFlowReadings, FlowMeterReadings, FlowVolume, FlowConfirmation, FlowAddress, FlowUsb, FlowSetup } from "state-highflow.slint";
 import { AmpinelReadings, Aquaero4Names, PoweradjustReadings } from "state-meters.slint";
 import { AquastreamReadings, XtSetup } from "state-aquastream.slint";
-import { AquaeroName, AquaeroSetup } from "state-aquaero.slint";
+import { AquaeroAlarmActions, AquaeroName, AquaeroSetup } from "state-aquaero.slint";
 import { OtherDevice } from "state-devices.slint";
 
 export global App {
@@ -128,6 +128,9 @@ export global App {
     in property <[DeviceReading]> aquaero-aux;
     in property <bool> can-read-aquaero;
     in property <AquaeroSetup> aquaero-setup;
+    in property <AquaeroAlarmActions> aquaero-alarm-actions;
+    // The alarm level the aquaero reports. -1 if the service does not say.
+    in property <int> aquaero-alarm-state: -1;
     in-out property <int> aquaero-group: 6;
     in property <[string]> aquaero-source-readings;
     callback read-aquaero();

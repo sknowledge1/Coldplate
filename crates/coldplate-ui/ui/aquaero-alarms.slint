@@ -1,0 +1,110 @@
+import { AquaeroActions } from "aquaero-actions.slint";
+import { Label } from "aquaero-parts.slint";
+import { PageArea } from "side-panel.slint";
+import { App, AquaeroAlarmActions, AquaeroAlarmLevel } from "state.slint";
+import { Theme } from "theme.slint";
+import { NumberField, Panel, WrappingToggle } from "widgets.slint";
+
+component Level inherits Rectangle {
+    in property <AquaeroAlarmLevel> level;
+    in property <AquaeroAlarmActions> page;
+    in property <length> room;
+    property <bool> narrow: root.room < 620px;
+    in property <PageArea> area;
+    // i18n: one of the four levels of an aquaero's alarms, from 0 to 3
+    property <string> name: @tr("Level {}", root.level.number);
+    height: body.preferred-height;
+    accessible-role: groupbox;
+    accessible-label: root.name;
+    body := GridLayout {
+        spacing: 12px;
+        VerticalLayout {
+            row: 0;
+            col: 0;
+            width: root.narrow ? root.room - 30px : 300px;
+            alignment: start;
+            spacing: 6px;
+            Label {
+                text: root.name;
+                font-size: 14px;
+                font-weight: App.aquaero-alarm-state == root.level.number ? 600 : 400;
+            }
+            WrappingToggle {
+                text: @tr("LED blinks red while this level is active");
+                on: root.level.led;
+                enabled: App.aquaero-setup.editable;
+                toggled(on) => { App.set-aquaero(root.level.led-name, on ? 1 : 0); }
+            }
+        }
+        VerticalLayout {
+            row: root.narrow ? 1 : 0;
+            col: root.narrow ? 0 : 1;
+            alignment: start;
+            AquaeroActions {
+                title: @tr("Actions");
+                of: root.name;
+                actions: root.level.actions;
+                choices: root.page.choices;
+                enabled: App.aquaero-setup.editable;
+                full: root.level.free == "" ? @tr("A level can have three actions. Remove one first.") : "";
+                page: root.area;
+                add(code) => { App.set-aquaero(root.level.free, code); }
+                remove(index) => { App.set-aquaero(root.level.actions[index].place, 65535); }
+            }
+        }
+    }
+}
+
+export component AquaeroAlarmActionsPage inherits VerticalLayout {
+    in property <AquaeroAlarmActions> page;
+    in property <length> room;
+    in property <PageArea> area;
+    spacing: Theme.panel-gap;
+    if App.aquaero-setup.ready && root.page.levels.length == 0: Panel {
+        title: @tr("Alarm Actions");
+        Label { text: @tr("Coldplate cannot read these settings of this aquaero."); }
+    }
+    if root.page.levels.length > 0: Panel {
+        title: @tr("Alarm State");
+        Label {
+            // i18n: the alarm level an aquaero reports now
+            text: App.aquaero-alarm-state < 0 ? @tr("Present level: not known") : @tr("Present level: {}", App.aquaero-alarm-state);
+            font-size: 14px;
+            color: App.aquaero-alarm-state > 0 ? Theme.warning : Theme.text;
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            Label {
+                horizontal-stretch: root.room < 480px ? 1 : 0;
+                text: @tr("Suppress alarms after power on");
+            }
+            VerticalLayout {
+                alignment: center;
+                NumberField {
+                    width: 80px;
+                    label: @tr("Suppress alarms after power on");
+                    unit: "s";
+                    enabled: App.aquaero-setup.editable;
+                    scope: 1;
+                    value: root.page.delay;
+                    maximum: 3600;
+                    refuse-outside: true;
+                    edited(seconds) => { App.set-aquaero("alarms.delay", seconds); }
+                }
+            }
+            Label { text: "s"; }
+            Rectangle { }
+        }
+    }
+    if root.page.levels.length > 0: Panel {
+        title: @tr("Alarm Levels");
+        // By number, so that a change keeps the rows and with them the keyboard focus.
+        for index in root.page.levels.length: Level {
+            level: root.page.levels[index];
+            page: root.page;
+            room: root.room;
+            area: root.area;
+        }
+        Label { text: @tr("What a real aquaero does in an alarm was not tested."); }
+    }
+}

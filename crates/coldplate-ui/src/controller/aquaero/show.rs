@@ -5,7 +5,7 @@ use super::{Controller, fan_rows, fans, output_row, stored_controllers};
 use crate::{App, AquaeroBank, AquaeroSetup};
 
 /// Puts `new` into the rows already on the page. New rows would lose the focus and a click.
-fn keep<T: Clone + 'static>(old: &ModelRc<T>, new: &mut ModelRc<T>) {
+pub(super) fn keep<T: Clone + 'static>(old: &ModelRc<T>, new: &mut ModelRc<T>) {
     let Some(rows) = old.as_any().downcast_ref::<VecModel<T>>() else {
         return;
     };
@@ -56,6 +56,7 @@ impl Controller {
                 problem: state.problem.as_str().into(),
                 ..Default::default()
             });
+            self.show_aquaero_alarms(&app);
             self.show_aquaero_sources(&app);
             return;
         };
@@ -114,6 +115,7 @@ impl Controller {
             fan_setups: fan_setups.as_slice().into(),
             ..stored
         });
+        self.show_aquaero_alarms(&app);
         self.show_aquaero_sources(&app);
     }
 }

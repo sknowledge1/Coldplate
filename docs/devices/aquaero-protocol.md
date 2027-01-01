@@ -81,6 +81,7 @@ rpm.
 
 | First offset | Consecutive words unless stated |
 |---|---|
+| `0x37` | Present alarm level, one byte (V). No real alarm seen. |
 | `0x65` | Inputs 1–8 (K, #13 input 1), then expansion 9–16. #144 confirmed 9–12 on [aquabus](#devices-on-aquabus). 13–16 **inferred** from the space before `0x85` and structure 1013. |
 | `0x85` | Eight software sensors, kernel “Virtual sensor”. Unfed ones read their fallback (K/P/#13). |
 | `0x95` | Four virtual sensors (K, H#56). All missing in #13. In #144 the first went from −28.81 to 0.46 °C, matching input 1 minus input 11. Later [1 and 2 matched](#virtual-sensors-as-pid-sources) too. |

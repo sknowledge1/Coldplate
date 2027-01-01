@@ -112,3 +112,26 @@ export struct AquaeroSetup {
     software-unclear: bool,
     aquabus: AquaeroBank,
 }
+
+export struct AquaeroAction {
+    name: string,
+    effect: string,
+    // The setting that holds it. Empty in a list to choose from.
+    place: string,
+}
+
+export struct AquaeroAlarmLevel {
+    number: int,
+    led: bool,
+    led-name: string,
+    actions: [AquaeroAction],
+    // The setting the next action goes to. Empty if there is no room.
+    free: string,
+}
+
+// Without levels if this aquaero or service has no such settings.
+export struct AquaeroAlarmActions {
+    delay: int,
+    levels: [AquaeroAlarmLevel],
+    choices: [AquaeroAction],
+}
