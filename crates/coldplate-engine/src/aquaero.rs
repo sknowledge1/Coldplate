@@ -344,6 +344,12 @@ struct Followed {
     failing: Option<String>,
     feeder: feed::Feeder,
     saver: saves::Saver,
+    /// The active profile, counted from 0, as last noticed.
+    profile: Option<u8>,
+    /// Set until the undo of the profile that was active before is gone.
+    switched: Arc<AtomicBool>,
+    /// Whether the latest write loads a profile.
+    loading: bool,
 }
 
 impl Followed {
@@ -363,6 +369,29 @@ impl Followed {
             failing: None,
             feeder: feed::Feeder::default(),
             saver: saves::Saver::default(),
+            profile: None,
+            switched: Arc::default(),
+            loading: false,
+        }
+    }
+
+    /// Values for its software sensors wait for a write or a save, but go on while a profile
+    /// loads, which takes longer than the shortest timeout of such a sensor.
+    fn feed_waits(&self, writing: bool) -> bool {
+        self.saver.busy() || (writing && !self.loading)
+    }
+
+    /// The keys, a timer or an alarm of the aquaero can load another profile too.
+    fn notice_profile(&mut self) {
+        let Some(shown) = lock(&self.latest)
+            .as_ref()
+            .filter(|r| r.fresh())
+            .map(|r| r.readings.profile)
+        else {
+            return;
+        };
+        if self.profile.replace(shown).is_some_and(|old| old != shown) {
+            self.switched.store(true, Ordering::Release);
         }
     }
 }
@@ -370,7 +399,8 @@ impl Followed {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Shown {
     primary: Option<String>,
-    devices: BTreeMap<String, (State, Option<Status>)>,
+    /// With the status and the profile, counted from 0, of each that reports.
+    devices: BTreeMap<String, (State, Option<(Status, u8)>)>,
     off: bool,
 }
 
@@ -482,11 +512,13 @@ impl Followed {
         (grown, problem.map(|problem| State::Failed(problem).text()))
     }
 
-    fn state(&self) -> (State, Option<Status>) {
-        let status = lock(&self.latest)
-            .as_ref()
-            .filter(|r| r.fresh())
-            .map(|r| r.readings.status);
+    fn state(&self) -> (State, Option<(Status, u8)>) {
+        let status = lock(&self.latest).as_ref().filter(|r| r.fresh()).map(|r| {
+            (
+                r.readings.status,
+                self.profile.unwrap_or(r.readings.profile),
+            )
+        });
         let state = match (status, &self.failing) {
             (Some(_), _) => State::Reading,
             (_, Some(problem)) => State::Failed(problem.clone()),
@@ -545,7 +577,12 @@ impl Shown {
     }
 
     fn live(&self, serial: &str) -> Option<AquaeroStatus> {
-        self.devices.get(serial)?.1.map(Into::into)
+        self.devices.get(serial)?.1.map(|(status, _)| status.into())
+    }
+
+    /// The active profile, counted from 1.
+    pub(crate) fn profile(&self, serial: &str) -> Option<u8> {
+        self.devices.get(serial)?.1?.1.checked_add(1)
     }
 
     pub(crate) fn status(&self, serial: &str) -> Option<AquaeroStatus> {
@@ -680,6 +717,9 @@ impl Watch {
         let mut grown = false;
         for (serial, reader) in &mut self.followed {
             let (added, problem) = reader.check(now);
+            if !self.settings.writing(serial) {
+                reader.notice_profile();
+            }
             grown |= added;
             let saved = reader
                 .saver
@@ -995,6 +1035,38 @@ mod tests {
         assert_eq!(watch.serial(), Some(lower.serial.as_str()));
         watch.look(&reversed, &[], false, remembered);
         assert_eq!(watch.serial(), None);
+    }
+
+    #[test]
+    fn a_profile_loaded_at_the_aquaero_ends_the_undo_and_waits_for_a_write_under_way() {
+        let found = unit("20000-00002", "1-1");
+        let serial = found.serial.as_str();
+        let mut watch = Watch::default();
+        watch.look(std::slice::from_ref(&found), &[], true, None);
+        let mut check = |profile: u8, writing: bool| {
+            feed(&mut watch, serial, 2000, 100, 1000, false);
+            let reader = watch.followed.get_mut(serial).unwrap();
+            lock(&reader.latest).as_mut().unwrap().readings.profile = profile;
+            if !writing {
+                reader.notice_profile();
+            }
+            let switched = reader.switched.swap(false, Ordering::Relaxed);
+            (watch.key(true).profile(serial), switched)
+        };
+        assert_eq!(check(0, false), (Some(1), false));
+        assert_eq!(check(0, false), (Some(1), false));
+        assert_eq!(check(2, true), (Some(1), false));
+        assert_eq!(check(2, false), (Some(3), true));
+        assert_eq!(check(2, false), (Some(3), false));
+    }
+
+    #[test]
+    fn software_sensors_wait_for_a_write_but_not_for_a_profile_load() {
+        let mut reader = Followed::new(unit("20000-00002", "1-1"));
+        assert!(!reader.feed_waits(false));
+        assert!(reader.feed_waits(true));
+        reader.loading = true;
+        assert!(!reader.feed_waits(true));
     }
 
     #[test]

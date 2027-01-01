@@ -5,7 +5,7 @@ mod lighting;
 mod undo;
 mod windows;
 
-pub use effects::{EffectSlot, Placed, SlotRestore, checked_against};
+pub use effects::{EffectSlot, Placed, SlotRestore, checked_against, restore_previous};
 pub use lighting::{CopyOf, EffectCopy, SlotChange, changed_overlaps, overlaps};
 pub use undo::Part;
 pub use windows::{WindowsBackup, is_windows_xml};

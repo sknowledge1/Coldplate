@@ -317,6 +317,7 @@ impl Controller {
                 Some(Unit {
                     serial: s.serial.clone(),
                     status,
+                    profile: s.aquaero_profile,
                     read_only,
                 })
             });

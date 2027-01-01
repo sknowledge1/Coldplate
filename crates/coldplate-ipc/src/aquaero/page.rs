@@ -6,11 +6,12 @@ use super::{Outbox, Snapshot};
 use crate::i18n::tr;
 use crate::{AquaeroStatus, Request};
 
-/// The aquaero a page belongs to. Another firmware or right to write makes it another one.
+/// The aquaero a page belongs to. Another firmware, profile or right to write makes it another one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unit {
     pub serial: String,
     pub status: AquaeroStatus,
+    pub profile: Option<u8>,
     pub read_only: bool,
 }
 
@@ -269,6 +270,7 @@ mod tests {
         Unit {
             serial: "1".into(),
             status: AquaeroStatus { hardware, ..STATUS },
+            profile: None,
             read_only: false,
         }
     }

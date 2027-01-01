@@ -4,7 +4,6 @@ use coldplate_ipc::quadro::{EffectCopy, EffectSlot, Placed, SlotChange, SlotRest
 use coldplate_proto::octo::{Hsv, STRIP_LEDS};
 use coldplate_proto::quadro::{LedController, Lighting, Settings, SingleColour, Template};
 
-use super::super::Edit;
 use super::can_edit;
 use crate::controller::props::note_row;
 use crate::{App, PropRow};
@@ -50,14 +49,18 @@ pub(in crate::controller::quadro) fn slot_changes(
         .or_else(|| SlotRestore::between(before, after, kept).map(SlotRestore::changes))
 }
 
-pub(super) fn add_target(app: &App, edit: &Edit, led: LedController) -> Option<LedController> {
-    if !app.get_can_change_quadro_slot() || edit.before != edit.after {
+pub(super) fn add_target(
+    app: &App,
+    settings: &Settings,
+    led: LedController,
+) -> Option<LedController> {
+    if !app.get_can_change_quadro_slot() {
         return None;
     }
-    if edit.before.led(led) == SingleColour::empty_slot() {
+    if settings.led(led) == SingleColour::empty_slot() {
         return Some(led);
     }
-    free_slot(&edit.before)
+    free_slot(settings)
 }
 
 fn removable(app: &App, settings: &Settings, led: LedController) -> bool {
@@ -74,15 +77,11 @@ pub(super) struct SlotKeys {
     pub(super) remove: String,
 }
 
-pub(super) fn slot_keys(app: &App, edit: &Edit, led: LedController) -> SlotKeys {
-    let settings = &edit.before;
+pub(super) fn slot_keys(app: &App, settings: &Settings, led: LedController) -> SlotKeys {
     let record = settings.led(led);
     let Some(effect) = Lighting::of(&record).filter(|&effect| can_edit(app, effect)) else {
         return SlotKeys::default();
     };
-    if edit.before != edit.after {
-        return SlotKeys::default();
-    }
     let session = app.get_setup_session();
     let target = free_slot(settings);
     if SingleColour::from_record(&record).is_some() {
@@ -119,32 +118,20 @@ pub(super) fn slot_keys(app: &App, edit: &Edit, led: LedController) -> SlotKeys 
     }
 }
 
-pub(super) fn slot_hurdle(app: &App, clean: bool) -> Option<PropRow> {
-    if !app.get_can_change_quadro_slot() {
-        Some(note_row(&tr(
+pub(super) fn slot_hurdle(app: &App) -> Option<PropRow> {
+    (!app.get_can_change_quadro_slot()).then(|| {
+        note_row(&tr(
             "Update the Coldplate service to add, duplicate or remove a single colour.",
-        )))
-    } else if !clean {
-        Some(note_row(&tr(
-            "Save or discard your edits before adding, duplicating or removing a controller.",
-        )))
-    } else {
-        None
-    }
+        ))
+    })
 }
 
-pub(super) fn copy_rows(app: &App, edit: &Edit, led: LedController) -> Vec<PropRow> {
+pub(super) fn copy_rows(app: &App, settings: &Settings, led: LedController) -> Vec<PropRow> {
     if !app.get_can_copy_quadro_effects() {
         return vec![note_row(&tr(
             "Update the Coldplate service to duplicate or remove this effect.",
         ))];
     }
-    if edit.before != edit.after {
-        return vec![note_row(&tr(
-            "Save or discard your edits before duplicating or removing an effect.",
-        ))];
-    }
-    let settings = &edit.before;
     let mut rows = Vec::new();
     match free_slot(settings) {
         Some(target) if EffectCopy::duplicate(settings, led, target).is_err() => {

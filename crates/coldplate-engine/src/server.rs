@@ -1083,7 +1083,9 @@ impl Service {
         notify.serving(|begin| self.serve(&commands, earlier, begin));
         let handing_over = self.handover.begun.load(Ordering::Acquire);
         self.instances.stop(handing_over);
-        self.quadros.finish();
+        for (client, event) in self.quadros.finish() {
+            self.write_answered(client, event);
+        }
         self.highflow.finish();
         self.farbwerk.settings.finish();
         self.pump_settings.finish();
@@ -2005,6 +2007,7 @@ impl Service {
                 SeenDevice {
                     aquaero: status,
                     aquaero_monitor: monitor,
+                    aquaero_profile: aquaero.and_then(|shown| shown.profile(&found.serial)),
                     aquaero_read_only: monitor.is_some(),
                     aquaero_source: status
                         .map(|_| {
