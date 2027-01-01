@@ -1075,8 +1075,11 @@ fn a_refused_load_keeps_the_undo_and_an_accepted_one_drops_it_right_before_the_c
 
 #[test]
 fn a_loaded_profile_counts_once_the_aquaero_shows_its_number() {
-    let sample = readings(6000);
-    let on = |profile| Readings { profile, ..sample };
+    let on = |profile| {
+        let mut shown = readings(6000);
+        shown.profile = profile;
+        shown
+    };
     for (before, after, reads) in [(0, vec![0, 0, 1], 3), (1, vec![1, 1], 2)] {
         let (status, shown, mut port) = reviewed(6000, 0);
         let loaded = port.reads[2].clone();
