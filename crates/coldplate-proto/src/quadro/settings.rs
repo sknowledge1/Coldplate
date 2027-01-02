@@ -105,7 +105,7 @@ impl Settings {
         Some(self.with_led(led, &SingleColour::empty_slot()))
     }
 
-    pub(super) fn with_led(&self, led: LedController, record: &LedRecord) -> Self {
+    pub fn with_led(&self, led: LedController, record: &LedRecord) -> Self {
         let mut after = self.clone();
         let start = super::rgbpx::base(led);
         let bytes = record.to_bytes();
