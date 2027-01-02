@@ -5,7 +5,8 @@ mod lighting;
 mod undo;
 mod windows;
 
-pub use effects::{EffectSlot, Placed, SlotRestore, checked_against};
+pub use crate::d5next::Profile;
+pub use effects::{EffectSlot, Placed, SlotRestore, checked_against, restore_previous};
 pub use lighting::{CopyOf, EffectCopy, SlotChange, changed_overlaps, overlaps};
 pub use undo::Part;
 pub use windows::{WindowsBackup, is_windows_xml};
@@ -112,12 +113,23 @@ impl Feeds {
             && valid_slots(&self.slots, SoftwareSensor::COUNT, Feed::allowed)
     }
 
-    pub fn change(&self, sensor: u8, replacement: Option<Feed>) -> crate::Request {
+    pub fn with(&self, sensor: u8, replacement: Option<Feed>) -> Self {
+        Self {
+            target: self.target.clone(),
+            slots: with_slot(&self.slots, sensor, replacement),
+        }
+    }
+
+    pub fn to(&self, after: &Self) -> crate::Request {
         crate::Request::SetQuadroFeeds {
             target: self.target.clone(),
             before: self.slots.clone(),
-            after: with_slot(&self.slots, sensor, replacement),
+            after: after.slots.clone(),
         }
+    }
+
+    pub fn change(&self, sensor: u8, replacement: Option<Feed>) -> crate::Request {
+        self.to(&self.with(sensor, replacement))
     }
 }
 
@@ -173,6 +185,11 @@ impl Target {
             profile: status.profile,
             demo: false,
         }
+    }
+
+    /// The device and firmware count, not the profile: a load may change its number.
+    pub fn same_device(&self, other: &Self) -> bool {
+        (&self.serial, self.firmware, self.demo) == (&other.serial, other.firmware, other.demo)
     }
 
     pub fn folder(&self) -> String {
@@ -338,16 +355,16 @@ pub fn preview(before: &Settings, changes: &[SettingChange]) -> Result<Preview, 
                 &[&controller.number()],
             ));
         }
-        if mode != 0 && !(0..=20).contains(&settings.get(Setting::Source(controller))) {
+        if mode != 0 && !matches!(settings.get(Setting::Source(controller)), 0..=20 | 0xffff) {
             return Err(trf("Select a source for fan {0}.", &[&controller.number()]));
         }
         if mode == 2 {
             let mut previous = None;
             for point in CurvePoint::all() {
                 let temperature = settings.get(Setting::CurveTemperature(controller, point));
-                if previous.is_some_and(|last| temperature <= last) {
+                if previous.is_some_and(|last| temperature < last) {
                     return Err(trf(
-                        "Each curve temperature for fan {0} must be higher than the previous one.",
+                        "No curve temperature for fan {0} may be lower than the previous one.",
                         &[&controller.number()],
                     ));
                 }
@@ -365,7 +382,9 @@ pub fn preview(before: &Settings, changes: &[SettingChange]) -> Result<Preview, 
                 || (mode == 0 && risky(Setting::PowerPreset(controller)))
                 || (mode == 2
                     && CurvePoint::all().any(|p| risky(Setting::CurvePower(controller, p))));
-            low |= retained && (switched || calibrated);
+            // Without a source an output runs at its fallback power.
+            let removed = source_changed && settings.get(source) == 0xffff;
+            low |= retained && (switched || calibrated || removed);
             if retained && source_changed {
                 source_risks.push(fan);
             }
@@ -492,7 +511,7 @@ pub fn made_curve(
     high: i32,
     shape: i32,
 ) -> Result<Vec<(Setting, i32)>, String> {
-    let (points, startup) = curve::made(from, to, low, high, shape)?;
+    let (points, startup) = curve::made_to_the_hundredth(from, to, low, high, shape)?;
     let mut made: Vec<_> = CurvePoint::all()
         .zip(points)
         .flat_map(|(point, (temperature, power))| {
@@ -1402,8 +1421,11 @@ mod tests {
         let before = settings();
         for changes in [
             vec![change("fan1.mode", 3)],
-            vec![change("fan3.mode", 1), change("fan3.source", 65535)],
-            vec![change("fan2.mode", 2)],
+            vec![change("fan3.mode", 1), change("fan3.source", 21)],
+            vec![
+                change("fan2.curve2.temperature", 1999),
+                change("fan2.mode", 2),
+            ],
             vec![
                 change("fan1.maximum-power", 5000),
                 change("fan1.minimum-power", 6000),
@@ -1413,6 +1435,171 @@ mod tests {
         ] {
             assert!(checked(&before, &changes, true).is_err());
         }
+    }
+
+    fn words(values: &[i32]) -> Vec<u8> {
+        values
+            .iter()
+            .flat_map(|&value| (value as i16).to_be_bytes())
+            .collect()
+    }
+
+    fn with_bytes(before: &Settings, bytes: &[(usize, Vec<u8>)]) -> Vec<u8> {
+        let mut report = before.as_report().to_vec();
+        for (at, bytes) in bytes {
+            report[*at..at + bytes.len()].copy_from_slice(bytes);
+        }
+        seal_report(&mut report);
+        report
+    }
+
+    #[test]
+    fn a_fan_without_a_source_takes_a_target_or_curve_and_further_changes() {
+        let fan = Fan::from_number(1).unwrap();
+        let mut before = settings();
+        for (setting, value) in [
+            (Setting::Source(fan), 65535),
+            (Setting::MinimumPower(fan), 2000),
+            (Setting::HoldMinimumPower(fan), 1),
+            (Setting::FallbackPower(fan), 2000),
+        ] {
+            before.set(setting, value).unwrap();
+        }
+        for (point, at) in CurvePoint::all().zip(0..) {
+            before
+                .set(Setting::CurveTemperature(fan, point), 2000 + 100 * at)
+                .unwrap();
+            before.set(Setting::CurvePower(fan, point), 5000).unwrap();
+        }
+        let target = checked(&before, &[change("fan1.mode", 1)], false).unwrap();
+        assert_eq!(target.as_report(), with_bytes(&before, &[(0x36, vec![1])]));
+        let curve = checked(&target, &[change("fan1.mode", 2)], false).unwrap();
+        assert_eq!(curve.as_report(), with_bytes(&target, &[(0x36, vec![2])]));
+        for (after, before) in [(&target, &before), (&curve, &target)] {
+            let undone = checked(after, &changes(after, before), false).unwrap();
+            assert_eq!(undone, *before);
+        }
+        assert!(checked(&curve, &[change("fan1.curve1.power", 6000)], false).is_ok());
+        assert!(checked(&curve, &[change("fan2.mode", 3)], true).is_ok());
+        assert_eq!(
+            checked(&curve, &changes(&curve, &before), false).unwrap(),
+            before
+        );
+
+        before.set(Setting::FallbackPower(fan), 1999).unwrap();
+        assert!(checked(&before, &[change("fan1.mode", 1)], false).is_err());
+    }
+
+    #[test]
+    fn taking_the_source_away_is_low_where_the_fallback_could_stop_a_pump() {
+        let fan = Fan::from_number(1).unwrap();
+        let follower = Fan::from_number(2).unwrap();
+        let mut before = settings();
+        for output in [fan, follower] {
+            before.set(Setting::MinimumPower(output), 2000).unwrap();
+            before.set(Setting::HoldMinimumPower(output), 1).unwrap();
+            before.set(Setting::FallbackPower(output), 2000).unwrap();
+        }
+        before.set(Setting::Source(fan), 0).unwrap();
+        before.set(Setting::Mode(fan), 1).unwrap();
+        before.set(Setting::Mode(follower), 3).unwrap();
+        let none = [change("fan1.source", 65535)];
+        assert!(checked(&before, &none, false).is_ok());
+        for output in [fan, follower] {
+            let mut before = before.clone();
+            before.set(Setting::FallbackPower(output), 0).unwrap();
+            let review = preview(&before, &none).unwrap();
+            assert!(review.low);
+            assert_eq!(review.source_risks, [output]);
+            assert!(checked(&before, &none, false).is_err());
+            assert!(checked(&before, &none, true).is_ok());
+            assert!(checked(&before, &[change("fan1.source", 1)], false).is_ok());
+        }
+    }
+
+    #[test]
+    fn automatic_curves_write_the_recorded_bytes_and_undo_exactly() {
+        let fan = Fan::from_number(1).unwrap();
+        let mut before = settings();
+        before.set(Setting::Mode(fan), 2).unwrap();
+        before.set(Setting::Source(fan), 0).unwrap();
+        let write = |before: &Settings, curve: Vec<(Setting, i32)>, at, hex: &str| {
+            let changes: Vec<_> = curve
+                .into_iter()
+                .map(|(setting, value)| change(&setting.to_string(), value))
+                .collect();
+            let after = checked(before, &changes, true).unwrap();
+            let recorded = crate::hex::decode(hex).unwrap();
+            assert_eq!(after.as_report()[at..at + recorded.len()], recorded);
+            let undone = checked(&after, &super::changes(&after, before), true).unwrap();
+            assert_eq!(undone, *before);
+            after
+        };
+        write(
+            &before,
+            made_curve(fan, 2500, 4500, 0, 10_000, 0).unwrap(),
+            0x49,
+            "0a8709c40a460ac80b4a0bcc0c4e0ccf0d520dd40e560ed80f590fdc105e10e01162\
+             0000029a053507d00a6a0d050fa0123a14d517701a0a1ca51f4021da24752710",
+        );
+        let before = write(
+            &before,
+            made_curve(fan, 2500, 4500, 0, 10_000, -30).unwrap(),
+            0x6b,
+            "000007850dfe138018201bf21f0b217f236224c825c4266926cb26fc270d2710",
+        );
+        let startup_and_temperatures =
+            "08ce07d0087a092409ce0a780b220bcc0c760d200dc90e740f1e0fc81071111c11c6";
+        let after = write(
+            &before,
+            made_curve(fan, 2000, 4500, 0, 10_000, -30).unwrap(),
+            0x49,
+            startup_and_temperatures,
+        );
+        let written = crate::hex::decode(startup_and_temperatures).unwrap();
+        assert_eq!(after.as_report(), with_bytes(&before, &[(0x49, written)]));
+    }
+
+    #[test]
+    fn a_curve_point_moved_onto_the_same_temperature_writes_the_recorded_bytes() {
+        let fan = Fan::from_number(1).unwrap();
+        let mut before = settings();
+        before.set(Setting::Mode(fan), 2).unwrap();
+        before.set(Setting::Source(fan), 0).unwrap();
+        let temperatures = [
+            1000, 2200, 2400, 2600, 2800, 3000, 3200, 3400, 3600, 3800, 4000, 4200, 4400, 4600,
+            4800, 5000,
+        ];
+        let powers = [
+            0, 666, 1333, 2000, 2666, 3333, 4000, 4666, 5333, 6000, 6666, 7333, 8000, 8666, 9333,
+            10_000,
+        ];
+        for ((point, temperature), power) in CurvePoint::all().zip(temperatures).zip(powers) {
+            before
+                .set(Setting::CurveTemperature(fan, point), temperature)
+                .unwrap();
+            before.set(Setting::CurvePower(fan, point), power).unwrap();
+        }
+        let last = CurvePoint::from_number(16).unwrap();
+        let moved = with_curve_temperature(&before, fan, last, 1000).unwrap();
+        let after = checked(&before, &changes(&before, &moved), true).unwrap();
+        assert_eq!(
+            after.as_report(),
+            with_bytes(
+                &before,
+                &[
+                    (0x4d, [words(&[1000]), words(&temperatures[1..15])].concat()),
+                    (0x6d, [words(&[10_000]), words(&powers[1..15])].concat()),
+                ],
+            )
+        );
+        assert_eq!(after.as_report()[0x4b..0x4f], [0x03, 0xe8, 0x03, 0xe8]);
+        assert!(checked(&after, &[change("fan1.curve2.power", 3050)], true).is_ok());
+        assert!(checked(&after, &[change("fan1.curve2.temperature", 999)], true).is_err());
+        assert_eq!(
+            checked(&after, &changes(&after, &before), true).unwrap(),
+            before
+        );
     }
 
     #[test]

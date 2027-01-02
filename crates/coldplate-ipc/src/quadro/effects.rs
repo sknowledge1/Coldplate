@@ -165,6 +165,14 @@ impl SlotRestore {
     }
 }
 
+/// Takes back a whole step, which may mix settings that otherwise go one by one.
+pub fn restore_previous() -> Vec<SettingChange> {
+    vec![SettingChange {
+        name: "restore-previous".into(),
+        value: 1,
+    }]
+}
+
 pub fn checked_against(
     before: &Settings,
     changes: &[SettingChange],
@@ -172,6 +180,19 @@ pub fn checked_against(
     aquabus_review: Option<AquabusReview>,
     previous: Option<&Settings>,
 ) -> Result<Settings, String> {
+    if changes == restore_previous() {
+        if !allow_low || aquabus_review.is_some() {
+            return Err(tr(
+                "Confirm that Restore Previous brings back every setting.",
+            ));
+        }
+        return previous
+            .filter(|previous| *previous != before)
+            .cloned()
+            .ok_or_else(|| {
+                tr("Restore Previous is no longer available. Read the settings again.")
+            });
+    }
     let Some(restore) = SlotRestore::parse(changes) else {
         return checked_review(before, changes, allow_low, aquabus_review);
     };
@@ -458,5 +479,19 @@ mod tests {
         assert!(review(&factory, &removal.changes()).is_err());
         let swap = EffectSlot::replaced(&factory, read_only, Template::Scanner);
         assert!(review(&factory, &swap.changes()).is_err());
+    }
+
+    #[test]
+    fn a_whole_step_goes_back_only_to_the_kept_settings_and_when_confirmed() {
+        let before = fan_report();
+        let mut after = before.clone();
+        after.set("fan1.power".parse().unwrap(), 4200).unwrap();
+        let after = after.with_aquabus_address(29).unwrap_or(after);
+        let step = restore_previous();
+        let back = |confirmed, kept| checked_against(&after, &step, confirmed, None, kept);
+        assert_eq!(back(true, Some(&before)).unwrap(), before);
+        assert!(back(false, Some(&before)).is_err());
+        assert!(back(true, None).is_err());
+        assert!(back(true, Some(&after)).is_err());
     }
 }

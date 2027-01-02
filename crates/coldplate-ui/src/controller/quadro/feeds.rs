@@ -29,29 +29,32 @@ fn fan_source(settings: &Settings, mut fan: Fan) -> Option<i32> {
     None
 }
 
-fn affected(settings: &Settings) -> String {
+fn affected(settings: &Settings, sensor: u8) -> String {
     let mut outputs = Vec::new();
     for fan in Fan::all() {
-        if let Some(source @ 5..=20) = fan_source(settings, fan) {
+        if fan_source(settings, fan) == Some(i32::from(sensor) + 4) {
             let fallback = settings.get(Setting::FallbackPower(fan)) as f64 / 100.0;
             outputs.push(trf(
                 "Fan {0} uses software sensor {1}. Fallback power is {2} %.",
-                &[&fan.number(), &(source - 4), &format!("{fallback:.2}")],
+                &[&fan.number(), &sensor, &format!("{fallback:.2}")],
             ));
         }
     }
     outputs.join("\n")
 }
 
+/// A change on its way to the service, and what the page wants by now.
+pub(super) struct Feeding {
+    sent: Feeds,
+    wanted: Feeds,
+}
+
 impl Read {
-    pub(in crate::controller) fn set_feeds(&mut self, sets: Vec<Feeds>) {
-        if let Some(target) = &self.target {
-            let same = |set: &&Feeds| set.target.serial == target.serial;
-            if self.feeds.iter().find(same) != sets.iter().find(same) {
-                self.draft = None;
-            }
+    fn wanted(&self, target: &Target) -> Feeds {
+        match self.feeding.get(&target.serial) {
+            Some(feeding) => feeding.wanted.clone(),
+            None => self.saved(target),
         }
-        self.feeds = sets;
     }
 
     fn saved(&self, target: &Target) -> Feeds {
@@ -75,6 +78,47 @@ pub(in crate::controller) fn selected(slots: &[Feed], number: u8) -> Feed {
 }
 
 impl Controller {
+    pub(in crate::controller) fn quadro_feeds_changed(&mut self, sets: Vec<Feeds>) {
+        self.quadro.feeds = sets;
+        let serials: Vec<_> = self.quadro.feeding.keys().cloned().collect();
+        for serial in serials {
+            let feeding = &self.quadro.feeding[&serial];
+            let saved = self.quadro.saved(&feeding.sent.target);
+            if saved.slots != feeding.sent.slots {
+                continue;
+            }
+            if let Some(feeding) = self.quadro.feeding.remove(&serial) {
+                self.send_quadro_feeds(feeding.wanted);
+            }
+        }
+    }
+
+    pub(in crate::controller) fn quadro_feeds_refused(&mut self, serial: &str) {
+        self.quadro.lost = true;
+        self.quadro.feeding.remove(serial);
+        if let Some(window) = self.window.upgrade() {
+            self.show_quadro_feed(&window.global::<App>());
+        }
+    }
+
+    /// Changes made while one is on its way go together in the next request.
+    fn send_quadro_feeds(&mut self, wanted: Feeds) {
+        let serial = wanted.target.serial.clone();
+        if let Some(feeding) = self.quadro.feeding.get_mut(&serial) {
+            feeding.wanted = wanted;
+            return;
+        }
+        let saved = self.quadro.saved(&wanted.target);
+        if saved.slots == wanted.slots {
+            return;
+        }
+        let request = saved.to(&wanted);
+        let sent = wanted.clone();
+        let feeding = Feeding { sent, wanted };
+        self.quadro.feeding.insert(serial.clone(), feeding);
+        self.send(request, Awaiting::QuadroFeeds(serial));
+    }
+
     pub(in crate::controller) fn refresh_missing_feeds(&mut self) {
         let Some(window) = self.window.upgrade() else {
             return;
@@ -213,9 +257,8 @@ impl Controller {
                         .find(|slot| i32::from(slot.sensor) == source - 4)
                 {
                     input.saved = self.feed_name(&feed.source).into();
-                    input.problem = if set.target != *target {
-                        tr("The saved source is paused because the firmware or profile changed.")
-                            .into()
+                    input.problem = if !set.target.same_device(target) {
+                        tr("The saved source is paused because the firmware changed.").into()
                     } else if !problem.is_empty() {
                         problem.into()
                     } else if self.feed_sample(feed).1.is_none() {
@@ -242,49 +285,45 @@ impl Controller {
         if self.quadro.view != Some(DeviceView::Sensors) || !app.get_can_feed_quadro() {
             return;
         }
-        let set = self.quadro.saved(target);
+        let set = self.quadro.wanted(target);
         let previous = app.get_quadro_feed();
         let number = previous.sensor.clamp(1, 16) as u8;
-        let default = selected(&set.slots, number);
-        let draft = self.quadro.draft.as_ref().unwrap_or(&default);
-        let saved = selected(&set.slots, draft.sensor);
+        let feed = selected(&set.slots, number);
         let mut sources = vec![SharedString::from(tr("Off"))];
         let mut index = 0;
         for info in self.host_sensors.iter().filter(|info| Feed::offered(info)) {
-            if info.id == draft.source {
+            if info.id == feed.source {
                 index = sources.len();
             }
             sources.push(self.feed_name(&info.id).into());
         }
-        if index == 0 && !draft.source.is_empty() {
+        if index == 0 && !feed.source.is_empty() {
             index = sources.len();
-            sources.push(self.feed_name(&draft.source).into());
+            sources.push(self.feed_name(&feed.source).into());
         }
         if !app.get_feed_sources().iter().eq(sources.iter().cloned()) {
             app.set_feed_sources(sources.as_slice().into());
         }
-        let (input, preview) = self.feed_sample(draft);
+        let (input, preview) = self.feed_sample(&feed);
         let temperature = |v: Option<f64>| {
             SharedString::from(v.map_or_else(|| "—".to_owned(), |x| format!("{x:.2} °C")))
         };
         let state = SensorFeed {
-            sensor: i32::from(draft.sensor),
+            sensor: i32::from(number),
             source: index as i32,
-            multiplier: draft.thousandths,
-            offset: draft.offset_hundredths,
-            saved: self.feed_name(&saved.source).into(),
+            multiplier: feed.thousandths,
+            offset: feed.offset_hundredths,
             input: temperature(input),
             preview: temperature(preview.map(|v| f64::from(v) / 100.0)),
             outputs: self
                 .quadro
                 .edit
                 .as_ref()
-                .map(|e| affected(&e.before))
+                .map(|e| affected(&e.after, number))
                 .unwrap_or_default()
                 .into(),
             problem: self.feed_problem(target).into(),
-            dirty: draft != &saved,
-            paused: set.target != *target,
+            paused: !set.target.same_device(target),
             fed: set
                 .slots
                 .iter()
@@ -299,10 +338,7 @@ impl Controller {
                 .into(),
             ..Default::default()
         };
-        if state.sensor != previous.sensor
-            || state.dirty != previous.dirty
-            || state.paused != previous.paused
-        {
+        if state.sensor != previous.sensor || state.paused != previous.paused {
             app.set_feed_session(app.get_feed_session().wrapping_add(1));
         }
         if state != previous {
@@ -315,18 +351,23 @@ impl Controller {
             return;
         };
         let app = window.global::<App>();
-        let set = self.quadro.saved(target);
-        let sensor = app.get_quadro_feed().sensor as u8;
-        let mut draft = self
-            .quadro
-            .draft
-            .clone()
-            .unwrap_or_else(|| selected(&set.slots, sensor));
+        let set = self.quadro.wanted(target);
+        let mut shown = app.get_quadro_feed();
+        let sensor = shown.sensor as u8;
+        if field == "slot" {
+            if (0..16).contains(&value) {
+                shown.sensor = value + 1;
+                app.set_quadro_feed(shown);
+                app.set_feed_session(app.get_feed_session().wrapping_add(1));
+                self.show_quadro_feed(&app);
+            }
+            return;
+        }
+        let mut feed = selected(&set.slots, sensor);
         match field {
-            "slot" if (0..16).contains(&value) => draft = selected(&set.slots, value as u8 + 1),
-            "discard" => draft = selected(&set.slots, sensor),
-            "source" if value == 0 => draft = off(sensor),
-            "source" if value > 0 && set.target == *target => {
+            "source" if value == 0 => feed = off(sensor),
+            _ if !set.target.same_device(target) || self.quadro.edit.is_none() => return,
+            "source" if value > 0 => {
                 let Some(source) = self
                     .host_sensors
                     .iter()
@@ -335,28 +376,14 @@ impl Controller {
                 else {
                     return;
                 };
-                draft.source.clone_from(&source.id);
+                feed.source.clone_from(&source.id);
             }
-            "multiplier" => draft.thousandths = value,
-            "offset" => draft.offset_hundredths = value,
+            "multiplier" => feed.thousandths = value,
+            "offset" => feed.offset_hundredths = value,
             _ => return,
         }
-        self.quadro.draft = Some(draft);
+        let after = set.with(sensor, (!feed.source.is_empty()).then_some(feed));
+        self.send_quadro_feeds(after);
         self.show_quadro_feed(&app);
-    }
-
-    pub(in crate::controller) fn apply_quadro_feed(&mut self) {
-        let (Some(target), Some(draft)) = (&self.quadro.target, &self.quadro.draft) else {
-            return;
-        };
-        let set = self.quadro.saved(target);
-        if !draft.source.is_empty() && (set.target != *target || self.quadro.edit.is_none()) {
-            return;
-        }
-        let request = set.change(
-            draft.sensor,
-            (!draft.source.is_empty()).then(|| draft.clone()),
-        );
-        self.send(request, Awaiting::Other);
     }
 }

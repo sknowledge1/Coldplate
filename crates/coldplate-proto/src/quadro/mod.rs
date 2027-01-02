@@ -16,7 +16,7 @@ pub use bulk::{SoftwareValues, software_sensor_packet};
 pub use names::{NameSlot, Names};
 pub use rgbpx::{LedField, Lighting, SingleColour};
 pub use setting::Setting;
-pub use settings::{Difference, Settings, ValueError};
+pub use settings::{Difference, PROFILE_COUNT, Settings, ValueError};
 pub use status::{FanStatus, Status};
 pub use templates::Template;
 

@@ -1,0 +1,140 @@
+import { DeviceStatus } from "workflow-actions.slint";
+import { App, DeviceView, FanConfig } from "state.slint";
+import { ChannelEditor } from "quadro-names.slint";
+import { FanStatus, FanTiles, Mode, Setup } from "quadro-fans.slint";
+import { Lighting } from "quadro-lighting.slint";
+import { PageArea } from "workflow-lighting.slint";
+import { Sensors } from "quadro-sensors.slint";
+import { Address, BackupComparison, Backups, RestoreCopy } from "quadro-system.slint";
+import { Theme } from "theme.slint";
+import { FeedText as Label } from "feed-fields.slint";
+
+/// What became of the last change, below the page, so that it stays in sight and moves nothing.
+export component QuadroBar inherits Rectangle {
+    property <bool> names: App.other-view == DeviceView.names;
+    property <bool> lighting: App.other-view == DeviceView.rgbpx;
+    property <bool> details: App.other-view == DeviceView.details;
+    property <bool> ready: App.fan-setups.length > 0;
+    property <bool> waiting: App.can-read-setup && (root.names ? App.channel-names.length == 0 : !root.ready) && App.setup-problem == "";
+    property <string> hurdle: !App.can-read-setup ? @tr("Update the Coldplate service to read QUADRO settings.") :
+        App.setup-problem != "" ? App.setup-problem :
+        root.waiting ? "" :
+        root.lighting && !App.can-light-quadro ? @tr("Update the Coldplate service to change QUADRO lighting.") :
+        !App.can-edit-setup ? @tr("Update the Coldplate service to edit settings.") : "";
+    property <bool> previous: App.can-restore-setup && App.setup-comparison == "" && !App.offering-setup;
+    property <string> error: App.setup-error != "" ? App.setup-error : App.channel-error;
+    property <string> problem: root.hurdle != "" ? root.hurdle : root.error;
+    height: max(44px, status.preferred-height + 16px);
+    background: Theme.panel-header;
+    status := DeviceStatus {
+        padding-left: Theme.page-margin + 15px;
+        padding-right: Theme.page-margin + 15px;
+        text: root.problem != "" ? root.problem :
+            root.waiting ? "" :
+            App.saving-setup ? @tr("Saving…") :
+            App.saved-setup && root.details ? @tr("Changes applied. Check the cooling controls and live outputs.") :
+            App.saved-setup && root.names ? @tr("Changes applied.") :
+            App.saved-setup && root.lighting ? @tr("Changes applied. Check the strip.") :
+            App.saved-setup ? @tr("Changes applied. Check the fan outputs.") :
+            root.previous ? @tr("You can undo the last change.") :
+            @tr("Changes are written to the QUADRO by themselves.");
+        problem: root.problem != "";
+        previous: root.previous && !root.waiting;
+        can-read: App.setup-problem != "" && App.can-read-setup;
+        session: App.setup-session;
+        restore => { App.restore-setup(true); }
+        read-again => { App.read-setup(); }
+    }
+}
+
+export component QuadroSetup inherits VerticalLayout {
+    in property <length> room;
+    in property <length> page-top;
+    in property <length> page-height;
+    in property <PageArea> page;
+    property <bool> fans: App.other-view == DeviceView.fans;
+    property <bool> sensors: App.other-view == DeviceView.sensors;
+    property <bool> names: App.other-view == DeviceView.names;
+    property <bool> lighting: App.other-view == DeviceView.rgbpx;
+    property <bool> details: App.other-view == DeviceView.details;
+    property <int> name-group;
+    property <bool> setup-folded;
+    property <bool> backups-folded;
+    property <bool> address-folded;
+    property <FanConfig> output: App.fan-setups[App.other-fan].fan;
+    property <string> limits-warning: root.ready && root.output.min-power > root.output.max-power ? @tr("The minimum is above the maximum.") : "";
+    property <int> sensor;
+    property <bool> nameable: App.can-name-quadro;
+    property <bool> editing: App.can-edit-setup;
+    property <bool> ready: App.fan-setups.length > 0;
+    property <bool> waiting: App.can-read-setup && (root.names ? App.channel-names.length == 0 : !root.ready) && App.setup-problem == "";
+
+    function go(view: DeviceView) {
+        App.other-view = view;
+        App.other-device-shown();
+    }
+    function open-sensor(source: int) {
+        root.sensor = source;
+        root.go(DeviceView.sensors);
+    }
+
+    spacing: Theme.panel-gap;
+    if root.fans: FanTiles { }
+    if root.fans && App.quadro-aquabus-link != "": Label {
+        color: Theme.warning;
+        text: App.quadro-aquabus-link;
+    }
+    if root.fans: FanStatus {
+        page-top: root.page-top;
+        page-height: root.page-height;
+    }
+    if root.sensors: Sensors {
+        selected <=> root.sensor;
+        editable: root.editing;
+        ready: root.ready;
+        nameable: root.nameable && root.ready;
+    }
+    if root.waiting: DeviceStatus {
+        text: !App.reading-setup ? @tr("Waiting for live readings from this QUADRO.") :
+            root.names ? @tr("Reading the QUADRO names…") : @tr("Reading the QUADRO settings…");
+    }
+    if root.fans && root.ready && App.quadro-aquabus-link == "": Label {
+        color: Theme.text-dim;
+        text: @tr("If aquabus connects this QUADRO to an aquaero, the aquaero controls the outputs.");
+    }
+    if root.fans && root.ready: Mode {
+        setup: App.fan-setups[App.other-fan];
+        editing: App.can-edit-setup;
+        open-sensor(source) => { root.open-sensor(source); }
+    }
+    if root.fans && root.ready: Setup {
+        folded <=> root.setup-folded;
+        setup: App.fan-setups[App.other-fan];
+        limits-warning: root.limits-warning;
+        editing: root.editing;
+        nameable: root.nameable;
+    }
+    if root.fans && root.ready && root.setup-folded && root.limits-warning != "": Label {
+        color: Theme.warning;
+        text: root.limits-warning;
+    }
+    if root.names && root.editing && App.channel-names.length > 0: ChannelEditor { group <=> root.name-group; }
+    if root.lighting && root.ready && App.light-rows.length > 0: Lighting {
+        room: root.room;
+        page: root.page;
+        editing: root.editing && App.can-light-quadro;
+    }
+    if root.details && root.ready && App.setup-comparison == "": Backups {
+        folded <=> root.backups-folded;
+    }
+    if root.details && App.offering-setup: RestoreCopy { }
+    if root.details && root.ready && App.setup-comparison == "": Address {
+        folded <=> root.address-folded;
+        editing: root.editing;
+    }
+    if root.details && App.setup-comparison != "": BackupComparison { }
+    if root.details && root.ready && !App.demo: Label {
+        color: Theme.text-dim;
+        text: @tr("Writing to a QUADRO is untested on real hardware. Close other fan control programs first.");
+    }
+}

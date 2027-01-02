@@ -1,0 +1,189 @@
+import { BackupActions } from "device-backups.slint";
+import { ConfirmationActions } from "workflow-actions.slint";
+import { App, QuadroChange } from "state.slint";
+import { Button, Panel, Radio } from "widgets.slint";
+import { Theme } from "theme.slint";
+import { FeedText as Label } from "feed-fields.slint";
+
+export component Changes inherits VerticalLayout {
+    in property <[QuadroChange]> rows;
+    for change in root.rows: HorizontalLayout {
+        spacing: 12px;
+        min-height: 20px;
+        Label {
+            width: 45%;
+            text: change.label;
+        }
+        Label {
+            horizontal-stretch: 1;
+            text: change.before;
+            color: Theme.text-dim;
+            horizontal-alignment: right;
+        }
+        Label { text: "→"; }
+        Label {
+            horizontal-stretch: 1;
+            text: change.after;
+            font-weight: 600;
+        }
+    }
+}
+
+component BackupNote inherits Label {
+    color: Theme.text-dim;
+    text: @tr("The file contains the serial number and works only with this device and firmware. Restoring it keeps the names and the aquabus address. A Windows XML backup can only be compared.");
+}
+
+export component Backups inherits VerticalLayout {
+    in-out property <bool> folded;
+    property <bool> ready: !App.saving-setup && !App.offering-setup;
+    spacing: Theme.panel-gap;
+
+    Panel {
+        foldable: true;
+        folded <=> root.folded;
+        title: @tr("Device Settings");
+        BackupActions {
+            ready: root.ready;
+            save-backup => { App.save-setup-file(); }
+            open-backup => { App.open-setup-file(); }
+            if App.can-edit-setup && App.has-setup-copy: Button {
+                text: @tr("Preview Last Service Copy");
+                enabled: root.ready;
+                clicked => { App.open-setup-copy(); }
+            }
+            Button {
+                text: @tr("Read Again");
+                enabled: root.ready;
+                clicked => { App.read-setup(); }
+            }
+        }
+        if App.setup-file != "": Label { text: App.setup-file; }
+        BackupNote { }
+    }
+    if root.folded && App.setup-file != "": VerticalLayout {
+        spacing: 10px;
+        Label { text: App.setup-file; }
+        BackupNote { }
+    }
+}
+
+export component RestoreCopy inherits Panel {
+    title: @tr("Restore Backup");
+    Label { text: App.setup-device; font-weight: 600; }
+    Changes { rows: App.setup-changes; }
+    ConfirmationActions {
+        back-label: @tr("Cancel");
+        accept-label: @tr("Restore");
+        allowed: true;
+        action-key: "\{App.setup-session}";
+        back => { App.restore-setup(false); }
+        confirm => { App.restore-setup-copy(); }
+    }
+}
+
+component AddressWarnings inherits VerticalLayout {
+    spacing: 10px;
+    if App.quadro-address != 28 && App.quadro-address != 29: Label {
+        color: Theme.warning;
+        text: @tr("Unknown aquabus address {}. Coldplate will leave it unchanged.", App.quadro-address);
+    }
+    @children
+    if !App.can-edit-quadro-aquabus: Label {
+        color: Theme.warning;
+        text: @tr("Update the Coldplate service to change the aquabus address.");
+    }
+    Label {
+        color: Theme.warning;
+        text: @tr("A new address can interrupt cooling control by an aquaero. Check the wiring and the other bus addresses first.");
+    }
+    if App.quadro-aquabus-link != "": Label {
+        color: Theme.warning;
+        text: App.quadro-aquabus-link;
+    }
+    if App.quadro-aquabus-link == "": Label {
+        color: Theme.text-dim;
+        text: @tr("If aquabus connects this QUADRO to an aquaero, the aquaero controls the outputs.");
+    }
+}
+
+export component Address inherits VerticalLayout {
+    in property <bool> editing;
+    in-out property <bool> folded;
+    property <bool> known: App.quadro-address == 28 || App.quadro-address == 29;
+    property <bool> choosable: App.can-edit-quadro-aquabus && root.editing && !App.offering-setup;
+    spacing: Theme.panel-gap;
+
+    pure function choice(address: int) -> string {
+        // i18n: {0} is 1 or 2 and tells two QUADROs on one aquabus apart; {1} is the address that goes with it, 28 or 29
+        return @tr("QUADRO {0}, bus address {1}", address - 27, address);
+    }
+
+    Panel {
+        foldable: true;
+        folded <=> root.folded;
+        title: @tr("Aquabus Address");
+        AddressWarnings {
+            if root.known && root.choosable: HorizontalLayout {
+                alignment: start;
+                spacing: 15px;
+                height: 25px;
+                VerticalLayout {
+                    alignment: center;
+                    first := Radio {
+                        text: root.choice(28);
+                        selected: App.quadro-address == 28;
+                        clicked => {
+                            self.focus();
+                            App.edit-quadro-address(28);
+                        }
+                        step(by) => {
+                            if by > 0 { second.choose-by-keys(); }
+                        }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    second := Radio {
+                        text: root.choice(29);
+                        selected: App.quadro-address == 29;
+                        clicked => {
+                            self.focus();
+                            App.edit-quadro-address(29);
+                        }
+                        step(by) => {
+                            if by < 0 { first.choose-by-keys(); }
+                        }
+                    }
+                }
+            }
+            if root.known && !root.choosable: Label { text: root.choice(App.quadro-address); }
+        }
+        Label {
+            color: Theme.text-dim;
+            text: @tr("Each QUADRO on the same bus needs a different address. USB cannot tell which addresses are free.");
+        }
+    }
+    if root.folded: AddressWarnings { }
+}
+
+export component BackupComparison inherits Panel {
+    title: @tr("Windows Backup Comparison");
+    HorizontalLayout {
+        spacing: 12px;
+        Label {
+            horizontal-stretch: 1;
+            font-weight: 600;
+            text: @tr("A Windows backup can only be compared, not restored. Each line shows the QUADRO first, then the backup.");
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: @tr("Dismiss");
+                clicked => { App.restore-setup(false); }
+            }
+        }
+    }
+    Label { text: App.setup-comparison; color: Theme.text-dim; }
+    Changes { rows: App.setup-differences; }
+}

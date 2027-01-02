@@ -3,6 +3,7 @@ import argparse
 import ast
 import os
 import re
+import runpy
 import subprocess
 import sys
 import tomllib
@@ -45,11 +46,18 @@ def git(*arguments):
     ).stdout
 
 
-def changed_files(ref):
+def comparison(ref):
     if ref is None:
         known = git("branch", "--remotes", "--list", "origin/main").strip()
         ref = "origin/main" if known else "main"
-    base = git("merge-base", "HEAD", ref).strip()
+    return git("merge-base", "HEAD", ref).strip()
+
+
+def changed_files(ref):
+    return changes_since(comparison(ref))
+
+
+def changes_since(base):
     names = git("diff", "--name-only", "--no-renames", base).splitlines()
     names += git("ls-files", "--others", "--exclude-standard").splitlines()
     return sorted(set(names))
@@ -204,7 +212,8 @@ def main():
         description="Run affected checks or the full local suite.",
         epilog=(
             "Uncommitted and untracked files count, and a renamed file under both its names. A changed "
-            "crate brings the lints and tests of every crate that uses it. Changes under lang/ "
+            "crate brings the lints and tests of every crate that uses it. Translations alone get language "
+            "and metadata checks. Other changes under lang/ "
             "count as coldplate-i18n and coldplate-view-parts, "
             "a file a crate builds in from packaging/, assets/, tools/ or another crate as that crate, and Cargo.toml, Cargo.lock "
             "or clippy.toml bring every crate. fuzz/ and the code it reads bring the lints of the fuzz "
@@ -227,11 +236,21 @@ def main():
     os.environ["COLDPLATE_CARGO_LIVE"] = "0"
 
     try:
-        files = [] if arguments.full else changed_files(arguments.ref)
+        base = None if arguments.full else comparison(arguments.ref)
+        files = changes_since(base) if base else []
     except subprocess.CalledProcessError as error:
         print(f"check-changed: git failed: {error.stderr.strip()}", file=sys.stderr)
         return 2
-    touched, affected, commands = plan(files, full=arguments.full)
+    focused = None
+    if files:
+        translations = runpy.run_path(str(ROOT / "tools/verify/translations.py"))
+        if any(map(translations["relevant"], files)):
+            focused = translations["focus"](ROOT, base)
+            arguments.full = not focused
+    if focused:
+        touched, affected, commands = set(), [], list(translations["commands"](focused, base))
+    else:
+        touched, affected, commands = plan(files, full=arguments.full)
     if arguments.full:
         print("Full local suite")
     else:

@@ -37,6 +37,8 @@ export component Curve inherits HorizontalLayout {
     in property <FanInput> reading;
     in property <bool> editing;
     in property <bool> listed: true;
+    in property <int> lowest: -5000;
+    in property <int> highest: 15000;
     callback edited(string, int);
     in-out property <int> selected;
     in-out property <int> target;
@@ -115,8 +117,8 @@ export component Curve inherits HorizontalLayout {
                     if self.pressed && !exit.leaving {
                         let x = Math.round(root.left-edge + (root.right-edge - root.left-edge) * Math.clamp(self.mouse-x / self.width, 0, 1));
                         let y = Math.round(10000 * (1 - Math.clamp(self.mouse-y / self.height, 0, 1)));
-                        let low = root.selected == 0 ? -5000 : root.setup.temperatures[root.selected - 1] + 1;
-                        let high = root.selected == 15 ? 15000 : root.setup.temperatures[root.selected + 1] - 1;
+                        let low = root.selected == 0 ? root.lowest : Math.max(root.lowest, root.setup.temperatures[root.selected - 1] + 1);
+                        let high = root.selected == 15 ? root.highest : Math.min(root.highest, root.setup.temperatures[root.selected + 1] - 1);
                         if low <= high {
                             root.edited("curve\{root.selected + 1}.temperature", Math.clamp(x, low, high));
                         }
@@ -448,6 +450,8 @@ export component ManualCurve inherits HorizontalLayout {
     in property <bool> enabled: true;
     in property <int> lowest: -2000;
     in property <int> highest: 11000;
+    in property <int> point-lowest: -5000;
+    in property <int> point-highest: 15000;
     callback picked(int);
     callback moved(from: int, to: int);
     callback edited(string, int);
@@ -467,6 +471,8 @@ export component ManualCurve inherits HorizontalLayout {
         key: "curve\{root.point + 1}.temperature";
         value: root.setup.temperatures[root.point];
         temperature: true;
+        lowest: root.point-lowest;
+        highest: root.point-highest;
         edited(field, value) => {
             let from = root.point;
             let power = root.setup.powers[from];

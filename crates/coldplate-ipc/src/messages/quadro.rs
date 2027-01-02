@@ -1,3 +1,4 @@
+pub const QUADRO_PROFILES_SINCE: u32 = 83;
 pub const QUADRO_EFFECT_SLOTS_SINCE: u32 = 59;
 pub const QUADRO_EFFECT_COPY_SINCE: u32 = 49;
 pub const QUADRO_EFFECTS_SINCE: u32 = 47;
@@ -33,6 +34,26 @@ enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         aquabus_review: Option<quadro::AquabusReview>,
     },
+    ReadQuadroProfiles {
+        serial: String,
+        query: u32,
+    },
+    /// Renames the profile, or without a name keeps the settings of `read` in it.
+    KeepQuadroProfile {
+        serial: String,
+        read: u32,
+        query: u32,
+        profile: u8,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+    },
+    /// Loads a profile. Answered like a change of the settings.
+    SwitchQuadroProfile {
+        serial: String,
+        read: u32,
+        query: u32,
+        profile: u8,
+    },
     SetQuadroFeeds {
         target: quadro::Target,
         before: Vec<quadro::Feed>,
@@ -44,6 +65,9 @@ enum Event {
     QuadroWritten {
         serial: String,
         query: u32,
+        /// The service takes another change before it saves this one.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        more: bool,
     },
     QuadroSettings {
         serial: String,
@@ -58,5 +82,10 @@ enum Event {
         report: Result<String, String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         previous: Option<String>,
+    },
+    QuadroProfiles {
+        serial: String,
+        query: u32,
+        result: Result<Vec<quadro::Profile>, String>,
     },
 }

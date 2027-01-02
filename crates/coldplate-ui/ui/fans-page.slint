@@ -121,6 +121,7 @@ export component RangeSlider inherits Rectangle {
     in property <int> low;
     in property <int> high;
     in property <int> maximum: 10000;
+    in property <int> lowest-high;
     in property <int> step: 100;
     in property <int> divisions;
     in property <bool> enabled: true;
@@ -174,9 +175,10 @@ export component RangeSlider inherits Rectangle {
         if root.held == RangePart.low {
             root.send(Math.clamp(root.from-low + by, 0, root.from-high), root.from-high);
         } else if root.held == RangePart.high {
-            root.send(root.from-low, Math.clamp(root.from-high + by, root.from-low, root.maximum));
+            root.send(root.from-low, Math.clamp(root.from-high + by, Math.max(root.from-low, root.lowest-high), root.maximum));
         } else if root.held == RangePart.both {
-            let shift = Math.clamp(by, -root.from-low, root.maximum - root.from-high);
+            let lowest = Math.max(-root.from-low, Math.min(0, root.lowest-high - root.from-high));
+            let shift = Math.clamp(by, lowest, root.maximum - root.from-high);
             root.send(root.from-low + shift, root.from-high + shift);
         }
     }
@@ -187,7 +189,7 @@ export component RangeSlider inherits Rectangle {
         if root.enabled { root.edited(Math.min(Math.clamp(value, 0, root.maximum), root.high), root.high); }
     }
     function set-high(value: int) {
-        if root.enabled { root.edited(root.low, Math.max(Math.clamp(value, 0, root.maximum), root.low)); }
+        if root.enabled { root.edited(root.low, Math.max(Math.clamp(value, root.lowest-high, root.maximum), root.low)); }
     }
 
     height: 20px;
@@ -262,7 +264,7 @@ export component RangeSlider inherits Rectangle {
         accessible-enabled: root.enabled;
         accessible-value: root.spoken(root.high);
         accessible-description: "%";
-        accessible-value-minimum: 0;
+        accessible-value-minimum: root.lowest-high / 100;
         accessible-value-maximum: root.maximum / 100;
         accessible-value-step: root.step / 100;
         accessible-action-increment => {

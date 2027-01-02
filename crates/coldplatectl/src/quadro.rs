@@ -18,7 +18,7 @@ use coldplate_proto::versions;
 
 use crate::before_write::{Monitoring, open_refused};
 use crate::{
-    Access, CommandResult, Keep, STATUS_TIMEOUT, aquaero_for_quadro_present, firmware_note, print,
+    Access, CommandResult, Keep, STATUS_TIMEOUT, aquaero_for_quadro_present, print,
     unknown_setup_bits,
 };
 
@@ -185,10 +185,9 @@ fn status(serial: Option<&str>) -> CommandResult {
     let mut text = String::new();
     writeln!(
         text,
-        "QUADRO on {}, firmware {}{}",
+        "QUADRO on {}, firmware {}",
         device.path().display(),
-        status.firmware,
-        firmware_note(&versions::QUADRO, status.firmware)
+        status.firmware
     )?;
     for (index, sensor) in status.temperatures.iter().enumerate() {
         if let Some(temperature) = sensor {
