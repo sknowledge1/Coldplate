@@ -1,0 +1,237 @@
+import { EmptyHint, TitleAdd } from "automation/parts.slint";
+import { Label } from "aquaero-parts.slint";
+import { Icons } from "icons.slint";
+import { Picker } from "props.slint";
+import { PageArea, SidePanel } from "side-panel.slint";
+import { App, AquaeroAlarm, AquaeroAlarmPage, AquaeroAlarmStep } from "state.slint";
+import { Theme } from "theme.slint";
+import { RadioField } from "time-field.slint";
+import { Button, IconButton, NumberField, Panel } from "widgets.slint";
+
+component Step inherits GridLayout {
+    in property <AquaeroAlarmStep> step;
+    in property <int> scope;
+    in property <string> of;
+    in property <AquaeroAlarmPage> page;
+    in property <bool> narrow;
+    property <string> name: "\{root.of}: \{root.step.title}";
+    spacing: 8px;
+    HorizontalLayout {
+        row: 0;
+        col: 0;
+        spacing: 8px;
+        alignment: start;
+        Label {
+            width: 100px;
+            text: root.step.title;
+        }
+        if root.step.unit != "": VerticalLayout {
+            alignment: center;
+            NumberField {
+                width: 80px;
+                label: root.name;
+                unit: root.step.unit;
+                enabled: App.aquaero-setup.editable;
+                refuse-outside: true;
+                scope: root.scope;
+                scale: 100;
+                decimals: root.step.decimals;
+                value: root.step.value;
+                minimum: root.step.low;
+                maximum: root.step.high;
+                edited(value) => {
+                    if root.step.temperature {
+                        App.set-aquaero-temperature(root.step.limit-name, value, root.step.fahrenheit);
+                    } else if root.step.flow-factor > 0 {
+                        App.set-aquaero(root.step.limit-name, Math.min(32767, Math.round(value / root.step.flow-factor)));
+                    } else {
+                        App.set-aquaero(root.step.limit-name, value);
+                    }
+                }
+            }
+        }
+        if root.step.unit != "": Label {
+            width: root.step.flow-factor > 0 ? 50px : 26px;
+            text: root.step.unit;
+        }
+        if root.step.choices.length > 0: RadioField {
+            width: 190px;
+            label: root.name;
+            enabled: App.aquaero-setup.editable;
+            choices: root.step.choices;
+            choice: root.step.choice;
+            // Disabled comes first but is stored as 3.
+            chosen(index) => { App.set-aquaero(root.step.limit-name, Math.mod(index + 3, 4)); }
+        }
+    }
+    VerticalLayout {
+        row: root.narrow ? 1 : 0;
+        col: root.narrow ? 0 : 1;
+        alignment: center;
+        Picker {
+            min-width: 140px;
+            max-width: 360px;
+            // i18n: {} is a limit of an alarm; the setting is the alarm level it starts
+            label: @tr("{}: Alarm Level", root.name);
+            enabled: App.aquaero-setup.editable;
+            choices: root.page.levels;
+            choice: root.step.level;
+            chosen(level) => { App.set-aquaero(root.step.level-name, level); }
+        }
+    }
+}
+
+component AlarmCard inherits Rectangle {
+    in property <AquaeroAlarm> alarm;
+    in property <string> reading;
+    in property <AquaeroAlarmPage> page;
+    in property <length> room;
+    callback removed-by-keys();
+    property <bool> narrow: root.room < 895px;
+    height: card.preferred-height;
+    card := Panel {
+        title: root.alarm.title;
+        GridLayout {
+            spacing: 15px;
+            if root.alarm.source-name != "": VerticalLayout {
+                row: 0;
+                col: 0;
+                alignment: start;
+                spacing: 6px;
+                Label { text: @tr("Data source"); }
+                Picker {
+                    width: 210px;
+                    label: "\{root.alarm.title}: \{@tr("Data source")}";
+                    enabled: App.aquaero-setup.editable && root.alarm.sources.names.length > 1;
+                    choices: root.alarm.sources.names;
+                    details: root.alarm.sources.details;
+                    choice: root.alarm.sources.choice;
+                    chosen(index) => { App.set-aquaero(root.alarm.source-name, root.alarm.sources.values[index]); }
+                }
+                if root.reading != "": Label { text: root.reading; }
+            }
+            if root.alarm.source-name == "" && root.reading != "": Label {
+                row: 0;
+                col: 0;
+                text: root.reading;
+            }
+            if root.alarm.modes.length > 0: RadioField {
+                row: root.narrow ? 1 : 0;
+                col: root.narrow ? 0 : 1;
+                width: 230px;
+                label: root.alarm.title;
+                enabled: App.aquaero-setup.editable;
+                choices: root.alarm.modes;
+                choice: root.alarm.mode;
+                chosen(index) => { App.set-aquaero(root.alarm.mode-name, root.alarm.mode-values[index]); }
+            }
+            VerticalLayout {
+                row: root.narrow ? 2 : 0;
+                col: root.narrow ? 0 : 2;
+                horizontal-stretch: 1;
+                alignment: start;
+                spacing: 10px;
+                for index in root.alarm.steps.length: Step {
+                    step: root.alarm.steps[index];
+                    scope: root.alarm.kind * 100 + root.alarm.number * 2 + index;
+                    of: root.alarm.title;
+                    page: root.page;
+                    narrow: root.room < 520px;
+                }
+            }
+        }
+    }
+    close := IconButton {
+        x: parent.width - 31px;
+        y: 5px;
+        width: 20px;
+        height: 20px;
+        icon: Icons.close;
+        label: @tr("Remove {}", root.alarm.title);
+        enabled: App.aquaero-setup.editable;
+        takes-focus: true;
+        clicked => {
+            if close.keyboard { root.removed-by-keys(); }
+            App.remove-aquaero-alarm(root.alarm.kind, root.alarm.number);
+        }
+    }
+}
+
+export component AquaeroAlarmListPage inherits VerticalLayout {
+    in property <AquaeroAlarmPage> page;
+    in property <length> room;
+    in property <PageArea> area;
+    property <int> key-removals;
+    spacing: Theme.panel-gap;
+    if App.aquaero-setup.ready && root.page.levels.length == 0: Panel {
+        title: @tr("Alarm Configuration");
+        Label { text: @tr("Coldplate cannot read these settings of this aquaero."); }
+    }
+    if root.page.levels.length > 0: HorizontalLayout {
+        alignment: end;
+        add := TitleAdd {
+            label: @tr("Add an Alarm");
+            enabled: App.aquaero-setup.editable;
+            clicked => { list.show(); }
+            // The × that had the focus goes with its alarm.
+            property <int> key-removals: root.key-removals;
+            changed key-removals => { self.show-focus(); }
+            list := PopupWindow {
+                property <bool> fans;
+                x: -add.absolute-position.x;
+                y: root.area.top - add.absolute-position.y;
+                width: root.area.right;
+                height: root.area.bottom - root.area.top;
+                close-policy: close-on-click-outside;
+                forward-focus: panel;
+                panel := SidePanel {
+                    room: root.area.right - root.area.left;
+                    title: list.fans ? @tr("Choose a Fan") : @tr("Add an Alarm");
+                    back => {
+                        if list.fans { list.fans = false; } else { list.close(); }
+                    }
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 8px;
+                        alignment: start;
+                        for kind[index] in list.fans ? [] : root.page.kinds: Button {
+                            text: kind;
+                            enabled: root.page.room[index];
+                            takes-focus: true;
+                            clicked => {
+                                if index == root.page.kinds.length - 1 {
+                                    list.fans = true;
+                                } else {
+                                    App.add-aquaero-alarm(index, 0);
+                                    list.close();
+                                }
+                            }
+                        }
+                        for fan[index] in list.fans ? root.page.fans : []: Button {
+                            text: fan;
+                            takes-focus: true;
+                            clicked => {
+                                App.add-aquaero-alarm(root.page.kinds.length - 1, root.page.fan-numbers[index]);
+                                list.close();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if root.page.levels.length > 0 && root.page.alarms.length == 0: EmptyHint {
+        text: App.aquaero-setup.editable
+            ? @tr("No alarm is set.\nPress + at the top right to add one for a temperature, fan, flow sensor, pump or fill level.")
+            : @tr("No alarm is set.");
+    }
+    // By number, so that a change keeps the rows and with them typing and focus.
+    for index in root.page.alarms.length: AlarmCard {
+        alarm: root.page.alarms[index];
+        reading: App.aquaero-alarm-readings[index];
+        page: root.page;
+        room: root.room;
+        removed-by-keys => { root.key-removals += 1; }
+    }
+    if root.page.levels.length > 0: Label { text: @tr("What a real aquaero does in an alarm was not tested. Neither was removing a fan, pump or fill level alarm."); }
+}

@@ -11,6 +11,8 @@ use slint::{ComponentHandle, Model, SharedString, VecModel};
 
 use super::{Awaiting, Controller};
 
+mod alarm_list;
+mod alarms;
 mod backup;
 mod controllers;
 mod fans;
@@ -22,6 +24,7 @@ mod show;
 mod software;
 mod start;
 mod stored_names;
+mod timers;
 use crate::{App, AquaeroRow, AquaeroSetup, DeviceView, OtherDevice, SensorFeed};
 
 use controllers::{control_info, controller_name, controls, entry, stored_controllers};
@@ -37,6 +40,12 @@ pub(super) struct State {
     /// The number of the first reading of the chosen aquaero while it is under way.
     opening: Option<u32>,
     page: Option<Page>,
+    /// The page that is open. Leaving it forgets what was added there without a change.
+    view: Option<DeviceView>,
+    /// The alarms on the page in their order, also one that is off by now.
+    alarms: std::cell::RefCell<Vec<alarm_list::Place>>,
+    /// The timers in the same way.
+    timers: std::cell::RefCell<Vec<u8>>,
     /// Pages nobody looks at any more whose last changes are not answered.
     left: Vec<Page>,
     pause: slint::Timer,
@@ -262,6 +271,9 @@ impl Controller {
         self.aquaero.page = None;
         self.aquaero.problem.clear();
         self.aquaero.feed_draft = None;
+        // Sending what waited may have listed them again.
+        self.aquaero.alarms.borrow_mut().clear();
+        self.aquaero.timers.borrow_mut().clear();
         if self.aquaero.selected.take().is_some()
             && let Some(window) = self.window.upgrade()
         {
@@ -304,6 +316,9 @@ impl Controller {
                             | DeviceView::Outputs
                             | DeviceView::Controllers
                             | DeviceView::Names
+                            | DeviceView::AlarmActions
+                            | DeviceView::Alarms
+                            | DeviceView::Timer
                     )
             })
             .and_then(|d| {
@@ -325,6 +340,14 @@ impl Controller {
                     read_only,
                 })
             });
+        let view = Some(app.get_other_view());
+        if self.aquaero.view != view || current != self.aquaero.selected {
+            self.aquaero.view = view;
+            self.aquaero.alarms.borrow_mut().clear();
+            self.show_aquaero_alarm_list(app);
+            self.aquaero.timers.borrow_mut().clear();
+            self.show_aquaero_timers(app);
+        }
         if current != self.aquaero.selected {
             // Another profile opens a new page, and the bar of the old one goes with it.
             let same = (current.iter().zip(&self.aquaero.selected))
@@ -359,6 +382,8 @@ impl Controller {
         }
         self.renew_stored_names();
         self.show_aquaero_sources(app);
+        self.show_aquaero_alarm_state(app);
+        self.show_aquaero_alarm_readings(app);
     }
 
     fn aquaero_source_value(&self, source: u16) -> Option<f64> {

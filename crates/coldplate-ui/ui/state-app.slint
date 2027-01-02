@@ -6,7 +6,7 @@ import { LeakFeed, LeakReadings } from "state-leakshield.slint";
 import { HighFlowReadings, FlowMeterReadings, FlowVolume, FlowConfirmation, FlowAddress, FlowUsb, FlowSetup } from "state-highflow.slint";
 import { AmpinelReadings, Aquaero4Names, PoweradjustReadings } from "state-meters.slint";
 import { AquastreamReadings, XtSetup } from "state-aquastream.slint";
-import { AquaeroName, AquaeroSetup, AquaeroStoredNames } from "state-aquaero.slint";
+import { AquaeroAlarmActions, AquaeroAlarmPage, AquaeroName, AquaeroSetup, AquaeroStoredNames, AquaeroTimers } from "state-aquaero.slint";
 import { OtherDevice } from "state-devices.slint";
 
 export global App {
@@ -137,6 +137,20 @@ export global App {
     in property <[DeviceReading]> aquaero-aux;
     in property <bool> can-read-aquaero;
     in property <AquaeroSetup> aquaero-setup;
+    in property <AquaeroAlarmActions> aquaero-alarm-actions;
+    // The alarm level the aquaero reports. -1 if the service does not say.
+    in property <int> aquaero-alarm-state: -1;
+    in property <AquaeroAlarmPage> aquaero-alarms;
+    // What each of these alarms watches now, in the same order.
+    in property <[string]> aquaero-alarm-readings;
+    // The kind counts in the order of the page's list. Only a fan alarm names its number.
+    callback add-aquaero-alarm(kind: int, number: int);
+    callback remove-aquaero-alarm(kind: int, number: int);
+    in property <AquaeroTimers> aquaero-timers;
+    callback add-aquaero-timer();
+    callback remove-aquaero-timer(number: int);
+    // A time of day as typed. One that cannot be read changes nothing.
+    callback set-aquaero-clock(number: int, text: string);
     in-out property <int> aquaero-group: 6;
     in property <[string]> aquaero-source-readings;
     callback read-aquaero();

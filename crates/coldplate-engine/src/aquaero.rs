@@ -400,11 +400,19 @@ impl Followed {
     }
 }
 
+/// What the windows hear of an aquaero that reports.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Live {
+    status: Status,
+    /// Counted from 0.
+    profile: u8,
+    alarm: u8,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Shown {
     primary: Option<String>,
-    /// With the status and the profile, counted from 0, of each that reports.
-    devices: BTreeMap<String, (State, Option<(Status, u8)>)>,
+    devices: BTreeMap<String, (State, Option<Live>)>,
     off: bool,
 }
 
@@ -516,20 +524,22 @@ impl Followed {
         (grown, problem.map(|problem| State::Failed(problem).text()))
     }
 
-    fn state(&self) -> (State, Option<(Status, u8)>) {
-        let status = lock(&self.latest).as_ref().filter(|r| r.fresh()).map(|r| {
-            (
-                r.readings.status,
-                self.profile.unwrap_or(r.readings.profile),
-            )
-        });
-        let state = match (status, &self.failing) {
+    fn state(&self) -> (State, Option<Live>) {
+        let live = lock(&self.latest)
+            .as_ref()
+            .filter(|r| r.fresh())
+            .map(|r| Live {
+                status: r.readings.status,
+                profile: self.profile.unwrap_or(r.readings.profile),
+                alarm: r.readings.alarm,
+            });
+        let state = match (live, &self.failing) {
             (Some(_), _) => State::Reading,
             (_, Some(problem)) => State::Failed(problem.clone()),
             _ if self.checked.is_none() && self.since.elapsed() <= STALE => State::Waiting,
             _ => State::Silent,
         };
-        (state, status)
+        (state, live)
     }
 
     fn sample(
@@ -581,12 +591,16 @@ impl Shown {
     }
 
     fn live(&self, serial: &str) -> Option<AquaeroStatus> {
-        self.devices.get(serial)?.1.map(|(status, _)| status.into())
+        self.devices.get(serial)?.1.map(|live| live.status.into())
     }
 
     /// The active profile, counted from 1.
     pub(crate) fn profile(&self, serial: &str) -> Option<u8> {
-        self.devices.get(serial)?.1?.1.checked_add(1)
+        self.devices.get(serial)?.1?.profile.checked_add(1)
+    }
+
+    pub(crate) fn alarm(&self, serial: &str) -> Option<u8> {
+        self.devices.get(serial)?.1.map(|live| live.alarm)
     }
 
     pub(crate) fn status(&self, serial: &str) -> Option<AquaeroStatus> {

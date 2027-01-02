@@ -213,6 +213,9 @@ export component TitleAdd inherits Rectangle {
     in property <bool> short;
     in property <bool> enabled: true;
     callback clicked;
+    public function show-focus() {
+        keys.show-focus();
+    }
     width: row.preferred-width + 12px;
     height: 26px;
     border-radius: 3px;

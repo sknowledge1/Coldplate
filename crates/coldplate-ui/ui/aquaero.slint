@@ -3,12 +3,18 @@ import { App, DeviceView, OtherDevice } from "state.slint";
 import { Theme } from "theme.slint";
 import { AquaeroFans, AquaeroOutputs } from "aquaero-fans.slint";
 import { StoredControllers } from "aquaero-controllers.slint";
+import { AquaeroAlarmListPage } from "aquaero-alarm-list.slint";
+import { AquaeroAlarmActionsPage } from "aquaero-alarms.slint";
+import { AquaeroTimerPage } from "aquaero-timer.slint";
+import { PageArea } from "side-panel.slint";
 
 export component AquaeroPages inherits VerticalLayout {
     in property <OtherDevice> device;
     in property <length> page-top;
     in property <length> page-height;
     in property <bool> controllers;
+    in property <length> room;
+    in property <PageArea> area;
     property <bool> live-only: root.device.aquaero-monitor && !root.device.aquaero-read-only;
     property <bool> settings: !root.live-only && App.aquaero-setup.ready;
     property <bool> old-service: !App.can-read-aquaero
@@ -62,6 +68,21 @@ export component AquaeroPages inherits VerticalLayout {
         page-height: root.page-height;
     }
     if App.other-view == DeviceView.outputs: AquaeroOutputs { }
+    if App.other-view == DeviceView.alarms && root.settings: AquaeroAlarmListPage {
+        page: App.aquaero-alarms;
+        room: root.room;
+        area: root.area;
+    }
+    if App.other-view == DeviceView.timer && root.settings: AquaeroTimerPage {
+        page: App.aquaero-timers;
+        room: root.room;
+        area: root.area;
+    }
+    if App.other-view == DeviceView.alarm-actions && root.settings: AquaeroAlarmActionsPage {
+        page: App.aquaero-alarm-actions;
+        room: root.room;
+        area: root.area;
+    }
     if root.controllers && root.settings && App.aquaero-setup.curves.length == 4: Rectangle {
         height: body.preferred-height;
         background: Theme.panel;

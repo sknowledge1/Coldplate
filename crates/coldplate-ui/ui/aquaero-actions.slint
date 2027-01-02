@@ -1,0 +1,154 @@
+import { Choices } from "automation/deeds.slint";
+import { Icons } from "icons.slint";
+import { AquaeroAction } from "state.slint";
+import { PageArea, SidePanel } from "side-panel.slint";
+import { Theme } from "theme.slint";
+import { IconButton, KeyFocus } from "widgets.slint";
+
+component ActionText inherits VerticalLayout {
+    in property <AquaeroAction> action;
+    padding: 8px;
+    spacing: 3px;
+    Text {
+        text: root.action.name;
+        font-size: 13px;
+        color: Theme.text;
+        wrap: word-wrap;
+        accessible-role: none;
+    }
+    if root.action.effect != "": Text {
+        text: root.action.effect;
+        font-size: 11px;
+        color: Theme.text;
+        wrap: word-wrap;
+        accessible-role: none;
+    }
+}
+
+component ActionChoice inherits Rectangle {
+    in property <AquaeroAction> action;
+    callback picked();
+    height: body.preferred-height;
+    border-radius: 4px;
+    background: touch.has-hover ? Theme.tile-hover : Theme.tile;
+    accessible-role: button;
+    accessible-label: root.action.name;
+    accessible-description: root.action.effect;
+    accessible-action-default => { root.picked(); }
+    body := ActionText { action: root.action; }
+    touch := TouchArea {
+        clicked => { root.picked(); }
+    }
+    KeyFocus {
+        ring-radius: 4px;
+        activate => { root.picked(); }
+    }
+}
+
+component ActionTile inherits Rectangle {
+    in property <AquaeroAction> action;
+    in property <bool> enabled;
+    callback remove(by-keys: bool);
+    min-height: body.preferred-height;
+    border-radius: 4px;
+    background: Theme.tile;
+    accessible-role: list-item;
+    accessible-label: root.action.name;
+    accessible-description: root.action.effect;
+    HorizontalLayout {
+        padding-right: 6px;
+        body := ActionText {
+            horizontal-stretch: 1;
+            action: root.action;
+        }
+        VerticalLayout {
+            padding-top: 6px;
+            alignment: start;
+            close := IconButton {
+                width: 20px;
+                height: 20px;
+                icon: Icons.close;
+                // i18n: a screen reader's name for the × on an action; {} says what the action does
+                label: @tr("Remove {}", root.action.name);
+                enabled: root.enabled;
+                takes-focus: true;
+                clicked => { root.remove(close.keyboard); }
+            }
+        }
+    }
+}
+
+// What an alarm level or a timer of an aquaero does, with a list to add from.
+export component AquaeroActions inherits Rectangle {
+    in property <string> title;
+    in property <string> of;
+    in property <[AquaeroAction]> actions;
+    in property <[AquaeroAction]> choices;
+    in property <bool> enabled;
+    in property <string> full;
+    in property <PageArea> page;
+    callback add(code: int);
+    callback remove(index: int);
+    height: body.preferred-height;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.frame;
+    accessible-role: AccessibleRole.list;
+    accessible-label: "\{root.of}: \{root.title}";
+    body := VerticalLayout {
+        padding: 10px;
+        spacing: 8px;
+        HorizontalLayout {
+            height: 24px;
+            Text {
+                horizontal-stretch: 1;
+                text: root.title;
+                font-size: 12px;
+                color: Theme.text;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+            add := IconButton {
+                width: 24px;
+                icon: Icons.plus-circle;
+                // i18n: {} is an alarm level or a timer of an aquaero
+                label: @tr("Add an Action to {}", root.of);
+                enabled: root.enabled && root.full == "";
+                why-off: root.full;
+                takes-focus: true;
+                clicked => { list.show(); }
+            }
+        }
+        for index in root.actions.length: ActionTile {
+            action: root.actions[index];
+            enabled: root.enabled;
+            remove(by-keys) => {
+                root.remove(index);
+                // The button that had the focus may be gone.
+                if by-keys { add.show-focus(); }
+            }
+        }
+    }
+    list := PopupWindow {
+        x: -root.absolute-position.x;
+        y: root.page.top - root.absolute-position.y;
+        width: root.page.right;
+        height: root.page.bottom - root.page.top;
+        close-policy: close-on-click-outside;
+        forward-focus: panel;
+        panel := SidePanel {
+            room: root.page.right - root.page.left;
+            title: root.title;
+            back => { list.close(); }
+            Choices {
+                for choice[code] in root.choices: ActionChoice {
+                    action: choice;
+                    picked => {
+                        root.add(code);
+                        list.close();
+                    }
+                }
+            }
+        }
+    }
+}

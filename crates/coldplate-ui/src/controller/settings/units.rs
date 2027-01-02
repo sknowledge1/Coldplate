@@ -54,7 +54,11 @@ pub(in crate::controller) fn shown_in(
 }
 
 impl Controller {
-    fn shown_as(&self, unit: &'static str, decimals: usize) -> (f64, f64, &'static str, usize) {
+    pub(in crate::controller) fn shown_as(
+        &self,
+        unit: &'static str,
+        decimals: usize,
+    ) -> (f64, f64, &'static str, usize) {
         shown_in(unit, decimals, self.play.ui.temperature, self.play.ui.flow)
     }
 

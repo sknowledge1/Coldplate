@@ -629,6 +629,16 @@ impl Settings {
         setting.read(&self.report)
     }
 
+    /// Whether the byte behind a switch or a set of switches is one whose meaning is known.
+    pub fn is_known(&self, setting: Setting) -> bool {
+        let byte = self.report[setting.place()];
+        match setting.field().form {
+            Form::Switch { on, off } => byte == on || byte == off,
+            Form::LowBits => byte & 0x80 == 0,
+            _ => true,
+        }
+    }
+
     /// Also names a switch that only changes from one byte for off to another.
     pub fn differences(&self, after: &Self) -> Vec<(Setting, i32)> {
         let other_off = |setting: Setting| {

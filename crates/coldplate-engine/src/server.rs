@@ -2020,6 +2020,7 @@ impl Service {
                     aquaero_monitor: monitor,
                     aquaero_profile: aquaero.and_then(|shown| shown.profile(&found.serial)),
                     aquaero_read_only: monitor.is_some(),
+                    aquaero_alarm: aquaero.and_then(|shown| shown.alarm(&found.serial)),
                     aquaero_source: status
                         .map(|_| {
                             crate::readings::Source::aquaero_usb(&found.serial, "aquaero").prefix

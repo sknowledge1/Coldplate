@@ -85,6 +85,7 @@ const PUMP_OFFLINE: u16 = 0x02FF;
 const LED_CHANNEL_START: usize = 0x23F;
 const RELAY_OFFSET: usize = 0x245;
 const PROFILE_OFFSET: usize = 0x38;
+const ALARM_OFFSET: usize = 0x37;
 const POWER_OUTPUT_START: usize = 0x247;
 const NO_PUMP_VALUE: u16 = 0xFFFF;
 const NO_SENSOR: u16 = 0x7FFF;

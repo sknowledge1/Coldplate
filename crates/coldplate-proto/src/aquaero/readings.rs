@@ -1,5 +1,5 @@
 use super::{
-    AMPLIFIER_COUNT, AMPLIFIER_START, AQUABUS_SENSOR_COUNT, AQUABUS_SENSOR_START,
+    ALARM_OFFSET, AMPLIFIER_COUNT, AMPLIFIER_START, AQUABUS_SENSOR_COUNT, AQUABUS_SENSOR_START,
     EXPANSION_TEMPERATURE_START, FAN_COUNT, FAN_RECORD_LEN, FAN_RECORD_START, FIRMWARE_OFFSET,
     FIRST_AMPLIFIER_SOURCE, FLOW_COUNT, FLOW_START, HARDWARE_OFFSET, LED_CHANNEL_START,
     LONG_STATUS_FIRMWARE, NO_FAN, NO_PUMP_VALUE, NO_SENSOR, POWER_OUTPUT_START, PROFILE_OFFSET,
@@ -43,6 +43,8 @@ pub struct Readings {
     pub power_outputs: [u16; 2],
     /// The active profile, counted from 0.
     pub profile: u8,
+    /// The alarm level now in force. 0 is the level without an alarm.
+    pub alarm: u8,
 }
 
 impl Readings {
@@ -103,6 +105,7 @@ impl Readings {
             relay: word(RELAY_OFFSET),
             power_outputs: std::array::from_fn(|n| word(POWER_OUTPUT_START + 2 * n)),
             profile: report[PROFILE_OFFSET],
+            alarm: report[ALARM_OFFSET],
         })
     }
 
@@ -193,6 +196,7 @@ impl Readings {
             put(POWER_OUTPUT_START + 2 * n, value);
         }
         report[PROFILE_OFFSET] = self.profile;
+        report[ALARM_OFFSET] = self.alarm;
         report
     }
 }
@@ -241,6 +245,7 @@ mod tests {
         }
         put(0x23F, &[10000, 0, 3421, 0, 10000, 10000]);
         report[0x380] = 0x01;
+        report[0x37] = 2;
 
         let readings = Readings::from_report(&report).unwrap();
         assert_eq!(
@@ -251,6 +256,7 @@ mod tests {
                 hardware: 5600
             }
         );
+        assert_eq!(readings.alarm, 2);
         let none = None;
         assert_eq!(
             readings.temperatures,

@@ -294,6 +294,32 @@ mod tests {
     }
 
     #[test]
+    fn a_deleted_alarm_comes_back_with_a_source_nobody_can_choose() {
+        use coldplate_ipc::aquaero::AlarmKind;
+        for (kind, start) in [(AlarmKind::FillLevel, 0x8C2), (AlarmKind::Pump, 0x8B2)] {
+            let mut bench = Bench::new(6000);
+            let mut report = bench.now.as_report().to_vec();
+            report[start..start + 3].copy_from_slice(&[0, 0x91, 0]);
+            bench.now = Settings::from_report(&report).unwrap();
+            let first = bench.now.clone();
+            let removal: Vec<_> = (kind.removal(1).into_iter())
+                .map(|(setting, value)| SettingChange {
+                    name: setting.to_string(),
+                    value,
+                })
+                .collect();
+            bench.write(&removal);
+            assert_eq!(
+                bench.now.as_report()[start..start + 3],
+                [0xFF, 0xFF, 1],
+                "{kind:?}"
+            );
+            bench.write(&back(&bench.now.clone(), &first));
+            assert_eq!(bench.now, first, "{kind:?}");
+        }
+    }
+
+    #[test]
     fn a_change_of_an_older_window_can_be_taken_back_too() {
         for hardware in [5600, 6000] {
             let (status, before, after) = reports(hardware, 3);

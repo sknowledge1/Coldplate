@@ -27,6 +27,23 @@ pub(super) struct Unit {
     names: Names,
 }
 
+/// What an aquaero holds in a place for an alarm that was never used.
+fn alarm_start(name: &str) -> Option<i32> {
+    let (place, field) = name.split_once('.')?;
+    let kind = place.trim_end_matches(|c: char| c.is_ascii_digit());
+    match (kind.strip_suffix("-alarm")?, field) {
+        (_, "warning-level") => Some(1),
+        (_, "alarm-level") | ("pump", "level") => Some(2),
+        ("temperature", "warning") => Some(4000),
+        ("temperature", "alarm") => Some(5000),
+        ("flow", "warning") => Some(300),
+        ("flow", "alarm") => Some(200),
+        ("fill", "warning") => Some(5000),
+        ("fill", "alarm") => Some(3000),
+        _ => None,
+    }
+}
+
 fn blank() -> Settings {
     let mut report = vec![0; SETTINGS_REPORT_LEN];
     report[0] = SETTINGS_REPORT_ID;
@@ -36,6 +53,12 @@ fn blank() -> Settings {
         let name = setting.to_string();
         if name.ends_with("maximum-power") || name.ends_with("on-above") {
             Some((setting, 10_000))
+        } else if name.starts_with("fan-alarm") && !name.ends_with("level") {
+            Some((setting, 3))
+        } else if name.contains("-alarm") && name.ends_with(".enabled") {
+            Some((setting, 0))
+        } else if let Some(value) = alarm_start(&name) {
+            Some((setting, value))
         } else {
             let none = i32::from(NO_SOURCE);
             setting

@@ -128,3 +128,88 @@ export struct AquaeroSetup {
     software-unclear: bool,
     aquabus: AquaeroBank,
 }
+
+export struct AquaeroAction {
+    name: string,
+    effect: string,
+    // The setting that holds it. Empty in a list to choose from.
+    place: string,
+}
+
+export struct AquaeroAlarmLevel {
+    number: int,
+    led: bool,
+    led-name: string,
+    actions: [AquaeroAction],
+    // The setting the next action goes to. Empty if there is no room.
+    free: string,
+}
+
+// Without levels if this aquaero or service has no such settings.
+export struct AquaeroAlarmActions {
+    delay: int,
+    levels: [AquaeroAlarmLevel],
+    choices: [AquaeroAction],
+}
+
+// One of the two steps of an alarm. A pump alarm has one, without a limit.
+export struct AquaeroAlarmStep {
+    title: string,
+    limit-name: string,
+    value: int,
+    low: int,
+    high: int,
+    decimals: int,
+    unit: string,
+    // Goes through set-aquaero-temperature.
+    temperature: bool,
+    fahrenheit: bool,
+    // From the stored flow to the value. 0 if this is no flow.
+    flow-factor: float,
+    // A fan alarm has choices in place of the limit.
+    choices: [string],
+    choice: int,
+    level-name: string,
+    level: int,
+}
+
+export struct AquaeroAlarm {
+    kind: int,
+    number: int,
+    title: string,
+    // Empty for a fan alarm.
+    source-name: string,
+    sources: AquaeroChoices,
+    mode-name: string,
+    modes: [string],
+    mode-values: [int],
+    mode: int,
+    steps: [AquaeroAlarmStep],
+}
+
+export struct AquaeroAlarmPage {
+    levels: [string],
+    alarms: [AquaeroAlarm],
+    // The kinds in the list to add from, and whether there is room for another.
+    kinds: [string],
+    room: [bool],
+    // The fans without an alarm on the page.
+    fans: [string],
+    fan-numbers: [int],
+}
+
+export struct AquaeroTimer {
+    number: int,
+    // Bit 0 is Sunday.
+    days: int,
+    days-name: string,
+    time: int,
+    clock: string,
+    action-name: string,
+    actions: [AquaeroAction],
+}
+
+export struct AquaeroTimers {
+    timers: [AquaeroTimer],
+    choices: [AquaeroAction],
+}

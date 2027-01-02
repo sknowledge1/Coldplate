@@ -524,6 +524,7 @@ fn seen_device(product: u16, serial: &str, name: &str) -> SeenDevice {
         aquaero_read_only: false,
         aquaero_source: String::new(),
         aquaero_profile: None,
+        aquaero_alarm: None,
         aquaero: None,
         quadro_target: None,
         leak_feed: None,

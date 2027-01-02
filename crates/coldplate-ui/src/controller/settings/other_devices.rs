@@ -105,9 +105,9 @@ fn device_pages(product: u16) -> &'static [(crate::DeviceView, &'static str)] {
             (DeviceView::Missing, PUMPS),
             (DeviceView::Missing, USER_INTERFACE),
             (DeviceView::Missing, INFORMATION_PAGES),
-            (DeviceView::Missing, ALARM_ACTIONS),
-            (DeviceView::Missing, ALARM_CONFIGURATION),
-            (DeviceView::Missing, TIMER),
+            (DeviceView::AlarmActions, ALARM_ACTIONS),
+            (DeviceView::Alarms, ALARM_CONFIGURATION),
+            (DeviceView::Timer, TIMER),
             (DeviceView::Missing, DATA_LOG),
             (DeviceView::Missing, AQUABUS),
             (DeviceView::Names, NAMES),
@@ -185,7 +185,7 @@ fn page_kind(page: &str) -> crate::PageKind {
         SENSORS | USB_CURRENT => PageKind::Sensors,
         PUMP | PUMPS | CONTROLLERS => PageKind::Pump,
         FAN | FANS | OUTPUTS => PageKind::Fan,
-        ALARMS => PageKind::Alarms,
+        ALARMS | ALARM_ACTIONS | ALARM_CONFIGURATION => PageKind::Alarms,
         "RGBpx" | RGB_OUTPUTS => PageKind::Rgbpx,
         DISPLAY => PageKind::Display,
         AQUABUS => PageKind::Aquabus,
@@ -654,6 +654,9 @@ impl Controller {
                                 | crate::DeviceView::Aquabus
                                 | crate::DeviceView::Profiles
                         ))
+                    || (device.aquaero
+                        && device.expanded
+                        && matches!(view, crate::DeviceView::Alarms | crate::DeviceView::Timer))
                     || (device.xt
                         && matches!(
                             view,

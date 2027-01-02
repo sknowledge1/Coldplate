@@ -980,6 +980,16 @@ impl Controller {
         connect!(c, app, on_read_aquaero, |this| this.read_aquaero());
         connect!(c, app, on_send_aquaero, |this| this.send_aquaero());
         connect!(c, app, on_undo_aquaero, |this| this.undo_aquaero());
+        connect!(c, app, on_add_aquaero_timer, |this| this
+            .add_aquaero_timer());
+        connect!(c, app, on_remove_aquaero_timer, |this, number| this
+            .remove_aquaero_timer(number));
+        connect!(c, app, on_set_aquaero_clock, |this, number, text| this
+            .set_aquaero_clock(number, &text));
+        connect!(c, app, on_add_aquaero_alarm, |this, kind, number| this
+            .add_aquaero_alarm(kind, number));
+        connect!(c, app, on_remove_aquaero_alarm, |this, kind, number| this
+            .remove_aquaero_alarm(kind, number));
         connect!(c, app, on_set_aquaero, |this, name, value| this
             .set_aquaero(&name, value));
         connect!(
