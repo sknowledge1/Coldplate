@@ -152,14 +152,14 @@ old state could hold the relay.
 - **Any output can drive a pump, and changes are written without a question**, also one that stops it. Check
   followers, fallback power, limits and calibration. **Restore Previous** takes back all changes since the last save.
 - **Automatic Setup** replaces all 16 curve points and the startup temperature. A higher one may delay a restart.
-  Check the last point after rounding.
 - Presets are spread between minimum and maximum: with 20–100 %, 50 % gives 60 %. 0 % gives 0 %, or 20 % with
   **Never go below the minimum** on.
 - A typed **controller override** stays until the QUADRO restarts, also without Coldplate.
-- An aquaero on the aquabus can control the outputs instead. Check **Output** and **Rotation speed**.
+- An aquaero on the aquabus can control the outputs instead.
 - **Software sensors:** sending replaces all 16 readings, so stop other senders first. Only slots 1–8 are
   confirmed for curves. **Off** can put outputs on fallback after about 5–10 s. Different firmware
-  pauses sending. Check fallback power before **Remove Source**.
+  pauses sending. Check fallback power before **Remove Source**. A fan's sensor
+  takes only °C and %. Other units mean fallback power.
 - Backups leave out software sensor sources, the aquabus address and LED controllers whose effect differs.
 
 ## RGBpx

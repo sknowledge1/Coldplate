@@ -1454,6 +1454,7 @@ fn host_sensors(
     followed: Option<&str>,
     fed: &aquaero_feed::Fed,
     aquaero4: &coldplate_proto::aquaero4::Status,
+    units: &[controller::Units],
 ) -> Vec<HostSensorInfo> {
     let boards = monitor.boards;
     let mut usb = Vec::new();
@@ -1521,7 +1522,10 @@ fn host_sensors(
         AQUAERO_5_SERIAL,
         second.iter().copied(),
     ))
-    .chain((0..quadros).flat_map(|index| quadro::sensors(&quadro_serial(index))))
+    .chain((0..quadros).flat_map(|index| {
+        let units = units.get(usize::from(index)).copied();
+        quadro::sensors_in(&quadro_serial(index), units.unwrap_or(controller::UNITS))
+    }))
     .chain(
         linux_readings()
             .filter(|_| boards)
@@ -2007,6 +2011,7 @@ impl Device {
             config.service.aquaero.as_deref(),
             &Default::default(),
             &aquaero4.status(),
+            &[],
         );
         let speed_slots = speed_slots(&sensors);
         let mut session = Session::new(
@@ -2277,8 +2282,9 @@ impl Device {
             target,
             before,
             after,
+            wide,
         } = &request
-            && after.iter().any(|slot| !before.contains(slot))
+            && coldplate_ipc::quadro::adds_quadro_feed(before, after, wide.as_ref())
             && !self
                 .quadros
                 .iter()
@@ -2663,6 +2669,11 @@ impl Device {
             self.session.followed_aquaero(),
             &self.aquaero_fed,
             &self.aquaero4.status(),
+            &self
+                .quadros
+                .iter()
+                .map(|quadro| quadro.units)
+                .collect::<Vec<_>>(),
         );
         self.speed_slots = speed_slots(&sensors);
         self.session.replace_hardware(sensors, reset_aquaero)
@@ -2672,7 +2683,11 @@ impl Device {
         let mut events = Vec::new();
         let on = self.session.monitor().quadro;
         let quadros = if on { self.controllers.quadros } else { 0 };
-        if self.aquaero_fed.grew() | self.session.take_rediscover() {
+        let mut new_units = false;
+        for quadro in &mut self.quadros {
+            new_units |= std::mem::take(&mut quadro.new_units);
+        }
+        if new_units | self.aquaero_fed.grew() | self.session.take_rediscover() {
             if self.aquaero_state() != State::Reading {
                 self.aquaero_setup.forget_reading();
             }

@@ -1,16 +1,23 @@
-use super::{SoftwareSensor, Temperature};
+use super::SoftwareSensor;
 use crate::checksum::seal_report;
 use crate::octo::Override;
 
-pub type SoftwareValues = [Option<Temperature>; SoftwareSensor::COUNT];
+/// The number of a software sensor as the QUADRO holds it, and the code of its unit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SoftwareValue {
+    pub raw: i16,
+    pub code: u8,
+}
+
+pub type SoftwareValues = [Option<SoftwareValue>; SoftwareSensor::COUNT];
 
 pub fn software_sensor_packet(values: &SoftwareValues) -> [u8; 67] {
     let mut packet = [0; 67];
     packet[0] = 4;
     for (i, value) in values.iter().enumerate() {
-        let word = value.map_or(0x7fff, |t| t.0.clamp(-32766, 32766));
+        let word = value.map_or(0x7fff, |value| value.raw.clamp(-32766, 32766));
         packet[1 + 2 * i..3 + 2 * i].copy_from_slice(&word.to_be_bytes());
-        packet[33 + i] = if value.is_some() { 3 } else { 0 };
+        packet[33 + i] = value.map_or(0, |value| value.code);
     }
     packet[49..65].fill(100);
     seal_report(&mut packet);
@@ -91,8 +98,9 @@ mod tests {
     #[test]
     fn a_packet_replaces_all_sixteen_slots_and_seals_the_extra_sixteen_bytes() {
         let mut values = SoftwareValues::default();
-        values[0] = Some(Temperature(-123));
-        values[15] = Some(Temperature(2500));
+        let temperature = |raw| Some(SoftwareValue { raw, code: 3 });
+        values[0] = temperature(-123);
+        values[15] = temperature(2500);
         let packet = software_sensor_packet(&values);
         assert_eq!(&packet[..3], &[4, 0xff, 0x85]);
         assert_eq!(packet[3..31], [0x7f, 0xff].repeat(14));
@@ -106,8 +114,9 @@ mod tests {
     #[test]
     fn a_missing_value_cannot_be_mistaken_for_a_temperature() {
         let mut values = SoftwareValues::default();
-        values[1] = Some(Temperature(i16::MAX));
-        values[2] = Some(Temperature(i16::MIN));
+        let temperature = |raw| Some(SoftwareValue { raw, code: 3 });
+        values[1] = temperature(i16::MAX);
+        values[2] = temperature(i16::MIN);
         let packet = software_sensor_packet(&values);
         assert_eq!(&packet[1..7], &[0x7f, 0xff, 0x7f, 0xfe, 0x80, 0x02]);
         assert_eq!(&packet[33..36], &[0, 3, 3]);
